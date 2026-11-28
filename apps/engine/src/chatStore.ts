@@ -137,7 +137,10 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
       if (patch.steps) row.steps = patch.steps;
       if (patch.state) {
         row.state = patch.state;
-        if (patch.state !== 'working') row.finished_at = new Date().toISOString();
+        if (patch.state !== 'working') {
+          row.finished_at = new Date().toISOString();
+          row.retry_at = null; // a paused reply is only ever «working» (messages_paused_working)
+        }
       }
       check(await admin.from('messages').update(row).eq('id', id));
       if (patch.state && patch.state !== 'working') opts.afterAgentWrite?.();
@@ -165,6 +168,21 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
     },
     async deleteMessage(id) {
       check(await admin.from('messages').delete().eq('id', id));
+    },
+    async pauseReply(id, retryAt) {
+      check(await admin.from('messages').update({ retry_at: retryAt.toISOString() }).eq('id', id).eq('state', 'working'));
+    },
+    async pausedReplies(now) {
+      const rows = check(
+        await admin
+          .from('messages')
+          .select('id, thread_id')
+          .eq('state', 'working')
+          .lte('retry_at', now.toISOString())
+          .order('retry_at')
+          .limit(50),
+      ) as { id: string; thread_id: string }[] | null;
+      return (rows ?? []).map((r) => ({ id: r.id, threadId: r.thread_id }));
     },
     async touchThread(threadId) {
       check(await admin.from('threads').update({ last_message_at: new Date().toISOString() }).eq('id', threadId));
