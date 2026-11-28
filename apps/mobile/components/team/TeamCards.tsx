@@ -57,7 +57,7 @@ export function GeneralCard({ thread, members }: { thread: ChatThread; members: 
 export function LeadCard({ agent, tag, waiting, last }: { agent: Agent; tag: AgentTag; waiting: number; last: ChatThread | null }) {
   const c = usePalette();
   const line =
-    waiting > 0 ? `Tiene ${waiting === 1 ? 'una cosa' : `${waiting} cosas`} para ti.` : (agentLastLine(agent.name, last) ?? agent.description ?? agentJob(agent));
+    waiting > 0 ? `Tiene ${waiting === 1 ? 'una cosa' : `${waiting} cosas`} para ti.` : (agentLastLine(agent.name, last) ?? agentJob(agent));
   return (
     <Pressable
       testID={`agent-${agent.ghost}`}

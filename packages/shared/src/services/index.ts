@@ -1373,7 +1373,13 @@ export async function getAgent(client: SupabaseClient, id: string): Promise<Agen
 /** Adds an agent to the organisation's team. Owners only. */
 export async function createAgent(client: SupabaseClient, a: NewAgent): Promise<Agent> {
   const { data, error } = await client
-    .rpc('create_agent', { target_org: a.orgId, name: a.name.trim(), ghost: a.ghost, department: a.department })
+    .rpc('create_agent', {
+      target_org: a.orgId,
+      name: a.name.trim(),
+      ghost: a.ghost,
+      department: a.department,
+      description: a.description?.trim() || null,
+    })
     .single<AgentRow>();
   if (error) throw error;
   return agentFromRow(data);

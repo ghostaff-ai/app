@@ -121,7 +121,7 @@ export function TeamList() {
                 accessibilityLabel={`${a.name}${unread ? ', mensajes sin leer' : ''}`}
                 leading={ghost}
                 title={a.name}
-                subtitle={said ?? a.description ?? agentJob(a)}
+                subtitle={said ?? agentJob(a)}
                 emphasis={unread}
                 trailing={trailing}
                 selected={desktop ? open === a.id : undefined}

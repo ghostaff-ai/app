@@ -54,6 +54,8 @@ export interface ChatAgent {
   runner?: 'chat' | 'ordago_job' | 'ghostaff';
   /** The connected accounts it may use (agents.accounts); null or absent for every one. */
   accounts?: string[] | null;
+  /** Its own job (agents.description), told instead of its ghost's line when it has one (agentJob). */
+  description?: string | null;
 }
 
 export interface ChatThreadHead {

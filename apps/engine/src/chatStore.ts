@@ -22,6 +22,35 @@ function check<T>(r: { data: T; error: unknown }): T {
 
 const text = (t: string) => [{ type: 'text', text: t }];
 
+/** An agent as a reply needs it; `description` is its own job, which its prompt says instead of its ghost's (agentJob). */
+const CHAT_AGENT_COLUMNS = 'id, org_id, name, slug, ghost, is_main, department, runner, accounts, description';
+
+interface ChatAgentRow {
+  id: string;
+  org_id: string;
+  name: string;
+  slug: string | null;
+  ghost: ChatAgent['ghost'];
+  is_main: boolean;
+  department: string;
+  runner: ChatAgent['runner'];
+  accounts: string[] | null;
+  description: string | null;
+}
+
+const chatAgentFromRow = (r: ChatAgentRow): ChatAgent => ({
+  id: r.id,
+  orgId: r.org_id,
+  name: r.name,
+  slug: r.slug,
+  ghost: r.ghost,
+  isMain: r.is_main,
+  department: r.department,
+  runner: r.runner,
+  accounts: r.accounts,
+  description: r.description,
+});
+
 /** The most messages after a summary the engine reads at once: far past what a turn carries (context.ts). */
 const CONVERSATION_ROWS = 1000;
 
@@ -42,12 +71,12 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
       return r ? { id: r.id, orgId: r.org_id, agentId: r.agent_id, title: r.title } : null;
     },
     async agent(id) {
-      const r = check(await admin.from('agents').select('id, org_id, name, slug, ghost, is_main, department, runner, accounts').eq('id', id).maybeSingle());
-      return r ? { id: r.id, orgId: r.org_id, name: r.name, slug: r.slug, ghost: r.ghost, isMain: r.is_main, department: r.department, runner: r.runner, accounts: r.accounts } : null;
+      const r = check(await admin.from('agents').select(CHAT_AGENT_COLUMNS).eq('id', id).maybeSingle());
+      return r ? chatAgentFromRow(r) : null;
     },
     async orgAgents(orgId) {
-      const rows = check(await admin.from('agents').select('id, org_id, name, slug, ghost, is_main, department, runner, accounts').eq('org_id', orgId)) ?? [];
-      return rows.map((r) => ({ id: r.id, orgId: r.org_id, name: r.name, slug: r.slug, ghost: r.ghost, isMain: r.is_main, department: r.department, runner: r.runner, accounts: r.accounts }));
+      const rows = check(await admin.from('agents').select(CHAT_AGENT_COLUMNS).eq('org_id', orgId)) ?? [];
+      return rows.map(chatAgentFromRow);
     },
     async orgName(orgId) {
       const r = check(await admin.from('organizations').select('name').eq('id', orgId).single());
