@@ -5,7 +5,7 @@
 // and projected at once, so the person sees it on the agent's page as soon as
 // the reply ends. Nothing outside Ghostaff changes: no approval card.
 
-import { agentPhotoPath, photoFormat, readPhoto } from '@ghostaff/shared/record';
+import { agentPhotoPath, answerProposal, photoFormat, type ProposalAnswer, readPhoto } from '@ghostaff/shared/record';
 import { gitBlobSha } from './memory';
 import type { PhotoRow, RecordRepo } from './recordSync';
 import type { AgentTools, ToolSpec } from './tools';
@@ -45,13 +45,77 @@ const STEPS: Record<string, string> = { [PHOTO_VIEW]: 'Mirando su foto', [PHOTO_
 /** A failure the model hears, in words it can act on. */
 class PhotoRefusal extends Error {}
 
+/**
+ * Writes an agent's photo on the record's head and projects it at once, as the sync would.
+ * `next` makes the file from what is there now (null when there is none), so a write that loses
+ * a race reads again. False when the record kept moving.
+ */
+async function commitPhoto(
+  deps: PhotoDeps,
+  repo: RecordRepo,
+  ctx: { orgId: string; agentId: string; slug: string },
+  next: (current: string | null) => string,
+  message: string,
+): Promise<boolean> {
+  const path = agentPhotoPath(ctx.slug);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const head = await repo.head();
+    const content = next(await repo.file(path, head.sha));
+    const photo = readPhoto(content);
+    if (await repo.commit(head, [{ path, content }], message)) {
+      const now = deps.now?.() ?? new Date();
+      await deps.setPhoto({
+        orgId: ctx.orgId,
+        agentId: ctx.agentId,
+        blocks: photo.blocks,
+        proposal: photo.proposal,
+        skipped: photo.skipped,
+        sha: gitBlobSha(content),
+        updatedAt: photo.updatedAt ?? now.toISOString(),
+      });
+      return true;
+    }
+  }
+  return false;
+}
+
+/** A person's answer that can't be applied, in Spanish, for the app to show. */
+export class ProposalRefusal extends Error {}
+
+/**
+ * A person's «Añadir» or «Ahora no» to the block an agent proposes for its photo (agent-photo.md,
+ * PR 3): the file's `propuesta` moved into `bloques`, or its title into `descartadas`, committed
+ * signed with who answered, and projected at once. `title` is the proposal the person saw.
+ */
+export async function answerPhotoProposal(
+  deps: PhotoDeps,
+  repo: RecordRepo,
+  ctx: { orgId: string; agentId: string; agentName: string; slug: string; userId: string },
+  title: string,
+  answer: ProposalAnswer,
+): Promise<void> {
+  const who = (await deps.memberName(ctx.orgId, ctx.userId).catch(() => null)) ?? 'alguien del equipo';
+  const verb = answer === 'add' ? 'añade' : 'descarta';
+  const next = (current: string | null) => {
+    if (current === null) throw new ProposalRefusal('Este agente ya no tiene foto.');
+    try {
+      return answerProposal(current, title, answer);
+    } catch (e) {
+      throw new ProposalRefusal(`No se ha podido: ${e instanceof Error ? e.message : String(e)}.`);
+    }
+  };
+  if (!(await commitPhoto(deps, repo, ctx, next, `foto: ${who} ${verb} «${title}» (${ctx.agentName})`))) {
+    throw new ProposalRefusal('El registro ha cambiado mientras guardaba; inténtalo otra vez.');
+  }
+}
+
 /** What a chat agent with a photo reads in its system prompt. */
 export function photoLines(): string[] {
   return [
     `Tienes una foto: lo que la gente ve de ti en tu ficha de Ghostaff, bloques que eliges tú y Ghostaff dibuja. Léela con ${PHOTO_VIEW} y guárdala con ${PHOTO_WRITE}.`,
     ...photoFormat(),
-    'Si aún no tienes foto, no la crees por tu cuenta: cuando venga a cuento (al empezar a trabajar con alguien, o al hablar de cómo va tu trabajo), ' +
-      'propón las dos o tres cosas que mostrarías y de dónde sacarías cada dato, y pregunta si las pones.',
+    'Si aún no tienes foto, no te la hagas por tu cuenta: cuando venga a cuento (al empezar a trabajar con alguien, o al hablar de cómo va tu trabajo), ' +
+      'guárdala con `bloques: []` y, en `propuesta`, lo primero que mostrarías. Si te piden un bloque en la conversación, ponlo directamente en `bloques`.',
   ];
 }
 
@@ -74,25 +138,14 @@ export function photoTools(
     if (photo.skipped.length) {
       throw new PhotoRefusal(`No la guardo, ${photo.skipped.map((s) => `el bloque ${s.index + 1}: ${s.reason}`).join('; ')}. Corrígelo y vuelve a guardarla entera.`);
     }
-    if (!photo.blocks.length) throw new PhotoRefusal('No la guardo: no tiene ningún bloque.');
+    if (!photo.blocks.length && !photo.proposal) throw new PhotoRefusal('No la guardo: no tiene ningún bloque ni propuesta.');
     const who = ctx.userId ? await deps.memberName(ctx.orgId, ctx.userId).catch(() => null) : null;
     const by = who ? `${ctx.agentName} (por ${who})` : ctx.agentName;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const head = await repo.head();
-      if (await repo.commit(head, [{ path, content }], `foto: ${path} (${by})`)) {
-        const now = deps.now?.() ?? new Date();
-        await deps.setPhoto({
-          orgId: ctx.orgId,
-          agentId: ctx.agentId,
-          blocks: photo.blocks,
-          skipped: [],
-          sha: gitBlobSha(content),
-          updatedAt: photo.updatedAt ?? now.toISOString(),
-        });
-        return `Guardada: ${photo.blocks.length} bloque${photo.blocks.length === 1 ? '' : 's'}. Ya se ve en tu ficha.`;
-      }
+    if (!(await commitPhoto(deps, repo, ctx, () => content, `foto: ${path} (${by})`))) {
+      throw new PhotoRefusal('El registro ha cambiado mientras guardaba; inténtalo otra vez.');
     }
-    throw new PhotoRefusal('El registro ha cambiado mientras guardaba; inténtalo otra vez.');
+    const n = photo.blocks.length;
+    return `Guardada: ${n} bloque${n === 1 ? '' : 's'}${photo.proposal ? ` y tu propuesta «${photo.proposal.title}», que ya ven para responderte` : ''}. Ya se ve en tu ficha.`;
   };
 
   const run = async (name: string, input: Record<string, unknown>): Promise<string> => {

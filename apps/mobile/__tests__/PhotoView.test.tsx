@@ -20,6 +20,7 @@ const figure = (title: string, value: number, change: number | null = null): Pho
 const photo = (blocks: PhotoBlock[], extra: Partial<AgentPhoto> = {}): AgentPhoto => ({
   agentId: 'a',
   blocks,
+  proposal: null,
   skipped: [],
   updatedAt: '2026-11-27T08:12:00Z',
   error: null,
@@ -61,6 +62,11 @@ describe('PhotoView', () => {
     await render(<PhotoView agentName="Producto" photo={photo([figure('A', 1)], { skipped: [{ index: 1, reason: 'x' }], error: 'no es YAML válido' })} />);
     expect(screen.getByText(/Un bloque no se puede dibujar/)).toBeOnTheScreen();
     expect(screen.getByText(/no es YAML válido/)).toBeOnTheScreen();
+  });
+
+  it('doesn’t count a proposal it couldn’t draw as a block missing from the photo', async () => {
+    await render(<PhotoView agentName="Redes" photo={photo([figure('A', 1)], { skipped: [{ index: -1, reason: 'la propuesta: x' }] })} />);
+    expect(screen.queryByText(/no se puede dibujar/)).toBeNull();
   });
 });
 

@@ -1,3 +1,4 @@
+import type { PhotoBlock } from '../photo';
 import type { AccountProvider } from '../connectors';
 import type { Limits } from '../aiUsage';
 
@@ -140,6 +141,18 @@ export interface Decision {
    * its conversation's privacy (decision-model.md, PR 3).
    */
   action?: DecisionAction;
+  /**
+   * Set when the card is a block an agent proposes for its photo (agent_photos.proposal,
+   * agent-photo.md PR 3): drawn on the card, «Añadir» or «Ahora no» through the engine.
+   */
+  proposal?: DecisionProposal;
+}
+
+/** The block behind a proposal's card: whose photo, and what the person saw. */
+export interface DecisionProposal {
+  agentId: string;
+  title: string;
+  block: PhotoBlock;
 }
 
 /** The action behind an OK card in the deck, and the conversation it came from. */
@@ -152,6 +165,9 @@ export const RULE_KIND = 'regla';
 
 /** The `kind` of an OK card for an agent's action: not a class of decision, so it earns no autonomy. */
 export const ACTION_KIND = 'accion';
+
+/** The `kind` of a photo proposal's card: not a class of decision either. */
+export const PROPOSAL_KIND = 'foto';
 
 // Connections: an organisation's links to outside accounts (supabase/migrations/
 // 20261114000000_connections.sql). Never a key: keys stay in the engine's vault.

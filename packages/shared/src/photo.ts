@@ -64,9 +64,27 @@ export interface SkippedBlock {
   reason: string;
 }
 
+/**
+ * A block the agent proposes for its photo, waiting for a person's «Añadir» or «Ahora no»
+ * (agent-photo.md, PR 3): drawn with its real data, so the person sees what they'd get.
+ * One at a time per agent.
+ */
+export interface PhotoProposal {
+  /** What names it in the answer: its block's title (a headlines block's is «Titulares»). */
+  title: string;
+  /** Why the agent thinks it is worth keeping, in one sentence. */
+  why: string | null;
+  block: PhotoBlock;
+}
+
+/** How a proposal is named: its block's title, or «Titulares», which has none. */
+export const proposalTitle = (b: PhotoBlock): string => (b.kind === 'headlines' ? 'Titulares' : b.title);
+
 export interface AgentPhoto {
   agentId: string;
   blocks: PhotoBlock[];
+  /** The block it proposes adding, waiting for an answer; null when none. */
+  proposal: PhotoProposal | null;
   skipped: SkippedBlock[];
   /** When the agent says it last refreshed it (`actualizado`), else when the sync read it. */
   updatedAt: string;
@@ -74,7 +92,7 @@ export interface AgentPhoto {
   error: string | null;
 }
 
-export const PHOTO_LIMITS = { blocks: 12, points: 200, items: 20, text: 200, fileBytes: 20_000 } as const;
+export const PHOTO_LIMITS = { blocks: 12, points: 200, items: 20, text: 200, fileBytes: 20_000, declined: 30 } as const;
 
 export type GoalVerdict = 'ahead' | 'on' | 'behind';
 

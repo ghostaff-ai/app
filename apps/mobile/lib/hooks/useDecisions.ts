@@ -2,6 +2,7 @@ import type { Decision } from '@ghostaff/shared';
 import { RULE_KIND } from '@ghostaff/shared';
 import {
   answerDecision,
+  answerPhotoProposal,
   countWaiting,
   decideAction,
   getDecision,
@@ -11,6 +12,7 @@ import {
   listMySnoozes,
   listOpenDecisions,
   listPendingActions,
+  listPhotoProposals,
   okStreak,
   snoozeAction,
   snoozeDecision,
@@ -58,11 +60,16 @@ function useDecisionList(orgId: string | null, fetch: (orgId: string) => Promise
 }
 
 // The open decisions and, beside them, the agents' actions waiting for this
-// person's OK (decision-model.md, PR 3). The actions are a nicety on top: if
-// they cannot be read, the decisions still are.
+// person's OK (decision-model.md, PR 3) and the blocks they propose for their
+// photos (agent-photo.md, PR 3). Both are a nicety on top: if they cannot be
+// read, the decisions still are.
 const fetchOpen = async (orgId: string) => {
-  const [decisions, actions] = await Promise.all([listOpenDecisions(supabase, orgId), listPendingActions(supabase, orgId).catch(() => [])]);
-  return sortInbox([...decisions, ...actions]);
+  const [decisions, actions, proposals] = await Promise.all([
+    listOpenDecisions(supabase, orgId),
+    listPendingActions(supabase, orgId).catch(() => []),
+    listPhotoProposals(supabase, orgId).catch(() => []),
+  ]);
+  return sortInbox([...decisions, ...actions, ...proposals]);
 };
 
 /** What the person put aside, decisions and OK cards, by id. */
@@ -73,7 +80,7 @@ const fetchDecided = (orgId: string) => listDecidedDecisions(supabase, orgId);
 // Every list of open decisions on screen (the deck, the tab's count, the
 // sidebar's) reloads when an answer is given or taken back anywhere.
 const inboxListeners = new Set<() => void>();
-function inboxChanged() {
+export function inboxChanged() {
   for (const f of inboxListeners) f();
 }
 
@@ -170,7 +177,10 @@ export type DeckMove = { decision: Decision; kind: 'ok' | 'no' | 'later'; option
 export function useDeck(orgId: string | null, userId: string | null = null) {
   const inbox = useInbox(orgId);
   const engine = useEngine();
-  const [aside, setAside] = useState<Record<string, string>>({});
+  const [storedAside, setAside] = useState<Record<string, string>>({});
+  // Photo proposals put aside on this screen: they come back when the app starts again.
+  const [localAside, setLocalAside] = useState<Record<string, string>>({});
+  const aside = useMemo(() => ({ ...storedAside, ...localAside }), [storedAside, localAside]);
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const [showAside, setShowAside] = useState(false);
   const [last, setLast] = useState<DeckMove | null>(null);
@@ -216,7 +226,15 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
     setError(null);
     leave(decision.id);
     try {
-      if (kind === 'later') {
+      if (decision.proposal) {
+        // A photo's proposal: «Más tarde» only on this screen (it has no snooze of its own);
+        // «Añadir» or «Ahora no» the engine writes into the agent's record.
+        if (kind === 'later') setLocalAside((a) => ({ ...a, [decision.id]: tomorrowMorning().toISOString() }));
+        else {
+          if (!engine) throw new Error('No hay sesión: vuelve a entrar.');
+          await answerPhotoProposal(engine, decision.proposal.agentId, decision.proposal.title, kind === 'ok' ? 'add' : 'decline');
+        }
+      } else if (kind === 'later') {
         const until = tomorrowMorning();
         await (decision.action ? snoozeAction(supabase, decision.action.id, until) : snoozeDecision(supabase, decision.id, until));
         setAside((a) => ({ ...a, [decision.id]: until.toISOString() }));
@@ -243,8 +261,14 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
     const { decision, kind } = last;
     setLast(null);
     try {
-      if (decision.action && kind !== 'later') return; // it has run: nothing to take back
-      if (kind === 'later') {
+      if ((decision.action || decision.proposal) && kind !== 'later') return; // it has run: nothing to take back
+      if (decision.proposal) {
+        setLocalAside((a) => {
+          const n = { ...a };
+          delete n[decision.id];
+          return n;
+        });
+      } else if (kind === 'later') {
         await (decision.action ? unsnoozeAction(supabase, decision.action.id) : unsnoozeDecision(supabase, decision.id));
         setAside((a) => {
           const n = { ...a };

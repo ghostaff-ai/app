@@ -9,7 +9,7 @@
 // refuses the fast-forward and the next tick tries again on the new head.
 
 import { createHash } from 'node:crypto';
-import type { PhotoBlock, SkippedBlock } from '@ghostaff/shared';
+import type { PhotoBlock, PhotoProposal, SkippedBlock } from '@ghostaff/shared';
 import {
   AGENT_PHOTO_FILE,
   agentInstructionsPath,
@@ -61,6 +61,8 @@ export interface PhotoRow {
   orgId: string;
   agentId: string;
   blocks: PhotoBlock[];
+  /** The block it proposes, waiting for a person's answer (agent-photo.md, PR 3). */
+  proposal: PhotoProposal | null;
   skipped: SkippedBlock[];
   sha: string;
   updatedAt: string;
@@ -320,7 +322,7 @@ export async function projectPhotos(store: RecordSyncStore, repo: RecordRepo, or
       if (raw === null) continue; // moved between the tree and the read: the next tick sees it
       try {
         const photo = readPhoto(raw);
-        await store.setPhoto({ orgId, agentId: a.id, blocks: photo.blocks, skipped: photo.skipped, sha, updatedAt: photo.updatedAt ?? now.toISOString() });
+        await store.setPhoto({ orgId, agentId: a.id, blocks: photo.blocks, proposal: photo.proposal, skipped: photo.skipped, sha, updatedAt: photo.updatedAt ?? now.toISOString() });
         notes.push(`${a.slug}: photo, ${photo.blocks.length} blocks${photo.skipped.length ? `, ${photo.skipped.length} skipped` : ''}`);
       } catch (e) {
         const why = (e instanceof Error ? e.message : String(e)).slice(0, 500);
@@ -440,6 +442,12 @@ export async function openDecision(
     return { decisionId, recordId: id };
   }
   throw new Error('the record kept moving; try again');
+}
+
+/** The organisation's record wherever it is (our record store or GitHub), when this engine reaches it: where a person's answer to a photo's proposal goes. */
+export async function recordRepoOf(deps: RecordSyncDeps, orgId: string): Promise<RecordRepo | null> {
+  const org = await deps.store.orgWithRecord(orgId);
+  return org && canReach(deps, org) ? repoOf(deps, org) : null;
 }
 
 /** The organisation's record when it is in our record store and this engine reaches it: the one whose memory the chat reads and writes. */

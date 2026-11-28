@@ -84,6 +84,6 @@ describe('photoTools', () => {
     const lines = photoLines().join('\n');
     expect(lines).toContain(PHOTO_WRITE);
     expect(lines).toContain('Nunca inventes una cifra');
-    expect(lines).toContain('no la crees por tu cuenta');
+    expect(lines).toContain('no te la hagas por tu cuenta');
   });
 });

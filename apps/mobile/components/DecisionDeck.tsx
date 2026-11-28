@@ -2,6 +2,7 @@ import { type Decision, RULE_KIND } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Image, type LayoutChangeEvent, PanResponder, Platform, Pressable, Text, View } from 'react-native';
+import { PhotoBlockView } from '@/components/photo/PhotoView';
 import { Button } from '@/components/ui';
 import { StakesReveal } from '@/components/StakesReveal';
 import { answeredLabel, canSwipe, type Choice, choicesOf, decisionHref, nextFold, pickLabel, SWIPE_DISTANCE } from '@/lib/deck';
@@ -44,7 +45,7 @@ function useReducedMotion() {
 function Face({ d, asked }: { d: Decision; asked: boolean }) {
   const due = d.dueOn ? dueLabel(d.dueOn) : null;
   const asker = askerOf(d);
-  const quote = (d.action && d.context) || d.quote;
+  const quote = (d.action && d.context) || d.quote || d.proposal;
   const ifs = !d.options.length && (d.ifYes || d.ifNo);
   // Each part's height as last drawn. A folded part counts as nothing, so
   // folding one more step never waits for a new measurement.
@@ -77,6 +78,16 @@ function Face({ d, asked }: { d: Decision; asked: boolean }) {
       </View>
       {quote && fold < 2 ? (
         <View onLayout={height(setQuoteHeight)}>
+          {d.proposal ? (
+            <View className="mt-3">
+              <PhotoBlockView block={d.proposal.block} />
+              {d.context ? (
+                <Text className="text-[15px] leading-[22px] text-muted" numberOfLines={3}>
+                  {d.context}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
           {d.action && d.context ? (
             <Text className="mt-3 rounded-2xl bg-surface p-3 text-[14px] leading-[19px] text-muted" numberOfLines={7}>
               {d.context}
@@ -114,13 +125,13 @@ function Face({ d, asked }: { d: Decision; asked: boolean }) {
       <View onLayout={height(setFoot)}>
         {d.highStakes ? (
           <Text className="text-footnote font-semibold text-ink">Importante: elige tú primero</Text>
-        ) : !d.action && (d.recommendation || d.options.length) ? (
+        ) : !d.action && !d.proposal && (d.recommendation || d.options.length) ? (
           <Text className="text-footnote text-muted">
             Te recomiendo <Text className="font-semibold text-ink">{pickLabel(d)}</Text>
           </Text>
         ) : null}
         <Text className="mt-1 text-footnote text-muted">
-          {d.action ? 'Toca para ver la conversación' : asked ? `Preguntaste a ${asker.name} · toca para verlo todo` : 'Toca para ver todo y preguntar'}
+          {d.action ? 'Toca para ver la conversación' : d.proposal ? `Toca para ver la foto de ${asker.name}` : asked ? `Preguntaste a ${asker.name} · toca para verlo todo` : 'Toca para ver todo y preguntar'}
         </Text>
       </View>
     </View>
@@ -230,7 +241,7 @@ export function DecisionDeck({
             testID="deck-card"
             accessibilityRole="button"
             accessibilityLabel={`${askerOf(top).name} pregunta: ${top.question}`}
-            accessibilityHint={top.action ? 'Abre la conversación' : 'Abre la decisión entera'}
+            accessibilityHint={top.action ? 'Abre la conversación' : top.proposal ? 'Abre la ficha del agente' : 'Abre la decisión entera'}
             onPress={() => router.push(decisionHref(top))}
             className="flex-1 rounded-[28px] bg-card p-6"
             style={{ shadowColor: '#16151E', shadowOpacity: 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 3 }}
@@ -262,7 +273,7 @@ export function DecisionDeck({
           <View className="mt-2 shrink-0 flex-row gap-2.5">
             <View className="flex-1">{later}</View>
             <View className="flex-1">
-              <Button testID="deck-no" label="No" variant="secondary" onPress={() => go('no')} />
+              <Button testID="deck-no" label={top.proposal ? 'Ahora no' : 'No'} variant="secondary" onPress={() => go('no')} />
             </View>
           </View>
           <View className="mt-2.5 shrink-0">
@@ -288,7 +299,9 @@ export function DecisionDeck({
       )}
       {toast ?? (
         <Text className="mt-3 min-h-11 shrink-0 text-center text-footnote text-muted">
-          {top.action
+          {top.proposal
+            ? 'Con «Añadir» aparece en su foto, y lo actualiza en cada ejecución'
+            : top.action
             ? 'Al aprobarlo se hace enseguida y no se puede deshacer'
             : top.kind === RULE_KIND
             ? 'Una regla se firma con sus palabras: tócala para revisarla'
@@ -308,11 +321,15 @@ export function DeckToast({ move, onUndo, onClose }: { move: DeckMove; onUndo: (
     return () => clearTimeout(t);
   }, [move, onClose]);
   // An action approved or turned down has run: it cannot be undone.
-  const final = !!move.decision.action && move.kind !== 'later';
+  const final = (!!move.decision.action || !!move.decision.proposal) && move.kind !== 'later';
   const what =
     move.kind === 'later'
       ? 'Para mañana'
-      : move.decision.action
+      : move.decision.proposal
+        ? move.kind === 'ok'
+          ? 'Añadido a su foto'
+          : 'Descartado: no lo volverá a proponer'
+        : move.decision.action
         ? move.kind === 'ok'
           ? 'Aprobado: se está haciendo'
           : 'Rechazado'

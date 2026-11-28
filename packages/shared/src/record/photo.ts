@@ -1,4 +1,4 @@
-import { parse } from 'yaml';
+import { isMap as isYamlMap, isSeq, parse, parseDocument } from 'yaml';
 import {
   type FigureBlock,
   type GoalBlock,
@@ -8,6 +8,8 @@ import {
   PHOTO_LIMITS,
   type PhotoBlock,
   type PhotoPoint,
+  type PhotoProposal,
+  proposalTitle,
   type SeriesBlock,
   type SkippedBlock,
 } from '../photo';
@@ -27,6 +29,11 @@ export const PHOTO_TYPES = ['meta', 'cifra', 'serie', 'titulares', 'lista'] as c
 
 export interface ReadPhoto {
   blocks: PhotoBlock[];
+  /** `propuesta`, the block waiting for a person's answer, when it can be drawn. */
+  proposal: PhotoProposal | null;
+  /** `descartadas`: the titles people turned down, which the agent doesn't propose again. */
+  declined: string[];
+  /** Blocks it could not draw; a proposal it could not draw has index -1. */
   skipped: SkippedBlock[];
   /** `actualizado`, as an ISO instant, when the file says it. */
   updatedAt: string | null;
@@ -136,6 +143,27 @@ function list(b: Map): ListBlock {
 
 const READERS: Record<(typeof PHOTO_TYPES)[number], (b: Map) => PhotoBlock> = { meta: goal, cifra: figure, serie: series, titulares: headlines, lista: list };
 
+/** One block as the agent wrote it, or why it can't be drawn. */
+function readBlock(b: unknown): PhotoBlock {
+  if (!isMap(b)) throw new Error('no es un mapa');
+  const read = READERS[String(b.tipo) as keyof typeof READERS];
+  if (!read) throw new Error(`tipo «${String(b.tipo)}» no existe; los tipos son ${PHOTO_TYPES.join(', ')}`);
+  return read(b);
+}
+
+const sameTitle = (a: string, b: string) => a.trim().toLocaleLowerCase('es') === b.trim().toLocaleLowerCase('es');
+
+/** `propuesta`: one block and why, or why it can't be shown. */
+function readProposal(p: unknown, blocks: PhotoBlock[], declined: string[]): PhotoProposal {
+  if (!isMap(p)) throw new Error('debe ser un mapa con motivo y bloque');
+  const block = readBlock(p.bloque);
+  const title = proposalTitle(block);
+  if (declined.some((d) => sameTitle(d, title))) throw new Error(`«${title}» ya lo descartaron`);
+  if (blocks.some((b) => sameTitle(proposalTitle(b), title))) throw new Error(`ya hay un bloque «${title}»`);
+  if (blocks.length >= PHOTO_LIMITS.blocks) throw new Error(`la foto ya tiene ${PHOTO_LIMITS.blocks} bloques`);
+  return { title, why: optText(p.motivo, 'motivo'), block };
+}
+
 /**
  * Reads an agent's photo. Throws, saying why, only when the whole file can't be read (not YAML,
  * too big, no `bloques`): the sync then keeps the last good photo. A bad block is skipped and named.
@@ -157,17 +185,23 @@ export function readPhoto(raw: string): ReadPhoto {
   const blocks: PhotoBlock[] = [];
   const skipped: SkippedBlock[] = [];
   data.bloques.forEach((b: unknown, index: number) => {
-    if (!isMap(b)) return skipped.push({ index, reason: 'no es un mapa' });
-    const read = READERS[String(b.tipo) as keyof typeof READERS];
-    if (!read) return skipped.push({ index, reason: `tipo «${String(b.tipo)}» no existe; los tipos son ${PHOTO_TYPES.join(', ')}` });
     if (blocks.length >= PHOTO_LIMITS.blocks) return skipped.push({ index, reason: `pasa de ${PHOTO_LIMITS.blocks} bloques` });
     try {
-      blocks.push(read(b));
+      blocks.push(readBlock(b));
     } catch (e) {
       skipped.push({ index, reason: e instanceof Error ? e.message : String(e) });
     }
   });
-  return { blocks, skipped, updatedAt };
+  const declined = Array.isArray(data.descartadas) ? data.descartadas.filter((d): d is string => typeof d === 'string') : [];
+  let proposal: PhotoProposal | null = null;
+  if (data.propuesta !== undefined && data.propuesta !== null) {
+    try {
+      proposal = readProposal(data.propuesta, blocks, declined);
+    } catch (e) {
+      skipped.push({ index: -1, reason: `la propuesta: ${e instanceof Error ? e.message : String(e)}` });
+    }
+  }
+  return { blocks, proposal, declined, skipped, updatedAt };
 }
 
 /** How a photo is written, for any agent: its format and its blocks. Spanish, as every prompt the agents read. */
@@ -181,7 +215,53 @@ export function photoFormat(): string[] {
     '- `lista`: titulo y elementos, cada uno con titulo, detalle y estado (espera, hecho, previsto o fallo).',
     `Hasta ${PHOTO_LIMITS.blocks} bloques.`,
     'Nunca inventes una cifra: si no la tienes, no la pongas. Cambia qué bloques hay solo cuando te lo pidan o lo hayan aceptado.',
+    ...proposalFormat(),
   ];
+}
+
+/**
+ * How an agent proposes a block (agent-photo.md, PR 3): it writes it, with its real data, as the
+ * file's `propuesta`, and the people who work with it see it drawn, in Decisiones and on its page,
+ * with «Añadir» and «Ahora no». Ghostaff moves it into `bloques`, or its title into `descartadas`.
+ */
+export function proposalFormat(): string[] {
+  return [
+    'Para proponer un bloque nuevo, no lo pongas en `bloques`: escríbelo en `propuesta`, con `motivo` (una frase: por qué le serviría a quien trabaja contigo) y `bloque` (el bloque entero, con datos reales). ' +
+      'La gente lo ve dibujado, en Decisiones y en tu ficha, y responde «Añadir» o «Ahora no». Ghostaff lo pasa a `bloques`, o apunta su título en `descartadas`; no toques tú ninguna de las dos cosas.',
+    'Una propuesta cada vez: mientras haya una, no propongas otra. Nunca propongas lo que está en `descartadas` ni un título que ya tengas.',
+    'Propón cuando veas algo que merezca seguirse de cerca con lo que te dan tus conexiones, no por proponer. Si el tipo que haría falta no existe (un embudo, un calendario), propón el más cercano y dilo en el motivo.',
+  ];
+}
+
+/** A proposal's answer, written into the file: `propuesta` into `bloques`, or its title into `descartadas`. */
+export type ProposalAnswer = 'add' | 'decline';
+
+/**
+ * Applies a person's answer to the file's proposal, keeping the rest of the file as the agent wrote
+ * it. `title` is the proposal the person saw: a file whose proposal has changed since refuses, so
+ * an answer never lands on a block nobody saw. Throws, saying why, in Spanish.
+ */
+export function answerProposal(raw: string, title: string, answer: ProposalAnswer): string {
+  const read = readPhoto(raw);
+  if (!read.proposal) throw new Error('ya no hay ninguna propuesta');
+  if (!sameTitle(read.proposal.title, title)) throw new Error(`la propuesta ha cambiado: ahora es «${read.proposal.title}»`);
+  const doc = parseDocument(raw);
+  if (answer === 'add') {
+    const block = doc.get('propuesta', true);
+    const bloque = isYamlMap(block) ? block.get('bloque', true) : null;
+    const list = doc.get('bloques', true);
+    if (!isSeq(list) || !bloque) throw new Error('el fichero no tiene la forma esperada');
+    list.flow = false;
+    list.items.push(bloque);
+  } else {
+    const list = doc.get('descartadas', true);
+    if (isSeq(list)) {
+      list.items.push(doc.createNode(read.proposal.title));
+      while (list.items.length > PHOTO_LIMITS.declined) list.items.shift();
+    } else doc.set('descartadas', [read.proposal.title]);
+  }
+  doc.delete('propuesta');
+  return doc.toString();
 }
 
 /**
@@ -194,6 +274,6 @@ export function photoGuide(slug: string): string {
     `Tu foto: \`${path}\` en el registro. Es lo que la gente ve de ti en tu ficha de Ghostaff: bloques que eliges tú y Ghostaff dibuja. Solo tú la escribes.`,
     ...photoFormat(),
     'Un bloque mal escrito no se ve; el resto sí. Actualiza sus datos en cada ejecución con lo que te dan tus conexiones.',
-    'Si aún no tienes foto (el fichero no existe), no la crees por tu cuenta: al final de esta ejecución propón en tu último mensaje las dos o tres cosas que mostrarías en ella y de dónde sacarías cada dato, y pregunta si las pones.',
+    'Si aún no tienes foto (el fichero no existe), no te la hagas por tu cuenta: créala con `bloques: []` y, en `propuesta`, lo primero que mostrarías en ella. Cuando la acepten o la descarten, propón la siguiente.',
   ].join('\n');
 }

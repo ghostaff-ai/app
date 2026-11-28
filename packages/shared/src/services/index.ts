@@ -33,10 +33,10 @@ import type {
   PendingInvitation,
   Profile,
 } from '../models';
-import { ACTION_KIND } from '../models';
+import { ACTION_KIND, PROPOSAL_KIND } from '../models';
 import { type ChatMessage, type ChatThread, type DocumentPart, isDecisionQuotePart, type MessagePart, type OrgMember, type Reaction, waveformToDigits } from '../chat';
 import type { Routine, RoutineWhen, Weekday } from '../routines';
-import type { AgentPhoto, PhotoBlock, SkippedBlock } from '../photo';
+import type { AgentPhoto, PhotoBlock, PhotoProposal, SkippedBlock } from '../photo';
 
 // The only place the app talks to the database. Screens, hooks and components
 // call these functions, never `supabase.from(...)` (the same rule as
@@ -1798,12 +1798,70 @@ export function agentRunFromRow(r: AgentRunRow): AgentRun {
 export async function getAgentPhoto(client: SupabaseClient, agentId: string): Promise<AgentPhoto | null> {
   const { data, error } = await client
     .from('agent_photos')
-    .select('agent_id, blocks, skipped, updated_at, error')
+    .select('agent_id, blocks, proposal, skipped, updated_at, error')
     .eq('agent_id', agentId)
-    .maybeSingle<{ agent_id: string; blocks: PhotoBlock[]; skipped: SkippedBlock[]; updated_at: string; error: string | null }>();
+    .maybeSingle<{ agent_id: string; blocks: PhotoBlock[]; proposal: PhotoProposal | null; skipped: SkippedBlock[]; updated_at: string; error: string | null }>();
   if (error) throw error;
   if (!data) return null;
-  return { agentId: data.agent_id, blocks: data.blocks, skipped: data.skipped, updatedAt: data.updated_at, error: data.error };
+  return { agentId: data.agent_id, blocks: data.blocks, proposal: data.proposal, skipped: data.skipped, updatedAt: data.updated_at, error: data.error };
+}
+
+export interface PhotoProposalRow {
+  agent_id: string;
+  proposal: PhotoProposal;
+  updated_at: string;
+  agents: { name: string; ghost: string } | null;
+}
+
+/** A block an agent proposes for its photo, as a card of the deck: «Añadir» or «Ahora no». Pure. */
+export function proposalCardFromRow(r: PhotoProposalRow, orgId: string): Decision {
+  const name = r.agents?.name ?? 'Tu agente';
+  return {
+    id: `foto-${r.agent_id}`,
+    orgId,
+    recordId: '',
+    sourcePath: '',
+    area: '',
+    kind: PROPOSAL_KIND,
+    question: `¿Añado «${r.proposal.title}» a mi foto?`,
+    context: r.proposal.why ?? '',
+    proposedBy: name,
+    createdOn: r.updated_at.slice(0, 10),
+    ruleProposal: null,
+    recommendation: 'Añadir',
+    ifYes: null,
+    ifNo: null,
+    quote: null,
+    sources: [],
+    dueOn: null,
+    options: [],
+    recommendedOption: null,
+    highStakes: false,
+    agent: r.agents ? { id: r.agent_id, name: r.agents.name, ghost: r.agents.ghost } : null,
+    answer: null,
+    closedAt: null,
+    proposal: { agentId: r.agent_id, title: r.proposal.title, block: r.proposal.block },
+  };
+}
+
+/** The blocks this organisation's agents propose for their photos, for whoever may talk to each, as cards. */
+export async function listPhotoProposals(client: SupabaseClient, orgId: string): Promise<Decision[]> {
+  const [{ data, error }, levels] = await Promise.all([
+    client
+      .from('agent_photos')
+      .select('agent_id, proposal, updated_at, agents(name, ghost)')
+      .eq('org_id', orgId)
+      .not('proposal', 'is', null)
+      .returns<PhotoProposalRow[]>(),
+    myAgentLevels(client, orgId),
+  ]);
+  if (error) throw error;
+  return (data ?? []).filter((r) => levels[r.agent_id] === 'talk').map((r) => proposalCardFromRow(r, orgId));
+}
+
+/** «Añadir» or «Ahora no» to the block an agent proposes: the engine writes it into its record, as this person. */
+export async function answerPhotoProposal(engine: EngineAccess, agentId: string, title: string, answer: 'add' | 'decline'): Promise<void> {
+  await callEngine(engine, 'POST', `/agents/${encodeURIComponent(agentId)}/photo/proposal`, { title, answer });
 }
 
 /** One agent's finished runs since `since`, newest first, those that say what they did: its page's «Últimamente» (team-board.md). */
