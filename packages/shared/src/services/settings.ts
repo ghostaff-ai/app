@@ -47,6 +47,7 @@ import {
   listMembers,
   listPendingInvitations,
   renameAiConnection,
+  renameOrganization,
   revokeInvitation,
   setAgentAccess,
   setAgentAccounts,
@@ -68,6 +69,18 @@ export interface SettingsContext {
    * works with outside (external-parties.md), and has no other setting.
    */
   onlySelf?: boolean;
+  /** The company's logo, from a photo sent in the conversation the proposal comes from; the engine's (orgLogos.ts). */
+  logo?: LogoAccess;
+}
+
+/** A company's logo as a settings tool reaches it: a photo people sent in the conversation. */
+export interface LogoAccess {
+  /** The names of the photos people sent in the conversation, newest first. */
+  photos(): Promise<string[]>;
+  /** Makes the newest photo called `name` the logo, as the context's person. */
+  use(name: string): Promise<void>;
+  /** Takes the logo away, as the context's person. */
+  remove(): Promise<void>;
 }
 
 export interface SettingTool {
@@ -169,7 +182,8 @@ export const SETTING_TOOLS: SettingTool[] = [
     writes: false,
     step: 'Mirando la configuración',
     async run(ctx) {
-      const [agents, setups, connections, members, invitations, routines] = await Promise.all([
+      const [org, agents, setups, connections, members, invitations, routines] = await Promise.all([
+        organizationOf(ctx),
         listAgents(ctx.client, ctx.orgId),
         listAgentRunnerSetup(ctx.client, ctx.orgId),
         listConnections(ctx.client, ctx.orgId),
@@ -179,6 +193,7 @@ export const SETTING_TOOLS: SettingTool[] = [
       ]);
       const access = await Promise.all(agents.map((a) => ownerOnly(listAgentAccess(ctx.client, a.id))));
       return JSON.stringify({
+        organization: { name: org.name, kind: org.kind, has_logo: !!org.logo_path },
         agents: agents.map((a, i) => ({
           id: a.id,
           name: a.name,
@@ -359,6 +374,49 @@ export const SETTING_TOOLS: SettingTool[] = [
       const c = await aiAccount(ctx, input);
       await renameAiConnection(ctx.client, c.id, text(input, 'name', 60));
       return 'Nombre guardado.';
+    },
+  },
+  {
+    name: 'settings_rename_organization',
+    description: "Propose a new name for the organisation, as everyone sees it in the app. Only a company's: a personal space keeps its name.",
+    input_schema: { type: 'object', properties: { name: { type: 'string', description: 'Up to 120 characters.' } }, required: ['name'] },
+    writes: true,
+    step: 'Preparando el nombre',
+    async describe(ctx, input) {
+      const org = await companyOf(ctx);
+      return { label: 'Cambiar el nombre de la empresa', preview: `Ahora: ${org.name}\nDespués: ${text(input, 'name', 120)}` };
+    },
+    async run(ctx, input) {
+      await companyOf(ctx);
+      const name = text(input, 'name', 120);
+      await renameOrganization(ctx.client, ctx.orgId, name);
+      return `Nombre guardado: ${name}.`;
+    },
+  },
+  {
+    name: 'settings_set_logo',
+    description:
+      "Propose a new logo for the organisation: a photo a person sent in this conversation, by its file name as the conversation shows it ([Archivo: name …]). " +
+      'Or pass remove true, and no photo, to take the logo away (the first letter of its name shows again). Only a company has a logo.',
+    input_schema: {
+      type: 'object',
+      properties: { photo: { type: 'string', description: "The photo's file name." }, remove: { type: 'boolean' } },
+    },
+    writes: true,
+    step: 'Preparando el logo',
+    async describe(ctx, input) {
+      const { org, photo } = await logoChange(ctx, input);
+      if (photo === null) return { label: 'Quitar el logo de la empresa', preview: `Se verá la inicial de ${org.name}.` };
+      return { label: 'Cambiar el logo de la empresa', preview: `Nuevo logo: ${photo}` };
+    },
+    async run(ctx, input) {
+      const { photo, logo } = await logoChange(ctx, input);
+      if (photo === null) {
+        await logo.remove();
+        return 'Logo quitado.';
+      }
+      await logo.use(photo);
+      return 'Logo guardado.';
     },
   },
   {
@@ -710,6 +768,34 @@ function pausedOf(input: Record<string, unknown>): boolean {
 }
 
 
+async function organizationOf(ctx: SettingsContext) {
+  const { data, error } = await ctx.client.from('organizations').select('name, kind, logo_path').eq('id', ctx.orgId).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new SettingError('No encuentro la organización.');
+  return data as { name: string; kind: 'company' | 'personal'; logo_path: string | null };
+}
+
+async function companyOf(ctx: SettingsContext) {
+  const org = await organizationOf(ctx);
+  if (org.kind !== 'company') throw new SettingError('Un espacio personal no cambia de nombre ni tiene logo.');
+  return org;
+}
+
+async function logoChange(ctx: SettingsContext, input: Record<string, unknown>) {
+  const org = await companyOf(ctx);
+  const logo = ctx.logo;
+  if (!logo) throw new SettingError('Desde aquí no puedo cambiar el logo: que lo cambie quien es propietario en la app, en Empresa → Nombre y logo.');
+  if (input.remove === true) {
+    if (!org.logo_path) throw new SettingError('La empresa no tiene logo.');
+    return { org, photo: null, logo };
+  }
+  const photo = text(input, 'photo', 200);
+  if (!(await logo.photos()).includes(photo)) {
+    throw new SettingError('No veo esa foto en esta conversación. Pide que la envíen aquí (JPEG, PNG o WebP) y usa su nombre tal cual.');
+  }
+  return { org, photo, logo };
+}
+
 async function agentAccounts(ctx: SettingsContext, input: Record<string, unknown>) {
   const agent = await agentOf(ctx, uuid(input, 'agent_id'));
   if (agent.id === ctx.agentId) throw new SettingError('No puedes cambiar tus propias herramientas: eso lo decide una persona en la app.');
@@ -772,6 +858,8 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   set_agent_access: { reach: 'agent', tool: 'settings_agent_access' },
   set_ai_order: { reach: 'agent', tool: 'settings_ai_order' },
   rename_ai_connection: { reach: 'agent', tool: 'settings_rename_ai_account' },
+  rename_organization: { reach: 'agent', tool: 'settings_rename_organization' },
+  set_organization_logo: { reach: 'agent', tool: 'settings_set_logo' },
   invite_member: { reach: 'agent', tool: 'settings_invite_member' },
   revoke_invitation: { reach: 'agent', tool: 'settings_revoke_invitation' },
   create_routine: { reach: 'agent', tool: 'settings_create_routine' },

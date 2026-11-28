@@ -28,6 +28,7 @@ import { type CheckResult, checkAnthropicKey, checkOpenAiKey, checkVertexProject
 import { CloudAccountNotReady, type CloudAccountDeps, cloudTokens, ensureCloudAccount, type GoogleCall, mintCloudToken, supabaseCloudAccountStore } from './cloudAccounts';
 import { MemoryVault, SecretManagerVault, type Vault } from './vault';
 import { supabaseAvatarStore } from './avatars';
+import { supabaseLogoStore } from './orgLogos';
 import { supabaseFileStore } from './files';
 import { digestDue, supabaseGeneralStore } from './generalDigest';
 import { freshRepoToken, queuedRuns, repoTokens } from './githubApp';
@@ -241,7 +242,10 @@ const chatStore = supabaseChatStore(admin, { afterAgentWrite });
 const generalStore = supabaseGeneralStore(admin, (threadId, q) => chatStore.searchMessages(threadId, q));
 // Files sent in the chat (files.ts): the agent sees the photos it is asked about.
 const fileStore = supabaseFileStore(admin);
+// Companies' logos (orgLogos.ts): from the app, or from a photo in a chat once an owner approves.
+const logoStore = supabaseLogoStore(admin);
 const chatDeps: ChatDeps = {
+  logos: logoStore,
   photoOf: (path) => fileStore.get(path),
   chat: chatStore,
   writerFor: writerFactory(vault, cloudToken),
@@ -296,10 +300,11 @@ const app = createApp({
   voice: supabaseVoiceNoteStore(admin),
   files: fileStore,
   avatars: supabaseAvatarStore(admin),
+  logos: logoStore,
   transcriber,
   pushes: pushDrain,
   accounts,
-  actions: { actions: supabaseActionStore(admin), toolsFor: (orgId) => toolsFor(accounts, tokenFor, orgId), guidedToolsFor: guidedTools, asPerson },
+  actions: { actions: supabaseActionStore(admin), toolsFor: (orgId) => toolsFor(accounts, tokenFor, orgId), guidedToolsFor: guidedTools, asPerson, logos: logoStore },
   guides: { chat: chatDeps, store: guideStore, accesses: guided, vault },
   orgSecrets: supabaseOrgSecretStore(admin),
   cron: {

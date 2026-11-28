@@ -14,6 +14,8 @@ export interface Organization {
   slug: string;
   name: string;
   kind: OrganizationKind;
+  /** A company's logo in the bucket `avatars` (orgs/<org>/<file>); its initial while there is none. */
+  logoPath?: string | null;
 }
 
 /** An organisation as the signed-in person sees it: with their role and how they sign. */

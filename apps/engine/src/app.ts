@@ -25,6 +25,7 @@ import { bearer, type CallerFromToken } from './googleCaller';
 import type { PushDrain } from './notify';
 import { NoteLimiter, type Transcriber } from './transcribe';
 import { type AvatarStore, removeAvatar, setAvatar } from './avatars';
+import { type LogoStore, removeLogo, setLogo } from './orgLogos';
 import { type FileStore, sendFile } from './files';
 import { linkPreview } from './linkPreview';
 import { deleteMessage, type IncomingNote, sendVoiceNote, sendVoiceNoteToThread, transcribeVoiceNote, type VoiceNoteStore } from './voiceNotes';
@@ -68,6 +69,8 @@ export interface AppDeps extends Deps {
   files?: FileStore;
   /** Profile photos (avatars.ts). */
   avatars?: AvatarStore;
+  /** Companies' logos (orgLogos.ts). */
+  logos?: LogoStore;
   filesLimiter?: NoteLimiter;
   /** A voice note into text (transcribe.ts); off when not configured, and voice notes with it. */
   transcriber?: Transcriber;
@@ -449,6 +452,22 @@ export function createApp(deps: AppDeps) {
     c.json(await setAvatar(deps.avatars, c.get('userId'), { contentType: c.req.header('Content-Type'), contentLength: c.req.header('Content-Length'), body: c.req.raw.body }), 201),
   );
   app.delete('/me/avatar', async (c) => c.json(await removeAvatar(deps.avatars, c.get('userId'))));
+
+  // A company's logo (orgLogos.ts): an owner's, set as them so the database checks it.
+  const asOwner = async (c: { get(k: 'userId' | 'accessToken'): string }, orgId: string) => {
+    await requireOwner(deps.store, orgId, c.get('userId'));
+    if (!deps.chat.asPerson) throw new Refusal(503, 'logos_off', 'logos are not configured on this engine');
+    return deps.chat.asPerson(c.get('accessToken'));
+  };
+  app.post('/orgs/:orgId/logo', async (c) => {
+    const orgId = c.req.param('orgId');
+    const person = await asOwner(c, orgId);
+    return c.json(await setLogo(deps.logos, person, orgId, { contentType: c.req.header('Content-Type'), contentLength: c.req.header('Content-Length'), body: c.req.raw.body }), 201);
+  });
+  app.delete('/orgs/:orgId/logo', async (c) => {
+    const orgId = c.req.param('orgId');
+    return c.json(await removeLogo(deps.logos, await asOwner(c, orgId), orgId));
+  });
 
   // A link's preview (chat-like-whatsapp.md, phase 4): any signed-in person; only public pages.
   app.get('/link-preview', async (c) => c.json(await linkPreview(c.req.query('url'))));

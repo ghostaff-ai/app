@@ -126,7 +126,7 @@ const DECISION_COLUMNS =
 interface MembershipWithOrg {
   role: MembershipRole;
   display_name: string;
-  organizations: { id: string; slug: string; name: string; kind: OrganizationKind } | null;
+  organizations: { id: string; slug: string; name: string; kind: OrganizationKind; logo_path: string | null } | null;
 }
 
 /** Your spaces as the switcher lists them: your personal space first, then by name. */
@@ -138,12 +138,14 @@ export function sortSpaces(list: MyOrganization[]): MyOrganization[] {
 export async function listMyOrganizations(client: SupabaseClient, userId: string): Promise<MyOrganization[]> {
   const { data, error } = await client
     .from('memberships')
-    .select('role, display_name, organizations ( id, slug, name, kind )')
+    .select('role, display_name, organizations ( id, slug, name, kind, logo_path )')
     .eq('user_id', userId)
     .returns<MembershipWithOrg[]>();
   if (error) throw error;
   const spaces = (data ?? []).flatMap((m) =>
-    m.organizations ? [{ ...m.organizations, role: m.role, displayName: m.display_name }] : [],
+    m.organizations
+      ? [{ id: m.organizations.id, slug: m.organizations.slug, name: m.organizations.name, kind: m.organizations.kind, logoPath: m.organizations.logo_path, role: m.role, displayName: m.display_name }]
+      : [],
   );
   return sortSpaces(spaces);
 }
@@ -456,6 +458,23 @@ export async function setMyAvatar(engine: EngineAccess, photo: Blob): Promise<st
 /** Takes your profile photo away. */
 export async function removeMyAvatar(engine: EngineAccess): Promise<void> {
   await callEngine(engine, 'DELETE', '/me/avatar');
+}
+
+/** Renames a company; only its owner (rename_organization). */
+export async function renameOrganization(client: SupabaseClient, orgId: string, name: string): Promise<void> {
+  const { error } = await client.rpc('rename_organization', { target: orgId, new_name: name });
+  if (error) throw error;
+}
+
+/** Sets a company's logo (a small square JPEG); only its owner. Returns its path. */
+export async function setOrganizationLogo(engine: EngineAccess, orgId: string, logo: Blob): Promise<string> {
+  const { logoPath } = await sendToEngine<{ logoPath: string }>(engine, 'POST', `/orgs/${orgId}/logo`, { type: logo.type || 'image/jpeg', data: logo });
+  return logoPath;
+}
+
+/** Takes a company's logo away: its initial again. */
+export async function removeOrganizationLogo(engine: EngineAccess, orgId: string): Promise<void> {
+  await callEngine(engine, 'DELETE', `/orgs/${orgId}/logo`);
 }
 
 /** The photos of an organisation's members who have one, by person. */

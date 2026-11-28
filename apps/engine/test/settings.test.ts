@@ -107,11 +107,11 @@ describe('what settings_read tells the main agent about each agent', () => {
   ];
   function client() {
     const query = (data: unknown[]) => {
-      const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data, error: null }) };
+      const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data, error: null }), maybeSingle: async () => ({ data: data[0] ?? null, error: null }) };
       return q;
     };
     return {
-      from: (t: string) => query(t === 'agents' ? rows : []),
+      from: (t: string) => query(t === 'agents' ? rows : t === 'organizations' ? [{ name: 'Órdago', kind: 'company', logo_path: null }] : []),
       rpc: () => ({ returns: async () => ({ data: [], error: null }) }),
     } as unknown as SupabaseClient;
   }
@@ -309,5 +309,46 @@ describe('a refused settings change, as people read it', () => {
     expect(refusal({ code: '22023', message: 'tools must be up to 50 provider names' })).toMatch(/^Ese cambio no es válido/);
     expect(refusal(new SettingError('No hay ningún agente con ese id en esta organización.'))).toBe('No hay ningún agente con ese id en esta organización.');
     expect(refusal(new Error('fetch failed'))).toBe('No se ha podido hacer el cambio. Prueba otra vez en un momento.');
+  });
+});
+
+describe("the company's name and logo", () => {
+  const ctxWith = (org: { name: string; kind: string; logo_path: string | null }, logo?: SettingsContext['logo']): SettingsContext => {
+    const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: org, error: null }) };
+    const calls: unknown[] = [];
+    const client = { from: () => q, rpc: async (...a: unknown[]) => (calls.push(a), { data: null, error: null }) } as unknown as SupabaseClient;
+    return Object.assign({ client, orgId: 'o', agentId: 'a', ...(logo ? { logo } : {}) }, { calls });
+  };
+  const tool = (name: string) => SETTING_TOOLS.find((t) => t.name === name)!;
+  const company = { name: 'Panadería', kind: 'company', logo_path: null };
+
+  it('shows the name now and after, and renames as the owner who approved', async () => {
+    const ctx = ctxWith(company);
+    expect(await tool('settings_rename_organization').describe!(ctx, { name: ' Panadería Ana ' })).toMatchObject({ preview: 'Ahora: Panadería\nDespués: Panadería Ana' });
+    await tool('settings_rename_organization').run(ctx, { name: 'Panadería Ana' });
+    expect((ctx as unknown as { calls: unknown[] }).calls).toEqual([['rename_organization', { target: 'o', new_name: 'Panadería Ana' }]]);
+  });
+
+  it('leaves a personal space as it is', async () => {
+    const ctx = ctxWith({ name: 'Personal', kind: 'personal', logo_path: null });
+    await expect(tool('settings_rename_organization').describe!(ctx, { name: 'Mío' })).rejects.toBeInstanceOf(SettingError);
+  });
+
+  it('takes a logo only from a photo sent in the conversation', async () => {
+    const used: string[] = [];
+    const logo = { photos: async () => ['logo.jpg'], use: async (n: string) => void used.push(n), remove: async () => {} };
+    await expect(tool('settings_set_logo').describe!(ctxWith(company, logo), { photo: 'otra.jpg' })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool('settings_set_logo').describe!(ctxWith(company), { photo: 'logo.jpg' })).rejects.toBeInstanceOf(SettingError);
+    expect(await tool('settings_set_logo').describe!(ctxWith(company, logo), { photo: 'logo.jpg' })).toMatchObject({ label: 'Cambiar el logo de la empresa' });
+    await tool('settings_set_logo').run(ctxWith(company, logo), { photo: 'logo.jpg' });
+    expect(used).toEqual(['logo.jpg']);
+  });
+
+  it('removes only a logo there is', async () => {
+    let removed = false;
+    const logo = { photos: async () => [], use: async () => {}, remove: async () => void (removed = true) };
+    await expect(tool('settings_set_logo').describe!(ctxWith(company, logo), { remove: true })).rejects.toBeInstanceOf(SettingError);
+    await tool('settings_set_logo').run(ctxWith({ ...company, logo_path: 'orgs/o/x.jpg' }, logo), { remove: true });
+    expect(removed).toBe(true);
   });
 });
