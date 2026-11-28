@@ -1,4 +1,4 @@
--- A company's name and logo (20261129000000_organization_name_and_logo.sql):
+-- A company's name and logo (20261129200000_organization_name_and_logo.sql):
 -- changed only by its owner, never another organisation's; a personal space
 -- keeps its own; the logo is seen by the company's members and nobody else.
 begin;
