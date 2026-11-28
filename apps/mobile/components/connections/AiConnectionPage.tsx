@@ -216,8 +216,10 @@ function NameForm({ connection, onSaved }: { connection: Connection; onSaved: ()
         hint="Para reconocerla en la lista, por ejemplo «Claude de Jaime»."
         placeholder={PROVIDERS[connection.provider as AiProvider]?.name}
         maxLength={60}
+        returnKeyType="done"
         value={name}
         onChangeText={setName}
+        onSubmitEditing={() => (changed && !busy ? void save() : undefined)}
       />
       {changed ? (
         <View className="mt-3">
@@ -255,6 +257,7 @@ function KeyForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const ready = key.trim().length >= 20;
   const save = async () => {
     if (!engine) return;
     setBusy(true);
@@ -280,10 +283,12 @@ function KeyForm({
         autoCorrect={false}
         autoComplete="off"
         secureTextEntry
+        returnKeyType="done"
         value={key}
         onChangeText={setKey}
+        onSubmitEditing={() => (ready && !busy ? void save() : undefined)}
       />
-      <FormButtons ready={key.trim().length >= 20} busy={busy} onSave={() => void save()} onCancel={onCancel} />
+      <FormButtons ready={ready} busy={busy} onSave={() => void save()} onCancel={onCancel} />
       <ErrorText>{error}</ErrorText>
     </View>
   );
@@ -315,6 +320,7 @@ function VertexForm({
       .catch((e) => setError(connectErrorMessage(e, 'vertex')));
   }, [engine, orgId]);
 
+  const ready = project.trim().length >= 6;
   const save = async () => {
     if (!engine) return;
     setBusy(true);
@@ -341,9 +347,18 @@ function VertexForm({
         </Step>
         <Step n={3}>Escribe aquí debajo el ID del proyecto.</Step>
       </ListSection>
-      <Field label="ID del proyecto" placeholder="mi-empresa-ia" autoCapitalize="none" autoCorrect={false} value={project} onChangeText={setProject} />
+      <Field
+        label="ID del proyecto"
+        placeholder="mi-empresa-ia"
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="done"
+        value={project}
+        onChangeText={setProject}
+        onSubmitEditing={() => (ready && !busy ? void save() : undefined)}
+      />
       <Chips label="Región" options={regionLabels} value={REGION_NAMES[region] ?? region} onChange={(label) => setRegion(regionFromLabel(label) ?? region)} />
-      <FormButtons ready={project.trim().length >= 6} busy={busy} onSave={() => void save()} onCancel={onCancel} />
+      <FormButtons ready={ready} busy={busy} onSave={() => void save()} onCancel={onCancel} />
       <ErrorText>{error}</ErrorText>
     </View>
   );
@@ -407,6 +422,11 @@ function ClaudeForm({ orgId, onDone, onCancel }: { orgId: string; onDone: (made:
     reset();
   };
 
+  const codeReady = phase === 'url' && code.trim().length >= 10;
+  const sendCode = () => {
+    if (codeReady) signIn.current?.sendCode(code, engine ?? undefined);
+  };
+
   if (phase === 'idle')
     return (
       <View className="mt-6 gap-2">
@@ -442,13 +462,15 @@ function ClaudeForm({ orgId, onDone, onCancel }: { orgId: string; onDone: (made:
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="off"
+        returnKeyType="go"
         value={code}
         onChangeText={setCode}
+        onSubmitEditing={sendCode}
         editable={phase === 'url'}
       />
       {phase === 'working' ? <Text className="mt-3 px-1 text-footnote text-muted">Comprobando el código con Anthropic…</Text> : null}
       <View className="mt-6 gap-2">
-        <Button label="Conectar" disabled={code.trim().length < 10} busy={phase === 'working'} onPress={() => signIn.current?.sendCode(code, engine ?? undefined)} />
+        <Button label="Conectar" disabled={code.trim().length < 10} busy={phase === 'working'} onPress={sendCode} />
         <Button label="Cancelar" variant="plain" onPress={cancel} />
       </View>
       <ErrorText>{error}</ErrorText>
