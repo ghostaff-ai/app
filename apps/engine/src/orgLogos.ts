@@ -1,5 +1,5 @@
 // A company's logo (Álvaro, 2026-11-28): in the private bucket `avatars` at
-// orgs/<org>/<random>.<ext> (supabase/migrations/20261129000000_organization_
+// orgs/<org>/<random>.<ext> (supabase/migrations/20261129200000_organization_
 // name_and_logo.sql), beside the profile photos. It comes from the app (an
 // owner picks a photo in Empresa → «Nombre y logo») or from a photo sent in a
 // chat, when an owner approves Secretaría's proposal (settings_set_logo). Either
