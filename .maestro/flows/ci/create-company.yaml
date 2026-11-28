@@ -95,6 +95,7 @@ name: A new person creates a company, connects its AI, walks its three tabs and 
     id: "org-name-field"
 - eraseText: 60
 - inputText: "Horno E2E"
+- hideKeyboard
 - tapOn:
     id: "org-name-save"
 - extendedWaitUntil:

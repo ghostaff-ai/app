@@ -93,16 +93,6 @@ export default function EditarEmpresa() {
     >
       <ScreenTitle subtitle="Lo ve todo el equipo">Nombre y logo</ScreenTitle>
 
-      <View className="mt-4 items-center" accessibilityLabel={active.logoPath ? `Logo de ${active.name}` : `Sin logo: se ve la inicial de ${active.name}`}>
-        <SpaceAvatar space={{ ...active, name: name.trim() || active.name }} size={96} />
-      </View>
-
-      <ListSection header="Logo" footer={logoBusy ? 'Subiendo…' : logoError ?? undefined}>
-        <ListRow testID="logo-library" leading={<RowIcon icon={ImageSquare} />} title={active.logoPath ? 'Cambiar el logo' : 'Poner un logo'} onPress={() => void changeLogo('library')} />
-        <ListRow leading={<RowIcon icon={Camera} />} title="Hacer una foto" onPress={() => void changeLogo('camera')} />
-        {active.logoPath ? <ListRow leading={<RowIcon icon={Trash} tone="danger" />} title="Quitar el logo" tone="danger" onPress={() => void removeLogo()} /> : null}
-      </ListSection>
-
       <Field
         testID="org-name-field"
         label="Nombre"
@@ -117,6 +107,16 @@ export default function EditarEmpresa() {
         <Button testID="org-name-save" label="Guardar" disabled={!changed} busy={saving} onPress={() => void save()} />
         <ErrorText>{nameError}</ErrorText>
       </View>
+
+      <View className="mt-10 items-center" accessibilityLabel={active.logoPath ? `Logo de ${active.name}` : `Sin logo: se ve la inicial de ${active.name}`}>
+        <SpaceAvatar space={{ ...active, name: name.trim() || active.name }} size={96} />
+      </View>
+
+      <ListSection header="Logo" footer={logoBusy ? 'Subiendo…' : logoError ?? undefined}>
+        <ListRow testID="logo-library" leading={<RowIcon icon={ImageSquare} />} title={active.logoPath ? 'Cambiar el logo' : 'Poner un logo'} onPress={() => void changeLogo('library')} />
+        <ListRow leading={<RowIcon icon={Camera} />} title="Hacer una foto" onPress={() => void changeLogo('camera')} />
+        {active.logoPath ? <ListRow leading={<RowIcon icon={Trash} tone="danger" />} title="Quitar el logo" tone="danger" onPress={() => void removeLogo()} /> : null}
+      </ListSection>
     </ScrollView>
   );
 }
