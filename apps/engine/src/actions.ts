@@ -14,8 +14,10 @@
 // drafted beside what ran, which is how routing learns a draft was not right.
 
 import { type ActionPart, type EditableField, isActionPart, type MessagePart } from '@ghostaff/shared';
+import type { SettingsContext } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type Membership, Refusal, requireOwner } from './connections';
+import { type LogoStore, logoAccess } from './orgLogos';
 import { type AsPerson, isSettingTool, runSetting } from './settings';
 import { type AgentTools, type EditableSpec, mergeTools } from './tools';
 
@@ -63,6 +65,8 @@ export interface ActionDeps {
   guidedToolsFor?(orgId: string, agentId: string): Promise<AgentTools>;
   /** A client signed in as the approving owner: a settings change runs as them (settings.ts). */
   asPerson?: AsPerson;
+  /** Companies' logos (orgLogos.ts): a proposed logo is a photo sent in the action's conversation. */
+  logos?: LogoStore;
 }
 
 const isUuid = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f-]{36}$/i.test(s);
@@ -121,7 +125,7 @@ export async function approveAction(
     // A setting changes as the owner who approved, through the function the app's screen calls.
     const outcome =
       setting && deps.asPerson && accessToken && a.agentId
-        ? await runSetting({ client: deps.asPerson(accessToken), orgId: a.orgId, agentId: a.agentId }, a.tool, input)
+        ? await runSetting(settingsAs(deps, deps.asPerson(accessToken), a), a.tool, input)
         : await (await toolsOf(deps, a)).run(a.tool, input);
     status = outcome.isError ? 'failed' : 'done';
     result = outcome.content.slice(0, 4000);
@@ -130,6 +134,16 @@ export async function approveAction(
     await deps.actions.updateCard(a.messageId, a.id, { status, result, decidedBy: owner.displayName });
   }
   return { status, result };
+}
+
+/** Who an approved setting runs as and for: the owner who approved, in the action's organisation and conversation. */
+function settingsAs(deps: ActionDeps, client: SupabaseClient, a: ActionRecord): SettingsContext {
+  return {
+    client,
+    orgId: a.orgId,
+    agentId: a.agentId!,
+    ...(deps.logos ? { logo: logoAccess(deps.logos, client, a.orgId, a.threadId) } : {}),
+  };
 }
 
 export async function rejectAction(deps: ActionDeps, userId: string, id: unknown): Promise<{ status: 'rejected' }> {

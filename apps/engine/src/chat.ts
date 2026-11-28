@@ -30,6 +30,7 @@ import { askRunner, delegateRun } from './runner';
 import { BRING_TOOL, type Bring, broughtWithBrief, DEEP_TOOL, delegationTools, RUNS_TOOL } from './delegation';
 import { agentJob, isMainAgent } from '@ghostaff/shared/services';
 import { NOTHING_NEW } from './runner';
+import { type LogoStore, logoAccess } from './orgLogos';
 import { type AsPerson, settingsTools, unaskedSettingsTools } from './settings';
 import { type AgentTools, mergeTools, NO_TOOLS, restrictTo } from './tools';
 import { type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_FILES, ownMemoryLines } from './memory';
@@ -224,6 +225,8 @@ export interface ChatDeps {
   toolsFor(orgId: string): Promise<AgentTools>;
   /** A client signed in as a person: the main agent reads the settings as whoever asked (settings.ts). */
   asPerson?: AsPerson;
+  /** Companies' logos (orgLogos.ts): the main agent proposes one from a photo sent in the conversation. */
+  logos?: LogoStore;
   /**
    * The engine's own client (service role), for the one setting a turn nobody asked for may read:
    * who the organisation works with (unaskedSettingsTools). Without it, such a turn has no settings tools.
@@ -830,7 +833,10 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     const leads = settings && !!thread && !!deps.jobs && !!userId;
     if (asked && deps.asPerson && accessToken) {
       // Every agent may propose its own routines; the main agent every setting.
-      mine = mergeTools(mine, settingsTools({ client: deps.asPerson(accessToken), orgId: who.orgId, agentId: who.id, userId: asker?.userId, onlySelf: !settings }));
+      const client = deps.asPerson(accessToken);
+      // A logo it proposes is a photo sent in this conversation (orgLogos.ts).
+      const logo = deps.logos && thread ? { logo: logoAccess(deps.logos, client, who.orgId, thread.id) } : {};
+      mine = mergeTools(mine, settingsTools({ client, orgId: who.orgId, agentId: who.id, userId: asker?.userId, onlySelf: !settings, ...logo }));
       if (leads && thread && deps.jobs && userId) {
         const jobs = deps.jobs;
         mine = mergeTools(

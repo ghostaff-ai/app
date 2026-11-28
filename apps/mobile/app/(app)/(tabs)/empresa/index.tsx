@@ -3,7 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Avatar } from '@/components/chat/Message';
-import { Brain, Buildings, Camera, CaretDown, FolderSimple, Handshake, Icon, LinkSimple, SignOut, Trash, Tray, UserPlus } from '@/components/icons';
+import { Brain, Buildings, Camera, CaretDown, FolderSimple, Handshake, Icon, LinkSimple, PencilSimple, SignOut, Trash, Tray, UserPlus } from '@/components/icons';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { ListRow, ListSection, RowIcon } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
@@ -20,7 +20,8 @@ import { usePalette } from '@/lib/theme';
 
 // Empresa, the third tab (three-tabs.md, decision 11), called Perfil in a
 // personal space, which is otherwise the same page (spaces.ts): the organisation
-// itself. Its name on top opens the switcher; then Conexiones, first and one
+// itself. Its name on top opens the switcher; then, for a company's owner, its
+// name and logo (editar.tsx); Conexiones, first and one
 // tap away; the people in it and inviting more; who it works with outside
 // (external-parties.md, decision 5); its memory, what the main agent filed
 // (business-brain.md); Registro, what it decided;
@@ -116,6 +117,10 @@ export default function Empresa() {
       </Text>
 
       <ListSection>
+        {/* A company's owner changes its name and logo; a personal space has neither. */}
+        {owner && active.kind === 'company' ? (
+          <ListRow testID="edit-org" leading={<RowIcon icon={PencilSimple} />} title="Nombre y logo" chevron onPress={() => router.push('/empresa/editar')} />
+        ) : null}
         <ListRow
           testID="open-connections"
           leading={<RowIcon icon={LinkSimple} />}

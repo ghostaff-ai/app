@@ -5,7 +5,8 @@ name: A new person creates a company, connects its AI, walks its three tabs and 
 # to connect an AI account (the step can't be skipped; a stand-in key and a
 # stand-in subscription are written into the local database, scripts/connect-ai.js),
 # land on Equipo, fill a vacancy, and open Decisiones, then Empresa's Registro
-# and Conexiones (only what is connected, then «Añadir conexión»). In
+# and Conexiones (only what is connected, then «Añadir conexión»), renaming the
+# company on the way through «Nombre y logo». In
 # Conexiones the owner moves the key below the subscription.
 - evalScript: ${output.email = 'e2e-co-' + Date.now() + '@ghostaff.test'}
 - evalScript: ${output.company = 'Panadería E2E ' + Date.now().toString().slice(-6)}
@@ -83,6 +84,22 @@ name: A new person creates a company, connects its AI, walks its three tabs and 
     visible: "Lo decidido, lo último primero."
     timeout: 20000
 - back
+# «Nombre y logo»: the owner renames the company, and Empresa shows the new name.
+- tapOn:
+    id: "edit-org"
+- extendedWaitUntil:
+    visible:
+      id: "org-name-field"
+    timeout: 15000
+- tapOn:
+    id: "org-name-field"
+- eraseText: 60
+- inputText: "Horno E2E"
+- tapOn:
+    id: "org-name-save"
+- extendedWaitUntil:
+    visible: "Horno E2E"
+    timeout: 20000
 - tapOn:
     id: "open-connections"
 # Conexiones lists only what is connected: the two AI accounts, in the order

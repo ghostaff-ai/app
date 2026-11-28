@@ -28,6 +28,7 @@ export default function EmpresaLayout() {
       <Stack.Screen name="externos/index" options={{ title: '' }} />
       <Stack.Screen name="externos/[id]" options={{ title: '' }} />
       <Stack.Screen name="memoria" options={{ title: '' }} />
+      <Stack.Screen name="editar" options={{ title: '' }} />
     </Stack>
   );
 }

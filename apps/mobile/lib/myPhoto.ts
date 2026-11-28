@@ -1,15 +1,16 @@
-import { removeMyAvatar, setMyAvatar } from '@ghostaff/shared/services';
+import { removeMyAvatar, removeOrganizationLogo, setMyAvatar, setOrganizationLogo } from '@ghostaff/shared/services';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import type { EngineAccess } from '@ghostaff/shared/services';
 
-// Your profile photo (Jaime, 2026-11-26): picked from the library or taken with
-// the camera, cut square, shrunk to 512 px and sent as JPEG.
+// Your profile photo (Jaime, 2026-11-26), and a company's logo (Álvaro,
+// 2026-11-28): picked from the library or taken with the camera, cut square,
+// shrunk to 512 px and sent as JPEG.
 
 export const PHOTO_SIDE = 512;
 
-/** Picks, shrinks and sends a new photo; null when the person closed the picker; 'denied' without the camera. */
-export async function changeMyPhoto(engine: EngineAccess, source: 'library' | 'camera'): Promise<string | null | 'denied'> {
+/** A square JPEG from the library or the camera; null when the person closed the picker; 'denied' without the camera. */
+async function pickSquarePhoto(source: 'library' | 'camera'): Promise<Blob | null | 'denied'> {
   if (source === 'camera') {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) return 'denied';
@@ -25,9 +26,25 @@ export async function changeMyPhoto(engine: EngineAccess, source: 'library' | 'c
     .renderAsync();
   const saved = await square.saveAsync({ format: SaveFormat.JPEG, compress: 0.85 });
   const blob = await (await fetch(saved.uri)).blob();
-  return setMyAvatar(engine, blob.type ? blob : new Blob([blob], { type: 'image/jpeg' }));
+  return blob.type ? blob : new Blob([blob], { type: 'image/jpeg' });
+}
+
+/** Picks, shrinks and sends a new photo; null when the person closed the picker; 'denied' without the camera. */
+export async function changeMyPhoto(engine: EngineAccess, source: 'library' | 'camera'): Promise<string | null | 'denied'> {
+  const photo = await pickSquarePhoto(source);
+  return photo === null || photo === 'denied' ? photo : setMyAvatar(engine, photo);
 }
 
 export async function removeMyPhoto(engine: EngineAccess): Promise<void> {
   await removeMyAvatar(engine);
+}
+
+/** Picks, shrinks and sends a company's new logo; null when the person closed the picker; 'denied' without the camera. */
+export async function changeOrgLogo(engine: EngineAccess, orgId: string, source: 'library' | 'camera'): Promise<string | null | 'denied'> {
+  const photo = await pickSquarePhoto(source);
+  return photo === null || photo === 'denied' ? photo : setOrganizationLogo(engine, orgId, photo);
+}
+
+export async function removeOrgLogo(engine: EngineAccess, orgId: string): Promise<void> {
+  await removeOrganizationLogo(engine, orgId);
 }
