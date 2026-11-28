@@ -83,6 +83,7 @@ Limits: 12 blocks, 200 points a series, 20 items a list, 200 characters a text, 
 - [x] App: the proposal as a deck card (the block drawn, «Ahora no» and «Añadir», no swipe, no undo, a tap opens the agent's page) and under «Su foto» (`ProposalView`); jest.
 - [ ] Tried on the beta with a real model.
 
-**PR 4, Empresa: «Cómo va cada área»**, every agent's goal in one list.
+**PR 4, Empresa: «Cómo va cada área»**
+- [x] `listAgentPhotos`; `components/photo/AreaGoals.tsx`: each agent's first goal, one row with its ghost, value, a small line against its path and its verdict; a tap opens the agent. Under the organisation's name on Empresa, only when some agent keeps a goal.
 
 **Later, when an agent needs them**: table, cohorts, funnel, calendar, list with images, map; and the blocks a person acts on (an OK on a post, moving an organiser), stored as answers the agent reads, as decisions are. A proposal counted in the Decisiones tab's badge, and a «Más tarde» that lasts past the screen, when people miss them.

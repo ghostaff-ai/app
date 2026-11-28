@@ -9,6 +9,8 @@ jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: j
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: mockActive, organizations: [mockActive] }) }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: null, signOut: jest.fn() }) }));
 jest.mock('@/lib/hooks/useChat', () => ({ useMembers: () => ({ members: [], reload: jest.fn() }) }));
+jest.mock('@/lib/hooks/useAgents', () => ({ useAgents: () => ({ items: [], loading: false, error: null, reload: jest.fn() }) }));
+jest.mock('@/components/photo/AreaGoals', () => ({ AreaGoals: () => null, useAgentPhotos: () => ({ photos: [], reload: jest.fn() }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useConnections: () => ({ items: [], reload: jest.fn() }), useEngine: () => null }));
 jest.mock('@/lib/profile/ProfileContext', () => ({ useProfile: () => ({ profile: { fullName: 'Ana', occupation: null, heardFrom: null, avatarPath: null }, reload: jest.fn() }) }));
 jest.mock('@/lib/myPhoto', () => ({ changeMyPhoto: jest.fn(), removeMyPhoto: jest.fn() }));

@@ -4,12 +4,14 @@ import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Avatar } from '@/components/chat/Message';
 import { Brain, Buildings, Camera, CaretDown, FolderSimple, Handshake, Icon, LinkSimple, PencilSimple, SignOut, Trash, Tray, UserPlus } from '@/components/icons';
+import { AreaGoals, useAgentPhotos } from '@/components/photo/AreaGoals';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { ListRow, ListSection, RowIcon } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useAvatars } from '@/lib/avatars';
 import { changeMyPhoto, removeMyPhoto } from '@/lib/myPhoto';
 import { useProfile } from '@/lib/profile/ProfileContext';
+import { useAgents } from '@/lib/hooks/useAgents';
 import { useMembers } from '@/lib/hooks/useChat';
 import { useConnections, useEngine } from '@/lib/hooks/useConnections';
 import { useExternalParties } from '@/lib/hooks/useExternalParties';
@@ -20,8 +22,9 @@ import { usePalette } from '@/lib/theme';
 
 // Empresa, the third tab (three-tabs.md, decision 11), called Perfil in a
 // personal space, which is otherwise the same page (spaces.ts): the organisation
-// itself. Its name on top opens the switcher; then, for a company's owner, its
-// name and logo (editar.tsx); Conexiones, first and one
+// itself. Its name on top opens the switcher; then how each area goes against
+// its goal (agent-photo.md PR 3), when its agents keep one; then, for a
+// company's owner, its name and logo (editar.tsx); Conexiones, first and one
 // tap away; the people in it and inviting more; who it works with outside
 // (external-parties.md, decision 5); its memory, what the main agent filed
 // (business-brain.md); Registro, what it decided;
@@ -69,12 +72,17 @@ export default function Empresa() {
   const connections = useConnections(orgId);
   const { members, reload: reloadMembers } = useMembers(orgId);
   const externals = useExternalParties(orgId);
+  const agents = useAgents(orgId);
+  const { photos, reload: reloadPhotos } = useAgentPhotos(orgId);
   const { reload: reloadConnections } = connections;
+  const { reload: reloadAgents } = agents;
   useFocusEffect(
     useCallback(() => {
       void reloadConnections();
       void reloadMembers();
-    }, [reloadConnections, reloadMembers]),
+      void reloadAgents();
+      void reloadPhotos();
+    }, [reloadConnections, reloadMembers, reloadAgents, reloadPhotos]),
   );
   if (!active) return null;
   const owner = active.role === 'owner';
@@ -115,6 +123,8 @@ export default function Empresa() {
       <Text className="mt-1 text-base text-muted">
         Firmas como {active.displayName}
       </Text>
+
+      <AreaGoals agents={agents.items} photos={photos} />
 
       <ListSection>
         {/* A company's owner changes its name and logo; a personal space has neither. */}
