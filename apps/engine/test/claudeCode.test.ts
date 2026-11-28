@@ -3,7 +3,15 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { childEnv, outputForLog, parseSignInOutput, Slots, spawnInTerminal, stripTerminal } from '../src/claudeCode';
+import {
+  childEnv,
+  outputForLog,
+  parseSignInOutput,
+  Slots,
+  spawnInTerminal,
+  stripTerminal,
+  terminalCommand,
+} from '../src/claudeCode';
 
 // What `claude setup-token` 2.1.317 printed in a pty on this machine, up to a
 // wrong code pasted in (the PKCE challenge and state replaced).
@@ -81,7 +89,25 @@ describe('a token at the very end', () => {
   });
 });
 
+describe('which script runs the terminal', () => {
+  it("is util-linux's on Linux, the command in -c", () => {
+    expect(terminalCommand('linux', 'claude setup-token')).toEqual({
+      file: 'script',
+      args: ['-qfc', 'stty cols 2000 rows 50; exec claude setup-token', '/dev/null'],
+    });
+  });
+
+  it("is BSD's on macOS: the file, then the command, with a real pipe for stdin", () => {
+    const { file, args } = terminalCommand('darwin', 'claude setup-token');
+    expect(file).toBe('/bin/bash');
+    expect(args[1]).toContain('exec script -q /dev/null /bin/sh -c "$1"');
+    expect(args.at(-1)).toBe('stty cols 2000 rows 50; exec claude setup-token');
+  });
+});
+
+/** util-linux's script (Linux) or BSD's (macOS, always there). */
 const hasScript = (() => {
+  if (process.platform === 'darwin') return true;
   try {
     execFileSync('script', ['--version'], { stdio: 'ignore' });
     return process.platform === 'linux';
@@ -91,6 +117,24 @@ const hasScript = (() => {
 })();
 
 describe.runIf(hasScript)('a program in a terminal under script (the real thing, without Claude Code)', () => {
+  it('passes what we write through to it', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'claude-test-'));
+    try {
+      const p = spawnInTerminal(home, `sh -c 'printf "code> "; IFS= read -r c; printf "\\ngot:%s\\n${TOKEN}\\n" "$c"'`);
+      let out = '';
+      p.onOutput((c) => {
+        if (!out.includes('code>') && (out + c).includes('code>')) p.write('abc\r');
+        out += c;
+      });
+      const code = await new Promise<number | null>((r) => p.onExit(r));
+      expect(code).toBe(0);
+      expect(stripTerminal(out)).toContain('got:abc');
+      expect(parseSignInOutput(out).token).toBe(TOKEN);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it('hands over all its output, the last bytes included, before saying it ended', async () => {
     const home = mkdtempSync(join(tmpdir(), 'claude-test-'));
     try {
@@ -104,7 +148,8 @@ describe.runIf(hasScript)('a program in a terminal under script (the real thing,
     }
   });
 
-  it('stopping it leaves nothing running in its terminal', async () => {
+  // Reads /proc, so Linux only.
+  it.runIf(process.platform === 'linux')('stopping it leaves nothing running in its terminal', async () => {
     const home = mkdtempSync(join(tmpdir(), 'claude-test-'));
     const marker = `${Math.floor(Math.random() * 1e6) + 1000}`;
     const running = () =>
