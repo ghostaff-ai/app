@@ -41,6 +41,7 @@ import { decisionBriefs } from './decisionAsks';
 import { expireRuns } from './jobs';
 import { resumeDue } from './runResume';
 import type { ChatDeps } from './chat';
+import { retryPausedReplies } from './chat';
 import { linkTools } from './links';
 import { cloudRunLauncher, supabaseJobStore, supabaseRunnerStore } from './jobsStore';
 import { supabaseOrgSecretStore } from './orgSecrets';
@@ -335,6 +336,8 @@ const app = createApp({
       const transcriptsSwept = await sweepTranscripts(runner);
       // Before the timetable: a paused run holds its agent, and carries on before anything new starts.
       const resumed = await resumeDue(chatDeps, jobs);
+      // Replies paused because every AI account was at its limit (chat.ts). Never throws.
+      const repliesRetried = await retryPausedReplies(chatDeps);
       const started = await startScheduled(chatDeps, jobs);
       // Routines (agent-routines.md): a failure here never hides what the rest of the tick did.
       const routines = await startRoutines(chatDeps, jobs, routineStore).catch((e) => {
@@ -345,7 +348,7 @@ const app = createApp({
       const digests = await digestDue({ chat: chatStore, writerFor: chatDeps.writerFor, costOf, general: generalStore });
       // After the runs and routines, so what they just posted goes out in this tick. Never throws.
       const pushes = await pushTick(outbox, pushTransport);
-      return { records: made.length, synced: synced.map((s) => ({ org: s.org, ok: s.ok })), expired, transcriptsSwept, resumed, started, routines, digests, pushes };
+      return { records: made.length, synced: synced.map((s) => ({ org: s.org, ok: s.ok })), expired, transcriptsSwept, resumed, repliesRetried, started, routines, digests, pushes };
     },
   },
 });

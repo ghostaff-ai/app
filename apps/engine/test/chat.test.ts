@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import type { DecisionOpener } from '../src/decisionAsks';
 import type { GeneralStore } from '../src/generalDigest';
-import { type AiAccount, AiFailure, type AiUse, type ChatAgent, type ChatStore, type ChatThreadHead, type Level, systemPrompt, toTurns, waitingRuns, whoAnswers, type Writer } from '../src/chat';
+import { type AiAccount, AiFailure, type AiUse, type ChatAgent, type ChatDeps, type ChatStore, retryPausedReplies, type ChatThreadHead, type Level, systemPrompt, toTurns, waitingRuns, whoAnswers, type Writer } from '../src/chat';
 import { CONVERSATION_TOOL, type ConversationSummary, type MessageQuery, stampOf } from '../src/context';
 import type { AskRecord, AskStore } from '../src/accountAsks';
 import type { AsPerson } from '../src/settings';
@@ -72,6 +72,8 @@ function setup(
     links?: AgentTools;
     /** Agents that run on a runner (jobs.ts): with it, the main agent leads with delegation.ts's tools. */
     jobs?: JobDeps;
+    /** The store pauses replies at the limit (pauseReply, pausedReplies). */
+    pausing?: boolean;
   } = {},
 ) {
   const threadAgent = opts.agent ?? finanzas;
@@ -88,6 +90,7 @@ function setup(
   let startedAt = 0; // where the reply sits: it was created when it started
   const replier = new Map<string, ChatAgent>();
   const replyTo = new Map<string, string | null>();
+  const paused = new Map<string, Date>();
   const chat: ChatStore = {
     levelFor: async (a, u) => levels[a === REDES ? `${u}/redes` : u] ?? 'none',
     threadLevelFor: async (_t, u) => opts.threadLevels?.[u] ?? levels[u] ?? 'none',
@@ -129,7 +132,19 @@ function setup(
         });
       }
     },
-    deleteMessage: async () => {},
+    deleteMessage: async (id) => {
+      if (id === working) working = null;
+      paused.delete(id);
+    },
+    ...(opts.pausing
+      ? {
+          pauseReply: async (id: string, at: Date) => {
+            paused.set(id, at);
+          },
+          pausedReplies: async (at: Date) =>
+            [...paused.entries()].filter(([, when]) => when.getTime() <= at.getTime()).map(([id]) => ({ id, threadId: THREAD })),
+        }
+      : {}),
     touchThread: async () => {},
     agentChat: async (agentId) => {
       const id = '30000000-0000-0000-0000-000000000009';
@@ -152,12 +167,7 @@ function setup(
       onText('bien.');
     });
   const asked: Array<{ system: string; messages: unknown; account?: string }> = [];
-  const app = createApp({
-    store: {} as never,
-    vault: new MemoryVault(),
-    checks: {} as never,
-    userFromToken: async (t) => (t.startsWith('token-') ? t.slice(6) : null),
-    chat: {
+  const chatDeps: ChatDeps = {
       chat,
       flushMs: 0,
       writerFor: async (_org, account) => async (req) => {
@@ -175,7 +185,13 @@ function setup(
       links: opts.links,
       general: opts.heard,
       jobs: opts.jobs,
-    },
+    };
+  const app = createApp({
+    store: {} as never,
+    vault: new MemoryVault(),
+    checks: {} as never,
+    userFromToken: async (t) => (t.startsWith('token-') ? t.slice(6) : null),
+    chat: chatDeps,
     accounts: {} as never,
     actions: {} as never,
   });
@@ -185,7 +201,7 @@ function setup(
       headers: { Authorization: `Bearer token-${user}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-  return { call, updates, asked, threads, proposed, used, summaries, searched };
+  return { call, updates, asked, threads, proposed, used, summaries, searched, paused, chatDeps };
 }
 
 describe('several AI accounts', () => {
@@ -282,6 +298,80 @@ describe('several AI accounts', () => {
     restore();
     console.error = errors;
     expect(asked.map((a) => a.account)).toEqual(['sub-1']);
+    expect(updates.at(-1)?.state).toBe('failed');
+  });
+
+  it('every one at its limit before a word: the reply waits, says until when, and answers by itself then', async () => {
+    const restore = quiet();
+    // 2026-11-21 13:40 in Madrid; the API key said no reset time: tried again after five minutes.
+    const atLimit = (resetsAt: string) => async () => {
+      throw new AiFailure('limited', 'claude code failed (429)', { fiveHour: { utilization: 1, resetsAt, status: 'rejected' } });
+    };
+    let free = false;
+    const { call, updates, asked, paused, chatDeps } = setup({
+      pausing: true,
+      accounts: [sub1, sub2],
+      writers: {
+        'sub-1': async (req) => (free ? req.onText('Ya estoy.') : atLimit('2099-11-21T12:40:00Z')()),
+        'sub-2': atLimit('2099-11-21T13:40:00Z'),
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked.map((a) => a.account)).toEqual(['sub-1', 'sub-2']);
+    const [id, at] = [...paused.entries()][0]!;
+    expect(at.toISOString()).toBe('2099-11-21T12:41:00.000Z');
+    expect(updates.at(-1)).toMatchObject({ id, steps: [expect.stringMatching(/^Las cuentas de IA de la organización han llegado a su límite de uso\. Te contesto el \S+ a las 13:41, sin que tengas que escribir nada$/)] });
+    expect(updates.some((u) => u.state === 'failed')).toBe(false);
+
+    // Not due yet: nothing; once due, the waiting message goes and the reply is written.
+    expect(await retryPausedReplies(chatDeps, new Date('2099-11-21T12:00:00Z'))).toBe(0);
+    free = true;
+    expect(await retryPausedReplies(chatDeps, new Date('2099-11-21T12:41:00Z'))).toBe(1);
+    restore();
+    expect(paused.size).toBe(0);
+    expect(updates.at(-1)).toMatchObject({ text: 'Ya estoy.', state: 'done' });
+  });
+
+  it('an API key at its limit with no reset time: waits five minutes', async () => {
+    const restore = quiet();
+    const { call, paused } = setup({
+      pausing: true,
+      accounts: [key],
+      writers: {
+        'key-1': async () => {
+          throw Object.assign(new Error('429'), { status: 429 });
+        },
+      },
+    });
+    const before = Date.now();
+    await call('ana', `/threads/${THREAD}/reply`);
+    restore();
+    const at = [...paused.values()][0]!.getTime();
+    expect(at - before).toBeGreaterThanOrEqual(5 * 60_000);
+    expect(at - Date.now()).toBeLessThanOrEqual(6 * 60_000 + 1000);
+  });
+
+  it('a limit with another failure among the accounts still fails, as before', async () => {
+    const restore = quiet();
+    const errors = console.error;
+    console.error = () => {};
+    const { call, updates, paused } = setup({
+      pausing: true,
+      accounts: [sub1, key],
+      writers: {
+        'sub-1': async () => {
+          throw new AiFailure('limited', 'claude code failed (429)', { fiveHour: { utilization: 1, resetsAt: '2099-01-01T00:00:00Z', status: 'rejected' } });
+        },
+        'key-1': async () => {
+          throw Object.assign(new Error('401'), { status: 401 });
+        },
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    restore();
+    console.error = errors;
+    expect(paused.size).toBe(0);
     expect(updates.at(-1)?.state).toBe('failed');
   });
 

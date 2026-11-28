@@ -16,7 +16,7 @@
 // link it is given (links.ts). No mail yet: it says so when asked.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { type AgentGhost, type ChatMessage, isDocumentPart, type Limits, MAIN_AGENT_NAME, messageText, splitMentions, type TokenUsage } from '@ghostaff/shared';
+import { type AgentGhost, atLimit, type ChatMessage, isDocumentPart, type Limits, MAIN_AGENT_NAME, messageText, splitMentions, type TokenUsage } from '@ghostaff/shared';
 import type { AccountAskPart, ActionPart, DecisionPart, EditableField, GuidePart } from '@ghostaff/shared';
 import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, proposeDecision } from './decisionAsks';
 import { ASK_TOOL, ASK_TOOLS, askResumable, type AskStore, proposeAsk } from './accountAsks';
@@ -27,6 +27,7 @@ import { editableOf, previewOf } from './actions';
 import { Refusal } from './connections';
 import { askJob, type JobDeps } from './jobs';
 import { askRunner, delegateRun } from './runner';
+import { freeAt, whenText } from './runResume';
 import { BRING_TOOL, type Bring, broughtWithBrief, DEEP_TOOL, delegationTools, RUNS_TOOL } from './delegation';
 import { agentJob, isMainAgent } from '@ghostaff/shared/services';
 import { NOTHING_NEW } from './runner';
@@ -155,6 +156,13 @@ export interface ChatStore extends ContextStore {
   startReply(thread: ChatThreadHead, agent: ChatAgent, steps: string[], opts?: { routineId?: string; replyTo?: string }): Promise<string | null>;
   /** Removes a message: a routine's answer that had nothing to tell. */
   deleteMessage(id: string): Promise<void>;
+  /**
+   * Keeps a reply «working» until `retryAt`: every AI account was at its limit (pausedReplies). Absent where
+   * replies are not paused: they fail, as before.
+   */
+  pauseReply?(id: string, retryAt: Date): Promise<void>;
+  /** Paused replies due by `now`, oldest first. */
+  pausedReplies?(now: Date): Promise<{ id: string; threadId: string }[]>;
   /** With `text`, the message's parts become that text followed by `cards` (approvals, asks for an account). */
   updateReply(id: string, patch: { text?: string; cards?: Card[]; steps?: string[]; state?: 'working' | 'done' | 'failed' }): Promise<void>;
   /** Records an action the agent proposes, for an owner to approve (actions.ts); returns its id. */
@@ -262,6 +270,48 @@ const isUuid = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f-]
 const NO_ACCOUNT =
   'Para contestarte necesito una cuenta de IA conectada. Quien es propietario de la empresa puede conectarla en Conexiones.';
 const FAILED = 'No he podido contestar ahora. Vuelve a escribirme en un momento.';
+
+/** An account at its limit that did not say until when (an API key's 429): tried again after this. */
+const SOON_MS = 5 * 60_000;
+
+/** The limits an account reported at its limit, or a short one when it reported none (an API key's 429). */
+function limitsOrSoon(limits: Limits | null, at: Date): Limits {
+  return limits && atLimit(limits, at)
+    ? limits
+    : { fiveHour: { utilization: 1, resetsAt: new Date(at.getTime() + SOON_MS).toISOString(), status: 'rejected' } };
+}
+
+/** What a reply paused at the limit says, without its final full stop (StatusLine shows «…» after it). */
+export function pausedReplyText(free: { at: Date; weekly: boolean }, from: Date): string {
+  const when = whenText(free.at, from);
+  return free.weekly
+    ? `Las cuentas de IA de la organización han llegado a su límite semanal. Te contesto ${when}, sin que tengas que escribir nada. ` +
+        'Si alguien propietario añade otra cuenta en Conexiones, contesto antes'
+    : `Las cuentas de IA de la organización han llegado a su límite de uso. Te contesto ${when}, sin que tengas que escribir nada`;
+}
+
+/**
+ * On the tick: answers every reply paused at the limit that is due. Its «working» message goes, and the chat
+ * answers what waits in it as after any reply, each person's message with its author's rights. Never throws.
+ */
+export async function retryPausedReplies(deps: ChatDeps, now: Date = new Date()): Promise<number> {
+  if (!deps.chat.pausedReplies) return 0;
+  let answered = 0;
+  try {
+    for (const r of await deps.chat.pausedReplies(now)) {
+      try {
+        const thread = await deps.chat.thread(r.threadId);
+        await deps.chat.deleteMessage(r.id);
+        if (thread && (await answerWaiting(deps, thread)).replied) answered += 1;
+      } catch (e) {
+        console.error('paused reply not answered', r.id, e instanceof Error ? e.message : typeof e);
+      }
+    }
+  } catch (e) {
+    console.error('paused replies not read', e instanceof Error ? e.message : typeof e);
+  }
+  return answered;
+}
 
 /** «martes, 18 de noviembre de 2026, 10:30», in Madrid: what «today» means to the agent. */
 export function madridNow(at: Date): string {
@@ -548,6 +598,8 @@ async function writeReply(
   given: AgentTools,
   who: { threadId: string; userId: string },
   first = 'Leyendo la conversación',
+  /** A person's message waits for it (answerWaiting): every account at its limit pauses it instead of failing it. */
+  opts: { pauseAtLimit?: boolean } = {},
 ): Promise<{ text: string; ok: boolean }> {
   // Every reply may search the conversation it answers in (context.ts).
   const tools = mergeTools(conversationTools(deps.chat, who.threadId, agent.id), given);
@@ -673,6 +725,8 @@ async function writeReply(
       return { text: NO_ACCOUNT, ok: false };
     }
     await deps.chat.updateReply(replyId, { steps });
+    // Every account at its limit before a word: the limits each one reported, to say when it is back.
+    const limitsMet: Limits[] = [];
     // The first account answers; the next one only if it fails before writing a word or running a tool.
     for (const [i, account] of accounts.entries()) {
       const last = i === accounts.length - 1;
@@ -710,7 +764,17 @@ async function writeReply(
         const kind = failureKind(e);
         console.warn('ai account failed', account.provider, kind, e instanceof Error ? e.message.slice(0, 200) : typeof e);
         if (kind !== 'busy') void recordUse(deps.chat, deps.costOf, { orgId: agent.orgId, agentId: agent.id, messageId: replyId }, account, kind, got.usage, e instanceof AiFailure ? e.limits : null);
-        if (started || last) throw e;
+        if (kind === 'limited' && !started) limitsMet.push(limitsOrSoon(e instanceof AiFailure ? e.limits : null, new Date(now())));
+        if (started || last) {
+          // Nothing written, and every account at its limit: the reply waits and answers by itself (runResume.ts).
+          if (!started && limitsMet.length === accounts.length && opts.pauseAtLimit && deps.chat.pauseReply && !text.trim() && cards.length === 0) {
+            const free = freeAt(limitsMet, new Date(now())) ?? { at: new Date(now() + SOON_MS), weekly: false };
+            await deps.chat.pauseReply(replyId, free.at);
+            await deps.chat.updateReply(replyId, { steps: [pausedReplyText(free, new Date(now()))] });
+            return { text: '', ok: false };
+          }
+          throw e;
+        }
       }
     }
     await pending;
@@ -1016,7 +1080,9 @@ export async function answerWaiting(
         }
         // Read now, so a second agent reads the first one's answer too; never what was written after the message it answers.
         const mine = await reachOf(who, placeIn(thread, who, agent), { userId: run.authorId, accessToken: token }, thread);
-        await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id), mine.tools, { threadId: thread.id, userId: run.authorId });
+        await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id), mine.tools, { threadId: thread.id, userId: run.authorId }, undefined, {
+          pauseAtLimit: true,
+        });
         await summarizeIfLong(deps, thread, who);
         replied = true;
         // A chat agent the main agent brought in answers now, in the same chat (delegation.ts).

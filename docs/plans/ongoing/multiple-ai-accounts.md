@@ -58,7 +58,7 @@ The ask: La Mesa, in Órdago, stopped at «You've hit your 5-hour limit» on its
 
 Built in `apps/engine/src/runResume.ts` and `apps/runner/src/resume.ts`, migration `20261129200000_run_resume.sql`; how it works is in [architecture.md](../../architecture.md), «Our runner», step 7. What is still open:
 
-- [ ] The chat's own replies when every account is at its limit: today they say so and stop; they should answer by themselves once one is free («te contesto a las 15:41»). A PR of its own.
+- [x] The chat's own replies when every account is at its limit, before a word: the reply stays «working» saying «Las cuentas de IA de la organización han llegado a su límite de uso. Te contesto a las 15:41, sin que tengas que escribir nada», and the tick answers then (`chat.ts` `retryPausedReplies`, `messages.retry_at`, migration `20261129300000_paused_replies.sql`). An API key's 429, which says no reset time, waits five minutes. Only a person's message waiting in the chat pauses; an introduction, a routine's answer or «Retomando» still fail as before, and so does a mix of a limit and another failure.
 - [ ] Seen on the beta: a real run at a limit that carries on its conversation in a second execution (`claude -p --resume` on a session copied into a new container was only tried in tests with git, not with Claude Code itself).
 - A decision a run opened and pushed before a pause is not listed in its final message (it still reaches Hoy through the sync).
 
