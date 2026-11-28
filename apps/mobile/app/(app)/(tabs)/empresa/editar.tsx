@@ -10,7 +10,7 @@ import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { changeOrgLogo, removeOrgLogo } from '@/lib/myPhoto';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
-import { useTabScreenTop } from '@/lib/tabs';
+import { useTabStackScreenTop } from '@/lib/tabs';
 
 // «Nombre y logo», in Empresa (Álvaro, 2026-11-28): a company's owner changes
 // its name and its logo. A logo applies as soon as it is picked; the name when
@@ -20,7 +20,7 @@ import { useTabScreenTop } from '@/lib/tabs';
 export default function EditarEmpresa() {
   const { active, reload } = useActiveOrg();
   const engine = useEngine();
-  const top = useTabScreenTop();
+  const top = useTabStackScreenTop();
   const desktop = useIsDesktop();
   const [name, setName] = useState(active?.name ?? '');
   const [saving, setSaving] = useState(false);

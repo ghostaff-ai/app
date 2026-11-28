@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { HeaderOptions } from 'expo-router/react-navigation';
 import { useIsDesktop } from './layout';
 
 // On the phone the tab bar is the system's, at the bottom (expo-router's
@@ -15,15 +16,46 @@ import { useIsDesktop } from './layout';
 //   itself: `useTabScreenTop({ scrolls: false })` and `useTabBarSpace()`.
 // - Android: NativeTabs wraps every tab screen in a safe-area view that keeps
 //   it above the tab bar; the status bar at the top is the screen's to clear.
-export const TAB_SCREEN_TOP = Platform.OS === 'web' ? 72 : 0;
+//
+// Empresa is a tab with its own stack (empresa/_layout.tsx): its pages open
+// under a header holding the way back. On a narrow web window that header
+// leaves the floating bar room itself (`tabStackHeaderOptions`), so the pages
+// under it don't add it again (`useTabStackScreenTop`).
+
+/** The room the floating bar takes at the top of a narrow web window. */
+export const WEB_TAB_BAR_ROOM = 72;
 
 type Insets = { top: number; bottom: number };
+
+const narrowWeb = (os: string, desktop: boolean) => os === 'web' && !desktop;
 
 /** How far down a tab screen's content starts (see above). */
 export function tabScreenTop(os: string, desktop: boolean, insets: Insets, scrolls: boolean): number {
   if (desktop) return 24;
+  if (os === 'web') return WEB_TAB_BAR_ROOM;
   const systemClearsIt = os === 'ios' && scrolls;
-  return TAB_SCREEN_TOP + (os === 'web' || systemClearsIt ? 0 : insets.top);
+  return systemClearsIt ? 0 : insets.top;
+}
+
+/**
+ * The header options of a tab's own stack. On a narrow web window its header
+ * starts below the floating bar, so the back arrow isn't under it: on the web
+ * the native stack draws React Navigation's JS header, which takes
+ * `headerStatusBarHeight` as the room above its content. Nothing changes
+ * elsewhere: a phone's bar is at the bottom and its header clears the status
+ * bar itself; a desktop has no bar.
+ */
+export function tabStackHeaderOptions(os: string, desktop: boolean): Pick<HeaderOptions, 'headerStatusBarHeight'> {
+  return narrowWeb(os, desktop) ? { headerStatusBarHeight: WEB_TAB_BAR_ROOM } : {};
+}
+
+/**
+ * How far down a page of a tab's own stack starts, under that stack's header.
+ * On a narrow web window the header already cleared the floating bar
+ * (`tabStackHeaderOptions`); elsewhere it is a tab screen's top, as before.
+ */
+export function tabStackScreenTop(os: string, desktop: boolean, insets: Insets): number {
+  return narrowWeb(os, desktop) ? 0 : tabScreenTop(os, desktop, insets, true);
 }
 
 /**
@@ -42,6 +74,13 @@ export function useTabScreenTop({ scrolls = true }: { scrolls?: boolean } = {}):
   const insets = useSafeAreaInsets();
   const desktop = useIsDesktop();
   return tabScreenTop(Platform.OS, desktop, insets, scrolls);
+}
+
+/** `tabStackScreenTop` for the screen it is called in. */
+export function useTabStackScreenTop(): number {
+  const insets = useSafeAreaInsets();
+  const desktop = useIsDesktop();
+  return tabStackScreenTop(Platform.OS, desktop, insets);
 }
 
 export function useTabBarSpace(): number {

@@ -2,7 +2,7 @@ import { MAIN_AGENT_NAME } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { MemoryList } from '@/components/memory/MemoryList';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
-import { useTabScreenTop } from '@/lib/tabs';
+import { useTabStackScreenTop } from '@/lib/tabs';
 
 // «Memoria de la empresa», in Empresa (business-brain.md; agent-memory.md, The screens): what
 // The main agent filed from what people dropped in her chat, the latest changed first. Every member sees
@@ -10,7 +10,7 @@ import { useTabScreenTop } from '@/lib/tabs';
 
 export default function MemoriaDeLaEmpresa() {
   const { active } = useActiveOrg();
-  const top = useTabScreenTop();
+  const top = useTabStackScreenTop();
   return (
     <MemoryList
       source={active ? { orgId: active.id } : null}

@@ -22,7 +22,7 @@ const mockBack = jest.fn();
 const mockSetParams = jest.fn();
 const mockEngine = { url: 'http://engine', token: 't' };
 
-jest.mock('@/lib/tabs', () => ({ useTabScreenTop: () => 0 }));
+jest.mock('@/lib/tabs', () => ({ useTabStackScreenTop: () => 0 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/haptics', () => ({ success: jest.fn() }));
 jest.mock('expo-router', () => ({

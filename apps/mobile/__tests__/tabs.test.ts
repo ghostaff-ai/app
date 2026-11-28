@@ -1,4 +1,4 @@
-import { TAB_SCREEN_TOP, tabBarSpace, tabScreenTop } from '@/lib/tabs';
+import { tabBarSpace, tabScreenTop, tabStackHeaderOptions, tabStackScreenTop, WEB_TAB_BAR_ROOM } from '@/lib/tabs';
 
 // Measured on an iPhone SE (iOS 26) inside a tab: the status bar, and the floating tab bar.
 const insets = { top: 20, bottom: 83 };
@@ -27,7 +27,29 @@ describe('tabScreenTop', () => {
   });
 
   it('leaves room for the floating bar at the top of a narrow web page, and a fixed margin on a desktop', () => {
-    expect(tabScreenTop('web', false, { top: 0, bottom: 0 }, false)).toBe(TAB_SCREEN_TOP);
+    expect(tabScreenTop('web', false, { top: 0, bottom: 0 }, false)).toBe(WEB_TAB_BAR_ROOM);
     expect(tabScreenTop('web', true, insets, false)).toBe(24);
+  });
+});
+
+describe('a tab\'s own stack (Empresa\'s pages, under their header)', () => {
+  it('moves the header below the floating bar on a narrow web page, so the back arrow is not under it', () => {
+    expect(tabStackHeaderOptions('web', false)).toEqual({ headerStatusBarHeight: WEB_TAB_BAR_ROOM });
+  });
+
+  it('leaves the header alone on a phone and on a desktop', () => {
+    expect(tabStackHeaderOptions('ios', false)).toEqual({});
+    expect(tabStackHeaderOptions('android', false)).toEqual({});
+    expect(tabStackHeaderOptions('web', true)).toEqual({});
+  });
+
+  it('does not leave the bar room again under that header on a narrow web page', () => {
+    expect(tabStackScreenTop('web', false, { top: 0, bottom: 0 })).toBe(0);
+  });
+
+  it('starts where a tab screen does on a phone and on a desktop', () => {
+    expect(tabStackScreenTop('ios', false, insets)).toBe(tabScreenTop('ios', false, insets, true));
+    expect(tabStackScreenTop('android', false, insets)).toBe(tabScreenTop('android', false, insets, true));
+    expect(tabStackScreenTop('web', true, insets)).toBe(24);
   });
 });
