@@ -34,7 +34,7 @@ import { NOTHING_NEW } from './runner';
 import { type LogoStore, logoAccess } from './orgLogos';
 import { type AsPerson, settingsTools, unaskedSettingsTools } from './settings';
 import { type AgentTools, mergeTools, NO_TOOLS, restrictTo } from './tools';
-import { type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_FILES, ownMemoryLines } from './memory';
+import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_FILES, ownMemoryLines } from './memory';
 import { type PhotoDeps, photoLines, photoTools } from './photo';
 import { givenByPerson, READ_LINK } from './links';
 
@@ -400,7 +400,7 @@ const DIRECTION_LINES = [
 
 /** What every agent with the organisation's memory is told (memory.ts, business-brain.md). */
 const MEMORY_LINES = [
-  'La memoria de la empresa es lo que la organización sabe (clientes, proveedores, facturas, contratos, acuerdos, cómo trabaja), en ficheros que ves con memory_view y memory_search. Antes de contestar algo sobre la organización, búscalo ahí; si no está, dilo y no lo inventes.',
+  'La memoria de la empresa es lo que la organización sabe (clientes, proveedores, facturas, contratos, acuerdos, cómo trabaja). La tienes al final de estas instrucciones, leída al empezar este turno; lo que no cabe entero sale por su ruta: ábrelo con memory_view, o busca con memory_search. Antes de contestar algo sobre la organización, míralo ahí, sin buscar de nuevo lo que ya ves; si no está, dilo y no lo inventes.',
   'Di de dónde sale cada dato con un enlace a su fichero, en Markdown y con la ruta que te dan las herramientas, por ejemplo [la gestoría](/memoria/proveedores/gestoria.md).',
 ];
 
@@ -449,6 +449,8 @@ export function systemPrompt(
     memory?: 'read' | 'write';
     /** It keeps a photo with its tools (photo.ts). */
     photo?: boolean;
+    /** The organisation's memory as `companyMemoryLines` gives it (memory.ts); near the end, so the rest stays cached when it changes. */
+    companyMemory?: string[];
     /** The agent's own store as `ownMemoryLines` gives it (memory.ts); last, so the rest stays the same when it changes. */
     ownMemory?: string[];
     /** The main agent leading the team from its chat, with delegation.ts's tools. */
@@ -481,6 +483,7 @@ export function systemPrompt(
       ? `Cuando algo sea de una persona decidirlo (dinero, algo que se publica, un cliente, un cambio de plan), pídeselo con ${DECISION_TOOL} en vez de preguntarlo en el texto, y no actúes hasta que conteste. Lo que ya respondió no lo vuelvas a preguntar.`
       : 'Cuando algo necesite la decisión de una persona, dilo de forma explícita.',
     opts.heard ?? '',
+    ...(opts.memory && opts.companyMemory ? opts.companyMemory : []),
     ...(opts.ownMemory ? [...OWN_MEMORY_LINES, ...opts.ownMemory] : []),
   ]
     .filter(Boolean)
@@ -953,6 +956,15 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     const memory = deps.memory && record ? (isMainAgent(who) ? 'write' : 'read') : undefined;
     // Its own store, read at the start of every turn (agent-context.md PR 2); not reading it costs the store, not the reply.
     const own: MemoryPlace | null = deps.memory && record && who.slug ? { agentId: who.id, slug: who.slug } : null;
+    // The organisation's memory, read at the start of every turn too: most answers need no memory_search round trip.
+    let companyMemory: string[] | undefined;
+    if (deps.memory && memory) {
+      const files = await deps.memory.store.latestMemory(orgId, COMPANY_STORE, COMPANY_MEMORY_FILES + 1).catch((e: unknown) => {
+        console.error('company memory not read', e instanceof Error ? e.name : typeof e);
+        return null;
+      });
+      companyMemory = companyMemoryLines(files && files.slice(0, COMPANY_MEMORY_FILES), !!files && files.length > COMPANY_MEMORY_FILES);
+    }
     let ownMemory: string[] | undefined;
     if (deps.memory && own) {
       const files = await deps.memory.store.latestMemory(orgId, own, OWN_MEMORY_FILES + 1).catch((e: unknown) => {
@@ -981,6 +993,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       memory,
       photo,
       heard,
+      companyMemory,
       ownMemory,
     });
     return { tools: mine, system, pending };

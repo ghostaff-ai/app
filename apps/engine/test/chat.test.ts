@@ -1431,6 +1431,28 @@ describe("the organisation's memory in the chat (business-brain.md)", () => {
     });
   });
 
+  describe("the organisation's memory in every turn's prompt", () => {
+    const fact = { path: 'clientes/casa-pepa.md', content: 'Casa Pepa paga a 30 días.\n', sha: 'c1', updatedAt: '2026-11-28T09:00:00Z', updatedBy: 'Dirección (por Ana)' };
+    const withCompany = (files: Array<typeof fact>): MemoryDeps => ({
+      ...memory(true),
+      store: { ...store, latestMemory: async (_o, place) => (place.agentId === null ? files : []) },
+    });
+
+    it('is read at the start of the turn, so the agent answers from it without searching', async () => {
+      const { call, asked } = setup({ agent: finanzas, memory: withCompany([fact]) });
+      await call('ana', `/threads/${THREAD}/reply`);
+      const system = asked[0]!.system;
+      expect(system).toContain('La tienes al final de estas instrucciones');
+      expect(system).toContain('<fichero ruta="clientes/casa-pepa.md">\nCasa Pepa paga a 30 días.\n</fichero>');
+    });
+
+    it('says when it is empty, so the agent does not go looking', async () => {
+      const { call, asked } = setup({ agent: finanzas, memory: withCompany([]) });
+      await call('ana', `/threads/${THREAD}/reply`);
+      expect(asked[0]!.system).toContain('La memoria de la empresa está vacía todavía.');
+    });
+  });
+
   it('gives no memory to an organisation without a record in our store', async () => {
     const { call, asked } = setup({ agent: secretaria, memory: memory(false) });
     await call('ana', `/threads/${THREAD}/reply`);
