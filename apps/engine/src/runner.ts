@@ -21,7 +21,7 @@
 
 import { DIGESTS_READ, heardBlock } from './generalDigest';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { AGENT_SCHEDULE_TIMEZONE, type ChatMessage, MAIN_AGENT_NAME } from '@ghostaff/shared';
+import { AGENT_SCHEDULE_TIMEZONE, type ChatMessage, type Limits, MAIN_AGENT_NAME } from '@ghostaff/shared';
 import { agentInstructionsPath, type AgentRepo, type AgentSecrets, isSecretEnv, isSecretName, photoGuide, repoDirs } from '@ghostaff/shared/record';
 import { Cron } from 'croner';
 import type { ChatAgent, ChatDeps, ChatThreadHead } from './chat';
@@ -115,6 +115,21 @@ export interface RunnerStore {
   routineAsk(routineId: string): Promise<{ title: string; instruction: string; from: string } | null>;
   /** Notes where the run's transcript is in the bucket (transcripts.ts). */
   setTranscript(runId: string, path: string): Promise<void>;
+  /** The latest limits of each of the organisation's Claude subscriptions Anthropic has not refused (runResume.ts). */
+  subscriptionLimits(orgId: string): Promise<Limits[]>;
+  /**
+   * Pauses a run that reached its subscription's limit: still running, its old nonce no longer good (a copy of
+   * the report sent again is refused), its spec to fetch again. False when the run was no longer as `from` says.
+   */
+  pauseRun(runId: string, from: { nonceHash: string; resumes: number }, to: { resumeAt: Date; nonceHash: string }): Promise<boolean>;
+  /** Every paused run, the soonest due first. */
+  pausedRuns(): Promise<RunRecord[]>;
+  /** Moves when a paused run starts again at the latest. */
+  waitUntil(runId: string, resumeAt: Date): Promise<void>;
+  /** Takes a paused run to start it again, with a new nonce; false when another tick took it first. */
+  claimResume(runId: string, from: { nonceHash: string }, to: { nonceHash: string; deadlineAt: string }): Promise<boolean>;
+  /** Notes where the run's saved state is in the bucket (runResume.ts). */
+  setResumePath(runId: string, path: string): Promise<void>;
   /** The repos the organisation's other agents use (agents.repos), for the main agent to read. */
   teamRepos(orgId: string, exceptAgentId: string): Promise<AgentRepo[]>;
   /** An agent of this organisation by its slug, whatever it runs on; null when there is none. */
@@ -187,6 +202,12 @@ export interface RunSpec {
    * have is left out, and the prompt says so.
    */
   secrets: RunSecret[];
+  /**
+   * A run paused at its subscription's limit and started again (runResume.ts), with its state saved: the
+   * runner restores it (POST /runs/:id/resume-state/read) and carries on Claude Code's conversation with
+   * `prompt` instead of starting over with the spec's. Null on a run's first execution, or when nothing was saved.
+   */
+  resume: { prompt: string } | null;
 }
 
 /** One of the organisation's secrets for a run: Claude Code gets `value` as the variable `env`. */
@@ -359,7 +380,7 @@ export const NO_SUBSCRIPTION =
   'Quien sea propietario puede conectarla en Conexiones, en «Claude · tu suscripción».';
 const NO_RECORD =
   'No puedo ponerme a trabajar: esta organización aún no tiene su registro. Se prepara solo en unos minutos; vuelve a escribirme entonces.';
-const GONE = 'No he podido ponerme con ello: ya no trabajo desde aquí. Pregunta a quien sea propietario.';
+export const GONE = 'No he podido ponerme con ello: ya no trabajo desde aquí. Pregunta a quien sea propietario.';
 const NOT_STARTED = 'No he podido ponerme con ello. Vuelve a escribirme en un rato.';
 
 export const hashNonce = (nonce: string) => createHash('sha256').update(nonce, 'utf8').digest('hex');
@@ -402,7 +423,7 @@ async function preflight(chat: ChatDeps, deps: RunnerDeps, orgId: string): Promi
  * the message that waits for it, or for a scheduled run in the chat of everyone
  * who can see the agent.
  */
-async function failRun(chat: ChatDeps, deps: JobDeps, run: Pick<RunRecord, 'id' | 'messageId' | 'threadId' | 'brief'>, agent: ChatAgent, said: string) {
+export async function failRun(chat: ChatDeps, deps: JobDeps, run: Pick<RunRecord, 'id' | 'messageId' | 'threadId' | 'brief'>, agent: ChatAgent, said: string) {
   const took = await deps.jobs.finishRun(run.id, { state: 'failed', summary: said, noteworthy: true, decisionsOpened: 0 }).catch(() => false);
   if (!took) return;
   if (run.messageId) {
@@ -670,6 +691,8 @@ export function composePrompt(p: {
   secrets?: { given: { env: string }[]; missed: { env: string; name: string }[] };
   /** What the people said in General lately (generalDigest.ts heardBlock), or empty. */
   heard?: string;
+  /** An earlier execution of this same run stopped at its subscription's limit (runResume.ts). */
+  resumed?: boolean;
 }): string {
   const { agent, orgName } = p;
   const instructions = agentInstructionsPath(agent.slug);
@@ -784,6 +807,7 @@ export function composePrompt(p: {
     );
   }
   if (p.heard) parts.push(p.heard);
+  if (p.resumed) parts.push(RESUMED_AFRESH);
   parts.push(
     agent.taskInRecord
       ? `Tus instrucciones están en \`${instructions}\` del registro: léelas enteras antes de empezar y síguelas.`
@@ -791,6 +815,23 @@ export function composePrompt(p: {
   );
   return parts.join('\n\n');
 }
+
+/** What a run started again from scratch is told: an earlier go at the same request stopped halfway. */
+export const RESUMED_AFRESH =
+  'Ya empezaste este mismo encargo en una ejecución anterior, que se cortó a medias porque la cuenta de Claude llegó a su límite de uso. ' +
+  'Antes de repetir nada, mira qué hiciste (`ghostaff leer`, y el registro y los repos: commits, ramas, PRs) y sigue desde ahí.';
+
+/**
+ * What a run carries on its conversation with, once its saved state is back (runResume.ts): Claude Code
+ * resumes the same session, so this is the next message it reads.
+ */
+export const RESUME_PROMPT = [
+  'Se te cortó el trabajo porque la cuenta de Claude llegó a su límite de uso. Ya vuelve a haber uso y sigues en un container nuevo.',
+  'Tu conversación está entera, y el registro y los repos en los que escribes están como los dejaste: lo que no habías subido sigue ahí, sin commit o sin push.',
+  'Desde entonces otros pueden haber subido cambios: haz pull (o rebase) antes de cada push. Los tokens y los secretos son nuevos, con los mismos nombres; ' +
+    'lo que tuvieras en marcha en segundo plano ya no está.',
+  'Sigue donde lo dejaste y acaba el encargo. Tu último mensaje es lo que llega, como antes.',
+].join('\n');
 
 /** The main agent's own repos, then every other repo its team uses, read-only, each once. */
 export function withTeamRepos(own: AgentRepo[], team: AgentRepo[]): AgentRepo[] {
@@ -887,6 +928,8 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       repos,
       secrets,
       heard,
+      // Read only when the runner could not carry on the conversation: then it starts over, told so.
+      resumed: (run.resumes ?? 0) > 0,
     }),
     model: agent.model,
     tools: agent.tools,
@@ -898,6 +941,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     decisionsDir: DECISIONS_DIR,
     google,
     secrets: secrets.given,
+    resume: (run.resumes ?? 0) > 0 && run.resumePath ? { prompt: RESUME_PROMPT } : null,
   };
 }
 

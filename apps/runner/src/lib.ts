@@ -38,6 +38,11 @@ export interface RunSpec {
    * older than them: none.
    */
   secrets?: SecretVar[];
+  /**
+   * A run paused at its subscription's limit and started again, with its state saved (resume.ts): fetch it
+   * and carry on the conversation with `prompt`. Absent or null: start with `prompt` above.
+   */
+  resume?: { prompt: string } | null;
 }
 
 /** One of the organisation's secrets: Claude Code gets `value` as the variable `env`. */
@@ -185,7 +190,8 @@ export function readSpec(body: unknown): RunSpec {
     typeof b.decisionsDir === 'string' && /^[a-z0-9_-]+$/.test(b.decisionsDir) &&
     isRepos(b.repos) &&
     isGoogle(b.google) &&
-    isSecrets(b.secrets);
+    isSecrets(b.secrets) &&
+    (b.resume === undefined || b.resume === null || (typeof (b.resume as { prompt?: unknown }).prompt === 'string' && (b.resume as { prompt: string }).prompt.length > 0));
   if (!ok) throw new Error('the engine sent a spec this runner cannot read');
   return b as unknown as RunSpec;
 }

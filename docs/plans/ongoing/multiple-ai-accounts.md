@@ -47,6 +47,21 @@ How it is stored:
 - **Engine**: adding a key, a Google Cloud project or a Claude sign-in always inserts a new connection. `DELETE /connections/ai/:id` (a provider name still works while there is only one of it, for apps from before). The chat tries the accounts in order (`chatStore.ts` `orderAccounts`: the owner's, a subscription at a limit that has not reset moved last; `chat.ts` `writeReply`): the next answers only when one fails before writing a word or running a tool. A failure marks the account `failing` with `limited`, `refused` or `failed`; a busy Claude Code (all slots taken) is not the account's fault and moves on without marking. An agent with tools tries the accounts that have them first (subscriptions have no tools yet). Our runner works on the first subscription in order and reports Claude Code's usage and limits with its run.
 - **App**: Conexiones lists the AI accounts numbered, with their usage under the name and up/down arrows for an owner, then «Añadir otra cuenta de IA» with a row per kind. An account's page (`/conexiones/ia/<kind>?id=<id>`) has its name, its limit bars (subscriptions), its last 30 days (uses, tokens, estimated cost, per day and per agent) and «Quitar esta cuenta». «Cambiar la clave» is gone: add the new one and remove the old. While the account is not first, its page names the one used before it and has «Usar esta primero» (decision 6).
 
+## A limit never stops a run (Álvaro, 2026-11-28)
+
+The ask: La Mesa, in Órdago, stopped at «You've hit your 5-hour limit» on its first turn, while Órdago had two other Claude sign-ins with use left. An agent should never be stopped by a limit: it moves to an account with use left, or waits and carries on by itself, without anyone asking again. Decisions, taking every pick but 3, where Álvaro chose b:
+
+1. **The account a run works on reaches its limit: it starts again at once on the next subscription with use left** (not wait for the same one).
+2. **Every subscription at its limit: the run pauses and says so** where people wait for it («En pausa: la cuenta de Claude ha llegado a su límite de uso. Sigo a las 15:41, sin que tengas que hacer nada.»), and the tick starts it again once one is free. Nothing shows as failed.
+3. **Halfway through a task: it carries on the same Claude Code conversation** (b), with the repos as it left them, not a restart with a note. A restart with a note is only the fallback when nothing could be saved.
+4. **At the weekly limit, the owner is told once** that adding another Claude account in Conexiones frees it; a scheduled run at the 5-hour limit waits in silence.
+
+Built in `apps/engine/src/runResume.ts` and `apps/runner/src/resume.ts`, migration `20261129200000_run_resume.sql`; how it works is in [architecture.md](../../architecture.md), «Our runner», step 7. What is still open:
+
+- [ ] The chat's own replies when every account is at its limit: today they say so and stop; they should answer by themselves once one is free («te contesto a las 15:41»). A PR of its own.
+- [ ] Seen on the beta: a real run at a limit that carries on its conversation in a second execution (`claude -p --resume` on a session copied into a new container was only tried in tests with git, not with Claude Code itself).
+- A decision a run opened and pushed before a pause is not listed in its final message (it still reaches Hoy through the sync).
+
 ## Steps
 
 - [x] Migration, `ai_usage`, `set_ai_order`, `rename_ai_connection`, pgTAP.
