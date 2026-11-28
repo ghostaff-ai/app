@@ -154,7 +154,8 @@ export default function Routine() {
         />
       </View>
       {kind === 'days' ? (
-        <View accessibilityLabel="Días de la semana" className="mt-3 flex-row flex-wrap gap-2">
+        // The seven always on one row: 44 px each where they fit (a 375 px phone), a little smaller only on narrower ones.
+        <View accessibilityLabel="Días de la semana" className="mt-3 max-w-[356px] flex-row justify-between gap-1">
           {ALL_WEEKDAYS.map((d) => {
             const on = weekdays.includes(d);
             return (
@@ -165,7 +166,8 @@ export default function Routine() {
                 accessibilityLabel={DAY_NAMES[d]}
                 accessibilityState={{ checked: on }}
                 onPress={() => toggleDay(d)}
-                className={`h-11 w-11 items-center justify-center rounded-full ${on ? 'bg-accent' : 'bg-sunk active:opacity-70'}`}
+                hitSlop={2}
+                className={`aspect-square max-w-11 flex-1 items-center justify-center rounded-full ${on ? 'bg-accent' : 'bg-sunk active:opacity-70'}`}
               >
                 <Text className={`text-[15px] ${on ? 'font-semibold text-on-accent' : 'text-ink'}`}>{DAY_LETTER[d]}</Text>
               </Pressable>

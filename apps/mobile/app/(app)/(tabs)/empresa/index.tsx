@@ -108,12 +108,13 @@ export default function Empresa() {
         accessibilityLabel={`${active.name}. Cambiar de espacio`}
         onPress={() => router.push('/organizaciones')}
         hitSlop={8}
-        className="min-h-11 flex-row items-center self-start active:opacity-60"
+        className="min-h-11 max-w-full flex-row items-center self-start active:opacity-60"
       >
         <View className="mr-2.5">
           <SpaceAvatar space={active} size={34} />
         </View>
-        <Text accessibilityRole="header" className="shrink font-display text-title text-ink" numberOfLines={1}>
+        {/* A long name wraps onto a second line, so the chevron always stays in view. */}
+        <Text accessibilityRole="header" className="shrink font-display text-title text-ink" numberOfLines={2}>
           {active.name}
         </Text>
         <View className="ml-2 mt-1">
