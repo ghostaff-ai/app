@@ -220,6 +220,33 @@ export type Writer = (req: {
   onUsage?: (u: ReplyUsage) => void;
 }) => Promise<void>;
 
+/**
+ * The same writer, with its text after a tool call starting a new paragraph.
+ * Writers stream raw deltas, so the sentence the model wrote before a tool and
+ * the one after it would run together («…pido Holded.Apuntado…»). Nothing is
+ * added when either side already has whitespace there, or before the first word.
+ */
+export function paragraphAfterTools(write: Writer): Writer {
+  return (req) => {
+    let last = ''; // the last character written so far
+    let afterTool = false;
+    return write({
+      ...req,
+      onTool: (name) => {
+        afterTool = true;
+        req.onTool(name);
+      },
+      onText: (t) => {
+        if (!t) return;
+        if (afterTool && last && !/\s/.test(last) && !/^\s/.test(t)) req.onText('\n\n');
+        afterTool = false;
+        last = t.slice(-1);
+        req.onText(t);
+      },
+    });
+  };
+}
+
 export interface ChatDeps {
   chat: ChatStore;
   /**
@@ -733,7 +760,7 @@ async function writeReply(
       let started = false;
       const got: { usage: ReplyUsage | null } = { usage: null };
       try {
-        const write = await deps.writerFor(agent.orgId, account, { busyFails: !last });
+        const write = paragraphAfterTools(await deps.writerFor(agent.orgId, account, { busyFails: !last }));
         await write({
           system,
           messages: turns,

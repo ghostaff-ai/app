@@ -168,7 +168,8 @@ describe('the model writer with tools', () => {
     });
     expect(used).toEqual(['google_calendar_list_events']);
     expect(ran).toEqual([{ name: 'google_calendar_list_events', input: { from: 'x' } }]);
-    expect(text).toBe('Miro tu agenda.\n\nTienes la gestoría el jueves.');
+    // Raw deltas: the reply loop separates the text around a tool (paragraphAfterTools).
+    expect(text).toBe('Miro tu agenda.Tienes la gestoría el jueves.');
     expect(requests[0]?.tools).toHaveLength(1);
     const second = requests[1]?.messages as Array<{ role: string; content: unknown }>;
     expect(second.at(-1)).toEqual({

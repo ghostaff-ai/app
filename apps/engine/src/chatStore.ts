@@ -278,6 +278,9 @@ export const MAX_TOOL_ROUNDS = 8;
  * messages so far) repeats from one request to the next until the summary is
  * rewritten (context.ts), so each request pays full price only for what is new.
  * The log line per reply shows how much was read from the cache.
+ *
+ * Its text is the model's raw deltas, as every writer's: the reply separates the
+ * text before and after a tool (paragraphAfterTools in chat.ts).
  */
 export function streamWith(client: Anthropic | AnthropicVertex): Writer {
   return async ({ system, messages, tools, onText, onTool, onUsage }) => {
@@ -297,8 +300,6 @@ export function streamWith(client: Anthropic | AnthropicVertex): Writer {
       console.info(JSON.stringify({ message: 'chat usage', model: CHAT_MODEL, ...used }));
       onUsage?.({ model: CHAT_MODEL, effort: CHAT_EFFORT, tokens: used, limits: null });
     };
-    let wrote = false;
-    let gap = false; // a new round after tools: separate its text from what came before
     for (let round = 0; ; round++) {
       const stream = client.messages.stream({
         model: CHAT_MODEL,
@@ -311,9 +312,6 @@ export function streamWith(client: Anthropic | AnthropicVertex): Writer {
       });
       for await (const event of stream) {
         if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-          if (gap && wrote) onText('\n\n');
-          gap = false;
-          wrote = true;
           onText(event.delta.text);
         }
       }
@@ -333,7 +331,6 @@ export function streamWith(client: Anthropic | AnthropicVertex): Writer {
         results.push({ type: 'tool_result', tool_use_id: block.id, content: outcome.content, is_error: outcome.isError });
       }
       history.push({ role: 'assistant', content: final.content }, { role: 'user', content: results });
-      gap = true;
     }
   };
 }
