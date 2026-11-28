@@ -78,7 +78,7 @@ export default function Invite() {
           {agents.items.map((a) => (
             <ListRow
               key={a.id}
-              leading={<Image source={GHOSTS[a.ghost].picture} className="h-9 w-9" resizeMode="contain" accessibilityIgnoresInvertColors />}
+              leading={<Image source={GHOSTS[a.ghost].picture} style={{ width: 36, height: 36 }} resizeMode="contain" accessibilityIgnoresInvertColors />}
               title={a.name}
               trailing={
                 <LevelPicker
