@@ -149,10 +149,13 @@ export function ConnectionsList() {
                 leading={<ConnectorLogo id={`ai-${conn.provider}`} name={aiAccountName(conn)} size={36} />}
                 title={`${i + 1}. ${aiAccountName(conn)}`}
                 subtitle={aiUsageLine(conn, summarizeUsage(usage.rows, conn.id))}
-                trailing={
+                controls={
                   owner && aiAccounts.length > 1 ? (
                     <MoveButtons conn={conn} n={i + 1} first={i === 0} last={i === aiAccounts.length - 1} onMove={(by) => void move(i, i + by)} />
-                  ) : conn.status === 'failing' ? (
+                  ) : undefined
+                }
+                trailing={
+                  !(owner && aiAccounts.length > 1) && conn.status === 'failing' ? (
                     <Text className="text-footnote font-medium text-no">Revisar</Text>
                   ) : undefined
                 }
