@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-11-28): «no puedo visualizar la diferencia entre Secretaría y Dirección»; the agent that leads must have the power over everything
 **Gate:** none
-**Next:** PR 1 (below) is landing; once it is on the beta, the Órdago fusion (step «Órdago» below, with Jaime's OK) and ask Dirección something that needs BigQuery
+**Next:** PR 1 landed in [ghostaff-ai/app#124](https://github.com/ghostaff-ai/app/pull/124) on 2026-11-28. Once it is on the beta: the Órdago fusion (step «Órdago» below, with Jaime's OK), then ask Dirección something that needs BigQuery
 
 **Goal:** Every organisation has one agent that leads its team and reports to its owners: **Dirección**. It knows the whole organisation (the record, every repo the team uses, what each agent did), talks to the other agents, creates and removes them (with an owner's OK), and proposes. It answers in chat in seconds, and when the answer needs real work (code, BigQuery, a transcript, changing the record) it launches itself on our runner and reports in the same chat.
 
