@@ -59,13 +59,19 @@ export function Avatar({ name, id, size = 28, path }: { name: string; id: string
   );
 }
 
-/** Why the agent spoke without being written to: one of the viewer's routines, or the team's. */
+/**
+ * Why the agent spoke without being written to: one of the viewer's routines, or the team's.
+ * Up to two lines that wrap: a routine's title is a whole sentence, and on one
+ * unwrapped line (the web's nowrap) its width would size the bubble past the screen.
+ */
 function RoutineLine({ title }: { title: string | null }) {
   const c = usePalette();
   return (
-    <View className="mb-1 flex-row items-center" accessibilityLabel={title ? `Tarea programada: ${title}` : 'Tarea programada'}>
-      <Icon icon={Clock} size={14} color={c.muted} weight="regular" />
-      <Text className="ml-1 text-caption text-muted" numberOfLines={1}>
+    <View className="mb-1 flex-row items-start" accessibilityLabel={title ? `Tarea programada: ${title}` : 'Tarea programada'}>
+      <View className="mt-px">
+        <Icon icon={Clock} size={14} color={c.muted} weight="regular" />
+      </View>
+      <Text className="ml-1 flex-shrink text-caption text-muted" numberOfLines={2}>
         {title ? `Tarea programada · ${title}` : 'Tarea programada'}
       </Text>
     </View>

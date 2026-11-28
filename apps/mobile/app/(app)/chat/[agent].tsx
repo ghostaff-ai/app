@@ -1,7 +1,7 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { shortNext, soonest } from '@ghostaff/shared';
 import { agentJob, decideAction } from '@ghostaff/shared/services';
 import { Wallpaper } from '@/components/chat/Wallpaper';
@@ -23,10 +23,11 @@ import { useAgentChat, useMembers, useMyLevels, useTyping } from '@/lib/hooks/us
 import { useRoutines } from '@/lib/hooks/useRoutines';
 import { draftKey } from '@/lib/drafts';
 import { KeyboardColumn } from '@/lib/keyboard';
+import { useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePush } from '@/lib/push/PushProvider';
 import { loadAskState, saveDecline, shouldAsk, type AskState } from '@/lib/push/softAsk';
-import { GHOSTS } from '@/lib/team';
+import { agentSubtitle, GHOSTS } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
 
 // An agent's one chat (group-chat-per-agent.md), opened straight from its row
@@ -39,6 +40,11 @@ import { usePalette } from '@/lib/theme';
 // when they do; it opens them.
 // «Preguntar» on a decision lands here with it (`about`, `q`): it shows above
 // the box, and the next message carries it (decision-model.md, decision 7).
+
+// Where the header's title starts (react-navigation's web header): after the
+// back arrow, or at its margin when a desktop's chat has no arrow.
+const HEADER_START_BACK = 56;
+const HEADER_START_NO_BACK = 16;
 
 // Under the person's first message of the session, once: would they like to be
 // told when the agent answers? «Sí» opens the phone's own dialog; «Ahora no» is
@@ -100,6 +106,16 @@ export default function Chat() {
   const { items: routines, reload: reloadRoutines } = useRoutines(orgId, agentId ?? null);
   const palette = usePalette();
   const headerHeight = useHeaderHeight();
+  // The header's title gets what react-navigation thinks one icon on the right
+  // leaves it; ours has two, and a clock that may carry a time. Without a cap of
+  // its own a long name or subtitle pushes the clock off a 375-px screen, so the
+  // title gets the screen's width (the chat's pane on a desktop) less the back
+  // arrow and what the icons really take.
+  const desktop = useIsDesktop();
+  const { width: windowWidth } = useWindowDimensions();
+  const [screenWidth, setScreenWidth] = useState<number | null>(null);
+  const [rightWidth, setRightWidth] = useState(88);
+  const titleMax = Math.max(96, Math.min(260, (screenWidth ?? windowWidth) - (desktop ? HEADER_START_NO_BACK : HEADER_START_BACK) - rightWidth - 16));
   const engine = useEngine();
   // While this chat is on screen, a push for its reply isn't shown.
   const { permission, setOnScreen } = usePush();
@@ -178,7 +194,7 @@ export default function Chat() {
   const nextLabel = next ? shortNext(next, new Date(), next.timezone) : null;
 
   return (
-    <View className="flex-1 bg-chat">
+    <View className="flex-1 bg-chat" onLayout={(e) => setScreenWidth(Math.round(e.nativeEvent.layout.width))}>
       <Wallpaper />
       <Stack.Screen
         options={{
@@ -192,7 +208,7 @@ export default function Chat() {
               onPress={() => router.push(`/agente/${agent.id}`)}
               hitSlop={8}
               className="flex-row items-center active:opacity-60"
-              style={{ maxWidth: 260 }}
+              style={{ maxWidth: titleMax }}
             >
               <Image source={g.picture} style={{ width: 28, height: 28 }} resizeMode="contain" />
               <View className="ml-2 flex-shrink">
@@ -200,13 +216,13 @@ export default function Chat() {
                   {agent.name}
                 </Text>
                 <Text className="text-caption text-muted" numberOfLines={1}>
-                  {typingNow ?? (agent.name === g.label ? 'Toca para ver su ficha' : g.label)}
+                  {typingNow ?? agentSubtitle(agent)}
                 </Text>
               </View>
             </Pressable>
           ),
           headerRight: () => (
-            <View className="flex-row items-center">
+            <View className="flex-row items-center" onLayout={(e) => setRightWidth(Math.ceil(e.nativeEvent.layout.width))}>
               <Pressable accessibilityRole="button" accessibilityLabel="Buscar en el chat" onPress={() => setSearching(true)} hitSlop={6} className="min-h-11 min-w-11 items-center justify-center active:opacity-60">
                 <Icon icon={MagnifyingGlass} size={22} color={palette.ink} />
               </Pressable>
@@ -218,7 +234,7 @@ export default function Chat() {
                   accessibilityHint={`Lo que ${agent.name} hace solo, a su hora`}
                   onPress={() => router.push(`/tareas-programadas/${agent.id}`)}
                   hitSlop={10}
-                  className="min-h-11 flex-row items-center justify-center px-1 active:opacity-60"
+                  className="min-h-11 min-w-11 flex-row items-center justify-center px-2.5 active:opacity-60"
                 >
                   <Icon icon={Clock} size={22} color={nextLabel ? palette.ink : palette.muted} weight={nextLabel ? 'regular' : 'light'} />
                   {nextLabel ? <Text className="ml-1 text-footnote font-medium text-ink">{nextLabel}</Text> : null}

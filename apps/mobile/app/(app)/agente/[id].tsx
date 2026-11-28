@@ -18,7 +18,7 @@ import { useEngine } from '@/lib/hooks/useConnections';
 import { inboxChanged } from '@/lib/hooks/useDecisions';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
-import { DEPARTMENT_NAMES, GHOSTS } from '@/lib/team';
+import { departmentUnlessNamed } from '@/lib/team';
 import { agentTag } from '@/lib/team/status';
 import { usePalette } from '@/lib/theme';
 
@@ -63,8 +63,8 @@ export default function Agente() {
 
   if (agent === undefined) return <Loading />;
   if (!agent) return <Notice title="No encontramos este agente" body={error ?? undefined} />;
-  const g = GHOSTS[agent.ghost];
   const level = levels[agent.id];
+  const department = departmentUnlessNamed(agent);
   const tag = agentTag({ waiting: overview.waiting.length, working: overview.working, unread: false });
   const photo = overview.photo;
   const proposal = photo?.proposal ?? null;
@@ -114,9 +114,7 @@ export default function Agente() {
             </View>
           ) : null}
         </View>
-        <Text className="text-center text-footnote font-medium text-muted">
-          {DEPARTMENT_NAMES[agent.department]}, {g.label.toLowerCase()}
-        </Text>
+        {department ? <Text className="text-center text-footnote font-medium text-muted">{department}</Text> : null}
         <Text className="mt-1.5 text-center text-[17px] leading-6 text-ink">{agentJob(agent)}</Text>
 
         {level ? (
