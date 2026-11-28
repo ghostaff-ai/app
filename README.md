@@ -26,7 +26,9 @@ Copy `apps/mobile/.env.example` to `apps/mobile/.env` with the URL and the **ano
 `apps/sync/.env.example` to `apps/sync/.env` with the URL and the **service-role** key; the same
 for `apps/engine/.env` (its vault stays in memory locally). No `.env` is committed. With the engine
 running (`pnpm engine:dev`, port 8787), set `ENGINE_URL_DEV=http://localhost:8787` in `apps/mobile/.env`
-to try Conexiones.
+to try Conexiones. Locally the engine ticks its own minute cron (`LOCAL_CRON_SECONDS`, which only
+works with the in-memory vault), so routines and paused replies run; for agents' memory, run a
+throwaway Forgejo as `apps/engine/.env.example` shows.
 
 Then `pnpm app:web` (or `pnpm app:start` for a phone) and sign up with any email: the sign-in
 code never leaves the machine, it lands in the local mail catcher that `pnpm db:start` prints
