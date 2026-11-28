@@ -15,3 +15,19 @@ export function run(command: string, args: string[], opts: SpawnOptions = {}): P
     );
   });
 }
+
+/** Like `run`, and resolves with what the command printed, trimmed. */
+export function output(command: string, args: string[], opts: SpawnOptions = {}): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { ...opts, stdio: ['ignore', 'pipe', 'inherit'] });
+    let out = '';
+    child.stdout?.setEncoding('utf8');
+    child.stdout?.on('data', (d: string) => {
+      if (out.length < 1_000_000) out += d;
+    });
+    child.on('error', reject);
+    child.on('close', (code, signal) =>
+      code === 0 ? resolve(out.trim()) : reject(new Error(`${[command, args[0]].filter(Boolean).join(' ')} failed (${code ?? signal})`)),
+    );
+  });
+}

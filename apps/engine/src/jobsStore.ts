@@ -2,6 +2,7 @@
 // Cloud Run's API as the engine's own service account, which Órdago's project
 // lets start each agent's job (`lanzan` in ghostaff-ai/agents' proyecto.yaml).
 
+import { limitsFromRow } from '@ghostaff/shared';
 import type { AgentRepo, AgentSecrets } from '@ghostaff/shared/record';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { GoogleAuth } from 'google-auth-library';
@@ -24,7 +25,7 @@ const toAgent = (r: Record<string, string>): ChatAgent => ({
   runner: r.runner as ChatAgent['runner'],
 });
 
-const RUN = 'id, org_id, agent_id, origin, state, thread_id, message_id, requested_by, nonce_hash, spec_fetched_at, connection_id, routine_id, transcript_path, brief';
+const RUN = 'id, org_id, agent_id, origin, state, thread_id, message_id, requested_by, nonce_hash, spec_fetched_at, connection_id, routine_id, transcript_path, brief, resumes, resume_at, resume_path';
 const toRun = (r: Record<string, string | null>): RunRecord => ({
   id: r.id!,
   orgId: r.org_id!,
@@ -40,6 +41,9 @@ const toRun = (r: Record<string, string | null>): RunRecord => ({
   routineId: r.routine_id ?? null,
   transcriptPath: r.transcript_path ?? null,
   brief: r.brief ?? null,
+  resumes: Number(r.resumes ?? 0),
+  resumeAt: r.resume_at ?? null,
+  resumePath: r.resume_path ?? null,
 });
 
 /** `afterAgentWrite` runs after each post of agent messages, as in `supabaseChatStore`. */
@@ -109,6 +113,8 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
           .from('agent_runs')
           .select('id, org_id, agent_id, origin, state, thread_id, message_id, brief')
           .eq('state', 'running')
+          // A run paused at its subscription's limit did not die: the tick starts it again (runResume.ts).
+          .is('resume_at', null)
           .or(`deadline_at.lt.${now.toISOString()},and(deadline_at.is.null,started_at.lt.${before.toISOString()})`)
           .limit(100),
       ) ?? [];
@@ -266,6 +272,50 @@ export function supabaseRunnerStore(admin: SupabaseClient): RunnerStore {
           } | null)
         : null;
       return { title: r.title, instruction: r.instruction, from: m?.display_name ?? 'una persona del equipo' };
+    },
+    async subscriptionLimits(orgId) {
+      // A sign-in Anthropic refused is no way to carry on: it is left out, as if it were not there.
+      const rows = check(
+        await admin.from('connections').select('limits, status_reason').eq('org_id', orgId).eq('provider', 'claude'),
+      ) as { limits: unknown; status_reason: string | null }[] | null;
+      return (rows ?? []).filter((r) => r.status_reason !== 'refused').map((r) => limitsFromRow(r.limits));
+    },
+    async pauseRun(runId, from, to) {
+      const rows = check(
+        await admin
+          .from('agent_runs')
+          .update({ resume_at: to.resumeAt.toISOString(), resumes: from.resumes + 1, nonce_hash: to.nonceHash, spec_fetched_at: null })
+          .eq('id', runId)
+          .eq('state', 'running')
+          .eq('nonce_hash', from.nonceHash)
+          .eq('resumes', from.resumes)
+          .is('resume_at', null)
+          .select('id'),
+      );
+      return (rows ?? []).length > 0;
+    },
+    async pausedRuns() {
+      const rows = check(await admin.from('agent_runs').select(RUN).eq('state', 'running').not('resume_at', 'is', null).order('resume_at').limit(100));
+      return (rows ?? []).map(toRun);
+    },
+    async waitUntil(runId, resumeAt) {
+      check(await admin.from('agent_runs').update({ resume_at: resumeAt.toISOString() }).eq('id', runId).eq('state', 'running'));
+    },
+    async claimResume(runId, from, to) {
+      const rows = check(
+        await admin
+          .from('agent_runs')
+          .update({ resume_at: null, nonce_hash: to.nonceHash, spec_fetched_at: null, deadline_at: to.deadlineAt })
+          .eq('id', runId)
+          .eq('state', 'running')
+          .eq('nonce_hash', from.nonceHash)
+          .not('resume_at', 'is', null)
+          .select('id'),
+      );
+      return (rows ?? []).length > 0;
+    },
+    async setResumePath(runId, path) {
+      check(await admin.from('agent_runs').update({ resume_path: path }).eq('id', runId));
     },
     async setTranscript(runId, path) {
       check(await admin.from('agent_runs').update({ transcript_path: path }).eq('id', runId));

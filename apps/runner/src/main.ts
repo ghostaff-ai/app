@@ -31,6 +31,7 @@ import { run as runCommand } from './exec';
 import { PUSH_RULES, recordDir } from './guard';
 import { outboxDir, outboxNote, readOutbox } from './outbox';
 import { servePastRuns } from './pastRuns';
+import { hitLimit, notRestoredNote, restoreState, saveState, sessionIdOf } from './resume';
 import { type RepoCredential, serveTokens } from './tokens';
 import {
   agentEnv,
@@ -107,6 +108,39 @@ async function sendTranscript(): Promise<void> {
     if (!res.ok) console.error(`the engine refused the transcript: ${res.status}`);
   } catch (e) {
     console.error('transcript not sent', crashText(e, secrets));
+  }
+}
+
+/**
+ * What the run had when it reached its subscription's limit, to the engine before the report (resume.ts), for
+ * the execution that carries on. Best effort: without it, the next one starts over, told so.
+ */
+async function sendState(gz: Buffer): Promise<void> {
+  try {
+    const res = await fetch(`${engine}/runs/${run}/resume-state`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${await idToken()}`, 'X-Ghostaff-Nonce': nonce, 'Content-Type': 'application/gzip' },
+      body: new Uint8Array(gz),
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!res.ok) console.error(`the engine refused the saved state: ${res.status}`);
+  } catch (e) {
+    console.error('saved state not sent', crashText(e, secrets));
+  }
+}
+
+/** The state an earlier execution of this run saved, or null when there is none to carry on from. */
+async function fetchState(): Promise<Buffer | null> {
+  try {
+    const res = await callEngine(`/runs/${run}/resume-state/read`, { nonce }, 120_000);
+    if (!res.ok) {
+      console.error(`no saved state to carry on from: ${res.status}`);
+      return null;
+    }
+    return Buffer.from(await res.arrayBuffer());
+  } catch (e) {
+    console.error('saved state not read', crashText(e, secrets));
+    return null;
   }
 }
 
@@ -225,11 +259,14 @@ function runClaude(
   /** The token server, for `gh` (gh.mjs), when the agent handles some repo's pull requests. */
   tokens: string | null,
   transcriptFile: string,
-): Promise<{ code: number | null; last: string; usage?: unknown; rateLimit?: unknown }> {
+  /** Claude Code's arguments (claudeArgs, and `--resume` to carry on a session) and what it reads first. */
+  args: string[],
+  input: string,
+): Promise<{ code: number | null; last: string; usage?: unknown; rateLimit?: unknown; sessionId: string | null }> {
   return new Promise((resolve, reject) => {
     const fd = openSync(transcriptFile, 'w', 0o600);
     const sink = transcriptSink((text) => writeSync(fd, text));
-    const child = spawn('claude', claudeArgs(spec), {
+    const child = spawn('claude', args, {
       uid: ids.uid,
       gid: ids.gid,
       cwd,
@@ -237,6 +274,7 @@ function runClaude(
       stdio: ['pipe', 'pipe', 'inherit'],
     });
     let last = '';
+    let sessionId: string | null = null;
     const used: { usage?: unknown; rateLimit?: unknown } = {};
     child.on('error', (e) => {
       closeSync(fd);
@@ -245,6 +283,7 @@ function runClaude(
     createInterface({ input: child.stdout }).on('line', (line) => {
       if (!line.trim()) return;
       last = line;
+      sessionId = sessionId ?? sessionIdOf(line);
       Object.assign(used, usageOf(line));
       const clean = redact(line, secrets);
       process.stdout.write(`${clean}\n`);
@@ -253,9 +292,9 @@ function runClaude(
     child.on('close', (code) => {
       sink.end(redact(last, secrets));
       closeSync(fd);
-      resolve({ code, last, ...used });
+      resolve({ code, last, ...used, sessionId });
     });
-    child.stdin.end(spec.prompt);
+    child.stdin.end(input);
   });
 }
 
@@ -333,22 +372,70 @@ async function main(): Promise<number> {
     chownSync(outbox, ids.uid, ids.gid);
 
     const decisions = join(record, spec.decisionsDir);
+    // Before a saved state is back: a decision it opened before the pause and had not pushed is still this run's.
     const before = new Set(yamlNames(decisions));
+    // What the run can carry on from at its limit (resume.ts): the record and the repos it writes.
+    const agent = { uid: ids.uid, gid: ids.gid, home: ids.home, env };
+    const stateRepos = [
+      { name: 'registro', dir: record },
+      ...others.filter((r) => r.write && cloned.has(r.repo)).map((r) => ({ name: `repos/${r.dir}`, dir: join(reposDir(ids.home), r.dir) })),
+    ];
+    // Started again after a pause at the limit: the state it saved back in place, before anything reads the record.
+    let resumeSession: string | null = null;
+    let resumeNote = '';
+    if (spec.resume) {
+      const gz = await fetchState();
+      if (gz) {
+        try {
+          const back = await restoreState({ agent, repos: stateRepos, gz });
+          resumeSession = back.sessionId;
+          resumeNote = notRestoredNote(back.notRestored);
+        } catch (e) {
+          console.error('saved state not put back', crashText(e, secrets));
+        }
+      }
+    }
+
     transcript = join(transcriptDir, 'run.jsonl');
-    const { code, last, usage, rateLimit } = await runClaude(
-      spec,
-      ids,
-      record,
-      google && spec.google ? { tokenFile: google.file, project: spec.google.project } : null,
-      past.url,
-      others.some((r) => r.write && r.prs && cloned.has(r.repo)) ? `http://127.0.0.1:${tokens.port}` : null,
-      transcript,
-    );
+    const claude = (args: string[], input: string) =>
+      runClaude(
+        spec,
+        ids,
+        record,
+        google && spec.google ? { tokenFile: google.file, project: spec.google.project } : null,
+        past.url,
+        others.some((r) => r.write && r.prs && cloned.has(r.repo)) ? `http://127.0.0.1:${tokens.port}` : null,
+        transcript!,
+        args,
+        input,
+      );
+    let ran =
+      resumeSession && spec.resume
+        ? await claude([...claudeArgs(spec), '--resume', resumeSession], spec.resume.prompt + resumeNote)
+        : await claude(claudeArgs(spec), spec.prompt);
+    // Claude Code could not carry on the session (it never started it): start over, as the prompt says.
+    if (resumeSession && !ran.sessionId) {
+      console.error('the session did not resume; starting over');
+      ran = await claude(claudeArgs(spec), spec.prompt);
+    }
+    const { code, last, usage, rateLimit } = ran;
     const result = resultOf(last);
     const ok = code === 0 && result.ok;
     const opened = newDecisions(decisionFiles(decisions), before, spec.slug, secrets);
     const said = ok ? result.text : failureText(code, result.text);
     const missed = await sendOutbox(ids.home, ids.uid).catch((e) => `No he podido leer ~/outbox/ (${crashText(e, secrets)}).`);
+    // Stopped at the subscription's limit: what it had goes to the engine, which pauses the run (resume.ts).
+    if (!ok && hitLimit(rateLimit, last)) {
+      const stage = mkdtempSync('/tmp/ghostaff-state-');
+      try {
+        const gz = await saveState({ agent, repos: stateRepos, sessionId: ran.sessionId, secrets, stage });
+        if (gz) await sendState(gz);
+      } catch (e) {
+        console.error('state not saved', crashText(e, secrets));
+      } finally {
+        rmSync(stage, { recursive: true, force: true });
+      }
+    }
     await report({
       ok,
       // Said only when an audio didn't go out; a «SIN NOVEDAD» with it stops being one.

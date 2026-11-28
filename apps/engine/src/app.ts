@@ -19,6 +19,7 @@ import { PHOTO_TOO_BIG } from './guideModel';
 import { reportRun } from './jobs';
 import { runGoogleToken, runRepoToken, runRecordToken, runSpec } from './runner';
 import { MAX_TRANSCRIPT_BYTES, pastRuns, pastTranscript, runTranscript } from './transcripts';
+import { MAX_RESUME_STATE_BYTES, readResumeState, receiveResumeState } from './runResume';
 import { clientMetadataDocument } from './mcp';
 import { connectAi, type Deps, disconnectAi, Refusal, requireOwner } from './connections';
 import { bearer, type CallerFromToken } from './googleCaller';
@@ -218,6 +219,31 @@ export function createApp(deps: AppDeps) {
       return c.json(await runTranscript(deps.chat.jobs, caller, c.req.param('id'), c.req.header('X-Ghostaff-Nonce'), gz));
     },
   );
+
+  // What a run had when it reached its subscription's limit, before it reports, and the execution that carries
+  // on reading it back (runResume.ts). As our runner's account, with the run's nonce. Never cached.
+  app.post(
+    '/runs/:id/resume-state',
+    bodyLimit({ maxSize: MAX_RESUME_STATE_BYTES, onError: (c) => c.json({ error: 'too_big' }, 413) }),
+    async (c) => {
+      const reports = deps.reports;
+      const token = bearer(c.req.header('Authorization'));
+      const caller = reports && token ? await reports.callerFromToken(token, reports.audience) : null;
+      if (!reports || !caller || !deps.chat.jobs?.runner) return c.json({ error: 'unauthorized' }, 401);
+      const gz = new Uint8Array(await c.req.arrayBuffer());
+      return c.json(await receiveResumeState(deps.chat.jobs, caller, c.req.param('id'), c.req.header('X-Ghostaff-Nonce'), gz));
+    },
+  );
+
+  app.post('/runs/:id/resume-state/read', async (c) => {
+    const reports = deps.reports;
+    const token = bearer(c.req.header('Authorization'));
+    const caller = reports && token ? await reports.callerFromToken(token, reports.audience) : null;
+    if (!reports || !caller || !deps.chat.jobs?.runner) return c.json({ error: 'unauthorized' }, 401);
+    const body = await c.req.json().catch(() => null);
+    const gz = await readResumeState(deps.chat.jobs, caller, c.req.param('id'), (body as { nonce?: unknown } | null)?.nonce);
+    return c.body(gz as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'application/gzip', 'Cache-Control': 'no-store' });
+  });
 
   app.post('/runs/:id/past-runs', async (c) => {
     const reports = deps.reports;

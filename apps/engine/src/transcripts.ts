@@ -53,12 +53,14 @@ export interface PastRun {
   transcript: boolean;
 }
 
-export const transcriptPath = (run: Pick<RunRecord, 'id' | 'orgId' | 'agentId'>) => `${run.orgId}/${run.agentId}/${run.id}.jsonl.gz`;
+/** Where a run's transcript goes: one per execution, the first `<run>.jsonl.gz`, one after a pause `<run>.<n>.jsonl.gz` (runResume.ts). */
+export const transcriptPath = (run: Pick<RunRecord, 'id' | 'orgId' | 'agentId' | 'resumes'>) =>
+  `${run.orgId}/${run.agentId}/${run.id}${run.resumes ? `.${run.resumes}` : ''}.jsonl.gz`;
 
 const isRunId = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f-]{36}$/i.test(s);
 
 /** The caller is our runner's account, for a run that has its spec and still works, with its nonce. */
-async function workingRun(deps: JobDeps, caller: string | null, runId: string, nonce: unknown): Promise<{ runner: RunnerDeps; run: RunRecord }> {
+export async function workingRun(deps: JobDeps, caller: string | null, runId: string, nonce: unknown): Promise<{ runner: RunnerDeps; run: RunRecord }> {
   const runner = deps.runner;
   if (!runner || !caller || caller !== runner.job.identity.toLowerCase()) throw new Refusal(403, 'not_allowed', 'not our runner');
   const run = isRunId(runId) ? await deps.jobs.run(runId) : null;
@@ -66,7 +68,7 @@ async function workingRun(deps: JobDeps, caller: string | null, runId: string, n
   return { runner, run };
 }
 
-function bucket(runner: RunnerDeps): TranscriptStore {
+export function bucket(runner: RunnerDeps): TranscriptStore {
   if (!runner.transcripts) throw new Refusal(409, 'no_transcripts', 'this environment keeps no transcripts');
   return runner.transcripts;
 }
@@ -144,7 +146,8 @@ export async function pastTranscript(deps: JobDeps, caller: string | null, runId
   // Another organisation's run reads as no run: its existence is not told either.
   if (!target || target.orgId !== run.orgId) throw new Refusal(404, 'no_run', 'no such run here');
   if (!mayRead(me, target)) throw new Refusal(403, 'not_allowed', NOT_YOURS);
-  const gz = target.transcriptPath ? await bucket(runner).get(transcriptPath(target)) : null;
+  // The latest execution's: a run paused at a limit keeps one per execution, and its last says how it ended.
+  const gz = target.transcriptPath ? await bucket(runner).get(target.transcriptPath) : null;
   if (!gz) throw new Refusal(404, 'no_transcript', `that run has no transcript (none was kept, or it is older than ${TRANSCRIPT_DAYS} days)`);
   return gz;
 }

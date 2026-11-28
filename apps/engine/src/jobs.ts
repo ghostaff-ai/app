@@ -17,6 +17,7 @@ import { dropRunAudio, postRunAudio, type RunAudioStore } from './agentAudio';
 import type { ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { Refusal } from './connections';
 import { endRecordAccess, type RunnerDeps, runnerReporter } from './runner';
+import { pauseAtLimit } from './runResume';
 
 /** Where an agent's job runs and who it reports as. */
 export interface AgentJob {
@@ -52,6 +53,12 @@ export interface RunRecord {
    * brought in. Runs on our runner only.
    */
   brief?: string | null;
+  /** How many times it paused at its subscription's limit (runResume.ts): runs on our runner only. */
+  resumes?: number;
+  /** While paused, when the tick starts it again at the latest; null while it works. */
+  resumeAt?: string | null;
+  /** Where its saved state is (Claude Code's conversation, what it had not pushed), once it paused with one. */
+  resumePath?: string | null;
 }
 
 /**
@@ -222,8 +229,9 @@ export function readReport(body: unknown): RunReport {
       const x = d as Record<string, unknown>;
       return typeof x?.id === 'string' && typeof x?.question === 'string' ? [{ id: x.id.slice(0, 200), question: x.question.slice(0, 500) }] : [];
     }),
+    // The limits alone, too: a run refused at its limit may have used nothing.
     usage:
-      b.usage && typeof b.usage === 'object'
+      (b.usage && typeof b.usage === 'object') || (b.rateLimit && typeof b.rateLimit === 'object')
         ? {
             model: typeof b.model === 'string' ? b.model.slice(0, 80) : null,
             tokens: tokensFromUsage(b.usage),
@@ -240,11 +248,32 @@ export function readReport(body: unknown): RunReport {
  * when it never got to work; a run that used tokens worked on it, even if the
  * task itself failed.
  */
-function runOutcome(report: RunReport): 'ok' | 'limited' | 'failed' {
+function runOutcome(report: RunReport, now: Date): 'ok' | 'limited' | 'failed' {
   if (report.ok) return 'ok';
-  if (atLimit(report.usage?.limits)) return 'limited';
+  if (atLimit(report.usage?.limits, now)) return 'limited';
   const t = report.usage?.tokens;
   return t && t.input + t.output + t.cacheRead + t.cacheWrite > 0 ? 'ok' : 'failed';
+}
+
+/** What a run on our runner used, on the subscription it worked on. Never throws. */
+async function recordRunUse(chat: ChatDeps, agent: ChatAgent, run: RunRecord, report: RunReport, now: Date): Promise<void> {
+  if (!run.connectionId) return;
+  const u = report.usage;
+  await chat.chat
+    .recordAiUse({
+      orgId: agent.orgId,
+      connectionId: run.connectionId,
+      agentId: agent.id,
+      messageId: run.messageId,
+      runId: run.id,
+      source: 'run',
+      outcome: runOutcome(report, now),
+      model: u?.model ?? null,
+      tokens: u?.tokens ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      costUsd: null, // our runner works only on subscriptions
+      limits: u?.limits ?? null,
+    })
+    .catch((e) => console.error('run usage not recorded', e instanceof Error ? e.message : typeof e));
 }
 
 const decisionLines = (ds: RunReport['decisions']) =>
@@ -278,6 +307,20 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
     run = { id, orgId: agent.orgId, agentId: agent.id, origin: 'schedule', state: 'running', threadId: null, messageId: null };
   }
 
+  // Stopped at its subscription's limit: it pauses and carries on by itself (runResume.ts), with the
+  // subscription marked at its limit first, so the next execution takes another.
+  const now = deps.runner?.now ? deps.runner.now() : new Date();
+  const atItsLimit = !!reporter && !report.ok && atLimit(report.usage?.limits, now);
+  if (atItsLimit) {
+    await recordRunUse(chat, agent, run, report, now);
+    if (await pauseAtLimit(chat, deps, agent, run, report)) {
+      if (deps.runner) {
+        await endRecordAccess(deps.runner, run.orgId, agent.id, run.id).catch((e) => console.error('run record access not ended', run.id, e instanceof Error ? e.message : e));
+      }
+      return { run: run.id, threadId: null };
+    }
+  }
+
   const said = report.ok ? (report.text ?? 'He acabado sin nada que contar.') : `No he podido acabar.${report.text ? `\n\n${report.text}` : ''}`;
   const text = [said, ...decisionLines(report.decisions)].join('\n');
   // Whether its words are news; the audio it made always is (agent-audio.md), posted after them.
@@ -297,24 +340,7 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
   if (reporter && deps.runner) {
     await endRecordAccess(deps.runner, run.orgId, agent.id, run.id).catch((e) => console.error('run record access not ended', run.id, e instanceof Error ? e.message : e));
   }
-  if (reporter && run.connectionId) {
-    const u = report.usage;
-    await chat.chat
-      .recordAiUse({
-        orgId: agent.orgId,
-        connectionId: run.connectionId,
-        agentId: agent.id,
-        messageId: run.messageId,
-        runId: run.id,
-        source: 'run',
-        outcome: runOutcome(report),
-        model: u?.model ?? null,
-        tokens: u?.tokens ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        costUsd: null, // our runner works only on subscriptions
-        limits: u?.limits ?? null,
-      })
-      .catch((e) => console.error('run usage not recorded', e instanceof Error ? e.message : typeof e));
-  }
+  if (reporter && !atItsLimit) await recordRunUse(chat, agent, run, report, now);
   // The decisions it opened, in the inbox now rather than at the next tick.
   await deps.syncOrg(agent.orgId).catch((e) => console.error('sync after report failed', e instanceof Error ? e.message : typeof e));
 
