@@ -3,6 +3,7 @@ import { finishAccountConnect, startAccountConnect } from '@ghostaff/shared/serv
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useState } from 'react';
+import { openAuthWindow } from '../authWindow';
 import { accountErrorMessage, accountResultMessage } from '../connections';
 import { appLink } from '../url';
 import { success } from '../haptics';
@@ -25,11 +26,13 @@ export function useAccountConnect(orgId: string | null) {
   const connect = useCallback(
     async (provider: AccountProvider, returnPath: string): Promise<ConnectNote> => {
       if (!engine || !orgId) return null;
+      // On the web, before the first await: a window opened later is blocked.
+      const signInWindow = openAuthWindow();
       setBusy(provider);
       try {
         const returnTo = appLink(returnPath);
         const { url } = await startAccountConnect(engine, { orgId, provider, returnTo });
-        const res = await WebBrowser.openAuthSessionAsync(url, returnTo);
+        const res = await WebBrowser.openAuthSessionAsync(url, returnTo, signInWindow.options);
         let note: ConnectNote = null;
         if (res.type === 'success') {
           const q = Linking.parse(res.url).queryParams ?? {};
@@ -44,6 +47,7 @@ export function useAccountConnect(orgId: string | null) {
         await reload();
         return note;
       } catch (e) {
+        signInWindow.close();
         return { text: accountErrorMessage(e), ok: false };
       } finally {
         setBusy(null);

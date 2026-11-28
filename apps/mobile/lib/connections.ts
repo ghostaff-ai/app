@@ -224,8 +224,7 @@ export function accountResultMessage(result: AccountConnectResult | string | nul
 }
 
 export function accountErrorMessage(e: unknown): string {
-  const code = e instanceof EngineError ? e.code : 'failed';
-  switch (code) {
+  switch (accountErrorCode(e)) {
     case 'provider_not_configured':
       return 'Esta conexión todavía no está disponible.';
     case 'provider_unavailable':
@@ -240,9 +239,18 @@ export function accountErrorMessage(e: unknown): string {
     case 'not_configured':
     case 'unreachable':
       return 'No hemos podido hablar con Ghostaff. Revisa tu conexión e inténtalo de nuevo.';
+    case 'popup_blocked':
+      return 'Tu navegador ha bloqueado la ventana para entrar. Permite las ventanas emergentes de esta web y vuelve a tocar Conectar.';
     default:
       return 'Algo ha fallado. Inténtalo de nuevo.';
   }
+}
+
+function accountErrorCode(e: unknown): string {
+  if (e instanceof EngineError) return e.code;
+  // expo-web-browser on the web, when the browser refuses the sign-in window.
+  if ((e as { code?: unknown } | null)?.code === 'ERR_WEB_BROWSER_BLOCKED') return 'popup_blocked';
+  return 'failed';
 }
 
 /** What the Claude subscription card says when its sign-in is refused or fails. */
