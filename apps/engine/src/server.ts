@@ -36,7 +36,7 @@ import { googleCaller } from './googleCaller';
 import { type ForgejoConfig, forgejoAdmin } from './forgejo';
 import { provisionRecords } from './recordProvision';
 import { recordAgentsOf, supabaseMemoryStore, supabaseRecordStore } from './recordStore';
-import { canReach, openDecision, ownRecordRepo, type RecordSyncDeps, syncAll, syncOrg } from './recordSync';
+import { canReach, openDecision, ownRecordRepo, recordRepoOf, type RecordSyncDeps, syncAll, syncOrg } from './recordSync';
 import { decisionBriefs } from './decisionAsks';
 import { expireRuns } from './jobs';
 import { resumeDue } from './runResume';
@@ -303,6 +303,7 @@ const app = createApp({
   files: fileStore,
   avatars: supabaseAvatarStore(admin),
   logos: logoStore,
+  photoRecord: (orgId) => recordRepoOf(recordSync, orgId),
   transcriber,
   pushes: pushDrain,
   accounts,

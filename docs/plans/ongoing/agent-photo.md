@@ -2,7 +2,7 @@
 
 **Priority:** high — the way Órdago's panel converges into Ghostaff (desktop-web.md), and what makes an agent's work readable at a glance
 **Gate:** none
-**Next:** ask a chat agent on the beta for its photo (PR 2 landed in [ghostaff-ai/app#123](https://github.com/ghostaff-ai/app/pull/123) on 2026-11-28); then PR 3, Empresa's «Cómo va cada área». PR 1 landed in [ghostaff-ai/app#113](https://github.com/ghostaff-ai/app/pull/113) on 2026-11-27
+**Next:** land PR 3, proposals answered like decisions (Álvaro, 2026-11-28); then on the beta, have a chat agent with no photo propose one and answer it from Decisiones. Then PR 4, Empresa's «Cómo va cada área». PR 2 landed in [ghostaff-ai/app#123](https://github.com/ghostaff-ai/app/pull/123) on 2026-11-28; PR 1 landed in [ghostaff-ai/app#113](https://github.com/ghostaff-ai/app/pull/113) on 2026-11-27
 
 Jaime, 2026-11-27, after mockups of Redes and Comercial: «escríbelo y mételo en el código». Órdago's panel shows goals, retention, adoption, the Redes calendar, the organisers' funnel: «elementos que nos están dando los agentes para entender las acciones que están tomando, para entender la empresa». Ghostaff should show them too, for every customer, without a panel built per customer. The mockups are pictures, not in the repo: `~/Desktop/ghostaff/capturas/propuesta-graficos-agentes-2026-11-27.png` and `propuesta-bloques-redes-comercial-2026-11-27.png`.
 
@@ -12,9 +12,14 @@ Jaime, 2026-11-27, after mockups of Redes and Comercial: «escríbelo y mételo 
 2. **Blocks, not just charts**: a goal with its path to the target, a figure with its change, a series, headlines (did, found, changes), a list with a state. Later, when an agent needs them: table, cohorts, funnel, calendar, list with images, map.
 3. **One file per agent in its record**, `agentes/<slug>/foto.yaml`, with history like any file. Each agent writes only its own (the record's hook). The sync projects it into `agent_photos`; the app reads that, never the record (invariant 4).
 4. **Who does what.** Ghostaff builds each block type once, for everyone. A person asks in the agent's chat («quiero ver cada semana cuánta gente vuelve»), or accepts what the agent proposes. The agent adds the block (the only time the structure changes) and refreshes its data on each run, from whatever its connections reach (BigQuery, Meta, the record). The app redraws it.
-5. **The agent proposes what to show.** An agent with no photo proposes, at the end of its next run, the two or three things it would keep on it, so a customer with nothing inventoried still gets one (Jaime: «si el usuario no tiene nada inventoriado, que el agente proponga qué mostrar»).
+5. **The agent proposes what to show.** An agent with no photo proposes what it would keep on it, so a customer with nothing inventoried still gets one (Jaime: «si el usuario no tiene nada inventoriado, que el agente proponga qué mostrar»). How it proposes is decision 8.
 7. **An agent's settings go behind a gear** on top of its page (Rutinas, Memoria, Quién puede, Herramientas, Quitar), and its 3D ghost scrolls away with the page (Jaime, 2026-11-27, trying PR 1: the page is now what it does, not how it is set up).
-6. **Where it shows**: on the agent's page, «Su foto», after what waits for you and before «Últimamente». Every agent's goal together in Empresa («Cómo va cada área») is PR 3.
+6. **Where it shows**: on the agent's page, «Su foto», after what waits for you and before «Últimamente». Every agent's goal together in Empresa («Cómo va cada área») is PR 4.
+8. **A proposal is answered like a decision** (Álvaro, 2026-11-28: «no quiero hacer los widgets a mano; que los agentes propongan los que creen que le gustarán al usuario, igual que las decisiones»). It replaces «propose in your last message», which nobody saw as a chart. The agent writes one block, with its real data and why, as its file's `propuesta`; the person sees it drawn, as a card in Decisiones and faded under «Su foto», with «Añadir» and «Ahora no»:
+   - **Stored in the photo file, not as a decision**: no change to Órdago's `por-decidir/` format (code rule 4). The engine moves the block into `bloques` at once on «Añadir», or its title into `descartadas` on «Ahora no», committed signed with who answered; an agent never proposes a title in `descartadas` again.
+   - **One at a time per agent**, whenever it sees something worth following, not only when it has no photo. Whoever may talk to the agent answers; «Más tarde» puts it aside on that screen only, as a proposal has no snooze of its own.
+   - **A type the catalogue lacks** (a funnel, a calendar): the agent proposes the closest one and says so in `motivo`; that is how we learn which type to build next. Pages written by an agent stay out (decision 1).
+   - A block a person asks for in the chat still goes straight into `bloques`.
 
 ## The file
 
@@ -48,6 +53,10 @@ bloques:
     elementos:
       - { titulo: 'Reel: el órdago más caro', detalle: 'Mañana 19:00', estado: espera }
       - { titulo: 'Carrusel: 5 señas', detalle: '2.310 de alcance', estado: hecho }
+propuesta:                # one block waiting for «Añadir» or «Ahora no» (decision 8)
+  motivo: Para ver si los reels van a más.
+  bloque: { tipo: serie, titulo: Alcance por semana, forma: barras, puntos: [[2026-11-10, 1200], [2026-11-17, 1800]] }
+descartadas: [Seguidores por ciudad]   # written by Ghostaff on «Ahora no»; never proposed again
 ```
 
 Limits: 12 blocks, 200 points a series, 20 items a list, 200 characters a text, 20 KB a file. A block that breaks them, or of a type Ghostaff doesn't draw, is skipped and named; the rest show. A goal's verdict (above, on or below its path) is computed by Ghostaff from `base`, `desde`, `objetivo` and `fecha`, never written by the agent.
@@ -67,6 +76,13 @@ Limits: 12 blocks, 200 points a series, 20 items a list, 200 characters a text, 
 - [x] Every chat agent with a slug and a record in our record store gets them, and the format in its system prompt (`photoFormat`, shared with the runner's `photoGuide`); it proposes a photo before making one.
 - [ ] Tried with a real model: nothing in CI or on this machine runs one.
 
-**PR 3, Empresa: «Cómo va cada área»**, every agent's goal in one list.
+**PR 3, proposals answered like decisions** (decision 8)
+- [x] `record/photo.ts`: `propuesta` (`motivo`, `bloque`) and `descartadas` read beside the blocks; a proposal it can't draw, already declined, already there or past 12 blocks is skipped with index -1; `answerProposal` edits the file keeping the agent's comments; the agents' format and guide say how to propose; vitest.
+- [x] Migration `agent_photos.proposal`, projected by the sync and by `photo_write`; pgTAP: read as the photo is, written only by the engine.
+- [x] Engine: `POST /agents/:id/photo/proposal` (`title`, `answer` add or decline), for whoever may talk to the agent, into the record on either host (`recordRepoOf`); `photo_write` takes a photo that is only a proposal; tests.
+- [x] App: the proposal as a deck card (the block drawn, «Ahora no» and «Añadir», no swipe, no undo, a tap opens the agent's page) and under «Su foto» (`ProposalView`); jest.
+- [ ] Tried on the beta with a real model.
 
-**Later, when an agent needs them**: table, cohorts, funnel, calendar, list with images, map; and the blocks a person acts on (an OK on a post, moving an organiser), stored as answers the agent reads, as decisions are.
+**PR 4, Empresa: «Cómo va cada área»**, every agent's goal in one list.
+
+**Later, when an agent needs them**: table, cohorts, funnel, calendar, list with images, map; and the blocks a person acts on (an OK on a post, moving an organiser), stored as answers the agent reads, as decisions are. A proposal counted in the Decisiones tab's badge, and a «Más tarde» that lasts past the screen, when people miss them.

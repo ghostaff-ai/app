@@ -1,5 +1,5 @@
 import type { Agent } from '@ghostaff/shared';
-import { agentJob, getAgent } from '@ghostaff/shared/services';
+import { agentJob, answerPhotoProposal, getAgent } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -7,12 +7,15 @@ import { DecisionCard } from '@/components/DecisionCard';
 import { GhostViewer } from '@/components/ghost/GhostViewer';
 import { ChatsCircle, GearSix, Icon } from '@/components/icons';
 import { PhotoView } from '@/components/photo/PhotoView';
+import { ProposalView } from '@/components/photo/ProposalView';
 import { StageTag } from '@/components/team/GhostStage';
 import { Button, ErrorText, Loading, Notice } from '@/components/ui';
 import { shortTime } from '@/lib/chat';
 import { decisionHref } from '@/lib/deck';
 import { useAgentOverview } from '@/lib/hooks/useAgentOverview';
 import { useMyLevels } from '@/lib/hooks/useChat';
+import { useEngine } from '@/lib/hooks/useConnections';
+import { inboxChanged } from '@/lib/hooks/useDecisions';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 import { DEPARTMENT_NAMES, GHOSTS } from '@/lib/team';
@@ -36,6 +39,9 @@ export default function Agente() {
   const { levels, reload: reloadLevels } = useMyLevels(orgId);
   const overview = useAgentOverview(orgId, id);
   const c = usePalette();
+  const engine = useEngine();
+  const [answering, setAnswering] = useState(false);
+  const [answerError, setAnswerError] = useState<string | null>(null);
   const { reload: reloadOverview } = overview;
   useFocusEffect(
     useCallback(() => {
@@ -60,6 +66,22 @@ export default function Agente() {
   const g = GHOSTS[agent.ghost];
   const level = levels[agent.id];
   const tag = agentTag({ waiting: overview.waiting.length, working: overview.working, unread: false });
+  const photo = overview.photo;
+  const proposal = photo?.proposal ?? null;
+  const answer = async (a: 'add' | 'decline') => {
+    if (!proposal || !engine) return;
+    setAnswering(true);
+    setAnswerError(null);
+    try {
+      await answerPhotoProposal(engine, agent.id, proposal.title, a);
+      inboxChanged();
+      await reloadOverview();
+    } catch (e) {
+      setAnswerError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAnswering(false);
+    }
+  };
 
 
   return (
@@ -117,10 +139,13 @@ export default function Agente() {
           </View>
         ) : null}
 
-        {overview.photo && (overview.photo.blocks.length > 0 || overview.photo.error) ? (
+        {photo && (photo.blocks.length > 0 || photo.error || proposal) ? (
           <View className="mt-5">
             <Text className="mb-2 ml-1 text-footnote text-muted">Su foto</Text>
-            <PhotoView photo={overview.photo} agentName={agent.name} />
+            <PhotoView photo={photo} agentName={agent.name} />
+            {proposal ? (
+              <ProposalView proposal={proposal} agentName={agent.name} canAnswer={level === 'talk'} busy={answering} error={answerError} onAnswer={(a) => void answer(a)} />
+            ) : null}
           </View>
         ) : null}
 

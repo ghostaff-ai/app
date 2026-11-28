@@ -98,6 +98,7 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore {
         agent_id: p.agentId,
         org_id: p.orgId,
         blocks: p.blocks,
+        proposal: p.proposal,
         skipped: p.skipped,
         sha: p.sha,
         error: null,

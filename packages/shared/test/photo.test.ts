@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type GoalBlock, goalPathAt, goalVerdict, PHOTO_LIMITS } from '../src/photo';
-import { agentPhotoPath, photoGuide, readPhoto } from '../src/record/photo';
+import { agentPhotoPath, answerProposal, photoGuide, readPhoto } from '../src/record/photo';
 
 const FILE = `
 actualizado: 2026-11-27T09:12:00+01:00
@@ -132,5 +132,72 @@ describe('the agent’s guide', () => {
     expect(g).toContain('agentes/producto/foto.yaml');
     expect(g).toContain('Nunca inventes una cifra');
     expect(g).toContain('propón');
+  });
+});
+
+describe('a proposal', () => {
+  const FILE = [
+    '# agentes/redes/foto.yaml',
+    'actualizado: 2026-11-28T09:00:00Z',
+    'bloques:',
+    '  - { tipo: cifra, titulo: Seguidores, valor: 4120 }  # the one it keeps',
+    'propuesta:',
+    '  motivo: Para ver si los reels van a más.',
+    '  bloque:',
+    '    tipo: serie',
+    '    titulo: Alcance por semana',
+    '    forma: barras',
+    '    puntos: [[2026-11-10, 1200], [2026-11-17, 1800]]',
+    '',
+  ].join('\n');
+
+  it('is read beside the blocks, with why, and named by its title', () => {
+    const p = readPhoto(FILE);
+    expect(p.blocks).toHaveLength(1);
+    expect(p.proposal).toMatchObject({ title: 'Alcance por semana', why: 'Para ver si los reels van a más.', block: { kind: 'series', shape: 'bars' } });
+    expect(p.skipped).toEqual([]);
+  });
+
+  it('is skipped, saying why, when it can’t be drawn, was turned down, or is already there', () => {
+    expect(readPhoto('bloques: []\npropuesta: { bloque: { tipo: embudo } }\n').skipped[0]).toEqual({ index: -1, reason: expect.stringMatching(/^la propuesta: tipo «embudo»/) });
+    const declined = readPhoto(`${FILE}descartadas: [alcance por semana]\n`);
+    expect(declined.proposal).toBeNull();
+    expect(declined.skipped[0]!.reason).toMatch(/descartaron/);
+    expect(readPhoto('bloques: [{ tipo: cifra, titulo: Seguidores, valor: 1 }]\npropuesta: { bloque: { tipo: cifra, titulo: Seguidores, valor: 2 } }\n').skipped[0]!.reason).toMatch(/ya hay/);
+  });
+
+  it('«Añadir» moves it to the end of the blocks and keeps the rest of the file as the agent wrote it', () => {
+    const out = answerProposal(FILE, 'Alcance por semana', 'add');
+    const p = readPhoto(out);
+    expect(p.blocks.map((b) => b.kind)).toEqual(['figure', 'series']);
+    expect(p.proposal).toBeNull();
+    expect(out).toContain('# the one it keeps');
+    expect(out).not.toContain('propuesta');
+  });
+
+  it('works on a photo with no blocks yet', () => {
+    const out = answerProposal('bloques: []\npropuesta:\n  bloque: { tipo: cifra, titulo: Ventas, valor: 3 }\n', 'Ventas', 'add');
+    expect(readPhoto(out).blocks).toEqual([expect.objectContaining({ kind: 'figure', title: 'Ventas' })]);
+  });
+
+  it('«Ahora no» drops it and writes its title in descartadas, so it is not proposed again', () => {
+    const out = answerProposal(FILE, 'Alcance por semana', 'decline');
+    const p = readPhoto(out);
+    expect(p.blocks).toHaveLength(1);
+    expect(p.proposal).toBeNull();
+    expect(p.declined).toEqual(['Alcance por semana']);
+    expect(readPhoto(answerProposal(`${out}propuesta: { bloque: { tipo: cifra, titulo: Otra, valor: 1 } }\n`, 'Otra', 'decline')).declined).toEqual(['Alcance por semana', 'Otra']);
+  });
+
+  it('refuses an answer to a proposal that has changed or gone since the person saw it', () => {
+    expect(() => answerProposal(FILE, 'Seguidores', 'add')).toThrow(/ha cambiado/);
+    expect(() => answerProposal('bloques: []\n', 'Seguidores', 'add')).toThrow(/ninguna propuesta/);
+  });
+
+  it('is in every agent’s guide: one at a time, never a declined one', () => {
+    const g = photoGuide('redes');
+    expect(g).toContain('`propuesta`');
+    expect(g).toContain('Una propuesta cada vez');
+    expect(g).toContain('descartadas');
   });
 });

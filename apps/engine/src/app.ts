@@ -27,6 +27,8 @@ import type { PushDrain } from './notify';
 import { NoteLimiter, type Transcriber } from './transcribe';
 import { type AvatarStore, removeAvatar, setAvatar } from './avatars';
 import { type LogoStore, removeLogo, setLogo } from './orgLogos';
+import { answerPhotoProposal, ProposalRefusal } from './photo';
+import type { RecordRepo } from './recordSync';
 import { type FileStore, sendFile } from './files';
 import { linkPreview } from './linkPreview';
 import { deleteMessage, type IncomingNote, sendVoiceNote, sendVoiceNoteToThread, transcribeVoiceNote, type VoiceNoteStore } from './voiceNotes';
@@ -72,6 +74,8 @@ export interface AppDeps extends Deps {
   avatars?: AvatarStore;
   /** Companies' logos (orgLogos.ts). */
   logos?: LogoStore;
+  /** The organisation's record, our record store or GitHub, where an answer to a photo's proposal goes (photo.ts). */
+  photoRecord?: (orgId: string) => Promise<RecordRepo | null>;
   filesLimiter?: NoteLimiter;
   /** A voice note into text (transcribe.ts); off when not configured, and voice notes with it. */
   transcriber?: Transcriber;
@@ -478,6 +482,30 @@ export function createApp(deps: AppDeps) {
     c.json(await setAvatar(deps.avatars, c.get('userId'), { contentType: c.req.header('Content-Type'), contentLength: c.req.header('Content-Length'), body: c.req.raw.body }), 201),
   );
   app.delete('/me/avatar', async (c) => c.json(await removeAvatar(deps.avatars, c.get('userId'))));
+
+  // A person's answer to the block an agent proposes for its photo (photo.ts, agent-photo.md PR 3):
+  // whoever may talk to the agent, into its record wherever it is.
+  app.post('/agents/:id/photo/proposal', async (c) => {
+    const userId = c.get('userId');
+    const agentId = c.req.param('id');
+    const body = (await c.req.json().catch(() => null)) as { title?: unknown; answer?: unknown } | null;
+    const title = typeof body?.title === 'string' ? body.title.trim() : '';
+    const answer = body?.answer === 'add' || body?.answer === 'decline' ? body.answer : null;
+    if (!title || !answer) throw new Refusal(400, 'bad_request', 'title and answer (add or decline) are required');
+    if (!deps.chat.photos || !deps.photoRecord) throw new Refusal(503, 'photos_off', 'photos are not configured on this engine');
+    const agent = await deps.chat.chat.agent(agentId);
+    if (!agent || (await deps.chat.chat.levelFor(agentId, userId)) !== 'talk') throw new Refusal(403, 'not_allowed', 'you may not answer for this agent');
+    if (!agent.slug) throw new Refusal(409, 'no_photo', 'this agent has no photo');
+    const repo = await deps.photoRecord(agent.orgId);
+    if (!repo) throw new Refusal(409, 'no_record', 'this organisation has no record this engine reaches');
+    try {
+      await answerPhotoProposal(deps.chat.photos, repo, { orgId: agent.orgId, agentId, agentName: agent.name, slug: agent.slug, userId }, title, answer);
+    } catch (e) {
+      if (e instanceof ProposalRefusal) throw new Refusal(409, 'proposal_changed', e.message);
+      throw e;
+    }
+    return c.json({ ok: true });
+  });
 
   // A company's logo (orgLogos.ts): an owner's, set as them so the database checks it.
   const asOwner = async (c: { get(k: 'userId' | 'accessToken'): string }, orgId: string) => {

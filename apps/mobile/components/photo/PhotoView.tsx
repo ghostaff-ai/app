@@ -231,7 +231,26 @@ export function photoRows(blocks: PhotoBlock[]): Row[] {
   return rows;
 }
 
+/** One block on its own, full width: a proposal's, on its card or on the agent's page. */
+export function PhotoBlockView({ block }: { block: PhotoBlock }) {
+  return block.kind === 'figure' ? (
+    <View className="mb-2.5 flex-row">
+      <FigureView b={block} />
+    </View>
+  ) : block.kind === 'goal' ? (
+    <GoalView b={block} />
+  ) : block.kind === 'series' ? (
+    <SeriesView b={block} />
+  ) : block.kind === 'headlines' ? (
+    <HeadlinesView b={block} />
+  ) : (
+    <ListView b={block} />
+  );
+}
+
 export function PhotoView({ photo, agentName }: { photo: AgentPhoto; agentName: string }) {
+  // A proposal it couldn't draw is the agent's to fix (photo_write tells it), not a block missing here.
+  const skipped = photo.skipped.filter((s) => s.index >= 0).length;
   return (
     <View testID="agent-photo">
       {photoRows(photo.blocks).map((r, i) =>
@@ -242,20 +261,16 @@ export function PhotoView({ photo, agentName }: { photo: AgentPhoto; agentName: 
             ))}
             {r.figures.length === 1 ? <View className="flex-1" /> : null}
           </View>
-        ) : r.block.kind === 'goal' ? (
-          <GoalView key={i} b={r.block} />
-        ) : r.block.kind === 'series' ? (
-          <SeriesView key={i} b={r.block} />
-        ) : r.block.kind === 'headlines' ? (
-          <HeadlinesView key={i} b={r.block} />
         ) : (
-          <ListView key={i} b={r.block} />
+          <PhotoBlockView key={i} block={r.block} />
         ),
       )}
-      <Text className="ml-1 text-caption text-muted">
-        Actualizada por {agentName}, {shortTime(photo.updatedAt)}.
-        {photo.skipped.length ? ` ${photo.skipped.length === 1 ? 'Un bloque no se puede' : `${photo.skipped.length} bloques no se pueden`} dibujar.` : ''}
-      </Text>
+      {photo.blocks.length ? (
+        <Text className="ml-1 text-caption text-muted">
+          Actualizada por {agentName}, {shortTime(photo.updatedAt)}.
+          {skipped ? ` ${skipped === 1 ? 'Un bloque no se puede' : `${skipped} bloques no se pueden`} dibujar.` : ''}
+        </Text>
+      ) : null}
       {photo.error ? <Text className="ml-1 mt-1 text-caption text-muted">No he podido leer su última versión: {photo.error}</Text> : null}
     </View>
   );
