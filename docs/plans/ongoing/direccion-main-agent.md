@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-11-28): «no puedo visualizar la diferencia entre Secretaría y Dirección»; the agent that leads must have the power over everything
 **Gate:** none
-**Next:** PR 1 landed in [ghostaff-ai/app#124](https://github.com/ghostaff-ai/app/pull/124) on 2026-11-28. Once it is on the beta: the Órdago fusion (step «Órdago» below, with Jaime's OK), then ask Dirección something that needs BigQuery
+**Next:** ask Dirección in Órdago's beta something that needs BigQuery and check it goes deep and answers in the same chat; Monday 1 December at 10:00 its weekly review runs as the main agent
 
 **Goal:** Every organisation has one agent that leads its team and reports to its owners: **Dirección**. It knows the whole organisation (the record, every repo the team uses, what each agent did), talks to the other agents, creates and removes them (with an owner's OK), and proposes. It answers in chat in seconds, and when the answer needs real work (code, BigQuery, a transcript, changing the record) it launches itself on our runner and reports in the same chat.
 
@@ -64,6 +64,8 @@ The system prompt's lines for the main agent (`DIRECTION_LINES`) say it leads th
 - [x] Tests: engine unit tests for the tools, the chat agent brought in, the runner's spec and report; pgTAP for the hired name; e2e flows read «Dirección». pgTAP and e2e not run locally (no Docker on the Mac that day): CI runs them.
 
 ## Órdago (after PR 1, on the beta, with Jaime's OK)
+
+**Done 2026-11-29 (Jaime: «dale»)**, through the beta's REST API with its service-role key, in this order: Secretaría (`e2076d65…`) `is_main = false`; Dirección (`84ecc873…`) `is_main = true, runner = 'chat'`. Checked after: one main agent, Dirección, in chat, its timetable (`0 10 * * 1`), its instructions in the record and `ordago-apps` kept. Its `member_default` stays `read` (both of Órdago's people are owners). Not checked yet: a chat with it in the app.
 
 Órdago keeps «Secretaría» as main and «Dirección» on our runner until this runs (one transaction, by hand: it changes Órdago's real rows):
 
