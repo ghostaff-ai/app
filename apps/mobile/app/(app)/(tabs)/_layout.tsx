@@ -52,7 +52,8 @@ export default function TabsLayout() {
       <NativeTabs.Trigger name="decisiones">
         <NativeTabs.Trigger.Icon sf={{ default: 'checkmark.seal', selected: 'checkmark.seal.fill' }} md="approval" />
         <NativeTabs.Trigger.Label>Decisiones</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Badge hidden={waiting === 0}>{String(waiting)}</NativeTabs.Trigger.Badge>
+        {/* No child when nothing waits: expo-router turns any child into the badge's value, `hidden` or not, and showed a red 0. */}
+        <NativeTabs.Trigger.Badge hidden={waiting === 0}>{waiting > 0 ? String(waiting) : undefined}</NativeTabs.Trigger.Badge>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="empresa">
         <NativeTabs.Trigger.Icon sf={SPACE_SYMBOLS[look.icon].sf} md={SPACE_SYMBOLS[look.icon].md} />
