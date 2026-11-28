@@ -1794,16 +1794,33 @@ export function agentRunFromRow(r: AgentRunRow): AgentRun {
   };
 }
 
+interface AgentPhotoRow {
+  agent_id: string;
+  blocks: PhotoBlock[];
+  proposal: PhotoProposal | null;
+  skipped: SkippedBlock[];
+  updated_at: string;
+  error: string | null;
+}
+
+const AGENT_PHOTO_COLUMNS = 'agent_id, blocks, proposal, skipped, updated_at, error';
+
+function agentPhotoFromRow(r: AgentPhotoRow): AgentPhoto {
+  return { agentId: r.agent_id, blocks: r.blocks, proposal: r.proposal, skipped: r.skipped, updatedAt: r.updated_at, error: r.error };
+}
+
+/** Every photo of the organisation's agents the person may see: Empresa's «Cómo va cada área» (agent-photo.md PR 4). */
+export async function listAgentPhotos(client: SupabaseClient, orgId: string): Promise<AgentPhoto[]> {
+  const { data, error } = await client.from('agent_photos').select(AGENT_PHOTO_COLUMNS).eq('org_id', orgId).returns<AgentPhotoRow[]>();
+  if (error) throw error;
+  return (data ?? []).map(agentPhotoFromRow);
+}
+
 /** An agent's photo, the blocks it keeps on its page (agent-photo.md); null when it has none. */
 export async function getAgentPhoto(client: SupabaseClient, agentId: string): Promise<AgentPhoto | null> {
-  const { data, error } = await client
-    .from('agent_photos')
-    .select('agent_id, blocks, proposal, skipped, updated_at, error')
-    .eq('agent_id', agentId)
-    .maybeSingle<{ agent_id: string; blocks: PhotoBlock[]; proposal: PhotoProposal | null; skipped: SkippedBlock[]; updated_at: string; error: string | null }>();
+  const { data, error } = await client.from('agent_photos').select(AGENT_PHOTO_COLUMNS).eq('agent_id', agentId).maybeSingle<AgentPhotoRow>();
   if (error) throw error;
-  if (!data) return null;
-  return { agentId: data.agent_id, blocks: data.blocks, proposal: data.proposal, skipped: data.skipped, updatedAt: data.updated_at, error: data.error };
+  return data ? agentPhotoFromRow(data) : null;
 }
 
 export interface PhotoProposalRow {
