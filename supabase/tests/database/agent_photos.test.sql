@@ -28,7 +28,7 @@ insert into public.agent_photos (agent_id, org_id, blocks, sha) values
   ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', '[{"kind":"figure","title":"Saldo","value":1}]', 'a1'),
   ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', '[]', 'a2'),
   ('30000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000002', '[]', 'a3');
--- A block each of two agents proposes (20261129300000_photo_proposals.sql): Legal's, which Beto doesn't see, and Redes', in the other organisation.
+-- A block each of two agents proposes (20261129370000_photo_proposals.sql): Legal's, which Beto doesn't see, and Redes', in the other organisation.
 update public.agent_photos set proposal = '{"title":"Contratos","why":null,"block":{"kind":"figure","title":"Contratos","value":3}}'
   where agent_id in ('30000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003');
 
