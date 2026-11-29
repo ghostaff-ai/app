@@ -1,11 +1,9 @@
 // The guides' and guided accesses' stores against a real Postgres, skipped
-// unless one is given (CI has none). Every move of a guide is a conditional
+// unless one is given; CI's database lane gives one. Every move of a guide is a conditional
 // update; this checks the database takes each condition as the memory stores in
 // guides.test.ts assume. Against the local Supabase (`pnpm db:start`):
 //
-//   eval "$(npx supabase status -o env | grep -E '^(API_URL|SERVICE_ROLE_KEY)=')"
-//   SUPABASE_TEST_URL=$API_URL SUPABASE_TEST_SERVICE_KEY=$SERVICE_ROLE_KEY \
-//     pnpm --filter @ghostaff/engine exec vitest run test/guides.db.test.ts
+//   pnpm test:db
 //
 // It makes its own organisation, people, agent, thread and message, and removes them after.
 
@@ -49,7 +47,7 @@ describe.skipIf(!url || !key)('guides and guided accesses, on Postgres', () => {
       ]),
     );
     check(await admin.from('agents').insert({ id: agentId, org_id: orgId, name: 'Redes', ghost: 'redes', department: 'marketing' }));
-    check(await admin.from('threads').insert({ id: threadId, org_id: orgId, agent_id: agentId, title: 'Web', visibility: 'write' }));
+    check(await admin.from('threads').insert({ id: threadId, org_id: orgId, agent_id: agentId, title: 'Web' }));
     const card: GuidePart = { type: 'guide', guideId: 'pending', app: 'WordPress', why: 'Para publicar', status: 'open' };
     check(
       await admin.from('messages').insert({

@@ -1,10 +1,8 @@
-// The keys' store against a real Postgres, skipped unless one is given (CI has none). Approving a
+// The keys' store against a real Postgres, skipped unless one is given; CI's database lane gives one. Approving a
 // member's value is a conditional update on its `pending_at`; this checks the database takes the
 // timestamp the store read back as the one to compare. Against the local Supabase (`pnpm db:start`):
 //
-//   eval "$(npx supabase status -o env | grep -E '^(API_URL|SERVICE_ROLE_KEY)=')"
-//   SUPABASE_TEST_URL=$API_URL SUPABASE_TEST_SERVICE_KEY=$SERVICE_ROLE_KEY \
-//     pnpm --filter @ghostaff/engine exec vitest run test/orgSecrets.db.test.ts
+//   pnpm test:db
 //
 // It makes its own organisation and people, and removes them after.
 

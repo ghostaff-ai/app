@@ -20,6 +20,7 @@
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
     "db:test": "supabase test db",
+    "test:db": "eval \"$(supabase status -o env --override-name api.url=SUPABASE_TEST_URL --override-name auth.service_role_key=SUPABASE_TEST_SERVICE_KEY | grep '^SUPABASE_TEST_' | sed 's/^/export /')\" && test -n \"$SUPABASE_TEST_URL\" && pnpm --filter @ghostaff/engine test:db",
     "typecheck": "pnpm shared:typecheck && pnpm sync:typecheck && pnpm engine:typecheck && pnpm runner:typecheck && pnpm app:typecheck",
     "test": "pnpm shared:test && pnpm sync:test && pnpm engine:test && pnpm runner:test && pnpm app:test && pnpm scripts:test",
     "check": "pnpm typecheck && pnpm test",
