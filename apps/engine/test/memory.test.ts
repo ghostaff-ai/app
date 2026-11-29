@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { memoryPath, memoryTitle } from '@ghostaff/shared';
-import { COMPANY_STORE, gitBlobSha, type MemoryDeps, type MemoryFile, type MemoryPlace, type MemoryStore, memoryTools, OWN_MEMORY_BUDGET, ownMemoryLines, projectMemory } from '../src/memory';
+import { COMPANY_MEMORY_BUDGET, COMPANY_STORE, companyMemoryLines, gitBlobSha, type MemoryDeps, type MemoryFile, type MemoryPlace, type MemoryStore, memoryTools, OWN_MEMORY_BUDGET, ownMemoryLines, projectMemory } from '../src/memory';
 import type { RecordChange, RecordRepo } from '../src/recordSync';
 
 const ORG = '10000000-0000-0000-0000-000000000001';
@@ -290,5 +290,21 @@ describe("each agent's own memory (agent-context.md PR 2)", () => {
     expect(index).toContain('memory_view');
     expect(ownMemoryLines(own, [], false).join('\n')).toContain('vacía');
     expect(ownMemoryLines(own, null, false).join('\n')).toContain('No has podido leer');
+  });
+
+  it("puts the organisation's memory in the prompt whole while it fits, then as an index", () => {
+    const files = [row('clientes/casa-pepa.md', 'Casa Pepa paga a 30 días\n'), row('horario.md', 'De martes a domingo, de 7 a 14\n')];
+    const whole = companyMemoryLines(files, false).join('\n');
+    expect(whole).toContain('La memoria de la empresa (memoria/empresa/');
+    expect(whole).toContain('<fichero ruta="clientes/casa-pepa.md">\nCasa Pepa paga a 30 días\n</fichero>');
+    expect(whole).toContain('<fichero ruta="horario.md">');
+    const big = [row('grande.md', 'x'.repeat(COMPANY_MEMORY_BUDGET)), row('horario.md', 'De martes a domingo\nde 7 a 14\n')];
+    const index = companyMemoryLines(big, true).join('\n');
+    expect(index).toContain('<fichero ruta="grande.md">');
+    expect(index).toContain('- horario.md: De martes a domingo');
+    expect(index).not.toContain('de 7 a 14');
+    expect(index).toContain('memory_search');
+    expect(companyMemoryLines([], false).join('\n')).toContain('vacía');
+    expect(companyMemoryLines(null, false).join('\n')).toContain('No has podido leer la memoria de la empresa');
   });
 });
