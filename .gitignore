@@ -27,3 +27,6 @@ google-play-service-account.json
 # Supabase local state
 supabase/.branches/
 supabase/.temp/
+
+# Agents' worktrees (AGENTS.md, Branches)
+.claude/worktrees/
