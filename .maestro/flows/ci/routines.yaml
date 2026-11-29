@@ -68,6 +68,10 @@ name: An owner gives Dirección a routine from the clock on her chat
 - scrollUntilVisible:
     element:
       id: "routine-save"
+    centerElement: true
+# The list is still gliding when the scroll returns; a tap now would only stop it.
+- waitForAnimationToEnd:
+    timeout: 5000
 - tapOn:
     id: "routine-save"
 - extendedWaitUntil:
