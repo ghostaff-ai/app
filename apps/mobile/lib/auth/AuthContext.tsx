@@ -4,7 +4,7 @@ import type { Session } from '@supabase/supabase-js';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Linking from 'expo-linking';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { googleClientIds } from '../env';
 import { clearRegisteredToken, registeredToken } from '../push/registeredToken';
 import { supabase } from '../supabase';
@@ -53,9 +53,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     });
     const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    // On a phone, refresh the session only while the app is in front.
+    const front =
+      Platform.OS === 'web'
+        ? null
+        : AppState.addEventListener('change', (state) => {
+            if (state === 'active') supabase.auth.startAutoRefresh();
+            else supabase.auth.stopAutoRefresh();
+          });
     return () => {
       alive = false;
       data.subscription.unsubscribe();
+      front?.remove();
     };
   }, []);
 
