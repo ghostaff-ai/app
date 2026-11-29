@@ -43,7 +43,7 @@ export function OnboardingStep({
     <SafeAreaView className="flex-1 bg-surface">
       <KeyboardColumn>
         <View className="min-h-11 flex-row items-center justify-between px-6 pt-2" style={page}>
-          {step && of ? <Dots step={step} of={of} /> : <View />}
+          {step && of ? <StepDots step={step} of={of} /> : <View />}
           {topRight ?? null}
         </View>
         <ScrollView className="flex-1" contentContainerClassName="px-6 pb-6" contentContainerStyle={page} keyboardShouldPersistTaps="handled">
@@ -65,7 +65,8 @@ export function OnboardingStep({
   );
 }
 
-function Dots({ step, of }: { step: number; of: number }) {
+/** How far along the way in you are: one dot per step, the ones done filled. */
+export function StepDots({ step, of }: { step: number; of: number }) {
   return (
     <View accessible accessibilityLabel={`Paso ${step} de ${of}`} className="flex-row gap-1.5">
       {Array.from({ length: of }, (_, i) => (

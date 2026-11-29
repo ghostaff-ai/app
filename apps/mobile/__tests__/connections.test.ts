@@ -64,6 +64,16 @@ describe('what the connections screen says about an outside account', () => {
     expect(accountErrorMessage(new Error('refresh-token-secret'))).toBe('Algo ha fallado. Inténtalo de nuevo.');
     expect(accountErrorMessage(new EngineError('provider_not_configured', 503, 'x'))).toContain('todavía no está disponible');
   });
+
+  it('says the browser blocked the sign-in window, and how to let it through', () => {
+    // What expo-web-browser throws on the web when window.open returns nothing.
+    const blocked = Object.assign(new Error('Popup window was blocked by the browser'), { code: 'ERR_WEB_BROWSER_BLOCKED' });
+    expect(accountErrorMessage(blocked)).toBe(
+      'Tu navegador ha bloqueado la ventana para entrar. Permite las ventanas emergentes de esta web y vuelve a tocar Conectar.',
+    );
+    expect(accountErrorMessage(Object.assign(new Error('x'), { code: 'ERR_SOMETHING_ELSE' }))).toBe('Algo ha fallado. Inténtalo de nuevo.');
+    expect(accountErrorMessage(null)).toBe('Algo ha fallado. Inténtalo de nuevo.');
+  });
 });
 
 describe('the account cards of Conexiones', () => {

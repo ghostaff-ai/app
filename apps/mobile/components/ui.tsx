@@ -1,6 +1,6 @@
 import { Link, type Href } from 'expo-router';
 import { Children, createContext, isValidElement, useContext, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { CaretRight, Check, Icon, type IconComponent, MagnifyingGlass, XCircle } from '@/components/icons';
 import { selection } from '@/lib/haptics';
 import { usePalette } from '@/lib/theme';
@@ -121,14 +121,15 @@ export function Button({
       accessibilityState={{ disabled: !!off, busy: !!busy }}
       onPress={off ? undefined : onPress}
       hitSlop={large ? undefined : 6}
-      className={`flex-row items-center justify-center rounded-full ${large ? 'min-h-[52px] px-6' : 'min-h-9 self-start px-4'} ${look.box} ${off ? 'opacity-40' : 'active:opacity-70'}`}
+      // Large: a pill on one line; a long label («Aceptar, con el 10 % solo en…») wraps centred, in a rounded box with room above and below.
+      className={`flex-row items-center justify-center ${large ? 'min-h-[52px] rounded-[26px] px-6 py-3' : 'min-h-9 self-start rounded-full px-4'} ${look.box} ${off ? 'opacity-40' : 'active:opacity-70'}`}
     >
       {busy ? (
         <ActivityIndicator size="small" color={ink} />
       ) : icon ? (
         <Icon icon={icon} size={large ? 20 : 16} color={ink} weight="regular" />
       ) : null}
-      <Text className={`${large ? 'text-[17px]' : 'text-[15px]'} font-semibold ${look.text} ${busy || icon ? 'ml-2' : ''}`}>{label}</Text>
+      <Text className={`shrink text-center ${large ? 'text-[17px]' : 'text-[15px]'} font-semibold ${look.text} ${busy || icon ? 'ml-2' : ''}`}>{label}</Text>
     </Pressable>
   );
 }
@@ -382,12 +383,16 @@ export function ListSection({
   );
 }
 
+// Created, not inline: the web turns only a created `box-none` into CSS (its children get the touches, it doesn't).
+const touchesThrough = StyleSheet.create({ all: { pointerEvents: 'none' }, self: { pointerEvents: 'box-none' } });
+
 export function ListRow({
   title,
   subtitle,
   leading,
   value,
   trailing,
+  controls,
   chevron,
   onPress,
   tone = 'default',
@@ -407,6 +412,12 @@ export function ListRow({
   /** A short value on the right, in muted text. */
   value?: string;
   trailing?: ReactNode;
+  /**
+   * Buttons of the row's own, on the right (move it up or down). On the web
+   * they sit beside the row's press, never inside it: a button can't hold
+   * buttons, and the keyboard reaches each one.
+   */
+  controls?: ReactNode;
   /** It opens something: the phone's chevron. */
   chevron?: boolean;
   onPress?: () => void;
@@ -427,14 +438,23 @@ export function ListRow({
 }) {
   const { first } = useContext(RowPlace);
   const c = usePalette();
+  // On the web a button can't hold buttons: with controls the press becomes a layer
+  // under the row, and what is drawn over it lets clicks through. A phone nests
+  // them as it always has (touches go to the innermost pressable).
+  const layered = !!controls && Platform.OS === 'web';
+  const through = layered ? touchesThrough.all : undefined;
   const body = (
     <>
-      {leading ? <View className="mr-3 items-center justify-center py-2.5">{leading}</View> : null}
+      {leading ? (
+        <View className="mr-3 items-center justify-center py-2.5" style={through}>
+          {leading}
+        </View>
+      ) : null}
       <View
         className="min-h-[52px] flex-1 flex-row items-center self-stretch pr-4"
-        style={first ? undefined : { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }}
+        style={[first ? undefined : { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }, layered ? touchesThrough.self : undefined]}
       >
-        <View className="flex-1 py-3">
+        <View className="flex-1 py-3" style={through}>
           <Text className={`text-base ${tone === 'danger' ? 'text-no' : 'text-ink'} ${emphasis ? 'font-semibold' : ''}`} numberOfLines={1}>
             {title}
           </Text>
@@ -445,18 +465,23 @@ export function ListRow({
           ) : null}
         </View>
         {value ? (
-          <Text className="ml-3 text-base text-muted" numberOfLines={1}>
+          <Text className="ml-3 text-base text-muted" numberOfLines={1} style={through}>
             {value}
           </Text>
         ) : null}
-        {trailing ? <View className="ml-3">{trailing}</View> : null}
+        {trailing ? (
+          <View className="ml-3" style={through}>
+            {trailing}
+          </View>
+        ) : null}
+        {controls ? <View className="ml-3">{controls}</View> : null}
         {checked ? (
-          <View className="ml-3">
+          <View className="ml-3" style={through}>
             <Icon icon={Check} size={18} color={c.accent} weight="bold" />
           </View>
         ) : null}
         {chevron ? (
-          <View className="ml-2">
+          <View className="ml-2" style={through}>
             <Icon icon={CaretRight} size={15} color={c.muted} weight="bold" />
           </View>
         ) : null}
@@ -464,9 +489,17 @@ export function ListRow({
     </>
   );
   const row = 'flex-row items-center pl-4';
+  const look = selected ? 'bg-sunk' : 'active:bg-sunk hover:bg-sunk';
   const label = accessibilityLabel ?? (subtitle ? `${title}. ${subtitle}` : title);
-  if (href)
+  if (!href && !onPress)
     return (
+      <View testID={testID} className={row}>
+        {body}
+      </View>
+    );
+  // The row's press: around what it shows, or, with controls, a layer under it.
+  const press = (inside: ReactNode) =>
+    href ? (
       <Link href={href} replace={replace} asChild>
         <Pressable
           testID={testID}
@@ -475,30 +508,32 @@ export function ListRow({
           accessibilityLabel={label}
           accessibilityHint={accessibilityHint}
           onPress={onPress}
-          className={`${row} ${selected ? 'bg-sunk' : 'active:bg-sunk hover:bg-sunk'}`}
+          className={inside ? `${row} ${look}` : look}
+          style={inside ? undefined : StyleSheet.absoluteFill}
         >
-          {body}
+          {inside}
         </Pressable>
       </Link>
+    ) : (
+      <Pressable
+        testID={testID}
+        accessibilityRole={checked === undefined ? 'button' : 'radio'}
+        accessibilityState={checked !== undefined ? { checked } : selected !== undefined ? { selected } : undefined}
+        accessibilityLabel={label}
+        accessibilityHint={accessibilityHint}
+        onPress={onPress}
+        className={inside ? `${row} ${look}` : look}
+        style={inside ? undefined : StyleSheet.absoluteFill}
+      >
+        {inside}
+      </Pressable>
     );
-  if (!onPress)
-    return (
-      <View testID={testID} className={row}>
-        {body}
-      </View>
-    );
+  if (!layered) return press(body);
   return (
-    <Pressable
-      testID={testID}
-      accessibilityRole={checked === undefined ? 'button' : 'radio'}
-      accessibilityState={checked !== undefined ? { checked } : selected !== undefined ? { selected } : undefined}
-      accessibilityLabel={label}
-      accessibilityHint={accessibilityHint}
-      onPress={onPress}
-      className={`${row} ${selected ? 'bg-sunk' : 'active:bg-sunk hover:bg-sunk'}`}
-    >
+    <View className={row}>
+      {press(null)}
       {body}
-    </Pressable>
+    </View>
   );
 }
 

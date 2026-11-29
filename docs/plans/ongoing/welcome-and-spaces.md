@@ -49,7 +49,7 @@ The native app is not held back by the web: the tabs are the system's own (`Nati
 | 5 | Hoy | `secretaria` | — | — | First-day card (below). |
 
 - Steps 1–3 share one layout component, `OnboardingStep`: safe area, progress dots (step i of n), the ghost in a fixed-height box (`GhostViewer`, one per screen), title, optional line, content, and a footer pinned to the bottom with the main button and an optional link. It keeps the footer above the keyboard (`KeyboardAvoidingView` on iOS, `lib/keyboard`). On a desktop the column is centred at `DESKTOP_PAGE` width and the footer sits at the bottom of the window.
-- **Step count.** «Para mí» has 3 dots (name, purpose, AI); «Para mi empresa» has 4 (name, purpose, company name, AI). A member who joins doesn't see dots after step 2.
+- **Step count.** «Para mí» has 3 dots (name, purpose, AI); «Para mi empresa» has 4 (name, purpose, company name, AI). Before the choice the dots count the longer way, so they can shrink when «Para mí» is picked but never grow; the AI account's own page (`conectar-ia/[provider]`) shows the same last dot in its header. A member who joins doesn't see dots after step 2.
 - **«Para mí»** calls `create_personal_space()` on Seguir, then `enter(id)` on `ActiveOrgContext` (as `crear-empresa` does today): the guards read that context, which doesn't refresh by itself. The guards then move on to `conectar-ia`.
 - **«Para mi empresa»** pushes `crear-empresa` as a full-screen step on the way in (not a modal). Opened later from the switcher, `crear-empresa` is a modal with a close and the same single field. Its `presentation` is computed in `app/(app)/_layout.tsx` from whether the person has a space yet (`card` before, `modal` after): the same route, no copy.
 - **`conectar-ia` takes `OnboardingStep` too**: the AI accounts become option cards, and the pinned button reads «Conectar {name}». The dots show only on the way in (the person has exactly one space); reached later (a second company created from «Tus espacios»), it has a close instead and no dots.
@@ -166,7 +166,7 @@ Two pull requests from one worktree, landed in order with `pnpm pr:land`:
 
 **Produces:**
 - `OnboardingStep({ ghost, step, of, title, line, children, action, link, topRight }: { ghost: GhostId; step?: number; of?: number; title: string; line?: string; children?: ReactNode; action: ReactNode; link?: ReactNode; topRight?: ReactNode })` — safe area; dots when `step` and `of` are given; `GhostViewer` in a 200-high box (160 on a window under 700 high); title (`font-display text-title`), line (`text-base text-muted`); `children` scroll; the footer (`action` then `link`) pinned at the bottom inside the `KeyboardAvoidingView`. On a desktop, the column uses `DESKTOP_PAGE`.
-- `lib/onboarding.ts`: `stepsFor(purpose: 'personal' | 'company' | null): number` → 3 for personal, 4 for company, 2 for null (before choosing).
+- `lib/onboarding.ts`: `stepsFor(purpose: 'personal' | 'company' | null): number` → 3 for personal, 4 for company, and 4 for null (before choosing: the longer way, so the dots never grow mid-way; fixed 2026-11-29).
 
 - [ ] Tests: dots render `of` items with `step` of them filled (`testID="step-dot"`, accessibility label «Paso 2 de 4»); no dots without `step`; `action` renders inside the element with `testID="onboarding-footer"`, a descendant of the `KeyboardAvoidingView`; `stepsFor` values above.
 - [ ] Run `pnpm app:test -- OnboardingStep` — FAIL; implement; PASS.

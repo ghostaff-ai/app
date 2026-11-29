@@ -7,3 +7,15 @@ input:focus,
 textarea:focus {
   outline: none;
 }
+
+/* Web only: expo-router's tab pill (expo-router/assets/native-tabs.module.css)
+   pins a tab's count to its top right corner, over the end of «Decisiones».
+   A tab with a count makes room for it, and the count sits beside the label. */
+[role='tablist'][aria-label='Main'] > [role='tab']:has(> div) {
+  padding-right: 34px;
+}
+[role='tablist'][aria-label='Main'] > [role='tab'] > div {
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+}

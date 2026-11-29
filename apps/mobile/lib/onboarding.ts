@@ -3,7 +3,11 @@
 
 export type Purpose = 'personal' | 'company';
 
-/** How many steps the way in has: four for a company, otherwise three (the shorter way, until a company is chosen). */
+/**
+ * How many steps the way in has: three for you, four for a company. Before
+ * choosing, the longer way: the bar may get shorter once «Para mí» is picked,
+ * but it never grows under someone half-way through.
+ */
 export function stepsFor(purpose: Purpose | null): number {
-  return purpose === 'company' ? 4 : 3;
+  return purpose === 'personal' ? 3 : 4;
 }
