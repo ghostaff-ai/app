@@ -13,6 +13,11 @@
 # The emulator listens on its own port (5560), so it never collides with
 # Órdago's (5554/5556) or Cultuvilla's, and the app reaches the host's Supabase
 # through `adb reverse`, as http://127.0.0.1:54321.
+#
+# avd, test and stop take the local stack's lock (scripts/lib/stack-lock.sh):
+# the emulator and the database are one per machine, shared by every worktree,
+# so a second run waits for the first instead of wiping it. build only touches
+# this worktree and runs unlocked.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -91,9 +96,13 @@ cmd_test() {
 cmd_stop() { adb -s "$SERIAL" emu kill 2>/dev/null || true; }
 
 case "${1:-}" in
+  avd | test | stop) [[ -n "${GHOSTAFF_STACK_LOCK:-}" ]] || exec bash "$ROOT/scripts/lib/stack-lock.sh" "e2e $1" bash "$0" "$@" ;;
+esac
+
+case "${1:-}" in
   avd) cmd_avd ;;
   build) cmd_build ;;
   test) shift; cmd_test "$@" ;;
   stop) cmd_stop ;;
-  *) sed -n '2,15p' "$0"; exit 2 ;;
+  *) sed -n '2,20p' "$0"; exit 2 ;;
 esac

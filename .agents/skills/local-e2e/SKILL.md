@@ -12,7 +12,8 @@ token or password is typed anywhere.
 ## 1. The stack
 
 - Supabase: `pnpm db:start` (project `ghostaff`). If the local DB has drifted from `develop`
-  (`supabase migration up` refuses), `npx supabase db reset` brings it back (it wipes local data).
+  (`supabase migration up` refuses), `pnpm db:reset` brings it back (it wipes local data, so it waits for another worktree's
+  e2e run or reset to finish: `scripts/lib/stack-lock.sh`).
 - A worktree on `develop` (AGENTS.md, Branches) with `apps/mobile/.env` and `apps/engine/.env`
   copied from the main checkout.
 - Metro: `METRO_PORT=81x3 pnpm app:web --clear` in that worktree.
