@@ -145,15 +145,33 @@ export function noteLength(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/**
+ * A message's text as one plain line for a preview: agents answer in Markdown, and a preview
+ * showing «[horario](/memoria/horario.md)» or «**Holded**» reads as code. Links keep their words,
+ * emphasis, headings, quotes and list marks go, and line breaks become spaces.
+ */
+export function plainLine(text: string): string {
+  return text
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/`+([^`]*)`+/g, '$1')
+    .replace(/(\*\*|__)(.+?)\1/g, '$2')
+    .replace(/(^|[\s(])[*_]([^*_\s][^*_]*?)[*_](?=[\s.,;:!?)]|$)/g, '$1$2')
+    .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /** An agent's chat's last line for Equipo: «Bea: hoy la cierro yo», or the agent's own words unsigned. */
 export function agentLastLine(agentName: string, t: ChatThread | null): string | null {
-  if (!t?.lastText) return null;
-  return t.lastAuthor && t.lastAuthor !== agentName ? `${t.lastAuthor}: ${t.lastText}` : t.lastText;
+  const text = t?.lastText ? plainLine(t.lastText) : '';
+  if (!t || !text) return null;
+  return t.lastAuthor && t.lastAuthor !== agentName ? `${t.lastAuthor}: ${text}` : text;
 }
 
 /** General's last line: «Ana: Nota de voz · 0:38» for a voice note (its transcript stays folded), else «Ana: hola». */
 export function generalLastLine(t: ChatThread): string | null {
-  const said = t.lastVoiceMs !== null ? `Nota de voz · ${noteLength(t.lastVoiceMs)}` : t.lastText;
+  const said = t.lastVoiceMs !== null ? `Nota de voz · ${noteLength(t.lastVoiceMs)}` : t.lastText ? plainLine(t.lastText) : null;
   if (!said) return null;
   return t.lastAuthor ? `${t.lastAuthor}: ${said}` : said;
 }

@@ -1,5 +1,5 @@
 import type { Agent, ChatMessage, ChatThread } from '@ghostaff/shared';
-import { agentLastLine, chatRows, dayLabel, emojiOnly, generalChat, generalLastLine, groupSubtitle, noteLength, personColour, shortTime, showAuthors, teamRows, timeOf, vacancies } from '@/lib/chat';
+import { agentLastLine, chatRows, plainLine, dayLabel, emojiOnly, generalChat, generalLastLine, groupSubtitle, noteLength, personColour, shortTime, showAuthors, teamRows, timeOf, vacancies } from '@/lib/chat';
 import { addMessage } from '@/lib/hooks/useChat';
 
 const agent = (id: string, ghost: Agent['ghost'], isMain = ghost === 'secretaria'): Agent => ({
@@ -148,11 +148,27 @@ describe('a chat drawn as WhatsApp does (chat-like-whatsapp.md)', () => {
   });
 });
 
+describe('plainLine', () => {
+  it('keeps the words of links and emphasis, and drops the marks', () => {
+    expect(plainLine('Mira [la gestoría](/memoria/proveedores/gestoria.md) y *luego* el `IVA`')).toBe('Mira la gestoría y luego el IVA');
+    expect(plainLine('## Pedidos\n- Casa Pepa: 20 barras\n- Miramar: 40\n> ojo')).toBe('Pedidos Casa Pepa: 20 barras Miramar: 40 ojo');
+    expect(plainLine('1. Uno\n2) Dos')).toBe('Uno Dos');
+  });
+  it('leaves plain text and inner underscores and asterisks alone', () => {
+    expect(plainLine('Hoy la cierro yo')).toBe('Hoy la cierro yo');
+    expect(plainLine('factura_2026_11.pdf y 3*4')).toBe('factura_2026_11.pdf y 3*4');
+  });
+});
+
 describe('agentLastLine', () => {
   const t = { lastText: 'Hoy la cierro yo', lastAuthor: 'Bea' } as ChatThread;
   it('signs what someone else said, and leaves the agent’s own words unsigned', () => {
     expect(agentLastLine('Secretaría', t)).toBe('Bea: Hoy la cierro yo');
     expect(agentLastLine('Secretaría', { ...t, lastAuthor: 'Secretaría' })).toBe('Hoy la cierro yo');
+  });
+  it('shows an agent’s Markdown as plain words', () => {
+    const md = 'Lo archivo en memoria.\n\nApuntado en [como-trabajamos/horario.md](/memoria/como-trabajamos/horario.md): **martes a domingo**.';
+    expect(agentLastLine('Dirección', { ...t, lastText: md, lastAuthor: 'Dirección' })).toBe('Lo archivo en memoria. Apuntado en como-trabajamos/horario.md: martes a domingo.');
   });
   it('has no line for a chat with nothing said', () => {
     expect(agentLastLine('Secretaría', null)).toBeNull();
