@@ -10,7 +10,8 @@
 #   wide   — the PR itself changes a root manifest or a migration
 #            (`rebaseRadius`), which reaches every workspace.
 #
-# Both scopes run the same thing, the repo's whole `pnpm typecheck && pnpm test`:
+# Both scopes run the same thing, the migration-order check and the repo's whole
+# `pnpm typecheck && pnpm test`:
 # it is what CI's «Typecheck and unit tests» runs. Not judged here: the pgTAP and
 # end-to-end lanes (they need Docker and an emulator); CI on develop runs them on
 # every merge before the beta ships it.
@@ -27,6 +28,11 @@ cannot_run() { echo "land-integration-check: $*" >&2; exit 3; }
 for tool in git node pnpm; do
   command -v "$tool" >/dev/null || cannot_run "'$tool' is not installed on this machine"
 done
+
+# The merge result is a merge commit whose first parent is develop's tip: a
+# migration the PR adds must come after develop's newest (scripts/check-migration-order.sh).
+# Its exit 2 (could not run) is this script's 3.
+bash scripts/check-migration-order.sh 'HEAD^1' HEAD || { rc=$?; [ "$rc" = 2 ] && exit 3; exit "$rc"; }
 
 # The worktree is fresh: there is no node_modules. pnpm hardlinks from its store,
 # so this is quick. Not silent: a manifest/lockfile mismatch on the merge result
