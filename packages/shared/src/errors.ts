@@ -109,6 +109,9 @@ function describeEngine(code: string, status: number, message: string): Describe
     case 'unreachable':
     case 'not_configured':
       return said('network', TEXTS.network, true);
+    // sendToEngine gave up waiting (ENGINE_TIMEOUT_MS in services).
+    case 'timeout':
+      return said('network', TEXTS.timeout, true);
     case 'unauthorized':
       return said('permission', TEXTS.session, false);
     case 'not_owner':

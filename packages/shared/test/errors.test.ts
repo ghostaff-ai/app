@@ -16,6 +16,7 @@ describe('describeError', () => {
     expect(describeError(new TypeError('Failed to fetch')).kind).toBe('network');
     expect(describeError(new Error('La conexión a Internet parece estar desactivada.')).kind).toBe('network');
     expect(describeError(new EngineError('unreachable', 0, 'Load failed'))).toEqual({ kind: 'network', text: TEXTS.network, retry: true });
+    expect(describeError(new EngineError('timeout', 0, 'engine did not answer GET /x within 30000 ms'))).toEqual({ kind: 'network', text: TEXTS.timeout, retry: true });
   });
 
   it('does not call a programming TypeError the network', () => {
