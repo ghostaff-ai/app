@@ -1,6 +1,6 @@
 // The engine's HTTP service: it connects AI accounts and outside accounts, and
 // it is the agents' always-on service for the team chat (an agent answering in
-// a thread). Every call but /health and a provider's sign-in callback carries
+// a thread). Every call but /health, /ready and a provider's sign-in callback carries
 // the person's Supabase access token, so the engine knows who is asking; what
 // they may do is checked against their membership. The callback only passes the
 // provider's code on to the app, which finishes the connect signed in (accounts.ts).
@@ -125,6 +125,23 @@ export function createApp(deps: AppDeps) {
   if (pushes) app.use('*', (_c, next) => pushes.request(next));
 
   app.get('/health', (c) => c.json({ ok: true }));
+
+  // Readiness, for a deploy to check a new revision before it gets traffic (scripts/deploy-engine.sh): one read
+  // from the database and one from the vault, each with the engine's own credentials. Names what failed, never why.
+  app.get('/ready', async (c) => {
+    const nobody = '00000000-0000-0000-0000-000000000000';
+    const within = (p: Promise<unknown>) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error('timeout')), 5_000)));
+      return Promise.race([p, late]).finally(() => clearTimeout(timer));
+    };
+    const checks: Record<string, () => Promise<unknown>> = { database: () => deps.store.membership(nobody, nobody), vault: () => deps.vault.get('engine-ready-probe') };
+    const results = await Promise.all(
+      Object.entries(checks).map(([name, check]) => within(Promise.resolve().then(check)).then(() => null, () => name)),
+    );
+    const failed = results.filter((name) => name !== null);
+    return failed.length ? c.json({ ok: false, failed }, 503) : c.json({ ok: true });
+  });
 
   // Who Ghostaff is, for MCP servers that take a URL as the client id (CIMD). Public by design.
   app.get('/oauth/client-metadata.json', (c) => c.json(clientMetadataDocument(deps.accounts.publicUrl, CONNECTORS)));
