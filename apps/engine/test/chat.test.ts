@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import type { DecisionOpener } from '../src/decisionAsks';
 import type { GeneralStore } from '../src/generalDigest';
-import { type AiAccount, AiFailure, type AiUse, type ChatAgent, type ChatDeps, type ChatStore, retryPausedReplies, type ChatThreadHead, type Level, systemPrompt, toTurns, waitingRuns, whoAnswers, type Writer } from '../src/chat';
+import { type AiAccount, AiFailure, type AiUse, type ChatAgent, type ChatDeps, type ChatStore, retryPausedReplies, type ChatThreadHead, type Level, paragraphAfterTools, systemPrompt, toTurns, waitingRuns, whoAnswers, type Writer } from '../src/chat';
 import { CONVERSATION_TOOL, type ConversationSummary, type MessageQuery, stampOf } from '../src/context';
 import type { AskRecord, AskStore } from '../src/accountAsks';
 import type { AsPerson } from '../src/settings';
@@ -784,6 +784,44 @@ describe("an agent using its organisation's tools", () => {
     const last = updates[updates.length - 1];
     expect(last).toMatchObject({ text: 'No tienes nada esta semana.', state: 'done' });
     expect(last?.steps?.slice(0, 3)).toEqual(['Leyendo la conversación', 'Mirando el calendario', 'Escribiendo']);
+  });
+});
+
+describe('text on both sides of a tool call', () => {
+  it('starts a new paragraph after the tool, so the two sentences never run together', async () => {
+    const { call, updates } = setup({
+      write: async ({ onTool, onText }) => {
+        onText('Lo archivo en memoria y pido Holded.');
+        onTool('memory_write');
+        onText('Apuntado en como-trabajamos.');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(updates.at(-1)).toMatchObject({ text: 'Lo archivo en memoria y pido Holded.\n\nApuntado en como-trabajamos.', state: 'done' });
+  });
+
+  const written = async (pieces: Array<string | { tool: string }>) => {
+    let text = '';
+    await paragraphAfterTools(async ({ onText, onTool }) => {
+      for (const p of pieces) typeof p === 'string' ? onText(p) : onTool(p.tool);
+    })({ system: '', messages: [], tools: NO_TOOLS, onText: (t) => (text += t), onTool: () => {} });
+    return text;
+  };
+
+  it('adds nothing when whitespace is already there, before the first word, or within a round', async () => {
+    expect(await written(['Miro.', { tool: 'a' }, ' Hecho.'])).toBe('Miro. Hecho.');
+    expect(await written(['Miro.\n', { tool: 'a' }, 'Hecho.'])).toBe('Miro.\nHecho.');
+    expect(await written([{ tool: 'a' }, 'Hecho.'])).toBe('Hecho.');
+    expect(await written(['Mi', 'ro.', { tool: 'a' }, { tool: 'b' }, '', 'Hecho', '.'])).toBe('Miro.\n\nHecho.');
+  });
+
+  it('still tells the reply about every tool', async () => {
+    const tools: string[] = [];
+    await paragraphAfterTools(async ({ onTool }) => {
+      onTool('a');
+      onTool('b');
+    })({ system: '', messages: [], tools: NO_TOOLS, onText: () => {}, onTool: (n) => tools.push(n) });
+    expect(tools).toEqual(['a', 'b']);
   });
 });
 

@@ -1,4 +1,4 @@
-import { AGENT_JOBS, type AgentGhost, type Department } from '@ghostaff/shared';
+import { AGENT_JOBS, type AgentGhost, type Department, DEPARTMENT_NAMES } from '@ghostaff/shared';
 import type { ImageSourcePropType } from 'react-native';
 
 // The ghosts an organisation's agents are drawn as: the ones Álvaro designed
@@ -23,6 +23,21 @@ export const isGhostId = (id: string): id is GhostId => id in GHOSTS;
 export const GHOST_ORDER: GhostId[] = ['secretaria', 'incorporacion', 'finanzas', 'redes', 'productor', 'base'];
 
 export { DEPARTMENT_NAMES } from '@ghostaff/shared';
+
+/**
+ * What an agent is, said under its name: its department. Never its ghost's
+ * label, which is only how it looks (the main agent, «Dirección», is drawn as
+ * Secretaría's ghost). Null when the name already says it.
+ */
+export function departmentUnlessNamed(agent: { name: string; department: Department }): string | null {
+  const department = DEPARTMENT_NAMES[agent.department];
+  return agent.name.trim().toLowerCase() === department.toLowerCase() ? null : department;
+}
+
+/** The line under an agent's name in its chat's header: its department, or a hint when the name says it. */
+export function agentSubtitle(agent: { name: string; department: Department }): string {
+  return departmentUnlessNamed(agent) ?? 'Toca para ver su ficha';
+}
 
 /** Departments every team shows, even empty (a vacancy); the others only once they have someone. */
 export const CORE_DEPARTMENTS: readonly Department[] = ['direccion', 'finanzas', 'marketing'];
