@@ -135,7 +135,7 @@ export function createApp(deps: AppDeps) {
       const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error('timeout')), 5_000)));
       return Promise.race([p, late]).finally(() => clearTimeout(timer));
     };
-    const checks = { database: () => deps.store.membership(nobody, nobody), vault: () => deps.vault.get('engine-ready-probe') };
+    const checks: Record<string, () => Promise<unknown>> = { database: () => deps.store.membership(nobody, nobody), vault: () => deps.vault.get('engine-ready-probe') };
     const results = await Promise.all(
       Object.entries(checks).map(([name, check]) => within(Promise.resolve().then(check)).then(() => null, () => name)),
     );
