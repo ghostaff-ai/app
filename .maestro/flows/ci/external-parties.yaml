@@ -70,6 +70,10 @@ name: An owner adds who the company works with outside, and changes it
 - scrollUntilVisible:
     element:
       id: "external-email"
+    centerElement: true
+# The list is still gliding when the scroll returns; a tap now would only stop it.
+- waitForAnimationToEnd:
+    timeout: 5000
 - tapOn:
     id: "external-email"
 - inputText: "ana@ejemplo.com"
@@ -77,6 +81,9 @@ name: An owner adds who the company works with outside, and changes it
 - scrollUntilVisible:
     element:
       id: "external-save"
+    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 5000
 - tapOn:
     id: "external-save"
 # Back on the list: her name, what she does and the department.
@@ -91,11 +98,17 @@ name: An owner adds who the company works with outside, and changes it
 - scrollUntilVisible:
     element:
       id: "external-department-producto"
+    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 5000
 - tapOn:
     id: "external-department-producto"
 - scrollUntilVisible:
     element:
       id: "external-save"
+    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 5000
 - tapOn:
     id: "external-save"
 - extendedWaitUntil:
