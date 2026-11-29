@@ -1,6 +1,6 @@
 import { Link, type Href } from 'expo-router';
 import { Children, createContext, isValidElement, useContext, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { CaretRight, Check, Icon, type IconComponent, MagnifyingGlass, XCircle } from '@/components/icons';
 import { selection } from '@/lib/haptics';
 import { usePalette } from '@/lib/theme';
@@ -413,8 +413,8 @@ export function ListRow({
   value?: string;
   trailing?: ReactNode;
   /**
-   * Buttons of the row's own, on the right (move it up or down). They sit
-   * beside the row's press, never inside it: on the web a button can't hold
+   * Buttons of the row's own, on the right (move it up or down). On the web
+   * they sit beside the row's press, never inside it: a button can't hold
    * buttons, and the keyboard reaches each one.
    */
   controls?: ReactNode;
@@ -438,8 +438,11 @@ export function ListRow({
 }) {
   const { first } = useContext(RowPlace);
   const c = usePalette();
-  // With controls the press is a layer under the row: what is drawn over it lets touches through to it.
-  const through = controls ? touchesThrough.all : undefined;
+  // On the web a button can't hold buttons: with controls the press becomes a layer
+  // under the row, and what is drawn over it lets clicks through. A phone nests
+  // them as it always has (touches go to the innermost pressable).
+  const layered = !!controls && Platform.OS === 'web';
+  const through = layered ? touchesThrough.all : undefined;
   const body = (
     <>
       {leading ? (
@@ -449,7 +452,7 @@ export function ListRow({
       ) : null}
       <View
         className="min-h-[52px] flex-1 flex-row items-center self-stretch pr-4"
-        style={[first ? undefined : { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }, controls ? touchesThrough.self : undefined]}
+        style={[first ? undefined : { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }, layered ? touchesThrough.self : undefined]}
       >
         <View className="flex-1 py-3" style={through}>
           <Text className={`text-base ${tone === 'danger' ? 'text-no' : 'text-ink'} ${emphasis ? 'font-semibold' : ''}`} numberOfLines={1}>
@@ -525,7 +528,7 @@ export function ListRow({
         {inside}
       </Pressable>
     );
-  if (!controls) return press(body);
+  if (!layered) return press(body);
   return (
     <View className={row}>
       {press(null)}
