@@ -9,6 +9,7 @@ import { agentPhotoPath, answerProposal, photoFormat, type ProposalAnswer, readP
 import { gitBlobSha } from './memory';
 import type { PhotoRow, RecordRepo } from './recordSync';
 import type { AgentTools, ToolSpec } from './tools';
+import { log } from './log';
 
 export const PHOTO_VIEW = 'photo_view';
 export const PHOTO_WRITE = 'photo_write';
@@ -172,7 +173,7 @@ export function photoTools(
         return { content: await run(name, input as Record<string, unknown>), isError: false };
       } catch (e) {
         if (e instanceof PhotoRefusal) return { content: e.message, isError: true };
-        console.error('photo tool failed', name, e instanceof Error ? e.message.slice(0, 200) : typeof e);
+        log.error('engine.photo.tool.failed', { tool: name, error: e });
         return { content: 'No he podido guardar la foto ahora. Dilo tal cual y no digas que está guardada.', isError: true };
       }
     },

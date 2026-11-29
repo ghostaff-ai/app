@@ -4,6 +4,8 @@
 // in-memory vault (which only local work uses) and LOCAL_CRON_SECONDS set, the
 // engine ticks itself instead. Any other vault means a real environment: off.
 
+import { log as engineLog } from './log';
+
 export interface LocalCronEnv {
   VAULT?: string;
   LOCAL_CRON_SECONDS?: string;
@@ -23,7 +25,10 @@ export function localCronSeconds(env: LocalCronEnv): number | null {
 export function startLocalCron(
   tick: () => Promise<unknown>,
   seconds: number,
-  log: { info(msg: string): void; error(msg: string): void } = { info: console.log, error: console.error },
+  log: { info(msg: string): void; error(msg: string): void } = {
+    info: (msg) => engineLog.info('engine.localCron.tick.succeeded', { summary: msg }),
+    error: (msg) => engineLog.error('engine.localCron.tick.failed', { reason: msg }),
+  },
 ): () => void {
   let running = false;
   const timer = setInterval(() => {

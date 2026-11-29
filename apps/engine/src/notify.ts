@@ -7,6 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { apnsTransport, parseApnsSecret } from './push/apns';
 import { fcmTransport } from './push/fcm';
 import { byPlatform, type Device, type Outcome, type Push, type PushTransport } from './push/transport';
+import { log } from './log';
 
 export interface OutboxRow {
   id: string;
@@ -86,14 +87,14 @@ export function pushFromEnv(env: NodeJS.ProcessEnv): PushTransport | null {
   const apnsSecret = env.APNS_AUTH_KEY?.trim();
   const firebaseProject = env.FIREBASE_PROJECT?.trim();
   if (!apnsSecret && !firebaseProject) {
-    console.warn('push off: no APNS_AUTH_KEY and no FIREBASE_PROJECT');
+    log.warn('engine.config.push.off', { reason: 'push off: no APNS_AUTH_KEY and no FIREBASE_PROJECT' });
     return null;
   }
 
   const apns = apnsSecret ? parseApnsSecret(apnsSecret) : null;
-  if (!apnsSecret) console.warn('iOS push off: no APNS_AUTH_KEY');
-  else if (!apns) console.warn('iOS push off: APNS_AUTH_KEY is not JSON {teamId, keyId, privateKey}');
-  if (!firebaseProject) console.warn('Android push off: no FIREBASE_PROJECT');
+  if (!apnsSecret) log.warn('engine.config.push.ios.off', { reason: 'iOS push off: no APNS_AUTH_KEY' });
+  else if (!apns) log.warn('engine.config.push.ios.off', { reason: 'iOS push off: APNS_AUTH_KEY is not JSON {teamId, keyId, privateKey}' });
+  if (!firebaseProject) log.warn('engine.config.push.android.off', { reason: 'Android push off: no FIREBASE_PROJECT' });
 
   if (!apns && !firebaseProject) return null;
   return byPlatform(apns ? apnsTransport(apns) : null, firebaseProject ? fcmTransport(firebaseProject) : null);
@@ -112,8 +113,8 @@ export async function drainOutbox(store: OutboxStore, transport: PushTransport, 
       // The row stays claimed, so the reclaim two minutes on retries it; counted, so that ends at
       // MAX_ATTEMPTS even when the store keeps failing on it. Its id only: never its text.
       const error = messageOf(e);
-      console.error(`push ${row.id} not drained:`, error);
-      await store.retryLater(row.id, error).catch((e2) => console.error(`push ${row.id} not counted for a retry:`, messageOf(e2)));
+      log.error('engine.push.drain.row.failed', { pushId: row.id, error: e });
+      await store.retryLater(row.id, error).catch((e2) => log.error('engine.push.retry.record.failed', { pushId: row.id, error: e2 }));
       result.retried += 1;
     }
   }
@@ -148,7 +149,7 @@ async function drainRow(store: OutboxStore, transport: PushTransport, row: Outbo
   for (const o of outcomes) {
     if (o.outcome !== 'dead') continue;
     // Best effort, and never the token in a log: the next push to it is `dead` again and retries this.
-    await store.forgetToken(o.device.token).catch((e) => console.error('a dead device not forgotten:', messageOf(e)));
+    await store.forgetToken(o.device.token).catch((e) => log.error('engine.push.device.forget.failed', { error: e }));
   }
   return verdict;
 }
@@ -205,7 +206,7 @@ export function drainSoon(
     pending = null;
     const drain = drainOutbox(store, transport).then(
       () => undefined,
-      (e) => console.error('pushes not drained:', messageOf(e)),
+      (e) => log.error('engine.push.drain.failed', { error: e }),
     );
     running.add(drain);
     void drain.finally(() => running.delete(drain));
@@ -249,12 +250,12 @@ export async function pushTick(store: OutboxStore, transport: PushTransport | nu
   try {
     await store.queueDaily(planDaily(now, await store.dailyCandidates()));
   } catch (e) {
-    console.error('daily pushes not queued:', messageOf(e));
+    log.error('engine.push.daily.queue.failed', { error: e });
   }
   try {
     return await drainOutbox(store, transport);
   } catch (e) {
-    console.error('pushes not drained:', messageOf(e));
+    log.error('engine.push.drain.failed', { error: e });
     return { sent: 0, skipped: 0, retried: 0 };
   }
 }

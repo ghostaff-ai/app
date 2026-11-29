@@ -12,6 +12,7 @@ import { isSecretName } from '@ghostaff/shared/record';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type Membership, Refusal, requireMember, requireOwner } from './connections';
 import { agentSecretName, pendingSecretName, type Vault } from './vault';
+import { log, nameOnly } from './log';
 
 /** An org_secrets row as the engine reads and writes it (service role). */
 export interface OrgSecretRecord {
@@ -221,7 +222,7 @@ export async function approveSecret(deps: OrgSecretDeps, userId: string, orgId: 
     throw e;
   }
   // Approved either way: a waiting copy left behind is logged, never used by a run.
-  await deps.vault.remove(waiting).catch((e: unknown) => console.error('approved key, waiting copy not removed', e instanceof Error ? e.name : typeof e));
+  await deps.vault.remove(waiting).catch((e: unknown) => log.error('engine.orgSecret.waitingCopy.remove.failed', { error: nameOnly(e) }));
   return { status: 'approved' };
 }
 

@@ -34,6 +34,7 @@ import { CLAUDE_SLOTS, makeHome, outputForLog, parseSignInOutput, type SignInPro
 import { keyHint } from './providers';
 import { randomUUID } from 'node:crypto';
 import { aiSecretName, type Vault } from './vault';
+import { log, nameOnly } from './log';
 
 export interface ClaudeSessionDeps {
   store: Store;
@@ -238,7 +239,7 @@ function newSignIn(deps: ClaudeSessionDeps, signIns: Map<string, SignIn>, first:
   };
   const fail = (reason: string) => {
     // A code that did not become a token: what Claude Code said, with every secret blanked, so the next one can be fixed.
-    if (phase === 'exchanging') console.error(`claude sign-in: ${reason} after the code; Claude Code said: ${JSON.stringify(outputForLog(afterCode, [code]))}`);
+    if (phase === 'exchanging') log.error('engine.claudeSignIn.exchange.failed', { reason, output: JSON.stringify(outputForLog(afterCode, [code])) });
     finish({ type: 'error', code: reason });
   };
 
@@ -259,7 +260,7 @@ function newSignIn(deps: ClaudeSessionDeps, signIns: Map<string, SignIn>, first:
     try {
       await Promise.race([persist(token), tooLong]).then((connection) => finish({ type: 'done', connection }));
     } catch (e) {
-      console.error('claude sign-in: saving failed', e instanceof Error ? e.name : typeof e); // never the message: it could quote the token
+      log.error('engine.claudeSignIn.save.failed', { error: nameOnly(e) }); // never the message: it could quote the token
       fail('failed');
     } finally {
       clearTimeout(stalled);
@@ -350,7 +351,7 @@ function newSignIn(deps: ClaudeSessionDeps, signIns: Map<string, SignIn>, first:
       });
     } catch (e) {
       if (e instanceof Refusal) return fail(e.code);
-      console.error('claude sign-in: start failed', e instanceof Error ? e.name : typeof e);
+      log.error('engine.claudeSignIn.start.failed', { error: nameOnly(e) });
       fail('claude_unavailable');
     }
   };

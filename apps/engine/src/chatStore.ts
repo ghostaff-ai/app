@@ -14,6 +14,7 @@ import type { FoundMessage } from './context';
 import { type PrintRunner, runClaudePrint } from './claudeCode';
 import { subscriptionWriter } from './claudeWriter';
 import { readAiSecret, type Vault } from './vault';
+import { log } from './log';
 
 function check<T>(r: { data: T; error: unknown }): T {
   if (r.error) throw r.error;
@@ -326,7 +327,7 @@ export function streamWith(client: Anthropic | AnthropicVertex): Writer {
     );
     let used = NO_TOKENS;
     const done = () => {
-      console.info(JSON.stringify({ message: 'chat usage', model: CHAT_MODEL, ...used }));
+      log.info('engine.chat.usage.recorded', { model: CHAT_MODEL, ...used });
       onUsage?.({ model: CHAT_MODEL, effort: CHAT_EFFORT, tokens: used, limits: null });
     };
     for (let round = 0; ; round++) {

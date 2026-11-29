@@ -23,6 +23,7 @@ import { Refusal } from './connections';
 import type { JobDeps, RunRecord } from './jobs';
 import { DEADLINE_MARGIN_SECONDS, failRun, GONE, hashNonce, jobFor, type RunnerDeps } from './runner';
 import { bucket, workingRun } from './transcripts';
+import { log } from './log';
 
 /** How many times one run may pause before it ends: past this, something other than use is wrong. */
 export const MAX_RESUMES = 8;
@@ -127,7 +128,7 @@ async function tellPaused(chat: ChatDeps, deps: JobDeps, agent: ChatAgent, run: 
     else if (run.brief && run.threadId) await deps.jobs.postInThread(run.threadId, agent, said);
     else if (free.weekly) await deps.jobs.postToAgentChat(agent, said);
   } catch (e) {
-    console.error('pause not told', e instanceof Error ? e.message : typeof e);
+    log.error('engine.run.pause.notify.failed', { error: e });
   }
 }
 
@@ -160,7 +161,7 @@ async function resumeRun(chat: ChatDeps, deps: JobDeps, run: RunRecord): Promise
       { timeoutSeconds: agent.timeoutSeconds },
     );
   } catch (e) {
-    console.error('paused run not started again', run.id, e instanceof Error ? e.message : typeof e);
+    log.error('engine.run.resume.start.failed', { runId: run.id, error: e });
     await runner.store.waitUntil(run.id, new Date(at.getTime() + RETRY_LAUNCH_MS)).catch(() => {});
     return false;
   }
@@ -192,11 +193,11 @@ export async function resumeDue(chat: ChatDeps, deps: JobDeps): Promise<number> 
         }
         if (await resumeRun(chat, deps, run)) started += 1;
       } catch (e) {
-        console.error('paused run not looked at', run.id, e instanceof Error ? e.message : typeof e);
+        log.error('engine.run.resume.check.failed', { runId: run.id, error: e });
       }
     }
   } catch (e) {
-    console.error('paused runs not read', e instanceof Error ? e.message : typeof e);
+    log.error('engine.run.resume.list.failed', { error: e });
   }
   return started;
 }
@@ -215,7 +216,7 @@ export async function receiveResumeState(deps: JobDeps, caller: string | null, r
   try {
     await store.put(path, gz);
   } catch (e) {
-    console.error('resume state not stored', run.id, e instanceof Error ? e.message : typeof e);
+    log.error('engine.run.resumeState.store.failed', { runId: run.id, error: e });
     throw new Refusal(409, 'not_stored', 'the saved state was not stored (sent already?)');
   }
   await runner.store.setResumePath(run.id, path);

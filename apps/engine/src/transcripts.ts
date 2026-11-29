@@ -18,6 +18,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { Refusal } from './connections';
 import type { JobDeps, RunRecord } from './jobs';
 import { nonceMatches, type RunnerAgent, type RunnerDeps } from './runner';
+import { log } from './log';
 
 export const TRANSCRIPT_BUCKET = 'run-transcripts';
 /** How long a transcript is kept, as the old system's bucket did. */
@@ -83,7 +84,7 @@ export async function runTranscript(deps: JobDeps, caller: string | null, runId:
   try {
     await store.put(path, gz);
   } catch (e) {
-    console.error('transcript not stored', run.id, e instanceof Error ? e.message : typeof e);
+    log.error('engine.run.transcript.store.failed', { runId: run.id, error: e });
     throw new Refusal(409, 'not_stored', 'the transcript was not stored (sent already?)');
   }
   await runner.store.setTranscript(run.id, path);
@@ -160,7 +161,7 @@ export async function sweepTranscripts(runner: RunnerDeps | undefined, now: Date
     if (old.length) await runner.transcripts.remove(old);
     return old.length;
   } catch (e) {
-    console.error('transcripts not swept', e instanceof Error ? e.message : typeof e);
+    log.error('engine.run.transcript.sweep.failed', { error: e });
     return 0;
   }
 }

@@ -14,6 +14,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ChatDeps } from './chat';
 import { bodyOf, type ContextStore, madridDayStart, searchTools, writeOnce } from './context';
 import type { AgentTools } from './tools';
+import { log } from './log';
 
 /** One day of General, summarised. */
 export interface GeneralDigest {
@@ -92,7 +93,7 @@ export async function digestDue(deps: DigestDeps): Promise<number> {
   try {
     due = await deps.general.due(madridDayStart(shiftDay(today, -CATCH_UP_DAYS)), madridDayStart(today));
   } catch (e) {
-    console.error('general digests not listed', e instanceof Error ? e.message.slice(0, 200) : typeof e);
+    log.error('engine.general.digest.list.failed', { error: e });
     return 0;
   }
   let written = 0;
@@ -106,7 +107,7 @@ export async function digestDue(deps: DigestDeps): Promise<number> {
       await deps.general.saveDigest({ orgId: d.orgId, day: d.day, summary, throughMessage: last.id });
       written += 1;
     } catch (e) {
-      console.error('general digest not written', e instanceof Error ? e.message.slice(0, 200) : typeof e);
+      log.error('engine.general.digest.write.failed', { error: e });
     }
   }
   return written;

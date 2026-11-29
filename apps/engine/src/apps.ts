@@ -6,6 +6,7 @@
 
 import { NotConfigured } from './accounts';
 import type { Vault } from './vault';
+import { log } from './log';
 
 /** The vault's name for our app with one maker: `{"client_id","client_secret"}`. */
 export const appSecretName = (provider: string) => `engine-app-${provider}`;
@@ -31,7 +32,7 @@ export function appClient(vault: Vault, provider: string, now: () => number = Da
     try {
       parsed = raw ? (JSON.parse(raw) as typeof parsed) : {};
     } catch {
-      console.error(`${provider}: ${appSecretName(provider)} is not JSON`);
+      log.error('engine.config.appSecret.invalid', { provider, secret: appSecretName(provider), reason: 'is not JSON' });
     }
     if (typeof parsed.client_id !== 'string' || !parsed.client_id) throw new NotConfigured(provider);
     const client: AppClient = {

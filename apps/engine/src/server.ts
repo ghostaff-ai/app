@@ -53,6 +53,8 @@ import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startScheduled } from './run
 import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, vertexTranscriber } from './transcribe';
 import { supabaseVoiceNoteStore } from './voiceNotes';
 import { supabaseRunAudioStore } from './agentAudio';
+import { log } from './log';
+import { runTick } from './tick';
 
 function required(name: string): string {
   const v = process.env[name];
@@ -82,7 +84,7 @@ const googleCall: GoogleCall = async (method, url, data) => {
 };
 const tenantsProject = process.env.TENANTS_PROJECT;
 const engineAccount = process.env.ENGINE_SERVICE_ACCOUNT;
-if (!tenantsProject || !engineAccount) console.warn("Google Cloud accounts off (and Claude on Vertex with them): set TENANTS_PROJECT and ENGINE_SERVICE_ACCOUNT.");
+if (!tenantsProject || !engineAccount) log.warn('engine.config.cloudAccounts.off', { reason: 'Google Cloud accounts off (and Claude on Vertex with them): set TENANTS_PROJECT and ENGINE_SERVICE_ACCOUNT.' });
 const cloud: CloudAccountDeps | null =
   tenantsProject && engineAccount ? { store: supabaseCloudAccountStore(admin), call: googleCall, tenantsProject, engineAccount } : null;
 const cloudToken = cloud ? cloudTokens(cloud) : async () => null;
@@ -107,7 +109,7 @@ async function checkVertexAs(orgId: string, project: string): Promise<CheckResul
 
 let vault: Vault;
 if (process.env.VAULT === 'memory') {
-  console.warn('VAULT=memory: keys are kept in memory and lost on restart. Local work only.');
+  log.warn('engine.config.vault.memory', { reason: 'VAULT=memory: keys are kept in memory and lost on restart. Local work only.' });
   vault = new MemoryVault();
 } else {
   vault = new SecretManagerVault(auth, required('GCP_PROJECT'), process.env.SECRETS_LOCATION ?? 'europe-west1');
@@ -159,7 +161,7 @@ for (const [id, vars] of [
   ['instagram', 'INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET'],
   ['tiktok', 'TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET'],
 ] as const) {
-  if (!accounts.providers[id]) console.warn(`${id} connector off: set ${vars}.`);
+  if (!accounts.providers[id]) log.warn('engine.config.connector.off', { connector: id, reason: `${id} connector off: set ${vars}.` });
 }
 const tokenFor = accessTokens(accounts);
 
@@ -167,14 +169,14 @@ const tokenFor = accessTokens(accounts);
 // its key comes from Secret Manager on Cloud Run and from .env locally. Without them nothing syncs.
 const githubAppId = process.env.GITHUB_APP_ID;
 const githubAppKey = process.env.GITHUB_APP_KEY?.replace(/\\n/g, '\n');
-if (!githubAppId || !githubAppKey) console.warn('record connector off: set GITHUB_APP_ID and GITHUB_APP_KEY.');
+if (!githubAppId || !githubAppKey) log.warn('engine.config.recordConnector.off', { reason: 'record connector off: set GITHUB_APP_ID and GITHUB_APP_KEY.' });
 // Our own record store (docs/plans/ongoing/record-store.md): Forgejo on the environment's VPC, set up by
 // scripts/setup-record-store.sh. Without it, organisations keep only a record they bring on GitHub.
 const forgejoUrl = process.env.FORGEJO_URL?.trim();
 const forgejoToken = process.env.FORGEJO_ADMIN_TOKEN?.trim();
 const forgejo: ForgejoConfig | null =
   forgejoUrl && forgejoToken ? { url: forgejoUrl, adminToken: forgejoToken, adminUser: process.env.FORGEJO_ADMIN_USER ?? 'ghostaff' } : null;
-if (!forgejo) console.warn('record store off: set FORGEJO_URL and FORGEJO_ADMIN_TOKEN.');
+if (!forgejo) log.warn('engine.config.recordStore.off', { reason: 'record store off: set FORGEJO_URL and FORGEJO_ADMIN_TOKEN.' });
 const forgejoAdminClient = forgejo ? forgejoAdmin(forgejo) : null;
 const recordSync: RecordSyncDeps = {
   store: supabaseRecordStore(admin),
@@ -198,7 +200,7 @@ const afterAgentWrite = pushDrain?.poke;
 // Ghostaff's own runner (runner.ts, apps/runner): the Cloud Run job `agent-runner` beside the engine, running as
 // RUNNER_IDENTITY (scripts/deploy-runner.sh). Without it, an agent on our runner says it cannot start.
 const runnerIdentity = process.env.RUNNER_IDENTITY?.trim().toLowerCase();
-if (!runnerIdentity) console.warn('our agent runner off: set RUNNER_IDENTITY.');
+if (!runnerIdentity) log.warn('engine.config.runner.off', { reason: 'our agent runner off: set RUNNER_IDENTITY.' });
 const runner: RunnerDeps | undefined = runnerIdentity
   ? {
       store: supabaseRunnerStore(admin),
@@ -232,7 +234,10 @@ const jobs = {
   launch: cloudRunLauncher(auth),
   async syncOrg(orgId: string) {
     const org = await recordSync.store.orgWithRecord(orgId);
-    if (org && canReach(recordSync, org)) console.log((await syncOrg(recordSync, org)).summary);
+    if (org && canReach(recordSync, org)) {
+      const r = await syncOrg(recordSync, org);
+      log.info('engine.record.sync.org.finished', { orgId: r.org, ok: r.ok, summary: r.summary });
+    }
   },
 };
 // An agent's own accesses to an app with an API, given through a guide (guidedAccounts.ts).
@@ -277,7 +282,7 @@ const chatDeps: ChatDeps = {
 };
 // Voice notes' transcripts: Gemini on Vertex AI in the EU, billed to Ghostaff's own project (transcribe.ts).
 const gcpProject = process.env.GCP_PROJECT;
-if (!gcpProject) console.warn('voice notes off: set GCP_PROJECT.');
+if (!gcpProject) log.warn('engine.config.voiceNotes.off', { reason: 'voice notes off: set GCP_PROJECT.' });
 const transcriber = gcpProject
   ? vertexTranscriber({ project: gcpProject, model: process.env.TRANSCRIBE_MODEL || DEFAULT_TRANSCRIBE_MODEL, request: googleRequest })
   : undefined;
@@ -289,43 +294,49 @@ const cron = {
   callerFromToken: caller,
   audience: publicUrl,
   callers: cronCallers,
-  async tick() {
-    // The record store being down never stops the rest of the tick.
-    const made =
-      forgejo && forgejoAdminClient
-        ? await provisionRecords({ store: recordSync.store, admin: forgejoAdminClient, adminUser: forgejo.adminUser, agentsOf: (orgId) => recordAgentsOf(admin, orgId) }).catch(
-            (e) => [`records not made: ${e instanceof Error ? e.message : e}`],
-          )
-        : [];
-    for (const m of made) console.log(m);
-    const synced = await syncAll(recordSync);
-    for (const s of synced) console.log(s.summary);
-    if (forgejoAdminClient) {
-      const before = new Date(Date.now() - RECORD_STORE_TOKEN_HOURS * 3_600_000);
-      try {
-        for (const user of await forgejoAdminClient.agentUsers()) await forgejoAdminClient.sweepRunTokens(user, before);
-      } catch (e) {
-        console.error('run tokens not swept', e instanceof Error ? e.message : e);
-      }
-    }
-    const expired = await expireRuns(chatDeps, jobs);
-    const transcriptsSwept = await sweepTranscripts(runner);
-    // Before the timetable: a paused run holds its agent, and carries on before anything new starts.
-    const resumed = await resumeDue(chatDeps, jobs);
-    // Replies paused because every AI account was at its limit (chat.ts). Never throws.
-    const repliesRetried = await retryPausedReplies(chatDeps);
-    const started = await startScheduled(chatDeps, jobs);
-    // Routines (agent-routines.md): a failure here never hides what the rest of the tick did.
-    const routines = await startRoutines(chatDeps, jobs, routineStore).catch((e) => {
-      console.error('routines not started', e instanceof Error ? e.message : e);
-      return 0;
-    });
-    // Yesterday's General, summarised for the agents once the day is over (general-chat.md). Never throws.
-    const digests = await digestDue({ chat: chatStore, writerFor: chatDeps.writerFor, costOf, general: generalStore });
-    // After the runs and routines, so what they just posted goes out in this tick. Never throws.
-    const pushes = await pushTick(outbox, pushTransport);
-    return { records: made.length, synced: synced.map((s) => ({ org: s.org, ok: s.ok })), expired, transcriptsSwept, resumed, repliesRetried, started, routines, digests, pushes };
-  },
+  // Each step is caught on its own (tick.ts): one failing is logged and the rest still run.
+  tick: () =>
+    runTick({
+      records: {
+        run: async () => {
+          if (!forgejo || !forgejoAdminClient) return 0;
+          const made = await provisionRecords({ store: recordSync.store, admin: forgejoAdminClient, adminUser: forgejo.adminUser, agentsOf: (orgId) => recordAgentsOf(admin, orgId) });
+          for (const m of made) log.info('engine.tick.records.provision.succeeded', { summary: m });
+          return made.length;
+        },
+        fallback: 0,
+      },
+      synced: {
+        run: async () => {
+          const synced = await syncAll(recordSync);
+          for (const s of synced) log.info('engine.tick.sync.org.finished', { orgId: s.org, ok: s.ok, summary: s.summary });
+          return synced.map((s) => ({ org: s.org, ok: s.ok }));
+        },
+        fallback: [] as { org: string; ok: boolean }[],
+      },
+      runTokensSwept: {
+        run: async () => {
+          if (!forgejoAdminClient) return false;
+          const before = new Date(Date.now() - RECORD_STORE_TOKEN_HOURS * 3_600_000);
+          for (const user of await forgejoAdminClient.agentUsers()) await forgejoAdminClient.sweepRunTokens(user, before);
+          return true;
+        },
+        fallback: false,
+      },
+      expired: { run: () => expireRuns(chatDeps, jobs), fallback: 0 },
+      transcriptsSwept: { run: () => sweepTranscripts(runner), fallback: 0 },
+      // Before the timetable: a paused run holds its agent, and carries on before anything new starts.
+      resumed: { run: () => resumeDue(chatDeps, jobs), fallback: 0 },
+      // Replies paused because every AI account was at its limit (chat.ts).
+      repliesRetried: { run: () => retryPausedReplies(chatDeps), fallback: 0 },
+      started: { run: () => startScheduled(chatDeps, jobs), fallback: 0 },
+      // Routines (agent-routines.md).
+      routines: { run: () => startRoutines(chatDeps, jobs, routineStore), fallback: 0 },
+      // Yesterday's General, summarised for the agents once the day is over (general-chat.md).
+      digests: { run: () => digestDue({ chat: chatStore, writerFor: chatDeps.writerFor, costOf, general: generalStore }), fallback: 0 },
+      // After the runs and routines, so what they just posted goes out in this tick.
+      pushes: { run: () => pushTick(outbox, pushTransport), fallback: null },
+    }),
 };
 
 const app = createApp({
@@ -360,13 +371,13 @@ const app = createApp({
 });
 
 const port = Number(process.env.PORT ?? 8787);
-const server = serve({ fetch: app.fetch, port }, () => console.log(`engine listening on :${port}`));
+const server = serve({ fetch: app.fetch, port }, () => log.info('engine.server.listen.succeeded', { port }));
 app.injectWebSocket(server);
 
 // Locally nothing calls /cron (it needs Cloud Scheduler's identity): with the in-memory vault and
 // LOCAL_CRON_SECONDS the engine ticks itself (localCron.ts). Never in production.
 const localTick = localCronSeconds(process.env);
 if (localTick) {
-  console.warn(`local cron: ticking every ${localTick}s (LOCAL_CRON_SECONDS).`);
+  log.warn('engine.localCron.start.succeeded', { seconds: localTick, reason: `local cron: ticking every ${localTick}s (LOCAL_CRON_SECONDS).` });
   startLocalCron(() => cron.tick(), localTick);
 }

@@ -5,6 +5,7 @@
 // logged; what is logged is a status, a type and a size.
 
 import { Refusal } from './connections';
+import { log } from './log';
 
 export interface Transcriber {
   /** The note's text, '' when nobody spoke. */
@@ -85,12 +86,12 @@ export function vertexTranscriber(opts: { project: string; model: string; reques
       try {
         res = await opts.request(url, body, { timeoutMs: TRANSCRIBE_TIMEOUT_MS });
       } catch {
-        console.warn('transcribe: vertex', 'timeout', mimeType, audio.byteLength); // numbers and type only, never content
+        log.warn('engine.transcribe.vertex.failed', { status: 'timeout', mimeType, bytes: audio.byteLength }); // numbers and type only, never content
         throw new Refusal(502, 'provider_unavailable', 'no answer from Vertex AI');
       }
       // Only the status, never Google's answer: it could quote what was said.
       if (res.status < 200 || res.status >= 300) {
-        console.warn('transcribe: vertex', res.status, mimeType, audio.byteLength);
+        log.warn('engine.transcribe.vertex.failed', { status: res.status, mimeType, bytes: audio.byteLength });
         throw new Refusal(502, 'provider_unavailable', `Vertex AI answered ${res.status}`);
       }
       const parts = (res.data as { candidates?: { content?: { parts?: { text?: string }[] } }[] })?.candidates?.[0]?.content?.parts ?? [];

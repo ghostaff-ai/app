@@ -7,6 +7,7 @@
 
 import { createNodeWebSocket } from '@hono/node-ws';
 import { type Context, Hono } from 'hono';
+import { log } from './log';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { type ClaudeSession, type ClaudeSessionDeps, claudeSession, MAX_MESSAGE } from './claudeSession';
@@ -90,6 +91,22 @@ export interface AppDeps extends Deps {
 }
 
 type Env = { Variables: { userId: string; accessToken: string } };
+
+/** The matched route's pattern (`/orgs/:orgId/secrets`), never the path itself: a path can carry ids and codes. */
+const routeOf = (c: Context<Env>): string => {
+  try {
+    return c.req.routePath;
+  } catch {
+    return 'unmatched';
+  }
+};
+const orgOf = (c: Context<Env>): string | undefined => {
+  try {
+    return c.req.param('orgId') || undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 /** The engine's routes; `injectWebSocket` hooks the WebSocket route into the Node server. */
 export function createApp(deps: AppDeps) {
@@ -538,8 +555,8 @@ export function createApp(deps: AppDeps) {
 
   app.onError((e, c) => {
     if (e instanceof Refusal) return c.json({ error: e.code, message: e.message }, e.status);
-    // Never echo an unexpected error: it could carry a key from the request.
-    console.error('engine error', e instanceof Error ? e.name : typeof e);
+    // Never echo an unexpected error: it could carry a key from the request. The log gets it, redacted (log.ts).
+    log.error('engine.request.failed', { method: c.req.method, route: routeOf(c), status: 500, orgId: orgOf(c), error: e });
     return c.json({ error: 'failed', message: 'something went wrong' }, 500);
   });
 

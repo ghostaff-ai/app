@@ -37,6 +37,7 @@ import { type AgentTools, mergeTools, NO_TOOLS, restrictTo } from './tools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_FILES, ownMemoryLines } from './memory';
 import { type PhotoDeps, photoLines, photoTools } from './photo';
 import { givenByPerson, READ_LINK } from './links';
+import { log, nameOnly } from './log';
 
 export type Level = 'none' | 'read' | 'talk';
 
@@ -333,11 +334,11 @@ export async function retryPausedReplies(deps: ChatDeps, now: Date = new Date())
         await deps.chat.deleteMessage(r.id);
         if (thread && (await answerWaiting(deps, thread)).replied) answered += 1;
       } catch (e) {
-        console.error('paused reply not answered', r.id, e instanceof Error ? e.message : typeof e);
+        log.error('engine.chat.pausedReply.answer.failed', { replyId: r.id, error: e });
       }
     }
   } catch (e) {
-    console.error('paused replies not read', e instanceof Error ? e.message : typeof e);
+    log.error('engine.chat.pausedReply.list.failed', { error: e });
   }
   return answered;
 }
@@ -705,7 +706,7 @@ async function writeReply(
           }
           return asked.outcome;
         } catch (e) {
-          console.error('decision not opened', e instanceof Error ? e.message.slice(0, 200) : typeof e);
+          log.error('engine.chat.decision.open.failed', { error: e });
           return { content: 'No he podido guardar la decisión ahora. Pregúntala en el texto de tu mensaje.', isError: true };
         }
       }
@@ -794,7 +795,7 @@ async function writeReply(
         break;
       } catch (e) {
         const kind = failureKind(e);
-        console.warn('ai account failed', account.provider, kind, e instanceof Error ? e.message.slice(0, 200) : typeof e);
+        log.warn('engine.chat.aiAccount.failed', { provider: account.provider, kind, error: e });
         if (kind !== 'busy') void recordUse(deps.chat, deps.costOf, { orgId: agent.orgId, agentId: agent.id, messageId: replyId }, account, kind, got.usage, e instanceof AiFailure ? e.limits : null);
         if (kind === 'limited' && !started) limitsMet.push(limitsOrSoon(e instanceof AiFailure ? e.limits : null, new Date(now())));
         if (started || last) {
@@ -814,7 +815,7 @@ async function writeReply(
     await deps.chat.updateReply(replyId, { ...withCards(text.trim() || '…'), steps: [...steps, `${seconds} s`], state: 'done' });
     return { text: text.trim(), ok: true };
   } catch (e) {
-    console.error('reply failed', e instanceof Error ? e.name : typeof e);
+    log.error('engine.chat.reply.failed', { error: nameOnly(e) });
     await pending;
     const said = text.trim() ? `${text.trim()}\n\n${FAILED}` : FAILED;
     await deps.chat.updateReply(replyId, { ...withCards(said), state: 'failed' }).catch(() => {});
@@ -857,7 +858,7 @@ export async function recordUse(
       limits: usage?.limits ?? failureLimits,
     });
   } catch (e) {
-    console.error('ai use not recorded', e instanceof Error ? e.message : typeof e);
+    log.error('engine.chat.aiUse.record.failed', { error: e });
   }
 }
 
@@ -874,7 +875,7 @@ async function generalOf(deps: ChatDeps, orgId: string): Promise<{ chatId: strin
     const [chatId, digests] = await Promise.all([deps.general.chatOf(orgId), deps.general.digests(orgId, DIGESTS_READ)]);
     return { chatId, digests };
   } catch (e) {
-    console.error('general not read', e instanceof Error ? e.message.slice(0, 200) : typeof e);
+    log.error('engine.chat.general.read.failed', { error: e });
     return { chatId: null, digests: [] };
   }
 }
@@ -888,7 +889,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     // The memory needs a record in our record store; not reaching it costs the memory, not the reply.
     deps.memory
       ? deps.memory.repoFor(orgId).catch((e: unknown) => {
-          console.error('record not reached', e instanceof Error ? e.name : typeof e);
+          log.error('engine.chat.record.read.failed', { error: nameOnly(e) });
           return null;
         })
       : null,
@@ -916,7 +917,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     // Reading them failing must not cost the reply, which has already started.
     if (deps.guidedToolsFor) {
       const guided = await deps.guidedToolsFor(orgId, who.id).catch((e: unknown) => {
-        console.error('guided tools failed', e instanceof Error ? e.name : typeof e);
+        log.error('engine.chat.guidedTools.failed', { error: nameOnly(e) });
         return NO_TOOLS;
       });
       mine = mergeTools(mine, guided);
@@ -962,7 +963,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     let companyMemory: string[] | undefined;
     if (deps.memory && memory) {
       const files = await deps.memory.store.latestMemory(orgId, COMPANY_STORE, COMPANY_MEMORY_FILES + 1).catch((e: unknown) => {
-        console.error('company memory not read', e instanceof Error ? e.name : typeof e);
+        log.error('engine.chat.companyMemory.read.failed', { error: nameOnly(e) });
         return null;
       });
       companyMemory = companyMemoryLines(files && files.slice(0, COMPANY_MEMORY_FILES), !!files && files.length > COMPANY_MEMORY_FILES);
@@ -970,7 +971,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     let ownMemory: string[] | undefined;
     if (deps.memory && own) {
       const files = await deps.memory.store.latestMemory(orgId, own, OWN_MEMORY_FILES + 1).catch((e: unknown) => {
-        console.error('own memory not read', e instanceof Error ? e.name : typeof e);
+        log.error('engine.chat.ownMemory.read.failed', { error: nameOnly(e) });
         return null;
       });
       ownMemory = ownMemoryLines(own, files && files.slice(0, OWN_MEMORY_FILES), !!files && files.length > OWN_MEMORY_FILES);
