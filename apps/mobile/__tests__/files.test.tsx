@@ -8,7 +8,7 @@ import { extensionOf, sizeLabel } from '@/lib/attach';
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('expo-image-manipulator', () => ({ ImageManipulator: {}, SaveFormat: { JPEG: 'jpeg' } }));
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
-jest.mock('@ghostaff/shared/services', () => ({ fileUrl: jest.fn(async () => 'https://storage.test/x') }));
+jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({ fileUrl: jest.fn(async () => 'https://storage.test/x') }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('expo-audio', () => ({
   useAudioRecorder: () => ({}),

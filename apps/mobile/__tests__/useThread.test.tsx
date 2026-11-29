@@ -12,7 +12,7 @@ let mockOnMessage: (m: ChatMessage) => void = () => {};
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
-jest.mock('@ghostaff/shared/services', () => ({
+jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({
   getThread: async () => ({ id: 't1', agentId: 'a1' }),
   listMessages: async () => [],
   markThreadRead: (...a: unknown[]) => mockMark(...a),

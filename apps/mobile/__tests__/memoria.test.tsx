@@ -16,7 +16,7 @@ jest.mock('@/lib/tabs', () => ({ useTabStackScreenTop: () => 0 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn() }, useFocusEffect: jest.fn(), useLocalSearchParams: () => ({ id: AGENT, path: mockPath }) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'org-1' } }) }));
-jest.mock('@ghostaff/shared/services', () => ({
+jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({
   listMemories: (...a: unknown[]) => mockList(...a),
   readMemory: (...a: unknown[]) => mockRead(...a),
   listAgentMemories: (...a: unknown[]) => mockListAgent(...a),

@@ -16,7 +16,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(async () => null),
   setItem: jest.fn(async () => {}),
 }));
-jest.mock('@ghostaff/shared/services', () => ({
+jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({
   getMyProfile: jest.fn(async () => ({ fullName: 'Jaime' })),
   listMyOrganizations: jest.fn(async () => [{ id: 'org-1', slug: 'ordago', name: 'Órdago', role: 'owner' }]),
   saveProfile: jest.fn(),
