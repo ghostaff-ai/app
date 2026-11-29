@@ -58,17 +58,58 @@ docker push "$IMAGE"
 docker logout "https://$REGISTRY" >/dev/null # the token was only for this push
 
 echo "== Deploy to $P"
-# Public URL on purpose: the app calls it, and every call but /health needs a Supabase sign-in token,
+# Public URL on purpose: the app calls it, and every call but /health and /ready needs a Supabase sign-in token,
 # checked by the engine itself. A 15-minute timeout: a Claude subscription's sign-in is one WebSocket
 # of up to 10 minutes. 2 GiB: the engine runs Claude Code processes (a few hundred MB each, at most
 # ENGINE_CLAUDE_SLOTS at once, 4 by default). Session affinity: a phone drops the sign-in's socket
 # while the person signs in at Anthropic, and its reconnect must reach the instance that holds it.
+#
+# The new revision takes no traffic until its /ready answers (the database and the vault, with its own
+# credentials): it gets a tag of its own, whose address reaches only it, and a revision that is not ready
+# leaves the users on the one before. Cloud Run refuses --no-traffic when it creates the service: the very
+# first deploy has nobody to protect, and is checked after it takes the traffic.
+TAG="c$(git rev-parse --short HEAD)"
+# A list, not a describe: a describe that fails for any other reason (a permission, the network) would
+# pass for «no service» and send the users to an unchecked revision. A list that fails stops the deploy.
+EXISTING=$(gcloud run services list --project "$P" --region "$R" --filter 'metadata.name=engine' --format 'value(metadata.name)')
+if [ -n "$EXISTING" ]; then
+  CANARY=(--no-traffic --tag "$TAG")
+else
+  CANARY=()
+  echo "== First deploy: the service is created with the traffic"
+fi
 gcloud run deploy engine --project "$P" --region "$R" --image "$IMAGE" \
   --service-account "$SA" --allow-unauthenticated --min-instances 0 --max-instances 3 \
   --timeout 900 --memory 2Gi --session-affinity \
+  ${CANARY[@]+"${CANARY[@]}"} \
   ${NETWORK_FLAGS[@]+"${NETWORK_FLAGS[@]}"} \
   --set-env-vars "$ENV_VARS" \
   --set-secrets "$SECRETS"
+
+# Polls a URL's /ready: a new revision starts cold (min-instances 0), so it gets a couple of minutes.
+ready() {
+  local i
+  for i in $(seq 1 "${READY_TRIES:-12}"); do
+    if curl -fsS --max-time 20 "$1/ready"; then echo; return 0; fi
+    echo " (try $i: $1/ready not ready yet)"
+    sleep "${READY_WAIT:-10}"
+  done
+  return 1
+}
+
+if [ ${#CANARY[@]} -gt 0 ]; then
+  CANARY_URL=$(gcloud run services describe engine --project "$P" --region "$R" --format json |
+    jq -r --arg t "$TAG" '.status.traffic[] | select(.tag == $t) | .url')
+  [ -n "$CANARY_URL" ] || { echo "::error::no address for tag $TAG; the users stay on the revision before" >&2; exit 1; }
+  echo "== Check the new revision at $CANARY_URL"
+  if ! ready "$CANARY_URL"; then
+    echo "::error::the new revision is not ready; the users stay on the revision before. It stays at $CANARY_URL to look at." >&2
+    exit 1
+  fi
+  echo "== Move the traffic to it"
+  # Its tag goes with it: tags pile up otherwise, one per deploy.
+  gcloud run services update-traffic engine --project "$P" --region "$R" --to-latest --remove-tags "$TAG" >/dev/null
+fi
 
 echo "== The tick: Cloud Scheduler calls /cron every five minutes"
 if gcloud scheduler jobs describe tick --location "$R" --project "$P" >/dev/null 2>&1; then VERB=update; else VERB=create; fi
@@ -77,5 +118,5 @@ gcloud scheduler jobs "$VERB" http tick --location "$R" --project "$P" \
   --oidc-service-account-email "$SCHEDULER_SA" --oidc-token-audience "$ENGINE_URL" \
   --attempt-deadline 300s >/dev/null
 
-curl -fsS "$ENGINE_URL/health" && echo
+ready "$ENGINE_URL" || { echo "::error::$ENGINE_URL/ready does not answer after the deploy" >&2; exit 1; }
 echo "Engine ($GHOSTAFF_ENV) at $ENGINE_URL"
