@@ -12,7 +12,7 @@ const mockListAgent = jest.fn();
 const mockReadAgent = jest.fn();
 const AGENT = '30000000-0000-0000-0000-000000000001';
 
-jest.mock('@/lib/tabs', () => ({ useTabScreenTop: () => 0 }));
+jest.mock('@/lib/tabs', () => ({ useTabStackScreenTop: () => 0 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn() }, useFocusEffect: jest.fn(), useLocalSearchParams: () => ({ id: AGENT, path: mockPath }) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'org-1' } }) }));

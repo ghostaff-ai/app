@@ -9,7 +9,7 @@ import { externalRefusal } from '@/lib/externalParties';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
-import { useTabScreenTop } from '@/lib/tabs';
+import { useTabStackScreenTop } from '@/lib/tabs';
 
 // One party of «Con quién trabajáis» (external-parties.md, decisions 4 to 6):
 // an owner adds one (`nuevo`) or changes and removes it; anyone else reads it,
@@ -22,7 +22,7 @@ export default function Externo() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const isNew = id === 'nuevo';
   const { active } = useActiveOrg();
-  const top = useTabScreenTop();
+  const top = useTabStackScreenTop();
   const desktop = useIsDesktop();
   const [party, setParty] = useState<ExternalParty | null | undefined>(isNew ? null : undefined);
   const [kind, setKind] = useState<ExternalKind>('person');

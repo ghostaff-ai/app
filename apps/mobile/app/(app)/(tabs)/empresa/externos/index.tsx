@@ -6,7 +6,7 @@ import { KIND_ICONS, partyLine } from '@/lib/externalParties';
 import { useExternalParties } from '@/lib/hooks/useExternalParties';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
-import { useTabScreenTop } from '@/lib/tabs';
+import { useTabStackScreenTop } from '@/lib/tabs';
 
 // «Con quién trabajáis», in Empresa (external-parties.md, decision 5): the
 // people, companies and services the organisation works with outside, each
@@ -16,7 +16,7 @@ import { useTabScreenTop } from '@/lib/tabs';
 
 export default function Externos() {
   const { active } = useActiveOrg();
-  const top = useTabScreenTop();
+  const top = useTabStackScreenTop();
   const desktop = useIsDesktop();
   const { items, loading, loaded, error, reload } = useExternalParties(active?.id ?? null);
   if (!active) return null;

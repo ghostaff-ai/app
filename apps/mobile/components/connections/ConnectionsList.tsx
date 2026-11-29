@@ -17,7 +17,7 @@ import { usePendingGuides } from '@/lib/hooks/usePendingGuides';
 import { desktopSection, useIsDesktop, useReplacesBeside } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
-import { useTabScreenTop } from '@/lib/tabs';
+import { useTabStackScreenTop } from '@/lib/tabs';
 import { usePalette } from '@/lib/theme';
 
 // The organisation's connections: only what it has connected (Álvaro,
@@ -62,7 +62,7 @@ export function ConnectionsList() {
   const pending = usePendingGuides(active?.id ?? null, active?.role === 'owner');
   const [moveError, setMoveError] = useState<string | null>(null);
   const desktop = useIsDesktop();
-  const top = useTabScreenTop();
+  const top = useTabStackScreenTop();
   const replace = useReplacesBeside();
   const path = usePathname();
   // `id` is the AI account's on its page (ia/[provider]?id=), the connector's on an account's; `name` a key's.

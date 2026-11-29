@@ -7,7 +7,7 @@ import { Button, EmptyState, Loading, Notice, ScreenTitle } from '@/components/u
 import { useDecided } from '@/lib/hooks/useDecisions';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
-import { useTabScreenTop } from '@/lib/tabs';
+import { useTabStackScreenTop } from '@/lib/tabs';
 
 // Registro, in Empresa (three-tabs.md, decision 1): what the organisation has
 // decided, newest first, each with who answered. The first piece of the record the app shows; the rest of it (the
@@ -15,7 +15,7 @@ import { useTabScreenTop } from '@/lib/tabs';
 
 export default function Registro() {
   const { active } = useActiveOrg();
-  const top = useTabScreenTop();
+  const top = useTabStackScreenTop();
   const desktop = useIsDesktop();
   const { decisions, loading, error, reload } = useDecided(active?.id ?? null);
 

@@ -1,21 +1,27 @@
 import { Stack } from 'expo-router';
+import { Platform } from 'react-native';
 import { spaceLook } from '@ghostaff/shared';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { headerFor } from '@/lib/header';
 import { useIsDesktop } from '@/lib/layout';
+import { tabStackHeaderOptions } from '@/lib/tabs';
 import { usePalette } from '@/lib/theme';
 
 // Empresa (Perfil in a personal space) is a tab with its own stack (three-tabs.md, decision 11), so
 // Conexiones, Registro, Memoria, «Con quién trabajáis», «Añadir conexión» and a connection's page slide in
 // over it and the tab bar stays. Each page carries its own title; the header
 // above it holds only the way back.
+// On a narrow web window the tab bar floats over the top of the page, so the
+// header starts below it and the pages under it don't leave it room again
+// (lib/tabs.ts).
 // On a desktop Conexiones' list stands beside its pages (components/
 // DesktopListColumn.tsx) and is the way back, so they have no header there.
 
 export default function EmpresaLayout() {
-  const header = headerFor(usePalette());
+  const desktop = useIsDesktop();
+  const header = { ...headerFor(usePalette()), ...tabStackHeaderOptions(Platform.OS, desktop) };
   const { active } = useActiveOrg();
-  const beside = { headerShown: !useIsDesktop() };
+  const beside = { headerShown: !desktop };
   return (
     <Stack screenOptions={header}>
       <Stack.Screen name="index" options={{ title: spaceLook(active?.kind).tab, headerShown: false }} />

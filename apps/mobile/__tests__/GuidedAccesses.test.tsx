@@ -19,7 +19,7 @@ const mockReject = jest.fn();
 const mockPush = jest.fn();
 const mockEngine = { url: 'http://engine', token: 't' };
 
-jest.mock('@/lib/tabs', () => ({ useTabScreenTop: () => 0 }));
+jest.mock('@/lib/tabs', () => ({ useTabStackScreenTop: () => 0 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 // The screen coming into view again: `mockRefocus()` runs what it runs on focus.
 let mockRefocus: () => void = () => {};
