@@ -34,6 +34,7 @@ import { digestDue, supabaseGeneralStore } from './generalDigest';
 import { freshRepoToken, queuedRuns, repoTokens } from './githubApp';
 import { googleCaller } from './googleCaller';
 import { type ForgejoConfig, forgejoAdmin } from './forgejo';
+import { localCronSeconds, startLocalCron } from './localCron';
 import { provisionRecords } from './recordProvision';
 import { recordAgentsOf, supabaseMemoryStore, supabaseRecordStore } from './recordStore';
 import { canReach, openDecision, ownRecordRepo, recordRepoOf, type RecordSyncDeps, syncAll, syncOrg } from './recordSync';
@@ -283,6 +284,50 @@ const transcriber = gcpProject
 const routineStore = supabaseRoutineStore(admin);
 const cronCallers = (process.env.CRON_CALLERS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 
+// The minute tick (Cloud Scheduler → POST /cron): records, syncs, runs, routines, paused replies, digests, pushes.
+const cron = {
+  callerFromToken: caller,
+  audience: publicUrl,
+  callers: cronCallers,
+  async tick() {
+    // The record store being down never stops the rest of the tick.
+    const made =
+      forgejo && forgejoAdminClient
+        ? await provisionRecords({ store: recordSync.store, admin: forgejoAdminClient, adminUser: forgejo.adminUser, agentsOf: (orgId) => recordAgentsOf(admin, orgId) }).catch(
+            (e) => [`records not made: ${e instanceof Error ? e.message : e}`],
+          )
+        : [];
+    for (const m of made) console.log(m);
+    const synced = await syncAll(recordSync);
+    for (const s of synced) console.log(s.summary);
+    if (forgejoAdminClient) {
+      const before = new Date(Date.now() - RECORD_STORE_TOKEN_HOURS * 3_600_000);
+      try {
+        for (const user of await forgejoAdminClient.agentUsers()) await forgejoAdminClient.sweepRunTokens(user, before);
+      } catch (e) {
+        console.error('run tokens not swept', e instanceof Error ? e.message : e);
+      }
+    }
+    const expired = await expireRuns(chatDeps, jobs);
+    const transcriptsSwept = await sweepTranscripts(runner);
+    // Before the timetable: a paused run holds its agent, and carries on before anything new starts.
+    const resumed = await resumeDue(chatDeps, jobs);
+    // Replies paused because every AI account was at its limit (chat.ts). Never throws.
+    const repliesRetried = await retryPausedReplies(chatDeps);
+    const started = await startScheduled(chatDeps, jobs);
+    // Routines (agent-routines.md): a failure here never hides what the rest of the tick did.
+    const routines = await startRoutines(chatDeps, jobs, routineStore).catch((e) => {
+      console.error('routines not started', e instanceof Error ? e.message : e);
+      return 0;
+    });
+    // Yesterday's General, summarised for the agents once the day is over (general-chat.md). Never throws.
+    const digests = await digestDue({ chat: chatStore, writerFor: chatDeps.writerFor, costOf, general: generalStore });
+    // After the runs and routines, so what they just posted goes out in this tick. Never throws.
+    const pushes = await pushTick(outbox, pushTransport);
+    return { records: made.length, synced: synced.map((s) => ({ org: s.org, ok: s.ok })), expired, transcriptsSwept, resumed, repliesRetried, started, routines, digests, pushes };
+  },
+};
+
 const app = createApp({
   store: supabaseStore(admin),
   vault,
@@ -310,50 +355,18 @@ const app = createApp({
   actions: { actions: supabaseActionStore(admin), toolsFor: (orgId) => toolsFor(accounts, tokenFor, orgId), guidedToolsFor: guidedTools, asPerson, logos: logoStore },
   guides: { chat: chatDeps, store: guideStore, accesses: guided, vault },
   orgSecrets: supabaseOrgSecretStore(admin),
-  cron: {
-    callerFromToken: caller,
-    audience: publicUrl,
-    callers: cronCallers,
-    async tick() {
-      // The record store being down never stops the rest of the tick.
-      const made =
-        forgejo && forgejoAdminClient
-          ? await provisionRecords({ store: recordSync.store, admin: forgejoAdminClient, adminUser: forgejo.adminUser, agentsOf: (orgId) => recordAgentsOf(admin, orgId) }).catch(
-              (e) => [`records not made: ${e instanceof Error ? e.message : e}`],
-            )
-          : [];
-      for (const m of made) console.log(m);
-      const synced = await syncAll(recordSync);
-      for (const s of synced) console.log(s.summary);
-      if (forgejoAdminClient) {
-        const before = new Date(Date.now() - RECORD_STORE_TOKEN_HOURS * 3_600_000);
-        try {
-          for (const user of await forgejoAdminClient.agentUsers()) await forgejoAdminClient.sweepRunTokens(user, before);
-        } catch (e) {
-          console.error('run tokens not swept', e instanceof Error ? e.message : e);
-        }
-      }
-      const expired = await expireRuns(chatDeps, jobs);
-      const transcriptsSwept = await sweepTranscripts(runner);
-      // Before the timetable: a paused run holds its agent, and carries on before anything new starts.
-      const resumed = await resumeDue(chatDeps, jobs);
-      // Replies paused because every AI account was at its limit (chat.ts). Never throws.
-      const repliesRetried = await retryPausedReplies(chatDeps);
-      const started = await startScheduled(chatDeps, jobs);
-      // Routines (agent-routines.md): a failure here never hides what the rest of the tick did.
-      const routines = await startRoutines(chatDeps, jobs, routineStore).catch((e) => {
-        console.error('routines not started', e instanceof Error ? e.message : e);
-        return 0;
-      });
-      // Yesterday's General, summarised for the agents once the day is over (general-chat.md). Never throws.
-      const digests = await digestDue({ chat: chatStore, writerFor: chatDeps.writerFor, costOf, general: generalStore });
-      // After the runs and routines, so what they just posted goes out in this tick. Never throws.
-      const pushes = await pushTick(outbox, pushTransport);
-      return { records: made.length, synced: synced.map((s) => ({ org: s.org, ok: s.ok })), expired, transcriptsSwept, resumed, repliesRetried, started, routines, digests, pushes };
-    },
-  },
+  cron,
+
 });
 
 const port = Number(process.env.PORT ?? 8787);
 const server = serve({ fetch: app.fetch, port }, () => console.log(`engine listening on :${port}`));
 app.injectWebSocket(server);
+
+// Locally nothing calls /cron (it needs Cloud Scheduler's identity): with the in-memory vault and
+// LOCAL_CRON_SECONDS the engine ticks itself (localCron.ts). Never in production.
+const localTick = localCronSeconds(process.env);
+if (localTick) {
+  console.warn(`local cron: ticking every ${localTick}s (LOCAL_CRON_SECONDS).`);
+  startLocalCron(() => cron.tick(), localTick);
+}
