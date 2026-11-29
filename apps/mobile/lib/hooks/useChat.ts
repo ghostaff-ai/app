@@ -189,10 +189,14 @@ export function useThread(threadId: string | null) {
     let alive = true;
     const put = (r: Reaction, removed: boolean) =>
       setReactions((list) => [...list.filter((x) => !(x.messageId === r.messageId && x.userId === r.userId)), ...(removed ? [] : [r])]);
-    const stop = subscribeToReactions(supabase, threadId, (r, removed) => alive && put(r, removed));
-    void listReactions(supabase, threadId)
-      .then((rs) => alive && setReactions(rs))
-      .catch(() => {});
+    const load = () =>
+      void listReactions(supabase, threadId)
+        .then((rs) => alive && setReactions(rs))
+        .catch(() => {});
+    // As the messages: loaded now, and again each time the subscription is
+    // live (after a dropped connection too), for whatever changed meanwhile.
+    const stop = subscribeToReactions(supabase, threadId, (r, removed) => alive && put(r, removed), load);
+    load();
     return () => {
       alive = false;
       stop();

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { RealtimeChannel, RealtimeChannelOptions, SupabaseClient } from '@supabase/supabase-js';
 import { normalizeLink } from './links';
 import { type AiUsageDay, limitsFromRow } from '../aiUsage';
 import type { AccountProvider } from '../connectors';
@@ -451,7 +451,7 @@ const profileFromRow = (r: ProfileRow): Profile => ({ fullName: r.full_name, occ
 
 /** Sets your profile photo (a small JPEG); returns its path. */
 export async function setMyAvatar(engine: EngineAccess, photo: Blob): Promise<string> {
-  const { avatarPath } = await sendToEngine<{ avatarPath: string }>(engine, 'POST', '/me/avatar', { type: photo.type || 'image/jpeg', data: photo });
+  const { avatarPath } = await sendToEngine<{ avatarPath: string }>(engine, 'POST', '/me/avatar', { type: photo.type || 'image/jpeg', data: photo }, ENGINE_TIMEOUT_MS.upload);
   return avatarPath;
 }
 
@@ -468,7 +468,7 @@ export async function renameOrganization(client: SupabaseClient, orgId: string, 
 
 /** Sets a company's logo (a small square JPEG); only its owner. Returns its path. */
 export async function setOrganizationLogo(engine: EngineAccess, orgId: string, logo: Blob): Promise<string> {
-  const { logoPath } = await sendToEngine<{ logoPath: string }>(engine, 'POST', `/orgs/${orgId}/logo`, { type: logo.type || 'image/jpeg', data: logo });
+  const { logoPath } = await sendToEngine<{ logoPath: string }>(engine, 'POST', `/orgs/${orgId}/logo`, { type: logo.type || 'image/jpeg', data: logo }, ENGINE_TIMEOUT_MS.upload);
   return logoPath;
 }
 
@@ -743,31 +743,59 @@ export class EngineError extends Error {
   }
 }
 
-async function callEngine<T>(engine: EngineAccess, method: string, path: string, body?: unknown): Promise<T> {
-  return sendToEngine(engine, method, path, body ? { type: 'application/json', data: JSON.stringify(body) } : undefined);
+/**
+ * How long a call to the engine may take before it gives up with
+ * `EngineError('timeout')`, so a hung connection never spins forever. Most
+ * answer at once; an upload carries bytes; some work takes a while (a model
+ * writing a guide's step, a provider checking a key, a write to the record);
+ * a call that answers once an agent has run (Cloud Run keeps the CPU
+ * only while the request is open) gets the engine's own request limit
+ * (`--timeout 900`, scripts/deploy-engine.sh).
+ */
+export const ENGINE_TIMEOUT_MS = { call: 30_000, upload: 120_000, slow: 120_000, agentRun: 900_000 } as const;
+
+async function callEngine<T>(engine: EngineAccess, method: string, path: string, body?: unknown, timeoutMs: number = ENGINE_TIMEOUT_MS.call): Promise<T> {
+  return sendToEngine(engine, method, path, body ? { type: 'application/json', data: JSON.stringify(body) } : undefined, timeoutMs);
 }
 
 /** A call to the engine with a body already encoded (JSON, or raw bytes such as a voice note). */
-async function sendToEngine<T>(engine: EngineAccess, method: string, path: string, body?: { type: string; data: BodyInit; headers?: Record<string, string> }): Promise<T> {
+async function sendToEngine<T>(
+  engine: EngineAccess,
+  method: string,
+  path: string,
+  body?: { type: string; data: BodyInit; headers?: Record<string, string> },
+  timeoutMs: number = ENGINE_TIMEOUT_MS.call,
+): Promise<T> {
   if (!engine.url) throw new EngineError('not_configured', 0, 'engine URL not configured');
-  let res: Response;
+  // One clock for the answer and its body: a body can stop arriving after the headers.
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
+  const timedOut = () => new EngineError('timeout', 0, `engine did not answer ${method} ${path} within ${timeoutMs} ms`);
   try {
-    res = await fetch(`${engine.url.replace(/\/$/, '')}${path}`, {
-      method,
-      headers: { Authorization: `Bearer ${engine.token}`, ...(body ? { 'Content-Type': body.type, ...body.headers } : {}) },
-      body: body?.data,
-    });
-  } catch (e) {
-    throw new EngineError('unreachable', 0, e instanceof Error ? e.message : String(e));
+    let res: Response;
+    try {
+      res = await fetch(`${engine.url.replace(/\/$/, '')}${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${engine.token}`, ...(body ? { 'Content-Type': body.type, ...body.headers } : {}) },
+        body: body?.data,
+        signal: abort.signal,
+      });
+    } catch (e) {
+      if (abort.signal.aborted) throw timedOut();
+      throw new EngineError('unreachable', 0, e instanceof Error ? e.message : String(e));
+    }
+    const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string } & T;
+    if (abort.signal.aborted) throw timedOut();
+    if (!res.ok) throw new EngineError(json.error ?? 'failed', res.status, json.message ?? `engine answered ${res.status}`);
+    return json;
+  } finally {
+    clearTimeout(timer);
   }
-  const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string } & T;
-  if (!res.ok) throw new EngineError(json.error ?? 'failed', res.status, json.message ?? `engine answered ${res.status}`);
-  return json;
 }
 
 /** Checks the key or project with the provider, stores it in the vault and returns the connection. */
 export async function connectAi(engine: EngineAccess, input: ConnectAiInput): Promise<Connection> {
-  const { connection } = await callEngine<{ connection: ConnectionRow }>(engine, 'POST', '/connections/ai', input);
+  const { connection } = await callEngine<{ connection: ConnectionRow }>(engine, 'POST', '/connections/ai', input, ENGINE_TIMEOUT_MS.slow);
   return connectionFromRow(connection);
 }
 
@@ -1025,7 +1053,7 @@ export async function decideAction(
   edits?: Record<string, string>,
 ): Promise<{ status: string; result?: string }> {
   const body = decision === 'approve' && edits && Object.keys(edits).length ? { edits } : undefined;
-  return callEngine(engine, 'POST', `/actions/${encodeURIComponent(actionId)}/${decision}`, body);
+  return callEngine(engine, 'POST', `/actions/${encodeURIComponent(actionId)}/${decision}`, body, ENGINE_TIMEOUT_MS.agentRun);
 }
 
 /**
@@ -1034,7 +1062,7 @@ export async function decideAction(
  * once whoever asks; a second call is refused with `already_done`.
  */
 export async function resumeAfterAccount(engine: EngineAccess, threadId: string, askId: string): Promise<{ resumed: boolean }> {
-  return callEngine(engine, 'POST', `/threads/${encodeURIComponent(threadId)}/resume`, { askId });
+  return callEngine(engine, 'POST', `/threads/${encodeURIComponent(threadId)}/resume`, { askId }, ENGINE_TIMEOUT_MS.agentRun);
 }
 
 // Guides (docs/plans/ongoing/guided-access.md): the guide's screen reads one, asks
@@ -1058,12 +1086,12 @@ export async function guideStep(
   const body: { answer?: GuideAnswer; photo?: GuidePhoto } = {};
   if (input.answer) body.answer = input.answer;
   if (input.photo) body.photo = input.photo;
-  return callEngine(engine, 'POST', `/guides/${encodeURIComponent(guideId)}/step`, body);
+  return callEngine(engine, 'POST', `/guides/${encodeURIComponent(guideId)}/step`, body, ENGINE_TIMEOUT_MS.slow);
 }
 
 /** Ghostaff tries the access with what the person typed; once it works, the secret is in the vault. */
 export async function checkGuide(engine: EngineAccess, guideId: string, values: GuideCheckValues): Promise<GuideCheckOutcome> {
-  return callEngine(engine, 'POST', `/guides/${encodeURIComponent(guideId)}/check`, { values });
+  return callEngine(engine, 'POST', `/guides/${encodeURIComponent(guideId)}/check`, { values }, ENGINE_TIMEOUT_MS.slow);
 }
 
 /**
@@ -1072,7 +1100,7 @@ export async function checkGuide(engine: EngineAccess, guideId: string, values: 
  * (the chat lets it go on when it next sees the guide done).
  */
 export async function approveGuide(engine: EngineAccess, guideId: string): Promise<{ status: 'done'; resumed: boolean }> {
-  return callEngine(engine, 'POST', `/guides/${encodeURIComponent(guideId)}/approve`);
+  return callEngine(engine, 'POST', `/guides/${encodeURIComponent(guideId)}/approve`, undefined, ENGINE_TIMEOUT_MS.agentRun);
 }
 
 /** The organisation's member guides waiting for an owner's approval, oldest first. Owners only. */
@@ -1098,7 +1126,7 @@ export async function removeGuidedAccess(engine: EngineAccess, accessId: string)
 
 /** Lets the agent go on once its guide is done; once, whoever asks (`already_done` after). */
 export async function resumeAfterGuide(engine: EngineAccess, threadId: string, guideId: string): Promise<{ resumed: boolean }> {
-  return callEngine(engine, 'POST', `/threads/${encodeURIComponent(threadId)}/resume`, { guideId });
+  return callEngine(engine, 'POST', `/threads/${encodeURIComponent(threadId)}/resume`, { guideId }, ENGINE_TIMEOUT_MS.agentRun);
 }
 
 /**
@@ -1130,7 +1158,7 @@ function noteQuery(note: OutgoingNote): string {
 }
 
 async function postNote(engine: EngineAccess, path: string, note: OutgoingNote): Promise<ChatMessage> {
-  const { message } = await sendToEngine<{ message: ChatMessage }>(engine, 'POST', `${path}${noteQuery(note)}`, { type: note.mimeType, data: note.audio });
+  const { message } = await sendToEngine<{ message: ChatMessage }>(engine, 'POST', `${path}${noteQuery(note)}`, { type: note.mimeType, data: note.audio }, ENGINE_TIMEOUT_MS.upload);
   return message;
 }
 
@@ -1165,7 +1193,7 @@ export async function sendFileToThread(engine: EngineAccess, threadId: string, f
     type: file.mediaType,
     data: file.data,
     headers: { 'X-File-Name': encodeURIComponent(file.name), ...(file.caption ? { 'X-Caption': encodeURIComponent(file.caption) } : {}) },
-  });
+  }, ENGINE_TIMEOUT_MS.upload);
   return message;
 }
 
@@ -1232,28 +1260,32 @@ export function joinTyping(
   threadId: string,
   me: { userId: string; name: string },
   onChange: (others: Typing[]) => void,
+  onTrouble?: (kind: RealtimeTrouble) => void,
 ): { say: (kind: Typing['kind']) => void; leave: () => void } {
   const heard = new Map<string, Typing & { at: number }>();
   const emit = () => onChange([...heard.values()].map(({ at: _at, ...t }) => t));
-  const channel = client.channel(`typing:${threadId}`, { config: { private: true, broadcast: { self: false } } });
-  channel
-    .on('broadcast', { event: 'typing' }, ({ payload }) => {
-      const t = payload as Partial<Typing>;
-      if (!t.userId || t.userId === me.userId || (t.kind !== 'typing' && t.kind !== 'recording')) return;
-      heard.set(t.userId, { userId: t.userId, name: String(t.name ?? ''), kind: t.kind, at: Date.now() });
-      emit();
-    })
-    .subscribe();
+  const channel = keepSubscribed(
+    client,
+    `typing:${threadId}`,
+    (ch) =>
+      ch.on('broadcast', { event: 'typing' }, ({ payload }) => {
+        const t = payload as Partial<Typing>;
+        if (!t.userId || t.userId === me.userId || (t.kind !== 'typing' && t.kind !== 'recording')) return;
+        heard.set(t.userId, { userId: t.userId, name: String(t.name ?? ''), kind: t.kind, at: Date.now() });
+        emit();
+      }),
+    { params: { config: { private: true, broadcast: { self: false } } }, onTrouble },
+  );
   const sweep = setInterval(() => {
     let gone = false;
     for (const [id, t] of heard) if (Date.now() - t.at > 4000) gone = heard.delete(id) || gone;
     if (gone) emit();
   }, 1000);
   return {
-    say: (kind) => void channel.send({ type: 'broadcast', event: 'typing', payload: { userId: me.userId, name: me.name, kind } }),
+    say: (kind) => void channel.current().send({ type: 'broadcast', event: 'typing', payload: { userId: me.userId, name: me.name, kind } }),
     leave: () => {
       clearInterval(sweep);
-      void client.removeChannel(channel);
+      channel.stop();
     },
   };
 }
@@ -1269,7 +1301,7 @@ export async function sendVoiceNoteToThread(engine: EngineAccess, threadId: stri
  * Also the retry after a failed transcription.
  */
 export async function transcribeVoiceNote(engine: EngineAccess, messageId: string): Promise<void> {
-  await callEngine(engine, 'POST', `/voice-notes/${encodeURIComponent(messageId)}/transcribe`);
+  await callEngine(engine, 'POST', `/voice-notes/${encodeURIComponent(messageId)}/transcribe`, undefined, ENGINE_TIMEOUT_MS.agentRun);
 }
 
 /** A short-lived link to play a voice note; the bucket's policy lets through only people who may read its thread. */
@@ -1284,7 +1316,7 @@ export async function voiceNoteUrl(client: SupabaseClient, path: string): Promis
  * to on their project; the engine creates it the first time. Owners only.
  */
 export async function getCloudAccount(engine: EngineAccess, orgId: string): Promise<{ email: string }> {
-  return callEngine(engine, 'POST', '/cloud-account', { orgId });
+  return callEngine(engine, 'POST', '/cloud-account', { orgId }, ENGINE_TIMEOUT_MS.slow);
 }
 
 // Agents. Members read the agents they may see (not those set to «none» for
@@ -1664,18 +1696,29 @@ export async function listReactions(client: SupabaseClient, threadId: string): P
   return ((data ?? []) as ReactionRow[]).map(reactionFromRow);
 }
 
-/** Reactions as they change, live: `onChange(reaction, removed)`. */
-export function subscribeToReactions(client: SupabaseClient, threadId: string, onChange: (r: Reaction, removed: boolean) => void): () => void {
-  const channel = client
-    .channel(`reactions:${threadId}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions', filter: `thread_id=eq.${threadId}` }, (payload) => {
-      if (payload.eventType === 'DELETE') onChange(reactionFromRow(payload.old as ReactionRow), true);
-      else onChange(reactionFromRow(payload.new as ReactionRow), false);
-    })
-    .subscribe();
-  return () => {
-    void client.removeChannel(channel);
-  };
+/**
+ * Reactions as they change, live: `onChange(reaction, removed)`. `onLive` runs
+ * each time the subscription (re)starts delivering, as in subscribeToThread:
+ * the caller reloads then.
+ */
+export function subscribeToReactions(
+  client: SupabaseClient,
+  threadId: string,
+  onChange: (r: Reaction, removed: boolean) => void,
+  onLive?: () => void,
+  onTrouble?: (kind: RealtimeTrouble) => void,
+): () => void {
+  const channel = keepSubscribed(
+    client,
+    `reactions:${threadId}`,
+    (ch) =>
+      ch.on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions', filter: `thread_id=eq.${threadId}` }, (payload) => {
+        if (payload.eventType === 'DELETE') onChange(reactionFromRow(payload.old as ReactionRow), true);
+        else onChange(reactionFromRow(payload.new as ReactionRow), false);
+      }),
+    { onLive, onTrouble },
+  );
+  return channel.stop;
 }
 
 export async function markThreadRead(client: SupabaseClient, threadId: string): Promise<void> {
@@ -1702,10 +1745,69 @@ export async function readByAllUntil(client: SupabaseClient, threadId: string): 
 }
 
 /**
+ * What went wrong with a live subscription: `error` and `timeout` are retried by
+ * supabase-js itself (phoenix's Channel rejoins on its own and reports
+ * SUBSCRIBED again); `closed` is a channel the server ended (an expired token,
+ * bindings that no longer match), which nothing reopens, so keepSubscribed
+ * opens a new one.
+ */
+export type RealtimeTrouble = 'error' | 'timeout' | 'closed';
+
+/** How long before opening a new channel after the server closed one, by attempt; the last repeats. */
+const RESUBSCRIBE_DELAYS_MS = [1_000, 5_000, 30_000];
+
+/**
+ * A Realtime channel that stays subscribed until `stop()`: `build` adds the
+ * listeners to each new channel; `onLive` runs on every SUBSCRIBED (the first,
+ * and each one after a rejoin or a reopen), when whatever happened meanwhile
+ * was missed; `onTrouble` hears each problem, which is also logged.
+ */
+function keepSubscribed(
+  client: SupabaseClient,
+  topic: string,
+  build: (channel: RealtimeChannel) => RealtimeChannel,
+  opts: { params?: RealtimeChannelOptions; onLive?: () => void; onTrouble?: (kind: RealtimeTrouble) => void },
+): { current: () => RealtimeChannel; stop: () => void } {
+  let stopped = false;
+  let attempt = 0;
+  let reopen: ReturnType<typeof setTimeout> | undefined;
+  let channel: RealtimeChannel;
+  const open = () => {
+    reopen = undefined;
+    const mine = build(client.channel(topic, opts.params));
+    channel = mine;
+    mine.subscribe((status, err) => {
+      if (stopped || mine !== channel) return;
+      if (status === 'SUBSCRIBED') {
+        attempt = 0;
+        opts.onLive?.();
+        return;
+      }
+      const kind: RealtimeTrouble = status === 'TIMED_OUT' ? 'timeout' : status === 'CLOSED' ? 'closed' : 'error';
+      console.warn(`[realtime] ${topic}: ${status}`, err ?? '');
+      opts.onTrouble?.(kind);
+      if (kind === 'closed' && !reopen) {
+        reopen = setTimeout(open, RESUBSCRIBE_DELAYS_MS[Math.min(attempt++, RESUBSCRIBE_DELAYS_MS.length - 1)]);
+      }
+    });
+  };
+  open();
+  return {
+    current: () => channel,
+    stop: () => {
+      stopped = true;
+      clearTimeout(reopen);
+      void client.removeChannel(channel);
+    },
+  };
+}
+
+/**
  * Calls `onMessage` for each new or changed message in the thread, live (an
  * agent's reply changes as it is written); returns how to stop. `onLive` runs
  * each time the subscription (re)starts delivering: whatever changed before
- * that was missed, so the caller reloads then.
+ * that was missed, so the caller reloads then. `onTrouble` hears when the
+ * connection has a problem (RealtimeTrouble); it recovers on its own.
  */
 export function subscribeToThread(
   client: SupabaseClient,
@@ -1713,36 +1815,33 @@ export function subscribeToThread(
   onMessage: (m: ChatMessage) => void,
   onLive?: () => void,
   onHead?: (h: { pinnedMessage: string | null }) => void,
+  onTrouble?: (kind: RealtimeTrouble) => void,
 ): () => void {
-  const channel = client
-    .channel(`thread:${threadId}`)
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'messages', filter: `thread_id=eq.${threadId}` },
-      (payload) => {
-        if (payload.eventType !== 'DELETE') onMessage(messageFromRow(payload.new as MessageRow));
-      },
-    )
-    // The chat's own row: what is pinned at the top changes live.
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'threads', filter: `id=eq.${threadId}` }, (payload) => {
-      onHead?.({ pinnedMessage: (payload.new as { pinned_message?: string | null }).pinned_message ?? null });
-    })
-    .subscribe((status) => {
-      if (status === 'SUBSCRIBED') onLive?.();
-    });
-  return () => {
-    void client.removeChannel(channel);
-  };
+  const channel = keepSubscribed(
+    client,
+    `thread:${threadId}`,
+    (ch) =>
+      ch
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `thread_id=eq.${threadId}` }, (payload) => {
+          if (payload.eventType !== 'DELETE') onMessage(messageFromRow(payload.new as MessageRow));
+        })
+        // The chat's own row: what is pinned at the top changes live.
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'threads', filter: `id=eq.${threadId}` }, (payload) => {
+          onHead?.({ pinnedMessage: (payload.new as { pinned_message?: string | null }).pinned_message ?? null });
+        }),
+    { onLive, onTrouble },
+  );
+  return channel.stop;
 }
 
 /** Asks the thread's agent to answer its last message; resolves when it has. */
 export async function askAgent(engine: EngineAccess, threadId: string): Promise<{ replied: boolean }> {
-  return callEngine(engine, 'POST', `/threads/${threadId}/reply`);
+  return callEngine(engine, 'POST', `/threads/${threadId}/reply`, undefined, ENGINE_TIMEOUT_MS.agentRun);
 }
 
 /** A newly added agent introduces itself in a thread of its own; returns that thread. */
 export async function agentHello(engine: EngineAccess, agentId: string): Promise<{ threadId: string }> {
-  return callEngine(engine, 'POST', `/agents/${agentId}/hello`);
+  return callEngine(engine, 'POST', `/agents/${agentId}/hello`, undefined, ENGINE_TIMEOUT_MS.agentRun);
 }
 
 /** An app an organisation asked us to connect (connectors.md, phase 0: demand decides what comes next). */
@@ -1884,7 +1983,7 @@ export async function listPhotoProposals(client: SupabaseClient, orgId: string):
 
 /** «Añadir» or «Ahora no» to the block an agent proposes: the engine writes it into its record, as this person. */
 export async function answerPhotoProposal(engine: EngineAccess, agentId: string, title: string, answer: 'add' | 'decline'): Promise<void> {
-  await callEngine(engine, 'POST', `/agents/${encodeURIComponent(agentId)}/photo/proposal`, { title, answer });
+  await callEngine(engine, 'POST', `/agents/${encodeURIComponent(agentId)}/photo/proposal`, { title, answer }, ENGINE_TIMEOUT_MS.slow);
 }
 
 /** One agent's finished runs since `since`, newest first, those that say what they did: its page's «Últimamente» (team-board.md). */
