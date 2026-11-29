@@ -47,9 +47,13 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Only Postgres: the migrations, the seed and the policy tests need nothing else.
-      - run: pnpm exec supabase db start
+      # Postgres, and the API and Auth in front of it: the policy tests need only
+      # Postgres; the engine's stores (apps/engine/test/*.db.test.ts) go through
+      # the API with the service role, and make their people with Auth's admin API.
+      - run: pnpm exec supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
       - run: pnpm db:test
+      # The engine's stores against that Postgres; it fails, rather than skips, without one.
+      - run: pnpm test:db
 
   e2e-android:
     name: End-to-end (Android)
