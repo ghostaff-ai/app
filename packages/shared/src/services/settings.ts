@@ -12,6 +12,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ACCOUNT_PROVIDERS, type AccountProvider, connectorFor } from '../connectors';
 import {
+  AGENT_DESCRIPTION_MAX,
   AGENT_GHOSTS,
   AGENT_SCHEDULE_TIMEZONE,
   AGENT_JOBS,
@@ -135,6 +136,16 @@ const providerName = (p: string) => ((ACCOUNT_PROVIDERS as readonly string[]).in
 const toolsWords = (tools: readonly string[] | null) =>
   tools === null ? 'todas las cuentas conectadas' : tools.length === 0 ? 'ninguna cuenta' : tools.map(providerName).join(', ');
 
+/** settings_create_agent's input, checked: the job is required, so a new agent never falls back to its ghost's line. */
+function newAgent(input: Record<string, unknown>) {
+  return {
+    name: text(input, 'name', 60),
+    description: text(input, 'description', AGENT_DESCRIPTION_MAX),
+    ghost: oneOf<AgentGhost>(input, 'ghost', AGENT_GHOSTS),
+    department: oneOf<Department>(input, 'department', DEPARTMENTS),
+  };
+}
+
 async function agentOf(ctx: SettingsContext, id: string) {
   const a = (await listAgents(ctx.client, ctx.orgId)).find((x) => x.id === id);
   if (!a) throw new SettingError('No hay ningún agente con ese id en esta organización.');
@@ -226,31 +237,33 @@ export const SETTING_TOOLS: SettingTool[] = [
   },
   {
     name: 'settings_create_agent',
-    description: 'Propose adding a new agent to the team. An owner approves it before it exists.',
+    description:
+      'Propose adding a new agent to the team. An owner approves it before it exists. ' +
+      'Its description is its job: what it does for this organisation, which it is told and which its card shows. ' +
+      'The ghost is only how it looks; pick the one that fits best, but never rely on it to say what the agent does.',
     input_schema: {
       type: 'object',
       properties: {
         name: { type: 'string', description: 'Its name, up to 60 characters.' },
-        ghost: { type: 'string', enum: [...AGENT_GHOSTS], description: 'How it is drawn, which also gives it its default job.' },
+        description: {
+          type: 'string',
+          description:
+            'What this agent does for this organisation, in one or two sentences, in Spanish, as its card will show it ' +
+            `(e.g. «Recoge los pedidos de los restaurantes que llegan por correo y prepara la lista del día»). Up to ${AGENT_DESCRIPTION_MAX} characters.`,
+        },
+        ghost: { type: 'string', enum: [...AGENT_GHOSTS], description: 'How it is drawn. Only its look: its job is the description.' },
         department: { type: 'string', enum: [...DEPARTMENTS] },
       },
-      required: ['name', 'ghost', 'department'],
+      required: ['name', 'description', 'ghost', 'department'],
     },
     writes: true,
     step: 'Preparando un agente nuevo',
     async describe(_ctx, input) {
-      const name = text(input, 'name', 60);
-      const department = oneOf<Department>(input, 'department', DEPARTMENTS);
-      oneOf<AgentGhost>(input, 'ghost', AGENT_GHOSTS);
-      return { label: `Añadir a ${name} al equipo`, preview: `Departamento: ${department}` };
+      const { name, description, department } = newAgent(input);
+      return { label: `Añadir a ${name} al equipo`, preview: `${description}\nDepartamento: ${DEPARTMENT_NAMES[department]}` };
     },
     async run(ctx, input) {
-      const a = await createAgent(ctx.client, {
-        orgId: ctx.orgId,
-        name: text(input, 'name', 60),
-        ghost: oneOf<AgentGhost>(input, 'ghost', AGENT_GHOSTS),
-        department: oneOf<Department>(input, 'department', DEPARTMENTS),
-      });
+      const a = await createAgent(ctx.client, { orgId: ctx.orgId, ...newAgent(input) });
       return `${a.name} ya está en el equipo.`;
     },
   },
@@ -966,7 +979,11 @@ export function isMainAgent(a: { isMain?: boolean | null }): boolean {
   return a.isMain === true;
 }
 
-/** An agent's one-line job: the main agent's by role, any other agent's by its ghost. */
-export function agentJob(a: { ghost: AgentGhost; isMain?: boolean | null }): string {
-  return isMainAgent(a) ? MAIN_AGENT_JOB : AGENT_JOBS[a.ghost]?.job ?? '';
+/**
+ * An agent's one-line job: the main agent's by role; any other agent's own
+ * description when it has one (said when it was created), else its ghost's.
+ */
+export function agentJob(a: { ghost: AgentGhost; isMain?: boolean | null; description?: string | null }): string {
+  if (isMainAgent(a)) return MAIN_AGENT_JOB;
+  return a.description?.trim() || (AGENT_JOBS[a.ghost]?.job ?? '');
 }

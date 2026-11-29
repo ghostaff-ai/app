@@ -1,4 +1,4 @@
-import { type Department, DEPARTMENTS } from '@ghostaff/shared';
+import { AGENT_DESCRIPTION_MAX, type Department, DEPARTMENTS } from '@ghostaff/shared';
 import { createAgent } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -9,8 +9,9 @@ import { supabase } from '@/lib/supabase';
 import { DEPARTMENT_NAMES, GHOST_ORDER, GHOSTS, type GhostId } from '@/lib/team';
 
 // An owner adds an agent to the team: picks its ghost, and the name and
-// department follow from it, both changeable. For now an agent is only how the
-// team looks; its job comes later, with the engine.
+// department follow from it, both changeable. «¿Qué hará?» is its job, which
+// the agent is told and its card shows; left blank, it does its ghost's
+// (agentJob). The ghost is only how it looks.
 
 const nameToDepartment = Object.fromEntries(DEPARTMENTS.map((d) => [DEPARTMENT_NAMES[d], d])) as Record<string, Department>;
 
@@ -18,6 +19,7 @@ export default function NuevoAgente() {
   const { active } = useActiveOrg();
   const [ghost, setGhost] = useState<GhostId | null>(null);
   const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
   const [department, setDepartment] = useState<Department | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +38,7 @@ export default function NuevoAgente() {
     setBusy(true);
     setError(null);
     try {
-      await createAgent(supabase, { orgId: active.id, name, ghost, department });
+      await createAgent(supabase, { orgId: active.id, name, ghost, department, description });
       router.back();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -65,8 +67,17 @@ export default function NuevoAgente() {
           );
         })}
       </View>
-      {ghost ? <Text className="text-footnote text-muted">{GHOSTS[ghost].job}</Text> : null}
       <Field label="Nombre" placeholder="Por ejemplo, Lucía" maxLength={60} value={name} onChangeText={setName} />
+      <Field
+        testID="agent-description"
+        label="¿Qué hará?"
+        hint={ghost ? `Si lo dejas en blanco: ${GHOSTS[ghost].job}` : undefined}
+        placeholder="Por ejemplo: recoge los pedidos de los restaurantes y prepara la lista del día"
+        value={description}
+        onChangeText={setDescription}
+        multiline
+        maxLength={AGENT_DESCRIPTION_MAX}
+      />
       <Chips
         label="Departamento"
         options={DEPARTMENTS.map((d) => DEPARTMENT_NAMES[d])}

@@ -276,7 +276,8 @@ export type AgentGhost = (typeof AGENT_GHOSTS)[number];
 
 /**
  * Each ghost's job, as the app shows it and as the agent is told it
- * (ghostaff-producto.md, «El equipo de partida»). One place for both.
+ * (ghostaff-producto.md, «El equipo de partida»). One place for both. An agent
+ * created with a description of its own does that instead (agentJob).
  */
 export const AGENT_JOBS: Record<AgentGhost, { label: string; job: string }> = {
   base: { label: 'Agente', job: 'Un agente del equipo.' },
@@ -286,6 +287,9 @@ export const AGENT_JOBS: Record<AgentGhost, { label: string; job: string }> = {
   redes: { label: 'Redes', job: 'Hace crecer vuestras redes, aprendiendo qué funciona.' },
   productor: { label: 'Productor', job: 'Convierte encargos y material en bruto en piezas listas para publicar.' },
 };
+
+/** The longest description an agent is created with (create_agent checks it too). */
+export const AGENT_DESCRIPTION_MAX = 300;
 
 /**
  * The name the main agent is hired under. The SQL repeats it once, in
@@ -309,7 +313,7 @@ export interface Agent {
   memberDefault: AgentLevel;
   /** How it runs: only in chat, as one of Órdago's jobs while they migrate, or on Ghostaff's own runner. */
   runner: AgentRunner;
-  /** Its own one-line job, when it has one (Órdago's agents); else its ghost's. */
+  /** Its own one-line job, said when it was created (or Órdago's agents'); without one, its ghost's (agentJob). */
   description: string | null;
   /** When it works on its own (cron, Madrid time), or null when only when asked. */
   schedule: string | null;
@@ -362,6 +366,8 @@ export interface NewAgent {
   name: string;
   ghost: AgentGhost;
   department: Department;
+  /** What it does for this organisation, as its card shows it; without one it has its ghost's line. Up to 300 characters. */
+  description?: string | null;
 }
 
 // Push notifications (docs/plans/ongoing/decision-notifications.md). A device

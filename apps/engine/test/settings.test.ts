@@ -302,6 +302,38 @@ describe('who the organisation works with outside (external-parties.md)', () => 
   });
 });
 
+describe('a new agent, as the main agent proposes it (agent-builder.md)', () => {
+  const tool = SETTING_TOOLS.find((t) => t.name === 'settings_create_agent')!;
+  const job = 'Recoge los pedidos de los restaurantes que llegan por correo y prepara la lista del día.';
+  const input = { name: 'Pedidos', description: job, ghost: 'secretaria', department: 'producto' };
+  const ctxCalling = () => {
+    const calls: unknown[][] = [];
+    const row = { id: 'a2', org_id: 'o', name: 'Pedidos', ghost: 'secretaria', is_main: false, department: 'producto', member_default: 'read', runner: 'chat', description: job, schedule: null, accounts: null, created_at: '' };
+    const client = { rpc: (...a: unknown[]) => (calls.push(a), { single: async () => ({ data: row, error: null }) }) } as unknown as SupabaseClient;
+    return { ctx: { client, orgId: 'o', agentId: 'a1' } as SettingsContext, calls };
+  };
+
+  it('needs a job of its own: the ghost is only how it looks', async () => {
+    expect(tool.input_schema.required).toContain('description');
+    expect(tool.description).toMatch(/ghost is only how it looks/i);
+    const { ctx } = ctxCalling();
+    for (const description of [undefined, '', '   ', 'x'.repeat(301), 42]) {
+      await expect(tool.describe!(ctx, { ...input, description })).rejects.toBeInstanceOf(SettingError);
+    }
+  });
+
+  it('shows the job on the card an owner approves', async () => {
+    const { ctx } = ctxCalling();
+    expect(await tool.describe!(ctx, input)).toEqual({ label: 'Añadir a Pedidos al equipo', preview: `${job}\nDepartamento: Producto` });
+  });
+
+  it('creates it with that job, through the function the screen calls', async () => {
+    const { ctx, calls } = ctxCalling();
+    expect(await tool.run(ctx, { ...input, description: `  ${job} ` })).toBe('Pedidos ya está en el equipo.');
+    expect(calls).toEqual([['create_agent', { target_org: 'o', name: 'Pedidos', ghost: 'secretaria', department: 'producto', description: job }]]);
+  });
+});
+
 describe('a refused settings change, as people read it', () => {
   it('is always in Spanish', async () => {
     const { refusal } = await import('../src/settings');

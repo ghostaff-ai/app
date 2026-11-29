@@ -924,6 +924,15 @@ describe("the main agent changing the organisation's settings (agent-settings.md
     expect(other.asked[0]?.system).not.toContain(MAIN_AGENT_JOB);
   });
 
+  it('tells an agent created with a job of its own that job, not its ghost\'s (agent-builder.md)', async () => {
+    const job = 'Recoge los pedidos de los restaurantes que llegan por correo y prepara la lista del día.';
+    const pedidos: ChatAgent = { ...secretaria, name: 'Pedidos', isMain: false, department: 'producto', description: job };
+    const { call, asked } = setup({ agent: pedidos });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(asked[0]?.system).toContain(`Tu trabajo: ${job}`);
+    expect(asked[0]?.system).not.toContain(AGENT_JOBS.secretaria.job);
+  });
+
   it('gives any other agent only the tools for its own routines and who the organisation works with (agent-routines.md, external-parties.md)', async () => {
     const { call, asked } = setup({ tools: google, asPerson: () => fakeSupabase({}).client });
     await call('ana', `/threads/${THREAD}/reply`);

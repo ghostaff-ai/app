@@ -32,6 +32,15 @@ describe('the main agent is a role, not a ghost', () => {
     expect(AGENT_JOBS.secretaria.job).not.toBe(MAIN_AGENT_JOB);
   });
 
+  it('agentJob prefers an agent\'s own description to its ghost\'s line, never for the main agent', () => {
+    const job = 'Recoge los pedidos de los restaurantes y prepara la lista del día.';
+    expect(agentJob({ ghost: 'secretaria', isMain: false, description: job })).toBe(job);
+    expect(agentJob({ ghost: 'secretaria', description: `  ${job} ` })).toBe(job);
+    expect(agentJob({ ghost: 'secretaria', description: '   ' })).toBe(AGENT_JOBS.secretaria.job);
+    expect(agentJob({ ghost: 'secretaria', description: null })).toBe(AGENT_JOBS.secretaria.job);
+    expect(agentJob({ ghost: 'secretaria', isMain: true, description: job })).toBe(MAIN_AGENT_JOB);
+  });
+
   it('agentFromRow reads is_main, whatever the ghost', () => {
     expect(agentFromRow({ ...ROW, is_main: false }).isMain).toBe(false);
     expect(agentFromRow({ ...ROW, is_main: true }).isMain).toBe(true);

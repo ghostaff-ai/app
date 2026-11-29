@@ -1,7 +1,7 @@
 -- Agents never leak across organisations, and only an organisation's owners
 -- add or remove them, through create_agent and delete_agent (invariant 1).
 begin;
-select plan(13);
+select plan(17);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -28,6 +28,17 @@ select lives_ok(
   $$ select public.create_agent('10000000-0000-0000-0000-000000000001', '  Lucía ', 'finanzas', 'finanzas') $$,
   'an owner adds an agent');
 select is((select name from public.agents), 'Lucía', '... sees only her own, name trimmed');
+select is((select description from public.agents), null::text, '... without a job of its own until one is said');
+select is(
+  (select description from public.create_agent('10000000-0000-0000-0000-000000000001', 'Pedidos', 'secretaria', 'producto',
+     '  Recoge los pedidos de los restaurantes y prepara la lista del día. ')),
+  'Recoge los pedidos de los restaurantes y prepara la lista del día.', 'an owner says what a new agent does, trimmed');
+select is(
+  (select description from public.create_agent('10000000-0000-0000-0000-000000000001', 'Facturas', 'finanzas', 'finanzas', '   ')),
+  null::text, '... and a blank one is none');
+select throws_ok(
+  format($$ select public.create_agent('10000000-0000-0000-0000-000000000001', 'Larga', 'base', 'producto', %L) $$, repeat('x', 301)),
+  '22023', null, '... of up to 300 characters');
 select throws_ok(
   $$ select public.create_agent('10000000-0000-0000-0000-000000000002', 'Intrusa', 'redes', 'marketing') $$,
   '42501', null, 'an owner cannot add an agent to another organisation');
@@ -47,7 +58,7 @@ select throws_ok(
 
 -- Bea, a member of the bakery.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';
-select is((select count(*) from public.agents), 1::bigint, 'a member sees her organisation''s team');
+select is((select count(*) from public.agents), 3::bigint, 'a member sees her organisation''s team');
 select throws_ok(
   $$ select public.create_agent('10000000-0000-0000-0000-000000000001', 'Bea bot', 'base', 'direccion') $$,
   '42501', null, '... but cannot add an agent');
@@ -63,7 +74,7 @@ select lives_ok(
   'an owner removes her own agent');
 
 reset role;
-select is((select count(*) from public.agents where org_id in ('10000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000002')), 1::bigint, 'only the bakery''s agent is left');
+select is((select count(*) from public.agents where org_id in ('10000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000002')), 3::bigint, 'only the bakery''s agents are left');
 
 select * from finish();
 rollback;
