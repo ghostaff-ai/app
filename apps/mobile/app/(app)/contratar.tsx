@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import { agentHello, createAgent } from '@ghostaff/shared/services';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -36,7 +37,7 @@ export default function Contratar() {
       if (hello && engine) letAgentAnswer(engine, hello.threadId);
       router.replace(`/chat/${a.id}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e).text);
       setBusy(false);
     }
   };

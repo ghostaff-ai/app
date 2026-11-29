@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import type { AgentLevel } from '@ghostaff/shared';
 import { inviteMember, revokeInvitation } from '@ghostaff/shared/services';
 import { useState } from 'react';
@@ -41,8 +42,7 @@ export default function Invite() {
       setLevels({});
       await reload();
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      setError(/already a member/.test(msg) ? 'Esa persona ya está en la empresa.' : msg);
+      setError(describeError(e).text);
     } finally {
       setBusy(false);
     }
@@ -53,7 +53,7 @@ export default function Invite() {
       await revokeInvitation(supabase, id);
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e).text);
     }
   };
 

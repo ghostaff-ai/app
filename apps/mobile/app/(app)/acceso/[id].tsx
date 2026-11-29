@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import type { Agent, AgentAccess, AgentLevel } from '@ghostaff/shared';
 import { getAgent, listAgentAccess, setAgentAccess } from '@ghostaff/shared/services';
 import { Stack, useLocalSearchParams } from 'expo-router';
@@ -24,7 +25,7 @@ export default function Acceso() {
       setPeople(access);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e).text);
       setAgent((a) => a ?? null);
     }
   }, [id]);
@@ -44,7 +45,7 @@ export default function Acceso() {
       await setAgentAccess(supabase, agent.id, person.userId, level);
     } catch (e) {
       setPeople(before);
-      setError(`No se ha guardado lo de ${person.displayName}. ${e instanceof Error ? e.message : String(e)}`);
+      setError(`No se ha guardado lo de ${person.displayName}. ${describeError(e).text}`);
     }
   };
 

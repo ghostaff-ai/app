@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import type { Profile } from '@ghostaff/shared';
 import { getMyProfile, saveProfile } from '@ghostaff/shared/services';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -43,7 +44,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         setProfile(p);
         setError(null);
       })
-      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)))
+      .catch((e: unknown) => alive && setError(describeError(e).text))
       .finally(() => alive && setSettledFor(userId));
     return () => {
       alive = false;

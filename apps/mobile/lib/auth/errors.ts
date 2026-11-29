@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 // Supabase's auth errors, said in words the person can act on.
 
 /** The person closed the Google or Apple sheet: not an error to show. */
@@ -16,5 +17,5 @@ export function friendlyAuthError(e: unknown): string {
   if (/expired|invalid/i.test(msg)) return 'El código no vale o ha caducado. Pide otro.';
   // "For security purposes, you can only request this after 42 seconds": asked for a new code too soon.
   if (/rate limit|too many|security purposes/i.test(msg)) return 'Demasiados intentos. Espera un minuto y vuelve a probar.';
-  return msg;
+  return describeError(e).text;
 }

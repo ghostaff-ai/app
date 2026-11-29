@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import type { AiUsageDay, Connection } from '@ghostaff/shared';
 import { type EngineAccess, listAiUsage, listConnections } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -34,7 +35,7 @@ export function useConnections(orgId: string | null) {
       setItems(await listConnections(supabase, orgId));
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e).text);
     } finally {
       setLoading(false);
       setLoadedFor(orgId);

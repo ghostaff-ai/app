@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import { createPersonalSpace } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -39,8 +40,8 @@ export default function Spaces() {
       await enter(space.id);
       close();
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      setError(/too many/.test(msg) ? 'Ya tienes demasiados espacios.' : 'No hemos podido crear tu espacio. Prueba otra vez.');
+      const d = describeError(e);
+      setError(d.kind === 'unknown' ? 'No hemos podido crear tu espacio. Prueba otra vez.' : d.text);
       setBusy(false);
     }
   };

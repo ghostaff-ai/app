@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import { AGENT_DESCRIPTION_MAX, type Department, DEPARTMENTS } from '@ghostaff/shared';
 import { createAgent } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
@@ -41,7 +42,7 @@ export default function NuevoAgente() {
       await createAgent(supabase, { orgId: active.id, name, ghost, department, description });
       router.back();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e).text);
       setBusy(false);
     }
   };

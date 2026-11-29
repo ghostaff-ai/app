@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import type { Agent } from '@ghostaff/shared';
 import { agentJob, answerPhotoProposal, getAgent } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -56,7 +57,7 @@ export default function Agente() {
     getAgent(supabase, id)
       .then(setAgent)
       .catch((e: unknown) => {
-        setError(e instanceof Error ? e.message : String(e));
+        setError(describeError(e).text);
         setAgent(null);
       });
   }, [id]);
@@ -77,7 +78,7 @@ export default function Agente() {
       inboxChanged();
       await reloadOverview();
     } catch (e) {
-      setAnswerError(e instanceof Error ? e.message : String(e));
+      setAnswerError(describeError(e).text);
     } finally {
       setAnswering(false);
     }

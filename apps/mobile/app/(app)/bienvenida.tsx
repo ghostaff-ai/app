@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import { useState } from 'react';
 import { OnboardingStep } from '@/components/onboarding/OnboardingStep';
 import { Button, ErrorText, Field } from '@/components/ui';
@@ -30,7 +31,7 @@ export default function Welcome() {
       await save({ fullName: name.trim(), occupation: null, heardFrom: null });
       // The layout moves on by itself once the profile exists.
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e).text);
       setBusy(false);
     }
   };

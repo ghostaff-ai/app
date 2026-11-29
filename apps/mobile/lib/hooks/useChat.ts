@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import { type AgentLevel, type ChatMessage, type ChatThread, isVoicePart, messageText, type OrgMember, type Reaction } from '@ghostaff/shared';
 import type { Typing } from '@ghostaff/shared/services';
 import {
@@ -43,7 +44,6 @@ import type { RecordedNote } from './useVoiceNote';
 // of it goes through @ghostaff/shared/services; row-level security decides what
 // each person gets.
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function useLoad<T>(fetch: (() => Promise<T>) | null, empty: T) {
   const [data, setData] = useState<T>(empty);
@@ -62,7 +62,7 @@ function useLoad<T>(fetch: (() => Promise<T>) | null, empty: T) {
       setData(await fetch());
       setError(null);
     } catch (e) {
-      setError(message(e));
+      setError(describeError(e).text);
     } finally {
       setLoading(false);
     }
@@ -158,7 +158,7 @@ export function useThread(threadId: string | null) {
         })
         .catch((e: unknown) => {
           if (!alive) return;
-          setError(message(e));
+          setError(describeError(e).text);
           setHead((h) => h ?? null);
         });
     // Live changes from the moment the subscription delivers; the history is

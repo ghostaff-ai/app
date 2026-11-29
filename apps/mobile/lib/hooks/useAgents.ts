@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import type { Agent } from '@ghostaff/shared';
 import { listAgents } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useState } from 'react';
@@ -20,7 +21,7 @@ export function useAgents(orgId: string | null) {
       setItems(await listAgents(supabase, orgId));
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e).text);
     } finally {
       setLoading(false);
     }

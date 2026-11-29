@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import { RULE_KIND, type DecisionSource } from '@ghostaff/shared';
 import { AUTONOMY_STREAK } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
@@ -66,7 +67,7 @@ export function DecisionView({ id, onAnswered }: { id: string | undefined; onAns
       success();
       onAnswered?.();
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : String(e));
+      setActionError(describeError(e).text);
     } finally {
       setBusy(null);
     }
@@ -79,7 +80,7 @@ export function DecisionView({ id, onAnswered }: { id: string | undefined; onAns
       await takeBack();
       onAnswered?.();
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : String(e));
+      setActionError(describeError(e).text);
     } finally {
       setBusy(null);
     }

@@ -8,3 +8,4 @@ export * from './guides';
 export * from './memory';
 export * from './photo';
 export * from './orgSecrets';
+export * from './errors';

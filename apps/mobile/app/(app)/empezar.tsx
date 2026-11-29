@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import { createPersonalSpace } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -14,9 +15,6 @@ import { supabase } from '@/lib/supabase';
 // Step 2 of the way in (welcome-and-spaces.md), with a profile and no space
 // yet: what Ghostaff is for. «Para mí» makes your personal space at once;
 // «Para mi empresa» goes on to its name. An invitation waiting for you comes first.
-
-const tooMany = (e: unknown) =>
-  (e as { code?: string })?.code === '54000' || /too many/.test(e instanceof Error ? e.message : String(e));
 
 export default function Start() {
   const { enter } = useActiveOrg();
@@ -38,7 +36,7 @@ export default function Start() {
       // The layout's guards follow the active space and move on by themselves.
       await enter(space.id);
     } catch (e) {
-      setError(tooMany(e) ? 'Ya tienes demasiados espacios.' : e instanceof Error ? e.message : String(e));
+      setError(describeError(e).text);
       setBusy(false);
     }
   };

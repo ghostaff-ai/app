@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import type { OrgSecret } from '@ghostaff/shared';
 import { listOrgSecrets } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useState } from 'react';
@@ -22,7 +23,7 @@ export function useOrgSecrets(orgId: string | null) {
       setItems(await listOrgSecrets(supabase, orgId));
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e).text);
     } finally {
       setLoadedFor(orgId);
     }

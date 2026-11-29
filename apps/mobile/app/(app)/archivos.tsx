@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import type { ChatFile } from '@ghostaff/shared/services';
 import { fileUrl, listFiles } from '@ghostaff/shared/services';
 import { Stack, useLocalSearchParams } from 'expo-router';
@@ -48,7 +49,7 @@ export default function Archivos() {
     let alive = true;
     listFiles(supabase, active.id, thread)
       .then((f) => alive && setFiles(f))
-      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => alive && setError(describeError(e).text));
     return () => {
       alive = false;
     };
