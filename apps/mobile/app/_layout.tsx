@@ -1,10 +1,11 @@
 import '../global.css';
 import { Rubik_500Medium, Rubik_600SemiBold, useFonts } from '@expo-google-fonts/rubik';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as WebBrowser from 'expo-web-browser';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { CrashScreen } from '@/components/CrashScreen';
 import { Loading, Notice } from '@/components/ui';
 import { AuthProvider, useAuth } from '@/lib/auth/AuthContext';
 import { KeyboardRoot } from '@/lib/keyboard';
@@ -19,6 +20,12 @@ import { colorVars, PALETTES, useScheme } from '@/lib/theme';
 // that opened it and closes the popup; it must run when the module loads, before
 // the router redirects and drops the query. On a phone it does nothing.
 WebBrowser.maybeCompleteAuthSession();
+
+// A render crash anywhere in the app, before or after sign-in, lands here
+// rather than on a blank screen (components/CrashScreen.tsx).
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  return <CrashScreen {...props} />;
+}
 
 export default function RootLayout() {
   // Headings are Rubik; until it loads (or if it fails) nothing is drawn, so

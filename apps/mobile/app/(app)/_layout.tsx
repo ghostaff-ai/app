@@ -1,8 +1,9 @@
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { AvatarsProvider } from '@/lib/avatars';
 import { useRef } from 'react';
 import { View } from 'react-native';
 import { CloseButton } from '@/components/CloseButton';
+import { CrashScreen } from '@/components/CrashScreen';
 import { DesktopListColumn } from '@/components/DesktopListColumn';
 import { Sidebar } from '@/components/Sidebar';
 import { Button, Loading, Notice } from '@/components/ui';
@@ -28,6 +29,12 @@ import { usePalette } from '@/lib/theme';
 // the tabs beneath it, so its back arrow is there and leads to them. Without an anchor it was the
 // only screen in the stack: no arrow, and no way back but the browser's.
 export const unstable_settings = { anchor: '(tabs)' };
+
+// A render crash once signed in stays inside the signed-in providers, so
+// «Reintentar» draws the screens again without signing anyone out.
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  return <CrashScreen {...props} />;
+}
 
 export default function AppLayout() {
   const org = useActiveOrg();
