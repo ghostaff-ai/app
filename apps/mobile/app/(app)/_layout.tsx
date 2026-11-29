@@ -24,6 +24,11 @@ import { usePalette } from '@/lib/theme';
 // Empresa. A member who isn't an owner can't connect one, so they get in and
 // Equipo says what's missing.
 
+// Opened cold on the web (a reload, a link, a push opened in a browser), a stacked screen still has
+// the tabs beneath it, so its back arrow is there and leads to them. Without an anchor it was the
+// only screen in the stack: no arrow, and no way back but the browser's.
+export const unstable_settings = { anchor: '(tabs)' };
+
 export default function AppLayout() {
   const org = useActiveOrg();
   const me = useProfile();
