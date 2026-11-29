@@ -14,6 +14,14 @@ This repo is the product code: the app (iPhone, Android and web from one codebas
 
 **Álvaro and Jaime each decide on their own what gets built here and when** (Álvaro, 2026-11-22; it replaces «decide together» of 2026-11-21). Either founder's word is enough: what one of them asks for gets built, and an agent never waits for, asks about or notes the other's agreement. They talk to each other directly. Building waits for no one's review: land the PR with `pnpm pr:land`, which merges it when its checks are green (Branches).
 
+## Repo health
+
+- **Each change leaves the repo cheaper to change.** Delete rather than deprecate, merge duplicates, fix the docs it made stale.
+- **Known debt you can't fix now goes in a plan** (`docs/plans/ideas/`), never a `// TODO` or only a PR message: those are never read again.
+- **Explicit errors over silent fallbacks.** Don't catch a failure and return a default; surface it where it happened.
+- **Names over comments; dead code is deleted**, not commented out. Git keeps it.
+- **Conventional Commits** (`feat(scope): …`, `fix(scope): …`); commitlint enforces it on every commit (`.husky/commit-msg`).
+
 ## Sibling repos
 
 Checked out side by side under `~/githubs/ghostaff-ai/`:
@@ -63,6 +71,10 @@ administrator, through Supabase's APIs with the service-role key from Secret Man
    a change runs only after an owner approves it, as that owner. A new database function is classified there: the agent
    may propose it, or `never`, with the reason. A function left unclassified fails `apps/engine/test/settings.test.ts`.
    The hard limits, and why, are in [agent-settings.md](docs/plans/ongoing/agent-settings.md).
+7. **Test at the boundary, against the real thing.** A store over Supabase gets a `*.db.test.ts` against the local
+   Postgres (`pnpm db:start`); a fake is allowed only where it is held to the same conditions as the real one. A red
+   test is fixed, never skipped. The `fix-bug` skill says which harness a bug's test goes in; `touch-data` covers a
+   service or database function.
 
 ## Branches
 
@@ -96,6 +108,36 @@ administrator, through Supabase's APIs with the service-role key from Secret Man
 - **What Álvaro looks at is the beta app on his phone, not Metro.** Every push to `develop` reaches it on its own once CI passes, end-to-end tests included: GitHub publishes the change over the air, or starts a new beta build when the native side changed (`.github/workflows/beta.yml`).
 - **A main flow has an end-to-end test** in `.maestro/flows/ci/` (Maestro on an Android emulator, a release build against the local Supabase; [.maestro/README.md](.maestro/README.md)). A screen that changes one updates its flow in the same PR; run `pnpm e2e` before opening it. Metro and the dev build are for agents while they build.
 
+### Breaking changes between the app and the backend
+
+Migrations, the engine and the runner deploy on merge; the apps people have installed don't update with them. A JS
+change reaches them over the air, but a native change waits for a new build, and an over-the-air update reaches only
+builds with the same fingerprint runtime (`apps/mobile/fingerprint.config.js`). So a backend change keeps the previous
+app working:
+
+- **Add before you remove.** A new column, function or route comes first; the old one goes only once no supported build uses it.
+- **A database function keeps its old signature** until no supported build calls it; add the new one beside it.
+- **Readers are tolerant**: an unknown field or enum value is ignored or shown neutrally, never a crash.
+
+A change that can't keep the previous app working says so in its commit, with a `Breaking-Client: <why>` trailer, and
+needs a founder's yes before it lands.
+
+### Before you push: review your own diff
+
+No reviewer is wired here, so your own review is the only one. Read the whole diff (`git diff origin/develop...`) with
+fresh eyes, or hand it to a fresh-context subagent with this list. These are the classes Órdago's reviewer raised most:
+
+1. **A test that fails on revert** for each new branch, endpoint, function and store method. Assert what was stored
+   (the row, the payload sent), never only that a mock was called.
+2. **Edge cases**: null and empty input, limits and boundaries, keys built from strings that can collide.
+3. **Races**: an awaited callback checks it is still current (same organisation, same screen) before it sets state. A
+   read-then-write happens in one statement or one database function, never two round trips.
+4. **Swallowed errors**: a catch on the only path that would repair something rethrows or records it. Retries are idempotent.
+5. **Trust boundary**: a new rule in the engine or a service has its row-level security or `security definer` check in
+   the database, and a pgTAP test that another organisation's member is refused.
+6. **Docs**: plans, comments, `docs/` and this file that the diff made untrue are fixed in it.
+7. **Your own fix**: after fixing one finding, re-check the fix against the same class.
+
 ## Architecture
 
 [docs/architecture.md](docs/architecture.md) is the high-level design: the parts and where each runs, the three agent runners, how organisations are kept apart, and which identity reaches what. Read it before designing anything that touches the engine, the runner, a connector or a customer's systems, and update it in the same change when that changes.
@@ -103,6 +145,9 @@ administrator, through Supabase's APIs with the service-role key from Secret Man
 ## Plans
 
 Design work lives in [docs/plans/](docs/plans/) by stage (`ideas/` → `ready/` → `ongoing/`), with the agent-plans v2 header (`Priority`, `Gate`, `Next`). Durable rationale for shipped work goes to [docs/decisions/](docs/decisions/). See the `managing-plans-lifecycle` skill.
+
+A production incident or a notable bug gets `docs/incidents/<date>-<slug>.md`: what happened, its scope, how it was
+recovered, and a link to the fix. What Órdago taught us is in [docs/harvest/ordago.md](docs/harvest/ordago.md).
 
 ## Invariants (from the product plan)
 
@@ -143,3 +188,14 @@ repo's own design system, tokens and brand kit win wherever they differ from thi
 - **A public landing page may be bolder.** There the `frontend-design` skill sets the look;
   the product's own screens stay minimal.
 <!-- /base:ui -->
+
+## Enhance
+
+Data for the `enhance-repo` skill.
+
+- **Source:** `apps/mobile/{app,components,lib}`, `apps/engine/src`, `apps/runner/src`, `apps/sync/src`, `packages/shared/src`, `supabase/migrations`.
+- **Tests:** `packages/shared/test`, `apps/{engine,runner,sync}/test` (vitest; `*.db.test.ts` against the local Postgres), `apps/mobile/__tests__` (jest + Testing Library), `supabase/tests/database` (pgTAP), `.maestro/flows/ci` (Maestro).
+- **Commands:** `pnpm check`, `pnpm db:start && pnpm db:test`, `pnpm e2e`, `pnpm pr:land`.
+- **Invariants:** this file's «Invariants» and «Rules for the code», and [docs/architecture.md](docs/architecture.md).
+- **Never propose** a back door around the platform for Ghostaff's own agents («Ghostaff uses Ghostaff»), or a setting the main agent can't change (rule 6).
+- **Gates:** `supabase/migrations/**` follows «Breaking changes between the app and the backend».
