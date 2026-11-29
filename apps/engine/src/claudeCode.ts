@@ -247,21 +247,51 @@ export class Slots {
 export const CLAUDE_SLOTS = new Slots(Number(process.env.ENGINE_CLAUDE_SLOTS) || 4);
 
 /**
- * The real sign-in: Claude Code needs a terminal, so it runs under `script`
- * (util-linux), which gives it one and passes our stdin through. The terminal
- * is 2000 columns wide so the token is printed on one line.
+ * The real sign-in: Claude Code needs a terminal, so it runs under `script`,
+ * which gives it one and passes our stdin through. The terminal is 2000
+ * columns wide so the token is printed on one line.
  */
 export const spawnSetupToken: SignInSpawner = (home) => spawnInTerminal(home, 'claude setup-token');
 
+/**
+ * How to run the shell `command` under `script`, in a terminal 2000 columns
+ * wide. There are two `script`s:
+ *
+ * - util-linux's on Linux (the engine on Cloud Run): the command goes in `-c`,
+ *   and `-f` flushes each write to us.
+ * - BSD's on macOS (`pnpm engine:dev` on a founder's Mac): the typescript file
+ *   comes first, then the command's own argv; it writes to us as soon as it
+ *   reads from the terminal (its `-F` flushes only the typescript file, here
+ *   /dev/null). It also refuses a socket for stdin, and Node's stdio pipes are
+ *   sockets (so are macOS's named pipes), so bash puts a real pipe in between:
+ *   `cat` copies our stdin into it. `script` is still the process we spawn, so
+ *   its exit code and signals are unchanged; `cat` goes when our stdin ends.
+ *
+ * Exported for tests.
+ */
+export function terminalCommand(platform: NodeJS.Platform, command: string): { file: string; args: string[] } {
+  const shell = `stty cols 2000 rows 50; exec ${command}`;
+  if (platform === 'darwin') {
+    return {
+      file: '/bin/bash',
+      args: ['-c', 'exec script -q /dev/null /bin/sh -c "$1" < <(exec cat 2>/dev/null)', 'bash', shell],
+    };
+  }
+  return { file: 'script', args: ['-qfc', shell, '/dev/null'] };
+}
+
 /** Runs `command` in a terminal under `script`, 2000 columns wide. Exported for tests. */
 export function spawnInTerminal(home: string, command: string): SignInProcess {
-  const child = spawn('script', ['-qfc', `stty cols 2000 rows 50; exec ${command}`, '/dev/null'], {
+  const { file, args } = terminalCommand(process.platform, command);
+  const child = spawn(file, args, {
     cwd: home,
     env: childEnv(home),
     stdio: ['pipe', 'pipe', 'pipe'],
     detached: true,
   });
   child.stdin?.on('error', () => {});
+  // Nothing reads our stdin once it has ended (on macOS this lets `cat` go).
+  child.on('exit', () => child.stdin?.end());
   return {
     onOutput(cb) {
       child.stdout?.setEncoding('utf8').on('data', cb);
