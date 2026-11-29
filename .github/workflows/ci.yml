@@ -25,7 +25,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Two commits deep: on a PR, HEAD is GitHub's merge of the PR into its
+      # base, so HEAD^1 is the base's tip, all check-migration-order needs.
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      # A migration must come after the base's newest, or `supabase db push`
+      # refuses it on deploy («Found local migration files to be inserted
+      # before the last migration on remote database»).
+      - name: Migrations come after the base branch's newest
+        run: bash scripts/check-migration-order.sh HEAD^1 HEAD
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
