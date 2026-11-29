@@ -36,6 +36,7 @@ import { preReceiveHook } from './recordHook';
 import type { PastRun, TranscriptStore } from './transcripts';
 import type { RecordOrg } from './recordSync';
 import { agentSecretName, readAiSecret, type Vault } from './vault';
+import { log, nameOnly } from './log';
 
 /** What an agent on our runner runs with (its row in `agents`). */
 export interface RunnerAgent {
@@ -229,7 +230,7 @@ async function secretsAccess(runner: RunnerDeps, orgId: string, secrets: AgentSe
       try {
         value = await runner.vault.get(agentSecretName(orgId, name));
       } catch (e) {
-        console.error('a secret of the run not read', name, e instanceof Error ? e.name : typeof e);
+        log.error('engine.run.secret.read.failed', { secret: name, error: nameOnly(e) });
       }
     }
     if (value) given.push({ env, value });
@@ -247,7 +248,7 @@ async function noteSecrets(runner: RunnerDeps, orgId: string, secrets: AgentSecr
   try {
     await runner.store.noteSecrets(orgId, used, missing);
   } catch (e) {
-    console.error('keys of the run not noted', e instanceof Error ? e.name : typeof e);
+    log.error('engine.run.keys.note.failed', { error: nameOnly(e) });
   }
 }
 
@@ -270,7 +271,7 @@ async function googleToken(runner: RunnerDeps, orgId: string): Promise<{ account
   try {
     return await runner.cloudToken(orgId);
   } catch (e) {
-    console.error('no google cloud token for the run', e instanceof Error ? e.name : typeof e);
+    log.error('engine.run.cloudToken.mint.failed', { error: nameOnly(e) });
     return null;
   }
 }
@@ -331,7 +332,7 @@ async function reposAccess(runner: RunnerDeps, org: RecordOrg, repos: AgentRepo[
       const t = await repoToken(runner, org, r);
       reached.push({ repo: r.repo, dir: dirs.get(r.repo)!, cloneUrl: `https://github.com/${r.repo}.git`, write: r.write, main: r.write && r.main === true, prs: r.write && r.prs === true, ...t });
     } catch (e) {
-      console.error('no token for a repo of the run', r.repo, e instanceof Error ? e.message : typeof e);
+      log.error('engine.run.repoToken.mint.failed', { repo: r.repo, error: e });
       missed.push(r.repo);
     }
   }
@@ -436,7 +437,7 @@ export async function failRun(chat: ChatDeps, deps: JobDeps, run: Pick<RunRecord
     if (run.brief && run.threadId) await deps.jobs.postInThread(run.threadId, agent, said);
     else await deps.jobs.postToAgentChat(agent, said);
   } catch (e) {
-    console.error('notice not posted', e instanceof Error ? e.message : typeof e);
+    log.error('engine.run.notice.post.failed', { error: e });
   }
 }
 
@@ -522,7 +523,7 @@ export async function askRunner(
         : e instanceof RunBusy && deps.runner
           ? busyText(await deps.runner.store.runningSince(agent.id).catch(() => null))
           : NOT_STARTED;
-    if (!(e instanceof RunnerFailure) && !(e instanceof RunBusy)) console.error('runner not started', e instanceof Error ? e.message : typeof e);
+    if (!(e instanceof RunnerFailure) && !(e instanceof RunBusy)) log.error('engine.run.start.failed', { error: e });
     if (runId) await deps.jobs.finishRun(runId, { state: 'failed', summary: said, noteworthy: false, decisionsOpened: 0 }).catch(() => false);
     await chat.chat.updateReply(replyId, { text: said, state: 'failed' }).catch(() => {});
   }
@@ -555,7 +556,7 @@ export async function delegateRun(
   } catch (e) {
     runId = runId ?? (e as { runId?: string }).runId ?? null;
     const said = e instanceof RunBusy ? busyText(await runner.store.runningSince(agent.id).catch(() => null)) : NOT_STARTED;
-    if (!(e instanceof RunBusy)) console.error('delegated run not started', e instanceof Error ? e.message : typeof e);
+    if (!(e instanceof RunBusy)) log.error('engine.run.delegated.start.failed', { error: e });
     if (runId) await deps.jobs.finishRun(runId, { state: 'failed', summary: said, noteworthy: false, decisionsOpened: 0 }).catch(() => false);
     return { started: false, said };
   }
@@ -599,7 +600,7 @@ async function holdBack(runner: RunnerDeps, a: RunnerAgent, now: Date): Promise<
     try {
       if ((await runner.ciQueued(org.installation, a.ci.repo)) > a.ci.maxQueued) return 'ci_busy';
     } catch (e) {
-      console.error('ci queue not read', a.ci.repo, e instanceof Error ? e.message : typeof e);
+      log.error('engine.run.ciQueue.read.failed', { repo: a.ci.repo, error: e });
       return 'ci_unreadable';
     }
   }
@@ -640,7 +641,7 @@ export async function startScheduled(chat: ChatDeps, deps: JobDeps): Promise<num
     const agent = await chat.chat.agent(a.id);
     if (!agent) continue;
     const skip = (reason: SkipReason) =>
-      runner.store.skipFire({ orgId: a.orgId, agentId: a.id, reason }).catch((e) => console.error('skipped fire not kept', e instanceof Error ? e.message : typeof e));
+      runner.store.skipFire({ orgId: a.orgId, agentId: a.id, reason }).catch((e) => log.error('engine.run.skippedFire.record.failed', { agentId: a.id, error: e }));
     try {
       const held = await holdBack(runner, a, now);
       if (held) {
@@ -660,7 +661,7 @@ export async function startScheduled(chat: ChatDeps, deps: JobDeps): Promise<num
         await skip('busy'); // a person's run got there between the check and the launch
         continue;
       }
-      console.error('scheduled run not started', e instanceof Error ? e.message : typeof e);
+      log.error('engine.run.scheduled.start.failed', { error: e });
       const runId = (e as { runId?: string }).runId;
       if (runId) await failRun(chat, deps, { id: runId, messageId: null, threadId: null }, agent, NOT_STARTED);
     }

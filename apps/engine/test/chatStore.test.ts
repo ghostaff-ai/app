@@ -39,7 +39,7 @@ describe('a reply through the Messages API', () => {
     expect(requests[0]?.cache_control).toEqual({ type: 'ephemeral' });
     expect(requests[0]?.system).toBe('sys');
     expect(tokens).toEqual({ input: 40, output: 10, cacheRead: 12_000, cacheWrite: 300 });
-    expect(JSON.parse(String(log.mock.calls.at(-1)?.[0]))).toMatchObject({ message: 'chat usage', cacheRead: 12_000, cacheWrite: 300, input: 40 });
+    expect(JSON.parse(String(log.mock.calls.at(-1)?.[0]))).toMatchObject({ severity: 'INFO', message: 'engine.chat.usage.recorded', cacheRead: 12_000, cacheWrite: 300, input: 40 });
     log.mockRestore();
   });
 });

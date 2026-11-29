@@ -19,6 +19,7 @@ import { AiFailure, type AiAccount, type AiUse, type ChatAgent, type ChatDeps, t
 import { type DecisionBrief, decisionLine } from './decisionAsks';
 import { guideLines } from './guides';
 import { type AgentTools, clip, NO_TOOLS, type ToolOutcome } from './tools';
+import { log } from './log';
 
 /** Past this, after a reply, the summary is rewritten. Jaime, 2026-11-26 (decision 2). */
 export const RECENT_BUDGET = 30_000;
@@ -209,7 +210,7 @@ export async function summarizeIfLong(deps: SummaryDeps, thread: ChatThreadHead,
     if (!text) return;
     await deps.chat.saveSummary({ threadId: thread.id, agentId: agent.id, text, throughAt: last.createdAt, throughMessage: last.id });
   } catch (e) {
-    console.error('summary not written', e instanceof Error ? e.message.slice(0, 200) : typeof e);
+    log.error('engine.context.summary.write.failed', { error: e });
   }
 }
 
@@ -246,7 +247,7 @@ export async function writeOnce(
       return text.trim();
     } catch (e) {
       const kind = failureKind(e);
-      console.warn('summary account failed', account.provider, kind, e instanceof Error ? e.message.slice(0, 200) : typeof e);
+      log.warn('engine.context.summary.account.failed', { provider: account.provider, kind, error: e });
       if (kind !== 'busy') await recordUse(deps.chat, deps.costOf, who, account, kind, got.usage, e instanceof AiFailure ? e.limits : null);
     }
   }

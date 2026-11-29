@@ -18,6 +18,7 @@ import type { ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { Refusal } from './connections';
 import { endRecordAccess, type RunnerDeps, runnerReporter } from './runner';
 import { pauseAtLimit } from './runResume';
+import { log } from './log';
 
 /** Where an agent's job runs and who it reports as. */
 export interface AgentJob {
@@ -186,7 +187,7 @@ export async function askJob(
     });
     await chat.chat.updateReply(replyId, { steps: ['Trabajando en ello: tardo unos minutos'] });
   } catch (e) {
-    console.error('job not started', e instanceof Error ? e.message : typeof e);
+    log.error('engine.job.start.failed', { error: e });
     if (runId) await deps.jobs.finishRun(runId, { state: 'failed', summary: null, noteworthy: false, decisionsOpened: 0 }).catch(() => false);
     await chat.chat
       .updateReply(replyId, { text: 'No he podido ponerme con ello. Vuelve a escribirme en un rato.', state: 'failed' })
@@ -273,7 +274,7 @@ async function recordRunUse(chat: ChatDeps, agent: ChatAgent, run: RunRecord, re
       costUsd: null, // our runner works only on subscriptions
       limits: u?.limits ?? null,
     })
-    .catch((e) => console.error('run usage not recorded', e instanceof Error ? e.message : typeof e));
+    .catch((e) => log.error('engine.run.usage.record.failed', { error: e }));
 }
 
 const decisionLines = (ds: RunReport['decisions']) =>
@@ -315,7 +316,7 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
     await recordRunUse(chat, agent, run, report, now);
     if (await pauseAtLimit(chat, deps, agent, run, report)) {
       if (deps.runner) {
-        await endRecordAccess(deps.runner, run.orgId, agent.id, run.id).catch((e) => console.error('run record access not ended', run.id, e instanceof Error ? e.message : e));
+        await endRecordAccess(deps.runner, run.orgId, agent.id, run.id).catch((e) => log.error('engine.run.recordAccess.end.failed', { runId: run.id, error: e }));
       }
       return { run: run.id, threadId: null };
     }
@@ -338,17 +339,17 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
   });
   if (!took) return { run: run.id, threadId: null }; // another copy of this report got there first
   if (reporter && deps.runner) {
-    await endRecordAccess(deps.runner, run.orgId, agent.id, run.id).catch((e) => console.error('run record access not ended', run.id, e instanceof Error ? e.message : e));
+    await endRecordAccess(deps.runner, run.orgId, agent.id, run.id).catch((e) => log.error('engine.run.recordAccess.end.failed', { runId: run.id, error: e }));
   }
   if (reporter && !atItsLimit) await recordRunUse(chat, agent, run, report, now);
   // The decisions it opened, in the inbox now rather than at the next tick.
-  await deps.syncOrg(agent.orgId).catch((e) => console.error('sync after report failed', e instanceof Error ? e.message : typeof e));
+  await deps.syncOrg(agent.orgId).catch((e) => log.error('engine.run.report.sync.failed', { orgId: agent.orgId, error: e }));
 
   const postAudio = () => (audio.length ? postRunAudio(deps, agent, run.id, audio) : Promise.resolve(0));
   if (run.messageId && run.threadId) {
     // A routine with nothing to tell leaves nothing in the chat (agent-routines.md), but its audio.
     if (run.routineId && report.ok && !told) {
-      await chat.chat.deleteMessage(run.messageId).catch((e) => console.error('quiet routine answer not removed', e instanceof Error ? e.message : typeof e));
+      await chat.chat.deleteMessage(run.messageId).catch((e) => log.error('engine.routine.quietAnswer.remove.failed', { runId: run.id, error: e }));
       await postAudio();
       return { run: run.id, threadId: null };
     }
@@ -386,7 +387,7 @@ export async function expireRuns(chat: ChatDeps, deps: JobDeps, now: Date = new 
   const stale = await deps.jobs.staleRuns(new Date(now.getTime() - RUN_DEADLINE_MS), now);
   for (const r of stale) {
     if (!(await deps.jobs.finishRun(r.id, { state: 'failed', summary: null, noteworthy: true, decisionsOpened: 0 }))) continue;
-    await dropRunAudio(deps, r.id).catch((e) => console.error('audio of a closed run not removed', r.id, e instanceof Error ? e.message : typeof e));
+    await dropRunAudio(deps, r.id).catch((e) => log.error('engine.run.audio.remove.failed', { runId: r.id, error: e }));
     if (r.messageId) {
       await chat.chat
         .updateReply(r.messageId, { text: 'No he podido acabar: el trabajo se cortó sin terminar. Vuelve a pedírmelo.', state: 'failed' })

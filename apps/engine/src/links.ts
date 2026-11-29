@@ -6,6 +6,7 @@
 
 import { fetchPublic } from './publicFetch';
 import { type AgentTools, clip } from './tools';
+import { log, nameOnly } from './log';
 
 export const READ_LINK = 'read_link';
 
@@ -101,7 +102,7 @@ export function linkTools(fetcher: typeof fetch = fetchPublic): AgentTools {
         const text = /html/i.test(type) ? pageText(body) : body.trim();
         return { content: clip(`${res.url || url.href}\n\n${text || '(la página no tiene texto)'}`), isError: false };
       } catch (e) {
-        console.warn('read_link failed', e instanceof Error ? e.name : typeof e);
+        log.warn('engine.link.read.failed', { error: nameOnly(e) });
         return { content: 'No he podido abrir el enlace (no responde, o no es una dirección pública).', isError: true };
       }
     },

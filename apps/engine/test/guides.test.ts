@@ -650,7 +650,8 @@ describe('a guide for an app the agent already reaches', () => {
       console.error = original;
     }
     expect(s.guides.rows.get(id)?.status).toBe('done');
-    expect(logged).toEqual([['replaced guided secret not removed', 'Error']]);
+    expect(logged.map((args) => JSON.parse(String(args[0])))).toEqual([{ severity: 'ERROR', message: 'engine.guide.secret.remove.failed', error: { name: 'Error' } }]);
+    expect(JSON.stringify(logged)).not.toContain(PASSWORD);
   });
 });
 

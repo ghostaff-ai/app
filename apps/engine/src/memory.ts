@@ -33,6 +33,7 @@ import {
 import type { RecordRepo } from './recordSync';
 import type { AgentTools, ToolSpec } from './tools';
 import { clip } from './tools';
+import { log } from './log';
 
 /** A file of the store as the projection keeps it. */
 export interface MemoryFile {
@@ -490,7 +491,7 @@ export function memoryTools(
         return { content: await run(name, input as Record<string, unknown>), isError: false };
       } catch (e) {
         if (e instanceof MemoryRefusal) return { content: e.message, isError: true };
-        console.error('memory tool failed', name, e instanceof Error ? e.message.slice(0, 200) : typeof e);
+        log.error('engine.memory.tool.failed', { tool: name, error: e });
         return { content: 'No he podido usar la memoria ahora. Dilo tal cual y no digas que está guardado.', isError: true };
       }
     },

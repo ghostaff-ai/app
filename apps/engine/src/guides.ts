@@ -28,6 +28,7 @@ import { GuideInputError, type GuideHistoryEntry, type GuideModelDeps, MAX_PHOTO
 import { fetchPublic } from './publicFetch';
 import type { AgentTools, ToolOutcome, ToolSpec } from './tools';
 import { guidedSecretName, type Vault } from './vault';
+import { log, nameOnly } from './log';
 
 export const GUIDE_TOOL = 'start_guide';
 
@@ -345,7 +346,7 @@ export async function guideStep(deps: GuideDeps, userId: string, id: unknown, bo
     step = await nextStep(modelDeps(deps.chat, g), state, input.answer, input.photo);
   } catch (e) {
     if (e instanceof GuideInputError) throw new Refusal(400, 'bad_photo', e.message);
-    console.error('guide step failed', e instanceof Error ? e.name : typeof e);
+    log.error('engine.guide.step.failed', { error: nameOnly(e) });
     throw new Refusal(503, 'no_step', NO_STEP);
   }
   const entries: GuideHistoryEntry[] = [
@@ -440,7 +441,7 @@ async function grant(deps: GuideDeps, g: GuideRecord, base: string, secret: Guid
   if (replacedGuideId) {
     // The new access already works; a stale credential left behind is logged, not a failure of this one.
     await deps.vault.remove(guidedSecretName(g.orgId, replacedGuideId)).catch((e: unknown) => {
-      console.error('replaced guided secret not removed', e instanceof Error ? e.name : typeof e);
+      log.error('engine.guide.secret.remove.failed', { error: nameOnly(e) });
     });
   }
 }
@@ -535,7 +536,7 @@ async function resumeAfterApproval(deps: GuideDeps, g: GuideRecord, completedBy:
     return true;
   } catch (e) {
     // The approval stands either way.
-    if (!(e instanceof Refusal)) console.error('guide approved, agent did not go on', e instanceof Error ? e.name : typeof e);
+    if (!(e instanceof Refusal)) log.error('engine.guide.approve.continue.failed', { error: nameOnly(e) });
     return false;
   }
 }

@@ -26,6 +26,7 @@ import {
 } from '@ghostaff/shared';
 import { type AiAccount, AiFailure, type ChatDeps, type ChatStore, failureKind, type ModelTurn, type ReplyUsage, recordUse } from './chat';
 import type { AgentTools, ToolSpec } from './tools';
+import { log } from './log';
 
 /** One thing that happened in a guide, oldest first. JSON, kept in `guides.history`; never a secret, never a photo. */
 export type GuideHistoryEntry =
@@ -351,7 +352,7 @@ async function ask(deps: GuideModelDeps, landing: GuideLanding, system: string, 
       return attempt;
     } catch (e) {
       const kind = failureKind(e);
-      console.warn('guide: ai account failed', account.provider, kind, e instanceof Error ? e.message.slice(0, 200) : typeof e);
+      log.warn('engine.guide.aiAccount.failed', { provider: account.provider, kind, error: e });
       if (kind !== 'busy') void recordUse(deps, deps.costOf, who, account, kind, usage, e instanceof AiFailure ? e.limits : null);
       if (attempt.got) return attempt;
       if (last) throw e;

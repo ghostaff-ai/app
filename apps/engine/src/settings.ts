@@ -10,6 +10,7 @@
 import { EVERY_AGENT_TOOL_NAMES, EXTERNAL_TOOL_NAMES, SETTING_TOOLS, SettingError, type SettingsContext } from '@ghostaff/shared/services';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { AgentTools } from './tools';
+import { log } from './log';
 
 /** A Supabase client acting as the person whose access token this is. */
 export type AsPerson = (accessToken: string) => SupabaseClient;
@@ -48,7 +49,7 @@ export function refusal(e: unknown): string {
   const code = (e as { code?: unknown })?.code;
   const known = typeof code === 'string' ? REFUSALS[code] : undefined;
   if (known) return known;
-  console.error('settings change failed', typeof code === 'string' ? code : typeof e);
+  log.error('engine.settings.change.failed', { code: typeof code === 'string' ? code : typeof e });
   return 'No se ha podido hacer el cambio. Prueba otra vez en un momento.';
 }
 

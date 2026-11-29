@@ -19,6 +19,7 @@ import type { JobDeps } from './jobs';
 import { checkRunner, nonceMatches } from './runner';
 import { audioType, readAudio } from './transcribe';
 import { BUCKET } from './voiceNotes';
+import { log } from './log';
 
 /** An episode of about 25 minutes at 128 kbit/s; Cloud Run takes requests up to 32 MiB. */
 export const MAX_RUN_AUDIO_BYTES = 25 * 1024 * 1024;
@@ -121,7 +122,7 @@ export async function postRunAudio(deps: JobDeps, agent: ChatAgent, runId: strin
       await store.post(agent, a);
       posted++;
     } catch (e) {
-      console.error('run audio not posted', runId, a.id, e instanceof Error ? e.message : typeof e);
+      log.error('engine.run.audio.post.failed', { runId, audioId: a.id, error: e });
       await store.remove([a.path]).catch(() => {});
     }
   }
@@ -192,7 +193,7 @@ export function supabaseRunAudioStore(admin: SupabaseClient, opts: { afterAgentW
       });
       if (error) throw error;
       const { error: touched } = await admin.from('threads').update({ last_message_at: now }).eq('id', a.threadId);
-      if (touched) console.error('thread not touched after an audio', touched.message);
+      if (touched) log.error('engine.chat.thread.touch.failed', { threadId: a.threadId, error: touched });
       opts.afterAgentWrite?.();
     },
   };

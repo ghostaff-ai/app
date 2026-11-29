@@ -26,6 +26,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { type Membership, Refusal, requireOwner } from './connections';
 import { type AgentTools, NO_TOOLS, type Tool, ToolError } from './tools';
 import { accountSecretName, type Vault } from './vault';
+import { log, nameOnly } from './log';
 
 /** The provider no longer honours our grant: revoked, or expired. Reconnecting fixes it. */
 export class AccountGone extends Error {
@@ -252,7 +253,7 @@ export async function startAccountConnect(deps: AccountDeps, userId: string, pro
   } catch (e) {
     if (e instanceof NotConfigured) throw new Refusal(503, 'provider_not_configured', `${p.id} is not configured on this engine`);
     // The provider's sign-in could not be prepared: its server is down, or it will not take this engine as a client.
-    console.error('account connect could not start', p.id, e instanceof Error ? e.message.slice(0, 200) : typeof e);
+    log.error('engine.account.connect.start.failed', { provider: p.id, error: e });
     throw new Refusal(502, 'provider_unavailable', `${p.id} could not start a sign-in`);
   }
   const { url, codeVerifier } = begun;
@@ -352,7 +353,7 @@ export async function finishAccountConnect(
     });
     return { result: 'ok' };
   } catch (e) {
-    console.error('account connect failed', provider, e instanceof Error ? e.name : typeof e);
+    log.error('engine.account.connect.failed', { provider, error: nameOnly(e) });
     return { result: 'failed' };
   }
 }
@@ -517,7 +518,7 @@ export async function toolsFor(deps: AccountDeps, token: ReturnType<typeof acces
       } catch (e) {
         // One account that cannot list its tools must not cost the agent the others.
         if (e instanceof AccountGone) await deps.accounts.setStatus(orgId, a.provider, 'failing').catch(() => {});
-        else console.error('listing tools failed', a.provider, e instanceof Error ? e.message.slice(0, 200) : typeof e);
+        else log.error('engine.account.tools.list.failed', { provider: a.provider, error: e });
         return [];
       }
     }),
@@ -563,7 +564,7 @@ export async function toolsFor(deps: AccountDeps, token: ReturnType<typeof acces
           };
         }
         if (e instanceof ToolError) return { content: e.message, isError: true };
-        console.error('tool failed', name, e instanceof Error ? e.name : typeof e);
+        log.error('engine.account.tool.failed', { tool: name, error: nameOnly(e) });
         return { content: 'La herramienta ha fallado o ha tardado demasiado. Prueba otra vez en un momento.', isError: true };
       }
     },

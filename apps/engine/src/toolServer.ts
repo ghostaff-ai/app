@@ -13,6 +13,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { AgentTools } from './tools';
+import { log, nameOnly } from './log';
 
 /** The server's name for Claude Code: its tools are `mcp__ghostaff__<name>`. */
 export const MCP_SERVER_NAME = 'ghostaff';
@@ -56,7 +57,7 @@ export async function startToolServer(tools: AgentTools, onTool: (name: string) 
       .then(() => tools.run(spec.name, req.params.arguments ?? {}))
       .catch((e: unknown) => {
       // Never what it threw: a database error would reach the model, and the person.
-      console.error('tool failed', spec.name, e instanceof Error ? e.name : typeof e);
+      log.error('engine.toolServer.tool.failed', { tool: spec.name, error: nameOnly(e) });
       return { content: 'La herramienta ha fallado. Prueba otra vez en un momento.', isError: true };
     });
     inFlight.add(call);

@@ -16,6 +16,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { answerRoutine, type ChatAgent, type ChatDeps, type ChatThreadHead } from './chat';
 import type { JobDeps } from './jobs';
 import { askRunner, NOTHING_NEW } from './runner';
+import { log } from './log';
 
 /** The database as routines need it (service role). */
 export interface RoutineStore {
@@ -53,7 +54,7 @@ export async function startRoutines(chat: ChatDeps, deps: JobDeps, store: Routin
     const batch = await Promise.allSettled(due.slice(i, i + AT_ONCE).map((r) => fire(chat, deps, store, r, now)));
     for (const [j, b] of batch.entries()) {
       if (b.status === 'fulfilled' && b.value) started += 1;
-      if (b.status === 'rejected') console.error('routine not answered', due[i + j]?.id, b.reason instanceof Error ? b.reason.message : typeof b.reason);
+      if (b.status === 'rejected') log.error('engine.routine.answer.failed', { routineId: due[i + j]?.id, error: b.reason });
     }
   }
   return started;

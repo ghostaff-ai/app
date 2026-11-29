@@ -75,6 +75,7 @@ administrator, through Supabase's APIs with the service-role key from Secret Man
    Postgres (`pnpm db:start`); a fake is allowed only where it is held to the same conditions as the real one. A red
    test is fixed, never skipped. The `fix-bug` skill says which harness a bug's test goes in; `touch-data` covers a
    service or database function.
+8. **The engine logs only through `apps/engine/src/log.ts`**: `log.info/warn/error('engine.<domain>.<action>.<outcome>', attrs)`, one JSON line with a `severity`, a thrown value under `error` and redacted there, never by hand (`nameOnly(e)` where even a redacted message could quote a secret). `test/log.test.ts` fails on any `console.` elsewhere in `apps/engine/src`.
 
 ## Branches
 

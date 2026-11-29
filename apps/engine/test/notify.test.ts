@@ -344,7 +344,7 @@ describe('pushFromEnv', () => {
   it('is off with neither variable, and says so', () => {
     const warn = quiet('warn');
     expect(pushFromEnv({})).toBeNull();
-    expect(logged(warn)).toBe('push off: no APNS_AUTH_KEY and no FIREBASE_PROJECT');
+    expect(JSON.parse(logged(warn))).toEqual({ severity: 'WARNING', message: 'engine.config.push.off', reason: 'push off: no APNS_AUTH_KEY and no FIREBASE_PROJECT' });
   });
 
   it('keeps Android on when APNS_AUTH_KEY is malformed, and says iOS is off', async () => {

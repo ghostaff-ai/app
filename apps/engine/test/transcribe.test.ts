@@ -99,9 +99,9 @@ describe('vertexTranscriber', () => {
     await quota.transcribe(new Uint8Array([1, 2]), 'audio/mp4').catch(() => {});
     const hung = vertexTranscriber({ project: 'p', model: 'm', request: async () => { throw new Error('boom: hola'); } });
     await hung.transcribe(new Uint8Array([1, 2, 3]), 'audio/webm').catch(() => {});
-    expect(warn.mock.calls).toEqual([
-      ['transcribe: vertex', 429, 'audio/mp4', 2],
-      ['transcribe: vertex', 'timeout', 'audio/webm', 3],
+    expect(warn.mock.calls.map((args) => JSON.parse(String(args[0])))).toEqual([
+      { severity: 'WARNING', message: 'engine.transcribe.vertex.failed', status: 429, mimeType: 'audio/mp4', bytes: 2 },
+      { severity: 'WARNING', message: 'engine.transcribe.vertex.failed', status: 'timeout', mimeType: 'audio/webm', bytes: 3 },
     ]);
     warn.mockRestore();
   });
