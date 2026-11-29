@@ -13,7 +13,7 @@ jest.mock('expo-router', () => ({
   router: { push: (p: string) => mockPush(p), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
-jest.mock('@ghostaff/shared/services', () => ({ createPersonalSpace: () => mockCreatePersonalSpace() }));
+jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({ createPersonalSpace: () => mockCreatePersonalSpace() }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({
   useActiveOrg: () => ({ organizations: mockSpaces, active: mockActive, choose: mockChoose, enter: mockEnter }),
 }));

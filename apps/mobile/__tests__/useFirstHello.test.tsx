@@ -3,7 +3,7 @@ import { RETRY_AFTER_MS } from '@/lib/firstHello';
 import { useFirstHello } from '@/lib/hooks/useFirstHello';
 
 const mockHello = jest.fn();
-jest.mock('@ghostaff/shared/services', () => ({
+jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({
   agentHasThreads: () => Promise.resolve(false),
   agentHello: (_e: unknown, id: string) => mockHello(id),
 }));

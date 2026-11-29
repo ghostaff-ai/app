@@ -16,7 +16,7 @@ jest.mock('expo-router', () => ({
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', role: mockRole } }) }));
 jest.mock('@/lib/hooks/useChat', () => ({ useMyLevels: () => ({ levels: { a1: mockLevel }, reload: jest.fn() }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
-jest.mock('@ghostaff/shared/services', () => ({ getAgent: jest.fn(async () => agent), deleteAgent: jest.fn() }));
+jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({ getAgent: jest.fn(async () => agent), deleteAgent: jest.fn() }));
 
 describe('an agent’s settings', () => {
   it('gives an owner everything: routines, memory, who may, tools and removing it', async () => {

@@ -40,7 +40,7 @@ const mockServices = {
   registerDevice: jest.fn(async (..._args: unknown[]) => {}),
   forgetDevice: jest.fn(async (..._args: unknown[]) => {}),
 };
-jest.mock('@ghostaff/shared/services', () => ({
+jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({
   registerDevice: (...args: unknown[]) => mockServices.registerDevice(...args),
   forgetDevice: (...args: unknown[]) => mockServices.forgetDevice(...args),
 }));

@@ -52,14 +52,13 @@ jest.mock('@/lib/hooks/useConnections', () => ({
 jest.mock('@/lib/hooks/useOrgSecrets', () => ({ useOrgSecrets: () => ({ items: mockSecrets, loaded: true, reload: mockReload }) }));
 jest.mock('@/lib/hooks/useAgents', () => ({ useAgents: () => ({ items: mockAgents, loading: false }) }));
 jest.mock('@/lib/hooks/usePendingGuides', () => ({ usePendingGuides: () => ({ items: [], failed: false, reload: jest.fn(), decide: jest.fn() }) }));
-jest.mock('@ghostaff/shared/services', () => ({
-  ...jest.requireActual('@ghostaff/shared/services'),
+jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({
   storeOrgSecret: (...a: unknown[]) => mockStore(...a),
   replaceOrgSecret: (...a: unknown[]) => mockReplace(...a),
   decideOrgSecret: (...a: unknown[]) => mockDecide(...a),
   removeOrgSecret: (...a: unknown[]) => mockRemove(...a),
   setAiOrder: jest.fn(),
-}));
+}, { real: 'all' }));
 
 const VALUE = 'sk_eleven_aaaaaaaaaaaa1234';
 

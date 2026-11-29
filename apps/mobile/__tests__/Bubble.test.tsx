@@ -7,10 +7,9 @@ import { LIGHT } from '@/lib/palette';
 jest.mock('@/components/chat/DecisionInChat', () => ({ DecisionInChat: () => null, DecisionQuote: () => null }));
 // A link's preview comes from the engine; here it is a fixed one.
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({}) }));
-jest.mock('@ghostaff/shared/services', () => ({
-  ...jest.requireActual('@ghostaff/shared/services'),
+jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({
   linkPreview: jest.fn(async () => ({ site: 'example.com', title: 'Un título', description: 'Una descripción', image: null })),
-}));
+}, { real: 'all' }));
 
 const base: ChatMessage = {
   id: 'm1',

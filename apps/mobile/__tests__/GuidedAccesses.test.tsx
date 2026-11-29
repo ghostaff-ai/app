@@ -43,15 +43,14 @@ jest.mock('@/lib/hooks/useConnections', () => ({
   useEngine: () => mockEngine,
 }));
 jest.mock('@/lib/hooks/useAgents', () => ({ useAgents: () => ({ items: mockAgents, loading: mockAgentsLoading }) }));
-jest.mock('@ghostaff/shared/services', () => ({
-  ...jest.requireActual('@ghostaff/shared/services'),
+jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({
   getGuidedAccessUndo: (...a: unknown[]) => mockGet(...a),
   removeGuidedAccess: (...a: unknown[]) => mockRemove(...a),
   pendingGuides: (...a: unknown[]) => mockPending(...a),
   approveGuide: (...a: unknown[]) => mockApprove(...a),
   rejectGuide: (...a: unknown[]) => mockReject(...a),
   setAiOrder: jest.fn(),
-}));
+}, { real: 'all' }));
 
 const guided: Connection = {
   id: 'c1',

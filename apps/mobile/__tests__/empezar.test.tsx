@@ -9,7 +9,7 @@ let mockInvitations: { id: string; orgName: string }[] = [];
 jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p), replace: jest.fn() } }));
 jest.mock('@/components/ghost/GhostViewer', () => ({ GhostViewer: () => null }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
-jest.mock('@ghostaff/shared/services', () => ({ createPersonalSpace: () => mockCreatePersonalSpace() }));
+jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({ createPersonalSpace: () => mockCreatePersonalSpace() }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ enter: mockEnter, organizations: [] }) }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ signOut: jest.fn(), session: null }) }));
 jest.mock('@/lib/hooks/useInvitations', () => ({ useMyInvitations: () => ({ items: mockInvitations }) }));
