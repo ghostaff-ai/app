@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import type { Agent } from '@ghostaff/shared';
 import { connectorFor, type AccountProvider } from '@ghostaff/shared';
 import { getAgent, setAgentAccounts } from '@ghostaff/shared/services';
@@ -27,7 +28,7 @@ export default function Herramientas() {
     try {
       setAgent(await getAgent(supabase, id));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e).text);
       setAgent(null);
     }
   }, [id]);
@@ -52,7 +53,7 @@ export default function Herramientas() {
       await setAgentAccounts(supabase, agent.id, tools);
     } catch (e) {
       setAgent(before);
-      setError(`No se ha guardado. ${e instanceof Error ? e.message : String(e)}`);
+      setError(`No se ha guardado. ${describeError(e).text}`);
     }
   };
 

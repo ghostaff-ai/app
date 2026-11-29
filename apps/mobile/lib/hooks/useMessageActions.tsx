@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import type { Agent, ChatMessage, Reaction } from '@ghostaff/shared';
 import { messageText } from '@ghostaff/shared';
 import * as Clipboard from 'expo-clipboard';
@@ -56,7 +57,7 @@ export function useMessageActions(opts: {
     return map;
   }, [reactions]);
 
-  const fail = useCallback((e: unknown) => onError(e instanceof Error ? e.message : 'No se ha podido.'), [onError]);
+  const fail = useCallback((e: unknown) => onError(describeError(e).text), [onError]);
 
   const react = useCallback(
     (m: ChatMessage, emoji: string | null) => {

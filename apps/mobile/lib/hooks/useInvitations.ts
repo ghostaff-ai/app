@@ -1,9 +1,9 @@
+import { describeError } from '@ghostaff/shared';
 import type { MyInvitation, PendingInvitation } from '@ghostaff/shared';
 import { listMyInvitations, listPendingInvitations } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function useList<T>(fetch: (() => Promise<T[]>) | null) {
   const [items, setItems] = useState<T[]>([]);
@@ -21,7 +21,7 @@ function useList<T>(fetch: (() => Promise<T[]>) | null) {
       setItems(await fetch());
       setError(null);
     } catch (e) {
-      setError(message(e));
+      setError(describeError(e).text);
     } finally {
       setLoading(false);
     }

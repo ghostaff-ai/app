@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import { completeMention, mentionQuery, mentionSuggestions, onlyMentions } from '@ghostaff/shared';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Linking, Modal, PanResponder, Platform, Pressable, Text, TextInput, type TextInputInstance, View } from 'react-native';
@@ -154,7 +155,7 @@ export function Composer({
       voice.clearError();
       tap();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e).text);
     } finally {
       setBusy(false);
     }

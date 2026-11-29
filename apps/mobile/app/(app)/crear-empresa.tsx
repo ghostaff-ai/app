@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import { createOrganization } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -31,8 +32,7 @@ export default function CreateOrganization() {
       // After the layout has re-rendered with the new organisation, so the inbox route exists.
       requestAnimationFrame(() => router.replace('/'));
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      setError(/too many/.test(msg) ? 'Ya tienes demasiados espacios.' : msg);
+      setError(describeError(e).text);
       setBusy(false);
     }
   };

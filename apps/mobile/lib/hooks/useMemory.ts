@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import { listAgentMemories, listMemories, type MemoryNote, readAgentMemory, readMemory } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabase';
@@ -6,7 +7,6 @@ import { supabase } from '../supabase';
 // every member sees, and each agent's own (agent-context.md PR 2), which whoever may see the agent
 // sees. Row-level security decides; these only read.
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Which store: the organisation's, or one agent's own. */
 export type MemorySource = { orgId: string } | { agentId: string };
@@ -28,7 +28,7 @@ function useLoaded<T>(key: string | null, load: () => Promise<T>, empty: T) {
       setValue(await load());
       setError(null);
     } catch (e) {
-      setError(message(e));
+      setError(describeError(e).text);
     } finally {
       setLoading(false);
     }

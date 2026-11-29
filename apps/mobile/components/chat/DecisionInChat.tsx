@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import { type DecisionPart, type DecisionQuotePart, RULE_KIND } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -27,7 +28,7 @@ export function DecisionInChat({ part, writing }: { part: DecisionPart; writing:
       await answer(c.option ? { option: c.option } : { answer: c.answer });
       success();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e).text);
     } finally {
       setBusy(null);
     }

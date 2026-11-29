@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import type { Agent } from '@ghostaff/shared';
 import { deleteAgent, getAgent } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -35,7 +36,7 @@ export default function AjustesDelAgente() {
     getAgent(supabase, id)
       .then(setAgent)
       .catch((e: unknown) => {
-        setError(e instanceof Error ? e.message : String(e));
+        setError(describeError(e).text);
         setAgent(null);
       });
   }, [id]);
@@ -53,7 +54,7 @@ export default function AjustesDelAgente() {
       // Its page and chat are gone too: back to Equipo, not to them.
       router.dismissTo('/');
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e).text);
       setBusy(false);
     }
   };

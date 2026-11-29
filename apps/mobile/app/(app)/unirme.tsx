@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import { acceptInvitation } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -28,7 +29,7 @@ export default function Join() {
       // After the layout has re-rendered with the new organisation, so the inbox route exists.
       requestAnimationFrame(() => router.replace('/'));
     } catch (e) {
-      setJoinError(e instanceof Error ? e.message : String(e));
+      setJoinError(describeError(e).text);
       setBusy(null);
     }
   };

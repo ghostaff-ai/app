@@ -1,3 +1,4 @@
+import { withTimeout } from '@ghostaff/shared';
 import { forgetDevice } from '@ghostaff/shared/services';
 import type { Session } from '@supabase/supabase-js';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
@@ -87,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // This phone stops getting the person's pushes, asked while the session
         // still says whose it is. Failing or stalling (offline) never keeps
         // anyone signed in: it gets a few seconds, then sign-out goes on.
-        await within(FORGET_DEVICE_MS, forgetThisPhone()).catch(() => undefined);
+        await withTimeout(FORGET_DEVICE_MS, forgetThisPhone()).catch(() => undefined);
         if (!isExpoGo && Platform.OS !== 'web') {
           // Forget the Google account too, so the next sign-in offers the choice again.
           await nativeGoogle()
@@ -122,14 +123,6 @@ async function forgetThisPhone(): Promise<void> {
   if (!token) return;
   await forgetDevice(supabase, token);
   await clearRegisteredToken();
-}
-
-function within<T>(ms: number, work: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('timed out')), ms);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 // Loaded on first use, never at import: the module looks its native half up

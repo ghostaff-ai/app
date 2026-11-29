@@ -1,3 +1,4 @@
+import { describeError, withTimeout } from '@ghostaff/shared';
 import type { Decision } from '@ghostaff/shared';
 import { RULE_KIND } from '@ghostaff/shared';
 import {
@@ -27,7 +28,13 @@ import { deckOf, asideCount, tomorrowMorning } from '../deck';
 import { supabase } from '../supabase';
 import { useEngine } from './useConnections';
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/**
+ * How long a list waits for the database before saying so. A load that hangs (a
+ * request the phone sent into a dead network) would otherwise spin forever; after
+ * this it becomes the error state, with «Reintentar» (after Órdago's useOfflineGrace).
+ */
+export const LIST_GRACE_MS = 15_000;
 
 /** A list of one organisation's decisions, loaded by `fetch`, with a reload. */
 function useDecisionList(orgId: string | null, fetch: (orgId: string) => Promise<Decision[]>) {
@@ -43,10 +50,10 @@ function useDecisionList(orgId: string | null, fetch: (orgId: string) => Promise
     }
     setLoading(true);
     try {
-      setDecisions(await fetch(orgId));
+      setDecisions(await withTimeout(LIST_GRACE_MS, fetch(orgId)));
       setError(null);
     } catch (e) {
-      setError(message(e));
+      setError(describeError(e).text);
     } finally {
       setLoading(false);
     }
@@ -129,7 +136,7 @@ export function useDecision(id: string | undefined) {
     let alive = true;
     getDecision(supabase, id)
       .then((d) => alive && setDecision(d))
-      .catch((e: unknown) => alive && setError(message(e)))
+      .catch((e: unknown) => alive && setError(describeError(e).text))
       .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
@@ -249,7 +256,7 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
       if (kind !== 'later') inboxChanged();
     } catch (e) {
       stay(decision.id);
-      setError(decision.action && kind !== 'later' ? 'No se ha podido. Inténtalo otra vez, o desde la conversación.' : message(e));
+      setError(decision.action && kind !== 'later' ? 'No se ha podido. Inténtalo otra vez, o desde la conversación.' : describeError(e).text);
     }
   }, [engine]);
 
@@ -281,7 +288,7 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
       }
       stay(decision.id);
     } catch (e) {
-      setError(message(e));
+      setError(describeError(e).text);
     }
   }, [last]);
 

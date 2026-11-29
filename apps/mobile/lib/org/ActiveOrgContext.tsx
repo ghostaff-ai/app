@@ -1,3 +1,4 @@
+import { describeError } from '@ghostaff/shared';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { MyOrganization } from '@ghostaff/shared';
 import { listMyOrganizations } from '@ghostaff/shared/services';
@@ -56,7 +57,7 @@ export function ActiveOrgProvider({ children }: { children: ReactNode }) {
         setActiveId(orgs.some((o) => o.id === stored) ? stored : (orgs[0]?.id ?? null));
         setError(null);
       })
-      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)))
+      .catch((e: unknown) => alive && setError(describeError(e).text))
       .finally(() => alive && setSettledFor(userId));
     return () => {
       alive = false;
