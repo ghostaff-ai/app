@@ -1,0 +1,88 @@
+name: Deploy alert
+
+# A failed deploy to beta or production can't stay silent. Beta's deploys failed at
+# `supabase db push` across several merges before anyone saw it (c33fec4): the red was in
+# the Actions list, which nobody reads. So a failed deploy opens one issue per environment,
+# «El despliegue a beta falla», or comments on it while it stays open; the next good deploy
+# of that environment closes it. Ported from Órdago's develop-health.yml.
+#
+# Its own workflow, not a job in deploy.yml: CI calls deploy.yml granting only
+# `contents: read` and `id-token: write`, and a called workflow asking for more than its
+# caller grants doesn't start at all. Here the token can write issues and nothing else.
+# It reads the deploy job from the finished run, whether CI called deploy.yml (job
+# «Deploy / Deploy beta») or someone dispatched it by hand («Deploy beta»). A run whose
+# deploy was skipped (an earlier job failed) or cancelled says nothing about the deploy.
+
+on:
+  workflow_run:
+    workflows: [CI, Deploy]
+    types: [completed]
+    branches: [develop, main]
+
+permissions:
+  actions: read
+  issues: write
+
+# One at a time per branch, so two failures in a row can't both open an issue.
+concurrency:
+  group: deploy-alert-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  alert:
+    name: Open or close the deploy issue
+    if: github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Open, comment on or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          COMMIT_TITLE: ${{ github.event.workflow_run.display_title }}
+        run: |
+          set -euo pipefail
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq \
+            '.jobs[] | select(.name | test("(^|/ )Deploy (beta|prod)$"))
+              | [(.name | capture("Deploy (?<e>beta|prod)$").e), .conclusion,
+                 ([(.steps // [])[] | select(.conclusion == "failure") | .name][0] // "—"), .html_url] | @tsv')
+          if [ -z "$jobs" ]; then echo "No deploy ran in this run."; exit 0; fi
+
+          while IFS=$'\t' read -r environment conclusion step job_url; do
+            case "$environment" in beta) name=beta ;; prod) name=producción ;; esac
+            title="El despliegue a $name falla"
+            # Found by exact title in the open issues (a listing, not search, so an issue
+            # opened a minute ago is already there): never a second one while it's open.
+            issue=$(gh issue list --state open --limit 200 --json number,title \
+              | jq -r --arg t "$title" '[.[] | select(.title == $t)][0].number // empty')
+            case "$conclusion" in
+              success)
+                if [ -n "$issue" ]; then
+                  gh issue comment "$issue" --body "Vuelve a desplegarse bien en $name con \`${SHA:0:7}\` ($BRANCH): $RUN_URL"
+                  gh issue close "$issue"
+                  echo "::notice::$name deploys again: closed #$issue"
+                fi
+                ;;
+              failure)
+                body=$(printf '%s\n' \
+                  "Ha fallado el despliegue a **$name**." \
+                  "" \
+                  "- Paso que falla: **$step** ($job_url)" \
+                  "- Commit: \`${SHA:0:7}\` en \`$BRANCH\`, «$COMMIT_TITLE»" \
+                  "- Ejecución: $RUN_URL" \
+                  "" \
+                  "Hasta que se arregle, $name no recibe los cambios que se fusionan. Esta issue se reutiliza mientras siga fallando y se cierra sola con el siguiente despliegue bueno.")
+                if [ -n "$issue" ]; then
+                  gh issue comment "$issue" --body "$body"
+                  echo "::warning::$name still fails to deploy: commented on #$issue"
+                else
+                  gh issue create --title "$title" --body "$body"
+                fi
+                ;;
+              *) echo "Deploy $environment: $conclusion, nothing to say." ;;
+            esac
+          done <<< "$jobs"
