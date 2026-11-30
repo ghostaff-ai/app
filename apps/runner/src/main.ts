@@ -34,6 +34,7 @@ import { servePastRuns } from './pastRuns';
 import { hitLimit, notRestoredNote, restoreState, saveState, sessionIdOf } from './resume';
 import { type RepoCredential, serveTokens } from './tokens';
 import {
+  accountRefused,
   agentEnv,
   claudeArgs,
   cloneArgs,
@@ -444,6 +445,7 @@ async function main(): Promise<number> {
       decisions: opened,
       usage,
       rateLimit,
+      refused: !ok && accountRefused(last),
       model: spec.model,
       ...endingOf(last),
     });

@@ -10,6 +10,9 @@
 // thing at a time, with a new nonce hash nobody holds (a copy of the report sent again is refused):
 // - another subscription of the organisation has use left: it starts again at once, on that one
 //   (pickSubscription takes the ones at a limit last);
+// - Anthropic refused its subscription before it did anything (a revoked token, access turned off): the same,
+//   once that subscription is marked refused, which pickSubscription then skips for REFUSED_RETRY_MS. With no
+//   other subscription left, it fails saying so (ACCOUNTS_REFUSED);
 // - every one is at a limit: it waits until the first resets, and says so where people wait for it. On each
 //   tick it starts as soon as any subscription is free, so a new sign-in in Conexiones frees it at once.
 // The next execution fetches its spec again (fresh tokens, the subscription with use left) and the saved
@@ -20,8 +23,8 @@ import { randomBytes } from 'node:crypto';
 import { atLimit, type Limits } from '@ghostaff/shared';
 import type { ChatAgent, ChatDeps } from './chat';
 import { Refusal } from './connections';
-import type { JobDeps, RunRecord } from './jobs';
-import { DEADLINE_MARGIN_SECONDS, failRun, GONE, hashNonce, jobFor, type RunnerDeps } from './runner';
+import { type JobDeps, refusedBeforeWork, type RunRecord, type RunReport } from './jobs';
+import { DEADLINE_MARGIN_SECONDS, failRun, GONE, hashNonce, jobFor, pickSubscription, type RunnerDeps } from './runner';
 import { bucket, workingRun } from './transcripts';
 import { log } from './log';
 
@@ -85,19 +88,27 @@ export const CARRYING_ON = 'Sigo con ello: tardo unos minutos';
 
 /**
  * At a run's report: when it stopped at its subscription's limit, pauses it instead of failing it and starts it
- * again now or later. False when the report is not that (or the run paused too often): it ends as any other.
+ * again now or later. Likewise when Anthropic refused its subscription before it did anything (marked refused by
+ * now, jobs.ts), as long as the organisation has another to move to. False when the report is not that (or the
+ * run paused too often, or no subscription is left): it ends as any other.
  */
 export async function pauseAtLimit(
   chat: ChatDeps,
   deps: JobDeps,
   agent: ChatAgent,
   run: RunRecord,
-  report: { ok: boolean; usage: { limits: Limits | null } | null },
+  report: RunReport,
 ): Promise<boolean> {
   const runner = deps.runner;
   if (!runner || report.ok || !run.nonceHash) return false;
   const at = now(runner);
-  if (!atLimit(report.usage?.limits, at) || (run.resumes ?? 0) >= MAX_RESUMES) return false;
+  if ((run.resumes ?? 0) >= MAX_RESUMES) return false;
+  if (!atLimit(report.usage?.limits, at)) {
+    // Refused: without the account it worked on marked, the next execution could take it again.
+    if (!refusedBeforeWork(report) || !run.connectionId) return false;
+    const next = await pickSubscription(chat, runner, run.orgId);
+    if ('why' in next || next.id === run.connectionId) return false;
+  }
   const free = freeAt(await runner.store.subscriptionLimits(run.orgId), at);
   // Nobody holds this nonce: the execution that reported is done, and the next one gets its own.
   const paused = await runner.store.pauseRun(

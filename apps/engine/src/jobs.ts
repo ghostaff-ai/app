@@ -16,7 +16,7 @@ import { atLimit, audioLines, type ChatMessage, type Limits, limitsFromEvent, me
 import { dropRunAudio, postRunAudio, type RunAudioStore } from './agentAudio';
 import type { ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { Refusal } from './connections';
-import { endRecordAccess, type RunnerDeps, runnerReporter } from './runner';
+import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, pickSubscription, type RunnerDeps, runnerReporter } from './runner';
 import { pauseAtLimit } from './runResume';
 import { log } from './log';
 
@@ -208,6 +208,8 @@ export interface RunReport {
   /** Our runner only: its turns and how Claude Code ended. */
   turns: number | null;
   ending: string | null;
+  /** Our runner only: Anthropic refused the subscription itself (401 or 403), not the task. */
+  refused: boolean;
 }
 
 const isUuid = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f-]{36}$/i.test(s);
@@ -241,19 +243,39 @@ export function readReport(body: unknown): RunReport {
         : null,
     turns: Number.isInteger(b.turns) && (b.turns as number) >= 0 && (b.turns as number) <= 100_000 ? (b.turns as number) : null,
     ending: typeof b.ending === 'string' && /^[a-z_]{1,40}$/.test(b.ending) ? b.ending : null,
+    refused: b.ok === false && b.refused === true,
   };
 }
 
+const usedNothing = (report: RunReport) => {
+  const t = report.usage?.tokens;
+  return !t || t.input + t.output + t.cacheRead + t.cacheWrite === 0;
+};
+
+/** Anthropic refused the subscription before the run did anything: it can start again, as it was, on another (runResume.ts). */
+export const refusedBeforeWork = (report: RunReport) => report.refused && usedNothing(report);
+
 /**
- * How the run did on its subscription: at a limit, or refused before any token
- * when it never got to work; a run that used tokens worked on it, even if the
- * task itself failed.
+ * How the run did on its subscription: at a limit, refused by Anthropic, or failed
+ * before any token when it never got to work; a run that used tokens worked on it,
+ * even if the task itself failed.
  */
-function runOutcome(report: RunReport, now: Date): 'ok' | 'limited' | 'failed' {
+function runOutcome(report: RunReport, now: Date): 'ok' | 'limited' | 'refused' | 'failed' {
   if (report.ok) return 'ok';
   if (atLimit(report.usage?.limits, now)) return 'limited';
-  const t = report.usage?.tokens;
-  return t && t.input + t.output + t.cacheRead + t.cacheWrite > 0 ? 'ok' : 'failed';
+  if (report.refused) return 'refused';
+  return usedNothing(report) ? 'failed' : 'ok';
+}
+
+/** Why a run Anthropic refused ends here: no subscription left to move to, or (having worked on it) this one refused. */
+async function refusedText(chat: ChatDeps, deps: JobDeps, run: RunRecord): Promise<string> {
+  const next = deps.runner
+    ? await pickSubscription(chat, deps.runner, run.orgId).catch((e) => {
+        log.error('engine.run.subscriptions.read.failed', { runId: run.id, error: e });
+        return null;
+      })
+    : null;
+  return next && 'why' in next ? ACCOUNTS_REFUSED : ACCOUNT_REFUSED;
 }
 
 /** What a run on our runner used, on the subscription it worked on. Never throws. */
@@ -308,11 +330,11 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
     run = { id, orgId: agent.orgId, agentId: agent.id, origin: 'schedule', state: 'running', threadId: null, messageId: null };
   }
 
-  // Stopped at its subscription's limit: it pauses and carries on by itself (runResume.ts), with the
-  // subscription marked at its limit first, so the next execution takes another.
+  // Stopped at its subscription's limit, or refused by Anthropic before any work: it pauses or moves to the
+  // next subscription by itself (runResume.ts), with the subscription marked first, so the next execution takes another.
   const now = deps.runner?.now ? deps.runner.now() : new Date();
-  const atItsLimit = !!reporter && !report.ok && atLimit(report.usage?.limits, now);
-  if (atItsLimit) {
+  const stoppedByAccount = !!reporter && !report.ok && (atLimit(report.usage?.limits, now) || report.refused);
+  if (stoppedByAccount) {
     await recordRunUse(chat, agent, run, report, now);
     if (await pauseAtLimit(chat, deps, agent, run, report)) {
       if (deps.runner) {
@@ -322,7 +344,9 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
     }
   }
 
-  const said = report.ok ? (report.text ?? 'He acabado sin nada que contar.') : `No he podido acabar.${report.text ? `\n\n${report.text}` : ''}`;
+  // Refused and not started again: what it means here, then what Anthropic said.
+  const why = report.refused && !report.ok ? [await refusedText(chat, deps, run), report.text].filter(Boolean).join('\n\n') : report.text;
+  const said = report.ok ? (report.text ?? 'He acabado sin nada que contar.') : `No he podido acabar.${why ? `\n\n${why}` : ''}`;
   const text = [said, ...decisionLines(report.decisions)].join('\n');
   // Whether its words are news; the audio it made always is (agent-audio.md), posted after them.
   const told = !report.ok || report.noteworthy || report.decisions.length > 0;
@@ -331,7 +355,7 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
 
   const took = await deps.jobs.finishRun(run.id, {
     state: report.ok ? 'done' : 'failed',
-    summary: report.text,
+    summary: report.ok ? report.text : why,
     noteworthy,
     decisionsOpened: report.decisions.length,
     turns: report.turns,
@@ -341,7 +365,7 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
   if (reporter && deps.runner) {
     await endRecordAccess(deps.runner, run.orgId, agent.id, run.id).catch((e) => log.error('engine.run.recordAccess.end.failed', { runId: run.id, error: e }));
   }
-  if (reporter && !atItsLimit) await recordRunUse(chat, agent, run, report, now);
+  if (reporter && !stoppedByAccount) await recordRunUse(chat, agent, run, report, now);
   // The decisions it opened, in the inbox now rather than at the next tick.
   await deps.syncOrg(agent.orgId).catch((e) => log.error('engine.run.report.sync.failed', { orgId: agent.orgId, error: e }));
 

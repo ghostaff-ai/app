@@ -85,6 +85,8 @@ export interface Report {
   usage?: unknown;
   /** The last `rate_limit_info` Claude Code reported: the subscription's 5-hour and weekly limits. */
   rateLimit?: unknown;
+  /** Anthropic refused the subscription (accountRefused): the engine moves the run to the next one. */
+  refused?: boolean;
   model?: string;
   /** How the run ended (its `result` event): turns, and the subtype (success, error_max_turns…). */
   turns?: number;
@@ -294,6 +296,22 @@ export function resultOf(lastLine: string): { ok: boolean; text: string | null }
     return { ok: e.type === 'result' && !e.is_error, text };
   } catch {
     return { ok: false, text: null };
+  }
+}
+
+/**
+ * Whether Claude Code stopped because Anthropic refused the subscription itself (401 or 403: a revoked token, an
+ * organisation that turned off Claude Code for its subscriptions), not because of the task. The engine then marks
+ * the account refused and starts the run again on the next one (apps/engine/src/runResume.ts).
+ */
+export function accountRefused(lastLine: string): boolean {
+  try {
+    const e = JSON.parse(lastLine) as { type?: string; is_error?: unknown; api_error_status?: unknown; result?: unknown };
+    if (e.type !== 'result' || e.is_error !== true) return false;
+    if (e.api_error_status === 401 || e.api_error_status === 403) return true;
+    return typeof e.result === 'string' && /oauth_not_allowed_for_organization|OAuth token has been revoked|authentication_error|permission_error/.test(e.result);
+  } catch {
+    return false;
   }
 }
 

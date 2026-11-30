@@ -358,6 +358,20 @@ describe("the order the organisation's AI accounts are tried in", () => {
     expect(orderAccounts(rows, new Date('2026-11-23T01:00:00Z')).map((a) => a.id)).toEqual(['s1', 's2', 'k']);
   });
 
+  it('an account Anthropic refused lately goes after the ones at a limit, marked; an hour on, back in its place', () => {
+    const limited = { seven_day: { utilization: 1, resets_at: '2026-11-23T00:00:00Z', status: 'rejected' } };
+    const refused = { ...row('s1', 'claude'), status_reason: 'refused', checked_at: '2026-11-22T11:30:00Z' };
+    const rows = [refused, row('s2', 'claude', limited), row('s3', 'claude')];
+    expect(orderAccounts(rows, now)).toEqual([
+      { id: 's3', provider: 'claude' },
+      { id: 's2', provider: 'claude' },
+      { id: 's1', provider: 'claude', refused: true },
+    ]);
+    expect(orderAccounts(rows, new Date('2026-11-22T12:31:00Z')).map((a) => a.id)).toEqual(['s1', 's3', 's2']);
+    // Failing for another reason, or long ago: in its place.
+    expect(orderAccounts([{ ...refused, status_reason: 'failed' }, row('s3', 'claude')], now).map((a) => a.id)).toEqual(['s1', 's3']);
+  });
+
   it('a subscription costs nothing per token; a key or Google Cloud at list price', () => {
     const t = { input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 };
     expect(costOf({ id: 's', provider: 'claude' }, 'claude-opus-5-5', t)).toBeNull();
