@@ -6,6 +6,7 @@ import { createApp } from '../src/app';
 import type { AiUse, ChatAgent, ChatStore, ChatThreadHead } from '../src/chat';
 import { audioTitle, looksLikeAudio, type RunAudio, type RunAudioStore } from '../src/agentAudio';
 import { toTurns } from '../src/chat';
+import { refusedLately } from '../src/chatStore';
 import { sweepTranscripts, type TranscriptStore } from '../src/transcripts';
 import { CARRYING_ON, freeAt, MAX_RESUME_STATE_BYTES, MAX_RESUMES, resumeDue, whenText } from '../src/runResume';
 import { type AgentJob, expireRuns, type JobDeps, type JobStore, RunBusy, type RunRecord } from '../src/jobs';
@@ -19,6 +20,8 @@ import {
   hashNonce,
   madridDayStart,
   NO_SUBSCRIPTION,
+  ACCOUNT_REFUSED,
+  ACCOUNTS_REFUSED,
   RESUME_PROMPT,
   RESUMED_AFRESH,
   type RunnerAgent,
@@ -139,6 +142,9 @@ function setup(
   for (const [i, id] of spares.entries()) void vault.put(aiSecretName(ORG, id), `sk-ant-oat-spare${i + 1}`, {});
   // Each subscription's limits, as recordAiUse merges them into connections.limits.
   const limits = new Map<string, Limits>();
+  // When Anthropic last refused each subscription, as recordAiUse keeps it in status_reason and checked_at.
+  const refusedAt = new Map<string, Date>();
+  const refusedNow = (id: string) => refusedLately({ status_reason: refusedAt.has(id) ? 'refused' : null, checked_at: refusedAt.get(id)?.toISOString() }, now);
   const used: AiUse[] = [];
   let now = opts.now ?? new Date('2026-11-21T10:00:00Z');
   let working: string | null = null;
@@ -175,16 +181,22 @@ function setup(
     },
     touchThread: async () => {},
     agentChat: async () => 'x',
-    // As orderAccounts: one at a limit that has not reset goes last.
-    aiAccounts: async (orgId) =>
-      [
+    // As orderAccounts: one at a limit that has not reset goes last, and after it one Anthropic refused lately.
+    aiAccounts: async (orgId) => {
+      const rank = (id: string) => (refusedNow(id) ? 2 : atLimit(limits.get(id), now) ? 1 : 0);
+      return [
         ...(orgId === ORG ? [{ id: 'key-1', provider: 'anthropic' as const }] : []),
         ...(orgId === ORG && opts.vertexProject ? [{ id: 'vx-1', provider: 'vertex' as const, project: opts.vertexProject, region: 'europe-west1' }] : []),
         { id: subscriptionOf(orgId), provider: 'claude' as const },
         ...(orgId === ORG ? spares.map((id) => ({ id, provider: 'claude' as const })) : []),
-      ].sort((a, b) => Number(atLimit(limits.get(a.id), now)) - Number(atLimit(limits.get(b.id), now))),
+      ]
+        .sort((a, b) => rank(a.id) - rank(b.id))
+        .map((a) => (refusedNow(a.id) ? { ...a, refused: true as const } : a));
+    },
     recordAiUse: async (u) => {
       used.push(u);
+      if (u.outcome === 'refused') refusedAt.set(u.connectionId, now);
+      else if (u.outcome === 'ok') refusedAt.delete(u.connectionId);
       const merged = mergeLimits(limits.get(u.connectionId), u.limits);
       if (merged) limits.set(u.connectionId, merged);
     },
@@ -237,7 +249,9 @@ function setup(
     setTranscript: async (id, path) => {
       runs.get(id)!.transcriptPath = path;
     },
-    subscriptionLimits: async (orgId) => [subscriptionOf(orgId), ...(orgId === ORG ? spares : [])].map((id) => limits.get(id) ?? {}),
+    // As the store: a subscription Anthropic refused is left out.
+    subscriptionLimits: async (orgId) =>
+      [subscriptionOf(orgId), ...(orgId === ORG ? spares : [])].filter((id) => !refusedAt.has(id)).map((id) => limits.get(id) ?? {}),
     pauseRun: async (id, from, to) => {
       const r = runs.get(id);
       if (!r || r.state !== 'running' || r.nonceHash !== from.nonceHash || (r.resumes ?? 0) !== from.resumes || r.resumeAt) return false;
@@ -1668,6 +1682,100 @@ describe('a run at its subscription’s limit pauses and carries on by itself (r
     expect((await saveState(t, id!, nonce!, new Uint8Array(100))).status).toBe(400);
     expect((await saveState(t, id!, nonce!, new Uint8Array(MAX_RESUME_STATE_BYTES + 1).fill(0x1f))).status).toBe(413);
     expect((await readState(t, id!, nonce!)).status).toBe(404);
+  });
+});
+
+describe('a subscription Anthropic refuses moves the run to the next one (multiple-ai-accounts.md, decision 2)', () => {
+  // What every run on the beta reported on 2026-11-30, when Órdago's first subscription lost access to Claude Code.
+  const REFUSAL = 'Your organization has disabled Claude subscription access for Claude Code · Use an Anthropic API key instead, or ask your admin to enable access';
+  const refused = (run: string, nonce: string, tokens = 0) => ({
+    run,
+    nonce,
+    ok: false,
+    text: REFUSAL,
+    noteworthy: true,
+    decisions: [],
+    model: 'claude-opus-5-5',
+    usage: { input_tokens: tokens, output_tokens: 0 },
+    refused: true,
+    turns: 1,
+    ending: 'success',
+  });
+  const tokenOf = async (t: ReturnType<typeof setup>, env: Record<string, string>) =>
+    ((await (await t.fetchSpec(env.GHOSTAFF_RUN!, env.GHOSTAFF_NONCE!)).json()) as { claudeToken: string }).claudeToken;
+  const finish = (t: ReturnType<typeof setup>, env: Record<string, string>) =>
+    t.report({ run: env.GHOSTAFF_RUN, nonce: env.GHOSTAFF_NONCE, ok: true, text: 'Hecho.', noteworthy: true, decisions: [] });
+
+  it('marks the refused subscription and starts the run again at once on the next one, with nobody seeing a failure', async () => {
+    const t = setup({ spareSubscriptions: 1 });
+    await t.ask();
+    const first = t.launched[0]!.env;
+    expect(await tokenOf(t, first)).toBe('sk-ant-oat-org1');
+    expect((await t.report(refused(first.GHOSTAFF_RUN!, first.GHOSTAFF_NONCE!))).status).toBe(200);
+
+    expect(t.used.at(-1)).toMatchObject({ connectionId: t.subscriptionOf(ORG), runId: first.GHOSTAFF_RUN, outcome: 'refused' });
+    const run = t.runs.get(first.GHOSTAFF_RUN!)!;
+    expect(run.state).toBe('running');
+    expect(t.launched).toHaveLength(2);
+    expect(t.updates.some((u) => u.state === 'failed')).toBe(false);
+    const second = t.launched[1]!.env;
+    expect(second.GHOSTAFF_RUN).toBe(first.GHOSTAFF_RUN);
+    expect(await tokenOf(t, second)).toBe('sk-ant-oat-spare1');
+    expect(run.connectionId).toBe('spare-1');
+
+    expect((await finish(t, second)).status).toBe(200);
+    expect(run.state).toBe('done');
+    expect(t.updates.at(-1)).toMatchObject({ id: 'reply-1', state: 'done', text: 'Hecho.' });
+  });
+
+  it('the next run skips the refused subscription, and tries it again an hour later', async () => {
+    const t = setup({ spareSubscriptions: 1 });
+    await t.ask();
+    await tokenOf(t, t.launched[0]!.env);
+    await t.report(refused(t.launched[0]!.env.GHOSTAFF_RUN!, t.launched[0]!.env.GHOSTAFF_NONCE!));
+    await tokenOf(t, t.launched[1]!.env);
+    await finish(t, t.launched[1]!.env);
+
+    t.setNow(new Date('2026-11-21T10:30:00Z'));
+    await askRunner(t.chatDeps, t.jobDeps, t.thread, legal, 'reply-2', 'ana');
+    expect(await tokenOf(t, t.launched[2]!.env)).toBe('sk-ant-oat-spare1');
+    await finish(t, t.launched[2]!.env);
+
+    t.setNow(new Date('2026-11-21T11:01:00Z'));
+    await askRunner(t.chatDeps, t.jobDeps, t.thread, legal, 'reply-3', 'ana');
+    expect(await tokenOf(t, t.launched[3]!.env)).toBe('sk-ant-oat-org1');
+  });
+
+  it('with no other subscription to move to, the run fails saying so plainly, and the next one does not start', async () => {
+    const t = setup();
+    await t.ask();
+    const first = t.launched[0]!.env;
+    await tokenOf(t, first);
+    await t.report(refused(first.GHOSTAFF_RUN!, first.GHOSTAFF_NONCE!));
+
+    expect(t.used.at(-1)).toMatchObject({ connectionId: t.subscriptionOf(ORG), outcome: 'refused' });
+    expect(t.launched).toHaveLength(1);
+    expect(t.runs.get(first.GHOSTAFF_RUN!)!.state).toBe('failed');
+    const said = t.updates.at(-1)!;
+    expect(said).toMatchObject({ id: 'reply-1', state: 'failed' });
+    expect(said.text).toContain(ACCOUNTS_REFUSED);
+    expect(said.text).toContain(REFUSAL);
+
+    await askRunner(t.chatDeps, t.jobDeps, t.thread, legal, 'reply-2', 'ana');
+    expect(t.launched).toHaveLength(1);
+    expect(t.updates.at(-1)).toEqual({ id: 'reply-2', text: `No puedo ponerme a trabajar: ${ACCOUNTS_REFUSED}`, state: 'failed' });
+  });
+
+  it('a run refused after it did some work ends as a failure, the subscription marked, rather than starting over', async () => {
+    const t = setup({ spareSubscriptions: 1 });
+    await t.ask();
+    const first = t.launched[0]!.env;
+    await tokenOf(t, first);
+    await t.report(refused(first.GHOSTAFF_RUN!, first.GHOSTAFF_NONCE!, 5000));
+    expect(t.used.at(-1)).toMatchObject({ connectionId: t.subscriptionOf(ORG), outcome: 'refused' });
+    expect(t.launched).toHaveLength(1);
+    expect(t.runs.get(first.GHOSTAFF_RUN!)!.state).toBe('failed');
+    expect(t.updates.at(-1)!.text).toContain(ACCOUNT_REFUSED);
   });
 });
 

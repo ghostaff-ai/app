@@ -379,6 +379,12 @@ export const NOTHING_NEW = 'SIN NOVEDAD';
 export const NO_SUBSCRIPTION =
   'No puedo ponerme a trabajar: esta organización no tiene conectada una suscripción de Claude. ' +
   'Quien sea propietario puede conectarla en Conexiones, en «Claude · tu suscripción».';
+/** Every subscription the organisation has, Anthropic refused lately (chatStore.ts refusedLately). */
+export const ACCOUNTS_REFUSED =
+  'Anthropic no deja usar con Claude Code ninguna de las suscripciones de Claude de esta organización. ' +
+  'Quien sea propietario puede revisarlas en Conexiones; las vuelvo a probar dentro de una hora.';
+/** A run Anthropic refused the subscription of, that cannot start again on another (jobs.ts). */
+export const ACCOUNT_REFUSED = 'Anthropic ha rechazado la suscripción de Claude con la que trabajaba. Quien sea propietario puede revisarla en Conexiones.';
 const NO_RECORD =
   'No puedo ponerme a trabajar: esta organización aún no tiene su registro. Se prepara solo en unos minutos; vuelve a escribirme entonces.';
 export const GONE = 'No he podido ponerme con ello: ya no trabajo desde aquí. Pregunta a quien sea propietario.';
@@ -401,20 +407,28 @@ class RunnerFailure extends Error {
 /**
  * The Claude subscription a run works on: the first in the owner's order that
  * has its token (one at a limit that has not reset comes after the others,
- * chatStore.ts orderAccounts). Our runner is Claude Code, so only subscriptions count.
+ * chatStore.ts orderAccounts). One Anthropic refused lately is skipped, and tried
+ * again once REFUSED_RETRY_MS has passed. Our runner is Claude Code, so only
+ * subscriptions count. Without one, why, said to people.
  */
-async function pickSubscription(chat: ChatDeps, deps: RunnerDeps, orgId: string): Promise<{ id: string; token: string } | null> {
+export async function pickSubscription(chat: ChatDeps, deps: RunnerDeps, orgId: string): Promise<{ id: string; token: string } | { why: string }> {
+  let refused = false;
   for (const a of await chat.chat.aiAccounts(orgId)) {
     if (a.provider !== 'claude') continue;
+    if (a.refused) {
+      refused = true;
+      continue;
+    }
     const token = await readAiSecret(deps.vault, orgId, a);
     if (token) return { id: a.id, token };
   }
-  return null;
+  return { why: refused ? `No puedo ponerme a trabajar: ${ACCOUNTS_REFUSED}` : NO_SUBSCRIPTION };
 }
 
 /** Why a run cannot work, said to people; null when it can. */
 async function preflight(chat: ChatDeps, deps: RunnerDeps, orgId: string): Promise<string | null> {
-  if (!(await pickSubscription(chat, deps, orgId))) return NO_SUBSCRIPTION;
+  const subscription = await pickSubscription(chat, deps, orgId);
+  if ('why' in subscription) return subscription.why;
   if (!(await deps.record(orgId))) return NO_RECORD;
   return null;
 }
@@ -817,9 +831,12 @@ export function composePrompt(p: {
   return parts.join('\n\n');
 }
 
-/** What a run started again from scratch is told: an earlier go at the same request stopped halfway. */
+/**
+ * What a run started again from scratch is told: an earlier go at the same request stopped, at its subscription's
+ * limit (maybe halfway) or refused by Anthropic (before anything).
+ */
 export const RESUMED_AFRESH =
-  'Ya empezaste este mismo encargo en una ejecución anterior, que se cortó a medias porque la cuenta de Claude llegó a su límite de uso. ' +
+  'Puede que ya empezaras este mismo encargo en una ejecución anterior, que se cortó por la cuenta de Claude (llegó a su límite de uso o Anthropic la rechazó). ' +
   'Antes de repetir nada, mira qué hiciste (`ghostaff leer`, y el registro y los repos: commits, ramas, PRs) y sigue desde ahí.';
 
 /**
@@ -891,9 +908,9 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     throw new Refusal(409, 'gone', 'the agent no longer runs here');
   }
   const [subscription, record] = await Promise.all([pickSubscription(chat, runner, run.orgId), runner.record(run.orgId)]);
-  if (!subscription || !record) {
-    await failRun(chat, deps, run, chatAgent, subscription ? NO_RECORD : NO_SUBSCRIPTION);
-    throw new Refusal(409, subscription ? 'no_record' : 'no_subscription', 'the organisation cannot run this agent now');
+  if ('why' in subscription || !record) {
+    await failRun(chat, deps, run, chatAgent, 'why' in subscription ? subscription.why : NO_RECORD);
+    throw new Refusal(409, 'why' in subscription ? 'no_subscription' : 'no_record', 'the organisation cannot run this agent now');
   }
   await runner.store.useConnection(run.id, subscription.id);
 

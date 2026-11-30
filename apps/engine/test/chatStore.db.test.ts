@@ -1,0 +1,83 @@
+// The chat's store (chatStore.ts) against a real Postgres, skipped unless one is given. CI's
+// `Row-level security (pgTAP)` lane runs it against its local Supabase (`pnpm test:db`).
+// runner.test.ts and chat.test.ts drive this store's fake; this checks the database keeps how an AI
+// account did the way that fake assumes, and gives the accounts back in the order it assumes.
+// Against the local Supabase (`pnpm db:start`): `pnpm test:db`.
+//
+// It makes its own organisation and accounts, and removes them after.
+
+import { randomUUID } from 'node:crypto';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { REFUSED_RETRY_MS, supabaseChatStore } from '../src/chatStore';
+
+const url = process.env.SUPABASE_TEST_URL;
+const key = process.env.SUPABASE_TEST_SERVICE_KEY;
+
+describe.skipIf(!url || !key)('the chat’s store, on Postgres', () => {
+  let admin: SupabaseClient;
+  const orgId = randomUUID();
+  const first = randomUUID();
+  const second = randomUUID();
+
+  const check = <T>(r: { data: T; error: unknown }): T => {
+    if (r.error) throw r.error;
+    return r.data;
+  };
+  const statusOf = async (id: string) =>
+    check(await admin.from('connections').select('status, status_reason').eq('id', id).single()) as { status: string; status_reason: string | null };
+  const use = (connectionId: string, outcome: 'ok' | 'refused') => ({
+    orgId,
+    connectionId,
+    agentId: null,
+    source: 'run' as const,
+    outcome,
+    model: null,
+    tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    costUsd: null,
+    limits: null,
+  });
+
+  beforeAll(async () => {
+    admin = createClient(url!, key!, { auth: { persistSession: false } });
+    check(await admin.from('organizations').insert({ id: orgId, slug: `c${orgId.slice(0, 8)}`, name: 'Cuentas' }));
+    const subscription = { org_id: orgId, kind: 'ai', provider: 'claude', method: 'subscription', connected_by_name: 'Ana' };
+    check(
+      await admin.from('connections').insert([
+        { id: first, position: 1, hint: 'primera', ...subscription },
+        { id: second, position: 2, hint: 'segunda', ...subscription },
+      ]),
+    );
+  });
+
+  afterAll(async () => {
+    if (admin) await admin.from('organizations').delete().eq('id', orgId);
+  });
+
+  it('a subscription Anthropic refused is marked failing, tried last, and back in its place an hour later', async () => {
+    const chat = supabaseChatStore(admin);
+    expect(await chat.aiAccounts(orgId)).toEqual([
+      { id: first, provider: 'claude' },
+      { id: second, provider: 'claude' },
+    ]);
+
+    await chat.recordAiUse(use(first, 'refused'));
+    expect(await statusOf(first)).toEqual({ status: 'failing', status_reason: 'refused' });
+    expect(await chat.aiAccounts(orgId)).toEqual([
+      { id: second, provider: 'claude' },
+      { id: first, provider: 'claude', refused: true },
+    ]);
+
+    // Refused longer ago than the wait: tried in its place again.
+    const longAgo = new Date(Date.now() - REFUSED_RETRY_MS - 60_000).toISOString();
+    check(await admin.from('connections').update({ checked_at: longAgo }).eq('id', first));
+    expect(await chat.aiAccounts(orgId)).toEqual([
+      { id: first, provider: 'claude' },
+      { id: second, provider: 'claude' },
+    ]);
+
+    // It answered again: working.
+    await chat.recordAiUse(use(first, 'ok'));
+    expect(await statusOf(first)).toEqual({ status: 'ok', status_reason: null });
+  });
+});

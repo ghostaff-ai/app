@@ -225,7 +225,7 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
         check(
           await admin
             .from('connections')
-            .select('id, provider, settings, limits')
+            .select('id, provider, settings, limits, status_reason, checked_at')
             .eq('org_id', orgId)
             .eq('kind', 'ai')
             .order('position')
@@ -267,25 +267,45 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
   };
 }
 
+/** How long an account Anthropic refused waits before it is tried in its place again (multiple-ai-accounts.md, decision 2). */
+export const REFUSED_RETRY_MS = 60 * 60_000;
+
+/** Whether Anthropic refused an account (a revoked token, access turned off) less than REFUSED_RETRY_MS ago. */
+export function refusedLately(row: { status_reason?: string | null; checked_at?: string | null }, now: Date): boolean {
+  if (row.status_reason !== 'refused' || !row.checked_at) return false;
+  return now.getTime() - Date.parse(row.checked_at) < REFUSED_RETRY_MS;
+}
+
 /**
  * The rows of `connections` as accounts to try, in order: the owner's, except
- * that one at a limit that has not reset yet goes last (still tried if nothing
- * else answers). An OpenAI key is kept but the engine runs only Claude.
+ * that one at a limit that has not reset yet goes last, and after it one
+ * Anthropic refused lately, marked `refused` (still tried by the chat if nothing
+ * else answers; skipped by a run, runner.ts). An OpenAI key is kept but the engine runs only Claude.
  */
 export function orderAccounts(
-  rows: { id: string; provider: string; settings: { project?: string; region?: string } | null; limits?: unknown }[],
+  rows: {
+    id: string;
+    provider: string;
+    settings: { project?: string; region?: string } | null;
+    limits?: unknown;
+    status_reason?: string | null;
+    checked_at?: string | null;
+  }[],
   now: Date = new Date(),
 ): AiAccount[] {
-  const usable: { account: AiAccount; limited: boolean }[] = [];
+  const usable: { account: AiAccount; rank: number }[] = [];
   for (const r of rows) {
-    const limited = atLimit(limitsFromRow(r.limits), now);
+    const refused = refusedLately(r, now);
+    const rank = refused ? 2 : atLimit(limitsFromRow(r.limits), now) ? 1 : 0;
+    const marked = refused ? { refused: true as const } : {};
     if (r.provider === 'vertex' && r.settings?.project && r.settings.region) {
-      usable.push({ account: { id: r.id, provider: 'vertex', project: r.settings.project, region: r.settings.region }, limited });
+      usable.push({ account: { id: r.id, provider: 'vertex', project: r.settings.project, region: r.settings.region, ...marked }, rank });
     } else if (r.provider === 'claude' || r.provider === 'anthropic') {
-      usable.push({ account: { id: r.id, provider: r.provider }, limited });
+      usable.push({ account: { id: r.id, provider: r.provider, ...marked }, rank });
     }
   }
-  return [...usable.filter((u) => !u.limited), ...usable.filter((u) => u.limited)].map((u) => u.account);
+  // A stable sort: the owner's order within each rank.
+  return usable.sort((a, b) => a.rank - b.rank).map((u) => u.account);
 }
 
 /** What tokens cost on an account: list price for a key or Google Cloud; nothing per token on a subscription. */

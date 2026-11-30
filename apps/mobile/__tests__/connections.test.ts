@@ -13,7 +13,7 @@ import {
   connectorSections,
   costLabel,
   PROVIDERS,
-  resetLabel,
+  resetText,
   tokensLabel,
 } from '@/lib/connections';
 
@@ -177,9 +177,24 @@ describe('an AI account in the list', () => {
     expect(costLabel(0.4)).toBe('~0,40 $');
     expect(costLabel(0.001)).toBe('<0,01 $');
     const now = new Date('2026-11-22T12:00:00Z');
-    expect(resetLabel('2026-11-22T12:40:00Z', now)).toBe('en 40 min');
-    expect(resetLabel('2026-11-22T15:00:00Z', now)).toBe('en 3 h');
-    expect(resetLabel('2026-11-22T11:00:00Z', now)).toBe('ya');
+    expect(resetText('2026-11-22T12:40:00Z', now)).toBe('Se renueva en 40 min');
+    expect(resetText('2026-11-22T15:00:00Z', now)).toBe('Se renueva en 3 h');
+  });
+
+  // Beta, 2026-11-30: a subscription last read on the 28th, its week renewed on Sunday the 29th at 8:00, said «Se
+  // renueva ya» and its old percentage, as if it were about to renew.
+  it('a limit whose renewal has passed says when it renewed, and its old use is not shown as current', () => {
+    const sunday8 = new Date(2026, 10, 29, 8, 0);
+    const monday = new Date(2026, 10, 30, 10, 0);
+    expect(resetText(sunday8.toISOString(), monday)).toBe('Se renovó el domingo a las 8:00');
+    expect(resetText(sunday8.toISOString(), new Date(2026, 10, 29, 9, 30))).toBe('Se renovó hoy a las 8:00');
+    const stale = {
+      sevenDay: { utilization: 0.62, resetsAt: sunday8.toISOString(), status: 'allowed' },
+      fiveHour: { utilization: 1, resetsAt: new Date(2026, 10, 28, 12, 0).toISOString(), status: 'rejected' },
+    };
+    // Renewed since it was read: what it used then is not shown, and the row falls back to its last 30 days.
+    expect(aiUsageLine({ ...base, limits: stale }, usage, monday)).toBe('30 días: 12 usos · 1,2 M tokens');
+    expect(aiUsageLine({ ...base, limits: { sevenDay: { ...stale.sevenDay, resetsAt: new Date(2026, 11, 3, 8, 0).toISOString() } } }, usage, monday)).toBe('Semana 62 %');
   });
 });
 

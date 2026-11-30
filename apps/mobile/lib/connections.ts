@@ -120,22 +120,34 @@ export function costLabel(usd: number): string {
 
 const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 
-/** When a limit window starts again: «en 3 h», «en 40 min», «el jueves a las 6:00». */
-export function resetLabel(iso: string, now = new Date()): string {
+/**
+ * Whether a limit window has started again since Claude Code last reported it: what it said then (its use, its
+ * limit reached) is no longer how it stands.
+ */
+export const renewed = (w: LimitWindow, now = new Date()) => !!w.resetsAt && new Date(w.resetsAt).getTime() <= now.getTime();
+
+const dayAndTime = (at: Date, now: Date) =>
+  `${at.toDateString() === now.toDateString() ? 'hoy' : `el ${WEEKDAYS[at.getDay()]}`} a las ${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`;
+
+/**
+ * When a limit window starts again: «Se renueva en 3 h», «… en 40 min», «… el jueves a las 6:00»; once that has
+ * passed, when it did: «Se renovó el domingo a las 8:00».
+ */
+export function resetText(iso: string, now = new Date()): string {
   const at = new Date(iso);
   const minutes = Math.round((at.getTime() - now.getTime()) / 60_000);
-  if (minutes <= 0) return 'ya';
-  if (minutes < 60) return `en ${minutes} min`;
-  if (minutes < 12 * 60) return `en ${Math.round(minutes / 60)} h`;
-  return `el ${WEEKDAYS[at.getDay()]} a las ${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`;
+  if (at.getTime() <= now.getTime()) return `Se renovó ${dayAndTime(at, now)}`;
+  if (minutes < 60) return `Se renueva en ${Math.max(1, minutes)} min`;
+  if (minutes < 12 * 60) return `Se renueva en ${Math.round(minutes / 60)} h`;
+  return `Se renueva ${dayAndTime(at, now)}`;
 }
 
 /** A limit window's use as a whole percentage, or null when Claude Code did not say. */
 export const percent = (w: LimitWindow | undefined) => (w?.utilization == null ? null : Math.min(100, Math.round(w.utilization * 100)));
 
-/** One window in a line: «Semana 62 %», «5 h · límite alcanzado». */
-function windowLine(name: string, w: LimitWindow | undefined): string | null {
-  if (!w) return null;
+/** One window in a line: «Semana 62 %», «5 h · límite alcanzado»; nothing once it renewed. */
+function windowLine(name: string, w: LimitWindow | undefined, now: Date): string | null {
+  if (!w || renewed(w, now)) return null;
   if (w.status === 'rejected') return `${name}: límite alcanzado`;
   const p = percent(w);
   return p === null ? null : `${name} ${p} %`;
@@ -146,10 +158,10 @@ function windowLine(name: string, w: LimitWindow | undefined): string | null {
  * usage. A subscription shows its limits; a key or Google Cloud its tokens and
  * estimated cost in the last 30 days.
  */
-export function aiUsageLine(c: Connection, usage: AiUsageSummary | null): string {
+export function aiUsageLine(c: Connection, usage: AiUsageSummary | null, now = new Date()): string {
   if (c.status === 'failing') return failingText(c.statusReason);
   if (c.provider === 'claude') {
-    const limits = [windowLine('Semana', c.limits.sevenDay), windowLine('5 h', c.limits.fiveHour)].filter(Boolean);
+    const limits = [windowLine('Semana', c.limits.sevenDay, now), windowLine('5 h', c.limits.fiveHour, now)].filter(Boolean);
     if (limits.length) return limits.join(' · ');
   }
   if (!usage || usage.uses === 0) return c.provider === 'openai' ? PROVIDERS.openai.short : 'Sin usar en los últimos 30 días';

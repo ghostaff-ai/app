@@ -79,12 +79,16 @@ function placeIn(thread: ChatThreadHead, who: ChatAgent, threadAgent: ChatAgent 
   return threadAgent && who.id !== threadAgent.id ? { broughtInto: threadAgent.name } : undefined;
 }
 
-/** One of the organisation's AI accounts, as the engine uses it (its key or token stays in the vault). */
-export type AiAccount =
+/**
+ * One of the organisation's AI accounts, as the engine uses it (its key or token stays in the vault).
+ * `refused`: Anthropic refused it lately (chatStore.ts refusedLately), so it comes last.
+ */
+export type AiAccount = (
   | { id: string; provider: 'anthropic' }
   | { id: string; provider: 'vertex'; project: string; region: string }
   /** A Claude subscription, through Claude Code. */
-  | { id: string; provider: 'claude' };
+  | { id: string; provider: 'claude' }
+) & { refused?: true };
 
 /** An API effort level (docs/plans/ongoing/model-routing.md). */
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';

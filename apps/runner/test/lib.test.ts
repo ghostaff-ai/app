@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { blockReason, onlyWhatRuns, type PushContext, readPushRules } from '../src/guard';
-import { agentEnv, claudeArgs, cloneArgs, crashText, credentialKey, credentialKeyOf, pushRules, decisionFiles, endingOf, engineClosedRun, newDecisions, tokenNearExpiry, noteworthy, passwdIds, readSpec, redact, resultOf, usageOf } from '../src/lib';
+import { accountRefused, agentEnv, claudeArgs, cloneArgs, crashText, credentialKey, credentialKeyOf, pushRules, decisionFiles, endingOf, engineClosedRun, newDecisions, tokenNearExpiry, noteworthy, passwdIds, readSpec, redact, resultOf, usageOf } from '../src/lib';
 
 const SPEC = {
   run: '40000000-0000-0000-0000-000000000001',
@@ -172,6 +172,27 @@ describe('the end of a run', () => {
     expect(resultOf('{"type":"result","is_error":true,"result":"Se acabaron los turnos"}')).toEqual({ ok: false, text: 'Se acabaron los turnos' });
     expect(resultOf('{"type":"assistant"}')).toEqual({ ok: false, text: null });
     expect(resultOf('not json')).toEqual({ ok: false, text: null });
+  });
+
+  it('tells a subscription Anthropic refused (401, 403) from any other failure', () => {
+    // What beta's runs ended with on 2026-11-30, when Órdago's first subscription lost access to Claude Code.
+    const disabled = JSON.stringify({
+      type: 'result',
+      subtype: 'success',
+      is_error: true,
+      api_error_status: 403,
+      num_turns: 1,
+      result: 'Your organization has disabled Claude subscription access for Claude Code · Use an Anthropic API key instead, or ask your admin to enable access',
+    });
+    expect(accountRefused(disabled)).toBe(true);
+    expect(accountRefused(JSON.stringify({ type: 'result', is_error: true, api_error_status: 401, result: 'OAuth token has been revoked' }))).toBe(true);
+    // Without the status, its text still says so.
+    expect(accountRefused(JSON.stringify({ type: 'result', is_error: true, result: 'API Error: 403 {"error":{"type":"permission_error","details":{"error_code":"oauth_not_allowed_for_organization"}}}' }))).toBe(true);
+    // A limit, a task that failed, a run that ended well and talks of a 403: not a refused account.
+    expect(accountRefused(JSON.stringify({ type: 'result', is_error: true, api_error_status: 429, result: 'You’ve hit your 5-hour limit' }))).toBe(false);
+    expect(accountRefused(JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true }))).toBe(false);
+    expect(accountRefused(JSON.stringify({ type: 'result', is_error: false, result: 'La API devolvió 403: oauth_not_allowed_for_organization' }))).toBe(false);
+    expect(accountRefused('not json')).toBe(false);
   });
 
   it('reads how the run ended from its result event: turns and subtype, nothing else', () => {
