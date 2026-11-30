@@ -1,6 +1,6 @@
 import type { RealtimeChannel, RealtimeChannelOptions, SupabaseClient } from '@supabase/supabase-js';
 import { normalizeLink } from './links';
-import { type AiUsageDay, limitsFromRow } from '../aiUsage';
+import { type AiPick, aiPickFrom, type AiUsageDay, limitsFromRow } from '../aiUsage';
 import type { AccountProvider } from '../connectors';
 import type { GuideAnswer, GuideCheckOutcome, GuideCheckValues, GuidePhoto, GuideStatus, GuideStep, GuideView, PendingGuide } from '../guides';
 import type {
@@ -683,6 +683,19 @@ export async function listConnections(client: SupabaseClient, orgId: string): Pr
 /** The organisation's AI accounts in the order the engine tries them. Owners only (`set_ai_order` checks). */
 export async function setAiOrder(client: SupabaseClient, orgId: string, ordered: readonly string[]): Promise<void> {
   const { error } = await client.rpc('set_ai_order', { target_org: orgId, ordered });
+  if (error) throw error;
+}
+
+/** How the organisation picks its AI accounts (AiPick); every member reads it. */
+export async function getAiPick(client: SupabaseClient, orgId: string): Promise<AiPick> {
+  const { data, error } = await client.from('organizations').select('ai_pick').eq('id', orgId).single();
+  if (error) throw error;
+  return aiPickFrom((data as { ai_pick?: unknown }).ai_pick);
+}
+
+/** Sets how the organisation picks its AI accounts. Owners only (`set_ai_pick` checks). */
+export async function setAiPick(client: SupabaseClient, orgId: string, pick: AiPick): Promise<void> {
+  const { error } = await client.rpc('set_ai_pick', { target_org: orgId, pick });
   if (error) throw error;
 }
 

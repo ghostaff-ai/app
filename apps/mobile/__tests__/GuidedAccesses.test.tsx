@@ -40,6 +40,7 @@ jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: 
 jest.mock('@/lib/hooks/useConnections', () => ({
   useConnections: () => ({ items: mockItems, reload: mockReload }),
   useAiUsage: () => ({ rows: [], reload: jest.fn() }),
+  useAiPick: () => ({ pick: null, choose: jest.fn() }),
   useEngine: () => mockEngine,
 }));
 jest.mock('@/lib/hooks/useAgents', () => ({ useAgents: () => ({ items: mockAgents, loading: mockAgentsLoading }) }));

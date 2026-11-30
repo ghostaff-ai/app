@@ -47,6 +47,7 @@ jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: 
 jest.mock('@/lib/hooks/useConnections', () => ({
   useConnections: () => ({ items: [], reload: jest.fn() }),
   useAiUsage: () => ({ rows: [], reload: jest.fn() }),
+  useAiPick: () => ({ pick: null, choose: jest.fn() }),
   useEngine: () => mockEngine,
 }));
 jest.mock('@/lib/hooks/useOrgSecrets', () => ({ useOrgSecrets: () => ({ items: mockSecrets, loaded: true, reload: mockReload }) }));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atLimit, estimateCostUsd, limitsFromEvent, limitsFromRow, limitsToRow, mergeLimits, summarizeUsage, type AiUsageDay } from '../src/aiUsage';
+import { aiPickFrom, atLimit, estimateCostUsd, freshWindow, weeklyUseScore, limitsFromEvent, limitsFromRow, limitsToRow, mergeLimits, summarizeUsage, type AiUsageDay } from '../src/aiUsage';
 
 // The line Claude Code 2.1.330 wrote on 2026-11-22, session id left out.
 const EVENT = {
@@ -94,5 +94,70 @@ describe('an account’s usage added up', () => {
 
   it('a subscription has no cost', () => {
     expect(summarizeUsage([day({ costUsd: null })], 'a').costUsd).toBeNull();
+  });
+});
+
+describe('which subscription has the most use to lose (weeklyUseScore)', () => {
+  const now = new Date('2026-11-30T12:00:00Z');
+  const week = (utilization: number | null, resetsAt: string | null) => ({ sevenDay: { utilization, resetsAt, status: 'allowed' } });
+
+  it('is the share of the week left over the hours until it resets', () => {
+    // 60% left, 24 hours to go.
+    expect(weeklyUseScore(week(0.4, '2026-12-01T12:00:00Z'), now)).toBeCloseTo(0.6 / 24);
+    // Less left but resetting sooner beats more left resetting later.
+    expect(weeklyUseScore(week(0.8, '2026-11-30T14:00:00Z'), now)).toBeGreaterThan(weeklyUseScore(week(0.1, '2026-12-05T12:00:00Z'), now));
+  });
+
+  it('counts no reading, or one without a reset, as a whole week left with a whole week to go', () => {
+    expect(weeklyUseScore(null, now)).toBeCloseTo(1 / 168);
+    expect(weeklyUseScore({}, now)).toBeCloseTo(1 / 168);
+    expect(weeklyUseScore(week(0.5, null), now)).toBeCloseTo(0.5 / 168);
+  });
+
+  it('counts an unknown utilization as nothing used', () => {
+    expect(weeklyUseScore(week(null, '2026-12-01T12:00:00Z'), now)).toBeCloseTo(1 / 24);
+  });
+
+  it('counts a week whose reset has passed as a fresh one, resetting whole weeks after the stored time', () => {
+    // Stored reset 2 days ago: a new week, which resets in 5 days.
+    expect(weeklyUseScore(week(0.95, '2026-11-28T12:00:00Z'), now)).toBeCloseTo(1 / 120);
+    // Stored reset 9 days ago: two weeks on, 5 days from now.
+    expect(weeklyUseScore(week(0.95, '2026-11-21T12:00:00Z'), now)).toBeCloseTo(1 / 120);
+    // A reset exactly now has passed.
+    expect(weeklyUseScore(week(0.95, now.toISOString()), now)).toBeCloseTo(1 / 168);
+  });
+
+  it('never divides by nothing: a reset a minute away or less counts as a minute', () => {
+    expect(weeklyUseScore(week(0.5, '2026-11-30T12:00:01Z'), now)).toBeCloseTo(0.5 * 60);
+    expect(Number.isFinite(weeklyUseScore(week(0, '2026-11-30T12:00:00.001Z'), now))).toBe(true);
+  });
+
+  it('is zero for a week used up, and never below zero past it', () => {
+    expect(weeklyUseScore(week(1, '2026-12-01T12:00:00Z'), now)).toBe(0);
+    expect(weeklyUseScore(week(1.2, '2026-12-01T12:00:00Z'), now)).toBe(0);
+  });
+});
+
+describe('a window read again later (freshWindow)', () => {
+  const now = new Date('2026-11-30T12:00:00Z');
+  it('keeps one that has not reset', () => {
+    const w = { utilization: 0.7, resetsAt: '2026-11-30T15:00:00Z', status: 'rejected' };
+    expect(freshWindow(w, 5 * 3_600_000, now)).toBe(w);
+  });
+  it('empties one that reset, its next reset whole periods on', () => {
+    expect(freshWindow({ utilization: 1, resetsAt: '2026-11-30T01:00:00Z', status: 'rejected' }, 5 * 3_600_000, now)).toEqual({
+      utilization: 0,
+      resetsAt: '2026-11-30T16:00:00.000Z',
+      status: null,
+    });
+  });
+});
+
+describe('how an organisation picks its AI accounts, as stored', () => {
+  it('reads anything unknown as the owner’s order', () => {
+    expect(aiPickFrom('most_left')).toBe('most_left');
+    expect(aiPickFrom('order')).toBe('order');
+    expect(aiPickFrom('newest')).toBe('order');
+    expect(aiPickFrom(null)).toBe('order');
   });
 });

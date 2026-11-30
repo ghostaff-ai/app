@@ -1,7 +1,7 @@
 import { describeError } from '@ghostaff/shared';
-import type { AiUsageDay, Connection } from '@ghostaff/shared';
-import { type EngineAccess, listAiUsage, listConnections } from '@ghostaff/shared/services';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { AiPick, AiUsageDay, Connection } from '@ghostaff/shared';
+import { type EngineAccess, getAiPick, listAiUsage, listConnections, setAiPick } from '@ghostaff/shared/services';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { engineUrl } from '../env';
 import { supabase } from '../supabase';
@@ -75,4 +75,38 @@ export function useAiUsage(orgId: string | null) {
     void load();
   }, [load]);
   return { rows, reload: load };
+}
+
+/**
+ * How the organisation picks its AI accounts (multiple-ai-accounts.md, decision 2):
+ * null until read. `choose` saves another as the signed-in owner; false when it could not.
+ */
+export function useAiPick(orgId: string | null) {
+  const [pick, setPick] = useState<AiPick | null>(null);
+  const current = useRef(orgId);
+  current.current = orgId;
+  const load = useCallback(async () => {
+    setPick(null);
+    if (!orgId) return;
+    // Like the usage: the choice is a nicety on the list, and without it the list still shows.
+    const read = await getAiPick(supabase, orgId).catch(() => null);
+    if (current.current === orgId) setPick(read);
+  }, [orgId]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  const choose = useCallback(
+    async (next: AiPick): Promise<boolean> => {
+      if (!orgId) return false;
+      try {
+        await setAiPick(supabase, orgId, next);
+        if (current.current === orgId) setPick(next);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [orgId],
+  );
+  return { pick, choose };
 }

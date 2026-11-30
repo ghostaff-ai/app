@@ -10,6 +10,7 @@
 // on a new function nobody classified, so no setting ships without that choice.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { AI_PICKS, type AiPick, aiPickFrom } from '../aiUsage';
 import { ACCOUNT_PROVIDERS, type AccountProvider, connectorFor } from '../connectors';
 import {
   AGENT_DESCRIPTION_MAX,
@@ -53,6 +54,7 @@ import {
   setAgentAccess,
   setAgentAccounts,
   setAiOrder,
+  setAiPick,
 } from './index';
 
 /** Who a settings tool acts as and for. */
@@ -131,6 +133,8 @@ function oneOf<T extends string>(input: Record<string, unknown>, key: string, al
 
 const LEVEL_WORDS: Record<AgentLevel, string> = { none: 'nada', read: 'ver', talk: 'hablar' };
 
+const AI_PICK_WORDS: Record<AiPick, string> = { order: 'en el orden de la lista', most_left: 'la suscripción con más uso por gastar antes de que se renueve' };
+
 const providerName = (p: string) => ((ACCOUNT_PROVIDERS as readonly string[]).includes(p) ? connectorFor(p as AccountProvider).name : p);
 
 const toolsWords = (tools: readonly string[] | null) =>
@@ -184,7 +188,7 @@ export const SETTING_TOOLS: SettingTool[] = [
   {
     name: 'settings_read',
     description:
-      "Read the organisation's current settings in Ghostaff: its agents, the connected accounts, the AI accounts in the order they are tried, the members, who may see or talk to each agent, open invitations and routines. Read this before proposing any settings change, and use the ids it returns. " +
+      "Read the organisation's current settings in Ghostaff: its agents, the connected accounts, the AI accounts in the owner's order and how they are picked (ai_accounts_pick), the members, who may see or talk to each agent, open invitations and routines. Read this before proposing any settings change, and use the ids it returns. " +
       "For each agent: its job (what it does; a ghost is only how it is drawn, so two agents drawn alike may do different work), " +
       "whether it only answers in chat or runs on its own runner, and its schedule (cron, Madrid time: it works on its own then, besides any routines). " +
       "An agent reaches outside accounts not only through connected_accounts: an agent on a runner may also get keys (names of the organisation's stored keys or passwords, such as a mailbox's) and repos. " +
@@ -227,6 +231,7 @@ export const SETTING_TOOLS: SettingTool[] = [
           .filter((c) => c.kind === 'ai')
           .sort((a, b) => a.position - b.position)
           .map((c) => ({ id: c.id, name: aiName(c), provider: c.provider, position: c.position, status: c.status })),
+        ai_accounts_pick: aiPickFrom(org.ai_pick),
         members: members.map((m) => ({ user_id: m.userId, name: m.displayName, role: m.role })),
         open_invitations: invitations?.map((i) => ({ id: i.id, email: i.email, role: i.role })) ?? 'only owners see them',
         routines: routines.map((r) => routineForModel(r, agents.find((a) => a.id === r.agentId)?.name)),
@@ -367,6 +372,26 @@ export const SETTING_TOOLS: SettingTool[] = [
         next.map((c) => c.id),
       );
       return `Orden guardado: ${next.map(aiName).join(' → ')}.`;
+    },
+  },
+  {
+    name: 'settings_ai_pick',
+    description:
+      "Propose how the organisation's AI accounts are picked: 'order', the owner's order, moving to the next only when one fails or is at its limit; " +
+      "or 'most_left', the Claude subscription that would lose the most of its weekly use at its next reset goes first (share of the week left over the hours until it resets). " +
+      'API keys and Google Cloud come after the subscriptions either way.',
+    input_schema: { type: 'object', properties: { pick: { type: 'string', enum: [...AI_PICKS] } }, required: ['pick'] },
+    writes: true,
+    step: 'Preparando cómo se eligen las cuentas de IA',
+    async describe(ctx, input) {
+      const pick = oneOf<AiPick>(input, 'pick', AI_PICKS);
+      const now = aiPickFrom((await organizationOf(ctx)).ai_pick);
+      return { label: 'Cambiar qué cuenta de IA usan primero', preview: `Ahora: ${AI_PICK_WORDS[now]}\nDespués: ${AI_PICK_WORDS[pick]}` };
+    },
+    async run(ctx, input) {
+      const pick = oneOf<AiPick>(input, 'pick', AI_PICKS);
+      await setAiPick(ctx.client, ctx.orgId, pick);
+      return `Guardado: ${AI_PICK_WORDS[pick]}.`;
     },
   },
   {
@@ -782,10 +807,10 @@ function pausedOf(input: Record<string, unknown>): boolean {
 
 
 async function organizationOf(ctx: SettingsContext) {
-  const { data, error } = await ctx.client.from('organizations').select('name, kind, logo_path').eq('id', ctx.orgId).maybeSingle();
+  const { data, error } = await ctx.client.from('organizations').select('name, kind, logo_path, ai_pick').eq('id', ctx.orgId).maybeSingle();
   if (error) throw error;
   if (!data) throw new SettingError('No encuentro la organización.');
-  return data as { name: string; kind: 'company' | 'personal'; logo_path: string | null };
+  return data as { name: string; kind: 'company' | 'personal'; logo_path: string | null; ai_pick?: unknown };
 }
 
 async function companyOf(ctx: SettingsContext) {
@@ -870,6 +895,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   set_agent_accounts: { reach: 'agent', tool: 'settings_agent_accounts' },
   set_agent_access: { reach: 'agent', tool: 'settings_agent_access' },
   set_ai_order: { reach: 'agent', tool: 'settings_ai_order' },
+  set_ai_pick: { reach: 'agent', tool: 'settings_ai_pick' },
   rename_ai_connection: { reach: 'agent', tool: 'settings_rename_ai_account' },
   rename_organization: { reach: 'agent', tool: 'settings_rename_organization' },
   set_organization_logo: { reach: 'agent', tool: 'settings_set_logo' },
