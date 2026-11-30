@@ -78,7 +78,7 @@ function setup(opts: { routines?: Routine[]; says?: string; creator?: { name: st
     thread: async () => null,
     agent: async (id) => (id === FINANZAS ? finanzas : id === LEGAL ? legal : null),
     orgAgents: async () => [finanzas, legal],
-    orgName: async () => 'Panadería',
+    org: async () => ({ name: 'Panadería', kind: 'company' as const }),
     memberNames: async () => ['Bea', 'Ana'],
     recentMessages: async () => [],
     conversation: async () => ({ summary: null, messages: [] }),

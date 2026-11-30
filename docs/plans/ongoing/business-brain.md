@@ -76,7 +76,7 @@ What is missing:
 
 ## Decisions on the first way in (Jaime, 2026-11-26)
 
-Asked the same day; he took the first option of each, which is what Secretaría's prompt does (`MEMORY_KEEPER_LINES` in `apps/engine/src/chat.ts`).
+Asked the same day; he took the first option of each, which is what Secretaría's prompt does (`keeperLines` in `apps/engine/src/chat.ts`). Since 2026-11-30 Dirección files everything passed to it in its chat, and decision 7 holds in a company only: in a personal space what is the person's is what it keeps ([direccion-files-everything.md](direccion-files-everything.md)).
 
 6. **Passing something to a department** (decision 3): Secretaría files it in the Empresa store, which every agent reads, in that area's folder, and says so («Lo he guardado en Facturas; Finanzas lo verá»). Nothing else to build. Rejected: also writing in that agent's chat asking it to act; handing it over without filing it.
 7. **Something only one person's, while «Sobre ti» isn't built** (decision 4): Secretaría doesn't file it and says she can't keep private things yet. «Sobre ti» is the next task after this way in. Rejected: building «Sobre ti» before the first way in.

@@ -16,7 +16,7 @@
 // link it is given (links.ts). No mail yet: it says so when asked.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { type AgentGhost, atLimit, type ChatMessage, isDocumentPart, type Limits, MAIN_AGENT_NAME, messageText, splitMentions, type TokenUsage } from '@ghostaff/shared';
+import { type AgentGhost, atLimit, type ChatMessage, isDocumentPart, isForwardPart, isVoicePart, type Limits, MAIN_AGENT_NAME, messageText, type OrganizationKind, splitMentions, type TokenUsage } from '@ghostaff/shared';
 import type { AccountAskPart, ActionPart, DecisionPart, EditableField, GuidePart } from '@ghostaff/shared';
 import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, proposeDecision } from './decisionAsks';
 import { ASK_TOOL, ASK_TOOLS, askResumable, type AskStore, proposeAsk } from './accountAsks';
@@ -150,7 +150,8 @@ export interface ChatStore extends ContextStore {
   agent(id: string): Promise<ChatAgent | null>;
   /** All the organisation's agents (to find one brought in by an @mention). */
   orgAgents(orgId: string): Promise<ChatAgent[]>;
-  orgName(orgId: string): Promise<string>;
+  /** Its name, and whether it is a company or someone's personal space (welcome-and-spaces.md). */
+  org(orgId: string): Promise<{ name: string; kind: OrganizationKind }>;
   /** Display names of the organisation's members. */
   memberNames(orgId: string): Promise<string[]>;
   /** The thread's latest messages, oldest first: who answers, and what a job agent reads. A chat agent reads `conversation`. */
@@ -405,24 +406,43 @@ const DIRECTION_LINES = [
   `Para que otro agente haga algo, o te cuente algo de su área que no está en sus ejecuciones, usa ${BRING_TOOL}. Un encargo por mensaje.`,
 ];
 
-/** What every agent with the organisation's memory is told (memory.ts, business-brain.md). */
-const MEMORY_LINES = [
-  'La memoria de la empresa es lo que la organización sabe (clientes, proveedores, facturas, contratos, acuerdos, cómo trabaja). La tienes al final de estas instrucciones, leída al empezar este turno; lo que no cabe entero sale por su ruta: ábrelo con memory_view, o busca con memory_search. Antes de contestar algo sobre la organización, míralo ahí, sin buscar de nuevo lo que ya ves; si no está, dilo y no lo inventes.',
-  'Di de dónde sale cada dato con un enlace a su fichero, en Markdown y con la ruta que te dan las herramientas, por ejemplo [la gestoría](/memoria/proveedores/gestoria.md).',
-];
+/**
+ * What every agent with the organisation's memory is told (memory.ts, business-brain.md). In a personal
+ * space the same store is what is known about the person (direccion-knows-you.md, piece 2).
+ */
+function memoryLines(space: OrganizationKind): string[] {
+  const what =
+    space === 'personal'
+      ? 'La memoria de la empresa es, aquí, lo que se sabe de la persona de este espacio personal (lo que hace, su trabajo, su salud, lo que le importa, lo que guarda).'
+      : 'La memoria de la empresa es lo que la organización sabe (clientes, proveedores, facturas, contratos, acuerdos, cómo trabaja).';
+  return [
+    `${what} La tienes al final de estas instrucciones, leída al empezar este turno; lo que no cabe entero sale por su ruta: ábrelo con memory_view, o busca con memory_search. Antes de contestar algo sobre ${space === 'personal' ? 'la persona' : 'la organización'}, míralo ahí, sin buscar de nuevo lo que ya ves; si no está, dilo y no lo inventes.`,
+    'Di de dónde sale cada dato con un enlace a su fichero, en Markdown y con la ruta que te dan las herramientas, por ejemplo [la gestoría](/memoria/proveedores/gestoria.md).',
+  ];
+}
 
 /** Only the main agent writes the memory (agent-memory.md decision 4); the others pass things on to it. */
 const MEMORY_READER_LINES = [
   `Solo ${MAIN_AGENT_NAME} escribe en la memoria de la empresa. Si te cuentan algo que la organización debería recordar, sugiere pasárselo a ${MAIN_AGENT_NAME}.`,
 ];
 
-/** What the main agent is told about filing what people drop in (business-brain.md, decisions 3 and 4). */
-const MEMORY_KEEPER_LINES = [
-  'Tú guardas la memoria de la empresa. Cuando te pasen algo que la organización deba recordar (un texto, una nota de voz, un enlace, un dato suelto), archívalo sin esperar a que te lo pidan: busca antes si ya hay un fichero de ese tema y añádelo ahí con memory_str_replace; si no, créalo con memory_create, un tema por fichero, en la carpeta de su área. Un enlace, léelo antes con read_link.',
-  'Empieza lo que archives con de dónde sale: quién te lo pasó y cuándo, y el enlace si era uno. Guarda los datos tal cual, sin inventar ni adornar.',
-  'Después di en una frase dónde lo has guardado, con el enlace que te devuelve la herramienta. Si es de un departamento (una factura, de Finanzas), guárdalo en la carpeta de su área y di qué agente lo verá.',
-  'Lo que guardas lo ve toda la organización. Lo que es solo de una persona (algo personal suyo, una preferencia suya) no lo guardes: dile que todavía no puedes guardar cosas privadas. Si dudas de si es de todos o solo suyo, pregúntaselo antes de guardarlo.',
-];
+/**
+ * What the main agent is told about filing what reaches it (business-brain.md, decisions 3 and 4;
+ * direccion-files-everything.md): what is passed to it, always; what it is told, when it lasts. In a
+ * personal space what is the person's is exactly what it keeps.
+ */
+function keeperLines(space: OrganizationKind): string[] {
+  return [
+    'Tú guardas la memoria de la empresa. Todo lo que te pasen en tu chat para que lo tengas (un archivo, una foto, un enlace, un texto compartido, una nota de voz) lo archivas siempre, sin esperar a que te lo pidan y antes de contestar, salvo que te digan que no lo guardes. Lo que te cuenten escribiendo, archívalo cuando deba seguir siendo verdad mañana (un dato, un acuerdo, una decisión, cómo trabajan, lo que ha pasado).',
+    'Para archivar, busca antes si ya hay un fichero de ese tema y añádelo ahí con memory_str_replace; si no, créalo con memory_create, un tema por fichero, en la carpeta que mejor le vaya. Un enlace, léelo antes con read_link.',
+    'Empieza lo que archives con de dónde sale: quién te lo pasó y cuándo, y el enlace o el nombre del archivo si era uno. De una foto o un documento apunta lo que dice o muestra; si no puedes leerlo, apunta qué es, quién te lo pasó y cuándo. Guarda los datos tal cual, sin inventar ni adornar.',
+    'Después di en una frase dónde lo has guardado, con el enlace que te devuelve la herramienta. Si es de un departamento (una factura, de Finanzas), guárdalo en la carpeta de su área y di qué agente lo verá.',
+    space === 'personal'
+      ? 'Este es el espacio personal de quien lo usa: lo suyo (lo que hace, su salud, su trabajo, lo que le preocupa, sus gustos) es justo lo que guardas. Lo ve quien esté en este espacio.'
+      : 'Lo que guardas lo ve toda la organización. Lo que es solo de una persona (algo personal suyo, una preferencia suya) no lo guardes: dile que todavía no puedes guardar cosas privadas. Si dudas de si es de todos o solo suyo, pregúntaselo antes de guardarlo.',
+    'Nunca guardes contraseñas, claves ni datos bancarios.',
+  ];
+}
 
 /**
  * What an agent with its own store is told, before the store itself (agent-context.md PR 2,
@@ -454,6 +474,8 @@ export function systemPrompt(
     heard?: string;
     /** The organisation's memory: read by every agent, written by the main agent (memory.ts). */
     memory?: 'read' | 'write';
+    /** A company, or someone's personal space, whose memory is about them; a company unless said. */
+    space?: OrganizationKind;
     /** It keeps a photo with its tools (photo.ts). */
     photo?: boolean;
     /** The organisation's memory as `companyMemoryLines` gives it (memory.ts); near the end, so the rest stays cached when it changes. */
@@ -479,8 +501,8 @@ export function systemPrompt(
     `De la conversación ves un resumen de lo antiguo y los últimos mensajes; si necesitas el detalle exacto de algo anterior, búscalo con ${CONVERSATION_TOOL} antes de suponerlo.`,
     'Contesta en español, en primera persona y de tú, breve y concreto, sin fórmulas de cortesía. Usa listas solo si ayudan.',
     ...reachLines(opts.accounts ?? [], opts.canAsk ?? false, opts.canGuide ?? false, !!opts.memory),
-    ...(opts.memory ? MEMORY_LINES : []),
-    ...(opts.memory === 'read' ? MEMORY_READER_LINES : opts.memory === 'write' ? MEMORY_KEEPER_LINES : []),
+    ...(opts.memory ? memoryLines(opts.space ?? 'company') : []),
+    ...(opts.memory === 'read' ? MEMORY_READER_LINES : opts.memory === 'write' ? keeperLines(opts.space ?? 'company') : []),
     ...(opts.leads ? DIRECTION_LINES : []),
     ...(opts.settings ? SETTINGS_LINES : []),
     ...(opts.routines ? ROUTINE_LINES : []),
@@ -573,14 +595,53 @@ export function cutAt(messages: ChatMessage[], askedId: string): ChatMessage[] {
  * what came before and the latest messages, never the whole conversation, with
  * what became of the decisions in them.
  */
-async function turnsOf(deps: ChatDeps, threadId: string, agentId: string, askedId?: string): Promise<ModelTurn[]> {
+async function turnsOf(deps: ChatDeps, threadId: string, agentId: string, askedId?: string, opts: { files?: boolean } = {}): Promise<ModelTurn[]> {
   const { summary, messages } = await deps.chat.conversation(threadId, agentId);
   const latest = windowOf(askedId ? cutAt(messages, askedId) : messages);
   const ids = decisionIds(latest.map((m) => m.parts));
   const briefs = ids.length && deps.decisions ? await deps.decisions.briefs(ids).catch(() => new Map<string, DecisionBrief>()) : new Map<string, DecisionBrief>();
   const turns = toTurns(latest, agentId, briefs, summary);
   await withPhotos(deps, turns, latest);
+  const note = opts.files ? filingNote(latest) : null;
+  const last = turns[turns.length - 1];
+  if (note && last?.role === 'user') last.content += `\n\n${note}`;
   return turns;
+}
+
+/** The person messages after the agent's last word: what it is answering now. */
+function newest(latest: ChatMessage[]): ChatMessage[] {
+  const since = latest.map((m) => m.authorKind).lastIndexOf('agent');
+  return latest.slice(since + 1).filter((m) => m.authorKind === 'person' && !m.deletedAt);
+}
+
+const LINK = /https?:\/\/[^\s<>()\[\]«»"']+/g;
+
+/** «una foto», «2 fotos». */
+const counted = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
+
+/**
+ * What the newest person messages pass the main agent to keep (direccion-files-everything.md):
+ * photos, files, voice notes, forwarded messages and links, named in one line that ends its turn,
+ * so it files them before answering. Null when they bring none (plain text: the prompt's rule).
+ */
+export function filingNote(latest: ChatMessage[]): string | null {
+  const parts = newest(latest).flatMap((m) => m.parts);
+  const documents = parts.filter(isDocumentPart);
+  const photos = documents.filter((p) => p.mediaType.startsWith('image/'));
+  const files = documents.filter((p) => !p.mediaType.startsWith('image/'));
+  const voices = parts.filter(isVoicePart).filter((p) => p.transcription === 'done');
+  const forwards = parts.filter(isForwardPart);
+  const links = new Set(newest(latest).flatMap((m) => messageText(m.parts).match(LINK) ?? []));
+  const items = [
+    photos.length ? counted(photos.length, 'una foto', 'fotos') : '',
+    files.length ? `${counted(files.length, 'un archivo', 'archivos')} (${files.map((p) => p.name).join(', ')})` : '',
+    voices.length ? counted(voices.length, 'una nota de voz', 'notas de voz') : '',
+    forwards.length ? counted(forwards.length, 'un mensaje reenviado', 'mensajes reenviados') : '',
+    links.size ? counted(links.size, 'un enlace', 'enlaces') : '',
+  ].filter(Boolean);
+  if (!items.length) return null;
+  const list = items.length === 1 ? items[0] : `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`;
+  return `[Ghostaff: con esto te han pasado ${list}. Archívalo en la memoria antes de contestar, salvo que te pidan que no, y di dónde lo has guardado.]`;
 }
 
 /** At most this many photos, of at most 5 MB each, go with a turn. */
@@ -885,9 +946,9 @@ async function generalOf(deps: ChatDeps, orgId: string): Promise<{ chatId: strin
 }
 
 async function orgReach(deps: ChatDeps, orgId: string) {
-  const [names, orgName, agents, tools, record, general] = await Promise.all([
+  const [names, org, agents, tools, record, general] = await Promise.all([
     deps.chat.memberNames(orgId),
-    deps.chat.orgName(orgId),
+    deps.chat.org(orgId),
     deps.chat.orgAgents(orgId),
     deps.toolsFor(orgId),
     // The memory needs a record this engine reaches; not reaching it costs the memory, not the reply.
@@ -913,7 +974,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     place?: Place,
     asker?: { userId: string; accessToken?: string },
     thread?: ChatThreadHead,
-  ): Promise<{ tools: AgentTools; system: string; pending: { bring: Bring | null } }> => {
+  ): Promise<{ tools: AgentTools; system: string; pending: { bring: Bring | null }; files: boolean }> => {
     const accessToken = asker?.accessToken;
     const userId = asker?.userId ?? null;
     let mine = restrictTo(tools, who.accounts);
@@ -987,8 +1048,8 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     // What the people said in General (general-chat.md, decision 2); answering there, the agent reads General itself.
     const inGeneral = place?.general === true;
     if (general.chatId && deps.general && !inGeneral) mine = mergeTools(mine, generalTools(deps.general, general.chatId, who.id));
-    const heard = inGeneral ? '' : heardBlock(orgName, general.digests, !!general.chatId);
-    const system = systemPrompt(who, orgName, {
+    const heard = inGeneral ? '' : heardBlock(org.name, general.digests, !!general.chatId);
+    const system = systemPrompt(who, org.name, {
       ...place,
       accounts: mine.accounts,
       settings,
@@ -998,14 +1059,16 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       canGuide: !!deps.guides,
       canDecide: !!deps.decisions,
       memory,
+      space: org.kind,
       photo,
       heard,
       companyMemory,
       ownMemory,
     });
-    return { tools: mine, system, pending };
+    // The main agent files what reaches it in its own chat (direccion-files-everything.md): there its turn names what arrived.
+    return { tools: mine, system, pending, files: memory === 'write' && !place };
   };
-  return { names, orgName, agents, reachOf };
+  return { names, orgName: org.name, agents, reachOf };
 }
 
 /** A run of one person's messages waiting for an answer: answered as them, with the history up to its last one. */
@@ -1127,7 +1190,7 @@ export async function answerWaiting(
         }
         // Read now, so a second agent reads the first one's answer too; never what was written after the message it answers.
         const mine = await reachOf(who, placeIn(thread, who, agent), { userId: run.authorId, accessToken: token }, thread);
-        await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id), mine.tools, { threadId: thread.id, userId: run.authorId }, undefined, {
+        await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id, { files: mine.files }), mine.tools, { threadId: thread.id, userId: run.authorId }, undefined, {
           pauseAtLimit: true,
         });
         await summarizeIfLong(deps, thread, who);

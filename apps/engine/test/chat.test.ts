@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import type { DecisionOpener } from '../src/decisionAsks';
 import type { GeneralStore } from '../src/generalDigest';
-import { type AiAccount, AiFailure, type AiUse, type ChatAgent, type ChatDeps, type ChatStore, retryPausedReplies, type ChatThreadHead, type Level, paragraphAfterTools, systemPrompt, toTurns, waitingRuns, whoAnswers, type Writer } from '../src/chat';
+import { type AiAccount, AiFailure, type AiUse, type ChatAgent, type ChatDeps, type ChatStore, filingNote, retryPausedReplies, type ChatThreadHead, type Level, paragraphAfterTools, systemPrompt, toTurns, waitingRuns, whoAnswers, type Writer } from '../src/chat';
 import { CONVERSATION_TOOL, type ConversationSummary, type MessageQuery, stampOf } from '../src/context';
 import type { AskRecord, AskStore } from '../src/accountAsks';
 import type { AsPerson } from '../src/settings';
@@ -74,6 +74,8 @@ function setup(
     jobs?: JobDeps;
     /** The store pauses replies at the limit (pauseReply, pausedReplies). */
     pausing?: boolean;
+    /** The space's kind: a company unless said (welcome-and-spaces.md). */
+    kind?: 'company' | 'personal';
   } = {},
 ) {
   const threadAgent = opts.agent ?? finanzas;
@@ -97,7 +99,7 @@ function setup(
     thread: async (id) => threads.find((t) => t.id === id) ?? null,
     agent: async (id) => (id === AGENT ? threadAgent : null),
     orgAgents: async () => [threadAgent, redes],
-    orgName: async () => 'Panadería',
+    org: async () => ({ name: 'Panadería', kind: opts.kind ?? 'company' }),
     memberNames: async () => ['Ana', 'Bea'],
     recentMessages: async () => messages,
     conversation: async (_t, agentId) => {
@@ -1459,6 +1461,82 @@ describe("the organisation's memory in the chat (business-brain.md)", () => {
       const { call, asked } = setup({ agent: finanzas, memory: withCompany([]) });
       await call('ana', `/threads/${THREAD}/reply`);
       expect(asked[0]!.system).toContain('La memoria de la empresa está vacía todavía.');
+    });
+  });
+
+  describe('Dirección filing what reaches it, every time (direccion-files-everything.md)', () => {
+    const photo = { type: 'document', path: `${ORG}/${THREAD}/m/foto.jpg`, mediaType: 'image/jpeg', name: 'foto.jpg', size: 2048 };
+    const pdf = { type: 'document', path: `${ORG}/${THREAD}/m/factura.pdf`, mediaType: 'application/pdf', name: 'factura.pdf', size: 4096 };
+    const voice = (transcription: string) => ({ type: 'voice', path: `${ORG}/${THREAD}/v.m4a`, mediaType: 'audio/mp4', durationMs: 4000, transcription });
+    const lastTurn = (asked: Array<{ messages: unknown }>) => (asked[0]!.messages as Array<{ role: string; content: string }>).at(-1)!;
+
+    it('names what the newest person messages bring: photos, files, voice notes, forwards and links', () => {
+      const note = filingNote([
+        msg({ text: '', parts: [photo] }),
+        msg({ text: '', parts: [{ ...photo, name: 'otra.jpg' }, { type: 'text', text: 'Mira https://acme.example/precios y https://acme.example/precios' }] }),
+        msg({ text: '', parts: [pdf] }),
+        msg({ text: '', parts: [voice('done'), { type: 'text', text: 'Mañana llamo al gestor' }] }),
+        msg({ text: '', parts: [{ type: 'forward', messageId: 'g1', authorName: 'Bea', kind: 'text', text: 'Abrimos a las 7', from: 'General', at: '2026-11-17T09:00:00Z' }] }),
+      ]);
+      expect(note).toBe(
+        '[Ghostaff: con esto te han pasado 2 fotos, un archivo (factura.pdf), una nota de voz, un mensaje reenviado y un enlace. Archívalo en la memoria antes de contestar, salvo que te pidan que no, y di dónde lo has guardado.]',
+      );
+    });
+
+    it('names nothing in plain text, a voice note with no transcript, or what came before its last word', () => {
+      expect(filingNote([msg({ text: '¿Cómo vamos?' })])).toBeNull();
+      expect(filingNote([msg({ text: '', parts: [voice('failed')] })])).toBeNull();
+      const before = [msg({ text: '', parts: [pdf] }), msg({ text: 'Archivado.', authorKind: 'agent', authorAgentId: AGENT, authorUserId: null, authorName: 'Dirección' }), msg({ text: 'Gracias' })];
+      expect(filingNote(before)).toBeNull();
+      expect(filingNote([msg({ text: '', parts: [pdf, { ...pdf, name: 'contrato.pdf' }] })])).toContain('2 archivos (factura.pdf, contrato.pdf)');
+    });
+
+    it('ends Dirección’s turn in its own chat with the note, and leaves the system prompt as it was, so it stays cached', async () => {
+      const filed = setup({ agent: secretaria, memory: memory(true), messages: [msg({ text: '', parts: [photo, { type: 'text', text: 'El ticket de hoy' }] })] });
+      await filed.call('ana', `/threads/${THREAD}/reply`);
+      expect(lastTurn(filed.asked).content).toMatch(/El ticket de hoy\n\n\[Ghostaff: con esto te han pasado una foto\. Archívalo en la memoria/);
+      const plain = setup({ agent: secretaria, memory: memory(true), messages: [msg({ text: 'El ticket de hoy' })] });
+      await plain.call('ana', `/threads/${THREAD}/reply`);
+      expect(lastTurn(plain.asked).content).not.toContain('[Ghostaff:');
+      expect(filed.asked[0]!.system).toBe(plain.asked[0]!.system);
+    });
+
+    it('adds no note for another agent, in General, or without the memory', async () => {
+      // A fresh chat each: the reply joins the one it answers.
+      const withFile = () => [msg({ text: '', parts: [pdf] })];
+      for (const opts of [
+        { agent: finanzas, memory: memory(true), messages: withFile() },
+        { agent: secretaria, memory: memory(false), messages: withFile() },
+        { agent: secretaria, memory: memory(true), general: true, messages: [msg({ text: '', parts: [pdf, { type: 'text', text: '@Secretaría mira' }] })] },
+      ]) {
+        const { call, asked } = setup(opts);
+        await call('ana', `/threads/${THREAD}/reply`);
+        expect(asked).toHaveLength(1);
+        expect(lastTurn(asked).content).not.toContain('[Ghostaff:');
+      }
+    });
+
+    it('files everything that reaches it, and in a personal space what is the person’s too', async () => {
+      const company = setup({ agent: secretaria, memory: memory(true) });
+      await company.call('ana', `/threads/${THREAD}/reply`);
+      expect(company.asked[0]!.system).toContain('lo archivas siempre');
+      expect(company.asked[0]!.system).toContain('todavía no puedes guardar cosas privadas');
+      expect(company.asked[0]!.system).not.toContain('espacio personal');
+
+      const personal = setup({ agent: secretaria, memory: memory(true), kind: 'personal' });
+      await personal.call('ana', `/threads/${THREAD}/reply`);
+      const system = personal.asked[0]!.system;
+      expect(system).toContain('lo archivas siempre');
+      expect(system).toContain('Este es el espacio personal de quien lo usa');
+      expect(system).not.toContain('todavía no puedes guardar cosas privadas');
+      expect(system).toContain('Nunca guardes contraseñas');
+    });
+
+    it('tells every agent in a personal space that the memory is about the person', async () => {
+      const { call, asked } = setup({ agent: finanzas, memory: memory(true), kind: 'personal' });
+      await call('ana', `/threads/${THREAD}/reply`);
+      expect(asked[0]!.system).toContain('lo que se sabe de la persona de este espacio personal');
+      expect(asked[0]!.system).not.toContain('lo que la organización sabe');
     });
   });
 

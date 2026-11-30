@@ -200,7 +200,7 @@ function setup(
     thread: async (id) => threads.find((t) => t.id === id) ?? null,
     agent: async (id) => (id === REDES ? redes : null),
     orgAgents: async () => [redes],
-    orgName: async () => 'Panadería',
+    org: async () => ({ name: 'Panadería', kind: 'company' as const }),
     memberNames: async () => ['Ana', 'Luis', 'Bea'],
     recentMessages: async () => messages,
     conversation: async () => ({ summary: null, messages }),

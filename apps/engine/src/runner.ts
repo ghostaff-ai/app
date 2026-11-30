@@ -929,7 +929,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
   const google: RunGoogleAccess | null = cloud ? { ...cloud, project: await googleProject(chat, run.orgId) } : null;
   const secrets = await secretsAccess(runner, run.orgId, agent.secrets);
   await noteSecrets(runner, run.orgId, agent.secrets, secrets.missed);
-  const orgName = await chat.chat.orgName(run.orgId);
+  const { name: orgName } = await chat.chat.org(run.orgId);
   // No search tool in a run (it has no engine tools): the summaries are what it gets of General.
   const heard = chat.general ? heardBlock(orgName, await chat.general.digests(run.orgId, DIGESTS_READ).catch(() => []), false) : '';
   return {
