@@ -79,9 +79,9 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
       const rows = check(await admin.from('agents').select(CHAT_AGENT_COLUMNS).eq('org_id', orgId)) ?? [];
       return rows.map(chatAgentFromRow);
     },
-    async orgName(orgId) {
-      const r = check(await admin.from('organizations').select('name').eq('id', orgId).single());
-      return (r?.name as string | undefined) ?? '';
+    async org(orgId) {
+      const r = check(await admin.from('organizations').select('name, kind').eq('id', orgId).single());
+      return { name: (r?.name as string | undefined) ?? '', kind: r?.kind === 'personal' ? 'personal' : 'company' };
     },
     async memberNames(orgId) {
       return (check(await admin.from('memberships').select('display_name').eq('org_id', orgId)) ?? []).map((m) => m.display_name as string);

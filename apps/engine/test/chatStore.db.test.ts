@@ -54,6 +54,18 @@ describe.skipIf(!url || !key)('the chat’s store, on Postgres', () => {
     if (admin) await admin.from('organizations').delete().eq('id', orgId);
   });
 
+  it('reads a space’s name and whether it is personal (direccion-files-everything.md)', async () => {
+    const chat = supabaseChatStore(admin);
+    expect(await chat.org(orgId)).toEqual({ name: 'Cuentas', kind: 'company' });
+    const personal = randomUUID();
+    check(await admin.from('organizations').insert({ id: personal, slug: `p${personal.slice(0, 8)}`, name: 'Personal', kind: 'personal' }));
+    try {
+      expect(await chat.org(personal)).toEqual({ name: 'Personal', kind: 'personal' });
+    } finally {
+      await admin.from('organizations').delete().eq('id', personal);
+    }
+  });
+
   it('a subscription Anthropic refused is marked failing, tried last, and back in its place an hour later', async () => {
     const chat = supabaseChatStore(admin);
     expect(await chat.aiAccounts(orgId)).toEqual([
