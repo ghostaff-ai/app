@@ -27,7 +27,8 @@ every organisation, not just Órdago's. He took this design as proposed («Sí, 
    figures that matter. No headings, tables or nested lists, and no file paths or record folders. The chat's
    `systemPrompt`, a chat routine's turn (`answerRoutine`) and each of `composePrompt`'s three endings (routine,
    brief, request) use it instead of their own «corto».
-2. **What doesn't fit goes visual, on a run.** A run is told: a report, a map or a comparison goes as a page made
+2. **What doesn't fit goes visual, on a run.** A run that sends a picture or a PDF says only the conclusion, in one or
+   two sentences, and doesn't repeat what the picture shows. A run is told: a report, a map or a comparison goes as a page made
    for a phone's width, rendered with chromium to a PNG (what is seen in the chat) and, when there is detail, a
    PDF; both in `~/outbox/` named for their title. Someone asking for an HTML, a PDF or an image wants to see it in
    the chat, so it goes there and never as a path or link. An answer in the chat itself (no run) can't make files:
@@ -42,7 +43,8 @@ every organisation, not just Órdago's. He took this design as proposed («Sí, 
      An image carries its size in pixels, read from the PNG's IHDR or the JPEG's SOF, so the bubble lays it out
      before it loads. The bytes must start as their type does (`%PDF-`, PNG's signature, JPEG's `FF D8 FF`).
 4. **Between upload and report**, the run keeps what it uploaded in `agent_runs.outbox` (renamed from `audio`):
-   each entry its message id, chat, bucket and part. The report posts them after its text, one message each, and
+   each entry its message id, chat, bucket and part. The report posts them after its text, one message each, images first (what is seen in the chat; the runner
+   uploads by name, which put a report's `.pdf` before its `.png`), and
    a run with any is noteworthy, as audio was. A run closed without reporting has them removed.
 5. **The app** draws a document part in an agent's bubble with `FileBubble`, after the text: the image in the
    bubble (full screen on a tap), a PDF as a card that opens it.

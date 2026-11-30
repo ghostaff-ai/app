@@ -185,11 +185,17 @@ export async function receiveOutboxFile(
   return { id };
 }
 
-/** At the report: each file the run uploaded, as a message of the agent in its chat, in order. Returns how many. */
+/** An image is what is seen in the chat, so it goes first; the rest keep the order they were uploaded in (their names'). */
+export const inPostingOrder = (items: OutboxItem[]): OutboxItem[] => {
+  const isImage = (i: OutboxItem) => i.part.mediaType.startsWith('image/');
+  return [...items.filter(isImage), ...items.filter((i) => !isImage(i))];
+};
+
+/** At the report: each file the run uploaded, as a message of the agent in its chat, images first. Returns how many. */
 export async function postOutbox(deps: JobDeps, agent: ChatAgent, runId: string, waiting?: OutboxItem[]): Promise<number> {
   const store = deps.outbox;
   if (!store) return 0;
-  const items = waiting ?? (await store.list(runId));
+  const items = inPostingOrder(waiting ?? (await store.list(runId)));
   let posted = 0;
   for (const item of items) {
     try {
