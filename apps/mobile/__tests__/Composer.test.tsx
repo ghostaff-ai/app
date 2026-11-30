@@ -2,6 +2,7 @@ import { AppState, Linking, Platform } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Composer, ReadOnlyComposer } from '@/components/chat/Composer';
+import { barsThatFit } from '@/components/chat/RecordingBar';
 import { saveDraft } from '@/lib/drafts';
 
 // expo-audio is a native module: a recorder that records nothing and a permission we can flip.
@@ -370,6 +371,18 @@ describe('Composer voice notes', () => {
       await settle();
       expect(onVoiceNote).not.toHaveBeenCalled();
       expect(screen.getByText('La nota se ha parado sin enviar.')).toBeTruthy();
+    });
+
+    it('draws the wave across the whole recording bar, as many bars as fit', async () => {
+      await setup(jest.fn(async (_: Note) => {}));
+      await record();
+      // 300 pt fit 67 bars of 2.5 with 2 between; it used to stop at 32, half a phone's bar.
+      await fireEvent(screen.getByTestId('live-wave', { includeHiddenElements: true }), 'layout', { nativeEvent: { layout: { width: 300, height: 24, x: 0, y: 0 } } });
+      await act(async () => {
+        jest.advanceTimersByTime(10_000);
+      });
+      expect(screen.getByTestId('live-wave', { includeHiddenElements: true }).children).toHaveLength(barsThatFit(300));
+      expect(barsThatFit(300)).toBe(67);
     });
 
     it('counts the seconds and sends by itself at 10:00', async () => {

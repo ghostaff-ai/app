@@ -59,8 +59,11 @@ export function levelOf(db: number | undefined): number | null {
   return Math.max(0, Math.min(1, (db + 50) / 50));
 }
 
-/** How many of the latest levels the recording bar draws. */
-const LIVE_BARS = 32;
+/**
+ * How many of the latest levels the recording bar keeps: more than the widest
+ * bar can show (a desktop browser's), since it draws only those that fit.
+ */
+const LIVE_LEVELS = 400;
 
 /**
  * The microphone was refused. On a phone the composer puts «Abrir ajustes» next
@@ -285,7 +288,7 @@ export function useVoiceNote({ send }: { send: (note: RecordedNote) => Promise<v
       const level = levelOf(status.metering);
       if (level !== null && status.isRecording) {
         levels.current.push(level);
-        setLive((l) => [...l.slice(-(LIVE_BARS - 1)), level]);
+        setLive((l) => [...l.slice(-(LIVE_LEVELS - 1)), level]);
       }
       const s = Math.min(MAX_SECONDS, Math.floor(lastMillis.current / 1000));
       setSeconds(s);
