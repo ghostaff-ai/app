@@ -1,7 +1,7 @@
 import type { Agent, AiUsageSummary, Connection, LimitWindow } from '@ghostaff/shared';
 import { Text, View } from 'react-native';
 import { ListRow, ListSection } from '@/components/ui';
-import { costLabel, percent, resetLabel, tokensLabel } from '@/lib/connections';
+import { costLabel, percent, renewed, resetText, tokensLabel } from '@/lib/connections';
 import { shortDate, whenLabel } from '@/lib/format';
 import { usePalette } from '@/lib/theme';
 
@@ -34,9 +34,11 @@ export function LimitBars({ connection }: { connection: Connection }) {
 
 function LimitBar({ name, window: w, testID }: { name: string; window: LimitWindow; testID: string }) {
   const c = usePalette();
-  const p = percent(w);
-  const full = w.status === 'rejected';
-  const close = w.status === 'allowed_warning' || (p !== null && p >= 80);
+  // Renewed since it was read: what it used then no longer counts.
+  const fresh = renewed(w);
+  const p = fresh ? null : percent(w);
+  const full = !fresh && w.status === 'rejected';
+  const close = !fresh && (w.status === 'allowed_warning' || (p !== null && p >= 80));
   const color = full ? c.no : close ? c.waiting : c.accent;
   const value = full ? 'Límite alcanzado' : p === null ? 'Dentro del límite' : `${p} %`;
   return (
@@ -48,7 +50,7 @@ function LimitBar({ name, window: w, testID }: { name: string; window: LimitWind
       <View className="mt-2 h-2 overflow-hidden rounded-full bg-sunk">
         <View style={{ width: `${full ? 100 : (p ?? 0)}%`, backgroundColor: color }} className="h-2 rounded-full" />
       </View>
-      {w.resetsAt ? <Text className="mt-1.5 text-footnote text-muted">Se renueva {resetLabel(w.resetsAt)}</Text> : null}
+      {w.resetsAt ? <Text className="mt-1.5 text-footnote text-muted">{resetText(w.resetsAt)}</Text> : null}
     </View>
   );
 }
