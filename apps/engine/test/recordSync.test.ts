@@ -4,7 +4,8 @@ import type { DecisionRow } from '@ghostaff/shared/services';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { appJwt, freshRepoToken, queuedRuns, repoTokens } from '../src/githubApp';
-import { type ExternalWritten, type InstructedAgent, openDecision, type RecordOrg, type RecordSyncStore, syncOrg } from '../src/recordSync';
+import { COMPANY_STORE, type MemoryPlace, type MemoryStore } from '../src/memory';
+import { chatMemory, type ExternalWritten, type InstructedAgent, openDecision, type RecordOrg, type RecordSyncStore, syncOrg } from '../src/recordSync';
 
 const ORG: RecordOrg = { id: 'org-1', slug: 'ordago', repo: 'ordago-app/business', host: 'github', installation: 7 };
 
@@ -38,12 +39,26 @@ function fakeGithub(files: Record<string, string>, opts: { moved?: boolean } = {
     const body = init?.body ? JSON.parse(String(init.body)) : null;
     if (method === 'GET' && url === '') return json({ default_branch: 'main' });
     if (method === 'GET' && url === '/git/ref/heads/main') return json({ object: { sha: 'head1' } });
-    if (method === 'GET' && url.startsWith('/contents/')) {
-      const path = url.slice('/contents/'.length).split('?')[0]!;
+    if (method === 'GET' && url.startsWith('/contents')) {
+      const path = url.replace(/^\/contents\/?/, '').split('?')[0]!;
       if (tree[path]) return json({ type: 'file', sha: tree[path], name: path.split('/').pop() });
-      const inDir = Object.keys(tree).filter((p) => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes('/'));
-      if (!inDir.length) return json({ message: 'Not Found' }, 404);
-      return json(inDir.map((p) => ({ type: 'file', name: p.split('/').pop(), sha: tree[p] })));
+      const prefix = path ? `${path}/` : '';
+      const under = Object.keys(tree).filter((p) => p.startsWith(prefix));
+      if (!under.length) return json({ message: 'Not Found' }, 404);
+      // A folder lists its files and its subfolders, each subfolder by a tree sha the recursive read below answers.
+      const entries = new Map<string, unknown>();
+      for (const p of under) {
+        const rest = p.slice(prefix.length);
+        const slash = rest.indexOf('/');
+        if (slash < 0) entries.set(rest, { type: 'file', name: rest, sha: tree[p] });
+        else entries.set(rest.slice(0, slash), { type: 'dir', name: rest.slice(0, slash), sha: `dir:${prefix}${rest.slice(0, slash)}` });
+      }
+      return json([...entries.values()]);
+    }
+    if (method === 'GET' && url.startsWith('/git/trees/dir:')) {
+      const dir = decodeURIComponent(url.slice('/git/trees/dir:'.length).split('?')[0]!);
+      const blobsUnder = Object.keys(tree).filter((p) => p.startsWith(`${dir}/`));
+      return json({ truncated: false, tree: blobsUnder.map((p) => ({ path: p.slice(dir.length + 1), type: 'blob', sha: tree[p] })) });
     }
     if (method === 'GET' && url.startsWith('/git/blobs/')) {
       return json({ encoding: 'base64', content: Buffer.from(blobs.get(url.split('/').pop()!)!).toString('base64') });
@@ -257,6 +272,70 @@ describe('syncOrg on externos/ (external-parties.md)', () => {
     expect(r.ok).toBe(true);
     expect(db.externalWritten).toEqual([]);
     expect(r.summary).toContain('externos: write-back waits: the record moved');
+  });
+});
+
+/** The memory's projection, one map per store: just what the sync reads and writes. */
+function memoryProjection() {
+  const places = new Map<string, Map<string, { content: string; sha: string }>>();
+  const of = (p: MemoryPlace) => {
+    const key = p.agentId ?? 'empresa';
+    if (!places.has(key)) places.set(key, new Map());
+    return places.get(key)!;
+  };
+  const m: MemoryStore = {
+    memoryIndex: async (_o, p) => [...of(p)].map(([path, f]) => ({ path, sha: f.sha, updatedAt: '2026-11-30T10:00:00Z' })),
+    memory: async () => null,
+    latestMemory: async () => [],
+    searchMemory: async () => [],
+    saveMemory: async (_o, p, files) => {
+      for (const f of files) of(p).set(f.path, { content: f.content, sha: f.sha });
+    },
+    forgetMemory: async (_o, p, paths) => {
+      for (const path of paths) of(p).delete(path);
+    },
+  };
+  return { m, of };
+}
+
+// Órdago's record stays on GitHub until its flip, and its chat agents remember there meanwhile (ordago-record-flip.md, decision 6).
+describe('memory on a GitHub record', () => {
+  it('the sync projects Empresa and each agent’s own store from GitHub', async () => {
+    const gh = fakeGithub({
+      'memoria/empresa/gestoria.md': 'La gestoría es Asesores Pérez.',
+      'memoria/agentes/direccion/rumbo.md': 'Jaime prefiere cifras.',
+      'contabilidad/2026.beancount': ';; not memory',
+    });
+    const db = store();
+    db.s.agents = async () => [{ id: 'agent-dir', slug: 'direccion', name: 'Dirección', ghost: 'Dirección' }];
+    const mem = memoryProjection();
+    const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, memory: mem.m, fetch: gh.f }, ORG);
+    expect(r.ok).toBe(true);
+    expect([...mem.of(COMPANY_STORE)]).toEqual([['gestoria.md', { content: 'La gestoría es Asesores Pérez.', sha: expect.any(String) }]]);
+    expect([...mem.of({ agentId: 'agent-dir', slug: 'direccion' })].map(([p, f]) => [p, f.content])).toEqual([['rumbo.md', 'Jaime prefiere cifras.']]);
+    expect(gh.commits).toEqual([]);
+  });
+
+  it('a chat turn reaches the GitHub record to write its memory', async () => {
+    const gh = fakeGithub({});
+    const db = store();
+    const mem = memoryProjection();
+    const deps = chatMemory({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, mem.m, async () => 'Jaime');
+    expect(await (await deps.repoFor(ORG.id))?.head()).toEqual({ branch: 'main', sha: 'head1' });
+  });
+
+  it('a memory that cannot be projected costs the memory, not the write-back of answers', async () => {
+    const gh = fakeGithub({ 'por-decidir/seo-a.yaml': decisionYaml('a'), 'memoria/empresa/x.md': 'x' });
+    const db = store([appAnswered('seo-a')]);
+    const mem = memoryProjection();
+    mem.m.memoryIndex = async () => {
+      throw new Error('projection down');
+    };
+    const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, memory: mem.m, fetch: gh.f }, ORG);
+    expect(r.ok).toBe(true);
+    expect(r.summary).toContain('memory: not projected (projection down)');
+    expect(gh.commits).toHaveLength(1);
+    expect(db.written).toEqual(['row-seo-a']);
   });
 });
 

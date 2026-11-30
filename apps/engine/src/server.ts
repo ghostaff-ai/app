@@ -37,7 +37,7 @@ import { type ForgejoConfig, forgejoAdmin } from './forgejo';
 import { localCronSeconds, startLocalCron } from './localCron';
 import { provisionRecords } from './recordProvision';
 import { recordAgentsOf, supabaseMemoryStore, supabaseRecordStore } from './recordStore';
-import { canReach, openDecision, ownRecordRepo, recordRepoOf, type RecordSyncDeps, syncAll, syncOrg } from './recordSync';
+import { canReach, chatMemory, openDecision, recordRepoOf, type RecordSyncDeps, syncAll, syncOrg } from './recordSync';
 import { decisionBriefs } from './decisionAsks';
 import { expireRuns } from './jobs';
 import { resumeDue } from './runResume';
@@ -266,12 +266,9 @@ const chatDeps: ChatDeps = {
   guidedToolsFor: guidedTools,
   guides: guideStore,
   decisions: { open: (a) => openDecision(recordSync, a), briefs: (ids) => decisionBriefs(admin, ids) },
-  // The organisation's memory in the record (memory.ts, business-brain.md): read by every agent, written by Secretaría.
-  memory: {
-    store: supabaseMemoryStore(admin),
-    repoFor: (orgId) => ownRecordRepo(recordSync, orgId),
-    memberName,
-  },
+  // The organisation's memory in the record (memory.ts, business-brain.md): read by every chat agent, written by the
+  // main agent, on whichever host keeps the record (Órdago's stays on GitHub until its flip, ordago-record-flip.md).
+  memory: chatMemory(recordSync, supabaseMemoryStore(admin), memberName),
   // Each agent's photo (photo.ts, agent-photo.md): written into the record and projected at once, as the sync does.
   photos: {
     setPhoto: (p) => recordSync.store.setPhoto(p),

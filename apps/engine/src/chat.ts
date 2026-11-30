@@ -890,7 +890,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     deps.chat.orgName(orgId),
     deps.chat.orgAgents(orgId),
     deps.toolsFor(orgId),
-    // The memory needs a record in our record store; not reaching it costs the memory, not the reply.
+    // The memory needs a record this engine reaches; not reaching it costs the memory, not the reply.
     deps.memory
       ? deps.memory.repoFor(orgId).catch((e: unknown) => {
           log.error('engine.chat.record.read.failed', { error: nameOnly(e) });
