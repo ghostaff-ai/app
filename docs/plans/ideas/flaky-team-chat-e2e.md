@@ -11,7 +11,7 @@
 app never shows it. A re-run passes.
 
 Seen 2026-11-29 on two PRs that don't touch the chat: #157 (engine canary deploy, twice) and #153 (local stack lock,
-run 46246431615).
+run 46246431615). Then on `develop` itself after #153 merged: `group-chat.yaml`'s "An owner and a teammate write in the same chat with an agent" missed «Bea E2E: Hoy la cierro yo», which held back that beta deploy until a re-run. Two chat flows, same symptom: a message written by someone else never appears live. Check whether this started with #156 (`keepSubscribed`), merged the same day.
 
 ## Where to look
 
