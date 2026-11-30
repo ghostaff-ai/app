@@ -188,6 +188,8 @@ const config: ExpoConfig = {
       },
     ],
     ...(googleIosUrlScheme ? [['@react-native-google-signin/google-signin', { iosUrlScheme: googleIosUrlScheme }] as [string, object]] : []),
+    // Android 14+ kills a sampled launch in GWP-ASan's backtrace over a Hermes stack.
+    './plugins/gwpAsanOff',
     'expo-router',
     'expo-splash-screen',
     'expo-status-bar',
