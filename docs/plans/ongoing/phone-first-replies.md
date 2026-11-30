@@ -2,7 +2,7 @@
 
 **Priority:** high — every agent's long answers are hard to read on a phone, the place people read them
 **Gate:** none
-**Next:** seeing it in the app on a phone, once a beta build exists for develop's native fingerprint (every cloud build fails since the share extension, `65767f4`); then tighten the text if it still repeats the image
+**Next:** seeing it in the app on a phone, once a beta build exists for develop's native fingerprint (every cloud build fails since the share extension, `65767f4`); the server side is checked
 
 Jaime, 2026-11-30, after Dirección answered a request for a team map with five long paragraphs and a path in the
 record («le pido un html y me da un link a no sé dónde»): replies should be visual by default, for every agent of
@@ -84,3 +84,5 @@ from the old engine (said in the report). Accepted: no run of La Mesa or Product
   noteworthy and its `outbox` emptied. Seen: the PDF goes before the image (names sort `.pdf` < `.png`), and the text
   kept five two-to-three-line points repeating what the image shows. Left: the app on a phone, which needs a beta
   build (the cloud `Beta` workflow fails on `eas build` since `65767f4`, the share extension's native change).
+  **22:34, after #170** (images first, and a run with a picture says only the conclusion): the same request (run
+  `bd5f72e7`) came back as two sentences (190 characters) and then «Plazos de una SL.png» before «Plazos de una SL.pdf».
