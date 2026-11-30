@@ -14,6 +14,9 @@
 /** @type {import('@expo/fingerprint').Config} */
 const config = {
   sourceSkips: ['ExpoConfigVersions', 'ExpoConfigExtraSection', 'PackageJsonAndroidAndIosScriptsIfNotContainRun'],
+  // The share extension's Swift (targets/share, share-sheet.md) is native code the
+  // library doesn't look at by itself: a change to it needs a new build.
+  extraSources: [{ type: 'dir', filePath: 'targets', reasons: ['appleTargets'] }],
 };
 
 module.exports = config;

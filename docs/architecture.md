@@ -27,6 +27,7 @@ It describes the platform as built, plus the target where one is decided and not
 | Part | Code | Runs | Does |
 |---|---|---|---|
 | App | `apps/mobile` | Phones (EAS builds, over-the-air updates), web | Everything a person sees. Reads and writes only through `@ghostaff/shared/services`, which call Supabase (row-level security) or the engine |
+| Share extension | `apps/mobile/targets/share` | iPhone, inside the app's build | «Compartir → Ghostaff» from any app: sends to a space's main agent through the engine (`POST /agents/:id/shares`) as the person, with the app's Supabase session, which the app keeps in the keychain shared with it through the App Group ([share-sheet.md](plans/ongoing/share-sheet.md)) |
 | Database | `supabase/` | Supabase, Frankfurt | Auth, every organisation's operational data. The app writes only through `security definer` functions that check the caller |
 | Engine | `apps/engine` | Cloud Run service `engine` | Connects AI accounts and outside accounts into the vault, answers in the team chat, starts and receives agent runs, syncs the record on the tick. The only holder of the service-role key and the vault |
 | Runner | `apps/runner` | Cloud Run jobs `agent-runner` and `agent-runner-large` (one per size) | One agent run: fetches its spec from the engine once, clones the record and the agent's other repos, runs `claude -p`, pushes, reports |

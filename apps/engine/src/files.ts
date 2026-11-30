@@ -22,7 +22,7 @@ export const FILES_BUCKET = 'documents';
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 /** What people send in a chat: photos, documents, sheets, slides, text, a zip, a short video. */
-const ACCEPTED = /^(image\/(jpeg|png|webp|heic|gif)|application\/(pdf|zip|msword|vnd\.ms-excel|vnd\.ms-powerpoint|vnd\.openxmlformats-officedocument\.[a-z.]+|vnd\.oasis\.opendocument\.[a-z.]+)|text\/(plain|csv)|video\/(mp4|quicktime))$/;
+export const ACCEPTED = /^(image\/(jpeg|png|webp|heic|gif)|application\/(pdf|zip|msword|vnd\.ms-excel|vnd\.ms-powerpoint|vnd\.openxmlformats-officedocument\.[a-z.]+|vnd\.oasis\.opendocument\.[a-z.]+)|text\/(plain|csv)|video\/(mp4|quicktime))$/;
 
 
 export interface FileStore {
@@ -41,7 +41,7 @@ export interface FileDeps {
   limiter: NoteLimiter;
 }
 
-const isUuid = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f-]{36}$/i.test(s);
+export const isUuid = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f-]{36}$/i.test(s);
 
 /** A file name safe as the last part of a path: no slashes or control characters, at most 120 characters, its extension kept. */
 export function safeName(raw: unknown): string {
@@ -67,7 +67,7 @@ export function keyName(name: string): string {
   return plain && plain !== '.' && plain !== '..' ? plain : 'archivo';
 }
 
-const sizeOf = (raw: unknown) => {
+export const sizeOf = (raw: unknown) => {
   const n = typeof raw === 'string' && /^\d{1,5}$/.test(raw) ? Number(raw) : NaN;
   return Number.isFinite(n) && n > 0 ? n : undefined;
 };
