@@ -45,7 +45,7 @@ On iOS, the first read of the session after this build moves it from AsyncStorag
 4. [x] The extension: config, Info.plist, the sheet, the session, the upload.
 5. [x] Prebuild and build on the simulator: a photo shared from Fotos reached Dirección's chat in the personal space on the local engine (2026-11-30).
 6. [ ] Land; a beta build to TestFlight (`eas build --local`; the extension needs its own provisioning profile).
-   - [x] Apple side (Álvaro, 2026-11-30): App Group `group.ai.ghostaff.app.beta` registered on team `8HWS4483VD` and assigned to `ai.ghostaff.app.beta` and `ai.ghostaff.app.beta.share`. Jaime was already Admin in App Store Connect; only the Account Holder reaches Identifiers on this Individual team. The change invalidated both App IDs' provisioning profiles: the next beta build lets EAS regenerate them. Production (`group.<prod bundle id>`) still needs the same before its first build with the extension.
+   - [x] Apple side (Álvaro, 2026-11-30): App Group `group.ai.ghostaff.app.beta` registered on team `8HWS4483VD` and assigned to `ai.ghostaff.app.beta` and `ai.ghostaff.app.beta.share`. Jaime was already Admin in App Store Connect (his invitation had been accepted); on an Individual team, Identifiers are likely reachable only by the Account Holder (not checked). The change invalidated both App IDs' provisioning profiles: the next beta build lets EAS regenerate them. Production (`group.<prod bundle id>`) still needs the same before its first build with the extension.
 
 ### PR 2: «Nota de voz a Dirección»
 App Intent and App Shortcut, a Control Center control, and Dirección offering to put it on the Action button.
