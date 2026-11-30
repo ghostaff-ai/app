@@ -405,8 +405,9 @@ class RunnerFailure extends Error {
 }
 
 /**
- * The Claude subscription a run works on: the first in the owner's order that
- * has its token (one at a limit that has not reset comes after the others,
+ * The Claude subscription a run works on: the first that has its token, in the
+ * order the chat uses too (the owner's, or the one with the most use left first
+ * if an owner chose it; one at a limit that has not reset comes after the others,
  * chatStore.ts orderAccounts). One Anthropic refused lately is skipped, and tried
  * again once REFUSED_RETRY_MS has passed. Our runner is Claude Code, so only
  * subscriptions count. Without one, why, said to people.
