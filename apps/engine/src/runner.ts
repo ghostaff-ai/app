@@ -26,7 +26,7 @@ import { agentInstructionsPath, type AgentRepo, type AgentSecrets, isSecretEnv, 
 import { Cron } from 'croner';
 import type { ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { madridNow } from './chat';
-import { MAX_RUN_AUDIO_BYTES, MAX_RUN_AUDIO_FILES } from './agentAudio';
+import { runOutboxLines } from './replyShape';
 import { Refusal } from './connections';
 import { agentUsername, type ForgejoAdmin } from './forgejo';
 import type { FreshRepoToken } from './githubApp';
@@ -726,9 +726,7 @@ export function composePrompt(p: {
     `Si necesitas a una persona (un OK, una decisión), abre una en \`${DECISIONS_DIR}/\` (formato en su README) con \`propone: ${agent.slug}\`, ` +
       'haz commit y push, y sigue con lo que no dependa de ella: le llega sola a Hoy, en Ghostaff.',
     `Ahora es ${madridNow(p.now)}, hora de Madrid.`,
-    `Si haces un audio para quien trabaja contigo (mp3 o m4a, hasta ${MAX_RUN_AUDIO_BYTES / 1024 / 1024} MB, como mucho ${MAX_RUN_AUDIO_FILES}), ` +
-      'déjalo en `~/outbox/` con su título como nombre del archivo: al acabar sale en tu chat en Ghostaff, después de tu último mensaje, ' +
-      'para que lo escuchen. No lo subas a otro sitio ni pongas enlaces a él.',
+    ...runOutboxLines(),
     photoGuide(agent.slug),
   ];
   if (p.repos?.reached.length) {
@@ -788,7 +786,7 @@ export function composePrompt(p: {
   if (p.routine) {
     parts.push(
       `Esta ejecución la ha lanzado la tarea programada «${p.routine.title}» de ${p.routine.from}, a su hora: haz lo que pide. Tu tarea habitual (${usual}) es tu contexto; no la hagas entera salvo que la tarea programada lo pida.\n` +
-        `Tu último mensaje queda en tu chat en Ghostaff, que lee ${p.routine.from} y cada persona que trabaja contigo: escríbelo para quien lo lee, corto y con las cifras que importen. ` +
+        `Tu último mensaje queda en tu chat en Ghostaff, que lee ${p.routine.from} y cada persona que trabaja contigo: escríbelo para quien lo lee, con la forma de arriba. ` +
         `Si no hay nada que contar, tu último mensaje es exactamente \`${NOTHING_NEW}\`, sin nada más, y no le llega nada.\n` +
         `<indicacion>\n${p.routine.instruction.replace(/</g, '&lt;')}\n</indicacion>`,
     );
@@ -803,7 +801,7 @@ export function composePrompt(p: {
         'La conversación de abajo es su contexto: lo que se ha hablado hasta el encargo.\n' +
         'Antes de acabar, mira qué de lo hecho debe seguir siendo verdad mañana y escríbelo, con commit y push, donde te toca según el ' +
         'AGENTS.md del registro. Si no sale nada duradero, no escribas nada.\n' +
-        `Tu último mensaje llega a ese chat, que lee ${p.request.from}: escríbelo para esa persona, corto, con las cifras que importen y de dónde sale cada una.\n` +
+        `Tu último mensaje llega a ese chat, que lee ${p.request.from}: escríbelo para esa persona, con la forma de arriba y de dónde sale cada cifra.\n` +
         `<encargo>\n${said}\n</encargo>\n` +
         `<indicacion>\n${p.request.text}\n</indicacion>`,
     );
@@ -813,12 +811,12 @@ export function composePrompt(p: {
         `lo que pida. Tu tarea habitual (${usual}) es tu contexto; no la hagas entera salvo que te lo pida.\n` +
         'Antes de acabar, mira qué de lo hablado debe seguir siendo verdad mañana y escríbelo, con commit y push, donde te toca según el ' +
         'AGENTS.md del registro. Si no sale nada duradero, no escribas nada.\n' +
-        'Tu último mensaje es lo que le llega en su hilo de Ghostaff: escríbelo para esa persona, corto y con las cifras que importen.\n' +
+        'Tu último mensaje es lo que le llega en su hilo de Ghostaff: escríbelo para esa persona, con la forma de arriba.\n' +
         `<indicacion>\n${p.request.text}\n</indicacion>`,
     );
   } else {
     parts.push(
-      'Te ha lanzado tu horario. Tu último mensaje llega a cada persona que trabaja contigo, en su chat contigo en Ghostaff: escríbelo para ellas. ' +
+      'Te ha lanzado tu horario. Tu último mensaje llega a cada persona que trabaja contigo, en su chat contigo en Ghostaff: escríbelo para ellas, con la forma de arriba. ' +
         `Si no hay nada que contarles, tu último mensaje es exactamente \`${NOTHING_NEW}\`, sin nada más, y no les llega nada.`,
     );
   }

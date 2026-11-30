@@ -34,7 +34,7 @@ import { type FileStore, sendFile } from './files';
 import { shareWithAgent } from './shares';
 import { linkPreview } from './linkPreview';
 import { deleteMessage, type IncomingNote, sendVoiceNote, sendVoiceNoteToThread, transcribeVoiceNote, type VoiceNoteStore } from './voiceNotes';
-import { receiveRunAudio } from './agentAudio';
+import { receiveOutboxFile } from './runOutbox';
 import { approveSecret, type OrgSecretStore, rejectSecret, removeSecret, replaceSecret, storeSecret } from './orgSecrets';
 
 /** Calls from Google service accounts, not people: the scheduler's tick (ordago-agents-in-ghostaff.md). */
@@ -217,15 +217,15 @@ export function createApp(deps: AppDeps) {
     return c.json(await runRepoToken(deps.chat.jobs, caller, c.req.param('id'), body));
   });
 
-  // One audio the run made (agentAudio.ts), before it reports: the raw file, its title in the query, the nonce in a header.
-  app.post('/runs/:id/audio', async (c) => {
+  // One file the run left in its outbox (runOutbox.ts), before it reports: the raw file, its name in the query, the nonce in a header.
+  app.post('/runs/:id/outbox', async (c) => {
     const reports = deps.reports;
     const token = bearer(c.req.header('Authorization'));
     const caller = reports && token ? await reports.callerFromToken(token, reports.audience) : null;
     if (!reports || !caller || !deps.chat.jobs?.runner) return c.json({ error: 'unauthorized' }, 401);
-    const stored = await receiveRunAudio(deps.chat, deps.chat.jobs, caller, c.req.param('id'), {
+    const stored = await receiveOutboxFile(deps.chat, deps.chat.jobs, caller, c.req.param('id'), {
       nonce: c.req.header('X-Run-Nonce'),
-      title: c.req.query('title'),
+      name: c.req.query('name'),
       contentType: c.req.header('Content-Type'),
       contentLength: c.req.header('Content-Length'),
       body: c.req.raw.body,

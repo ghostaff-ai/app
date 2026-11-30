@@ -561,7 +561,9 @@ export function MessageView({
   const audio = message.parts.filter(isAudioPart);
 
   if (message.authorKind === 'agent') {
-    const said = text || audio.map((a) => `audio «${a.title}»`).join(', ');
+    // What a run left in its outbox (phone-first-replies.md): a picture in the bubble, a PDF as a card that opens it.
+    const files = message.parts.filter(isDocumentPart);
+    const said = text || [...audio.map((a) => `audio «${a.title}»`), ...files.map((f) => f.name)].join(', ');
     const picture = <Image source={GHOSTS[ghost ?? 'base'].picture} style={{ width: 28, height: 28 }} resizeMode="contain" />;
     // Its ghost opens its page, from any chat (as its name on top of its own chat does).
     const agentId = message.authorAgentId;
@@ -597,6 +599,9 @@ export function MessageView({
         {text ? <Markdown text={text} names={names} /> : null}
         {audio.map((a) => (
           <AgentAudio key={a.path} part={a} />
+        ))}
+        {files.map((f) => (
+          <FileBubble key={f.path} part={f} mine={false} />
         ))}
         {actions.map((a) => (
           // An action is decided once the agent has finished writing its message.

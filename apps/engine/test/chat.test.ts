@@ -711,6 +711,13 @@ describe('the chat as the model reads it', () => {
     expect(s).toContain('Todavía no tienes acceso');
   });
 
+  it('asks for a reply made for a phone: the conclusion first, a few short points, more only if asked (phone-first-replies.md)', () => {
+    const s = systemPrompt(finanzas, 'Panadería');
+    expect(s).toContain('Empieza por la conclusión, en una frase');
+    expect(s).toContain('como mucho cinco puntos de una línea');
+    expect(s).toContain('ofrece profundizar');
+  });
+
   it('tells the agent which accounts it may use and to act only when asked; no clock, so the prompt can be cached', () => {
     const s = systemPrompt(finanzas, 'Panadería', { accounts: ['Google, con la cuenta ana@panaderia.es'] });
     expect(s).toContain('Google, con la cuenta ana@panaderia.es');

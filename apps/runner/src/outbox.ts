@@ -1,8 +1,9 @@
-// What an agent leaves for the people who work with it (docs/plans/ongoing/agent-audio.md):
-// an audio it made in its run (La Mesa's episode, a Productor draft), dropped in
-// ~/outbox/ and named for its title. When Claude Code ends, root reads the folder
-// here and main.ts uploads each file to the engine with the run's nonce; the
-// engine posts them in the agent's chat after the report.
+// What an agent leaves for the people who work with it (docs/plans/ongoing/agent-audio.md,
+// phone-first-replies.md): an audio it made in its run (La Mesa's episode, a
+// Productor draft), or a report as an image or a PDF, dropped in ~/outbox/ and
+// named for its title. When Claude Code ends, root reads the folder here and
+// main.ts uploads each file to the engine with the run's nonce; the engine posts
+// them in the agent's chat after the report.
 //
 // The agent owns the folder and may have left anything in it, so root takes only
 // regular files the agent owns, never through a link: a link, or a hard link to
@@ -13,10 +14,17 @@ import { extname, join } from 'node:path';
 
 export const outboxDir = (home: string) => join(home, 'outbox');
 
-/** The engine's limits (apps/engine/src/agentAudio.ts): checked here first, so the agent hears why in its chat. */
+/** The engine's limits (apps/engine/src/runOutbox.ts): checked here first, so the agent hears why in its chat. */
 export const MAX_OUTBOX_FILES = 4;
 export const MAX_OUTBOX_BYTES = 25 * 1024 * 1024;
-const TYPES: Record<string, string> = { '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4' };
+const TYPES: Record<string, string> = {
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.pdf': 'application/pdf',
+};
 
 /** A name in the folder, as lstat saw it. */
 export interface OutboxEntry {
@@ -30,7 +38,7 @@ export interface OutboxEntry {
 
 export interface OutboxFile {
   name: string;
-  /** The file's name without its extension: what a person reads above the player. */
+  /** The file's name without its extension: an audio's title, the name an image or a PDF is shown with. */
   title: string;
   mediaType: string;
 }
@@ -49,7 +57,7 @@ export function pickOutbox(entries: OutboxEntry[], agentUid: number): { take: Ou
     const ext = extname(e.name).toLowerCase();
     const title = e.name.slice(0, e.name.length - ext.length).replace(/\s+/g, ' ').trim();
     if (e.kind !== 'file' || e.uid !== agentUid || e.links !== 1) skipped.push({ name: e.name, why: 'no es un archivo tuyo (un enlace o una carpeta)' });
-    else if (!TYPES[ext]) skipped.push({ name: e.name, why: 'solo salen mp3 o m4a' });
+    else if (!TYPES[ext]) skipped.push({ name: e.name, why: 'solo salen mp3, m4a, png, jpg o pdf' });
     else if (!title || title.length > 120) skipped.push({ name: e.name, why: 'su nombre tiene que tener entre 1 y 120 caracteres' });
     else if (e.size === 0) skipped.push({ name: e.name, why: 'está vacío' });
     else if (e.size > MAX_OUTBOX_BYTES) skipped.push({ name: e.name, why: 'pasa de 25 MB' });
@@ -105,7 +113,7 @@ export function readOutbox(dir: string, agentUid: number): { files: (OutboxFile 
   return { files, skipped };
 }
 
-/** What the report adds when an audio didn't go out, so the people in the chat know. Null when all did. */
+/** What the report adds when a file didn't go out, so the people in the chat know. Null when all did. */
 export function outboxNote(skipped: Skipped[], failed: string[]): string | null {
   const lines = [...skipped.map((s) => `«${s.name}»: ${s.why}`), ...failed.map((name) => `«${name}»: no se ha podido subir`)];
   return lines.length ? `No han salido estos archivos de ~/outbox/:\n${lines.map((l) => `- ${l}`).join('\n')}` : null;

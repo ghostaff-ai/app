@@ -165,13 +165,14 @@ async function report(r: Omit<Report, 'run' | 'nonce'>): Promise<void> {
 }
 
 /**
- * One audio the agent left in ~/outbox/, to the engine with the run's nonce (apps/engine/src/agentAudio.ts), which
- * posts it in the agent's chat after the report. False when it didn't go: the report then says so.
+ * One file the agent left in ~/outbox/ (an audio, an image or a PDF), to the engine with the run's nonce
+ * (apps/engine/src/runOutbox.ts), which posts it in the agent's chat after the report. False when it didn't go: the
+ * report then says so.
  */
-async function sendAudio(file: { name: string; title: string; mediaType: string; bytes: Buffer }): Promise<boolean> {
+async function sendOutboxFile(file: { name: string; mediaType: string; bytes: Buffer }): Promise<boolean> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const res = await fetch(`${engine}/runs/${run}/audio?${new URLSearchParams({ title: file.title })}`, {
+      const res = await fetch(`${engine}/runs/${run}/outbox?${new URLSearchParams({ name: file.name })}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${await idToken()}`, 'Content-Type': file.mediaType, 'X-Run-Nonce': nonce },
         body: new Uint8Array(file.bytes),
@@ -181,7 +182,7 @@ async function sendAudio(file: { name: string; title: string; mediaType: string;
       console.error(`the engine refused ${file.name}: ${res.status}`);
       if (res.status < 500) return false;
     } catch (e) {
-      console.error('audio not sent', file.name, crashText(e, secrets));
+      console.error('outbox file not sent', file.name, crashText(e, secrets));
     }
   }
   return false;
@@ -191,7 +192,7 @@ async function sendAudio(file: { name: string; title: string; mediaType: string;
 async function sendOutbox(home: string, uid: number): Promise<string | null> {
   const { files, skipped } = readOutbox(outboxDir(home), uid);
   const failed: string[] = [];
-  for (const f of files) if (!(await sendAudio(f))) failed.push(f.name);
+  for (const f of files) if (!(await sendOutboxFile(f))) failed.push(f.name);
   return outboxNote(skipped, failed);
 }
 
@@ -367,7 +368,7 @@ async function main(): Promise<number> {
     mkdirSync(dirname(PUSH_RULES), { recursive: true, mode: 0o755 });
     writeFileSync(PUSH_RULES, JSON.stringify(pushRules(others, ids.home, cloned)), { mode: 0o644 });
 
-    // Where the agent leaves an audio for the people who work with it (outbox.ts): its own folder.
+    // Where the agent leaves an audio, an image or a PDF for the people who work with it (outbox.ts): its own folder.
     const outbox = outboxDir(ids.home);
     mkdirSync(outbox, { recursive: true, mode: 0o755 });
     chownSync(outbox, ids.uid, ids.gid);
