@@ -51,6 +51,11 @@ const engineUrlPerEnv: Record<Env, string> = {
 };
 const engineUrl = process.env[`ENGINE_URL_${suffix}`] || engineUrlPerEnv[env];
 
+// The App Group the app shares with its share extension (targets/share,
+// docs/plans/ongoing/share-sheet.md): the session in the keychain, the spaces
+// to share to in its defaults, the extension's uploads in its container.
+const shareGroup = `group.${bundleIdPerEnv[env]}`;
+
 // Where the web build is served from, when not at the root of its domain.
 const webBaseUrl = process.env.WEB_BASE_URL || '';
 
@@ -123,6 +128,9 @@ const config: ExpoConfig = {
       // Only standard HTTPS/TLS: saves the export-compliance question on every build.
       ITSAppUsesNonExemptEncryption: false,
     },
+    entitlements: {
+      'com.apple.security.application-groups': [shareGroup],
+    },
   },
   android: {
     package: bundleIdPerEnv[env],
@@ -190,6 +198,8 @@ const config: ExpoConfig = {
     ...(googleIosUrlScheme ? [['@react-native-google-signin/google-signin', { iosUrlScheme: googleIosUrlScheme }] as [string, object]] : []),
     // Android 14+ kills a sampled launch in GWP-ASan's backtrace over a Hermes stack.
     './plugins/gwpAsanOff',
+    // The share extension (targets/share): a native target added at prebuild.
+    '@bacons/apple-targets',
     'expo-router',
     'expo-splash-screen',
     'expo-status-bar',
@@ -210,6 +220,7 @@ const config: ExpoConfig = {
     google: { webClientId: googleWebClientId, iosClientId: googleIosClientId },
     // The end-to-end tests' build (scripts/e2e/android.sh sets E2E=1).
     e2e: process.env.E2E === '1',
+    shareGroup,
   },
 };
 

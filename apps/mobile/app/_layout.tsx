@@ -12,6 +12,7 @@ import { KeyboardRoot } from '@/lib/keyboard';
 import { ActiveOrgProvider } from '@/lib/org/ActiveOrgContext';
 import { ProfileProvider } from '@/lib/profile/ProfileContext';
 import { PushProvider } from '@/lib/push/PushProvider';
+import { ShareTargetsSync } from '@/lib/share/ShareTargetsSync';
 import { isConfigured } from '@/lib/supabase';
 import { colorVars, PALETTES, useScheme } from '@/lib/theme';
 
@@ -51,6 +52,7 @@ export default function RootLayout() {
         <AuthProvider>
           <ProfileProvider>
             <ActiveOrgProvider>
+              <ShareTargetsSync />
               <PushProvider>
                 <Routes />
               </PushProvider>

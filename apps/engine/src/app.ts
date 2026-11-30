@@ -31,6 +31,7 @@ import { type LogoStore, removeLogo, setLogo } from './orgLogos';
 import { answerPhotoProposal, ProposalRefusal } from './photo';
 import type { RecordRepo } from './recordSync';
 import { type FileStore, sendFile } from './files';
+import { shareWithAgent } from './shares';
 import { linkPreview } from './linkPreview';
 import { deleteMessage, type IncomingNote, sendVoiceNote, sendVoiceNoteToThread, transcribeVoiceNote, type VoiceNoteStore } from './voiceNotes';
 import { receiveRunAudio } from './agentAudio';
@@ -493,6 +494,19 @@ export function createApp(deps: AppDeps) {
     );
     return c.json(sent, 201);
   });
+  // What a person shares from another app (shares.ts, share-sheet.md): multipart, a comment and up to ten files.
+  app.post('/agents/:id/shares', async (c) =>
+    c.json(
+      await shareWithAgent(
+        fileDeps,
+        c.get('userId'),
+        c.req.param('id'),
+        { contentType: c.req.header('Content-Type'), contentLength: c.req.header('Content-Length'), body: c.req.raw.body },
+        c.get('accessToken'),
+      ),
+      201,
+    ),
+  );
   // `?mention=<agent id>`, repeated: agents tagged before recording (general-chat.md, decision 6).
   const incoming = (c: Context<Env>): IncomingNote => ({
     contentType: c.req.header('Content-Type'),

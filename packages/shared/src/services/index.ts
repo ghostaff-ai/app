@@ -150,6 +150,40 @@ export async function listMyOrganizations(client: SupabaseClient, userId: string
   return sortSpaces(spaces);
 }
 
+/** Where the share sheet sends things (share-sheet.md): a space and its main agent, Dirección. */
+export interface ShareTarget {
+  orgId: string;
+  orgName: string;
+  kind: OrganizationKind;
+  agentId: string;
+  agentName: string;
+}
+
+/**
+ * The spaces the person can share to, in the switcher's order (personal
+ * first): each with its main agent, when they may talk to it.
+ */
+export async function listShareTargets(client: SupabaseClient, userId: string): Promise<ShareTarget[]> {
+  const spaces = await listMyOrganizations(client, userId);
+  if (!spaces.length) return [];
+  const { data, error } = await client
+    .from('agents')
+    .select('id, org_id, name')
+    .eq('is_main', true)
+    .in(
+      'org_id',
+      spaces.map((s) => s.id),
+    )
+    .returns<{ id: string; org_id: string; name: string }[]>();
+  if (error) throw error;
+  const mains = new Map((data ?? []).map((a) => [a.org_id, a]));
+  const levels = await Promise.all(spaces.map((s) => (mains.has(s.id) ? myAgentLevels(client, s.id) : Promise.resolve({} as Record<string, AgentLevel>))));
+  return spaces.flatMap((s, i) => {
+    const main = mains.get(s.id);
+    return main && levels[i]![main.id] === 'talk' ? [{ orgId: s.id, orgName: s.name, kind: s.kind, agentId: main.id, agentName: main.name }] : [];
+  });
+}
+
 /** The organisation's open decisions: unanswered first, then newest first. */
 export async function listOpenDecisions(client: SupabaseClient, orgId: string): Promise<Decision[]> {
   const { data, error } = await client
