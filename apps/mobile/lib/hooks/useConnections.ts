@@ -1,7 +1,7 @@
 import { describeError } from '@ghostaff/shared';
-import type { AiUsageDay, Connection } from '@ghostaff/shared';
-import { type EngineAccess, listAiUsage, listConnections } from '@ghostaff/shared/services';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { AiPick, AiUsageDay, Connection } from '@ghostaff/shared';
+import { type EngineAccess, getAiPick, listAiUsage, listConnections, setAiPick } from '@ghostaff/shared/services';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { engineUrl } from '../env';
 import { supabase } from '../supabase';
@@ -75,4 +75,45 @@ export function useAiUsage(orgId: string | null) {
     void load();
   }, [load]);
   return { rows, reload: load };
+}
+
+/**
+ * How the organisation picks its AI accounts (multiple-ai-accounts.md, decision 2):
+ * null until read, or when it could not be read (the list then shows without it).
+ * `choose` saves another as the signed-in owner, one save at a time; `error` says
+ * when that failed, and clears with the next try or another organisation.
+ */
+export function useAiPick(orgId: string | null) {
+  const [pick, setPick] = useState<AiPick | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const current = useRef(orgId);
+  current.current = orgId;
+  const saving = useRef(false);
+  const load = useCallback(async () => {
+    setPick(null);
+    setError(null);
+    if (!orgId) return;
+    const read = await getAiPick(supabase, orgId).catch(() => null);
+    if (current.current === orgId) setPick(read);
+  }, [orgId]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  const choose = useCallback(
+    async (next: AiPick) => {
+      if (!orgId || saving.current) return;
+      saving.current = true;
+      setError(null);
+      try {
+        await setAiPick(supabase, orgId, next);
+        if (current.current === orgId) setPick(next);
+      } catch {
+        if (current.current === orgId) setError('No hemos podido guardarlo. Inténtalo de nuevo.');
+      } finally {
+        saving.current = false;
+      }
+    },
+    [orgId],
+  );
+  return { pick, error, choose };
 }

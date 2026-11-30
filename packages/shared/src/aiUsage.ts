@@ -97,6 +97,53 @@ export function atLimit(limits: Limits | null | undefined, now: Date = new Date(
   );
 }
 
+/**
+ * How an organisation's AI accounts are picked (multiple-ai-accounts.md, decision 2):
+ * `order`, the owner's order, moving on only on a failure or a limit; `most_left`,
+ * the Claude subscription that would lose the most of its weekly use at its reset
+ * first (weeklyUseScore). Keys and Google Cloud come after the subscriptions either way.
+ */
+export const AI_PICKS = ['order', 'most_left'] as const;
+export type AiPick = (typeof AI_PICKS)[number];
+
+/** A stored pick, read tolerantly: anything unknown is the owner's order. */
+export const aiPickFrom = (v: unknown): AiPick => (v === 'most_left' ? 'most_left' : 'order');
+
+const HOUR_MS = 3_600_000;
+const WEEK_MS = 7 * 24 * HOUR_MS;
+/** The shortest time to a reset the score divides by: a reset a minute away or less counts as a minute. */
+const MIN_HOURS = 1 / 60;
+
+/**
+ * A window as it stands now, from a reading that may be old (we only learn an
+ * account's limits when it is used): once its reset has passed it started again
+ * empty and unlimited, and resets whole periods after the stored time.
+ */
+export function freshWindow(w: LimitWindow, periodMs: number, now: Date): LimitWindow {
+  if (!w.resetsAt) return w;
+  const at = Date.parse(w.resetsAt);
+  if (!Number.isFinite(at) || at > now.getTime()) return w;
+  const periods = Math.floor((now.getTime() - at) / periodMs) + 1;
+  return { utilization: 0, resetsAt: new Date(at + periods * periodMs).toISOString(), status: null };
+}
+
+/**
+ * Álvaro's score for a Claude subscription (2026-11-30): the share of its weekly
+ * limit left, over the hours until that limit resets. The highest goes first:
+ * it spends first what would otherwise be lost at the reset. A reading whose
+ * reset has passed counts as a fresh week (freshWindow); no reading, or one
+ * without a reset time it can read, as a whole week left with a whole week to go; an
+ * unknown utilization as nothing used.
+ */
+export function weeklyUseScore(limits: Limits | null | undefined, now: Date = new Date()): number {
+  const stored = limits?.sevenDay;
+  const week = stored?.resetsAt ? freshWindow(stored, WEEK_MS, now) : { utilization: stored?.utilization ?? 0, resetsAt: null };
+  const left = Math.min(1, Math.max(0, 1 - (week.utilization ?? 0)));
+  const resetsAt = week.resetsAt ? Date.parse(week.resetsAt) : NaN;
+  const hours = Number.isFinite(resetsAt) ? (resetsAt - now.getTime()) / HOUR_MS : WEEK_MS / HOUR_MS;
+  return left / Math.max(hours, MIN_HOURS);
+}
+
 /** The limits as the database keeps them (`connections.limits`, snake_case). */
 export function limitsToRow(l: Limits): Record<string, unknown> {
   const w = (x?: LimitWindow) => (x ? { utilization: x.utilization, resets_at: x.resetsAt, status: x.status } : undefined);

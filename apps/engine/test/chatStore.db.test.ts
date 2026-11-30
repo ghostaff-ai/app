@@ -80,4 +80,21 @@ describe.skipIf(!url || !key)('the chat’s store, on Postgres', () => {
     await chat.recordAiUse(use(first, 'ok'));
     expect(await statusOf(first)).toEqual({ status: 'ok', status_reason: null });
   });
+
+  it('with the subscription with the most use left first, as an owner chose, a run and a reply take that one', async () => {
+    const chat = supabaseChatStore(admin);
+    const inHours = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+    // The first has a tenth of its week left for a week; the second half of it for a day.
+    check(await admin.from('connections').update({ limits: { seven_day: { utilization: 0.9, resets_at: inHours(160), status: 'allowed' } } }).eq('id', first));
+    check(await admin.from('connections').update({ limits: { seven_day: { utilization: 0.5, resets_at: inHours(24), status: 'allowed' } } }).eq('id', second));
+    expect((await chat.aiAccounts(orgId)).map((a) => a.id)).toEqual([first, second]);
+
+    check(await admin.from('organizations').update({ ai_pick: 'most_left' }).eq('id', orgId));
+    expect((await chat.aiAccounts(orgId)).map((a) => a.id)).toEqual([second, first]);
+
+    // A stored week whose reset has passed is a fresh one: the first has all of a week again, with a week to go less a day.
+    check(await admin.from('connections').update({ limits: { seven_day: { utilization: 0.9, resets_at: inHours(-24), status: 'allowed' } } }).eq('id', first));
+    check(await admin.from('connections').update({ limits: { seven_day: { utilization: 0.99, resets_at: inHours(100), status: 'allowed' } } }).eq('id', second));
+    expect((await chat.aiAccounts(orgId)).map((a) => a.id)).toEqual([first, second]);
+  });
 });

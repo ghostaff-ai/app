@@ -5,7 +5,7 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import { AnthropicVertex } from '@anthropic-ai/vertex-sdk';
-import { addTokens, atLimit, type ChatMessage, estimateCostUsd, limitsFromRow, limitsToRow, mergeLimits, NO_TOKENS, type TokenUsage, tokensFromUsage } from '@ghostaff/shared';
+import { addTokens, type AiPick, aiPickFrom, atLimit, type ChatMessage, estimateCostUsd, limitsFromRow, limitsToRow, mergeLimits, NO_TOKENS, type TokenUsage, tokensFromUsage, weeklyUseScore } from '@ghostaff/shared';
 import { MESSAGE_COLUMNS, messageFromRow } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CloudAccountNotReady } from './cloudAccounts';
@@ -221,17 +221,18 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
       return check(await admin.rpc('agent_chat', { target_agent: agentId })) as string;
     },
     async aiAccounts(orgId): Promise<AiAccount[]> {
-      const rows =
-        check(
-          await admin
-            .from('connections')
-            .select('id, provider, settings, limits, status_reason, checked_at')
-            .eq('org_id', orgId)
-            .eq('kind', 'ai')
-            .order('position')
-            .order('created_at'),
-        ) ?? [];
-      return orderAccounts(rows);
+      const [rows, org] = await Promise.all([
+        admin
+          .from('connections')
+          .select('id, provider, settings, limits, status_reason, checked_at')
+          .eq('org_id', orgId)
+          .eq('kind', 'ai')
+          .order('position')
+          .order('created_at')
+          .then(check),
+        admin.from('organizations').select('ai_pick').eq('id', orgId).maybeSingle().then(check),
+      ]);
+      return orderAccounts(rows ?? [], new Date(), aiPickFrom((org as { ai_pick?: unknown } | null)?.ai_pick));
     },
     async recordAiUse(use) {
       check(
@@ -281,6 +282,11 @@ export function refusedLately(row: { status_reason?: string | null; checked_at?:
  * that one at a limit that has not reset yet goes last, and after it one
  * Anthropic refused lately, marked `refused` (still tried by the chat if nothing
  * else answers; skipped by a run, runner.ts). An OpenAI key is kept but the engine runs only Claude.
+ *
+ * With `most_left` (multiple-ai-accounts.md, decision 2 as amended on 2026-11-30),
+ * within each of those groups the Claude subscriptions come first, the one with
+ * the most weekly use to lose at its reset first (weeklyUseScore), and then the
+ * keys and Google Cloud, which cost per use, in the owner's order. Ties keep the owner's order.
  */
 export function orderAccounts(
   rows: {
@@ -292,20 +298,24 @@ export function orderAccounts(
     checked_at?: string | null;
   }[],
   now: Date = new Date(),
+  pick: AiPick = 'order',
 ): AiAccount[] {
-  const usable: { account: AiAccount; rank: number }[] = [];
+  const usable: { account: AiAccount; rank: number; score: number }[] = [];
   for (const r of rows) {
     const refused = refusedLately(r, now);
-    const rank = refused ? 2 : atLimit(limitsFromRow(r.limits), now) ? 1 : 0;
+    const limits = limitsFromRow(r.limits);
+    const rank = refused ? 2 : atLimit(limits, now) ? 1 : 0;
+    // Only subscriptions have a weekly limit to spend; the others go after them (-1).
+    const score = pick === 'most_left' ? (r.provider === 'claude' ? weeklyUseScore(limits, now) : -1) : 0;
     const marked = refused ? { refused: true as const } : {};
     if (r.provider === 'vertex' && r.settings?.project && r.settings.region) {
-      usable.push({ account: { id: r.id, provider: 'vertex', project: r.settings.project, region: r.settings.region, ...marked }, rank });
+      usable.push({ account: { id: r.id, provider: 'vertex', project: r.settings.project, region: r.settings.region, ...marked }, rank, score });
     } else if (r.provider === 'claude' || r.provider === 'anthropic') {
-      usable.push({ account: { id: r.id, provider: r.provider, ...marked }, rank });
+      usable.push({ account: { id: r.id, provider: r.provider, ...marked }, rank, score });
     }
   }
-  // A stable sort: the owner's order within each rank.
-  return usable.sort((a, b) => a.rank - b.rank).map((u) => u.account);
+  // A stable sort: the owner's order within each rank and score.
+  return usable.sort((a, b) => a.rank - b.rank || b.score - a.score).map((u) => u.account);
 }
 
 /** What tokens cost on an account: list price for a key or Google Cloud; nothing per token on a subscription. */

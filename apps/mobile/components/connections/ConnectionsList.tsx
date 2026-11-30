@@ -1,4 +1,4 @@
-import { type CatalogueConnector, type Connection, CONNECTORS, type KeyRow, keyRows, secretLabelFromName, summarizeUsage } from '@ghostaff/shared';
+import { type AiPick, type CatalogueConnector, type Connection, CONNECTORS, type KeyRow, keyRows, secretLabelFromName, summarizeUsage } from '@ghostaff/shared';
 import { setAiOrder } from '@ghostaff/shared/services';
 import { router, useGlobalSearchParams, usePathname } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -11,7 +11,7 @@ import { Button, ListRow, ListSection, ScreenTitle } from '@/components/ui';
 import { aiAccountName, aiUsageLine } from '@/lib/connections';
 import { namesList } from '@/lib/keys';
 import { useAgents } from '@/lib/hooks/useAgents';
-import { useAiUsage, useConnections, useEngine } from '@/lib/hooks/useConnections';
+import { useAiPick, useAiUsage, useConnections, useEngine } from '@/lib/hooks/useConnections';
 import { useOrgSecrets } from '@/lib/hooks/useOrgSecrets';
 import { usePendingGuides } from '@/lib/hooks/usePendingGuides';
 import { desktopSection, useIsDesktop, useReplacesBeside } from '@/lib/layout';
@@ -26,7 +26,9 @@ import { usePalette } from '@/lib/theme';
 // row opens the connection's page (conexiones/[id], conexiones/ia/[provider]?id=),
 // where it is checked or removed. The AI accounts are listed in the order the
 // agents try them, each with its usage, and an owner moves them up and down
-// (multiple-ai-accounts.md). The engine keeps every token and key in the vault;
+// (multiple-ai-accounts.md). With two Claude subscriptions or more, an owner
+// also chooses which one they use first: the first in the list, or the one with
+// the most use to lose at its weekly reset (decision 2). The engine keeps every token and key in the vault;
 // this screen only ever sees an account's email or a key's last 4 characters.
 // «Accesos de tus agentes» lists the guided accesses (an agent's own user or key in
 // an app, given through a guide) with «Quitar» for owners (guided-access.md), and
@@ -61,6 +63,7 @@ export function ConnectionsList() {
   const engine = useEngine();
   const pending = usePendingGuides(active?.id ?? null, active?.role === 'owner');
   const [moveError, setMoveError] = useState<string | null>(null);
+  const aiPick = useAiPick(active?.id ?? null);
   const desktop = useIsDesktop();
   const top = useTabStackScreenTop();
   const replace = useReplacesBeside();
@@ -96,6 +99,8 @@ export function ConnectionsList() {
     }
     await reload();
   };
+  const subscriptions = aiAccounts.filter((a) => a.provider === 'claude').length;
+  const mostLeft = aiPick.pick === 'most_left';
 
   return (
     <ScrollView
@@ -138,7 +143,9 @@ export function ConnectionsList() {
             footer={
               moveError ??
               (aiAccounts.length > 1
-                ? 'Tus agentes usan la primera. Si falla o llega a su límite, siguen con la siguiente.'
+                ? mostLeft && subscriptions > 0
+                  ? 'Tus agentes usan primero la suscripción de Claude con más uso por gastar antes de que se renueve. Las claves de API y Google Cloud van después.'
+                  : 'Tus agentes usan la primera. Si falla o llega a su límite, siguen con la siguiente.'
                 : 'Tus agentes trabajan con esta cuenta, y su factura llega a tu nombre.')
             }
           >
@@ -170,6 +177,22 @@ export function ConnectionsList() {
             Aún no hay ninguna cuenta de IA, y sin una tus agentes no pueden contestar. Añádela con «Añadir conexión».
           </Text>
         )}
+
+        {/* Shown with one subscription too while it is chosen, so it can be undone where it was made. */}
+        {owner && aiPick.pick && (subscriptions > 1 || mostLeft) ? (
+          <ListSection header="Qué cuenta usan primero" footer={aiPick.error ?? undefined}>
+            {PICKS.map((p) => (
+              <ListRow
+                key={p.value}
+                testID={`ai-pick-${p.value}`}
+                title={p.title}
+                subtitle={p.line}
+                checked={aiPick.pick === p.value}
+                onPress={aiPick.pick === p.value ? () => {} : () => void aiPick.choose(p.value)}
+              />
+            ))}
+          </ListSection>
+        ) : null}
 
         {accounts.length > 0 ? (
           <ListSection header="Cuentas">
@@ -214,6 +237,12 @@ export function ConnectionsList() {
     </ScrollView>
   );
 }
+
+/** The two ways an owner picks which AI account the agents use first (multiple-ai-accounts.md, decision 2). */
+const PICKS: readonly { value: AiPick; title: string; line: string }[] = [
+  { value: 'order', title: 'En el orden de la lista', line: 'La primera. Si falla o llega a su límite, la siguiente.' },
+  { value: 'most_left', title: 'La que tenga más uso libre', line: 'La suscripción con más uso por gastar antes de que se renueve.' },
+];
 
 /** One key in Claves: its label, the agents that get it, and whether it waits, failed or is missing. */
 function KeyListRow({ row, selected, chevron, onPress }: { row: KeyRow; selected?: boolean; chevron: boolean; onPress: () => void }) {

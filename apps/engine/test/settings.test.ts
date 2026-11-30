@@ -126,6 +126,10 @@ describe('what settings_read tells the main agent about each agent', () => {
     expect(agents[0].job).toBeNull();
   });
 
+  it('says how the AI accounts are picked, the owner\'s order when nothing was chosen', async () => {
+    expect((await read()).ai_accounts_pick).toBe('order');
+  });
+
   it('gives its own timetable, which is not a routine', async () => {
     const { agents } = await read();
     expect(agents[1]).toMatchObject({ runs: 'own_runner', schedule: { cron: '0 9 * * *', timezone: 'Europe/Madrid' } });
@@ -382,5 +386,37 @@ describe("the company's name and logo", () => {
     await expect(tool('settings_set_logo').describe!(ctxWith(company, logo), { remove: true })).rejects.toBeInstanceOf(SettingError);
     await tool('settings_set_logo').run(ctxWith({ ...company, logo_path: 'orgs/o/x.jpg' }, logo), { remove: true });
     expect(removed).toBe(true);
+  });
+});
+
+describe('how the AI accounts are picked (multiple-ai-accounts.md, decision 2)', () => {
+  const tool = SETTING_TOOLS.find((t) => t.name === 'settings_ai_pick')!;
+  const ctxWith = (aiPick: unknown) => {
+    const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: { name: 'Panadería', kind: 'company', logo_path: null, ai_pick: aiPick }, error: null }) };
+    const calls: unknown[] = [];
+    const client = { from: () => q, rpc: async (...a: unknown[]) => (calls.push(a), { data: null, error: null }) } as unknown as SupabaseClient;
+    return { ctx: { client, orgId: 'o', agentId: 'a' } as SettingsContext, calls };
+  };
+
+  it('is a setting the main agent proposes and an owner approves', () => {
+    expect(DATABASE_FUNCTIONS.set_ai_pick).toEqual({ reach: 'agent', tool: 'settings_ai_pick' });
+    expect(tool.writes).toBe(true);
+  });
+
+  it('shows the way now and after, and sets it through the function the screen calls', async () => {
+    const { ctx, calls } = ctxWith('order');
+    expect(await tool.describe!(ctx, { pick: 'most_left' })).toEqual({
+      label: 'Cambiar qué cuenta de IA usan primero',
+      preview: 'Ahora: en el orden de la lista\nDespués: la suscripción con más uso por gastar antes de que se renueve',
+    });
+    await tool.run(ctx, { pick: 'most_left' });
+    expect(calls).toEqual([['set_ai_pick', { target_org: 'o', pick: 'most_left' }]]);
+  });
+
+  it('refuses a way there is not', async () => {
+    const { ctx, calls } = ctxWith('order');
+    await expect(tool.describe!(ctx, { pick: 'random' })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.run(ctx, { pick: 'random' })).rejects.toBeInstanceOf(SettingError);
+    expect(calls).toEqual([]);
   });
 });
