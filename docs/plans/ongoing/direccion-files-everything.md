@@ -30,7 +30,7 @@ Rejected: the engine filing by itself (a note per file, written without the mode
 
 1. [x] Tests first (`apps/engine/test/chat.test.ts`): the note names photos, files, voice notes, forwards and links of the newest person messages only; none for plain text, for another agent, in General, without memory; the system prompt stays the same with and without it; a personal space's prompt files what is the person's, a company's still refuses it.
 2. [x] `chat.ts`: `MEMORY_KEEPER_LINES` reworded as `keeperLines`, `MEMORY_LINES` as `memoryLines`, the personal space's lines, `filingNote` on the last turn; `ChatStore.org` in `chatStore.ts` (with a `chatStore.db.test.ts` check) and every fake.
-3. [ ] `pnpm check`; land with `pnpm pr:land`.
+3. [x] `pnpm check`; landed as ghostaff-ai/app#167 (2026-11-30), on beta the same day (CI's «Deploy beta» green). At that moment `memories` on beta still held one note.
 4. [ ] On beta, a real turn (business-brain.md task 9): a photo, a link and a voice note to Dirección in a personal space; each filed in `memories`, the reply says where; ask about it after.
 
 ### Follow-ups (each its own PR)
