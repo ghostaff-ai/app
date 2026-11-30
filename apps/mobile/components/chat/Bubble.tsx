@@ -94,7 +94,11 @@ export function Bubble({
           accessibilityHint={onLongPress ? 'Mantén pulsado para reaccionar, responder y más' : undefined}
           accessibilityActions={onLongPress ? [{ name: 'longpress', label: 'Opciones del mensaje' }] : undefined}
           onAccessibilityAction={onLongPress ? () => onLongPress() : undefined}
-          className={`${shape} px-2.5 pb-1.5 pt-1.5`}
+          // max-w-full: it sizes to its content, and on iOS (Yoga) a row of a marker or
+          // icon beside shrinking text (a list item, a card's title) asks for that
+          // marker's width more than the column has. Capped, the row gets the
+          // column's width and its text wraps inside it instead of off the screen.
+          className={`${shape} max-w-full px-2.5 pb-1.5 pt-1.5`}
           style={shadow}
         >
           {tail ? (

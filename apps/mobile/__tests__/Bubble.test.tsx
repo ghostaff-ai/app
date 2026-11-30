@@ -48,6 +48,14 @@ describe('a message bubble', () => {
     expect(bubble).not.toContain('border');
   });
 
+  it('never grows past its column, whatever a row inside it asks for', async () => {
+    // On iOS (Yoga) a row of marker + shrinking text inside a bubble sized to its
+    // content asked for the marker's width more than the column had: an agent's
+    // reply with a list ran off the right of the screen, its text cut.
+    await render(<MessageView message={{ ...base, parts: [{ type: 'text', text: '- uno\n- dos' }] }} mine={false} showAuthor names={[]} />);
+    expect(classOf('Ana: - uno\n- dos')).toMatch(/\bmax-w-full\b/);
+  });
+
   it('draws the tail on the first of a run only', async () => {
     const { rerender } = await render(<MessageView message={base} mine showAuthor names={[]} />);
     expect(screen.getByTestId('bubble-tail')).toBeTruthy();
