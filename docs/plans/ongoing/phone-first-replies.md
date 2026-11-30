@@ -2,7 +2,7 @@
 
 **Priority:** high — every agent's long answers are hard to read on a phone, the place people read them
 **Gate:** none
-**Next:** the beta check (task 6): a run that leaves a PNG and a PDF in `~/outbox/`, seen on a phone
+**Next:** seeing it in the app on a phone, once a beta build exists for develop's native fingerprint (every cloud build fails since the share extension, `65767f4`); then tighten the text if it still repeats the image
 
 Jaime, 2026-11-30, after Dirección answered a request for a team map with five long paragraphs and a path in the
 record («le pido un html y me da un link a no sé dónde»): replies should be visual by default, for every agent of
@@ -75,4 +75,10 @@ from the old engine (said in the report). Accepted: no run of La Mesa or Product
   `20261130600000_run_outbox.sql`, pgTAP `run_outbox.test.sql` (renamed from `agent_audio.test.sql`), the agent's
   bubble drawing its files. A run's conversation (`indication`) now names the files in it, as a chat turn already did.
 - [x] Landed as #169 (2026-11-30), merge `0275277` on develop; the beta deploys it from there.
-- [ ] Task 6, the beta check.
+- [ ] Task 6, the beta check. **2026-11-30, 21:16, on the beta:** asked Legal in Jaime's chat (thread `9534b9b1`, run
+  `c5ab0cad`) for «un resumen visual de los plazos de una SL… como imagen y también en PDF», without naming the outbox.
+  It made a phone page with chromium and the chat got, after its text, «Plazos de una SL.pdf» (2 pages) and
+  «Plazos de una SL.png» (860×2700, with `width`/`height`), both in `documents` at the message's folder; the run was
+  noteworthy and its `outbox` emptied. Seen: the PDF goes before the image (names sort `.pdf` < `.png`), and the text
+  kept five two-to-three-line points repeating what the image shows. Left: the app on a phone, which needs a beta
+  build (the cloud `Beta` workflow fails on `eas build` since `65767f4`, the share extension's native change).
