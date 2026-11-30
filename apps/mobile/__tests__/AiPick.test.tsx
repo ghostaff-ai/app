@@ -87,6 +87,15 @@ describe('which AI account the agents use first', () => {
     expect(choice('order')).toBeChecked();
   });
 
+  it('stays with a single subscription while it is chosen, so it can be undone', async () => {
+    mockItems = [ai('k', 'anthropic', '1234'), ai('s1', 'claude', 'ana@example.com')];
+    mockGetPick.mockResolvedValue('most_left');
+    await render(<Connections />);
+    expect(await screen.findByText('Qué cuenta usan primero')).toBeOnTheScreen();
+    expect(choice('most_left')).toBeChecked();
+    expect(screen.getByText(/Las claves de API y Google Cloud van después/)).toBeOnTheScreen();
+  });
+
   it('is not there with a single subscription, nor for a member', async () => {
     mockItems = [ai('s1', 'claude', 'ana@example.com'), ai('k', 'anthropic', '1234')];
     const { unmount } = await render(<Connections />);

@@ -30,7 +30,7 @@ import {
 import { shortDate } from '@/lib/format';
 import { success } from '@/lib/haptics';
 import { useAgents } from '@/lib/hooks/useAgents';
-import { useAiUsage, useConnections, useEngine } from '@/lib/hooks/useConnections';
+import { useAiPick, useAiUsage, useConnections, useEngine } from '@/lib/hooks/useConnections';
 import { supabase } from '@/lib/supabase';
 import { DESKTOP_PAGE, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
@@ -46,7 +46,8 @@ import { usePalette } from '@/lib/theme';
 // accounts, even two sign-ins to one subscription; each has its name, its usage
 // and its place in the order (set in Conexiones). A new account goes last, as a
 // spare: while it is not first, its page says which account the agents use
-// before it and lets an owner put it first (Jaime, 2026-11-23).
+// before it and lets an owner put it first (Jaime, 2026-11-23), unless an owner
+// chose the subscription with the most use left first (decision 2, 2026-11-30).
 
 const regionLabels = VERTEX_EU_REGIONS.map((r) => REGION_NAMES[r] ?? r);
 const regionFromLabel = (label: string | null) => VERTEX_EU_REGIONS.find((r) => (REGION_NAMES[r] ?? r) === label) ?? null;
@@ -56,6 +57,7 @@ export default function AiPage() {
   const { active } = useActiveOrg();
   const { items, loaded, reload } = useConnections(active?.id ?? null);
   const usage = useAiUsage(active?.id ?? null);
+  const aiPick = useAiPick(active?.id ?? null);
   const agents = useAgents(active?.id ?? null);
   const desktop = useIsDesktop();
   const engine = useEngine();
@@ -70,7 +72,8 @@ export default function AiPage() {
   if (id && loaded && !connection) return <Notice title="Esta cuenta de IA ya no está conectada" />;
   const canEdit = active.role === 'owner';
   const sameKind = items.filter((i) => i.kind === 'ai' && i.provider === provider);
-  const ahead = connection ? aiAccountAhead(items, connection.id) : null;
+  // With the subscription with the most use left first, the list's order no longer says which goes first.
+  const ahead = connection && aiPick.pick !== 'most_left' ? aiAccountAhead(items, connection.id) : null;
   // The new account's own page from now on: its name, its usage, its place.
   const done = async (made: Connection) => {
     success();

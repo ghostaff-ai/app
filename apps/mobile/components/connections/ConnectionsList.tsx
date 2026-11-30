@@ -64,7 +64,6 @@ export function ConnectionsList() {
   const pending = usePendingGuides(active?.id ?? null, active?.role === 'owner');
   const [moveError, setMoveError] = useState<string | null>(null);
   const aiPick = useAiPick(active?.id ?? null);
-  const [pickError, setPickError] = useState<string | null>(null);
   const desktop = useIsDesktop();
   const top = useTabStackScreenTop();
   const replace = useReplacesBeside();
@@ -101,11 +100,7 @@ export function ConnectionsList() {
     await reload();
   };
   const subscriptions = aiAccounts.filter((a) => a.provider === 'claude').length;
-  const choosePick = async (next: AiPick) => {
-    if (next === aiPick.pick) return;
-    setPickError(null);
-    if (!(await aiPick.choose(next))) setPickError('No hemos podido guardarlo. Inténtalo de nuevo.');
-  };
+  const mostLeft = aiPick.pick === 'most_left';
 
   return (
     <ScrollView
@@ -148,8 +143,8 @@ export function ConnectionsList() {
             footer={
               moveError ??
               (aiAccounts.length > 1
-                ? aiPick.pick === 'most_left' && subscriptions > 1
-                  ? 'Tus agentes usan primero la suscripción de Claude con más uso por gastar antes de que se renueve. Las claves de API van después.'
+                ? mostLeft && subscriptions > 0
+                  ? 'Tus agentes usan primero la suscripción de Claude con más uso por gastar antes de que se renueve. Las claves de API y Google Cloud van después.'
                   : 'Tus agentes usan la primera. Si falla o llega a su límite, siguen con la siguiente.'
                 : 'Tus agentes trabajan con esta cuenta, y su factura llega a tu nombre.')
             }
@@ -183,8 +178,9 @@ export function ConnectionsList() {
           </Text>
         )}
 
-        {owner && subscriptions > 1 && aiPick.pick ? (
-          <ListSection header="Qué cuenta usan primero" footer={pickError ?? undefined}>
+        {/* Shown with one subscription too while it is chosen, so it can be undone where it was made. */}
+        {owner && aiPick.pick && (subscriptions > 1 || mostLeft) ? (
+          <ListSection header="Qué cuenta usan primero" footer={aiPick.error ?? undefined}>
             {PICKS.map((p) => (
               <ListRow
                 key={p.value}
@@ -192,7 +188,7 @@ export function ConnectionsList() {
                 title={p.title}
                 subtitle={p.line}
                 checked={aiPick.pick === p.value}
-                onPress={() => void choosePick(p.value)}
+                onPress={aiPick.pick === p.value ? () => {} : () => void aiPick.choose(p.value)}
               />
             ))}
           </ListSection>

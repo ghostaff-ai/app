@@ -378,7 +378,7 @@ describe("the order the organisation's AI accounts are tried in", () => {
     it('puts first the subscription with the most of its week to lose at its reset, then keys and Google Cloud in the owner’s order', () => {
       const rows = [
         row('k', 'anthropic'),
-        row('s1', 'claude', week(0.1, '2026-11-28T12:00:00Z')), // reset passed: a fresh week, 6 days to go → 1/144
+        row('s1', 'claude', week(0.9, '2026-11-20T12:00:00Z')), // reset passed: a fresh week, 5 days to go → 1/120
         row('v', 'vertex', {}, { project: 'p', region: 'europe-west1' }),
         row('s2', 'claude', week(0.5, '2026-11-23T12:00:00Z')), // half left, 24 h → 1/48
         row('s3', 'claude', week(0.9, '2026-11-22T14:00:00Z')), // a tenth left, 2 h → 1/20

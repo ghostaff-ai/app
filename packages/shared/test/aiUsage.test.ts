@@ -112,6 +112,7 @@ describe('which subscription has the most use to lose (weeklyUseScore)', () => {
     expect(weeklyUseScore(null, now)).toBeCloseTo(1 / 168);
     expect(weeklyUseScore({}, now)).toBeCloseTo(1 / 168);
     expect(weeklyUseScore(week(0.5, null), now)).toBeCloseTo(0.5 / 168);
+    expect(weeklyUseScore(week(0.5, 'jueves'), now)).toBeCloseTo(0.5 / 168);
   });
 
   it('counts an unknown utilization as nothing used', () => {

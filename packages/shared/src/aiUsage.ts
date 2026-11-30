@@ -132,14 +132,15 @@ export function freshWindow(w: LimitWindow, periodMs: number, now: Date): LimitW
  * limit left, over the hours until that limit resets. The highest goes first:
  * it spends first what would otherwise be lost at the reset. A reading whose
  * reset has passed counts as a fresh week (freshWindow); no reading, or one
- * without a reset time, as a whole week left with a whole week to go; an
+ * without a reset time it can read, as a whole week left with a whole week to go; an
  * unknown utilization as nothing used.
  */
 export function weeklyUseScore(limits: Limits | null | undefined, now: Date = new Date()): number {
   const stored = limits?.sevenDay;
   const week = stored?.resetsAt ? freshWindow(stored, WEEK_MS, now) : { utilization: stored?.utilization ?? 0, resetsAt: null };
   const left = Math.min(1, Math.max(0, 1 - (week.utilization ?? 0)));
-  const hours = week.resetsAt ? (Date.parse(week.resetsAt) - now.getTime()) / HOUR_MS : WEEK_MS / HOUR_MS;
+  const resetsAt = week.resetsAt ? Date.parse(week.resetsAt) : NaN;
+  const hours = Number.isFinite(resetsAt) ? (resetsAt - now.getTime()) / HOUR_MS : WEEK_MS / HOUR_MS;
   return left / Math.max(hours, MIN_HOURS);
 }
 

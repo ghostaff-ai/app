@@ -79,16 +79,20 @@ export function useAiUsage(orgId: string | null) {
 
 /**
  * How the organisation picks its AI accounts (multiple-ai-accounts.md, decision 2):
- * null until read. `choose` saves another as the signed-in owner; false when it could not.
+ * null until read, or when it could not be read (the list then shows without it).
+ * `choose` saves another as the signed-in owner, one save at a time; `error` says
+ * when that failed, and clears with the next try or another organisation.
  */
 export function useAiPick(orgId: string | null) {
   const [pick, setPick] = useState<AiPick | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const current = useRef(orgId);
   current.current = orgId;
+  const saving = useRef(false);
   const load = useCallback(async () => {
     setPick(null);
+    setError(null);
     if (!orgId) return;
-    // Like the usage: the choice is a nicety on the list, and without it the list still shows.
     const read = await getAiPick(supabase, orgId).catch(() => null);
     if (current.current === orgId) setPick(read);
   }, [orgId]);
@@ -96,17 +100,20 @@ export function useAiPick(orgId: string | null) {
     void load();
   }, [load]);
   const choose = useCallback(
-    async (next: AiPick): Promise<boolean> => {
-      if (!orgId) return false;
+    async (next: AiPick) => {
+      if (!orgId || saving.current) return;
+      saving.current = true;
+      setError(null);
       try {
         await setAiPick(supabase, orgId, next);
         if (current.current === orgId) setPick(next);
-        return true;
       } catch {
-        return false;
+        if (current.current === orgId) setError('No hemos podido guardarlo. Inténtalo de nuevo.');
+      } finally {
+        saving.current = false;
       }
     },
     [orgId],
   );
-  return { pick, choose };
+  return { pick, error, choose };
 }
