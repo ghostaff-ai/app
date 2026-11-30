@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Linking, Modal, PanResponder, Platform, Pressable, Text, TextInput, type TextInputInstance, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
-import { clock } from '@/components/chat/RecordingBar';
+import { clock, LiveWave } from '@/components/chat/RecordingBar';
 import { ArrowUp, Camera, CaretLeft, CaretUp, Eye, FileText, Icon, ImageSquare, LockSimple, Microphone, Paperclip, Pause, PaperPlaneRight, Smiley, Trash } from '@/components/icons';
 import type { AttachKind } from '@/lib/attach';
 import { tap } from '@/lib/haptics';
@@ -480,17 +480,6 @@ export function Composer({
           <EmojiPicker onPick={(e) => change(text + e)} />
         </View>
       ) : null}
-    </View>
-  );
-}
-
-/** The latest levels as bars, newest on the right, while recording. */
-function LiveWave({ levels, colour }: { levels: number[]; colour: string }) {
-  return (
-    <View className="h-6 flex-1 flex-row items-center justify-end gap-[2px] overflow-hidden" accessibilityElementsHidden>
-      {levels.map((l, i) => (
-        <View key={i} style={{ width: 2.5, height: Math.max(3, l * 22), borderRadius: 2, backgroundColor: colour }} />
-      ))}
     </View>
   );
 }
