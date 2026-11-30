@@ -2,7 +2,7 @@
 
 **Priority:** high — every agent's long answers are hard to read on a phone, the place people read them
 **Gate:** none
-**Next:** the beta check (task 6), once the PR lands
+**Next:** the beta check (task 6): a run that leaves a PNG and a PDF in `~/outbox/`, seen on a phone
 
 Jaime, 2026-11-30, after Dirección answered a request for a team map with five long paragraphs and a path in the
 record («le pido un html y me da un link a no sé dónde»): replies should be visual by default, for every agent of
@@ -74,4 +74,5 @@ from the old engine (said in the report). Accepted: no run of La Mesa or Product
   prompt), `runOutbox.ts` (replaces `agentAudio.ts`), the runner's `outbox.ts` with png, jpg and pdf, migration
   `20261130600000_run_outbox.sql`, pgTAP `run_outbox.test.sql` (renamed from `agent_audio.test.sql`), the agent's
   bubble drawing its files. A run's conversation (`indication`) now names the files in it, as a chat turn already did.
+- [x] Landed as #169 (2026-11-30), merge `0275277` on develop; the beta deploys it from there.
 - [ ] Task 6, the beta check.
