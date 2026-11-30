@@ -238,3 +238,31 @@ describe('an agent’s audio in the chat (agent-audio.md)', () => {
     expect(screen.getByText('21:00')).toBeTruthy();
   });
 });
+
+describe('an agent’s picture or PDF in the chat (phone-first-replies.md)', () => {
+  const message = (parts: ChatMessage['parts']): ChatMessage => ({
+    id: 'm3',
+    threadId: 't1',
+    authorKind: 'agent',
+    authorUserId: null,
+    authorAgentId: 'direccion',
+    authorName: 'Dirección',
+    parts,
+    state: 'done',
+    steps: [],
+    createdAt: now(),
+  });
+
+  it('draws its picture in the bubble, to see in full', async () => {
+    const picture = { type: 'document', path: 'o/t/m3/Mapa.png', mediaType: 'image/png', name: 'Mapa del equipo.png', size: 90_000, width: 430, height: 1800 };
+    await render(<MessageView message={message([picture])} mine={false} showAuthor names={[]} />);
+    expect(screen.getByLabelText('Foto Mapa del equipo.png, ver en grande')).toBeTruthy();
+    expect(screen.getByLabelText('Dirección: Mapa del equipo.png')).toBeTruthy();
+  });
+
+  it('draws its PDF as a card that opens it', async () => {
+    const pdf = { type: 'document', path: 'o/t/m3/Mapa.pdf', mediaType: 'application/pdf', name: 'Mapa del equipo.pdf', size: 240_000 };
+    await render(<MessageView message={message([pdf])} mine={false} showAuthor names={[]} />);
+    expect(screen.getByLabelText('Abrir Mapa del equipo.pdf, 234 kB')).toBeTruthy();
+  });
+});

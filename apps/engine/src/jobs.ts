@@ -12,8 +12,8 @@
 // 12). Every report syncs the
 // organisation's record, so a decision the agent opened is in the inbox at once.
 
-import { atLimit, audioLines, type ChatMessage, type Limits, limitsFromEvent, messageText, type TokenUsage, tokensFromUsage } from '@ghostaff/shared';
-import { dropRunAudio, postRunAudio, type RunAudioStore } from './agentAudio';
+import { atLimit, audioLines, type ChatMessage, fileLine, isDocumentPart, type Limits, limitsFromEvent, messageText, type TokenUsage, tokensFromUsage } from '@ghostaff/shared';
+import { dropOutbox, postOutbox, type RunOutboxStore } from './runOutbox';
 import type { ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { Refusal } from './connections';
 import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, pickSubscription, type RunnerDeps, runnerReporter } from './runner';
@@ -115,8 +115,8 @@ export interface JobDeps {
   syncOrg(orgId: string): Promise<void>;
   /** Ghostaff's own runner (runner.ts); off when not configured. */
   runner?: RunnerDeps;
-  /** The audio a run on our runner uploads before it reports (agentAudio.ts); off when not configured. */
-  audio?: RunAudioStore;
+  /** What a run on our runner leaves in its outbox, uploaded before it reports (runOutbox.ts); off when not configured. */
+  outbox?: RunOutboxStore;
 }
 
 /** What a job's runner reads as `AGENTE_CANAL`: the answer goes back through the engine, not Telegram. */
@@ -135,7 +135,7 @@ export function indication(thread: ChatThreadHead, messages: ChatMessage[]): str
   const lines = messages
     .filter((m) => m.authorKind === 'person' || m.state === 'done')
     .flatMap((m) => {
-      const body = [messageText(m.parts).trim(), ...audioLines(m.parts)].filter(Boolean).join('\n\n');
+      const body = [messageText(m.parts).trim(), ...audioLines(m.parts), ...m.parts.filter(isDocumentPart).map(fileLine)].filter(Boolean).join('\n\n');
       const who = m.authorKind === 'agent' ? 'agente' : 'persona';
       return body ? [`<mensaje de="${esc(m.authorName)}" tipo="${who}">${esc(body)}</mensaje>`] : [];
     });
@@ -348,10 +348,10 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
   const why = report.refused && !report.ok ? [await refusedText(chat, deps, run), report.text].filter(Boolean).join('\n\n') : report.text;
   const said = report.ok ? (report.text ?? 'He acabado sin nada que contar.') : `No he podido acabar.${why ? `\n\n${why}` : ''}`;
   const text = [said, ...decisionLines(report.decisions)].join('\n');
-  // Whether its words are news; the audio it made always is (agent-audio.md), posted after them.
+  // Whether its words are news; what it left in its outbox always is (phone-first-replies.md), posted after them.
   const told = !report.ok || report.noteworthy || report.decisions.length > 0;
-  const audio = reporter && deps.audio ? await deps.audio.list(run.id).catch(() => []) : [];
-  const noteworthy = told || audio.length > 0;
+  const outbox = reporter && deps.outbox ? await deps.outbox.list(run.id).catch(() => []) : [];
+  const noteworthy = told || outbox.length > 0;
 
   const took = await deps.jobs.finishRun(run.id, {
     state: report.ok ? 'done' : 'failed',
@@ -369,27 +369,27 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
   // The decisions it opened, in the inbox now rather than at the next tick.
   await deps.syncOrg(agent.orgId).catch((e) => log.error('engine.run.report.sync.failed', { orgId: agent.orgId, error: e }));
 
-  const postAudio = () => (audio.length ? postRunAudio(deps, agent, run.id, audio) : Promise.resolve(0));
+  const postFiles = () => (outbox.length ? postOutbox(deps, agent, run.id, outbox) : Promise.resolve(0));
   if (run.messageId && run.threadId) {
-    // A routine with nothing to tell leaves nothing in the chat (agent-routines.md), but its audio.
+    // A routine with nothing to tell leaves nothing in the chat (agent-routines.md), but its outbox.
     if (run.routineId && report.ok && !told) {
       await chat.chat.deleteMessage(run.messageId).catch((e) => log.error('engine.routine.quietAnswer.remove.failed', { runId: run.id, error: e }));
-      await postAudio();
+      await postFiles();
       return { run: run.id, threadId: null };
     }
     await chat.chat.updateReply(run.messageId, { text, state: report.ok ? 'done' : 'failed', steps: ['Trabajando en ello', 'Hecho'] });
-    await postAudio();
+    await postFiles();
     await chat.chat.touchThread(run.threadId).catch(() => {});
     return { run: run.id, threadId: run.threadId };
   }
   if (run.brief && run.threadId) {
     // Launched by the main agent from a chat it left free (delegation.ts): the answer is a new message there.
     await deps.jobs.postInThread(run.threadId, agent, text);
-    await postAudio();
+    await postFiles();
     return { run: run.id, threadId: run.threadId };
   }
   if (told) await deps.jobs.postToAgentChat(agent, text);
-  await postAudio();
+  await postFiles();
   return { run: run.id, threadId: null };
 }
 
@@ -411,7 +411,7 @@ export async function expireRuns(chat: ChatDeps, deps: JobDeps, now: Date = new 
   const stale = await deps.jobs.staleRuns(new Date(now.getTime() - RUN_DEADLINE_MS), now);
   for (const r of stale) {
     if (!(await deps.jobs.finishRun(r.id, { state: 'failed', summary: null, noteworthy: true, decisionsOpened: 0 }))) continue;
-    await dropRunAudio(deps, r.id).catch((e) => log.error('engine.run.audio.remove.failed', { runId: r.id, error: e }));
+    await dropOutbox(deps, r.id).catch((e) => log.error('engine.run.outbox.remove.failed', { runId: r.id, error: e }));
     if (r.messageId) {
       await chat.chat
         .updateReply(r.messageId, { text: 'No he podido acabar: el trabajo se cortó sin terminar. Vuelve a pedírmelo.', state: 'failed' })

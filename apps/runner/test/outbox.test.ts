@@ -18,6 +18,17 @@ describe('what leaves ~/outbox/', () => {
     expect(skipped).toEqual([]);
   });
 
+  it('takes images and PDFs too, a report as a picture and its detail (phone-first-replies.md)', () => {
+    const { take, skipped } = pickOutbox([file('Mapa del equipo.png'), file('Mapa del equipo.pdf'), file('Foto.JPG'), file('Otra.jpeg'), file('Mapa.html')], AGENT);
+    expect(take).toEqual([
+      { name: 'Foto.JPG', title: 'Foto', mediaType: 'image/jpeg' },
+      { name: 'Mapa del equipo.pdf', title: 'Mapa del equipo', mediaType: 'application/pdf' },
+      { name: 'Mapa del equipo.png', title: 'Mapa del equipo', mediaType: 'image/png' },
+      { name: 'Otra.jpeg', title: 'Otra', mediaType: 'image/jpeg' },
+    ]);
+    expect(skipped).toEqual([{ name: 'Mapa.html', why: 'solo salen mp3, m4a, png, jpg o pdf' }]);
+  });
+
   it('skips, saying why, a link, someone else’s file, another type, an empty or too large one, and past four', () => {
     const { take, skipped } = pickOutbox(
       [
@@ -68,8 +79,8 @@ describe('what leaves ~/outbox/', () => {
 
   it('says in the report what didn’t go out', () => {
     expect(outboxNote([], [])).toBeNull();
-    expect(outboxNote([{ name: 'c.wav', why: 'solo salen mp3 o m4a' }], ['La Mesa (ES).mp3'])).toBe(
-      'No han salido estos archivos de ~/outbox/:\n- «c.wav»: solo salen mp3 o m4a\n- «La Mesa (ES).mp3»: no se ha podido subir',
+    expect(outboxNote([{ name: 'c.wav', why: 'solo salen mp3, m4a, png, jpg o pdf' }], ['La Mesa (ES).mp3'])).toBe(
+      'No han salido estos archivos de ~/outbox/:\n- «c.wav»: solo salen mp3, m4a, png, jpg o pdf\n- «La Mesa (ES).mp3»: no se ha podido subir',
     );
   });
 });

@@ -4,7 +4,7 @@ import { atLimit, type ChatMessage, type Limits, mergeLimits } from '@ghostaff/s
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import type { AiUse, ChatAgent, ChatStore, ChatThreadHead } from '../src/chat';
-import { audioTitle, looksLikeAudio, type RunAudio, type RunAudioStore } from '../src/agentAudio';
+import { imageSize, looksLike, type OutboxItem, outboxName, type RunOutboxStore } from '../src/runOutbox';
 import { toTurns } from '../src/chat';
 import { refusedLately } from '../src/chatStore';
 import { sweepTranscripts, type TranscriptStore } from '../src/transcripts';
@@ -301,30 +301,30 @@ function setup(
       notedSecrets.push({ orgId, used, missing });
     },
   };
-  // The bucket, the runs' lists and the posted messages, in memory (agentAudio.ts).
+  // The buckets, the runs' lists and the posted messages, in memory (runOutbox.ts); a stored file's key is <bucket>:<path>.
   const bucket = new Map<string, { bytes: number; mediaType: string }>();
-  const runAudio = new Map<string, RunAudio[]>();
-  const posted: Array<{ agent: string; audio: RunAudio }> = [];
-  const audio: RunAudioStore = {
-    put: async (path, bytes, mediaType) => {
-      bucket.set(path, { bytes: bytes.byteLength, mediaType });
+  const runOutbox = new Map<string, OutboxItem[]>();
+  const posted: Array<{ agent: string; item: OutboxItem }> = [];
+  const outbox: RunOutboxStore = {
+    put: async (b, path, bytes, mediaType) => {
+      bucket.set(`${b}:${path}`, { bytes: bytes.byteLength, mediaType });
     },
-    remove: async (paths) => {
-      for (const p of paths) bucket.delete(p);
+    remove: async (b, paths) => {
+      for (const p of paths) bucket.delete(`${b}:${p}`);
     },
-    list: async (id) => [...(runAudio.get(id) ?? [])],
-    add: async (id, a) => {
-      runAudio.set(id, [...(runAudio.get(id) ?? []), a]);
+    list: async (id) => [...(runOutbox.get(id) ?? [])],
+    add: async (id, item) => {
+      runOutbox.set(id, [...(runOutbox.get(id) ?? []), item]);
     },
     clear: async (id) => {
-      runAudio.delete(id);
+      runOutbox.delete(id);
     },
-    post: async (agent, a) => {
-      posted.push({ agent: agent.name, audio: a });
+    post: async (agent, item) => {
+      posted.push({ agent: agent.name, item });
     },
   };
   const jobDeps: JobDeps = {
-    audio,
+    outbox,
     jobs,
     launch: async (job, env, o) => {
       if (opts.launchFails) throw new Error('403');
@@ -400,7 +400,7 @@ function setup(
   return {
     ask, fetchSpec, report, post, stored, app, updates, launched, runs, notices, agents, vault, chatDeps, jobDeps, used, subscriptionOf, deleted, thread, tokenAccess, limits,
     skipped, ciAsked, notedSecrets,
-    bucket, runAudio, posted,
+    bucket, runOutbox, posted,
     setNow: (d: Date) => {
       now = d;
     },
@@ -1266,11 +1266,16 @@ describe('limits on our runner (the legacy arranque’s recursos and ritmo)', ()
   });
 });
 
-describe('audio from an agent (agent-audio.md)', () => {
+describe('a run’s outbox: audio, images and PDFs (agent-audio.md, phone-first-replies.md)', () => {
   const MP3 = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 1, 2, 3]);
   const M4A = new Uint8Array([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20]);
-  const upload = (t: ReturnType<typeof setup>, run: string, nonce: string | null, o: { title?: string; type?: string; body?: Uint8Array; as?: string } = {}) =>
-    t.app.request(`/runs/${run}/audio?${new URLSearchParams({ title: o.title ?? 'La Mesa 2026-11-30 (ES)' })}`, {
+  /** A PNG's signature and IHDR: 430 × 1800. */
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0x01, 0xae, 0, 0, 0x07, 0x08, 8, 6, 0, 0, 0]);
+  /** SOI, an APP0 of 4 bytes, then a baseline frame header: 640 × 480. */
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, 0x01, 0xe0, 0x02, 0x80, 3]);
+  const PDF = new TextEncoder().encode('%PDF-1.7\n%…');
+  const upload = (t: ReturnType<typeof setup>, run: string, nonce: string | null, o: { name?: string; type?: string; body?: Uint8Array; as?: string } = {}) =>
+    t.app.request(`/runs/${run}/outbox?${new URLSearchParams({ name: o.name ?? 'La Mesa 2026-11-30 (ES).mp3' })}`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer id-${o.as ?? RUNNER}`,
@@ -1303,40 +1308,73 @@ describe('audio from an agent (agent-audio.md)', () => {
     const { id } = (await res.json()) as { id: string };
     // In the voice notes' bucket, in the folder of the chat it will be posted in, named for its message.
     const path = `${ORG}/${THREAD}/${id}.mp3`;
-    expect(t.bucket.get(path)).toEqual({ bytes: MP3.byteLength, mediaType: 'audio/mpeg' });
-    expect(t.runAudio.get(run)).toEqual([{ id, threadId: THREAD, path, mediaType: 'audio/mpeg', title: 'La Mesa 2026-11-30 (ES)' }]);
+    expect(t.bucket.get(`voice-notes:${path}`)).toEqual({ bytes: MP3.byteLength, mediaType: 'audio/mpeg' });
+    expect(t.runOutbox.get(run)).toEqual([
+      { id, threadId: THREAD, bucket: 'voice-notes', part: { type: 'audio', path, mediaType: 'audio/mpeg', durationMs: null, title: 'La Mesa 2026-11-30 (ES)' } },
+    ]);
   });
 
-  it('refuses what isn’t an mp3 or m4a, a bad title, and a fifth file', async () => {
+  it('refuses what isn’t an mp3, m4a, png, jpeg or pdf, a bad name, and a fifth file', async () => {
     const t = setup();
     const { run, nonce } = await started(t);
     await t.fetchSpec(run, nonce);
     expect((await upload(t, run, nonce, { type: 'audio/ogg' })).status).toBe(415);
     expect((await upload(t, run, nonce, { body: new TextEncoder().encode('<html>no</html>') })).status).toBe(415);
-    expect((await upload(t, run, nonce, { type: 'audio/mp4', body: MP3 })).status).toBe(415);
-    expect((await upload(t, run, nonce, { title: '../secreto' })).status).toBe(400);
-    expect((await upload(t, run, nonce, { title: ' ' })).status).toBe(400);
+    expect((await upload(t, run, nonce, { type: 'audio/mp4', name: 'Borrador.m4a', body: MP3 })).status).toBe(415);
+    expect((await upload(t, run, nonce, { name: '../secreto.mp3' })).status).toBe(400);
+    expect((await upload(t, run, nonce, { name: ' .mp3' })).status).toBe(400);
+    expect((await upload(t, run, nonce, { name: 'Sin extensión' })).status).toBe(400);
+    expect((await upload(t, run, nonce, { name: 'Mapa.png' })).status).toBe(400); // an mp3 named .png
+    expect((await upload(t, run, nonce, { type: 'text/html', name: 'Mapa.html', body: new TextEncoder().encode('<html>') })).status).toBe(415);
+    expect((await upload(t, run, nonce, { type: 'application/pdf', name: 'Informe.pdf', body: PNG })).status).toBe(415);
+    expect((await upload(t, run, nonce, { type: 'image/png', name: 'Mapa.png', body: PNG.subarray(0, 12) })).status).toBe(415); // no IHDR
     expect((await upload(t, run, nonce, { body: new Uint8Array() })).status).toBe(400);
     expect(t.bucket.size).toBe(0);
-    expect((await upload(t, run, nonce, { type: 'audio/x-m4a', body: M4A, title: 'Borrador' })).status).toBe(201);
+    expect((await upload(t, run, nonce, { type: 'audio/mp4', body: M4A, name: 'Borrador.m4a' })).status).toBe(201);
     for (let i = 0; i < 3; i++) expect((await upload(t, run, nonce)).status).toBe(201);
     expect((await upload(t, run, nonce)).status).toBe(429);
-    expect(t.runAudio.get(run)!.map((a) => a.path.split('.').pop())).toEqual(['m4a', 'mp3', 'mp3', 'mp3']);
+    expect(t.runOutbox.get(run)!.map((a) => a.part.path.split('.').pop())).toEqual(['m4a', 'mp3', 'mp3', 'mp3']);
+  });
+
+  it('keeps an image or a PDF as a chat file, the image with its size', async () => {
+    const t = setup();
+    const { run, nonce } = await started(t);
+    await t.fetchSpec(run, nonce);
+    const png = await upload(t, run, nonce, { type: 'image/png', name: 'Mapa del equipo · noviembre.png', body: PNG });
+    expect(png.status).toBe(201);
+    const jpeg = await upload(t, run, nonce, { type: 'image/jpeg', name: 'Foto.JPG', body: JPEG });
+    expect(jpeg.status).toBe(201);
+    expect((await upload(t, run, nonce, { type: 'application/pdf', name: 'Mapa del equipo.pdf', body: PDF })).status).toBe(201);
+    const [map, photo, pdf] = t.runOutbox.get(run)!;
+    // In the chat files' bucket, under the message it will be posted as, with a storage-safe key and the real name.
+    expect(map).toEqual({
+      id: ((await png.json()) as { id: string }).id,
+      threadId: THREAD,
+      bucket: 'documents',
+      part: { type: 'document', path: `${ORG}/${THREAD}/${map!.id}/Mapa-del-equipo-noviembre.png`, mediaType: 'image/png', name: 'Mapa del equipo · noviembre.png', size: PNG.byteLength, width: 430, height: 1800 },
+    });
+    expect(photo!.part).toMatchObject({ mediaType: 'image/jpeg', name: 'Foto.JPG', width: 640, height: 480 });
+    expect(pdf!.part).toMatchObject({ mediaType: 'application/pdf', name: 'Mapa del equipo.pdf', size: PDF.byteLength });
+    expect(pdf!.part).not.toHaveProperty('width');
+    expect(t.bucket.has(`documents:${pdf!.part.path}`)).toBe(true);
+
+    await t.report({ run, nonce, ok: true, text: 'Trabajan poco: 10 h en 25 días.', noteworthy: true, decisions: [] });
+    expect(t.posted.map((p) => p.item.part.type === 'document' && p.item.part.name)).toEqual(['Mapa del equipo · noviembre.png', 'Foto.JPG', 'Mapa del equipo.pdf']);
   });
 
   it('the report posts the audio after its answer, in order, and nothing waits on the run', async () => {
     const t = setup();
     const { run, nonce } = await started(t);
     await t.fetchSpec(run, nonce);
-    await upload(t, run, nonce, { title: 'La Mesa (EN)' });
-    await upload(t, run, nonce, { title: 'La Mesa (ES)' });
+    await upload(t, run, nonce, { name: 'La Mesa (EN).mp3' });
+    await upload(t, run, nonce, { name: 'La Mesa (ES).mp3' });
     expect((await upload(t, run, nonce)).status).toBe(201);
-    t.runAudio.set(run, t.runAudio.get(run)!.slice(0, 2));
+    t.runOutbox.set(run, t.runOutbox.get(run)!.slice(0, 2));
     const res = await t.report({ run, nonce, ok: true, text: 'Aquí tienes el episodio.', noteworthy: true, decisions: [] });
     expect(res.status).toBe(200);
     expect(t.updates.at(-1)).toMatchObject({ id: 'reply-1', state: 'done', text: 'Aquí tienes el episodio.' });
-    expect(t.posted.map((p) => `${p.agent}: ${p.audio.title}`)).toEqual(['Legal: La Mesa (EN)', 'Legal: La Mesa (ES)']);
-    expect(t.runAudio.has(run)).toBe(false);
+    expect(t.posted.map((p) => `${p.agent}: ${p.item.part.type === 'audio' && p.item.part.title}`)).toEqual(['Legal: La Mesa (EN)', 'Legal: La Mesa (ES)']);
+    expect(t.runOutbox.has(run)).toBe(false);
     // A run closed takes no more.
     expect((await upload(t, run, nonce)).status).toBe(403);
   });
@@ -1347,29 +1385,33 @@ describe('audio from an agent (agent-audio.md)', () => {
     await t.fetchSpec(other.run, other.nonce);
     expect((await upload(t, other.run, other.nonce)).status).toBe(201);
     // No thread of its own: the agent's chat.
-    expect([...t.bucket.keys()][0]).toMatch(new RegExp(`^${OTHER_ORG}/x/[0-9a-f-]{36}\\.mp3$`));
+    expect([...t.bucket.keys()][0]).toMatch(new RegExp(`^voice-notes:${OTHER_ORG}/x/[0-9a-f-]{36}\\.mp3$`));
     await t.report({ run: other.run, nonce: other.nonce, ok: true, text: 'SIN NOVEDAD', noteworthy: false, decisions: [] });
     expect(t.notices).toEqual([]);
-    expect(t.posted.map((p) => p.audio.title)).toEqual(['La Mesa 2026-11-30 (ES)']);
+    expect(t.posted.map((p) => p.item.part.type === 'audio' && p.item.part.title)).toEqual(['La Mesa 2026-11-30 (ES)']);
     expect(t.runs.get(other.run)).toMatchObject({ state: 'done', noteworthy: true });
   });
 
-  it('a run closed without its report has its audio removed', async () => {
+  it('a run closed without its report has its outbox removed, from both buckets', async () => {
     const t = setup();
     const { run, nonce } = await started(t);
     await t.fetchSpec(run, nonce);
     await upload(t, run, nonce);
+    await upload(t, run, nonce, { type: 'application/pdf', name: 'Informe.pdf', body: PDF });
+    expect(t.bucket.size).toBe(2);
     t.jobDeps.jobs.staleRuns = async () => [t.runs.get(run)!];
     expect(await expireRuns(t.chatDeps, t.jobDeps)).toBe(1);
     expect(t.bucket.size).toBe(0);
-    expect(t.runAudio.has(run)).toBe(false);
+    expect(t.runOutbox.has(run)).toBe(false);
     expect(t.posted).toEqual([]);
   });
 
   it('every run is told about ~/outbox/', () => {
     const prompt = composePrompt({ agent: spec(legal), orgName: 'Órdago', repo: 'ordago-app/business', now: new Date('2026-11-30T08:00:00Z'), request: null });
     expect(prompt).toContain('`~/outbox/`');
-    expect(prompt).toContain('mp3 o m4a, hasta 25 MB, como mucho 4');
+    expect(prompt).toContain('imágenes (png o jpg), PDF y audios (mp3 o m4a), hasta 25 MB cada uno y como mucho 4');
+    expect(prompt).toContain('Quien te lee lo hace casi siempre en el móvil');
+    expect(prompt).toContain('--screenshot=');
   });
 
   it('an agent reads its audio as a line, since it can’t hear it', () => {
@@ -1383,13 +1425,22 @@ describe('audio from an agent (agent-audio.md)', () => {
     expect(turns.at(-1)).toEqual({ role: 'assistant', content: '(Audio: La Mesa (ES))' });
   });
 
-  it('titles and audio bytes', () => {
-    expect(audioTitle('  La Mesa ·  2026-11-30 (ES) ')).toBe('La Mesa · 2026-11-30 (ES)');
-    expect(audioTitle('a/b')).toBeNull();
-    expect(audioTitle('x'.repeat(121))).toBeNull();
-    expect(audioTitle('línea\nnueva')).toBe('línea nueva');
-    expect(looksLikeAudio(new Uint8Array([0xff, 0xfb, 0x90, 0]), 'audio/mpeg')).toBe(true);
-    expect(looksLikeAudio(new Uint8Array([0x3c, 0x68]), 'audio/mpeg')).toBe(false);
+  it('names, bytes and image sizes', () => {
+    expect(outboxName('  La Mesa ·  2026-11-30 (ES).mp3 ', 'audio/mpeg')).toEqual({ name: 'La Mesa · 2026-11-30 (ES).mp3', title: 'La Mesa · 2026-11-30 (ES)' });
+    expect(outboxName('a/b.mp3', 'audio/mpeg')).toBeNull();
+    expect(outboxName(`${'x'.repeat(121)}.mp3`, 'audio/mpeg')).toBeNull();
+    expect(outboxName('línea\nnueva.mp3', 'audio/mpeg')).toEqual({ name: 'línea nueva.mp3', title: 'línea nueva' });
+    expect(outboxName('Mapa.jpeg', 'image/jpeg')).toEqual({ name: 'Mapa.jpeg', title: 'Mapa' });
+    expect(outboxName('Mapa.pdf', 'image/png')).toBeNull();
+    expect(looksLike(new Uint8Array([0xff, 0xfb, 0x90, 0]), 'audio/mpeg')).toBe(true);
+    expect(looksLike(new Uint8Array([0x3c, 0x68]), 'audio/mpeg')).toBe(false);
+    expect(looksLike(PDF, 'application/pdf')).toBe(true);
+    expect(looksLike(PNG, 'image/png')).toBe(true);
+    expect(looksLike(JPEG, 'image/png')).toBe(false);
+    expect(imageSize(PNG, 'image/png')).toEqual({ width: 430, height: 1800 });
+    expect(imageSize(JPEG, 'image/jpeg')).toEqual({ width: 640, height: 480 });
+    expect(imageSize(JPEG.subarray(0, 12), 'image/jpeg')).toBeNull();
+    expect(imageSize(new Uint8Array([0xff, 0xd8, 0x00, 0x00, 0, 0]), 'image/jpeg')).toBeNull();
   });
 });
 

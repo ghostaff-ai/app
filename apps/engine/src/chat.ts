@@ -31,6 +31,7 @@ import { freeAt, whenText } from './runResume';
 import { BRING_TOOL, type Bring, broughtWithBrief, DEEP_TOOL, delegationTools, RUNS_TOOL } from './delegation';
 import { agentJob, isMainAgent } from '@ghostaff/shared/services';
 import { NOTHING_NEW } from './runner';
+import { CHAT_REPLY_SHAPE } from './replyShape';
 import { type LogoStore, logoAccess } from './orgLogos';
 import { type AsPerson, settingsTools, unaskedSettingsTools } from './settings';
 import { type AgentTools, mergeTools, NO_TOOLS, restrictTo } from './tools';
@@ -499,7 +500,8 @@ export function systemPrompt(
       : '',
     'Hablas en una conversación compartida: pueden escribir varias personas de la organización; cada mensaje de una persona empieza con su nombre y cuándo lo escribió, hora de Madrid. Lo último que te escriben es lo de ahora.',
     `De la conversación ves un resumen de lo antiguo y los últimos mensajes; si necesitas el detalle exacto de algo anterior, búscalo con ${CONVERSATION_TOOL} antes de suponerlo.`,
-    'Contesta en español, en primera persona y de tú, breve y concreto, sin fórmulas de cortesía. Usa listas solo si ayudan.',
+    'Contesta en español, en primera persona y de tú, concreto y sin fórmulas de cortesía.',
+    CHAT_REPLY_SHAPE,
     ...reachLines(opts.accounts ?? [], opts.canAsk ?? false, opts.canGuide ?? false, !!opts.memory),
     ...(opts.memory ? memoryLines(opts.space ?? 'company') : []),
     ...(opts.memory === 'read' ? MEMORY_READER_LINES : opts.memory === 'write' ? keeperLines(opts.space ?? 'company') : []),
@@ -1349,7 +1351,7 @@ export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agen
   const line =
     `${ask.from} (${stampOf(now.toISOString())}): ${ask.instruction}\n\n` +
     `(Es su tarea programada «${ask.title}»: te la ha lanzado su horario y nadie está esperando delante. ` +
-    `Hazla y contesta para esa persona, corto y con lo que importe. Si no hay nada que contarle, contesta exactamente ${NOTHING_NEW}, sin nada más, y no le llegará nada.)`;
+    `Hazla y contesta para esa persona, con la forma de siempre: la conclusión primero y solo lo que importe. Si no hay nada que contarle, contesta exactamente ${NOTHING_NEW}, sin nada más, y no le llegará nada.)`;
   const last = turns[turns.length - 1];
   if (last?.role === 'user') last.content += `\n\n${line}`;
   else turns.push({ role: 'user', content: line });
