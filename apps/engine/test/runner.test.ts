@@ -1362,6 +1362,22 @@ describe('a run’s outbox: audio, images and PDFs (agent-audio.md, phone-first-
     expect(t.posted.map((p) => p.item.part.type === 'document' && p.item.part.name)).toEqual(['Mapa del equipo · noviembre.png', 'Foto.JPG', 'Mapa del equipo.pdf']);
   });
 
+  it('the report posts an image first, whatever its name, and the rest in the order uploaded', async () => {
+    const t = setup();
+    const { run, nonce } = await started(t);
+    await t.fetchSpec(run, nonce);
+    // The runner uploads by name, so a report's PDF comes before its picture (beta, 2026-11-30).
+    await upload(t, run, nonce, { name: 'Episodio.mp3' });
+    await upload(t, run, nonce, { type: 'application/pdf', name: 'Plazos de una SL.pdf', body: PDF });
+    await upload(t, run, nonce, { type: 'image/png', name: 'Plazos de una SL.png', body: PNG });
+    await t.report({ run, nonce, ok: true, text: 'Los plazos de una SL, en la imagen.', noteworthy: true, decisions: [] });
+    expect(t.posted.map((p) => (p.item.part.type === 'audio' ? p.item.part.title : p.item.part.name))).toEqual([
+      'Plazos de una SL.png',
+      'Episodio',
+      'Plazos de una SL.pdf',
+    ]);
+  });
+
   it('the report posts the audio after its answer, in order, and nothing waits on the run', async () => {
     const t = setup();
     const { run, nonce } = await started(t);
@@ -1412,6 +1428,8 @@ describe('a run’s outbox: audio, images and PDFs (agent-audio.md, phone-first-
     expect(prompt).toContain('imágenes (png o jpg), PDF y audios (mp3 o m4a), hasta 25 MB cada uno y como mucho 4');
     expect(prompt).toContain('Quien te lee lo hace casi siempre en el móvil');
     expect(prompt).toContain('--screenshot=');
+    expect(prompt).toContain('tu último mensaje es solo la conclusión en una o dos frases');
+    expect(prompt).toContain('las imágenes primero');
   });
 
   it('an agent reads its audio as a line, since it can’t hear it', () => {
