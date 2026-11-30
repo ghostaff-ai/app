@@ -127,8 +127,17 @@ export function addMessage(list: ChatMessage[], m: ChatMessage): ChatMessage[] {
 }
 
 /**
+ * When the chat reads its messages again after the person writes, while it waits for the
+ * answer. Realtime doesn't promise delivery: an agent's reply once never arrived on a healthy
+ * channel (docs/incidents/2026-11-30-chat-reply-missed.md), so a lost event costs seconds.
+ */
+const CATCH_UP_MS = [2_000, 5_000, 10_000, 20_000, 40_000, 80_000];
+
+/**
  * One thread, live: its messages, new ones as anyone writes them, marked read
  * while the person can see it. `send` writes as the signed-in person.
+ * `expectReply` reads the messages again a few times (CATCH_UP_MS); for a thread
+ * that isn't open yet, once it is.
  */
 export function useThread(threadId: string | null) {
   const [head, setHead] = useState<ThreadHead | null | undefined>(undefined);
@@ -137,10 +146,13 @@ export function useThread(threadId: string | null) {
   /** The person's read mark when the chat opened: where «sin leer» begins. Undefined until known. */
   const [openedAt, setOpenedAt] = useState<string | null | undefined>(undefined);
   const [markRead, onScreen] = useMarkReadWhileSeen(threadId);
+  const catchUp = useRef<(() => void) | null>(null);
+  const catchUpPending = useRef(false);
 
   useEffect(() => {
     if (!threadId) return;
     let alive = true;
+    let timers: ReturnType<typeof setTimeout>[] = [];
     setOpenedAt(undefined);
     // Read once, before the chat is marked read (the first load's markRead.found()).
     let mark: Promise<string | null> | null = myReadMark(supabase, threadId).catch(() => null);
@@ -176,11 +188,26 @@ export function useThread(threadId: string | null) {
       (h) => alive && setHead((prev) => (prev ? { ...prev, pinnedMessage: h.pinnedMessage } : prev)),
     );
     void load();
+    catchUp.current = () => {
+      timers.forEach(clearTimeout);
+      timers = CATCH_UP_MS.map((ms) => setTimeout(() => void load(), ms));
+    };
+    if (catchUpPending.current) {
+      catchUpPending.current = false;
+      catchUp.current();
+    }
     return () => {
       alive = false;
+      timers.forEach(clearTimeout);
+      catchUp.current = null;
       stop();
     };
   }, [threadId, markRead]);
+
+  const expectReply = useCallback(() => {
+    if (catchUp.current) catchUp.current();
+    else catchUpPending.current = true;
+  }, []);
 
   // Reactions, live (chat-like-whatsapp.md, phase 2): one per person and message.
   const [reactions, setReactions] = useState<Reaction[]>([]);
@@ -211,8 +238,9 @@ export function useThread(threadId: string | null) {
       setMessages((list) => addMessage(list, m));
       // The agent's reply arrives through Realtime as it is written.
       if (engine) letAgentAnswer(engine, threadId, setError);
+      expectReply();
     },
-    [threadId, engine],
+    [threadId, engine, expectReply],
   );
 
   /** A photo or a document to this chat (files.ts); the agent answers it as a message. */
@@ -221,8 +249,9 @@ export function useThread(threadId: string | null) {
       if (!engine || !threadId) throw new Error('not signed in');
       const m = await sendFileToThread(engine, threadId, file);
       setMessages((list) => addMessage(list, m));
+      expectReply();
     },
-    [engine, threadId],
+    [engine, threadId, expectReply],
   );
 
   /** What a held message offers (MessageMenu): each one live for everyone through Realtime. */
@@ -255,12 +284,18 @@ export function useThread(threadId: string | null) {
     [threadId, engine],
   );
 
-  /** Shows a message the engine wrote for the person (a voice note) without waiting for Realtime. */
-  const add = useCallback((m: ChatMessage) => setMessages((list) => addMessage(list, m)), []);
+  /** Shows a message the engine wrote for the person (a voice note) without waiting for Realtime; its answer is awaited too. */
+  const add = useCallback(
+    (m: ChatMessage) => {
+      setMessages((list) => addMessage(list, m));
+      expectReply();
+    },
+    [expectReply],
+  );
 
   const readByAll = useReadByAll(threadId, messages.length, onScreen);
 
-  return { head, messages, error, send, add, openedAt, readByAll, reactions, actions, sendFile };
+  return { head, messages, error, send, add, expectReply, openedAt, readByAll, reactions, actions, sendFile };
 }
 
 /**
@@ -395,10 +430,11 @@ export function useAgentChat(orgId: string | null, agentId: string | null) {
       if (chatId) return chat.send(body, quoted);
       if (!agentId) return;
       const m = await chatWith(supabase, agentId, body);
+      chat.expectReply();
       setOpened(m.threadId);
       if (engine) letAgentAnswer(engine, m.threadId, setError);
     },
-    [chatId, chat.send, agentId, engine],
+    [chatId, chat.send, chat.expectReply, agentId, engine],
   );
 
   /** «Preguntar» on a decision: the message quotes it, in this chat (opened if it isn't yet). */
@@ -406,10 +442,13 @@ export function useAgentChat(orgId: string | null, agentId: string | null) {
     async (decisionId: string, body: string) => {
       const m = await askAboutDecision(supabase, decisionId, body);
       if (chatId) chat.add(m);
-      else setOpened(m.threadId);
+      else {
+        chat.expectReply();
+        setOpened(m.threadId);
+      }
       if (engine) letAgentAnswer(engine, m.threadId, setError);
     },
-    [chatId, chat.add, engine],
+    [chatId, chat.add, chat.expectReply, engine],
   );
 
   /**
@@ -422,10 +461,13 @@ export function useAgentChat(orgId: string | null, agentId: string | null) {
       if (!engine || !agentId) throw new Error('not signed in');
       const m = await sendVoiceNote(engine, agentId, { ...note, mentions, quote });
       if (chatId) chat.add(m);
-      else setOpened(m.threadId);
+      else {
+        chat.expectReply();
+        setOpened(m.threadId);
+      }
       void transcribeVoiceNote(engine, m.id).catch(() => {});
     },
-    [engine, agentId, chatId, chat.add],
+    [engine, agentId, chatId, chat.add, chat.expectReply],
   );
 
   const retryTranscript = useCallback(
