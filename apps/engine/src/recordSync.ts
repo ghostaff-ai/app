@@ -36,7 +36,8 @@ import {
 } from '@ghostaff/shared/record';
 import type { DecisionRow } from '@ghostaff/shared/services';
 import { type ForgejoConfig, forgejoRepo } from './forgejo';
-import { type MemoryStore, projectMemory } from './memory';
+import { log } from './log';
+import { type MemoryDeps, type MemoryStore, projectMemory } from './memory';
 import { GITHUB_API, githubHeaders, type RepoTokens } from './githubApp';
 
 type Fetch = typeof fetch;
@@ -128,7 +129,7 @@ export interface RecordSyncDeps {
   tokens: RepoTokens | null;
   /** Our record store; null when this environment has none. */
   forgejo: ForgejoConfig | null;
-  /** The organisation's memory (memory.ts): projected from a record in our record store; none without it. */
+  /** The organisation's memory (memory.ts), projected from its record; none without it. */
   memory?: MemoryStore;
   fetch?: Fetch;
   now?: () => Date;
@@ -374,8 +375,16 @@ export async function syncOrg(deps: RecordSyncDeps, org: RecordOrg): Promise<Org
     const plan = planSync({ orgId: org.id, files, existing: await deps.store.decisions(org.id), agents, commit: head.sha, now });
     await deps.store.apply(plan);
     const instructions = await projectInstructions(deps.store, gh, org.id, head.sha);
-    // Only a record in our record store has a memory the chat reads (memory.ts).
-    if (org.host === 'ghostaff' && deps.memory) instructions.push(...(await projectMemory(deps.memory, gh, org.id, head.sha, agents)));
+    // The memory the chat reads (memory.ts), on whichever host keeps the record. A failure costs the memory, never
+    // the decisions' write-back below it, as with the photos.
+    if (deps.memory) {
+      instructions.push(
+        ...(await projectMemory(deps.memory, gh, org.id, head.sha, agents).catch((e: unknown) => {
+          log.error('engine.sync.memory.project.failed', { org: org.slug, error: e });
+          return [`memory: not projected (${e instanceof Error ? e.message : String(e)})`];
+        })),
+      );
+    }
     instructions.push(...(await projectPhotos(deps.store, gh, org.id, head.sha, now)));
 
     const written: string[] = [];
@@ -444,17 +453,15 @@ export async function openDecision(
   throw new Error('the record kept moving; try again');
 }
 
-/** The organisation's record wherever it is (our record store or GitHub), when this engine reaches it: where a person's answer to a photo's proposal goes. */
+/** The organisation's record wherever it is (our record store or GitHub), when this engine reaches it: where a person's answer to a photo's proposal goes, and the memory the chat reads and writes. */
 export async function recordRepoOf(deps: RecordSyncDeps, orgId: string): Promise<RecordRepo | null> {
   const org = await deps.store.orgWithRecord(orgId);
   return org && canReach(deps, org) ? repoOf(deps, org) : null;
 }
 
-/** The organisation's record when it is in our record store and this engine reaches it: the one whose memory the chat reads and writes. */
-export async function ownRecordRepo(deps: RecordSyncDeps, orgId: string): Promise<RecordRepo | null> {
-  if (!deps.forgejo) return null;
-  const org = await deps.store.orgWithRecord(orgId);
-  return org?.host === 'ghostaff' ? forgejoRepo(deps.forgejo, org.repo, deps.fetch) : null;
+/** What the chat's memory tools need from the record (memory.ts): the record on whichever host keeps it. */
+export function chatMemory(deps: RecordSyncDeps, store: MemoryStore, memberName: MemoryDeps['memberName']): MemoryDeps {
+  return { store, repoFor: (orgId) => recordRepoOf(deps, orgId), memberName };
 }
 
 /** Every organisation with a record this engine can reach, one after another. */

@@ -8,8 +8,9 @@
 // the tick's sync (`projectMemory`) brings in what changed in the record any other way. No owner
 // approval: nothing outside Ghostaff changes, and git keeps every version.
 //
-// Only for a record in our record store: an organisation that brought its own GitHub repo as master
-// (Órdago, until its flip) has rules of its own there (record-store.md decision 6).
+// On whichever host keeps the record: our record store, or the GitHub repo an organisation brought as
+// master (Órdago, until its flip; ordago-record-flip.md decision 6). There no server hook guards the
+// folders: these tools hold chat turns, and runner agents only the record's own AGENTS.md.
 //
 // Each chat agent also has its own store, `memoria/agentes/<slug>/` (agent-context.md PR 2): it reads
 // it at the start of every turn (`ownMemoryLines`, in its system prompt) and writes it in the turn,
@@ -73,7 +74,7 @@ export interface MemoryStore {
 /** What the memory tools need from the engine. */
 export interface MemoryDeps {
   store: MemoryStore;
-  /** The organisation's record when it is in our record store; null otherwise (no memory tools). */
+  /** The organisation's record, on whichever host, when this engine reaches it; null otherwise (no memory tools). */
   repoFor(orgId: string): Promise<RecordRepo | null>;
   /** How a member signs, for the commit («Secretaría (por Ana)»). */
   memberName(orgId: string, userId: string): Promise<string | null>;

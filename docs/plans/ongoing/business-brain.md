@@ -60,7 +60,7 @@ What is missing:
 - **No owner approval** for these writes: they change nothing outside Ghostaff, and git keeps every version (agent-memory.md).
 - **The system prompt** tells every agent that the company memory exists and to search it before answering about the organisation, citing each fact with a link to its file; and tells Secretaría to file what people drop in, one topic per file, and to say where it went with that link.
 - **Limits:** agent-memory.md decision 6: 1,000 files in the store, 10 kB each. At the limit, the tool fails with a message asking to merge first.
-- **Only on our record store.** An organisation whose record is its own GitHub repo (Órdago, until its flip) gets no memory tools: its repo has rules of its own (`ordago-app/business` `AGENTS.md`), and agent-memory.md moves what Órdago's agents learnt when each agent moves.
+- **On whichever host keeps the record** (Jaime, 2026-11-30, [ordago-record-flip.md](../ready/ordago-record-flip.md) decision 6; it replaces «only on our record store»). Órdago's chat agents (Dirección, Secretaría) read and write `memoria/` on its GitHub record until its flip; there no server hook guards the folders: the engine's tools hold chat turns, and runner agents only the record's `AGENTS.md` (no hook there checks `memoria/`). Its `AGENTS.md` says what goes in `memoria/empresa/` beside its own map of where a fact goes. What Órdago's runner agents learnt stays in `agentes/<a>/` until agent-memory.md moves it.
 
 ### Photos and PDFs in the chat
 
@@ -90,7 +90,7 @@ PR 1, the Empresa store in the chat (text, voice notes and links work end to end
 - `apps/engine/src/recordSync.ts`, `forgejo.ts`: `RecordRepo.tree(dir, ref)` (every file under a folder, paths and blob shas), so the sync reads `memoria/empresa/**`; `projectMemory` beside `projectInstructions`, the record winning.
 - `apps/engine/src/recordStore.ts`: the projection's reads and writes.
 - `apps/engine/src/memory.ts` (new): `memoryTools(org, agent, deps)`: the five tools above, the limits, Secretaría-only writes, commit then projection.
-- `apps/engine/src/chat.ts`: `orgReach` merges the memory tools for organisations on our record store; `reachLines` and `systemPrompt` say what the agent may read and, for Secretaría, how to file and cite. Coordinated with agent-context and group-chat-per-agent, which change `systemPrompt` and `replyInThread`.
+- `apps/engine/src/chat.ts`: `orgReach` merges the memory tools for organisations whose record this engine reaches, on either host; `reachLines` and `systemPrompt` say what the agent may read and, for Secretaría, how to file and cite. Coordinated with agent-context and group-chat-per-agent, which change `systemPrompt` and `replyInThread`.
 - `apps/engine/src/server.ts`: the memory deps wired (the record interface, the store).
 - `packages/shared/src/memory.ts` (new): the store's folder, limits, `memoryPath` (the path rule the engine, the link and the screen share), `memoryTitle`. `packages/shared/src/services/index.ts`: `listMemories`, `readMemory`.
 - `apps/engine/src/links.ts` (new): `read_link`.
@@ -139,7 +139,7 @@ PR 2, photos and PDFs:
 ## Out of scope
 
 - Correcting, forgetting and restoring a recuerdo in the app, agent stores, «Sobre ti»: agent-memory.md.
-- Órdago's GitHub record (until its flip) and searching the rest of a record beyond `memoria/empresa/` (`contabilidad/`, `historico/`): runner agents already do, with a clone.
+- Searching the rest of a record beyond `memoria/empresa/` (`contabilidad/`, `historico/`): runner agents already do, with a clone.
 - Text extracted from PDFs into the projection for search: the note Secretaría writes is what is searched.
 
 ## Testing strategy

@@ -1,8 +1,8 @@
 # Órdago's record into our record store (the flip)
 
-**Priority:** medium — today there is one master, so nothing is at risk; but Órdago's chat agents get no memory tools while its record is on GitHub, and the migration of its agents does not end until it moves
+**Priority:** medium — there is one master, so nothing is at risk, and Órdago's memory works on GitHub (decision 6); but no server hook guards what Órdago's agents push, its data is not on our storage, and the migration of its agents does not end until it moves
 **Gate:** none
-**Next:** build A (the organisation's GitHub installation apart from its record) on its own branch; in parallel, answer decision 6 (memory on GitHub before the flip)
+**Next:** build A (the organisation's GitHub installation apart from its record) on its own branch
 
 **Goal:** When Órdago is made again in production, its record is born in production's record store (Forgejo on the VM `record-store`) with the whole history of `ordago-app/business`; people push to it through an authenticated door, GitHub becomes a read-only copy, and nothing that reads or writes the record today breaks. On the beta nothing changes: Órdago keeps its GitHub record there.
 
@@ -14,7 +14,7 @@ As of `ecb3c88` (2026-11-30). Decision 2 of [ordago-agents-in-ghostaff.md](../on
 
 - `organizations` on the beta: Órdago has `record_host = 'github'`, `record_repo = 'ordago-app/business'`, `record_installation` set. The other organisations are `record_host = 'ghostaff'`, `record_repo = 'records/<org id>'`. Órdago has no repo in Forgejo: the tick only provisions organisations without `record_repo`.
 - **There is one master.** The database holds projections (`decisions` from `por-decidir/`, `agents.task` from `agentes/<slug>/AGENTS.md`, `externos/`), refreshed by the tick every five minutes; the app's edits are written back as commits on GitHub, and the record wins a conflict.
-- **Memory is gated on the host, in two places.** `ownRecordRepo` (`apps/engine/src/recordSync.ts`) returns a repo only for `host === 'ghostaff'`, so a chat turn in Órdago gets no memory tools; and `syncOrg` projects `memoria/` only for `host === 'ghostaff'`. The `RecordRepo` interface already has a GitHub implementation (`githubRepo`), which the sync uses to write back `por-decidir/`. Órdago's record has no `memoria/` folder.
+- **Memory works on Órdago's GitHub record** since decision 6 (2026-11-30): the chat reaches the record through `recordRepoOf` and `syncOrg` projects `memoria/` on either host. Before, both were limited to `host === 'ghostaff'`.
 - **Every agent of Órdago runs on our runner since 2026-11-28.** `ordago-agentes[bot]` (the old jobs in `ordago-agents`) last wrote on 2026-11-27. Telegram is still on, and a message to the old bot would still start an old job (ordago-agents-in-ghostaff.md, «Telegram off»).
 - **Who writes the record**, since 2026-11-14: Álvaro 114, Jaime 100, `ordago-agentes[bot]` 83, our agents 32 (signed «<Agent> (Ghostaff)»), `ghostaff-registro[bot]` 9. Since 2026-11-28: our agents 21, `ghostaff-registro[bot]` 4, Álvaro 1. People wrote more than half of the history, from their own Claude Code, locally and in cloud sessions (four `claude/*` branches are on GitHub today).
 - **The panel writes the record through GitHub's contents API**: answers to decisions (`ordago-apps/apps/ordago-panel/app/decisiones/acciones.ts`) and comments (`app/comentarios/acciones.ts`), both through `escribirConReintentos` in `lib/almacen.ts` with `PANEL_GITHUB_TOKEN`. Ghostaff already answers decisions in its app.
@@ -27,8 +27,8 @@ The flip is infrastructure-heavy (a public door, a mirror, people's workflow) an
 
 | Gain | Needs the flip? |
 |---|---|
-| Memory tools for Órdago's chat agents (Empresa and each agent's own store) | **No.** Two host checks and the projection would run on `githubRepo` too (decision 6). The engine writes memory itself, so the server hook is not what guards it |
-| Server-side guard over what agents push (`recordHook.ts`: `AGENTS.md`, `memoria/empresa/`, `externos/`) | Yes. GitHub has no pre-receive hook on our plan; today Órdago's agents are held only by the runner's guard |
+| Memory tools for Órdago's chat agents (Empresa and each agent's own store) | **No**, and done without it (decision 6) |
+| Server-side guard over what agents push (`recordHook.ts`: `AGENTS.md`, `memoria/empresa/`, `externos/`) | Yes. GitHub has no pre-receive hook on our plan; today Órdago's agents are held only by its `AGENTS.md` and the client-side `.githooks/pre-commit`, which no check of `memoria/` reaches |
 | Data in the EU on storage we own (invariant 2) | Yes |
 | One way of writing a record instead of two (`githubRepo` and `forgejoRepo`) | Yes, but only after the last GitHub-mastered organisation goes; until then both stay |
 | Órdago is a customer like any other (no special case in the engine) | Yes |
@@ -60,7 +60,6 @@ What it costs: a public surface on the VM that holds every organisation's record
 ### Now, on the beta, without moving anything
 
 - **A. The organisation's GitHub installation, apart from its record.** Rename `record_installation` to `github_installation`: one column, required when `record_host = 'github'`, optional when `'ghostaff'` (my pick, one fact in one place); the other option is a new column beside it, the same id twice for Órdago until the cut. `agents.repos` tokens, `gh` and `ritmo`'s CI queue use it. Useful beyond Órdago: any organisation whose agents touch its code on GitHub (organisation Ghostaff and `ghostaff-ai`'s repos, for one). What changes: the check `organizations_record_complete` (`20261125300000_record_store.sql`); `toOrg` in `apps/engine/src/recordStore.ts` and `RecordOrg` in `recordSync.ts`; `freshToken` and `ciQueued` in `runner.ts`; in `apps/sync/src/cli.ts`, `org set-record` and `org add-agents`' refusal when the record is not on GitHub, plus a command to set the installation of an organisation whose record is ours; `supabase/tests/database/record_connector.test.sql`. Follows «Breaking changes» in AGENTS.md: add the new column first, drop the old one in a later PR.
-- **Memory on GitHub (only if decision 6 says so).** `ownRecordRepo` returns `githubRepo` for `host === 'github'` too, `syncOrg` projects `memoria/` for both hosts, and Órdago's `AGENTS.md` («What a conversation leaves») says what goes in `memoria/empresa/` and what stays in its own folders. Then the flip no longer carries the visible gain, and can wait for production without anyone missing anything.
 - **F. The panel stops writing.** Decisions are answered in Ghostaff; the panel's answer and comment actions go, or become read-only links to Ghostaff (ordago-as-customer.md decides which). Before the cut, not at it.
 - **G. Prove a cloud session can push to Forgejo**, as soon as the beta has a door (C): a Claude Code on the web environment with the door's domain on its allowlist and a throwaway Forgejo token, a session on `business` that pushes a branch to a scratch repo on the beta's Forgejo. If it cannot, decision 1 is reopened before D is built: either people work locally only, or a cloud session's branch reaches Forgejo some other way (pushed to GitHub and carried over by the engine, which is the second master decision 1 rejected).
 
@@ -100,9 +99,10 @@ That item makes the organisation, its people, agents and connections again in pr
 4. **The perimeter check runs on the server** (my pick, Jaime may change it), in this organisation's pre-receive hook, so it holds for every pusher, agents and cloud sessions included. Rejected: leaving it client-side as today.
 5. **Only in production** (Jaime, 2026-11-27): the record moves when Órdago is made again in production with the first release, once. Rejected: flipping on the beta now and again in production, two cuts for the same result.
 
+6. **Memory tools for Órdago on its GitHub record now** (Jaime, 2026-11-30: «sí, actívala»): the one visible gain arrives without the flip; until the flip, the engine's tools hold chat turns, and runner agents only the record's `AGENTS.md` (no hook there checks `memoria/`), as for everything else in its record today. `memoria/empresa/` keeps what people tell its chat agents that has no place in Órdago's own map, and pointers to what does; its runner agents read it and never write it (its `AGENTS.md`). Rejected: Órdago's chat agents remembering nothing outside a conversation until production's first release.
+
 ### Open (Jaime, 2026-11-30)
 
-6. **Memory tools for Órdago on its GitHub record now?** (a) Yes (my pick): the one visible gain arrives without the flip, through code the engine already has; the price is that Órdago's agents' memory is guarded only by the engine and the runner's guard until the flip, as everything else in its record is today. (b) No: Órdago's chat agents remember nothing outside a conversation until production's first release.
 7. **The door's shape.** (a) Google's external HTTPS load balancer with a managed certificate in front of the VM, its URL map routing only the smart-HTTP paths, Cloud Armor limiting the rate (my pick: the VM keeps no public address, and the edge is Google's; about 18 $ a month more per environment, check the calculator). (b) A static address on the VM with Caddy and Let's Encrypt doing the same filtering: cheaper, but the VM itself faces the internet. (c) IAP TCP forwarding (`gcloud start-iap-tunnel`) with IAM per person: nothing public at all, but every git command needs a tunnel and cloud sessions could never reach it.
 
 ## Out of scope
