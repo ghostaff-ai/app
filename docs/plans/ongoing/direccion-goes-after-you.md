@@ -2,7 +2,7 @@
 
 **Priority:** high — step 4 of [direccion-knows-you.md](../ideas/direccion-knows-you.md). Jaime (2026-11-30): people «no saben lo que quieren»; Dirección has to lead them towards what it still lacks
 **Gate:** Jaime's OK on the design and the open questions below
-**Next:** Jaime answers the open questions; then PR 1 (the interview)
+**Next:** Jaime picks the gamification's shape on the mocks and answers the open questions; then PR 1 (the interview)
 
 ## What Jaime wants (2026-11-30)
 
@@ -68,6 +68,20 @@
 ### Prompt
 
 Dirección's lines (`DIRECTION_LINES`) gain one paragraph: you lead the person towards what you lack, one thing at a time, by what they gain; the interview and proposals have their tools; never insist after a no.
+
+### Dirección grows as you answer (Jaime, 2026-12-01, being designed)
+
+Jaime: «gamificar la respuesta a estas preguntas… que tu agente vaya creciendo según tú contestas… tiene que ser muy fácil contestar y tienen que dar ganas». Mocks: [Dirección crece contigo](https://claude.ai/artifact/S2duYNZWKN4mFkuwH46vni) (the interview, levelling up, the push, answering, «lo que sabe de ti»).
+
+Proposed (not decided):
+
+- **Dirección levels up by what it knows of you**, not by points: answers, things sent to it and ways in connected. The count is the notes in the space's memory and the ways in done, so it is real and can't be farmed by tapping.
+- **Each level unlocks something Dirección does for you** (the morning brief, the Monday sleep report, warnings when something clashes): the level is a promise of work, like the autonomy ladder ([app-design.md](app-design.md) decision 10). The next level names what gets it there, usually a way in («conecta tu Whoop»): the third piece of this plan becomes the game's next step.
+- **Answering costs one tap**: quick answers on the push (iOS notification actions) and on the question in the chat; voice to say more.
+- **Every answer gets something back**: a fact, a warning, a proposal. The «+1» and the week's dots go after it, small.
+- **Never scolds**: the week shows, there is no lost streak and no guilt push (app-design.md decision 28: the ghost never nags).
+
+Alternatives weighed: a streak first (Duolingo: strong habit, but it turns Dirección into a nag and rewards answering, not telling), and the ghost changing look per level (delightful, but needs new 3D work from Berto; can come on top later).
 
 ## Rejected
 
