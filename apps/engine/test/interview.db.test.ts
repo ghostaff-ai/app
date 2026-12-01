@@ -53,6 +53,13 @@ describe.skipIf(!url || !key)('the interview’s store, on Postgres', () => {
     expect(after).toMatchObject({ nudges: 1 });
     expect(new Date(after.lastNudgedAt!).toISOString()).toBe(at.toISOString());
     expect(await store.claimNudge(after, new Date('2026-11-20T09:30:00.000Z'))).toBe(true);
+    const third = (await store.get(orgId))!;
+    expect(await store.claimNudge(third, new Date('2026-11-21T09:30:00.000Z'))).toBe(true);
+    // Three nudges: no longer among the live ones, until someone writes.
+    expect((await store.live()).map((r) => r.orgId)).not.toContain(orgId);
+    await store.resetNudges(orgId);
+    expect((await store.get(orgId))?.nudges).toBe(0);
+    expect((await store.live()).map((r) => r.orgId)).toContain(orgId);
 
     await store.remove(orgId);
     expect(await store.get(orgId)).toBeNull();

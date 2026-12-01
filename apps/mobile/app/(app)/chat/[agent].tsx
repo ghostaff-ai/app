@@ -22,6 +22,7 @@ import { useEngine } from '@/lib/hooks/useConnections';
 import { useAgentChat, useMembers, useMyLevels, useTyping } from '@/lib/hooks/useChat';
 import { useRoutines } from '@/lib/hooks/useRoutines';
 import { useInterview } from '@/lib/hooks/useInterview';
+import { shouldOfferInterview } from '@/lib/interviewOffer';
 import { draftKey } from '@/lib/drafts';
 import { KeyboardColumn } from '@/lib/keyboard';
 import { useIsDesktop } from '@/lib/layout';
@@ -200,14 +201,23 @@ export default function Chat() {
   useEffect(() => {
     if (isMain) void reloadInterview();
   }, [isMain, messages.length, reloadInterview]);
+  const offer = shouldOfferInterview({
+    orgId,
+    agent,
+    canTalk,
+    engineReady: !!engine,
+    loaded: interview.loaded,
+    hasInterview: !!interview.interview,
+    messages,
+    asked: interviewAsked,
+  });
   useEffect(() => {
-    if (!isMain || !canTalk || !engine || !orgId || !agent || !interview.loaded || interview.interview || messages.length === 0) return;
-    if (interviewAsked.has(orgId)) return;
+    if (!offer || !engine || !orgId || !agent) return;
     interviewAsked.add(orgId);
     void offerInterview(engine, agent.id)
       .then(() => reloadInterview())
       .catch(() => {});
-  }, [isMain, canTalk, engine, orgId, agent, interview.loaded, interview.interview, messages.length, reloadInterview]);
+  }, [offer, engine, orgId, agent, reloadInterview]);
   const interviewing = interview.interview?.status === 'open' && active ? interviewLine(active.kind, interview.interview.covered) : null;
   const lastId = messages[messages.length - 1]?.id ?? null;
 

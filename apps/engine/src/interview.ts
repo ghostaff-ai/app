@@ -28,6 +28,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AgentTools, ToolOutcome, ToolSpec } from './tools';
 
 export const INTERVIEW_TOOL = 'entrevista';
+/** At most this many morning nudges in a row (interviewTurns.ts); the table's check says the same. */
+export const MAX_NUDGES = 3;
 export const QUICK_TOOL = 'ofrecer_respuestas';
 
 export interface Interview {
@@ -50,8 +52,10 @@ export interface InterviewStore {
   /** Marks topics answered, in one statement; the row after. */
   cover(orgId: string, topics: string[]): Promise<Interview>;
   update(orgId: string, patch: { status?: InterviewStatus; covered?: string[]; nudges?: number; lastNudgedAt?: string }): Promise<void>;
-  /** Every interview offered or going on. */
+  /** Every interview offered, or going on with nudges left. */
   live(): Promise<Interview[]>;
+  /** Someone wrote in Dirección's chat: the nudges count from none again (one statement, nothing when already none). */
+  resetNudges(orgId: string): Promise<void>;
   /** Counts a morning nudge, if no other tick did since `iv` was read: false when one did. */
   claimNudge(iv: Interview, at: Date): Promise<boolean>;
 }
@@ -260,8 +264,18 @@ export function supabaseInterviewStore(admin: SupabaseClient): InterviewStore {
       );
     },
     async live() {
-      const rows = check(await admin.from('space_interviews').select(COLUMNS).in('status', ['offered', 'open']).limit(5000)) as Row[] | null;
+      const rows = check(
+        await admin
+          .from('space_interviews')
+          .select(COLUMNS)
+          .or(`status.eq.offered,and(status.eq.open,nudges.lt.${MAX_NUDGES})`)
+          .order('updated_at', { ascending: true })
+          .limit(5000),
+      ) as Row[] | null;
       return (rows ?? []).map(fromRow);
+    },
+    async resetNudges(orgId) {
+      check(await admin.from('space_interviews').update({ nudges: 0 }).eq('org_id', orgId).gt('nudges', 0));
     },
     async claimNudge(iv, at) {
       const base = admin

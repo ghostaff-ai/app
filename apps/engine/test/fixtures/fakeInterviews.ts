@@ -1,4 +1,4 @@
-import type { Interview, InterviewStore } from '../../src/interview';
+import { type Interview, type InterviewStore, MAX_NUDGES } from '../../src/interview';
 
 /**
  * An InterviewStore in memory, held to the database's conditions
@@ -36,7 +36,11 @@ export function fakeInterviews(rows: Interview[] = []): InterviewStore & { rows:
       byOrg.set(orgId, touch({ ...r, ...patch }));
     },
     async live() {
-      return [...byOrg.values()].filter((r) => r.status === 'open' || r.status === 'offered').map((r) => ({ ...r }));
+      return [...byOrg.values()].filter((r) => r.status === 'offered' || (r.status === 'open' && r.nudges < MAX_NUDGES)).map((r) => ({ ...r }));
+    },
+    async resetNudges(orgId) {
+      const r = byOrg.get(orgId);
+      if (r && r.nudges > 0) byOrg.set(orgId, { ...r, nudges: 0 });
     },
     async claimNudge(iv, at) {
       const r = byOrg.get(iv.orgId);

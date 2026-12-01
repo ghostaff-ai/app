@@ -1210,17 +1210,23 @@ export async function answerWaiting(
     // An empty chat is a new agent's first one: it introduces itself to whoever opened it.
     if (messages.length === 0) {
       if (!caller || !agent) break;
+      // The main agent opens a new space with its interview (direccion-goes-after-you.md). Begun before its
+      // first message exists: by the time the app sees one, the space has its interview and is not offered one.
+      const opens = isMainAgent(agent) && !!deps.interviews && (await beginInterview(deps.interviews, thread.orgId, caller.userId));
       const replyId = await deps.chat.startReply(thread, agent, ['Presentándome']);
       if (!replyId) break;
       const mine = await reachOf(agent, undefined, caller);
-      // The main agent opens a new space with its interview (direccion-goes-after-you.md).
-      const opens = isMainAgent(agent) && !!deps.interviews && (await beginInterview(deps.interviews, thread.orgId, caller.userId));
       const first: ModelTurn = opens ? { role: 'user', content: openingTurn(orgName, kind) } : introTurn(orgName);
       await writeReply(deps, replyId, agent, mine.system, [first], mine.tools, { threadId: thread.id, userId: caller.userId }, 'Presentándome');
       replied = true;
       continue;
     }
-    for (const run of waitingRuns(messages)) {
+    const waiting = waitingRuns(messages);
+    if (round === 0 && waiting.length && agent && isMainAgent(agent) && deps.interviews) {
+      // Someone wrote in Dirección's chat: the interview's morning nudges count again from none (interviewTurns.ts).
+      await deps.interviews.resetNudges(thread.orgId).catch((e: unknown) => log.error('engine.chat.interview.update.failed', { error: nameOnly(e) }));
+    }
+    for (const run of waiting) {
       const history = messages.slice(0, run.upTo + 1);
       const responders = whoAnswers(messages.slice(run.from, run.upTo + 1), agent, agents, names);
       if (responders.length === 0 || !(await talks(run.authorId))) continue;
@@ -1245,10 +1251,6 @@ export async function answerWaiting(
         }
         // Read now, so a second agent reads the first one's answer too; never what was written after the message it answers.
         const mine = await reachOf(who, placeIn(thread, who, agent), { userId: run.authorId, accessToken: token }, thread);
-        if (mine.interview?.status === 'open' && mine.interview.nudges > 0 && deps.interviews) {
-          // Someone wrote: the morning nudges count again from none (interviewTurns.ts).
-          await deps.interviews.update(thread.orgId, { nudges: 0 }).catch((e: unknown) => log.error('engine.chat.interview.update.failed', { error: nameOnly(e) }));
-        }
         await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id, { files: mine.files, note: mine.note }), mine.tools, { threadId: thread.id, userId: run.authorId }, undefined, {
           pauseAtLimit: true,
         });

@@ -1609,6 +1609,20 @@ describe('Dirección going after the person: the interview (direccion-goes-after
     expect(toolNames(asked[0])).toEqual(expect.arrayContaining([INTERVIEW_TOOL, QUICK_TOOL]));
   });
 
+  it('the space has its interview before Dirección’s first message exists, so the app never offers one there', async () => {
+    const interviews = fakeInterviews();
+    const { call, chatDeps } = setup({ agent: direccion, messages: [], interviews, kind: 'personal' });
+    const start = chatDeps.chat.startReply;
+    const hadOne: boolean[] = [];
+    chatDeps.chat.startReply = async (...args) => {
+      hadOne.push(interviews.rows.has(ORG));
+      return start(...args);
+    };
+    const { threadId } = await (await call('ana', `/agents/${AGENT}/hello`)).json();
+    await call('ana', `/threads/${threadId}/reply`);
+    expect(hadOne[0]).toBe(true);
+  });
+
   it('another agent’s first words stay its introduction, with no interview', async () => {
     const interviews = fakeInterviews();
     const { call, asked } = setup({ messages: [], interviews });
@@ -1655,11 +1669,16 @@ describe('Dirección going after the person: the interview (direccion-goes-after
     expect(interviews.rows.get(ORG)?.covered).toEqual(['empresa']);
   });
 
-  it('someone writing sets the morning nudges back to none', async () => {
+  it('someone writing sets the morning nudges back to none, whoever answers', async () => {
     const interviews = fakeInterviews([interview({ orgId: ORG, nudges: 2, lastNudgedAt: '2026-11-18T09:30:00.000Z' })]);
     const { call } = setup({ agent: direccion, interviews });
     await call('ana', `/threads/${THREAD}/reply`);
     expect(interviews.rows.get(ORG)?.nudges).toBe(0);
+
+    const other = fakeInterviews([interview({ orgId: ORG, nudges: 2, lastNudgedAt: '2026-11-18T09:30:00.000Z' })]);
+    const mention = setup({ agent: direccion, interviews: other, levels: { ana: 'talk', 'ana/redes': 'talk' }, messages: [msg({ text: '@Redes ¿qué publicamos?' })] });
+    await mention.call('ana', `/threads/${THREAD}/reply`);
+    expect(other.rows.get(ORG)?.nudges).toBe(0);
   });
 
   describe('offering it to a space that already existed', () => {
@@ -1672,6 +1691,19 @@ describe('Dirección going after the person: the interview (direccion-goes-after
       expect(interviews.rows.get(ORG)).toMatchObject({ status: 'offered', startedBy: 'ana' });
       expect(await (await call('ana', `/agents/${AGENT}/interview`)).json()).toEqual({ offered: false });
       expect(asked).toHaveLength(1);
+    });
+
+    it('is offered again when Dirección could not say it', async () => {
+      const interviews = fakeInterviews();
+      const { call } = setup({
+        agent: direccion,
+        interviews,
+        write: async () => {
+          throw new Error('boom');
+        },
+      });
+      expect(await (await call('ana', `/agents/${AGENT}/interview`)).json()).toEqual({ offered: false });
+      expect(interviews.rows.has(ORG)).toBe(false);
     });
 
     it('only the main agent, only to someone who may talk to it', async () => {
@@ -1714,6 +1746,33 @@ describe('Dirección going after the person: the interview (direccion-goes-after
       await quiet(interview({ orgId: ORG }), [spoke('2026-11-18T08:00:00.000Z'), msg({ text: 'Luego te digo' })]);
       await quiet(interview({ orgId: ORG }), [spoke('2026-11-19T07:00:00.000Z')]);
       await quiet(interview({ orgId: ORG, nudges: 3, lastNudgedAt: '2026-11-18T09:30:00.000Z' }), [spoke('2026-11-18T08:00:00.000Z')]);
+    });
+
+    it('its routines’ answers don’t keep the question from coming; another agent speaking last does', async () => {
+      const report = msg({ authorKind: 'agent', authorAgentId: AGENT, authorUserId: null, authorName: 'Dirección', text: 'Tu agenda de hoy…', createdAt: '2026-11-19T08:00:00.000Z', routineId: 'r1' });
+      const a = fakeInterviews([interview({ orgId: ORG })]);
+      const withReport = setup({ agent: direccion, interviews: a, kind: 'personal', messages: [spoke('2026-11-18T08:00:00.000Z'), report] });
+      expect(await nudgeInterviews(withReport.chatDeps, a, morning)).toBe(1);
+
+      const b = fakeInterviews([interview({ orgId: ORG })]);
+      const redesLast = msg({ authorKind: 'agent', authorAgentId: REDES, authorUserId: null, authorName: 'Redes', text: 'Hecho.', createdAt: '2026-11-18T08:30:00.000Z' });
+      const withRedes = setup({ agent: direccion, interviews: b, kind: 'personal', messages: [spoke('2026-11-18T08:00:00.000Z'), redesLast] });
+      expect(await nudgeInterviews(withRedes.chatDeps, b, morning)).toBe(0);
+    });
+
+    it('speaks only as someone who may still talk to Dirección', async () => {
+      const interviews = fakeInterviews([interview({ orgId: ORG, startedBy: 'carla' })]);
+      const { chatDeps, asked } = setup({ agent: direccion, interviews, kind: 'personal', messages: [spoke('2026-11-18T08:00:00.000Z')] });
+      expect(await nudgeInterviews(chatDeps, interviews, morning)).toBe(0);
+      expect(asked).toHaveLength(0);
+    });
+
+    it('a busy chat spends no nudge', async () => {
+      const interviews = fakeInterviews([interview({ orgId: ORG })]);
+      const { chatDeps } = setup({ agent: direccion, interviews, kind: 'personal', messages: [spoke('2026-11-18T08:00:00.000Z')] });
+      chatDeps.chat.startReply = async () => null;
+      expect(await nudgeInterviews(chatDeps, interviews, morning)).toBe(0);
+      expect(interviews.rows.get(ORG)).toMatchObject({ nudges: 0, lastNudgedAt: null });
     });
 
     it('drops what it said when there was nothing to ask', async () => {
