@@ -46,16 +46,19 @@ function setup(levels: Record<string, Level> = { ana: 'talk', bea: 'read' }) {
     conversation: async (t: string) => ({ summary: null, messages: messages.filter((m) => m.threadId === t) }),
     saveSummary: async () => true,
     searchMessages: async () => [],
-    startReply: async () => {
+    // The reply is in the thread from the moment it starts, «working» and empty, as the database inserts it.
+    startReply: async (_t: ChatThreadHead, _a: ChatAgent, _s: string[], o?: { replyTo?: string }) => {
       if (working) return null;
       working = `reply-${messages.length}`;
+      messages.push({ id: working, threadId: CHAT, authorKind: 'agent', authorUserId: null, authorAgentId: AGENT, authorName: 'Secretaría', parts: [], state: 'working', steps: [], replyTo: o?.replyTo ?? null, createdAt: new Date(2026, 10, 26, 11, messages.length).toISOString() });
       return working;
     },
-    updateReply: async (id: string, patch: { state?: string; text?: string }) => {
-      if (patch.state && patch.state !== 'working') {
-        working = null;
-        messages.push({ id, threadId: CHAT, authorKind: 'agent', authorUserId: null, authorAgentId: AGENT, authorName: 'Secretaría', parts: [{ type: 'text', text: patch.text ?? '' }], state: 'done', steps: [], createdAt: new Date(2026, 10, 26, 11, messages.length).toISOString() });
-      }
+    updateReply: async (id: string, patch: { state?: ChatMessage['state']; text?: string }) => {
+      const reply = messages.find((m) => m.id === id);
+      if (!reply) return;
+      if (patch.text !== undefined) reply.parts = [{ type: 'text', text: patch.text }];
+      if (patch.state) reply.state = patch.state;
+      if (patch.state && patch.state !== 'working') working = null;
     },
     deleteMessage: async () => {},
     touchThread: async () => {},

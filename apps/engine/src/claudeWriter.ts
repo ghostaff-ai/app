@@ -7,7 +7,7 @@
 // on loopback, behind a token written only into the run's throwaway HOME,
 // serving the reply's gated tools, so a write still waits for an owner.
 //
-// A turn's images (a guide's photo of the person's screen) are written into a
+// A turn's images (a photo sent in the chat, a guide's photo of the person's screen) are written into a
 // folder of their own inside the throwaway HOME, which becomes Claude Code's
 // working folder: what it may read there is the photo and nothing else (not
 // mcp.json, which stays in HOME). The prompt names each file, and `Read` is
@@ -54,7 +54,8 @@ export function transcript(messages: ModelTurn[], photoPaths: string[] = []): st
 
 function photoLine(paths: string[]): string {
   const files = paths.map((p) => `«${p}»`).join(', ');
-  return `Con este mensaje va una foto de la pantalla de la persona. Ábrela con tu herramienta Read antes de contestar: ${files}.`;
+  const what = paths.length === 1 ? 'va una foto' : `van ${paths.length} fotos`;
+  return `Con este mensaje ${what}. Ábrela${paths.length === 1 ? '' : 's'} con tu herramienta Read antes de contestar: ${files}.`;
 }
 
 /**

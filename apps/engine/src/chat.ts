@@ -610,9 +610,13 @@ async function turnsOf(deps: ChatDeps, threadId: string, agentId: string, askedI
   return turns;
 }
 
-/** The person messages after the agent's last word: what it is answering now. */
+/**
+ * The person messages after an agent's last finished word: what it is answering now. The reply
+ * being written is in the thread already, «working» and empty (startReply inserts it before the
+ * turn is read), so it is not a word; neither is a failed one, which answered nothing.
+ */
 function newest(latest: ChatMessage[]): ChatMessage[] {
-  const since = latest.map((m) => m.authorKind).lastIndexOf('agent');
+  const since = latest.map((m) => m.authorKind === 'agent' && m.state === 'done').lastIndexOf(true);
   return latest.slice(since + 1).filter((m) => m.authorKind === 'person' && !m.deletedAt);
 }
 
@@ -651,17 +655,15 @@ const PHOTOS_PER_TURN = 4;
 const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
 /**
- * The photos (JPEG) of the newest person messages, after the agent's last
- * word, go with the last turn as pictures: what it is asked about it sees.
+ * The photos (JPEG) of the newest person messages, after an agent's last
+ * finished word (newest), go with the last turn as pictures: what it is asked about it sees.
  * Older ones read as a line naming them (bodyOf). A photo that can't be read
  * stays a line.
  */
 async function withPhotos(deps: ChatDeps, turns: ModelTurn[], latest: ChatMessage[]): Promise<void> {
   const last = turns[turns.length - 1];
   if (!deps.photoOf || !last || last.role !== 'user') return;
-  const since = latest.map((m) => m.authorKind).lastIndexOf('agent');
-  const photos = latest
-    .slice(since + 1)
+  const photos = newest(latest)
     .flatMap((m) => m.parts.filter(isDocumentPart))
     .filter((p) => p.mediaType === 'image/jpeg' && p.size <= PHOTO_MAX_BYTES)
     .slice(-PHOTOS_PER_TURN);
