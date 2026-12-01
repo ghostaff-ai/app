@@ -1,8 +1,8 @@
 # Connecting a mailbox by talking to Dirección
 
 **Priority:** high — Jaime (2026-12-01): «conectar el correo lo veo como algo súper básico… esto tiene que poderse hacer desde dirección»; on 2026-12-01 his own Gmail needed Claude Code, the beta database and the vault
-**Gate:** decision: Jaime answers the four questions in [Decisions](#decisions-to-take) (recommendations given)
-**Next:** with the answers, write slice 1's tasks against `develop` and build it
+**Gate:** none
+**Next:** write slice 1's tasks against `develop`, move this plan to `ongoing/` and build it
 
 ## Goal
 
@@ -60,12 +60,15 @@ In the engine, with the password added by the engine and never shown to the mode
 - **No SMTP.** Sending is decision 3.
 - Each tool names the mailbox by its address, so an agent with three mailboxes says which.
 
-## Decisions to take
+## Decisions (Jaime, 2026-12-01: «sí, las cuatro»)
 
-1. **Engine tools or the runner only?** Recommendation: **engine tools**. A reply in seconds instead of a run of a minute and a half; the password stays in the engine; the agent can't print it or send with it. Cost: IMAP code in the engine (a library, `imapflow`), and an open connection per call.
-2. **Whose is a mailbox?** The organisation's, given per agent through `agents.accounts` (Órdago's Gmail is used by Correo and Finanzas), or one agent's, as a guided access is? Recommendation: **the organisation's**, like every connector.
-3. **Sending.** Never (drafts only, the person sends from their mail app, as `ordago-mail` and the Microsoft card do), or sending with an approval card per message? Recommendation: **drafts only in v1**; sending with approval as its own slice once someone misses it. With drafts the worst a wrong tool call does is a draft nobody sends.
-4. **The variable on the runner.** Once the tools exist, take `CORREO_JAIMERUBIO3000_PASSWORD` off Jaime's Dirección row (and later Correo's and Finanzas' in Órdago), so no agent holds a mail password? Recommendation: **yes for Jaime's at once**; Órdago's when its runner agents get engine tools (slice 3).
+Each as recommended:
+
+
+1. **Engine tools or the runner only?** Decided: **engine tools**. A reply in seconds instead of a run of a minute and a half; the password stays in the engine; the agent can't print it or send with it. Cost: IMAP code in the engine (a library, `imapflow`), and an open connection per call.
+2. **Whose is a mailbox?** The organisation's, given per agent through `agents.accounts` (Órdago's Gmail is used by Correo and Finanzas), or one agent's, as a guided access is? Decided: **the organisation's**, like every connector.
+3. **Sending.** Never (drafts only, the person sends from their mail app, as `ordago-mail` and the Microsoft card do), or sending with an approval card per message? Decided: **drafts only in v1**; sending with approval as its own slice once someone misses it. With drafts the worst a wrong tool call does is a draft nobody sends.
+4. **The variable on the runner.** Once the tools exist, take `CORREO_JAIMERUBIO3000_PASSWORD` off Jaime's Dirección row (and later Correo's and Finanzas' in Órdago), so no agent holds a mail password? Decided: **yes for Jaime's at once**; Órdago's when its runner agents get engine tools (slice 3).
 
 ## Slices
 
