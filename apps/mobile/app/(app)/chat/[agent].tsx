@@ -198,9 +198,12 @@ export default function Chat() {
   const isMain = !!agent?.isMain;
   const interview = useInterview(isMain ? orgId : null);
   const reloadInterview = interview.reload;
+  // Read again as the chat moves: a new message, or Dirección's reply finishing (it marks topics as it writes).
+  const lastMessage = messages[messages.length - 1];
+  const lastKey = lastMessage ? `${lastMessage.id}:${lastMessage.state}` : '';
   useEffect(() => {
     if (isMain) void reloadInterview();
-  }, [isMain, messages.length, reloadInterview]);
+  }, [isMain, lastKey, reloadInterview]);
   const offer = shouldOfferInterview({
     orgId,
     agent,
@@ -219,7 +222,7 @@ export default function Chat() {
       .catch(() => {});
   }, [offer, engine, orgId, agent, reloadInterview]);
   const interviewing = interview.interview?.status === 'open' && active ? interviewLine(active.kind, interview.interview.covered) : null;
-  const lastId = messages[messages.length - 1]?.id ?? null;
+  const lastId = lastMessage?.id ?? null;
 
   if (!agent && (agentsLoading || levelsLoading)) return <Loading />;
   if (!agent) return <Notice title="No encontramos este agente" body="Puede que ya no esté en el equipo, o que no tengas acceso." />;

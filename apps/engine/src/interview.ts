@@ -174,7 +174,11 @@ export function interviewTools(store: InterviewStore, ctx: { orgId: string; kind
       }
       if (!left.length) {
         await store.update(ctx.orgId, { status: 'done' });
-        return ok('Entrevista terminada: ya tienes todos los temas. Dile en dos o tres frases lo que ya sabes y qué harás con ello desde hoy.');
+        return ok(
+          'Entrevista terminada: ya tienes todos los temas. Tu mensaje ahora, sin más preguntas de la entrevista: ' +
+            'dos o tres frases con lo que ya sabes y una cosa concreta que harás con ello desde hoy, y una propuesta para seguir. ' +
+            `No pongas respuestas rápidas salvo que acabes con una pregunta.`,
+        );
       }
       return ok(leftLine(ctx.kind, iv.covered));
     },
@@ -193,7 +197,10 @@ export function quickReplies(input: unknown, already: QuickRepliesPart | undefin
   const long = options.find((o) => o.length > QUICK_REPLY_CHARS);
   if (long) return { outcome: fail(`«${long}» es muy larga: ${QUICK_REPLY_CHARS} caracteres como mucho.`) };
   if (options.some((o) => /https?:\/\/|www\./i.test(o))) return { outcome: fail('Una respuesta rápida no lleva enlaces.') };
-  return { part: { type: 'quick_replies', options }, outcome: ok('Respuestas puestas bajo tu pregunta. Termina el mensaje con la pregunta, sin repetirlas.') };
+  return {
+    part: { type: 'quick_replies', options },
+    outcome: ok('Respuestas puestas debajo de tu mensaje. Escribe el mensaje entero y termínalo con la pregunta que contestan, sin repetirlas.'),
+  };
 }
 
 type Row = {
