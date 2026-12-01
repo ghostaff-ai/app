@@ -2,7 +2,7 @@
 
 **Priority:** high — step 4 of [direccion-knows-you.md](../ideas/direccion-knows-you.md). Jaime (2026-11-30): people «no saben lo que quieren»; Dirección has to lead them towards what it still lacks
 **Gate:** none — Jaime's OK on 2026-12-01 («Sí, empieza»): the design, the gamification's shape and every recommendation in Decisions
-**Next:** PR 1 (the interview with one-tap answers)
+**Next:** PR 2 (check-ins); the display of the two measures (PR 4) is still open
 
 ## What Jaime wants (2026-11-30)
 
@@ -127,7 +127,7 @@ Jaime: the mocks lean too much on him; another person may not want Dirección li
 ## Tasks
 
 - [x] Jaime's OK on the design and the open questions (2026-12-01)
-- [ ] PR 1: the interview, landed with `pnpm pr:land` — ghostaff-ai/app#177; checked on the local stack on the web with a real model (opening, one-tap answers, progress in the header, the ending with a summary and the Google card, the offer to an existing space). Not checked: the iPhone simulator (its app is a release build and the disk was full for a native build), a voice note as an answer, the morning nudge firing for real
+- [x] PR 1: the interview, landed with `pnpm pr:land` — ghostaff-ai/app#177 (merged 2026-12-02); checked on the local stack on the web with a real model (opening, one-tap answers, progress in the header, the ending with a summary and the Google card, the offer to an existing space). Not checked: the iPhone simulator (its app is a release build and the disk was full for a native build), a voice note as an answer, the morning nudge firing for real
 - [ ] PR 2: check-ins, landed
 - [ ] PR 3: ways in, landed
 - [ ] PR 4: growth, landed
