@@ -12,7 +12,7 @@ As of `ecb3c88` (2026-11-30). Decision 2 of [ordago-agents-in-ghostaff.md](../on
 
 **Where things stand (checked 2026-11-30):**
 
-- `organizations` on the beta: Órdago has `record_host = 'github'`, `record_repo = 'ordago-app/business'`, `record_installation` set. The other organisations are `record_host = 'ghostaff'`, `record_repo = 'records/<org id>'`. Órdago has no repo in Forgejo: the tick only provisions organisations without `record_repo`.
+- `organizations` on the beta: Órdago has `record_host = 'github'`, `record_repo = 'ordago-app/business'`, `record_installation` set. The other organisations are `record_host = 'ghostaff'`, `record_repo = 'records/<org id>'`. Órdago has no repo in Forgejo: the tick only provisions organisations without `record_repo`. Since 2026-12-01 Jaime's space «Jaime» is on GitHub too (`jaimerd43/jaime`, [decision](../../decisions/jaime-record-on-github.md)); the flip has to carry it, or leave it on GitHub knowingly.
 - **There is one master.** The database holds projections (`decisions` from `por-decidir/`, `agents.task` from `agentes/<slug>/AGENTS.md`, `externos/`), refreshed by the tick every five minutes; the app's edits are written back as commits on GitHub, and the record wins a conflict.
 - **Memory works on Órdago's GitHub record** since decision 6 (2026-11-30): the chat reaches the record through `recordRepoOf` and `syncOrg` projects `memoria/` on either host. Before, both were limited to `host === 'ghostaff'`.
 - **Every agent of Órdago runs on our runner since 2026-11-28.** `ordago-agentes[bot]` (the old jobs in `ordago-agents`) last wrote on 2026-11-27. Telegram is still on, and a message to the old bot would still start an old job (ordago-agents-in-ghostaff.md, «Telegram off»).
