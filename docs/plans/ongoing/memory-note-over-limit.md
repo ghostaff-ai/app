@@ -1,8 +1,8 @@
 # A memory note over the size limit is shown, not dropped
 
 **Priority:** medium — any customer's long document, and Órdago's `business` repo, can vanish from what the agents read without anyone learning it; Jaime's space lost four notes this way on its first tick (2026-12-01)
-**Gate:** decision:which option, (a)+(b) from one row as recommended or another (Jaime)
-**Next:** Jaime approves the recommendation or picks another option; then resolve the open questions and move this to `ready/`
+**Gate:** none
+**Next:** PR 1 on `feat/memory-too-long`: the `too_long` column, the projection keeping the row, Dirección's turn listing it, the app's list and note screen, the seed's limit line
 
 ## Goal
 
@@ -56,7 +56,7 @@ Raise `memories.content`'s check (say to Managed Agents' 100 kB) or drop it, kee
 
 Say the limit where the writers outside the chat read: the record's `AGENTS.md` that `recordSeed` writes (`apps/engine/src/recordProvision.ts`) gets a line «ninguna nota de `memoria/` pasa de 10 000 caracteres; si crece, pártela en una carpeta con su nombre», as Jaime's repo now says. Runner agents read it; people on a GitHub record read it. It only reaches new records; existing ones (Ghostaff's, Órdago's `business`) need the line added by hand once.
 
-## Recommendation: (a) and (b) from one row, plus (d); not (c) now
+## Decision (Jaime, «OK a la recomendación», 2026-12-01): (a) and (b) from one row, plus (d); not (c) now
 
 One fact, "this note is in the record but too long to read", stored once in the projection, read by both the app and the turn. That is the same shape `agent_photos` already has for a file that can't be read (`sha` of the bad blob, `error`, the last good blocks kept).
 
@@ -73,38 +73,43 @@ One fact, "this note is in the record but too long to read", stored once in the 
 **The app** (`listMemories`, `readMemory` and their agent twins select `too_long`; `MemoryList`, `MemoryNoteView`):
 
 - the row's subtitle reads «Demasiado larga para leerla: pártela» in the warning tone, instead of the date;
-- the note screen shows a `Notice` above the content: what happened (`perfil.md` tiene 15 000 caracteres y el máximo es 10 240, así que los agentes no la leen), and how to fix it, by host: on a GitHub record, «Pártela en notas más cortas en una carpeta con su nombre» with a link to the file on GitHub; on our record store, «Pídele a Dirección que la parta» once she can (open question 2);
+- the note screen shows a `Notice` above the content: what happened (`perfil.md` tiene 15 000 caracteres y el máximo es 10 240, así que los agentes no la leen), and how to fix it, by host: on a GitHub record, «Pártela en notas más cortas en una carpeta con su nombre» with a link to the file on GitHub; on our record store the same words without a link (Resolved 2);
 - below it, the last good version if any, marked as such.
 
 **Old app builds** keep working: the column is additive and they don't select it; a note that never fitted shows to them as an empty note, which is tolerable. No `Breaking-Client`.
 
 **Not (c) now**: whatever the limit, (a) and (b) are needed for the file past it, and with them the limit stops being silent. Revisit when the `too_long` rows show real customers' notes hitting it often; that is a query, not a guess.
 
+## Resolved (with the decision)
+
+1. **The last version that fitted is kept**, marked, as `agent_photos` keeps the last good blocks: a note that grows doesn't vanish from what Dirección knows. A note that never fitted has `content ''`.
+2. **Who splits it on our record store:** not Dirección for now (`memory_view` clips at 12 000 and there is no whole-file rewrite). The notice there says the note has to be split, without a link; Dirección splitting it on request is its own card, when a record-store organisation hits it.
+3. **The GitHub link:** members already read their organisation's row (`members read their organisations`, `record_host` and `record_repo` included), so the note screen links to `https://github.com/<repo>/blob/HEAD/<path>` on a GitHub record. Nothing widens what members read.
+4. **A store past `MAX_MEMORY_FILES`** keeps today's summary line; its own card if anyone gets near 1 000.
+
+## File structure
+
+- `supabase/migrations/20261201000000_memory_too_long.sql` (new): `memories.too_long`, and `mark_memories_too_long`, the engine's (service role) upsert that sets `sha` and `too_long` and keeps the content.
+- `supabase/tests/database/memory_too_long.test.sql` (new): another organisation's member doesn't read the row; the function is the service role's only and keeps the content.
+- `apps/engine/src/memory.ts`: `MemoryFile.tooLong`, `MemoryStore.markTooLong` and `tooLongMemory`, `projectPlace`, `companyMemoryLines`, `ownMemoryLines`, `memory_view`.
+- `apps/engine/src/recordStore.ts`: the store over Supabase; `latestMemory` leaves too-long rows out.
+- `apps/engine/src/chat.ts`: reads the too-long rows with the rest of the turn's memory.
+- `apps/engine/src/recordProvision.ts`: the seed's `AGENTS.md` line.
+- `apps/engine/test/{memory,chat,recordSync}.test.ts`: the fakes and the tests; `apps/engine/test/memoryStore.db.test.ts` (new).
+- `packages/shared/src/services/index.ts`: `MemoryNote.tooLong`, `recordUrl`; `packages/shared/src/memory.ts`: `recordFileUrl`.
+- `apps/mobile/components/memory/{MemoryList,MemoryNoteView}.tsx`, `apps/mobile/__tests__/memoria.test.tsx`.
+
 ## Tasks
 
-PR 1, engine and database:
+One PR (`feat/memory-too-long`): the app's part only reads a nullable column, so it lands with the rest.
 
-1. [ ] Migration (a version after `develop`'s newest): `memories.too_long integer` with its check; pgTAP: a member reads `too_long` of their organisation's row and not another's (the existing policy covers it; the test proves it).
-2. [ ] `MemoryStore`: `saveMemory` takes `tooLong` and, when set, keeps the existing `content`, `updated_at` and `updated_by` (one statement, an `on conflict … do update` that touches only `sha` and `too_long`); `latestMemory` excludes too-long rows; a new `tooLongMemory(orgId, place)` lists them. `*.db.test.ts` against the local Postgres.
-3. [ ] `projectPlace`: save the row instead of skipping; stop forgetting a note that grew past the limit. Tests in `memory.test.ts`: a new over-limit file gets a row with `content ''`; a note that grows keeps its old content and gets `too_long`; a note that shrinks clears it; the blob is not read again while its sha stays.
-4. [ ] `companyMemoryLines` and `ownMemoryLines` take the too-long rows and list them in their own block; `chat.ts` reads them with `tooLongMemory`. `memory_view` on a too-long path says so. Tests on the lines and the tool.
-
-PR 2, app:
-
-5. [ ] `MemoryNote.tooLong` in `@ghostaff/shared/services` (four functions); `MemoryList` subtitle and `MemoryNoteView` notice; the GitHub link if open question 3 allows it. Jest tests for both states.
-
-PR 3, prevention:
-
-6. [ ] `recordSeed`'s `AGENTS.md` gets the limit line (d); add it by hand to Ghostaff's record and propose it to Órdago's `business` `AGENTS.md`.
-
-Check on beta: push a 12 000-character note to `jaimerd43/jaime` `memoria/empresa/`; after a tick the app lists it as too long, Dirección says it can't read it when asked about it, and the engine's logs carry its line once, not every tick.
-
-## Open questions
-
-1. **Last good version or nothing?** My pick is to keep the last version that fitted (as `agent_photos` keeps the last good blocks), clearly marked, so a note that grew doesn't disappear from what Dirección knows. The other way is to empty it: simpler, but Dirección loses what it knew.
-2. **Who splits it on our record store?** On a GitHub record the person can. On ours, people have no door ([record-store.md](../ongoing/record-store.md)), and Dirección can't today: `memory_view` reads the projection and clips at 12 000, and there is no tool to rewrite or delete a whole file. A second step could give `memory_view` a range read from the record for too-long notes and add a whole-file rewrite, so Dirección splits it when asked. Worth doing only when a record-store organisation hits it; until then the notice on our store says which agent's folder it is in.
-3. **The GitHub link needs `record_host` and `record_repo` in the app.** Check, at `ready/` → `ongoing/`, whether members can read them through `organizations`' policy; if not, show the path without a link rather than widen what members read.
-4. **A store past `MAX_MEMORY_FILES` (1 000)** has the same silent drop («only the first 1000 read»). Same treatment, or its own card? My pick: its own card; nobody is near it.
+1. [ ] Migration and pgTAP.
+2. [ ] Store over Supabase, with its `*.db.test.ts`.
+3. [ ] `projectPlace` keeps the row; tests: a new over-limit file gets a row with `content ''`; a note that grows keeps its old content; one that shrinks clears `too_long`; the blob isn't read again while its sha stays; a note that grows is not forgotten.
+4. [ ] The turn's lines and `memory_view`; tests.
+5. [ ] The app's list and note screen; jest tests.
+6. [ ] The seed's limit line; add it by hand to Ghostaff's record, and tell Órdago's `business`.
+7. [ ] Check on beta: push a 12 000-character note to `jaimerd43/jaime` `memoria/empresa/`; after a tick the app lists it as too long with the GitHub link, Dirección says it can't read it when asked, and the engine logs its line once, not every tick. Then delete the note.
 
 ## Out of scope
 
