@@ -10,7 +10,7 @@ A note in `memoria/empresa/` or `memoria/agentes/<slug>/` that is longer than `M
 
 ## Context
 
-On 2026-12-01 Jaime's personal repo became his space's record ([jaime-record-on-github.md](../ongoing/jaime-record-on-github.md)). The first tick projected 43 of 47 notes: `perfil.md` (15 000 characters), `wearable.md`, `trabajo/candidaturas.md` and `trabajo/radar.md` were over 10 240 and were left out. Jaime split them in his repo, but the product gap stays.
+On 2026-12-01 Jaime's personal repo became his space's record ([jaime-record-on-github.md](../../decisions/jaime-record-on-github.md)). The first tick projected 43 of 47 notes: `perfil.md` (15 000 characters), `wearable.md`, `trabajo/candidaturas.md` and `trabajo/radar.md` were over 10 240 and were left out. Jaime split them in his repo, but the product gap stays.
 
 What the code does today (`projectPlace`, `apps/engine/src/memory.ts`):
 
@@ -103,12 +103,12 @@ One fact, "this note is in the record but too long to read", stored once in the 
 
 One PR (`feat/memory-too-long`): the app's part only reads a nullable column, so it lands with the rest.
 
-1. [ ] Migration and pgTAP.
-2. [ ] Store over Supabase, with its `*.db.test.ts`.
-3. [ ] `projectPlace` keeps the row; tests: a new over-limit file gets a row with `content ''`; a note that grows keeps its old content; one that shrinks clears `too_long`; the blob isn't read again while its sha stays; a note that grows is not forgotten.
-4. [ ] The turn's lines and `memory_view`; tests.
-5. [ ] The app's list and note screen; jest tests.
-6. [ ] The seed's limit line; add it by hand to Ghostaff's record, and tell Órdago's `business`.
+1. [x] Migration and pgTAP.
+2. [x] Store over Supabase, with its `*.db.test.ts`.
+3. [x] `projectPlace` keeps the row; tests: a new over-limit file gets a row with `content ''`; a note that grows keeps its old content; one that shrinks clears `too_long`; the blob isn't read again while its sha stays; a note that grows is not forgotten.
+4. [x] The turn's lines and `memory_view`; tests.
+5. [x] The app's list and note screen; jest tests.
+6. [ ] The seed's limit line (in the PR); add it by hand to Ghostaff's record, and tell Órdago's `business`.
 7. [ ] Check on beta: push a 12 000-character note to `jaimerd43/jaime` `memoria/empresa/`; after a tick the app lists it as too long with the GitHub link, Dirección says it can't read it when asked, and the engine logs its line once, not every tick. Then delete the note.
 
 ## Out of scope

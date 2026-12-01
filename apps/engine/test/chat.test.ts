@@ -9,7 +9,7 @@ import type { AskRecord, AskStore } from '../src/accountAsks';
 import type { AsPerson } from '../src/settings';
 import { type GuidedStore, guidedToolsFor } from '../src/guidedAccounts';
 import { type AgentTools, NO_TOOLS } from '../src/tools';
-import type { MemoryDeps } from '../src/memory';
+import type { MemoryDeps, MemoryStore } from '../src/memory';
 import type { PhotoDeps } from '../src/photo';
 import type { RecordRepo } from '../src/recordSync';
 import { linkTools } from '../src/links';
@@ -1355,7 +1355,7 @@ describe('guided tools that cannot be read', () => {
 describe("the organisation's memory in the chat (business-brain.md)", () => {
   const secretaria: ChatAgent = { id: AGENT, orgId: ORG, name: 'Secretaría', ghost: 'secretaria', department: 'direccion', isMain: true };
   const repo = {} as RecordRepo;
-  const store = { memoryIndex: async () => [], memory: async () => null, latestMemory: async () => [], searchMemory: async () => [], saveMemory: async () => {}, forgetMemory: async () => {} };
+  const store: MemoryStore = { memoryIndex: async () => [], memory: async () => null, latestMemory: async () => [], tooLongMemory: async () => [], searchMemory: async () => [], saveMemory: async () => {}, markTooLong: async () => {}, forgetMemory: async () => {} };
   const memory = (reached: boolean): MemoryDeps => ({ store, repoFor: async () => (reached ? repo : null), memberName: async () => 'Ana' });
   const toolNames = (asked: Array<{ system: string }>) => (asked[0] as unknown as { tools: AgentTools }).tools.specs.map((x) => x.name);
 
@@ -1470,6 +1470,17 @@ describe("the organisation's memory in the chat (business-brain.md)", () => {
       const { call, asked } = setup({ agent: finanzas, memory: withCompany([]) });
       await call('ana', `/threads/${THREAD}/reply`);
       expect(asked[0]!.system).toContain('La memoria de la empresa está vacía todavía.');
+    });
+
+    it('names the notes too long to read (memory-note-over-limit.md)', async () => {
+      const deps = withCompany([fact]);
+      deps.store = { ...deps.store, tooLongMemory: async (_o, place) => (place.agentId === null ? [{ path: 'perfil.md', chars: 15000, older: false }] : []) };
+      const { call, asked } = setup({ agent: secretaria, memory: deps });
+      await call('ana', `/threads/${THREAD}/reply`);
+      const system = asked[0]!.system;
+      expect(system).toContain('<fichero ruta="clientes/casa-pepa.md">');
+      expect(system).toContain('así que no las has leído');
+      expect(system).toContain('- perfil.md: 15000 caracteres');
     });
   });
 

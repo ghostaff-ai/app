@@ -34,6 +34,7 @@ import type {
   Profile,
 } from '../models';
 import { ACTION_KIND, PROPOSAL_KIND } from '../models';
+import { agentMemoryDir, COMPANY_MEMORY_DIR, recordFileUrl } from '../memory';
 import { type ChatMessage, type ChatThread, type DocumentPart, isDecisionQuotePart, type MessagePart, type OrgMember, type Reaction, waveformToDigits } from '../chat';
 import type { Routine, RoutineWhen, Weekday } from '../routines';
 import type { AgentPhoto, PhotoBlock, PhotoProposal, SkippedBlock } from '../photo';
@@ -219,60 +220,79 @@ export interface MemoryNote {
   updatedAt: string;
   /** As its last commit signs it («Secretaría (por Ana)»); null when it came from the record another way. */
   updatedBy: string | null;
+  /**
+   * Its length in the record when it is over the limit (memory-note-over-limit.md): no agent reads it
+   * as it is, and `content` is the last version that fitted ('' when none did). Null when it fits.
+   */
+  tooLong: number | null;
+  /** Where it is on GitHub, for a person to split it there; null on our record store. Only when read one by one. */
+  recordUrl?: string | null;
 }
+
+type MemoryListRow = { path: string; updated_at: string; updated_by: string | null; too_long: number | null };
+type MemoryReadRow = MemoryListRow & { content: string; organizations: { record_host: string | null; record_repo: string | null } | null };
+
+const listedNote = (r: MemoryListRow): Omit<MemoryNote, 'content'> => ({ path: r.path, updatedAt: r.updated_at, updatedBy: r.updated_by, tooLong: r.too_long });
+/** A note read one by one; `recordPath` is its path from the record's root, null when unknown. */
+const readNote = (r: MemoryReadRow, recordPath: string | null): MemoryNote => ({
+  ...listedNote(r),
+  content: r.content,
+  recordUrl: recordPath === null ? null : recordFileUrl(r.organizations?.record_host ?? null, r.organizations?.record_repo ?? null, recordPath),
+});
 
 /** The organisation's memory, the latest changed first, without each file's text. */
 export async function listMemories(client: SupabaseClient, orgId: string): Promise<Omit<MemoryNote, 'content'>[]> {
   const { data, error } = await client
     .from('memories')
-    .select('path, updated_at, updated_by')
+    .select('path, updated_at, updated_by, too_long')
     .eq('org_id', orgId)
     .eq('store', 'empresa')
     .order('updated_at', { ascending: false })
     .limit(1000)
-    .returns<Array<{ path: string; updated_at: string; updated_by: string | null }>>();
+    .returns<MemoryListRow[]>();
   if (error) throw error;
-  return (data ?? []).map((r) => ({ path: r.path, updatedAt: r.updated_at, updatedBy: r.updated_by }));
+  return (data ?? []).map(listedNote);
 }
 
 /** One file of the organisation's memory, or null when it isn't there (or no longer). */
 export async function readMemory(client: SupabaseClient, orgId: string, path: string): Promise<MemoryNote | null> {
   const { data, error } = await client
     .from('memories')
-    .select('path, content, updated_at, updated_by')
+    .select('path, content, updated_at, updated_by, too_long, organizations ( record_host, record_repo )')
     .eq('org_id', orgId)
     .eq('store', 'empresa')
     .eq('path', path)
-    .maybeSingle<{ path: string; content: string; updated_at: string; updated_by: string | null }>();
+    .maybeSingle<MemoryReadRow>();
   if (error) throw error;
-  return data ? { path: data.path, content: data.content, updatedAt: data.updated_at, updatedBy: data.updated_by } : null;
+  return data ? readNote(data, `${COMPANY_MEMORY_DIR}/${data.path}`) : null;
 }
 
 /** One agent's own memory (agent-context.md PR 2), the latest changed first, without each file's text. Row-level security: whoever may see the agent. */
 export async function listAgentMemories(client: SupabaseClient, agentId: string): Promise<Omit<MemoryNote, 'content'>[]> {
   const { data, error } = await client
     .from('memories')
-    .select('path, updated_at, updated_by')
+    .select('path, updated_at, updated_by, too_long')
     .eq('store', 'agente')
     .eq('agent_id', agentId)
     .order('updated_at', { ascending: false })
     .limit(1000)
-    .returns<Array<{ path: string; updated_at: string; updated_by: string | null }>>();
+    .returns<MemoryListRow[]>();
   if (error) throw error;
-  return (data ?? []).map((r) => ({ path: r.path, updatedAt: r.updated_at, updatedBy: r.updated_by }));
+  return (data ?? []).map(listedNote);
 }
 
 /** One file of an agent's own memory, or null when it isn't there (or the person may not see the agent). */
 export async function readAgentMemory(client: SupabaseClient, agentId: string, path: string): Promise<MemoryNote | null> {
   const { data, error } = await client
     .from('memories')
-    .select('path, content, updated_at, updated_by')
+    .select('path, content, updated_at, updated_by, too_long, organizations ( record_host, record_repo ), agents ( slug )')
     .eq('store', 'agente')
     .eq('agent_id', agentId)
     .eq('path', path)
-    .maybeSingle<{ path: string; content: string; updated_at: string; updated_by: string | null }>();
+    .maybeSingle<MemoryReadRow & { agents: { slug: string | null } | null }>();
   if (error) throw error;
-  return data ? { path: data.path, content: data.content, updatedAt: data.updated_at, updatedBy: data.updated_by } : null;
+  if (!data) return null;
+  return readNote(data, data.agents?.slug ? `${agentMemoryDir(data.agents.slug)}/${data.path}` : null);
 }
 
 /** How many decisions wait for a person in each of these organisations (none listed: 0). */

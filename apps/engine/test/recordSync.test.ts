@@ -287,7 +287,9 @@ function memoryProjection() {
     memoryIndex: async (_o, p) => [...of(p)].map(([path, f]) => ({ path, sha: f.sha, updatedAt: '2026-11-30T10:00:00Z' })),
     memory: async () => null,
     latestMemory: async () => [],
+    tooLongMemory: async () => [],
     searchMemory: async () => [],
+    markTooLong: async () => {},
     saveMemory: async (_o, p, files) => {
       for (const f of files) of(p).set(f.path, { content: f.content, sha: f.sha });
     },

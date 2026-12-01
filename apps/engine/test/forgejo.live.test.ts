@@ -88,6 +88,8 @@ describe.skipIf(!url || !token)('the record store, live', () => {
       memoryIndex: async () => [...rows.values()].map((r) => ({ path: r.path, sha: r.sha, updatedAt: r.updatedAt })),
       memory: async (_o, _s, p) => rows.get(p) ?? null,
       latestMemory: async () => [...rows.values()],
+      tooLongMemory: async () => [],
+      markTooLong: async () => {},
       searchMemory: async () => [],
       saveMemory: async (_o, _s, files) => files.forEach((f) => rows.set(f.path, { ...f, updatedAt: new Date().toISOString() })),
       forgetMemory: async (_o, _s, paths) => paths.forEach((p) => rows.delete(p)),

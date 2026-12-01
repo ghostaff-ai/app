@@ -11,6 +11,9 @@ import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 // A store of the memory as a list, the latest changed first: the organisation's («Memoria de la
 // empresa») and each agent's own («Memoria de Finanzas»). Read-only; a file opens on its own screen.
 
+/** A note in the record but over the limit, which no agent reads (memory-note-over-limit.md); it opens with how to fix it. */
+const TOO_LONG = 'Demasiado larga para leerla: pártela';
+
 export function MemoryList(props: {
   source: MemorySource | null;
   title: string;
@@ -53,7 +56,7 @@ export function MemoryList(props: {
       renderItem={({ item }) => (
         <ListRow
           title={memoryTitle(item.path)}
-          subtitle={item.updatedBy ? `${memoryDay(item.updatedAt)} · ${item.updatedBy}` : memoryDay(item.updatedAt)}
+          subtitle={item.tooLong ? TOO_LONG : item.updatedBy ? `${memoryDay(item.updatedAt)} · ${item.updatedBy}` : memoryDay(item.updatedAt)}
           chevron
           onPress={() => props.onOpen(item.path)}
         />

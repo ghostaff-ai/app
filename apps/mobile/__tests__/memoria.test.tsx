@@ -78,6 +78,35 @@ describe('a file of the memory', () => {
     expect(mockRead).toHaveBeenCalledWith({}, 'org-1', 'proveedores/gestoria.md');
   });
 
+  it('tells a note too long to read apart in the list (memory-note-over-limit.md)', async () => {
+    mockList.mockResolvedValue([
+      { path: 'perfil.md', updatedAt: '2026-11-26T09:00:00Z', updatedBy: null, tooLong: 15000 },
+      { path: 'horario.md', updatedAt: '2026-11-20T09:00:00Z', updatedBy: null, tooLong: null },
+    ]);
+    await render(<MemoriaDeLaEmpresa />);
+    expect(await screen.findByText('Demasiado larga para leerla: pártela')).toBeOnTheScreen();
+    expect(screen.getByText('20 nov 2026')).toBeOnTheScreen();
+  });
+
+  it('says why a note too long is not read, how to split it, and links it on GitHub', async () => {
+    mockRead.mockResolvedValue({ path: 'perfil.md', content: '', updatedAt: '2026-11-26T09:00:00Z', updatedBy: null, tooLong: 15000, recordUrl: 'https://github.com/ana/registro/blob/HEAD/memoria/empresa/perfil.md' });
+    await render(<Recuerdo />);
+    expect(await screen.findByText('Los agentes no la leen')).toBeOnTheScreen();
+    expect(screen.getByText(/Tiene 15\.000 caracteres y el máximo es 10\.240\. Pártela en notas más cortas/)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Abrir en GitHub' })).toBeOnTheScreen();
+    expect(screen.queryByText(/Versión anterior/)).toBeNull();
+  });
+
+  it('shows the version that fitted below the notice, and no link on our record store', async () => {
+    mockRead.mockResolvedValue({ path: 'perfil.md', content: '# Perfil\n\nAna lleva la panadería.', updatedAt: '2026-11-26T09:00:00Z', updatedBy: 'Dirección (por Ana)', tooLong: 15000, recordUrl: null });
+    await render(<Recuerdo />);
+    expect(await screen.findByText('Los agentes no la leen')).toBeOnTheScreen();
+    expect(screen.getByText(/Debajo, la última versión que cabía/)).toBeOnTheScreen();
+    expect(screen.getByText('Versión anterior · 26 nov 2026 · Dirección (por Ana)')).toBeOnTheScreen();
+    expect(screen.getByText('Ana lleva la panadería.')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Abrir en GitHub' })).toBeNull();
+  });
+
   it('says when it is no longer there', async () => {
     mockRead.mockResolvedValue(null);
     await render(<Recuerdo />);

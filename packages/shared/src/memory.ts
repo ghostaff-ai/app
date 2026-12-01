@@ -9,6 +9,15 @@ export const COMPANY_MEMORY_DIR = 'memoria/empresa';
 export const MAX_MEMORY_FILES = 1000;
 export const MAX_MEMORY_CHARS = 10240;
 
+/**
+ * Where a file of the record is on GitHub, for a person to change it there (memory-note-over-limit.md);
+ * null on our record store, which has no door for people yet. `path` is the record's, from its root.
+ */
+export function recordFileUrl(host: string | null, repo: string | null, path: string): string | null {
+  if (host !== 'github' || !repo) return null;
+  return `https://github.com/${repo}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')}`;
+}
+
 /** How a reply links a file of the store, and the app opens it (`/memoria/[...path]`). */
 export const MEMORY_LINK_PREFIX = '/memoria/';
 

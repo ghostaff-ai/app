@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { memoryPath, memoryTitle } from '@ghostaff/shared';
-import { COMPANY_MEMORY_BUDGET, COMPANY_STORE, companyMemoryLines, gitBlobSha, type MemoryDeps, type MemoryFile, type MemoryPlace, type MemoryStore, memoryTools, OWN_MEMORY_BUDGET, ownMemoryLines, projectMemory } from '../src/memory';
+import { memoryPath, memoryTitle, recordFileUrl } from '@ghostaff/shared';
+import { COMPANY_MEMORY_BUDGET, COMPANY_STORE, companyMemoryLines, gitBlobSha, type MemoryDeps, type MemoryFile, type MemoryPlace, type MemoryStore, memoryTools, OWN_MEMORY_BUDGET, ownMemoryLines, projectMemory, storeForTurn } from '../src/memory';
 import type { RecordChange, RecordRepo } from '../src/recordSync';
 
 const ORG = '10000000-0000-0000-0000-000000000001';
@@ -11,7 +11,7 @@ const own: MemoryPlace = { agentId: FINANZAS, slug: 'finanzas' };
 
 /** A record in memory: files by full path, a head that moves with each commit. */
 function fakeRepo(files: Record<string, string> = {}) {
-  const state = { files: { ...files }, head: 1, commits: [] as Array<{ message: string; files: RecordChange[] }>, moveOnce: false };
+  const state = { files: { ...files }, head: 1, commits: [] as Array<{ message: string; files: RecordChange[] }>, moveOnce: false, blobReads: 0 };
   const repo: RecordRepo = {
     async head() {
       return { branch: 'main', sha: `h${state.head}` };
@@ -28,6 +28,7 @@ function fakeRepo(files: Record<string, string> = {}) {
         .map((p) => ({ path: p.slice(dir.length + 1), sha: gitBlobSha(state.files[p]!) }));
     },
     async blob(sha) {
+      state.blobReads++;
       const hit = Object.values(state.files).find((c) => gitBlobSha(c) === sha);
       if (hit === undefined) throw new Error(`no blob ${sha}`);
       return hit;
@@ -68,13 +69,26 @@ function fakeStore(rows: MemoryFile[] = [], agents: Record<string, MemoryFile[]>
       return of(place).get(path) ?? null;
     },
     async latestMemory(_org, place, max) {
-      return [...of(place).values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.path.localeCompare(b.path)).slice(0, max);
+      return [...of(place).values()].filter((r) => !r.tooLong).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.path.localeCompare(b.path)).slice(0, max);
     },
     async searchMemory(_org, place, words) {
       return [...of(place).values()].filter((r) => words.every((w) => `${r.path}\n${r.content}`.toLowerCase().includes(w.toLowerCase())));
     },
+    async tooLongMemory(_org, place) {
+      return [...of(place).values()]
+        .filter((r) => r.tooLong)
+        .sort((a, b) => a.path.localeCompare(b.path))
+        .map((r) => ({ path: r.path, chars: r.tooLong!, older: r.content !== '' }));
+    },
     async saveMemory(_org, place, files) {
-      for (const f of files) of(place).set(f.path, { ...f, updatedAt: '2026-11-26T10:00:00Z' });
+      for (const f of files) of(place).set(f.path, { ...f, updatedAt: '2026-11-26T10:00:00Z', tooLong: null });
+    },
+    // As `mark_memories_too_long`: the blob and the length, the content it had kept.
+    async markTooLong(_org, place, files) {
+      for (const f of files) {
+        const had = of(place).get(f.path);
+        of(place).set(f.path, { path: f.path, content: had?.content ?? '', sha: f.sha, updatedAt: had?.updatedAt ?? '2026-11-26T10:00:00Z', updatedBy: had?.updatedBy ?? null, tooLong: f.chars });
+      }
     },
     async forgetMemory(_org, place, paths) {
       for (const p of paths) of(place).delete(p);
@@ -104,6 +118,12 @@ describe('memory paths (packages/shared/src/memory.ts)', () => {
   it('names a file for a person', () => {
     expect(memoryTitle('facturas/2026-10-acme.md')).toBe('Facturas › 2026 10 acme');
   });
+
+  it('links a file of a GitHub record for a person, and none on ours', () => {
+    expect(recordFileUrl('github', 'ana/registro', 'memoria/empresa/trabajo/candidaturas año.md')).toBe('https://github.com/ana/registro/blob/HEAD/memoria/empresa/trabajo/candidaturas%20a%C3%B1o.md');
+    expect(recordFileUrl('ghostaff', 'records/x', 'memoria/empresa/a.md')).toBeNull();
+    expect(recordFileUrl('github', null, 'memoria/empresa/a.md')).toBeNull();
+  });
 });
 
 describe('projectMemory', () => {
@@ -126,12 +146,34 @@ describe('projectMemory', () => {
     expect(notes).toEqual(['memory: 1 from the record, 1 gone']);
   });
 
-  it('leaves out a file over the limit, and says so', async () => {
-    const { repo } = fakeRepo({ 'memoria/empresa/largo.md': 'x'.repeat(10241) });
-    const store = fakeStore([row('largo.md', 'corto\n')]);
+  it('marks a file over the limit too long, keeping the version that fitted, and says so', async () => {
+    const long = 'x'.repeat(10241);
+    const { repo } = fakeRepo({ 'memoria/empresa/perfil.md': long, 'memoria/empresa/radar.md': 'y'.repeat(12000) });
+    const store = fakeStore([row('perfil.md', 'corto\n', 'Secretaría (por Ana)')]);
     const notes = await projectMemory(store, repo, ORG, 'h1');
-    expect(store.rows.size).toBe(0);
-    expect(notes[0]).toContain('largo.md over 10240 characters');
+    expect(store.rows.get('perfil.md')).toEqual({ path: 'perfil.md', content: 'corto\n', sha: gitBlobSha(long), updatedAt: '2026-11-20T09:00:00Z', updatedBy: 'Secretaría (por Ana)', tooLong: 10241 });
+    expect(store.rows.get('radar.md')).toMatchObject({ content: '', tooLong: 12000 });
+    expect(notes).toEqual(['memory: perfil.md over 10240 characters (10241), marked too long', 'memory: radar.md over 10240 characters (12000), marked too long']);
+  });
+
+  it('reads a too-long file again only when it changes, and clears the mark once it fits', async () => {
+    const { repo, state } = fakeRepo({ 'memoria/empresa/perfil.md': 'x'.repeat(15000) });
+    const store = fakeStore();
+    await projectMemory(store, repo, ORG, 'h1');
+    expect(state.blobReads).toBe(1);
+    expect(await projectMemory(store, repo, ORG, 'h1')).toEqual([]);
+    expect(state.blobReads).toBe(1);
+    state.files['memoria/empresa/perfil.md'] = '# Perfil\n\nVer perfil/.\n';
+    expect(await projectMemory(store, repo, ORG, 'h1')).toEqual(['memory: 1 from the record, 0 gone']);
+    expect(store.rows.get('perfil.md')).toMatchObject({ content: '# Perfil\n\nVer perfil/.\n', tooLong: null });
+  });
+
+  it('marks an agent\'s own note too long the same way', async () => {
+    const { repo } = fakeRepo({ 'memoria/agentes/finanzas/largo.md': 'x'.repeat(11000) });
+    const store = fakeStore();
+    const notes = await projectMemory(store, repo, ORG, 'h1', [{ id: FINANZAS, slug: 'finanzas' }]);
+    expect(store.place(own).get('largo.md')).toMatchObject({ content: '', tooLong: 11000 });
+    expect(notes).toEqual(['memory finanzas: largo.md over 10240 characters (11000), marked too long']);
   });
 });
 
@@ -306,5 +348,41 @@ describe("each agent's own memory (agent-context.md PR 2)", () => {
     expect(index).toContain('memory_search');
     expect(companyMemoryLines([], false).join('\n')).toContain('vacía');
     expect(companyMemoryLines(null, false).join('\n')).toContain('No has podido leer la memoria de la empresa');
+  });
+
+  it('names the notes too long to read, after the rest, and never inlines them', async () => {
+    const store = fakeStore([
+      row('horario.md', 'De martes a domingo\n'),
+      { ...row('perfil.md', 'Ana lleva la panadería\n'), tooLong: 15000 },
+      { ...row('radar.md', ''), tooLong: 12000 },
+    ]);
+    const read = await storeForTurn(store, ORG, COMPANY_STORE, 100);
+    expect(read.files.map((f) => f.path)).toEqual(['horario.md']);
+    expect(read.tooLong).toEqual([{ path: 'perfil.md', chars: 15000, older: true }, { path: 'radar.md', chars: 12000, older: false }]);
+    const lines = companyMemoryLines(read.files, read.more, read.tooLong).join('\n');
+    expect(lines).toContain('<fichero ruta="horario.md">');
+    expect(lines).not.toContain('Ana lleva la panadería');
+    expect(lines).toContain('pasan de 10240 caracteres, así que no las has leído');
+    expect(lines).toContain('- perfil.md: 15000 caracteres; con memory_view lees una versión anterior, más corta');
+    expect(lines).toMatch(/^- radar\.md: 12000 caracteres$/m);
+    expect(lines.indexOf('horario.md')).toBeLessThan(lines.indexOf('perfil.md'));
+
+    const onlyLong = companyMemoryLines([], false, read.tooLong).join('\n');
+    expect(onlyLong).not.toContain('vacía');
+    expect(onlyLong).toContain('- radar.md: 12000 caracteres');
+    expect(ownMemoryLines(own, [], false, [{ path: 'largo.md', chars: 11000, older: false }]).join('\n')).toContain('- largo.md: 11000 caracteres');
+  });
+
+  it('says a too-long note cannot be read, with the version that fitted when there is one', async () => {
+    const store = fakeStore([{ ...row('perfil.md', 'Ana lleva la panadería\n'), tooLong: 15000 }, { ...row('radar.md', ''), tooLong: 12000 }]);
+    const { t } = tools({ canWrite: true, store });
+    const older = (await t.run('memory_view', { path: 'perfil.md' })).content;
+    expect(older).toContain('`perfil.md` tiene 15000 caracteres en el registro y el máximo es 10240');
+    expect(older).toContain('pide que la partan');
+    expect(older).toContain('última versión que cabía');
+    expect(older).toContain('Ana lleva la panadería');
+    const none = (await t.run('memory_view', { path: 'radar.md' })).content;
+    expect(none).toContain('`radar.md` tiene 12000 caracteres');
+    expect(none).not.toContain('última versión');
   });
 });

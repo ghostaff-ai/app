@@ -914,6 +914,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   unanswer_decision: { reach: 'never', why: "a decision is the person's to take" },
   search_memories: { reach: 'not_a_setting' },
   search_agent_memories: { reach: 'not_a_setting' },
+  mark_memories_too_long: { reach: 'not_a_setting' },
   agent_slug_for: { reach: 'not_a_setting' },
   agents_fill_slug: { reach: 'not_a_setting' },
   ask_about_decision: { reach: 'never', why: 'a person writing to an agent, not a setting; an agent asks with pedir_decision' },

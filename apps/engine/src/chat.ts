@@ -35,7 +35,7 @@ import { CHAT_REPLY_SHAPE } from './replyShape';
 import { type LogoStore, logoAccess } from './orgLogos';
 import { type AsPerson, settingsTools, unaskedSettingsTools } from './settings';
 import { type AgentTools, mergeTools, NO_TOOLS, restrictTo } from './tools';
-import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_FILES, ownMemoryLines } from './memory';
+import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_FILES, ownMemoryLines, storeForTurn } from './memory';
 import { type PhotoDeps, photoLines, photoTools } from './photo';
 import { givenByPerson, READ_LINK } from './links';
 import { log, nameOnly } from './log';
@@ -1031,19 +1031,19 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     // The organisation's memory, read at the start of every turn too: most answers need no memory_search round trip.
     let companyMemory: string[] | undefined;
     if (deps.memory && memory) {
-      const files = await deps.memory.store.latestMemory(orgId, COMPANY_STORE, COMPANY_MEMORY_FILES + 1).catch((e: unknown) => {
+      const read = await storeForTurn(deps.memory.store, orgId, COMPANY_STORE, COMPANY_MEMORY_FILES).catch((e: unknown) => {
         log.error('engine.chat.companyMemory.read.failed', { error: nameOnly(e) });
         return null;
       });
-      companyMemory = companyMemoryLines(files && files.slice(0, COMPANY_MEMORY_FILES), !!files && files.length > COMPANY_MEMORY_FILES);
+      companyMemory = read ? companyMemoryLines(read.files, read.more, read.tooLong) : companyMemoryLines(null, false);
     }
     let ownMemory: string[] | undefined;
     if (deps.memory && own) {
-      const files = await deps.memory.store.latestMemory(orgId, own, OWN_MEMORY_FILES + 1).catch((e: unknown) => {
+      const read = await storeForTurn(deps.memory.store, orgId, own, OWN_MEMORY_FILES).catch((e: unknown) => {
         log.error('engine.chat.ownMemory.read.failed', { error: nameOnly(e) });
         return null;
       });
-      ownMemory = ownMemoryLines(own, files && files.slice(0, OWN_MEMORY_FILES), !!files && files.length > OWN_MEMORY_FILES);
+      ownMemory = read ? ownMemoryLines(own, read.files, read.more, read.tooLong) : ownMemoryLines(own, null, false);
     }
     if (deps.memory && record && memory) mine = mergeTools(mine, memoryTools(deps.memory, record, { orgId, agentName: who.name, canWrite: memory === 'write', userId, own }));
     // Its photo, in the same record (agent-photo.md PR 2).

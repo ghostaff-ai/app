@@ -90,6 +90,7 @@ describe('records for every organisation', () => {
     expect(agentsMd.path).toBe('AGENTS.md');
     expect(agentsMd.content).toContain('# Panadería Ana');
     expect(agentsMd.content).toContain('memoria/agentes/<agente>/');
+    expect(agentsMd.content).toContain('de 10240 caracteres como mucho: una más larga no la lee ningún agente');
   });
 });
 

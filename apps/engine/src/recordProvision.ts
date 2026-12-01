@@ -3,7 +3,7 @@
 // its own. An organisation that brought its own GitHub repo as master (record_host `github`) is left
 // alone.
 
-import { MAIN_AGENT_NAME } from '@ghostaff/shared';
+import { MAIN_AGENT_NAME, MAX_MEMORY_CHARS } from '@ghostaff/shared';
 import { agentUsername, type ForgejoAdmin, recordRepoName } from './forgejo';
 import { type HookAgent, preReceiveHook } from './recordHook';
 import type { RecordSyncStore } from './recordSync';
@@ -43,6 +43,8 @@ commit, con quién lo hizo y cuándo.
 - \`agentes/<agente>/AGENTS.md\`: las instrucciones de cada agente. Solo las cambian personas, desde Ghostaff.
 - \`por-decidir/\`: lo que espera la decisión de una persona.
 - \`externos/\`: las personas, empresas y servicios con los que trabaja ${orgName}, y qué hace cada uno. Los añade o confirma una persona desde Ghostaff; un agente los propone.
+
+Cada nota de \`memoria/\` es un fichero Markdown corto, un tema, de ${MAX_MEMORY_CHARS} caracteres como mucho: una más larga no la lee ningún agente. Si crece, pártela: deja la nota como índice y pasa sus secciones a una carpeta con su nombre (\`perfil.md\` y \`perfil/\`).
 `,
     },
     { path: 'memoria/empresa/.gitkeep', content: '' },
