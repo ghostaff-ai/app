@@ -15,6 +15,7 @@ import { type AccountDeps, disconnectAccount, finishAccountConnect, returnFromPr
 import { type ActionDeps, approveAction, rejectAction } from './actions';
 import { CONNECTORS } from '@ghostaff/shared';
 import { agentHello, answerWaiting, type ChatDeps, replyInThread, resumeInThread } from './chat';
+import { offerInterview } from './interviewTurns';
 import { approveGuide, checkGuide, type GuideDeps, getGuide, guidedAccessUndo, guideStep, MAX_STEP_BODY, pendingGuides, rejectGuide, removeGuidedAccess } from './guides';
 import { PHOTO_TOO_BIG } from './guideModel';
 import { reportRun } from './jobs';
@@ -721,6 +722,8 @@ export function createApp(deps: AppDeps) {
   );
 
   app.post('/agents/:id/hello', async (c) => c.json(await agentHello(deps.chat, c.get('userId'), c.req.param('id')), 201));
+  // Dirección offers its interview to a space that never had one (interviewTurns.ts).
+  app.post('/agents/:id/interview', async (c) => c.json(await offerInterview(deps.chat, c.get('userId'), c.req.param('id'))));
 
   app.onError((e, c) => {
     if (e instanceof Refusal) return c.json({ error: e.code, message: e.message }, e.status);

@@ -2,8 +2,8 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
-import { shortNext, soonest } from '@ghostaff/shared';
-import { agentJob, decideAction } from '@ghostaff/shared/services';
+import { interviewLine, shortNext, soonest } from '@ghostaff/shared';
+import { agentJob, decideAction, offerInterview } from '@ghostaff/shared/services';
 import { Wallpaper } from '@/components/chat/Wallpaper';
 import { ChatList } from '@/components/chat/ChatList';
 import { Composer, ReadOnlyComposer } from '@/components/chat/Composer';
@@ -21,6 +21,7 @@ import { useMessageActions } from '@/lib/hooks/useMessageActions';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { useAgentChat, useMembers, useMyLevels, useTyping } from '@/lib/hooks/useChat';
 import { useRoutines } from '@/lib/hooks/useRoutines';
+import { useInterview } from '@/lib/hooks/useInterview';
 import { draftKey } from '@/lib/drafts';
 import { KeyboardColumn } from '@/lib/keyboard';
 import { useIsDesktop } from '@/lib/layout';
@@ -40,6 +41,10 @@ import { usePalette } from '@/lib/theme';
 // when they do; it opens them.
 // «Preguntar» on a decision lands here with it (`about`, `q`): it shows above
 // the box, and the next message carries it (decision-model.md, decision 7).
+
+// Spaces whose interview Dirección was asked to offer in this app session (direccion-goes-after-you.md):
+// once, whatever came of it; the engine also offers it only once.
+const interviewAsked = new Set<string>();
 
 // Where the header's title starts (react-navigation's web header): after the
 // back arrow, or at its margin when a desktop's chat has no arrow.
@@ -187,6 +192,25 @@ export default function Chat() {
   });
   const next = soonest(routines, new Date());
 
+  // Dirección's interview of the space: its progress on top while it goes on, and offered once to a space
+  // that never had one, the first time its chat is opened with something in it (a new space's starts with it).
+  const isMain = !!agent?.isMain;
+  const interview = useInterview(isMain ? orgId : null);
+  const reloadInterview = interview.reload;
+  useEffect(() => {
+    if (isMain) void reloadInterview();
+  }, [isMain, messages.length, reloadInterview]);
+  useEffect(() => {
+    if (!isMain || !canTalk || !engine || !orgId || !agent || !interview.loaded || interview.interview || messages.length === 0) return;
+    if (interviewAsked.has(orgId)) return;
+    interviewAsked.add(orgId);
+    void offerInterview(engine, agent.id)
+      .then(() => reloadInterview())
+      .catch(() => {});
+  }, [isMain, canTalk, engine, orgId, agent, interview.loaded, interview.interview, messages.length, reloadInterview]);
+  const interviewing = interview.interview?.status === 'open' && active ? interviewLine(active.kind, interview.interview.covered) : null;
+  const lastId = messages[messages.length - 1]?.id ?? null;
+
   if (!agent && (agentsLoading || levelsLoading)) return <Loading />;
   if (!agent) return <Notice title="No encontramos este agente" body="Puede que ya no esté en el equipo, o que no tengas acceso." />;
   const g = GHOSTS[agent.ghost];
@@ -216,7 +240,7 @@ export default function Chat() {
                   {agent.name}
                 </Text>
                 <Text className="text-caption text-muted" numberOfLines={1}>
-                  {typingNow ?? agentSubtitle(agent)}
+                  {typingNow ?? interviewing ?? agentSubtitle(agent)}
                 </Text>
               </View>
             </Pressable>
@@ -270,7 +294,7 @@ export default function Chat() {
             me={me}
             openedAt={openedAt}
             readByAll={readByAll}
-            extraData={[cardState, reactions]}
+            extraData={[cardState, reactions, lastId, canTalk]}
             jumpRef={jump}
             renderMessage={(row, ticks) => (
               <MessageView
@@ -288,6 +312,7 @@ export default function Chat() {
                 onRetryTranscript={retryTranscript}
                 routineTitle={row.message.routineId ? routineTitles[row.message.routineId] : null}
                 me={me}
+                onQuickReply={canTalk && row.message.id === lastId ? (t) => void ma.send(t).catch(() => setActionError('No se ha enviado. Prueba de nuevo.')) : undefined}
                 {...ma.itemProps(row.message)}
               />
             )}
