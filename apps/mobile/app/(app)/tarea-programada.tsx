@@ -155,17 +155,20 @@ export default function Routine() {
       )}
 
       <Text className="mt-6 text-footnote font-medium text-ink">Cuándo</Text>
-      <View className="mt-2">
-        <Segmented<RoutineKind>
-          label="Cada cuánto"
-          value={kind}
-          onChange={setKind}
-          options={[
-            { value: 'days', label: 'Unos días' },
-            { value: 'monthly', label: 'Cada mes' },
-          ]}
-        />
-      </View>
+      {/* A question stays weekly: its days and hour are all that change. */}
+      {question ? null : (
+        <View className="mt-2">
+          <Segmented<RoutineKind>
+            label="Cada cuánto"
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: 'days', label: 'Unos días' },
+              { value: 'monthly', label: 'Cada mes' },
+            ]}
+          />
+        </View>
+      )}
       {kind === 'days' ? (
         // The seven always on one row: 44 px each where they fit (a 375 px phone), a little smaller only on narrower ones.
         <View accessibilityLabel="Días de la semana" className="mt-3 max-w-[356px] flex-row justify-between gap-1">

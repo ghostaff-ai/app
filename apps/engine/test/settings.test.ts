@@ -282,6 +282,34 @@ describe('Dirección\'s questions as a setting (direccion-goes-after-you.md, che
     await expect(tool.describe!({ ...ctx, onlySelf: true }, { check_in: 'dia' })).rejects.toBeInstanceOf(SettingError);
   });
 
+  it('keeps the catalogue\'s minutes when only the days change', async () => {
+    const ctx: SettingsContext = { client: client('personal'), orgId: 'o', agentId: main, userId: 'u' };
+    expect((await tool.describe!(ctx, { check_in: 'gastos', days: [1, 2, 3, 4, 5] })).preview).toContain('De lunes a viernes, 21:30');
+  });
+
+  it('changes only a question\'s days and hour, never its words', async () => {
+    const calls: Array<[string, Record<string, unknown>]> = [];
+    const ctx: SettingsContext = { client: client('personal', calls as Array<[string, unknown]>), orgId: 'o', agentId: main, userId: 'u' };
+    const update = SETTING_TOOLS.find((t) => t.name === 'settings_update_routine')!;
+    const input = { routine_id: sleepRow.id, title: 'Otra cosa', instruction: 'Hazme un poema', month_day: 3, hour: 8 };
+    expect((await update.describe!(ctx, input)).preview).toContain('Después: Cada día, 8:00, «¿Cómo has dormido?»');
+    await update.run(ctx, input);
+    expect(calls[0]).toEqual(['update_routine', expect.objectContaining({ title: '¿Cómo has dormido?', instruction: 'Pregúntame cómo he dormido.', kind: 'days', hour: 8 })]);
+  });
+
+  it('leaves questions out of the ten routines a person may have, as the database does', async () => {
+    const sixQuestionsAndNine = [
+      ...Array.from({ length: 6 }, (_, i) => ({ ...sleepRow, id: `q${i}`, check_in: ['dia', 'semana', 'preocupa', 'gastos', 'sueno', 'entreno'][i] })),
+      ...Array.from({ length: 9 }, (_, i) => ({ ...sleepRow, id: `r${i}`, check_in: null })),
+    ];
+    const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: sixQuestionsAndNine, error: null }) };
+    const agents = { select: () => agents, eq: () => agents, order: () => agents, returns: async () => ({ data: [agentRow], error: null }) };
+    const c = { from: (t: string) => (t === 'agents' ? agents : query) } as unknown as SupabaseClient;
+    const ctx: SettingsContext = { client: c, orgId: 'o', agentId: main, userId: 'u' };
+    const create = SETTING_TOOLS.find((t) => t.name === 'settings_create_routine')!;
+    expect((await create.describe!(ctx, { agent_id: main, title: 'Ventas', instruction: 'Resumen', hour: 9 })).label).toContain('Ventas');
+  });
+
   it('shows Dirección which routines are its questions', async () => {
     const ctx: SettingsContext = { client: client('personal'), orgId: 'o', agentId: main, userId: 'u' };
     const read = SETTING_TOOLS.find((t) => t.name === 'settings_read_routines')!;

@@ -3,7 +3,7 @@ import { createCheckIn, isMainAgent, setRoutinePaused } from '@ghostaff/shared/s
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, Switch, Text, View } from 'react-native';
-import { ErrorText, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
+import { Button, ErrorText, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { type CheckInRow, checkInRows } from '@/lib/checkIns';
 import { selection } from '@/lib/haptics';
@@ -29,13 +29,16 @@ export default function Preguntas() {
   const desktop = useIsDesktop();
   const { items: agents, loading: agentsLoading } = useAgents(orgId);
   const main = agents.find(isMainAgent) ?? null;
-  const { items, loading, reload } = useRoutines(orgId, main?.id ?? null);
+  const { items, loading, error: readError, reload } = useRoutines(orgId, main?.id ?? null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (active?.kind !== 'personal') return <Notice title="Solo en tu espacio personal" body={`En una empresa, el chat de ${MAIN_AGENT_NAME} es de todo el equipo.`} />;
-  if ((agentsLoading && !main) || (loading && items.length === 0)) return <Loading />;
+  if (agentsLoading && !main) return <Loading />;
   if (!main) return <Notice title={`No encontramos a ${MAIN_AGENT_NAME}`} />;
+  // Never the switches before the routines are read: a question already on would show off, and turning it on again fail.
+  if (loading) return <Loading />;
+  if (readError) return <Notice title="No hemos podido leer tus preguntas" body={readError} action={<Button label="Reintentar" variant="secondary" onPress={() => void reload()} />} />;
 
   const rows = checkInRows(items, session?.user.id);
 

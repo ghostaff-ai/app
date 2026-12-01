@@ -82,7 +82,8 @@ async function fire(chat: ChatDeps, deps: JobDeps, store: RoutineStore, r: Routi
     await store.claim(r.id, now.toISOString(), new Date(r.lastFiredAt));
     return false;
   }
-  if (agent.runner === 'ghostaff' && deps.runner) {
+  // One of Dirección's questions is asked in the chat whatever the runner: it is a question, not work.
+  if (agent.runner === 'ghostaff' && deps.runner && !r.checkIn) {
     // Its run reports to POST /runs/report, which answers in this message (jobs.ts).
     await askRunner(chat, deps, thread, agent, replyId, r.createdBy, r.id);
     return true;

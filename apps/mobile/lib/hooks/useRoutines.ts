@@ -1,7 +1,7 @@
 import type { Routine } from '@ghostaff/shared';
 import { listRoutines } from '@ghostaff/shared/services';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../supabase';
 
 /**
@@ -14,20 +14,33 @@ export function useRoutines(orgId: string | null, agentId: string | null) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Another space or agent: nothing is known about it until it is read, and a late answer about
+  // the last one is dropped.
+  const current = useRef(`${orgId}:${agentId}`);
+  useEffect(() => {
+    current.current = `${orgId}:${agentId}`;
+    setItems([]);
+    setLoading(true);
+    setError(null);
+  }, [orgId, agentId]);
+
   const load = useCallback(async () => {
     if (!orgId || !agentId) {
       setItems([]);
       setLoading(false);
       return;
     }
+    const key = `${orgId}:${agentId}`;
     try {
-      setItems(await listRoutines(supabase, orgId, agentId));
+      const list = await listRoutines(supabase, orgId, agentId);
+      if (current.current !== key) return;
+      setItems(list);
       setError(null);
     } catch {
+      if (current.current !== key) return;
       setError('No hemos podido leer las tareas programadas. Vuelve a intentarlo en un momento.');
-    } finally {
-      setLoading(false);
     }
+    if (current.current === key) setLoading(false);
   }, [orgId, agentId]);
 
   useFocusEffect(

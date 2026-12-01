@@ -220,6 +220,13 @@ describe('a routine on the tick (agent-routines.md)', () => {
     expect(turn).not.toContain('Es su tarea programada');
   });
 
+  it('asks a question in the chat even for an agent on our runner', async () => {
+    const t = setup({ routines: [routine({ agentId: LEGAL, checkIn: 'dia', title: '¿Qué has hecho hoy?', instruction: 'Pregúntame qué he hecho hoy.', weekdays: [5] })] });
+    expect(await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9)).toBe(1);
+    expect(t.launched).toEqual([]);
+    expect(t.asked[0]!.messages.at(-1)!.content).toContain('«¿Qué has hecho hoy?»');
+  });
+
   it('fires once for its hour, however many ticks see it', async () => {
     const t = setup();
     await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);

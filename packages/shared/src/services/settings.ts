@@ -567,7 +567,7 @@ export const SETTING_TOOLS: SettingTool[] = [
     step: 'Preparando el cambio de la tarea programada',
     async describe(ctx, input) {
       const now = await routineOf(ctx, input);
-      const next = routineFields(input);
+      const next = changedFields(now, input);
       return {
         label: `Cambiar la tarea programada «${now.title}»`,
         preview: `Ahora: ${describeWhen(now)}, «${now.title}»\nDespués: ${describeWhen(next)}, «${next.title}»\n${next.instruction}`,
@@ -576,7 +576,7 @@ export const SETTING_TOOLS: SettingTool[] = [
     },
     async run(ctx, input) {
       const now = await routineOf(ctx, input);
-      const r = await updateRoutine(ctx.client, now.id, routineFields(input));
+      const r = await updateRoutine(ctx.client, now.id, changedFields(now, input));
       return `Tarea programada cambiada: ${describeWhen(r).toLowerCase()}, «${r.title}».`;
     },
   },
@@ -816,12 +816,19 @@ function routineFields(input: Record<string, unknown>): RoutineInput {
   return r;
 }
 
+/** What a routine becomes; one of Dirección's questions keeps the catalogue's words and its weekdays: only its days and hour change. */
+function changedFields(now: Routine, input: Record<string, unknown>): RoutineInput {
+  if (!now.checkIn) return routineFields(input);
+  const c = checkInOf(now.checkIn);
+  return routineFields({ ...input, title: c.question, instruction: c.instruction, month_day: undefined });
+}
+
 async function newRoutine(ctx: SettingsContext, input: Record<string, unknown>) {
   const agent = await agentOf(ctx, uuid(input, 'agent_id'));
   if (ctx.onlySelf && agent.id !== ctx.agentId) throw new SettingError(`Solo puedes proponer tareas programadas tuyas; las de otro agente se piden a ${MAIN_AGENT_NAME}.`);
   if (agent.runner === 'ordago_job') throw new SettingError(`${agent.name} todavía no admite tareas programadas.`);
   const routine = routineFields(input);
-  const mine = ctx.userId ? (await listRoutines(ctx.client, ctx.orgId)).filter((r) => r.createdBy === ctx.userId).length : 0;
+  const mine = ctx.userId ? (await listRoutines(ctx.client, ctx.orgId)).filter((r) => r.createdBy === ctx.userId && !r.checkIn).length : 0;
   if (mine >= MAX_ROUTINES_PER_PERSON) {
     throw new SettingError(`Ya tiene ${MAX_ROUTINES_PER_PERSON} tareas programadas, el máximo: que pause o borre alguna en la app antes.`);
   }
@@ -848,7 +855,7 @@ async function newCheckIn(ctx: SettingsContext, input: Record<string, unknown>) 
   }
   const custom = input.hour !== undefined || input.days !== undefined || input.minute !== undefined;
   const when = custom
-    ? routineFields({ title: check.question, instruction: check.instruction, days: input.days ?? check.when.weekdays, hour: input.hour ?? check.when.hour, minute: input.minute ?? 0 })
+    ? routineFields({ title: check.question, instruction: check.instruction, days: input.days ?? check.when.weekdays, hour: input.hour ?? check.when.hour, minute: input.minute ?? (input.hour === undefined ? check.when.minute : 0) })
     : check.when;
   return { main, check, when };
 }
