@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { Icon, Key } from '@/components/icons';
+import { EnvelopeSimple, Icon, Key } from '@/components/icons';
 import { BRAND_LOGOS } from '@/lib/brandLogos';
 import { usePalette } from '@/lib/theme';
 
@@ -18,6 +18,8 @@ export function luminance(hex: string): number {
 export function ConnectorLogo({ id, name, size = 40 }: { id: string; name: string; size?: number }) {
   const logo = BRAND_LOGOS[id];
   const radius = Math.round(size * 0.24);
+  // A mailbox is any provider's: an envelope, as a key is a key.
+  if (id === 'correo') return <GlyphTile icon={EnvelopeSimple} size={size} />;
   if (!logo)
     return (
       <View
@@ -47,11 +49,16 @@ export function ConnectorLogo({ id, name, size = 40 }: { id: string; name: strin
 
 /** One of the organisation's keys (Conexiones › Claves): its maker's logo when we have it, else a key on a quiet tile. */
 export function KeyLogo({ maker, name, size = 40 }: { maker: string | null; name: string; size?: number }) {
-  const c = usePalette();
   if (maker && BRAND_LOGOS[maker]) return <ConnectorLogo id={maker} name={name} size={size} />;
+  return <GlyphTile icon={Key} size={size} />;
+}
+
+/** An icon on a quiet tile, for what has no brand of its own. */
+function GlyphTile({ icon, size }: { icon: typeof Key; size: number }) {
+  const c = usePalette();
   return (
     <View accessible={false} style={{ width: size, height: size, borderRadius: Math.round(size * 0.24) }} className="items-center justify-center bg-sunk">
-      <Icon icon={Key} size={Math.round(size * 0.5)} color={c.ink} weight="regular" />
+      <Icon icon={icon} size={Math.round(size * 0.5)} color={c.ink} weight="regular" />
     </View>
   );
 }

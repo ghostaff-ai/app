@@ -7,7 +7,7 @@ import { createClient } from '@supabase/supabase-js';
 import { asPersonFactory } from './settings';
 import { GoogleAuth } from 'google-auth-library';
 import { supabaseAskStore } from './accountAsks';
-import { type AccountDeps, accessTokens, supabaseAccountStore, supabaseRefreshLeases, toolsFor } from './accounts';
+import { type AccountDeps, accessTokens, isLocalEngine, supabaseAccountStore, supabaseRefreshLeases, toolsFor } from './accounts';
 import { supabaseActionStore } from './actions';
 import { type ChannelDeps, createApp } from './app';
 import { costOf, supabaseChatStore, writerFactory } from './chatStore';
@@ -56,6 +56,8 @@ import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startScheduled } from './run
 import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, vertexTranscriber } from './transcribe';
 import { supabaseVoiceNoteStore } from './voiceNotes';
 import { supabaseRunOutboxStore } from './runOutbox';
+import { type MailboxDeps, mailboxTools, supabaseMailboxStore } from './mailboxes';
+import { realLookupDeps } from './mailServers';
 import { log } from './log';
 import { runTick } from './tick';
 import { selfCall } from './channels/inbox';
@@ -234,10 +236,20 @@ const runner: RunnerDeps | undefined = runnerIdentity
       ...(cloud ? { cloudToken: (orgId: string) => mintCloudToken(cloud, orgId) } : {}),
     }
   : undefined;
+const runOutbox = supabaseRunOutboxStore(admin, { afterAgentWrite });
+// The organisation's mailboxes (mailboxes.ts): a laptop's engine may also reach a local test server.
+const local = isLocalEngine(publicUrl);
+const mailboxes: MailboxDeps = {
+  store: supabaseMailboxStore(admin),
+  vault,
+  net: { allowPrivate: local, trustAnyCert: local },
+  lookup: realLookupDeps(),
+  files: runOutbox,
+};
 const jobs = {
   runner,
   jobs: supabaseJobStore(admin, { afterAgentWrite }),
-  outbox: supabaseRunOutboxStore(admin, { afterAgentWrite }),
+  outbox: runOutbox,
   launch: cloudRunLauncher(auth),
   async syncOrg(orgId: string) {
     const org = await recordSync.store.orgWithRecord(orgId);
@@ -274,6 +286,7 @@ const chatDeps: ChatDeps = {
   jobs,
   asks: supabaseAskStore(admin),
   guidedToolsFor: guidedTools,
+  mailToolsFor: (orgId, place) => mailboxTools(mailboxes, orgId, place),
   guides: guideStore,
   decisions: { open: (a) => openDecision(recordSync, a), briefs: (ids) => decisionBriefs(admin, ids) },
   // The organisation's memory in the record (memory.ts, business-brain.md): read by every chat agent, written by the
@@ -444,7 +457,15 @@ const app = createApp({
   transcriber,
   pushes: pushDrain,
   accounts,
-  actions: { actions: supabaseActionStore(admin), toolsFor: (orgId) => toolsFor(accounts, tokenFor, orgId), guidedToolsFor: guidedTools, asPerson, logos: logoStore },
+  actions: {
+    actions: supabaseActionStore(admin),
+    toolsFor: (orgId) => toolsFor(accounts, tokenFor, orgId),
+    guidedToolsFor: guidedTools,
+    mailToolsFor: (orgId) => mailboxTools(mailboxes, orgId),
+    asPerson,
+    logos: logoStore,
+  },
+  mailboxes,
   guides: { chat: chatDeps, store: guideStore, accesses: guided, vault },
   orgSecrets: supabaseOrgSecretStore(admin),
   cron,

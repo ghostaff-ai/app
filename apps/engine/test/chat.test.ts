@@ -67,6 +67,7 @@ function setup(
     asPerson?: AsPerson;
     asks?: AskStore;
     guidedToolsFor?: (orgId: string, agentId: string) => Promise<AgentTools>;
+    mailToolsFor?: ChatDeps['mailToolsFor'];
     decisions?: DecisionOpener;
     /** What the agent already summarised of the thread. */
     summary?: ConversationSummary;
@@ -187,6 +188,7 @@ function setup(
       asPerson: opts.asPerson,
       asks: opts.asks,
       guidedToolsFor: opts.guidedToolsFor,
+      mailToolsFor: opts.mailToolsFor,
       decisions: opts.decisions,
       memory: opts.memory,
       photos: opts.photos,
@@ -1343,6 +1345,58 @@ describe('a guided access in the chat', () => {
     const names = (asked[0] as unknown as { tools: AgentTools }).tools.specs.map((x) => x.name);
     expect(names).not.toContain('xwordpress_request');
     expect(asked[0]?.system).not.toContain('WordPress');
+  });
+});
+
+describe("the organisation's mailboxes in the chat (mail-from-direccion.md)", () => {
+  const places: unknown[] = [];
+  const mail: ChatDeps['mailToolsFor'] = async (orgId, place) => {
+    places.push({ orgId, threadId: place?.threadId, agentId: place?.agent.id });
+    return {
+      ...NO_TOOLS,
+      specs: [{ name: 'correo_buscar', description: '', input_schema: { type: 'object', properties: {} } }],
+      accounts: ['Correo, con el buzón ana@gmail.com (herramientas correo_*)'],
+      accountProviders: ['correo'],
+      providerOf: (name) => (name === 'correo_buscar' ? 'correo' : undefined),
+      writes: () => false,
+      run: async () => ({ content: '1 correo en ana@gmail.com', isError: false }),
+    };
+  };
+  const toolNames = (asked: Array<{ system: string }>) => (asked[0] as unknown as { tools: AgentTools }).tools.specs.map((x) => x.name);
+
+  it('reach an agent given them, with the chat its reply is written in', async () => {
+    places.length = 0;
+    const told: unknown[] = [];
+    const { call, asked } = setup({
+      agent: { ...finanzas, accounts: ['correo'] },
+      mailToolsFor: mail,
+      write: async ({ tools: t, onText }) => {
+        told.push(await t.run('correo_buscar', {}));
+        onText('Tienes uno.');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(asked)).toContain('correo_buscar');
+    expect(asked[0]?.system).toContain('Correo, con el buzón ana@gmail.com');
+    expect(told).toEqual([{ content: '1 correo en ana@gmail.com', isError: false }]);
+    expect(places).toEqual([{ orgId: ORG, threadId: THREAD, agentId: AGENT }]);
+  });
+
+  it('not an agent whose accounts leave them out', async () => {
+    const { call, asked } = setup({ agent: { ...finanzas, accounts: ['google'] }, mailToolsFor: mail });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(asked)).not.toContain('correo_buscar');
+    expect(asked[0]?.system).not.toContain('ana@gmail.com');
+  });
+
+  it('that cannot be read cost the agent only those tools, not the reply', async () => {
+    const { call, updates } = setup({
+      mailToolsFor: async () => {
+        throw new Error('database down');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(updates.at(-1)).toMatchObject({ state: 'done', text: 'Vamos bien.' });
   });
 });
 

@@ -3,11 +3,14 @@
 // the app shows, what the engine connects to and which providers exist; the
 // database checks only their shape.
 //
-// Three kinds. `google` and `own` are ours: our own app on the platform and our
+// Four kinds. `google` and `own` are ours: our own app on the platform and our
 // own tools in the engine (`google` cards share one OAuth client and differ
 // only in scopes). `mcp` is the maker's: an official remote MCP server, so its
 // button and its tools come with no per-app code. Most let any client register
 // itself; the rest (`app: true`) take our own app, registered once by hand.
+// `imap` is a mailbox: no sign-in, a form with its address and an app
+// password, and our own mail tools in the engine (mail.ts); an organisation
+// may connect several (mail-from-direccion.md).
 
 interface ConnectorBase {
   /** Lowercase id: the provider in `connections` and in the engine's routes. */
@@ -78,7 +81,12 @@ export interface McpConnector extends ConnectorBase {
   app?: true;
 }
 
-export type Connector = GoogleConnector | OwnConnector | McpConnector;
+/** A mailbox read over IMAP with its password (mail.ts): one connection per address. */
+export interface ImapConnector extends ConnectorBase {
+  kind: 'imap';
+}
+
+export type Connector = GoogleConnector | OwnConnector | McpConnector | ImapConnector;
 
 /** In the order Conexiones shows them: by area, and within an area Jaime's priorities first (2026-11-18). */
 export const CONNECTORS = [
@@ -248,6 +256,16 @@ export const CONNECTORS = [
     httpsOnly: true,
     title: 'SumUp: cobros con tarjeta',
     reach: 'Tus agentes podrán consultar los cobros y las transacciones de tu SumUp.',
+  },
+  {
+    id: 'correo',
+    area: 'Correo y marketing',
+    kind: 'imap',
+    name: 'Correo',
+    title: 'Correo: Gmail, iCloud, Yahoo o el de tu dominio',
+    reach:
+      'Tus agentes podrán buscar y leer tu correo sin marcarlo como leído, guardar adjuntos en la conversación y dejarte respuestas en borradores. Nunca envían correos.',
+    before: 'Ten a mano la dirección y una contraseña de aplicación: te decimos cómo sacarla.',
   },
   {
     id: 'mailchimp',

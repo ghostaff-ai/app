@@ -12,6 +12,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { type ClaudeSession, type ClaudeSessionDeps, claudeSession, MAX_MESSAGE } from './claudeSession';
 import { type AccountDeps, disconnectAccount, finishAccountConnect, returnFromProvider, startAccountConnect } from './accounts';
+import { connectMailbox, disconnectMailbox, lookupMailServer, type MailboxDeps } from './mailboxes';
 import { type ActionDeps, approveAction, rejectAction } from './actions';
 import { CONNECTORS } from '@ghostaff/shared';
 import { agentHello, answerWaiting, type ChatDeps, replyInThread, resumeInThread } from './chat';
@@ -98,6 +99,8 @@ export interface AppDeps extends Deps {
   channels?: ChannelDeps;
   /** A push to a record syncing its organisation at once (recordPush.ts); off when not configured. */
   recordPush?: RecordPushDeps;
+  /** Mailboxes connected with an address and a password (mailboxes.ts); off when not configured. */
+  mailboxes?: MailboxDeps;
 }
 
 /** Ghostaff's own WhatsApp number (whatsapp-instagram-channels.md). */
@@ -517,6 +520,26 @@ export function createApp(deps: AppDeps) {
 
   app.delete('/connections/accounts/:provider', async (c) => {
     await disconnectAccount(deps.accounts, c.get('userId'), c.req.query('org'), c.req.param('provider'));
+    return c.json({ ok: true });
+  });
+
+  // Mailboxes (mailboxes.ts), owners only: where an address's server is, then the address and its password,
+  // checked with the server before anything is stored. The password is never logged nor echoed.
+  const mailboxes = () => {
+    if (!deps.mailboxes) throw new Refusal(503, 'unavailable', 'mailboxes are off here');
+    return deps.mailboxes;
+  };
+  app.get('/connections/mailboxes/server', async (c) =>
+    c.json(await lookupMailServer(mailboxes(), c.get('userId'), c.req.query('org'), c.req.query('address'))),
+  );
+  app.post('/connections/mailboxes', bodyLimit({ maxSize: 16 * 1024, onError: (c) => c.json({ error: 'too_big', message: 'too big' }, 413) }), async (c) => {
+    const m = mailboxes();
+    const body = await c.req.json().catch(() => null);
+    c.header('Cache-Control', 'no-store');
+    return c.json(await connectMailbox(m, c.get('userId'), body), 201);
+  });
+  app.delete('/connections/mailboxes/:id', async (c) => {
+    await disconnectMailbox(mailboxes(), c.get('userId'), c.req.query('org'), c.req.param('id'));
     return c.json({ ok: true });
   });
 

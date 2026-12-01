@@ -2,6 +2,7 @@ import type { RealtimeChannel, RealtimeChannelOptions, SupabaseClient } from '@s
 import { normalizeLink } from './links';
 import { type AiPick, aiPickFrom, type AiUsageDay, limitsFromRow } from '../aiUsage';
 import type { AccountProvider } from '../connectors';
+import type { ConnectMailboxInput, MailServerLookup } from '../mail';
 import type { GuideAnswer, GuideCheckOutcome, GuideCheckValues, GuidePhoto, GuideStatus, GuideStep, GuideView, PendingGuide } from '../guides';
 import type {
   AccountConnectResult,
@@ -868,6 +869,25 @@ async function sendToEngine<T>(
 export async function connectAi(engine: EngineAccess, input: ConnectAiInput): Promise<Connection> {
   const { connection } = await callEngine<{ connection: ConnectionRow }>(engine, 'POST', '/connections/ai', input, ENGINE_TIMEOUT_MS.slow);
   return connectionFromRow(connection);
+}
+
+// Mailboxes (docs/plans/ongoing/mail-from-direccion.md): the engine finds the server, checks the password
+// with it and keeps the password in the vault; the app reads the mailboxes as connections like any other.
+
+/** Where an address's IMAP server is, so the form only asks for it when nobody knows. Owners only. */
+export async function findMailServer(engine: EngineAccess, orgId: string, address: string): Promise<MailServerLookup> {
+  const q = new URLSearchParams({ org: orgId, address });
+  return callEngine<MailServerLookup>(engine, 'GET', `/connections/mailboxes/server?${q}`, undefined, ENGINE_TIMEOUT_MS.slow);
+}
+
+/** Checks the address and password with the mail server, then stores the mailbox. Refusals carry the provider's words. */
+export async function connectMailbox(engine: EngineAccess, input: ConnectMailboxInput): Promise<{ id: string; address: string }> {
+  return callEngine(engine, 'POST', '/connections/mailboxes', input, ENGINE_TIMEOUT_MS.slow);
+}
+
+/** Removes one mailbox and its password. */
+export async function disconnectMailbox(engine: EngineAccess, orgId: string, mailboxId: string): Promise<void> {
+  await callEngine(engine, 'DELETE', `/connections/mailboxes/${encodeURIComponent(mailboxId)}?org=${encodeURIComponent(orgId)}`);
 }
 
 /** Removes one AI account and deletes its key or token from the vault. */

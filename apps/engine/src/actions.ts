@@ -19,7 +19,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { type Membership, Refusal, requireOwner } from './connections';
 import { type LogoStore, logoAccess } from './orgLogos';
 import { type AsPerson, isSettingTool, runSetting } from './settings';
-import { type AgentTools, type EditableSpec, mergeTools } from './tools';
+import { type AgentTools, type EditableSpec, mergeTools, NO_TOOLS } from './tools';
 
 export interface ActionRecord {
   id: string;
@@ -63,6 +63,8 @@ export interface ActionDeps {
   toolsFor(orgId: string): Promise<AgentTools>;
   /** The tools of one agent's guided accesses (guidedAccounts.ts): a request it proposed runs with them. */
   guidedToolsFor?(orgId: string, agentId: string): Promise<AgentTools>;
+  /** The tools of the organisation's mailboxes (mailboxes.ts): a draft an agent proposed is left with them. */
+  mailToolsFor?(orgId: string): Promise<AgentTools>;
   /** A client signed in as the approving owner: a settings change runs as them (settings.ts). */
   asPerson?: AsPerson;
   /** Companies' logos (orgLogos.ts): a proposed logo is a photo sent in the action's conversation. */
@@ -89,9 +91,11 @@ async function requireRequester(store: ActionStore, a: ActionRecord, userId: str
   return m;
 }
 
-/** The tools an action runs with: the organisation's accounts, and the guided accesses of the agent that proposed it. */
+/** The tools an action runs with: the organisation's accounts and mailboxes, and the guided accesses of the agent that proposed it. */
 async function toolsOf(deps: ActionDeps, a: ActionRecord): Promise<AgentTools> {
-  const org = await deps.toolsFor(a.orgId);
+  const accounts = await deps.toolsFor(a.orgId);
+  const mail = deps.mailToolsFor ? await deps.mailToolsFor(a.orgId) : NO_TOOLS;
+  const org = mail.specs.length ? mergeTools(accounts, mail) : accounts;
   return a.agentId && deps.guidedToolsFor ? mergeTools(org, await deps.guidedToolsFor(a.orgId, a.agentId)) : org;
 }
 

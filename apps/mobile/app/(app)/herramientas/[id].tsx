@@ -21,7 +21,15 @@ export default function Herramientas() {
   const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const { items, loading } = useConnections(agent?.orgId ?? null);
-  const accounts = items.filter((c) => c.kind === 'account');
+  // One switch per service: a provider with several accounts (mailboxes) is given or not as a whole.
+  const accounts = items
+    .filter((c) => c.kind === 'account')
+    .reduce<{ id: string; provider: string; hint: string }[]>((list, c) => {
+      const same = list.find((x) => x.provider === c.provider);
+      if (same) same.hint = `${same.hint}, ${c.hint}`;
+      else list.push({ id: c.id, provider: c.provider, hint: c.hint });
+      return list;
+    }, []);
 
   const load = useCallback(async () => {
     if (!id) return;
