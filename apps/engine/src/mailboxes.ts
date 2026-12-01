@@ -49,6 +49,8 @@ export interface Mailbox {
   address: string;
   settings: MailboxSettings;
   status: 'ok' | 'failing';
+  /** Changes when it is connected again (the row's updated_at): a call with the old password never marks the new one failing. */
+  version: string;
 }
 
 export interface MailboxRecord {
@@ -66,7 +68,8 @@ export interface MailboxStore {
   mailboxes(orgId: string): Promise<Mailbox[]>;
   /** Inserts the mailbox, or puts it back to `ok` with its new server if the organisation has it already. Returns its id. */
   saveMailbox(row: MailboxRecord): Promise<string>;
-  setMailboxStatus(orgId: string, id: string, status: 'ok' | 'failing'): Promise<void>;
+  /** Only while the mailbox is still at `version`: connected again since, it keeps its new state. */
+  setMailboxStatus(orgId: string, id: string, version: string, status: 'ok' | 'failing'): Promise<void>;
   removeMailbox(orgId: string, id: string): Promise<void>;
 }
 
@@ -390,7 +393,7 @@ export async function mailboxTools(deps: MailboxDeps, orgId: string, place?: Mai
         if (e instanceof ToolError) return { content: e.message, isError: true };
         if (e instanceof MailboxRefused && mailbox) {
           if (e.reason === 'auth') {
-            await deps.store.setMailboxStatus(orgId, mailbox.id, 'failing').catch((err: unknown) => log.error('engine.mail.status.failed', { error: err }));
+            await deps.store.setMailboxStatus(orgId, mailbox.id, mailbox.version, 'failing').catch((err: unknown) => log.error('engine.mail.status.failed', { error: err }));
             return {
               content: `${mailbox.address} ya no acepta su contraseña. Quien es propietario tiene que volver a ponerla en Conexiones, Correo.`,
               isError: true,
@@ -420,12 +423,13 @@ interface MailboxRow {
   hint: string;
   settings: Partial<MailboxSettings> | null;
   status: 'ok' | 'failing';
+  updated_at: string;
 }
 
 const fromRow = (r: MailboxRow): Mailbox | null => {
   const s = r.settings ?? {};
   if (typeof s.host !== 'string' || typeof s.port !== 'number' || typeof s.user !== 'string') return null;
-  return { id: r.id, address: r.hint, status: r.status, settings: { host: s.host, port: s.port, user: s.user, provider: s.provider ?? 'other' } };
+  return { id: r.id, address: r.hint, status: r.status, version: r.updated_at, settings: { host: s.host, port: s.port, user: s.user, provider: s.provider ?? 'other' } };
 };
 
 /** The MailboxStore over Supabase with the service role. */
@@ -443,7 +447,7 @@ export function supabaseMailboxStore(admin: SupabaseClient): MailboxStore {
     async mailboxes(orgId) {
       const rows =
         check(
-          await mine().select('id, hint, settings, status').eq('org_id', orgId).eq('kind', 'account').eq('provider', MAIL_PROVIDER_ID).order('created_at').returns<MailboxRow[]>(),
+          await mine().select('id, hint, settings, status, updated_at').eq('org_id', orgId).eq('kind', 'account').eq('provider', MAIL_PROVIDER_ID).order('created_at').returns<MailboxRow[]>(),
         ) ?? [];
       return rows.flatMap((r) => fromRow(r) ?? []);
     },
@@ -472,8 +476,10 @@ export function supabaseMailboxStore(admin: SupabaseClient): MailboxStore {
       if (!row) throw new Error('the mailbox was not saved');
       return row.id;
     },
-    async setMailboxStatus(orgId, id, status) {
-      check(await mine().update({ status, checked_at: new Date().toISOString() }).eq('org_id', orgId).eq('id', id).eq('provider', MAIL_PROVIDER_ID));
+    async setMailboxStatus(orgId, id, version, status) {
+      check(
+        await mine().update({ status, checked_at: new Date().toISOString() }).eq('org_id', orgId).eq('id', id).eq('provider', MAIL_PROVIDER_ID).eq('updated_at', version),
+      );
     },
     async removeMailbox(orgId, id) {
       check(await mine().delete().eq('org_id', orgId).eq('id', id).eq('provider', MAIL_PROVIDER_ID));

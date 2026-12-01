@@ -664,6 +664,17 @@ export function connectorFor(id: AccountProvider): CatalogueConnector {
 export type AccountStates = ReadonlyMap<string, 'ok' | 'failing'>;
 
 /**
+ * Each provider's health from the organisation's account connections. A provider with several
+ * accounts (an organisation's mailboxes) works while any one of them does. The engine and the app
+ * both decide with it, so the app never lets an agent go on that the engine would stop.
+ */
+export function accountStatesFrom(rows: readonly { provider: string; status: 'ok' | 'failing' }[]): AccountStates {
+  const m = new Map<string, 'ok' | 'failing'>();
+  for (const r of rows) if (m.get(r.provider) !== 'ok') m.set(r.provider, r.status === 'failing' ? 'failing' : 'ok');
+  return m;
+}
+
+/**
  * What an agent lacks to use a connector (connector-in-chat.md): the account,
  * a working one, its own access to it, or, for an app not in the catalogue,
  * everything. `have` when nothing. The engine decides with it; the app uses it

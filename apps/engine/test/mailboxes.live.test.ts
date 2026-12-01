@@ -24,12 +24,12 @@ const local: MailNet = { allowPrivate: true, trustAnyCert: true };
 const server = { host: host ?? 'localhost', port: 3993 };
 
 /** The connections table as the store sees it: one row per organisation and address. */
-function memoryStore(members: Record<string, Membership>): MailboxStore & { rows: (Mailbox & { orgId: string; record: MailboxRecord })[] } {
-  const rows: (Mailbox & { orgId: string; record: MailboxRecord })[] = [];
+function memoryStore(members: Record<string, Membership>): MailboxStore & { rows: (Omit<Mailbox, 'version'> & { orgId: string; record: MailboxRecord })[] } {
+  const rows: (Omit<Mailbox, 'version'> & { orgId: string; record: MailboxRecord })[] = [];
   return {
     rows,
     membership: async (_orgId, userId) => members[userId] ?? null,
-    mailboxes: async (orgId) => rows.filter((r) => r.orgId === orgId).map(({ id, address, settings, status }) => ({ id, address, settings, status })),
+    mailboxes: async (orgId) => rows.filter((r) => r.orgId === orgId).map(({ id, address, settings, status, record }) => ({ id, address, settings, status, version: record.at })),
     async saveMailbox(m) {
       const same = rows.find((r) => r.orgId === m.orgId && r.address === m.address);
       if (same) {
@@ -40,8 +40,8 @@ function memoryStore(members: Record<string, Membership>): MailboxStore & { rows
       rows.push({ id, orgId: m.orgId, address: m.address, settings: m.settings, status: 'ok', record: m });
       return id;
     },
-    async setMailboxStatus(orgId, id, status) {
-      const r = rows.find((x) => x.orgId === orgId && x.id === id);
+    async setMailboxStatus(orgId, id, version, status) {
+      const r = rows.find((x) => x.orgId === orgId && x.id === id && x.record.at === version);
       if (r) r.status = status;
     },
     async removeMailbox(orgId, id) {

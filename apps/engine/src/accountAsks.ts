@@ -9,7 +9,7 @@
 // in the app, and giving an agent an account stays an owner's press: nothing
 // here connects or grants anything.
 
-import { type AccountAskPart, type AccountStates, accountNeed, CONNECTORS, type CatalogueConnector, isAccountAskPart, type MessagePart } from '@ghostaff/shared';
+import { type AccountAskPart, type AccountStates, accountNeed, accountStatesFrom, CONNECTORS, type CatalogueConnector, isAccountAskPart, type MessagePart } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ChatAgent, Resumable } from './chat';
 import { Refusal } from './connections';
@@ -195,7 +195,7 @@ export function supabaseAskStore(admin: SupabaseClient): AskStore {
   return {
     async accountStates(orgId) {
       const rows = check(await admin.from('connections').select('provider, status').eq('org_id', orgId).eq('kind', 'account')) ?? [];
-      return new Map(rows.map((r: { provider: string; status: 'ok' | 'failing' }) => [r.provider, r.status]));
+      return accountStatesFrom(rows as { provider: string; status: 'ok' | 'failing' }[]);
     },
     async propose(a) {
       const r = check(

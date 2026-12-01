@@ -1,4 +1,4 @@
-import { type AccountAskPart, type AccountProvider, type AccountStates, type Agent, type ChatMessage, type Connection, accountNeed, connectorFor, isAccountAskPart } from '@ghostaff/shared';
+import { type AccountAskPart, type AccountProvider, type AccountStates, type Agent, type ChatMessage, type Connection, accountNeed, accountStatesFrom, connectorFor, isAccountAskPart } from '@ghostaff/shared';
 import { EngineError, listConnectorRequests, requestConnector, resumeAfterAccount, setAgentAccounts } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -39,12 +39,9 @@ export function asksToResume(messages: readonly ChatMessage[], ready: (ask: Acco
     .map((a) => ({ threadId: latest.threadId, askId: a.askId }));
 }
 
-/** Each provider's health; a provider with several accounts (mailboxes) works while any one of them does. */
-export function accountStates(items: readonly Pick<Connection, 'kind' | 'provider' | 'status'>[]): AccountStates {
-  const m = new Map<string, 'ok' | 'failing'>();
-  for (const i of items) if (i.kind === 'account' && m.get(i.provider) !== 'ok') m.set(i.provider, i.status === 'failing' ? 'failing' : 'ok');
-  return m;
-}
+/** Each provider's health, by the rule the engine uses too (accountStatesFrom). */
+export const accountStates = (items: readonly Pick<Connection, 'kind' | 'provider' | 'status'>[]): AccountStates =>
+  accountStatesFrom(items.filter((i) => i.kind === 'account'));
 
 export function useAccountAsks(opts: {
   orgId: string | null;

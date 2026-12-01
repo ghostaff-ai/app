@@ -7,7 +7,13 @@ import Herramientas from '@/app/(app)/herramientas/[id]';
 
 const mockSetAccounts = jest.fn();
 const account = (id: string, provider: string, hint: string) => ({ id, kind: 'account', provider, hint, status: 'ok' }) as Connection;
-const mockItems = [account('c1', 'correo', 'jaime@gmail.com'), account('c2', 'correo', 'info@tienda.es'), account('g1', 'google', 'jaime@gmail.com')];
+const mockItems = [
+  account('c1', 'correo', 'jaime@gmail.com'),
+  account('c2', 'correo', 'info@tienda.es'),
+  account('g1', 'google', 'jaime@gmail.com'),
+  // One a newer catalogue added: this build leaves it out instead of crashing.
+  account('x1', 'nuevo', 'x@y.z'),
+];
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: 'a1' }) }));

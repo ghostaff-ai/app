@@ -69,12 +69,20 @@ async function addressOf(host: string, net: MailNet): Promise<string> {
   return (resolved.find((a) => a.family === 4) ?? resolved[0]!).address;
 }
 
-function refusedFrom(e: unknown): MailboxRefused {
+/** The response codes that refuse the credentials themselves (RFC 5530), and Gmail's ALERT about an app password. */
+const CREDENTIAL_CODES = new Set(['AUTHENTICATIONFAILED', 'AUTHORIZATIONFAILED', 'EXPIRED', 'ALERT']);
+
+export function refusedFrom(e: unknown): MailboxRefused {
   if (e instanceof MailboxRefused) return e;
   const err = e as { authenticationFailed?: boolean; responseText?: string; code?: string; serverResponseCode?: string };
-  if (err.authenticationFailed || err.serverResponseCode === 'AUTHENTICATIONFAILED') return new MailboxRefused('auth', String(err.responseText ?? ''));
-  const code = String(err.code ?? '');
-  if (/^(CERT_|ERR_TLS|DEPTH_ZERO|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_SSL)/.test(code)) return new MailboxRefused('tls');
+  // imapflow marks any tagged NO to LOGIN as a failed login; only a refusal of the credentials
+  // (RFC 5530's codes, or none) means the password is wrong. UNAVAILABLE, LIMIT, INUSE… are the
+  // server's own trouble and must not turn a good mailbox «Revisar».
+  const code = String(err.serverResponseCode ?? '').toUpperCase();
+  if (err.authenticationFailed && (!code || CREDENTIAL_CODES.has(code))) return new MailboxRefused('auth', String(err.responseText ?? ''));
+  if (err.authenticationFailed) return new MailboxRefused('unreachable', String(err.responseText ?? ''));
+  const net = String(err.code ?? '');
+  if (/^(CERT_|ERR_TLS|DEPTH_ZERO|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_SSL)/.test(net)) return new MailboxRefused('tls');
   return new MailboxRefused('unreachable');
 }
 
@@ -165,6 +173,19 @@ const DEFAULT_DAYS = 7;
 const quoted = (v: string) => `"${v.replace(/["\\]/g, ' ').trim()}"`;
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
 
+/** The moment `day` (YYYY-MM-DD) starts in `timeZone`. */
+export function midnightIn(day: string, timeZone: string): Date {
+  const utc = new Date(`${day}T00:00:00Z`);
+  // The zone's offset at that moment: its wall clock minus UTC, read back as if it were UTC.
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      .formatToParts(utc)
+      .map((p) => [p.type, p.value]),
+  );
+  const wall = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute), Number(parts.second));
+  return new Date(utc.getTime() - (wall - utc.getTime()));
+}
+
 /** The day a filter-less search starts on. */
 export function defaultSince(now: Date): string {
   return new Date(now.getTime() - DEFAULT_DAYS * 86_400_000).toISOString().slice(0, 10);
@@ -181,7 +202,8 @@ export function gmailQuery(f: MailSearch): string {
   const q: string[] = [];
   if (f.from) q.push(`from:${quoted(f.from)}`);
   if (f.subject) q.push(`subject:${quoted(f.subject)}`);
-  if (f.since && isDay(f.since)) q.push(`after:${f.since.replace(/-/g, '/')}`);
+  // A date in `after:` is midnight in California for Gmail: seconds since the epoch are exact.
+  if (f.since && isDay(f.since)) q.push(`after:${Math.floor(midnightIn(f.since, AGENT_SCHEDULE_TIMEZONE).getTime() / 1000)}`);
   if (f.unread) q.push('is:unread');
   if (f.text) q.push(quoted(f.text));
   return q.join(' ');

@@ -50,15 +50,20 @@ describe.skipIf(!url || !key)('the mailboxes’ store, on Postgres', () => {
     });
     expect(google.error).toBeNull();
 
-    await store.setMailboxStatus(orgId, ana, 'failing');
+    const before = (await store.mailboxes(orgId))[0]!;
+    await store.setMailboxStatus(orgId, ana, before.version, 'failing');
     expect(await store.mailboxes(orgId)).toEqual([
-      { id: ana, address: 'ana@gmail.com', status: 'failing', settings: gmail },
-      { id: info, address: 'info@tienda.es', status: 'ok', settings: { host: 'mail.privateemail.com', port: 993, user: 'info@tienda.es', provider: 'other' } },
+      { id: ana, address: 'ana@gmail.com', status: 'failing', version: expect.any(String), settings: gmail },
+      { id: info, address: 'info@tienda.es', status: 'ok', version: expect.any(String), settings: { host: 'mail.privateemail.com', port: 993, user: 'info@tienda.es', provider: 'other' } },
     ]);
 
     // Connecting it again is the same row, back to ok with its new server.
-    expect(await save('ana@gmail.com', { ...gmail, port: 994 })).toBe(ana);
+    const later = new Date(Date.parse(at) + 60_000).toISOString();
+    expect(await store.saveMailbox({ orgId, address: 'ana@gmail.com', settings: { ...gmail, port: 994 }, connectedBy: owner, connectedByName: 'Ana', at: later })).toBe(ana);
     expect((await store.mailboxes(orgId))[0]).toMatchObject({ id: ana, status: 'ok', settings: { port: 994 } });
+    // A call that read the old password fails late: the mailbox connected since stays ok.
+    await store.setMailboxStatus(orgId, ana, before.version, 'failing');
+    expect((await store.mailboxes(orgId))[0]?.status).toBe('ok');
 
     await store.removeMailbox(orgId, info);
     expect((await store.mailboxes(orgId)).map((m) => m.address)).toEqual(['ana@gmail.com']);
