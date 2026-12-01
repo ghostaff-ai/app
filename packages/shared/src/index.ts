@@ -4,6 +4,7 @@ export * from './connectors';
 export * from './aiUsage';
 export * from './spaces';
 export * from './routines';
+export * from './interview';
 export * from './guides';
 export * from './memory';
 export * from './photo';

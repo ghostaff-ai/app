@@ -50,6 +50,8 @@ import { supabaseOrgSecretStore } from './orgSecrets';
 import { supabaseTranscriptStore, sweepTranscripts } from './transcripts';
 import { drainSoon, pushFromEnv, pushTick, supabaseOutboxStore } from './notify';
 import { startRoutines, supabaseRoutineStore } from './routines';
+import { supabaseInterviewStore } from './interview';
+import { nudgeInterviews } from './interviewTurns';
 import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startScheduled } from './runner';
 import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, vertexTranscriber } from './transcribe';
 import { supabaseVoiceNoteStore } from './voiceNotes';
@@ -257,8 +259,11 @@ const generalStore = supabaseGeneralStore(admin, (threadId, q) => chatStore.sear
 const fileStore = supabaseFileStore(admin);
 // Companies' logos (orgLogos.ts): from the app, or from a photo in a chat once an owner approves.
 const logoStore = supabaseLogoStore(admin);
+// Dirección's interview of each space (interview.ts, direccion-goes-after-you.md).
+const interviewStore = supabaseInterviewStore(admin);
 const chatDeps: ChatDeps = {
   logos: logoStore,
+  interviews: interviewStore,
   photoOf: (path) => fileStore.get(path),
   chat: chatStore,
   writerFor: writerFactory(vault, cloudToken),
@@ -370,6 +375,8 @@ const cron = {
       started: { run: () => startScheduled(chatDeps, jobs), fallback: 0 },
       // Routines (agent-routines.md).
       routines: { run: () => startRoutines(chatDeps, jobs, routineStore), fallback: 0 },
+      // Dirección's interview: offers nobody answered, and the morning question nobody answered (interviewTurns.ts).
+      interviews: { run: () => nudgeInterviews(chatDeps, interviewStore), fallback: 0 },
       // Yesterday's General, summarised for the agents once the day is over (general-chat.md).
       digests: { run: () => digestDue({ chat: chatStore, writerFor: chatDeps.writerFor, costOf, general: generalStore }), fallback: 0 },
       // After the runs and routines, so what they just posted goes out in this tick.

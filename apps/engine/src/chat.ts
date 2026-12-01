@@ -17,7 +17,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type AgentGhost, atLimit, type ChatMessage, isDocumentPart, isForwardPart, isVoicePart, type Limits, MAIN_AGENT_NAME, messageText, type OrganizationKind, splitMentions, type TokenUsage } from '@ghostaff/shared';
-import type { AccountAskPart, ActionPart, DecisionPart, EditableField, GuidePart } from '@ghostaff/shared';
+import type { AccountAskPart, ActionPart, DecisionPart, EditableField, GuidePart, QuickRepliesPart } from '@ghostaff/shared';
 import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, proposeDecision } from './decisionAsks';
 import { ASK_TOOL, ASK_TOOLS, askResumable, type AskStore, proposeAsk } from './accountAsks';
 import { DIGESTS_READ, type GeneralDigest, type GeneralStore, generalTools, heardBlock } from './generalDigest';
@@ -38,6 +38,7 @@ import { type AgentTools, mergeTools, NO_TOOLS, restrictTo } from './tools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_FILES, ownMemoryLines } from './memory';
 import { type PhotoDeps, photoLines, photoTools } from './photo';
 import { givenByPerson, READ_LINK } from './links';
+import { type Interview, interviewNote, type InterviewStore, interviewTools, openingTurn, QUICK_TOOL, quickReplies } from './interview';
 import { log, nameOnly } from './log';
 
 export type Level = 'none' | 'read' | 'talk';
@@ -197,7 +198,7 @@ export interface ChatStore extends ContextStore {
 }
 
 /** A card in an agent's message, after its text. */
-export type Card = ActionPart | AccountAskPart | GuidePart | DecisionPart;
+export type Card = ActionPart | AccountAskPart | GuidePart | DecisionPart | QuickRepliesPart;
 
 export interface ModelTurn {
   role: 'user' | 'assistant';
@@ -296,6 +297,8 @@ export interface ChatDeps {
   general?: GeneralStore;
   /** A photo sent in the chat, from the bucket (files.ts): the agent sees the ones it is asked about. */
   photoOf?: (path: string) => Promise<Uint8Array>;
+  /** The main agent's interview of its space (interview.ts); without it there is none. */
+  interviews?: InterviewStore;
   /** How often the growing text is written to the database. */
   flushMs?: number;
   now?: () => number;
@@ -455,6 +458,9 @@ const OWN_MEMORY_LINES = [
   'Lo que es de toda la organización va a la memoria de la empresa, no a la tuya. No guardes lo que es solo de una persona ni secretos (contraseñas, claves, datos bancarios): tu memoria la ve el equipo.',
 ];
 
+/** What the main agent is told about one-tap answers (interview.ts, direccion-goes-after-you.md). */
+const QUICK_LINE = `Cuando acabes con una pregunta que se contesta en pocas palabras, pon debajo las respuestas probables con ${QUICK_TOOL}: contestar tiene que costar un toque. Lo que te cuenten así, archívalo como lo demás.`;
+
 /** What every agent is told about routines it may propose for itself (agent-routines.md). */
 const ROUTINE_LINES = [
   'Puedes proponer tareas programadas tuyas con settings_create_routine: algo que harás solo, a una hora, como si te lo escribieran entonces (un resumen cada viernes, revisar algo cada mañana). Propónla cuando te pidan algo que se repite, o ofrécela tú en una frase cuando lo veas claro; queda como propuesta hasta que la aprueban.',
@@ -485,6 +491,8 @@ export function systemPrompt(
     ownMemory?: string[];
     /** The main agent leading the team from its chat, with delegation.ts's tools. */
     leads?: boolean;
+    /** It may put one-tap answers under its question (interview.ts). */
+    quick?: boolean;
   } = {},
 ): string {
   const job = agentJob(agent);
@@ -508,6 +516,7 @@ export function systemPrompt(
     ...(opts.leads ? DIRECTION_LINES : []),
     ...(opts.settings ? SETTINGS_LINES : []),
     ...(opts.routines ? ROUTINE_LINES : []),
+    opts.quick ? QUICK_LINE : '',
     ...(opts.photo ? photoLines() : []),
     'No inventes datos de la organización. Si no sabes algo, pregúntalo.',
     opts.canDecide
@@ -597,16 +606,23 @@ export function cutAt(messages: ChatMessage[], askedId: string): ChatMessage[] {
  * what came before and the latest messages, never the whole conversation, with
  * what became of the decisions in them.
  */
-async function turnsOf(deps: ChatDeps, threadId: string, agentId: string, askedId?: string, opts: { files?: boolean } = {}): Promise<ModelTurn[]> {
+async function turnsOf(
+  deps: ChatDeps,
+  threadId: string,
+  agentId: string,
+  askedId?: string,
+  /** `files`: name what reached it (filingNote); `note`: a line of the engine's for this turn (the interview's). */
+  opts: { files?: boolean; note?: string | null } = {},
+): Promise<ModelTurn[]> {
   const { summary, messages } = await deps.chat.conversation(threadId, agentId);
   const latest = windowOf(askedId ? cutAt(messages, askedId) : messages);
   const ids = decisionIds(latest.map((m) => m.parts));
   const briefs = ids.length && deps.decisions ? await deps.decisions.briefs(ids).catch(() => new Map<string, DecisionBrief>()) : new Map<string, DecisionBrief>();
   const turns = toTurns(latest, agentId, briefs, summary);
   await withPhotos(deps, turns, latest);
-  const note = opts.files ? filingNote(latest) : null;
+  const notes = [opts.files ? filingNote(latest) : null, opts.note ?? null].filter((n): n is string => !!n);
   const last = turns[turns.length - 1];
-  if (note && last?.role === 'user') last.content += `\n\n${note}`;
+  if (notes.length && last?.role === 'user') last.content += `\n\n${notes.join('\n\n')}`;
   return turns;
 }
 
@@ -728,6 +744,17 @@ async function writeReply(
         const url = typeof input === 'object' && input !== null ? (input as { url?: unknown }).url : undefined;
         const said = turns.filter((t) => t.role === 'user').map((t) => t.content);
         if (!givenByPerson(url, said)) return { content: 'Solo leo enlaces que una persona ha escrito en esta conversación, copiados tal cual.', isError: true };
+      }
+      if (name === QUICK_TOOL) {
+        const offered = quickReplies(
+          input,
+          cards.find((c): c is QuickRepliesPart => c.type === 'quick_replies'),
+        );
+        if (offered.part) {
+          cards.push(offered.part);
+          showCards();
+        }
+        return offered.outcome;
       }
       if (name === GUIDE_TOOL && deps.guides) {
         const started = await proposeGuide(
@@ -978,7 +1005,16 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     place?: Place,
     asker?: { userId: string; accessToken?: string },
     thread?: ChatThreadHead,
-  ): Promise<{ tools: AgentTools; system: string; pending: { bring: Bring | null }; files: boolean }> => {
+  ): Promise<{
+    tools: AgentTools;
+    system: string;
+    pending: { bring: Bring | null };
+    files: boolean;
+    /** The main agent's interview of its space, when it answers in its own chat as someone. */
+    interview: Interview | null;
+    /** The line its turn ends with while the interview is offered or going on (interviewNote). */
+    note: string | null;
+  }> => {
     const accessToken = asker?.accessToken;
     const userId = asker?.userId ?? null;
     let mine = restrictTo(tools, who.accounts);
@@ -1025,6 +1061,17 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     if (deps.guides) mine = mergeTools(mine, GUIDE_TOOLS);
     if (deps.decisions) mine = mergeTools(mine, DECISION_TOOLS);
     if (deps.links) mine = mergeTools(mine, deps.links);
+    // The main agent's interview of its space, in its own chat (interview.ts): its tools, and where it stands.
+    const interviewing = !!deps.interviews && isMainAgent(who) && !place && !!userId;
+    let interview: Interview | null = null;
+    if (deps.interviews && interviewing && userId) {
+      // Not reading it costs the interview's line, not the reply.
+      interview = await deps.interviews.get(orgId).catch((e: unknown) => {
+        log.error('engine.chat.interview.read.failed', { error: nameOnly(e) });
+        return null;
+      });
+      mine = mergeTools(mine, interviewTools(deps.interviews, { orgId, kind: org.kind, userId }));
+    }
     const memory = deps.memory && record ? (isMainAgent(who) ? 'write' : 'read') : undefined;
     // Its own store, read at the start of every turn (agent-context.md PR 2); not reading it costs the store, not the reply.
     const own: MemoryPlace | null = deps.memory && record && who.slug ? { agentId: who.id, slug: who.slug } : null;
@@ -1065,14 +1112,15 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       memory,
       space: org.kind,
       photo,
+      quick: interviewing,
       heard,
       companyMemory,
       ownMemory,
     });
     // The main agent files what reaches it in its own chat (direccion-files-everything.md): there its turn names what arrived.
-    return { tools: mine, system, pending, files: memory === 'write' && !place };
+    return { tools: mine, system, pending, files: memory === 'write' && !place, interview, note: interviewing ? interviewNote(interview, org.kind) : null };
   };
-  return { names, orgName: org.name, agents, reachOf };
+  return { names, orgName: org.name, kind: org.kind, agents, reachOf };
 }
 
 /** A run of one person's messages waiting for an answer: answered as them, with the history up to its last one. */
@@ -1150,7 +1198,7 @@ export async function answerWaiting(
   const agent = thread.agentId ? await deps.chat.agent(thread.agentId) : null;
   if (thread.agentId && !agent) throw new Refusal(404, 'not_found', 'agent not found');
 
-  const { names, orgName, agents, reachOf } = await orgReach(deps, thread.orgId);
+  const { names, orgName, kind, agents, reachOf } = await orgReach(deps, thread.orgId);
   const canTalk = new Map<string, boolean>();
   const talks = async (userId: string) => {
     if (!canTalk.has(userId)) canTalk.set(userId, (await deps.chat.threadLevelFor(thread.id, userId)) === 'talk');
@@ -1162,14 +1210,23 @@ export async function answerWaiting(
     // An empty chat is a new agent's first one: it introduces itself to whoever opened it.
     if (messages.length === 0) {
       if (!caller || !agent) break;
+      // The main agent opens a new space with its interview (direccion-goes-after-you.md). Begun before its
+      // first message exists: by the time the app sees one, the space has its interview and is not offered one.
+      const opens = isMainAgent(agent) && !!deps.interviews && (await beginInterview(deps.interviews, thread.orgId, caller.userId));
       const replyId = await deps.chat.startReply(thread, agent, ['Presentándome']);
       if (!replyId) break;
       const mine = await reachOf(agent, undefined, caller);
-      await writeReply(deps, replyId, agent, mine.system, [introTurn(orgName)], mine.tools, { threadId: thread.id, userId: caller.userId }, 'Presentándome');
+      const first: ModelTurn = opens ? { role: 'user', content: openingTurn(orgName, kind) } : introTurn(orgName);
+      await writeReply(deps, replyId, agent, mine.system, [first], mine.tools, { threadId: thread.id, userId: caller.userId }, 'Presentándome');
       replied = true;
       continue;
     }
-    for (const run of waitingRuns(messages)) {
+    const waiting = waitingRuns(messages);
+    if (round === 0 && waiting.length && agent && isMainAgent(agent) && deps.interviews) {
+      // Someone wrote in Dirección's chat: the interview's morning nudges count again from none (interviewTurns.ts).
+      await deps.interviews.resetNudges(thread.orgId).catch((e: unknown) => log.error('engine.chat.interview.update.failed', { error: nameOnly(e) }));
+    }
+    for (const run of waiting) {
       const history = messages.slice(0, run.upTo + 1);
       const responders = whoAnswers(messages.slice(run.from, run.upTo + 1), agent, agents, names);
       if (responders.length === 0 || !(await talks(run.authorId))) continue;
@@ -1194,7 +1251,7 @@ export async function answerWaiting(
         }
         // Read now, so a second agent reads the first one's answer too; never what was written after the message it answers.
         const mine = await reachOf(who, placeIn(thread, who, agent), { userId: run.authorId, accessToken: token }, thread);
-        await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id, { files: mine.files }), mine.tools, { threadId: thread.id, userId: run.authorId }, undefined, {
+        await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id, { files: mine.files, note: mine.note }), mine.tools, { threadId: thread.id, userId: run.authorId }, undefined, {
           pauseAtLimit: true,
         });
         await summarizeIfLong(deps, thread, who);
@@ -1360,6 +1417,41 @@ export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agen
   const said = await writeReply(deps, replyId, agent, mine.system, turns, mine.tools, { threadId: thread.id, userId: ask.userId }, 'Con tu tarea programada');
   await summarizeIfLong(deps, thread, agent);
   return said;
+}
+
+/**
+ * A turn of the agent's own that nobody asked for (interviewTurns.ts: offering the interview,
+ * nudging it): `line` is what the engine tells it, after the conversation, and it answers in the
+ * message `replyId` of its chat as if `userId` were there (whose rights its tools take).
+ */
+export async function speakUnasked(
+  deps: ChatDeps,
+  thread: ChatThreadHead,
+  agent: ChatAgent,
+  replyId: string,
+  line: string,
+  userId: string,
+  step: string,
+): Promise<{ text: string; ok: boolean }> {
+  const { reachOf } = await orgReach(deps, agent.orgId);
+  const mine = await reachOf(agent, undefined, { userId });
+  const turns = await turnsOf(deps, thread.id, agent.id);
+  const last = turns[turns.length - 1];
+  if (last?.role === 'user') last.content += `\n\n${line}`;
+  else turns.push({ role: 'user', content: line });
+  const said = await writeReply(deps, replyId, agent, mine.system, turns, mine.tools, { threadId: thread.id, userId }, step);
+  await summarizeIfLong(deps, thread, agent);
+  return said;
+}
+
+/** Starts a new space's interview; false when it can't (it had one, or the store failed, which is logged). */
+async function beginInterview(store: InterviewStore, orgId: string, userId: string): Promise<boolean> {
+  try {
+    return (await store.begin(orgId, 'open', userId)) !== null;
+  } catch (e) {
+    log.error('engine.chat.interview.begin.failed', { error: nameOnly(e) });
+    return false;
+  }
 }
 
 function introTurn(orgName: string): ModelTurn {

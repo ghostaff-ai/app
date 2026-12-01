@@ -108,6 +108,27 @@ export function isGuidePart(p: MessagePart): p is GuidePart & MessagePart {
 }
 
 /**
+ * Answers a person can give with one tap, under the main agent's question (docs/plans/ongoing/
+ * direccion-goes-after-you.md): «Gmail», «Outlook», «Ahora no». A tap sends that text as theirs;
+ * the app shows them only under the chat's newest message. A type, not an interface, so a part of
+ * a message can be one as it is.
+ */
+export type QuickRepliesPart = {
+  type: 'quick_replies';
+  options: string[];
+};
+
+/** Two to five answers, each this long at most. */
+export const QUICK_REPLIES_MIN = 2;
+export const QUICK_REPLIES_MAX = 5;
+export const QUICK_REPLY_CHARS = 30;
+
+export function isQuickRepliesPart(p: MessagePart): p is QuickRepliesPart & MessagePart {
+  const options = (p as { options?: unknown }).options;
+  return p.type === 'quick_replies' && Array.isArray(options) && options.every((o) => typeof o === 'string');
+}
+
+/**
  * A voice note (docs/plans/ongoing/voice.md): the audio a person recorded, kept
  * in the private «voice-notes» bucket. Once transcribed, a text part follows
  * it with the transcript, which is what the agent and the lists read. A type,

@@ -946,6 +946,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   general_chat: { reach: 'not_a_setting' },
   general_digests_due: { reach: 'not_a_setting' },
   general_push_body: { reach: 'not_a_setting' },
+  interview_cover: { reach: 'not_a_setting' },
   organizations_general_chat: { reach: 'not_a_setting' },
   hire_main_agent: { reach: 'not_a_setting' },
   is_member: { reach: 'not_a_setting' },

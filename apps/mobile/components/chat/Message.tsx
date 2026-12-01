@@ -1,4 +1,4 @@
-import { type ActionPart, type ChatMessage, type EditableField, type ForwardPart, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isForwardPart, isGuidePart, isQuotePart, isVoicePart, messageText, type QuotePart, type Reaction, reactionChips, splitMentions } from '@ghostaff/shared';
+import { type ActionPart, type ChatMessage, type EditableField, type ForwardPart, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isForwardPart, isGuidePart, isQuickRepliesPart, isQuotePart, isVoicePart, messageText, type QuotePart, type Reaction, reactionChips, splitMentions } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, PanResponder, Platform, Pressable, Text, View } from 'react-native';
@@ -8,6 +8,7 @@ import { FileBubble } from '@/components/chat/FileBubble';
 import { LinkCard } from '@/components/chat/LinkCard';
 import { DecisionInChat, DecisionQuote } from '@/components/chat/DecisionInChat';
 import { GuideCard } from '@/components/chat/GuideCard';
+import { QuickReplies } from '@/components/chat/QuickReplies';
 import { Markdown } from '@/components/chat/Markdown';
 import { VoiceNote } from '@/components/chat/VoiceNote';
 import { AgentAudio } from '@/components/chat/AgentAudio';
@@ -464,6 +465,7 @@ export function MessageView({
   onMenu,
   onReply,
   onQuotePress,
+  onQuickReply,
 }: {
   message: ChatMessage;
   mine: boolean;
@@ -504,6 +506,8 @@ export function MessageView({
   onReply?: () => void;
   /** Tapping what it quotes: go to that message. */
   onQuotePress?: (messageId: string) => void;
+  /** Its one-tap answers send this; given only for the chat's newest message, to someone who may write. */
+  onQuickReply?: (text: string) => void;
 }) {
   const c = usePalette();
   const text = messageText(message.parts);
@@ -511,6 +515,7 @@ export function MessageView({
   const accountAsks = message.parts.filter(isAccountAskPart);
   const guideParts = message.parts.filter(isGuidePart);
   const decisions = message.parts.filter(isDecisionPart);
+  const quick = message.parts.find(isQuickRepliesPart);
   const quote = message.parts.find(isDecisionQuotePart);
   const time = timeOf(message.createdAt);
   const tail = showAuthor;
@@ -621,6 +626,7 @@ export function MessageView({
         {decisions.map((d) => (
           <DecisionInChat key={d.decisionId} part={d} writing={message.state === 'working'} />
         ))}
+        {quick && onQuickReply && message.state === 'done' ? <QuickReplies options={quick.options} onPick={onQuickReply} /> : null}
       </Bubble>
     );
   }

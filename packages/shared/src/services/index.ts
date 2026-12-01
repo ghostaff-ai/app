@@ -36,6 +36,7 @@ import type {
 import { ACTION_KIND, PROPOSAL_KIND } from '../models';
 import { type ChatMessage, type ChatThread, type DocumentPart, isDecisionQuotePart, type MessagePart, type OrgMember, type Reaction, waveformToDigits } from '../chat';
 import type { Routine, RoutineWhen, Weekday } from '../routines';
+import { INTERVIEW_STATUSES, type InterviewStatus, type SpaceInterview } from '../interview';
 import type { AgentPhoto, PhotoBlock, PhotoProposal, SkippedBlock } from '../photo';
 import { agentMemoryDir, COMPANY_MEMORY_DIR, memoryPath } from '../memory';
 
@@ -1492,6 +1493,22 @@ export async function agentHasThreads(client: SupabaseClient, agentId: string): 
   const { data, error } = await client.from('threads').select('id').eq('agent_id', agentId).limit(1);
   if (error) throw error;
   return (data ?? []).length > 0;
+}
+
+/** Dirección's interview of a space (direccion-goes-after-you.md): where it stands, or null when it never had one. */
+export async function getInterview(client: SupabaseClient, orgId: string): Promise<SpaceInterview | null> {
+  const { data, error } = await client.from('space_interviews').select('org_id, status, covered').eq('org_id', orgId).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const row = data as { org_id: string; status: string; covered: string[] | null };
+  // A status this build doesn't know reads as over: nothing to show (readers are tolerant).
+  const status = (INTERVIEW_STATUSES as readonly string[]).includes(row.status) ? (row.status as InterviewStatus) : 'done';
+  return { orgId: row.org_id, status, covered: row.covered ?? [] };
+}
+
+/** Dirección offers its interview, once, to a space that never had one; false when it had one or was busy. */
+export async function offerInterview(engine: EngineAccess, agentId: string): Promise<{ offered: boolean }> {
+  return callEngine(engine, 'POST', `/agents/${agentId}/interview`, undefined, ENGINE_TIMEOUT_MS.agentRun);
 }
 
 /** Removes an agent from its team. Owners only. */
