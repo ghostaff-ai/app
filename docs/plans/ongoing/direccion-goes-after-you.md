@@ -83,6 +83,15 @@ Taken (Jaime, 2026-12-01, on the mocks):
 
 Alternatives weighed: a streak first (Duolingo: strong habit, but it turns Dirección into a nag and rewards answering, not telling), and the ghost changing look per level (delightful, but needs new 3D work from Berto; can come on top later).
 
+### Two measures, the same in every space (Jaime, 2026-12-01)
+
+Jaime: «el objetivo de ambos es automatizar, pero para eso necesitamos datos; quizás hay dos gamificaciones: lo que sabe de ti y cuánto está automatizando». This replaces «one mechanic, two measures» below: the two measures are the same in a personal space and a company, and only what fills them differs.
+
+- **Lo que sabe** (the data): notes in the space's memory, interview answers, things sent to it, ways in connected. Personal: about the person; company: about the company.
+- **Lo que hace solo** (the automation): routines and check-ins running, agents hired below Dirección, decisions it may take alone (rules signed, the autonomy ladder), work done without anyone asking.
+- **The first feeds the second**: what Dirección learns turns into a proposal to automate («ya sé que facturas por Gmail: ¿te preparo cada lunes las pendientes?»). Proposing a way in (piece 3) is how «sabe» grows; proposing a routine is how «hace solo» grows.
+- Still open: how each is shown (two rings round the ghost, two bars on «Lo que Dirección sabe de ti») and whether there is one level from both or two.
+
 ### A person and a company grow differently (Jaime, 2026-12-01, open)
 
 Jaime: the mocks lean too much on him; another person may not want Dirección like that, and a company is a different game: «un agente que sube de nivel según los subagentes creados, las rutinas, las decisiones, las tools que se le mete». Proposed (PR 4, waiting for his word):
