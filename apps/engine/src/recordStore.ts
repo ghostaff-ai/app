@@ -3,7 +3,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { applySync, type ExternalSyncRow, markWrittenBack, type SyncAgent } from '@ghostaff/shared/record';
 import type { DecisionRow } from '@ghostaff/shared/services';
-import type { MemoryPlace, MemoryStore } from './memory';
+import { memoryPath } from '@ghostaff/shared';
+import { type MemoryPlace, type MemoryStore, placeDir } from './memory';
+import type { RecordFilesStore } from './recordFiles';
 import type { RecordAgent } from './recordProvision';
 import type { RecordOrg, RecordSyncStore } from './recordSync';
 
@@ -177,57 +179,138 @@ export async function recordAgentsOf(db: SupabaseClient, orgId: string): Promise
 
 type MemoryRow = { path: string; content: string; sha: string; updated_at: string; updated_by: string | null };
 
-/** Each store of the organisation's memory as the projection keeps it (`memories`, memory.ts), with the service role. */
+/** PostgREST answers at most this many rows at once (supabase/config.toml, `max_rows`). */
+const PAGE = 1000;
+
+/** A LIKE pattern for every path under `folder` (ending in `/`), its `%` and `_` taken literally. */
+const under = (folder: string) => `${folder.replace(/[\\%_]/g, '\\$&')}%`;
+
+/**
+ * Each store of the organisation's memory in the record's copy (`record_files`, memory.ts), with the
+ * service role: the Markdown files with text under the store's folder, by their path inside it.
+ */
 export function supabaseMemoryStore(db: SupabaseClient): MemoryStore {
-  /** The rows of one store: Empresa's (whose rows name no agent, `memories_store_agent`), or one agent's own. */
-  const keyOf = (orgId: string, place: MemoryPlace): Record<string, string> =>
-    place.agentId === null ? { org_id: orgId, store: 'empresa' } : { org_id: orgId, store: 'agente', agent_id: place.agentId };
-  const fileOf = (r: MemoryRow) => ({ path: r.path, content: r.content, sha: r.sha, updatedAt: r.updated_at, updatedBy: r.updated_by });
+  const folderOf = (place: MemoryPlace) => `${placeDir(place)}/`;
+  /** The store's memory files: under its folder, Markdown, with text. */
+  const filesOf = <T>(orgId: string, place: MemoryPlace, columns: string) =>
+    db.from('record_files').select(columns).eq('org_id', orgId).like('path', under(folderOf(place))).ilike('path', '%.md').not('content', 'is', null).returns<T[]>();
+  /** Its path inside the store, or null for one the memory's tools would not name (memoryPath). */
+  const inside = (place: MemoryPlace, path: string) => {
+    const rel = path.slice(folderOf(place).length);
+    return memoryPath(rel) === rel ? rel : null;
+  };
+  const fileOf = (place: MemoryPlace, r: MemoryRow) => {
+    const path = inside(place, r.path);
+    return path === null ? [] : [{ path, content: r.content, sha: r.sha, updatedAt: r.updated_at, updatedBy: r.updated_by }];
+  };
   return {
     async memoryIndex(orgId, place) {
-      const { data, error } = await db.from('memories').select('path, sha, updated_at').match(keyOf(orgId, place))
-        .order('path')
-        .limit(5000)
-        .returns<Array<{ path: string; sha: string; updated_at: string }>>();
-      if (error) throw error;
-      return (data ?? []).map((r) => ({ path: r.path, sha: r.sha, updatedAt: r.updated_at }));
+      const out: Array<{ path: string; sha: string; updatedAt: string }> = [];
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await filesOf<{ path: string; sha: string; updated_at: string }>(orgId, place, 'path, sha, updated_at')
+          .order('path')
+          .range(from, from + PAGE - 1);
+        if (error) throw error;
+        for (const r of data ?? []) {
+          const path = inside(place, r.path);
+          if (path !== null) out.push({ path, sha: r.sha, updatedAt: r.updated_at });
+        }
+        if ((data ?? []).length < PAGE) return out;
+      }
     },
     async memory(orgId, place, path) {
-      const { data, error } = await db.from('memories').select('path, content, sha, updated_at, updated_by').match(keyOf(orgId, place)).eq('path', path).maybeSingle<MemoryRow>();
+      const { data, error } = await db
+        .from('record_files')
+        .select('path, content, sha, updated_at, updated_by')
+        .eq('org_id', orgId)
+        .eq('path', `${folderOf(place)}${path}`)
+        .not('content', 'is', null)
+        .maybeSingle<MemoryRow>();
       if (error) throw error;
-      return data ? fileOf(data) : null;
+      return data ? (fileOf(place, data)[0] ?? null) : null;
     },
     async latestMemory(orgId, place, max) {
-      const { data, error } = await db.from('memories').select('path, content, sha, updated_at, updated_by').match(keyOf(orgId, place))
+      const { data, error } = await filesOf<MemoryRow>(orgId, place, 'path, content, sha, updated_at, updated_by')
         .order('updated_at', { ascending: false })
         .order('path')
-        .limit(max)
-        .returns<MemoryRow[]>();
+        .limit(max);
       if (error) throw error;
-      return (data ?? []).map(fileOf);
+      return (data ?? []).flatMap((r) => fileOf(place, r));
     },
     async searchMemory(orgId, place, words, max) {
-      const { data, error } =
-        place.agentId === null
-          ? await db.rpc('search_memories', { target_org: orgId, target_store: 'empresa', words, max })
-          : await db.rpc('search_agent_memories', { target_agent: place.agentId, words, max });
+      const { data, error } = await db.rpc('search_record_memory', { target_org: orgId, folder: folderOf(place), words, max });
       if (error) throw error;
       return ((data ?? []) as Array<{ path: string; content: string; updated_at: string }>).map((r) => ({ path: r.path, content: r.content, updatedAt: r.updated_at }));
     },
     async saveMemory(orgId, place, files) {
       if (!files.length) return;
       const now = new Date().toISOString();
-      const store = place.agentId === null ? 'empresa' : 'agente';
-      const { error } = await db.from('memories').upsert(
-        files.map((f) => ({ org_id: orgId, store, agent_id: place.agentId, path: f.path, content: f.content, sha: f.sha, updated_by: f.updatedBy, updated_at: now })),
-        { onConflict: 'org_id,store,agent_id,path' },
+      const { error } = await db.from('record_files').upsert(
+        files.map((f) => ({
+          org_id: orgId,
+          path: `${folderOf(place)}${f.path}`,
+          content: f.content,
+          sha: f.sha,
+          size: Buffer.byteLength(f.content, 'utf8'),
+          updated_by: f.updatedBy,
+          updated_at: now,
+        })),
+        { onConflict: 'org_id,path' },
       );
       if (error) throw error;
     },
-    async forgetMemory(orgId, place, paths) {
-      if (!paths.length) return;
-      const { error } = await db.from('memories').delete().match(keyOf(orgId, place)).in('path', paths);
+  };
+}
+
+/** The record's copy (`record_files`, recordFiles.ts) as the sync fills it, with the service role. */
+export function supabaseRecordFiles(db: SupabaseClient): RecordFilesStore {
+  return {
+    async syncedHead(orgId) {
+      const { data, error } = await db.from('organizations').select('record_head').eq('id', orgId).maybeSingle<{ record_head: string | null }>();
       if (error) throw error;
+      return data?.record_head ?? null;
+    },
+    async setSyncedHead(orgId, sha) {
+      const { error } = await db.from('organizations').update({ record_head: sha }).eq('id', orgId);
+      if (error) throw error;
+    },
+    async recordIndex(orgId) {
+      const out = new Map<string, string>();
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await db
+          .from('record_files')
+          .select('path, sha')
+          .eq('org_id', orgId)
+          .order('path')
+          .range(from, from + PAGE - 1)
+          .returns<Array<{ path: string; sha: string }>>();
+        if (error) throw error;
+        for (const r of data ?? []) out.set(r.path, r.sha);
+        if ((data ?? []).length < PAGE) return out;
+      }
+    },
+    async saveRecordFiles(orgId, files) {
+      if (!files.length) return;
+      const now = new Date().toISOString();
+      const { error } = await db.from('record_files').upsert(
+        files.map((f) => ({ org_id: orgId, path: f.path, content: f.content, sha: f.sha, size: f.size, updated_by: f.updatedBy, updated_at: now })),
+        { onConflict: 'org_id,path' },
+      );
+      if (error) throw error;
+    },
+    async removeRecordFiles(orgId, paths) {
+      // `in` lists quote a value with a comma or a parenthesis but not one with a double quote or a
+      // backslash: those go one by one.
+      const odd = paths.filter((p) => /["\\]/.test(p));
+      const plain = paths.filter((p) => !/["\\]/.test(p));
+      for (let i = 0; i < plain.length; i += 50) {
+        const { error } = await db.from('record_files').delete().eq('org_id', orgId).in('path', plain.slice(i, i + 50));
+        if (error) throw error;
+      }
+      for (const p of odd) {
+        const { error } = await db.from('record_files').delete().eq('org_id', orgId).eq('path', p);
+        if (error) throw error;
+      }
     },
   };
 }

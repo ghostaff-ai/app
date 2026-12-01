@@ -4,7 +4,8 @@ import type { DecisionRow } from '@ghostaff/shared/services';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { appJwt, freshRepoToken, queuedRuns, repoTokens } from '../src/githubApp';
-import { COMPANY_STORE, type MemoryPlace, type MemoryStore } from '../src/memory';
+import type { MemoryStore } from '../src/memory';
+import type { RecordFile, RecordFilesStore } from '../src/recordFiles';
 import { chatMemory, type ExternalWritten, type InstructedAgent, openDecision, type RecordOrg, type RecordSyncStore, syncOrg } from '../src/recordSync';
 
 const ORG: RecordOrg = { id: 'org-1', slug: 'ordago', repo: 'ordago-app/business', host: 'github', installation: 7 };
@@ -59,6 +60,9 @@ function fakeGithub(files: Record<string, string>, opts: { moved?: boolean } = {
       const dir = decodeURIComponent(url.slice('/git/trees/dir:'.length).split('?')[0]!);
       const blobsUnder = Object.keys(tree).filter((p) => p.startsWith(`${dir}/`));
       return json({ truncated: false, tree: blobsUnder.map((p) => ({ path: p.slice(dir.length + 1), type: 'blob', sha: tree[p] })) });
+    }
+    if (method === 'GET' && url === '/git/trees/head1?recursive=1') {
+      return json({ truncated: false, tree: Object.entries(tree).map(([p, sha]) => ({ path: p, type: 'blob', sha, size: Buffer.byteLength(blobs.get(sha)!) })) });
     }
     if (method === 'GET' && url.startsWith('/git/blobs/')) {
       return json({ encoding: 'base64', content: Buffer.from(blobs.get(url.split('/').pop()!)!).toString('base64') });
@@ -275,65 +279,70 @@ describe('syncOrg on externos/ (external-parties.md)', () => {
   });
 });
 
-/** The memory's projection, one map per store: just what the sync reads and writes. */
-function memoryProjection() {
-  const places = new Map<string, Map<string, { content: string; sha: string }>>();
-  const of = (p: MemoryPlace) => {
-    const key = p.agentId ?? 'empresa';
-    if (!places.has(key)) places.set(key, new Map());
-    return places.get(key)!;
-  };
-  const m: MemoryStore = {
-    memoryIndex: async (_o, p) => [...of(p)].map(([path, f]) => ({ path, sha: f.sha, updatedAt: '2026-11-30T10:00:00Z' })),
-    memory: async () => null,
-    latestMemory: async () => [],
-    searchMemory: async () => [],
-    saveMemory: async (_o, p, files) => {
-      for (const f of files) of(p).set(f.path, { content: f.content, sha: f.sha });
+/** The record's copy for one organisation, in memory: just what the sync reads and writes. */
+function recordCopy() {
+  const rows = new Map<string, RecordFile>();
+  let head: string | null = null;
+  const files: RecordFilesStore = {
+    syncedHead: async () => head,
+    setSyncedHead: async (_o, sha) => {
+      head = sha;
     },
-    forgetMemory: async (_o, p, paths) => {
-      for (const path of paths) of(p).delete(path);
+    recordIndex: async () => new Map([...rows].map(([p, f]) => [p, f.sha])),
+    saveRecordFiles: async (_o, saved) => {
+      for (const f of saved) rows.set(f.path, f);
+    },
+    removeRecordFiles: async (_o, paths) => {
+      for (const p of paths) rows.delete(p);
     },
   };
-  return { m, of };
+  return { files, rows };
 }
 
-// Órdago's record stays on GitHub until its flip, and its chat agents remember there meanwhile (ordago-record-flip.md, decision 6).
-describe('memory on a GitHub record', () => {
-  it('the sync projects Empresa and each agent’s own store from GitHub', async () => {
+// Órdago's record stays on GitHub until its flip, and its agents read it from the copy meanwhile (ordago-record-flip.md, decision 6).
+describe('the record’s copy from a GitHub record', () => {
+  it('the sync copies the whole record from GitHub, memory and all, in one tree call', async () => {
     const gh = fakeGithub({
       'memoria/empresa/gestoria.md': 'La gestoría es Asesores Pérez.',
       'memoria/agentes/direccion/rumbo.md': 'Jaime prefiere cifras.',
-      'contabilidad/2026.beancount': ';; not memory',
+      'contabilidad/2026.beancount': ';; cuentas',
     });
     const db = store();
-    db.s.agents = async () => [{ id: 'agent-dir', slug: 'direccion', name: 'Dirección', ghost: 'Dirección' }];
-    const mem = memoryProjection();
-    const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, memory: mem.m, fetch: gh.f }, ORG);
+    const copy = recordCopy();
+    const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, files: copy.files, fetch: gh.f }, ORG);
     expect(r.ok).toBe(true);
-    expect([...mem.of(COMPANY_STORE)]).toEqual([['gestoria.md', { content: 'La gestoría es Asesores Pérez.', sha: expect.any(String) }]]);
-    expect([...mem.of({ agentId: 'agent-dir', slug: 'direccion' })].map(([p, f]) => [p, f.content])).toEqual([['rumbo.md', 'Jaime prefiere cifras.']]);
+    expect([...copy.rows.values()].map((f) => [f.path, f.content]).sort()).toEqual([
+      ['contabilidad/2026.beancount', ';; cuentas'],
+      ['memoria/agentes/direccion/rumbo.md', 'Jaime prefiere cifras.'],
+      ['memoria/empresa/gestoria.md', 'La gestoría es Asesores Pérez.'],
+    ]);
+    expect(gh.calls.filter((c) => c.startsWith('GET /git/trees/head1'))).toEqual(['GET /git/trees/head1?recursive=1']);
+    expect(r.summary).toContain('record: 3 files read, 0 gone');
     expect(gh.commits).toEqual([]);
+
+    // The same head again: one look at the head, nothing more of the copy.
+    gh.calls.length = 0;
+    await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, files: copy.files, fetch: gh.f }, ORG);
+    expect(gh.calls.filter((c) => c.startsWith('GET /git/trees/head1') || c.startsWith('GET /git/blobs/'))).toEqual([]);
   });
 
   it('a chat turn reaches the GitHub record to write its memory', async () => {
     const gh = fakeGithub({});
     const db = store();
-    const mem = memoryProjection();
-    const deps = chatMemory({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, mem.m, async () => 'Jaime');
+    const deps = chatMemory({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, {} as MemoryStore, async () => 'Jaime');
     expect(await (await deps.repoFor(ORG.id))?.head()).toEqual({ branch: 'main', sha: 'head1' });
   });
 
-  it('a memory that cannot be projected costs the memory, not the write-back of answers', async () => {
+  it('a record that cannot be copied costs the copy, not the write-back of answers', async () => {
     const gh = fakeGithub({ 'por-decidir/seo-a.yaml': decisionYaml('a'), 'memoria/empresa/x.md': 'x' });
     const db = store([appAnswered('seo-a')]);
-    const mem = memoryProjection();
-    mem.m.memoryIndex = async () => {
-      throw new Error('projection down');
+    const copy = recordCopy();
+    copy.files.recordIndex = async () => {
+      throw new Error('copy down');
     };
-    const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, memory: mem.m, fetch: gh.f }, ORG);
+    const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, files: copy.files, fetch: gh.f }, ORG);
     expect(r.ok).toBe(true);
-    expect(r.summary).toContain('memory: not projected (projection down)');
+    expect(r.summary).toContain('record: not copied (copy down)');
     expect(gh.commits).toHaveLength(1);
     expect(db.written).toEqual(['row-seo-a']);
   });

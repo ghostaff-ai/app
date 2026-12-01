@@ -37,6 +37,7 @@ import { ACTION_KIND, PROPOSAL_KIND } from '../models';
 import { type ChatMessage, type ChatThread, type DocumentPart, isDecisionQuotePart, type MessagePart, type OrgMember, type Reaction, waveformToDigits } from '../chat';
 import type { Routine, RoutineWhen, Weekday } from '../routines';
 import type { AgentPhoto, PhotoBlock, PhotoProposal, SkippedBlock } from '../photo';
+import { agentMemoryDir, COMPANY_MEMORY_DIR, memoryPath } from '../memory';
 
 // The only place the app talks to the database. Screens, hooks and components
 // call these functions, never `supabase.from(...)` (the same rule as
@@ -221,58 +222,75 @@ export interface MemoryNote {
   updatedBy: string | null;
 }
 
-/** The organisation's memory, the latest changed first, without each file's text. */
-export async function listMemories(client: SupabaseClient, orgId: string): Promise<Omit<MemoryNote, 'content'>[]> {
-  const { data, error } = await client
-    .from('memories')
-    .select('path, updated_at, updated_by')
+/**
+ * The memory files of one folder of the record's copy (`record_files`, every-agent-answers-in-chat.md
+ * decision 7): its Markdown files with text, `memoria/empresa/` or `memoria/agentes/<slug>/`, by their
+ * path inside it. Row-level security decides who reads them.
+ */
+const memoryFiles = (client: SupabaseClient, orgId: string, folder: string, columns: string) =>
+  client
+    .from('record_files')
+    .select(columns)
     .eq('org_id', orgId)
-    .eq('store', 'empresa')
+    .like('path', `${folder.replace(/[\\%_]/g, '\\$&')}%`)
+    .ilike('path', '%.md')
+    .not('content', 'is', null);
+
+type MemoryRow = { path: string; content: string; updated_at: string; updated_by: string | null };
+
+/** A store's files, the latest changed first, without each file's text. */
+async function listStore(client: SupabaseClient, orgId: string, folder: string): Promise<Omit<MemoryNote, 'content'>[]> {
+  const { data, error } = await memoryFiles(client, orgId, folder, 'path, updated_at, updated_by')
     .order('updated_at', { ascending: false })
     .limit(1000)
-    .returns<Array<{ path: string; updated_at: string; updated_by: string | null }>>();
+    .returns<Array<Omit<MemoryRow, 'content'>>>();
   if (error) throw error;
-  return (data ?? []).map((r) => ({ path: r.path, updatedAt: r.updated_at, updatedBy: r.updated_by }));
+  return (data ?? []).flatMap((r) => {
+    const path = r.path.slice(folder.length);
+    return memoryPath(path) === path ? [{ path, updatedAt: r.updated_at, updatedBy: r.updated_by }] : [];
+  });
+}
+
+/** One file of a store, or null when it isn't there (or no longer, or the person may not read it). */
+async function readStore(client: SupabaseClient, orgId: string, folder: string, path: string): Promise<MemoryNote | null> {
+  const { data, error } = await client
+    .from('record_files')
+    .select('path, content, updated_at, updated_by')
+    .eq('org_id', orgId)
+    .eq('path', `${folder}${path}`)
+    .not('content', 'is', null)
+    .maybeSingle<MemoryRow>();
+  if (error) throw error;
+  return data ? { path, content: data.content, updatedAt: data.updated_at, updatedBy: data.updated_by } : null;
+}
+
+/** Where an agent's memory is, by its slug; null when the person may not see the agent (or it has no slug). */
+async function agentStore(client: SupabaseClient, agentId: string): Promise<{ orgId: string; folder: string } | null> {
+  const { data, error } = await client.from('agents').select('org_id, slug').eq('id', agentId).maybeSingle<{ org_id: string; slug: string | null }>();
+  if (error) throw error;
+  return data?.slug ? { orgId: data.org_id, folder: `${agentMemoryDir(data.slug)}/` } : null;
+}
+
+/** The organisation's memory, the latest changed first, without each file's text. */
+export async function listMemories(client: SupabaseClient, orgId: string): Promise<Omit<MemoryNote, 'content'>[]> {
+  return listStore(client, orgId, `${COMPANY_MEMORY_DIR}/`);
 }
 
 /** One file of the organisation's memory, or null when it isn't there (or no longer). */
 export async function readMemory(client: SupabaseClient, orgId: string, path: string): Promise<MemoryNote | null> {
-  const { data, error } = await client
-    .from('memories')
-    .select('path, content, updated_at, updated_by')
-    .eq('org_id', orgId)
-    .eq('store', 'empresa')
-    .eq('path', path)
-    .maybeSingle<{ path: string; content: string; updated_at: string; updated_by: string | null }>();
-  if (error) throw error;
-  return data ? { path: data.path, content: data.content, updatedAt: data.updated_at, updatedBy: data.updated_by } : null;
+  return readStore(client, orgId, `${COMPANY_MEMORY_DIR}/`, path);
 }
 
 /** One agent's own memory (agent-context.md PR 2), the latest changed first, without each file's text. Row-level security: whoever may see the agent. */
 export async function listAgentMemories(client: SupabaseClient, agentId: string): Promise<Omit<MemoryNote, 'content'>[]> {
-  const { data, error } = await client
-    .from('memories')
-    .select('path, updated_at, updated_by')
-    .eq('store', 'agente')
-    .eq('agent_id', agentId)
-    .order('updated_at', { ascending: false })
-    .limit(1000)
-    .returns<Array<{ path: string; updated_at: string; updated_by: string | null }>>();
-  if (error) throw error;
-  return (data ?? []).map((r) => ({ path: r.path, updatedAt: r.updated_at, updatedBy: r.updated_by }));
+  const store = await agentStore(client, agentId);
+  return store ? listStore(client, store.orgId, store.folder) : [];
 }
 
 /** One file of an agent's own memory, or null when it isn't there (or the person may not see the agent). */
 export async function readAgentMemory(client: SupabaseClient, agentId: string, path: string): Promise<MemoryNote | null> {
-  const { data, error } = await client
-    .from('memories')
-    .select('path, content, updated_at, updated_by')
-    .eq('store', 'agente')
-    .eq('agent_id', agentId)
-    .eq('path', path)
-    .maybeSingle<{ path: string; content: string; updated_at: string; updated_by: string | null }>();
-  if (error) throw error;
-  return data ? { path: data.path, content: data.content, updatedAt: data.updated_at, updatedBy: data.updated_by } : null;
+  const store = await agentStore(client, agentId);
+  return store ? readStore(client, store.orgId, store.folder, path) : null;
 }
 
 /** How many decisions wait for a person in each of these organisations (none listed: 0). */

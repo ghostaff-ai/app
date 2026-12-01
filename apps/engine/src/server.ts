@@ -36,7 +36,7 @@ import { googleCaller } from './googleCaller';
 import { type ForgejoConfig, forgejoAdmin } from './forgejo';
 import { localCronSeconds, startLocalCron } from './localCron';
 import { provisionRecords } from './recordProvision';
-import { recordAgentsOf, supabaseMemoryStore, supabaseRecordStore } from './recordStore';
+import { recordAgentsOf, supabaseMemoryStore, supabaseRecordFiles, supabaseRecordStore } from './recordStore';
 import { canReach, chatMemory, openDecision, recordRepoOf, type RecordSyncDeps, syncAll, syncOrg } from './recordSync';
 import { decisionBriefs } from './decisionAsks';
 import { expireRuns } from './jobs';
@@ -185,7 +185,7 @@ const recordSync: RecordSyncDeps = {
   store: supabaseRecordStore(admin),
   tokens: githubAppId && githubAppKey ? repoTokens(async () => ({ appId: githubAppId, privateKey: githubAppKey })) : null,
   forgejo,
-  memory: supabaseMemoryStore(admin),
+  files: supabaseRecordFiles(admin),
 };
 /** How a member signs an agent's commit in the record («Secretaría (por Ana)»): their name in the organisation. */
 async function memberName(orgId: string, userId: string): Promise<string | null> {

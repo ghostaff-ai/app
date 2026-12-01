@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { memoryPath, memoryTitle } from '@ghostaff/shared';
-import { COMPANY_MEMORY_BUDGET, COMPANY_STORE, companyMemoryLines, gitBlobSha, type MemoryDeps, type MemoryFile, type MemoryPlace, type MemoryStore, memoryTools, OWN_MEMORY_BUDGET, ownMemoryLines, projectMemory } from '../src/memory';
+import { COMPANY_MEMORY_BUDGET, COMPANY_STORE, companyMemoryLines, gitBlobSha, type MemoryDeps, type MemoryFile, type MemoryPlace, type MemoryStore, memoryTools, OWN_MEMORY_BUDGET, ownMemoryLines } from '../src/memory';
 import type { RecordChange, RecordRepo } from '../src/recordSync';
 
 const ORG = '10000000-0000-0000-0000-000000000001';
@@ -27,10 +27,16 @@ function fakeRepo(files: Record<string, string> = {}) {
         .filter((p) => p.startsWith(`${dir}/`))
         .map((p) => ({ path: p.slice(dir.length + 1), sha: gitBlobSha(state.files[p]!) }));
     },
+    async wholeTree() {
+      return Object.entries(state.files).map(([path, c]) => ({ path, sha: gitBlobSha(c), size: Buffer.byteLength(c) }));
+    },
     async blob(sha) {
       const hit = Object.values(state.files).find((c) => gitBlobSha(c) === sha);
       if (hit === undefined) throw new Error(`no blob ${sha}`);
       return hit;
+    },
+    async blobBytes(sha) {
+      return Buffer.from(await this.blob(sha));
     },
     async commit(head, changed, message) {
       if (state.moveOnce) {
@@ -51,7 +57,7 @@ function fakeRepo(files: Record<string, string> = {}) {
   return { repo, state };
 }
 
-/** The projection in memory, one map per store. */
+/** The memory in the record's copy, one map per store. */
 function fakeStore(rows: MemoryFile[] = [], agents: Record<string, MemoryFile[]> = {}) {
   const maps = new Map<string | null, Map<string, MemoryFile>>();
   const of = (p: MemoryPlace) => {
@@ -75,9 +81,6 @@ function fakeStore(rows: MemoryFile[] = [], agents: Record<string, MemoryFile[]>
     },
     async saveMemory(_org, place, files) {
       for (const f of files) of(place).set(f.path, { ...f, updatedAt: '2026-11-26T10:00:00Z' });
-    },
-    async forgetMemory(_org, place, paths) {
-      for (const p of paths) of(place).delete(p);
     },
   };
   return Object.assign(store, { rows: of(COMPANY_STORE), place: of });
@@ -103,35 +106,6 @@ describe('memory paths (packages/shared/src/memory.ts)', () => {
 
   it('names a file for a person', () => {
     expect(memoryTitle('facturas/2026-10-acme.md')).toBe('Facturas › 2026 10 acme');
-  });
-});
-
-describe('projectMemory', () => {
-  it('brings in new and changed files, forgets the ones gone, leaves the unchanged alone', async () => {
-    const { repo } = fakeRepo({
-      'memoria/empresa/proveedores/gestoria.md': 'Gestoría López\n',
-      'memoria/empresa/clientes/acme.md': 'Acme, desde 2025\n',
-      'memoria/empresa/.gitkeep': '',
-      'por-decidir/a.yaml': 'x',
-    });
-    const store = fakeStore([
-      row('proveedores/gestoria.md', 'Gestoría López\n', 'Secretaría (por Ana)'),
-      row('clientes/acme.md', 'Acme\n'),
-      row('viejo.md', 'ya no está\n'),
-    ]);
-    const notes = await projectMemory(store, repo, ORG, 'h1');
-    expect([...store.rows.keys()].sort()).toEqual(['clientes/acme.md', 'proveedores/gestoria.md']);
-    expect(store.rows.get('clientes/acme.md')?.content).toBe('Acme, desde 2025\n');
-    expect(store.rows.get('proveedores/gestoria.md')?.updatedBy).toBe('Secretaría (por Ana)');
-    expect(notes).toEqual(['memory: 1 from the record, 1 gone']);
-  });
-
-  it('leaves out a file over the limit, and says so', async () => {
-    const { repo } = fakeRepo({ 'memoria/empresa/largo.md': 'x'.repeat(10241) });
-    const store = fakeStore([row('largo.md', 'corto\n')]);
-    const notes = await projectMemory(store, repo, ORG, 'h1');
-    expect(store.rows.size).toBe(0);
-    expect(notes[0]).toContain('largo.md over 10240 characters');
   });
 });
 
@@ -170,7 +144,7 @@ describe('memoryTools', () => {
     expect((await t.run('memory_search', { query: 'x' })).isError).toBe(true);
   });
 
-  it('files a new note as one commit signed by who asked, then the projection', async () => {
+  it('files a new note as one commit signed by who asked, then its file in the copy', async () => {
     const { t, store, r } = tools({ canWrite: true });
     const out = await t.run('memory_create', { path: 'proveedores/gestoria.md', content: 'Gestoría López. Nos lo dijo Ana el 26 nov.' });
     expect(out).toEqual({ content: expect.stringContaining('[proveedores/gestoria.md](/memoria/proveedores/gestoria.md)'), isError: false });
@@ -215,24 +189,6 @@ describe('memoryTools', () => {
 });
 
 describe("each agent's own memory (agent-context.md PR 2)", () => {
-  it('projects each agent\'s folder beside Empresa, and ignores a folder of no agent', async () => {
-    const { repo } = fakeRepo({
-      'memoria/empresa/a.md': 'A\n',
-      'memoria/agentes/finanzas/como-trabajo.md': 'Informe en tres líneas\n',
-      'memoria/agentes/nadie/x.md': 'de nadie\n',
-    });
-    const store = fakeStore([], { [LEGAL]: [row('viejo.md', 'ya no está\n')] });
-    const notes = await projectMemory(store, repo, ORG, 'h1', [
-      { id: FINANZAS, slug: 'finanzas' },
-      { id: LEGAL, slug: 'legal' },
-      { id: 'sin-slug', slug: null },
-    ]);
-    expect([...store.rows.keys()]).toEqual(['a.md']);
-    expect([...store.place(own).keys()]).toEqual(['como-trabajo.md']);
-    expect(store.place({ agentId: LEGAL, slug: 'legal' }).size).toBe(0);
-    expect(notes).toEqual(['memory: 1 from the record, 0 gone', 'memory finanzas: 1 from the record, 0 gone', 'memory legal: 0 from the record, 1 gone']);
-  });
-
   it('lets every agent write its own store, as one commit signed by who asked', async () => {
     const { t, store, r } = tools({ canWrite: false, own });
     expect(t.specs.map((s) => s.name)).toEqual(['memory_view', 'memory_search', 'memory_create', 'memory_str_replace']);

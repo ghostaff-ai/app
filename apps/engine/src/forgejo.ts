@@ -73,10 +73,25 @@ function client(cfg: ForgejoConfig, f: Fetch) {
 export function forgejoRepo(cfg: ForgejoConfig, repo: string, f: Fetch = fetch): RecordRepo {
   const { call } = client(cfg, f);
   const at = (p: string) => `/repos/${repo}${p}`;
-  const blob = async (sha: string) => {
+  const blobBytes = async (sha: string) => {
     const b = await call<{ content: string; encoding: string }>('GET', at(`/git/blobs/${sha}`));
     if (!b) throw new ForgejoError(404, `blob ${sha}`);
-    return Buffer.from(b.content, b.encoding === 'base64' ? 'base64' : 'utf8').toString('utf8');
+    return Buffer.from(b.content ?? '', b.encoding === 'base64' ? 'base64' : 'utf8');
+  };
+  const blob = async (sha: string) => (await blobBytes(sha)).toString('utf8');
+  /** Every blob under a tree (or a commit's), at any depth. Forgejo pages a recursive tree (DEFAULT_GIT_TREES_PER_PAGE, 1000 by default) and says when there is more. */
+  const treeOf = async (sha: string, what: string) => {
+    const out: { path: string; sha: string; size: number | null }[] = [];
+    for (let page = 1; page <= 20; page++) {
+      const t = await call<{ tree: Array<{ path: string; type: string; sha: string; size?: number }> | null; truncated: boolean }>(
+        'GET',
+        at(`/git/trees/${encodeURIComponent(sha)}?recursive=true&per_page=1000&page=${page}`),
+      );
+      if (!t) throw new ForgejoError(404, `tree ${what}`);
+      for (const e of t.tree ?? []) if (e.type === 'blob') out.push({ path: e.path, sha: e.sha, size: typeof e.size === 'number' ? e.size : null });
+      if (!t.truncated || !t.tree?.length) return out;
+    }
+    throw new ForgejoError(413, `tree ${what} (too many files)`);
   };
   const entry = (path: string, ref: string) =>
     call<{ type: string; sha: string; name: string } | Array<{ type: string; sha: string; name: string }>>(
@@ -108,20 +123,12 @@ export function forgejoRepo(cfg: ForgejoConfig, repo: string, f: Fetch = fetch):
       const list = await entry(parts.join('/'), ref);
       const sha = (Array.isArray(list) ? list : []).find((e) => e.name === name && e.type === 'dir')?.sha;
       if (!sha) return [];
-      // Forgejo pages a recursive tree (DEFAULT_GIT_TREES_PER_PAGE, 1000 by default) and says when there is more.
-      const out: { path: string; sha: string }[] = [];
-      for (let page = 1; page <= 20; page++) {
-        const t = await call<{ tree: Array<{ path: string; type: string; sha: string }> | null; truncated: boolean }>(
-          'GET',
-          at(`/git/trees/${sha}?recursive=true&per_page=1000&page=${page}`),
-        );
-        if (!t) throw new ForgejoError(404, `tree ${dir}`);
-        for (const e of t.tree ?? []) if (e.type === 'blob') out.push({ path: e.path, sha: e.sha });
-        if (!t.truncated || !t.tree?.length) return out;
-      }
-      throw new ForgejoError(413, `tree ${dir} (too many files)`);
+      return (await treeOf(sha, dir)).map(({ path, sha }) => ({ path, sha }));
     },
+    // Forgejo takes a commit's sha for its tree.
+    wholeTree: (ref) => treeOf(ref, 'record'),
     blob,
+    blobBytes,
     // Each file carries the sha it had at `head`, so Forgejo refuses (409) the commit if any of them
     // changed since; files the commit does not touch may have moved, which a GitHub record would refuse.
     async commit(head, files, message) {
