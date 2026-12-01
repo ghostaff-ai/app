@@ -2,7 +2,7 @@
 
 **Priority:** high — step 2 of [direccion-knows-you.md](../ideas/direccion-knows-you.md): on beta on 2026-11-30 Dirección had filed one note across every space
 **Gate:** none
-**Next:** PR 1 on beta: send Dirección a photo, a link and a voice note in a personal space and see each filed, with the reply saying where (business-brain.md task 9)
+**Next:** Dirección doesn't see the photos sent to its chat on beta (task 4); a voice note and a personal space are still unchecked there
 
 ## The problem
 
@@ -31,9 +31,16 @@ Rejected: the engine filing by itself (a note per file, written without the mode
 1. [x] Tests first (`apps/engine/test/chat.test.ts`): the note names photos, files, voice notes, forwards and links of the newest person messages only; none for plain text, for another agent, in General, without memory; the system prompt stays the same with and without it; a personal space's prompt files what is the person's, a company's still refuses it.
 2. [x] `chat.ts`: `MEMORY_KEEPER_LINES` reworded as `keeperLines`, `MEMORY_LINES` as `memoryLines`, the personal space's lines, `filingNote` on the last turn; `ChatStore.org` in `chatStore.ts` (with a `chatStore.db.test.ts` check) and every fake.
 3. [x] `pnpm check`; landed as ghostaff-ai/app#167 (2026-11-30), on beta the same day (CI's «Deploy beta» green). At that moment `memories` on beta still held one note.
-4. [ ] On beta, a real turn (business-brain.md task 9): a photo, a link and a voice note to Dirección in a personal space; each filed in `memories`, the reply says where; ask about it after.
+4. [x] On beta, a real turn (business-brain.md task 9), 2026-12-01 ~19:41 UTC, in the space «Jaime» (`ed129990…`, a company: beta has no personal space), from the web against beta (`APP_ENV=beta`, localhost:8093; ghostaff.ai/app is not served). Each turn filed a note in `memories` and its reply linked it:
+   - A photo with no text (a printer's quote, JPEG 800×1000, 55 kB) → `vida/fotos-recibidas.md`. **It didn't see the photo**: «Me llega el archivo, pero no su contenido»; the note says only that one arrived. The part was a `document`, `image/jpeg`, under 5 MB, so `withPhotos` should have sent it; the reply's steps show no photo being read. Not this PR's: see the follow-up.
+   - A link to a Coursera course with a line → `cv/formacion-pendiente.md`, with what the page says (length, level, price).
+   - A pasted text with no link (a dentist's appointment) → `salud/citas-medicas.md`.
+   - Asked after about the course and the appointment: answered both, linking each note.
+   - Not checked on beta: a voice note (the web can't record from here) and a personal space's prompt.
 
 ### Follow-ups (each its own PR)
+
+- **Dirección sees the photos in its chat on beta.** On 2026-12-01 a JPEG photo sent alone reached the reply as a line only (task 4). Find where it is lost: `fileStore.get` of the `documents` path (`server.ts` `photoOf`), the subscription writer's `Read` of the run's `photos/` folder (`claudeWriter.ts`, `--tools Read`, `Read(//…)`) with the tools server on, or the Messages API's image blocks; then a test that a chat turn with a photo hands the model the image.
 
 - **Dirección reads PDFs.** Today it sees JPEG photos only (`withPhotos`, at most 4 of the newest); a PDF is a line naming it, so what it files of one is only that it arrived. A document block on the Messages API (`streamWith` in `chatStore.ts`) and the file written into the run's folder on the subscription (`claudeWriter.ts`, as photos are), as business-brain.md PR 2 designed.
 - **A share marked as one.** `POST /agents/:id/shares` (share-sheet.md) writes ordinary messages, so a shared text without a link reads as typed text. A part saying it came from the share sheet would let `filingNote` name it too.
