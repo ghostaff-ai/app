@@ -45,6 +45,7 @@ function setup(opts: { launchFails?: boolean } = {}) {
   runs.set(RUN_OTHER, { id: RUN_OTHER, orgId: ORG, agentId: SEO, origin: 'person', state: 'running', threadId: null, messageId: null });
   const notices: string[] = [];
   const synced: string[] = [];
+  const answeredBeforeSync: boolean[] = [];
   let working: string | null = null;
   const chat: ChatStore = {
     levelFor: async (_a, u) => (u === 'ana' ? 'talk' : 'read'),
@@ -120,6 +121,7 @@ function setup(opts: { launchFails?: boolean } = {}) {
         },
         syncOrg: async (o) => {
           synced.push(o);
+          answeredBeforeSync.push(updates.some((u) => u.state === 'done' || u.state === 'failed'));
         },
       },
     },
@@ -134,7 +136,7 @@ function setup(opts: { launchFails?: boolean } = {}) {
   const report = (as: string, body: unknown) =>
     app.request('/runs/report', { method: 'POST', headers: { Authorization: `Bearer id-${as}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const jobDeps = { jobs, launch: async () => {}, syncOrg: async () => {} };
-  return { ask, report, updates, launched, runs, notices, synced, messages, chat, jobDeps };
+  return { ask, report, updates, launched, runs, notices, synced, answeredBeforeSync, messages, chat, jobDeps };
 }
 
 describe('an agent that runs as a job', () => {
@@ -177,6 +179,8 @@ describe('an agent that runs as a job', () => {
     expect(last.text).toContain('¿Avisamos a los organizadores de Murcia?');
     expect(t.runs.get(runId!)).toMatchObject({ state: 'done', decisionsOpened: 1, noteworthy: true });
     expect(t.synced).toEqual([ORG]);
+    // The answer is in the thread before the sync starts: a sync reads the whole record and must not hold it back.
+    expect(t.answeredBeforeSync).toEqual([true]);
     // A report sent twice is taken once.
     await t.report('ordago-legal@ordago-agents.iam.gserviceaccount.com', { run: runId, ok: true, text: 'otra vez' });
     expect(t.updates.filter((u) => u.state === 'done')).toHaveLength(1);

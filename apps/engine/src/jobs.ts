@@ -13,7 +13,7 @@
 // organisation's record, so a decision the agent opened is in the inbox at once.
 
 import { atLimit, audioLines, type ChatMessage, fileLine, isDocumentPart, type Limits, limitsFromEvent, messageText, type TokenUsage, tokensFromUsage } from '@ghostaff/shared';
-import { dropOutbox, postOutbox, type RunOutboxStore } from './runOutbox';
+import { dropOutbox, type OutboxItem, postOutbox, type RunOutboxStore } from './runOutbox';
 import type { ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { Refusal } from './connections';
 import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, pickSubscription, type RunnerDeps, runnerReporter } from './runner';
@@ -366,31 +366,45 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
     await endRecordAccess(deps.runner, run.orgId, agent.id, run.id).catch((e) => log.error('engine.run.recordAccess.end.failed', { runId: run.id, error: e }));
   }
   if (reporter && !stoppedByAccount) await recordRunUse(chat, agent, run, report, now);
-  // The decisions it opened, in the inbox now rather than at the next tick.
-  await deps.syncOrg(agent.orgId).catch((e) => log.error('engine.run.report.sync.failed', { orgId: agent.orgId, error: e }));
 
+  const threadId = await postReport(chat, deps, agent, run, { text, ok: report.ok, told, outbox });
+  // The decisions it opened, in the inbox now rather than at the next tick. After the answer, which never waits on it:
+  // a sync reads the whole record through the host's API (11–24 s on Órdago's GitHub, beta 2026-11-30).
+  await deps.syncOrg(agent.orgId).catch((e) => log.error('engine.run.report.sync.failed', { orgId: agent.orgId, error: e }));
+  return { run: run.id, threadId };
+}
+
+/** Where a finished run's words land (jobs.ts header), with what it left in its outbox; the thread a person waits in, if any. */
+async function postReport(
+  chat: ChatDeps,
+  deps: JobDeps,
+  agent: ChatAgent,
+  run: RunRecord,
+  r: { text: string; ok: boolean; told: boolean; outbox: OutboxItem[] },
+): Promise<string | null> {
+  const { text, told, outbox } = r;
   const postFiles = () => (outbox.length ? postOutbox(deps, agent, run.id, outbox) : Promise.resolve(0));
   if (run.messageId && run.threadId) {
     // A routine with nothing to tell leaves nothing in the chat (agent-routines.md), but its outbox.
-    if (run.routineId && report.ok && !told) {
+    if (run.routineId && r.ok && !told) {
       await chat.chat.deleteMessage(run.messageId).catch((e) => log.error('engine.routine.quietAnswer.remove.failed', { runId: run.id, error: e }));
       await postFiles();
-      return { run: run.id, threadId: null };
+      return null;
     }
-    await chat.chat.updateReply(run.messageId, { text, state: report.ok ? 'done' : 'failed', steps: ['Trabajando en ello', 'Hecho'] });
+    await chat.chat.updateReply(run.messageId, { text, state: r.ok ? 'done' : 'failed', steps: ['Trabajando en ello', 'Hecho'] });
     await postFiles();
     await chat.chat.touchThread(run.threadId).catch(() => {});
-    return { run: run.id, threadId: run.threadId };
+    return run.threadId;
   }
   if (run.brief && run.threadId) {
     // Launched by the main agent from a chat it left free (delegation.ts): the answer is a new message there.
     await deps.jobs.postInThread(run.threadId, agent, text);
     await postFiles();
-    return { run: run.id, threadId: run.threadId };
+    return run.threadId;
   }
   if (told) await deps.jobs.postToAgentChat(agent, text);
   await postFiles();
-  return { run: run.id, threadId: null };
+  return null;
 }
 
 /**
