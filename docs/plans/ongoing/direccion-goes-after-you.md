@@ -1,0 +1,98 @@
+# Dirección goes after the person: the interview, check-ins, and proposing a way in
+
+**Priority:** high — step 4 of [direccion-knows-you.md](../ideas/direccion-knows-you.md). Jaime (2026-11-30): people «no saben lo que quieren»; Dirección has to lead them towards what it still lacks
+**Gate:** Jaime's OK on the design and the open questions below
+**Next:** Jaime answers the open questions; then PR 1 (the interview)
+
+## What Jaime wants (2026-11-30)
+
+- **The interview.** In a space's first days Dirección asks, one question at a time: what the person does, what they use every day, whether they wear a band, what they want from Ghostaff. Answered by voice note or text. The answers go to the space's memory and become **a map of which ways in fit this person**.
+- **Check-ins, off by default.** Offered in the interview and kept in Ajustes. The person picks **from a catalogue** what to be asked and when («¿Cómo has dormido?», «¿Qué has hecho hoy?», «¿Cómo va el entreno?», «¿Qué te preocupa?», «¿Algún gasto?»). Each one is a routine of Dirección's with a push, answered by audio.
+- **Proposing a way in when it pays off**: one at a time, the benefit in one line and a guided way to do it, **never again after a no** («si conectas la pulsera, cada lunes te cuento cómo has dormido»). Includes putting «Nota de voz a Dirección» on the iPhone's Action button (step 3, built in parallel: a Control Center control and an App Shortcut that open `ghostaff://nota-de-voz`).
+- A company space likely gets the interview too, interactive and by voice (open question 1).
+
+## What exists today (develop, 2026-12-01)
+
+- **Dirección's first words**: an empty chat makes the agent introduce itself to whoever opens it (`answerWaiting` → `introTurn` in `apps/engine/src/chat.ts`): «preséntate… propón una primera tarea… termina con una pregunta». Nothing after that: Dirección speaks only when spoken to, or on a routine.
+- **Filing**: Dirección files every photo, file, link and voice note passed to it, and the engine's `filingNote` makes sure it notices ([direccion-files-everything.md](direccion-files-everything.md)). A personal space's memory is the memory about the person.
+- **Routines** ([agent-routines.md](agent-routines.md)): `agent_routines` (instruction, weekdays or day of month, hour), fired by the tick (`apps/engine/src/routines.ts`), answered as a chat turn in the agent's chat (`answerRoutine`), `SIN NOVEDAD` leaves nothing. Created from the app or proposed by an agent with `settings_create_routine` (a card an owner approves). At most 10 per person.
+- **Pushes**: a finished agent message queues a push to everyone who follows that chat and has a phone (`messages_notify`, `follows_thread`). So a routine's question already reaches the phone; the tap opens the chat, where the mic is.
+- **One chat per agent, shared** by everyone who sees it ([group-chat-per-agent.md](group-chat-per-agent.md)). In a company space, Dirección's chat and its pushes are the whole team's.
+- **Ways to connect**: `ask_for_account` (a «Conectar» card, [connector-in-chat.md](connector-in-chat.md)); guides for access with no button ([guided-access.md](guided-access.md)); Whoop in `packages/shared/src/health/`; the share sheet (iOS).
+
+## Design
+
+### Approaches for the interview
+
+- **A. Prompt only** — Dirección's lines say «in the first days, interview them». Cheapest, but step 2 showed what a judgment left to the prompt does (one note filed across all of beta); nothing knows where it stopped, so nothing can resume it.
+- **B. Scripted by the engine** — fixed questions the engine posts one by one. Reliable, but deaf: it can't ask «¿qué pulsera?» after «sí, llevo una», nor skip what the person already said.
+- **C. Topics in the database, questions by the model (recommended)** — the engine keeps which topics are covered and nudges; Dirección writes each question in its own words, with what it already knows. Like `filingNote`: the model understands, the engine makes sure it can't forget.
+
+### The interview (C)
+
+- **Topics** are fixed per kind of space (`packages/shared/src/interview.ts`):
+  - Personal: `oficio` (a qué te dedicas, cómo es tu día), `herramientas` (qué usas cada día: correo, calendario, notas, apps), `salud` (pulsera o reloj, deporte, sueño), `objetivo` (qué quieres de Ghostaff), and last `preguntas` (offers check-ins).
+  - Company (if open question 1 is yes): `empresa` (qué hace, quién la forma), `herramientas` (correo, facturación, tienda, redes, dónde está la información), `rutina` (qué se repite cada semana), `objetivo`.
+- **State**: `space_interviews` (one row per space): `status` `open | done | declined`, `covered text[]`, `nudges int`, `last_asked_at`, timestamps. Row-level security: members read their space's row; the engine writes it.
+- **Start**: in a new space, Dirección's first words are the interview's opening (who it is, why it asks, and the first question) instead of «propón una primera tarea». Spaces that already exist get it once, as a question («¿Te hago unas preguntas para conocerte?»), the next time someone opens Dirección's chat (open question 3).
+- **During**: while it is `open`, Dirección's turns in its own chat carry one engine line, like `filingNote`: «[Ghostaff: entrevista en curso. Falta: salud, objetivo. Contesta primero a lo que te pidan; después, una sola pregunta del tema siguiente.]». Dirección gets one tool, `entrevista(cubiertos?, terminar?)`, to mark topics covered (also those the person answered unasked) or end it («ya está», «déjalo»). The answers are filed like everything else.
+- **The map of ways in**: each topic's answer, besides the memory, marks which ways in fit (`ways_in`, below): a band → `pulsera`; Gmail every day → `correo`; an iPhone → `compartir`, `boton_accion`.
+- **Resume**: someone writes → the line is there, and Dirección goes on after answering. Silence → the tick asks the next question once a day, at most 3 days in a row, in the morning of the space's zone; then it stays open and quiet until someone writes.
+- **End**: all topics covered, or the person ends it. `declined` and `done` never come back by themselves; «Hazme la entrevista» in the chat restarts it.
+
+### Check-ins (personal space, see open question 2)
+
+- **A catalogue** in `packages/shared/src/checkIns.ts`, each with its question, the default timetable and Dirección's instruction (open question 4 settles the list):
+
+  | Key | Question | Default |
+  |---|---|---|
+  | `sueno` | ¿Cómo has dormido? | cada día, 9:00 |
+  | `dia` | ¿Qué has hecho hoy? | cada día, 21:00 |
+  | `entreno` | ¿Cómo va el entreno? | lunes, miércoles y viernes, 20:00 |
+  | `preocupa` | ¿Qué te preocupa? | domingos, 20:00 |
+  | `gastos` | ¿Algún gasto? | cada día, 21:30 |
+  | `semana` | ¿Qué quieres sacar esta semana? | lunes, 9:00 |
+
+- **Each check-in is a routine of Dirección's** with a new column `agent_routines.check_in` (a catalogue key, unique per space and person). Nothing new on the tick: it fires, Dirección asks the question in one or two lines (with what it knows: «ayer dormiste 5 h; ¿hoy?»), the push goes out, and the person answers by voice note in the chat; Dirección files it.
+- **Turning one on**: in the app, «Preguntas de Dirección» in the space's tab (Empresa / the personal space's tab): the catalogue with a switch and the hour of each, off by default. Through Dirección (rule 6): `settings_create_routine` takes an optional `check_in`; in the interview's last topic Dirección offers two or three that fit what it learnt, and the card is the routine's usual approval card.
+- **What the person sees in the chat**: the line above the question reads «Pregunta de Dirección» instead of «Tarea programada · …».
+
+### Proposing a way in
+
+- **A catalogue of ways in** (`packages/shared/src/waysIn.ts`), only those that exist when this lands: `compartir` (share sheet, iOS), `boton_accion` (the voice-note control on the Action button or Control Center, iOS, after step 3), `pulsera` (Whoop), `correo` and `calendario` (Google), `preguntas` (check-ins). Later steps add theirs (`reenvio`, `whatsapp`). Each has: where it applies (platform, space kind), how it is done (a connector, or fixed steps), and how it is known done (a connection exists, or the person says «Ya está»).
+- **State**: `ways_in` (per space and way): `fits` (from the interview or the conversation), `offered_at`, `answer` `yes | no | null`, `done_at`. Row-level security; the engine writes.
+- **The tool**: `proponer_entrada(entrada, beneficio)`, Dirección only. The engine refuses, with the reason Dirección reads: a way already done, one the person said no to (ever), another proposal still unanswered, or one made less than 3 days ago. The reply carries a card (`WayInPart`): the benefit in one line, written by Dirección for this person; «Vamos» and «No, gracias».
+- **«Vamos»**: a connector way opens its usual connect flow; a way with fixed steps opens a short sheet of steps (for the Action button: Ajustes → Botón de acción → Controles → «Nota de voz a Dirección»; on an iPhone without the button, the Control Center), ending in «Ya está». A connection, or «Ya está», marks it done.
+- **«No, gracias»** stores the no; the tool never offers it again. The prompt says when to propose: when the conversation shows the benefit (they talk about sleep → `pulsera`), at most one per reply, never in the middle of the interview's questions.
+
+### Prompt
+
+Dirección's lines (`DIRECTION_LINES`) gain one paragraph: you lead the person towards what you lack, one thing at a time, by what they gain; the interview and proposals have their tools; never insist after a no.
+
+## Rejected
+
+- **Check-ins as push-only questions outside the chat.** The answer must reach Dirección's chat to be filed and seen in context; a push that opens the chat does that with what exists.
+- **The interview as a form or a screen.** Jaime asked for an interview by voice, in the chat.
+- **Leaving «never twice after a no» to the prompt.** It is a promise to the person: the engine keeps it.
+
+## Open questions (for Jaime)
+
+1. **Company spaces get the interview from day one?** Recommended yes, with company topics, in Dirección's chat (which the whole team reads; anyone can answer).
+2. **Check-ins in a company space?** Dirección's chat is shared and its pushes go to everyone following it, so «¿Cómo has dormido?» there would reach the team. Recommended: personal spaces only in this plan; company check-ins («¿Qué has cerrado hoy?») wait for a private chat with Dirección («Sobre ti», agent-memory.md).
+3. **Existing spaces** (Jaime's, Álvaro's, Órdago): offered the interview once, the next time Dirección's chat is opened? Recommended yes.
+4. **The catalogue of check-ins**: the six above? Add or remove.
+5. **Resume**: up to 3 days of a morning nudge, then quiet. Fine?
+
+## PRs
+
+1. **The interview**: `space_interviews` + pgTAP; `interview.ts`; the opening, the turn line, `entrevista`, the tick's nudge; tests; checked on the local stack (simulator) with a real model.
+2. **Check-ins**: `agent_routines.check_in` + pgTAP; `checkIns.ts`; `settings_create_routine` with `check_in`; «Preguntas de Dirección»; the chat line; the interview's last topic offers them.
+3. **Ways in**: `ways_in` + pgTAP; `waysIn.ts`; `proponer_entrada`, `WayInPart`, the steps sheet; the interview marks what fits.
+
+## Tasks
+
+- [ ] Jaime's OK on the design and the open questions
+- [ ] PR 1: the interview, landed with `pnpm pr:land`
+- [ ] PR 2: check-ins, landed
+- [ ] PR 3: ways in, landed
+- [ ] On beta: a new personal space goes through the interview by voice notes; a check-in reaches the phone and is answered by audio; a proposal said no to never returns
