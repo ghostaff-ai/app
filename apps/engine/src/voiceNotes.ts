@@ -140,34 +140,56 @@ async function storeNote(deps: VoiceNoteDeps, userId: string, orgId: string, thr
 
   const threadId = await threadOf();
   const quote = isUuid(note.quote) ? await voice.quotePart(note.quote, threadId) : null;
+  const waveform = waveformFromDigits(note.waveform);
+  const message = await keepNote(voice, {
+    userId,
+    orgId,
+    threadId,
+    audio,
+    mimeType,
+    durationMs: durationOf(note.durationMs),
+    ...(waveform ? { waveform } : {}),
+    ...(tagged ? { mentions: tagged } : {}),
+    ...(quote ? { quote } : {}),
+  });
+  await deps.chat.chat.touchThread(threadId);
+  return message;
+}
+
+/**
+ * Stores the audio and writes the person's message holding it, still to be
+ * transcribed: a note recorded in the app, or one that came by WhatsApp
+ * (channels/inbox.ts). The audio goes if the message can't be written.
+ */
+export async function keepNote(
+  voice: VoiceNoteStore,
+  n: { userId: string; orgId: string; threadId: string; audio: Uint8Array; mimeType: string; durationMs: number | null; waveform?: number[]; mentions?: string; quote?: MessagePart },
+): Promise<ChatMessage> {
   const id = randomUUID();
-  const path = `${orgId}/${threadId}/${id}.${EXTENSIONS[mimeType] ?? 'audio'}`;
-  await voice.putAudio(path, audio, mimeType);
-  let message: ChatMessage;
+  const path = `${n.orgId}/${n.threadId}/${id}.${EXTENSIONS[n.mimeType] ?? 'audio'}`;
+  await voice.putAudio(path, n.audio, n.mimeType);
   try {
-    message = await voice.addVoiceNote({
+    return await voice.addVoiceNote({
       id,
-      threadId,
-      orgId,
-      userId,
+      threadId: n.threadId,
+      orgId: n.orgId,
+      userId: n.userId,
       part: {
         type: 'voice',
         path,
-        mediaType: mimeType,
-        durationMs: durationOf(note.durationMs),
+        mediaType: n.mimeType,
+        durationMs: n.durationMs,
         transcription: 'pending',
-        ...(waveformFromDigits(note.waveform) ? { waveform: waveformFromDigits(note.waveform) } : {}),
+        ...(n.waveform ? { waveform: n.waveform } : {}),
       },
-      ...(tagged ? { mentions: tagged } : {}),
-      ...(quote ? { quote } : {}),
+      ...(n.mentions ? { mentions: n.mentions } : {}),
+      ...(n.quote ? { quote: n.quote } : {}),
     });
   } catch (e) {
     // No message points to it: don't keep the audio.
     await voice.removeAudio(path).catch(() => {});
     throw e;
   }
-  await deps.chat.chat.touchThread(threadId);
-  return message;
 }
 
 /**
@@ -181,14 +203,29 @@ export async function transcribeVoiceNote(
   accessToken?: string,
 ): Promise<{ transcription: VoicePart['transcription']; replied: boolean }> {
   if (!isUuid(messageId)) throw new Refusal(400, 'bad_request', 'message must be a uuid');
-  const { voice, transcriber } = deps;
-  if (!voice || !transcriber) throw off();
-  const message = await voice.message(messageId);
+  if (!deps.voice || !deps.transcriber) throw off();
+  const message = await deps.voice.message(messageId);
   // Someone else's message is as unknown as a missing one.
   if (!message || message.authorKind !== 'person' || message.authorUserId !== userId) throw new Refusal(404, 'not_found', 'voice note not found');
+  const before = message.parts.find(isVoicePart)?.transcription;
+  if (before === 'done' || before === 'empty') return { transcription: before, replied: false };
+  const transcription = await transcribeMessage(deps, message);
+  if (transcription !== 'done') return { transcription, replied: false };
+  const { replied } = await replyInThread(deps.chat, userId, message.threadId, accessToken);
+  return { transcription, replied };
+}
+
+/**
+ * Puts a voice note's transcript in its message, without an answer: the
+ * caller decides when the agent answers. A note already transcribed is left as
+ * it is; a failure marks it «failed» and throws.
+ */
+export async function transcribeMessage(deps: VoiceNoteDeps, message: ChatMessage): Promise<VoicePart['transcription']> {
+  const { voice, transcriber } = deps;
+  if (!voice || !transcriber) throw off();
   const part = message.parts.find(isVoicePart);
   if (!part) throw new Refusal(400, 'bad_request', 'not a voice note');
-  if (part.transcription === 'done' || part.transcription === 'empty') return { transcription: part.transcription, replied: false };
+  if (part.transcription === 'done' || part.transcription === 'empty') return part.transcription;
 
   // The mentions written before the note stay before it; the transcript goes after it.
   const before = message.parts.slice(0, message.parts.indexOf(part));
@@ -205,11 +242,10 @@ export async function transcribeVoiceNote(
   }
   if (!text) {
     await set('empty');
-    return { transcription: 'empty', replied: false };
+    return 'empty';
   }
   await set('done', text);
-  const { replied } = await replyInThread(deps.chat, userId, message.threadId, accessToken);
-  return { transcription: 'done', replied };
+  return 'done';
 }
 
 const MESSAGE_COLUMNS = 'id, thread_id, author_kind, author_user, author_agent, author_name, parts, state, steps, created_at';

@@ -1,0 +1,57 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "102290129340398",
+      "changes": [
+        {
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "15551234567",
+              "phone_number_id": "106540352242922"
+            },
+            "contacts": [
+              {
+                "profile": {
+                  "name": "Jaime"
+                },
+                "wa_id": "34600111222"
+              }
+            ],
+            "messages": [
+              {
+                "from": "34600111222",
+                "id": "wamid.CONTACT1",
+                "timestamp": "1764583200",
+                "type": "contacts",
+                "contacts": [
+                  {
+                    "name": {
+                      "first_name": "Lucía",
+                      "formatted_name": "Lucía Gestora"
+                    },
+                    "phones": [
+                      {
+                        "phone": "+34 911 22 33 44",
+                        "wa_id": "34911223344",
+                        "type": "WORK"
+                      }
+                    ],
+                    "emails": [
+                      {
+                        "email": "lucia@gestoria.es",
+                        "type": "WORK"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "field": "messages"
+        }
+      ]
+    }
+  ]
+}

@@ -923,6 +923,9 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   create_personal_space: { reach: 'never', why: 'a new organisation is outside this one' },
   register_device: { reach: 'never', why: "a person's own phone, not the organisation's" },
   forget_device: { reach: 'never', why: "a person's own phone, not the organisation's" },
+  start_channel_link: { reach: 'never', why: "a person's own WhatsApp or Instagram, not the organisation's" },
+  remove_channel_link: { reach: 'never', why: "a person's own WhatsApp or Instagram, not the organisation's" },
+  link_channel: { reach: 'never', why: 'the engine, from who Meta says sent a live code' },
 
   agent_level: { reach: 'not_a_setting' },
   agent_level_for: { reach: 'not_a_setting' },

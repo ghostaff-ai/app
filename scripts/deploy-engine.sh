@@ -38,6 +38,21 @@ connector "Record (GitHub App)" GITHUB_APP_ID "$GITHUB_APP_ID" GITHUB_APP_KEY gi
 # Push notifications: the Firebase project for Android, the APNs key (scripts/apns-key.mjs) for iPhones.
 connector Push FIREBASE_PROJECT "$FIREBASE_PROJECT" APNS_AUTH_KEY apns-auth-key
 
+# Ghostaff's WhatsApp number (whatsapp-instagram-channels.md): on when the number is in scripts/env.sh and
+# its three secrets are in this project (scripts/engine-secret.sh).
+WHATSAPP_SECRETS="META_APP_SECRET=meta-app-secret WHATSAPP_TOKEN=whatsapp-token WHATSAPP_VERIFY_TOKEN=whatsapp-verify-token"
+whatsapp_on=1
+[ -n "$WHATSAPP_PHONE_NUMBER_ID" ] && [ -n "$WHATSAPP_NUMBER" ] || whatsapp_on=0
+for pair in $WHATSAPP_SECRETS; do
+  [ "$whatsapp_on" = 1 ] && ! gcloud secrets describe "${pair#*=}" --project "$P" >/dev/null 2>&1 && whatsapp_on=0
+done
+if [ "$whatsapp_on" = 1 ]; then
+  ENV_VARS="$ENV_VARS,WHATSAPP_PHONE_NUMBER_ID=$WHATSAPP_PHONE_NUMBER_ID,WHATSAPP_NUMBER=$WHATSAPP_NUMBER"
+  for pair in $WHATSAPP_SECRETS; do SECRETS="$SECRETS,${pair%%=*}=${pair#*=}:latest"; done
+else
+  echo "== WhatsApp off: no number in scripts/env.sh or not all of meta-app-secret, whatsapp-token, whatsapp-verify-token in $P"
+fi
+
 # Our record store (scripts/setup-record-store.sh): when its address and its admin's token exist, the engine
 # reaches Forgejo over the VPC. Only private ranges go through it; everything else leaves as before.
 NETWORK_FLAGS=()

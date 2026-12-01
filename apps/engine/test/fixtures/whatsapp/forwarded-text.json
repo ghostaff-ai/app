@@ -1,0 +1,42 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "102290129340398",
+      "changes": [
+        {
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "15551234567",
+              "phone_number_id": "106540352242922"
+            },
+            "contacts": [
+              {
+                "profile": {
+                  "name": "Jaime"
+                },
+                "wa_id": "34600111222"
+              }
+            ],
+            "messages": [
+              {
+                "from": "34600111222",
+                "id": "wamid.TEXT2",
+                "timestamp": "1764583200",
+                "type": "text",
+                "context": {
+                  "forwarded": true
+                },
+                "text": {
+                  "body": "La reunión con el gestor es el jueves a las 10"
+                }
+              }
+            ]
+          },
+          "field": "messages"
+        }
+      ]
+    }
+  ]
+}

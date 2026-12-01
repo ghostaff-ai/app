@@ -1,0 +1,43 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "102290129340398",
+      "changes": [
+        {
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "15551234567",
+              "phone_number_id": "106540352242922"
+            },
+            "contacts": [
+              {
+                "profile": {
+                  "name": "Jaime"
+                },
+                "wa_id": "34600111222"
+              }
+            ],
+            "messages": [
+              {
+                "from": "34600111222",
+                "id": "wamid.DOC1",
+                "timestamp": "1764583200",
+                "type": "document",
+                "document": {
+                  "caption": "El contrato",
+                  "filename": "Contrato alquiler.pdf",
+                  "mime_type": "application/pdf",
+                  "sha256": "Yn9i4a3Ue8pQm8e3lV2kq1w3S9v8t7r6q5p4o3n2m1k=",
+                  "id": "1557420121867823"
+                }
+              }
+            ]
+          },
+          "field": "messages"
+        }
+      ]
+    }
+  ]
+}

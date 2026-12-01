@@ -9,7 +9,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { ChatMessage, DocumentPart, MessagePart } from '@ghostaff/shared';
-import { replyInThread } from './chat';
+import { type ChatAgent, replyInThread } from './chat';
 import { Refusal } from './connections';
 import { ACCEPTED, type FileDeps, isUuid, keyName, MAX_FILE_BYTES, safeName, sizeOf } from './files';
 import { readAtMost } from './transcribe';
@@ -28,7 +28,7 @@ export interface IncomingShare {
   body: ReadableStream<Uint8Array> | null;
 }
 
-interface SharedFile {
+export interface SharedFile {
   bytes: Uint8Array;
   mediaType: string;
   name: string;
@@ -55,7 +55,7 @@ function sizesOf(raw: FormDataEntryValue | null): ([number, number] | null)[] {
   }
 }
 
-async function readShare(share: IncomingShare): Promise<{ text: string; files: SharedFile[] }> {
+async function readShare(share: IncomingShare): Promise<Delivery> {
   const contentType = share.contentType ?? '';
   if (!/^multipart\/form-data;/i.test(contentType)) throw new Refusal(415, 'unsupported', 'a share is multipart/form-data');
   if (Number(share.contentLength) > MAX_SHARE_BYTES + BODY_SLACK_BYTES) throw tooLarge();
@@ -89,32 +89,32 @@ async function readShare(share: IncomingShare): Promise<{ text: string; files: S
   return { text, files };
 }
 
-/**
- * Stores what a person shares with an agent they may talk to, in its chat, and
- * lets it answer once. Answers when the reply is written (Cloud Run keeps the
- * CPU only while a request is open); the share sheet doesn't wait for that.
- */
-export async function shareWithAgent(
-  deps: FileDeps,
-  userId: string,
-  agentId: unknown,
-  share: IncomingShare,
-  accessToken?: string,
-): Promise<{ messages: ChatMessage[]; replied: boolean }> {
+/** The agent, when the person may talk to it; a 404 when they can't see it, a 403 when they may only read. */
+export async function talkableAgent(deps: FileDeps, userId: string, agentId: unknown): Promise<ChatAgent> {
   if (!isUuid(agentId)) throw new Refusal(400, 'bad_request', 'agent must be a uuid');
   const agent = await deps.chat.chat.agent(agentId);
   // An agent the person can't see is as unknown as a missing one.
   const level = agent ? await deps.chat.chat.levelFor(agent.id, userId) : 'none';
   if (!agent || level === 'none') throw new Refusal(404, 'not_found', 'agent not found');
   if (level !== 'talk') throw new Refusal(403, 'not_allowed', 'you may not talk to this agent');
+  return agent;
+}
+
+/** What arrives for an agent's chat from outside it: a comment and files, already read and checked. */
+export interface Delivery {
+  text: string;
+  files: SharedFile[];
+}
+
+/**
+ * Writes a delivery into the agent's chat as the person's messages, one per
+ * file with the comment on the first, or the comment alone; opens the chat if
+ * it isn't yet. The agent's answer is the caller's: a share answers at once, a
+ * WhatsApp message once its batch is in (channels/inbox.ts).
+ */
+export async function deliverToAgent(deps: FileDeps, userId: string, agent: ChatAgent, { text, files }: Delivery): Promise<{ threadId: string; messages: ChatMessage[] }> {
   const store = deps.files;
   if (!store) throw new Refusal(503, 'files_off', 'files are not configured on this engine');
-
-  const { text, files } = await readShare(share);
-  for (let i = 0; i < Math.max(files.length, 1); i++) {
-    if (!deps.limiter.take(userId)) throw new Refusal(429, 'too_many', 'too many files in the last hour');
-  }
-
   const threadId = await deps.chat.chat.agentChat(agent.id);
   const messages: ChatMessage[] = [];
   const caption: MessagePart[] = text ? [{ type: 'text', text }] : [];
@@ -138,8 +138,31 @@ export async function shareWithAgent(
     }
   }
   if (!files.length) messages.push(await store.addMessage({ id: randomUUID(), threadId, orgId: agent.orgId, userId, parts: caption }));
-
   await deps.chat.chat.touchThread(threadId);
+  return { threadId, messages };
+}
+
+/**
+ * Stores what a person shares with an agent they may talk to, in its chat, and
+ * lets it answer once. Answers when the reply is written (Cloud Run keeps the
+ * CPU only while a request is open); the share sheet doesn't wait for that.
+ */
+export async function shareWithAgent(
+  deps: FileDeps,
+  userId: string,
+  agentId: unknown,
+  share: IncomingShare,
+  accessToken?: string,
+): Promise<{ messages: ChatMessage[]; replied: boolean }> {
+  const agent = await talkableAgent(deps, userId, agentId);
+  if (!deps.files) throw new Refusal(503, 'files_off', 'files are not configured on this engine');
+
+  const delivery = await readShare(share);
+  for (let i = 0; i < Math.max(delivery.files.length, 1); i++) {
+    if (!deps.limiter.take(userId)) throw new Refusal(429, 'too_many', 'too many files in the last hour');
+  }
+
+  const { threadId, messages } = await deliverToAgent(deps, userId, agent, delivery);
   const { replied } = await replyInThread(deps.chat, userId, threadId, accessToken);
   return { messages, replied };
 }

@@ -58,6 +58,7 @@ export { UserIcon as User } from 'phosphor-react-native/src/icons/User';
 export { UserPlusIcon as UserPlus } from 'phosphor-react-native/src/icons/UserPlus';
 export { UsersThreeIcon as UsersThree } from 'phosphor-react-native/src/icons/UsersThree';
 export { WarningCircleIcon as WarningCircle } from 'phosphor-react-native/src/icons/WarningCircle';
+export { WhatsappLogoIcon as WhatsappLogo } from 'phosphor-react-native/src/icons/WhatsappLogo';
 export { XIcon as X } from 'phosphor-react-native/src/icons/X';
 export { XCircleIcon as XCircle } from 'phosphor-react-native/src/icons/XCircle';
 

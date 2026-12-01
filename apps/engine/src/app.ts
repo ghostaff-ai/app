@@ -32,6 +32,9 @@ import { answerPhotoProposal, ProposalRefusal } from './photo';
 import type { RecordRepo } from './recordSync';
 import { type FileStore, sendFile } from './files';
 import { shareWithAgent } from './shares';
+import { answerBatch, type ChannelApi, type ChannelStore, receive, type ReplyRequest } from './channels/inbox';
+import { parseWebhook, signedByMeta, verifyChallenge } from './channels/whatsapp';
+import { stream } from 'hono/streaming';
 import { linkPreview } from './linkPreview';
 import { deleteMessage, type IncomingNote, sendVoiceNote, sendVoiceNoteToThread, transcribeVoiceNote, type VoiceNoteStore } from './voiceNotes';
 import { receiveOutboxFile } from './runOutbox';
@@ -89,7 +92,36 @@ export interface AppDeps extends Deps {
   pushes?: PushDrain;
   /** The organisation's keys' rows (orgSecrets.ts); off when not configured. */
   orgSecrets?: OrgSecretStore;
+  /** Ghostaff's WhatsApp number (channels/); off when not configured. */
+  channels?: ChannelDeps;
 }
+
+/** Ghostaff's own WhatsApp number (whatsapp-instagram-channels.md). */
+export interface ChannelDeps {
+  whatsapp: {
+    /** The Meta app's secret: it signs every webhook. */
+    appSecret: string;
+    /** What Meta sends back when the webhook is set up. */
+    verifyToken: string;
+    /** The number's id in Meta, and the number itself for the app's link. */
+    phoneNumberId: string;
+    number: string;
+    api: ChannelApi;
+  };
+  store: ChannelStore;
+  /**
+   * Starts a batch's answer in a request of its own (inbox.ts, selfCall); absent, it runs in this
+   * process, which only a laptop can afford (Cloud Run takes the CPU once the webhook has answered).
+   */
+  kick?: (req: ReplyRequest) => Promise<void>;
+  /** The engine's own service account: the only caller of POST /internal/channel-reply. */
+  self?: { callerFromToken: CallerFromToken; audience: string; account: string };
+  /** How long a batch waits for more before the agent answers (5 s). */
+  quietMs?: number;
+}
+
+/** A webhook's body: Meta's are a few KB. */
+const MAX_WEBHOOK_BYTES = 1024 * 1024;
 
 type Env = { Variables: { userId: string; accessToken: string } };
 
@@ -124,6 +156,10 @@ export function createApp(deps: AppDeps) {
   // gives the instance no CPU, and they would wait for the tick. Requests that wrote none do not wait.
   const pushes = deps.pushes;
   if (pushes) app.use('*', (_c, next) => pushes.request(next));
+
+  // Voice notes (voiceNotes.ts) and files (files.ts), from the app or from WhatsApp: one limit per person for both.
+  const voice = { chat: deps.chat, voice: deps.voice, transcriber: deps.transcriber, limiter: deps.transcribeLimiter ?? new NoteLimiter(), files: deps.files };
+  const fileDeps = { chat: deps.chat, files: deps.files, limiter: deps.filesLimiter ?? new NoteLimiter({ max: 60 }) };
 
   app.get('/health', (c) => c.json({ ok: true }));
 
@@ -334,6 +370,86 @@ export function createApp(deps: AppDeps) {
     }),
   );
 
+  // Ghostaff's WhatsApp number (channels/, whatsapp-instagram-channels.md): Meta calls these, signed with
+  // the app's secret, never with a person's token.
+  const channels = deps.channels;
+  const inbox = channels && {
+    files: fileDeps,
+    voice,
+    store: channels.store,
+    api: (ch: string) => (ch === 'whatsapp' ? channels.whatsapp.api : null),
+    strangers: new NoteLimiter({ max: 1 }),
+    codes: new NoteLimiter({ max: 5 }),
+  };
+  const runBatch = async (req: ReplyRequest) => {
+    await answerBatch({ files: fileDeps, voice }, req, channels?.quietMs === undefined ? {} : { quietMs: channels.quietMs });
+    await pushes?.settle();
+  };
+  app.get('/webhooks/whatsapp', (c) => {
+    if (!channels) return c.json({ error: 'not_found' }, 404);
+    const challenge = verifyChallenge((name) => c.req.query(name), channels.whatsapp.verifyToken);
+    return challenge ? c.text(challenge) : c.json({ error: 'forbidden' }, 403);
+  });
+  app.post('/webhooks/whatsapp', bodyLimit({ maxSize: MAX_WEBHOOK_BYTES, onError: (c) => c.json({ error: 'too_big' }, 413) }), async (c) => {
+    if (!channels || !inbox) return c.json({ error: 'not_found' }, 404);
+    const raw = new Uint8Array(await c.req.arrayBuffer());
+    if (!signedByMeta(channels.whatsapp.appSecret, raw, c.req.header('X-Hub-Signature-256'))) return c.json({ error: 'unauthorized' }, 401);
+    let body: unknown;
+    try {
+      body = JSON.parse(new TextDecoder().decode(raw));
+    } catch {
+      return c.json({ error: 'bad_request' }, 400);
+    }
+    const replies: ReplyRequest[] = [];
+    let failed = false;
+    for (const inbound of parseWebhook(body, channels.whatsapp.phoneNumberId)) {
+      try {
+        const reply = await receive(inbox, inbound);
+        if (reply) replies.push(reply);
+      } catch (e) {
+        // Meta sends it all again: what was stored is seen and skipped, the rest is handled then.
+        log.error('engine.channels.whatsapp.receive.failed', { error: e });
+        failed = true;
+        break;
+      }
+    }
+    // What was stored is answered now: Meta's retry skips it.
+    for (const reply of replies) {
+      if (!channels.kick) {
+        void runBatch(reply).catch((e) => log.error('engine.channels.reply.failed', { error: e }));
+        continue;
+      }
+      await channels.kick(reply).catch((e) => log.error('engine.channels.reply.kick.failed', { error: e }));
+    }
+    return failed ? c.json({ error: 'unavailable' }, 503) : c.json({ ok: true });
+  });
+  // A batch's answer (channels/inbox.ts): its headers at once, so the webhook can answer Meta, and the
+  // request open until the agent has written and its pushes are out, so Cloud Run keeps the CPU for it.
+  app.post('/internal/channel-reply', async (c) => {
+    const self = channels?.self;
+    const token = bearer(c.req.header('Authorization'));
+    const caller = self && token ? await self.callerFromToken(token, self.audience) : null;
+    if (!self || !caller || caller !== self.account.toLowerCase()) return c.json({ error: 'unauthorized' }, 401);
+    const body = (await c.req.json().catch(() => null)) as Partial<ReplyRequest> | null;
+    const ids = [body?.userId, body?.threadId, body?.messageId];
+    if (!ids.every((id) => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id))) return c.json({ error: 'bad_request' }, 400);
+    const req = body as ReplyRequest;
+    return stream(c, async (out) => {
+      await out.write('\n');
+      // A line every 30 s: the caller's fetch drops a body silent for 5 minutes, and with it the request.
+      const beat = setInterval(() => void out.write('\n').catch(() => {}), 30_000);
+      try {
+        await runBatch(req);
+        await out.write('ok\n');
+      } catch (e) {
+        log.error('engine.channels.reply.failed', { error: e });
+        await out.write('failed\n');
+      } finally {
+        clearInterval(beat);
+      }
+    });
+  });
+
   app.use('*', async (c, next) => {
     const token = c.req.header('Authorization')?.match(/^Bearer (.+)$/)?.[1];
     const userId = token ? await deps.userFromToken(token).catch(() => null) : null;
@@ -342,6 +458,9 @@ export function createApp(deps: AppDeps) {
     c.set('accessToken', token!);
     await next();
   });
+
+  // What the app offers in Perfil: Ghostaff's WhatsApp number when it is on (whatsapp-instagram-channels.md).
+  app.get('/channels', (c) => c.json({ whatsapp: channels ? { number: channels.whatsapp.number } : null }));
 
   app.post('/cloud-account', async (c) => {
     const body = await c.req.json().catch(() => ({}));
@@ -463,10 +582,7 @@ export function createApp(deps: AppDeps) {
   app.post('/orgs/:orgId/secrets/:name/reject', async (c) => c.json(await rejectSecret(keys(), c.get('userId'), c.req.param('orgId'), c.req.param('name'))));
   app.delete('/orgs/:orgId/secrets/:name', async (c) => c.json(await removeSecret(keys(), c.get('userId'), c.req.param('orgId'), c.req.param('name'))));
 
-  // Voice notes (voiceNotes.ts): the note in, the message out at once; then its transcript and the agent's answer.
-  const voice = { chat: deps.chat, voice: deps.voice, transcriber: deps.transcriber, limiter: deps.transcribeLimiter ?? new NoteLimiter(), files: deps.files };
   // Files in the chat (files.ts): the name and caption come in headers, URI-encoded; the bytes are the body.
-  const fileDeps = { chat: deps.chat, files: deps.files, limiter: deps.filesLimiter ?? new NoteLimiter({ max: 60 }) };
   const header = (c: Context<Env>, name: string) => {
     const raw = c.req.header(name);
     try {
