@@ -2,7 +2,7 @@
 
 **Priority:** high. Jaime (2026-12-01): «por mucho que tengan rutinas, los agentes por defecto tendrían que tener un modo chat». A question to any of Órdago's agents takes more than a minute today.
 **Gate:** none
-**Next:** PR 1 (one copy of the record)
+**Next:** PR 2 (push webhooks) and PR 3 (the chat hand's tools)
 
 **Goal:** Every agent answers a message in seconds, from a chat turn that reads the organisation's record (its files, its memory and its own instructions) out of a copy in Postgres. Only work the chat cannot do (bash, BigQuery, a secret, a push, a repo's code) starts its container, and that run answers in the same chat. This is [direccion-main-agent.md](../ongoing/direccion-main-agent.md) decision 3, «one head, two hands», extended from Dirección to every agent, with the record readable from chat.
 
@@ -78,7 +78,7 @@ They read what a run on the runner can read: the whole record. That is no more t
 
 ## PRs
 
-- **PR 1, one copy of the record.** Migration: `record_files` (RLS as `memories`: members read their organisation's rows, only the engine writes), today's `memories` rows copied in, `memories` and `search_memories` replaced. `syncOrg` projects it incrementally on either host (`memoria/` was already projected on GitHub too, since [ghostaff-ai/app#166](https://github.com/ghostaff-ai/app/pull/166)). The memory code (`memory.ts`, the tools, the app's screens) reads and writes through the new table. Tests: a sync with a changed blob, a removed path, a binary, a file over 1 MB; memory reads and writes unchanged from the outside; another organisation's files never read.
+- [x] **PR 1, one copy of the record.** Done 2026-12-01, [ghostaff-ai/app#175](https://github.com/ghostaff-ai/app/pull/175). Migration: `record_files` (RLS as `memories`: members read their organisation's rows, only the engine writes), today's `memories` rows copied in, `memories` and `search_memories` replaced. `syncOrg` projects it incrementally on either host (`memoria/` was already projected on GitHub too, since [ghostaff-ai/app#166](https://github.com/ghostaff-ai/app/pull/166)). The memory code (`memory.ts`, the tools, the app's screens) reads and writes through the new table. Tests: a sync with a changed blob, a removed path, a binary, a file over 1 MB; memory reads and writes unchanged from the outside; another organisation's files never read.
 - **PR 2, push webhooks.** An endpoint per host that checks the host's signature (GitHub's `X-Hub-Signature-256`, Forgejo's secret) and syncs that organisation. The Forgejo repo's webhook is set when the tick creates the repo (record-store.md); the GitHub record's webhook is set on Órdago's repo, by hand or by the app installation. Tests: a valid push syncs, a bad signature is refused, another organisation's repo is ignored.
 - **PR 3, the chat hand's tools.** `listar_registro`, `leer_registro` and `buscar_en_registro` for every chat agent (Dirección included). The chat writer takes the agent's `model` when it has one. Tests: reading, cutting and searching; nothing outside the organisation.
 - **PR 4, every agent answers in chat.** Routing in `chat.ts`. `trabajar_a_fondo` for every runner agent. The system prompt lines for a runner agent in chat. The runner's spec carries the company memory and the agent's own. Tests: a message to a `ghostaff` agent starts a chat turn, not a run; `trabajar_a_fondo` starts its run with the brief; the run's answer lands in the same chat; a run's prompt has both memories.
