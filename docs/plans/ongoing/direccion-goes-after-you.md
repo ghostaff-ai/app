@@ -7,8 +7,8 @@
 ## What Jaime wants (2026-11-30)
 
 - **The interview.** In a space's first days Dirección asks, one question at a time: what the person does, what they use every day, whether they wear a band, what they want from Ghostaff. Answered by voice note or text. The answers go to the space's memory and become **a map of which ways in fit this person**.
-- **Check-ins, off by default.** Offered in the interview and kept in Ajustes. The person picks **from a catalogue** what to be asked and when («¿Cómo has dormido?», «¿Qué has hecho hoy?», «¿Cómo va el entreno?», «¿Qué te preocupa?», «¿Algún gasto?»). Each one is a routine of Dirección's with a push, answered by audio.
-- **Proposing a way in when it pays off**: one at a time, the benefit in one line and a guided way to do it, **never again after a no** («si conectas la pulsera, cada lunes te cuento cómo has dormido»). Includes putting «Nota de voz a Dirección» on the iPhone's Action button (step 3, built in parallel: a Control Center control and an App Shortcut that open `ghostaff://nota-de-voz`).
+- **Check-ins, off by default.** Offered in the interview and kept in Ajustes. The person picks **from a catalogue** what to be asked and when («¿Qué has hecho hoy?», «¿Qué te preocupa?», «¿Algún gasto?», «¿Cómo has dormido?»…). Each one is a routine of Dirección's with a push, answered by audio.
+- **Proposing a way in when it pays off**: one at a time, the benefit in one line and a guided way to do it, **never again after a no** («si conectas el correo, cada mañana te digo qué pide respuesta»). Includes putting «Nota de voz a Dirección» on the iPhone's Action button (step 3, built in parallel: a Control Center control and an App Shortcut that open `ghostaff://nota-de-voz`).
 - A company space likely gets the interview too, interactive and by voice (open question 1).
 
 ## What exists today (develop, 2026-12-01)
@@ -31,12 +31,12 @@
 ### The interview (C)
 
 - **Topics** are fixed per kind of space (`packages/shared/src/interview.ts`):
-  - Personal: `oficio` (a qué te dedicas, cómo es tu día), `herramientas` (qué usas cada día: correo, calendario, notas, apps), `salud` (pulsera o reloj, deporte, sueño), `objetivo` (qué quieres de Ghostaff), and last `preguntas` (offers check-ins).
+  - Personal: `oficio` (a qué te dedicas, cómo es tu día), `herramientas` (dónde te llega todo cada día: correo, calendario, WhatsApp, notas, apps), `vida` (lo que te importa fuera del trabajo: dinero, casa, gente, deporte o salud, whatever the person brings up), `objetivo` (qué quieres de Ghostaff), and last `preguntas` (offers check-ins). **Dirección is generic** (Jaime, 2026-12-01): no topic or example leans on one kind of person; a band is one possible answer, not a question of its own.
   - Company (if open question 1 is yes): `empresa` (qué hace, quién la forma), `herramientas` (correo, facturación, tienda, redes, dónde está la información), `rutina` (qué se repite cada semana), `objetivo`.
 - **State**: `space_interviews` (one row per space): `status` `open | done | declined`, `covered text[]`, `nudges int`, `last_asked_at`, timestamps. Row-level security: members read their space's row; the engine writes it.
 - **Start**: in a new space, Dirección's first words are the interview's opening (who it is, why it asks, and the first question) instead of «propón una primera tarea». Spaces that already exist get it once, as a question («¿Te hago unas preguntas para conocerte?»), the next time someone opens Dirección's chat (open question 3).
-- **During**: while it is `open`, Dirección's turns in its own chat carry one engine line, like `filingNote`: «[Ghostaff: entrevista en curso. Falta: salud, objetivo. Contesta primero a lo que te pidan; después, una sola pregunta del tema siguiente.]». Dirección gets one tool, `entrevista(cubiertos?, terminar?)`, to mark topics covered (also those the person answered unasked) or end it («ya está», «déjalo»). The answers are filed like everything else.
-- **The map of ways in**: each topic's answer, besides the memory, marks which ways in fit (`ways_in`, below): a band → `pulsera`; Gmail every day → `correo`; an iPhone → `compartir`, `boton_accion`.
+- **During**: while it is `open`, Dirección's turns in its own chat carry one engine line, like `filingNote`: «[Ghostaff: entrevista en curso. Falta: vida, objetivo. Contesta primero a lo que te pidan; después, una sola pregunta del tema siguiente.]». Dirección gets one tool, `entrevista(cubiertos?, terminar?)`, to mark topics covered (also those the person answered unasked) or end it («ya está», «déjalo»). The answers are filed like everything else.
+- **The map of ways in**: each topic's answer, besides the memory, marks which ways in fit (`ways_in`, below): Gmail every day → `correo`; meetings → `calendario`; an iPhone → `compartir`, `boton_accion`; a band, if they mention one → `pulsera`.
 - **Resume**: someone writes → the line is there, and Dirección goes on after answering. Silence → the tick asks the next question once a day, at most 3 days in a row, in the morning of the space's zone; then it stays open and quiet until someone writes.
 - **End**: all topics covered, or the person ends it. `declined` and `done` never come back by themselves; «Hazme la entrevista» in the chat restarts it.
 
@@ -46,12 +46,12 @@
 
   | Key | Question | Default |
   |---|---|---|
-  | `sueno` | ¿Cómo has dormido? | cada día, 9:00 |
-  | `dia` | ¿Qué has hecho hoy? | cada día, 21:00 |
-  | `entreno` | ¿Cómo va el entreno? | lunes, miércoles y viernes, 20:00 |
+  | `dia` | ¿Qué has hecho hoy? | de lunes a viernes, 21:00 |
+  | `semana` | ¿Qué quieres sacar esta semana? | lunes, 9:00 |
   | `preocupa` | ¿Qué te preocupa? | domingos, 20:00 |
   | `gastos` | ¿Algún gasto? | cada día, 21:30 |
-  | `semana` | ¿Qué quieres sacar esta semana? | lunes, 9:00 |
+  | `sueno` | ¿Cómo has dormido? | cada día, 9:00 |
+  | `entreno` | ¿Cómo va el entreno? | lunes, miércoles y viernes, 20:00 |
 
 - **Each check-in is a routine of Dirección's** with a new column `agent_routines.check_in` (a catalogue key, unique per space and person). Nothing new on the tick: it fires, Dirección asks the question in one or two lines (with what it knows: «ayer dormiste 5 h; ¿hoy?»), the push goes out, and the person answers by voice note in the chat; Dirección files it.
 - **Turning one on**: in the app, «Preguntas de Dirección» in the space's tab (Empresa / the personal space's tab): the catalogue with a switch and the hour of each, off by default. Through Dirección (rule 6): `settings_create_routine` takes an optional `check_in`; in the interview's last topic Dirección offers two or three that fit what it learnt, and the card is the routine's usual approval card.
@@ -63,7 +63,7 @@
 - **State**: `ways_in` (per space and way): `fits` (from the interview or the conversation), `offered_at`, `answer` `yes | no | null`, `done_at`. Row-level security; the engine writes.
 - **The tool**: `proponer_entrada(entrada, beneficio)`, Dirección only. The engine refuses, with the reason Dirección reads: a way already done, one the person said no to (ever), another proposal still unanswered, or one made less than 3 days ago. The reply carries a card (`WayInPart`): the benefit in one line, written by Dirección for this person; «Vamos» and «No, gracias».
 - **«Vamos»**: a connector way opens its usual connect flow; a way with fixed steps opens a short sheet of steps (for the Action button: Ajustes → Botón de acción → Controles → «Nota de voz a Dirección»; on an iPhone without the button, the Control Center), ending in «Ya está». A connection, or «Ya está», marks it done.
-- **«No, gracias»** stores the no; the tool never offers it again. The prompt says when to propose: when the conversation shows the benefit (they talk about sleep → `pulsera`), at most one per reply, never in the middle of the interview's questions.
+- **«No, gracias»** stores the no; the tool never offers it again. The prompt says when to propose: when the conversation shows the benefit (they mention a mail they lost → `correo`), at most one per reply, never in the middle of the interview's questions.
 
 ### Prompt
 
@@ -76,7 +76,7 @@ Jaime: «gamificar la respuesta a estas preguntas… que tu agente vaya creciend
 Proposed (not decided):
 
 - **Dirección levels up by what it knows of you**, not by points: answers, things sent to it and ways in connected. The count is the notes in the space's memory and the ways in done, so it is real and can't be farmed by tapping.
-- **Each level unlocks something Dirección does for you** (the morning brief, the Monday sleep report, warnings when something clashes): the level is a promise of work, like the autonomy ladder ([app-design.md](app-design.md) decision 10). The next level names what gets it there, usually a way in («conecta tu Whoop»): the third piece of this plan becomes the game's next step.
+- **Each level unlocks something Dirección does for you** (the morning brief, what in the mail needs an answer, warnings when something clashes): the level is a promise of work, like the autonomy ladder ([app-design.md](app-design.md) decision 10). The next level names what gets it there, usually a way in («conecta tu correo»): the third piece of this plan becomes the game's next step.
 - **Answering costs one tap**: quick answers on the push (iOS notification actions) and on the question in the chat; voice to say more.
 - **Every answer gets something back**: a fact, a warning, a proposal. The «+1» and the week's dots go after it, small.
 - **Never scolds**: the week shows, there is no lost streak and no guilt push (app-design.md decision 28: the ghost never nags).
@@ -92,7 +92,7 @@ Alternatives weighed: a streak first (Duolingo: strong habit, but it turns Direc
 ## Open questions (for Jaime)
 
 1. **Company spaces get the interview from day one?** Recommended yes, with company topics, in Dirección's chat (which the whole team reads; anyone can answer).
-2. **Check-ins in a company space?** Dirección's chat is shared and its pushes go to everyone following it, so «¿Cómo has dormido?» there would reach the team. Recommended: personal spaces only in this plan; company check-ins («¿Qué has cerrado hoy?») wait for a private chat with Dirección («Sobre ti», agent-memory.md).
+2. **Check-ins in a company space?** Dirección's chat is shared and its pushes go to everyone following it, so «¿Qué te preocupa?» there would reach the team. Recommended: personal spaces only in this plan; company check-ins («¿Qué has cerrado hoy?») wait for a private chat with Dirección («Sobre ti», agent-memory.md).
 3. **Existing spaces** (Jaime's, Álvaro's, Órdago): offered the interview once, the next time Dirección's chat is opened? Recommended yes.
 4. **The catalogue of check-ins**: the six above? Add or remove.
 5. **Resume**: up to 3 days of a morning nudge, then quiet. Fine?
