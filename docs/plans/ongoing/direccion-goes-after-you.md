@@ -1,8 +1,8 @@
 # Dirección goes after the person: the interview, check-ins, and proposing a way in
 
 **Priority:** high — step 4 of [direccion-knows-you.md](../ideas/direccion-knows-you.md). Jaime (2026-11-30): people «no saben lo que quieren»; Dirección has to lead them towards what it still lacks
-**Gate:** Jaime's OK on the design and the open questions below
-**Next:** Jaime picks the gamification's shape on the mocks and answers the open questions; then PR 1 (the interview)
+**Gate:** none — Jaime's OK on 2026-12-01 («Sí, empieza»): the design, the gamification's shape and every recommendation in Decisions
+**Next:** PR 1 (the interview with one-tap answers)
 
 ## What Jaime wants (2026-11-30)
 
@@ -69,11 +69,11 @@
 
 Dirección's lines (`DIRECTION_LINES`) gain one paragraph: you lead the person towards what you lack, one thing at a time, by what they gain; the interview and proposals have their tools; never insist after a no.
 
-### Dirección grows as you answer (Jaime, 2026-12-01, being designed)
+### Dirección grows as you answer (Jaime, 2026-12-01)
 
 Jaime: «gamificar la respuesta a estas preguntas… que tu agente vaya creciendo según tú contestas… tiene que ser muy fácil contestar y tienen que dar ganas». Mocks: [Dirección crece contigo](https://claude.ai/artifact/S2duYNZWKN4mFkuwH46vni) (the interview, levelling up, the push, answering, «lo que sabe de ti»).
 
-Proposed (not decided):
+Taken (Jaime, 2026-12-01, on the mocks):
 
 - **Dirección levels up by what it knows of you**, not by points: answers, things sent to it and ways in connected. The count is the notes in the space's memory and the ways in done, so it is real and can't be farmed by tapping.
 - **Each level unlocks something Dirección does for you** (the morning brief, what in the mail needs an answer, warnings when something clashes): the level is a promise of work, like the autonomy ladder ([app-design.md](app-design.md) decision 10). The next level names what gets it there, usually a way in («conecta tu correo»): the third piece of this plan becomes the game's next step.
@@ -89,24 +89,28 @@ Alternatives weighed: a streak first (Duolingo: strong habit, but it turns Direc
 - **The interview as a form or a screen.** Jaime asked for an interview by voice, in the chat.
 - **Leaving «never twice after a no» to the prompt.** It is a promise to the person: the engine keeps it.
 
-## Open questions (for Jaime)
+## Decisions (Jaime, 2026-12-01, «Sí, empieza» to the recommendations)
 
-1. **Company spaces get the interview from day one?** Recommended yes, with company topics, in Dirección's chat (which the whole team reads; anyone can answer).
-2. **Check-ins in a company space?** Dirección's chat is shared and its pushes go to everyone following it, so «¿Qué te preocupa?» there would reach the team. Recommended: personal spaces only in this plan; company check-ins («¿Qué has cerrado hoy?») wait for a private chat with Dirección («Sobre ti», agent-memory.md).
-3. **Existing spaces** (Jaime's, Álvaro's, Órdago): offered the interview once, the next time Dirección's chat is opened? Recommended yes.
-4. **The catalogue of check-ins**: the six above? Add or remove.
-5. **Resume**: up to 3 days of a morning nudge, then quiet. Fine?
+1. **Company spaces get the interview from day one**, with company topics, in Dirección's chat (the whole team reads it; anyone can answer).
+2. **Check-ins only in personal spaces** in this plan: Dirección's chat in a company is shared and its pushes reach everyone who follows it. Company check-ins wait for a private chat with Dirección («Sobre ti», agent-memory.md).
+3. **Existing spaces are offered the interview once**, the next time Dirección's chat is opened.
+4. **The catalogue is the six above**, generic ones first.
+5. **Resume**: a morning nudge at most 3 days in a row, then quiet until someone writes.
+6. **Dirección is generic**: no topic or example leans on one kind of person (wearables are one answer among many).
+7. **Gamification: Dirección grows by what it knows of you** (above), with one-tap answers and something back after every answer.
 
 ## PRs
 
-1. **The interview**: `space_interviews` + pgTAP; `interview.ts`; the opening, the turn line, `entrevista`, the tick's nudge; tests; checked on the local stack (simulator) with a real model.
-2. **Check-ins**: `agent_routines.check_in` + pgTAP; `checkIns.ts`; `settings_create_routine` with `check_in`; «Preguntas de Dirección»; the chat line; the interview's last topic offers them.
+1. **The interview, with one-tap answers**: `space_interviews` + pgTAP; `interview.ts`; the opening, the turn line, `entrevista` (marks topics, ends, and attaches up to 5 quick answers to the question); the quick answers drawn under Dirección's message (a tap sends that text); the tick's nudge; tests; checked on the local stack (simulator) with a real model.
+2. **Check-ins**: `agent_routines.check_in` + pgTAP; `checkIns.ts`; `settings_create_routine` with `check_in`; «Preguntas de Dirección»; the chat line; quick answers on the question; the interview's last topic offers them.
 3. **Ways in**: `ways_in` + pgTAP; `waysIn.ts`; `proponer_entrada`, `WayInPart`, the steps sheet; the interview marks what fits.
+4. **Growth**: the level from what Dirección knows (memory notes, ways in done); the level-up sheet; «Lo que Dirección sabe de ti»; the «+1» line; quick answers on the push (iOS notification actions).
 
 ## Tasks
 
-- [ ] Jaime's OK on the design and the open questions
+- [x] Jaime's OK on the design and the open questions (2026-12-01)
 - [ ] PR 1: the interview, landed with `pnpm pr:land`
 - [ ] PR 2: check-ins, landed
 - [ ] PR 3: ways in, landed
-- [ ] On beta: a new personal space goes through the interview by voice notes; a check-in reaches the phone and is answered by audio; a proposal said no to never returns
+- [ ] PR 4: growth, landed
+- [ ] On beta: a new personal space goes through the interview by voice notes and taps; a check-in reaches the phone and is answered from it; a proposal said no to never returns; Dirección levels up
