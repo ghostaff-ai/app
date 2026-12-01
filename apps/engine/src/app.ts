@@ -30,6 +30,7 @@ import { type AvatarStore, removeAvatar, setAvatar } from './avatars';
 import { type LogoStore, removeLogo, setLogo } from './orgLogos';
 import { answerPhotoProposal, ProposalRefusal } from './photo';
 import type { RecordRepo } from './recordSync';
+import { MAX_PUSH_BODY, PUSH_HOSTS, type PushHost, type RecordPushDeps, receivePush, syncPushed } from './recordPush';
 import { type FileStore, sendFile } from './files';
 import { shareWithAgent } from './shares';
 import { answerBatch, type ChannelApi, type ChannelStore, receive, type ReplyRequest } from './channels/inbox';
@@ -94,6 +95,8 @@ export interface AppDeps extends Deps {
   orgSecrets?: OrgSecretStore;
   /** Ghostaff's WhatsApp number (channels/); off when not configured. */
   channels?: ChannelDeps;
+  /** A push to a record syncing its organisation at once (recordPush.ts); off when not configured. */
+  recordPush?: RecordPushDeps;
 }
 
 /** Ghostaff's own WhatsApp number (whatsapp-instagram-channels.md). */
@@ -203,6 +206,25 @@ export function createApp(deps: AppDeps) {
     const caller = cron && token ? await cron.callerFromToken(token, cron.audience) : null;
     if (!cron || !caller || !cron.callers.includes(caller)) return c.json({ error: 'unauthorized' }, 401);
     return c.json({ ok: true, did: await cron.tick() });
+  });
+
+  // A record's host on each push, signed with the environment's webhook secret (recordPush.ts); no Supabase token on
+  // this one. Answers at once: the sync goes on the queue.
+  app.post('/records/push/:host', bodyLimit({ maxSize: MAX_PUSH_BODY, onError: (c) => c.json({ error: 'too_big' }, 413) }), async (c) => {
+    const host = c.req.param('host') as PushHost;
+    if (!deps.recordPush || !PUSH_HOSTS.includes(host)) return c.json({ error: 'not found' }, 404);
+    const a = await receivePush(deps.recordPush, host, (name) => c.req.header(name), await c.req.text());
+    return c.json(a.body, a.status);
+  });
+
+  // The queue's call for one pushed organisation, as the engine's own service account (recordPush.ts).
+  app.post('/records/sync', async (c) => {
+    const push = deps.recordPush;
+    const token = bearer(c.req.header('Authorization'));
+    const caller = push && token ? await push.callers.fromToken(token, push.callers.audience) : null;
+    if (!push || !caller || !push.callers.allowed.includes(caller)) return c.json({ error: 'unauthorized' }, 401);
+    const a = await syncPushed(push, await c.req.json().catch(() => null));
+    return c.json(a.body, a.status);
   });
 
   // An agent's job at the end of a run, as its own service account (jobs.ts); no Supabase token on this one.

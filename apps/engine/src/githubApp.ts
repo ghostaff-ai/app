@@ -50,15 +50,17 @@ export interface MintedToken {
 /**
  * What a token may do with a repo: read its contents, write them, or also handle its pull requests with `gh`
  * (`prs`, agents.repos): PRs and issues, and reading its CI (checks, commit statuses, Actions), which is what a
- * landing script like Órdago's `pnpm pr:land` asks. The App must have each permission, and the organisation's
+ * landing script like Órdago's `pnpm pr:land` asks; or set the record's push hook to the engine (`hooks`, recordPush.ts,
+ * the «Webhooks» permission). The App must have each permission, and the organisation's
  * installation must have accepted it, or GitHub refuses the token.
  */
-export type RepoAccess = 'read' | 'write' | 'prs';
+export type RepoAccess = 'read' | 'write' | 'prs' | 'hooks';
 
 /** The installation token's permissions for each RepoAccess. */
 export function repoPermissions(access: RepoAccess): Record<string, 'read' | 'write'> {
   if (access === 'read') return { contents: 'read', metadata: 'read' };
   if (access === 'write') return { contents: 'write', metadata: 'read' };
+  if (access === 'hooks') return { repository_hooks: 'write', metadata: 'read' };
   return { contents: 'write', metadata: 'read', pull_requests: 'write', issues: 'write', checks: 'read', statuses: 'read', actions: 'read' };
 }
 

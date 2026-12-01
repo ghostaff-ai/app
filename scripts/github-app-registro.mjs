@@ -39,7 +39,8 @@ const manifest = {
   public: true,
   // contents for the record and the agents' repos; actions to read a repo's CI queue (an agent's `ritmo`); pull
   // requests, issues, checks and statuses for an agent that handles a repo's PRs with `gh` (agents.repos `prs`).
-  // Each token asks only for what its use needs (apps/engine/src/githubApp.ts repoPermissions).
+  // Each token asks only for what its use needs (apps/engine/src/githubApp.ts repoPermissions). repository_hooks: each
+  // environment's engine sets the record's push hook to itself (apps/engine/src/recordPush.ts).
   default_permissions: {
     contents: 'write',
     metadata: 'read',
@@ -48,6 +49,7 @@ const manifest = {
     issues: 'write',
     checks: 'read',
     statuses: 'read',
+    repository_hooks: 'write',
   },
   default_events: [],
 };
