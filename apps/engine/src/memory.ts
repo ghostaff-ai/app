@@ -1,11 +1,13 @@
 // The organisation's memory («Empresa») in a chat turn (docs/plans/ongoing/business-brain.md,
-// docs/plans/ready/agent-memory.md). It is a folder of the record, `memoria/empresa/`; the database
-// keeps its projection (`memories`, supabase/migrations/20261127900000_memories.sql) so a turn reads
-// it without a clone and the app shows it.
+// docs/plans/ready/agent-memory.md). It is a folder of the record, `memoria/empresa/`; the engine's
+// copy of the record (`record_files`, recordFiles.ts, every-agent-answers-in-chat.md decision 7)
+// holds it with the rest, so a turn reads it without a clone and the app shows it. The memory is
+// that copy's Markdown files under the store's folder; its rules (1,000 files and 10 kB per file in
+// each store, who may write where) are rules on writing, here.
 //
 // Every chat agent reads it; only the main agent writes it (agent-memory.md decision 4).
-// A write is one commit on the record's head, then the projection, so the record stays the master;
-// the tick's sync (`projectMemory`) brings in what changed in the record any other way. No owner
+// A write is one commit on the record's head, then its file in the copy, so the record stays the master;
+// the tick's sync (`projectRecord`) brings in what changed in the record any other way. No owner
 // approval: nothing outside Ghostaff changes, and git keeps every version.
 //
 // On whichever host keeps the record: our record store, or the GitHub repo an organisation brought as
@@ -18,7 +20,6 @@
 
 import { createHash } from 'node:crypto';
 import {
-  AGENT_MEMORY_DIR,
   agentMemoryDir,
   agentMemoryFolder,
   agentMemoryLink,
@@ -36,7 +37,7 @@ import type { AgentTools, ToolSpec } from './tools';
 import { clip } from './tools';
 import { log } from './log';
 
-/** A file of the store as the projection keeps it. */
+/** A file of the store as the record's copy keeps it: its path inside the store. */
 export interface MemoryFile {
   path: string;
   content: string;
@@ -58,17 +59,17 @@ export const placeDir = (place: MemoryPlace) => (place.agentId === null ? COMPAN
 /** How a reply links one of the store's files, and the app opens it. */
 export const placeLink = (place: MemoryPlace, path: string) => (place.agentId === null ? `${MEMORY_LINK_PREFIX}${path}` : agentMemoryLink(place.agentId, path));
 
-/** The projection, with the service role, one store at a time. */
+/** The memory in the record's copy (`record_files`), with the service role, one store at a time: its Markdown files with text, by their path inside the store. */
 export interface MemoryStore {
   /** Every file of the store: path, blob and when it changed. */
   memoryIndex(orgId: string, place: MemoryPlace): Promise<Array<{ path: string; sha: string; updatedAt: string }>>;
   memory(orgId: string, place: MemoryPlace, path: string): Promise<MemoryFile | null>;
   /** The store's files with their text, the latest changed first, `max` at most: what a turn reads of its agent's own store. */
   latestMemory(orgId: string, place: MemoryPlace, max: number): Promise<MemoryFile[]>;
-  /** The files whose path or text holds every word, newest first (`search_memories`, `search_agent_memories`). */
+  /** The files whose path or text holds every word, newest first (`search_record_memory`). */
   searchMemory(orgId: string, place: MemoryPlace, words: string[], max: number): Promise<Array<{ path: string; content: string; updatedAt: string }>>;
+  /** A memory write's own files into the copy, after its commit, signed. */
   saveMemory(orgId: string, place: MemoryPlace, files: Array<{ path: string; content: string; sha: string; updatedBy: string | null }>): Promise<void>;
-  forgetMemory(orgId: string, place: MemoryPlace, paths: string[]): Promise<void>;
 }
 
 /** What the memory tools need from the engine. */
@@ -81,78 +82,10 @@ export interface MemoryDeps {
   now?: () => Date;
 }
 
-/** Git's own id for a file's content, so the projection's sha is the record's. */
+/** Git's own id for a file's content, so the copy's sha is the record's. */
 export function gitBlobSha(content: string): string {
   const bytes = Buffer.from(content, 'utf8');
   return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
-}
-
-/**
- * One store's files, as the record holds them, into the projection, the record winning: new and
- * changed files saved, files gone from the record forgotten. A file over the limits is left out and
- * named. `label` starts each note («memory», «memory finanzas»).
- */
-async function projectPlace(
-  store: MemoryStore,
-  repo: RecordRepo,
-  orgId: string,
-  place: MemoryPlace,
-  found: Array<{ path: string; sha: string }>,
-  label: string,
-): Promise<string[]> {
-  const notes: string[] = [];
-  const inRecord = found.filter((f) => memoryPath(f.path) === f.path).sort((a, b) => a.path.localeCompare(b.path));
-  if (inRecord.length > MAX_MEMORY_FILES) notes.push(`${label}: ${inRecord.length} files, only the first ${MAX_MEMORY_FILES} read`);
-  const known = new Map((await store.memoryIndex(orgId, place)).map((r) => [r.path, r.sha]));
-  if (!inRecord.length && !known.size) return notes;
-  const keep = new Set<string>();
-  const save: Array<{ path: string; content: string; sha: string; updatedBy: null }> = [];
-  for (const f of inRecord.slice(0, MAX_MEMORY_FILES)) {
-    if (known.get(f.path) === f.sha) {
-      keep.add(f.path);
-      continue;
-    }
-    const content = await repo.blob(f.sha);
-    if (content.length > MAX_MEMORY_CHARS) {
-      notes.push(`${label}: ${f.path} over ${MAX_MEMORY_CHARS} characters, not read`);
-      continue;
-    }
-    keep.add(f.path);
-    save.push({ path: f.path, content, sha: f.sha, updatedBy: null });
-  }
-  const gone = [...known.keys()].filter((p) => !keep.has(p));
-  if (save.length) await store.saveMemory(orgId, place, save);
-  if (gone.length) await store.forgetMemory(orgId, place, gone);
-  if (save.length || gone.length) notes.push(`${label}: ${save.length} from the record, ${gone.length} gone`);
-  return notes;
-}
-
-/**
- * Empresa and each agent's own store read from the record into the projection, the record winning.
- * An agent's store is its slug's folder; a folder of no agent is left alone. Returns what changed,
- * for the tick's summary.
- */
-export async function projectMemory(
-  store: MemoryStore,
-  repo: RecordRepo,
-  orgId: string,
-  ref: string,
-  agents: Array<{ id: string; slug: string | null }> = [],
-): Promise<string[]> {
-  const notes = await projectPlace(store, repo, orgId, COMPANY_STORE, await repo.tree(COMPANY_MEMORY_DIR, ref), 'memory');
-  const withSlug = agents.filter((a): a is { id: string; slug: string } => !!a.slug);
-  if (!withSlug.length) return notes;
-  const bySlug = new Map<string, Array<{ path: string; sha: string }>>();
-  for (const f of await repo.tree(AGENT_MEMORY_DIR, ref)) {
-    const slash = f.path.indexOf('/');
-    if (slash <= 0) continue;
-    const slug = f.path.slice(0, slash);
-    bySlug.set(slug, [...(bySlug.get(slug) ?? []), { path: f.path.slice(slash + 1), sha: f.sha }]);
-  }
-  for (const a of withSlug) {
-    notes.push(...(await projectPlace(store, repo, orgId, { agentId: a.id, slug: a.slug }, bySlug.get(a.slug) ?? [], `memory ${a.slug}`)));
-  }
-  return notes;
 }
 
 /** The most characters of an agent's own store a turn carries whole (about 8K tokens); past it, an index. */
@@ -163,7 +96,7 @@ export const OWN_MEMORY_FILES = 100;
 
 /**
  * The most characters of the organisation's memory a turn carries whole (about 8K tokens); past it,
- * an index. Read from the projection at the start of every turn, so most questions about the
+ * an index. Read from the copy at the start of every turn, so most questions about the
  * organisation are answered without a memory_search round trip (each one is a model call).
  */
 export const COMPANY_MEMORY_BUDGET = 24_000;
@@ -391,7 +324,7 @@ export function memoryTools(
     return p;
   };
 
-  /** One commit on the record's head, then the projection; once more if the record moved meanwhile. */
+  /** One commit on the record's head, then its file in the copy; once more if the record moved meanwhile. */
   const write = async (place: MemoryPlace, path: string, change: (current: string | null) => string, verb: string): Promise<string> => {
     const full = `${placeDir(place)}/${path}`;
     const who = ctx.userId ? await deps.memberName(ctx.orgId, ctx.userId).catch(() => null) : null;

@@ -17,7 +17,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { agentUsername, forgejoAdmin, forgejoRepo, recordRepoName } from '../src/forgejo';
 import { preReceiveHook } from '../src/recordHook';
-import { gitBlobSha, memoryTools, projectMemory, type MemoryFile, type MemoryStore } from '../src/memory';
+import { gitBlobSha, memoryTools, type MemoryFile, type MemoryStore } from '../src/memory';
+import { projectRecord, type RecordFile, type RecordFilesStore } from '../src/recordFiles';
 
 const url = process.env.FORGEJO_TEST_URL;
 const token = process.env.FORGEJO_TEST_TOKEN;
@@ -90,7 +91,6 @@ describe.skipIf(!url || !token)('the record store, live', () => {
       latestMemory: async () => [...rows.values()],
       searchMemory: async () => [],
       saveMemory: async (_o, _s, files) => files.forEach((f) => rows.set(f.path, { ...f, updatedAt: new Date().toISOString() })),
-      forgetMemory: async (_o, _s, paths) => paths.forEach((p) => rows.delete(p)),
     };
     const t = memoryTools({ store, repoFor: async () => repo, memberName: async () => 'Ana' }, repo, { orgId: 'o', agentName: 'Secretaría', canWrite: true, userId: 'u' });
     expect((await t.run('memory_create', { path: 'proveedores/gestoria.md', content: 'Gestoría López, desde 2024.' })).isError).toBe(false);
@@ -102,7 +102,24 @@ describe.skipIf(!url || !token)('the record store, live', () => {
     expect(tree.map((f) => f.path).sort()).toEqual(['.gitkeep', 'facturas/2026/10-acme.md', 'proveedores/gestoria.md']);
     // The projection's sha is the record's own, so the sync leaves Secretaría's signature alone.
     expect(tree.find((f) => f.path === 'proveedores/gestoria.md')?.sha).toBe(gitBlobSha('Gestoría López, desde 2024. Contacto: Marta.\n'));
-    expect(await projectMemory(store, repo, 'o', head.sha)).toEqual([]);
-    expect(rows.get('proveedores/gestoria.md')?.updatedBy).toBe('Secretaría (por Ana)');
+
+    // The whole record into the copy, by the same blobs: Secretaría's signature stays, a binary is listed without text.
+    const copy = new Map<string, RecordFile>([['memoria/empresa/proveedores/gestoria.md', { path: 'memoria/empresa/proveedores/gestoria.md', content: rows.get('proveedores/gestoria.md')!.content, sha: rows.get('proveedores/gestoria.md')!.sha, size: 0, updatedBy: 'Secretaría (por Ana)' }]]);
+    let synced: string | null = null;
+    const files: RecordFilesStore = {
+      syncedHead: async () => synced,
+      setSyncedHead: async (_o, sha) => void (synced = sha),
+      recordIndex: async () => new Map([...copy].map(([p, f]) => [p, f.sha])),
+      saveRecordFiles: async (_o, saved) => saved.forEach((f) => copy.set(f.path, f)),
+      removeRecordFiles: async (_o, paths) => paths.forEach((p) => copy.delete(p)),
+    };
+    expect(await repo.commit(head, [{ path: 'marca/logo.png', content: '\u0000PNG' }], 'logo')).toBe(true);
+    const now = await repo.head();
+    await projectRecord(files, repo, 'o', now.sha);
+    expect([...copy.keys()].sort()).toEqual(['AGENTS.md', 'marca/logo.png', 'memoria/empresa/.gitkeep', 'memoria/empresa/facturas/2026/10-acme.md', 'memoria/empresa/proveedores/gestoria.md']);
+    expect(copy.get('memoria/empresa/proveedores/gestoria.md')?.updatedBy).toBe('Secretaría (por Ana)');
+    expect(copy.get('marca/logo.png')).toMatchObject({ content: null, size: 4 });
+    expect(copy.get('AGENTS.md')).toMatchObject({ content: 'La empresa\n', size: 11 });
+    expect(synced).toBe(now.sha);
   });
 });

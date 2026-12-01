@@ -116,6 +116,28 @@ describe('forgejoRepo', () => {
     expect(await r.tree('memoria/agentes', 'head1')).toEqual([]);
   });
 
+  it('lists the whole record at a commit, page after page, with sizes, and gives a blob\'s bytes as they are', async () => {
+    const pages: string[] = [];
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]);
+    const { f, calls } = fake({
+      ...base,
+      'GET /repos/records/org-1/git/trees/head1': () => {
+        pages.push('page');
+        return pages.length === 1
+          ? { body: { tree: [{ path: 'memoria', type: 'tree', sha: 't-m' }, { path: 'memoria/empresa/a.md', type: 'blob', sha: 'b1', size: 12 }], truncated: true } }
+          : { body: { tree: [{ path: 'marca/logo.png', type: 'blob', sha: 'b2', size: 5 }, { path: 'sub', type: 'commit', sha: 'c1' }], truncated: false } };
+      },
+      'GET /repos/records/org-1/git/blobs/b2': () => ({ body: { encoding: 'base64', content: png.toString('base64') } }),
+    });
+    const r = forgejoRepo(CFG, repo, f);
+    expect(await r.wholeTree('head1')).toEqual([
+      { path: 'memoria/empresa/a.md', sha: 'b1', size: 12 },
+      { path: 'marca/logo.png', sha: 'b2', size: 5 },
+    ]);
+    expect(calls.filter((c) => c.key.includes('/git/trees/'))).toHaveLength(2);
+    expect(await r.blobBytes('b2')).toEqual(png);
+  });
+
   it('answers false when the record moved under a file (409)', async () => {
     const { f } = fake({ ...base, 'POST /repos/records/org-1/contents': () => ({ status: 409, body: { message: 'sha does not match' } }) });
     expect(await forgejoRepo(CFG, repo, f).commit({ branch: 'main', sha: 'head1' }, [{ path: 'por-decidir/a.yaml', content: 'x' }], 'm')).toBe(false);

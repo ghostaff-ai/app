@@ -1,11 +1,11 @@
 // The organisation's memory («Empresa»): a folder of its record, small Markdown files, one topic each
 // (docs/plans/ready/agent-memory.md decision 1, docs/plans/ongoing/business-brain.md). The record is
-// the master; the database keeps its projection (`memories`) for the app and the chat.
+// the master; the engine's copy of the record (`record_files`) holds it for the app and the chat.
 
 /** Where the Empresa store lives in the record. */
 export const COMPANY_MEMORY_DIR = 'memoria/empresa';
 
-/** The most files the store holds, and the most characters in one (agent-memory.md decision 6; `memories`' own check). */
+/** The most files the store holds, and the most characters in one (agent-memory.md decision 6): rules on writing, kept by the memory's tools. */
 export const MAX_MEMORY_FILES = 1000;
 export const MAX_MEMORY_CHARS = 10240;
 
@@ -14,8 +14,8 @@ export const MEMORY_LINK_PREFIX = '/memoria/';
 
 /**
  * A file's path inside the store, as the model or a link gives it: without the record's folder or
- * a leading slash. Null when it would leave the store, is not Markdown or is too long; the same
- * rule as `memories.path`'s check.
+ * a leading slash. Null when it would leave the store, is not Markdown or is too long: what the
+ * memory's tools name, and the files of the record's copy the memory is made of.
  */
 export function memoryPath(raw: string): string | null {
   let p = raw.trim().replace(/\\/g, '/');

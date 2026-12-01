@@ -37,7 +37,8 @@ import {
 import type { DecisionRow } from '@ghostaff/shared/services';
 import { type ForgejoConfig, forgejoRepo } from './forgejo';
 import { log } from './log';
-import { type MemoryDeps, type MemoryStore, projectMemory } from './memory';
+import type { MemoryDeps, MemoryStore } from './memory';
+import { projectRecord, type RecordFilesStore } from './recordFiles';
 import { GITHUB_API, githubHeaders, type RepoTokens } from './githubApp';
 
 type Fetch = typeof fetch;
@@ -129,8 +130,8 @@ export interface RecordSyncDeps {
   tokens: RepoTokens | null;
   /** Our record store; null when this environment has none. */
   forgejo: ForgejoConfig | null;
-  /** The organisation's memory (memory.ts), projected from its record; none without it. */
-  memory?: MemoryStore;
+  /** The record's copy (recordFiles.ts), the memory among it; none without it. */
+  files?: RecordFilesStore;
   fetch?: Fetch;
   now?: () => Date;
 }
@@ -171,8 +172,15 @@ export interface RecordRepo {
   file(path: string, ref: string): Promise<string | null>;
   /** Every file under `dir` at `ref`, at any depth: its path inside `dir` and its blob; empty when the folder does not exist. */
   tree(dir: string, ref: string): Promise<{ path: string; sha: string }[]>;
+  /**
+   * Every file of the record at commit `ref`, at any depth, in one call (paged on Forgejo): its path,
+   * blob and size in bytes (null when the host does not say). What the copy (recordFiles.ts) compares.
+   */
+  wholeTree(ref: string): Promise<{ path: string; sha: string; size: number | null }[]>;
   /** A blob's text, by the sha `tree` gave. */
   blob(sha: string): Promise<string>;
+  /** A blob's bytes as they are, text or not. */
+  blobBytes(sha: string): Promise<Buffer>;
   /** One commit on top of `head` writing these files, or deleting those whose content is null; false when the record moved meanwhile. */
   commit(head: { branch: string; sha: string }, files: RecordChange[], message: string): Promise<boolean>;
 }
@@ -199,10 +207,11 @@ export function githubRepo(repo: string, token: string, f: Fetch = fetch): Recor
     if (v === null) throw new GithubError(404, what);
     return v;
   };
-  const blob = async (sha: string) => {
+  const blobBytes = async (sha: string) => {
     const b = must(await call<{ content: string; encoding: string }>('GET', `/git/blobs/${sha}`), `blob ${sha}`);
-    return Buffer.from(b.content, b.encoding === 'base64' ? 'base64' : 'utf8').toString('utf8');
+    return Buffer.from(b.content, b.encoding === 'base64' ? 'base64' : 'utf8');
   };
+  const blob = async (sha: string) => (await blobBytes(sha)).toString('utf8');
   /** A folder's tree sha, from its parent's listing; null when it does not exist. */
   const dirSha = async (dir: string, ref: string): Promise<string | null> => {
     const parts = dir.split('/').filter(Boolean);
@@ -239,7 +248,14 @@ export function githubRepo(repo: string, token: string, f: Fetch = fetch): Recor
       if (t.truncated) throw new GithubError(413, `tree ${dir} (too many files)`);
       return t.tree.filter((e) => e.type === 'blob').map((e) => ({ path: e.path, sha: e.sha }));
     },
+    async wholeTree(ref: string) {
+      // A commit's sha names its tree here too. GitHub truncates past 100,000 entries or 7 MB.
+      const t = must(await call<{ tree: Array<{ path: string; type: string; sha: string; size?: number }>; truncated: boolean }>('GET', `/git/trees/${ref}?recursive=1`), 'tree');
+      if (t.truncated) throw new GithubError(413, 'tree (too many files)');
+      return t.tree.filter((e) => e.type === 'blob').map((e) => ({ path: e.path, sha: e.sha, size: typeof e.size === 'number' ? e.size : null }));
+    },
     blob,
+    blobBytes,
     /** One commit on top of `head` with these files; false when the branch moved meanwhile. */
     async commit(head: { branch: string; sha: string }, files: RecordChange[], message: string): Promise<boolean> {
       const parent = must(await call<{ tree: { sha: string } }>('GET', `/git/commits/${head.sha}`), 'commit');
@@ -375,13 +391,13 @@ export async function syncOrg(deps: RecordSyncDeps, org: RecordOrg): Promise<Org
     const plan = planSync({ orgId: org.id, files, existing: await deps.store.decisions(org.id), agents, commit: head.sha, now });
     await deps.store.apply(plan);
     const instructions = await projectInstructions(deps.store, gh, org.id, head.sha);
-    // The memory the chat reads (memory.ts), on whichever host keeps the record. A failure costs the memory, never
-    // the decisions' write-back below it, as with the photos.
-    if (deps.memory) {
+    // The record's copy, the memory the chat reads among it (recordFiles.ts), on whichever host keeps the record.
+    // A failure costs the copy, never the decisions' write-back below it, as with the photos.
+    if (deps.files) {
       instructions.push(
-        ...(await projectMemory(deps.memory, gh, org.id, head.sha, agents).catch((e: unknown) => {
-          log.error('engine.sync.memory.project.failed', { org: org.slug, error: e });
-          return [`memory: not projected (${e instanceof Error ? e.message : String(e)})`];
+        ...(await projectRecord(deps.files, gh, org.id, head.sha).catch((e: unknown) => {
+          log.error('engine.sync.record.project.failed', { org: org.slug, error: e });
+          return [`record: not copied (${e instanceof Error ? e.message : String(e)})`];
         })),
       );
     }

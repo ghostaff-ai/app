@@ -3,7 +3,7 @@ import { listAgentMemories, listMemories, type MemoryNote, readAgentMemory, read
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 
-// The memory's stores, read through the projection: the organisation's (business-brain.md), which
+// The memory's stores, read from the record's copy (`record_files`): the organisation's (business-brain.md), which
 // every member sees, and each agent's own (agent-context.md PR 2), which whoever may see the agent
 // sees. Row-level security decides; these only read.
 
