@@ -494,6 +494,11 @@ export async function removeMyAvatar(engine: EngineAccess): Promise<void> {
   await callEngine(engine, 'DELETE', '/me/avatar');
 }
 
+/** Ghostaff's own WhatsApp number when the engine has it on, for the app to offer linking (whatsapp-instagram-channels.md). */
+export async function offeredChannels(engine: EngineAccess): Promise<{ whatsapp: { number: string } | null }> {
+  return callEngine(engine, 'GET', '/channels');
+}
+
 /** Renames a company; only its owner (rename_organization). */
 export async function renameOrganization(client: SupabaseClient, orgId: string, name: string): Promise<void> {
   const { error } = await client.rpc('rename_organization', { target: orgId, new_name: name });
@@ -2226,6 +2231,8 @@ export async function forgetDevice(client: SupabaseClient, token: string): Promi
   if (error) throw error;
 }
 
+// Before settings: settings.ts imports this module back, and a test's fake of it reads what is defined by then.
+export * from './channels';
 export * from './settings';
 export * from './externalParties';
 export * from './links';

@@ -3,7 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Avatar } from '@/components/chat/Message';
-import { Brain, Buildings, Camera, CaretDown, FolderSimple, Handshake, Icon, LinkSimple, PencilSimple, SignOut, Trash, Tray, UserPlus } from '@/components/icons';
+import { Brain, Buildings, Camera, CaretDown, FolderSimple, Handshake, Icon, LinkSimple, PencilSimple, SignOut, Trash, Tray, UserPlus, WhatsappLogo } from '@/components/icons';
 import { AreaGoals, useAgentPhotos } from '@/components/photo/AreaGoals';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { ListRow, ListSection, RowIcon } from '@/components/ui';
@@ -15,6 +15,7 @@ import { useAgents } from '@/lib/hooks/useAgents';
 import { useMembers } from '@/lib/hooks/useChat';
 import { useConnections, useEngine } from '@/lib/hooks/useConnections';
 import { useExternalParties } from '@/lib/hooks/useExternalParties';
+import { useWhatsapp } from '@/lib/hooks/useWhatsapp';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useTabScreenTop } from '@/lib/tabs';
@@ -25,7 +26,8 @@ import { usePalette } from '@/lib/theme';
 // itself. Its name on top opens the switcher; then how each area goes against
 // its goal (agent-photo.md PR 3), when its agents keep one; then, for a
 // company's owner, its name and logo (editar.tsx); Conexiones, first and one
-// tap away; the people in it and inviting more; who it works with outside
+// tap away; your photo and your WhatsApp, which are yours in every space
+// (whatsapp-instagram-channels.md); the people in it and inviting more; who it works with outside
 // (external-parties.md, decision 5); its memory, what the main agent filed
 // (business-brain.md); Registro, what it decided;
 // and at the end, switching and signing out.
@@ -68,6 +70,7 @@ export default function Empresa() {
       setPhotoError('No se ha podido quitar la foto.');
     }
   };
+  const whatsapp = useWhatsapp();
   const orgId = active?.id ?? null;
   const connections = useConnections(orgId);
   const { members, reload: reloadMembers } = useMembers(orgId);
@@ -155,6 +158,33 @@ export default function Empresa() {
         <ListRow leading={<RowIcon icon={Camera} />} title="Hacer una foto" onPress={() => void changePhoto('camera')} />
         {profile?.avatarPath ? <ListRow leading={<RowIcon icon={Trash} tone="danger" />} title="Quitar la foto" tone="danger" onPress={() => void removePhoto()} /> : null}
       </ListSection>
+
+      {/* Ghostaff's WhatsApp number: what you forward there reaches Dirección. Only when the engine has one. */}
+      {whatsapp.number ? (
+        <ListSection header="WhatsApp" footer={whatsapp.error ?? undefined}>
+          {whatsapp.link ? (
+            <>
+              <ListRow
+                testID="whatsapp-linked"
+                leading={<RowIcon icon={WhatsappLogo} />}
+                title="WhatsApp conectado"
+                subtitle={`Lo que reenvíes a Ghostaff llega a ${MAIN_AGENT_NAME}`}
+                value={whatsapp.link.externalId}
+              />
+              <ListRow leading={<RowIcon icon={Trash} tone="danger" />} title="Desconectar WhatsApp" tone="danger" onPress={() => void whatsapp.disconnect()} />
+            </>
+          ) : (
+            <ListRow
+              testID="whatsapp-connect"
+              leading={<RowIcon icon={WhatsappLogo} />}
+              title="Conectar WhatsApp"
+              subtitle={whatsapp.busy ? 'Abriendo WhatsApp…' : `Reenvía fotos, audios y documentos a ${MAIN_AGENT_NAME}`}
+              chevron
+              onPress={() => void whatsapp.connect()}
+            />
+          )}
+        </ListSection>
+      ) : null}
 
       <ListSection header="Personas">
         {members.map((m) => (

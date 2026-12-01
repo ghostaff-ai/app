@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import Empresa from '@/app/(app)/(tabs)/empresa';
 
 type Space = { id: string; slug: string; name: string; kind: 'personal' | 'company'; role: 'owner' | 'member'; displayName: string };
@@ -15,6 +15,12 @@ jest.mock('@/lib/hooks/useConnections', () => ({ useConnections: () => ({ items:
 jest.mock('@/lib/profile/ProfileContext', () => ({ useProfile: () => ({ profile: { fullName: 'Ana', occupation: null, heardFrom: null, avatarPath: null }, reload: jest.fn() }) }));
 jest.mock('@/lib/myPhoto', () => ({ changeMyPhoto: jest.fn(), removeMyPhoto: jest.fn() }));
 jest.mock('@/components/chat/Message', () => ({ Avatar: () => null }));
+type Whatsapp = { number: string | null; link: { externalId: string } | null; busy: boolean; error: string | null; connect: jest.Mock; disconnect: jest.Mock };
+let mockWhatsapp: Whatsapp;
+jest.mock('@/lib/hooks/useWhatsapp', () => ({ useWhatsapp: () => mockWhatsapp }));
+beforeEach(() => {
+  mockWhatsapp = { number: null, link: null, busy: false, error: null, connect: jest.fn(), disconnect: jest.fn() };
+});
 
 describe('Empresa', () => {
   it('offers to invite into a company you own', async () => {
@@ -37,5 +43,34 @@ describe('your profile photo', () => {
     expect(screen.getByText('Poner una foto de perfil')).toBeTruthy();
     expect(screen.getByText('Hacer una foto')).toBeTruthy();
     expect(screen.queryByText('Quitar la foto')).toBeNull();
+  });
+});
+
+describe('your WhatsApp', () => {
+  const space: Space = { id: 'p1', slug: 'personal', name: 'Personal', kind: 'personal', role: 'owner', displayName: 'Ana' };
+
+  it('is not offered when Ghostaff has no number', async () => {
+    mockActive = space;
+    await render(<Empresa />);
+    expect(screen.queryByText('Conectar WhatsApp')).toBeNull();
+  });
+
+  it('offers to connect it', async () => {
+    mockActive = space;
+    mockWhatsapp.number = '+15551234567';
+    await render(<Empresa />);
+    fireEvent.press(screen.getByText('Conectar WhatsApp'));
+    expect(mockWhatsapp.connect).toHaveBeenCalled();
+  });
+
+  it('shows the connected number and disconnects it', async () => {
+    mockActive = space;
+    mockWhatsapp.number = '+15551234567';
+    mockWhatsapp.link = { externalId: '+34600111222' };
+    await render(<Empresa />);
+    expect(screen.getByText('+34600111222')).toBeTruthy();
+    expect(screen.queryByText('Conectar WhatsApp')).toBeNull();
+    fireEvent.press(screen.getByText('Desconectar WhatsApp'));
+    expect(mockWhatsapp.disconnect).toHaveBeenCalled();
   });
 });

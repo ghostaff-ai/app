@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-11-30): «esto lo vamos a acabar metiendo sí o sí… hacerlo cuanto antes»; step 6 of [direccion-knows-you.md](../ideas/direccion-knows-you.md)
 **Gate:** Jaime's part (below) for anything real: the Meta app, the business verification, the number, the Instagram account. PR 1 can be built and tested against Meta's test number as soon as the Meta app and its test number exist.
-**Next:** Jaime does «Lo que te toca», steps 1 to 4; meanwhile PR 1 (linking and WhatsApp in) is built against the test number
+**Next:** PR 1 (linking and WhatsApp in) is built and tested with Meta's payloads; Jaime does «Lo que te toca», steps 1 to 4 and 7, then task 4 tries it on beta with the test number. Jaime has neither the number nor the Instagram account yet (2026-12-01).
 
 Jaime, 2026-11-30: a chat with Ghostaff inside WhatsApp and inside Instagram, «para que dentro de estas plataformas pueda reenviar cosas y esto acabe en Ghostaff, en Dirección». It is how a person's WhatsApp and their Instagram saves reach Ghostaff: neither has an API for that, and forwarding is the only official way.
 
@@ -11,6 +11,16 @@ Jaime, 2026-11-30: a chat with Ghostaff inside WhatsApp and inside Instagram, «
 1. **One Ghostaff number and one Ghostaff Instagram account for everyone.** Ghostaff knows who you are by who sends, not by where it is sent. A number per customer is a different feature (a company connecting its own WhatsApp so agents answer its clients: kind A in [connectors.md](connectors.md)) and stays out.
 2. **What arrives goes to Dirección**, in its chat, as a message from you, exactly as a share from the iPhone does ([share-sheet.md](share-sheet.md)), and Dirección files it ([direccion-knows-you.md](../ideas/direccion-knows-you.md) step 2).
 3. **Linking is once and asks almost nothing** (Claude's design, below): a code the app hands you, sent from your WhatsApp or Instagram.
+
+## Decisions for PR 1 (Jaime, 2026-12-01: «go» on Claude's picks)
+
+4. **The newest code wins a number.** A live code sent from a number already linked to someone else moves it to the code's owner: they hold both the account and the phone (`link_channel`).
+5. **A stranger gets the answer at most once an hour** per number; nothing they sent is kept.
+6. **What the person sees in WhatsApp in PR 1:** «Listo…» when linked, the blue ticks on each message stored, and «Esto no lo he podido guardar: …» with the reason for what can't be. Dirección's answer is in the app (and its push); in WhatsApp it is PR 3.
+7. **What isn't a file:** a place becomes a line with a map link; a contact, its name, phones and emails; any audio, recorded or forwarded, a voice note.
+8. **One answer per batch:** forwarding five photos is five webhooks. Each message's request waits 5 seconds from when it started; then the newest one answers, and a voice note still being transcribed holds the answer until it is (its own request answers then).
+9. **The row is «WhatsApp» in Perfil/Empresa of every space**, under «Tu foto»: the link is the person's, not the space's. It shows only when the engine has the number on.
+10. **The keys go in with `scripts/engine-secret.sh`**, not `connector-app.sh`, which takes only connectors of `connectors.ts`.
 
 ## Design
 
@@ -34,7 +44,9 @@ Jaime, 2026-11-30: a chat with Ghostaff inside WhatsApp and inside Instagram, «
   - **voice notes** (WhatsApp audio is OGG/Opus): a voice note in the chat, transcribed as the app's are (`voiceNotes.ts`);
   - an Instagram post or reel sent by DM (an attachment of type share or reel, `[unknown: the exact payload shape, to read in the webhook reference with the test account]`): its link as text, and its media when Meta hands a URL for it.
 - **Which space:** the link's `space_id` (Personal by default). A message starting with a space's name and a colon («órdago: …») goes to that space if the person may talk to its Dirección. Changing the default is a row in Perfil.
-- **Then Dirección answers once** for the batch, as after a share. Meta wants the webhook answered fast and retries otherwise, and Cloud Run keeps the CPU only while a request is open: the webhook stores the messages, answers Meta 200, and starts the reply with a request from the engine to itself (`POST /internal/channel-reply`, its own identity) that stays open until the reply is written. `[to check on beta: that this keeps the CPU as expected]`
+- **Then Dirección answers once** for the batch, as after a share. Meta wants the webhook answered fast and retries otherwise, and Cloud Run keeps the CPU only while a request is open: the webhook stores the messages, starts the reply with a request from the engine to itself (`POST /internal/channel-reply`, its own ID token, checked against `ENGINE_SERVICE_ACCOUNT`), and answers Meta 200 once that request has answered its headers; the internal request stays open, streaming, until the reply is written and its pushes are out (decision 8 for which request answers). Locally, without the engine's identity, the reply runs in the same process. `[to check on beta: that this keeps the CPU as expected]`
+- **When something fails:** Meta's download or the database failing answers Meta 503, forgetting that message so Meta's retry handles it; what was stored before it is answered then. If the self-call fails, nothing answers until the person writes again (the tick doesn't answer waiting chats); a note it should have transcribed stays «pending», and holds later batches only for 5 minutes (`answerBatch`). A queue (Cloud Tasks) would retry it, if beta shows it is needed. The internal request writes a line every 30 s, as Node's fetch drops a body silent for 5 minutes.
+- **Known gap:** a webhook is answered after the file is downloaded and stored (up to 25 MB). If Meta retries while the first try is still running, the retry is seen as a repeat and answered 200; should the first then fail, that message is lost without a word. Moving the download behind the self-call closes it, if beta shows slow webhooks.
 
 ### What goes out
 
@@ -43,7 +55,7 @@ Jaime, 2026-11-30: a chat with Ghostaff inside WhatsApp and inside Instagram, «
 
 ### Where the keys live
 
-In Secret Manager per environment, put in by hand by a founder (`scripts/connector-app.sh`, never pasted in a conversation): `meta-app-secret`, `whatsapp-token` (a system user's permanent token), `whatsapp-verify-token`, `instagram-channel-token` (Ghostaff's own Instagram account, long-lived, renewed as `instagram.ts` renews the connector's). The number's id and the Instagram account's id are plain configuration in `scripts/deploy-engine.sh`.
+In Secret Manager per environment, put in by hand by a founder with `bash scripts/engine-secret.sh beta|prod <name>` (a hidden prompt, never pasted in a conversation): `meta-app-secret`, `whatsapp-token` (a system user's permanent token), `whatsapp-verify-token` (any long random text, typed in Meta's webhook too), later `instagram-channel-token` (Ghostaff's own Instagram account, long-lived, renewed as `instagram.ts` renews the connector's). The number's id and the number itself are plain configuration in `scripts/env.sh` (`WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_NUMBER`); `scripts/deploy-engine.sh` turns WhatsApp on when those two and the three secrets are there.
 
 ### Environments
 
@@ -63,20 +75,21 @@ Everything here needs a person signed in to Meta as the business owner, or a leg
 
 1. **Decide the legal entity Meta verifies.** Business verification needs a company with its papers (CIF, registered name and address, a website on its domain and an email there). Is it Ghostaff's company, or, until it exists, Órdago's? `[open: connectors.md says LinkedIn «needs the SL»; the same may hold here]`
 2. **Create (or pick) the business portfolio in Meta Business Suite** (business.facebook.com) for that entity, and **start Business Verification** (Configuración del negocio → Centro de seguridad → Verificación). It can take days: start it first.
-3. **Create the Meta app «Ghostaff»** in developers.facebook.com, type Business, owned by that portfolio. Add **WhatsApp** and the use case **«Gestionar mensajes y contenido en Instagram»** (Instagram API with Instagram Login). This is the same app connectors.md needs for the Instagram connector (its setup step 4): one app for both. Hand back: the app id (not secret) and put the app secret in Secret Manager as `meta-app-secret` in `ghostaff-beta` with `scripts/connector-app.sh`.
-4. **WhatsApp test number:** in the app, WhatsApp → Configuración de la API: Meta gives a test number. Add your phone and Álvaro's as test recipients. In Business settings create a **system user** with the WhatsApp permissions, generate its permanent token and put it in Secret Manager as `whatsapp-token`. Hand back: the test number's phone number id. **With this, PR 1 can be tried for real.**
+3. **Create the Meta app «Ghostaff»** in developers.facebook.com, type Business, owned by that portfolio. Add **WhatsApp** and the use case **«Gestionar mensajes y contenido en Instagram»** (Instagram API with Instagram Login). This is the same app connectors.md needs for the Instagram connector (its setup step 4): one app for both. Hand back: the app id (not secret), and put the app secret (App settings → Basic) in beta: `bash scripts/engine-secret.sh beta meta-app-secret`.
+4. **WhatsApp test number:** in the app, WhatsApp → Configuración de la API: Meta gives a test number. Add your phone and Álvaro's as test recipients. In Business settings create a **system user** with the WhatsApp permissions, generate its permanent token (permissions `whatsapp_business_messaging` and `whatsapp_business_management`) and put it in beta: `bash scripts/engine-secret.sh beta whatsapp-token`. Hand back: the test number's **phone number id** and the **number** (they go in `scripts/env.sh`). **With this, PR 1 can be tried for real.**
 5. **A dedicated phone number** for production: one that is not on WhatsApp or WhatsApp Business and can receive an SMS or a call for the code (a new SIM or a virtual number). Register it in the app's WhatsApp account with the display name **Ghostaff**.
 6. **Ghostaff's Instagram account:** create it (for example @ghostaff.ai), make it **professional**, and add it to the Meta app. Give your personal Instagram and Álvaro's a role in the app (Instagram testers) so they can try it before review. Hand back: the account's username.
-7. **Webhooks:** in the app, set the callback URLs and verify token Claude gives you once PR 1 is on beta, and subscribe to `messages` for WhatsApp and Instagram.
+7. **Webhooks:** first `bash scripts/engine-secret.sh beta whatsapp-verify-token` with any long random text. Then in the app, WhatsApp → Configuración: callback URL `https://engine-1002624835789.europe-west1.run.app/webhooks/whatsapp`, the same verify token, and subscribe to the field `messages`. (Instagram's comes with PR 2.)
 8. **Go live:** switch the app to Live, and send **App Review** for `instagram_business_manage_messages` with a screencast of the flow (Claude prepares the script and the screencast's steps). WhatsApp needs no review beyond the verification.
 
 ## Tasks
 
 ### PR 1: linking and WhatsApp in (buildable now; tried with the test number after step 4)
-1. [ ] Migration: `channel_links`, `channel_link_codes`, `channel_messages`, `start_channel_link`; pgTAP.
-2. [ ] Engine: `channels/whatsapp.ts` (signature, verification, parsing, media download), linking by code, storing as `shares.ts` does, voice notes, the self-call reply; tests with recorded Meta payloads.
-3. [ ] App: Perfil → «Conectar WhatsApp» / «Desconectar»; the shared service.
+1. [x] Migration: `channel_links`, `channel_link_codes`, `channel_messages`, `start_channel_link`, `remove_channel_link`, `link_channel`; pgTAP.
+2. [x] Engine: `channels/whatsapp.ts` (signature, verification, parsing, media download), `channels/inbox.ts` (linking by code, storing as `shares.ts` does, voice notes, the batch's answer, the self-call), `channels/store.ts`; tests with Meta's payloads (`apps/engine/test/fixtures/whatsapp/`).
+3. [x] App: Perfil → «Conectar WhatsApp» / «Desconectar WhatsApp»; the shared service (`services/channels.ts`).
 4. [ ] Beta: the test number, a forwarded photo, audio and text in Dirección's chat.
+5. [ ] `channel_messages` keeps every message id: purge those older than eight days on the tick (Meta retries a failed webhook for up to seven).
 
 ### PR 2: Instagram in
 The same for Instagram DMs, a post and a reel sent by DM; Perfil → «Conectar Instagram».

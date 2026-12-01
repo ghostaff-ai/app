@@ -9,7 +9,7 @@ import { GoogleAuth } from 'google-auth-library';
 import { supabaseAskStore } from './accountAsks';
 import { type AccountDeps, accessTokens, supabaseAccountStore, supabaseRefreshLeases, toolsFor } from './accounts';
 import { supabaseActionStore } from './actions';
-import { createApp } from './app';
+import { type ChannelDeps, createApp } from './app';
 import { costOf, supabaseChatStore, writerFactory } from './chatStore';
 import { supabaseStore } from './connections';
 import { spawnSetupToken } from './claudeCode';
@@ -55,6 +55,9 @@ import { supabaseVoiceNoteStore } from './voiceNotes';
 import { supabaseRunOutboxStore } from './runOutbox';
 import { log } from './log';
 import { runTick } from './tick';
+import { selfCall } from './channels/inbox';
+import { supabaseChannelStore } from './channels/store';
+import { whatsappApi } from './channels/whatsapp';
 
 function required(name: string): string {
   const v = process.env[name];
@@ -336,6 +339,42 @@ const cron = {
     }),
 };
 
+// Ghostaff's WhatsApp number (whatsapp-instagram-channels.md): on when the Meta app's secret, the
+// number's token and the webhook's verify token are in this project's Secret Manager and the number is
+// in scripts/env.sh. On Cloud Run a batch's answer is a request of the engine to itself, as itself.
+const whatsappEnv = {
+  META_APP_SECRET: process.env.META_APP_SECRET,
+  WHATSAPP_TOKEN: process.env.WHATSAPP_TOKEN,
+  WHATSAPP_VERIFY_TOKEN: process.env.WHATSAPP_VERIFY_TOKEN,
+  WHATSAPP_PHONE_NUMBER_ID: process.env.WHATSAPP_PHONE_NUMBER_ID,
+  WHATSAPP_NUMBER: process.env.WHATSAPP_NUMBER,
+};
+const whatsappMissing = Object.entries(whatsappEnv).filter(([, v]) => !v?.trim()).map(([k]) => k);
+let channels: ChannelDeps | undefined;
+if (whatsappMissing.length) {
+  log.warn('engine.config.whatsapp.off', { reason: `Ghostaff's WhatsApp off: set ${whatsappMissing.join(', ')}.` });
+} else {
+  const phoneNumberId = whatsappEnv.WHATSAPP_PHONE_NUMBER_ID!.trim();
+  const selfIdentity = engineAccount && publicUrl.startsWith('https://');
+  if (!selfIdentity) log.warn('engine.config.whatsapp.inProcess', { reason: 'WhatsApp replies run in this process (no ENGINE_SERVICE_ACCOUNT or no https URL). Local work only.' });
+  channels = {
+    whatsapp: {
+      appSecret: whatsappEnv.META_APP_SECRET!.trim(),
+      verifyToken: whatsappEnv.WHATSAPP_VERIFY_TOKEN!.trim(),
+      phoneNumberId,
+      number: whatsappEnv.WHATSAPP_NUMBER!.trim(),
+      api: whatsappApi({ token: whatsappEnv.WHATSAPP_TOKEN!.trim(), phoneNumberId }),
+    },
+    store: supabaseChannelStore(admin),
+    ...(selfIdentity
+      ? {
+          kick: selfCall({ url: publicUrl, idToken: async () => (await auth.getIdTokenClient(publicUrl)).idTokenProvider.fetchIdToken(publicUrl) }),
+          self: { callerFromToken: caller, audience: publicUrl, account: engineAccount },
+        }
+      : {}),
+  };
+}
+
 const app = createApp({
   store: supabaseStore(admin),
   vault,
@@ -364,6 +403,7 @@ const app = createApp({
   guides: { chat: chatDeps, store: guideStore, accesses: guided, vault },
   orgSecrets: supabaseOrgSecretStore(admin),
   cron,
+  ...(channels ? { channels } : {}),
 
 });
 
