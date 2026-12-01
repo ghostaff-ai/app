@@ -56,6 +56,7 @@ const routine = (over: Partial<Routine> = {}): Routine => ({
   timezone: 'Europe/Madrid',
   paused: false,
   pausedReason: null,
+  checkIn: null,
   lastFiredAt: lastWeek,
   createdAt: lastWeek,
   ...over,
@@ -206,6 +207,17 @@ describe('a routine on the tick (agent-routines.md)', () => {
     expect(t.asked[0]!.tools.filter((n) => n.startsWith('settings_'))).toEqual([]);
     expect(t.updates.at(-1)).toMatchObject({ id: 'reply-1', text: 'Esta semana: 1.200 € en ventas.', state: 'done' });
     expect([...t.runs.values()]).toMatchObject([{ origin: 'routine', routineId: '50000000-0000-0000-0000-000000000001', state: 'done', noteworthy: true }]);
+  });
+
+  it('asks one of Dirección\'s questions instead of doing a task, with one-tap answers (direccion-goes-after-you.md)', async () => {
+    const t = setup({ routines: [routine({ checkIn: 'sueno', title: '¿Cómo has dormido?', instruction: 'Pregúntame cómo he dormido.', weekdays: [5] })] });
+    expect(await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9)).toBe(1);
+    const turn = t.asked[0]!.messages.at(-1)!.content as string;
+    expect(turn).toContain('«¿Cómo has dormido?»');
+    expect(turn).toContain('ofrecer_respuestas');
+    expect(turn).toContain('«Bien», «Regular», «Mal»');
+    expect(turn).toContain('SIN NOVEDAD');
+    expect(turn).not.toContain('Es su tarea programada');
   });
 
   it('fires once for its hour, however many ticks see it', async () => {

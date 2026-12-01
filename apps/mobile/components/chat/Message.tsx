@@ -1,4 +1,4 @@
-import { type ActionPart, type ChatMessage, type EditableField, type ForwardPart, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isForwardPart, isGuidePart, isQuickRepliesPart, isQuotePart, isVoicePart, messageText, type QuotePart, type Reaction, reactionChips, splitMentions } from '@ghostaff/shared';
+import { type ActionPart, type ChatMessage, type EditableField, type ForwardPart, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isForwardPart, isGuidePart, isQuickRepliesPart, isQuotePart, isVoicePart, MAIN_AGENT_NAME, messageText, type QuotePart, type Reaction, reactionChips, splitMentions } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, PanResponder, Platform, Pressable, Text, View } from 'react-native';
@@ -12,7 +12,7 @@ import { QuickReplies } from '@/components/chat/QuickReplies';
 import { Markdown } from '@/components/chat/Markdown';
 import { VoiceNote } from '@/components/chat/VoiceNote';
 import { AgentAudio } from '@/components/chat/AgentAudio';
-import { ArrowUUpLeft, Clock, Icon, Microphone, Prohibit, ShareFat } from '@/components/icons';
+import { ArrowUUpLeft, ChatCircleDots, Clock, Icon, Microphone, Prohibit, ShareFat } from '@/components/icons';
 import { tap } from '@/lib/haptics';
 import { Field } from '@/components/ui';
 import type { AskControls } from '@/lib/hooks/useAccountAsks';
@@ -31,7 +31,8 @@ import { usePalette } from '@/lib/theme';
 // sight in General, and the agents it was tagged for show above it.
 // An agent's reply carries one status line (decision 4): what it is doing
 // while it writes, then «Hecho · 3 s», which unfolds into its steps. One a
-// routine started says so above it, «Tarea programada · Resumen de ventas» (agent-routines.md).
+// routine started says so above it, «Tarea programada · Resumen de ventas» (agent-routines.md),
+// and one of Dirección's questions «Pregunta de Dirección» (direccion-goes-after-you.md).
 
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -65,15 +66,16 @@ export function Avatar({ name, id, size = 28, path }: { name: string; id: string
  * Up to two lines that wrap: a routine's title is a whole sentence, and on one
  * unwrapped line (the web's nowrap) its width would size the bubble past the screen.
  */
-function RoutineLine({ title }: { title: string | null }) {
+function RoutineLine({ title, question }: { title: string | null; question: boolean }) {
   const c = usePalette();
+  const line = question ? `Pregunta de ${MAIN_AGENT_NAME}` : title ? `Tarea programada · ${title}` : 'Tarea programada';
   return (
-    <View className="mb-1 flex-row items-start" accessibilityLabel={title ? `Tarea programada: ${title}` : 'Tarea programada'}>
+    <View className="mb-1 flex-row items-start" accessibilityLabel={line}>
       <View className="mt-px">
-        <Icon icon={Clock} size={14} color={c.muted} weight="regular" />
+        <Icon icon={question ? ChatCircleDots : Clock} size={14} color={c.muted} weight="regular" />
       </View>
       <Text className="ml-1 flex-shrink text-caption text-muted" numberOfLines={2}>
-        {title ? `Tarea programada · ${title}` : 'Tarea programada'}
+        {line}
       </Text>
     </View>
   );
@@ -456,6 +458,7 @@ export function MessageView({
   onRetryTranscript,
   asks,
   routineTitle,
+  routineQuestion = false,
   me,
   guides,
   transcript = 'tap',
@@ -488,6 +491,8 @@ export function MessageView({
   asks?: AskControls;
   /** The title of the routine that started this answer, when the viewer sees it. */
   routineTitle?: string | null;
+  /** That routine is one of Dirección's questions (checkIns.ts). */
+  routineQuestion?: boolean;
   /** The viewer: a card for a routine they asked for is theirs to decide, owner or not. */
   me?: string;
   /** What an agent's guide cards can do here (guided-access.md). */
@@ -599,7 +604,7 @@ export function MessageView({
         below={below}
         onLongPress={message.state === 'working' ? undefined : onMenu}
       >
-        {message.routineId ? <RoutineLine title={routineTitle ?? null} /> : null}
+        {message.routineId ? <RoutineLine title={routineTitle ?? null} question={routineQuestion} /> : null}
         <StatusLine message={message} />
         {text ? <Markdown text={text} names={names} /> : null}
         {audio.map((a) => (

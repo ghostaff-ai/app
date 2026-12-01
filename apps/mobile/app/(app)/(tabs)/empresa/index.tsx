@@ -3,7 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Avatar } from '@/components/chat/Message';
-import { Brain, Buildings, Camera, CaretDown, FolderSimple, Handshake, Icon, LinkSimple, PencilSimple, SignOut, Trash, Tray, UserPlus, WhatsappLogo } from '@/components/icons';
+import { Brain, Buildings, Camera, ChatCircleDots, CaretDown, FolderSimple, Handshake, Icon, LinkSimple, PencilSimple, SignOut, Trash, Tray, UserPlus, WhatsappLogo } from '@/components/icons';
 import { AreaGoals, useAgentPhotos } from '@/components/photo/AreaGoals';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { ListRow, ListSection, RowIcon } from '@/components/ui';
@@ -220,6 +220,17 @@ export default function Empresa() {
           chevron
           onPress={() => router.push('/empresa/memoria')}
         />
+        {/* Dirección's questions are a personal space's only (direccion-goes-after-you.md, decision 2). */}
+        {active.kind === 'personal' ? (
+          <ListRow
+            testID="check-ins"
+            leading={<RowIcon icon={ChatCircleDots} />}
+            title={`Preguntas de ${MAIN_AGENT_NAME}`}
+            subtitle="Lo que te pregunta cada día, y a qué hora"
+            chevron
+            onPress={() => router.push('/empresa/preguntas')}
+          />
+        ) : null}
         <ListRow leading={<RowIcon icon={Tray} />} title="Registro" subtitle="Lo decidido, lo último primero" chevron onPress={() => router.push('/empresa/registro')} />
         <ListRow testID="files" leading={<RowIcon icon={FolderSimple} />} title="Archivos" subtitle="Fotos y documentos de los chats" chevron onPress={() => router.push('/archivos')} />
       </ListSection>

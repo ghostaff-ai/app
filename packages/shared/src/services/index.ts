@@ -38,6 +38,7 @@ import { ACTION_KIND, PROPOSAL_KIND } from '../models';
 import { type ChatMessage, type ChatThread, type DocumentPart, isDecisionQuotePart, type MessagePart, type OrgMember, type Reaction, waveformToDigits } from '../chat';
 import type { Routine, RoutineWhen, Weekday } from '../routines';
 import { INTERVIEW_STATUSES, type InterviewStatus, type SpaceInterview } from '../interview';
+import { checkInOf, isCheckInKey, type CheckInKey } from '../checkIns';
 import type { AgentPhoto, PhotoBlock, PhotoProposal, SkippedBlock } from '../photo';
 import { agentMemoryDir, COMPANY_MEMORY_DIR, memoryPath } from '../memory';
 
@@ -2174,6 +2175,7 @@ export interface RoutineRow {
   timezone: string;
   paused: boolean;
   paused_reason: Routine['pausedReason'];
+  check_in?: string | null;
   last_fired_at: string;
   created_at: string;
 }
@@ -2194,13 +2196,14 @@ export function routineFromRow(r: RoutineRow): Routine {
     timezone: r.timezone,
     paused: r.paused,
     pausedReason: r.paused_reason ?? null,
+    checkIn: isCheckInKey(r.check_in) ? r.check_in : null,
     lastFiredAt: r.last_fired_at,
     createdAt: r.created_at,
   };
 }
 
-const ROUTINE_COLUMNS =
-  'id, org_id, agent_id, created_by, title, instruction, kind, weekdays, month_day, hour, minute, timezone, paused, paused_reason, last_fired_at, created_at';
+export const ROUTINE_COLUMNS =
+  'id, org_id, agent_id, created_by, title, instruction, kind, weekdays, month_day, hour, minute, timezone, paused, paused_reason, check_in, last_fired_at, created_at';
 
 /** The routines the person sees in an organisation (or with one agent), oldest first. */
 export async function listRoutines(client: SupabaseClient, orgId: string, agentId?: string): Promise<Routine[]> {
@@ -2230,6 +2233,19 @@ const whenArgs = (w: RoutineInput) => ({
 export async function createRoutine(client: SupabaseClient, agentId: string, r: RoutineInput): Promise<Routine> {
   const { data, error } = await client
     .rpc('create_routine', { target_agent: agentId, ...whenArgs(r) })
+    .single<RoutineRow>();
+  if (error) throw error;
+  return routineFromRow(data);
+}
+
+/**
+ * Turns on one of Dirección's questions (checkIns.ts) in a personal space: a routine of the main
+ * agent's with the catalogue's words, at the hour given or the catalogue's.
+ */
+export async function createCheckIn(client: SupabaseClient, mainAgentId: string, key: CheckInKey, when?: RoutineWhen): Promise<Routine> {
+  const c = checkInOf(key);
+  const { data, error } = await client
+    .rpc('create_routine', { target_agent: mainAgentId, ...whenArgs({ ...(when ?? c.when), title: c.question, instruction: c.instruction }), check_in: key })
     .single<RoutineRow>();
   if (error) throw error;
   return routineFromRow(data);

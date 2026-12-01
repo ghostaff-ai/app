@@ -31,6 +31,8 @@ export const INTERVIEW_TOOL = 'entrevista';
 /** At most this many morning nudges in a row (interviewTurns.ts); the table's check says the same. */
 export const MAX_NUDGES = 3;
 export const QUICK_TOOL = 'ofrecer_respuestas';
+/** Dirección's tool to propose one of its questions (packages/shared/src/services/settings.ts). */
+export const CHECK_IN_TOOL = 'settings_create_check_in';
 
 export interface Interview {
   orgId: string;
@@ -136,6 +138,14 @@ function leftLine(kind: OrganizationKind, covered: string[]): string {
  * Dirección's `entrevista` and `ofrecer_respuestas` in a turn in its own chat. `ofrecer_respuestas`
  * only works inside a reply, which intercepts it (chat.ts); here it says so.
  */
+/**
+ * The end of the interview in a personal space (decision 2: check-ins are only there): Dirección
+ * offers the questions that fit what it learnt, as the usual approval card.
+ */
+export const CHECK_INS_OFFER =
+  `Después, ofrece una o dos preguntas de Dirección que encajen con lo que te ha contado, con ${CHECK_IN_TOOL} (sale una tarjeta que la persona aprueba): ` +
+  'por ejemplo, «¿Qué has hecho hoy?» a quien quiere llevar su día, o «¿Algún gasto?» a quien quiere controlar el dinero. Si nada encaja, no ofrezcas ninguna.';
+
 export function interviewTools(store: InterviewStore, ctx: { orgId: string; kind: OrganizationKind; userId: string }): AgentTools {
   const topics = INTERVIEW_TOPICS[ctx.kind];
   return {
@@ -177,7 +187,8 @@ export function interviewTools(store: InterviewStore, ctx: { orgId: string; kind
         return ok(
           'Entrevista terminada: ya tienes todos los temas. Tu mensaje ahora, sin más preguntas de la entrevista: ' +
             'dos o tres frases con lo que ya sabes y una cosa concreta que harás con ello desde hoy, y una propuesta para seguir. ' +
-            `No pongas respuestas rápidas salvo que acabes con una pregunta.`,
+            `No pongas respuestas rápidas salvo que acabes con una pregunta.` +
+            (ctx.kind === 'personal' ? ` ${CHECK_INS_OFFER}` : ''),
         );
       }
       return ok(leftLine(ctx.kind, iv.covered));

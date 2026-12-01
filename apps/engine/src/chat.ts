@@ -18,6 +18,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type AgentGhost, atLimit, type ChatMessage, isDocumentPart, isForwardPart, isVoicePart, type Limits, MAIN_AGENT_NAME, messageText, type OrganizationKind, splitMentions, type TokenUsage } from '@ghostaff/shared';
 import type { AccountAskPart, ActionPart, DecisionPart, EditableField, GuidePart, QuickRepliesPart } from '@ghostaff/shared';
+import type { CheckInKey } from '@ghostaff/shared';
+import { checkInLine } from './checkIns';
 import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, proposeDecision } from './decisionAsks';
 import { ASK_TOOL, ASK_TOOLS, askResumable, type AskStore, proposeAsk } from './accountAsks';
 import { DIGESTS_READ, type GeneralDigest, type GeneralStore, generalTools, heardBlock } from './generalDigest';
@@ -1403,6 +1405,8 @@ export interface RoutineAsk {
   from: string;
   /** Who made it: their routine's cards are theirs to decide. */
   userId: string;
+  /** Set when it is one of Dirección's questions (checkIns.ts): it asks instead of doing a task. */
+  checkIn?: CheckInKey | null;
 }
 
 /**
@@ -1417,14 +1421,24 @@ export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agen
   const mine = await reachOf(agent, undefined, { userId: ask.userId });
   const turns = await turnsOf(deps, thread.id, agent.id);
   const now = new Date(deps.now ? deps.now() : Date.now());
-  const line =
-    `${ask.from} (${stampOf(now.toISOString())}): ${ask.instruction}\n\n` +
-    `(Es su tarea programada «${ask.title}»: te la ha lanzado su horario y nadie está esperando delante. ` +
-    `Hazla y contesta para esa persona, con la forma de siempre: la conclusión primero y solo lo que importe. Si no hay nada que contarle, contesta exactamente ${NOTHING_NEW}, sin nada más, y no le llegará nada.)`;
+  const line = ask.checkIn
+    ? checkInLine(ask.checkIn, ask.from, stampOf(now.toISOString()))
+    : `${ask.from} (${stampOf(now.toISOString())}): ${ask.instruction}\n\n` +
+      `(Es su tarea programada «${ask.title}»: te la ha lanzado su horario y nadie está esperando delante. ` +
+      `Hazla y contesta para esa persona, con la forma de siempre: la conclusión primero y solo lo que importe. Si no hay nada que contarle, contesta exactamente ${NOTHING_NEW}, sin nada más, y no le llegará nada.)`;
   const last = turns[turns.length - 1];
   if (last?.role === 'user') last.content += `\n\n${line}`;
   else turns.push({ role: 'user', content: line });
-  const said = await writeReply(deps, replyId, agent, mine.system, turns, mine.tools, { threadId: thread.id, userId: ask.userId }, 'Con tu tarea programada');
+  const said = await writeReply(
+    deps,
+    replyId,
+    agent,
+    mine.system,
+    turns,
+    mine.tools,
+    { threadId: thread.id, userId: ask.userId },
+    ask.checkIn ? 'Preparando la pregunta' : 'Con tu tarea programada',
+  );
   await summarizeIfLong(deps, thread, agent);
   return said;
 }
