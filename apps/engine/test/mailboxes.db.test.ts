@@ -1,6 +1,6 @@
 // The mailboxes' store against a real Postgres, skipped unless one is given; CI's database lane gives one.
 // An organisation may have several mailboxes, one row each, beside its one row per signed-in account
-// (migration 20261201400000_mailboxes.sql). Against the local Supabase (`pnpm db:start`):
+// (migration 20261201600000_mailboxes.sql). Against the local Supabase (`pnpm db:start`):
 //
 //   pnpm test:db
 //
