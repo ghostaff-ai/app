@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-12-01): his space «Jaime»'s Dirección, and every future agent there, should know what his personal repo knows, and «necesito que eso sea actualizable desde Ghostaff y desde Claude Code, esto es clave»
 **Gate:** none
-**Next:** Jaime asks Dirección, from his phone, something only `perfil/` says, and asks it to file a note; check the note reaches GitHub as a commit
+**Next:** Jaime says whether the two test notes go (Open); then retire this plan
 
 ## Context
 
@@ -44,13 +44,13 @@ Memory goes in whole while it fits `COMPANY_MEMORY_BUDGET` (24 000 characters); 
 5b. [x] **Notes over the size limit, split.** The first tick (2026-12-01 21:21 UTC, no sync error) projected 43 of 47 notes: `perfil.md`, `wearable.md`, `trabajo/candidaturas.md` and `trabajo/radar.md` were over `MAX_MEMORY_CHARS` (10 240, also a check on `memories.content`) and were left out with only a line in the tick's summary. Jaime chose to split them in the repo rather than raise the limit: each stays as an index with its headings and the long sections go to a folder of its name (`perfil/caixabank.md`, `trabajo/candidaturas/2026-11.md`, `trabajo/radar/<fecha>-<búsqueda>.md`…), so links to the old files keep working; `trabajo/estrategia.md` too. The repo's `AGENTS.md` now says no file in `memoria/` goes over 9 000 characters, and how to split one (`jaimerd43/jaime` `f55274b`).
 6. [ ] Checked on beta, both ways:
    - [x] after a tick, `memories` for the space holds the repo's notes and `record_sync_error` is null;
-   - Dirección answers something only `perfil.md` says;
-   - a note edited and pushed from Claude Code reaches Ghostaff within a tick;
-   - a note Dirección files reaches GitHub as a commit.
+   - [x] Dirección answers something only `perfil.md` says: «Que hago en CaixaBank?» from the phone (2026-12-01 21:37 UTC), answered from `perfil/caixabank.md` and linking it;
+   - [x] a note edited and pushed from Claude Code reaches Ghostaff within a tick: the split (`f55274b`) was in `memories` at 21:30 UTC, the 66 paths equal to the repo's;
+   - [x] a note Dirección files reaches GitHub as a commit: «Apunta que trabajo de 8 a 5:30» → `7ae7196` by `ghostaff-registro[bot]` at 21:40:20 UTC, one line changed in `memoria/empresa/jaime.md`, nothing else touched.
 
 ## Open
 
-- **A note over the limit disappears silently** (a product gap, not this space's): the person and Dirección never learn it wasn't read. Its own follow-up: show it in the app's memory screen, or tell Dirección in its turn.
+- **A note over the limit disappears silently** (a product gap, not this space's): its own plan, [memory-note-over-limit.md](../ideas/memory-note-over-limit.md).
 
 - Two of Dirección's notes came from the beta check of [direccion-files-everything.md](direccion-files-everything.md) (a printer's quote photo, a dentist's appointment pasted as a test): carried over as they are; Jaime says whether they go.
 - The space is a `company` because beta has no personal space: anyone invited would see the whole record (finances, health, Lili). Fine while Jaime is its only member.
