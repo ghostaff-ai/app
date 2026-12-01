@@ -1,4 +1,4 @@
--- A note over the size limit keeps its row (20261201000000_memory_too_long.sql): the engine marks it
+-- A note over the size limit keeps its row (20261201600000_memory_too_long.sql): the engine marks it
 -- keeping the content it had, members read the mark, another organisation's member doesn't, and
 -- nobody but the engine marks.
 begin;

@@ -89,7 +89,7 @@ One fact, "this note is in the record but too long to read", stored once in the 
 
 ## File structure
 
-- `supabase/migrations/20261201000000_memory_too_long.sql` (new): `memories.too_long`, and `mark_memories_too_long`, the engine's (service role) upsert that sets `sha` and `too_long` and keeps the content.
+- `supabase/migrations/20261201600000_memory_too_long.sql` (new): `memories.too_long`, and `mark_memories_too_long`, the engine's (service role) upsert that sets `sha` and `too_long` and keeps the content.
 - `supabase/tests/database/memory_too_long.test.sql` (new): another organisation's member doesn't read the row; the function is the service role's only and keeps the content.
 - `apps/engine/src/memory.ts`: `MemoryFile.tooLong`, `MemoryStore.markTooLong` and `tooLongMemory`, `projectPlace`, `companyMemoryLines`, `ownMemoryLines`, `memory_view`.
 - `apps/engine/src/recordStore.ts`: the store over Supabase; `latestMemory` leaves too-long rows out.
