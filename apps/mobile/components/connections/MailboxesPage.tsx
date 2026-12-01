@@ -38,7 +38,8 @@ export default function MailboxesPage() {
   const { items, reload } = useConnections(active?.id ?? null);
   const desktop = useIsDesktop();
   const [chosen, setChosen] = useState<string | null>(null);
-  const [formFor, setFormFor] = useState<{ address: string; key: number } | null>(null);
+  // The form starts again (a new key) after each mailbox, or with an address for a new password.
+  const [form, setForm] = useState<{ address: string; server?: { host: string; port: number }; key: number }>({ address: '', key: 0 });
   const [note, setNote] = useState<string | null>(null);
   if (!active) return <Notice title="No encontramos esta conexión" />;
   const owner = active.role === 'owner';
@@ -76,7 +77,8 @@ export default function MailboxesPage() {
           mailbox={selected}
           onNewPassword={() => {
             setChosen(null);
-            setFormFor({ address: selected.hint, key: Date.now() });
+            const { host, port } = selected.settings;
+            setForm((f) => ({ address: selected.hint, server: host && port ? { host, port } : undefined, key: f.key + 1 }));
           }}
           onRemoved={async () => {
             setChosen(null);
@@ -93,12 +95,13 @@ export default function MailboxesPage() {
 
       {owner ? (
         <MailboxForm
-          key={formFor?.key ?? 'new'}
+          key={form.key}
           orgId={active.id}
-          initialAddress={formFor?.address ?? ''}
+          initialAddress={form.address}
+          initialServer={form.server}
           another={mailboxes.length > 0}
           onConnected={async (address) => {
-            setFormFor(null);
+            setForm((f) => ({ address: '', key: f.key + 1 }));
             setNote(`Conectado. Tus agentes ya pueden leer ${address}.`);
             await reload();
           }}
@@ -155,14 +158,27 @@ function SelectedMailbox({ orgId, mailbox, onNewPassword, onRemoved }: { orgId: 
 
 type Step = { at: 'address' } | { at: 'password'; address: string; lookup: MailServerLookup };
 
-function MailboxForm({ orgId, initialAddress, another, onConnected }: { orgId: string; initialAddress: string; another: boolean; onConnected: (address: string) => Promise<void> }) {
+function MailboxForm({
+  orgId,
+  initialAddress,
+  initialServer,
+  another,
+  onConnected,
+}: {
+  orgId: string;
+  initialAddress: string;
+  /** A mailbox's own server, for a new password: the form asks for it only if the lookup can't find it. */
+  initialServer?: { host: string; port: number };
+  another: boolean;
+  onConnected: (address: string) => Promise<void>;
+}) {
   const engine = useEngine();
   const c = usePalette();
   const [address, setAddress] = useState(initialAddress);
   const [step, setStep] = useState<Step>({ at: 'address' });
   const [password, setPassword] = useState('');
-  const [host, setHost] = useState('');
-  const [port, setPort] = useState('993');
+  const [host, setHost] = useState(initialServer?.host ?? '');
+  const [port, setPort] = useState(String(initialServer?.port ?? 993));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
