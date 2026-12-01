@@ -25,7 +25,8 @@ echo "== APIs"
 gcloud services enable --project "$P" \
   run.googleapis.com secretmanager.googleapis.com artifactregistry.googleapis.com \
   cloudresourcemanager.googleapis.com iam.googleapis.com iamcredentials.googleapis.com \
-  sts.googleapis.com aiplatform.googleapis.com cloudscheduler.googleapis.com fcm.googleapis.com
+  sts.googleapis.com aiplatform.googleapis.com cloudscheduler.googleapis.com fcm.googleapis.com \
+  cloudtasks.googleapis.com
 
 echo "== Service accounts"
 for a in engine:"Ghostaff engine" scheduler:"Ghostaff tick" runner:"Ghostaff agent runner" deployer:"Ghostaff CI deployer"; do
@@ -45,11 +46,17 @@ grant "$(sa engine)" roles/aiplatform.user
 # Android pushes: the engine sends through FCM v1 as itself (cloudmessaging.messages.create), to the
 # Firebase app on this same project (FIREBASE_PROJECT, scripts/env.sh; docs/plans/ongoing/decision-notifications.md).
 grant "$(sa engine)" roles/firebasecloudmessaging.admin
+# A push to a record (apps/engine/src/recordPush.ts): the engine queues the sync on Cloud Tasks, whose task calls
+# the engine back with the engine's own ID token, so the engine acts as itself on its tasks.
+grant "$(sa engine)" roles/cloudtasks.enqueuer
+retry gcloud iam service-accounts add-iam-policy-binding "$(sa engine)" --project "$P" \
+  --member "serviceAccount:$(sa engine)" --role roles/iam.serviceAccountUser >/dev/null
 # The runner has no role at all: it proves who it is to the engine with its ID token.
 # The deployer builds and deploys, and nothing else: no secret's value, no IAM on the project.
 grant "$DEPLOYER_SA" roles/run.admin
 grant "$DEPLOYER_SA" roles/artifactregistry.writer
 grant "$DEPLOYER_SA" roles/cloudscheduler.admin
+grant "$DEPLOYER_SA" roles/cloudtasks.queueAdmin # the queue of pushed records' syncs
 grant "$DEPLOYER_SA" roles/secretmanager.viewer # metadata only: which connectors have their secret
 for name in engine runner scheduler; do
   retry gcloud iam service-accounts add-iam-policy-binding "$(sa "$name")" --project "$P" \
@@ -103,6 +110,14 @@ else
   service_role >/dev/null || { echo "no service_role key from Supabase project $SUPABASE_REF: is the CLI signed in?" >&2; exit 1; }
   service_role | new_secret SUPABASE_SERVICE_ROLE_KEY
   echo "SUPABASE_SERVICE_ROLE_KEY created from Supabase project $SUPABASE_REF"
+fi
+# What a record's host signs each push with (apps/engine/src/recordPush.ts): random, one per environment. The
+# engine sets it on every record's hook itself, so no person ever needs it.
+if has_secret RECORD_WEBHOOK_SECRET; then
+  echo "RECORD_WEBHOOK_SECRET already there"
+else
+  openssl rand -hex 32 | tr -d '\n' | new_secret RECORD_WEBHOOK_SECRET
+  echo "RECORD_WEBHOOK_SECRET created"
 fi
 if [ "$P" != "$SHARED_FROM" ]; then
   # The shared apps' secrets, and our own apps with the makers (engine-app-*), copied with their labels.

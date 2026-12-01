@@ -10,6 +10,7 @@
 // answers 409 when a file's `sha` is not the one at the branch's tip.
 
 import { randomBytes } from 'node:crypto';
+import type { HookApi } from './recordPush';
 import type { RecordRepo } from './recordSync';
 
 type Fetch = typeof fetch;
@@ -265,6 +266,23 @@ export function forgejoAdmin(cfg: ForgejoConfig, f: Fetch = fetch, now: () => Da
         });
       for (const n of stale) await asUser(username, (auth) => call('DELETE', `/users/${username}/tokens/${encodeURIComponent(n)}`, undefined, auth));
       return stale.length;
+    },
+
+    /** The record's webhooks (recordPush.ts): the push hook that calls the engine. */
+    webhooks(repo: string): HookApi {
+      const config = (url: string, secret: string) => ({ url, content_type: 'json', secret });
+      return {
+        async list() {
+          const hooks = (await call<Array<{ id: number; config?: { url?: string } }>>('GET', `/repos/${repo}/hooks`)) ?? [];
+          return hooks.map((h) => ({ id: h.id, url: h.config?.url ?? '' }));
+        },
+        async create(url, secret) {
+          await call('POST', `/repos/${repo}/hooks`, { type: 'forgejo', active: true, events: ['push'], config: config(url, secret) });
+        },
+        async update(id, url, secret) {
+          await call('PATCH', `/repos/${repo}/hooks/${id}`, { active: true, events: ['push'], config: config(url, secret) });
+        },
+      };
     },
 
     /** How a run clones the record: the URL on the VPC, with the token as the password of the agent's user. */

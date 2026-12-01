@@ -53,6 +53,17 @@ else
   echo "== WhatsApp off: no number in scripts/env.sh or not all of meta-app-secret, whatsapp-token, whatsapp-verify-token in $P"
 fi
 
+# A push to a record syncs its organisation at once (apps/engine/src/recordPush.ts): the host signs with
+# RECORD_WEBHOOK_SECRET (scripts/setup-env.sh), and the sync runs from the queue below. Without the secret, the tick
+# alone syncs.
+SYNC_QUEUE=record-sync
+ENV_VARS="$ENV_VARS,RECORD_SYNC_QUEUE=projects/$P/locations/$R/queues/$SYNC_QUEUE"
+if gcloud secrets versions list RECORD_WEBHOOK_SECRET --project "$P" --filter 'state=ENABLED' --format 'value(name)' 2>/dev/null | grep -q .; then
+  SECRETS="$SECRETS,RECORD_WEBHOOK_SECRET=RECORD_WEBHOOK_SECRET:latest"
+else
+  echo "== Pushes to records off: no RECORD_WEBHOOK_SECRET in $P (scripts/setup-env.sh)"
+fi
+
 # Our record store (scripts/setup-record-store.sh): when its address and its admin's token exist, the engine
 # reaches Forgejo over the VPC. Only private ranges go through it; everything else leaves as before.
 NETWORK_FLAGS=()
@@ -64,6 +75,11 @@ if [ -n "$RECORD_STORE_IP" ] && gcloud secrets versions list FORGEJO_ADMIN_TOKEN
 else
   echo "== Record store off: no address record-store or no FORGEJO_ADMIN_TOKEN in $P"
 fi
+
+echo "== The queue of pushed records' syncs: a few at once, retried for a few minutes; the tick catches the rest"
+if gcloud tasks queues describe "$SYNC_QUEUE" --location "$R" --project "$P" >/dev/null 2>&1; then VERB=update; else VERB=create; fi
+gcloud tasks queues "$VERB" "$SYNC_QUEUE" --location "$R" --project "$P" \
+  --max-concurrent-dispatches 5 --max-attempts 5 --min-backoff 10s --max-backoff 300s >/dev/null
 
 echo "== Build and push $IMAGE"
 # Cloud Run runs amd64: built for it even on an Apple Silicon Mac (emulated, slower).

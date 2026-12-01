@@ -7,6 +7,7 @@ import { memoryPath } from '@ghostaff/shared';
 import { type MemoryPlace, type MemoryStore, placeDir } from './memory';
 import type { RecordFilesStore } from './recordFiles';
 import type { RecordAgent } from './recordProvision';
+import type { RecordPushStore } from './recordPush';
 import type { RecordOrg, RecordSyncStore } from './recordSync';
 
 type OrgRow = { id: string; slug: string; record_host: 'github' | 'ghostaff' | null; record_repo: string | null; record_installation: number | null };
@@ -19,7 +20,7 @@ const toOrg = (r: OrgRow): RecordOrg | null => {
   return null;
 };
 
-export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore {
+export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<RecordPushStore, 'orgsOfRecord'> {
   return {
     async orgsWithRecord() {
       const { data, error } = await db.from('organizations').select(ORG).not('record_repo', 'is', null).returns<OrgRow[]>();
@@ -30,6 +31,13 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore {
       const { data, error } = await db.from('organizations').select(ORG).eq('id', orgId).maybeSingle<OrgRow>();
       if (error) throw error;
       return data ? toOrg(data) : null;
+    },
+    async orgsOfRecord(host, repo) {
+      // A repo's name in any case (GitHub's are case-insensitive), and never a pattern: `_` and `%` are themselves.
+      const exact = repo.replace(/[\\%_]/g, (c) => `\\${c}`);
+      const { data, error } = await db.from('organizations').select(ORG).eq('record_host', host).ilike('record_repo', exact).returns<OrgRow[]>();
+      if (error) throw error;
+      return (data ?? []).flatMap((r) => toOrg(r) ?? []);
     },
     async orgsWithoutRecord() {
       const { data, error } = await db

@@ -19,6 +19,7 @@ import { agentUsername, forgejoAdmin, forgejoRepo, recordRepoName } from '../src
 import { preReceiveHook } from '../src/recordHook';
 import { gitBlobSha, memoryTools, type MemoryFile, type MemoryStore } from '../src/memory';
 import { projectRecord, type RecordFile, type RecordFilesStore } from '../src/recordFiles';
+import { ensureHook, pushHookUrl } from '../src/recordPush';
 
 const url = process.env.FORGEJO_TEST_URL;
 const token = process.env.FORGEJO_TEST_TOKEN;
@@ -121,5 +122,19 @@ describe.skipIf(!url || !token)('the record store, live', () => {
     expect(copy.get('marca/logo.png')).toMatchObject({ content: null, size: 4 });
     expect(copy.get('AGENTS.md')).toMatchObject({ content: 'La empresa\n', size: 11 });
     expect(synced).toBe(now.sha);
+  });
+  it('the push hook to the engine: made once, rewritten for a new secret, beside a hook it does not own', async () => {
+    const admin = forgejoAdmin({ url: url!, adminToken: token!, adminUser: 'ghostaff' });
+    const repo = recordRepoName(randomUUID());
+    await admin.ensureOwner();
+    await admin.ensureRecord(repo, [{ path: 'AGENTS.md', content: 'La empresa\n' }], preReceiveHook('ghostaff', []));
+    const api = admin.webhooks(repo);
+    const engine = 'https://engine-1.europe-west1.run.app';
+    const base = `${engine}/records/push/forgejo`;
+    await api.create('https://engine-2.europe-west1.run.app/records/push/forgejo?v=0', 'other');
+    expect(await ensureHook(api, base, pushHookUrl(engine, 'forgejo', 's1'), 's1')).toBe('made');
+    expect(await ensureHook(api, base, pushHookUrl(engine, 'forgejo', 's1'), 's1')).toBe('there');
+    expect(await ensureHook(api, base, pushHookUrl(engine, 'forgejo', 's2'), 's2')).toBe('updated');
+    expect((await api.list()).map((h) => h.url).sort()).toEqual([pushHookUrl(engine, 'forgejo', 's2'), 'https://engine-2.europe-west1.run.app/records/push/forgejo?v=0']);
   });
 });

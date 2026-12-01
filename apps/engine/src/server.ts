@@ -38,6 +38,7 @@ import { localCronSeconds, startLocalCron } from './localCron';
 import { provisionRecords } from './recordProvision';
 import { recordAgentsOf, supabaseMemoryStore, supabaseRecordFiles, supabaseRecordStore } from './recordStore';
 import { canReach, chatMemory, openDecision, recordRepoOf, type RecordSyncDeps, syncAll, syncOrg } from './recordSync';
+import { cloudTasksQueue, ensurePushHooks, inlineQueue, type RecordPushDeps } from './recordPush';
 import { decisionBriefs } from './decisionAsks';
 import { expireRuns } from './jobs';
 import { resumeDue } from './runResume';
@@ -181,8 +182,9 @@ const forgejo: ForgejoConfig | null =
   forgejoUrl && forgejoToken ? { url: forgejoUrl, adminToken: forgejoToken, adminUser: process.env.FORGEJO_ADMIN_USER ?? 'ghostaff' } : null;
 if (!forgejo) log.warn('engine.config.recordStore.off', { reason: 'record store off: set FORGEJO_URL and FORGEJO_ADMIN_TOKEN.' });
 const forgejoAdminClient = forgejo ? forgejoAdmin(forgejo) : null;
+const recordStore = supabaseRecordStore(admin);
 const recordSync: RecordSyncDeps = {
-  store: supabaseRecordStore(admin),
+  store: recordStore,
   tokens: githubAppId && githubAppKey ? repoTokens(async () => ({ appId: githubAppId, privateKey: githubAppKey })) : null,
   forgejo,
   files: supabaseRecordFiles(admin),
@@ -286,6 +288,32 @@ if (!gcpProject) log.warn('engine.config.voiceNotes.off', { reason: 'voice notes
 const transcriber = gcpProject
   ? vertexTranscriber({ project: gcpProject, model: process.env.TRANSCRIBE_MODEL || DEFAULT_TRANSCRIBE_MODEL, request: googleRequest })
   : undefined;
+// Every push to a record seen at once (recordPush.ts): the host calls /records/push/<host> signed with this
+// environment's secret, and a Cloud Tasks queue runs the sync in a request of its own. Without the secret, the
+// tick alone syncs; without the queue (a local engine), the push's own request does.
+const recordWebhookSecret = process.env.RECORD_WEBHOOK_SECRET?.trim() || null;
+const recordSyncQueue = process.env.RECORD_SYNC_QUEUE?.trim();
+if (!recordWebhookSecret) log.warn('engine.config.recordPush.off', { reason: 'pushes to records are seen by the tick only: set RECORD_WEBHOOK_SECRET.' });
+const syncOne = async (org: Parameters<typeof syncOrg>[1]) => {
+  const r = await syncOrg(recordSync, org);
+  log.info('engine.record.sync.push.finished', { orgId: r.org, ok: r.ok, summary: r.summary });
+  return r.ok;
+};
+const recordPush: RecordPushDeps = {
+  secret: recordWebhookSecret,
+  store: recordStore,
+  reaches: (org) => canReach(recordSync, org),
+  queue:
+    recordSyncQueue && engineAccount
+      ? cloudTasksQueue({ queue: recordSyncQueue, publicUrl, serviceAccount: engineAccount }, googleRequest)
+      : inlineQueue(async (orgId) => {
+          const org = await recordSync.store.orgWithRecord(orgId);
+          if (org && canReach(recordSync, org)) await syncOne(org);
+        }),
+  sync: syncOne,
+  callers: { fromToken: caller, audience: publicUrl, allowed: engineAccount ? [engineAccount.toLowerCase()] : [] },
+};
+const githubRecordToken = githubAppId && githubAppKey ? freshRepoToken(async () => ({ appId: githubAppId, privateKey: githubAppKey })) : null;
 const routineStore = supabaseRoutineStore(admin);
 const cronCallers = (process.env.CRON_CALLERS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 
@@ -303,6 +331,16 @@ const cron = {
           const made = await provisionRecords({ store: recordSync.store, admin: forgejoAdminClient, adminUser: forgejo.adminUser, agentsOf: (orgId) => recordAgentsOf(admin, orgId) });
           for (const m of made) log.info('engine.tick.records.provision.succeeded', { summary: m });
           return made.length;
+        },
+        fallback: 0,
+      },
+      // Every record has its push hook to this engine, those just made included.
+      pushHooks: {
+        run: async () => {
+          if (!recordWebhookSecret) return 0;
+          const notes = await ensurePushHooks({ store: recordSync.store, secret: recordWebhookSecret, publicUrl, forgejo: forgejoAdminClient, githubToken: githubRecordToken });
+          for (const n of notes) log.info('engine.tick.pushHooks.org.finished', { summary: n });
+          return notes.length;
         },
         fallback: 0,
       },
