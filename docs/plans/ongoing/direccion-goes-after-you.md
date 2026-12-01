@@ -83,6 +83,15 @@ Taken (Jaime, 2026-12-01, on the mocks):
 
 Alternatives weighed: a streak first (Duolingo: strong habit, but it turns Dirección into a nag and rewards answering, not telling), and the ghost changing look per level (delightful, but needs new 3D work from Berto; can come on top later).
 
+### A person and a company grow differently (Jaime, 2026-12-01, open)
+
+Jaime: the mocks lean too much on him; another person may not want Dirección like that, and a company is a different game: «un agente que sube de nivel según los subagentes creados, las rutinas, las decisiones, las tools que se le mete». Proposed (PR 4, waiting for his word):
+
+- **One mechanic, two measures.** Dirección has a level in every space; what raises it depends on the kind of space.
+  - **Personal:** what it knows of you (notes in memory, answers, ways in connected), as in the mocks.
+  - **Company:** what the team does without you: agents hired below Dirección, routines running, decisions answered and rules signed (the autonomy ladder, app-design.md decision 10; Jaime's own proposal of 2026-11-15 in gamification.md), tools connected, people invited. Each level unlocks or names the next real step («conecta la facturación y Finanzas te cierra el mes»).
+- **Never forced.** The interview takes «Ahora no» and never comes back by itself; check-ins are off by default; the level is shown quietly (no pushes of its own), and a switch in Ajustes hides it, which Dirección can also change (rule 6).
+
 ## Rejected
 
 - **Check-ins as push-only questions outside the chat.** The answer must reach Dirección's chat to be filed and seen in context; a push that opens the chat does that with what exists.
@@ -109,7 +118,7 @@ Alternatives weighed: a streak first (Duolingo: strong habit, but it turns Direc
 ## Tasks
 
 - [x] Jaime's OK on the design and the open questions (2026-12-01)
-- [ ] PR 1: the interview, landed with `pnpm pr:land`
+- [ ] PR 1: the interview, landed with `pnpm pr:land` — ghostaff-ai/app#177; checked on the local stack on the web with a real model (opening, one-tap answers, progress in the header, the ending with a summary and the Google card, the offer to an existing space). Not checked: the iPhone simulator (its app is a release build and the disk was full for a native build), a voice note as an answer, the morning nudge firing for real
 - [ ] PR 2: check-ins, landed
 - [ ] PR 3: ways in, landed
 - [ ] PR 4: growth, landed
