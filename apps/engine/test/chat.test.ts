@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import type { DecisionOpener } from '../src/decisionAsks';
 import type { GeneralStore } from '../src/generalDigest';
-import { type AiAccount, AiFailure, type AiUse, type ChatAgent, type ChatDeps, type ChatStore, filingNote, retryPausedReplies, type ChatThreadHead, type Level, paragraphAfterTools, systemPrompt, toTurns, waitingRuns, whoAnswers, type Writer } from '../src/chat';
+import { type AiAccount, AiFailure, type AiUse, type ChatAgent, type ChatDeps, type ChatStore, filingNote, retryPausedReplies, type ChatThreadHead, type Level, type ModelTurn, paragraphAfterTools, systemPrompt, toTurns, waitingRuns, whoAnswers, type Writer } from '../src/chat';
 import { CONVERSATION_TOOL, type ConversationSummary, type MessageQuery, stampOf } from '../src/context';
 import type { AskRecord, AskStore } from '../src/accountAsks';
 import type { AsPerson } from '../src/settings';
@@ -76,6 +76,8 @@ function setup(
     pausing?: boolean;
     /** The space's kind: a company unless said (welcome-and-spaces.md). */
     kind?: 'company' | 'personal';
+    /** Photos sent in the chat, from the bucket (files.ts). */
+    photoOf?: (path: string) => Promise<Uint8Array>;
   } = {},
 ) {
   const threadAgent = opts.agent ?? finanzas;
@@ -89,9 +91,6 @@ function setup(
   const summaries = new Map<string, ConversationSummary>(opts.summary ? [[AGENT, opts.summary]] : []);
   const searched: Array<{ threadId: string } & MessageQuery> = [];
   let working: string | null = null;
-  let startedAt = 0; // where the reply sits: it was created when it started
-  const replier = new Map<string, ChatAgent>();
-  const replyTo = new Map<string, string | null>();
   const paused = new Map<string, Date>();
   const chat: ChatStore = {
     levelFor: async (a, u) => levels[a === REDES ? `${u}/redes` : u] ?? 'none',
@@ -114,28 +113,30 @@ function setup(
       searched.push({ threadId, ...q });
       return [];
     },
-    // The reply joins the thread once finished, as the database would show it.
+    // The reply is in the thread from the moment it starts, «working» and empty, as the database inserts it.
     startReply: async (thread, agent, _steps, o) => {
       if (working) return null;
       working = `reply-${agent.name}-${messages.length}`;
-      replier.set(working, agent);
-      replyTo.set(working, o?.replyTo ?? null);
-      startedAt = messages.length;
+      messages.push({
+        ...msg({ id: working, authorKind: 'agent', authorAgentId: agent.id, authorUserId: null, authorName: agent.name, text: '', parts: [] }),
+        state: 'working',
+        replyTo: o?.replyTo ?? null,
+      });
       return working;
     },
     updateReply: async (id, patch) => {
       updates.push({ id, ...patch });
-      if (patch.state && patch.state !== 'working') {
-        working = null;
-        const a = replier.get(id) ?? finanzas;
-        messages.splice(startedAt, 0, {
-          ...msg({ id, authorKind: 'agent', authorAgentId: a.id, authorUserId: null, authorName: a.name, text: patch.text ?? '' }),
-          replyTo: replyTo.get(id) ?? null,
-        });
-      }
+      const at = messages.findIndex((m) => m.id === id);
+      const reply = messages[at];
+      if (!reply) return;
+      if (patch.text !== undefined) reply.parts = [{ type: 'text', text: patch.text }];
+      if (patch.state) reply.state = patch.state as ChatMessage['state'];
+      if (patch.state && patch.state !== 'working') working = null;
     },
     deleteMessage: async (id) => {
       if (id === working) working = null;
+      const at = messages.findIndex((m) => m.id === id);
+      if (at >= 0) messages.splice(at, 1);
       paused.delete(id);
     },
     ...(opts.pausing
@@ -187,6 +188,7 @@ function setup(
       links: opts.links,
       general: opts.heard,
       jobs: opts.jobs,
+      photoOf: opts.photoOf,
     };
   const app = createApp({
     store: {} as never,
@@ -1506,6 +1508,32 @@ describe("the organisation's memory in the chat (business-brain.md)", () => {
       await plain.call('ana', `/threads/${THREAD}/reply`);
       expect(lastTurn(plain.asked).content).not.toContain('[Ghostaff:');
       expect(filed.asked[0]!.system).toBe(plain.asked[0]!.system);
+    });
+
+    it('hands Dirección the photo sent to it as a picture, with the note, though its reply is already in the thread (beta, 2026-12-01)', async () => {
+      const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+      const read: string[] = [];
+      const photoOf = async (path: string) => (read.push(path), jpeg);
+      const { call, asked } = setup({ agent: secretaria, memory: memory(true), photoOf, messages: [msg({ text: '', parts: [photo] })] });
+      await call('ana', `/threads/${THREAD}/reply`);
+      const last = (asked[0]!.messages as ModelTurn[]).at(-1)!;
+      expect(read).toEqual([photo.path]);
+      expect(last.images).toEqual([{ mediaType: 'image/jpeg', data: Buffer.from(jpeg).toString('base64') }]);
+      expect(last.content).toContain('[Ghostaff: con esto te han pasado una foto.');
+    });
+
+    it('sends no picture of a photo it has already answered', async () => {
+      const photoOf = async () => new Uint8Array([1]);
+      const answered = [
+        msg({ text: '', parts: [photo] }),
+        msg({ text: 'Archivado en vida/fotos.md.', authorKind: 'agent', authorAgentId: AGENT, authorUserId: null, authorName: 'Secretaría' }),
+        msg({ text: 'Gracias' }),
+      ];
+      const { call, asked } = setup({ agent: secretaria, memory: memory(true), photoOf, messages: answered });
+      await call('ana', `/threads/${THREAD}/reply`);
+      const turns = asked[0]!.messages as ModelTurn[];
+      expect(turns.flatMap((t) => t.images ?? [])).toEqual([]);
+      expect(turns.at(-1)!.content).not.toContain('[Ghostaff:');
     });
 
     it('adds no note for another agent, in General, or without the memory', async () => {

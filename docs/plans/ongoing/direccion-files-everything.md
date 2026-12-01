@@ -2,7 +2,7 @@
 
 **Priority:** high — step 2 of [direccion-knows-you.md](../ideas/direccion-knows-you.md): on beta on 2026-11-30 Dirección had filed one note across every space
 **Gate:** none
-**Next:** Dirección doesn't see the photos sent to its chat on beta (task 4); a voice note and a personal space are still unchecked there
+**Next:** on beta, send Dirección a photo and check its reply says what it shows (PR 2, task 4); a voice note and a personal space are still unchecked there
 
 ## The problem
 
@@ -38,9 +38,20 @@ Rejected: the engine filing by itself (a note per file, written without the mode
    - Asked after about the course and the appointment: answered both, linking each note.
    - Not checked on beta: a voice note (the web can't record from here) and a personal space's prompt.
 
+### PR 2: the photo and the note reach the turn
+
+On beta on 2026-12-01 the photo of task 4 reached the model as a line only. **Cause:** `startReply` inserts the reply in the thread, `working` and empty, *before* the turn is read (`turnsOf`), and `cutAt` keeps it (an agent message whose `replyTo` is the one asked). `withPhotos` and `newest` took «after the agent's last message», which was that empty reply, so nothing came after it: no photo **and no filing note**, ever, in any chat. What task 4 filed it filed from the prompt alone. The tests missed it because their fake stores (`chat.test.ts`, `files.test.ts`, `shares.test.ts`) added the reply only when it finished; the database doesn't.
+
+Ruled out: the subscription writer. Real Claude Code (2026-12-01, on this Mac) with `claudeArgs`'s exact arguments (`--tools Read`, `--mcp-config` with the tools server, `--allowedTools mcp__ghostaff,Read(//…/photos/photo-1.jpg)`, working folder `photos/`) opened the photo with `Read` and described it. The Messages API's image blocks were right too.
+
+1. [x] Tests first: the three fakes insert the reply `working` at `startReply`, as the database does (the note's test and `files.test.ts`'s photo went red, as on beta); a turn with a photo hands the model the picture and the note; a photo already answered goes as a line; the Messages API sends the image block before the text with the tools on (`chatStore.test.ts`); the subscription writer's tests already covered the photo with the tools server.
+2. [x] `chat.ts`: `newest` counts an agent's last **finished** word (`state = 'done'`); `withPhotos` uses it. The subscription's prompt line no longer calls every photo «de la pantalla de la persona» (it was a guide's).
+3. [ ] `pnpm check`, landed with `pnpm pr:land`.
+4. [ ] On beta: a photo sent to Dirección is described in its reply, and the filing note reaches its turn.
+
 ### Follow-ups (each its own PR)
 
-- **Dirección sees the photos in its chat on beta.** On 2026-12-01 a JPEG photo sent alone reached the reply as a line only (task 4). Find where it is lost: `fileStore.get` of the `documents` path (`server.ts` `photoOf`), the subscription writer's `Read` of the run's `photos/` folder (`claudeWriter.ts`, `--tools Read`, `Read(//…)`) with the tools server on, or the Messages API's image blocks; then a test that a chat turn with a photo hands the model the image.
+- **The other chat test fakes** (`voiceNotes`, `jobs`, `guides`, `routines`, `runner`) still add the reply only when it finishes, unlike the database; they pass, but a test that reads «after the agent's last word» through them would miss this bug again. One fake shared by every chat test would stop the drift.
 
 - **Dirección reads PDFs.** Today it sees JPEG photos only (`withPhotos`, at most 4 of the newest); a PDF is a line naming it, so what it files of one is only that it arrived. A document block on the Messages API (`streamWith` in `chatStore.ts`) and the file written into the run's folder on the subscription (`claudeWriter.ts`, as photos are), as business-brain.md PR 2 designed.
 - **A share marked as one.** `POST /agents/:id/shares` (share-sheet.md) writes ordinary messages, so a shared text without a link reads as typed text. A part saying it came from the share sheet would let `filingNote` name it too.

@@ -42,4 +42,32 @@ describe('a reply through the Messages API', () => {
     expect(JSON.parse(String(log.mock.calls.at(-1)?.[0]))).toMatchObject({ severity: 'INFO', message: 'engine.chat.usage.recorded', cacheRead: 12_000, cacheWrite: 300, input: 40 });
     log.mockRestore();
   });
+
+  it("sends a turn's photos as image blocks before its text, with the tools on too", async () => {
+    const { client, requests } = fakeClient({ input_tokens: 1, output_tokens: 1 });
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const tools = { ...NO_TOOLS, specs: [{ name: 'memory_view', description: 'd', input_schema: { type: 'object' as const, properties: {} } }] };
+    await streamWith(client as never)({
+      system: 'sys',
+      messages: [
+        { role: 'user', content: 'Ana: hola' },
+        { role: 'assistant', content: 'Dime.' },
+        { role: 'user', content: 'Ana: [Archivo: foto.jpg (image/jpeg, 55 kB)]', images: [{ mediaType: 'image/jpeg', data: 'AAAA' }] },
+      ],
+      tools,
+      onText: () => {},
+      onTool: () => {},
+    });
+    const messages = requests[0]?.messages as Array<{ role: string; content: unknown }>;
+    expect(messages[0]).toEqual({ role: 'user', content: 'Ana: hola' });
+    expect(messages[2]).toEqual({
+      role: 'user',
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } },
+        { type: 'text', text: 'Ana: [Archivo: foto.jpg (image/jpeg, 55 kB)]' },
+      ],
+    });
+    expect((requests[0]?.tools as unknown[]).length).toBeGreaterThan(0);
+    vi.restoreAllMocks();
+  });
 });
