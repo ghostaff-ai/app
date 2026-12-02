@@ -46,6 +46,7 @@ On iOS, the first read of the session after this build moves it from AsyncStorag
 5. [x] Prebuild and build on the simulator: a photo shared from Fotos reached Dirección's chat in the personal space on the local engine (2026-11-30).
 6. [ ] Land; a beta build to TestFlight (`eas build --local`; the extension needs its own provisioning profile).
    - [x] Apple side (Álvaro, 2026-11-30): App Group `group.ai.ghostaff.app.beta` registered on team `8HWS4483VD` and assigned to `ai.ghostaff.app.beta` and `ai.ghostaff.app.beta.share`. Jaime was already Admin in App Store Connect (his invitation had been accepted); on an Individual team, Identifiers are likely reachable only by the Account Holder (not checked). The change invalidated both App IDs' provisioning profiles: the next beta build lets EAS regenerate them. Production (`group.<prod bundle id>`) still needs the same before its first build with the extension.
+   - [x] Beta profiles (Álvaro, 2026-12-02): the share extension's profile `69TP95F6W2` is in EAS, on Beta's distribution certificate. Made with `npx eas-cli credentials -p ios`, profile `beta`, then Build Credentials → All; it needs the Account Holder's Apple ID on this Individual team. On Linux, `eas build -p ios --local` stops with «macOS is required» before it reaches the credentials step, and `npx eas` alone doesn't resolve (use `eas-cli`).
 
 ### PR 2: «Nota de voz a Dirección»
 App Intent and App Shortcut, a Control Center control, and Dirección offering to put it on the Action button.
