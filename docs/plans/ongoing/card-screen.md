@@ -31,3 +31,12 @@ What he saw was a photo proposal from Dirección (agent-photo.md): «¿Añado «
 ## Left to the builder
 
 The routes (one per kind under `decision/`, or the kind as a parameter), and whether the action's screen links to its conversation besides «Pregúntale».
+
+## PR 1, tasks
+
+- [ ] **Where a card opens** (`lib/deck.ts`): `decisionHref` sends each kind to its own screen: `/decision/<id>`, `/decision/accion/<id>`, `/decision/foto/<agentId>`. `deck.test.ts`, `ActionInDeck` and `ProposalInDeck` expect the new routes.
+- [ ] **One answering function** (`lib/answerCard.ts`): `answerCard(engine, card, 'ok' | 'no', option?)`: a proposal through the engine (`answerPhotoProposal`), an action through the engine (`decideAction`), a decision with `answerDecision`. `useDeck.act` calls it for everything but «Más tarde»; the action's and the proposal's screen call it too.
+- [ ] **An action or a proposal by its route** (`useCard(kind, id)` in `lib/hooks/useDecisions.ts`): the one card out of `listPendingActions` or `listPhotoProposals`; gone (answered elsewhere) reads as «Ya no está pendiente».
+- [ ] **The screen** (`components/card/`): the header (who asks, when) and «Pregúntale a <agente>» shared by `DecisionView` and a new `CardView` for actions and proposals. `DecisionView` shows the context open and the box instead of the small «Preguntar a» link. `CardView` shows the action's preview, or the proposal's block, its why and what the photo is, and its two buttons; an answer reloads the deck and goes back. Routes `app/(app)/decision/accion/[id].tsx` and `decision/foto/[agentId].tsx`.
+- [ ] **The card says it opens** (`DecisionDeck.tsx`, `Face`): «Ver detalles · Preguntar» in ink with a caret, for every kind, instead of the muted «Toca para…» line.
+- [ ] **Checked**: jest for the routes, the loader and both screens; `answer-decision.yaml` still passes (it taps the card and answers on the screen); on the web against the local stack, a decision, an action and a proposal each opened, asked about and answered.
