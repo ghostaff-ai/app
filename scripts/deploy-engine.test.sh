@@ -18,7 +18,9 @@ case "$*" in
   "auth print-access-token"*) echo token ;;
   "run services list"*) [ "${FAKE_SERVICE:-0}" = 1 ] && echo engine; exit 0 ;;
   "run services describe"*) echo '{"status":{"traffic":[{"revisionName":"engine-00001","percent":100},{"revisionName":"engine-00002","tag":"'"$FAKE_TAG"'","url":"https://'"$FAKE_TAG"'---engine-1.europe-west1.run.app"}]}}' ;;
-  "secrets describe"* | "compute addresses describe"* | "secrets versions list"*) exit 1 ;;
+  # FAKE_SECRETS: the secrets this project holds, space-separated; none by default.
+  "secrets describe"*) for s in ${FAKE_SECRETS:-}; do [ "$3" = "$s" ] && exit 0; done; exit 1 ;;
+  "compute addresses describe"* | "secrets versions list"*) exit 1 ;;
   "scheduler jobs describe"*) exit 0 ;;
 esac
 FAKE
@@ -73,6 +75,20 @@ fi
 
 # The first deploy not ready: fails.
 deploy 0 'nothing' && fail "first, not ready: exited 0"
+
+# Ghostaff's WhatsApp and Instagram: each on with its three secrets, the Meta app's secret passed once.
+FAKE_SECRETS="meta-app-secret whatsapp-token whatsapp-verify-token instagram-channel-token instagram-verify-token" deploy 1 '*' ||
+  fail "channels: exited $? ($(tail -3 "$fakes/out"))"
+deployed=$(grep "run deploy engine" "$fakes/log")
+[[ "$deployed" == *"INSTAGRAM_ACCOUNT_ID=17841457569222513,INSTAGRAM_USERNAME=ghostaff.ai"* ]] || fail "channels: Instagram's ids not set"
+[[ "$deployed" == *"INSTAGRAM_CHANNEL_TOKEN=instagram-channel-token:latest"* ]] || fail "channels: Instagram's token not set"
+[[ "$deployed" == *"WHATSAPP_TOKEN=whatsapp-token:latest"* ]] || fail "channels: WhatsApp's token not set"
+[ "$(grep -o 'META_APP_SECRET=' <<<"$deployed" | wc -l | tr -d ' ')" = 1 ] || fail "channels: the Meta app's secret not passed exactly once"
+# Without Instagram's token, Instagram stays off and says why; WhatsApp is unaffected.
+FAKE_SECRETS="meta-app-secret whatsapp-token whatsapp-verify-token instagram-verify-token" deploy 1 '*' || fail "channels, no token: exited $?"
+grep -q "Instagram off: no instagram-channel-token in ghostaff-beta" "$fakes/out" || fail "channels, no token: no reason printed"
+grep "run deploy engine" "$fakes/log" | grep -q "INSTAGRAM_" && fail "channels, no token: Instagram set anyway"
+grep "run deploy engine" "$fakes/log" | grep -q "WHATSAPP_TOKEN=" || fail "channels, no token: WhatsApp dropped"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failure(s)" >&2

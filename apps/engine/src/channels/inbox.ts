@@ -1,4 +1,4 @@
-// What a person sends to Ghostaff's WhatsApp (later its Instagram) lands in their main agent's chat
+// What a person sends to Ghostaff's WhatsApp or its Instagram lands in their main agent's chat
 // (docs/plans/ongoing/whatsapp-instagram-channels.md), as a share from the iPhone does (shares.ts): text
 // as a message, a photo or a document as a file, an audio as a voice note. Ghostaff knows the person by
 // who sends: a sender is linked once, with a code from the app («vincular K7M2QX»). A stranger gets one
@@ -23,6 +23,7 @@ import { keepNote, transcribeMessage, type VoiceNoteDeps } from '../voiceNotes';
 export type InboundContent =
   | { kind: 'text'; text: string }
   /** A file to fetch from the platform by `ref`; an audio (`voice`) becomes a voice note. */
+  /** `mediaType` is empty when only the download can tell (an Instagram file). */
   | { kind: 'media'; ref: string; mediaType: string; name: string; caption: string; voice: boolean }
   | { kind: 'unsupported' };
 
@@ -40,8 +41,8 @@ export interface ChannelApi {
   /** A file's bytes, at most `max` (a 413 Refusal beyond). */
   download(ref: string, max: number): Promise<{ bytes: Uint8Array; mediaType: string }>;
   sendText(to: string, text: string): Promise<void>;
-  /** The blue ticks: Ghostaff has it. */
-  markRead(messageId: string): Promise<void>;
+  /** The blue ticks, or Instagram's «visto»: Ghostaff has it. */
+  markRead(messageId: string, from: string): Promise<void>;
 }
 
 /** A space the person belongs to, with its main agent. */
@@ -172,7 +173,7 @@ async function handle(deps: InboxDeps, api: ChannelApi, inbound: Inbound): Promi
     await answer(api, inbound, REPLIES.notSaved(stored), 'not_saved');
     return null;
   }
-  await api.markRead(inbound.id).catch((e) => log.warn('engine.channels.read.failed', { channel, error: e }));
+  await api.markRead(inbound.id, from).catch((e) => log.warn('engine.channels.read.failed', { channel, error: e }));
   return { userId: link.userId, ...stored };
 }
 
@@ -209,11 +210,13 @@ async function store(
     return { threadId, messageId: message.id };
   }
 
-  if (!ACCEPTED.test(content.mediaType)) return 'este tipo de archivo todavía no lo guardo';
+  const notAccepted = 'este tipo de archivo todavía no lo guardo';
+  if (content.mediaType && !ACCEPTED.test(content.mediaType)) return notAccepted;
   if (!deps.files.limiter.take(userId)) return 'has mandado demasiado en la última hora, prueba más tarde';
   const got = await fetchMedia(api, content.ref, MAX_FILE_BYTES);
   if (typeof got === 'string') return got;
   const mediaType = ACCEPTED.test(got.mediaType) ? got.mediaType : content.mediaType;
+  if (!ACCEPTED.test(mediaType)) return notAccepted;
   const { threadId, messages } = await deliverToAgent(deps.files, userId, agent, {
     text: content.caption,
     files: [{ bytes: got.bytes, mediaType, name: safeName(content.name) }],

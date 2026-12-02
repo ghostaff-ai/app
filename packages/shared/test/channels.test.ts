@@ -1,8 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
-import { describe, expect, it } from 'vitest';
-import { linkCodeIn, linkMessage, listMyChannelLinks, removeChannelLink, startChannelLink, whatsappLinkUrl } from '../src/services';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { instagramLinkUrl, linkCodeIn, linkMessage, listMyChannelLinks, offeredChannels, removeChannelLink, startChannelLink, whatsappLinkUrl } from '../src/services';
 
-// Linking a person's WhatsApp (whatsapp-instagram-channels.md).
+// Linking a person's WhatsApp or Instagram (whatsapp-instagram-channels.md).
 
 /** A real supabase-js client answering each table or function from `answers`, recording what it was sent. */
 function fakeClient(answers: Record<string, (url: URL, body: unknown) => unknown>) {
@@ -45,6 +45,11 @@ describe('linking a channel', () => {
     expect(linkCodeIn(text)).toBe('K7M2QX');
   });
 
+  it('opens a DM to Ghostaff\'s Instagram account', () => {
+    expect(instagramLinkUrl('ghostaff.ai')).toBe('https://ig.me/m/ghostaff.ai');
+    expect(instagramLinkUrl('@ghostaff.ai')).toBe('https://ig.me/m/ghostaff.ai');
+  });
+
   it('finds a code typed by hand, in any case, and nothing in other messages', () => {
     expect(linkCodeIn('vincular k7m2qx')).toBe('K7M2QX');
     expect(linkCodeIn('  Vincular K7M2QX.  ')).toBe('K7M2QX');
@@ -56,5 +61,17 @@ describe('linking a channel', () => {
     expect(linkCodeIn('Hay que vincular cuenta nueva')).toBeNull();
     expect(linkCodeIn('vincular equipo y luego llamar')).toBeNull();
     expect(linkCodeIn('Hola Ghostaff vincular K7M2QX!')).toBe('K7M2QX');
+  });
+});
+
+describe('what the engine offers', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('reads the number and the account, and an engine older than Instagram as no account', async () => {
+    const engine = { url: 'http://engine.test', token: 't' };
+    vi.stubGlobal('fetch', async () => Response.json({ whatsapp: { number: '+15551234567' }, instagram: { username: 'ghostaff.ai' } }));
+    expect(await offeredChannels(engine)).toEqual({ whatsapp: { number: '+15551234567' }, instagram: { username: 'ghostaff.ai' } });
+    vi.stubGlobal('fetch', async () => Response.json({ whatsapp: null }));
+    expect(await offeredChannels(engine)).toEqual({ whatsapp: null, instagram: null });
   });
 });

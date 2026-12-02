@@ -15,11 +15,15 @@ jest.mock('@/lib/hooks/useConnections', () => ({ useConnections: () => ({ items:
 jest.mock('@/lib/profile/ProfileContext', () => ({ useProfile: () => ({ profile: { fullName: 'Ana', occupation: null, heardFrom: null, avatarPath: null }, reload: jest.fn() }) }));
 jest.mock('@/lib/myPhoto', () => ({ changeMyPhoto: jest.fn(), removeMyPhoto: jest.fn() }));
 jest.mock('@/components/chat/Message', () => ({ Avatar: () => null }));
-type Whatsapp = { number: string | null; link: { externalId: string } | null; busy: boolean; error: string | null; connect: jest.Mock; disconnect: jest.Mock };
-let mockWhatsapp: Whatsapp;
-jest.mock('@/lib/hooks/useWhatsapp', () => ({ useWhatsapp: () => mockWhatsapp }));
+type ChannelState = { address: string | null; link: { externalId: string } | null; busy: boolean; error: string | null; copied: string | null; connect: jest.Mock; disconnect: jest.Mock };
+const mockChannels: Record<string, ChannelState> = {};
+jest.mock('@/lib/hooks/useChannel', () => ({ useChannel: (channel: string) => mockChannels[channel] }));
+const off = (): ChannelState => ({ address: null, link: null, busy: false, error: null, copied: null, connect: jest.fn(), disconnect: jest.fn() });
+let mockWhatsapp: ChannelState;
+let mockInstagram: ChannelState;
 beforeEach(() => {
-  mockWhatsapp = { number: null, link: null, busy: false, error: null, connect: jest.fn(), disconnect: jest.fn() };
+  mockWhatsapp = mockChannels.whatsapp = off();
+  mockInstagram = mockChannels.instagram = off();
 });
 
 describe('Empresa', () => {
@@ -57,7 +61,7 @@ describe('your WhatsApp', () => {
 
   it('offers to connect it', async () => {
     mockActive = space;
-    mockWhatsapp.number = '+15551234567';
+    mockWhatsapp.address = '+15551234567';
     await render(<Empresa />);
     fireEvent.press(screen.getByText('Conectar WhatsApp'));
     expect(mockWhatsapp.connect).toHaveBeenCalled();
@@ -65,12 +69,52 @@ describe('your WhatsApp', () => {
 
   it('shows the connected number and disconnects it', async () => {
     mockActive = space;
-    mockWhatsapp.number = '+15551234567';
+    mockWhatsapp.address = '+15551234567';
     mockWhatsapp.link = { externalId: '+34600111222' };
     await render(<Empresa />);
     expect(screen.getByText('+34600111222')).toBeTruthy();
     expect(screen.queryByText('Conectar WhatsApp')).toBeNull();
     fireEvent.press(screen.getByText('Desconectar WhatsApp'));
     expect(mockWhatsapp.disconnect).toHaveBeenCalled();
+  });
+});
+
+describe('your Instagram', () => {
+  const space: Space = { id: 'p1', slug: 'personal', name: 'Personal', kind: 'personal', role: 'owner', displayName: 'Ana' };
+
+  it('is not offered when Ghostaff has no account', async () => {
+    mockActive = space;
+    mockWhatsapp.address = '+15551234567';
+    await render(<Empresa />);
+    expect(screen.getByText('Conectar WhatsApp')).toBeTruthy();
+    expect(screen.queryByText('Conectar Instagram')).toBeNull();
+  });
+
+  it('offers to connect it, apart from WhatsApp', async () => {
+    mockActive = space;
+    mockInstagram.address = 'ghostaff.ai';
+    await render(<Empresa />);
+    fireEvent.press(screen.getByText('Conectar Instagram'));
+    expect(mockInstagram.connect).toHaveBeenCalled();
+    expect(mockWhatsapp.connect).not.toHaveBeenCalled();
+  });
+
+  it('shows what was copied, to paste in the DM', async () => {
+    mockActive = space;
+    mockInstagram.address = 'ghostaff.ai';
+    mockInstagram.copied = 'Hola Ghostaff, vincular K7M2QX';
+    await render(<Empresa />);
+    expect(screen.getByText('Hemos copiado «Hola Ghostaff, vincular K7M2QX». Pégalo en el chat con @ghostaff.ai y envíalo.')).toBeTruthy();
+  });
+
+  it('shows it connected without the Instagram-scoped id, and disconnects it', async () => {
+    mockActive = space;
+    mockInstagram.address = 'ghostaff.ai';
+    mockInstagram.link = { externalId: '1234567890123456' };
+    await render(<Empresa />);
+    expect(screen.getByText('Instagram conectado')).toBeTruthy();
+    expect(screen.queryByText('1234567890123456')).toBeNull();
+    fireEvent.press(screen.getByText('Desconectar Instagram'));
+    expect(mockInstagram.disconnect).toHaveBeenCalled();
   });
 });

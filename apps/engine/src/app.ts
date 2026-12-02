@@ -35,8 +35,10 @@ import type { RecordRepo } from './recordSync';
 import { MAX_PUSH_BODY, PUSH_HOSTS, type PushHost, type RecordPushDeps, receivePush, syncPushed } from './recordPush';
 import { type FileStore, sendFile } from './files';
 import { shareWithAgent } from './shares';
-import { answerBatch, type ChannelApi, type ChannelStore, receive, type ReplyRequest } from './channels/inbox';
-import { parseWebhook, signedByMeta, verifyChallenge } from './channels/whatsapp';
+import { answerBatch, type ChannelApi, type ChannelStore, type Inbound, receive, type ReplyRequest } from './channels/inbox';
+import { parseInstagramWebhook } from './channels/instagram';
+import { signedByMeta, verifyChallenge } from './channels/meta';
+import { parseWebhook } from './channels/whatsapp';
 import { stream } from 'hono/streaming';
 import { linkPreview } from './linkPreview';
 import { deleteMessage, type IncomingNote, sendVoiceNote, sendVoiceNoteToThread, transcribeVoiceNote, type VoiceNoteStore } from './voiceNotes';
@@ -95,7 +97,7 @@ export interface AppDeps extends Deps {
   pushes?: PushDrain;
   /** The organisation's keys' rows (orgSecrets.ts); off when not configured. */
   orgSecrets?: OrgSecretStore;
-  /** Ghostaff's WhatsApp number (channels/); off when not configured. */
+  /** Ghostaff's WhatsApp number and Instagram account (channels/); off when neither is configured. */
   channels?: ChannelDeps;
   /** A push to a record syncing its organisation at once (recordPush.ts); off when not configured. */
   recordPush?: RecordPushDeps;
@@ -103,17 +105,26 @@ export interface AppDeps extends Deps {
   mailboxes?: MailboxDeps;
 }
 
-/** Ghostaff's own WhatsApp number (whatsapp-instagram-channels.md). */
+/** What both of Ghostaff's Meta channels have: the webhook's keys and the calls back. */
+interface MetaChannel {
+  /** The Meta app's secret: it signs every webhook. */
+  appSecret: string;
+  /** What Meta sends back when the webhook is set up. */
+  verifyToken: string;
+  api: ChannelApi;
+}
+
+/** Ghostaff's own WhatsApp number and Instagram account (whatsapp-instagram-channels.md); each off when not configured. */
 export interface ChannelDeps {
-  whatsapp: {
-    /** The Meta app's secret: it signs every webhook. */
-    appSecret: string;
-    /** What Meta sends back when the webhook is set up. */
-    verifyToken: string;
+  whatsapp?: MetaChannel & {
     /** The number's id in Meta, and the number itself for the app's link. */
     phoneNumberId: string;
     number: string;
-    api: ChannelApi;
+  };
+  instagram?: MetaChannel & {
+    /** The account's Instagram id, and its username for the app's link. */
+    accountId: string;
+    username: string;
   };
   store: ChannelStore;
   /**
@@ -396,14 +407,14 @@ export function createApp(deps: AppDeps) {
     }),
   );
 
-  // Ghostaff's WhatsApp number (channels/, whatsapp-instagram-channels.md): Meta calls these, signed with
-  // the app's secret, never with a person's token.
+  // Ghostaff's WhatsApp number and Instagram account (channels/, whatsapp-instagram-channels.md): Meta
+  // calls these, signed with the app's secret, never with a person's token.
   const channels = deps.channels;
   const inbox = channels && {
     files: fileDeps,
     voice,
     store: channels.store,
-    api: (ch: string) => (ch === 'whatsapp' ? channels.whatsapp.api : null),
+    api: (ch: 'whatsapp' | 'instagram') => channels[ch]?.api ?? null,
     strangers: new NoteLimiter({ max: 1 }),
     codes: new NoteLimiter({ max: 5 }),
   };
@@ -411,44 +422,49 @@ export function createApp(deps: AppDeps) {
     await answerBatch({ files: fileDeps, voice }, req, channels?.quietMs === undefined ? {} : { quietMs: channels.quietMs });
     await pushes?.settle();
   };
-  app.get('/webhooks/whatsapp', (c) => {
-    if (!channels) return c.json({ error: 'not_found' }, 404);
-    const challenge = verifyChallenge((name) => c.req.query(name), channels.whatsapp.verifyToken);
-    return challenge ? c.text(challenge) : c.json({ error: 'forbidden' }, 403);
-  });
-  app.post('/webhooks/whatsapp', bodyLimit({ maxSize: MAX_WEBHOOK_BYTES, onError: (c) => c.json({ error: 'too_big' }, 413) }), async (c) => {
-    if (!channels || !inbox) return c.json({ error: 'not_found' }, 404);
-    const raw = new Uint8Array(await c.req.arrayBuffer());
-    if (!signedByMeta(channels.whatsapp.appSecret, raw, c.req.header('X-Hub-Signature-256'))) return c.json({ error: 'unauthorized' }, 401);
-    let body: unknown;
-    try {
-      body = JSON.parse(new TextDecoder().decode(raw));
-    } catch {
-      return c.json({ error: 'bad_request' }, 400);
-    }
-    const replies: ReplyRequest[] = [];
-    let failed = false;
-    for (const inbound of parseWebhook(body, channels.whatsapp.phoneNumberId)) {
+  const metaWebhook = <K extends 'whatsapp' | 'instagram'>(channel: K, parse: (body: unknown, meta: NonNullable<ChannelDeps[K]>) => Inbound[]) => {
+    const meta = channels?.[channel] as ChannelDeps[K] | undefined;
+    app.get(`/webhooks/${channel}`, (c) => {
+      if (!meta) return c.json({ error: 'not_found' }, 404);
+      const challenge = verifyChallenge((name) => c.req.query(name), meta.verifyToken);
+      return challenge ? c.text(challenge) : c.json({ error: 'forbidden' }, 403);
+    });
+    app.post(`/webhooks/${channel}`, bodyLimit({ maxSize: MAX_WEBHOOK_BYTES, onError: (c) => c.json({ error: 'too_big' }, 413) }), async (c) => {
+      if (!channels || !inbox || !meta) return c.json({ error: 'not_found' }, 404);
+      const raw = new Uint8Array(await c.req.arrayBuffer());
+      if (!signedByMeta(meta.appSecret, raw, c.req.header('X-Hub-Signature-256'))) return c.json({ error: 'unauthorized' }, 401);
+      let body: unknown;
       try {
-        const reply = await receive(inbox, inbound);
-        if (reply) replies.push(reply);
-      } catch (e) {
-        // Meta sends it all again: what was stored is seen and skipped, the rest is handled then.
-        log.error('engine.channels.whatsapp.receive.failed', { error: e });
-        failed = true;
-        break;
+        body = JSON.parse(new TextDecoder().decode(raw));
+      } catch {
+        return c.json({ error: 'bad_request' }, 400);
       }
-    }
-    // What was stored is answered now: Meta's retry skips it.
-    for (const reply of replies) {
-      if (!channels.kick) {
-        void runBatch(reply).catch((e) => log.error('engine.channels.reply.failed', { error: e }));
-        continue;
+      const replies: ReplyRequest[] = [];
+      let failed = false;
+      for (const inbound of parse(body, meta)) {
+        try {
+          const reply = await receive(inbox, inbound);
+          if (reply) replies.push(reply);
+        } catch (e) {
+          // Meta sends it all again: what was stored is seen and skipped, the rest is handled then.
+          log.error('engine.channels.receive.failed', { channel, error: e });
+          failed = true;
+          break;
+        }
       }
-      await channels.kick(reply).catch((e) => log.error('engine.channels.reply.kick.failed', { error: e }));
-    }
-    return failed ? c.json({ error: 'unavailable' }, 503) : c.json({ ok: true });
-  });
+      // What was stored is answered now: Meta's retry skips it.
+      for (const reply of replies) {
+        if (!channels.kick) {
+          void runBatch(reply).catch((e) => log.error('engine.channels.reply.failed', { error: e }));
+          continue;
+        }
+        await channels.kick(reply).catch((e) => log.error('engine.channels.reply.kick.failed', { error: e }));
+      }
+      return failed ? c.json({ error: 'unavailable' }, 503) : c.json({ ok: true });
+    });
+  };
+  metaWebhook('whatsapp', (body, number) => parseWebhook(body, number.phoneNumberId));
+  metaWebhook('instagram', (body, account) => parseInstagramWebhook(body, account.accountId));
   // A batch's answer (channels/inbox.ts): its headers at once, so the webhook can answer Meta, and the
   // request open until the agent has written and its pushes are out, so Cloud Run keeps the CPU for it.
   app.post('/internal/channel-reply', async (c) => {
@@ -485,8 +501,14 @@ export function createApp(deps: AppDeps) {
     await next();
   });
 
-  // What the app offers in Perfil: Ghostaff's WhatsApp number when it is on (whatsapp-instagram-channels.md).
-  app.get('/channels', (c) => c.json({ whatsapp: channels ? { number: channels.whatsapp.number } : null }));
+  // What the app offers in Perfil: Ghostaff's WhatsApp number and Instagram account, each when it is on
+  // (whatsapp-instagram-channels.md).
+  app.get('/channels', (c) =>
+    c.json({
+      whatsapp: channels?.whatsapp ? { number: channels.whatsapp.number } : null,
+      instagram: channels?.instagram ? { username: channels.instagram.username } : null,
+    }),
+  );
 
   app.post('/cloud-account', async (c) => {
     const body = await c.req.json().catch(() => ({}));

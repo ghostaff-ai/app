@@ -13,16 +13,19 @@ case "${1:-}" in
     export SUPABASE_REF=rggvcvnstbitbdptiwtk DEPLOY_BRANCH=develop
     # The web app at ghostaff.ai/app runs on beta until production is up (desktop-web.md, step 3).
     export APP_RETURN_ORIGINS=https://ghostaff.ai
-    # Ghostaff's WhatsApp number (whatsapp-instagram-channels.md): on beta, Meta's test number. Its id in
-    # Meta and the number itself, both public; empty until the Meta app exists.
-    export WHATSAPP_PHONE_NUMBER_ID="" WHATSAPP_NUMBER=""
+    # Ghostaff's WhatsApp number and Instagram account (whatsapp-instagram-channels.md), all public: on
+    # beta, Meta's test number (WhatsApp Business account 2855519744864340) and @ghostaff.ai, in the Meta
+    # app «Ghostaff» 2220798145138492 of the Órdago portfolio.
+    export WHATSAPP_PHONE_NUMBER_ID="1538276889366674" WHATSAPP_NUMBER="+15556432680"
+    export INSTAGRAM_ACCOUNT_ID="17841457569222513" INSTAGRAM_USERNAME="ghostaff.ai"
     ;;
   prod)
     export P=ghostaff-prod PROJECT_NUMBER=664656500315
     export SUPABASE_REF=krhhndjjqmmkzjmwwazv DEPLOY_BRANCH=main
     export APP_RETURN_ORIGINS=
-    # Ghostaff's own number, once Meta has verified the business.
+    # Ghostaff's own number and account, once Meta has verified the business and reviewed the app.
     export WHATSAPP_PHONE_NUMBER_ID="" WHATSAPP_NUMBER=""
+    export INSTAGRAM_ACCOUNT_ID="" INSTAGRAM_USERNAME=""
     ;;
   *)
     echo "usage: source scripts/env.sh beta|prod (got '${1:-}')" >&2

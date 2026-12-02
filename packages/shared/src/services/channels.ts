@@ -1,7 +1,7 @@
-// Ghostaff in WhatsApp (docs/plans/ongoing/whatsapp-instagram-channels.md): a person links their own
-// WhatsApp once, with a code the app hands them, sent from their phone to Ghostaff's number. The app
-// writes the code into the message; the engine reads it back with `linkCodeIn`, so both sides keep one
-// wording, here.
+// Ghostaff in WhatsApp and Instagram (docs/plans/ongoing/whatsapp-instagram-channels.md): a person links
+// their own WhatsApp or Instagram once, with a code the app hands them, sent from it to Ghostaff's number
+// or account. The app writes the code into the message (WhatsApp) or copies it (Instagram's DM links take
+// no text); the engine reads it back with `linkCodeIn`, so both sides keep one wording, here.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -58,4 +58,9 @@ export function linkCodeIn(text: string): string | null {
 export function whatsappLinkUrl(number: string, code: string): string {
   const digits = number.replace(/\D/g, '');
   return `https://wa.me/${digits}?text=${encodeURIComponent(linkMessage(code))}`;
+}
+
+/** A DM to Ghostaff's Instagram account opened: the person pastes the linking message there and sends it. */
+export function instagramLinkUrl(username: string): string {
+  return `https://ig.me/m/${encodeURIComponent(username.replace(/^@/, ''))}`;
 }

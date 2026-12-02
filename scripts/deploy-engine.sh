@@ -38,20 +38,26 @@ connector "Record (GitHub App)" GITHUB_APP_ID "$GITHUB_APP_ID" GITHUB_APP_KEY gi
 # Push notifications: the Firebase project for Android, the APNs key (scripts/apns-key.mjs) for iPhones.
 connector Push FIREBASE_PROJECT "$FIREBASE_PROJECT" APNS_AUTH_KEY apns-auth-key
 
-# Ghostaff's WhatsApp number (whatsapp-instagram-channels.md): on when the number is in scripts/env.sh and
-# its three secrets are in this project (scripts/engine-secret.sh).
-WHATSAPP_SECRETS="META_APP_SECRET=meta-app-secret WHATSAPP_TOKEN=whatsapp-token WHATSAPP_VERIFY_TOKEN=whatsapp-verify-token"
-whatsapp_on=1
-[ -n "$WHATSAPP_PHONE_NUMBER_ID" ] && [ -n "$WHATSAPP_NUMBER" ] || whatsapp_on=0
-for pair in $WHATSAPP_SECRETS; do
-  [ "$whatsapp_on" = 1 ] && ! gcloud secrets describe "${pair#*=}" --project "$P" >/dev/null 2>&1 && whatsapp_on=0
-done
-if [ "$whatsapp_on" = 1 ]; then
-  ENV_VARS="$ENV_VARS,WHATSAPP_PHONE_NUMBER_ID=$WHATSAPP_PHONE_NUMBER_ID,WHATSAPP_NUMBER=$WHATSAPP_NUMBER"
-  for pair in $WHATSAPP_SECRETS; do SECRETS="$SECRETS,${pair%%=*}=${pair#*=}:latest"; done
-else
-  echo "== WhatsApp off: no number in scripts/env.sh or not all of meta-app-secret, whatsapp-token, whatsapp-verify-token in $P"
-fi
+# Ghostaff's WhatsApp number and Instagram account (whatsapp-instagram-channels.md): each on when its ids
+# are in scripts/env.sh and its three secrets are in this project (scripts/engine-secret.sh). The Meta
+# app's secret is the two channels' one.
+meta_channel() { # name "VAR=value …" "VAR=secret …"
+  local name=$1 ids=$2 secrets=$3 pair
+  for pair in $ids; do
+    [ -n "${pair#*=}" ] || { echo "== $name off: no ${pair%%=*} in scripts/env.sh"; return 0; }
+  done
+  for pair in $secrets; do
+    gcloud secrets describe "${pair#*=}" --project "$P" >/dev/null 2>&1 || { echo "== $name off: no ${pair#*=} in $P"; return 0; }
+  done
+  for pair in $ids; do ENV_VARS="$ENV_VARS,$pair"; done
+  for pair in $secrets; do
+    case ",$SECRETS," in *",${pair%%=*}="*) ;; *) SECRETS="$SECRETS,${pair%%=*}=${pair#*=}:latest" ;; esac
+  done
+}
+meta_channel WhatsApp "WHATSAPP_PHONE_NUMBER_ID=$WHATSAPP_PHONE_NUMBER_ID WHATSAPP_NUMBER=$WHATSAPP_NUMBER" \
+  "META_APP_SECRET=meta-app-secret WHATSAPP_TOKEN=whatsapp-token WHATSAPP_VERIFY_TOKEN=whatsapp-verify-token"
+meta_channel Instagram "INSTAGRAM_ACCOUNT_ID=$INSTAGRAM_ACCOUNT_ID INSTAGRAM_USERNAME=$INSTAGRAM_USERNAME" \
+  "META_APP_SECRET=meta-app-secret INSTAGRAM_CHANNEL_TOKEN=instagram-channel-token INSTAGRAM_VERIFY_TOKEN=instagram-verify-token"
 
 # A push to a record syncs its organisation at once (apps/engine/src/recordPush.ts): the host signs with
 # RECORD_WEBHOOK_SECRET (scripts/setup-env.sh), and the sync runs from the queue below. Without the secret, the tick
