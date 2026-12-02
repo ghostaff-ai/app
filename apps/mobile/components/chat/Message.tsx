@@ -9,6 +9,7 @@ import { LinkCard } from '@/components/chat/LinkCard';
 import { DecisionInChat, DecisionQuote } from '@/components/chat/DecisionInChat';
 import { GuideCard } from '@/components/chat/GuideCard';
 import { QuickReplies } from '@/components/chat/QuickReplies';
+import type { QuickPicks } from '@/lib/hooks/useQuickPicks';
 import { WayInCard, type WayInControls } from '@/components/chat/WayInCard';
 import { Markdown } from '@/components/chat/Markdown';
 import { VoiceNote } from '@/components/chat/VoiceNote';
@@ -469,7 +470,7 @@ export function MessageView({
   onMenu,
   onReply,
   onQuotePress,
-  onQuickReply,
+  quickPicks,
   waysIn,
 }: {
   message: ChatMessage;
@@ -513,8 +514,8 @@ export function MessageView({
   onReply?: () => void;
   /** Tapping what it quotes: go to that message. */
   onQuotePress?: (messageId: string) => void;
-  /** Its one-tap answers send this; given only for the chat's newest message, to someone who may write. */
-  onQuickReply?: (text: string) => void;
+  /** What its quick answers can do; given only for the chat's newest message, to someone who may write. */
+  quickPicks?: QuickPicks;
   /** What Dirección's proposals of a way in can do here (WayInCard). */
   waysIn?: WayInControls;
 }) {
@@ -639,7 +640,7 @@ export function MessageView({
         {wayIns.map((w) => (
           <WayInCard key={w.way} part={w} controls={waysIn} writing={message.state === 'working'} />
         ))}
-        {quick && onQuickReply && message.state === 'done' ? <QuickReplies options={quick.options} onPick={onQuickReply} /> : null}
+        {quick && quickPicks && message.state === 'done' ? <QuickReplies options={quick.options} multiple={quick.multiple === true} controls={quickPicks} /> : null}
       </Bubble>
     );
   }
