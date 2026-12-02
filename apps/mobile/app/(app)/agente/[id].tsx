@@ -23,8 +23,9 @@ import { departmentUnlessNamed } from '@/lib/team';
 import { agentTag } from '@/lib/team/status';
 import { usePalette } from '@/lib/theme';
 
-// One agent's page, opened from its tile on Equipo and from its name on top
-// of the chat (three-tabs.md, decision 6): live in 3D on top (drag to spin it,
+// One agent's page, the panel behind its chat: opened from its name on top of
+// the chat and from its face beside its messages (three-tabs.md, decision 6;
+// Equipo's tiles open the chat, team-board.md, decision 4): live in 3D on top (drag to spin it,
 // tap to make it hop) with what it is doing, then what matters first
 // (team-board.md, decision 4): its decisions waiting for you, its photo
 // (agent-photo.md), what it did lately and «Escribir», its chat. Its settings

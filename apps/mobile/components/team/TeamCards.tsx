@@ -84,14 +84,18 @@ export function LeadCard({ agent, tag, waiting, last }: { agent: Agent; tag: Age
   );
 }
 
-/** One agent of the team: large, on its stage, with what it is doing above it. A tap opens its page. */
+/**
+ * One agent of the team: large, on its stage, with what it is doing above it. A tap opens its chat,
+ * like the main agent's card; its page is the name on top of the chat (team-board.md, decision 4).
+ */
 export function AgentTile({ agent, tag }: { agent: Agent; tag: AgentTag }) {
   return (
     <Pressable
       testID={`agent-${agent.ghost}`}
       accessibilityRole="button"
       accessibilityLabel={agent.name}
-      onPress={() => router.push(`/agente/${agent.id}`)}
+      accessibilityHint={`Abre el chat con ${agent.name}`}
+      onPress={() => router.push(`/chat/${agent.id}`)}
       className="flex-1 active:opacity-90"
     >
       <GhostStage ghost={agent.ghost} department={agent.department} ghostSize={100} ghostBottom={62} tag={tag} height={200}>

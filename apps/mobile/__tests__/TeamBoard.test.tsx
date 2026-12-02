@@ -81,12 +81,12 @@ describe('TeamBoard', () => {
     expect(screen.getByText('Trabajando')).toBeOnTheScreen();
   });
 
-  it('opens the main agent’s chat, and any other agent’s page', async () => {
+  it('opens each agent’s chat, the main agent’s and the others’', async () => {
     await render(<TeamBoard />);
     await fireEvent.press(screen.getByTestId('agent-secretaria'));
     expect(router.push).toHaveBeenCalledWith('/chat/s');
     await fireEvent.press(screen.getByTestId('agent-finanzas'));
-    expect(router.push).toHaveBeenCalledWith('/agente/c');
+    expect(router.push).toHaveBeenCalledWith('/chat/c');
   });
 
   it('says on the main agent’s card the last thing said in her chat, signed', async () => {
