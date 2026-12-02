@@ -1,5 +1,5 @@
 import type { Decision } from '@ghostaff/shared';
-import { decisionHref } from '@/lib/deck';
+import { askHref, decisionHref } from '@/lib/deck';
 import { agentTag, departmentLight, tagLabel, waitingByAgent } from '@/lib/team/status';
 
 const decision = (over: Partial<Decision>): Decision => ({ id: 'd', answer: null, agent: null, action: null, ...over }) as Decision;
@@ -51,8 +51,22 @@ describe('departmentLight', () => {
 });
 
 describe('decisionHref', () => {
-  it("opens an agent's proposed action in its conversation, a decision on its own screen", () => {
-    expect(decisionHref({ id: 'x', action: { id: 'x', threadId: 't' } } as Decision)).toBe('/conversacion/t');
+  it('opens every kind of card on its own screen (card-screen.md, decision 1)', () => {
+    expect(decisionHref({ id: 'x', action: { id: 'x', threadId: 't' } } as Decision)).toBe('/decision/accion/x');
+    expect(decisionHref({ id: 'foto-g', proposal: { agentId: 'g' } } as unknown as Decision)).toBe('/decision/foto/g');
     expect(decisionHref({ id: 'x', action: null } as unknown as Decision)).toBe('/decision/x');
+  });
+});
+
+describe('askHref', () => {
+  it('asks a decision in its agent’s chat with it quoted, an action in its conversation, a proposal in the agent’s chat', () => {
+    const agent = { id: 'g', name: 'Finanzas', ghost: 'finanzas' };
+    expect(askHref({ id: 'd', question: '¿Pago?', agent } as Decision)).toEqual({ pathname: '/chat/[agent]', params: { agent: 'g', about: 'd', q: '¿Pago?' } });
+    expect(askHref({ id: 'a', question: 'Publicar', agent, action: { id: 'a', threadId: 't' } } as Decision)).toBe('/conversacion/t');
+    expect(askHref({ id: 'foto-g', question: '¿Añado?', agent, proposal: { agentId: 'g' } } as unknown as Decision)).toBe('/chat/g');
+  });
+
+  it('has no one to ask when no agent row asked', () => {
+    expect(askHref({ id: 'd', question: '¿Pago?', agent: null } as Decision)).toBeNull();
   });
 });

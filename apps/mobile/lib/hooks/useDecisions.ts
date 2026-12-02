@@ -3,9 +3,7 @@ import type { Decision } from '@ghostaff/shared';
 import { RULE_KIND } from '@ghostaff/shared';
 import {
   answerDecision,
-  answerPhotoProposal,
   countWaiting,
-  decideAction,
   getDecision,
   listAskedDecisions,
   listDecidedDecisions,
@@ -23,7 +21,9 @@ import {
   unsnoozeDecision,
   type AnswerInput,
 } from '@ghostaff/shared/services';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActionFailed, answerCard } from '../answerCard';
 import { deckOf, asideCount, tomorrowMorning } from '../deck';
 import { supabase } from '../supabase';
 import { useEngine } from './useConnections';
@@ -173,6 +173,39 @@ export function useDecision(id: string | undefined) {
   return { decision, loading, error, answer, takeBack, streak };
 }
 
+/** The kinds of card that open on a screen of their own beside a decision's (card-screen.md, PR 1). */
+export type CardKind = 'accion' | 'foto';
+
+/**
+ * An agent's action waiting for an OK (by its id) or a photo's proposal (by its agent), for its
+ * screen: undefined while it loads or when it couldn't be read (`error` says why), null when it
+ * no longer waits (answered elsewhere).
+ */
+export function useCard(orgId: string | null, kind: CardKind, id: string | undefined) {
+  const [card, setCard] = useState<Decision | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  // Read again each time the screen comes back to the front: from «Pregúntale» or the agent's
+  // page it may have been answered meanwhile, and its buttons would only meet a refusal.
+  useFocusEffect(
+    useCallback(() => {
+      if (!orgId || !id) return;
+      let alive = true;
+      const cards = kind === 'accion' ? listPendingActions(supabase, orgId) : listPhotoProposals(supabase, orgId);
+      withTimeout(LIST_GRACE_MS, cards)
+        .then((list) => {
+          if (!alive) return;
+          setCard(list.find((c) => (kind === 'accion' ? c.action?.id === id : c.proposal?.agentId === id)) ?? null);
+          setError(null);
+        })
+        .catch((e: unknown) => alive && setError(describeError(e).text));
+      return () => {
+        alive = false;
+      };
+    }, [orgId, kind, id]),
+  );
+  return { card, error };
+}
+
 /** What the person did to the last card, so it can be undone (an OK card's «Aprobar» or «No» cannot: it has run). */
 export type DeckMove = { decision: Decision; kind: 'ok' | 'no' | 'later'; option?: string };
 
@@ -233,28 +266,24 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
     setError(null);
     leave(decision.id);
     try {
-      if (decision.proposal) {
-        // A photo's proposal: «Más tarde» only on this screen (it has no snooze of its own);
-        // «Añadir» or «Ahora no» the engine writes into the agent's record.
-        if (kind === 'later') setLocalAside((a) => ({ ...a, [decision.id]: tomorrowMorning().toISOString() }));
-        else {
-          if (!engine) throw new Error('No hay sesión: vuelve a entrar.');
-          await answerPhotoProposal(engine, decision.proposal.agentId, decision.proposal.title, kind === 'ok' ? 'add' : 'decline');
-        }
-      } else if (kind === 'later') {
+      if (kind !== 'later') await answerCard(engine, decision, kind, option);
+      else if (decision.proposal) {
+        // A photo's proposal has no snooze of its own: «Más tarde» holds only on this screen.
+        setLocalAside((a) => ({ ...a, [decision.id]: tomorrowMorning().toISOString() }));
+      } else {
         const until = tomorrowMorning();
         await (decision.action ? snoozeAction(supabase, decision.action.id, until) : snoozeDecision(supabase, decision.id, until));
         setAside((a) => ({ ...a, [decision.id]: until.toISOString() }));
-      } else if (decision.action) {
-        // The same as the chat card's buttons: the engine runs it, as this person.
-        if (!engine) throw new Error('No hay sesión: vuelve a entrar.');
-        await decideAction(engine, decision.action.id, kind === 'ok' ? 'approve' : 'reject');
-      } else {
-        await answerDecision(supabase, { decisionId: decision.id, ...(option ? { option } : { answer: kind }) });
       }
       setLast({ decision, kind, ...(option ? { option } : {}) });
       if (kind !== 'later') inboxChanged();
     } catch (e) {
+      if (e instanceof ActionFailed) {
+        // It ran and failed: it no longer waits, so it doesn't come back; what went wrong is said.
+        setError(e.message);
+        inboxChanged();
+        return;
+      }
       stay(decision.id);
       setError(decision.action && kind !== 'later' ? 'No se ha podido. Inténtalo otra vez, o desde la conversación.' : describeError(e).text);
     }

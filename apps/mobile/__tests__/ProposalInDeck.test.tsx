@@ -21,13 +21,14 @@ jest.mock('expo-haptics', () => ({
 }));
 
 describe('a photo proposal in the deck', () => {
-  it('draws the block it proposes, says why, and opens the agent’s page on a tap', async () => {
+  it('draws the block it proposes, says why, and opens its own screen on a tap', async () => {
     await render(<DecisionDeck cards={[card]} onMove={jest.fn()} />);
     expect(screen.getByText('¿Añado «Alcance por semana» a mi foto?')).toBeTruthy();
     expect(screen.getByTestId('photo-series')).toBeTruthy();
     expect(screen.getByText('Para ver si los reels van a más.')).toBeTruthy();
+    expect(screen.getByTestId('deck-details')).toHaveTextContent('Ver detalles · Preguntar');
     fireEvent.press(screen.getByTestId('deck-card'));
-    expect(router.push).toHaveBeenCalledWith('/agente/g1');
+    expect(router.push).toHaveBeenCalledWith('/decision/foto/g1');
   });
 
   it('is added with «Añadir» or turned down with «Ahora no», never by a swipe', async () => {
