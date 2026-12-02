@@ -2,6 +2,7 @@ import { type Decision, RULE_KIND } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Image, type LayoutChangeEvent, PanResponder, Platform, Pressable, Text, View } from 'react-native';
+import { CaretRight, Icon } from '@/components/icons';
 import { PhotoBlockView } from '@/components/photo/PhotoView';
 import { Button } from '@/components/ui';
 import { StakesReveal } from '@/components/StakesReveal';
@@ -43,6 +44,7 @@ function useReducedMotion() {
  * and shows itself once it fits.
  */
 function Face({ d, asked }: { d: Decision; asked: boolean }) {
+  const c = usePalette();
   const due = d.dueOn ? dueLabel(d.dueOn) : null;
   const asker = askerOf(d);
   const quote = (d.action && d.context) || d.quote || d.proposal;
@@ -130,9 +132,12 @@ function Face({ d, asked }: { d: Decision; asked: boolean }) {
             Te recomiendo <Text className="font-semibold text-ink">{pickLabel(d)}</Text>
           </Text>
         ) : null}
-        <Text className="mt-1 text-footnote text-muted">
-          {d.action ? 'Toca para ver la conversación' : d.proposal ? `Toca para ver la foto de ${asker.name}` : asked ? `Preguntaste a ${asker.name} · toca para verlo todo` : 'Toca para ver todo y preguntar'}
-        </Text>
+        {asked ? <Text className="mt-1 text-footnote text-muted">Ya preguntaste a {asker.name}</Text> : null}
+        {/* Every card opens its own screen, with all of it and «Pregúntale» (card-screen.md, decision 3). */}
+        <View testID="deck-details" className="mt-1.5 flex-row items-center">
+          <Text className="text-footnote font-semibold text-ink">Ver detalles · Preguntar</Text>
+          <Icon icon={CaretRight} size={14} color={c.ink} weight="bold" />
+        </View>
       </View>
     </View>
   );

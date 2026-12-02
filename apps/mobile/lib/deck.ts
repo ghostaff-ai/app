@@ -5,10 +5,10 @@ import type { Href } from 'expo-router';
 // 7): which cards are in it, which may be swiped, and when «Más tarde» brings
 // a card back.
 
-/** Where a card opens: an agent's proposed action in the conversation it came from, a photo's proposal on its agent's page, a decision on its own screen. */
+/** Where a card opens: each kind on its own screen, laid out the same (card-screen.md, decision 1). */
 export function decisionHref(d: Pick<Decision, 'id' | 'action' | 'proposal'>): Href {
-  if (d.proposal) return `/agente/${d.proposal.agentId}`;
-  return d.action ? `/conversacion/${d.action.threadId}` : `/decision/${d.id}`;
+  if (d.proposal) return `/decision/foto/${d.proposal.agentId}`;
+  return d.action ? `/decision/accion/${d.action.id}` : `/decision/${d.id}`;
 }
 
 /** How far a card must travel, in px, for a swipe to count. */

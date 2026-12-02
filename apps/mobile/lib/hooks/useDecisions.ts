@@ -24,6 +24,7 @@ import {
   type AnswerInput,
 } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { answerCard } from '../answerCard';
 import { deckOf, asideCount, tomorrowMorning } from '../deck';
 import { supabase } from '../supabase';
 import { useEngine } from './useConnections';
@@ -233,24 +234,14 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
     setError(null);
     leave(decision.id);
     try {
-      if (decision.proposal) {
-        // A photo's proposal: «Más tarde» only on this screen (it has no snooze of its own);
-        // «Añadir» or «Ahora no» the engine writes into the agent's record.
-        if (kind === 'later') setLocalAside((a) => ({ ...a, [decision.id]: tomorrowMorning().toISOString() }));
-        else {
-          if (!engine) throw new Error('No hay sesión: vuelve a entrar.');
-          await answerPhotoProposal(engine, decision.proposal.agentId, decision.proposal.title, kind === 'ok' ? 'add' : 'decline');
-        }
-      } else if (kind === 'later') {
+      if (kind !== 'later') await answerCard(engine, decision, kind, option);
+      else if (decision.proposal) {
+        // A photo's proposal has no snooze of its own: «Más tarde» holds only on this screen.
+        setLocalAside((a) => ({ ...a, [decision.id]: tomorrowMorning().toISOString() }));
+      } else {
         const until = tomorrowMorning();
         await (decision.action ? snoozeAction(supabase, decision.action.id, until) : snoozeDecision(supabase, decision.id, until));
         setAside((a) => ({ ...a, [decision.id]: until.toISOString() }));
-      } else if (decision.action) {
-        // The same as the chat card's buttons: the engine runs it, as this person.
-        if (!engine) throw new Error('No hay sesión: vuelve a entrar.');
-        await decideAction(engine, decision.action.id, kind === 'ok' ? 'approve' : 'reject');
-      } else {
-        await answerDecision(supabase, { decisionId: decision.id, ...(option ? { option } : { answer: kind }) });
       }
       setLast({ decision, kind, ...(option ? { option } : {}) });
       if (kind !== 'later') inboxChanged();

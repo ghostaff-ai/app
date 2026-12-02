@@ -39,12 +39,13 @@ jest.mock('expo-haptics', () => ({
 }));
 
 describe('an action in the deck', () => {
-  it('shows what it will do, and opens its conversation on a tap', async () => {
+  it('shows what it will do, says it opens, and opens its own screen on a tap', async () => {
     await render(<DecisionDeck cards={[card]} onMove={jest.fn()} />);
     expect(screen.getByText('texto: Hola a todos')).toBeTruthy();
     expect(screen.getByText('Al aprobarlo se hace enseguida y no se puede deshacer')).toBeTruthy();
+    expect(screen.getByTestId('deck-details')).toHaveTextContent('Ver detalles · Preguntar');
     fireEvent.press(screen.getByTestId('deck-card'));
-    expect(router.push).toHaveBeenCalledWith('/conversacion/t1');
+    expect(router.push).toHaveBeenCalledWith('/decision/accion/a1');
   });
 
   it('is approved with «Aprobar», turned down with «No», or left for later', async () => {
