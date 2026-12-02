@@ -10,7 +10,7 @@ import { type GuideControls, guidesToResume, useGuideCards } from '@/lib/hooks/u
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 // Stable, as the real useEngine is (memoised on the token).
-const mockEngine = { url: 'http://engine', token: 't' };
+const mockEngine = { url: 'http://engine', token: async () => 't' };
 // Conexiones is read again wherever it shows once an access is granted here.
 const mockReloadConnections = jest.fn(async () => {});
 jest.mock('@/lib/hooks/useConnections', () => ({

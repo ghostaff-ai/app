@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isVoicePart, messageText } from '../src/chat';
 import { EngineError, sendVoiceNote, sendVoiceNoteToThread, transcribeVoiceNote, voiceNoteUrl } from '../src/services';
 
-const engine = { url: 'https://engine.test/', token: 'tok' };
+const engine = { url: 'https://engine.test/', token: async () => 'tok' };
 const voice = { type: 'voice', path: 'o/t/m.m4a', mediaType: 'audio/mp4', durationMs: 1200, transcription: 'done' };
 
 describe('isVoicePart', () => {

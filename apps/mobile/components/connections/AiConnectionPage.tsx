@@ -388,10 +388,10 @@ function ClaudeForm({ orgId, onDone, onCancel }: { orgId: string; onDone: (made:
   useEffect(() => {
     if (phase !== 'url') return;
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') signIn.current?.reconnect(engine ?? undefined);
+      if (state === 'active') signIn.current?.reconnect();
     });
     return () => sub.remove();
-  }, [phase, engine]);
+  }, [phase]);
 
   const reset = () => {
     signIn.current = null;
@@ -427,7 +427,7 @@ function ClaudeForm({ orgId, onDone, onCancel }: { orgId: string; onDone: (made:
 
   const codeReady = phase === 'url' && code.trim().length >= 10;
   const sendCode = () => {
-    if (codeReady) signIn.current?.sendCode(code, engine ?? undefined);
+    if (codeReady) signIn.current?.sendCode(code);
   };
 
   if (phase === 'idle')

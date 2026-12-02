@@ -114,6 +114,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+/**
+ * The signed-in person's access token as it is now, for the engine (EngineAccess.token): asked of
+ * supabase-js on every call, which reads the stored session (the share extension may have refreshed
+ * it there without a word to this app) and refreshes it first when it is about to expire. Never
+ * `session.access_token`: that is a copy, and it stays expired when the refresh happened elsewhere.
+ */
+export async function accessToken(): Promise<string> {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  const token = data.session?.access_token;
+  if (!token) throw new Error('No hay sesión: vuelve a entrar.');
+  return token;
+}
+
 export function useAuth(): AuthValue {
   const v = useContext(AuthContext);
   if (!v) throw new Error('useAuth outside AuthProvider');

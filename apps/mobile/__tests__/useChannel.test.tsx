@@ -22,7 +22,7 @@ jest.mock('@ghostaff/shared/services', () =>
 );
 jest.mock('expo-clipboard', () => ({ setStringAsync: (text: string) => mockCopy(text) }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
-const mockEngine = { url: 'http://engine', token: 't' };
+const mockEngine = { url: 'http://engine', token: async () => 't' };
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => mockEngine }));
 
 beforeEach(() => {

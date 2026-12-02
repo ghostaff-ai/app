@@ -9,7 +9,7 @@ const mockPush = jest.fn();
 const mockConnect = jest.fn();
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) } }));
-jest.mock('@/lib/hooks/useConnections', () => ({ useConnections: () => ({ items: [], reload: jest.fn() }), useEngine: () => ({ url: 'http://engine', token: 't' }) }));
+jest.mock('@/lib/hooks/useConnections', () => ({ useConnections: () => ({ items: [], reload: jest.fn() }), useEngine: () => ({ url: 'http://engine', token: async () => 't' }) }));
 jest.mock('@/lib/hooks/useAccountConnect', () => ({ useAccountConnect: () => ({ connect: (...a: unknown[]) => mockConnect(...a) }) }));
 jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({}, { real: ['EngineError'] }));
 

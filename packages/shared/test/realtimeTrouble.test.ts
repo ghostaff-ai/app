@@ -168,7 +168,7 @@ describe('subscribeToReactions and joinTyping when the connection has trouble', 
 });
 
 describe('engine calls that never answer', () => {
-  const engine = { url: 'https://engine.test', token: 'tok' };
+  const engine = { url: 'https://engine.test', token: async () => 'tok' };
 
   /** A fetch that answers only when aborted, as a hung connection does. */
   const hangingFetch = vi.fn(
