@@ -2,7 +2,7 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
-import { interviewLine, shortNext, soonest } from '@ghostaff/shared';
+import { interviewLine, isWayKey, shortNext, soonest } from '@ghostaff/shared';
 import { agentJob, decideAction, offerInterview } from '@ghostaff/shared/services';
 import { Wallpaper } from '@/components/chat/Wallpaper';
 import { ChatList } from '@/components/chat/ChatList';
@@ -22,6 +22,9 @@ import { useEngine } from '@/lib/hooks/useConnections';
 import { useAgentChat, useMembers, useMyLevels, useTyping } from '@/lib/hooks/useChat';
 import { useRoutines } from '@/lib/hooks/useRoutines';
 import { useInterview } from '@/lib/hooks/useInterview';
+import { useWaysIn } from '@/lib/hooks/useWaysIn';
+import { type WayInControls } from '@/components/chat/WayInCard';
+import { WAY_SCREENS } from '@/lib/waysIn';
 import { shouldOfferInterview } from '@/lib/interviewOffer';
 import { draftKey } from '@/lib/drafts';
 import { KeyboardColumn } from '@/lib/keyboard';
@@ -205,6 +208,27 @@ export default function Chat() {
   useEffect(() => {
     if (isMain) void reloadInterview();
   }, [isMain, lastKey, reloadInterview]);
+  // Dirección's proposals of ways in (direccion-goes-after-you.md): how each was answered, read as the chat moves.
+  const { rows: wayRows, reload: reloadWays, answer: answerWay } = useWaysIn(isMain ? orgId : null);
+  useEffect(() => {
+    if (isMain) void reloadWays();
+  }, [isMain, lastKey, reloadWays]);
+  const waysIn = useMemo<WayInControls | undefined>(
+    () =>
+      canTalk
+        ? {
+            row: (way) => (isWayKey(way) ? wayRows[way] : undefined),
+            answer: (way, a) => (isWayKey(way) ? answerWay(way, a) : Promise.resolve()),
+            go: async (way) => {
+              if (!isWayKey(way)) return;
+              await answerWay(way, 'yes');
+              const where = WAY_SCREENS[way];
+              if (where) router.push(where);
+            },
+          }
+        : undefined,
+    [canTalk, wayRows, answerWay],
+  );
   const offer = shouldOfferInterview({
     orgId,
     agent,
@@ -308,7 +332,7 @@ export default function Chat() {
             me={me}
             openedAt={openedAt}
             readByAll={readByAll}
-            extraData={[cardState, reactions, lastId, canTalk]}
+            extraData={[cardState, reactions, lastId, canTalk, waysIn]}
             jumpRef={jump}
             renderMessage={(row, ticks) => (
               <MessageView
@@ -323,6 +347,7 @@ export default function Chat() {
                 onDecide={decide}
                 asks={asks}
                 guides={guides}
+                waysIn={waysIn}
                 onRetryTranscript={retryTranscript}
                 routineTitle={row.message.routineId ? routineTitles[row.message.routineId] : null}
                 routineQuestion={!!row.message.routineId && questions.has(row.message.routineId)}

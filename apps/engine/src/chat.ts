@@ -16,10 +16,11 @@
 // link it is given (links.ts). No mail yet: it says so when asked.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { type AgentGhost, atLimit, type ChatMessage, isDocumentPart, isForwardPart, isVoicePart, type Limits, MAIN_AGENT_NAME, messageText, type OrganizationKind, splitMentions, type TokenUsage } from '@ghostaff/shared';
-import type { AccountAskPart, ActionPart, DecisionPart, EditableField, GuidePart, QuickRepliesPart } from '@ghostaff/shared';
+import { type AgentGhost, atLimit, type ChatMessage, interviewProgress, isDocumentPart, isForwardPart, isVoicePart, type Limits, MAIN_AGENT_NAME, messageText, type OrganizationKind, splitMentions, type TokenUsage } from '@ghostaff/shared';
+import type { AccountAskPart, ActionPart, DecisionPart, EditableField, GuidePart, QuickRepliesPart, WayInPart } from '@ghostaff/shared';
 import type { CheckInKey } from '@ghostaff/shared';
 import { checkInLine } from './checkIns';
+import { wayTools, type WaysInStore, WAYS_LINE } from './waysIn';
 import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, proposeDecision } from './decisionAsks';
 import { ASK_TOOL, ASK_TOOLS, askResumable, type AskStore, proposeAsk } from './accountAsks';
 import { DIGESTS_READ, type GeneralDigest, type GeneralStore, generalTools, heardBlock } from './generalDigest';
@@ -201,7 +202,7 @@ export interface ChatStore extends ContextStore {
 }
 
 /** A card in an agent's message, after its text. */
-export type Card = ActionPart | AccountAskPart | GuidePart | DecisionPart | QuickRepliesPart;
+export type Card = ActionPart | AccountAskPart | GuidePart | DecisionPart | QuickRepliesPart | WayInPart;
 
 export interface ModelTurn {
   role: 'user' | 'assistant';
@@ -304,6 +305,8 @@ export interface ChatDeps {
   photoOf?: (path: string) => Promise<Uint8Array>;
   /** The main agent's interview of its space (interview.ts); without it there is none. */
   interviews?: InterviewStore;
+  /** Dirección's proposals of ways in (waysIn.ts); without it, it proposes none. */
+  waysIn?: WaysInStore;
   /** How often the growing text is written to the database. */
   flushMs?: number;
   now?: () => number;
@@ -498,6 +501,8 @@ export function systemPrompt(
     leads?: boolean;
     /** It may put one-tap answers under its question (interview.ts). */
     quick?: boolean;
+    /** It may propose a way in (waysIn.ts). */
+    ways?: boolean;
   } = {},
 ): string {
   const job = agentJob(agent);
@@ -522,6 +527,7 @@ export function systemPrompt(
     ...(opts.settings ? SETTINGS_LINES : []),
     ...(opts.routines ? ROUTINE_LINES : []),
     opts.quick ? QUICK_LINE : '',
+    opts.ways ? WAYS_LINE : '',
     ...(opts.photo ? photoLines() : []),
     'No inventes datos de la organización. Si no sabes algo, pregúntalo.',
     opts.canDecide
@@ -811,7 +817,14 @@ async function writeReply(
           return { content: 'No he podido guardar la decisión ahora. Pregúntala en el texto de tu mensaje.', isError: true };
         }
       }
-      if (!tools.writes(name, input)) return tools.run(name, input);
+      if (!tools.writes(name, input)) {
+        const out = await tools.run(name, input);
+        if (out.card) {
+          cards.push(out.card);
+          showCards();
+        }
+        return out;
+      }
       if (typeof input !== 'object' || input === null || Array.isArray(input)) {
         return { content: 'La entrada de la herramienta tiene que ser un objeto.', isError: true };
       }
@@ -1084,6 +1097,12 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       });
       mine = mergeTools(mine, interviewTools(deps.interviews, { orgId, kind: org.kind, userId }));
     }
+    // Proposing a way in, in its own chat (waysIn.ts): never in the middle of the interview's questions.
+    const proposing = interviewing && !!deps.waysIn && !!userId;
+    if (deps.waysIn && proposing && userId) {
+      const inInterview = !!interview && (interview.status === 'offered' || (interview.status === 'open' && interviewProgress(org.kind, interview.covered).left.length > 0));
+      mine = mergeTools(mine, wayTools(deps.waysIn, { orgId, kind: org.kind, userId, interviewing: inInterview, now: deps.now ?? Date.now }));
+    }
     const memory = deps.memory && record ? (isMainAgent(who) ? 'write' : 'read') : undefined;
     // Its own store, read at the start of every turn (agent-context.md PR 2); not reading it costs the store, not the reply.
     const own: MemoryPlace | null = deps.memory && record && who.slug ? { agentId: who.id, slug: who.slug } : null;
@@ -1125,6 +1144,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       space: org.kind,
       photo,
       quick: interviewing,
+      ways: proposing,
       heard,
       companyMemory,
       ownMemory,

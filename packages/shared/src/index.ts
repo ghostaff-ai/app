@@ -7,6 +7,7 @@ export * from './spaces';
 export * from './routines';
 export * from './interview';
 export * from './checkIns';
+export * from './waysIn';
 export * from './guides';
 export * from './memory';
 export * from './photo';

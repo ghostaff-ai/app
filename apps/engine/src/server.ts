@@ -51,6 +51,7 @@ import { supabaseTranscriptStore, sweepTranscripts } from './transcripts';
 import { drainSoon, pushFromEnv, pushTick, supabaseOutboxStore } from './notify';
 import { startRoutines, supabaseRoutineStore } from './routines';
 import { supabaseInterviewStore } from './interview';
+import { supabaseWaysInStore } from './waysIn';
 import { nudgeInterviews } from './interviewTurns';
 import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startScheduled } from './runner';
 import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, vertexTranscriber } from './transcribe';
@@ -276,6 +277,7 @@ const interviewStore = supabaseInterviewStore(admin);
 const chatDeps: ChatDeps = {
   logos: logoStore,
   interviews: interviewStore,
+  waysIn: supabaseWaysInStore(admin),
   photoOf: (path) => fileStore.get(path),
   chat: chatStore,
   writerFor: writerFactory(vault, cloudToken),
