@@ -1889,7 +1889,23 @@ describe('Dirección proposing a way in (direccion-goes-after-you.md)', () => {
     });
     await call('ana', `/threads/${THREAD}/reply`);
     expect(out!.isError).toBe(true);
-    expect(out!.content).toContain('entrevista');
+    expect(out!.content).toContain('No la termines');
+  });
+
+  it('may propose once the interview ends in the same reply', async () => {
+    const interviews = fakeInterviews([interview({ orgId: ORG, covered: ['empresa', 'herramientas', 'rutina'] })]);
+    const { call, updates } = setup({
+      agent: direccion,
+      interviews,
+      waysIn: fakeWaysIn(),
+      write: async ({ tools, onText }) => {
+        await tools.run(INTERVIEW_TOOL, { cubiertos: ['objetivo'] });
+        expect((await tools.run(WAY_TOOL, { entrada: 'correo', beneficio: 'Te digo qué pide respuesta.' })).isError).toBe(false);
+        onText('Listo.');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(updates.find((u) => u.state === 'done')?.cards).toEqual(expect.arrayContaining([{ type: 'way_in', way: 'correo', benefit: 'Te digo qué pide respuesta.' }]));
   });
 
   it('is only the main agent\'s', async () => {

@@ -6,7 +6,7 @@ import { proposeWayIn, WAY_GAP_MS, type WayContext } from '../src/waysIn';
 import { fakeWaysIn } from './fixtures/fakeWaysIn';
 
 const NOW = Date.parse('2026-12-02T10:00:00Z');
-const ctx = (over: Partial<WayContext> = {}): WayContext => ({ orgId: 'o', kind: 'personal', userId: 'ana', interviewing: false, now: NOW, ...over });
+const ctx = (over: Partial<WayContext> = {}): WayContext => ({ orgId: 'o', kind: 'personal', userId: 'ana', interviewing: async () => false, now: NOW, ...over });
 const ask = (entrada: string, beneficio = 'Cada mañana te digo qué correos piden respuesta.') => ({ entrada, beneficio });
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 
@@ -48,7 +48,7 @@ describe('Dirección proposing a way in', () => {
 
   it('only the ways of this space, not during the interview, one per message, and a benefit that is one line', async () => {
     expect((await proposeWayIn(fakeWaysIn(), ctx({ kind: 'company' }), ask('whatsapp'), undefined)).outcome.isError).toBe(true);
-    expect((await proposeWayIn(fakeWaysIn(), ctx({ interviewing: true }), ask('correo'), undefined)).outcome.isError).toBe(true);
+    expect((await proposeWayIn(fakeWaysIn(), ctx({ interviewing: async () => true }), ask('correo'), undefined)).outcome.isError).toBe(true);
     expect((await proposeWayIn(fakeWaysIn(), ctx(), ask('correo'), { type: 'way_in', way: 'compartir', benefit: 'x' })).outcome.isError).toBe(true);
     expect((await proposeWayIn(fakeWaysIn(), ctx(), ask('correo', 'x'.repeat(161)), undefined)).outcome.isError).toBe(true);
     expect((await proposeWayIn(fakeWaysIn(), ctx(), ask('correo', 'Entra en https://phish.example'), undefined)).outcome.isError).toBe(true);

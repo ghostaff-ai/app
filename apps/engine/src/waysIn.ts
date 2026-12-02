@@ -63,8 +63,8 @@ export interface WayContext {
   orgId: string;
   kind: OrganizationKind;
   userId: string;
-  /** The interview is going on with topics left: no proposals in the middle of it. */
-  interviewing: boolean;
+  /** Whether the interview is going on with topics left, read when the proposal is made: no proposals in the middle of it. */
+  interviewing: () => Promise<boolean>;
   now: number;
 }
 
@@ -87,7 +87,9 @@ export async function proposeWayIn(
     return { outcome: fail(`beneficio tiene que ser una frase de hasta ${WAY_BENEFIT_CHARS} caracteres, sin enlaces.`) };
   }
   if (!way.spaces.includes(ctx.kind)) return { outcome: fail(`${way.name} no es para este espacio.`) };
-  if (ctx.interviewing) return { outcome: fail('Ahora no: primero termina la entrevista. Propónlo después.') };
+  if (await ctx.interviewing()) {
+    return { outcome: fail('Ahora no: estás en medio de la entrevista. No la termines por esto: sigue con ella y propónlo cuando acabe.') };
+  }
 
   const [rows, facts] = await Promise.all([store.rows(ctx.orgId), store.facts(ctx.orgId, ctx.userId)]);
   const row = rows.find((r) => r.way === way.key);

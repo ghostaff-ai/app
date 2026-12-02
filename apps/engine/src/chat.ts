@@ -1100,7 +1100,12 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     // Proposing a way in, in its own chat (waysIn.ts): never in the middle of the interview's questions.
     const proposing = interviewing && !!deps.waysIn && !!userId;
     if (deps.waysIn && proposing && userId) {
-      const inInterview = !!interview && (interview.status === 'offered' || (interview.status === 'open' && interviewProgress(org.kind, interview.covered).left.length > 0));
+      const store = deps.interviews;
+      // Read when Dirección proposes, not now: the interview may end within this same reply.
+      const inInterview = async () => {
+        const iv = store ? await store.get(orgId).catch(() => null) : null;
+        return !!iv && (iv.status === 'offered' || (iv.status === 'open' && interviewProgress(org.kind, iv.covered).left.length > 0));
+      };
       mine = mergeTools(mine, wayTools(deps.waysIn, { orgId, kind: org.kind, userId, interviewing: inInterview, now: deps.now ?? Date.now }));
     }
     const memory = deps.memory && record ? (isMainAgent(who) ? 'write' : 'read') : undefined;

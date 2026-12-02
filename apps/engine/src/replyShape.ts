@@ -12,7 +12,9 @@ export const REPLY_SHAPE =
   'sin párrafos largos y sin rutas de archivos ni carpetas: quien lee no puede abrirlas.';
 
 /** In a chat answer, which can't make files: what doesn't fit is offered, not written. */
-export const CHAT_REPLY_SHAPE = `${REPLY_SHAPE} Si hay más que contar, no lo metas en el texto: ofrece profundizar en lo concreto.`;
+export const CHAT_REPLY_SHAPE =
+  `${REPLY_SHAPE} Si hay más que contar, no lo metas en el texto: ofrece profundizar en lo concreto. ` +
+  'Todo lo que escribes lo lee la persona, también lo que va antes de usar una herramienta: nunca escribas notas para ti.';
 
 /**
  * On a run: what doesn't fit goes to ~/outbox/ as a picture or a PDF, and so does any file a person asks for. A
