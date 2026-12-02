@@ -1,9 +1,10 @@
 import { describeError } from '@ghostaff/shared';
 import { RULE_KIND, type DecisionSource } from '@ghostaff/shared';
 import { AUTONOMY_STREAK } from '@ghostaff/shared/services';
-import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from 'react-native';
+import { AskBox } from '@/components/card/AskBox';
+import { CardHeader } from '@/components/card/CardHeader';
 import { Button, ErrorText, Loading, Notice } from '@/components/ui';
 import { answerLabel, dueLabel, kindLabel, shortDate } from '@/lib/format';
 import { success } from '@/lib/haptics';
@@ -12,14 +13,15 @@ import { KeyboardForm } from '@/lib/keyboard';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { StakesReveal } from '@/components/StakesReveal';
 import { type Choice, choicesOf } from '@/lib/deck';
-import { GHOSTS, askerOf } from '@/lib/team';
+import { askerOf } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
 
 // One decision, laid out so it can be decided in a minute (docs/plans/ongoing/
 // app-design.md): who asks, the question, one quoted source, the sources, what
-// happens with yes and with no, and the agent's recommendation as the main
-// button. The full context stays one tap away. An answer given here can be
-// taken back until the sync has handed it to the agent.
+// happens with yes and with no, the whole context, and the agent's
+// recommendation as the main button, with «Pregúntale» above it
+// (card-screen.md, decisions 1 and 2). An answer given here can be taken back
+// until the sync has handed it to the agent.
 
 // The decision screen (app/(app)/decision/[id].tsx).
 export function DecisionView({ id, onAnswered }: { id: string | undefined; onAnswered?: () => void }) {
@@ -28,7 +30,6 @@ export function DecisionView({ id, onAnswered }: { id: string | undefined; onAns
   const colors = usePalette();
   const [note, setNote] = useState('');
   const [noteOpen, setNoteOpen] = useState(false);
-  const [contextOpen, setContextOpen] = useState(false);
   const [signed, setSigned] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   // A high-stakes choice that differs from the agent's pick, waiting to be kept or switched.
@@ -46,7 +47,6 @@ export function DecisionView({ id, onAnswered }: { id: string | undefined; onAns
   const choices = choicesOf(decision);
   const pick = choices.find((c) => c.pick);
   const hasOptions = decision.options.length > 0;
-  const hasParts = !!(decision.quote || decision.ifYes || decision.ifNo || decision.sources.length || hasOptions);
   const asker = askerOf(decision);
   const agent = asker.name;
   const due = decision.dueOn && !decision.answer ? dueLabel(decision.dueOn) : null;
@@ -103,42 +103,33 @@ export function DecisionView({ id, onAnswered }: { id: string | undefined; onAns
     />
   );
 
+  /** The answer: nothing once given; the pick revealed after a high-stakes choice; each option; or no and yes. */
+  const answerButtons = () =>
+    decision.answer ? null : held && pick ? (
+      <StakesReveal chosen={held} pick={pick} agent={agent} busy={!!busy} onKeep={() => void send(held)} onSwitch={() => void send(pick)} />
+    ) : hasOptions ? (
+      // Each option a button, the agent's pick the main one unless the stakes are high.
+      <View className="gap-2.5">{choices.map((c) => buttonOf(c, c.pick && !decision.highStakes))}</View>
+    ) : (
+      <View className="flex-row gap-3">
+        {choices[0] ? buttonOf(choices[0], false) : null}
+        <View className="flex-1">{choices[1] ? buttonOf(choices[1], !decision.highStakes) : null}</View>
+      </View>
+    );
+
   return (
     <View className="flex-1 bg-surface">
       {/* The note is typed at the bottom of the page: it and the buttons ride on the keyboard. */}
       <KeyboardForm
         footer={
-          decision.answer ? null : held && pick ? (
-            <View className="px-5 pt-3">
-              <StakesReveal chosen={held} pick={pick} agent={agent} busy={!!busy} onKeep={() => void send(held)} onSwitch={() => void send(pick)} />
-            </View>
-          ) : hasOptions ? (
-            // Each option a button, the agent's pick the main one unless the stakes are high.
-            <View className="gap-2.5 px-5 pt-3">{choices.map((c) => buttonOf(c, c.pick && !decision.highStakes))}</View>
-          ) : (
-            <View className="flex-row gap-3 px-5 pt-3">
-              {choices[0] ? buttonOf(choices[0], false) : null}
-              <View className="flex-1">{choices[1] ? buttonOf(choices[1], !decision.highStakes) : null}</View>
-            </View>
-          )
+          <View className="gap-3 px-5 pt-3">
+            <AskBox card={decision} />
+            {answerButtons()}
+          </View>
         }
       >
       <View className="px-5 pb-10 pt-2">
-        <View className="flex-row items-center">
-          <Image
-            testID="agent-ghost"
-            source={GHOSTS[asker.ghost].picture}
-            style={{ width: 56, height: 56 }}
-            resizeMode="contain"
-            accessibilityIgnoresInvertColors
-          />
-          <View className="ml-3 flex-1">
-            <Text className="text-base font-semibold text-ink">{agent}</Text>
-            <Text className="text-footnote text-muted">
-              {isRule ? 'Propone una regla' : kindLabel(decision.kind)} · {shortDate(decision.createdOn)}
-            </Text>
-          </View>
-        </View>
+        <CardHeader card={decision} line={`${isRule ? 'Propone una regla' : kindLabel(decision.kind)} · ${shortDate(decision.createdOn)}`} />
 
         {due ? (
           <Text testID="due" className={`mt-4 text-footnote font-semibold ${due.urgent ? 'text-waiting' : 'text-muted'}`}>
@@ -148,6 +139,12 @@ export function DecisionView({ id, onAnswered }: { id: string | undefined; onAns
         <Text accessibilityRole="header" className="mt-2 font-display text-[26px] leading-8 tracking-[-0.4px] text-ink">
           {decision.question}
         </Text>
+        {/* What explains the question comes right under it, open: a headline alone can't be decided (card-screen.md, decision 1). */}
+        {decision.context ? (
+          <Text testID="context" className="mt-3 text-base leading-6 text-ink" selectable>
+            {decision.context}
+          </Text>
+        ) : null}
 
         {decision.quote ? (
           <View testID="quote" className="mt-4 rounded-r-xl border-l-4 border-line bg-card px-4 py-3">
@@ -198,23 +195,6 @@ export function DecisionView({ id, onAnswered }: { id: string | undefined; onAns
           </View>
         ) : null}
 
-        {hasParts ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: contextOpen }}
-            onPress={() => setContextOpen((o) => !o)}
-            className="mt-5 flex-row items-center"
-            hitSlop={8}
-          >
-            <Text className="text-base font-semibold text-ink">{contextOpen ? 'Ocultar el contexto' : 'Todo el contexto'}</Text>
-          </Pressable>
-        ) : null}
-        {!hasParts || contextOpen ? (
-          <Text className="mt-3 text-base leading-6 text-ink" selectable>
-            {decision.context}
-          </Text>
-        ) : null}
-
         {streak != null && streak > 0 && !isRule ? <Streak n={streak} agent={agent} /> : null}
 
         {decision.answer ? (
@@ -254,20 +234,6 @@ export function DecisionView({ id, onAnswered }: { id: string | undefined; onAns
             )}
           </View>
         )}
-        {decision.agent ? (
-          // «Preguntar» (decision-model.md, decision 7): the agent's chat, with this decision quoted above the box.
-          <Pressable
-            testID="ask-agent"
-            accessibilityRole="button"
-            onPress={() =>
-              router.push({ pathname: '/chat/[agent]', params: { agent: decision.agent!.id, about: decision.id, q: decision.question } })
-            }
-            hitSlop={8}
-            className="mt-4 self-start"
-          >
-            <Text className="text-base font-semibold text-ink">Preguntar a {agent}</Text>
-          </Pressable>
-        ) : null}
         <ErrorText>{actionError}</ErrorText>
       </View>
       </KeyboardForm>

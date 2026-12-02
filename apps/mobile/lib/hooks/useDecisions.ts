@@ -3,9 +3,7 @@ import type { Decision } from '@ghostaff/shared';
 import { RULE_KIND } from '@ghostaff/shared';
 import {
   answerDecision,
-  answerPhotoProposal,
   countWaiting,
-  decideAction,
   getDecision,
   listAskedDecisions,
   listDecidedDecisions,
@@ -172,6 +170,35 @@ export function useDecision(id: string | undefined) {
   }, [id]);
 
   return { decision, loading, error, answer, takeBack, streak };
+}
+
+/** The kinds of card that open on a screen of their own beside a decision's (card-screen.md, PR 1). */
+export type CardKind = 'accion' | 'foto';
+
+/**
+ * An agent's action waiting for an OK (by its id) or a photo's proposal (by its agent), for its
+ * screen: undefined while it loads or when it couldn't be read (`error` says why), null when it
+ * no longer waits (answered elsewhere).
+ */
+export function useCard(orgId: string | null, kind: CardKind, id: string | undefined) {
+  const [card, setCard] = useState<Decision | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!orgId || !id) return;
+    let alive = true;
+    const cards = kind === 'accion' ? listPendingActions(supabase, orgId) : listPhotoProposals(supabase, orgId);
+    withTimeout(LIST_GRACE_MS, cards)
+      .then((list) => {
+        if (!alive) return;
+        setCard(list.find((c) => (kind === 'accion' ? c.action?.id === id : c.proposal?.agentId === id)) ?? null);
+        setError(null);
+      })
+      .catch((e: unknown) => alive && setError(describeError(e).text));
+    return () => {
+      alive = false;
+    };
+  }, [orgId, kind, id]);
+  return { card, error };
 }
 
 /** What the person did to the last card, so it can be undone (an OK card's «Aprobar» or «No» cannot: it has run). */

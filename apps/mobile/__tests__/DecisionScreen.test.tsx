@@ -32,7 +32,8 @@ let mockCurrent: { decision: Decision | null; streak: number | null } = { decisi
 const mockAnswer = jest.fn(async () => {});
 const mockTakeBack = jest.fn(async () => {});
 
-jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({ id: 'd1' }) }));
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({ id: 'd1' }), router: { push: (...a: unknown[]) => mockPush(...a) } }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('expo-haptics', () => ({ notificationAsync: jest.fn(), NotificationFeedbackType: { Success: 'success' } }));
 jest.mock('@/lib/hooks/useDecisions', () => ({
@@ -66,10 +67,9 @@ describe('DecisionScreen', () => {
     expect(screen.getByText('Lo apunto como gasto de Ghostaff.')).toBeTruthy();
     expect(screen.getByText('Te pregunto quién lo pagó.')).toBeTruthy();
     expect(screen.getByText('6 de 10 OK seguidos sin corregir a Finanzas en esto.')).toBeTruthy();
-    // The prose context is folded when the parts are there.
-    expect(screen.queryByText('El extracto no dice quién.')).toBeNull();
-    await fireEvent.press(screen.getByText('Todo el contexto'));
+    // Everything that explains it is open: a headline alone can't be decided (card-screen.md, decision 1).
     expect(screen.getByText('El extracto no dice quién.')).toBeTruthy();
+    expect(screen.queryByText('Todo el contexto')).toBeNull();
 
     await fireEvent.press(screen.getByText('Lo pagó la empresa'));
     expect(mockAnswer).toHaveBeenCalledWith({ answer: 'ok', note: '' });
@@ -82,6 +82,18 @@ describe('DecisionScreen', () => {
     await render(<DecisionScreen />);
     expect(within(screen.getByTestId('keyboard-page')).getByText(base.question)).toBeTruthy();
     expect(within(screen.getByTestId('keyboard-footer')).getByText('Lo pagó la empresa')).toBeTruthy();
+  });
+
+  it('asks the agent from a box above the answer, in its chat with the decision quoted', async () => {
+    mockCurrent = { decision: { ...base, agent: { id: 'g1', name: 'Finanzas', ghost: 'finanzas' } }, streak: 0 };
+    await render(<DecisionScreen />);
+    await fireEvent.press(within(screen.getByTestId('keyboard-footer')).getByText('Pregúntale a Finanzas…'));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/chat/[agent]', params: { agent: 'g1', about: 'd1', q: base.question } });
+  });
+
+  it('offers no box when no agent row asked', async () => {
+    await render(<DecisionScreen />);
+    expect(screen.queryByTestId('ask-agent')).toBeNull();
   });
 
   it('shows the context directly for a decision written as prose, with OK', async () => {
