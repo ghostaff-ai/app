@@ -2,7 +2,7 @@
 
 **Priority:** high — step 4 of [direccion-knows-you.md](../ideas/direccion-knows-you.md). Jaime (2026-11-30): people «no saben lo que quieren»; Dirección has to lead them towards what it still lacks
 **Gate:** none — Jaime's OK on 2026-12-01 («Sí, empieza»): the design, the gamification's shape and every recommendation in Decisions
-**Next:** PR 3 (ways in); the display of the two measures (PR 4) is still open
+**Next:** PR 4 (growth), waiting for Jaime: how the two measures are shown, and one level or two
 
 ## What Jaime wants (2026-11-30)
 
@@ -129,6 +129,6 @@ Jaime: the mocks lean too much on him; another person may not want Dirección li
 - [x] Jaime's OK on the design and the open questions (2026-12-01)
 - [x] PR 1: the interview, landed with `pnpm pr:land` — ghostaff-ai/app#177 (merged 2026-12-02); checked on the local stack on the web with a real model (opening, one-tap answers, progress in the header, the ending with a summary and the Google card, the offer to an existing space). Not checked: the iPhone simulator (its app is a release build and the disk was full for a native build), a voice note as an answer, the morning nudge firing for real
 - [x] PR 2: check-ins, landed — ghostaff-ai/app#180 (merged 2026-12-02). Two changes from the design above: Dirección proposes one with its own tool, `settings_create_check_in` (the catalogue's words, only days and hour), instead of a `check_in` field on `settings_create_routine`; and questions don't count towards the ten routines a person may have (the catalogue bounds them at six). Checked on the local stack on the web with a real model (turned on, fired at its hour with one-tap answers, a tap answered, asked for in the chat and approved, off/on keeps the hour). Not checked: the push on a phone, a voice-note answer
-- [ ] PR 3: ways in, landed
+- [x] PR 3: ways in, landed — ghostaff-ai/app#181 (merged 2026-12-02). Ways: correo, calendario, whatsapp, compartir, preguntas; the Action button joins when step 3's control lands (one catalogue entry and its steps); Whoop stays out (no flow in the app). No `fits` column: Dirección judges the fit from what it knows, the engine keeps the promises (never one in place, never after a no, one every three days, one per reply, only to someone who wrote, never in the middle of the interview). Checked on the local stack on the web with a real model (proposed «Compartir desde cualquier app», «Vamos» opened its steps, «Ya está» left it done). Not checked: «No, gracias» on screen, the connection and WhatsApp hops on a phone
 - [ ] PR 4: growth, landed
 - [ ] On beta: a new personal space goes through the interview by voice notes and taps; a check-in reaches the phone and is answered from it; a proposal said no to never returns; Dirección levels up
