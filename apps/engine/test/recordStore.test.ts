@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_MEMORY_CHARS } from '@ghostaff/shared';
 import { agentUsername, type ForgejoAdmin } from '../src/forgejo';
 import { hookAgents, provisionRecords, recordSeed } from '../src/recordProvision';
 import { canReach, type RecordOrg, syncAll, syncOrg } from '../src/recordSync';
@@ -90,6 +91,7 @@ describe('records for every organisation', () => {
     expect(agentsMd.path).toBe('AGENTS.md');
     expect(agentsMd.content).toContain('# Panadería Ana');
     expect(agentsMd.content).toContain('memoria/agentes/<agente>/');
+    expect(agentsMd.content).toContain(`de ${MAX_MEMORY_CHARS} caracteres como mucho`);
   });
 });
 
