@@ -11,7 +11,7 @@
 // agent, is paused, and the main agent says so in its chat (decision 5).
 
 import { firedBetween, type Routine } from '@ghostaff/shared';
-import { routineFromRow, type RoutineRow } from '@ghostaff/shared/services';
+import { ROUTINE_COLUMNS, routineFromRow, type RoutineRow } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { answerRoutine, type ChatAgent, type ChatDeps, type ChatThreadHead } from './chat';
 import type { JobDeps } from './jobs';
@@ -76,13 +76,14 @@ async function fire(chat: ChatDeps, deps: JobDeps, store: RoutineStore, r: Routi
   }
   const threadId = await chat.chat.agentChat(agent.id);
   const thread: ChatThreadHead = { id: threadId, orgId: agent.orgId, agentId: agent.id, title: agent.name };
-  const replyId = await chat.chat.startReply(thread, agent, ['Con tu tarea programada'], { routineId: r.id });
+  const replyId = await chat.chat.startReply(thread, agent, [r.checkIn ? 'Preparando la pregunta' : 'Con tu tarea programada'], { routineId: r.id });
   if (!replyId) {
     // The agent is answering in its chat right now: the next tick tries this hour again.
     await store.claim(r.id, now.toISOString(), new Date(r.lastFiredAt));
     return false;
   }
-  if (agent.runner === 'ghostaff' && deps.runner) {
+  // One of Dirección's questions is asked in the chat whatever the runner: it is a question, not work.
+  if (agent.runner === 'ghostaff' && deps.runner && !r.checkIn) {
     // Its run reports to POST /runs/report, which answers in this message (jobs.ts).
     await askRunner(chat, deps, thread, agent, replyId, r.createdBy, r.id);
     return true;
@@ -101,7 +102,7 @@ async function answerInChat(chat: ChatDeps, deps: JobDeps, r: Routine, agent: Ch
     threadId: thread.id,
     messageId: replyId,
   });
-  const out = await answerRoutine(chat, thread, agent, replyId, { title: r.title, instruction: r.instruction, from, userId: r.createdBy! });
+  const out = await answerRoutine(chat, thread, agent, replyId, { title: r.title, instruction: r.instruction, from, userId: r.createdBy!, checkIn: r.checkIn });
   if (out.ok && isNothingNew(out.text)) {
     await chat.chat.deleteMessage(replyId);
     await deps.jobs.finishRun(runId, { state: 'done', summary: null, noteworthy: false, decisionsOpened: 0 });
@@ -110,9 +111,6 @@ async function answerInChat(chat: ChatDeps, deps: JobDeps, r: Routine, agent: Ch
   await deps.jobs.finishRun(runId, { state: out.ok ? 'done' : 'failed', summary: out.text || null, noteworthy: true, decisionsOpened: 0 });
   await chat.chat.touchThread(thread.id).catch(() => {});
 }
-
-const ROUTINE_COLUMNS =
-  'id, org_id, agent_id, created_by, title, instruction, kind, weekdays, month_day, hour, minute, timezone, paused, paused_reason, last_fired_at, created_at';
 
 function check<T>(r: { data: T; error: unknown }): T {
   if (r.error) throw r.error;

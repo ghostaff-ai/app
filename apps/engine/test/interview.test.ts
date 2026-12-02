@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { INTERVIEW_TOOL, interviewNote, interviewTools, openingTurn, QUICK_TOOL, quickReplies } from '../src/interview';
+import { CHECK_IN_TOOL, INTERVIEW_TOOL, interviewNote, interviewTools, openingTurn, QUICK_TOOL, quickReplies } from '../src/interview';
 import { fakeInterviews, interview } from './fixtures/fakeInterviews';
 
 const ORG = '10000000-0000-0000-0000-000000000001';
@@ -62,6 +62,16 @@ describe('entrevista, Dirección’s tool', () => {
     const r = await t.run(INTERVIEW_TOOL, { cubiertos: ['objetivo'] });
     expect(r.content).toContain('Entrevista terminada');
     expect(store.rows.get(ORG)?.status).toBe('done');
+  });
+
+  it('in a personal space, ends by offering the questions that fit; never in a company', async () => {
+    const { t } = tools(fakeInterviews([interview({ orgId: ORG, covered: ['oficio', 'herramientas', 'vida'] })]));
+    expect((await t.run(INTERVIEW_TOOL, { cubiertos: ['objetivo'] })).content).toContain(CHECK_IN_TOOL);
+    const store = fakeInterviews([interview({ orgId: ORG, covered: ['empresa', 'herramientas', 'rutina'] })]);
+    const company = interviewTools(store, { orgId: ORG, kind: 'company', userId: 'ana' });
+    const r = await company.run(INTERVIEW_TOOL, { cubiertos: ['objetivo'] });
+    expect(r.content).toContain('Entrevista terminada');
+    expect(r.content).not.toContain(CHECK_IN_TOOL);
   });
 
   it('ends it as turned down when they stop with topics left', async () => {

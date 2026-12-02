@@ -19,6 +19,7 @@ export { CaretDownIcon as CaretDown } from 'phosphor-react-native/src/icons/Care
 export { CaretLeftIcon as CaretLeft } from 'phosphor-react-native/src/icons/CaretLeft';
 export { CaretRightIcon as CaretRight } from 'phosphor-react-native/src/icons/CaretRight';
 export { CaretUpIcon as CaretUp } from 'phosphor-react-native/src/icons/CaretUp';
+export { ChatCircleDotsIcon as ChatCircleDots } from 'phosphor-react-native/src/icons/ChatCircleDots';
 export { ChatsCircleIcon as ChatsCircle } from 'phosphor-react-native/src/icons/ChatsCircle';
 export { CheckIcon as Check } from 'phosphor-react-native/src/icons/Check';
 export { CheckCircleIcon as CheckCircle } from 'phosphor-react-native/src/icons/CheckCircle';

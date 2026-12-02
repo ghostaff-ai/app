@@ -32,9 +32,11 @@ import {
   MAIN_AGENT_NAME,
 } from '../models';
 import { ALL_WEEKDAYS, describeWhen, invalidWhen, MAX_ROUTINES_PER_PERSON, type Routine, type Weekday } from '../routines';
+import { CHECK_IN_KEYS, CHECK_INS, checkInOf } from '../checkIns';
 import { cleanExternalParty, getExternalParty, invalidExternalParty, listExternalParties, removeExternalParty, saveExternalParty } from './externalParties';
 import {
   createAgent,
+  createCheckIn,
   createRoutine,
   deleteAgent,
   listRoutines,
@@ -565,7 +567,7 @@ export const SETTING_TOOLS: SettingTool[] = [
     step: 'Preparando el cambio de la tarea programada',
     async describe(ctx, input) {
       const now = await routineOf(ctx, input);
-      const next = routineFields(input);
+      const next = changedFields(now, input);
       return {
         label: `Cambiar la tarea programada «${now.title}»`,
         preview: `Ahora: ${describeWhen(now)}, «${now.title}»\nDespués: ${describeWhen(next)}, «${next.title}»\n${next.instruction}`,
@@ -574,7 +576,7 @@ export const SETTING_TOOLS: SettingTool[] = [
     },
     async run(ctx, input) {
       const now = await routineOf(ctx, input);
-      const r = await updateRoutine(ctx.client, now.id, routineFields(input));
+      const r = await updateRoutine(ctx.client, now.id, changedFields(now, input));
       return `Tarea programada cambiada: ${describeWhen(r).toLowerCase()}, «${r.title}».`;
     },
   },
@@ -602,6 +604,38 @@ export const SETTING_TOOLS: SettingTool[] = [
       const paused = pausedOf(input);
       await setRoutinePaused(ctx.client, r.id, paused);
       return paused ? `Tarea programada «${r.title}» en pausa.` : `Tarea programada «${r.title}» reanudada: ${describeWhen(r).toLowerCase()}.`;
+    },
+  },
+  {
+    name: 'settings_create_check_in',
+    description:
+      "Propose one of your questions to the person (only in a personal space): something you will ask them at an hour, with a push, which they answer in your chat, by voice or a tap. " +
+      `The catalogue: ${CHECK_INS.map((c) => `${c.key} «${c.question}» (${describeWhen(c.when).toLowerCase()})`).join('; ')}. ` +
+      "Leave days, hour and minute out to keep the catalogue's time, or pass them as they asked («a las 22»). The person approves it. Off by default: propose one only when it fits what they told you, or they ask.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        check_in: { type: 'string', enum: [...CHECK_IN_KEYS] },
+        days: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 7 } },
+        hour: { type: 'integer', minimum: 0, maximum: 23 },
+        minute: { type: 'integer', minimum: 0, maximum: 59 },
+      },
+      required: ['check_in'],
+    },
+    writes: true,
+    step: 'Preparando la pregunta',
+    async describe(ctx, input) {
+      const { check, when } = await newCheckIn(ctx, input);
+      return {
+        label: `Pregunta de ${MAIN_AGENT_NAME}: «${check.question}»`,
+        preview: `Cuándo: ${describeWhen(when)}\nTe llega un aviso y contestas en el chat, con un toque o una nota de voz. La quitas cuando quieras en Preguntas de ${MAIN_AGENT_NAME}.`,
+        decider: 'requester',
+      };
+    },
+    async run(ctx, input) {
+      const { main, check, when } = await newCheckIn(ctx, input);
+      const made = await createCheckIn(ctx.client, main.id, check.key, when);
+      return `Pregunta guardada: «${check.question}», ${describeWhen(made).toLowerCase()}.`;
     },
   },
   {
@@ -743,6 +777,7 @@ function routineForModel(r: Routine, agentName: string | undefined) {
     instruction: r.instruction,
     when: describeWhen(r),
     paused: r.paused,
+    check_in: r.checkIn,
   };
 }
 
@@ -781,12 +816,19 @@ function routineFields(input: Record<string, unknown>): RoutineInput {
   return r;
 }
 
+/** What a routine becomes; one of Dirección's questions keeps the catalogue's words and its weekdays: only its days and hour change. */
+function changedFields(now: Routine, input: Record<string, unknown>): RoutineInput {
+  if (!now.checkIn) return routineFields(input);
+  const c = checkInOf(now.checkIn);
+  return routineFields({ ...input, title: c.question, instruction: c.instruction, month_day: undefined });
+}
+
 async function newRoutine(ctx: SettingsContext, input: Record<string, unknown>) {
   const agent = await agentOf(ctx, uuid(input, 'agent_id'));
   if (ctx.onlySelf && agent.id !== ctx.agentId) throw new SettingError(`Solo puedes proponer tareas programadas tuyas; las de otro agente se piden a ${MAIN_AGENT_NAME}.`);
   if (agent.runner === 'ordago_job') throw new SettingError(`${agent.name} todavía no admite tareas programadas.`);
   const routine = routineFields(input);
-  const mine = ctx.userId ? (await listRoutines(ctx.client, ctx.orgId)).filter((r) => r.createdBy === ctx.userId).length : 0;
+  const mine = ctx.userId ? (await listRoutines(ctx.client, ctx.orgId)).filter((r) => r.createdBy === ctx.userId && !r.checkIn).length : 0;
   if (mine >= MAX_ROUTINES_PER_PERSON) {
     throw new SettingError(`Ya tiene ${MAX_ROUTINES_PER_PERSON} tareas programadas, el máximo: que pause o borre alguna en la app antes.`);
   }
@@ -798,6 +840,24 @@ async function routineOf(ctx: SettingsContext, input: Record<string, unknown>): 
   const r = (await listRoutines(ctx.client, ctx.orgId)).find((x) => x.id === id);
   if (!r || (ctx.onlySelf && r.agentId !== ctx.agentId)) throw new SettingError('No hay ninguna tarea programada con ese id que puedas ver.');
   return r;
+}
+
+/** One of the catalogue's questions, in a personal space, not on yet, at the time asked or the catalogue's. */
+async function newCheckIn(ctx: SettingsContext, input: Record<string, unknown>) {
+  const key = oneOf(input, 'check_in', CHECK_IN_KEYS);
+  const check = checkInOf(key);
+  if (ctx.onlySelf) throw new SettingError(`Las preguntas son de ${MAIN_AGENT_NAME}.`);
+  if ((await organizationOf(ctx)).kind !== 'personal') throw new SettingError('Las preguntas solo están en un espacio personal: en una empresa, el chat es de todo el equipo.');
+  const main = (await listAgents(ctx.client, ctx.orgId)).find((a) => isMainAgent(a));
+  if (!main) throw new SettingError(`No encuentro a ${MAIN_AGENT_NAME} en este espacio.`);
+  if (ctx.userId && (await listRoutines(ctx.client, ctx.orgId)).some((r) => r.checkIn === key && r.createdBy === ctx.userId)) {
+    throw new SettingError(`«${check.question}» ya está puesta: se cambia de hora en Preguntas de ${MAIN_AGENT_NAME}.`);
+  }
+  const custom = input.hour !== undefined || input.days !== undefined || input.minute !== undefined;
+  const when = custom
+    ? routineFields({ title: check.question, instruction: check.instruction, days: input.days ?? check.when.weekdays, hour: input.hour ?? check.when.hour, minute: input.minute ?? (input.hour === undefined ? check.when.minute : 0) })
+    : check.when;
+  return { main, check, when };
 }
 
 function pausedOf(input: Record<string, unknown>): boolean {

@@ -226,6 +226,97 @@ describe('routines as settings (agent-routines.md)', () => {
   });
 });
 
+describe('Dirección\'s questions as a setting (direccion-goes-after-you.md, check-ins)', () => {
+  const main = '20000000-0000-0000-0000-000000000001';
+  const agentRow = { id: main, org_id: 'o', name: 'Dirección', ghost: 'secretaria', is_main: true, department: 'direccion', member_default: 'talk', runner: 'chat', accounts: null, created_at: '' };
+  const sleepRow = {
+    id: '30000000-0000-0000-0000-000000000009', org_id: 'o', agent_id: main, created_by: 'u', title: '¿Cómo has dormido?', instruction: 'Pregúntame cómo he dormido.',
+    kind: 'days', weekdays: [1, 2, 3, 4, 5, 6, 7], month_day: null, hour: 9, minute: 0, timezone: 'Europe/Madrid', paused: false, paused_reason: null,
+    check_in: 'sueno', last_fired_at: '', created_at: '',
+  };
+  function client(kind: 'personal' | 'company', calls: Array<[string, unknown]> = []) {
+    const tables: Record<string, unknown[]> = { agents: [agentRow], agent_routines: [sleepRow] };
+    const query = (t: string) => {
+      const rows = tables[t] ?? [];
+      const q = {
+        select: () => q,
+        eq: () => q,
+        order: () => q,
+        returns: async () => ({ data: rows, error: null }),
+        maybeSingle: async () => ({ data: t === 'organizations' ? { name: 'Personal', kind, logo_path: null } : null, error: null }),
+      };
+      return q;
+    };
+    return {
+      from: (t: string) => query(t),
+      rpc: (fn: string, args: Record<string, unknown>) => {
+        calls.push([fn, args]);
+        return { single: async () => ({ data: { ...sleepRow, ...args, check_in: args.check_in, title: args.title }, error: null }) };
+      },
+    } as unknown as SupabaseClient;
+  }
+  const tool = SETTING_TOOLS.find((t) => t.name === 'settings_create_check_in')!;
+
+  it('proposes one from the catalogue at its own time, as a card the person approves', async () => {
+    const ctx: SettingsContext = { client: client('personal'), orgId: 'o', agentId: main, userId: 'u' };
+    expect(await tool.describe!(ctx, { check_in: 'dia' })).toEqual({
+      label: 'Pregunta de Dirección: «¿Qué has hecho hoy?»',
+      preview: expect.stringContaining('Cuándo: De lunes a viernes, 21:00'),
+      decider: 'requester',
+    });
+  });
+
+  it('takes the hour they asked for, and turns it on through create_routine with its key', async () => {
+    const calls: Array<[string, Record<string, unknown>]> = [];
+    const ctx: SettingsContext = { client: client('personal', calls as Array<[string, unknown]>), orgId: 'o', agentId: main, userId: 'u' };
+    expect((await tool.describe!(ctx, { check_in: 'gastos', hour: 22 })).preview).toContain('Cada día, 22:00');
+    await tool.run(ctx, { check_in: 'gastos', hour: 22 });
+    expect(calls[0]).toEqual(['create_routine', expect.objectContaining({ target_agent: main, check_in: 'gastos', title: '¿Algún gasto?', hour: 22, minute: 0 })]);
+  });
+
+  it('refuses one already on, one not in the catalogue, a company space and another agent', async () => {
+    const ctx: SettingsContext = { client: client('personal'), orgId: 'o', agentId: main, userId: 'u' };
+    await expect(tool.describe!(ctx, { check_in: 'sueno' })).rejects.toThrow(/ya está puesta/);
+    await expect(tool.describe!(ctx, { check_in: 'horoscopo' })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.describe!({ ...ctx, client: client('company') }, { check_in: 'dia' })).rejects.toThrow(/espacio personal/);
+    await expect(tool.describe!({ ...ctx, onlySelf: true }, { check_in: 'dia' })).rejects.toBeInstanceOf(SettingError);
+  });
+
+  it('keeps the catalogue\'s minutes when only the days change', async () => {
+    const ctx: SettingsContext = { client: client('personal'), orgId: 'o', agentId: main, userId: 'u' };
+    expect((await tool.describe!(ctx, { check_in: 'gastos', days: [1, 2, 3, 4, 5] })).preview).toContain('De lunes a viernes, 21:30');
+  });
+
+  it('changes only a question\'s days and hour, never its words', async () => {
+    const calls: Array<[string, Record<string, unknown>]> = [];
+    const ctx: SettingsContext = { client: client('personal', calls as Array<[string, unknown]>), orgId: 'o', agentId: main, userId: 'u' };
+    const update = SETTING_TOOLS.find((t) => t.name === 'settings_update_routine')!;
+    const input = { routine_id: sleepRow.id, title: 'Otra cosa', instruction: 'Hazme un poema', month_day: 3, hour: 8 };
+    expect((await update.describe!(ctx, input)).preview).toContain('Después: Cada día, 8:00, «¿Cómo has dormido?»');
+    await update.run(ctx, input);
+    expect(calls[0]).toEqual(['update_routine', expect.objectContaining({ title: '¿Cómo has dormido?', instruction: 'Pregúntame cómo he dormido.', kind: 'days', hour: 8 })]);
+  });
+
+  it('leaves questions out of the ten routines a person may have, as the database does', async () => {
+    const sixQuestionsAndNine = [
+      ...Array.from({ length: 6 }, (_, i) => ({ ...sleepRow, id: `q${i}`, check_in: ['dia', 'semana', 'preocupa', 'gastos', 'sueno', 'entreno'][i] })),
+      ...Array.from({ length: 9 }, (_, i) => ({ ...sleepRow, id: `r${i}`, check_in: null })),
+    ];
+    const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: sixQuestionsAndNine, error: null }) };
+    const agents = { select: () => agents, eq: () => agents, order: () => agents, returns: async () => ({ data: [agentRow], error: null }) };
+    const c = { from: (t: string) => (t === 'agents' ? agents : query) } as unknown as SupabaseClient;
+    const ctx: SettingsContext = { client: c, orgId: 'o', agentId: main, userId: 'u' };
+    const create = SETTING_TOOLS.find((t) => t.name === 'settings_create_routine')!;
+    expect((await create.describe!(ctx, { agent_id: main, title: 'Ventas', instruction: 'Resumen', hour: 9 })).label).toContain('Ventas');
+  });
+
+  it('shows Dirección which routines are its questions', async () => {
+    const ctx: SettingsContext = { client: client('personal'), orgId: 'o', agentId: main, userId: 'u' };
+    const read = SETTING_TOOLS.find((t) => t.name === 'settings_read_routines')!;
+    expect(JSON.parse(await read.run(ctx, {}))).toMatchObject([{ title: '¿Cómo has dormido?', check_in: 'sueno' }]);
+  });
+});
+
 describe('who the organisation works with outside (external-parties.md)', () => {
   const finanzas = '20000000-0000-0000-0000-000000000002';
   const gestoria = '30000000-0000-0000-0000-000000000001';

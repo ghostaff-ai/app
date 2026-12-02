@@ -171,6 +171,7 @@ export default function Chat() {
     [engine, reloadRoutines],
   );
   const routineTitles = useMemo(() => Object.fromEntries(routines.map((r) => [r.id, r.title])), [routines]);
+  const questions = useMemo(() => new Set(routines.filter((r) => r.checkIn).map((r) => r.id)), [routines]);
   const myName = members.find((m) => m.userId === me)?.displayName ?? '';
   const typing = useTyping(chatId, me ? { userId: me, name: myName } : null);
   const typingNow = typingLine(typing.others);
@@ -324,6 +325,7 @@ export default function Chat() {
                 guides={guides}
                 onRetryTranscript={retryTranscript}
                 routineTitle={row.message.routineId ? routineTitles[row.message.routineId] : null}
+                routineQuestion={!!row.message.routineId && questions.has(row.message.routineId)}
                 me={me}
                 onQuickReply={canTalk && row.message.id === lastId ? (t) => void ma.send(t).catch(() => setActionError('No se ha enviado. Prueba de nuevo.')) : undefined}
                 {...ma.itemProps(row.message)}

@@ -4,6 +4,8 @@
 // one place that turns them into the next time it fires, for the engine's
 // tick and the app's clock, and into the words people read («Cada viernes, 9:00»).
 
+import type { CheckInKey } from './checkIns';
+
 export const ROUTINE_KINDS = ['days', 'monthly'] as const;
 export type RoutineKind = (typeof ROUTINE_KINDS)[number];
 
@@ -40,6 +42,8 @@ export interface Routine extends RoutineWhen {
   paused: boolean;
   /** Why the engine paused it: its creator left, or can no longer talk to the agent. */
   pausedReason: 'creator_gone' | null;
+  /** Set when it is one of Dirección's questions (checkIns.ts): the chat reads «Pregunta de Dirección». */
+  checkIn: CheckInKey | null;
   lastFiredAt: string;
   createdAt: string;
 }

@@ -1,9 +1,11 @@
 import {
   ALL_WEEKDAYS,
+  checkInOf,
   DAY_LETTER,
   DAY_NAMES,
   describeWhen,
   invalidWhen,
+  MAIN_AGENT_NAME,
   type Routine,
   type RoutineKind,
   type RoutineWhen,
@@ -25,6 +27,8 @@ import { supabase } from '@/lib/supabase';
 // access reads (group-chat-per-agent.md, decision 6). What it says under
 // «Cuándo» is what the agent will be held to.
 // Changing it starts it again from now; pausing and deleting are here too.
+// One of Dirección's questions (checkIns.ts) opens here too, from «Preguntas de Dirección»: its words
+// are the catalogue's, so only its days and hour change, and its switch there turns it off.
 
 export default function Routine() {
   const { agent: agentId, id } = useLocalSearchParams<{ agent: string; id?: string }>();
@@ -64,6 +68,7 @@ export default function Routine() {
   if (!agent) return <Notice title="No encontramos este agente" />;
   if (id && !existing) return <Notice title="No encontramos esta tarea programada" body="Puede que la hayan borrado." />;
 
+  const question = existing?.checkIn ? checkInOf(existing.checkIn) : null;
   const clock = parseClock(time);
   const day = Number(monthDay);
   const when: RoutineWhen | null = clock
@@ -120,39 +125,50 @@ export default function Routine() {
 
   return (
     <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16" keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: existing ? 'Tarea programada' : 'Nueva tarea programada' }} />
-      <Field
-        testID="routine-instruction"
-        label={`Qué hará ${agent.name}`}
-        hint="Como se lo escribirías en el chat."
-        placeholder="Mándame el resumen de ventas de la semana"
-        value={instruction}
-        onChangeText={setInstruction}
-        multiline
-        maxLength={2000}
-      />
-      <Field
-        testID="routine-title"
-        label="Nombre"
-        hint="Lo verás sobre cada respuesta. Si lo dejas vacío, se toma de lo que hará."
-        placeholder={instruction.trim() ? titleFrom(instruction) : 'Resumen de ventas'}
-        value={title}
-        onChangeText={setTitle}
-        maxLength={80}
-      />
+      <Stack.Screen options={{ title: question ? `Pregunta de ${MAIN_AGENT_NAME}` : existing ? 'Tarea programada' : 'Nueva tarea programada' }} />
+      {question ? (
+        <Text testID="routine-question" className="mt-4 text-title3 font-semibold text-ink">
+          {question.question}
+        </Text>
+      ) : (
+        <>
+          <Field
+            testID="routine-instruction"
+            label={`Qué hará ${agent.name}`}
+            hint="Como se lo escribirías en el chat."
+            placeholder="Mándame el resumen de ventas de la semana"
+            value={instruction}
+            onChangeText={setInstruction}
+            multiline
+            maxLength={2000}
+          />
+          <Field
+            testID="routine-title"
+            label="Nombre"
+            hint="Lo verás sobre cada respuesta. Si lo dejas vacío, se toma de lo que hará."
+            placeholder={instruction.trim() ? titleFrom(instruction) : 'Resumen de ventas'}
+            value={title}
+            onChangeText={setTitle}
+            maxLength={80}
+          />
+        </>
+      )}
 
       <Text className="mt-6 text-footnote font-medium text-ink">Cuándo</Text>
-      <View className="mt-2">
-        <Segmented<RoutineKind>
-          label="Cada cuánto"
-          value={kind}
-          onChange={setKind}
-          options={[
-            { value: 'days', label: 'Unos días' },
-            { value: 'monthly', label: 'Cada mes' },
-          ]}
-        />
-      </View>
+      {/* A question stays weekly: its days and hour are all that change. */}
+      {question ? null : (
+        <View className="mt-2">
+          <Segmented<RoutineKind>
+            label="Cada cuánto"
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: 'days', label: 'Unos días' },
+              { value: 'monthly', label: 'Cada mes' },
+            ]}
+          />
+        </View>
+      )}
       {kind === 'days' ? (
         // The seven always on one row: 44 px each where they fit (a 375 px phone), a little smaller only on narrower ones.
         <View accessibilityLabel="Días de la semana" className="mt-3 max-w-[356px] flex-row justify-between gap-1">
@@ -190,12 +206,16 @@ export default function Routine() {
         {whenProblem ?? (when ? describeWhen(when) : '')}
       </Text>
 
-      <Text className="mt-6 text-footnote text-muted">La respuesta queda en el chat de {agent.name}, que lee todo el que tiene acceso.</Text>
+      <Text className="mt-6 text-footnote text-muted">
+        {question
+          ? `${agent.name} te lo pregunta en su chat a esa hora, y te llega un aviso.`
+          : `La respuesta queda en el chat de ${agent.name}, que lee todo el que tiene acceso.`}
+      </Text>
 
       <View className="mt-8">
         <Button testID="routine-save" label={existing ? 'Guardar cambios' : 'Guardar tarea programada'} onPress={() => void save()} disabled={!ready} busy={busy} />
       </View>
-      {existing ? (
+      {existing && !question ? (
         <View className="mt-3 gap-3">
           <Button label={existing.paused ? 'Reanudar' : 'Pausar'} variant="secondary" onPress={() => void pause()} disabled={busy} />
           {confirming ? (
