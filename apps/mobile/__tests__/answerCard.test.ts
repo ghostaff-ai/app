@@ -1,6 +1,6 @@
 import type { Decision } from '@ghostaff/shared';
 import { actionCardFromRow, type EngineAccess, proposalCardFromRow } from '@ghostaff/shared/services';
-import { answerCard } from '@/lib/answerCard';
+import { ActionFailed, answerCard } from '@/lib/answerCard';
 
 // One way to answer a card, for the deck and for the card's own screen (card-screen.md, PR 1).
 const mockAnswerDecision = jest.fn();
@@ -30,7 +30,10 @@ const proposal = proposalCardFromRow(
 );
 const decision = { ...action, id: 'd1', kind: 'gasto', action: undefined } as Decision;
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockDecideAction.mockResolvedValue({ status: 'done', result: 'Enviado' });
+});
 
 describe('answering a card', () => {
   it('runs an action through the engine: approve or reject', async () => {
@@ -58,6 +61,13 @@ describe('answering a card', () => {
       [{ the: 'client' }, { decisionId: 'd1', answer: 'ok' }],
       [{ the: 'client' }, { decisionId: 'd1', option: 'jueves' }],
     ]);
+  });
+
+  it('says so when an approved action ran and failed, with what went wrong', async () => {
+    mockDecideAction.mockResolvedValueOnce({ status: 'failed', result: 'Gmail no deja enviar desde esta cuenta' });
+    const failed = answerCard(engine, action, 'ok');
+    await expect(failed).rejects.toBeInstanceOf(ActionFailed);
+    await expect(failed).rejects.toThrow('Se intentó y no salió: Gmail no deja enviar desde esta cuenta');
   });
 
   it('says so when an action or a proposal is answered without a session', async () => {

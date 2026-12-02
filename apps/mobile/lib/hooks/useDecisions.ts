@@ -21,8 +21,9 @@ import {
   unsnoozeDecision,
   type AnswerInput,
 } from '@ghostaff/shared/services';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { answerCard } from '../answerCard';
+import { ActionFailed, answerCard } from '../answerCard';
 import { deckOf, asideCount, tomorrowMorning } from '../deck';
 import { supabase } from '../supabase';
 import { useEngine } from './useConnections';
@@ -183,21 +184,25 @@ export type CardKind = 'accion' | 'foto';
 export function useCard(orgId: string | null, kind: CardKind, id: string | undefined) {
   const [card, setCard] = useState<Decision | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (!orgId || !id) return;
-    let alive = true;
-    const cards = kind === 'accion' ? listPendingActions(supabase, orgId) : listPhotoProposals(supabase, orgId);
-    withTimeout(LIST_GRACE_MS, cards)
-      .then((list) => {
-        if (!alive) return;
-        setCard(list.find((c) => (kind === 'accion' ? c.action?.id === id : c.proposal?.agentId === id)) ?? null);
-        setError(null);
-      })
-      .catch((e: unknown) => alive && setError(describeError(e).text));
-    return () => {
-      alive = false;
-    };
-  }, [orgId, kind, id]);
+  // Read again each time the screen comes back to the front: from «Pregúntale» or the agent's
+  // page it may have been answered meanwhile, and its buttons would only meet a refusal.
+  useFocusEffect(
+    useCallback(() => {
+      if (!orgId || !id) return;
+      let alive = true;
+      const cards = kind === 'accion' ? listPendingActions(supabase, orgId) : listPhotoProposals(supabase, orgId);
+      withTimeout(LIST_GRACE_MS, cards)
+        .then((list) => {
+          if (!alive) return;
+          setCard(list.find((c) => (kind === 'accion' ? c.action?.id === id : c.proposal?.agentId === id)) ?? null);
+          setError(null);
+        })
+        .catch((e: unknown) => alive && setError(describeError(e).text));
+      return () => {
+        alive = false;
+      };
+    }, [orgId, kind, id]),
+  );
   return { card, error };
 }
 
@@ -273,6 +278,12 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
       setLast({ decision, kind, ...(option ? { option } : {}) });
       if (kind !== 'later') inboxChanged();
     } catch (e) {
+      if (e instanceof ActionFailed) {
+        // It ran and failed: it no longer waits, so it doesn't come back; what went wrong is said.
+        setError(e.message);
+        inboxChanged();
+        return;
+      }
       stay(decision.id);
       setError(decision.action && kind !== 'later' ? 'No se ha podido. Inténtalo otra vez, o desde la conversación.' : describeError(e).text);
     }

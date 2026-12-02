@@ -246,7 +246,7 @@ export function DecisionDeck({
             testID="deck-card"
             accessibilityRole="button"
             accessibilityLabel={`${askerOf(top).name} pregunta: ${top.question}`}
-            accessibilityHint={top.action ? 'Abre la conversación' : top.proposal ? 'Abre la ficha del agente' : 'Abre la decisión entera'}
+            accessibilityHint="Abre la tarjeta entera, para leerla toda o preguntar"
             onPress={() => router.push(decisionHref(top))}
             className="flex-1 rounded-[28px] bg-card p-6"
             style={{ shadowColor: '#16151E', shadowOpacity: 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 3 }}

@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { actionCardFromRow, proposalCardFromRow } from '@ghostaff/shared/services';
 import { useCard } from '@/lib/hooks/useDecisions';
 
@@ -19,6 +19,14 @@ const proposal = proposalCardFromRow(
 const mockActions = jest.fn(async () => [action]);
 const mockProposals = jest.fn(async () => [proposal]);
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+// The screen coming back to the front, on demand: what was answered meanwhile elsewhere shows.
+let mockRefocus: (() => void) | null = null;
+jest.mock('expo-router', () => ({
+  useFocusEffect: (cb: () => void) => {
+    mockRefocus = cb;
+    require('react').useEffect(() => cb(), [cb]);
+  },
+}));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices({ listPendingActions: () => mockActions(), listPhotoProposals: () => mockProposals() }, { real: 'all' }),
@@ -34,6 +42,14 @@ describe('useCard', () => {
 
   it('says it is gone once answered elsewhere', async () => {
     const { result } = await renderHook(() => useCard('o', 'accion', 'nope'));
+    await waitFor(() => expect(result.current.card).toBeNull());
+  });
+
+  it('reads it again when its screen comes back to the front', async () => {
+    const { result } = await renderHook(() => useCard('o', 'accion', 'a1'));
+    await waitFor(() => expect(result.current.card).toBe(action));
+    mockActions.mockResolvedValueOnce([]); // approved in the chat meanwhile
+    await act(async () => mockRefocus?.());
     await waitFor(() => expect(result.current.card).toBeNull());
   });
 

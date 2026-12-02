@@ -7,7 +7,7 @@ import { AskBox } from '@/components/card/AskBox';
 import { CardHeader } from '@/components/card/CardHeader';
 import { PhotoBlockView } from '@/components/photo/PhotoView';
 import { Button, ErrorText, Loading, Notice } from '@/components/ui';
-import { answerCard } from '@/lib/answerCard';
+import { ActionFailed, answerCard } from '@/lib/answerCard';
 import { shortDate } from '@/lib/format';
 import { success } from '@/lib/haptics';
 import { useEngine } from '@/lib/hooks/useConnections';
@@ -33,6 +33,8 @@ function Card({ card }: { card: Decision }) {
   const engine = useEngine();
   const [busy, setBusy] = useState<'ok' | 'no' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // An approved action that ran and failed no longer waits: what went wrong stays, the buttons go.
+  const [over, setOver] = useState(false);
   const name = askerOf(card).name;
   const proposal = card.proposal;
 
@@ -45,7 +47,11 @@ function Card({ card }: { card: Decision }) {
       inboxChanged();
       router.back();
     } catch (e) {
-      setError(describeError(e).text);
+      if (e instanceof ActionFailed) {
+        setOver(true);
+        inboxChanged();
+      }
+      setError(e instanceof ActionFailed ? e.message : describeError(e).text);
       setBusy(null);
     }
   };
@@ -57,14 +63,16 @@ function Card({ card }: { card: Decision }) {
           <View className="gap-3 px-5 pt-3">
             <AskBox card={card} />
             <ErrorText>{error}</ErrorText>
-            <View className="flex-row gap-3">
-              <View className="flex-1">
-                <Button testID="card-no" label={proposal ? 'Ahora no' : 'No'} variant="secondary" busy={busy === 'no'} disabled={!!busy} onPress={() => void answer('no')} />
+            {over ? null : (
+              <View className="flex-row gap-3">
+                <View className="flex-1">
+                  <Button testID="card-no" label={proposal ? 'Ahora no' : 'No'} variant="secondary" busy={busy === 'no'} disabled={!!busy} onPress={() => void answer('no')} />
+                </View>
+                <View className="flex-1">
+                  <Button testID="card-ok" label={proposal ? 'Añadir' : 'Aprobar'} busy={busy === 'ok'} disabled={!!busy} onPress={() => void answer('ok')} />
+                </View>
               </View>
-              <View className="flex-1">
-                <Button testID="card-ok" label={proposal ? 'Añadir' : 'Aprobar'} busy={busy === 'ok'} disabled={!!busy} onPress={() => void answer('ok')} />
-              </View>
-            </View>
+            )}
           </View>
         }
       >

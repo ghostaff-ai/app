@@ -34,7 +34,7 @@ jest.mock('expo-haptics', () => ({ notificationAsync: jest.fn(() => Promise.reso
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o' } }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'http://engine' }) }));
 jest.mock('@/lib/hooks/useDecisions', () => ({ useCard: () => mockCard, inboxChanged: () => mockInboxChanged() }));
-jest.mock('@/lib/answerCard', () => ({ answerCard: (...a: unknown[]) => mockAnswerCard(...(a as [])) }));
+jest.mock('@/lib/answerCard', () => ({ ...jest.requireActual('@/lib/answerCard'), answerCard: (...a: unknown[]) => mockAnswerCard(...(a as [])) }));
 jest.mock('@/lib/keyboard', () => {
   const { View } = require('react-native');
   return {
@@ -75,6 +75,19 @@ describe('an action on its screen', () => {
     await render(<CardView kind="accion" id="a1" />);
     await fireEvent.press(screen.getByTestId('card-no'));
     await waitFor(() => expect(screen.getByText('Algo ha fallado. Prueba otra vez.')).toBeTruthy());
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+});
+
+describe('an approved action that failed', () => {
+  it('says what went wrong, offers no second try, and tells the deck', async () => {
+    const { ActionFailed } = jest.requireActual('@/lib/answerCard');
+    mockAnswerCard.mockRejectedValueOnce(new ActionFailed('Gmail no deja enviar desde esta cuenta'));
+    await render(<CardView kind="accion" id="a1" />);
+    await fireEvent.press(screen.getByTestId('card-ok'));
+    await waitFor(() => expect(screen.getByText('Se intentó y no salió: Gmail no deja enviar desde esta cuenta')).toBeTruthy());
+    expect(screen.queryByTestId('card-ok')).toBeNull();
+    expect(mockInboxChanged).toHaveBeenCalled();
     expect(mockBack).not.toHaveBeenCalled();
   });
 });

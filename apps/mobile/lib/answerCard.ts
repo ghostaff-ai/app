@@ -12,9 +12,21 @@ export async function answerCard(engine: EngineAccess | null, card: Decision, ki
   if (card.proposal) {
     await answerPhotoProposal(signedIn(engine), card.proposal.agentId, card.proposal.title, kind === 'ok' ? 'add' : 'decline');
   } else if (card.action) {
-    await decideAction(signedIn(engine), card.action.id, kind === 'ok' ? 'approve' : 'reject');
+    const ran = await decideAction(signedIn(engine), card.action.id, kind === 'ok' ? 'approve' : 'reject');
+    if (ran.status === 'failed') throw new ActionFailed(ran.result ?? '');
   } else {
     await answerDecision(supabase, { decisionId: card.id, ...(option ? { option } : { answer: kind }) });
+  }
+}
+
+/**
+ * An approved action that ran and failed: it no longer waits (it can't be tried again from the
+ * card), and what went wrong is the engine's own words, said rather than passed off as done.
+ */
+export class ActionFailed extends Error {
+  constructor(readonly result: string) {
+    super(result ? `Se intentó y no salió: ${result}` : 'Se intentó y no salió.');
+    this.name = 'ActionFailed';
   }
 }
 
