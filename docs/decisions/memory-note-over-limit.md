@@ -18,6 +18,6 @@ The fix Jaime approved that day («OK a la recomendación») was [ghostaff-ai/ap
 **Known gaps (no card until someone hits one).**
 - A `.md` in `memoria/` over 1 MB, or one that isn't valid UTF-8, has `content` null in `record_files`. It leaves the memory's lists silently.
 - A note longer than 12 000 characters is read clipped by `memory_view`, with no paging.
-- The seed line only reaches new records. It still has to be added by hand to the existing ones (Ghostaff's own record and Órdago's `business`).
+- The seed line only reaches new records. Of the records that existed on beta: Órdago's `business` got it by hand (`ordago-app/business@c604a78`, 2026-12-02), and Jaime's `jaimerd43/jaime` already caps a note at 9 000. The three on our record store (Cultuvilla, panaderia ana, pepe) are left without it (Jaime, 2026-12-02): they are only reached through the VPC, and production's records are born with the line.
 
 **Revisit when.** Someone hits one of the gaps, or Dirección needs to split a long note itself on our record store.
