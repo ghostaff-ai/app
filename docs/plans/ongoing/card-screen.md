@@ -2,7 +2,7 @@
 
 **Priority:** high — a decision you can't understand can't be decided (Jaime, 2026-12-02)
 **Gate:** none
-**Next:** PR 1, the screen for every card
+**Next:** land PR 1 (the screen for every card), then PR 2: asking about a photo proposal with it quoted
 
 Jaime, 2026-12-02, on the beta: «ahora me ha mandado la decisión de… es que no me acuerdo ni lo que era. Y yo pincho en esa decisión y el tema es que ahí tendría que haber más información e incluso yo podría preguntar [...] sale como un titular y claro, pues a veces no se entiende. Entonces, si no se entiende ese titular de la decisión, ¿cómo va el usuario a tomar una decisión? Estaría bien que al pinchar se llegase a otra pantalla y en esa pantalla pues se pudiese hablar con el agente, hablar con dirección». He never reached a screen: he saw only the card's headline.
 
@@ -34,9 +34,9 @@ The routes (one per kind under `decision/`, or the kind as a parameter), and whe
 
 ## PR 1, tasks
 
-- [ ] **Where a card opens** (`lib/deck.ts`): `decisionHref` sends each kind to its own screen: `/decision/<id>`, `/decision/accion/<id>`, `/decision/foto/<agentId>`. `deck.test.ts`, `ActionInDeck` and `ProposalInDeck` expect the new routes.
-- [ ] **One answering function** (`lib/answerCard.ts`): `answerCard(engine, card, 'ok' | 'no', option?)`: a proposal through the engine (`answerPhotoProposal`), an action through the engine (`decideAction`), a decision with `answerDecision`. `useDeck.act` calls it for everything but «Más tarde»; the action's and the proposal's screen call it too.
-- [ ] **An action or a proposal by its route** (`useCard(kind, id)` in `lib/hooks/useDecisions.ts`): the one card out of `listPendingActions` or `listPhotoProposals`; gone (answered elsewhere) reads as «Ya no está pendiente».
-- [ ] **The screen** (`components/card/`): the header (who asks, when) and «Pregúntale a <agente>» shared by `DecisionView` and a new `CardView` for actions and proposals. `DecisionView` shows the context open and the box instead of the small «Preguntar a» link. `CardView` shows the action's preview, or the proposal's block, its why and what the photo is, and its two buttons; an answer reloads the deck and goes back. Routes `app/(app)/decision/accion/[id].tsx` and `decision/foto/[agentId].tsx`.
-- [ ] **The card says it opens** (`DecisionDeck.tsx`, `Face`): «Ver detalles · Preguntar» in ink with a caret, for every kind, instead of the muted «Toca para…» line.
+- [x] **Where a card opens** (`lib/deck.ts`): `decisionHref` sends each kind to its own screen: `/decision/<id>`, `/decision/accion/<id>`, `/decision/foto/<agentId>`. `deck.test.ts`, `ActionInDeck` and `ProposalInDeck` expect the new routes.
+- [x] **One answering function** (`lib/answerCard.ts`): `answerCard(engine, card, 'ok' | 'no', option?)`: a proposal through the engine (`answerPhotoProposal`), an action through the engine (`decideAction`), a decision with `answerDecision`. `useDeck.act` calls it for everything but «Más tarde»; the action's and the proposal's screen call it too.
+- [x] **An action or a proposal by its route** (`useCard(kind, id)` in `lib/hooks/useDecisions.ts`): the one card out of `listPendingActions` or `listPhotoProposals`; gone (answered elsewhere) reads as «Ya no está pendiente».
+- [x] **The screen** (`components/card/`): the header (who asks, when) and «Pregúntale a <agente>» shared by `DecisionView` and a new `CardView` for actions and proposals. `DecisionView` shows the context open and the box instead of the small «Preguntar a» link. `CardView` shows the action's preview, or the proposal's block, its why and what the photo is, and its two buttons; an answer reloads the deck and goes back. Routes `app/(app)/decision/accion/[id].tsx` and `decision/foto/[agentId].tsx`.
+- [x] **The card says it opens** (`DecisionDeck.tsx`, `Face`): «Ver detalles · Preguntar» in ink with a caret, for every kind, instead of the muted «Toca para…» line.
 - [ ] **Checked**: jest for the routes, the loader and both screens; `answer-decision.yaml` still passes (it taps the card and answers on the screen); on the web against the local stack, a decision, an action and a proposal each opened, asked about and answered.

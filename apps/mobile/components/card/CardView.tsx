@@ -79,7 +79,7 @@ function Card({ card }: { card: Decision }) {
               <Text className="text-base leading-6 text-muted">
                 Su foto es lo que ves en la ficha de {name}: unos bloques que mantiene al día con lo que hace. Te propone añadir este:
               </Text>
-              <View className="mt-3 rounded-2xl bg-card p-4">
+              <View className="mt-3">
                 <PhotoBlockView block={proposal.block} />
               </View>
               {card.context ? <Text className="mt-3 text-base leading-6 text-ink" selectable>{card.context}</Text> : null}
