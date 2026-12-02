@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-11-30): the first way his life reaches Ghostaff without opening it; the start of Ghostaff as the place where everything ends up, personal and company
 **Gate:** none
-**Next:** PR 1 (the share extension) on beta: share a photo, a PDF and an Instagram link to the personal space and see Dirección file them
+**Next:** PR 2, «Nota de voz a Dirección». PR 1 (the share extension) works on the beta (Jaime, 2026-12-02); production still needs its App Group and profiles from the Account Holder before its first build with the extension
 
 Jaime, 2026-11-30: «yo quiero que yo comparta y ahora mismo a la aplicación de beta me lleguen las cosas, a mi espacio personal». It is way in 3 of [business-brain.md](business-brain.md) (the phone's share sheet), done as the final version, not the one that opens the app. The wider idea (Dirección receiving everything of a person's or a company's life, interviewing them and passing things to the agents below) gets its own plan once this is in.
 
@@ -44,9 +44,10 @@ On iOS, the first read of the session after this build moves it from AsyncStorag
 3. [x] App: the session in the shared keychain, with the migration; what the app tells the extension.
 4. [x] The extension: config, Info.plist, the sheet, the session, the upload.
 5. [x] Prebuild and build on the simulator: a photo shared from Fotos reached Dirección's chat in the personal space on the local engine (2026-11-30).
-6. [ ] Land; a beta build to TestFlight (`eas build --local`; the extension needs its own provisioning profile).
+6. [x] Land; a beta build to TestFlight (`eas build --local`; the extension needs its own provisioning profile).
    - [x] Apple side (Álvaro, 2026-11-30): App Group `group.ai.ghostaff.app.beta` registered on team `8HWS4483VD` and assigned to `ai.ghostaff.app.beta` and `ai.ghostaff.app.beta.share`. Jaime was already Admin in App Store Connect (his invitation had been accepted); on an Individual team, Identifiers are likely reachable only by the Account Holder (not checked). The change invalidated both App IDs' provisioning profiles: the next beta build lets EAS regenerate them. Production (`group.<prod bundle id>`) still needs the same before its first build with the extension.
    - [x] Beta profiles (Álvaro, 2026-12-02): the share extension's profile `69TP95F6W2` is in EAS, on Beta's distribution certificate. Made with `npx eas-cli credentials -p ios`, profile `beta`, then Build Credentials → All; it needs the Account Holder's Apple ID on this Individual team. On Linux, `eas build -p ios --local` stops with «macOS is required» before it reaches the credentials step, and `npx eas` alone doesn't resolve (use `eas-cli`).
+   - [x] On TestFlight (Jaime, 2026-12-02): sharing from other apps to Dirección «ya funciona perfecto».
 
 ### PR 2: «Nota de voz a Dirección»
 App Intent and App Shortcut, a Control Center control, and Dirección offering to put it on the Action button.
