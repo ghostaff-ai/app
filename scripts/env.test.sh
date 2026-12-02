@@ -27,7 +27,7 @@ expect beta R europe-west1
 expect beta TENANTS_P ghostaff-tenants-beta
 expect beta FIREBASE_PROJECT ghostaff-beta
 expect beta WHATSAPP_PHONE_NUMBER_ID 1538276889366674
-expect beta INSTAGRAM_ACCOUNT_ID 17841497569222513
+expect beta INSTAGRAM_ACCOUNT_ID 17841457569222513
 expect beta INSTAGRAM_USERNAME ghostaff.ai
 
 expect prod P ghostaff-prod

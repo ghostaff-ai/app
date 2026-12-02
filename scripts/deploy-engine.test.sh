@@ -80,7 +80,7 @@ deploy 0 'nothing' && fail "first, not ready: exited 0"
 FAKE_SECRETS="meta-app-secret whatsapp-token whatsapp-verify-token instagram-channel-token instagram-verify-token" deploy 1 '*' ||
   fail "channels: exited $? ($(tail -3 "$fakes/out"))"
 deployed=$(grep "run deploy engine" "$fakes/log")
-[[ "$deployed" == *"INSTAGRAM_ACCOUNT_ID=17841497569222513,INSTAGRAM_USERNAME=ghostaff.ai"* ]] || fail "channels: Instagram's ids not set"
+[[ "$deployed" == *"INSTAGRAM_ACCOUNT_ID=17841457569222513,INSTAGRAM_USERNAME=ghostaff.ai"* ]] || fail "channels: Instagram's ids not set"
 [[ "$deployed" == *"INSTAGRAM_CHANNEL_TOKEN=instagram-channel-token:latest"* ]] || fail "channels: Instagram's token not set"
 [[ "$deployed" == *"WHATSAPP_TOKEN=whatsapp-token:latest"* ]] || fail "channels: WhatsApp's token not set"
 [ "$(grep -o 'META_APP_SECRET=' <<<"$deployed" | wc -l | tr -d ' ')" = 1 ] || fail "channels: the Meta app's secret not passed exactly once"

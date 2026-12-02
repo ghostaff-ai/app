@@ -17,7 +17,7 @@ case "${1:-}" in
     # beta, Meta's test number (WhatsApp Business account 2855519744864340) and @ghostaff.ai, in the Meta
     # app «Ghostaff» 2220798145138492 of the Órdago portfolio.
     export WHATSAPP_PHONE_NUMBER_ID="1538276889366674" WHATSAPP_NUMBER="+15556432680"
-    export INSTAGRAM_ACCOUNT_ID="17841497569222513" INSTAGRAM_USERNAME="ghostaff.ai"
+    export INSTAGRAM_ACCOUNT_ID="17841457569222513" INSTAGRAM_USERNAME="ghostaff.ai"
     ;;
   prod)
     export P=ghostaff-prod PROJECT_NUMBER=664656500315
