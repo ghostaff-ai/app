@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-11-30): «esto lo vamos a acabar metiendo sí o sí… hacerlo cuanto antes»; step 6 of [direccion-knows-you.md](../ideas/direccion-knows-you.md)
 **Gate:** Jaime's part (below) for anything real: the Meta app, the business verification, the number, the Instagram account. PR 1 can be built and tested against Meta's test number as soon as the Meta app and its test number exist.
-**Next:** Instagram first (Jaime, 2026-12-02: WhatsApp's test recipient waits, the code goes to Álvaro's phone). PR 2 is built (tasks 1–3 below); then its tasks 4 to 6 in Meta. WhatsApp resumes with the three secrets and a test recipient.
+**Next:** PR 1 and PR 2 are merged (#183, 2026-12-02). Generating the tokens waits for Álvaro (Jaime, 2026-12-02): the five secrets in beta (below, «Pending with Álvaro») and his phone's code for WhatsApp's test recipient; then a deploy, both webhooks, publishing the app and the testers. Meanwhile Jaime starts the business verification and gets the production number.
 
 ## Where it stands in Meta (2026-12-02)
 
@@ -38,6 +38,9 @@ Jaime, 2026-11-30: a chat with Ghostaff inside WhatsApp and inside Instagram, «
 
 11. **Meta verifies Órdago for now**, in its existing portfolio; moved to the SL when it exists.
 12. **Instagram before WhatsApp's test**: Jaime's WhatsApp test recipient waits.
+13. **Tokens wait for Álvaro**: no secret is generated until he is connected; his phone gets WhatsApp's test code.
+14. **A second Meta app «Ghostaff Beta» for beta**, with an Instagram test account of its own: Meta gives an app one Instagram webhook, so @ghostaff.ai (production) can't also feed beta. Not created yet: until production exists, the app «Ghostaff» serves beta. WhatsApp needs no second app (each WhatsApp Business account can have its own callback).
+15. **The production number is a Movistar prepaid eSIM** (Prepago Plus, no monthly fee) as a second line on Jaime's iPhone: ordinary calls reach him there; it is never registered in a WhatsApp app, only in the Cloud API with its two-step PIN. A small top-up every ~5 months keeps the line (Movistar drops it 6 months + 40 days after the last one).
 
 ## Design
 
@@ -85,6 +88,23 @@ In Secret Manager per environment, put in by hand by a founder with `bash script
 - **An unverified business** sends to very few people a day, and the display name «Ghostaff» is reviewed by Meta when the limit rises.
 - **Instagram** gives no API for saves or for reading the person's own DMs; only what they send to Ghostaff's account.
 - **Privacy:** what the person forwards passes through Meta like any WhatsApp message. Ghostaff only ever sees what is sent to it. The engine never logs message bodies or media.
+
+## Pending with Álvaro (beta)
+
+From `~/Desktop/ghostaff/app`, each value pasted at the script's hidden prompt, never in a chat:
+1. `bash scripts/engine-secret.sh beta meta-app-secret`: the app's secret (App settings → Basic), both channels'.
+2. `… beta whatsapp-token`: Business settings → System users → ghostaff-whatsapp → «Generar identificador», app Ghostaff, never expires, `whatsapp_business_messaging` and `whatsapp_business_management`.
+3. `… beta whatsapp-verify-token` and `… beta instagram-verify-token`: `openssl rand -hex 24` each, kept to type in the webhooks.
+4. `… beta instagram-channel-token`: the app's Instagram setup (unified login), step 2, ghostaff.ai's «Generar identificador». @ghostaff.ai is already an accepted Instagram tester of the app.
+5. WhatsApp → «Paso 1. Probar» → recipients: Álvaro's phone, with the code WhatsApp sends it.
+Then Claude deploys beta and sets both webhooks (WhatsApp's callback `/webhooks/whatsapp`, Instagram's step 3 `/webhooks/instagram`, field `messages`).
+
+## Production, in order
+
+1. **Business verification** of the Órdago portfolio (decision 11): CIF, registered name and address, a website on its domain and an email there. Takes days; the rest waits on it.
+2. **The number** (decision 15): register it in a production WhatsApp Business account of the app, display name «Ghostaff», two-step PIN; a payment method on the account if Meta asks `[unknown: whether user-initiated messages need one]`.
+3. **Instagram:** publish the app (privacy policy URL, data deletion URL, icon, category) and App Review for `instagram_manage_messages` with advanced access (Claude writes the screencast's script). Create «Ghostaff Beta» then (decision 14).
+4. **Ours:** the five secrets in `ghostaff-prod`; the ids in `scripts/env.sh` prod; deploy through `main`. Before opening it to everyone: task 5 of PR 1 (purge message ids older than eight days) and PR 3 (Dirección answering in the channel). The privacy policy covers what passes through WhatsApp and Instagram.
 
 ## Lo que te toca (Jaime), en orden
 
