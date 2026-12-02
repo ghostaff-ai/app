@@ -1862,6 +1862,7 @@ describe('Dirección proposing a way in (direccion-goes-after-you.md)', () => {
       agent: direccion,
       interviews: fakeInterviews([interview({ orgId: ORG, status: 'done', covered: ['empresa', 'herramientas', 'rutina', 'objetivo'] })]),
       waysIn,
+      asPerson: () => fakeSupabase({}).client,
       write: async ({ tools, onText }) => {
         expect((await tools.run(WAY_TOOL, { entrada: 'correo', beneficio: 'Cada mañana te digo qué correos piden respuesta.' })).isError).toBe(false);
         second = await tools.run(WAY_TOOL, { entrada: 'calendario', beneficio: 'Te aviso antes de cada reunión.' });
@@ -1882,6 +1883,7 @@ describe('Dirección proposing a way in (direccion-goes-after-you.md)', () => {
       agent: direccion,
       interviews: fakeInterviews([interview({ orgId: ORG, covered: ['empresa'] })]),
       waysIn: fakeWaysIn(),
+      asPerson: () => fakeSupabase({}).client,
       write: async ({ tools, onText }) => {
         out = await tools.run(WAY_TOOL, { entrada: 'correo', beneficio: 'Te digo qué pide respuesta.' });
         onText('Sigamos.');
@@ -1898,6 +1900,7 @@ describe('Dirección proposing a way in (direccion-goes-after-you.md)', () => {
       agent: direccion,
       interviews,
       waysIn: fakeWaysIn(),
+      asPerson: () => fakeSupabase({}).client,
       write: async ({ tools, onText }) => {
         await tools.run(INTERVIEW_TOOL, { cubiertos: ['objetivo'] });
         expect((await tools.run(WAY_TOOL, { entrada: 'correo', beneficio: 'Te digo qué pide respuesta.' })).isError).toBe(false);
@@ -1908,10 +1911,24 @@ describe('Dirección proposing a way in (direccion-goes-after-you.md)', () => {
     expect(updates.find((u) => u.state === 'done')?.cards).toEqual(expect.arrayContaining([{ type: 'way_in', way: 'correo', benefit: 'Te digo qué pide respuesta.' }]));
   });
 
-  it('is only the main agent\'s', async () => {
-    const { call, asked } = setup({ interviews: fakeInterviews(), waysIn: fakeWaysIn() });
+  it('is only the main agent\'s, and only for someone who wrote', async () => {
+    const unasked = setup({ agent: direccion, interviews: fakeInterviews(), waysIn: fakeWaysIn() });
+    await unasked.call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(unasked.asked[0])).not.toContain(WAY_TOOL);
+    const { call, asked } = setup({ interviews: fakeInterviews(), waysIn: fakeWaysIn(), asPerson: () => fakeSupabase({}).client });
     await call('ana', `/threads/${THREAD}/reply`);
     expect(toolNames(asked[0])).not.toContain(WAY_TOOL);
     expect(asked[0]?.system).not.toContain(WAY_TOOL);
+  });
+});
+
+describe('a way in when its store fails', () => {
+  it('costs the proposal, not the reply', async () => {
+    const { wayTools } = await import('../src/waysIn');
+    const broken = { rows: async () => { throw new Error('down'); }, offer: async () => {}, facts: async () => ({ providers: [], whatsapp: false, checkIn: false }) };
+    const t = wayTools(broken, { orgId: ORG, kind: 'personal', userId: 'ana', interviewing: async () => false, now: () => Date.now() });
+    const out = await t.run(WAY_TOOL, { entrada: 'correo', beneficio: 'Te digo qué pide respuesta.' });
+    expect(out).toMatchObject({ isError: true });
+    expect(out.card).toBeUndefined();
   });
 });

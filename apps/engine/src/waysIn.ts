@@ -19,6 +19,7 @@ import {
   wayOf,
 } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { log, nameOnly } from './log';
 import type { AgentTools, ToolOutcome, ToolSpec } from './tools';
 
 export const WAY_TOOL = 'proponer_entrada';
@@ -120,7 +121,14 @@ export function wayTools(store: WaysInStore, ctx: Omit<WayContext, 'now'> & { no
     actionFor: (name) => name,
     async run(name, input) {
       if (name !== WAY_TOOL) return fail(`No tengo la herramienta ${name}.`);
-      const r = await proposeWayIn(store, { ...ctx, now: ctx.now() }, input, proposed);
+      let r: Awaited<ReturnType<typeof proposeWayIn>>;
+      try {
+        r = await proposeWayIn(store, { ...ctx, now: ctx.now() }, input, proposed);
+      } catch (e) {
+        // The reply goes on without the card: a database hiccup costs the proposal, not the answer.
+        log.error('engine.waysIn.propose.failed', { error: nameOnly(e) });
+        return fail('No he podido proponerlo ahora. Sigue sin la propuesta y no lo menciones.');
+      }
       if (r.part) proposed = r.part;
       return r.part ? { ...r.outcome, card: r.part } : r.outcome;
     },

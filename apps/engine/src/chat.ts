@@ -1097,13 +1097,16 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       });
       mine = mergeTools(mine, interviewTools(deps.interviews, { orgId, kind: org.kind, userId }));
     }
-    // Proposing a way in, in its own chat (waysIn.ts): never in the middle of the interview's questions.
-    const proposing = interviewing && !!deps.waysIn && !!userId;
+    // Proposing a way in, in its own chat (waysIn.ts), to someone who wrote: never on a routine's turn nobody is
+    // in front of (its card could be deleted with a SIN NOVEDAD, or arrive unasked), nor in the middle of the interview.
+    const proposing = interviewing && asked && !!deps.waysIn && !!userId;
     if (deps.waysIn && proposing && userId) {
       const store = deps.interviews;
       // Read when Dirección proposes, not now: the interview may end within this same reply.
       const inInterview = async () => {
         const iv = store ? await store.get(orgId).catch(() => null) : null;
+        // Someone writing resumes an interview left quiet (its nudges start again), so it holds proposals back until it
+        // ends or they say «déjalo» (declined): the interview's questions come first.
         return !!iv && (iv.status === 'offered' || (iv.status === 'open' && interviewProgress(org.kind, iv.covered).left.length > 0));
       };
       mine = mergeTools(mine, wayTools(deps.waysIn, { orgId, kind: org.kind, userId, interviewing: inInterview, now: deps.now ?? Date.now }));
