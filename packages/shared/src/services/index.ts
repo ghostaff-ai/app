@@ -39,6 +39,7 @@ import { type ChatMessage, type ChatThread, type DocumentPart, isDecisionQuotePa
 import type { Routine, RoutineWhen, Weekday } from '../routines';
 import { INTERVIEW_STATUSES, type InterviewStatus, type SpaceInterview } from '../interview';
 import { checkInOf, isCheckInKey, type CheckInKey } from '../checkIns';
+import { isWayKey, WAY_ANSWERS, type WayAnswer, type WayInRow, type WayKey } from '../waysIn';
 import type { AgentPhoto, PhotoBlock, PhotoProposal, SkippedBlock } from '../photo';
 import { agentMemoryDir, COMPANY_MEMORY_DIR, memoryPath } from '../memory';
 
@@ -1530,6 +1531,25 @@ export async function getInterview(client: SupabaseClient, orgId: string): Promi
 /** Dirección offers its interview, once, to a space that never had one; false when it had one or was busy. */
 export async function offerInterview(engine: EngineAccess, agentId: string): Promise<{ offered: boolean }> {
   return callEngine(engine, 'POST', `/agents/${agentId}/interview`, undefined, ENGINE_TIMEOUT_MS.agentRun);
+}
+
+/** Dirección's proposals of ways in for a space (direccion-goes-after-you.md): how each was answered. Unknown ways are left out. */
+export async function listWaysIn(client: SupabaseClient, orgId: string): Promise<WayInRow[]> {
+  const { data, error } = await client.from('ways_in').select('way, offered_at, answer').eq('org_id', orgId);
+  if (error) throw error;
+  return ((data ?? []) as Array<{ way: string; offered_at: string; answer: string | null }>)
+    .filter((r) => isWayKey(r.way))
+    .map((r) => ({
+      way: r.way as WayKey,
+      offeredAt: r.offered_at,
+      answer: (WAY_ANSWERS as readonly string[]).includes(r.answer ?? '') ? (r.answer as WayAnswer) : null,
+    }));
+}
+
+/** A member answers Dirección's proposal from its card: a no is never proposed again. */
+export async function answerWayIn(client: SupabaseClient, orgId: string, way: WayKey, answer: WayAnswer): Promise<void> {
+  const { error } = await client.rpc('answer_way_in', { target_org: orgId, target_way: way, answer });
+  if (error) throw error;
 }
 
 /** Removes an agent from its team. Owners only. */

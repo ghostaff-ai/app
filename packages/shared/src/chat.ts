@@ -129,6 +129,26 @@ export function isQuickRepliesPart(p: MessagePart): p is QuickRepliesPart & Mess
 }
 
 /**
+ * Dirección proposing a way in (docs/plans/ongoing/direccion-goes-after-you.md, waysIn.ts): the
+ * benefit in its words, «Vamos» and «No, gracias». How it was answered is the space's `ways_in`
+ * row, read by the app, not this part.
+ */
+export type WayInPart = {
+  type: 'way_in';
+  way: string;
+  /** One line, written for this person: «si conectas el correo, cada mañana te digo qué pide respuesta». */
+  benefit: string;
+};
+
+/** The benefit's length at most. */
+export const WAY_BENEFIT_CHARS = 160;
+
+export function isWayInPart(p: MessagePart): p is WayInPart & MessagePart {
+  const q = p as { way?: unknown; benefit?: unknown };
+  return p.type === 'way_in' && typeof q.way === 'string' && typeof q.benefit === 'string';
+}
+
+/**
  * A voice note (docs/plans/ongoing/voice.md): the audio a person recorded, kept
  * in the private «voice-notes» bucket. Once transcribed, a text part follows
  * it with the transcript, which is what the agent and the lists read. A type,

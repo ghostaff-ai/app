@@ -6,7 +6,7 @@
 // hands it a fresh access token for the organisation of the run, taken from the
 // run and never from the model.
 
-import type { AccountProvider, EditableField } from '@ghostaff/shared';
+import type { AccountProvider, EditableField, WayInPart } from '@ghostaff/shared';
 
 /** The JSON Schema of a tool's input, as the model sees it. */
 export interface ToolInputSchema {
@@ -69,6 +69,8 @@ export interface ToolSpec {
 export interface ToolOutcome {
   content: string;
   isError: boolean;
+  /** A card the tool puts under the agent's reply (waysIn.ts: Dirección's proposal of a way in). */
+  card?: WayInPart;
 }
 
 /** The tools one organisation's agents may use in a run. */

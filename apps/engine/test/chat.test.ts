@@ -18,6 +18,8 @@ import { BRING_TOOL, DEEP_TOOL, RUNS_TOOL } from '../src/delegation';
 import { fakeSupabase } from './fixtures/fakeSupabase';
 import { fakeInterviews, interview } from './fixtures/fakeInterviews';
 import { INTERVIEW_TOOL, type InterviewStore, QUICK_TOOL } from '../src/interview';
+import { WAY_TOOL, type WaysInStore } from '../src/waysIn';
+import { fakeWaysIn } from './fixtures/fakeWaysIn';
 import { nudgeInterviews } from '../src/interviewTurns';
 import { guidedSecretName, MemoryVault } from '../src/vault';
 
@@ -84,6 +86,8 @@ function setup(
     photoOf?: (path: string) => Promise<Uint8Array>;
     /** The main agent's interview of its space (interview.ts). */
     interviews?: InterviewStore;
+    /** Dirección's proposals of ways in (waysIn.ts). */
+    waysIn?: WaysInStore;
   } = {},
 ) {
   const threadAgent = opts.agent ?? finanzas;
@@ -197,6 +201,7 @@ function setup(
       jobs: opts.jobs,
       photoOf: opts.photoOf,
       interviews: opts.interviews,
+      waysIn: opts.waysIn,
     };
   const app = createApp({
     store: {} as never,
@@ -1843,5 +1848,87 @@ describe('Dirección going after the person: the interview (direccion-goes-after
       await nudgeInterviews(chatDeps, interviews, morning);
       expect(interviews.rows.get(ORG)?.status).toBe('declined');
     });
+  });
+});
+
+describe('Dirección proposing a way in (direccion-goes-after-you.md)', () => {
+  const direccion: ChatAgent = { id: AGENT, orgId: ORG, name: 'Dirección', ghost: 'secretaria', department: 'direccion', isMain: true, runner: 'chat' };
+  const toolNames = (a: unknown) => (a as { tools: AgentTools }).tools.specs.map((x) => x.name);
+
+  it('puts the proposal under its message as a card, once, and records it', async () => {
+    const waysIn = fakeWaysIn();
+    let second: { isError: boolean } | null = null;
+    const { call, updates, asked } = setup({
+      agent: direccion,
+      interviews: fakeInterviews([interview({ orgId: ORG, status: 'done', covered: ['empresa', 'herramientas', 'rutina', 'objetivo'] })]),
+      waysIn,
+      asPerson: () => fakeSupabase({}).client,
+      write: async ({ tools, onText }) => {
+        expect((await tools.run(WAY_TOOL, { entrada: 'correo', beneficio: 'Cada mañana te digo qué correos piden respuesta.' })).isError).toBe(false);
+        second = await tools.run(WAY_TOOL, { entrada: 'calendario', beneficio: 'Te aviso antes de cada reunión.' });
+        onText('Ese correo no se habría perdido.');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(asked[0]?.system).toContain(WAY_TOOL);
+    expect(toolNames(asked[0])).toContain(WAY_TOOL);
+    expect(updates.find((u) => u.state === 'done')?.cards).toEqual([{ type: 'way_in', way: 'correo', benefit: 'Cada mañana te digo qué correos piden respuesta.' }]);
+    expect(second!.isError).toBe(true);
+    expect(waysIn.offers).toEqual([{ orgId: ORG, way: 'correo', userId: 'ana' }]);
+  });
+
+  it('proposes nothing in the middle of the interview', async () => {
+    let out: { isError: boolean; content: string } | null = null;
+    const { call } = setup({
+      agent: direccion,
+      interviews: fakeInterviews([interview({ orgId: ORG, covered: ['empresa'] })]),
+      waysIn: fakeWaysIn(),
+      asPerson: () => fakeSupabase({}).client,
+      write: async ({ tools, onText }) => {
+        out = await tools.run(WAY_TOOL, { entrada: 'correo', beneficio: 'Te digo qué pide respuesta.' });
+        onText('Sigamos.');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(out!.isError).toBe(true);
+    expect(out!.content).toContain('No la termines');
+  });
+
+  it('may propose once the interview ends in the same reply', async () => {
+    const interviews = fakeInterviews([interview({ orgId: ORG, covered: ['empresa', 'herramientas', 'rutina'] })]);
+    const { call, updates } = setup({
+      agent: direccion,
+      interviews,
+      waysIn: fakeWaysIn(),
+      asPerson: () => fakeSupabase({}).client,
+      write: async ({ tools, onText }) => {
+        await tools.run(INTERVIEW_TOOL, { cubiertos: ['objetivo'] });
+        expect((await tools.run(WAY_TOOL, { entrada: 'correo', beneficio: 'Te digo qué pide respuesta.' })).isError).toBe(false);
+        onText('Listo.');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(updates.find((u) => u.state === 'done')?.cards).toEqual(expect.arrayContaining([{ type: 'way_in', way: 'correo', benefit: 'Te digo qué pide respuesta.' }]));
+  });
+
+  it('is only the main agent\'s, and only for someone who wrote', async () => {
+    const unasked = setup({ agent: direccion, interviews: fakeInterviews(), waysIn: fakeWaysIn() });
+    await unasked.call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(unasked.asked[0])).not.toContain(WAY_TOOL);
+    const { call, asked } = setup({ interviews: fakeInterviews(), waysIn: fakeWaysIn(), asPerson: () => fakeSupabase({}).client });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(asked[0])).not.toContain(WAY_TOOL);
+    expect(asked[0]?.system).not.toContain(WAY_TOOL);
+  });
+});
+
+describe('a way in when its store fails', () => {
+  it('costs the proposal, not the reply', async () => {
+    const { wayTools } = await import('../src/waysIn');
+    const broken = { rows: async () => { throw new Error('down'); }, offer: async () => {}, facts: async () => ({ providers: [], whatsapp: false, checkIn: false }) };
+    const t = wayTools(broken, { orgId: ORG, kind: 'personal', userId: 'ana', interviewing: async () => false, now: () => Date.now() });
+    const out = await t.run(WAY_TOOL, { entrada: 'correo', beneficio: 'Te digo qué pide respuesta.' });
+    expect(out).toMatchObject({ isError: true });
+    expect(out.card).toBeUndefined();
   });
 });
