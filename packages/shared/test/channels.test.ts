@@ -68,7 +68,7 @@ describe('what the engine offers', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('reads the number and the account, and an engine older than Instagram as no account', async () => {
-    const engine = { url: 'http://engine.test', token: 't' };
+    const engine = { url: 'http://engine.test', token: async () => 't' };
     vi.stubGlobal('fetch', async () => Response.json({ whatsapp: { number: '+15551234567' }, instagram: { username: 'ghostaff.ai' } }));
     expect(await offeredChannels(engine)).toEqual({ whatsapp: { number: '+15551234567' }, instagram: { username: 'ghostaff.ai' } });
     vi.stubGlobal('fetch', async () => Response.json({ whatsapp: null }));

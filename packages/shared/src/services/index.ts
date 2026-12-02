@@ -805,8 +805,12 @@ export async function listAiUsage(client: SupabaseClient, orgId: string, days = 
 /** How to reach the engine as the signed-in person. */
 export interface EngineAccess {
   url: string;
-  /** The person's Supabase access token. */
-  token: string;
+  /**
+   * The person's Supabase access token, asked for on every call and never kept: the session can be
+   * refreshed where the app hears nothing of it (the share extension does it in the keychain), and a
+   * kept token expires while a screen still holds it (2026-12-02, every call a 401 for minutes).
+   */
+  token(): Promise<string>;
 }
 
 /** The engine's refusal, with a code the screen can turn into Spanish. */
@@ -845,6 +849,7 @@ async function sendToEngine<T>(
   timeoutMs: number = ENGINE_TIMEOUT_MS.call,
 ): Promise<T> {
   if (!engine.url) throw new EngineError('not_configured', 0, 'engine URL not configured');
+  const token = await engine.token();
   // One clock for the answer and its body: a body can stop arriving after the headers.
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeoutMs);
@@ -854,7 +859,7 @@ async function sendToEngine<T>(
     try {
       res = await fetch(`${engine.url.replace(/\/$/, '')}${path}`, {
         method,
-        headers: { Authorization: `Bearer ${engine.token}`, ...(body ? { 'Content-Type': body.type, ...body.headers } : {}) },
+        headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': body.type, ...body.headers } : {}) },
         body: body?.data,
         signal: abort.signal,
       });
@@ -975,10 +980,10 @@ export async function removeOrgSecret(engine: EngineAccess, orgId: string, name:
 
 /** A Claude subscription being connected: the code goes in, or the person gives up. */
 export interface ClaudeSignIn {
-  /** The code Anthropic showed after signing in. `engine`: fresh access, if the token may have changed. */
-  sendCode(code: string, engine?: EngineAccess): void;
+  /** The code Anthropic showed after signing in. */
+  sendCode(code: string): void;
   /** Back in the app while it waits for the code: picks the sign-in up again on a new socket. */
-  reconnect(engine?: EngineAccess): void;
+  reconnect(): void;
   cancel(): void;
 }
 
@@ -1001,7 +1006,6 @@ export function connectClaudeSubscription(
   opts: { WebSocket?: typeof WebSocket } = {},
 ): ClaudeSignIn {
   let over = false;
-  let access = engine;
   let ws: WebSocket | null = null;
   /** The socket the engine is listening on: after the link, or after `resumed`. */
   let attached = false;
@@ -1029,7 +1033,17 @@ export function connectClaudeSubscription(
     const me = new Socket(url);
     ws = me;
     attached = false;
-    me.onopen = () => me.send(JSON.stringify(first()));
+    // The token is asked for as each socket opens: the person may have been at Anthropic long enough for the last one to expire.
+    me.onopen = () => {
+      engine.token().then(
+        (token) => {
+          if (me === ws) me.send(JSON.stringify({ ...first(), token }));
+        },
+        () => {
+          if (me === ws) end({ type: 'error', code: 'unauthorized' });
+        },
+      );
+    };
     me.onmessage = (m) => {
       if (me !== ws) return;
       let e: { type?: string; url?: string; id?: string; code?: string; connection?: ConnectionRow };
@@ -1069,15 +1083,14 @@ export function connectClaudeSubscription(
 
   const resume = () => {
     const resumeId = id;
-    open(() => ({ type: 'resume', token: access.token, orgId, id: resumeId }));
+    open(() => ({ type: 'resume', orgId, id: resumeId }));
   };
 
-  open(() => ({ type: 'start', token: access.token, orgId }));
+  open(() => ({ type: 'start', orgId }));
 
   return {
-    sendCode(code, fresh) {
+    sendCode(code) {
       if (over) return;
-      if (fresh) access = fresh;
       if (ws && attached && ws.readyState === Socket.OPEN) return sendCodeNow(ws, code);
       pendingCode = code;
       if (ws && ws.readyState !== Socket.OPEN && ws.readyState !== Socket.CONNECTING) {
@@ -1087,9 +1100,8 @@ export function connectClaudeSubscription(
       }
       if (!ws && awaitingCode && id) resume();
     },
-    reconnect(fresh) {
+    reconnect() {
       if (over || !awaitingCode || !id) return;
-      if (fresh) access = fresh;
       if (ws && (ws.readyState === Socket.OPEN || ws.readyState === Socket.CONNECTING)) return;
       ws = null;
       resume();

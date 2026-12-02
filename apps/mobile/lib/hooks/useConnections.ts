@@ -2,7 +2,7 @@ import { describeError } from '@ghostaff/shared';
 import type { AiPick, AiUsageDay, Connection } from '@ghostaff/shared';
 import { type EngineAccess, getAiPick, listAiUsage, listConnections, setAiPick } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useAuth } from '../auth/AuthContext';
+import { accessToken, useAuth } from '../auth/AuthContext';
 import { engineUrl } from '../env';
 import { supabase } from '../supabase';
 
@@ -59,8 +59,9 @@ export function useConnections(orgId: string | null) {
 /** How to call the engine as the signed-in person; null when not signed in. */
 export function useEngine(): EngineAccess | null {
   const { session } = useAuth();
-  const token = session?.access_token;
-  return useMemo(() => (token ? { url: engineUrl, token } : null), [token]);
+  const userId = session?.user.id;
+  // The token is asked for on each call (accessToken), so a refresh never leaves a screen holding an expired one.
+  return useMemo(() => (userId ? { url: engineUrl, token: accessToken } : null), [userId]);
 }
 
 /** What each of the organisation's AI accounts did in the last 30 days, per agent and day. */

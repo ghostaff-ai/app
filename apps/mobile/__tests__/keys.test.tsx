@@ -20,7 +20,7 @@ const mockRemove = jest.fn();
 const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockSetParams = jest.fn();
-const mockEngine = { url: 'http://engine', token: 't' };
+const mockEngine = { url: 'http://engine', token: async () => 't' };
 
 jest.mock('@/lib/tabs', () => ({ useTabStackScreenTop: () => 0 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));

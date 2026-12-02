@@ -10,7 +10,7 @@ jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fake
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/hooks/useChat', () => ({ letAgentAnswer: jest.fn() }));
 // Stable, as the real useEngine is (memoised on the token).
-const mockEngine = { url: 'http://engine', token: 't' };
+const mockEngine = { url: 'http://engine', token: async () => 't' };
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => mockEngine }));
 
 const space = { id: 's1', slug: 'personal', name: 'Personal', kind: 'personal' as const, role: 'owner' as const, displayName: 'Ana' };

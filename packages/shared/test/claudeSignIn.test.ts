@@ -54,15 +54,21 @@ const ROW = {
   updated_at: '2026-11-21T10:00:00Z',
 };
 
+/** Access whose token is asked for as each socket opens. */
+const access = (url: string, ...tokens: string[]) => ({ url, token: async () => (tokens.length > 1 ? tokens.shift()! : tokens[0]!) });
+/** The token is sent once it has been asked for: let that promise settle. */
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
 describe('connecting a Claude subscription', () => {
-  it('opens the WebSocket, sends the token first, then the code, and hears the connection', () => {
+  it('opens the WebSocket, sends the token first, then the code, and hears the connection', async () => {
     const heard: ClaudeSessionEvent[] = [];
-    const s = connectClaudeSubscription({ url: 'https://engine.example/', token: 'tok' }, 'o1', (e) => heard.push(e), {
+    const s = connectClaudeSubscription(access('https://engine.example/', 'tok'), 'o1', (e) => heard.push(e), {
       WebSocket: FakeSocket as unknown as typeof WebSocket,
     });
     const ws = FakeSocket.last;
     expect(ws.url).toBe('wss://engine.example/connections/ai/claude/session');
     ws.open();
+    await settle();
     expect(ws.sent).toEqual([{ type: 'start', token: 'tok', orgId: 'o1' }]);
     ws.hear({ type: 'url', url: 'https://claude.com/cai/oauth/authorize?x=1' });
     s.sendCode('  the-code#state ');
@@ -76,7 +82,7 @@ describe('connecting a Claude subscription', () => {
 
   it('a refusal is heard once, and a socket that just drops reads as unreachable', () => {
     const heard: ClaudeSessionEvent[] = [];
-    connectClaudeSubscription({ url: 'http://localhost:8787', token: 't' }, 'o1', (e) => heard.push(e), {
+    connectClaudeSubscription(access('http://localhost:8787', 't'), 'o1', (e) => heard.push(e), {
       WebSocket: FakeSocket as unknown as typeof WebSocket,
     });
     expect(FakeSocket.last.url).toBe('ws://localhost:8787/connections/ai/claude/session');
@@ -85,16 +91,25 @@ describe('connecting a Claude subscription', () => {
     expect(heard).toEqual([{ type: 'error', code: 'not_owner' }]);
 
     const dropped: ClaudeSessionEvent[] = [];
-    connectClaudeSubscription({ url: 'http://localhost:8787', token: 't' }, 'o1', (e) => dropped.push(e), {
+    connectClaudeSubscription(access('http://localhost:8787', 't'), 'o1', (e) => dropped.push(e), {
       WebSocket: FakeSocket as unknown as typeof WebSocket,
     });
     FakeSocket.last.onclose?.();
     expect(dropped).toEqual([{ type: 'error', code: 'unreachable' }]);
   });
 
+  it('with no session to send, the sign-in ends as unauthorized and sends nothing', async () => {
+    const heard: ClaudeSessionEvent[] = [];
+    connectClaudeSubscription({ url: 'http://e', token: () => Promise.reject(new Error('sin sesión')) }, 'o1', (e) => heard.push(e), WS);
+    FakeSocket.last.open();
+    await settle();
+    expect(FakeSocket.last.sent).toEqual([]);
+    expect(heard).toEqual([{ type: 'error', code: 'unauthorized' }]);
+  });
+
   it('cancelling closes it and says nothing more', () => {
     const heard: ClaudeSessionEvent[] = [];
-    const s = connectClaudeSubscription({ url: 'http://e', token: 't' }, 'o1', (e) => heard.push(e), {
+    const s = connectClaudeSubscription(access('http://e', 't'), 'o1', (e) => heard.push(e), {
       WebSocket: FakeSocket as unknown as typeof WebSocket,
     });
     s.cancel();
@@ -104,28 +119,30 @@ describe('connecting a Claude subscription', () => {
   });
 
   const WS = { WebSocket: FakeSocket as unknown as typeof WebSocket };
-  const toCodeStep = (heard: ClaudeSessionEvent[]) => {
-    const s = connectClaudeSubscription({ url: 'https://engine.example', token: 'tok' }, 'o1', (e) => heard.push(e), WS);
+  const toCodeStep = async (heard: ClaudeSessionEvent[], ...tokens: string[]) => {
+    const s = connectClaudeSubscription(access('https://engine.example', ...(tokens.length ? tokens : ['tok'])), 'o1', (e) => heard.push(e), WS);
     const first = FakeSocket.last;
     first.open();
+    await settle();
     first.hear({ type: 'url', url: 'https://claude.ai/oauth/authorize?x', id: 'resume-id' });
     return { s, first };
   };
 
-  it('the socket dropping while it waits for the code is not an error', () => {
+  it('the socket dropping while it waits for the code is not an error', async () => {
     const heard: ClaudeSessionEvent[] = [];
-    toCodeStep(heard).first.drop();
+    (await toCodeStep(heard)).first.drop();
     expect(heard.map((e) => e.type)).toEqual(['url']);
   });
 
-  it('a code sent after the socket dropped opens a new one, resumes, then sends the code', () => {
+  it('a code sent after the socket dropped opens a new one, resumes with a fresh token, then sends the code', async () => {
     const heard: ClaudeSessionEvent[] = [];
-    const { s, first } = toCodeStep(heard);
+    const { s, first } = await toCodeStep(heard, 'tok', 'fresh');
     first.drop();
-    s.sendCode(' the-code#state ', { url: 'https://engine.example', token: 'fresh' });
+    s.sendCode(' the-code#state ');
     const again = FakeSocket.last;
     expect(again).not.toBe(first);
     again.open();
+    await settle();
     expect(again.sent).toEqual([{ type: 'resume', token: 'fresh', orgId: 'o1', id: 'resume-id' }]);
     again.hear({ type: 'resumed' });
     expect(again.sent.at(-1)).toEqual({ type: 'code', code: 'the-code#state' });
@@ -134,13 +151,14 @@ describe('connecting a Claude subscription', () => {
     expect(heard.map((e) => e.type)).toEqual(['url', 'working', 'done']);
   });
 
-  it('coming back to the app reconnects, so the code goes straight in', () => {
+  it('coming back to the app reconnects, so the code goes straight in', async () => {
     const heard: ClaudeSessionEvent[] = [];
-    const { s, first } = toCodeStep(heard);
+    const { s, first } = await toCodeStep(heard);
     first.drop();
     s.reconnect();
     const again = FakeSocket.last;
     again.open();
+    await settle();
     again.hear({ type: 'resumed' });
     s.sendCode('the-code#state');
     expect(again.sent).toEqual([
@@ -151,9 +169,9 @@ describe('connecting a Claude subscription', () => {
     expect(FakeSocket.last).toBe(again);
   });
 
-  it('a sign-in the engine no longer has says expired', () => {
+  it('a sign-in the engine no longer has says expired', async () => {
     const heard: ClaudeSessionEvent[] = [];
-    const { s, first } = toCodeStep(heard);
+    const { s, first } = await toCodeStep(heard);
     first.drop();
     s.sendCode('the-code#state');
     FakeSocket.last.open();
@@ -161,9 +179,9 @@ describe('connecting a Claude subscription', () => {
     expect(heard.at(-1)).toEqual({ type: 'error', code: 'expired' });
   });
 
-  it('the engine unreachable while sending the code is an error', () => {
+  it('the engine unreachable while sending the code is an error', async () => {
     const heard: ClaudeSessionEvent[] = [];
-    const { s, first } = toCodeStep(heard);
+    const { s, first } = await toCodeStep(heard);
     first.drop();
     s.sendCode('the-code#state');
     FakeSocket.last.drop();

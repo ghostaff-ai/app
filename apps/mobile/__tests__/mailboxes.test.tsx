@@ -14,7 +14,7 @@ const mockFind = jest.fn();
 const mockConnect = jest.fn();
 const mockDisconnect = jest.fn();
 const mockPush = jest.fn();
-const mockEngine = { url: 'http://engine', token: 't' };
+const mockEngine = { url: 'http://engine', token: async () => 't' };
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/haptics', () => ({ success: jest.fn() }));
