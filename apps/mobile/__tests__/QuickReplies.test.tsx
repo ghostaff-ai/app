@@ -25,13 +25,13 @@ const asked: ChatMessage = {
 };
 const several: ChatMessage = { ...asked, parts: [asked.parts[0]!, { type: 'quick_replies', options: ['Gmail', 'Outlook', 'WhatsApp'], multiple: true }] };
 
-const controls = (picked: string[] = []): QuickPicks => ({ picked, pick: jest.fn(), toggle: jest.fn(), sendPicked: jest.fn() });
+const controls = (picked: string[] = [], busy = false): QuickPicks => ({ picked, busy, pick: jest.fn(), toggle: jest.fn(), sendPicked: jest.fn() });
 
 describe('quick answers under Dirección’s question', () => {
   it('a tap sends that answer, and the line below says they can write or record instead', async () => {
     const c = controls();
     await render(<MessageView message={asked} mine={false} showAuthor names={[]} quickPicks={c} />);
-    fireEvent.press(screen.getByLabelText('Contestar «Outlook»'));
+    await fireEvent.press(screen.getByLabelText('Contestar «Outlook»'));
     expect(c.pick).toHaveBeenCalledWith('Outlook');
     expect(c.toggle).not.toHaveBeenCalled();
     expect(screen.getByText('Gmail')).toBeTruthy();
@@ -42,7 +42,7 @@ describe('quick answers under Dirección’s question', () => {
   it('a question of several marks each tap, and «Enviar» shows once one is marked', async () => {
     const c = controls();
     const { rerender } = await render(<MessageView message={several} mine={false} showAuthor names={[]} quickPicks={c} />);
-    fireEvent.press(screen.getByLabelText('Outlook'));
+    await fireEvent.press(screen.getByLabelText('Outlook'));
     expect(c.toggle).toHaveBeenCalledWith('Outlook');
     expect(c.pick).not.toHaveBeenCalled();
     expect(screen.queryByText('Enviar')).toBeNull();
@@ -50,10 +50,16 @@ describe('quick answers under Dirección’s question', () => {
 
     const marked = controls(['Gmail', 'Outlook']);
     await rerender(<MessageView message={several} mine={false} showAuthor names={[]} quickPicks={marked} />);
-    expect(screen.getByLabelText('Gmail').props.accessibilityState).toEqual({ checked: true });
-    expect(screen.getByLabelText('WhatsApp').props.accessibilityState).toEqual({ checked: false });
-    fireEvent.press(screen.getByLabelText('Enviar las 2 respuestas marcadas'));
+    expect(screen.getByLabelText('Gmail').props.accessibilityState).toMatchObject({ checked: true, disabled: false });
+    expect(screen.getByLabelText('WhatsApp').props.accessibilityState).toMatchObject({ checked: false });
+    await fireEvent.press(screen.getByLabelText('Enviar las 2 respuestas marcadas'));
     expect(marked.sendPicked).toHaveBeenCalled();
+  });
+
+  it('while an answer goes, its taps wait', async () => {
+    await render(<MessageView message={several} mine={false} showAuthor names={[]} quickPicks={controls(['Gmail'], true)} />);
+    expect(screen.getByLabelText('Outlook').props.accessibilityState).toMatchObject({ checked: false, disabled: true });
+    expect(screen.getByLabelText('Enviar la respuesta marcada').props.accessibilityState).toMatchObject({ disabled: true, busy: true });
   });
 
   it('show only where the chat lets them answer: its newest message, once written', async () => {

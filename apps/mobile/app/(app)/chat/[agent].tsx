@@ -249,7 +249,7 @@ export default function Chat() {
   }, [offer, engine, orgId, agent, reloadInterview]);
   const interviewing = interview.interview?.status === 'open' && active ? interviewLine(active.kind, interview.interview.covered) : null;
   const lastId = lastMessage?.id ?? null;
-  const quick = useQuickPicks({ last: canTalk ? (lastMessage ?? null) : null, send: ma.send, sendVoice: ma.sendVoice, editing: !!ma.prefill, onError: setActionError });
+  const quick = useQuickPicks({ last: canTalk ? (lastMessage ?? null) : null, answer: ma.answer, send: ma.send, sendVoice: ma.sendVoice, editing: !!ma.prefill, onError: setActionError });
 
   if (!agent && (agentsLoading || levelsLoading)) return <Loading />;
   if (!agent) return <Notice title="No encontramos este agente" body="Puede que ya no esté en el equipo, o que no tengas acceso." />;
