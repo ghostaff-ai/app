@@ -1,43 +1,12 @@
 // Ghostaff's WhatsApp number through Meta's Cloud API (docs/plans/ongoing/whatsapp-instagram-channels.md):
-// the webhook's handshake and signature, its messages read into what the inbox takes (inbox.ts), and
-// the three calls the engine makes to Meta: a media file's bytes, a text back, and the blue ticks.
-// Nothing here logs a body, a phone number or a token.
+// the webhook's messages read into what the inbox takes (inbox.ts), and the three calls the engine makes
+// to Meta: a media file's bytes, a text back, and the blue ticks. The handshake and the signature are
+// meta.ts's. Nothing here logs a body, a phone number or a token.
 
-import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Refusal } from '../connections';
 import { readAtMost } from '../transcribe';
 import type { ChannelApi, Inbound, InboundContent } from './inbox';
-
-const GRAPH = 'https://graph.facebook.com/v23.0';
-
-/** Equal strings, in a time that doesn't tell how much of them matched. */
-function sameSecret(a: string, b: string): boolean {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-}
-
-/**
- * Meta's check when the webhook is set up: `hub.challenge` back when the verify token is ours, else null.
- */
-export function verifyChallenge(query: (name: string) => string | undefined, verifyToken: string): string | null {
-  const challenge = query('hub.challenge');
-  if (query('hub.mode') !== 'subscribe' || !challenge) return null;
-  return sameSecret(query('hub.verify_token') ?? '', verifyToken) ? challenge : null;
-}
-
-/** Whether `X-Hub-Signature-256` is the app secret's HMAC-SHA256 of the raw body. */
-export function signedByMeta(appSecret: string, rawBody: Uint8Array, header: string | undefined): boolean {
-  const sent = /^sha256=([0-9a-f]{64})$/i.exec(header ?? '')?.[1];
-  if (!sent) return false;
-  const expected = createHmac('sha256', appSecret).update(rawBody).digest('hex');
-  return sameSecret(sent.toLowerCase(), expected);
-}
-
-type Json = Record<string, unknown>;
-const obj = (v: unknown): Json | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : null);
-const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+import { bareType, GRAPH, type Json, list, obj, ok as metaOk, str } from './meta';
 
 const EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -91,7 +60,7 @@ function contentOf(m: Json): InboundContent | null {
       const media = obj(m[type]);
       const ref = str(media?.id);
       if (!media || !ref) return { kind: 'unsupported' };
-      const mediaType = (str(media.mime_type) ?? '').split(';')[0]!.trim().toLowerCase();
+      const mediaType = bareType(str(media.mime_type));
       return {
         kind: 'media',
         ref,
@@ -145,12 +114,7 @@ export function parseWebhook(body: unknown, phoneNumberId: string): Inbound[] {
   return out;
 }
 
-/** Meta's answer, or an error naming only the call and its status. */
-async function ok(res: Response, what: string): Promise<Response> {
-  if (res.ok) return res;
-  await res.body?.cancel().catch(() => {});
-  throw new Error(`whatsapp ${what} answered ${res.status}`);
-}
+const ok = (res: Response, what: string) => metaOk(res, `whatsapp ${what}`);
 
 /** Calls to Meta for Ghostaff's number, with a system user's token. */
 export function whatsappApi(o: { token: string; phoneNumberId: string; fetch?: typeof fetch }): ChannelApi {
@@ -178,7 +142,7 @@ export function whatsappApi(o: { token: string; phoneNumberId: string; fetch?: t
       const res = await ok(await f(url, { headers: auth }), 'media download');
       const bytes = await readAtMost(res.body, max, tooLarge);
       if (bytes.byteLength === 0) throw new Error('whatsapp media is empty');
-      return { bytes, mediaType: (str(meta?.mime_type) ?? '').split(';')[0]!.trim().toLowerCase() };
+      return { bytes, mediaType: bareType(str(meta?.mime_type)) };
     },
     sendText: (to, text) => send({ recipient_type: 'individual', to: to.replace(/\D/g, ''), type: 'text', text: { body: text, preview_url: false } }, 'send'),
     markRead: (messageId) => send({ status: 'read', message_id: messageId }, 'read'),

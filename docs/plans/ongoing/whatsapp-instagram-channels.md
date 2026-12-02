@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-11-30): «esto lo vamos a acabar metiendo sí o sí… hacerlo cuanto antes»; step 6 of [direccion-knows-you.md](../ideas/direccion-knows-you.md)
 **Gate:** Jaime's part (below) for anything real: the Meta app, the business verification, the number, the Instagram account. PR 1 can be built and tested against Meta's test number as soon as the Meta app and its test number exist.
-**Next:** Instagram first (Jaime, 2026-12-02: WhatsApp's test recipient waits, the code goes to Álvaro's phone). Jaime makes @ghostaff.ai professional and adds it to the Órdago portfolio; then PR 2 is built on the unified login (below), not on Instagram Login. WhatsApp resumes with the three secrets and a test recipient.
+**Next:** Instagram first (Jaime, 2026-12-02: WhatsApp's test recipient waits, the code goes to Álvaro's phone). PR 2 is built (tasks 1–3 below); then its tasks 4 to 6 in Meta. WhatsApp resumes with the three secrets and a test recipient.
 
 ## Where it stands in Meta (2026-12-02)
 
@@ -110,6 +110,12 @@ Everything here needs a person signed in to Meta as the business owner, or a leg
 
 ### PR 2: Instagram in
 The same for Instagram DMs, a post and a reel sent by DM; Perfil → «Conectar Instagram».
+1. [x] Engine: `channels/instagram.ts` (the `instagram` webhook's DMs, our echoes, reactions and deletions left out, one inbound per attachment; the calls back on `graph.facebook.com/<IG id>/messages`, «visto» with `mark_seen`; attachments from Meta's CDN only, without the token); `channels/meta.ts` (handshake and signature, now both channels'); one webhook route per channel in `app.ts`; `/channels` offers `instagram: { username }`. Tests with payloads in the shape of Meta's webhook reference (`apps/engine/test/fixtures/instagram/`).
+2. [x] App: Perfil/Empresa → «Conectar Instagram»: a fresh code, the linking message copied («Hola Ghostaff, vincular K7M2QX») and a DM to @ghostaff.ai opened (`ig.me/m/…`, whose links take no text); the hook is both channels' (`useChannel`).
+3. [x] Scripts: `instagram-channel-token` and `instagram-verify-token` in `engine-secret.sh`; `INSTAGRAM_ACCOUNT_ID`/`INSTAGRAM_USERNAME` in `env.sh` (beta: @ghostaff.ai); `deploy-engine.sh` turns each channel on by itself.
+4. [ ] Jaime: in the app's Instagram setup, step 2 «Añadir cuenta» for @ghostaff.ai, its token into `bash scripts/engine-secret.sh beta instagram-channel-token`; any long random text into `… instagram-verify-token`. Then a deploy.
+5. [ ] Step 3 «Configura los webhooks»: callback `https://engine-1002624835789.europe-west1.run.app/webhooks/instagram`, the same verify token, field `messages`; check whether the account also needs `POST /<IG id>/subscribed_apps?subscribed_fields=messages` and whether @ghostaff.ai needs «Permitir acceso a los mensajes» in Instagram.
+6. [ ] Publish the app (Meta sends webhooks only to a published app: a privacy policy URL first) and add Jaime's and Álvaro's Instagram as Instagram testers; then a DM from each, linked, a photo and a reel. Unknowns to settle then: whether a shared post or reel's attachment type is `share`, `ig_post` or `ig_reel`, and the media type Meta's CDN gives a file.
 
 ### PR 3: answering back in the channel
 Dirección's reply, short, in WhatsApp and Instagram within the 24 hours.

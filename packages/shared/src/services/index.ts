@@ -516,9 +516,13 @@ export async function removeMyAvatar(engine: EngineAccess): Promise<void> {
   await callEngine(engine, 'DELETE', '/me/avatar');
 }
 
-/** Ghostaff's own WhatsApp number when the engine has it on, for the app to offer linking (whatsapp-instagram-channels.md). */
-export async function offeredChannels(engine: EngineAccess): Promise<{ whatsapp: { number: string } | null }> {
-  return callEngine(engine, 'GET', '/channels');
+/**
+ * Ghostaff's own WhatsApp number and Instagram account, each when the engine has it on, for the app to
+ * offer linking (whatsapp-instagram-channels.md). An engine older than Instagram leaves it out: null.
+ */
+export async function offeredChannels(engine: EngineAccess): Promise<{ whatsapp: { number: string } | null; instagram: { username: string } | null }> {
+  const offered = await callEngine<{ whatsapp?: { number: string } | null; instagram?: { username: string } | null }>(engine, 'GET', '/channels');
+  return { whatsapp: offered.whatsapp ?? null, instagram: offered.instagram ?? null };
 }
 
 /** Renames a company; only its owner (rename_organization). */

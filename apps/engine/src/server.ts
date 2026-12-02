@@ -63,6 +63,7 @@ import { log } from './log';
 import { runTick } from './tick';
 import { selfCall } from './channels/inbox';
 import { supabaseChannelStore } from './channels/store';
+import { instagramApi } from './channels/instagram';
 import { whatsappApi } from './channels/whatsapp';
 
 function required(name: string): string {
@@ -399,32 +400,46 @@ const cron = {
     }),
 };
 
-// Ghostaff's WhatsApp number (whatsapp-instagram-channels.md): on when the Meta app's secret, the
-// number's token and the webhook's verify token are in this project's Secret Manager and the number is
-// in scripts/env.sh. On Cloud Run a batch's answer is a request of the engine to itself, as itself.
-const whatsappEnv = {
-  META_APP_SECRET: process.env.META_APP_SECRET,
-  WHATSAPP_TOKEN: process.env.WHATSAPP_TOKEN,
-  WHATSAPP_VERIFY_TOKEN: process.env.WHATSAPP_VERIFY_TOKEN,
-  WHATSAPP_PHONE_NUMBER_ID: process.env.WHATSAPP_PHONE_NUMBER_ID,
-  WHATSAPP_NUMBER: process.env.WHATSAPP_NUMBER,
-};
-const whatsappMissing = Object.entries(whatsappEnv).filter(([, v]) => !v?.trim()).map(([k]) => k);
+// Ghostaff's WhatsApp number and Instagram account (whatsapp-instagram-channels.md): each on when the Meta
+// app's secret, its token and its webhook's verify token are in this project's Secret Manager and its ids
+// are in scripts/env.sh. On Cloud Run a batch's answer is a request of the engine to itself, as itself.
+/** The variables trimmed, or null (with a warning naming the missing ones) when any is unset. */
+function channelEnv<K extends string>(channel: 'whatsapp' | 'instagram', names: readonly K[]): Record<K, string> | null {
+  const values = Object.fromEntries(names.map((n) => [n, process.env[n]?.trim() ?? ''])) as Record<K, string>;
+  const missing = names.filter((n) => !values[n]);
+  if (!missing.length) return values;
+  log.warn(`engine.config.${channel}.off`, { reason: `Ghostaff's ${channel} off: set ${missing.join(', ')}.` });
+  return null;
+}
+const whatsappEnv = channelEnv('whatsapp', ['META_APP_SECRET', 'WHATSAPP_TOKEN', 'WHATSAPP_VERIFY_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_NUMBER'] as const);
+const instagramEnv = channelEnv('instagram', ['META_APP_SECRET', 'INSTAGRAM_CHANNEL_TOKEN', 'INSTAGRAM_VERIFY_TOKEN', 'INSTAGRAM_ACCOUNT_ID', 'INSTAGRAM_USERNAME'] as const);
 let channels: ChannelDeps | undefined;
-if (whatsappMissing.length) {
-  log.warn('engine.config.whatsapp.off', { reason: `Ghostaff's WhatsApp off: set ${whatsappMissing.join(', ')}.` });
-} else {
-  const phoneNumberId = whatsappEnv.WHATSAPP_PHONE_NUMBER_ID!.trim();
+if (whatsappEnv || instagramEnv) {
   const selfIdentity = engineAccount && publicUrl.startsWith('https://');
-  if (!selfIdentity) log.warn('engine.config.whatsapp.inProcess', { reason: 'WhatsApp replies run in this process (no ENGINE_SERVICE_ACCOUNT or no https URL). Local work only.' });
+  if (!selfIdentity) log.warn('engine.config.channels.inProcess', { reason: 'Channel replies run in this process (no ENGINE_SERVICE_ACCOUNT or no https URL). Local work only.' });
   channels = {
-    whatsapp: {
-      appSecret: whatsappEnv.META_APP_SECRET!.trim(),
-      verifyToken: whatsappEnv.WHATSAPP_VERIFY_TOKEN!.trim(),
-      phoneNumberId,
-      number: whatsappEnv.WHATSAPP_NUMBER!.trim(),
-      api: whatsappApi({ token: whatsappEnv.WHATSAPP_TOKEN!.trim(), phoneNumberId }),
-    },
+    ...(whatsappEnv
+      ? {
+          whatsapp: {
+            appSecret: whatsappEnv.META_APP_SECRET,
+            verifyToken: whatsappEnv.WHATSAPP_VERIFY_TOKEN,
+            phoneNumberId: whatsappEnv.WHATSAPP_PHONE_NUMBER_ID,
+            number: whatsappEnv.WHATSAPP_NUMBER,
+            api: whatsappApi({ token: whatsappEnv.WHATSAPP_TOKEN, phoneNumberId: whatsappEnv.WHATSAPP_PHONE_NUMBER_ID }),
+          },
+        }
+      : {}),
+    ...(instagramEnv
+      ? {
+          instagram: {
+            appSecret: instagramEnv.META_APP_SECRET,
+            verifyToken: instagramEnv.INSTAGRAM_VERIFY_TOKEN,
+            accountId: instagramEnv.INSTAGRAM_ACCOUNT_ID,
+            username: instagramEnv.INSTAGRAM_USERNAME.replace(/^@/, ''),
+            api: instagramApi({ token: instagramEnv.INSTAGRAM_CHANNEL_TOKEN, accountId: instagramEnv.INSTAGRAM_ACCOUNT_ID }),
+          },
+        }
+      : {}),
     store: supabaseChannelStore(admin),
     ...(selfIdentity
       ? {
