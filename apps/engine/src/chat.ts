@@ -467,7 +467,9 @@ const OWN_MEMORY_LINES = [
 ];
 
 /** What the main agent is told about one-tap answers (interview.ts, direccion-goes-after-you.md). */
-const QUICK_LINE = `Cuando acabes con una pregunta que se contesta en pocas palabras, pon debajo las respuestas probables con ${QUICK_TOOL}: contestar tiene que costar un toque. Lo que te cuenten así, archívalo como lo demás.`;
+const QUICK_LINE =
+  `Cuando acabes con una pregunta que se contesta en pocas palabras, pon debajo las respuestas probables con ${QUICK_TOOL}: contestar tiene que costar un toque. ` +
+  `Si puede ser más de una a la vez, usa varias. Lo que te cuenten así, archívalo como lo demás.`;
 
 /** What every agent is told about routines it may propose for itself (agent-routines.md). */
 const ROUTINE_LINES = [

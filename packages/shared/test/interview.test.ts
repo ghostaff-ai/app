@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { INTERVIEW_TOPICS, interviewLine, interviewProgress, isQuickRepliesPart } from '../src';
+import { INTERVIEW_TOPICS, interviewLine, interviewProgress, isQuickRepliesPart, quickAnswer } from '../src';
 
 describe('the interview', () => {
   it('has its own topics for a person and for a company, each key once', () => {
@@ -34,5 +34,19 @@ describe('the interview', () => {
     expect(isQuickRepliesPart({ type: 'quick_replies', options: 'Gmail' })).toBe(false);
     expect(isQuickRepliesPart({ type: 'quick_replies', options: [1, 2] })).toBe(false);
     expect(isQuickRepliesPart({ type: 'text', text: 'hola' })).toBe(false);
+  });
+
+  it('reads a question with several answers, and ignores a malformed flag', () => {
+    expect(isQuickRepliesPart({ type: 'quick_replies', options: ['Gmail', 'Outlook'], multiple: true })).toBe(true);
+    expect(isQuickRepliesPart({ type: 'quick_replies', options: ['Gmail', 'Outlook'], multiple: 'yes' })).toBe(true);
+  });
+
+  it('writes the answers picked as one message, with what the person adds below', () => {
+    expect(quickAnswer(['Gmail'])).toBe('Gmail');
+    expect(quickAnswer(['Gmail', 'Outlook'])).toBe('Gmail y Outlook');
+    expect(quickAnswer(['Gmail', 'Outlook', 'WhatsApp'])).toBe('Gmail, Outlook y WhatsApp');
+    expect(quickAnswer(['Gmail', 'Outlook'], '  Y el móvil de empresa ')).toBe('Gmail y Outlook\nY el móvil de empresa');
+    expect(quickAnswer(['Gmail'], '   ')).toBe('Gmail');
+    expect(quickAnswer([], 'Solo hablo por teléfono')).toBe('Solo hablo por teléfono');
   });
 });

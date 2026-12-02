@@ -18,6 +18,7 @@ import { useAgents } from '@/lib/hooks/useAgents';
 import { useGuideCards } from '@/lib/hooks/useGuideCards';
 import { ChatError } from '@/components/chat/ChatError';
 import { useMessageActions } from '@/lib/hooks/useMessageActions';
+import { useQuickPicks } from '@/lib/hooks/useQuickPicks';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { useAgentChat, useMembers, useMyLevels, useTyping } from '@/lib/hooks/useChat';
 import { useRoutines } from '@/lib/hooks/useRoutines';
@@ -248,6 +249,7 @@ export default function Chat() {
   }, [offer, engine, orgId, agent, reloadInterview]);
   const interviewing = interview.interview?.status === 'open' && active ? interviewLine(active.kind, interview.interview.covered) : null;
   const lastId = lastMessage?.id ?? null;
+  const quick = useQuickPicks({ last: canTalk ? (lastMessage ?? null) : null, answer: ma.answer, send: ma.send, sendVoice: ma.sendVoice, editing: !!ma.prefill, onError: setActionError });
 
   if (!agent && (agentsLoading || levelsLoading)) return <Loading />;
   if (!agent) return <Notice title="No encontramos este agente" body="Puede que ya no esté en el equipo, o que no tengas acceso." />;
@@ -332,7 +334,7 @@ export default function Chat() {
             me={me}
             openedAt={openedAt}
             readByAll={readByAll}
-            extraData={[cardState, reactions, lastId, canTalk, waysIn]}
+            extraData={[cardState, reactions, lastId, canTalk, waysIn, quick.controls]}
             jumpRef={jump}
             renderMessage={(row, ticks) => (
               <MessageView
@@ -352,7 +354,7 @@ export default function Chat() {
                 routineTitle={row.message.routineId ? routineTitles[row.message.routineId] : null}
                 routineQuestion={!!row.message.routineId && questions.has(row.message.routineId)}
                 me={me}
-                onQuickReply={canTalk && row.message.id === lastId ? (t) => void ma.send(t).catch(() => setActionError('No se ha enviado. Prueba de nuevo.')) : undefined}
+                quickPicks={canTalk && row.message.id === lastId ? quick.controls : undefined}
                 {...ma.itemProps(row.message)}
               />
             )}
@@ -381,10 +383,10 @@ export default function Chat() {
         ) : null}
         {canTalk ? (
           <Composer
-            placeholder={`Escribe a ${agent.name}`}
+            placeholder={quick.pending ? 'Añade algo, o envía lo marcado' : `Escribe a ${agent.name}`}
             names={names}
-            onSend={ma.send}
-            onVoiceNote={ma.sendVoice}
+            onSend={quick.send}
+            onVoiceNote={quick.sendVoice}
             above={ma.above}
             prefill={ma.prefill}
             onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}

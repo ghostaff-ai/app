@@ -109,6 +109,16 @@ export function useMessageActions(opts: {
     [editing, replyTo, actions, opts.send],
   );
 
+  /** A new message, never the edit of the one being edited: an answer tapped under a question (useQuickPicks). */
+  const answer = useCallback(
+    async (body: string) => {
+      await opts.send(body, replyTo?.id ?? null);
+      setReplyTo(null);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [replyTo, opts.send],
+  );
+
   const sendVoice = useMemo(
     () =>
       opts.sendVoice
@@ -198,6 +208,7 @@ export function useMessageActions(opts: {
     above,
     pinnedBar,
     send,
+    answer,
     sendVoice,
     prefill: editing ? { key: editing.id, text: messageText(editing.parts) } : null,
     attach,

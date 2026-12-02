@@ -77,7 +77,7 @@ Taken (Jaime, 2026-12-01, on the mocks):
 
 - **Dirección levels up by what it knows of you**, not by points: answers, things sent to it and ways in connected. The count is the notes in the space's memory and the ways in done, so it is real and can't be farmed by tapping.
 - **Each level unlocks something Dirección does for you** (the morning brief, what in the mail needs an answer, warnings when something clashes): the level is a promise of work, like the autonomy ladder ([app-design.md](app-design.md) decision 10). The next level names what gets it there, usually a way in («conecta tu correo»): the third piece of this plan becomes the game's next step.
-- **Answering costs one tap**: quick answers on the push (iOS notification actions) and on the question in the chat; voice to say more.
+- **Answering costs one tap**: quick answers on the push (iOS notification actions) and on the question in the chat; voice to say more. When several answers can be true at once, Dirección says so (`varias`) and the person marks them and sends them together, with what they write in the box (a voice note goes right after them). The box to write or record is always there, so the answers never include «Otro» (Jaime, 2026-12-02).
 - **Every answer gets something back**: a fact, a warning, a proposal. The «+1» and the week's dots go after it, small.
 - **Never scolds**: the week shows, there is no lost streak and no guilt push (app-design.md decision 28: the ghost never nags).
 

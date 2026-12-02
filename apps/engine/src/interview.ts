@@ -9,7 +9,9 @@
 //   is left (`interviewNote`), as `filingNote` does for what reaches it.
 // - `entrevista` is Dirección's tool to start it, mark topics answered and end it.
 // - `ofrecer_respuestas` puts up to five one-tap answers under its question (a card the reply
-//   intercepts, chat.ts). It is not only the interview's: any question of Dirección's may carry them.
+//   intercepts, chat.ts), or, with `varias`, answers to mark and send together. It is not only the
+//   interview's: any question of Dirección's may carry them. They are never the only way to answer:
+//   the box to write or record stays below them.
 //
 // The turns nobody asked for (offering it to an existing space, the morning nudge) are in
 // interviewTurns.ts, which needs chat.ts.
@@ -114,10 +116,17 @@ const SPECS: ToolSpec[] = [
     name: QUICK_TOOL,
     description:
       `Puts ${QUICK_REPLIES_MIN} to ${QUICK_REPLIES_MAX} answers under the question you end your message with, so the person answers with one tap: ` +
-      `the likely ones, each at most ${QUICK_REPLY_CHARS} characters, in Spanish («Gmail», «Outlook», «WhatsApp»). Once per message, only when your message asks something.`,
+      `the likely ones, each at most ${QUICK_REPLY_CHARS} characters, in Spanish («Gmail», «Outlook», «WhatsApp»). Once per message, only when your message asks something. ` +
+      'The person can always write or record a voice note instead, so never add «Otro» or «Otra cosa».',
     input_schema: {
       type: 'object',
-      properties: { opciones: { type: 'array', items: { type: 'string' }, description: 'The answers, in the order to show them.' } },
+      properties: {
+        opciones: { type: 'array', items: { type: 'string' }, description: 'The answers, in the order to show them.' },
+        varias: {
+          type: 'boolean',
+          description: 'True when more than one can be true at once («¿Qué usas para el correo?»): they mark several and send them together. Leave it out for a choice of one («Sí» / «No»).',
+        },
+      },
       required: ['opciones'],
     },
   },
@@ -199,7 +208,8 @@ export function interviewTools(store: InterviewStore, ctx: { orgId: string; kind
 /** One `ofrecer_respuestas` call as a card; `already` is the message's card of this kind, if any. */
 export function quickReplies(input: unknown, already: QuickRepliesPart | undefined): { part?: QuickRepliesPart; outcome: ToolOutcome } {
   if (already) return { outcome: fail('Ya hay respuestas rápidas en este mensaje: una vez por mensaje.') };
-  const raw = typeof input === 'object' && input !== null ? (input as { opciones?: unknown }).opciones : undefined;
+  const args = typeof input === 'object' && input !== null ? (input as { opciones?: unknown; varias?: unknown }) : {};
+  const raw = args.opciones;
   if (!Array.isArray(raw)) return { outcome: fail('Pasa `opciones`: una lista de respuestas cortas.') };
   const options = [...new Set(raw.filter((o): o is string => typeof o === 'string').map((o) => o.replace(/\s+/g, ' ').trim()).filter(Boolean))];
   if (options.length < QUICK_REPLIES_MIN || options.length > QUICK_REPLIES_MAX) {
@@ -208,9 +218,12 @@ export function quickReplies(input: unknown, already: QuickRepliesPart | undefin
   const long = options.find((o) => o.length > QUICK_REPLY_CHARS);
   if (long) return { outcome: fail(`«${long}» es muy larga: ${QUICK_REPLY_CHARS} caracteres como mucho.`) };
   if (options.some((o) => /https?:\/\/|www\./i.test(o))) return { outcome: fail('Una respuesta rápida no lleva enlaces.') };
+  const multiple = args.varias === true;
   return {
-    part: { type: 'quick_replies', options },
-    outcome: ok('Respuestas puestas debajo de tu mensaje. Escribe el mensaje entero y termínalo con la pregunta que contestan, sin repetirlas.'),
+    part: multiple ? { type: 'quick_replies', options, multiple } : { type: 'quick_replies', options },
+    outcome: ok(
+      `Respuestas puestas debajo de tu mensaje${multiple ? '; puede marcar varias' : ''}. Escribe el mensaje entero y termínalo con la pregunta que contestan, sin repetirlas.`,
+    ),
   };
 }
 

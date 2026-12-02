@@ -116,6 +116,8 @@ export function isGuidePart(p: MessagePart): p is GuidePart & MessagePart {
 export type QuickRepliesPart = {
   type: 'quick_replies';
   options: string[];
+  /** Several can be true at once («¿Qué usas?»): taps mark them and «Enviar» sends them together. */
+  multiple?: boolean;
 };
 
 /** Two to five answers, each this long at most. */
@@ -126,6 +128,16 @@ export const QUICK_REPLY_CHARS = 30;
 export function isQuickRepliesPart(p: MessagePart): p is QuickRepliesPart & MessagePart {
   const options = (p as { options?: unknown }).options;
   return p.type === 'quick_replies' && Array.isArray(options) && options.every((o) => typeof o === 'string');
+}
+
+/**
+ * The answers a person picked, as the one message they send: «Gmail, Outlook y WhatsApp», and what
+ * they wrote themselves on the line below, so a pick never stops them saying more.
+ */
+export function quickAnswer(picked: string[], added = ''): string {
+  const extra = added.trim();
+  const joined = picked.length > 1 ? `${picked.slice(0, -1).join(', ')} y ${picked[picked.length - 1]}` : (picked[0] ?? '');
+  return [joined, extra].filter(Boolean).join('\n');
 }
 
 /**

@@ -123,4 +123,12 @@ describe('quick answers under a question', () => {
     expect(quickReplies({ opciones: 'Sí, No' }, undefined).part).toBeUndefined();
     expect(quickReplies({ opciones: ['Sí', 'No'] }, { type: 'quick_replies', options: ['A', 'B'] }).outcome.isError).toBe(true);
   });
+
+  it('let the person pick several when the question asks for it, and only then', () => {
+    const several = quickReplies({ opciones: ['Gmail', 'Outlook', 'WhatsApp'], varias: true }, undefined);
+    expect(several.part).toEqual({ type: 'quick_replies', options: ['Gmail', 'Outlook', 'WhatsApp'], multiple: true });
+    expect(several.outcome.content).toMatch(/varias/);
+    expect(quickReplies({ opciones: ['Sí', 'No'], varias: false }, undefined).part).toEqual({ type: 'quick_replies', options: ['Sí', 'No'] });
+    expect(quickReplies({ opciones: ['Sí', 'No'], varias: 'sí' }, undefined).part).toEqual({ type: 'quick_replies', options: ['Sí', 'No'] });
+  });
 });
