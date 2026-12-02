@@ -1,6 +1,6 @@
 # Keys and passwords from the app, never from a terminal
 
-**Priority:** high — Jaime (2026-11-27): «estamos apuntando a usuarios no técnicos»; today any tool without a sign-in button (a mailbox by IMAP, ElevenLabs, a Meta token) only reaches an agent through `org set-secret` in a terminal
+**Priority:** high — Jaime (2026-11-27): «estamos apuntando a usuarios no técnicos»; today any tool without a sign-in button (ElevenLabs, a Meta token) only reaches an agent through `org set-secret` in a terminal; a mailbox has its own card since mail-from-direccion.md, slice 1
 **Gate:** none
 **Landed:** slice 1 in ghostaff-ai/app#112 (2026-11-28), deployed to beta; Órdago's four rows backfilled
 **Next:** Jaime replaces `elevenlabs` from his phone (Empresa › Conexiones › Claves) and Productor's next run uses it — on an iPhone this waits for the iOS beta build, failing since before #112 (below); then slice 2

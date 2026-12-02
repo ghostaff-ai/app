@@ -361,6 +361,8 @@ export async function finishAccountConnect(
 /** Removes the account: revokes our grant with the provider, deletes the token, then the row. */
 export async function disconnectAccount(deps: AccountDeps, userId: string, orgId: unknown, provider: unknown): Promise<void> {
   if (!isAccountProvider(provider)) throw new Refusal(400, 'bad_request', 'unknown provider');
+  // A mailbox has its own route, one mailbox at a time, with its password (mailboxes.ts).
+  if (connectorFor(provider).kind === 'imap') throw new Refusal(400, 'bad_request', 'a mailbox is removed with DELETE /connections/mailboxes/:id');
   await requireOwner(deps.accounts, orgId, userId);
   const name = accountSecretName(orgId as string, provider);
   const stored = await deps.vault.get(name);

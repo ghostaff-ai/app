@@ -24,6 +24,15 @@ jobs:
     name: Typecheck and unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # A real IMAP server for the mail tests (apps/engine/test/mail*.live.test.ts).
+    services:
+      greenmail:
+        image: greenmail/standalone:2.1.3
+        env:
+          GREENMAIL_OPTS: -Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users=ana:secreto@example.test,bea:clave@example.test -Dgreenmail.users.login=email
+        ports: ['3993:3993']
+    env:
+      MAIL_TEST_HOST: localhost
     steps:
       # Two commits deep: on a PR, HEAD is GitHub's merge of the PR into its
       # base, so HEAD^1 is the base's tip, all check-migration-order needs.

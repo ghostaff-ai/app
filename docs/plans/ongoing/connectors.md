@@ -105,6 +105,7 @@ Ordered by what Jaime put first (2026-11-18): Google (calendar, spreadsheets, re
 
 ### Kind A — ours
 
+- [~] Correo: any mailbox by IMAP with an app password (Gmail, iCloud, Yahoo, a domain's own), several per organisation; read without marking read, attachments into the chat, drafts, never sending — built ([mail-from-direccion.md](mail-from-direccion.md), slice 1: `apps/engine/src/mailboxes.ts`, Conexiones › Correo). Reading Gmail by Google sign-in stays out (CASA)
 - [~] Instagram (publish photos, reels and carousels; stats; read, answer and hide comments) — built (`apps/engine/src/instagram.ts`, Instagram API with Instagram Login: a professional account, no Facebook page). Waits for our Meta app; until Meta's App Review, only accounts with a role in the app connect
 - [ ] Facebook Pages — same Meta review
 - [~] TikTok (upload videos, list videos and stats) — built (`apps/engine/src/tiktok.ts`, the engine uploads the file itself, so no domain to verify). Waits for our TikTok app; until TikTok's audit, posts can only be private

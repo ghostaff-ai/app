@@ -3,11 +3,14 @@
 // the app shows, what the engine connects to and which providers exist; the
 // database checks only their shape.
 //
-// Three kinds. `google` and `own` are ours: our own app on the platform and our
+// Four kinds. `google` and `own` are ours: our own app on the platform and our
 // own tools in the engine (`google` cards share one OAuth client and differ
 // only in scopes). `mcp` is the maker's: an official remote MCP server, so its
 // button and its tools come with no per-app code. Most let any client register
 // itself; the rest (`app: true`) take our own app, registered once by hand.
+// `imap` is a mailbox: no sign-in, a form with its address and an app
+// password, and our own mail tools in the engine (mail.ts); an organisation
+// may connect several (mail-from-direccion.md).
 
 interface ConnectorBase {
   /** Lowercase id: the provider in `connections` and in the engine's routes. */
@@ -78,7 +81,12 @@ export interface McpConnector extends ConnectorBase {
   app?: true;
 }
 
-export type Connector = GoogleConnector | OwnConnector | McpConnector;
+/** A mailbox read over IMAP with its password (mail.ts): one connection per address. */
+export interface ImapConnector extends ConnectorBase {
+  kind: 'imap';
+}
+
+export type Connector = GoogleConnector | OwnConnector | McpConnector | ImapConnector;
 
 /** In the order Conexiones shows them: by area, and within an area Jaime's priorities first (2026-11-18). */
 export const CONNECTORS = [
@@ -248,6 +256,16 @@ export const CONNECTORS = [
     httpsOnly: true,
     title: 'SumUp: cobros con tarjeta',
     reach: 'Tus agentes podrán consultar los cobros y las transacciones de tu SumUp.',
+  },
+  {
+    id: 'correo',
+    area: 'Correo y marketing',
+    kind: 'imap',
+    name: 'Correo',
+    title: 'Correo: Gmail, iCloud, Yahoo o el de tu dominio',
+    reach:
+      'Tus agentes podrán buscar y leer tu correo sin marcarlo como leído, guardar adjuntos en la conversación y dejarte respuestas en borradores. Nunca envían correos.',
+    before: 'Ten a mano la dirección y una contraseña de aplicación: te decimos cómo sacarla.',
   },
   {
     id: 'mailchimp',
@@ -644,6 +662,17 @@ export function connectorFor(id: AccountProvider): CatalogueConnector {
 
 /** A connected account's health, by provider. */
 export type AccountStates = ReadonlyMap<string, 'ok' | 'failing'>;
+
+/**
+ * Each provider's health from the organisation's account connections. A provider with several
+ * accounts (an organisation's mailboxes) works while any one of them does. The engine and the app
+ * both decide with it, so the app never lets an agent go on that the engine would stop.
+ */
+export function accountStatesFrom(rows: readonly { provider: string; status: 'ok' | 'failing' }[]): AccountStates {
+  const m = new Map<string, 'ok' | 'failing'>();
+  for (const r of rows) if (m.get(r.provider) !== 'ok') m.set(r.provider, r.status === 'failing' ? 'failing' : 'ok');
+  return m;
+}
 
 /**
  * What an agent lacks to use a connector (connector-in-chat.md): the account,

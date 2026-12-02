@@ -269,6 +269,17 @@ describe('approving a write through a guided access', () => {
     expect(asked).toEqual([`${ORG}/${FINANZAS}`]);
   });
 
+  it('a draft an agent proposed is left with the mailboxes’ tools', async () => {
+    const r = { ...record(null), tool: 'correo_borrador', input: { to: ['luis@example.test'], subject: 'Hola', text: 'Qué tal' }, label: 'Dejar un borrador' };
+    const mail = async (): Promise<AgentTools> => ({
+      ...NO_TOOLS,
+      specs: [{ name: 'correo_borrador', description: '', input_schema: { type: 'object', properties: {} } }],
+      run: async (name, input) => (name === 'correo_borrador' ? { content: `Borrador para ${(input as { to: string[] }).to[0]}`, isError: false } : NO_TOOLS.run(name, {})),
+    });
+    const out = await approveAction({ actions: store(r), toolsFor: async () => NO_TOOLS, mailToolsFor: mail }, 'ana', ACTION);
+    expect(out).toEqual({ status: 'done', result: 'Borrador para luis@example.test' });
+  });
+
   it('an action with no agent gets no guided tools', async () => {
     const asked: string[] = [];
     const out = await approveAction({ actions: store(record(null)), toolsFor: async () => NO_TOOLS, guidedToolsFor: guidedOf(asked) }, 'ana', ACTION);

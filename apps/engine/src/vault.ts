@@ -3,6 +3,7 @@
 // Cloud project, every secret replicated only in the EU (invariant 2). Locally,
 // without Google Cloud, an in-memory vault stands in and forgets on restart.
 
+import { createHash } from 'node:crypto';
 import type { GoogleAuth } from 'google-auth-library';
 
 export interface Vault {
@@ -35,6 +36,15 @@ export async function readAiSecret(vault: Pick<Vault, 'get'>, orgId: string, con
 /** An outside account's token (Google…), one per organisation and provider. */
 export function accountSecretName(orgId: string, provider: string): string {
   return `org-${orgId}-account-${provider}`.replace(/[^A-Za-z0-9_-]/g, '-');
+}
+
+/**
+ * A mailbox's password (mailboxes.ts), the JSON `{ password }`. Named after the address, so connecting it
+ * again replaces it with no lookup first; hashed, because an address's `.`, `@` and `+` are not allowed here.
+ */
+export function mailboxSecretName(orgId: string, address: string): string {
+  const id = createHash('sha256').update(address.trim().toLowerCase()).digest('hex').slice(0, 16);
+  return `org-${orgId}-mailbox-${id}`.replace(/[^A-Za-z0-9_-]/g, '-');
 }
 
 /**

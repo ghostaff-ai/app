@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_PROVIDERS, CONNECTOR_AREAS, CONNECTORS } from '../src/connectors';
+import { ACCOUNT_PROVIDERS, accountNeed, accountStatesFrom, CONNECTOR_AREAS, CONNECTORS } from '../src/connectors';
 
 describe('the connector catalogue', () => {
   it('ids fit the database check and are unique', () => {
@@ -24,5 +24,21 @@ describe('the connector catalogue', () => {
     for (const area of CONNECTOR_AREAS) expect(CONNECTORS.some((c) => c.area === area)).toBe(true);
     const order = CONNECTORS.map((c) => CONNECTOR_AREAS.indexOf(c.area));
     expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+});
+
+describe("a provider's health from its accounts", () => {
+  it('works while any of its accounts does: one failing mailbox of two does not stop the agent', () => {
+    const states = accountStatesFrom([
+      { provider: 'correo', status: 'failing' },
+      { provider: 'correo', status: 'ok' },
+      { provider: 'google', status: 'failing' },
+    ]);
+    expect([...states]).toEqual([
+      ['correo', 'ok'],
+      ['google', 'failing'],
+    ]);
+    expect(accountNeed('correo', states, null)).toBe('have');
+    expect(accountNeed('google', states, null)).toBe('reconnect');
   });
 });

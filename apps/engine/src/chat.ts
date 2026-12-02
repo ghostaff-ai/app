@@ -40,6 +40,7 @@ import { type PhotoDeps, photoLines, photoTools } from './photo';
 import { givenByPerson, READ_LINK } from './links';
 import { type Interview, interviewNote, type InterviewStore, interviewTools, openingTurn, QUICK_TOOL, quickReplies } from './interview';
 import { log, nameOnly } from './log';
+import type { MailPlace } from './mailboxes';
 
 export type Level = 'none' | 'read' | 'talk';
 
@@ -283,6 +284,8 @@ export interface ChatDeps {
   asks?: AskStore;
   /** The tools of one agent's guided accesses (guidedAccounts.ts); without it no agent has any. */
   guidedToolsFor?(orgId: string, agentId: string): Promise<AgentTools>;
+  /** The tools of the organisation's mailboxes (mailboxes.ts), with the chat a file is saved in; without it no agent reads mail. */
+  mailToolsFor?(orgId: string, place?: MailPlace): Promise<AgentTools>;
   /** An agent starting a guide to get an access (guides.ts); without it agents cannot. */
   guides?: GuideStore;
   /** An agent asking a person to decide (decisionAsks.ts); without it agents ask in their text. */
@@ -1017,7 +1020,14 @@ async function orgReach(deps: ChatDeps, orgId: string) {
   }> => {
     const accessToken = asker?.accessToken;
     const userId = asker?.userId ?? null;
-    let mine = restrictTo(tools, who.accounts);
+    // The mailboxes, with this reply's chat for a file saved from one. Reading them failing must not cost the reply.
+    const mail = deps.mailToolsFor
+      ? await deps.mailToolsFor(orgId, thread ? { threadId: thread.id, agent: who } : undefined).catch((e: unknown) => {
+          log.error('engine.chat.mailTools.failed', { error: nameOnly(e) });
+          return NO_TOOLS;
+        })
+      : NO_TOOLS;
+    let mine = restrictTo(mail.specs.length ? mergeTools(tools, mail) : tools, who.accounts);
     // A guided access is this agent's own identity in the app: only it gets the tool, whatever agents.accounts says.
     // Reading them failing must not cost the reply, which has already started.
     if (deps.guidedToolsFor) {

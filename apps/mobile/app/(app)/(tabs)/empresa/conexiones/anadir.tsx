@@ -110,7 +110,7 @@ export default function AddConnection() {
         ) : null}
 
         {!search && filter === 'all' ? (
-          <Group desktop={desktop} header="Claves" footer="Para un servicio sin botón para entrar: un correo por IMAP, ElevenLabs, un token de Meta…">
+          <Group desktop={desktop} header="Claves" footer="Para un servicio sin botón para entrar: ElevenLabs, un token de Meta…">
             {[
               <ListRow
                 key="key"

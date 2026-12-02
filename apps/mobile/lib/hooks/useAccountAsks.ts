@@ -1,5 +1,6 @@
-import { type AccountAskPart, type AccountProvider, type AccountStates, type Agent, type ChatMessage, accountNeed, isAccountAskPart } from '@ghostaff/shared';
+import { type AccountAskPart, type AccountProvider, type AccountStates, type Agent, type ChatMessage, type Connection, accountNeed, accountStatesFrom, connectorFor, isAccountAskPart } from '@ghostaff/shared';
 import { EngineError, listConnectorRequests, requestConnector, resumeAfterAccount, setAgentAccounts } from '@ghostaff/shared/services';
+import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabase';
 import { useAccountConnect } from './useAccountConnect';
@@ -38,6 +39,10 @@ export function asksToResume(messages: readonly ChatMessage[], ready: (ask: Acco
     .map((a) => ({ threadId: latest.threadId, askId: a.askId }));
 }
 
+/** Each provider's health, by the rule the engine uses too (accountStatesFrom). */
+export const accountStates = (items: readonly Pick<Connection, 'kind' | 'provider' | 'status'>[]): AccountStates =>
+  accountStatesFrom(items.filter((i) => i.kind === 'account'));
+
 export function useAccountAsks(opts: {
   orgId: string | null;
   messages: readonly ChatMessage[];
@@ -57,10 +62,7 @@ export function useAccountAsks(opts: {
   // Asks this screen already let go on, so a render never asks twice.
   const tried = useRef(new Set<string>());
 
-  const states: AccountStates = useMemo(
-    () => new Map(items.filter((i) => i.kind === 'account').map((i) => [i.provider, i.status === 'failing' ? 'failing' : 'ok'] as const)),
-    [items],
-  );
+  const states = useMemo(() => accountStates(items), [items]);
   const where = useMemo(() => {
     const m = new Map<string, Where>();
     for (const msg of messages) for (const p of msg.parts) if (isAccountAskPart(p)) m.set(p.askId, { threadId: msg.threadId, agentId: msg.authorAgentId });
@@ -136,6 +138,12 @@ export function useAccountAsks(opts: {
         await setAgentAccounts(supabase, agent.id, agent.accounts == null ? null : [...new Set([...agent.accounts, ask.connector])]);
         await reloadAgents();
         return resume(ask.askId);
+      }
+      // A mailbox is a form, not a sign-in: its page in Conexiones, until Dirección leads it in the chat
+      // (mail-from-direccion.md, slice 2). Back here, the agent goes on as soon as this chat sees it.
+      if (connectorFor(ask.connector as AccountProvider).kind === 'imap') {
+        router.push(`/empresa/conexiones/${ask.connector}`);
+        return null;
       }
       const note = await connect(ask.connector as AccountProvider, returnPath);
       if (!note) return null; // they closed the sign-in
