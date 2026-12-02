@@ -2,7 +2,16 @@
 
 **Priority:** high — Jaime (2026-11-30): «esto lo vamos a acabar metiendo sí o sí… hacerlo cuanto antes»; step 6 of [direccion-knows-you.md](../ideas/direccion-knows-you.md)
 **Gate:** Jaime's part (below) for anything real: the Meta app, the business verification, the number, the Instagram account. PR 1 can be built and tested against Meta's test number as soon as the Meta app and its test number exist.
-**Next:** PR 1 (linking and WhatsApp in) is built and tested with Meta's payloads; Jaime does «Lo que te toca», steps 1 to 4 and 7, then task 4 tries it on beta with the test number. Jaime has neither the number nor the Instagram account yet (2026-12-01).
+**Next:** Instagram first (Jaime, 2026-12-02: WhatsApp's test recipient waits, the code goes to Álvaro's phone). Jaime makes @ghostaff.ai professional and adds it to the Órdago portfolio; then PR 2 is built on the unified login (below), not on Instagram Login. WhatsApp resumes with the three secrets and a test recipient.
+
+## Where it stands in Meta (2026-12-02)
+
+- **Portfolio:** Órdago (`898396019570481`), unverified, no legal data yet. Jaime picked Órdago as the entity for now (decision 11).
+- **App «Ghostaff»:** `2220798145138492`, owned by Órdago, use cases WhatsApp and «Administrar mensajes y contenido en Instagram». Not published. Órdago's older app «Automatization» is left alone.
+- **WhatsApp test number:** +1 555 643 2680, phone number id `1538276889366674`, WhatsApp Business account `2855519744864340` («Test WhatsApp Account»). In `scripts/env.sh` beta. No test recipient yet; none of the three secrets in beta yet.
+- **System user:** `ghostaff-whatsapp` (Employee) in Órdago, with «Desarrollar» on the app and «Mensajes» on the test account. Its permanent token is not generated yet.
+- **Instagram account:** @ghostaff.ai, created by Jaime 2026-12-02; not yet in the portfolio or the app.
+- **Meta change found:** the app's Instagram setup says «La configuración de la API con el inicio de sesión con Instagram no está disponible para aplicaciones más recientes»: a new app gets only the **unified login** (Facebook Login for Business with Instagram assets, a system-user token that never expires, permissions `instagram_basic`, `instagram_manage_messages`…). For Ghostaff's own account that is simpler: the account goes into the portfolio and the system user's token reads its DMs. `[unknown: whether the messaging webhook under the unified login still identifies senders by IGSID, to read with the test account]`. It also touches the Instagram connector in [connectors.md](connectors.md), built on Instagram Login: to check before that connector is tried on this app.
 
 Jaime, 2026-11-30: a chat with Ghostaff inside WhatsApp and inside Instagram, «para que dentro de estas plataformas pueda reenviar cosas y esto acabe en Ghostaff, en Dirección». It is how a person's WhatsApp and their Instagram saves reach Ghostaff: neither has an API for that, and forwarding is the only official way.
 
@@ -21,6 +30,11 @@ Jaime, 2026-11-30: a chat with Ghostaff inside WhatsApp and inside Instagram, «
 8. **One answer per batch:** forwarding five photos is five webhooks. Each message's request waits 5 seconds from when it started; then the newest one answers, and a voice note still being transcribed holds the answer until it is (its own request answers then).
 9. **The row is «WhatsApp» in Perfil/Empresa of every space**, under «Tu foto»: the link is the person's, not the space's. It shows only when the engine has the number on.
 10. **The keys go in with `scripts/engine-secret.sh`**, not `connector-app.sh`, which takes only connectors of `connectors.ts`.
+
+## Decisions (Jaime, 2026-12-02)
+
+11. **Meta verifies Órdago for now**, in its existing portfolio; moved to the SL when it exists.
+12. **Instagram before WhatsApp's test**: Jaime's WhatsApp test recipient waits.
 
 ## Design
 
