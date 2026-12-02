@@ -470,7 +470,7 @@ const app = createApp({
   orgSecrets: supabaseOrgSecretStore(admin),
   cron,
   ...(channels ? { channels } : {}),
-
+  recordPush,
 });
 
 const port = Number(process.env.PORT ?? 8787);
