@@ -977,6 +977,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   agent_slug_for: { reach: 'not_a_setting' },
   agents_fill_slug: { reach: 'not_a_setting' },
   ask_about_decision: { reach: 'never', why: 'a person writing to an agent, not a setting; an agent asks with pedir_decision' },
+  ask_about_proposal: { reach: 'never', why: 'a person writing to an agent about the block it proposes for its photo, not a setting' },
   accept_invitation: { reach: 'never', why: 'a person joins an organisation themselves' },
   save_profile: { reach: 'never', why: "a person's own profile" },
   create_organization: { reach: 'never', why: 'a new organisation is outside this one' },

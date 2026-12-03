@@ -1,5 +1,5 @@
 import { describeError } from '@ghostaff/shared';
-import { type DecisionPart, type DecisionQuotePart, RULE_KIND } from '@ghostaff/shared';
+import { type DecisionPart, type DecisionQuotePart, type ProposalQuotePart, RULE_KIND } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
@@ -87,6 +87,23 @@ export function DecisionQuote({ part, mine }: { part: DecisionQuotePart; mine?: 
       <Text className={`text-caption ${mine ? 'text-mine-muted' : 'text-muted'}`}>Sobre la decisión</Text>
       <Text className="text-footnote font-semibold text-ink" numberOfLines={2}>
         {part.question}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** The block an agent proposes for its photo, asked about above the person's words (card-screen.md, PR 2). */
+export function ProposalQuote({ part, mine }: { part: ProposalQuotePart; mine?: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Sobre su propuesta para la foto: ${part.title}`}
+      onPress={() => router.push(`/decision/foto/${part.agentId}`)}
+      className={`mb-1.5 border-l-2 pl-2 ${mine ? 'border-mine-muted' : 'border-line'}`}
+    >
+      <Text className={`text-caption ${mine ? 'text-mine-muted' : 'text-muted'}`}>Sobre su propuesta para la foto</Text>
+      <Text className="text-footnote font-semibold text-ink" numberOfLines={2}>
+        {part.title}
       </Text>
     </Pressable>
   );

@@ -270,6 +270,20 @@ export function isDecisionQuotePart(p: MessagePart): p is DecisionQuotePart & Me
   return p.type === 'decision_quote' && typeof (p as { decisionId?: unknown }).decisionId === 'string';
 }
 
+/**
+ * The block an agent proposes for its photo, which a person asks it about («Pregúntale»,
+ * card-screen.md, PR 2), quoted above their words. The title is the proposal as they saw it.
+ */
+export type ProposalQuotePart = {
+  type: 'proposal_quote';
+  agentId: string;
+  title: string;
+};
+
+export function isProposalQuotePart(p: MessagePart): p is ProposalQuotePart & MessagePart {
+  return p.type === 'proposal_quote' && typeof (p as { title?: unknown }).title === 'string';
+}
+
 export interface ChatMessage {
   id: string;
   threadId: string;

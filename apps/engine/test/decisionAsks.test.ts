@@ -91,4 +91,18 @@ describe('what the agent reads back', () => {
     expect(turns[1]!.content).toContain('[Pedí decidir: «¿Cuándo publico?»; respondida: El viernes');
     expect(turns[2]!.content).toMatch(/^Ana: \[Pregunta sobre la decisión «¿Cuándo publico\?» \(respondida: El viernes.*\n\n¿Por qué\?$/s);
   });
+
+  it('reads a question about the block it proposed for its photo (card-screen.md, PR 2)', () => {
+    const turns = toTurns(
+      [
+        {
+          id: 'm1', threadId: 't', authorKind: 'person', authorUserId: 'u', authorAgentId: null, authorName: 'Ana',
+          parts: [{ type: 'proposal_quote', agentId: 'a', title: 'Proveedores de la pulsera' }, { type: 'text', text: '¿Qué es esto?' }],
+          state: 'done', steps: [], createdAt: '',
+        },
+      ],
+      'a',
+    );
+    expect(turns[0]!.content).toBe('Ana: [Pregunta sobre el bloque «Proveedores de la pulsera» que propusiste para tu foto.]\n\n¿Qué es esto?');
+  });
 });
