@@ -49,6 +49,13 @@ never touches another app's emulator or your phone.
   `team-chat.yaml` is written by `scripts/agent-reply.js` the way the engine leaves a finished
   one; the real engine with a stand-in model is the step after
   ([why](../docs/decisions/e2e-seeded-record-and-scripted-reply.md)).
+- **The keyboard.** `hideKeyboard` on Android is a bare Back press, sent whether or not the
+  keyboard is up; with the keyboard down, Back leaves the screen. And `inputText` with a character
+  outside ASCII («qué», «López») switches the emulator to Maestro's own keyboard to type it and
+  back to Gboard, which can come back hidden while the field keeps its focus. So after such text,
+  never `hideKeyboard`: tap a plain text on the screen (a field's hint), which closes the keyboard
+  if it is up and does nothing if it isn't (`routines.yaml`; it left the routine form on CI
+  several times, 2026-12-01/02).
 - `flows/google/` signs in with Google for real. It needs, once:
   1. a Google account on the emulator: boot it with a window (`pnpm e2e:avd`), Settings,
      Passwords & accounts, Add account, Google, and sign in by hand;
