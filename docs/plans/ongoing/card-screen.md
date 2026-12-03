@@ -2,7 +2,7 @@
 
 **Priority:** high — a decision you can't understand can't be decided (Jaime, 2026-12-02)
 **Gate:** none
-**Next:** PR 2, asking about a photo proposal with it quoted. PR 1 landed in [ghostaff-ai/app#187](https://github.com/ghostaff-ai/app/pull/187) on 2026-12-02
+**Next:** check both on the beta with a real proposal from Dirección. PR 2 (asking about a photo proposal with it quoted) in its PR; PR 1 landed in [ghostaff-ai/app#187](https://github.com/ghostaff-ai/app/pull/187) on 2026-12-02
 
 Jaime, 2026-12-02, on the beta: «ahora me ha mandado la decisión de… es que no me acuerdo ni lo que era. Y yo pincho en esa decisión y el tema es que ahí tendría que haber más información e incluso yo podría preguntar [...] sale como un titular y claro, pues a veces no se entiende. Entonces, si no se entiende ese titular de la decisión, ¿cómo va el usuario a tomar una decisión? Estaría bien que al pinchar se llegase a otra pantalla y en esa pantalla pues se pudiese hablar con el agente, hablar con dirección». He never reached a screen: he saw only the card's headline.
 
@@ -40,3 +40,10 @@ The routes (one per kind under `decision/`, or the kind as a parameter), and whe
 - [x] **The screen** (`components/card/`): the header (who asks, when) and «Pregúntale a <agente>» shared by `DecisionView` and a new `CardView` for actions and proposals. `DecisionView` shows the context open and the box instead of the small «Preguntar a» link. `CardView` shows the action's preview, or the proposal's block, its why and what the photo is, and its two buttons; an answer reloads the deck and goes back. Routes `app/(app)/decision/accion/[id].tsx` and `decision/foto/[agentId].tsx`.
 - [x] **The card says it opens** (`DecisionDeck.tsx`, `Face`): «Ver detalles · Preguntar» in ink with a caret, for every kind, instead of the muted «Toca para…» line.
 - [x] **Checked**: jest for the routes, the loader and both screens; `answer-decision.yaml` still passes (it taps the card and answers on the screen); on the web against the local stack, a decision, an action and a proposal each opened and asked about, the action turned down (the proposal's answer needs a record, which the local test space had none of: its refusal showed and the screen stayed). The Android flow ran in CI.
+
+## PR 2, tasks
+
+- [x] **The database**: `ask_about_proposal(target_agent, title, body)` writes a `proposal_quote` part (agent, title) and the words in the agent's chat; whoever may talk to it, about the proposal it has now (`proposal not found` otherwise), never another organisation; `ask_about_proposal.test.sql`. Classified `never` in `settings.ts`.
+- [x] **The engine** reads it to the agent as «[Pregunta sobre el bloque «…» que propusiste para tu foto.]» (`context.ts`, `decisionAsks.test.ts`).
+- [x] **The app**: «Pregúntale» on a proposal opens the agent's chat with `foto` (the title); the box above says «Sobre su propuesta para la foto»; the message shows the quote, which opens the proposal's screen (`ProposalQuote`). `useAgentChat.askAbout` takes a decision or a proposal (`Asking`).
+- [x] **Checked**: pgTAP against the local database in a transaction rolled back; jest and vitest; on the web against the local stack, the quote shown above the box and in the message, and the message's parts in the database. The agent's reply wasn't tried locally (no engine running).
