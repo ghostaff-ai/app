@@ -93,7 +93,7 @@ describe('an approved action that failed', () => {
 });
 
 describe('a photo proposal on its screen', () => {
-  it('says what the photo is, draws the block and why, and is asked about in the agent’s chat', async () => {
+  it('says what the photo is, draws the block and why, and is asked about in the agent’s chat with it quoted', async () => {
     mockCard = { card: proposal, error: null };
     await render(<CardView kind="foto" id="g2" />);
     expect(screen.getByText('¿Añado «Proveedores de la pulsera» a mi foto?')).toBeTruthy();
@@ -103,7 +103,7 @@ describe('a photo proposal on its screen', () => {
     expect(screen.getByTestId('card-ok')).toHaveTextContent('Añadir');
     expect(screen.getByTestId('card-no')).toHaveTextContent('Ahora no');
     await fireEvent.press(screen.getByText('Pregúntale a Dirección…'));
-    expect(mockPush).toHaveBeenCalledWith('/chat/g2');
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/chat/[agent]', params: { agent: 'g2', foto: 'Proveedores de la pulsera' } });
   });
 });
 

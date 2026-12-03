@@ -1769,6 +1769,13 @@ export async function askAboutDecision(client: SupabaseClient, decisionId: strin
   return messageFromRow(data);
 }
 
+/** «Pregúntale» on a photo proposal (card-screen.md, PR 2): writes to its agent, in its chat, with the proposal quoted. */
+export async function askAboutProposal(client: SupabaseClient, agentId: string, title: string, body: string): Promise<ChatMessage> {
+  const { data, error } = await client.rpc('ask_about_proposal', { target_agent: agentId, title, body }).single<MessageRow>();
+  if (error) throw error;
+  return messageFromRow(data);
+}
+
 /** The decisions of the organisation the signed-in person has asked an agent about: «Preguntaste» in the deck. */
 export async function listAskedDecisions(client: SupabaseClient, orgId: string, userId: string): Promise<Set<string>> {
   const { data, error } = await client

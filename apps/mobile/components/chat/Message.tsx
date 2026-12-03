@@ -1,4 +1,4 @@
-import { type ActionPart, type ChatMessage, type EditableField, type ForwardPart, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isForwardPart, isGuidePart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageText, type QuotePart, type Reaction, reactionChips, splitMentions } from '@ghostaff/shared';
+import { type ActionPart, type ChatMessage, type EditableField, type ForwardPart, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isProposalQuotePart, isForwardPart, isGuidePart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageText, type QuotePart, type Reaction, reactionChips, splitMentions } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, PanResponder, Platform, Pressable, Text, View } from 'react-native';
@@ -6,7 +6,7 @@ import { AccountAskCard } from '@/components/chat/AccountAskCard';
 import { Bubble, Stamp, type Ticks } from '@/components/chat/Bubble';
 import { FileBubble } from '@/components/chat/FileBubble';
 import { LinkCard } from '@/components/chat/LinkCard';
-import { DecisionInChat, DecisionQuote } from '@/components/chat/DecisionInChat';
+import { DecisionInChat, DecisionQuote, ProposalQuote } from '@/components/chat/DecisionInChat';
 import { GuideCard } from '@/components/chat/GuideCard';
 import { QuickReplies } from '@/components/chat/QuickReplies';
 import type { QuickPicks } from '@/lib/hooks/useQuickPicks';
@@ -528,6 +528,7 @@ export function MessageView({
   const quick = message.parts.find(isQuickRepliesPart);
   const wayIns = message.parts.filter(isWayInPart);
   const quote = message.parts.find(isDecisionQuotePart);
+  const proposalQuote = message.parts.find(isProposalQuotePart);
   const time = timeOf(message.createdAt);
   const tail = showAuthor;
   const colour = personColour(message.authorUserId ?? message.authorAgentId ?? message.authorName);
@@ -695,6 +696,7 @@ export function MessageView({
       onLongPress={onMenu}
     >
       {quote ? <DecisionQuote part={quote} mine={mine} /> : null}
+      {proposalQuote ? <ProposalQuote part={proposalQuote} mine={mine} /> : null}
       {quoteBlocks(mine)}
       {files.map((f) => (
         <FileBubble key={f.path} part={f} mine={mine} />

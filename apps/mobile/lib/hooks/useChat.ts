@@ -4,6 +4,7 @@ import type { Typing } from '@ghostaff/shared/services';
 import {
   askAgent,
   askAboutDecision,
+  askAboutProposal,
   chatWith,
   deleteMessage,
   editMessage,
@@ -74,6 +75,9 @@ function useLoad<T>(fetch: (() => Promise<T>) | null, empty: T) {
 
   return { data, loading, error, reload: load };
 }
+
+/** What a message asked from a card's screen is about (card-screen.md): a decision, or the block an agent proposes for its photo. */
+export type Asking = { kind: 'decision'; id: string } | { kind: 'proposal'; agentId: string; title: string };
 
 /** The agents' chats the person may see in the organisation, newest first; with `agentId`, that agent's. */
 export function useThreads(orgId: string | null, agentId?: string) {
@@ -437,10 +441,13 @@ export function useAgentChat(orgId: string | null, agentId: string | null) {
     [chatId, chat.send, chat.expectReply, agentId, engine],
   );
 
-  /** «Preguntar» on a decision: the message quotes it, in this chat (opened if it isn't yet). */
+  /** «Pregúntale» on a decision or a photo proposal: the message quotes it, in this chat (opened if it isn't yet). */
   const askAbout = useCallback(
-    async (decisionId: string, body: string) => {
-      const m = await askAboutDecision(supabase, decisionId, body);
+    async (subject: Asking, body: string) => {
+      const m =
+        subject.kind === 'decision'
+          ? await askAboutDecision(supabase, subject.id, body)
+          : await askAboutProposal(supabase, subject.agentId, subject.title, body);
       if (chatId) chat.add(m);
       else {
         chat.expectReply();

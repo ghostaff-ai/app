@@ -20,7 +20,7 @@ import { ChatError } from '@/components/chat/ChatError';
 import { useMessageActions } from '@/lib/hooks/useMessageActions';
 import { useQuickPicks } from '@/lib/hooks/useQuickPicks';
 import { useEngine } from '@/lib/hooks/useConnections';
-import { useAgentChat, useMembers, useMyLevels, useTyping } from '@/lib/hooks/useChat';
+import { type Asking, useAgentChat, useMembers, useMyLevels, useTyping } from '@/lib/hooks/useChat';
 import { useRoutines } from '@/lib/hooks/useRoutines';
 import { useInterview } from '@/lib/hooks/useInterview';
 import { useWaysIn } from '@/lib/hooks/useWaysIn';
@@ -44,8 +44,9 @@ import { usePalette } from '@/lib/theme';
 // The clock on the right is the agent's routines (agent-routines.md): an
 // outline when the person has none with it, the next one's day and hour
 // when they do; it opens them.
-// «Preguntar» on a decision lands here with it (`about`, `q`): it shows above
-// the box, and the next message carries it (decision-model.md, decision 7).
+// «Pregúntale» on a decision lands here with it (`about`, `q`), and on a photo
+// proposal with its title (`foto`): it shows above the box, and the next message
+// carries it (decision-model.md, decision 7; card-screen.md, PR 2).
 
 // Spaces whose interview Dirección was asked to offer in this app session (direccion-goes-after-you.md):
 // once, whatever came of it; the engine also offers it only once.
@@ -89,12 +90,13 @@ function PushAsk({ onAnswered }: { onAnswered: () => void }) {
 }
 
 export default function Chat() {
-  const { agent: agentId, about, q } = useLocalSearchParams<{ agent: string; about?: string; q?: string }>();
-  // The decision the next message is about, until it is sent or put away.
-  const [aboutId, setAboutId] = useState<string | null>(about ?? null);
+  const { agent: agentId, about, q, foto } = useLocalSearchParams<{ agent: string; about?: string; q?: string; foto?: string }>();
+  // What the next message is about, until it is sent or put away: a decision, or the agent's photo proposal.
+  const [asking, setAsking] = useState<Asking | null>(null);
   useEffect(() => {
-    if (about) setAboutId(about);
-  }, [about]);
+    if (about) setAsking({ kind: 'decision', id: about });
+    else if (foto && agentId) setAsking({ kind: 'proposal', agentId, title: foto });
+  }, [about, foto, agentId]);
   const { session } = useAuth();
   const { active } = useActiveOrg();
   const orgId = active?.id ?? null;
@@ -107,11 +109,11 @@ export default function Chat() {
   const jump = useRef<((id: string) => void) | null>(null);
   const send = useCallback(
     async (body: string, quoted?: string | null) => {
-      if (!aboutId) return sendPlain(body, quoted);
-      await askAbout(aboutId, body);
-      setAboutId(null);
+      if (!asking) return sendPlain(body, quoted);
+      await askAbout(asking, body);
+      setAsking(null);
     },
-    [aboutId, sendPlain, askAbout],
+    [asking, sendPlain, askAbout],
   );
   const { items: routines, reload: reloadRoutines } = useRoutines(orgId, agentId ?? null);
   const palette = usePalette();
@@ -362,18 +364,18 @@ export default function Chat() {
         )}
         <ChatError text={error ?? actionError} />
         {showPushAsk ? <PushAsk onAnswered={() => setAsked(true)} /> : null}
-        {canTalk && aboutId ? (
+        {canTalk && asking ? (
           <View testID="asking-about" className="mx-4 mb-1 flex-row items-center rounded-2xl bg-card py-1 pl-3 pr-1">
             <View className="flex-1 border-l-2 border-line pl-2">
-              <Text className="text-caption text-muted">Sobre la decisión</Text>
+              <Text className="text-caption text-muted">{asking.kind === 'decision' ? 'Sobre la decisión' : 'Sobre su propuesta para la foto'}</Text>
               <Text className="text-footnote font-semibold text-ink" numberOfLines={2}>
-                {q ?? 'La decisión que abriste'}
+                {asking.kind === 'decision' ? (q ?? 'La decisión que abriste') : asking.title}
               </Text>
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Quitar la decisión del mensaje"
-              onPress={() => setAboutId(null)}
+              accessibilityLabel={asking.kind === 'decision' ? 'Quitar la decisión del mensaje' : 'Quitar la propuesta del mensaje'}
+              onPress={() => setAsking(null)}
               hitSlop={6}
               className="min-h-11 min-w-11 items-center justify-center active:opacity-60"
             >
