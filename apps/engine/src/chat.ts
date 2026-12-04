@@ -31,7 +31,7 @@ import { Refusal } from './connections';
 import { askJob, type JobDeps } from './jobs';
 import { askRunner, delegateRun } from './runner';
 import { freeAt, whenText } from './runResume';
-import { BRING_TOOL, type Bring, broughtWithBrief, DEEP_TOOL, delegationTools, RUNS_TOOL } from './delegation';
+import { BRING_TOOL, type Bring, broughtWithBrief, DEEP_TOOL, delegationTools, routineDeepTools, RUNS_TOOL } from './delegation';
 import { agentJob, isMainAgent } from '@ghostaff/shared/services';
 import { NOTHING_NEW } from './runner';
 import { CHAT_REPLY_SHAPE } from './replyShape';
@@ -418,6 +418,11 @@ const DIRECTION_LINES = [
   `Para que otro agente haga algo, o te cuente algo de su área que no está en sus ejecuciones, usa ${BRING_TOOL}. Un encargo por mensaje.`,
 ];
 
+/** What the main agent is told in a routine's turn, where its one delegation tool is its own deep work (routineDeepTools). */
+const ROUTINE_DEEP_LINE =
+  `En esta tarea programada no tienes lo que solo tiene tu runner: los repos, BigQuery y las claves que la organización da a tus ejecuciones (una contraseña de correo, por ejemplo). ` +
+  `Si la tarea lo necesita, o tu memoria dice que se hace a fondo, usa ${DEEP_TOOL}: no contestes que no puedes. Tu ejecución hace la tarea y su respuesta ocupa el lugar de este mensaje.`;
+
 /**
  * What every agent with the organisation's memory is told (memory.ts, business-brain.md). In a personal
  * space the same store is what is known about the person (direccion-knows-you.md, piece 2).
@@ -501,6 +506,8 @@ export function systemPrompt(
     ownMemory?: string[];
     /** The main agent leading the team from its chat, with delegation.ts's tools. */
     leads?: boolean;
+    /** The main agent in a routine's turn, with its own deep work (routineDeepTools). */
+    routineDeep?: boolean;
     /** It may put one-tap answers under its question (interview.ts). */
     quick?: boolean;
     /** It may propose a way in (waysIn.ts). */
@@ -526,6 +533,7 @@ export function systemPrompt(
     ...(opts.memory ? memoryLines(opts.space ?? 'company') : []),
     ...(opts.memory === 'read' ? MEMORY_READER_LINES : opts.memory === 'write' ? keeperLines(opts.space ?? 'company') : []),
     ...(opts.leads ? DIRECTION_LINES : []),
+    opts.routineDeep ? ROUTINE_DEEP_LINE : '',
     ...(opts.settings ? SETTINGS_LINES : []),
     ...(opts.routines ? ROUTINE_LINES : []),
     opts.quick ? QUICK_LINE : '',
@@ -1019,12 +1027,14 @@ async function orgReach(deps: ChatDeps, orgId: string) {
   /**
    * `thread`, when given, is the chat the reply is written in: there the main agent leads the team with
    * delegation.ts's tools, and `pending` holds a chat agent it brought in, to answer once its reply is done.
+   * `routine`, a routine's turn and its message there: the main agent may still work on it in depth.
    */
   const reachOf = async (
     who: ChatAgent,
     place?: Place,
     asker?: { userId: string; accessToken?: string },
     thread?: ChatThreadHead,
+    routine?: { id: string; messageId: string },
   ): Promise<{
     tools: AgentTools;
     system: string;
@@ -1083,6 +1093,12 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     } else if (deps.orgReader) {
       // A routine's turn: who the organisation works with, so an agent reading the morning's invoices can propose one.
       mine = mergeTools(mine, unaskedSettingsTools(deps.orgReader, who.orgId, who.id));
+    }
+    // A routine's turn of the main agent: its own deep work, for what only its runner has (its keys, the repos).
+    const routineDeep = !asked && !!routine && isMainAgent(who) && !!thread && !!deps.jobs && !!userId;
+    if (routineDeep && routine && thread && deps.jobs && userId) {
+      const jobs = deps.jobs;
+      mine = mergeTools(mine, routineDeepTools(who, (agent, brief) => delegateRun(deps, jobs, thread, agent, userId, brief, routine)));
     }
     if (deps.asks) mine = mergeTools(mine, ASK_TOOLS);
     if (deps.guides) mine = mergeTools(mine, GUIDE_TOOLS);
@@ -1146,6 +1162,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       accounts: mine.accounts,
       settings,
       leads,
+      routineDeep,
       routines: asked,
       canAsk: !!deps.asks,
       canGuide: !!deps.guides,
@@ -1429,6 +1446,8 @@ async function goOn(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, wa
 
 /** A routine of a chat agent, as the turn needs it (routines.ts). */
 export interface RoutineAsk {
+  /** The routine: a run it launches is its own (runner.ts delegateRun). */
+  id: string;
   title: string;
   instruction: string;
   /** Who made it, as they sign in the chat. */
@@ -1448,7 +1467,8 @@ export interface RoutineAsk {
  */
 export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, replyId: string, ask: RoutineAsk): Promise<{ text: string; ok: boolean }> {
   const { reachOf } = await orgReach(deps, agent.orgId);
-  const mine = await reachOf(agent, undefined, { userId: ask.userId });
+  // One of Dirección's questions asks; only a task may be worked on in depth.
+  const mine = await reachOf(agent, undefined, { userId: ask.userId }, thread, ask.checkIn ? undefined : { id: ask.id, messageId: replyId });
   const turns = await turnsOf(deps, thread.id, agent.id);
   const now = new Date(deps.now ? deps.now() : Date.now());
   const line = ask.checkIn
