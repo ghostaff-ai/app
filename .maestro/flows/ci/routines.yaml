@@ -63,7 +63,11 @@ name: An owner gives Dirección a routine from the clock on her chat
 - tapOn:
     id: "routine-instruction"
 - inputText: "Dime qué decisiones me esperan hoy"
-- hideKeyboard
+# Not hideKeyboard: it is a bare Back press, and after text with an accent the
+# keyboard is often already down (README, «The keyboard»), so Back would close
+# this form. A tap on the field's hint closes the keyboard when it is up and does
+# nothing when it isn't.
+- tapOn: "Como se lo escribirías en el chat."
 - assertVisible: "De lunes a viernes, 9:00"
 - scrollUntilVisible:
     element:
