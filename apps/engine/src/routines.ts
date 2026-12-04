@@ -102,7 +102,7 @@ async function answerInChat(chat: ChatDeps, deps: JobDeps, r: Routine, agent: Ch
     threadId: thread.id,
     messageId: replyId,
   });
-  const out = await answerRoutine(chat, thread, agent, replyId, { title: r.title, instruction: r.instruction, from, userId: r.createdBy!, checkIn: r.checkIn });
+  const out = await answerRoutine(chat, thread, agent, replyId, { id: r.id, title: r.title, instruction: r.instruction, from, userId: r.createdBy!, checkIn: r.checkIn });
   if (out.ok && isNothingNew(out.text)) {
     await chat.chat.deleteMessage(replyId);
     await deps.jobs.finishRun(runId, { state: 'done', summary: null, noteworthy: false, decisionsOpened: 0 });

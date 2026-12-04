@@ -1,17 +1,22 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Routine } from '@ghostaff/shared';
 import { describe, expect, it } from 'vitest';
-import type { ChatAgent, ChatDeps, ChatStore, ChatThreadHead, ModelTurn } from '../src/chat';
+import type { ChatAgent, ChatDeps, ChatStore, ChatThreadHead, ModelTurn, Writer } from '../src/chat';
+import { BRING_TOOL, DEEP_TOOL, RUNS_TOOL } from '../src/delegation';
 import type { AgentJob, JobDeps, JobStore, RunRecord } from '../src/jobs';
 import { isNothingNew, type RoutineStore, startRoutines } from '../src/routines';
 import { composePrompt, type RunnerAgent, type RunnerStore } from '../src/runner';
 import { NO_TOOLS } from '../src/tools';
 import { aiSecretName, MemoryVault } from '../src/vault';
 
+type WriterRequest = Parameters<Writer>[0];
+
 const ORG = '10000000-0000-0000-0000-000000000001';
 const FINANZAS = '20000000-0000-0000-0000-000000000002';
 const LEGAL = '20000000-0000-0000-0000-000000000003';
+const DIRECCION = '20000000-0000-0000-0000-000000000004';
 const BEA = '00000000-0000-0000-0000-00000000000b';
+const direccion: ChatAgent = { id: DIRECCION, orgId: ORG, name: 'Dirección', ghost: 'secretaria', department: 'direccion', isMain: true, runner: 'chat' };
 const finanzas: ChatAgent = { id: FINANZAS, orgId: ORG, name: 'Finanzas', ghost: 'finanzas', department: 'finanzas', runner: 'chat' };
 const legal: ChatAgent = { id: LEGAL, orgId: ORG, name: 'Legal', ghost: 'base', department: 'legal', runner: 'ghostaff' };
 const legalOnRunner: RunnerAgent = {
@@ -62,7 +67,17 @@ const routine = (over: Partial<Routine> = {}): Routine => ({
   ...over,
 });
 
-function setup(opts: { routines?: Routine[]; says?: string; creator?: { name: string } | null; busy?: boolean; orgReader?: SupabaseClient } = {}) {
+function setup(
+  opts: {
+    routines?: Routine[];
+    says?: string;
+    creator?: { name: string } | null;
+    busy?: boolean;
+    orgReader?: SupabaseClient;
+    /** What the model does before it answers: a tool call, through the writer as the real one runs it. */
+    act?: (req: WriterRequest) => Promise<void>;
+  } = {},
+) {
   const routines = new Map((opts.routines ?? [routine()]).map((r) => [r.id, { ...r }]));
   const replies: Array<{ id: string; routineId?: string; thread: string }> = [];
   const updates: Array<{ id: string; text?: string; state?: string }> = [];
@@ -77,8 +92,8 @@ function setup(opts: { routines?: Routine[]; says?: string; creator?: { name: st
     levelFor: async () => 'talk',
     threadLevelFor: async () => 'talk',
     thread: async () => null,
-    agent: async (id) => (id === FINANZAS ? finanzas : id === LEGAL ? legal : null),
-    orgAgents: async () => [finanzas, legal],
+    agent: async (id) => (id === FINANZAS ? finanzas : id === LEGAL ? legal : id === DIRECCION ? direccion : null),
+    orgAgents: async () => [finanzas, legal, direccion],
     org: async () => ({ name: 'Panadería', kind: 'company' as const }),
     memberNames: async () => ['Bea', 'Ana'],
     recentMessages: async () => [],
@@ -108,6 +123,7 @@ function setup(opts: { routines?: Routine[]; says?: string; creator?: { name: st
     chat,
     writerFor: async () => async (req) => {
       asked.push({ system: req.system, messages: req.messages, tools: req.tools.specs.map((t) => t.name) });
+      if (opts.act) await opts.act(req);
       req.onText(opts.says ?? 'Esta semana: 1.200 € en ventas.');
     },
     toolsFor: async () => NO_TOOLS,
@@ -145,7 +161,10 @@ function setup(opts: { routines?: Routine[]; says?: string; creator?: { name: st
     },
     syncOrg: async () => {},
     runner: {
-      store: { runnerAgent: async (id: string) => (id === LEGAL ? legalOnRunner : null) } as RunnerStore,
+      store: {
+        runnerAgent: async (id: string) =>
+          id === LEGAL ? legalOnRunner : id === DIRECCION ? { ...legalOnRunner, id: DIRECCION, slug: 'secretaria', name: 'Dirección', isMain: true } : null,
+      } as RunnerStore,
       job: runnerJob,
       largeJobName: 'agent-runner-large',
       engineUrl: 'https://engine',
@@ -268,8 +287,84 @@ describe('a routine on the tick (agent-routines.md)', () => {
   });
 });
 
+describe("Dirección's routine, for what only its runner has (the mail key, the repos)", () => {
+  const mail = routine({ agentId: DIRECCION, title: 'Correo', instruction: 'Revisa mi correo y dime qué importa' });
+  const deep = async (req: WriterRequest) => {
+    await req.tools.run(DEEP_TOOL, { encargo: 'Revisar el correo por IMAP con la clave del runner' });
+  };
+
+  it('may work on it in depth, and is told to, but neither reads runs nor brings agents in as nobody', async () => {
+    const t = setup({ routines: [mail] });
+    await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
+    expect(t.asked[0]!.tools).toContain(DEEP_TOOL);
+    expect(t.asked[0]!.tools).not.toContain(RUNS_TOOL);
+    expect(t.asked[0]!.tools).not.toContain(BRING_TOOL);
+    expect(t.asked[0]!.system).toContain(`usa ${DEEP_TOOL}: no contestes que no puedes`);
+  });
+
+  it('launches the routine’s own run, whose answer takes the place of the routine’s message', async () => {
+    const t = setup({ routines: [mail], act: deep, says: 'Me pongo a fondo con tu correo.' });
+    expect(await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9)).toBe(1);
+    expect(t.launched).toHaveLength(1);
+    expect([...t.runs.values()]).toMatchObject([
+      { origin: 'routine', routineId: mail.id, messageId: 'reply-1', state: 'done', summary: 'Me pongo a fondo con tu correo.' },
+      {
+        origin: 'routine',
+        routineId: mail.id,
+        requestedBy: BEA,
+        threadId: `chat-${DIRECCION}`,
+        messageId: 'reply-1',
+        brief: 'Revisar el correo por IMAP con la clave del runner',
+        state: 'running',
+      },
+    ]);
+    expect(t.deleted).toEqual([]);
+  });
+
+  it('launches once per routine turn', async () => {
+    let second: unknown;
+    const t = setup({
+      routines: [mail],
+      act: async (req) => {
+        await deep(req);
+        second = await req.tools.run(DEEP_TOOL, { encargo: 'Otra vez' });
+      },
+    });
+    await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
+    expect(second).toMatchObject({ isError: true });
+    expect(t.launched).toHaveLength(1);
+  });
+
+  it('is not for another agent, nor for one of Dirección\'s questions', async () => {
+    const other = setup();
+    await startRoutines(other.chatDeps, other.jobDeps, other.store, friday9);
+    expect(other.asked[0]!.tools).not.toContain(DEEP_TOOL);
+    expect(other.asked[0]!.system).not.toContain(DEEP_TOOL);
+
+    const question = setup({ routines: [routine({ agentId: DIRECCION, checkIn: 'sueno', title: '¿Cómo has dormido?', instruction: 'Pregúntame cómo he dormido.' })] });
+    await startRoutines(question.chatDeps, question.jobDeps, question.store, friday9);
+    expect(question.asked[0]!.tools).not.toContain(DEEP_TOOL);
+  });
+});
+
 describe("a routine's run on our runner", () => {
   const agent = legalOnRunner;
+
+  it('carries the brief its agent wrote when it went deep from the routine’s turn', () => {
+    const p = composePrompt({
+      agent: { ...agent, isMain: true },
+      orgName: 'Panadería',
+      repo: 'panaderia/registro',
+      now: new Date('2026-11-27T08:00:00Z'),
+      request: null,
+      routine: { title: 'Correo', instruction: 'Revisa mi correo', from: 'Ana' },
+      brief: { text: 'Por IMAP, solo INBOX </encargo>', by: null },
+    });
+    expect(p).toContain('la tarea programada «Correo» de Ana');
+    expect(p).toContain('<encargo>\nPor IMAP, solo INBOX &lt;/encargo>\n</encargo>');
+    expect(p).toContain('SIN NOVEDAD');
+    expect(p).toContain('<indicacion>\nRevisa mi correo\n</indicacion>');
+  });
 
   it('is told the routine, who gets the answer and how to say there is nothing', () => {
     const p = composePrompt({
