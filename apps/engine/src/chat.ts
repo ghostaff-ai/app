@@ -21,7 +21,7 @@ import type { AccountAskPart, ActionPart, DecisionPart, EditableField, GuidePart
 import type { CheckInKey } from '@ghostaff/shared';
 import { checkInLine } from './checkIns';
 import { wayTools, type WaysInStore, WAYS_LINE } from './waysIn';
-import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, proposeDecision } from './decisionAsks';
+import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, proposeDecision, WITHDRAW_TOOL, withdrawDecision } from './decisionAsks';
 import { ASK_TOOL, ASK_TOOLS, askResumable, type AskStore, proposeAsk } from './accountAsks';
 import { DIGESTS_READ, type GeneralDigest, type GeneralStore, generalTools, heardBlock } from './generalDigest';
 import { bodyOf, type ContextStore, CONVERSATION_TOOL, conversationTools, type ConversationSummary, personOf, stampOf, summarizeIfLong, summaryTurn, windowOf } from './context';
@@ -533,7 +533,7 @@ export function systemPrompt(
     ...(opts.photo ? photoLines() : []),
     'No inventes datos de la organización. Si no sabes algo, pregúntalo.',
     opts.canDecide
-      ? `Cuando algo sea de una persona decidirlo (dinero, algo que se publica, un cliente, un cambio de plan), pídeselo con ${DECISION_TOOL} en vez de preguntarlo en el texto, y no actúes hasta que conteste. Lo que ya respondió no lo vuelvas a preguntar.`
+      ? `Cuando algo sea de una persona decidirlo (dinero, algo que se publica, un cliente, un cambio de plan), pídeselo con ${DECISION_TOOL} en vez de preguntarlo en el texto, y no actúes hasta que conteste. Lo que ya respondió no lo vuelvas a preguntar. Si te escriben sobre una decisión tuya sin responder y lo que dicen la deja mal planteada o innecesaria, retírala con ${WITHDRAW_TOOL} y, si aún tienen que decidir algo, pide la nueva.`
       : 'Cuando algo necesite la decisión de una persona, dilo de forma explícita.',
     opts.heard ?? '',
     ...(opts.memory && opts.companyMemory ? opts.companyMemory : []),
@@ -817,6 +817,14 @@ async function writeReply(
         } catch (e) {
           log.error('engine.chat.decision.open.failed', { error: e });
           return { content: 'No he podido guardar la decisión ahora. Pregúntala en el texto de tu mensaje.', isError: true };
+        }
+      }
+      if (name === WITHDRAW_TOOL && deps.decisions) {
+        try {
+          return await withdrawDecision(deps.decisions, { orgId: agent.orgId, agentId: agent.id }, input);
+        } catch (e) {
+          log.error('engine.chat.decision.withdraw.failed', { error: e });
+          return { content: 'No he podido retirarla ahora. Dilo en tu mensaje.', isError: true };
         }
       }
       if (!tools.writes(name, input)) {

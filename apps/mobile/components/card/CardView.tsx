@@ -15,10 +15,11 @@ import { type CardKind, inboxChanged, useCard } from '@/lib/hooks/useDecisions';
 import { KeyboardForm } from '@/lib/keyboard';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { askerOf } from '@/lib/team';
+import { writeAboutCard } from '@/lib/writeAboutCard';
 
 // An agent's action waiting for an OK, or a block an agent proposes for its photo, on a screen of
 // its own laid out like a decision's (card-screen.md, PR 1): who asks, the question, everything
-// that explains it, «Pregúntale» above the answer, and the answer. Both run at once once answered
+// that explains it, a box to write to the agent above the answer (PR 3), and the answer. Both run at once once answered
 // and can't be taken back, so the screen goes back to where it was opened from.
 
 export function CardView({ kind, id }: { kind: CardKind; id: string | undefined }) {
@@ -32,6 +33,8 @@ export function CardView({ kind, id }: { kind: CardKind; id: string | undefined 
 function Card({ card }: { card: Decision }) {
   const engine = useEngine();
   const [busy, setBusy] = useState<'ok' | 'no' | null>(null);
+  // Words for the agent: sent from the box, or with the answer (they go first, while the card is still there to quote).
+  const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   // An approved action that ran and failed no longer waits: what went wrong stays, the buttons go.
   const [over, setOver] = useState(false);
@@ -42,6 +45,10 @@ function Card({ card }: { card: Decision }) {
     setBusy(kind);
     setError(null);
     try {
+      if (text.trim()) {
+        await writeAboutCard(engine, card, text.trim());
+        setText('');
+      }
       await answerCard(engine, card, kind);
       success();
       inboxChanged();
@@ -61,7 +68,12 @@ function Card({ card }: { card: Decision }) {
       <KeyboardForm
         footer={
           <View className="gap-3 px-5 pt-3">
-            <AskBox card={card} />
+            <AskBox card={card} text={text} onText={setText} />
+            {text.trim() && !over ? (
+              <Text testID="note-hint" className="text-footnote text-muted">
+                Envíaselo, o responde abajo y se lo lleva junto con tu respuesta.
+              </Text>
+            ) : null}
             <ErrorText>{error}</ErrorText>
             {over ? null : (
               <View className="flex-row gap-3">
@@ -84,13 +96,11 @@ function Card({ card }: { card: Decision }) {
 
           {proposal ? (
             <View className="mt-4">
-              <Text className="text-base leading-6 text-muted">
-                Su foto es lo que ves en la ficha de {name}: unos bloques que mantiene al día con lo que hace. Te propone añadir este:
-              </Text>
-              <View className="mt-3">
-                <PhotoBlockView block={proposal.block} />
-              </View>
+              <PhotoBlockView block={proposal.block} />
               {card.context ? <Text className="mt-3 text-base leading-6 text-ink" selectable>{card.context}</Text> : null}
+              <Text className="mt-3 text-footnote leading-5 text-muted">
+                Si lo añades, este bloque se queda en la ficha de {name}, con lo que va viendo, y lo mantiene al día.
+              </Text>
               <Pressable accessibilityRole="link" onPress={() => router.push(`/agente/${proposal.agentId}`)} hitSlop={8} className="mt-4 self-start">
                 <Text className="text-base font-semibold text-ink">Ver la ficha de {name}</Text>
               </Pressable>

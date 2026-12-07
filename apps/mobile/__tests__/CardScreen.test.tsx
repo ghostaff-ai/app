@@ -35,6 +35,8 @@ jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: 
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'http://engine' }) }));
 jest.mock('@/lib/hooks/useDecisions', () => ({ useCard: () => mockCard, inboxChanged: () => mockInboxChanged() }));
 jest.mock('@/lib/answerCard', () => ({ ...jest.requireActual('@/lib/answerCard'), answerCard: (...a: unknown[]) => mockAnswerCard(...(a as [])) }));
+const mockWrite = jest.fn(async (..._a: unknown[]) => '/chat/g2');
+jest.mock('@/lib/writeAboutCard', () => ({ ...jest.requireActual('@/lib/writeAboutCard'), writeAboutCard: (...a: unknown[]) => mockWrite(...a) }));
 jest.mock('@/lib/keyboard', () => {
   const { View } = require('react-native');
   return {
@@ -53,13 +55,36 @@ beforeEach(() => {
 });
 
 describe('an action on its screen', () => {
-  it('shows what it will do, and is asked about in the conversation it came from', async () => {
+  it('shows what it will do, and is written about in your own words, opening the conversation it came from', async () => {
+    mockWrite.mockResolvedValueOnce('/conversacion/t1');
     await render(<CardView kind="accion" id="a1" />);
     expect(screen.getByText('Publicar en Instagram')).toBeTruthy();
     expect(screen.getByText('texto: Hola a todos')).toBeTruthy();
     expect(screen.getByText('Al aprobarlo se hace enseguida y no se puede deshacer.')).toBeTruthy();
-    await fireEvent.press(within(screen.getByTestId('keyboard-footer')).getByText('Pregúntale a Redes…'));
-    expect(mockPush).toHaveBeenCalledWith('/conversacion/t1');
+    const footer = within(screen.getByTestId('keyboard-footer'));
+    await fireEvent.changeText(footer.getByLabelText('Escríbele a Redes'), 'Mejor mañana');
+    await fireEvent.press(footer.getByLabelText('Enviar a Redes'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/conversacion/t1'));
+    expect(mockWrite).toHaveBeenCalledWith({ url: 'http://engine' }, action, 'Mejor mañana');
+    expect(mockAnswerCard).not.toHaveBeenCalled();
+  });
+
+  it('sends the words first when answered with them, while the card is still there to quote', async () => {
+    const order: string[] = [];
+    mockWrite.mockImplementationOnce(async () => {
+      order.push('write');
+      return '/conversacion/t1';
+    });
+    mockAnswerCard.mockImplementationOnce(async () => {
+      order.push('answer');
+    });
+    await render(<CardView kind="accion" id="a1" />);
+    await fireEvent.changeText(screen.getByLabelText('Escríbele a Redes'), 'Hazlo ya');
+    await fireEvent.press(screen.getByTestId('card-ok'));
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    expect(order).toEqual(['write', 'answer']);
+    expect(mockWrite).toHaveBeenCalledWith({ url: 'http://engine' }, action, 'Hazlo ya');
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it('is approved there, the deck told, and goes back', async () => {
@@ -93,17 +118,19 @@ describe('an approved action that failed', () => {
 });
 
 describe('a photo proposal on its screen', () => {
-  it('says what the photo is, draws the block and why, and is asked about in the agent’s chat with it quoted', async () => {
+  it('asks in plain words, draws the block under the question with why, and says what adding it does', async () => {
     mockCard = { card: proposal, error: null };
     await render(<CardView kind="foto" id="g2" />);
-    expect(screen.getByText('¿Añado «Proveedores de la pulsera» a mi foto?')).toBeTruthy();
-    expect(screen.getByText(/Su foto es lo que ves en la ficha de Dirección/)).toBeTruthy();
+    expect(screen.getByText('¿Quieres ver «Proveedores de la pulsera» en la ficha de Dirección?')).toBeTruthy();
+    expect(screen.getByText(/Si lo añades, este bloque se queda en la ficha de Dirección/)).toBeTruthy();
     expect(screen.getByTestId('photo-series')).toBeTruthy();
     expect(screen.getByText('Ver de un vistazo qué proveedor ha contestado.')).toBeTruthy();
     expect(screen.getByTestId('card-ok')).toHaveTextContent('Añadir');
     expect(screen.getByTestId('card-no')).toHaveTextContent('Ahora no');
-    await fireEvent.press(screen.getByText('Pregúntale a Dirección…'));
-    expect(mockPush).toHaveBeenCalledWith({ pathname: '/chat/[agent]', params: { agent: 'g2', foto: 'Proveedores de la pulsera' } });
+    await fireEvent.changeText(screen.getByLabelText('Escríbele a Dirección'), '¿Qué es esto?');
+    await fireEvent.press(screen.getByLabelText('Enviar a Dirección'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/chat/g2'));
+    expect(mockWrite).toHaveBeenCalledWith({ url: 'http://engine' }, proposal, '¿Qué es esto?');
   });
 });
 

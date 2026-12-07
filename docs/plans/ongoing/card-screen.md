@@ -2,7 +2,7 @@
 
 **Priority:** high — a decision you can't understand can't be decided (Jaime, 2026-12-02)
 **Gate:** none
-**Next:** check both on the beta with a real proposal from Dirección (open it from the deck, ask about it, answer it; it should close at the first try), then retire this plan to docs/decisions/. PR 1 landed in [ghostaff-ai/app#187](https://github.com/ghostaff-ai/app/pull/187) on 2026-12-02, PR 2 in [ghostaff-ai/app#189](https://github.com/ghostaff-ai/app/pull/189) on 2026-12-03
+**Next:** PR 3 (own words), then PR 4 (where a card came from). Then check all on the beta with a real proposal from Dirección (open it from the deck, ask about it, answer it; it should close at the first try), then retire this plan to docs/decisions/. PR 1 landed in [ghostaff-ai/app#187](https://github.com/ghostaff-ai/app/pull/187) on 2026-12-02, PR 2 in [ghostaff-ai/app#189](https://github.com/ghostaff-ai/app/pull/189) on 2026-12-03
 
 Jaime, 2026-12-02, on the beta: «ahora me ha mandado la decisión de… es que no me acuerdo ni lo que era. Y yo pincho en esa decisión y el tema es que ahí tendría que haber más información e incluso yo podría preguntar [...] sale como un titular y claro, pues a veces no se entiende. Entonces, si no se entiende ese titular de la decisión, ¿cómo va el usuario a tomar una decisión? Estaría bien que al pinchar se llegase a otra pantalla y en esa pantalla pues se pudiese hablar con el agente, hablar con dirección». He never reached a screen: he saw only the card's headline.
 
@@ -27,6 +27,31 @@ What he saw was a photo proposal from Dirección (agent-photo.md): «¿Añado «
 
 1. **The screen for every card.** `DecisionView` takes any card: a decision from `decisions`, an action from `agent_actions`, a proposal from `agent_photos`, each by its own route. One answering function shared with the deck (`useDeck.act` today). The context open; «Pregúntale a …» as a box; «Ver detalles · Preguntar» on the deck's card. For a proposal, «Pregúntale» opens the agent's chat without a quote until PR 2. The end-to-end flow `answer-decision.yaml` taps the card and answers on the screen.
 2. **Asking about a photo proposal.** A `proposal_quote` message part (agent, title) written by a new `ask_about_proposal(agent, title, body)`, checked like `ask_about_decision`, with a pgTAP test; the engine's context (`apps/engine/src/context.ts`) gives the agent the proposal it is asked about; the chat shows the quote as it does a decision's.
+
+## Decisions (Álvaro, 2026-12-07)
+
+Álvaro, on the beta: «in a decision, I'm not able to write my own text. Also, for example, I got "añado lo que espera a una persona a mi foto". I don't understand what he is referring to [...] If I scroll down and I keep scrolling down, I should be able to see more information about the actual task. And even ideally, I should be able to move to the chat, because I want to understand how the decision is linked to the chat.» «Pregúntale a …» looked like a box to write in, but was a button that left the screen.
+
+5. **You write to the agent on the card's screen** (his pick 1a). The box above the answer is a real text field, «Escríbele a <agente>…». Sent, it goes to the agent's chat with the card quoted (for an action, to the conversation its card is in) and the chat opens for the reply. Left in the box when you answer, the words go with the answer: a decision's note («Le dijiste»), or for an action or a proposal they're sent to the chat first, while the card is still there to quote. «Decirle algo a …» is gone; the box is it. Rejected: «Otra respuesta» beside the options, which closes the card with your words (it changes por-decidir, and you can't talk back).
+6. **The agent can withdraw its decision** after what you wrote, `retirar_decision` (its own, unanswered, in its organisation; the file leaves the record and the sync closes the row), and ask a better one with `pedir_decision`. A photo proposal is replaced by writing another; an action is the person's to turn down.
+7. **A photo proposal asks in plain words**: «¿Quieres ver «…» en la ficha de <agente>?», the block drawn right under the question, what adding it does in one line. Agents are told to title a block so it reads alone («Pedidos pendientes de cobro», not «Lo que espera»).
+8. **«Cómo surgió», below the answer**: the last messages of the conversation where the card was asked; for a proposal, the agent's photo with the new block in it; what the agent did lately. **«Ver en el chat»** opens the chat at the message that asked it; a card from the record or a routine, with no such message, opens the agent's chat and says where it came from. Each card records where it started (conversation and message), set by the engine.
+
+**Not now: a chat of its own per card** (Álvaro asked, 2026-12-07). Jaime rejected it on 2026-12-02 (option B above) and it still doesn't pay: what is said there would be out of the agent's chat, where the rest of what it knows lives. The worry behind it, that one long chat buries the question, is answered by PR 4 jumping to the message and by the quote, which already gives the agent the card in its context.
+
+## PR 3, tasks
+
+- [x] **The box** (`components/card/AskBox.tsx`, `lib/writeAboutCard.ts`): a text field and a send button; `writeAboutCard` quotes a decision (`ask_about_decision`), a proposal (`ask_about_proposal`) or an action (`post_message` in its conversation, quoting the question), lets the agent answer, and returns the chat to open. With no agent row, no send button: the words go with the answer only.
+- [x] **Its words with the answer**: `DecisionView` takes them as the note; `CardView` sends them before answering. The hint under the box says which.
+- [x] **The dead path**: the chat's `about`/`q`/`foto` parameters and the quote above its box, `askHref` and `useAgentChat.askAbout` are deleted; the quote stays on the message itself.
+- [x] **`retirar_decision`** (`apps/engine/src/decisionAsks.ts`, `removeDecisionFile` in `recordSync.ts`): the decision's id in what the agent reads of a pending one; `decisionWithdrawer` checks the row on Postgres (`decisionWithdraw.db.test.ts`).
+- [x] **The proposal's words** (`proposalCardFromRow`, `CardView`, `proposalFormat`).
+
+## PR 4, tasks
+
+- [ ] **Where a card started**: `decisions.origin_thread`/`origin_message`, set when the engine opens one from a chat; the same for a photo proposal written in a chat turn. Added columns, no change for installed apps.
+- [ ] **«Cómo surgió»** on the card's screen: the messages around the origin, through `@ghostaff/shared/services`, readable only by who may see that conversation (pgTAP).
+- [ ] **«Ver en el chat»**: the chat opens scrolled to the message.
 
 ## Left to the builder
 

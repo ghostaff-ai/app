@@ -1,33 +1,80 @@
-import type { Decision } from '@ghostaff/shared';
+import { describeError, type Decision } from '@ghostaff/shared';
 import { router } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
-import { ChatsCircle, Icon } from '@/components/icons';
-import { askHref } from '@/lib/deck';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
+import { ArrowUp, Icon } from '@/components/icons';
+import { ErrorText } from '@/components/ui';
+import { useEngine } from '@/lib/hooks/useConnections';
 import { askerOf } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
+import { chatOf, writeAboutCard } from '@/lib/writeAboutCard';
 
 /**
- * «Pregúntale a <agente>…», drawn as the box you write in, above a card's answer (card-screen.md,
- * decision 2): it opens the chat where the agent answers, with the card at hand. Nothing when no
- * agent row asked.
+ * What you write to the agent about a card, in your own words, above its answer (card-screen.md, PR 3):
+ * sent, it goes to the agent's chat with the card quoted, and the chat opens for the reply. The words are
+ * the parent's, so an answer given with them takes them along. When no agent row asked there is no chat
+ * to send to: the words only go with the answer.
  */
-export function AskBox({ card }: { card: Pick<Decision, 'id' | 'question' | 'agent' | 'action' | 'proposal' | 'proposedBy'> }) {
+export function AskBox({
+  card,
+  text,
+  onText,
+}: {
+  card: Pick<Decision, 'id' | 'question' | 'agent' | 'action' | 'proposal' | 'proposedBy'>;
+  text: string;
+  onText: (t: string) => void;
+}) {
   const c = usePalette();
-  const href = askHref(card);
-  if (!href) return null;
+  const engine = useEngine();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const canSend = !!chatOf(card);
   const name = askerOf(card).name;
+  const ready = !!text.trim() && !busy;
+
+  const send = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const to = await writeAboutCard(engine, card, text.trim());
+      onText('');
+      router.push(to);
+    } catch (e) {
+      setError(describeError(e).text);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <Pressable
-      testID="ask-agent"
-      accessibilityRole="button"
-      accessibilityHint={`Abre el chat con ${name} para preguntarle por esto`}
-      onPress={() => router.push(href)}
-      className="min-h-11 flex-row items-center rounded-full border border-line bg-card px-4 py-2.5 active:opacity-70"
-    >
-      <Icon icon={ChatsCircle} size={20} color={c.muted} />
-      <View className="ml-2 flex-1">
-        <Text className="text-base text-muted">Pregúntale a {name}…</Text>
+    <View>
+      <View className="min-h-11 flex-row items-end rounded-3xl border border-line bg-card py-1 pl-4 pr-1">
+        <TextInput
+          testID="ask-agent"
+          accessibilityLabel={`Escríbele a ${name}`}
+          placeholder={`Escríbele a ${name}…`}
+          placeholderTextColor={c.muted}
+          multiline
+          maxLength={2000}
+          value={text}
+          onChangeText={onText}
+          className="max-h-32 min-h-9 flex-1 py-2 text-base text-ink"
+        />
+        {canSend ? (
+          <Pressable
+            testID="ask-send"
+            accessibilityRole="button"
+            accessibilityLabel={`Enviar a ${name}`}
+            accessibilityState={{ disabled: !ready, busy }}
+            onPress={ready ? () => void send() : undefined}
+            hitSlop={4}
+            className={`ml-1 h-11 w-11 items-center justify-center rounded-full bg-chat-accent ${ready ? '' : 'opacity-30'}`}
+          >
+            {busy ? <ActivityIndicator color={c.onChatAccent} /> : <Icon icon={ArrowUp} size={18} color={c.onChatAccent} weight="bold" />}
+          </Pressable>
+        ) : null}
       </View>
-    </Pressable>
+      <ErrorText>{error}</ErrorText>
+    </View>
   );
 }

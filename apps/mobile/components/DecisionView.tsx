@@ -14,22 +14,21 @@ import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { StakesReveal } from '@/components/StakesReveal';
 import { type Choice, choicesOf } from '@/lib/deck';
 import { askerOf } from '@/lib/team';
-import { usePalette } from '@/lib/theme';
 
 // One decision, laid out so it can be decided in a minute (docs/plans/ongoing/
 // app-design.md): who asks, the question, one quoted source, the sources, what
 // happens with yes and with no, the whole context, and the agent's
-// recommendation as the main button, with «Pregúntale» above it
-// (card-screen.md, decisions 1 and 2). An answer given here can be taken back
-// until the sync has handed it to the agent.
+// recommendation as the main button, with a box above it to write to the
+// agent in your own words (card-screen.md, decisions 1 and 2, and PR 3): sent,
+// it goes to the agent's chat; left there when you answer, it goes with the
+// answer. An answer given here can be taken back until the sync has handed it
+// to the agent.
 
 // The decision screen (app/(app)/decision/[id].tsx).
 export function DecisionView({ id, onAnswered }: { id: string | undefined; onAnswered?: () => void }) {
   const { decision, loading, error, answer, takeBack, streak } = useDecision(id);
   const { active } = useActiveOrg();
-  const colors = usePalette();
   const [note, setNote] = useState('');
-  const [noteOpen, setNoteOpen] = useState(false);
   const [signed, setSigned] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   // A high-stakes choice that differs from the agent's pick, waiting to be kept or switched.
@@ -64,6 +63,7 @@ export function DecisionView({ id, onAnswered }: { id: string | undefined; onAns
         ...(isRule && c.answer === 'ok' ? { signedText: signed } : {}),
       });
       setHeld(null);
+      setNote('');
       success();
       onAnswered?.();
     } catch (e) {
@@ -123,7 +123,12 @@ export function DecisionView({ id, onAnswered }: { id: string | undefined; onAns
       <KeyboardForm
         footer={
           <View className="gap-3 px-5 pt-3">
-            <AskBox card={decision} />
+            <AskBox card={decision} text={note} onText={setNote} />
+            {note.trim() && !decision.answer ? (
+              <Text testID="note-hint" className="text-footnote text-muted">
+                {decision.agent ? 'Envíaselo, o responde abajo y se lo lleva con tu respuesta.' : 'Se lo lleva con tu respuesta.'}
+              </Text>
+            ) : null}
             {answerButtons()}
           </View>
         }
@@ -212,28 +217,7 @@ export function DecisionView({ id, onAnswered }: { id: string | undefined; onAns
               </Pressable>
             ) : null}
           </View>
-        ) : (
-          <View className="mt-5">
-            {noteOpen ? (
-              <TextInput
-                accessibilityLabel={`Qué quieres que sepa ${agent}`}
-                placeholder={`Qué quieres que sepa ${agent}`}
-                placeholderTextColor={colors.muted}
-                multiline
-                maxLength={2000}
-                autoFocus
-                textAlignVertical="top"
-                className="min-h-20 rounded-xl border border-line bg-card px-4 py-3 text-base text-ink"
-                value={note}
-                onChangeText={setNote}
-              />
-            ) : (
-              <Pressable accessibilityRole="button" onPress={() => setNoteOpen(true)} hitSlop={8} className="self-start">
-                <Text className="text-base text-muted">Decirle algo a {agent}</Text>
-              </Pressable>
-            )}
-          </View>
-        )}
+        ) : null}
         <ErrorText>{actionError}</ErrorText>
       </View>
       </KeyboardForm>

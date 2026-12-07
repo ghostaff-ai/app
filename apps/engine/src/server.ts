@@ -37,9 +37,9 @@ import { type ForgejoConfig, forgejoAdmin } from './forgejo';
 import { localCronSeconds, startLocalCron } from './localCron';
 import { provisionRecords } from './recordProvision';
 import { recordAgentsOf, supabaseMemoryStore, supabaseRecordFiles, supabaseRecordStore } from './recordStore';
-import { canReach, chatMemory, openDecision, recordRepoOf, type RecordSyncDeps, syncAll, syncOrg } from './recordSync';
+import { canReach, chatMemory, openDecision, recordRepoOf, removeDecisionFile, type RecordSyncDeps, syncAll, syncOrg } from './recordSync';
 import { cloudTasksQueue, ensurePushHooks, inlineQueue, type RecordPushDeps } from './recordPush';
-import { decisionBriefs } from './decisionAsks';
+import { decisionBriefs, decisionWithdrawer } from './decisionAsks';
 import { expireRuns } from './jobs';
 import { resumeDue } from './runResume';
 import type { ChatDeps } from './chat';
@@ -291,7 +291,11 @@ const chatDeps: ChatDeps = {
   guidedToolsFor: guidedTools,
   mailToolsFor: (orgId, place) => mailboxTools(mailboxes, orgId, place),
   guides: guideStore,
-  decisions: { open: (a) => openDecision(recordSync, a), briefs: (ids) => decisionBriefs(admin, ids) },
+  decisions: {
+    open: (a) => openDecision(recordSync, a),
+    briefs: (ids) => decisionBriefs(admin, ids),
+    withdraw: decisionWithdrawer(admin, (a) => removeDecisionFile(recordSync, a)),
+  },
   // The organisation's memory in the record (memory.ts, business-brain.md): read by every chat agent, written by the
   // main agent, on whichever host keeps the record (Órdago's stays on GitHub until its flip, ordago-record-flip.md).
   memory: chatMemory(recordSync, supabaseMemoryStore(admin), memberName),
