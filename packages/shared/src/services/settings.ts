@@ -55,6 +55,7 @@ import {
   revokeInvitation,
   setAgentAccess,
   setAgentAccounts,
+  setAgentFillsSpare,
   setAiOrder,
   setAiPick,
 } from './index';
@@ -221,6 +222,7 @@ export const SETTING_TOOLS: SettingTool[] = [
           runs: a.runner === 'chat' ? 'chat_only' : 'own_runner',
           schedule: a.schedule ? { cron: a.schedule, timezone: AGENT_SCHEDULE_TIMEZONE } : null,
           accounts: a.accounts ?? 'all',
+          fills_spare: a.fillsSpare,
           keys: setups.find((x) => x.agentId === a.id)?.keys ?? [],
           repos: setups.find((x) => x.agentId === a.id)?.repos ?? [],
           member_default: a.memberDefault,
@@ -320,6 +322,32 @@ export const SETTING_TOOLS: SettingTool[] = [
       const { agent, providers } = await agentAccounts(ctx, input);
       await setAgentAccounts(ctx.client, agent.id, providers);
       return `${agent.name} usa ahora ${toolsWords(providers)}.`;
+    },
+  },
+  {
+    name: 'settings_agent_fills_spare',
+    description:
+      "Propose whether an agent that runs on its own runner (runs: own_runner in settings_read, or you) gets extra runs beyond its schedule while the organisation's Claude subscription is behind its week's pace: " +
+      'the share of the week gone by less what it used, at least 10 points, with the 5-hour window under half and the week under 85%. ' +
+      'At most 8 extra runs a day, and none after one that found nothing to do or failed. Use it for an agent with more work than its schedule gets through.',
+    input_schema: {
+      type: 'object',
+      properties: { agent_id: { type: 'string', description: 'From settings_read.' }, fills: { type: 'boolean' } },
+      required: ['agent_id', 'fills'],
+    },
+    writes: true,
+    step: 'Preparando el cambio de turnos extra',
+    async describe(ctx, input) {
+      const { agent, fills } = await agentFillsSpare(ctx, input);
+      return {
+        label: `${fills ? 'Dar' : 'Quitar'} turnos extra a ${agent.name}`,
+        preview: `Ahora: ${fillsWords(agent.fillsSpare)}\nDespués: ${fillsWords(fills)}`,
+      };
+    },
+    async run(ctx, input) {
+      const { agent, fills } = await agentFillsSpare(ctx, input);
+      await setAgentFillsSpare(ctx.client, agent.id, fills);
+      return `${agent.name} ${fillsWords(fills)}.`;
     },
   },
   {
@@ -905,6 +933,16 @@ async function agentAccounts(ctx: SettingsContext, input: Record<string, unknown
   return { agent, providers };
 }
 
+const fillsWords = (on: boolean) =>
+  on ? 'aprovecha el crédito que sobra, con turnos extra cuando la suscripción va por debajo del ritmo de la semana' : 'trabaja solo en su horario y cuando se lo piden';
+
+async function agentFillsSpare(ctx: SettingsContext, input: Record<string, unknown>) {
+  const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+  if (agent.runner !== 'ghostaff' && !agent.isMain) throw new SettingError(`${agent.name} solo contesta en el chat: los turnos extra son para un agente con su propio runner.`);
+  if (typeof input.fills !== 'boolean') throw new SettingError('fills tiene que ser true o false.');
+  return { agent, fills: input.fills };
+}
+
 async function aiOrder(ctx: SettingsContext, input: Record<string, unknown>) {
   const now = await aiAccounts(ctx);
   const ids = input.connection_ids;
@@ -954,6 +992,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   create_agent: { reach: 'agent', tool: 'settings_create_agent' },
   set_agent_accounts: { reach: 'agent', tool: 'settings_agent_accounts' },
   set_agent_access: { reach: 'agent', tool: 'settings_agent_access' },
+  set_agent_fills_spare: { reach: 'agent', tool: 'settings_agent_fills_spare' },
   set_ai_order: { reach: 'agent', tool: 'settings_ai_order' },
   set_ai_pick: { reach: 'agent', tool: 'settings_ai_pick' },
   rename_ai_connection: { reach: 'agent', tool: 'settings_rename_ai_account' },

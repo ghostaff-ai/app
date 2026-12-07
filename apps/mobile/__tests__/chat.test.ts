@@ -15,6 +15,7 @@ const agent = (id: string, ghost: Agent['ghost'], isMain = ghost === 'secretaria
   memberDefault: 'read',
   accounts: null,
   secrets: {},
+  fillsSpare: false,
   createdAt: '2026-11-17T00:00:00Z',
 });
 

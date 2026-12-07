@@ -1448,6 +1448,7 @@ interface AgentRow {
   schedule: string | null;
   accounts: string[] | null;
   secrets?: Record<string, string> | null;
+  fills_spare?: boolean | null;
   created_at: string;
 }
 
@@ -1465,11 +1466,12 @@ export function agentFromRow(r: AgentRow): Agent {
     schedule: r.schedule ?? null,
     accounts: r.accounts ?? null,
     secrets: r.secrets ?? {},
+    fillsSpare: r.fills_spare ?? false,
     createdAt: r.created_at,
   };
 }
 
-const AGENT_COLUMNS = 'id, org_id, name, ghost, is_main, department, member_default, runner, description, schedule, accounts, secrets, created_at';
+const AGENT_COLUMNS = 'id, org_id, name, ghost, is_main, department, member_default, runner, description, schedule, accounts, secrets, fills_spare, created_at';
 
 /** The organisation's agents, oldest first. */
 export async function listAgents(client: SupabaseClient, orgId: string): Promise<Agent[]> {
@@ -1581,6 +1583,15 @@ export async function deleteAgent(client: SupabaseClient, id: string): Promise<v
 /** Which connected accounts the agent may use: the providers, or null for every one. Owners only. */
 export async function setAgentAccounts(client: SupabaseClient, agentId: string, providers: readonly string[] | null): Promise<void> {
   const { error } = await client.rpc('set_agent_accounts', { target_agent: agentId, providers });
+  if (error) throw error;
+}
+
+/**
+ * Whether an agent on our runner gets extra runs while the organisation's Claude subscription has spare weekly use
+ * (set_agent_fills_spare; the engine's spareCredit.ts). Owners only.
+ */
+export async function setAgentFillsSpare(client: SupabaseClient, agentId: string, fills: boolean): Promise<void> {
+  const { error } = await client.rpc('set_agent_fills_spare', { target_agent: agentId, fills });
   if (error) throw error;
 }
 
@@ -2030,7 +2041,7 @@ interface AgentRunRow {
   id: string;
   org_id: string;
   agent_id: string;
-  origin: 'person' | 'schedule' | 'routine';
+  origin: 'person' | 'schedule' | 'routine' | 'fill';
   state: 'running' | 'done' | 'failed' | 'skipped';
   summary: string | null;
   noteworthy: boolean;
@@ -2196,7 +2207,7 @@ export async function listDoneWithoutYou(client: SupabaseClient, orgId: string, 
     .from('agent_runs')
     .select('id, org_id, agent_id, origin, state, summary, noteworthy, decisions_opened, started_at, finished_at')
     .eq('org_id', orgId)
-    .in('origin', ['schedule', 'routine'])
+    .in('origin', ['schedule', 'routine', 'fill'])
     .eq('state', 'done')
     .gte('started_at', since.toISOString())
     .order('started_at', { ascending: false })

@@ -11,13 +11,13 @@ import { randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { RunBusy } from '../src/jobs';
-import { supabaseJobStore, supabaseRunnerStore } from '../src/jobsStore';
+import { supabaseJobStore, supabaseRunnerStore, supabaseSpareStore } from '../src/jobsStore';
 import { hashNonce } from '../src/runner';
 
 const url = process.env.SUPABASE_TEST_URL;
 const key = process.env.SUPABASE_TEST_SERVICE_KEY;
 
-const run = (orgId: string, agentId: string, more: { nonceHash?: string; deadlineAt?: string; origin?: 'person' | 'schedule' } = {}) => ({
+const run = (orgId: string, agentId: string, more: { nonceHash?: string; deadlineAt?: string; origin?: 'person' | 'schedule' | 'fill' } = {}) => ({
   orgId,
   agentId,
   origin: more.origin ?? ('person' as const),
@@ -33,7 +33,7 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
   let admin: SupabaseClient;
   const orgId = randomUUID();
   // Each test its own agent: an agent holds one running run with a nonce at a time.
-  const agents = { busy: randomUUID(), spec: randomUUID(), pause: randomUUID(), stale: randomUUID(), schedule: randomUUID(), chat: randomUUID(), job: randomUUID() };
+  const agents = { busy: randomUUID(), spec: randomUUID(), pause: randomUUID(), stale: randomUUID(), schedule: randomUUID(), chat: randomUUID(), job: randomUUID(), fills: randomUUID() };
   const identity = `redes-${orgId.slice(0, 8)}@ordago-test.iam.gserviceaccount.com`;
 
   const check = <T>(r: { data: T; error: unknown }): T => {
@@ -53,6 +53,7 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
         { id: agents.stale, org_id: orgId, name: 'Cuatro', ghost: 'base', department: 'direccion', slug: 'cuatro', ...ours },
         { id: agents.schedule, org_id: orgId, name: 'Cinco', ghost: 'base', department: 'direccion', slug: 'cinco', schedule: '0 9 * * *', ...ours },
         { id: agents.chat, org_id: orgId, name: 'Charla', ghost: 'base', department: 'marketing', slug: 'charla' },
+        { id: agents.fills, org_id: orgId, name: 'Seis', ghost: 'base', department: 'producto', slug: 'seis', fills_spare: true, ...ours },
         {
           id: agents.job,
           org_id: orgId,
@@ -234,6 +235,47 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
 
     const past = await runner.pastRuns(orgId, agents.schedule, 10);
     expect(past.map((r) => r.state).sort()).toEqual(['done', 'skipped']);
+  });
+
+  it('extra runs: who fills, how many today, how its latest own run ended, and the account’s limits', async () => {
+    const jobs = supabaseJobStore(admin);
+    const spare = supabaseSpareStore(admin);
+    // Only agents an owner opted in, on our runner; an agent off it with the flag set is not given.
+    check(await admin.from('agents').update({ fills_spare: true }).eq('id', agents.chat));
+    const filling = (await spare.fillingAgents()).filter((a) => a.orgId === orgId);
+    expect(filling.map((a) => a.id)).toEqual([agents.fills]);
+
+    const since = new Date(Date.now() - 60_000);
+    expect(await spare.fillRunsSince(agents.fills, since)).toBe(0);
+    expect(await spare.lastOwnRun(agents.fills, since)).toBeNull();
+    // A person's run is neither an extra run nor its own work.
+    const asked = await jobs.startRun(run(orgId, agents.fills, { nonceHash: hashNonce('asked') }));
+    expect(await jobs.finishRun(asked, { ...finished, noteworthy: true })).toBe(true);
+    expect(await spare.lastOwnRun(agents.fills, since)).toBeNull();
+
+    const one = await jobs.startRun(run(orgId, agents.fills, { nonceHash: hashNonce('fill-1'), origin: 'fill' }));
+    expect(await spare.fillRunsSince(agents.fills, since)).toBe(1);
+    expect(await spare.lastOwnRun(agents.fills, since)).toBeNull(); // still running
+    expect(await jobs.finishRun(one, { ...finished, noteworthy: true })).toBe(true);
+    expect(await spare.lastOwnRun(agents.fills, since)).toEqual({ state: 'done', noteworthy: true });
+    const two = await jobs.startRun(run(orgId, agents.fills, { nonceHash: hashNonce('fill-2'), origin: 'fill' }));
+    expect(await jobs.finishRun(two, { ...finished, noteworthy: false })).toBe(true);
+    expect(await spare.lastOwnRun(agents.fills, since)).toEqual({ state: 'done', noteworthy: false });
+    expect(await spare.fillRunsSince(agents.fills, since)).toBe(2);
+    expect(await spare.fillRunsSince(agents.fills, new Date(Date.now() + 60_000))).toBe(0);
+
+    const connection = randomUUID();
+    check(
+      await admin.from('connections').insert({
+        id: connection, org_id: orgId, kind: 'ai', provider: 'claude', method: 'subscription', hint: 'aaaa', connected_by_name: 'Ana',
+        limits: { seven_day: { utilization: 0.36, resets_at: '2026-12-09T05:00:00.000Z', status: 'allowed' }, read_at: '2026-12-07T09:00:00.000Z' },
+      }),
+    );
+    expect(await spare.connectionLimits(connection)).toEqual({
+      sevenDay: { utilization: 0.36, resetsAt: '2026-12-09T05:00:00.000Z', status: 'allowed' },
+      readAt: '2026-12-07T09:00:00.000Z',
+    });
+    expect(await spare.connectionLimits(randomUUID())).toBeNull();
   });
 
   it('only our runner’s agents are given to it', async () => {

@@ -33,6 +33,7 @@ export { FolderSimpleIcon as FolderSimple } from 'phosphor-react-native/src/icon
 export { HandshakeIcon as Handshake } from 'phosphor-react-native/src/icons/Handshake';
 export { ImageSquareIcon as ImageSquare } from 'phosphor-react-native/src/icons/ImageSquare';
 export { InstagramLogoIcon as InstagramLogo } from 'phosphor-react-native/src/icons/InstagramLogo';
+export { LightningIcon as Lightning } from 'phosphor-react-native/src/icons/Lightning';
 export { LinkSimpleIcon as LinkSimple } from 'phosphor-react-native/src/icons/LinkSimple';
 export { KeyIcon as Key } from 'phosphor-react-native/src/icons/Key';
 export { LockSimpleIcon as LockSimple } from 'phosphor-react-native/src/icons/LockSimple';
