@@ -1769,7 +1769,7 @@ export async function askAboutDecision(client: SupabaseClient, decisionId: strin
   return messageFromRow(data);
 }
 
-/** «Pregúntale» on a photo proposal (card-screen.md, PR 2): writes to its agent, in its chat, with the proposal quoted. */
+/** Writing about a photo proposal from its card (card-screen.md, PRs 2 and 3): writes to its agent, in its chat, with the proposal quoted. */
 export async function askAboutProposal(client: SupabaseClient, agentId: string, title: string, body: string): Promise<ChatMessage> {
   const { data, error } = await client.rpc('ask_about_proposal', { target_agent: agentId, title, body }).single<MessageRow>();
   if (error) throw error;
@@ -2096,7 +2096,7 @@ export function proposalCardFromRow(r: PhotoProposalRow, orgId: string): Decisio
     sourcePath: '',
     area: '',
     kind: PROPOSAL_KIND,
-    question: `¿Añado «${r.proposal.title}» a mi foto?`,
+    question: `¿Quieres ver «${r.proposal.title}» en la ficha de ${name}?`,
     context: r.proposal.why ?? '',
     proposedBy: name,
     createdOn: r.updated_at.slice(0, 10),

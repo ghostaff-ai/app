@@ -23,7 +23,7 @@ jest.mock('expo-haptics', () => ({
 describe('a photo proposal in the deck', () => {
   it('draws the block it proposes, says why, and opens its own screen on a tap', async () => {
     await render(<DecisionDeck cards={[card]} onMove={jest.fn()} />);
-    expect(screen.getByText('¿Añado «Alcance por semana» a mi foto?')).toBeTruthy();
+    expect(screen.getByText('¿Quieres ver «Alcance por semana» en la ficha de Redes?')).toBeTruthy();
     expect(screen.getByTestId('photo-series')).toBeTruthy();
     expect(screen.getByText('Para ver si los reels van a más.')).toBeTruthy();
     expect(screen.getByTestId('deck-details')).toHaveTextContent('Ver detalles · Preguntar');

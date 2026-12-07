@@ -271,8 +271,8 @@ export function isDecisionQuotePart(p: MessagePart): p is DecisionQuotePart & Me
 }
 
 /**
- * The block an agent proposes for its photo, which a person asks it about («Pregúntale»,
- * card-screen.md, PR 2), quoted above their words. The title is the proposal as they saw it.
+ * The block an agent proposes for its photo, which a person writes to it about (card-screen.md,
+ * PRs 2 and 3), quoted above their words. The title is the proposal as they saw it.
  */
 export type ProposalQuotePart = {
   type: 'proposal_quote';

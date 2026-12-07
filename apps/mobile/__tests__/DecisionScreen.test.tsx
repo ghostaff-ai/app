@@ -1,5 +1,5 @@
 import type { Decision } from '@ghostaff/shared';
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import DecisionScreen from '@/app/(app)/decision/[id]';
 
 const base: Decision = {
@@ -39,6 +39,9 @@ jest.mock('expo-haptics', () => ({ notificationAsync: jest.fn(), NotificationFee
 jest.mock('@/lib/hooks/useDecisions', () => ({
   useDecision: () => ({ ...mockCurrent, loading: false, error: null, answer: mockAnswer, takeBack: mockTakeBack }),
 }));
+const mockWrite = jest.fn(async (..._a: unknown[]) => ({ to: '/chat/g1', threadId: 'chat-1' }));
+jest.mock('@/lib/writeAboutCard', () => ({ ...jest.requireActual('@/lib/writeAboutCard'), writeAboutCard: (...a: unknown[]) => mockWrite(...a) }));
+jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'http://engine' }) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', displayName: 'Álvaro' } }) }));
 // The page that rides on the phone's keyboard, made visible to the test.
 jest.mock('@/lib/keyboard', () => {
@@ -58,6 +61,8 @@ describe('DecisionScreen', () => {
     mockCurrent = { decision: base, streak: 6 };
     mockAnswer.mockClear();
     mockTakeBack.mockClear();
+    mockPush.mockClear();
+    mockWrite.mockClear();
   });
 
   it('lays out the five parts and puts the recommendation on the main button', async () => {
@@ -84,14 +89,41 @@ describe('DecisionScreen', () => {
     expect(within(screen.getByTestId('keyboard-footer')).getByText('Lo pagó la empresa')).toBeTruthy();
   });
 
-  it('asks the agent from a box above the answer, in its chat with the decision quoted', async () => {
-    mockCurrent = { decision: { ...base, agent: { id: 'g1', name: 'Finanzas', ghost: 'finanzas' } }, streak: 0 };
+  it('writes to the agent in your own words from the box above the answer, and opens its chat (card-screen.md, PR 3)', async () => {
+    const decision = { ...base, agent: { id: 'g1', name: 'Finanzas', ghost: 'finanzas' } };
+    mockCurrent = { decision, streak: 0 };
     await render(<DecisionScreen />);
-    await fireEvent.press(within(screen.getByTestId('keyboard-footer')).getByText('Pregúntale a Finanzas…'));
-    expect(mockPush).toHaveBeenCalledWith({ pathname: '/chat/[agent]', params: { agent: 'g1', about: 'd1', q: base.question } });
+    const footer = within(screen.getByTestId('keyboard-footer'));
+    await fireEvent.changeText(footer.getByLabelText('Escríbele a Finanzas'), '¿De qué tarjeta salió?');
+    expect(screen.getByTestId('note-hint')).toHaveTextContent('Envíaselo, o responde abajo y se lo lleva con tu respuesta.');
+    await fireEvent.press(footer.getByLabelText('Enviar a Finanzas'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/chat/g1'));
+    expect(mockWrite).toHaveBeenCalledWith({ url: 'http://engine' }, decision, '¿De qué tarjeta salió?');
+    expect(mockAnswer).not.toHaveBeenCalled();
   });
 
-  it('offers no box when no agent row asked', async () => {
+  it('stays, saying why, when the words could not be sent', async () => {
+    mockWrite.mockRejectedValueOnce(new Error('sin red'));
+    mockCurrent = { decision: { ...base, agent: { id: 'g1', name: 'Finanzas', ghost: 'finanzas' } }, streak: 0 };
+    await render(<DecisionScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Escríbele a Finanzas'), 'Hola');
+    await fireEvent.press(screen.getByLabelText('Enviar a Finanzas'));
+    await waitFor(() => expect(screen.getByText('Algo ha fallado. Prueba otra vez.')).toBeTruthy());
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Escríbele a Finanzas').props.value).toBe('Hola');
+  });
+
+  it('has nowhere to send when no agent row asked: the words only go with the answer', async () => {
+    await render(<DecisionScreen />);
+    expect(screen.getByTestId('ask-agent')).toBeTruthy();
+    expect(screen.queryByTestId('ask-send')).toBeNull();
+  });
+
+  it('offers no box once answered when there is no agent to write to', async () => {
+    mockCurrent = {
+      decision: { ...base, answer: { answer: 'ok', byName: 'Álvaro', at: '2026-11-17T10:00:00Z', note: null, signedText: null, source: 'app', option: null, writtenBackAt: null } },
+      streak: 0,
+    };
     await render(<DecisionScreen />);
     expect(screen.queryByTestId('ask-agent')).toBeNull();
   });
@@ -106,8 +138,8 @@ describe('DecisionScreen', () => {
 
   it('lets you tell the agent something with the answer, and shows it once answered', async () => {
     await render(<DecisionScreen />);
-    await fireEvent.press(screen.getByText('Decirle algo a Finanzas'));
-    await fireEvent.changeText(screen.getByLabelText('Qué quieres que sepa Finanzas'), 'Apúntalo a marketing');
+    await fireEvent.changeText(screen.getByLabelText('Escríbele a Finanzas'), 'Apúntalo a marketing');
+    expect(screen.getByTestId('note-hint')).toHaveTextContent('Se lo lleva con tu respuesta.');
     await fireEvent.press(screen.getByText('Lo pagó la empresa'));
     expect(mockAnswer).toHaveBeenCalledWith({ answer: 'ok', note: 'Apúntalo a marketing' });
 

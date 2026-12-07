@@ -11,18 +11,6 @@ export function decisionHref(d: Pick<Decision, 'id' | 'action' | 'proposal'>): H
   return d.action ? `/decision/accion/${d.action.id}` : `/decision/${d.id}`;
 }
 
-/**
- * Where «Pregúntale» on a card's screen goes (card-screen.md, decision 2): a decision to its agent's
- * chat with it quoted above the box, a photo's proposal too; an action to the conversation it came
- * from, where its card is. Null when no agent row asked, so there is no one to ask.
- */
-export function askHref(d: Pick<Decision, 'id' | 'question' | 'agent' | 'action' | 'proposal'>): Href | null {
-  if (d.proposal) return { pathname: '/chat/[agent]', params: { agent: d.proposal.agentId, foto: d.proposal.title } };
-  if (d.action) return `/conversacion/${d.action.threadId}`;
-  if (!d.agent) return null;
-  return { pathname: '/chat/[agent]', params: { agent: d.agent.id, about: d.id, q: d.question } };
-}
-
 /** How far a card must travel, in px, for a swipe to count. */
 export const SWIPE_DISTANCE = 120;
 

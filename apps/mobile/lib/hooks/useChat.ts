@@ -3,8 +3,6 @@ import { type AgentLevel, type ChatMessage, type ChatThread, isVoicePart, messag
 import type { Typing } from '@ghostaff/shared/services';
 import {
   askAgent,
-  askAboutDecision,
-  askAboutProposal,
   chatWith,
   deleteMessage,
   editMessage,
@@ -37,6 +35,7 @@ import {
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+import { onReplyFailed } from '../replyFailures';
 import { supabase } from '../supabase';
 import { useEngine } from './useConnections';
 import type { RecordedNote } from './useVoiceNote';
@@ -75,9 +74,6 @@ function useLoad<T>(fetch: (() => Promise<T>) | null, empty: T) {
 
   return { data, loading, error, reload: load };
 }
-
-/** What a message asked from a card's screen is about (card-screen.md): a decision, or the block an agent proposes for its photo. */
-export type Asking = { kind: 'decision'; id: string } | { kind: 'proposal'; agentId: string; title: string };
 
 /** The agents' chats the person may see in the organisation, newest first; with `agentId`, that agent's. */
 export function useThreads(orgId: string | null, agentId?: string) {
@@ -207,6 +203,9 @@ export function useThread(threadId: string | null) {
       stop();
     };
   }, [threadId, markRead]);
+
+  // A reply asked for from a card's screen that never started (writeAboutCard.ts) shows here, where it was awaited.
+  useEffect(() => (threadId ? onReplyFailed(threadId, setError) : undefined), [threadId]);
 
   const expectReply = useCallback(() => {
     if (catchUp.current) catchUp.current();
@@ -441,23 +440,6 @@ export function useAgentChat(orgId: string | null, agentId: string | null) {
     [chatId, chat.send, chat.expectReply, agentId, engine],
   );
 
-  /** «Pregúntale» on a decision or a photo proposal: the message quotes it, in this chat (opened if it isn't yet). */
-  const askAbout = useCallback(
-    async (subject: Asking, body: string) => {
-      const m =
-        subject.kind === 'decision'
-          ? await askAboutDecision(supabase, subject.id, body)
-          : await askAboutProposal(supabase, subject.agentId, subject.title, body);
-      if (chatId) chat.add(m);
-      else {
-        chat.expectReply();
-        setOpened(m.threadId);
-      }
-      if (engine) letAgentAnswer(engine, m.threadId, setError);
-    },
-    [chatId, chat.add, chat.expectReply, engine],
-  );
-
   /**
    * A voice note (voice.md): the engine stores it in the chat (opening it with
    * the first note) and answers at once; then it is transcribed and the agent
@@ -497,7 +479,6 @@ export function useAgentChat(orgId: string | null, agentId: string | null) {
     sendFile: chat.sendFile,
     error: error ?? chat.error,
     send,
-    askAbout,
     sendVoice,
     retryTranscript,
     reload,

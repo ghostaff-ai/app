@@ -11,6 +11,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AgentTools, ToolOutcome, ToolSpec } from './tools';
 
 export const DECISION_TOOL = 'pedir_decision';
+/** Withdraws a decision the agent asked that a person's words made wrong or unneeded (card-screen.md, PR 3). */
+export const WITHDRAW_TOOL = 'retirar_decision';
 
 /** Decisions one message may open. */
 export const MAX_DECISIONS = 3;
@@ -24,7 +26,14 @@ export interface DecisionOpener {
   open(a: { orgId: string; agentId: string; base: string; decision: (id: string) => string }): Promise<{ decisionId: string; recordId: string } | null>;
   /** What the agent reads of its decisions in the conversation: the question, the options and the answer if any. */
   briefs(ids: string[]): Promise<Map<string, DecisionBrief>>;
+  /**
+   * Takes the agent's own open decision out of the record, which closes it: `withdrawn`, or why not. Never another
+   * agent's, another organisation's, or one already answered or closed.
+   */
+  withdraw(a: { orgId: string; agentId: string; decisionId: string; why: string }): Promise<WithdrawOutcome>;
 }
+
+export type WithdrawOutcome = 'withdrawn' | 'not-found' | 'not-yours' | 'answered' | 'closed' | 'no-record';
 
 export interface DecisionBrief {
   id: string;
@@ -78,12 +87,30 @@ export function decisionToolSpec(): ToolSpec {
   };
 }
 
-/** The tool for an agent's set of tools. It only works inside a reply, which intercepts it (chat.ts). */
+export function withdrawToolSpec(): ToolSpec {
+  return {
+    name: WITHDRAW_TOOL,
+    description:
+      'Withdraw a decision you asked that is still unanswered, when what a person told you makes it wrong or no longer needed. ' +
+      `It leaves their Decisiones tab. If they still have to decide something, ask the new question with ${DECISION_TOOL} after it. ` +
+      'Give the decision id you see in brackets in the conversation.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        decision: { type: 'string', description: 'The id of the decision, as it appears in the conversation («id …»).' },
+        motivo: { type: 'string', description: 'Why, in one short sentence in Spanish.' },
+      },
+      required: ['decision', 'motivo'],
+    },
+  };
+}
+
+/** The tools for an agent's set of tools. They only work inside a reply, which intercepts them (chat.ts). */
 export const DECISION_TOOLS: AgentTools = {
-  specs: [decisionToolSpec()],
+  specs: [decisionToolSpec(), withdrawToolSpec()],
   accounts: [],
   accountProviders: [],
-  stepFor: () => 'Preparando una decisión',
+  stepFor: (name) => (name === WITHDRAW_TOOL ? 'Retirando una decisión' : 'Preparando una decisión'),
   writes: () => false,
   actionFor: (name) => name,
   run: async () => ({ content: 'Solo se puede pedir una decisión en una conversación.', isError: true }),
@@ -170,16 +197,37 @@ export async function proposeDecision(
   };
 }
 
+const WITHDRAW_REFUSED: Record<Exclude<WithdrawOutcome, 'withdrawn'>, string> = {
+  'not-found': 'No encuentro esa decisión: usa el id que ves entre corchetes en la conversación.',
+  'not-yours': 'Esa decisión la pidió otro agente: solo puedes retirar las tuyas.',
+  answered: 'Ya está respondida: no se puede retirar. Si cambia algo, pide otra.',
+  closed: 'Ya está cerrada.',
+  'no-record': 'Esta organización no tiene registro que este motor alcance ahora.',
+};
+
+/** Turns one `retirar_decision` call into the decision withdrawn, or the reason it stays. */
+export async function withdrawDecision(opener: DecisionOpener, at: { orgId: string; agentId: string }, input: unknown): Promise<ToolOutcome> {
+  const i = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
+  const decisionId = str(i.decision, 64);
+  const why = str(i.motivo, 200);
+  if (!decisionId) return { content: 'Falta `decision`: el id de la decisión.', isError: true };
+  if (!why) return { content: 'Falta `motivo`.', isError: true };
+  const r = await opener.withdraw({ orgId: at.orgId, agentId: at.agentId, decisionId, why });
+  if (r !== 'withdrawn') return { content: WITHDRAW_REFUSED[r], isError: true };
+  return { content: 'Retirada: ya no está en Decisiones. Si todavía tienen que decidir algo, pídelo ahora con pedir_decision.', isError: false };
+}
+
 /** A decision as the agent reads it in the conversation: in its own message, or quoted by a person who asks about it. */
 export function decisionLine(b: DecisionBrief | undefined, kind: 'mine' | 'quoted', question: string): string {
   if (!b) return kind === 'mine' ? `[Pedí decidir: «${question}».]` : `[Pregunta sobre la decisión «${question}».]`;
+  const id = b.answer || b.closed ? '' : `id ${b.id}; `;
   const state = b.answer
     ? `respondida: ${b.answer.what}, por ${b.answer.by}${b.answer.note ? ` («${b.answer.note}»)` : ''}`
     : b.closed
       ? 'cerrada sin respuesta'
       : 'todavía sin responder';
   const choices = b.choices.length ? ` Opciones: ${b.choices.map((c) => `«${c}»`).join(', ')}; la primera es la recomendada.` : '';
-  return kind === 'mine' ? `[Pedí decidir: «${b.question}»; ${state}.]` : `[Pregunta sobre la decisión «${b.question}» (${state}).${choices}]`;
+  return kind === 'mine' ? `[Pedí decidir: «${b.question}»; ${id}${state}.]` : `[Pregunta sobre la decisión «${b.question}» (${id}${state}).${choices}]`;
 }
 
 /** The decision ids a set of messages carries, to look them up once. */
@@ -227,4 +275,59 @@ export async function decisionBriefs(admin: SupabaseClient, ids: string[]): Prom
     .returns<BriefRow[]>();
   if (error) throw error;
   return new Map((data ?? []).map((r) => [r.id, briefOf(r)]));
+}
+
+interface WithdrawRow {
+  org_id: string;
+  agent_id: string | null;
+  source_path: string;
+  answer: string | null;
+  closed_at: string | null;
+}
+
+/**
+ * `withdraw` over Supabase with the service role. The row is claimed (closed) in one statement that checks the
+ * organisation, the agent and that it still waits, so a person answering meanwhile either lands first (and it isn't
+ * withdrawn) or is refused as closed; then `removeFile` takes its file out of the record. Should that fail, or find no
+ * record, the row is opened again.
+ */
+export function decisionWithdrawer(
+  admin: SupabaseClient,
+  removeFile: (a: { orgId: string; path: string; why: string }) => Promise<boolean>,
+): DecisionOpener['withdraw'] {
+  return async ({ orgId, agentId, decisionId, why }) => {
+    if (!/^[0-9a-f-]{36}$/i.test(decisionId)) return 'not-found';
+    const claimed = await admin
+      .from('decisions')
+      .update({ closed_at: new Date().toISOString() })
+      .eq('id', decisionId)
+      .eq('org_id', orgId)
+      .eq('agent_id', agentId)
+      .is('answer', null)
+      .is('closed_at', null)
+      .select('source_path')
+      .maybeSingle<{ source_path: string }>();
+    if (claimed.error) throw claimed.error;
+    if (!claimed.data) {
+      const { data, error } = await admin.from('decisions').select('org_id, agent_id, answer, closed_at').eq('id', decisionId).maybeSingle<Omit<WithdrawRow, 'source_path'>>();
+      if (error) throw error;
+      if (!data || data.org_id !== orgId) return 'not-found';
+      if (data.agent_id !== agentId) return 'not-yours';
+      return data.answer ? 'answered' : 'closed';
+    }
+    const reopen = async () => {
+      const { error } = await admin.from('decisions').update({ closed_at: null }).eq('id', decisionId);
+      if (error) throw error;
+    };
+    let removed: boolean;
+    try {
+      removed = await removeFile({ orgId, path: claimed.data.source_path, why });
+    } catch (e) {
+      await reopen();
+      throw e;
+    }
+    if (removed) return 'withdrawn';
+    await reopen();
+    return 'no-record';
+  };
 }

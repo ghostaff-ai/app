@@ -184,7 +184,7 @@ export type CardKind = 'accion' | 'foto';
 export function useCard(orgId: string | null, kind: CardKind, id: string | undefined) {
   const [card, setCard] = useState<Decision | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
-  // Read again each time the screen comes back to the front: from «Pregúntale» or the agent's
+  // Read again each time the screen comes back to the front: from the agent's chat or its
   // page it may have been answered meanwhile, and its buttons would only meet a refusal.
   useFocusEffect(
     useCallback(() => {

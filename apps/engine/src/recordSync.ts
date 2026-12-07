@@ -469,6 +469,26 @@ export async function openDecision(
   throw new Error('the record kept moving; try again');
 }
 
+/**
+ * Takes a decision's file out of the organisation's record and syncs, which closes its row: an agent withdrawing what it
+ * asked (`retirar_decision`, card-screen.md, PR 3). False when the organisation has no record this engine reaches.
+ * Throws when the record keeps moving under it.
+ */
+export async function removeDecisionFile(deps: RecordSyncDeps, a: { orgId: string; path: string; why: string }): Promise<boolean> {
+  const org = await deps.store.orgWithRecord(a.orgId);
+  if (!org || !canReach(deps, org)) return false;
+  const repo = await repoOf(deps, org);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const head = await repo.head();
+    if ((await repo.file(a.path, head.sha)) === null) break;
+    if (await repo.commit(head, [{ path: a.path, content: null }], `${a.path}: retirada (${a.why.slice(0, 120)})`)) break;
+    if (attempt === 2) throw new Error('the record kept moving; try again');
+  }
+  const synced = await syncOrg(deps, org);
+  if (!synced.ok) throw new Error(synced.summary);
+  return true;
+}
+
 /** The organisation's record wherever it is (our record store or GitHub), when this engine reaches it: where a person's answer to a photo's proposal goes, and the memory the chat reads and writes. */
 export async function recordRepoOf(deps: RecordSyncDeps, orgId: string): Promise<RecordRepo | null> {
   const org = await deps.store.orgWithRecord(orgId);

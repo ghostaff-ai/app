@@ -1043,17 +1043,25 @@ describe('an agent asking a person to decide (decision-model.md, decision 5)', (
         return { decisionId: 'row-1', recordId: a.base };
       },
       briefs: async () => new Map(),
+      withdraw: async (a) => {
+        withdrawn.push(a);
+        return 'withdrawn';
+      },
     };
+    const withdrawn: unknown[] = [];
     const told: unknown[] = [];
     const write: Writer = async ({ tools: t, system, onText }) => {
       expect(system).toContain('pedir_decision');
       told.push(await t.run('pedir_decision', { pregunta: '¿Pago a Harinas Sur?', contexto: '320 €', tipo: 'pagar-factura', recomienda: 'Pagarla' }));
+      told.push(await t.run('retirar_decision', { decision: 'row-0', motivo: 'Sustituida por la nueva' }));
       onText('Te lo dejo para decidir.');
     };
     const { call, updates } = setup({ decisions, write });
     await call('ana', `/threads/${THREAD}/reply`);
     expect(told[0]).toMatchObject({ isError: false });
+    expect(told[1]).toMatchObject({ isError: false });
     expect(opened).toEqual(['finanzas-pago-a-harinas-sur']);
+    expect(withdrawn).toEqual([{ orgId: expect.any(String), agentId: expect.any(String), decisionId: 'row-0', why: 'Sustituida por la nueva' }]);
     expect(updates[updates.length - 1]).toMatchObject({
       state: 'done',
       text: 'Te lo dejo para decidir.',

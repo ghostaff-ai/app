@@ -1,6 +1,6 @@
 import { readDecision } from '@ghostaff/shared/record';
 import { describe, expect, it } from 'vitest';
-import { briefOf, decisionFromInput, decisionLine, type DecisionOpener, proposeDecision } from '../src/decisionAsks';
+import { briefOf, decisionFromInput, decisionLine, type DecisionOpener, proposeDecision, withdrawDecision } from '../src/decisionAsks';
 import { toTurns } from '../src/chat';
 
 const who = { propone: 'redes', area: 'Marketing', today: '2026-11-25' };
@@ -41,6 +41,7 @@ describe('pedir_decision', () => {
         return { decisionId: 'row-1', recordId: a.base };
       },
       briefs: async () => new Map(),
+      withdraw: async () => 'withdrawn',
     };
     const r = await proposeDecision(opener, { orgId: 'o', agentId: 'a', ...who }, { pregunta: '¿Subo el pan?', contexto: 'c', tipo: 'precio', recomienda: 'Subirlo' }, []);
     expect(r.part).toEqual({ type: 'decision', decisionId: 'row-1', question: '¿Subo el pan?' });
@@ -49,10 +50,38 @@ describe('pedir_decision', () => {
   });
 
   it('says so when the organisation has no record yet', async () => {
-    const opener: DecisionOpener = { open: async () => null, briefs: async () => new Map() };
+    const opener: DecisionOpener = { open: async () => null, briefs: async () => new Map(), withdraw: async () => 'withdrawn' };
     const r = await proposeDecision(opener, { orgId: 'o', agentId: 'a', ...who }, { pregunta: '¿X?', contexto: 'c', tipo: 't', recomienda: 'Sí' }, []);
     expect(r.outcome.isError).toBe(true);
     expect(r.part).toBeUndefined();
+  });
+});
+
+describe('retirar_decision (card-screen.md, PR 3)', () => {
+  const asked: unknown[] = [];
+  const opener = (outcome: Awaited<ReturnType<DecisionOpener['withdraw']>>): DecisionOpener => ({
+    open: async () => null,
+    briefs: async () => new Map(),
+    withdraw: async (a) => {
+      asked.push(a);
+      return outcome;
+    },
+  });
+
+  it('withdraws the decision as this agent of this organisation, with the reason', async () => {
+    asked.length = 0;
+    const r = await withdrawDecision(opener('withdrawn'), { orgId: 'o', agentId: 'a' }, { decision: 'd1', motivo: 'Ana ya lo decidió en el chat' });
+    expect(r.isError).toBe(false);
+    expect(asked).toEqual([{ orgId: 'o', agentId: 'a', decisionId: 'd1', why: 'Ana ya lo decidió en el chat' }]);
+  });
+
+  it('says why one stays, in words the model can act on', async () => {
+    expect(await withdrawDecision(opener('answered'), { orgId: 'o', agentId: 'a' }, { decision: 'd1', motivo: 'x' })).toMatchObject({ isError: true, content: expect.stringContaining('respondida') });
+    expect(await withdrawDecision(opener('not-yours'), { orgId: 'o', agentId: 'a' }, { decision: 'd1', motivo: 'x' })).toMatchObject({ isError: true, content: expect.stringContaining('otro agente') });
+    asked.length = 0;
+    expect(await withdrawDecision(opener('withdrawn'), { orgId: 'o', agentId: 'a' }, { motivo: 'x' })).toMatchObject({ isError: true });
+    expect(await withdrawDecision(opener('withdrawn'), { orgId: 'o', agentId: 'a' }, { decision: 'd1' })).toMatchObject({ isError: true });
+    expect(asked).toEqual([]);
   });
 });
 
@@ -76,6 +105,12 @@ describe('what the agent reads back', () => {
   it('puts the pick first and the answer in words', () => {
     expect(brief.choices).toEqual(['El lunes', 'El viernes']);
     expect(decisionLine(brief, 'mine', '')).toBe('[Pedí decidir: «¿Cuándo publico?»; respondida: El viernes, por Ana («mejor antes»).]');
+  });
+
+  it('gives the id of a decision still waiting, so the agent can withdraw it', () => {
+    const waiting = briefOf({ id: 'd2', question: '¿Publico?', recommendation: 'Sí', options: null, recommended_option: null, answer: null, answer_option: null, answered_by_name: null, answer_note: null, closed_at: null });
+    expect(decisionLine(waiting, 'mine', '')).toBe('[Pedí decidir: «¿Publico?»; id d2; todavía sin responder.]');
+    expect(decisionLine(waiting, 'quoted', '')).toBe('[Pregunta sobre la decisión «¿Publico?» (id d2; todavía sin responder). Opciones: «Sí», «No»; la primera es la recomendada.]');
   });
 
   it('reads its own card and a quoted decision into the turns', () => {

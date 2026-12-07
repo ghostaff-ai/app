@@ -228,7 +228,8 @@ export function proposalFormat(): string[] {
   return [
     'Para proponer un bloque nuevo, no lo pongas en `bloques`: escríbelo en `propuesta`, con `motivo` (una frase: por qué le serviría a quien trabaja contigo) y `bloque` (el bloque entero, con datos reales). ' +
       'La gente lo ve dibujado, en Decisiones y en tu ficha, y responde «Añadir» o «Ahora no». Ghostaff lo pasa a `bloques`, o apunta su título en `descartadas`; no toques tú ninguna de las dos cosas.',
-    'Una propuesta cada vez: mientras haya una, no propongas otra. Nunca propongas lo que está en `descartadas` ni un título que ya tengas.',
+    'El título del bloque se lee solo, sin la conversación: di qué se ve y de qué («Pedidos pendientes de cobro», no «Lo que espera»). El motivo dice en una frase para qué le sirve a quien lo vea. ' +
+      'Una propuesta cada vez: mientras haya una, no propongas otra. Nunca propongas lo que está en `descartadas` ni un título que ya tengas.',
     'Propón cuando veas algo que merezca seguirse de cerca con lo que te dan tus conexiones, no por proponer. Si el tipo que haría falta no existe (un embudo, un calendario), propón el más cercano y dilo en el motivo.',
   ];
 }
