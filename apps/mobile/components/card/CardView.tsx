@@ -15,7 +15,7 @@ import { type CardKind, inboxChanged, useCard } from '@/lib/hooks/useDecisions';
 import { KeyboardForm } from '@/lib/keyboard';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { askerOf } from '@/lib/team';
-import { writeAboutCard } from '@/lib/writeAboutCard';
+import { askToReply, writeAboutCard } from '@/lib/writeAboutCard';
 
 // An agent's action waiting for an OK, or a block an agent proposes for its photo, on a screen of
 // its own laid out like a decision's (card-screen.md, PR 1): who asks, the question, everything
@@ -35,6 +35,7 @@ function Card({ card }: { card: Decision }) {
   const [busy, setBusy] = useState<'ok' | 'no' | null>(null);
   // Words for the agent: sent from the box, or with the answer (they go first, while the card is still there to quote).
   const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // An approved action that ran and failed no longer waits: what went wrong stays, the buttons go.
   const [over, setOver] = useState(false);
@@ -44,16 +45,21 @@ function Card({ card }: { card: Decision }) {
   const answer = async (kind: 'ok' | 'no') => {
     setBusy(kind);
     setError(null);
+    // Posted first, while the card is still there to quote; the agent is asked to answer once the answer is in.
+    let posted: string | null = null;
     try {
       if (text.trim()) {
-        await writeAboutCard(engine, card, text.trim());
+        posted = (await writeAboutCard(engine, card, text.trim(), { reply: false })).threadId;
         setText('');
       }
       await answerCard(engine, card, kind);
+      if (posted) askToReply(engine, posted);
       success();
       inboxChanged();
       router.back();
     } catch (e) {
+      // The words are in the chat already: the agent answers them, whatever became of the answer.
+      if (posted) askToReply(engine, posted);
       if (e instanceof ActionFailed) {
         setOver(true);
         inboxChanged();
@@ -68,7 +74,7 @@ function Card({ card }: { card: Decision }) {
       <KeyboardForm
         footer={
           <View className="gap-3 px-5 pt-3">
-            <AskBox card={card} text={text} onText={setText} />
+            <AskBox card={card} text={text} onText={setText} disabled={!!busy} onBusy={setSending} />
             {text.trim() && !over ? (
               <Text testID="note-hint" className="text-footnote text-muted">
                 Envíaselo, o responde abajo y se lo lleva junto con tu respuesta.
@@ -78,10 +84,10 @@ function Card({ card }: { card: Decision }) {
             {over ? null : (
               <View className="flex-row gap-3">
                 <View className="flex-1">
-                  <Button testID="card-no" label={proposal ? 'Ahora no' : 'No'} variant="secondary" busy={busy === 'no'} disabled={!!busy} onPress={() => void answer('no')} />
+                  <Button testID="card-no" label={proposal ? 'Ahora no' : 'No'} variant="secondary" busy={busy === 'no'} disabled={!!busy || sending} onPress={() => void answer('no')} />
                 </View>
                 <View className="flex-1">
-                  <Button testID="card-ok" label={proposal ? 'Añadir' : 'Aprobar'} busy={busy === 'ok'} disabled={!!busy} onPress={() => void answer('ok')} />
+                  <Button testID="card-ok" label={proposal ? 'Añadir' : 'Aprobar'} busy={busy === 'ok'} disabled={!!busy || sending} onPress={() => void answer('ok')} />
                 </View>
               </View>
             )}

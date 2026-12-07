@@ -286,8 +286,10 @@ interface WithdrawRow {
 }
 
 /**
- * `withdraw` over Supabase with the service role: the row is read here and checked against the agent and its
- * organisation before `removeFile` touches the record (which closes the row by syncing).
+ * `withdraw` over Supabase with the service role. The row is claimed (closed) in one statement that checks the
+ * organisation, the agent and that it still waits, so a person answering meanwhile either lands first (and it isn't
+ * withdrawn) or is refused as closed; then `removeFile` takes its file out of the record. Should that fail, or find no
+ * record, the row is opened again.
  */
 export function decisionWithdrawer(
   admin: SupabaseClient,
@@ -295,16 +297,37 @@ export function decisionWithdrawer(
 ): DecisionOpener['withdraw'] {
   return async ({ orgId, agentId, decisionId, why }) => {
     if (!/^[0-9a-f-]{36}$/i.test(decisionId)) return 'not-found';
-    const { data, error } = await admin
+    const claimed = await admin
       .from('decisions')
-      .select('org_id, agent_id, source_path, answer, closed_at')
+      .update({ closed_at: new Date().toISOString() })
       .eq('id', decisionId)
-      .maybeSingle<WithdrawRow>();
-    if (error) throw error;
-    if (!data || data.org_id !== orgId) return 'not-found';
-    if (data.agent_id !== agentId) return 'not-yours';
-    if (data.answer) return 'answered';
-    if (data.closed_at) return 'closed';
-    return (await removeFile({ orgId, path: data.source_path, why })) ? 'withdrawn' : 'no-record';
+      .eq('org_id', orgId)
+      .eq('agent_id', agentId)
+      .is('answer', null)
+      .is('closed_at', null)
+      .select('source_path')
+      .maybeSingle<{ source_path: string }>();
+    if (claimed.error) throw claimed.error;
+    if (!claimed.data) {
+      const { data, error } = await admin.from('decisions').select('org_id, agent_id, answer, closed_at').eq('id', decisionId).maybeSingle<Omit<WithdrawRow, 'source_path'>>();
+      if (error) throw error;
+      if (!data || data.org_id !== orgId) return 'not-found';
+      if (data.agent_id !== agentId) return 'not-yours';
+      return data.answer ? 'answered' : 'closed';
+    }
+    const reopen = async () => {
+      const { error } = await admin.from('decisions').update({ closed_at: null }).eq('id', decisionId);
+      if (error) throw error;
+    };
+    let removed: boolean;
+    try {
+      removed = await removeFile({ orgId, path: claimed.data.source_path, why });
+    } catch (e) {
+      await reopen();
+      throw e;
+    }
+    if (removed) return 'withdrawn';
+    await reopen();
+    return 'no-record';
   };
 }

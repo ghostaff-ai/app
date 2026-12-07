@@ -6,7 +6,7 @@ import { createApp } from '../src/app';
 import { appJwt, freshRepoToken, queuedRuns, repoTokens } from '../src/githubApp';
 import type { MemoryStore } from '../src/memory';
 import type { RecordFile, RecordFilesStore } from '../src/recordFiles';
-import { chatMemory, type ExternalWritten, type InstructedAgent, openDecision, type RecordOrg, type RecordSyncStore, syncOrg } from '../src/recordSync';
+import { chatMemory, type ExternalWritten, type InstructedAgent, openDecision, type RecordOrg, type RecordSyncStore, removeDecisionFile, syncOrg } from '../src/recordSync';
 
 const ORG: RecordOrg = { id: 'org-1', slug: 'ordago', repo: 'ordago-app/business', host: 'github', installation: 7 };
 
@@ -371,6 +371,33 @@ describe('openDecision', () => {
     const db = store();
     db.s.orgWithRecord = async () => null;
     expect(await openDecision({ store: db.s, tokens: null, forgejo: null }, { orgId: 'x', agentId: 'a', base: 'b', decision: () => '' })).toBeNull();
+  });
+});
+
+describe('removeDecisionFile (retirar_decision)', () => {
+  it('commits the file away, with why, and syncs', async () => {
+    const gh = fakeGithub({ 'por-decidir/redes-cuando.yaml': decisionYaml('redes-cuando') });
+    const db = store();
+    const r = await removeDecisionFile({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, { orgId: ORG.id, path: 'por-decidir/redes-cuando.yaml', why: 'Ana ya lo decidió' });
+    expect(r).toBe(true);
+    expect(gh.commits).toHaveLength(1);
+    expect(gh.commits[0]!.files).toEqual({ 'por-decidir/redes-cuando.yaml': null });
+    expect(gh.commits[0]!.message).toContain('Ana ya lo decidió');
+    expect(db.applied).toHaveLength(1);
+  });
+
+  it('commits nothing when the file is already gone, and still syncs', async () => {
+    const gh = fakeGithub({});
+    const db = store();
+    expect(await removeDecisionFile({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, { orgId: ORG.id, path: 'por-decidir/x.yaml', why: 'x' })).toBe(true);
+    expect(gh.commits).toHaveLength(0);
+    expect(db.applied).toHaveLength(1);
+  });
+
+  it('returns false for an organisation without a record it reaches', async () => {
+    const db = store();
+    db.s.orgWithRecord = async () => null;
+    expect(await removeDecisionFile({ store: db.s, tokens: null, forgejo: null }, { orgId: 'x', path: 'p', why: 'w' })).toBe(false);
   });
 });
 

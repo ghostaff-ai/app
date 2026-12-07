@@ -1,5 +1,6 @@
 import type { Decision } from '@ghostaff/shared';
 import { actionCardFromRow, type EngineAccess, proposalCardFromRow } from '@ghostaff/shared/services';
+import { onReplyFailed } from '@/lib/replyFailures';
 import { chatOf, writeAboutCard } from '@/lib/writeAboutCard';
 
 // A card written about in the person's own words (card-screen.md, PR 3): the right quote, the right
@@ -39,19 +40,37 @@ beforeEach(() => {
 
 describe('writing about a card', () => {
   it('quotes a decision in its agent’s chat and opens that chat', async () => {
-    expect(await writeAboutCard(engine, decision, 'Explícamelo')).toBe('/chat/g3');
+    expect(await writeAboutCard(engine, decision, 'Explícamelo')).toEqual({ to: '/chat/g3', threadId: 'chat-1' });
     expect(mockAskAboutDecision).toHaveBeenCalledWith({ the: 'client' }, 'd1', 'Explícamelo');
-    expect(mockLetAgentAnswer).toHaveBeenCalledWith(engine, 'chat-1');
+    expect(mockLetAgentAnswer).toHaveBeenCalledWith(engine, 'chat-1', expect.any(Function));
   });
 
   it('quotes a photo proposal by its title in its agent’s chat', async () => {
-    expect(await writeAboutCard(engine, proposal, '¿Qué es?')).toBe('/chat/g2');
+    expect((await writeAboutCard(engine, proposal, '¿Qué es?')).to).toBe('/chat/g2');
     expect(mockAskAboutProposal).toHaveBeenCalledWith({ the: 'client' }, 'g2', 'Proveedores', '¿Qué es?');
   });
 
   it('writes about an action in the conversation its card is in, quoting it', async () => {
-    expect(await writeAboutCard(engine, action, 'Mejor mañana')).toBe('/conversacion/t1');
+    expect((await writeAboutCard(engine, action, 'Mejor mañana')).to).toBe('/conversacion/t1');
     expect(mockPostMessage).toHaveBeenCalledWith({ the: 'client' }, 't1', 'Mejor mañana', action.question);
+  });
+
+  it('posts without asking the agent yet when the words go with an answer', async () => {
+    await writeAboutCard(engine, decision, 'Con esto', { reply: false });
+    expect(mockAskAboutDecision).toHaveBeenCalled();
+    expect(mockLetAgentAnswer).not.toHaveBeenCalled();
+  });
+
+  it('tells the chat when the agent couldn’t be asked, even before it listens', async () => {
+    await writeAboutCard(engine, decision, 'Hola');
+    const fail = mockLetAgentAnswer.mock.calls[0]![2] as (e: string) => void;
+    fail('El agente no ha podido contestar ahora.');
+    const heard: string[] = [];
+    const stop = onReplyFailed('chat-1', (m) => heard.push(m));
+    expect(heard).toEqual(['El agente no ha podido contestar ahora.']);
+    fail('Otra vez');
+    expect(heard).toEqual(['El agente no ha podido contestar ahora.', 'Otra vez']);
+    stop();
   });
 
   it('has no one to write to when no agent row asked, and sends nothing', async () => {

@@ -35,6 +35,7 @@ import {
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+import { onReplyFailed } from '../replyFailures';
 import { supabase } from '../supabase';
 import { useEngine } from './useConnections';
 import type { RecordedNote } from './useVoiceNote';
@@ -202,6 +203,9 @@ export function useThread(threadId: string | null) {
       stop();
     };
   }, [threadId, markRead]);
+
+  // A reply asked for from a card's screen that never started (writeAboutCard.ts) shows here, where it was awaited.
+  useEffect(() => (threadId ? onReplyFailed(threadId, setError) : undefined), [threadId]);
 
   const expectReply = useCallback(() => {
     if (catchUp.current) catchUp.current();

@@ -15,7 +15,7 @@ What he saw was a photo proposal from Dirección (agent-photo.md): «¿Añado «
 ## Decisions (Jaime, 2026-12-02)
 
 1. **One screen for every card** (option A). A decision, an agent's action and a photo proposal all open the same screen, laid out the same way: who asks, the question, everything that explains it open (no «Todo el contexto» to unfold), the block itself for a proposal, what happens with each answer, and the answer buttons. Answering there works for all three, through the same function the deck uses.
-2. **«Pregúntale a <agente>» is the screen's second action**, a box above the answer buttons that opens the agent's chat with the card quoted above what you write. A decision uses `ask_about_decision`, as today. An action opens the conversation it came from, where its card is. A photo proposal gets the same as a decision: a quote part the engine reads, so the agent knows what is being asked about. From that chat you can @ Dirección or anyone else.
+2. **«Pregúntale a <agente>» is the screen's second action** (since PR 3 a real text field, decision 5), a box above the answer buttons that opens the agent's chat with the card quoted above what you write. A decision uses `ask_about_decision`, as today. An action opens the conversation it came from, where its card is. A photo proposal gets the same as a decision: a quote part the engine reads, so the agent knows what is being asked about. From that chat you can @ Dirección or anyone else.
 3. **Every card shows that it opens**: «Ver detalles · Preguntar» on its face.
 4. **A photo proposal says what the photo is** on its screen, in one line: what you see on the agent's page, blocks it keeps.
 

@@ -133,7 +133,7 @@ function Face({ d, asked }: { d: Decision; asked: boolean }) {
           </Text>
         ) : null}
         {asked ? <Text className="mt-1 text-footnote text-muted">Ya preguntaste a {asker.name}</Text> : null}
-        {/* Every card opens its own screen, with all of it and «Pregúntale» (card-screen.md, decision 3). */}
+        {/* Every card opens its own screen, with all of it and a box to write to the agent (card-screen.md, decision 3). */}
         <View testID="deck-details" className="mt-1.5 flex-row items-center">
           <Text className="text-footnote font-semibold text-ink">Ver detalles · Preguntar</Text>
           <Icon icon={CaretRight} size={14} color={c.ink} weight="bold" />

@@ -19,10 +19,16 @@ export function AskBox({
   card,
   text,
   onText,
+  disabled,
+  onBusy,
 }: {
   card: Pick<Decision, 'id' | 'question' | 'agent' | 'action' | 'proposal' | 'proposedBy'>;
   text: string;
   onText: (t: string) => void;
+  /** While the card is being answered: the words are on their way with it. */
+  disabled?: boolean;
+  /** While the words are being sent, so the parent holds its answer back. */
+  onBusy?: (busy: boolean) => void;
 }) {
   const c = usePalette();
   const engine = useEngine();
@@ -30,19 +36,21 @@ export function AskBox({
   const [error, setError] = useState<string | null>(null);
   const canSend = !!chatOf(card);
   const name = askerOf(card).name;
-  const ready = !!text.trim() && !busy;
+  const ready = !!text.trim() && !busy && !disabled;
 
   const send = async () => {
     setBusy(true);
+    onBusy?.(true);
     setError(null);
     try {
-      const to = await writeAboutCard(engine, card, text.trim());
+      const { to } = await writeAboutCard(engine, card, text.trim());
       onText('');
       router.push(to);
     } catch (e) {
       setError(describeError(e).text);
     } finally {
       setBusy(false);
+      onBusy?.(false);
     }
   };
 
@@ -58,6 +66,7 @@ export function AskBox({
           maxLength={2000}
           value={text}
           onChangeText={onText}
+          editable={!busy && !disabled}
           className="max-h-32 min-h-9 flex-1 py-2 text-base text-ink"
         />
         {canSend ? (

@@ -79,6 +79,35 @@ describe.skipIf(!url || !key)('withdrawing a decision, on Postgres', () => {
     expect(removed).toEqual([{ orgId: acme, path: `por-decidir/d-${ids.open.slice(0, 8)}.yaml`, why: 'Ya no hace falta' }]);
   });
 
+  it('closes the row before touching the record, so an answer arriving meanwhile is refused', async () => {
+    const id = randomUUID();
+    const ins = await admin.from('decisions').insert(row(id, acme, redes));
+    if (ins.error) throw ins.error;
+    let closedWhileRemoving: string | null = null;
+    const outcome = await decisionWithdrawer(admin, async () => {
+      const { data } = await admin.from('decisions').select('closed_at').eq('id', id).single<{ closed_at: string | null }>();
+      closedWhileRemoving = data?.closed_at ?? null;
+      return true;
+    })({ orgId: acme, agentId: redes, decisionId: id, why: 'x' });
+    expect(outcome).toBe('withdrawn');
+    expect(closedWhileRemoving).not.toBeNull();
+  });
+
+  it('opens it again when the record can’t be reached, or removing the file fails', async () => {
+    const id = randomUUID();
+    const ins = await admin.from('decisions').insert(row(id, acme, redes));
+    if (ins.error) throw ins.error;
+    const closedAt = async () => (await admin.from('decisions').select('closed_at').eq('id', id).single<{ closed_at: string | null }>()).data?.closed_at;
+    expect(await decisionWithdrawer(admin, async () => false)({ orgId: acme, agentId: redes, decisionId: id, why: 'x' })).toBe('no-record');
+    expect(await closedAt()).toBeNull();
+    await expect(
+      decisionWithdrawer(admin, async () => {
+        throw new Error('the record kept moving');
+      })({ orgId: acme, agentId: redes, decisionId: id, why: 'x' }),
+    ).rejects.toThrow('kept moving');
+    expect(await closedAt()).toBeNull();
+  });
+
   it('never touches one answered, closed, another agent’s or another organisation’s', async () => {
     expect(await attempt(ids.answered)).toEqual({ outcome: 'answered', removed: [] });
     expect(await attempt(ids.closed)).toEqual({ outcome: 'closed', removed: [] });

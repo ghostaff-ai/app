@@ -29,6 +29,8 @@ export function DecisionView({ id, onAnswered }: { id: string | undefined; onAns
   const { decision, loading, error, answer, takeBack, streak } = useDecision(id);
   const { active } = useActiveOrg();
   const [note, setNote] = useState('');
+  // The words on their way to the agent's chat: the answer waits, or they'd go twice.
+  const [sending, setSending] = useState(false);
   const [signed, setSigned] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   // A high-stakes choice that differs from the agent's pick, waiting to be kept or switched.
@@ -98,7 +100,7 @@ export function DecisionView({ id, onAnswered }: { id: string | undefined; onAns
       label={isRule && c.answer === 'ok' ? 'Firmar la regla' : c.label}
       variant={primary ? 'primary' : 'secondary'}
       busy={busy === keyOf(c)}
-      disabled={!!busy || (isRule && c.answer === 'ok' && !signed.trim())}
+      disabled={!!busy || sending || (isRule && c.answer === 'ok' && !signed.trim())}
       onPress={() => choose(c)}
     />
   );
@@ -123,7 +125,9 @@ export function DecisionView({ id, onAnswered }: { id: string | undefined; onAns
       <KeyboardForm
         footer={
           <View className="gap-3 px-5 pt-3">
-            <AskBox card={decision} text={note} onText={setNote} />
+            {decision.answer && !decision.agent ? null : (
+              <AskBox card={decision} text={note} onText={setNote} disabled={!!busy} onBusy={setSending} />
+            )}
             {note.trim() && !decision.answer ? (
               <Text testID="note-hint" className="text-footnote text-muted">
                 {decision.agent ? 'Envíaselo, o responde abajo y se lo lleva con tu respuesta.' : 'Se lo lleva con tu respuesta.'}

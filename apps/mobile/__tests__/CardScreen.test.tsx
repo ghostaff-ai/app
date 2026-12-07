@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { CardView } from '@/components/card/CardView';
 
 // An agent's action and a photo's proposal on a screen of their own, laid out like a decision's
-// (card-screen.md, PR 1): all of it open, «Pregúntale» above the answer, the answer there too.
+// (card-screen.md, PR 1): all of it open, a box to write to the agent above the answer (PR 3), the answer there too.
 const action = actionCardFromRow(
   { id: 'a1', thread_id: 't1', agent_id: 'g1', agent_name: 'Redes', agent_ghost: 'redes', label: 'Publicar en Instagram', preview: 'texto: Hola a todos', created_at: '2026-12-02T10:00:00Z' },
   'o',
@@ -35,8 +35,13 @@ jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: 
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'http://engine' }) }));
 jest.mock('@/lib/hooks/useDecisions', () => ({ useCard: () => mockCard, inboxChanged: () => mockInboxChanged() }));
 jest.mock('@/lib/answerCard', () => ({ ...jest.requireActual('@/lib/answerCard'), answerCard: (...a: unknown[]) => mockAnswerCard(...(a as [])) }));
-const mockWrite = jest.fn(async (..._a: unknown[]) => '/chat/g2');
-jest.mock('@/lib/writeAboutCard', () => ({ ...jest.requireActual('@/lib/writeAboutCard'), writeAboutCard: (...a: unknown[]) => mockWrite(...a) }));
+const mockWrite = jest.fn(async (..._a: unknown[]) => ({ to: '/chat/g2', threadId: 'chat-2' }));
+const mockAskToReply = jest.fn();
+jest.mock('@/lib/writeAboutCard', () => ({
+  ...jest.requireActual('@/lib/writeAboutCard'),
+  writeAboutCard: (...a: unknown[]) => mockWrite(...a),
+  askToReply: (...a: unknown[]) => mockAskToReply(...a),
+}));
 jest.mock('@/lib/keyboard', () => {
   const { View } = require('react-native');
   return {
@@ -56,7 +61,7 @@ beforeEach(() => {
 
 describe('an action on its screen', () => {
   it('shows what it will do, and is written about in your own words, opening the conversation it came from', async () => {
-    mockWrite.mockResolvedValueOnce('/conversacion/t1');
+    mockWrite.mockResolvedValueOnce({ to: '/conversacion/t1', threadId: 't1' });
     await render(<CardView kind="accion" id="a1" />);
     expect(screen.getByText('Publicar en Instagram')).toBeTruthy();
     expect(screen.getByText('texto: Hola a todos')).toBeTruthy();
@@ -69,21 +74,25 @@ describe('an action on its screen', () => {
     expect(mockAnswerCard).not.toHaveBeenCalled();
   });
 
-  it('sends the words first when answered with them, while the card is still there to quote', async () => {
+  it('posts the words first when answered with them, and asks the agent to reply once the answer is in', async () => {
     const order: string[] = [];
     mockWrite.mockImplementationOnce(async () => {
       order.push('write');
-      return '/conversacion/t1';
+      return { to: '/conversacion/t1', threadId: 't1' };
     });
     mockAnswerCard.mockImplementationOnce(async () => {
       order.push('answer');
+    });
+    mockAskToReply.mockImplementationOnce(() => {
+      order.push('reply');
     });
     await render(<CardView kind="accion" id="a1" />);
     await fireEvent.changeText(screen.getByLabelText('Escríbele a Redes'), 'Hazlo ya');
     await fireEvent.press(screen.getByTestId('card-ok'));
     await waitFor(() => expect(mockBack).toHaveBeenCalled());
-    expect(order).toEqual(['write', 'answer']);
-    expect(mockWrite).toHaveBeenCalledWith({ url: 'http://engine' }, action, 'Hazlo ya');
+    expect(order).toEqual(['write', 'answer', 'reply']);
+    expect(mockWrite).toHaveBeenCalledWith({ url: 'http://engine' }, action, 'Hazlo ya', { reply: false });
+    expect(mockAskToReply).toHaveBeenCalledWith({ url: 'http://engine' }, 't1');
     expect(mockPush).not.toHaveBeenCalled();
   });
 
@@ -101,6 +110,18 @@ describe('an action on its screen', () => {
     await fireEvent.press(screen.getByTestId('card-no'));
     await waitFor(() => expect(screen.getByText('Algo ha fallado. Prueba otra vez.')).toBeTruthy());
     expect(mockBack).not.toHaveBeenCalled();
+  });
+});
+
+describe('words sent with an answer that fails', () => {
+  it('still has the agent answer the words already in the chat', async () => {
+    mockAnswerCard.mockRejectedValueOnce(new Error('sin red'));
+    mockWrite.mockResolvedValueOnce({ to: '/conversacion/t1', threadId: 't1' });
+    await render(<CardView kind="accion" id="a1" />);
+    await fireEvent.changeText(screen.getByLabelText('Escríbele a Redes'), 'Hazlo ya');
+    await fireEvent.press(screen.getByTestId('card-ok'));
+    await waitFor(() => expect(screen.getByText('Algo ha fallado. Prueba otra vez.')).toBeTruthy());
+    expect(mockAskToReply).toHaveBeenCalledWith({ url: 'http://engine' }, 't1');
   });
 });
 

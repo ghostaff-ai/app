@@ -39,7 +39,7 @@ jest.mock('expo-haptics', () => ({ notificationAsync: jest.fn(), NotificationFee
 jest.mock('@/lib/hooks/useDecisions', () => ({
   useDecision: () => ({ ...mockCurrent, loading: false, error: null, answer: mockAnswer, takeBack: mockTakeBack }),
 }));
-const mockWrite = jest.fn(async (..._a: unknown[]) => '/chat/g1');
+const mockWrite = jest.fn(async (..._a: unknown[]) => ({ to: '/chat/g1', threadId: 'chat-1' }));
 jest.mock('@/lib/writeAboutCard', () => ({ ...jest.requireActual('@/lib/writeAboutCard'), writeAboutCard: (...a: unknown[]) => mockWrite(...a) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'http://engine' }) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', displayName: 'Álvaro' } }) }));
@@ -117,6 +117,15 @@ describe('DecisionScreen', () => {
     await render(<DecisionScreen />);
     expect(screen.getByTestId('ask-agent')).toBeTruthy();
     expect(screen.queryByTestId('ask-send')).toBeNull();
+  });
+
+  it('offers no box once answered when there is no agent to write to', async () => {
+    mockCurrent = {
+      decision: { ...base, answer: { answer: 'ok', byName: 'Álvaro', at: '2026-11-17T10:00:00Z', note: null, signedText: null, source: 'app', option: null, writtenBackAt: null } },
+      streak: 0,
+    };
+    await render(<DecisionScreen />);
+    expect(screen.queryByTestId('ask-agent')).toBeNull();
   });
 
   it('shows the context directly for a decision written as prose, with OK', async () => {
