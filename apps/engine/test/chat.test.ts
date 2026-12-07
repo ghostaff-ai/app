@@ -1040,6 +1040,7 @@ describe('an agent asking a person to decide (decision-model.md, decision 5)', (
     const decisions: DecisionOpener = {
       open: async (a) => {
         opened.push(a.base);
+        expect(a.messageId).toEqual(expect.any(String));
         return { decisionId: 'row-1', recordId: a.base };
       },
       briefs: async () => new Map(),
@@ -1479,6 +1480,37 @@ describe("the organisation's memory in the chat (business-brain.md)", () => {
     await unreached.call('ana', `/threads/${THREAD}/reply`);
     expect(toolNames(unreached.asked)).not.toContain('photo_write');
     expect(unreached.asked[0]?.system).not.toContain('Tienes una foto');
+  });
+
+  it('notes the message in which an agent proposed a block for its photo (card-screen.md, PR 4)', async () => {
+    const origins: string[] = [];
+    const photos = {
+      setPhoto: async () => {},
+      memberName: async () => 'Ana',
+      proposalFrom: async (agentId: string, messageId: string) => {
+        origins.push(`${agentId}:${messageId}`);
+      },
+    };
+    const writable = {
+      head: async () => ({ branch: 'main', sha: 'h1' }),
+      file: async () => null,
+      commit: async () => true,
+    } as unknown as RecordRepo;
+    const withSlug: ChatAgent = { ...finanzas, slug: 'finanzas' };
+    const yaml = 'bloques: []\npropuesta:\n  motivo: Ver quién debe.\n  bloque:\n    tipo: cifra\n    titulo: Pendiente de cobro\n    valor: 3\n';
+    const told: unknown[] = [];
+    const { call } = setup({
+      agent: withSlug,
+      memory: { store, repoFor: async () => writable, memberName: async () => 'Ana' },
+      photos,
+      write: async ({ tools: t, onText }) => {
+        told.push(await t.run('photo_write', { yaml }));
+        onText('Te lo propongo.');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(told[0]).toMatchObject({ isError: false });
+    expect(origins).toEqual([expect.stringMatching(new RegExp(`^${finanzas.id}:reply-`))]);
   });
 
   describe("each agent's own memory (agent-context.md PR 2)", () => {

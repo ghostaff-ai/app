@@ -21,9 +21,9 @@ export const MAX_DECISIONS = 3;
 export interface DecisionOpener {
   /**
    * Commits `por-decidir/<id>.yaml` (a free id, from `base`) and syncs it; returns the row's id, the
-   * record id it took, and points the row at the agent. Null when the organisation has no record this engine reaches.
+   * record id it took, and points the row at the agent and at the message that asked it (card-screen.md, PR 4). Null when the organisation has no record this engine reaches.
    */
-  open(a: { orgId: string; agentId: string; base: string; decision: (id: string) => string }): Promise<{ decisionId: string; recordId: string } | null>;
+  open(a: { orgId: string; agentId: string; messageId: string; base: string; decision: (id: string) => string }): Promise<{ decisionId: string; recordId: string } | null>;
   /** What the agent reads of its decisions in the conversation: the question, the options and the answer if any. */
   briefs(ids: string[]): Promise<Map<string, DecisionBrief>>;
   /**
@@ -168,7 +168,7 @@ const fail = (content: string): { outcome: ToolOutcome } => ({ outcome: { conten
 /** Turns one `pedir_decision` call into a decision in the record and a card in the message. */
 export async function proposeDecision(
   opener: DecisionOpener,
-  at: { orgId: string; agentId: string; propone: string; area: string; today: string },
+  at: { orgId: string; agentId: string; messageId: string; propone: string; area: string; today: string },
   input: unknown,
   already: readonly DecisionPart[],
 ): Promise<{ part?: DecisionPart; outcome: ToolOutcome }> {
@@ -183,6 +183,7 @@ export async function proposeDecision(
   const opened = await opener.open({
     orgId: at.orgId,
     agentId: at.agentId,
+    messageId: at.messageId,
     base: `${kebab(at.propone, 20) || 'agente'}-${kebab(d.pregunta, 40) || 'decision'}`,
     decision: (id) => writeDecision({ id, ...d }),
   });

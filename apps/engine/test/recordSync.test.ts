@@ -353,24 +353,24 @@ describe('openDecision', () => {
     const gh = fakeGithub({ 'por-decidir/redes-cuando.yaml': decisionYaml('x') });
     const db = store();
     const pointed: string[] = [];
-    db.s.pointDecision = async (_org, recordId, agentId) => {
-      pointed.push(`${recordId}:${agentId}`);
+    db.s.pointDecision = async (_org, recordId, agentId, messageId) => {
+      pointed.push(`${recordId}:${agentId}:${messageId}`);
       return 'row-9';
     };
     const r = await openDecision(
       { store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f },
-      { orgId: ORG.id, agentId: 'agent-1', base: 'redes-cuando', decision: (id) => decisionYaml(id) },
+      { orgId: ORG.id, agentId: 'agent-1', messageId: 'msg-1', base: 'redes-cuando', decision: (id) => decisionYaml(id) },
     );
     expect(r).toEqual({ decisionId: 'row-9', recordId: 'redes-cuando-2' });
     expect(Object.keys(gh.commits[0]!.files)).toEqual(['por-decidir/redes-cuando-2.yaml']);
     expect(db.applied).toHaveLength(1);
-    expect(pointed).toEqual(['redes-cuando-2:agent-1']);
+    expect(pointed).toEqual(['redes-cuando-2:agent-1:msg-1']);
   });
 
   it('returns null for an organisation without a record it reaches', async () => {
     const db = store();
     db.s.orgWithRecord = async () => null;
-    expect(await openDecision({ store: db.s, tokens: null, forgejo: null }, { orgId: 'x', agentId: 'a', base: 'b', decision: () => '' })).toBeNull();
+    expect(await openDecision({ store: db.s, tokens: null, forgejo: null }, { orgId: 'x', agentId: 'a', messageId: 'm', base: 'b', decision: () => '' })).toBeNull();
   });
 });
 

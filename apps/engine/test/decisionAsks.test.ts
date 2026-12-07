@@ -37,21 +37,21 @@ describe('pedir_decision', () => {
       async open(a) {
         const yaml = a.decision(a.base);
         readDecision(a.base, yaml);
-        opened.push(a.base);
+        opened.push(`${a.base}@${a.messageId}`);
         return { decisionId: 'row-1', recordId: a.base };
       },
       briefs: async () => new Map(),
       withdraw: async () => 'withdrawn',
     };
-    const r = await proposeDecision(opener, { orgId: 'o', agentId: 'a', ...who }, { pregunta: '¿Subo el pan?', contexto: 'c', tipo: 'precio', recomienda: 'Subirlo' }, []);
+    const r = await proposeDecision(opener, { orgId: 'o', agentId: 'a', messageId: 'm1', ...who }, { pregunta: '¿Subo el pan?', contexto: 'c', tipo: 'precio', recomienda: 'Subirlo' }, []);
     expect(r.part).toEqual({ type: 'decision', decisionId: 'row-1', question: '¿Subo el pan?' });
     expect(r.outcome.isError).toBe(false);
-    expect(opened).toEqual(['redes-subo-el-pan']);
+    expect(opened).toEqual(['redes-subo-el-pan@m1']);
   });
 
   it('says so when the organisation has no record yet', async () => {
     const opener: DecisionOpener = { open: async () => null, briefs: async () => new Map(), withdraw: async () => 'withdrawn' };
-    const r = await proposeDecision(opener, { orgId: 'o', agentId: 'a', ...who }, { pregunta: '¿X?', contexto: 'c', tipo: 't', recomienda: 'Sí' }, []);
+    const r = await proposeDecision(opener, { orgId: 'o', agentId: 'a', messageId: 'm1', ...who }, { pregunta: '¿X?', contexto: 'c', tipo: 't', recomienda: 'Sí' }, []);
     expect(r.outcome.isError).toBe(true);
     expect(r.part).toBeUndefined();
   });

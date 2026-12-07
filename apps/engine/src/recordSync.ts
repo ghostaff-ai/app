@@ -91,7 +91,8 @@ export interface RecordSyncStore {
   apply(plan: SyncPlan): Promise<void>;
   markWrittenBack(rowIds: string[]): Promise<void>;
   /** Points the decision with this record id at the agent that asked; its row id, or null when it is not there. */
-  pointDecision(orgId: string, recordId: string, agentId: string): Promise<string | null>;
+  /** Points the row at the agent that asked it and the chat message it asked in (card-screen.md, PR 4). */
+  pointDecision(orgId: string, recordId: string, agentId: string, messageId: string): Promise<string | null>;
   /** The organisation's agents that have a slug, so a file of their own. */
   instructedAgents(orgId: string): Promise<InstructedAgent[]>;
   /** The agent's instructions from its file (`task` set), or its file gone (`task` kept as it was). */
@@ -446,7 +447,7 @@ export async function syncOrg(deps: RecordSyncDeps, org: RecordOrg): Promise<Org
  */
 export async function openDecision(
   deps: RecordSyncDeps,
-  a: { orgId: string; agentId: string; base: string; decision: (id: string) => string },
+  a: { orgId: string; agentId: string; messageId: string; base: string; decision: (id: string) => string },
 ): Promise<{ decisionId: string; recordId: string } | null> {
   const org = await deps.store.orgWithRecord(a.orgId);
   if (!org || !canReach(deps, org)) return null;
@@ -462,7 +463,7 @@ export async function openDecision(
     if (!(await repo.commit(head, [{ path: `${DECISIONS_DIR}/${id}.yaml`, content: yaml }], `por-decidir: ${id} (desde el chat)`))) continue;
     const synced = await syncOrg(deps, org);
     if (!synced.ok) throw new Error(synced.summary);
-    const decisionId = await deps.store.pointDecision(org.id, id, a.agentId);
+    const decisionId = await deps.store.pointDecision(org.id, id, a.agentId, a.messageId);
     if (!decisionId) throw new Error(`${id} did not reach the database`);
     return { decisionId, recordId: id };
   }

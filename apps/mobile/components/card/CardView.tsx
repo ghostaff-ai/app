@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { AskBox } from '@/components/card/AskBox';
 import { CardHeader } from '@/components/card/CardHeader';
+import { CardOrigin } from '@/components/card/CardOrigin';
 import { PhotoBlockView } from '@/components/photo/PhotoView';
 import { Button, ErrorText, Loading, Notice } from '@/components/ui';
 import { ActionFailed, answerCard } from '@/lib/answerCard';
@@ -121,6 +122,7 @@ function Card({ card }: { card: Decision }) {
               <Text className="mt-3 text-footnote text-muted">Al aprobarlo se hace enseguida y no se puede deshacer.</Text>
             </View>
           )}
+          <CardOrigin card={card} />
         </View>
       </KeyboardForm>
     </View>

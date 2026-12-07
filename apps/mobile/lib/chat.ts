@@ -233,3 +233,9 @@ export function groupSubtitle(others: string[], agents: number): string {
   const line = parts.length ? `${parts.join(', ')} y ${last}` : last;
   return line.charAt(0).toUpperCase() + line.slice(1);
 }
+
+/** A run's summary, or a message, as one plain line: its first paragraph, without markdown marks. */
+export function firstLine(text: string): string {
+  const para = text.trim().split(/\n\s*\n/)[0] ?? '';
+  return para.replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim();
+}

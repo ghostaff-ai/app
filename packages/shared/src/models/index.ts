@@ -147,6 +147,8 @@ export interface Decision {
    * agent-photo.md PR 3): drawn on the card, «Añadir» or «Ahora no» through the engine.
    */
   proposal?: DecisionProposal;
+  /** Where it started, when an agent asked it in a chat (card-screen.md, PR 4). */
+  origin?: CardOrigin | null;
 }
 
 /** The block behind a proposal's card: whose photo, and what the person saw. */
@@ -155,6 +157,12 @@ export interface DecisionProposal {
   title: string;
   block: PhotoBlock;
 }
+
+/**
+ * Where a card started (card-screen.md, PR 4): the chat message an agent asked it or proposed it in, or, for an
+ * action, its conversation up to when it was proposed. Absent for a card from the record or a run.
+ */
+export type CardOrigin = { messageId: string } | { threadId: string; before: string };
 
 /** The action behind an OK card in the deck, and the conversation it came from. */
 export interface DecisionAction {

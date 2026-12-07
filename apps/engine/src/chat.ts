@@ -39,7 +39,7 @@ import { type LogoStore, logoAccess } from './orgLogos';
 import { type AsPerson, settingsTools, unaskedSettingsTools } from './settings';
 import { type AgentTools, mergeTools, NO_TOOLS, restrictTo } from './tools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_FILES, ownMemoryLines } from './memory';
-import { type PhotoDeps, photoLines, photoTools } from './photo';
+import { PHOTO_WRITE, type PhotoDeps, photoLines, photoTools } from './photo';
 import { givenByPerson, READ_LINK } from './links';
 import { type Interview, interviewNote, type InterviewStore, interviewTools, openingTurn, QUICK_TOOL, quickReplies } from './interview';
 import { log, nameOnly } from './log';
@@ -802,6 +802,7 @@ async function writeReply(
             {
               orgId: agent.orgId,
               agentId: agent.id,
+              messageId: replyId,
               propone: agent.slug || agent.name,
               area: agent.department,
               today: new Date(now()).toLocaleString('sv-SE', { timeZone: 'Europe/Madrid' }).slice(0, 10),
@@ -829,6 +830,10 @@ async function writeReply(
       }
       if (!tools.writes(name, input)) {
         const out = await tools.run(name, input);
+        if (name === PHOTO_WRITE && !out.isError && deps.photos?.proposalFrom) {
+          // Where its proposal came from is a nicety for the card: failing to note it costs nothing else.
+          await deps.photos.proposalFrom(agent.id, replyId).catch((e: unknown) => log.warn('engine.chat.photo.origin.failed', { error: e }));
+        }
         if (out.card) {
           cards.push(out.card);
           showCards();

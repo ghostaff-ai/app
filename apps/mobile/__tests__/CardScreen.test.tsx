@@ -42,6 +42,8 @@ jest.mock('@/lib/writeAboutCard', () => ({
   writeAboutCard: (...a: unknown[]) => mockWrite(...a),
   askToReply: (...a: unknown[]) => mockAskToReply(...a),
 }));
+// What's under the answer has its own test (CardOrigin.test.tsx).
+jest.mock('@/lib/hooks/useCardOrigin', () => ({ useCardOrigin: () => ({ view: null, error: null, photo: null, runs: [] }) }));
 jest.mock('@/lib/keyboard', () => {
   const { View } = require('react-native');
   return {
