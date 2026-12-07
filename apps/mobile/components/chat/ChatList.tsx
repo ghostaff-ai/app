@@ -26,6 +26,7 @@ export function ChatList({
   renderMessage,
   extraData,
   jumpRef,
+  startAt,
 }: {
   messages: ChatMessage[];
   me?: string;
@@ -38,21 +39,34 @@ export function ChatList({
   extraData?: unknown;
   /** Filled with a way to go to a message (a quote, the pinned one), which then flashes. */
   jumpRef?: { current: ((messageId: string) => void) | null };
+  /** A message to go to once it is among the rows: a card's «Ver en el chat» (card-screen.md, PR 4). */
+  startAt?: string;
 }) {
   const c = usePalette();
   const list = useRef<LegendListRef>(null);
   const rows = useMemo(() => chatRows(messages, { me, readAt: openedAt }), [messages, me, openedAt]);
   const [away, setAway] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
-  if (jumpRef) {
-    jumpRef.current = (id: string) => {
-      const index = rows.findIndex((r) => r.key === id);
-      if (index < 0) return;
-      void list.current?.scrollToIndex({ index, animated: true, viewPosition: 0.4 });
-      setFlash(id);
-      setTimeout(() => setFlash((f) => (f === id ? null : f)), 1400);
-    };
-  }
+  const jumpTo = (id: string) => {
+    const index = rows.findIndex((r) => r.key === id);
+    if (index < 0) return;
+    void list.current?.scrollToIndex({ index, animated: true, viewPosition: 0.4 });
+    setFlash(id);
+    setTimeout(() => setFlash((f) => (f === id ? null : f)), 1400);
+  };
+  if (jumpRef) jumpRef.current = jumpTo;
+  // Once, when its row is there and the list has drawn it; rows that change meanwhile put it off, never lose it.
+  const startedAt = useRef<string | null>(null);
+  useEffect(() => {
+    if (!startAt || startedAt.current === startAt || !rows.some((r) => r.key === startAt)) return;
+    const t = setTimeout(() => {
+      startedAt.current = startAt;
+      jumpTo(startAt);
+    }, 300);
+    return () => clearTimeout(t);
+    // jumpTo is this render's, over these rows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startAt, rows]);
   const [missed, setMissed] = useState(0);
   const seen = useRef(messages.length);
 

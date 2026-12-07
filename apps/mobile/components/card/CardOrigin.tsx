@@ -21,7 +21,7 @@ export function CardOrigin({ card }: { card: Pick<Decision, 'id' | 'origin' | 'a
       <Text accessibilityRole="header" className="mb-2 text-footnote font-semibold text-muted">
         Cómo surgió
       </Text>
-      {view === undefined ? (
+      {view === undefined && card.origin ? (
         <ActivityIndicator accessibilityLabel="Cargando de dónde viene" className="self-start" />
       ) : view ? (
         <View>
@@ -56,7 +56,7 @@ export function CardOrigin({ card }: { card: Pick<Decision, 'id' | 'origin' | 'a
               ? `No hemos podido leer de dónde viene: ${error}`
               : card.origin
                 ? `${name} lo pidió en una conversación que no ves.`
-                : `${name} lo pidió mientras trabajaba por su cuenta, no en una conversación.`}
+                : 'No sabemos en qué conversación surgió.'}
           </Text>
           {agentId && !card.origin ? (
             <Pressable accessibilityRole="link" onPress={() => router.push(`/chat/${agentId}`)} hitSlop={8} className="mt-3 min-h-11 justify-center self-start">

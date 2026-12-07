@@ -63,9 +63,9 @@ describe('where a card came from', () => {
     await waitFor(() => expect(screen.getByText(/No hemos podido leer de dónde viene/)).toBeTruthy());
   });
 
-  it('a card from the agent’s own work points at its chat instead', async () => {
+  it('a card with no known conversation says so, and points at the agent’s chat', async () => {
     await render(<CardOrigin card={{ ...decision, origin: null }} />);
-    await waitFor(() => expect(screen.getByText('Finanzas lo pidió mientras trabajaba por su cuenta, no en una conversación.')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('No sabemos en qué conversación surgió.')).toBeTruthy());
     expect(mockCardOrigin).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByText('Abrir el chat de Finanzas'));
     expect(mockPush).toHaveBeenCalledWith('/chat/g1');

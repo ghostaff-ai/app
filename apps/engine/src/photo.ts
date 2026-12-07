@@ -186,12 +186,20 @@ export function photoTools(
   };
 }
 
-/** `proposalFrom` over Supabase with the service role: the message, and the title of the proposal it is the origin of. */
+/**
+ * `proposalFrom` over Supabase with the service role: the message, and the title of the proposal it is the origin of.
+ * A proposal that already has an origin keeps it.
+ */
 export async function markProposalOrigin(admin: SupabaseClient, agentId: string, messageId: string): Promise<void> {
-  const { data, error } = await admin.from('agent_photos').select('proposal').eq('agent_id', agentId).maybeSingle<{ proposal: { title?: string } | null }>();
+  const { data, error } = await admin
+    .from('agent_photos')
+    .select('proposal, proposal_origin_title')
+    .eq('agent_id', agentId)
+    .maybeSingle<{ proposal: { title?: string } | null; proposal_origin_title: string | null }>();
   if (error) throw error;
   const title = data?.proposal?.title;
-  if (!title) return;
+  // A photo saved again with the same proposal keeps where the proposal started.
+  if (!title || data?.proposal_origin_title === title) return;
   const { error: e2 } = await admin
     .from('agent_photos')
     .update({ proposal_origin_message: messageId, proposal_origin_title: title })

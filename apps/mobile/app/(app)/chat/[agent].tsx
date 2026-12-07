@@ -99,13 +99,6 @@ export default function Chat() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const jump = useRef<((id: string) => void) | null>(null);
-  // Once, when the message is among those loaded: the list has to be drawn before it can scroll to it.
-  const openedAtMessage = useRef<string | null>(null);
-  useEffect(() => {
-    if (!openAt || openedAtMessage.current === openAt || !messages.some((x) => x.id === openAt)) return;
-    openedAtMessage.current = openAt;
-    setTimeout(() => jump.current?.(openAt), 300);
-  }, [openAt, messages]);
   const { items: routines, reload: reloadRoutines } = useRoutines(orgId, agentId ?? null);
   const palette = usePalette();
   const headerHeight = useHeaderHeight();
@@ -329,6 +322,7 @@ export default function Chat() {
             readByAll={readByAll}
             extraData={[cardState, reactions, lastId, canTalk, waysIn, quick.controls]}
             jumpRef={jump}
+            startAt={openAt}
             renderMessage={(row, ticks) => (
               <MessageView
                 message={row.message}
