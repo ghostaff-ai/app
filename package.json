@@ -14,7 +14,7 @@
     "shared:typecheck": "pnpm --filter @ghostaff/shared typecheck",
     "sync:test": "pnpm --filter @ghostaff/sync test",
     "sync:typecheck": "pnpm --filter @ghostaff/sync typecheck",
-    "scripts:test": "bash scripts/metro-port.test.sh && bash scripts/env.test.sh && bash scripts/check-migration-order.test.sh && bash scripts/deploy-engine.test.sh && bash scripts/lib/stack-lock.test.sh && node --test scripts/land-config.test.mjs scripts/check-workflow-injection.test.mjs scripts/check-maestro-scroll-then-tap.test.mjs",
+    "scripts:test": "bash scripts/metro-port.test.sh && bash scripts/env.test.sh && bash scripts/check-migration-order.test.sh && bash scripts/deploy-engine.test.sh && bash scripts/lib/stack-lock.test.sh && node --test scripts/land-config.test.mjs scripts/check-workflow-injection.test.mjs scripts/beta-build-decision.test.mjs scripts/check-maestro-scroll-then-tap.test.mjs",
     "sync:por-decidir": "pnpm --filter @ghostaff/sync por-decidir",
     "db:start": "supabase start",
     "db:stop": "bash scripts/lib/stack-lock.sh \"db stop\" supabase stop",
