@@ -49,9 +49,10 @@ What he saw was a photo proposal from Dirección (agent-photo.md): «¿Añado «
 
 ## PR 4, tasks
 
-- [ ] **Where a card started**: `decisions.origin_thread`/`origin_message`, set when the engine opens one from a chat; the same for a photo proposal written in a chat turn. Added columns, no change for installed apps.
-- [ ] **«Cómo surgió»** on the card's screen: the messages around the origin, through `@ghostaff/shared/services`, readable only by who may see that conversation (pgTAP).
-- [ ] **«Ver en el chat»**: the chat opens scrolled to the message.
+- [x] **Where a card started** (`20261207100000_card_origin.sql`): `decisions.origin_message`, set by the engine when a chat agent asks one (`pointDecision`); `agent_photos.proposal_origin_message` and `proposal_origin_title`, set after a `photo_write` in a chat turn (`markProposalOrigin`), and read only while the proposal has that title. An action's origin is its conversation up to when it was proposed. Added columns only. pgTAP `card_origin`: the message is read through its own policy, so a member who doesn't see the agent, or another organisation's, gets nothing.
+- [x] **«Cómo surgió»** under the answer (`components/card/CardOrigin.tsx`, `useCardOrigin`, `cardOrigin` in the services): the last six messages up to the one that asked it; a card from the agent's own work says so and opens its chat; for a proposal, the photo as it is now; «Últimamente», the agent's last three runs.
+- [x] **«Ver en el chat»**: `/conversacion/<thread>?m=<message>`, redirected to the agent's chat, which scrolls to the message and flashes it once it is loaded (`ChatList`'s `startAt`).
+- [ ] **Known gap**: the chat loads its last 300 messages, so a card asked further back opens the chat at the newest. Load back to the message's time when it isn't among them. A card asked before PR 4, or written into the record, has no origin and says «No sabemos en qué conversación surgió».
 
 ## Left to the builder
 

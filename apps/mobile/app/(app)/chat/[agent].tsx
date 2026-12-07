@@ -87,7 +87,8 @@ function PushAsk({ onAnswered }: { onAnswered: () => void }) {
 }
 
 export default function Chat() {
-  const { agent: agentId } = useLocalSearchParams<{ agent: string }>();
+  // `m`: a message to open the chat at, from a card's «Ver en el chat» (card-screen.md, PR 4).
+  const { agent: agentId, m: openAt } = useLocalSearchParams<{ agent: string; m?: string }>();
   const { session } = useAuth();
   const { active } = useActiveOrg();
   const orgId = active?.id ?? null;
@@ -321,6 +322,7 @@ export default function Chat() {
             readByAll={readByAll}
             extraData={[cardState, reactions, lastId, canTalk, waysIn, quick.controls]}
             jumpRef={jump}
+            startAt={openAt}
             renderMessage={(row, ticks) => (
               <MessageView
                 message={row.message}

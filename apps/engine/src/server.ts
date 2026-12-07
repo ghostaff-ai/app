@@ -40,6 +40,7 @@ import { recordAgentsOf, supabaseMemoryStore, supabaseRecordFiles, supabaseRecor
 import { canReach, chatMemory, openDecision, recordRepoOf, removeDecisionFile, type RecordSyncDeps, syncAll, syncOrg } from './recordSync';
 import { cloudTasksQueue, ensurePushHooks, inlineQueue, type RecordPushDeps } from './recordPush';
 import { decisionBriefs, decisionWithdrawer } from './decisionAsks';
+import { markProposalOrigin } from './photo';
 import { expireRuns } from './jobs';
 import { resumeDue } from './runResume';
 import type { ChatDeps } from './chat';
@@ -303,6 +304,7 @@ const chatDeps: ChatDeps = {
   photos: {
     setPhoto: (p) => recordSync.store.setPhoto(p),
     memberName,
+    proposalFrom: (agentId, messageId) => markProposalOrigin(admin, agentId, messageId),
   },
   links: linkTools(),
   general: generalStore,

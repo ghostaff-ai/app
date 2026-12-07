@@ -70,10 +70,10 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
     },
     apply: (plan) => applySync(db, plan),
     markWrittenBack: (ids) => markWrittenBack(db, ids),
-    async pointDecision(orgId, recordId, agentId) {
+    async pointDecision(orgId, recordId, agentId, messageId) {
       const { data, error } = await db
         .from('decisions')
-        .update({ agent_id: agentId })
+        .update({ agent_id: agentId, origin_message: messageId })
         .eq('org_id', orgId)
         .eq('record_id', recordId)
         .select('id')

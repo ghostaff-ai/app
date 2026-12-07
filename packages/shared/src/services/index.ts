@@ -5,6 +5,7 @@ import type { AccountProvider } from '../connectors';
 import type { ConnectMailboxInput, MailServerLookup } from '../mail';
 import type { GuideAnswer, GuideCheckOutcome, GuideCheckValues, GuidePhoto, GuideStatus, GuideStep, GuideView, PendingGuide } from '../guides';
 import type {
+  CardOrigin,
   AccountConnectResult,
   Agent,
   AgentAccess,
@@ -83,6 +84,7 @@ export interface DecisionRow {
   answer_source: 'record' | 'app' | null;
   written_back_at: string | null;
   closed_at: string | null;
+  origin_message?: string | null;
 }
 
 export function decisionFromRow(r: DecisionRow): Decision {
@@ -122,11 +124,12 @@ export function decisionFromRow(r: DecisionRow): Decision {
           }
         : null,
     closedAt: r.closed_at,
+    origin: r.origin_message ? { messageId: r.origin_message } : null,
   };
 }
 
 const DECISION_COLUMNS =
-  'id, org_id, record_id, source_path, area, kind, question, context, proposed_by, created_on, rule_proposal, recommendation, if_yes, if_no, quote, sources, due_on, options, recommended_option, high_stakes, agent_id, agent:agents(id, name, ghost), answer, answer_option, answered_by_name, answered_at, answer_note, answer_text, answer_source, written_back_at, closed_at';
+  'id, org_id, record_id, source_path, area, kind, question, context, proposed_by, created_on, rule_proposal, recommendation, if_yes, if_no, quote, sources, due_on, options, recommended_option, high_stakes, agent_id, agent:agents(id, name, ghost), answer, answer_option, answered_by_name, answered_at, answer_note, answer_text, answer_source, written_back_at, closed_at, origin_message';
 
 interface MembershipWithOrg {
   role: MembershipRole;
@@ -431,6 +434,7 @@ export function actionCardFromRow(r: PendingActionRow, orgId: string): Decision 
     answer: null,
     closedAt: null,
     action: { id: r.id, threadId: r.thread_id },
+    origin: { threadId: r.thread_id, before: r.created_at },
   };
 }
 
@@ -2084,6 +2088,8 @@ export interface PhotoProposalRow {
   proposal: PhotoProposal;
   updated_at: string;
   agents: { name: string; ghost: string } | null;
+  proposal_origin_message?: string | null;
+  proposal_origin_title?: string | null;
 }
 
 /** A block an agent proposes for its photo, as a card of the deck: «Añadir» or «Ahora no». Pure. */
@@ -2114,6 +2120,8 @@ export function proposalCardFromRow(r: PhotoProposalRow, orgId: string): Decisio
     answer: null,
     closedAt: null,
     proposal: { agentId: r.agent_id, title: r.proposal.title, block: r.proposal.block },
+    // Only the proposal that message wrote: one written later, by a run, has no chat to point at.
+    origin: r.proposal_origin_message && r.proposal_origin_title === r.proposal.title ? { messageId: r.proposal_origin_message } : null,
   };
 }
 
@@ -2122,7 +2130,7 @@ export async function listPhotoProposals(client: SupabaseClient, orgId: string):
   const [{ data, error }, levels] = await Promise.all([
     client
       .from('agent_photos')
-      .select('agent_id, proposal, updated_at, agents(name, ghost)')
+      .select('agent_id, proposal, updated_at, proposal_origin_message, proposal_origin_title, agents(name, ghost)')
       .eq('org_id', orgId)
       .not('proposal', 'is', null)
       .returns<PhotoProposalRow[]>(),
@@ -2350,3 +2358,45 @@ export * from './channels';
 export * from './settings';
 export * from './externalParties';
 export * from './links';
+
+/** The conversation a card started in, as far as the person may see it (card-screen.md, PR 4). */
+export interface CardOriginView {
+  threadId: string;
+  /** The message that asked it, to open the chat at; the last one shown for an action. */
+  messageId: string | null;
+  /** The last messages up to it, oldest first. */
+  messages: ChatMessage[];
+}
+
+/**
+ * The last `n` messages of the conversation a card started in, up to the message that asked it. Read through the
+ * messages' own policy: null when the person doesn't see that conversation, or the message is gone.
+ */
+export async function cardOrigin(client: SupabaseClient, origin: CardOrigin, n = 6): Promise<CardOriginView | null> {
+  let threadId: string;
+  let upTo: string;
+  let messageId: string | null = null;
+  if ('messageId' in origin) {
+    const { data, error } = await client.from('messages').select('thread_id, created_at').eq('id', origin.messageId).maybeSingle<{ thread_id: string; created_at: string }>();
+    if (error) throw error;
+    if (!data) return null;
+    threadId = data.thread_id;
+    upTo = data.created_at;
+    messageId = origin.messageId;
+  } else {
+    threadId = origin.threadId;
+    upTo = origin.before;
+  }
+  const { data, error } = await client
+    .from('messages')
+    .select(MESSAGE_COLUMNS)
+    .eq('thread_id', threadId)
+    .lte('created_at', upTo)
+    .order('created_at', { ascending: false })
+    .limit(n)
+    .returns<MessageRow[]>();
+  if (error) throw error;
+  if (!data?.length) return null;
+  const messages = data.map(messageFromRow).reverse();
+  return { threadId, messageId: messageId ?? messages[messages.length - 1]!.id, messages };
+}

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { AskBox } from '@/components/card/AskBox';
 import { CardHeader } from '@/components/card/CardHeader';
+import { CardOrigin } from '@/components/card/CardOrigin';
 import { Button, ErrorText, Loading, Notice } from '@/components/ui';
 import { answerLabel, dueLabel, kindLabel, shortDate } from '@/lib/format';
 import { success } from '@/lib/haptics';
@@ -223,6 +224,7 @@ export function DecisionView({ id, onAnswered }: { id: string | undefined; onAns
           </View>
         ) : null}
         <ErrorText>{actionError}</ErrorText>
+        <CardOrigin card={decision} />
       </View>
       </KeyboardForm>
     </View>

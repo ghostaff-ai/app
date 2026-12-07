@@ -11,7 +11,7 @@ import { PhotoView } from '@/components/photo/PhotoView';
 import { ProposalView } from '@/components/photo/ProposalView';
 import { StageTag } from '@/components/team/GhostStage';
 import { Button, ErrorText, Loading, Notice } from '@/components/ui';
-import { shortTime } from '@/lib/chat';
+import { firstLine, shortTime } from '@/lib/chat';
 import { decisionHref } from '@/lib/deck';
 import { useAgentOverview } from '@/lib/hooks/useAgentOverview';
 import { useMyLevels } from '@/lib/hooks/useChat';
@@ -169,10 +169,4 @@ export default function Agente() {
       </ScrollView>
     </View>
   );
-}
-
-/** A run's summary as one plain line: its first paragraph, without markdown marks. */
-function firstLine(summary: string): string {
-  const para = summary.trim().split(/\n\s*\n/)[0] ?? '';
-  return para.replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim();
 }

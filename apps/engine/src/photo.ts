@@ -6,6 +6,7 @@
 // the reply ends. Nothing outside Ghostaff changes: no approval card.
 
 import { agentPhotoPath, answerProposal, photoFormat, type ProposalAnswer, readPhoto } from '@ghostaff/shared/record';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { gitBlobSha } from './memory';
 import type { PhotoRow, RecordRepo } from './recordSync';
 import type { AgentTools, ToolSpec } from './tools';
@@ -19,6 +20,11 @@ export interface PhotoDeps {
   setPhoto(photo: PhotoRow): Promise<void>;
   /** How a member signs, for the commit («Cuentas (por Ana)»). */
   memberName(orgId: string, userId: string): Promise<string | null>;
+  /**
+   * The chat message in which the agent wrote the proposal it has now, for the card's «Cómo surgió» (card-screen.md,
+   * PR 4). Tied to the proposal's title, so a later one doesn't take it.
+   */
+  proposalFrom?(agentId: string, messageId: string): Promise<void>;
   now?: () => Date;
 }
 
@@ -178,4 +184,26 @@ export function photoTools(
       }
     },
   };
+}
+
+/**
+ * `proposalFrom` over Supabase with the service role: the message, and the title of the proposal it is the origin of.
+ * A proposal that already has an origin keeps it.
+ */
+export async function markProposalOrigin(admin: SupabaseClient, agentId: string, messageId: string): Promise<void> {
+  const { data, error } = await admin
+    .from('agent_photos')
+    .select('proposal, proposal_origin_title')
+    .eq('agent_id', agentId)
+    .maybeSingle<{ proposal: { title?: string } | null; proposal_origin_title: string | null }>();
+  if (error) throw error;
+  const title = data?.proposal?.title;
+  // A photo saved again with the same proposal keeps where the proposal started.
+  if (!title || data?.proposal_origin_title === title) return;
+  const { error: e2 } = await admin
+    .from('agent_photos')
+    .update({ proposal_origin_message: messageId, proposal_origin_title: title })
+    .eq('agent_id', agentId)
+    .eq('proposal->>title', title);
+  if (e2) throw e2;
 }

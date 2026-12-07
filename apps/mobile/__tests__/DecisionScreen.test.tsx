@@ -44,6 +44,8 @@ jest.mock('@/lib/writeAboutCard', () => ({ ...jest.requireActual('@/lib/writeAbo
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'http://engine' }) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', displayName: 'Álvaro' } }) }));
 // The page that rides on the phone's keyboard, made visible to the test.
+// What's under the answer has its own test (CardOrigin.test.tsx).
+jest.mock('@/lib/hooks/useCardOrigin', () => ({ useCardOrigin: () => ({ view: null, error: null, photo: null, runs: [] }) }));
 jest.mock('@/lib/keyboard', () => {
   const { View } = require('react-native');
   return {

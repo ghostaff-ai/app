@@ -7,9 +7,10 @@ import { useThreadRoute } from '@/lib/hooks/useChat';
 // General (general-chat.md), so it opens that.
 
 export default function Conversacion() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, m } = useLocalSearchParams<{ id: string; m?: string }>();
   const route = useThreadRoute(id ?? null);
   if (route === undefined) return <Loading />;
   if (!route) return <Notice title="No encontramos esta conversación" body="Puede que ya no puedas ver a este agente." />;
-  return <Redirect href={route as Href} />;
+  // A card's «Ver en el chat» (card-screen.md, PR 4) opens it at the message it started in.
+  return <Redirect href={(m && route.startsWith('/chat/') ? `${route}?m=${encodeURIComponent(m)}` : route) as Href} />;
 }
