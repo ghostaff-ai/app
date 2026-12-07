@@ -37,6 +37,7 @@ import type { PastRun, TranscriptStore } from './transcripts';
 import type { RecordOrg } from './recordSync';
 import { agentSecretName, readAiSecret, type Vault } from './vault';
 import { log, nameOnly } from './log';
+import { type NoSpare, SPARE, type SpareStore, spareOf } from './spareCredit';
 
 /** What an agent on our runner runs with (its row in `agents`). */
 export interface RunnerAgent {
@@ -472,7 +473,7 @@ async function launch(
   deps: JobDeps & { runner: RunnerDeps },
   agent: RunnerAgent,
   r: {
-    origin: 'person' | 'schedule' | 'routine';
+    origin: 'person' | 'schedule' | 'routine' | 'fill';
     requestedBy: string | null;
     threadId: string | null;
     messageId: string | null;
@@ -609,15 +610,19 @@ export function madridDayStart(now: Date): Date {
 async function holdBack(runner: RunnerDeps, a: RunnerAgent, now: Date): Promise<SkipReason | null> {
   if (await runner.store.runningSince(a.id)) return 'busy';
   if (a.maxRunsPerDay !== null && (await runner.store.scheduledRunsSince(a.id, madridDayStart(now))) >= a.maxRunsPerDay) return 'daily_cap';
-  if (a.ci) {
-    const org = await runner.record(a.orgId);
-    if (!org || org.host !== 'github' || !runner.ciQueued) return 'ci_unreadable';
-    try {
-      if ((await runner.ciQueued(org.installation, a.ci.repo)) > a.ci.maxQueued) return 'ci_busy';
-    } catch (e) {
-      log.error('engine.run.ciQueue.read.failed', { repo: a.ci.repo, error: e });
-      return 'ci_unreadable';
-    }
+  return ciHold(runner, a);
+}
+
+/** Whether the CI the agent's pull requests share holds it back: too much queued, or unreadable. */
+async function ciHold(runner: RunnerDeps, a: RunnerAgent): Promise<'ci_busy' | 'ci_unreadable' | null> {
+  if (!a.ci) return null;
+  const org = await runner.record(a.orgId);
+  if (!org || org.host !== 'github' || !runner.ciQueued) return 'ci_unreadable';
+  try {
+    if ((await runner.ciQueued(org.installation, a.ci.repo)) > a.ci.maxQueued) return 'ci_busy';
+  } catch (e) {
+    log.error('engine.run.ciQueue.read.failed', { repo: a.ci.repo, error: e });
+    return 'ci_unreadable';
   }
   return null;
 }
@@ -684,6 +689,65 @@ export async function startScheduled(chat: ChatDeps, deps: JobDeps): Promise<num
   return started;
 }
 
+/** Why an agent that fills spare use gets no extra run on this tick. */
+export type FillHeld = 'busy' | 'day_cap' | 'nothing_to_do' | 'failed_today' | 'fire_soon' | 'no_subscription' | 'no_record' | 'ci_busy' | 'ci_unreadable' | NoSpare;
+
+/**
+ * Whether the agent gets no extra run now, and why (spareCredit.ts): another of its runs is going; it had
+ * SPARE.maxPerDay extra runs today (Madrid); its latest timetable or extra run today found nothing to do,
+ * or failed; its timetable fires within SPARE.quietBeforeFireMs; the subscription a run would use has no
+ * spare weekly use; or its CI holds it back as it holds back its timetable.
+ */
+async function fillHeld(chat: ChatDeps, runner: RunnerDeps, spare: SpareStore, a: RunnerAgent, now: Date): Promise<{ held: FillHeld } | { used: number; budget: number }> {
+  if (await runner.store.runningSince(a.id)) return { held: 'busy' };
+  const today = madridDayStart(now);
+  if ((await spare.fillRunsSince(a.id, today)) >= SPARE.maxPerDay) return { held: 'day_cap' };
+  const last = await spare.lastOwnRun(a.id, today);
+  if (last?.state === 'failed') return { held: 'failed_today' };
+  if (last && !last.noteworthy) return { held: 'nothing_to_do' };
+  if (a.schedule && firedBetween(a.schedule, now, new Date(now.getTime() + SPARE.quietBeforeFireMs))) return { held: 'fire_soon' };
+  const subscription = await pickSubscription(chat, runner, a.orgId);
+  if ('why' in subscription) return { held: 'no_subscription' };
+  const verdict = spareOf(await spare.connectionLimits(subscription.id), now);
+  if (!verdict.spare) return { held: verdict.why };
+  if (!(await runner.record(a.orgId))) return { held: 'no_record' };
+  const ci = await ciHold(runner, a);
+  if (ci) return { held: ci };
+  return { used: verdict.used, budget: verdict.budget };
+}
+
+/**
+ * On the tick, after the timetables: an extra run of each agent an owner opted in (agents.fills_spare) while
+ * the organisation's subscription is behind its week's pace (spareCredit.ts). Its timetable's own `ritmo`
+ * caps only the timetable; these runs have their own day's cap. Nothing is kept for a tick without one:
+ * every tick would add a row; why is logged instead, except a run going, which is most ticks.
+ */
+export async function startFills(chat: ChatDeps, deps: JobDeps, spare: SpareStore): Promise<number> {
+  const runner = deps.runner;
+  if (!runner) return 0;
+  const now = runner.now ? runner.now() : new Date();
+  let started = 0;
+  for (const a of await spare.fillingAgents()) {
+    try {
+      const why = await fillHeld(chat, runner, spare, a, now);
+      if ('held' in why) {
+        if (why.held !== 'busy') log.info('engine.run.fill.held', { agentId: a.id, reason: why.held });
+        continue;
+      }
+      await launch({ ...deps, runner }, a, { origin: 'fill', requestedBy: null, threadId: null, messageId: null });
+      log.info('engine.run.fill.started', { agentId: a.id, weekUsed: why.used, weekBudget: why.budget });
+      started += 1;
+    } catch (e) {
+      if (e instanceof RunBusy) continue; // a person's or the timetable's run got there between the check and the launch
+      log.error('engine.run.fill.start.failed', { agentId: a.id, error: e });
+      const runId = (e as { runId?: string }).runId;
+      const agent = runId ? await chat.chat.agent(a.id) : null;
+      if (runId && agent) await failRun(chat, deps, { id: runId, messageId: null, threadId: null }, agent, NOT_STARTED);
+    }
+  }
+  return started;
+}
+
 /** The run's prompt, in the spirit of ghostaff-ai/agents' componer_prompt. */
 export function composePrompt(p: {
   agent: RunnerAgent;
@@ -709,6 +773,8 @@ export function composePrompt(p: {
   heard?: string;
   /** An earlier execution of this same run stopped at its subscription's limit (runResume.ts). */
   resumed?: boolean;
+  /** An extra run from the subscription's spare weekly use (spareCredit.ts), not its timetable. */
+  extra?: boolean;
 }): string {
   const { agent, orgName } = p;
   const instructions = agentInstructionsPath(agent.slug);
@@ -813,6 +879,14 @@ export function composePrompt(p: {
         'AGENTS.md del registro. Si no sale nada duradero, no escribas nada.\n' +
         'Tu último mensaje es lo que le llega en su hilo de Ghostaff: escríbelo para esa persona, con la forma de arriba.\n' +
         `<indicacion>\n${p.request.text}\n</indicacion>`,
+    );
+  } else if (p.extra) {
+    parts.push(
+      `Esta es una ejecución extra, fuera de tu horario: a la suscripción de ${orgName} le sobra uso esta semana, que se perdería. ` +
+        'Trabaja como en un turno de tu horario, en lo siguiente que te toque según tus instrucciones. ' +
+        'Tu último mensaje llega a cada persona que trabaja contigo, en su chat contigo en Ghostaff: escríbelo para ellas, con la forma de arriba. ' +
+        'Lo que ya les contaste hoy (míralo con `ghostaff ejecuciones`) no se lo repitas. ' +
+        `Si no hay nada que hacer, o solo tendrías que repetir algo ya dicho, tu último mensaje es exactamente \`${NOTHING_NEW}\`, sin nada más: no les llega nada y no te vuelvo a lanzar hoy.`,
     );
   } else {
     parts.push(
@@ -947,6 +1021,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       heard,
       // Read only when the runner could not carry on the conversation: then it starts over, told so.
       resumed: (run.resumes ?? 0) > 0,
+      extra: run.origin === 'fill',
     }),
     model: agent.model,
     tools: agent.tools,

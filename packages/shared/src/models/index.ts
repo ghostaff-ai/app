@@ -330,6 +330,8 @@ export interface Agent {
   accounts: string[] | null;
   /** On our runner: the organisation's keys it gets, as variable → key name (agents.secrets). Names only, never a value. */
   secrets: Record<string, string>;
+  /** On our runner: whether it gets extra runs while the organisation's subscription has spare weekly use (agents.fills_spare). */
+  fillsSpare: boolean;
   createdAt: string;
 }
 
@@ -344,8 +346,8 @@ export interface AgentRun {
   id: string;
   orgId: string;
   agentId: string;
-  /** `routine`: one of the agent's routines started it (agent-routines.md). */
-  origin: 'person' | 'schedule' | 'routine';
+  /** `routine`: one of the agent's routines started it (agent-routines.md); `fill`: an extra run from spare subscription use. */
+  origin: 'person' | 'schedule' | 'routine' | 'fill';
   state: 'running' | 'done' | 'failed' | 'skipped';
   summary: string | null;
   noteworthy: boolean;

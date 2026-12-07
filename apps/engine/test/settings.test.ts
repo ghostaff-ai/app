@@ -511,3 +511,42 @@ describe('how the AI accounts are picked (multiple-ai-accounts.md, decision 2)',
     expect(calls).toEqual([]);
   });
 });
+
+describe('extra runs from spare weekly use (spareCredit.ts)', () => {
+  const tool = SETTING_TOOLS.find((t) => t.name === 'settings_agent_fills_spare')!;
+  const main = '20000000-0000-0000-0000-000000000001';
+  const desarrollo = '20000000-0000-0000-0000-000000000002';
+  const comercial = '20000000-0000-0000-0000-000000000003';
+  const rows = [
+    { id: main, org_id: 'o', name: 'Dirección', ghost: 'secretaria', is_main: true, department: 'direccion', member_default: 'talk', runner: 'chat', accounts: null, fills_spare: false, created_at: '' },
+    { id: desarrollo, org_id: 'o', name: 'Desarrollo', ghost: 'base', is_main: false, department: 'producto', member_default: 'read', runner: 'ghostaff', accounts: null, fills_spare: false, created_at: '' },
+    { id: comercial, org_id: 'o', name: 'Comercial', ghost: 'base', is_main: false, department: 'marketing', member_default: 'read', runner: 'chat', accounts: null, created_at: '' },
+  ];
+  const ctxWith = () => {
+    const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: rows, error: null }) };
+    const calls: unknown[] = [];
+    const client = { from: () => query, rpc: async (...a: unknown[]) => (calls.push(a), { data: null, error: null }) } as unknown as SupabaseClient;
+    return { ctx: { client, orgId: 'o', agentId: main } as SettingsContext, calls };
+  };
+
+  it('is a setting the main agent proposes and an owner approves', () => {
+    expect(DATABASE_FUNCTIONS.set_agent_fills_spare).toEqual({ reach: 'agent', tool: 'settings_agent_fills_spare' });
+    expect(tool.writes).toBe(true);
+  });
+
+  it('shows now and after, and sets it through the function the screen calls', async () => {
+    const { ctx, calls } = ctxWith();
+    const card = await tool.describe!(ctx, { agent_id: desarrollo, fills: true });
+    expect(card.label).toBe('Dar turnos extra a Desarrollo');
+    expect(card.preview).toMatch(/^Ahora: trabaja solo en su horario.*\nDespués: aprovecha el crédito que sobra/);
+    await tool.run(ctx, { agent_id: desarrollo, fills: true });
+    expect(calls).toEqual([['set_agent_fills_spare', { target_agent: desarrollo, fills: true }]]);
+  });
+
+  it('only for an agent with its own runner, and only true or false', async () => {
+    const { ctx, calls } = ctxWith();
+    await expect(tool.describe!(ctx, { agent_id: comercial, fills: true })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.run(ctx, { agent_id: desarrollo, fills: 'yes' })).rejects.toBeInstanceOf(SettingError);
+    expect(calls).toEqual([]);
+  });
+});

@@ -40,6 +40,9 @@ import { type ExistingKeyRow, gcloud, putSecret, readSecretValue, registeredRow,
 //     the permissions, see docs/architecture.md, «Other repos»)
 //   … --runner ghostaff --only legal --on-demand
 //     (the same, without the timetable: it runs only when written to, and its old job keeps the timetable)
+//   pnpm --filter @ghostaff/sync org fills-spare --org ordago --only desarrollo [--off]
+//     (those agents on our runner take extra runs while the subscription has spare weekly use, or stop:
+//     the switch an owner has in the agent's settings, for a founder at a terminal; the engine's spareCredit.ts)
 //   pnpm --filter @ghostaff/sync org set-secret --org ordago --name elevenlabs [--label ElevenLabs] [--maker elevenlabs]
 //     (an organisation's secret into the vault of the environment the service-role key opens, for the agents
 //     whose `secrets` name it; the value at a hidden prompt, or piped on stdin, never as an argument; with
@@ -312,6 +315,23 @@ async function addMember(opts: { org: string; email: string; name: string; role:
   console.log(`${email} is ${opts.role} of ${opts.org}, signs as ${opts.name}`);
 }
 
+async function fillsSpare(opts: { org: string; only: string[]; on: boolean }) {
+  const db = admin();
+  const orgId = await orgBySlug(db, opts.org);
+  const { data, error } = await db
+    .from('agents')
+    .update({ fills_spare: opts.on })
+    .eq('org_id', orgId)
+    .in('slug', opts.only)
+    .or('runner.eq.ghostaff,is_main.eq.true')
+    .select('slug');
+  if (error) throw error;
+  const done = new Set((data ?? []).map((r: { slug: string }) => r.slug));
+  const missed = opts.only.filter((s) => !done.has(s));
+  if (missed.length) throw new Error(`Not on our runner in ${opts.org}, or no such agent: ${missed.join(', ')} (changed: ${[...done].join(', ') || 'none'})`);
+  console.log(`${[...done].join(', ')} ${opts.on ? 'now take extra runs from spare weekly use' : 'no longer take extra runs'}`);
+}
+
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
   const { values } = parseArgs({
@@ -332,6 +352,7 @@ async function main() {
       writes: { type: 'string' },
       prs: { type: 'string' },
       'on-demand': { type: 'boolean', default: false },
+      off: { type: 'boolean', default: false },
       provider: { type: 'string' },
       dir: { type: 'string' },
       label: { type: 'string' },
@@ -358,6 +379,11 @@ async function main() {
       if (prs?.length && (runner !== 'ghostaff' || !only?.length)) throw new Error('--prs goes with --runner ghostaff and --only');
       return addAgents({ org: need('org'), from: need('from'), runner, only, writes, prs, onDemand: !!values['on-demand'] });
     }
+    case 'fills-spare': {
+      const only = values.only?.split(',').map((s) => s.trim()).filter(Boolean);
+      if (!only?.length) throw new Error('--only names the agents, by slug');
+      return fillsSpare({ org: need('org'), only, on: !values.off });
+    }
     case 'set-secret':
       return setSecret({ org: need('org'), name: need('name'), label: values.label, maker: values.maker });
     case 'register-secrets':
@@ -376,7 +402,7 @@ async function main() {
       return;
     }
     default:
-      throw new Error('Commands: por-decidir, add-org, add-member, set-record, add-agents, set-secret, register-secrets, import-health');
+      throw new Error('Commands: por-decidir, add-org, add-member, set-record, add-agents, fills-spare, set-secret, register-secrets, import-health');
   }
 }
 

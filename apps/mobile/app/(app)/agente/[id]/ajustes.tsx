@@ -1,10 +1,10 @@
 import { describeError } from '@ghostaff/shared';
 import type { Agent } from '@ghostaff/shared';
-import { deleteAgent, getAgent } from '@ghostaff/shared/services';
+import { deleteAgent, getAgent, setAgentFillsSpare } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
-import { Brain, Clock, Eye, LinkSimple, Prohibit } from '@/components/icons';
+import { ScrollView, Switch, Text, View } from 'react-native';
+import { Brain, Clock, Eye, Lightning, LinkSimple, Prohibit } from '@/components/icons';
 import { Button, ErrorText, LEVEL_NAMES, ListRow, ListSection, Loading, Notice, RowIcon } from '@/components/ui';
 import { useMyLevels } from '@/lib/hooks/useChat';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
@@ -15,7 +15,9 @@ import { supabase } from '@/lib/supabase';
 // whoever may talk to it and its «Memoria» for whoever may see it. Its chat is
 // the one everyone with access shares (group-chat-per-agent.md): who reads and
 // who writes there is «Quién puede». An owner sets that and which connected
-// accounts it uses, and can remove it (two taps, so not by accident).
+// accounts it uses, and can remove it (two taps, so not by accident). On an
+// agent with its own runner, an owner also chooses whether it takes extra runs
+// while the subscription has weekly use to spare (the engine's spareCredit.ts).
 
 export default function AjustesDelAgente() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -45,6 +47,17 @@ export default function AjustesDelAgente() {
   if (!agent) return <Notice title="No encontramos este agente" body={error ?? undefined} />;
   const owner = active?.role === 'owner' && active.id === agent.orgId;
   const level = levels[agent.id];
+
+  const toggleFills = async (on: boolean) => {
+    setError(null);
+    setAgent({ ...agent, fillsSpare: on });
+    try {
+      await setAgentFillsSpare(supabase, agent.id, on);
+    } catch (e) {
+      setAgent({ ...agent, fillsSpare: !on });
+      setError(describeError(e).text);
+    }
+  };
 
   const remove = async () => {
     setBusy(true);
@@ -105,6 +118,21 @@ export default function AjustesDelAgente() {
             chevron
             onPress={() => router.push(`/herramientas/${agent.id}`)}
           />
+          {agent.runner === 'ghostaff' || agent.isMain ? (
+            <ListRow
+              leading={<RowIcon icon={Lightning} />}
+              title="Aprovechar el crédito que sobra"
+              subtitle="Turnos extra cuando la suscripción va por debajo de lo que toca esta semana"
+              trailing={
+                <Switch
+                  testID="agent-fills-spare"
+                  accessibilityLabel={`${agent.name} aprovecha el crédito que sobra`}
+                  value={agent.fillsSpare}
+                  onValueChange={(on) => void toggleFills(on)}
+                />
+              }
+            />
+          ) : null}
           {agent.isMain ? null : (
             <ListRow
               leading={<RowIcon icon={Prohibit} tone="danger" />}

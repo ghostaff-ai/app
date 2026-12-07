@@ -33,7 +33,7 @@ export interface RunRecord {
   orgId: string;
   agentId: string;
   /** `routine`: one of the agent's routines started it (agent-routines.md). */
-  origin: 'person' | 'schedule' | 'routine';
+  origin: 'person' | 'schedule' | 'routine' | 'fill';
   state: 'running' | 'done' | 'failed';
   threadId: string | null;
   messageId: string | null;

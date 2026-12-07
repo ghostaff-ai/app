@@ -46,7 +46,7 @@ import { resumeDue } from './runResume';
 import type { ChatDeps } from './chat';
 import { retryPausedReplies } from './chat';
 import { linkTools } from './links';
-import { cloudRunLauncher, supabaseJobStore, supabaseRunnerStore } from './jobsStore';
+import { cloudRunLauncher, supabaseJobStore, supabaseRunnerStore, supabaseSpareStore } from './jobsStore';
 import { supabaseOrgSecretStore } from './orgSecrets';
 import { supabaseTranscriptStore, sweepTranscripts } from './transcripts';
 import { drainSoon, pushFromEnv, pushTick, supabaseOutboxStore } from './notify';
@@ -54,7 +54,7 @@ import { startRoutines, supabaseRoutineStore } from './routines';
 import { supabaseInterviewStore } from './interview';
 import { supabaseWaysInStore } from './waysIn';
 import { nudgeInterviews } from './interviewTurns';
-import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startScheduled } from './runner';
+import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startFills, startScheduled } from './runner';
 import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, vertexTranscriber } from './transcribe';
 import { supabaseVoiceNoteStore } from './voiceNotes';
 import { supabaseRunOutboxStore } from './runOutbox';
@@ -342,6 +342,7 @@ const recordPush: RecordPushDeps = {
 };
 const githubRecordToken = githubAppId && githubAppKey ? freshRepoToken(async () => ({ appId: githubAppId, privateKey: githubAppKey })) : null;
 const routineStore = supabaseRoutineStore(admin);
+const spareStore = supabaseSpareStore(admin);
 const cronCallers = (process.env.CRON_CALLERS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 
 // The minute tick (Cloud Scheduler → POST /cron): records, syncs, runs, routines, paused replies, digests, pushes.
@@ -395,6 +396,8 @@ const cron = {
       // Replies paused because every AI account was at its limit (chat.ts).
       repliesRetried: { run: () => retryPausedReplies(chatDeps), fallback: 0 },
       started: { run: () => startScheduled(chatDeps, jobs), fallback: 0 },
+      // After the timetables, so a fire takes its agent first: extra runs from spare weekly use (spareCredit.ts).
+      filled: { run: () => startFills(chatDeps, jobs, spareStore), fallback: 0 },
       // Routines (agent-routines.md).
       routines: { run: () => startRoutines(chatDeps, jobs, routineStore), fallback: 0 },
       // Dirección's interview: offers nobody answered, and the morning question nobody answered (interviewTurns.ts).

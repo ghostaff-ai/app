@@ -9,6 +9,7 @@ import type { GoogleAuth } from 'google-auth-library';
 import type { ChatAgent } from './chat';
 import { type JobStore, type LaunchJob, RunBusy, type RunRecord } from './jobs';
 import { MAIN_AGENT_RUN, type RunnerAgent, type RunnerStore } from './runner';
+import type { SpareStore } from './spareCredit';
 
 function check<T>(r: { data: T; error: unknown }): T {
   if (r.error) throw r.error;
@@ -376,5 +377,45 @@ export function cloudRunLauncher(auth: GoogleAuth): LaunchJob {
       validateStatus: () => true,
     });
     if (res.status < 200 || res.status >= 300) throw new Error(`Cloud Run ${res.status} starting ${job.name}`);
+  };
+}
+
+/** Extra runs from spare weekly use (spareCredit.ts), with the service role. */
+export function supabaseSpareStore(admin: SupabaseClient): SpareStore {
+  return {
+    async fillingAgents() {
+      const rows = check(await admin.from('agents').select(RUNNER_AGENT).or(ON_RUNNER).eq('fills_spare', true).returns<RunnerAgentRow[]>());
+      return (rows ?? []).map(toRunnerAgent);
+    },
+    async fillRunsSince(agentId, since) {
+      const { count, error } = await admin
+        .from('agent_runs')
+        .select('id', { count: 'exact', head: true })
+        .eq('agent_id', agentId)
+        .eq('origin', 'fill')
+        .not('nonce_hash', 'is', null)
+        .gte('started_at', since.toISOString());
+      if (error) throw error;
+      return count ?? 0;
+    },
+    async lastOwnRun(agentId, since) {
+      const r = check(
+        await admin
+          .from('agent_runs')
+          .select('state, noteworthy')
+          .eq('agent_id', agentId)
+          .in('origin', ['schedule', 'fill'])
+          .in('state', ['done', 'failed'])
+          .gte('started_at', since.toISOString())
+          .order('finished_at', { ascending: false, nullsFirst: false })
+          .limit(1)
+          .maybeSingle(),
+      ) as { state: 'done' | 'failed'; noteworthy: boolean } | null;
+      return r;
+    },
+    async connectionLimits(connectionId) {
+      const r = check(await admin.from('connections').select('limits').eq('id', connectionId).maybeSingle()) as { limits: unknown } | null;
+      return r ? limitsFromRow(r.limits) : null;
+    },
   };
 }

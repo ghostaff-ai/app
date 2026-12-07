@@ -125,7 +125,7 @@ function briefOf(input: unknown): string | null {
 
 type RunRow = { agent_id: string; origin: string; state: string; summary: string | null; brief: string | null; started_at: string; finished_at: string | null };
 
-const ORIGIN_WORDS: Record<string, string> = { person: 'se lo pidió alguien', schedule: 'su horario', routine: 'una tarea programada' };
+const ORIGIN_WORDS: Record<string, string> = { person: 'se lo pidió alguien', schedule: 'su horario', routine: 'una tarea programada', fill: 'un turno extra, con el crédito que sobraba' };
 
 /** The main agent's tools in a turn a person asked for. */
 export function delegationTools(ctx: DelegationContext): AgentTools {

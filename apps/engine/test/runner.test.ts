@@ -27,8 +27,10 @@ import {
   type RunnerAgent,
   type RunnerStore,
   type SkipReason,
+  startFills,
   startScheduled,
 } from '../src/runner';
+import type { SpareStore } from '../src/spareCredit';
 import { NO_TOOLS } from '../src/tools';
 import { agentSecretName, aiSecretName, legacyAiSecretName, MemoryVault } from '../src/vault';
 
@@ -1867,3 +1869,125 @@ describe('when a paused run carries on (runResume.ts)', () => {
     expect(whenText(new Date('2026-11-26T21:01:00Z'), at)).toBe('el jueves a las 22:01');
   });
 });
+
+/** Extra runs (spareCredit.ts) over the harness's runs and limits, as jobsStore.ts supabaseSpareStore reads them. */
+function spareStore(t: ReturnType<typeof setup>, filling: string[]): SpareStore {
+  return {
+    fillingAgents: async () => [...t.agents.values()].filter((a) => filling.includes(a.id)).map((a) => ({ ...a })),
+    fillRunsSince: async (id, since) =>
+      [...t.runs.values()].filter((r) => r.agentId === id && r.origin === 'fill' && r.nonceHash && r.startedAt! >= since.toISOString()).length,
+    lastOwnRun: async (id, since) => {
+      const own = [...t.runs.values()].filter(
+        (r) => r.agentId === id && (r.origin === 'schedule' || r.origin === 'fill') && (r.state === 'done' || r.state === 'failed') && r.startedAt! >= since.toISOString(),
+      );
+      const last = own.at(-1);
+      return last ? { state: last.state as 'done' | 'failed', noteworthy: !!(last as { noteworthy?: boolean }).noteworthy } : null;
+    },
+    connectionLimits: async (id) => t.limits.get(id) ?? {},
+  };
+}
+
+describe('extra runs from spare weekly use', () => {
+  // 10:00 UTC on Monday 7 December; the week resets on Wednesday at 05:00, so 0.744 of it is gone by.
+  const NOW = new Date('2026-12-07T10:00:00Z');
+  const week = (used: number, readAt = '2026-12-07T09:00:00.000Z'): Limits => ({
+    sevenDay: { utilization: used, resetsAt: '2026-12-09T05:00:00.000Z', status: 'allowed' },
+    fiveHour: { utilization: 0.1, resetsAt: '2026-12-07T13:00:00.000Z', status: 'allowed' },
+    readAt,
+  });
+  const fill = (used: number, over: { readAt?: string; filling?: string[] } = {}) => {
+    const t = setup({ now: NOW });
+    t.limits.set(t.subscriptionOf(ORG), week(used, over.readAt));
+    const spare = spareStore(t, over.filling ?? [LEGAL]);
+    const tick = (at?: string) => {
+      if (at) t.setNow(new Date(at));
+      return startFills(t.chatDeps, t.jobDeps, spare);
+    };
+    const finish = async (noteworthy: boolean, ok = true) => {
+      const env = t.launched.at(-1)!.env;
+      await t.report({ run: env.GHOSTAFF_RUN, nonce: env.GHOSTAFF_NONCE, ok, noteworthy, text: noteworthy ? 'Hecho: un PR.' : 'SIN NOVEDAD' });
+    };
+    return { t, tick, finish };
+  };
+
+  it('starts one while the subscription is behind its week by the margin: an extra run, apart from the timetable', async () => {
+    const { t, tick } = fill(0.36);
+    expect(await tick()).toBe(1);
+    const run = t.runs.get(t.launched[0]!.env.GHOSTAFF_RUN!)!;
+    expect(run).toMatchObject({ agentId: LEGAL, origin: 'fill', requestedBy: null, threadId: null });
+    // Not the timetable's: it does not count against its `ritmo`.
+    expect(t.skipped).toEqual([]);
+    const spec = (await (await t.fetchSpec(run.id, t.launched[0]!.env.GHOSTAFF_NONCE!)).json()) as { prompt: string };
+    expect(spec.prompt).toContain('Esta es una ejecución extra, fuera de tu horario');
+    expect(spec.prompt).toContain('no se lo repitas');
+    expect(spec.prompt).not.toContain('Te ha lanzado tu horario');
+  });
+
+  it('none while one of its runs is going, and none for an agent nobody opted in', async () => {
+    const { t, tick } = fill(0.36);
+    expect(await tick()).toBe(1);
+    expect(await tick('2026-12-07T10:05:00Z')).toBe(0);
+    expect(t.launched).toHaveLength(1);
+    const off = fill(0.36, { filling: [] });
+    expect(await off.tick()).toBe(0);
+  });
+
+  it('none on pace, past the ceiling, or from a reading too old to say', async () => {
+    expect(await fill(0.7).tick()).toBe(0);
+    expect(await fill(0.36, { readAt: '2026-12-07T03:00:00.000Z' }).tick()).toBe(0);
+    const { t, tick } = fill(0.36);
+    t.limits.delete(t.subscriptionOf(ORG));
+    expect(await tick()).toBe(0);
+  });
+
+  it('goes on while runs find work; after one that found nothing, or failed, none until the next Madrid day', async () => {
+    const { t, tick, finish } = fill(0.36);
+    expect(await tick()).toBe(1);
+    await finish(true);
+    expect(await tick('2026-12-07T10:30:00Z')).toBe(1);
+    await finish(false);
+    expect(await tick('2026-12-07T11:00:00Z')).toBe(0);
+    // Madrid's next day starts at 23:00 UTC (with a fresh reading: the one above is too old by then).
+    t.limits.set(t.subscriptionOf(ORG), week(0.4, '2026-12-07T23:00:00.000Z'));
+    expect(await tick('2026-12-07T23:05:00Z')).toBe(1);
+    await finish(false, false);
+    expect(await tick('2026-12-07T23:30:00Z')).toBe(0);
+    expect(t.launched).toHaveLength(3);
+  });
+
+  it('a timetable run that found nothing stops them for the day too', async () => {
+    const { t, tick } = fill(0.36);
+    t.agents.set(LEGAL, spec(legal, { schedule: '0 9 * * *', lastScheduledAt: '2026-12-07T07:00:00.000Z' }));
+    t.setNow(new Date('2026-12-07T08:01:00Z')); // 09:01 in Madrid
+    expect(await startScheduled(t.chatDeps, t.jobDeps)).toBe(1);
+    const env = t.launched[0]!.env;
+    await t.report({ run: env.GHOSTAFF_RUN, nonce: env.GHOSTAFF_NONCE, ok: true, noteworthy: false, text: 'SIN NOVEDAD' });
+    expect(await tick('2026-12-07T10:00:00Z')).toBe(0);
+  });
+
+  it('at most SPARE.maxPerDay a Madrid day', async () => {
+    const { t, tick, finish } = fill(0.36);
+    let started = 0;
+    for (let i = 0; i < 10; i += 1) {
+      started += await tick(new Date(NOW.getTime() + i * 10 * 60_000).toISOString());
+      if (t.launched.length === started && started > 0) await finish(true);
+    }
+    expect(started).toBe(8);
+  });
+
+  it('none in the half hour before its timetable fires, which would then find it busy', async () => {
+    const { t, tick } = fill(0.36);
+    t.agents.set(LEGAL, spec(legal, { schedule: '0 12 * * *', lastScheduledAt: '2026-12-06T11:00:00.000Z' }));
+    expect(await tick('2026-12-07T10:31:00Z')).toBe(0); // 11:31 in Madrid
+    expect(await tick('2026-12-07T10:29:00Z')).toBe(1);
+  });
+
+  it('held by the CI its pull requests share, as its timetable is', async () => {
+    const t = setup({ now: NOW, ciQueued: 9 });
+    t.limits.set(t.subscriptionOf(ORG), week(0.36));
+    t.agents.set(LEGAL, spec(legal, { ci: { repo: 'ordago-app/ordago-apps', maxQueued: 4 } }));
+    expect(await startFills(t.chatDeps, t.jobDeps, spareStore(t, [LEGAL]))).toBe(0);
+    expect(t.ciAsked).toEqual([[7, 'ordago-app/ordago-apps']]);
+  });
+});
+
