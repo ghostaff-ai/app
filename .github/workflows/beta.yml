@@ -3,13 +3,32 @@ name: Beta
 # Every push to develop reaches the beta app on Álvaro's phone by itself
 # (AGENTS.md, «Branches»), once CI (typecheck, unit, database and end-to-end
 # tests) has passed on it. For each platform, the fingerprint of the app's
-# native side decides how:
-#   - a beta build with this fingerprint exists: publish the change over the
-#     air (EAS Update, branch `beta`); the app picks it up on its next launch;
-#   - none exists (a native module or a config plugin changed): start a new
-#     beta build; iPhone goes to TestFlight, Android is an APK to install from
-#     its link (profile `beta-apk`). The update for it lands with the build.
-# Same pattern as cultuvilla/app's mobile-ota, with Expo's own action deciding.
+# native side decides how (scripts/beta-build-decision.mjs):
+#   - a beta build with this fingerprint exists, or is on its way: publish the
+#     change over the air (EAS Update, branch `beta`); the app picks it up on
+#     its next launch;
+#   - none exists (a native module or a config plugin changed): build it, and
+#     publish the update for it too;
+#   - the newest build of this fingerprint failed and none works: build
+#     nothing and say so. Building it again would fail again: in November 2026
+#     11 of the month's 41 builds were retries of three broken iOS fingerprints,
+#     started by every push until the free plan's builds ran out. Fix the
+#     cause (which changes the fingerprint), or run this workflow by hand with
+#     `force_build` when the failure was Expo's and not ours.
+#
+# Where each platform builds (2026-12-07, Álvaro):
+#   - iPhone on EAS's servers (profile `beta`), sent to TestFlight. It needs a Mac.
+#   - Android here, on GitHub's runner (`eas build --local`, profile
+#     `beta-apk`), so it spends none of EAS's builds; CI's end-to-end lane
+#     already builds a release APK the same way. Expo's signing key and the
+#     `preview` environment's values come from EAS as on its servers, so the
+#     APK installs over the previous one. `eas upload` then registers it on
+#     EAS with its fingerprint (the next push finds it and only updates) and
+#     gives the link to install it from the phone, printed in this run's
+#     summary and in a notice. A local build that fails registers nothing, so
+#     the next push tries again: that spends the runner's minutes, not EAS's
+#     builds.
+#
 # Needs the EXPO_TOKEN secret (account ghostaff.ai); without it this run does
 # nothing and says so.
 
@@ -21,8 +40,13 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [develop]
-    # A CI run dispatched by hand on develop counts like a push.
+  # A CI run dispatched by hand on develop counts like a push.
   workflow_dispatch:
+    inputs:
+      force_build:
+        description: Build even if the last build of this fingerprint failed
+        type: boolean
+        default: false
 
 concurrency:
   group: beta
@@ -47,7 +71,7 @@ jobs:
       # request, everything the pull request changed.
       - id: diff
         run: |
-          if [ "${{ github.event_name }}" = workflow_dispatch ] || git diff --name-only HEAD^1 HEAD | grep -qE '^(apps/mobile|packages/shared)/|^pnpm-lock\.yaml$|^\.github/workflows/beta\.yml$'; then
+          if [ "${{ github.event_name }}" = workflow_dispatch ] || git diff --name-only HEAD^1 HEAD | grep -qE '^(apps/mobile|packages/shared)/|^pnpm-lock\.yaml$|^\.github/workflows/beta\.yml$|^scripts/beta-build-decision\.mjs$'; then
             echo "app=true" >> "$GITHUB_OUTPUT"
           else
             echo "app=false" >> "$GITHUB_OUTPUT"
@@ -59,25 +83,32 @@ jobs:
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Android's build runs here: a release build takes about 20 minutes.
+    timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: ios
             profile: beta
-            submit: true
+            timeout: 30
           - platform: android
             profile: beta-apk
-            submit: false
+            timeout: 75
     env:
       # app.config.ts picks the beta's project, bundle id and name from this, as
       # the beta build profiles do; the fingerprint must be computed the same way.
       APP_ENV: beta
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      PLATFORM: ${{ matrix.platform }}
+      PROFILE: ${{ matrix.profile }}
+    defaults:
+      run:
+        working-directory: apps/mobile
     steps:
       - name: Skip without EXPO_TOKEN
         id: token
+        working-directory: .
         run: |
           if [ -z "$EXPO_TOKEN" ]; then
             echo "::notice::EXPO_TOKEN is not set, so nothing reaches the beta app. Add it in the repo's Actions secrets."
@@ -85,7 +116,6 @@ jobs:
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
-
       - if: steps.token.outputs.ok == 'true'
         uses: actions/checkout@v5
         with:
@@ -99,6 +129,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - if: steps.token.outputs.ok == 'true'
+        working-directory: .
         run: pnpm install --frozen-lockfile
       - if: steps.token.outputs.ok == 'true'
         uses: expo/expo-github-action@v9
@@ -106,15 +137,68 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
-      - name: Build or update
+      # The beta's Supabase keys live in EAS's `preview` environment, as for the
+      # beta builds; computed without them the fingerprint could differ.
+      - name: Fingerprint
+        id: fingerprint
         if: steps.token.outputs.ok == 'true'
-        uses: expo/expo-github-action/continuous-deploy-fingerprint@v9
+        run: |
+          hash=$(eas env:exec --non-interactive preview "npx expo-updates fingerprint:generate --platform $PLATFORM" | jq -r .hash)
+          if [ -z "$hash" ] || [ "$hash" = null ]; then
+            echo "::error::Could not compute the $PLATFORM fingerprint."
+            exit 1
+          fi
+          echo "$PLATFORM fingerprint: $hash"
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
+      - name: Build, update or skip?
+        id: decide
+        if: steps.token.outputs.ok == 'true'
+        env:
+          HASH: ${{ steps.fingerprint.outputs.hash }}
+          FORCE: ${{ inputs.force_build }}
+        run: |
+          # iPhone's builds are all EAS's, under their profile. Android's are
+          # uploaded from here, which records no profile: the fingerprint alone
+          # (it covers the bundle id, so a dev build never matches a beta one).
+          filter=()
+          [ "$PLATFORM" = ios ] && filter=(--build-profile "$PROFILE")
+          eas build:list --platform "$PLATFORM" "${filter[@]}" --fingerprint-hash "$HASH" \
+            --limit 10 --json --non-interactive > "$RUNNER_TEMP/builds.json"
+          force=()
+          [ "$FORCE" = true ] && force=(--force)
+          node ../../scripts/beta-build-decision.mjs "${force[@]}" < "$RUNNER_TEMP/builds.json" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Say why nothing is built
+        if: steps.decide.outputs.decision == 'skip'
+        env:
+          BUILD: ${{ steps.decide.outputs.build }}
+        run: |
+          echo "::warning::The last $PLATFORM beta build of this fingerprint failed (eas build:view $BUILD), so none starts and no update goes out: it would fail again and spend a build. Fix its cause, or run Beta by hand with force_build."
+
+      - name: Build on EAS (iPhone, to TestFlight)
+        if: steps.decide.outputs.decision == 'build' && matrix.platform == 'ios'
+        run: eas build --platform ios --profile "$PROFILE" --non-interactive --no-wait --auto-submit
+
+      - if: steps.decide.outputs.decision == 'build' && matrix.platform == 'android'
+        uses: actions/setup-java@v5
         with:
-          working-directory: apps/mobile
-          platform: ${{ matrix.platform }}
-          profile: ${{ matrix.profile }}
-          branch: beta
-          # The beta's Supabase keys live in EAS's `preview` environment, as for
-          # the beta builds; an update without them would ship an empty config.
-          environment: preview
-          auto-submit-builds: ${{ matrix.submit }}
+          distribution: temurin
+          java-version: 21
+      - if: steps.decide.outputs.decision == 'build' && matrix.platform == 'android'
+        uses: gradle/actions/setup-gradle@v5
+      - name: Build here (Android APK) and register it on EAS
+        if: steps.decide.outputs.decision == 'build' && matrix.platform == 'android'
+        env:
+          HASH: ${{ steps.fingerprint.outputs.hash }}
+        run: |
+          apk="$RUNNER_TEMP/ghostaff-beta.apk"
+          eas build --local --platform android --profile "$PROFILE" --non-interactive --output "$apk"
+          # The hash the next push looks it up by, the same one computed above.
+          url=$(eas upload --platform android --build-path "$apk" --fingerprint "$HASH" --non-interactive --json | jq -r .url)
+          echo "::notice::New Android beta build: install it from $url (only then do updates reach the phone again)."
+          echo "### New Android beta build: [install it on the phone]($url)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish over the air
+        if: steps.decide.outputs.decision == 'update' || steps.decide.outputs.decision == 'build'
+        run: eas update --auto --branch beta --platform "$PLATFORM" --environment preview --non-interactive
