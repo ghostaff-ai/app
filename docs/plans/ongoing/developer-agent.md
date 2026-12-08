@@ -43,6 +43,6 @@ For customers, the same agent looks after what a small organisation has in code:
 
 - [x] An organisation's GitHub installation apart from its record (`organizations.github_installation`, `org set-github`; ordago-record-flip.md, A), so an organisation whose record is in our record store reaches its repos.
 - [x] Its definition and instructions: `apps/sync/projects/ghostaff/agentes/desarrollo.yaml` (Spanish, adapted from Órdago's Desarrollo). They move into the record's `agentes/desarrollo/AGENTS.md` once a founder can push to our record store (the door, ordago-record-flip.md C); until then the yaml's prompt is its task.
-- [ ] Organisation Ghostaff on the beta, its GitHub installation, Desarrollo imported with `--writes ghostaff-ai/app --prs ghostaff-ai/app` and `fills-spare` on.
+- [x] Organisation Ghostaff on the beta (2026-12-08): id `f570bbd4-326a-40a4-8b50-ae79f080e6a5`, both founders owners (their accounts in Órdago), its record `records/f570bbd4…` made by the tick, GitHub installation 184403897 («Ghostaff Registro» on ghostaff-ai, all repos) with `org set-github`, Desarrollo imported with `--writes ghostaff-ai/app --prs ghostaff-ai/app` (large, 3 h, 02:00–05:00 Madrid, 3 a day, held past 4 queued runs of ghostaff-ai/app's CI) and `fills-spare` on.
 - [ ] Álvaro connects its Claude subscription.
 - [ ] Its first nights, read from its line in the record.
