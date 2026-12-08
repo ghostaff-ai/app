@@ -264,7 +264,9 @@ export function readProjectAgents(projectDir: string, opts: ImportOptions = {}):
   const conf = parse(readFileSync(join(projectDir, 'proyecto.yaml'), 'utf8')) as ProjectYaml;
   const gcp = conf.gcp?.proyecto;
   const region = conf.gcp?.region;
-  if (!gcp || !region) throw new Error(`${projectDir}/proyecto.yaml has no gcp.proyecto and gcp.region`);
+  // Only an agent still run as a job of the old system needs the project's Google Cloud; one on our runner doesn't.
+  if (opts.runner !== 'ghostaff' && (!gcp || !region)) throw new Error(`${projectDir}/proyecto.yaml has no gcp.proyecto and gcp.region`);
+  const oldJob = (slug: string) => ({ job_project: gcp!, job_region: region!, job_name: `${project}-${slug}`, job_identity: `${project}-${slug}@${gcp}.iam.gserviceaccount.com` });
   const dir = join(projectDir, 'agentes');
   if (!existsSync(dir)) throw new Error(`${dir} does not exist`);
   return readdirSync(dir)
@@ -279,14 +281,6 @@ export function readProjectAgents(projectDir: string, opts: ImportOptions = {}):
       if (opts.runner === 'ghostaff') {
         return { ...base, runner: 'ghostaff', ...onOurRunner(slug, a, conf, opts.writes ?? [], opts.prs ?? [], project), job_project: null, job_region: null, job_name: null, job_identity: null };
       }
-      const job = `${project}-${slug}`;
-      return {
-        ...base,
-        runner: 'ordago_job' as const,
-        job_project: gcp,
-        job_region: region,
-        job_name: job,
-        job_identity: `${job}@${gcp}.iam.gserviceaccount.com`,
-      };
+      return { ...base, runner: 'ordago_job' as const, ...oldJob(slug) };
     });
 }

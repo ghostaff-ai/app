@@ -184,14 +184,14 @@ async function addAgents(opts: { org: string; from: string; runner?: 'ghostaff';
   const orgId = await orgBySlug(db, opts.org);
   const agents = readProjectAgents(opts.from, { runner: opts.runner, only: opts.only, writes: opts.writes, prs: opts.prs, onDemand: opts.onDemand });
   if (agents.length === 0) throw new Error('No agent to import: check --from and --only');
-  // Other repos are reached through the record's GitHub App installation: a record on GitHub, first.
-  // So is a `ritmo` with a CI rule: its queue is read the same way.
+  // Other repos are reached through the organisation's GitHub App installation, wherever its record lives
+  // (`set-record` for a record on GitHub, `set-github` otherwise). So is a `ritmo` with a CI rule: its queue is read the same way.
   const withRepos = agents.filter((a) => a.runner === 'ghostaff' && (a.repos.length > 0 || a.ci_repo));
   if (withRepos.length > 0) {
-    const { data: org, error } = await db.from('organizations').select('record_host').eq('id', orgId).single<{ record_host: string | null }>();
+    const { data: org, error } = await db.from('organizations').select('github_installation').eq('id', orgId).single<{ github_installation: number | null }>();
     if (error) throw error;
-    if (org.record_host !== 'github') {
-      throw new Error(`${withRepos.map((a) => a.slug).join(', ')} use other repos or read a CI queue, which need ${opts.org}'s record on GitHub (it is ${org.record_host ?? 'not set'})`);
+    if (!org.github_installation) {
+      throw new Error(`${withRepos.map((a) => a.slug).join(', ')} use other repos or read a CI queue, which need ${opts.org}'s GitHub installation first (org set-github)`);
     }
   }
   // Upsert by (org, slug): running it again refreshes the job and the text, and keeps the agent's

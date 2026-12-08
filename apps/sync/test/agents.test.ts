@@ -39,6 +39,16 @@ function project() {
 }
 
 describe('readProjectAgents', () => {
+  it('needs the project’s Google Cloud only for agents still run as jobs of the old system', () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'agents-')), 'ghostaff');
+    mkdirSync(join(dir, 'agentes'), { recursive: true });
+    writeFileSync(join(dir, 'proyecto.yaml'), 'nombre: Ghostaff\n');
+    writeFileSync(join(dir, 'agentes', 'desarrollo.yaml'), 'modelo: claude-opus-5-5\nherramientas: [Bash]\nprompt: Arregla.\nrepos:\n  - ghostaff-ai/app\n');
+    expect(() => readProjectAgents(dir)).toThrow(/gcp.proyecto/);
+    const [desarrollo] = readProjectAgents(dir, { runner: 'ghostaff', writes: ['ghostaff-ai/app'], prs: ['ghostaff-ai/app'] });
+    expect(desarrollo).toMatchObject({ slug: 'desarrollo', runner: 'ghostaff', department: 'producto', job_project: null, repos: [{ repo: 'ghostaff-ai/app', write: true, prs: true }] });
+  });
+
   it('turns each agent file into a job agent, in the department Álvaro chose', () => {
     const agents = readProjectAgents(project());
     expect(agents.map((a) => a.slug)).toEqual(['desarrollo', 'direccion', 'legal', 'nocturno', 'nuevo', 'organico']);
