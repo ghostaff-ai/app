@@ -2,7 +2,7 @@
 -- only by the service role (the sync CLI, the engine): nobody points an
 -- organisation at another's record from the app (invariant 1).
 begin;
-select plan(11);
+select plan(12);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -42,6 +42,7 @@ set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", 
 select is((select record_repo from public.organizations where slug = 'panaderia'), 'panaderia/registro',
   'a member reads where her record lives');
 update public.organizations set record_repo = 'otra/cosa' where slug = 'panaderia';
+update public.organizations set github_installation = 99 where slug = 'panaderia';
 
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000c", "role": "authenticated"}';
 select is((select count(*) from public.organizations where slug = 'panaderia'), 0::bigint,
@@ -54,6 +55,8 @@ select is((select record_repo from public.organizations where slug = 'panaderia'
 select is((select record_repo from public.organizations where slug = 'taller'), null,
   '... nor point hers at another''s');
 select is((select count(*) from public.organizations where record_repo is not null), 1::bigint, 'one record');
+select is((select github_installation from public.organizations where slug = 'panaderia'), 11::bigint,
+  'an owner cannot point her organisation at another GitHub installation from the app');
 
 select * from finish();
 rollback;
