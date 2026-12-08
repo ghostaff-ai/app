@@ -91,6 +91,8 @@ export interface Report {
   /** How the run ended (its `result` event): turns, and the subtype (success, error_max_turns…). */
   turns?: number;
   ending?: string;
+  /** It left work behind (leftWork), even with nothing to tell: Ghostaff keeps filling spare use with it. */
+  pushedWork?: boolean;
 }
 
 /** What a scheduled run's last message is when there is nothing to tell. */
@@ -517,4 +519,27 @@ export function readableTranscript(lines: Iterable<string>): string {
     }
   }
   return out.join('\n');
+}
+
+/** The `git log` leftWork reads in a clone: what reached its remote since `since`; in the record, with the files each commit added. */
+export function workLogArgs(since: string, record: boolean): string[] {
+  return ['log', '--remotes', `--since=${since}`, '--format=%x01%an%x00%ae', ...(record ? ['--diff-filter=A', '--name-only'] : [])];
+}
+
+/**
+ * Whether a run left work behind, from `git log` with workLogArgs in each
+ * clone, so only what reached the remote counts (a push moves the clone's remote-tracking branch): in a repo it
+ * writes, a commit of its own on any branch; in the record (with `--diff-filter=A --name-only`), a commit of its
+ * own that added a file, such as a finding or a plan. A commit that only changed files there (a line in its
+ * register, a state file) is not work: an agent that logs every run would otherwise never look idle.
+ * «Its own» is the run's author, name and email: every agent commits with the same email.
+ */
+export function leftWork(author: { name: string; email: string }, recordLog: string, repoLogs: string[]): boolean {
+  const own = (log: string) =>
+    log
+      .split('\x01')
+      .slice(1)
+      .map((chunk) => chunk.split('\n'))
+      .filter(([head]) => head === `${author.name}\x00${author.email}`);
+  return own(recordLog).some(([, ...files]) => files.some((f) => f.trim() !== '')) || repoLogs.some((log) => own(log).length > 0);
 }

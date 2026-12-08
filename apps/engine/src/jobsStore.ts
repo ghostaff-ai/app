@@ -101,6 +101,7 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
             finished_at: new Date().toISOString(),
             ...(p.turns != null ? { turns: p.turns } : {}),
             ...(p.ending ? { ending: p.ending } : {}),
+            ...(p.pushedWork ? { pushed_work: true } : {}),
           })
           .eq('id', id)
           .eq('state', 'running')
@@ -402,7 +403,7 @@ export function supabaseSpareStore(admin: SupabaseClient): SpareStore {
       const r = check(
         await admin
           .from('agent_runs')
-          .select('state, noteworthy')
+          .select('state, noteworthy, pushed_work')
           .eq('agent_id', agentId)
           .in('origin', ['schedule', 'fill'])
           .in('state', ['done', 'failed'])
@@ -410,8 +411,8 @@ export function supabaseSpareStore(admin: SupabaseClient): SpareStore {
           .order('finished_at', { ascending: false, nullsFirst: false })
           .limit(1)
           .maybeSingle(),
-      ) as { state: 'done' | 'failed'; noteworthy: boolean } | null;
-      return r;
+      ) as { state: 'done' | 'failed'; noteworthy: boolean; pushed_work: boolean } | null;
+      return r ? { state: r.state, noteworthy: r.noteworthy, pushedWork: r.pushed_work } : null;
     },
     async connectionLimits(connectionId) {
       const r = check(await admin.from('connections').select('limits').eq('id', connectionId).maybeSingle()) as { limits: unknown } | null;

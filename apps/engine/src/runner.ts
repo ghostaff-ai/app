@@ -694,8 +694,8 @@ export type FillHeld = 'busy' | 'day_cap' | 'nothing_to_do' | 'failed_today' | '
 
 /**
  * Whether the agent gets no extra run now, and why (spareCredit.ts): another of its runs is going; it had
- * SPARE.maxPerDay extra runs today (Madrid); its latest timetable or extra run today found nothing to do,
- * or failed; its timetable fires within SPARE.quietBeforeFireMs; the subscription a run would use has no
+ * SPARE.maxPerDay extra runs today (Madrid); its latest timetable or extra run today found nothing to do
+ * (nothing to tell and no work left behind: a run that pushed a commit or added a finding found something), or failed; its timetable fires within SPARE.quietBeforeFireMs; the subscription a run would use has no
  * spare weekly use; or its CI holds it back as it holds back its timetable.
  */
 async function fillHeld(chat: ChatDeps, runner: RunnerDeps, spare: SpareStore, a: RunnerAgent, now: Date): Promise<{ held: FillHeld } | { used: number; budget: number }> {
@@ -704,7 +704,7 @@ async function fillHeld(chat: ChatDeps, runner: RunnerDeps, spare: SpareStore, a
   if ((await spare.fillRunsSince(a.id, today)) >= SPARE.maxPerDay) return { held: 'day_cap' };
   const last = await spare.lastOwnRun(a.id, today);
   if (last?.state === 'failed') return { held: 'failed_today' };
-  if (last && !last.noteworthy) return { held: 'nothing_to_do' };
+  if (last && !last.noteworthy && !last.pushedWork) return { held: 'nothing_to_do' };
   if (a.schedule && firedBetween(a.schedule, now, new Date(now.getTime() + SPARE.quietBeforeFireMs))) return { held: 'fire_soon' };
   const subscription = await pickSubscription(chat, runner, a.orgId);
   if ('why' in subscription) return { held: 'no_subscription' };
