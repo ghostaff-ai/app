@@ -10,13 +10,16 @@ import type { RecordAgent } from './recordProvision';
 import type { RecordPushStore } from './recordPush';
 import type { RecordOrg, RecordSyncStore } from './recordSync';
 
-type OrgRow = { id: string; slug: string; record_host: 'github' | 'ghostaff' | null; record_repo: string | null; record_installation: number | null };
-const ORG = 'id, slug, record_host, record_repo, record_installation';
+type OrgRow = { id: string; slug: string; record_host: 'github' | 'ghostaff' | null; record_repo: string | null; github_installation: number | null };
+const ORG = 'id, slug, record_host, record_repo, github_installation';
 
-const toOrg = (r: OrgRow): RecordOrg | null => {
+export const toOrg = (r: OrgRow): RecordOrg | null => {
   if (!r.record_repo) return null;
-  if (r.record_host === 'github' && r.record_installation) return { id: r.id, slug: r.slug, repo: r.record_repo, host: 'github', installation: Number(r.record_installation) };
-  if (r.record_host === 'ghostaff') return { id: r.id, slug: r.slug, repo: r.record_repo, host: 'ghostaff' };
+  if (r.record_host === 'github' && r.github_installation) return { id: r.id, slug: r.slug, repo: r.record_repo, host: 'github', installation: Number(r.github_installation) };
+  if (r.record_host === 'ghostaff') {
+    const org: RecordOrg = { id: r.id, slug: r.slug, repo: r.record_repo, host: 'ghostaff' };
+    return r.github_installation ? { ...org, installation: Number(r.github_installation) } : org;
+  }
   return null;
 };
 

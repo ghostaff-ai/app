@@ -28,6 +28,8 @@ import { type ExistingKeyRow, gcloud, putSecret, readSecretValue, registeredRow,
 //   pnpm --filter @ghostaff/sync org add-org --slug ordago --name Órdago
 //   pnpm --filter @ghostaff/sync org add-member --org ordago --email a@b.c --name Álvaro [--role owner]
 //   pnpm --filter @ghostaff/sync org set-record --org ordago --repo ordago-app/business --installation 123
+//   pnpm --filter @ghostaff/sync org set-github --org ghostaff --installation 123
+//     (the organisation's GitHub App installation, for its agents' other repos, when its record is in our store)
 //     (the record connector: from then on the engine syncs it every five minutes)
 //   pnpm --filter @ghostaff/sync org add-agents --org ordago --from ~/githubs/ghostaff-ai/agents/proyectos/ordago
 //     (Órdago's agents in Equipo, each running as its job; again to refresh them)
@@ -149,18 +151,32 @@ async function addOrg(opts: { slug: string; name: string }) {
   console.log(`organisation ${opts.slug} ready`);
 }
 
-async function setRecord(opts: { org: string; repo: string; installation: string }) {
-  const installation = Number(opts.installation);
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(opts.repo)) throw new Error('--repo is owner/name');
+function installationId(raw: string): number {
+  const installation = Number(raw);
   if (!Number.isInteger(installation) || installation <= 0) throw new Error('--installation is the GitHub App installation id');
+  return installation;
+}
+
+async function setRecord(opts: { org: string; repo: string; installation: string }) {
+  const installation = installationId(opts.installation);
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(opts.repo)) throw new Error('--repo is owner/name');
   const { data, error } = await admin()
     .from('organizations')
-    .update({ record_host: 'github', record_repo: opts.repo, record_installation: installation, record_sync_error: null })
+    .update({ record_host: 'github', record_repo: opts.repo, github_installation: installation, record_sync_error: null })
     .eq('slug', opts.org)
     .select('slug');
   if (error) throw error;
   if (!data?.length) throw new Error(`No organisation «${opts.org}»`);
   console.log(`${opts.org}'s record is ${opts.repo} (installation ${installation}); the engine syncs it on its next tick`);
+}
+
+/** The organisation's GitHub App installation, wherever its record lives: what its agents' other repos go through. */
+async function setGithub(opts: { org: string; installation: string }) {
+  const installation = installationId(opts.installation);
+  const { data, error } = await admin().from('organizations').update({ github_installation: installation }).eq('slug', opts.org).select('slug');
+  if (error) throw error;
+  if (!data?.length) throw new Error(`No organisation «${opts.org}»`);
+  console.log(`${opts.org}'s agents reach its repos through installation ${installation}`);
 }
 
 async function addAgents(opts: { org: string; from: string; runner?: 'ghostaff'; only?: string[]; writes?: string[]; prs?: string[]; onDemand?: boolean }) {
@@ -390,6 +406,8 @@ async function main() {
       return registerSecrets({ org: need('org'), name: values.name, label: values.label, maker: values.maker });
     case 'set-record':
       return setRecord({ org: need('org'), repo: need('repo'), installation: need('installation') });
+    case 'set-github':
+      return setGithub({ org: need('org'), installation: need('installation') });
     case 'add-member': {
       const role = need('role');
       if (role !== 'owner' && role !== 'member') throw new Error('--role is owner or member');

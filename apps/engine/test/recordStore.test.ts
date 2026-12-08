@@ -4,6 +4,7 @@ import { agentUsername, type ForgejoAdmin } from '../src/forgejo';
 import { hookAgents, provisionRecords, recordSeed } from '../src/recordProvision';
 import { canReach, type RecordOrg, syncAll, syncOrg } from '../src/recordSync';
 import { endRecordAccess, RECORD_STORE_TOKEN_HOURS, recordAccess, type RunnerDeps } from '../src/runner';
+import { toOrg } from '../src/recordStore';
 
 const ORG_ID = '6f1d2c3b-0000-4000-8000-000000000001';
 const SECRETARIA = '11111111-1111-4111-8111-111111111111';
@@ -228,5 +229,19 @@ describe('a run’s way into its record', () => {
     await endRecordAccess(runnerWith(admin, OWN), ORG_ID, LEGAL, RUN);
     await endRecordAccess(runnerWith(admin, GITHUB), 'org-2', LEGAL, RUN);
     expect(did).toEqual([`revoke ${agentUsername(LEGAL)} ${RUN}`]);
+  });
+});
+
+describe('an organisation’s row as a record', () => {
+  const row = { id: 'org-1', slug: 'ghostaff', record_repo: 'records/org-1' };
+
+  it('on GitHub only with its installation', () => {
+    expect(toOrg({ ...row, record_host: 'github', record_repo: 'a/b', github_installation: 9 })).toEqual({ id: 'org-1', slug: 'ghostaff', repo: 'a/b', host: 'github', installation: 9 });
+    expect(toOrg({ ...row, record_host: 'github', record_repo: 'a/b', github_installation: null })).toBeNull();
+  });
+
+  it('in our record store, with the organisation’s GitHub installation when it has one', () => {
+    expect(toOrg({ ...row, record_host: 'ghostaff', github_installation: 42 })).toEqual({ id: 'org-1', slug: 'ghostaff', repo: 'records/org-1', host: 'ghostaff', installation: 42 });
+    expect(toOrg({ ...row, record_host: 'ghostaff', github_installation: null })).toEqual({ id: 'org-1', slug: 'ghostaff', repo: 'records/org-1', host: 'ghostaff' });
   });
 });
