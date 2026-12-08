@@ -636,13 +636,13 @@ describe('other repos in a run', () => {
     expect(s.prompt).toContain('No he podido darte `ordago-app/fuera`');
   });
 
-  it('an organisation whose record is in our record store gets no other repos, and its agent is told', async () => {
-    const t = setup();
-    withRepos(t);
+  const inRecordStore = (t: ReturnType<typeof setup>, installation?: number) => {
     const record = t.jobDeps.runner!.record;
     t.jobDeps.runner!.record = async (orgId) => {
       const r = await record(orgId);
-      return r && orgId === ORG ? { ...r, host: 'ghostaff' } : r;
+      if (!r || orgId !== ORG) return r;
+      const own = { id: r.id, slug: r.slug, repo: `records/${ORG}`, host: 'ghostaff' as const };
+      return installation ? { ...own, installation } : own;
     };
     t.jobDeps.runner!.recordStore = {
       admin: {
@@ -654,11 +654,31 @@ describe('other repos in a run', () => {
       adminUser: 'ghostaff',
       agentsOf: async () => [],
     };
+  };
+
+  it('an organisation whose record is in our record store and has no GitHub installation gets no other repos, and its agent is told', async () => {
+    const t = setup();
+    withRepos(t);
+    inRecordStore(t);
     await t.ask();
     const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
     const s = await (await t.fetchSpec(run!, nonce!)).json();
     expect(s.repos).toEqual([]);
     expect(s.prompt).toContain('No he podido darte `ordago-app/ordago-apps`, `ordago-app/ordago-reels`');
+  });
+
+  it('an organisation whose record is in our record store reaches its repos through its own GitHub installation', async () => {
+    const t = setup();
+    withRepos(t);
+    inRecordStore(t, 42);
+    await t.ask();
+    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+    const s = await (await t.fetchSpec(run!, nonce!)).json();
+    expect(s.repos.map((r: { repo: string; token: string }) => [r.repo, r.token.split('_')[1]])).toEqual([
+      ['ordago-app/ordago-apps', '42'],
+      ['ordago-app/ordago-reels', '42'],
+    ]);
+    expect(s.record.token).toBe('fgj_run');
   });
 
   it('renews a repo token only for a run with its spec, with its nonce, and only a repo its agent has, with its access', async () => {
@@ -1245,6 +1265,24 @@ describe('limits on our runner (the legacy arranque’s recursos and ritmo)', ()
     expect([unreadable.started, unreadable.t.skipped]).toEqual([0, [{ agentId: LEGAL, reason: 'ci_unreadable' }]]);
     const noReader = await fire();
     expect([noReader.started, noReader.t.skipped]).toEqual([0, [{ agentId: LEGAL, reason: 'ci_unreadable' }]]);
+  });
+
+  it('reads the CI queue through the organisation’s GitHub installation when its record is in our record store, and holds without one', async () => {
+    const ci = { repo: 'ordago-app/ordago-apps', maxQueued: 4 };
+    const fire = async (installation?: number) => {
+      const t = setup({ ciQueued: 1, now: new Date('2027-01-15T08:02:00Z') });
+      t.agents.delete(TALLER);
+      t.agents.set(LEGAL, spec(legal, { ci }));
+      t.jobDeps.runner!.record = async (orgId) => {
+        const own = { id: orgId, slug: 'ordago', repo: `records/${orgId}`, host: 'ghostaff' as const };
+        return installation ? { ...own, installation } : own;
+      };
+      return { started: await startScheduled(t.chatDeps, t.jobDeps), t };
+    };
+    const own = await fire(42);
+    expect([own.started, own.t.ciAsked]).toEqual([1, [[42, 'ordago-app/ordago-apps']]]);
+    const none = await fire();
+    expect([none.started, none.t.skipped]).toEqual([0, [{ agentId: LEGAL, reason: 'ci_unreadable' }]]);
   });
 
   it('a Madrid day starts at its midnight, in winter and in summer', () => {

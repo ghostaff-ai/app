@@ -315,11 +315,11 @@ export interface RunRepoAccess {
 }
 
 /**
- * A fresh token for one of the agent's other repos, through the record's GitHub App installation: only an
- * organisation whose record is on GitHub reaches other repos, and only those that installation includes.
+ * A fresh token for one of the agent's other repos, through the organisation's GitHub App installation
+ * (wherever its record lives): only an organisation with one reaches other repos, and only those it includes.
  */
 async function repoToken(runner: RunnerDeps, org: RecordOrg, r: AgentRepo): Promise<{ token: string; expiresAt: string }> {
-  if (org.host !== 'github') throw new Refusal(409, 'no_repos', 'only an organisation whose record is on GitHub reaches other repos');
+  if (!org.installation) throw new Refusal(409, 'no_repos', 'only an organisation with a GitHub installation reaches other repos');
   return runner.freshToken(org.installation, r.repo, !r.write ? 'read' : r.prs ? 'prs' : 'write');
 }
 
@@ -617,7 +617,7 @@ async function holdBack(runner: RunnerDeps, a: RunnerAgent, now: Date): Promise<
 async function ciHold(runner: RunnerDeps, a: RunnerAgent): Promise<'ci_busy' | 'ci_unreadable' | null> {
   if (!a.ci) return null;
   const org = await runner.record(a.orgId);
-  if (!org || org.host !== 'github' || !runner.ciQueued) return 'ci_unreadable';
+  if (!org?.installation || !runner.ciQueued) return 'ci_unreadable';
   try {
     if ((await runner.ciQueued(org.installation, a.ci.repo)) > a.ci.maxQueued) return 'ci_busy';
   } catch (e) {

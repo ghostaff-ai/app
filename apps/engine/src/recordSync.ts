@@ -46,9 +46,10 @@ type Fetch = typeof fetch;
 /**
  * An organisation with a record: in our record store (`ghostaff`, a repo made with the organisation,
  * docs/plans/ongoing/record-store.md), or on GitHub as the master it brought (`github`, through our
- * GitHub App's installation on that one repo).
+ * GitHub App's installation). `installation` is the organisation's GitHub installation, apart from its
+ * record (ordago-record-flip.md, A): what reaches its other repos; required on GitHub, optional in our store.
  */
-export type RecordOrg = { id: string; slug: string; repo: string } & ({ host: 'github'; installation: number } | { host: 'ghostaff' });
+export type RecordOrg = { id: string; slug: string; repo: string } & ({ host: 'github'; installation: number } | { host: 'ghostaff'; installation?: number });
 
 /** An organisation still without a record: the tick gives it one in our record store. */
 export interface OrgWithoutRecord {
