@@ -6,7 +6,7 @@
 
 ## The idea (Álvaro, 2026-11-23)
 
-Anything an owner can change in the app, the organisation's main agent (Secretaría) can change too, inside fixed limits, and every change is accepted as a decision. It is decision 16 of the product plan ([ghostaff-producto.md](https://github.com/ordago-app/business/blob/main/docs/plans/ideas/ghostaff-producto.md)), next to «Ghostaff usa Ghostaff». This is configuration only. Changing the code is the developer agent's job ([developer-agent.md](../ideas/developer-agent.md)).
+Anything an owner can change in the app, the organisation's main agent (Secretaría) can change too, inside fixed limits, and every change is accepted as a decision. It is decision 16 of the product plan ([ghostaff-producto.md](https://github.com/ordago-app/business/blob/main/docs/plans/ideas/ghostaff-producto.md)), next to «Ghostaff usa Ghostaff». This is configuration only. Changing the code is the developer agent's job ([developer-agent.md](../ongoing/developer-agent.md)).
 
 ## Decisions (Álvaro, 2026-11-23, all the proposed picks)
 
