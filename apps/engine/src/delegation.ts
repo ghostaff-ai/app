@@ -170,12 +170,9 @@ export function delegationTools(ctx: DelegationContext): AgentTools {
       if (name === DEEP_TOOL) {
         const again = once();
         if (again) return again;
-        const brief = briefOf(input);
-        if (!brief) return fail('Falta `encargo`: qué tienes que averiguar o hacer, y para qué.');
-        const r = await ctx.launch(ctx.lead, brief);
-        if (!r.started) return fail(`No me he podido poner a fondo: ${r.said}`);
-        delegated = true;
-        return ok('Lanzado. Trabajas a fondo en tu runner y tu respuesta llegará a este chat en unos minutos. Dilo así, en una línea.');
+        const r = await goDeep(ctx.lead, ctx.launch, input);
+        if (!r.isError) delegated = true;
+        return r;
       }
 
       if (name === BRING_TOOL) {
@@ -201,6 +198,39 @@ export function delegationTools(ctx: DelegationContext): AgentTools {
       }
 
       return fail(`No existe la herramienta ${name}.`);
+    },
+  };
+}
+
+async function goDeep(lead: ChatAgent, launch: DelegationContext['launch'], input: unknown): Promise<ToolOutcome> {
+  const brief = briefOf(input);
+  if (!brief) return fail('Falta `encargo`: qué tienes que averiguar o hacer, y para qué.');
+  const r = await launch(lead, brief);
+  if (!r.started) return fail(`No me he podido poner a fondo: ${r.said}`);
+  return ok('Lanzado. Trabajas a fondo en tu runner y tu respuesta llegará a este chat en unos minutos. Dilo así, en una línea.');
+}
+
+/**
+ * The main agent's one tool in a routine's turn: its own deep work. A routine's turn has nobody's session to read
+ * runs or bring an agent in as (agent-routines.md decision 3), but launching itself needs none, and a routine that
+ * needs what only its runner has (a repo, a key the organisation gave its runs) can do it only there. The run does
+ * the routine and its answer takes the place of this turn's message (runner.ts delegateRun).
+ */
+export function routineDeepTools(lead: ChatAgent, launch: DelegationContext['launch']): AgentTools {
+  let delegated = false;
+  return {
+    specs: SPECS.filter((s) => s.name === DEEP_TOOL),
+    accounts: [],
+    accountProviders: [],
+    stepFor: (name) => STEPS[name] ?? 'Trabajando',
+    writes: () => false,
+    actionFor: (name) => name,
+    async run(name, input) {
+      if (name !== DEEP_TOOL) return fail(`No existe la herramienta ${name}.`);
+      if (delegated) return fail('Ya te has puesto a fondo con esta tarea: dilo en una línea y espera a que llegue la respuesta.');
+      const r = await goDeep(lead, launch, input);
+      if (!r.isError) delegated = true;
+      return r;
     },
   };
 }

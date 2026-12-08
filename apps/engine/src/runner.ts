@@ -550,6 +550,10 @@ export async function askRunner(
  * brings in, with a brief. It holds no message in the chat, so the chat stays free meanwhile; the answer
  * arrives there as a new message when the run reports (jobs.ts). Never throws: why it could not start is
  * returned, for the main agent to say.
+ *
+ * From a routine's turn (`routine`), the run is that routine's: it does the routine's instruction with the brief
+ * beside it, and its answer takes the place of the turn's message `messageId`, or removes it when there is nothing
+ * to tell, as a routine's run on our runner does.
  */
 export async function delegateRun(
   chat: ChatDeps,
@@ -558,6 +562,7 @@ export async function delegateRun(
   agent: ChatAgent,
   userId: string,
   brief: string,
+  routine?: { id: string; messageId: string },
 ): Promise<{ started: true } | { started: false; said: string }> {
   const runner = deps.runner;
   if (!runner) return { started: false, said: 'Aquí no se puede trabajar a fondo: este entorno no tiene runner.' };
@@ -567,7 +572,10 @@ export async function delegateRun(
     if (why) return { started: false, said: why };
     const spec = await runner.store.runnerAgent(agent.id);
     if (!spec) return { started: false, said: GONE };
-    runId = await launch({ ...deps, runner }, spec, { origin: 'person', requestedBy: userId, threadId: thread.id, messageId: null, brief });
+    const from = routine
+      ? { origin: 'routine' as const, routineId: routine.id, messageId: routine.messageId }
+      : { origin: 'person' as const, messageId: null };
+    runId = await launch({ ...deps, runner }, spec, { ...from, requestedBy: userId, threadId: thread.id, brief });
     return { started: true };
   } catch (e) {
     runId = runId ?? (e as { runId?: string }).runId ?? null;
@@ -854,6 +862,10 @@ export function composePrompt(p: {
       `Esta ejecución la ha lanzado la tarea programada «${p.routine.title}» de ${p.routine.from}, a su hora: haz lo que pide. Tu tarea habitual (${usual}) es tu contexto; no la hagas entera salvo que la tarea programada lo pida.\n` +
         `Tu último mensaje queda en tu chat en Ghostaff, que lee ${p.routine.from} y cada persona que trabaja contigo: escríbelo para quien lo lee, con la forma de arriba. ` +
         `Si no hay nada que contar, tu último mensaje es exactamente \`${NOTHING_NEW}\`, sin nada más, y no le llega nada.\n` +
+        (p.brief
+          ? 'Te has puesto a fondo desde tu chat, en el turno de esta tarea, porque allí no tenías lo que necesita. Lo que te apuntaste está en <encargo>.\n' +
+            `<encargo>\n${p.brief.text.replace(/</g, '&lt;')}\n</encargo>\n`
+          : '') +
         `<indicacion>\n${p.routine.instruction.replace(/</g, '&lt;')}\n</indicacion>`,
     );
   } else if (p.request && p.brief) {
@@ -993,7 +1005,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     if (thread) request = requestOf(await chat.chat.recentMessages(thread.id, 40), thread, run);
   }
   const routine = run.origin === 'routine' && run.routineId ? await runner.store.routineAsk(run.routineId) : null;
-  const brief = run.brief && request ? { text: run.brief, by: agent.isMain ? null : await mainAgentName(chat, run.orgId) } : null;
+  const brief = run.brief && (request || routine) ? { text: run.brief, by: agent.isMain ? null : await mainAgentName(chat, run.orgId) } : null;
   const access = await recordAccess(runner, record, agent.id, run.id);
   // The main agent reads every repo its team uses (direccion-main-agent.md).
   const repos = await reposAccess(runner, record, agent.isMain ? withTeamRepos(agent.repos, await runner.store.teamRepos(run.orgId, agent.id)) : agent.repos);
