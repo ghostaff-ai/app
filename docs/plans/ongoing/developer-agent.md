@@ -1,8 +1,8 @@
 # A developer agent: Desarrollo
 
-**Priority:** medium — Ghostaff's own agents build Ghostaff, and today they run outside the platform
+**Priority:** high — Ghostaff's own agents build Ghostaff, and today they run outside the platform
 **Gate:** none — the ghost of its own (Álvaro's picture → Tripo, the pipeline in gamification.md) is still his, but does not hold up the build
-**Next:** an agent writes the plan for its first job on Ghostaff's own repo, on Álvaro's Ghostaff Premium seat, and promotes this file to ready/
+**Next:** Álvaro connects organisation Ghostaff's Claude subscription in the app (Ghostaff → Conexiones → «Claude · tu suscripción»); then the first night (02:00 Madrid) or a spare-credit run, and read its line in the record
 
 Álvaro's idea (2026-11-20): add a developer agent to the team.
 
@@ -30,3 +30,19 @@ For customers, the same agent looks after what a small organisation has in code:
 2. **Who gets it first.** Proposed: only organisation Ghostaff, on this repo, until it works for us; then the website job for customers.
 3. **How much it does alone.** Proposed: opens pull requests on its own, merges only with a «sí» in Hoy; the owner can raise that per repo.
 4. **Engine.** Grows from `ghostaff-ai/agents` (Claude Code on Cloud Run Jobs), not a new runner; that repo's future is still Álvaro's call (AGENTS.md, Sibling repos).
+
+## Decisions (Álvaro, 2026-12-08), which replace 1, 3 and 4 above
+
+- **Department:** Producto, as Órdago's Desarrollo; no «Tecnología» yet.
+- **How much it does alone:** it lands its own pull requests with `pnpm pr:land` on green CI, the rule this repo has for every agent since 2026-11-22, not a «sí» in Hoy. Never UI, deploy or environment scripts, `.github/workflows/`, `.agents/`, `main`, secrets or `Breaking-Client:`; approved non-UI plans in `ready/`, bugs reproduced with a test, decided refactors.
+- **Engine:** our runner (`apps/runner`), as Órdago's agents, not `ghostaff-ai/agents`.
+- **Credit:** organisation Ghostaff's own Claude connection (Álvaro's subscription, the same weekly limit Órdago's agents use), with the spare-credit switch on.
+- Ghostaff's own Producto waits: its access to the platform's data is designed first (Álvaro, 2026-12-08).
+
+## Progress
+
+- [x] An organisation's GitHub installation apart from its record (`organizations.github_installation`, `org set-github`; ordago-record-flip.md, A), so an organisation whose record is in our record store reaches its repos.
+- [x] Its definition and instructions: `apps/sync/projects/ghostaff/agentes/desarrollo.yaml` (Spanish, adapted from Órdago's Desarrollo). They move into the record's `agentes/desarrollo/AGENTS.md` once a founder can push to our record store (the door, ordago-record-flip.md C); until then the yaml's prompt is its task.
+- [ ] Organisation Ghostaff on the beta, its GitHub installation, Desarrollo imported with `--writes ghostaff-ai/app --prs ghostaff-ai/app` and `fills-spare` on.
+- [ ] Álvaro connects its Claude subscription.
+- [ ] Its first nights, read from its line in the record.

@@ -1,0 +1,7 @@
+# Organisation Ghostaff's agents on the platform («Ghostaff uses Ghostaff», AGENTS.md), imported with
+#   pnpm --filter @ghostaff/sync org add-agents --org ghostaff --from apps/sync/projects/ghostaff --runner ghostaff \
+#     --writes ghostaff-ai/app --prs ghostaff-ai/app
+# Its record lives in our record store, so there is no `cerebro`; its other repos go through its own GitHub
+# installation (`org set-github`). An agent's instructions move into its record's agentes/<slug>/AGENTS.md once
+# a founder can push there; until then the yaml's prompt is its task.
+nombre: Ghostaff
