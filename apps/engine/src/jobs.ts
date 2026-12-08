@@ -77,6 +77,8 @@ export interface RunEnding {
   turns?: number | null;
   /** Its subtype: success, error_max_turns, error_during_execution… */
   ending?: string | null;
+  /** Our runner only: it left work behind (a commit pushed to a repo it writes, or a file added to the record). */
+  pushedWork?: boolean;
 }
 
 /** The database as jobs need it (service role). */
@@ -210,6 +212,8 @@ export interface RunReport {
   ending: string | null;
   /** Our runner only: Anthropic refused the subscription itself (401 or 403), not the task. */
   refused: boolean;
+  /** Our runner only: it left work behind, even with nothing to tell (apps/runner leftWork). */
+  pushedWork: boolean;
 }
 
 const isUuid = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f-]{36}$/i.test(s);
@@ -228,6 +232,7 @@ export function readReport(body: unknown): RunReport {
     ok: b.ok,
     text: typeof b.text === 'string' && b.text.trim() ? b.text.trim() : null,
     noteworthy: b.noteworthy === true,
+    pushedWork: b.pushedWork === true,
     decisions: decisions.flatMap((d) => {
       const x = d as Record<string, unknown>;
       return typeof x?.id === 'string' && typeof x?.question === 'string' ? [{ id: x.id.slice(0, 200), question: x.question.slice(0, 500) }] : [];
@@ -360,6 +365,7 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
     decisionsOpened: report.decisions.length,
     turns: report.turns,
     ending: report.ending,
+    pushedWork: report.pushedWork,
   });
   if (!took) return { run: run.id, threadId: null }; // another copy of this report got there first
   if (reporter && deps.runner) {

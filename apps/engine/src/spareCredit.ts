@@ -65,7 +65,7 @@ export interface SpareStore {
   /** How many extra runs of the agent started on our runner since `since`. */
   fillRunsSince(agentId: string, since: Date): Promise<number>;
   /** How the agent's latest finished timetable or extra run since `since` ended; null when none did. */
-  lastOwnRun(agentId: string, since: Date): Promise<{ state: 'done' | 'failed'; noteworthy: boolean } | null>;
+  lastOwnRun(agentId: string, since: Date): Promise<{ state: 'done' | 'failed'; noteworthy: boolean; pushedWork: boolean } | null>;
   /** An AI account's latest limits; null when the account is gone. */
   connectionLimits(connectionId: string): Promise<Limits | null>;
 }

@@ -257,11 +257,15 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
     expect(await spare.fillRunsSince(agents.fills, since)).toBe(1);
     expect(await spare.lastOwnRun(agents.fills, since)).toBeNull(); // still running
     expect(await jobs.finishRun(one, { ...finished, noteworthy: true })).toBe(true);
-    expect(await spare.lastOwnRun(agents.fills, since)).toEqual({ state: 'done', noteworthy: true });
+    expect(await spare.lastOwnRun(agents.fills, since)).toEqual({ state: 'done', noteworthy: true, pushedWork: false });
     const two = await jobs.startRun(run(orgId, agents.fills, { nonceHash: hashNonce('fill-2'), origin: 'fill' }));
     expect(await jobs.finishRun(two, { ...finished, noteworthy: false })).toBe(true);
-    expect(await spare.lastOwnRun(agents.fills, since)).toEqual({ state: 'done', noteworthy: false });
-    expect(await spare.fillRunsSince(agents.fills, since)).toBe(2);
+    expect(await spare.lastOwnRun(agents.fills, since)).toEqual({ state: 'done', noteworthy: false, pushedWork: false });
+    // A quiet run that left work behind is stored as such.
+    const three = await jobs.startRun(run(orgId, agents.fills, { nonceHash: hashNonce('fill-3'), origin: 'fill' }));
+    expect(await jobs.finishRun(three, { ...finished, noteworthy: false, pushedWork: true })).toBe(true);
+    expect(await spare.lastOwnRun(agents.fills, since)).toEqual({ state: 'done', noteworthy: false, pushedWork: true });
+    expect(await spare.fillRunsSince(agents.fills, since)).toBe(3);
     expect(await spare.fillRunsSince(agents.fills, new Date(Date.now() + 60_000))).toBe(0);
 
     const connection = randomUUID();

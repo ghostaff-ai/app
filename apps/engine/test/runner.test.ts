@@ -1881,7 +1881,8 @@ function spareStore(t: ReturnType<typeof setup>, filling: string[]): SpareStore 
         (r) => r.agentId === id && (r.origin === 'schedule' || r.origin === 'fill') && (r.state === 'done' || r.state === 'failed') && r.startedAt! >= since.toISOString(),
       );
       const last = own.at(-1);
-      return last ? { state: last.state as 'done' | 'failed', noteworthy: !!(last as { noteworthy?: boolean }).noteworthy } : null;
+      const ended = last as { noteworthy?: boolean; pushedWork?: boolean } | undefined;
+      return last ? { state: last.state as 'done' | 'failed', noteworthy: !!ended!.noteworthy, pushedWork: !!ended!.pushedWork } : null;
     },
     connectionLimits: async (id) => t.limits.get(id) ?? {},
   };
@@ -1953,6 +1954,19 @@ describe('extra runs from spare weekly use', () => {
     await finish(false, false);
     expect(await tick('2026-12-07T23:30:00Z')).toBe(0);
     expect(t.launched).toHaveLength(3);
+  });
+
+  it('a quiet run that left work behind (pushed a commit, added a finding) does not stop them', async () => {
+    const { t, tick } = fill(0.36);
+    expect(await tick()).toBe(1);
+    let env = t.launched.at(-1)!.env;
+    await t.report({ run: env.GHOSTAFF_RUN, nonce: env.GHOSTAFF_NONCE, ok: true, noteworthy: false, text: 'SIN NOVEDAD', pushedWork: true });
+    expect(t.runs.get(env.GHOSTAFF_RUN!)).toMatchObject({ noteworthy: false, pushedWork: true });
+    expect(await tick('2026-12-07T10:30:00Z')).toBe(1);
+    // The same quiet ending with nothing pushed still stops them.
+    env = t.launched.at(-1)!.env;
+    await t.report({ run: env.GHOSTAFF_RUN, nonce: env.GHOSTAFF_NONCE, ok: true, noteworthy: false, text: 'SIN NOVEDAD' });
+    expect(await tick('2026-12-07T11:00:00Z')).toBe(0);
   });
 
   it('a timetable run that found nothing stops them for the day too', async () => {

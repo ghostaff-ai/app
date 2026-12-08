@@ -27,7 +27,7 @@ import { chmodSync, chownSync, closeSync, existsSync, mkdirSync, mkdtempSync, op
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { gzipSync } from 'node:zlib';
-import { run as runCommand } from './exec';
+import { output, run as runCommand } from './exec';
 import { PUSH_RULES, recordDir } from './guard';
 import { outboxDir, outboxNote, readOutbox } from './outbox';
 import { servePastRuns } from './pastRuns';
@@ -44,6 +44,7 @@ import {
   engineClosedRun,
   failureText,
   gitEnv,
+  leftWork,
   newDecisions,
   NOTHING_NEW,
   noteworthy,
@@ -58,6 +59,7 @@ import {
   type RunSpec,
   transcriptSink,
   usageOf,
+  workLogArgs,
   tokenNearExpiry,
   endingOf,
 } from './lib';
@@ -246,6 +248,21 @@ function asAgent(ids: { uid: number; gid: number }, env: Record<string, string>,
   return (args: string[]) => runCommand('git', args, { uid: ids.uid, gid: ids.gid, env, cwd: cwd ?? env.HOME });
 }
 
+/** Whether the run left work behind in the record or a repo it writes (leftWork): the record is stateRepos' first. */
+async function workLeft(
+  ids: { uid: number; gid: number },
+  env: Record<string, string>,
+  author: { name: string; email: string },
+  since: string,
+  repos: { name: string; dir: string }[],
+): Promise<boolean> {
+  const log = (dir: string, record: boolean) => output('git', workLogArgs(since, record), { uid: ids.uid, gid: ids.gid, env, cwd: dir });
+  const [record, ...others] = repos;
+  const recordLog = record && existsSync(record.dir) ? await log(record.dir, true) : '';
+  const repoLogs = await Promise.all(others.filter((r) => existsSync(r.dir)).map((r) => log(r.dir, false)));
+  return leftWork(author, recordLog, repoLogs);
+}
+
 const yamlNames = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.yaml')) : []);
 
 /**
@@ -398,6 +415,8 @@ async function main(): Promise<number> {
       }
     }
 
+    // What it pushed from here on is this run's work (leftWork); git's dates are to the second.
+    const startedAt = new Date(Math.floor(Date.now() / 1000) * 1000 - 1000).toISOString();
     transcript = join(transcriptDir, 'run.jsonl');
     const claude = (args: string[], input: string) =>
       runClaude(
@@ -438,8 +457,13 @@ async function main(): Promise<number> {
         rmSync(stage, { recursive: true, force: true });
       }
     }
+    const pushedWork = await workLeft(ids, env, spec.author, startedAt, stateRepos).catch((e) => {
+      console.error('pushed work not read', crashText(e, secrets));
+      return false;
+    });
     await report({
       ok,
+      pushedWork,
       // Said only when an audio didn't go out; a «SIN NOVEDAD» with it stops being one.
       text: missed ? [said && said.trim() !== NOTHING_NEW ? said : null, missed].filter(Boolean).join('\n\n') : said,
       noteworthy: !ok || noteworthy(result.text) || opened.length > 0 || !!missed,
