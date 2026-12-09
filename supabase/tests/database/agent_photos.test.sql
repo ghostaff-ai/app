@@ -31,7 +31,7 @@ insert into public.agent_photos (agent_id, org_id, blocks, sha) values
 -- A block each of two agents proposes (20261129370000_photo_proposals.sql): Legal's, which Beto doesn't see, and Redes', in the other organisation.
 update public.agent_photos set proposal = '{"title":"Contratos","why":null,"block":{"kind":"figure","title":"Contratos","value":3}}'
   where agent_id in ('30000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003');
--- The whole photo, as the app draws it from 2026-12-09 (20261209910000_photo_drawn_blocks.sql): a cohorts block, and Legal's proposal.
+-- The whole photo, as the app draws it from 2026-12-09 (20261209960000_photo_drawn_blocks.sql): a cohorts block, and Legal's proposal.
 update public.agent_photos set drawn_blocks = '[{"kind":"cohorts","title":"Vuelven","unit":"%","period":"mes","cohorts":[{"label":"oct","values":[100,40]}],"highlight":null}]'
   where agent_id = '30000000-0000-0000-0000-000000000001';
 
