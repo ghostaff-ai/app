@@ -1,7 +1,7 @@
 import type { Decision } from '@ghostaff/shared';
 import { actionCardFromRow, type EngineAccess, proposalCardFromRow } from '@ghostaff/shared/services';
 import { onReplyFailed } from '@/lib/replyFailures';
-import { chatOf, writeAboutCard } from '@/lib/writeAboutCard';
+import { answerWithWords, chatOf, writeAboutCard } from '@/lib/writeAboutCard';
 
 // A card written about in the person's own words (card-screen.md, PR 3): the right quote, the right
 // chat, and the agent asked to answer.
@@ -9,6 +9,8 @@ const mockAskAboutDecision = jest.fn();
 const mockAskAboutProposal = jest.fn();
 const mockPostMessage = jest.fn();
 const mockLetAgentAnswer = jest.fn();
+const mockAnswerCard = jest.fn(async (..._a: unknown[]) => {});
+jest.mock('@/lib/answerCard', () => ({ answerCard: (...a: unknown[]) => mockAnswerCard(...a) }));
 jest.mock('@/lib/supabase', () => ({ supabase: { the: 'client' } }));
 jest.mock('@/lib/hooks/useChat', () => ({ letAgentAnswer: (...a: unknown[]) => mockLetAgentAnswer(...a) }));
 jest.mock('@ghostaff/shared/services', () =>
@@ -84,5 +86,29 @@ describe('writing about a card', () => {
     mockAskAboutDecision.mockRejectedValueOnce(new Error('sin red'));
     await expect(writeAboutCard(engine, decision, 'Hola')).rejects.toThrow('sin red');
     expect(mockLetAgentAnswer).not.toHaveBeenCalled();
+  });
+});
+
+describe('answering with your words', () => {
+  it('gives a decision its words as the note, without posting them', async () => {
+    await answerWithWords(engine, decision, 'no', undefined, { note: '  Mejor en enero ' });
+    expect(mockAnswerCard).toHaveBeenCalledWith(engine, decision, 'no', undefined, { note: 'Mejor en enero' });
+    expect(mockAskAboutDecision).not.toHaveBeenCalled();
+  });
+
+  it('posts an action’s words first, quoting it, then answers, then asks the agent to reply', async () => {
+    const order: string[] = [];
+    mockPostMessage.mockImplementationOnce(async () => (order.push('post'), { threadId: 't1' }));
+    mockAnswerCard.mockImplementationOnce(async () => void order.push('answer'));
+    mockLetAgentAnswer.mockImplementationOnce(() => void order.push('reply'));
+    await answerWithWords(engine, action, 'ok', undefined, { note: 'Mejor mañana' });
+    expect(order).toEqual(['post', 'answer', 'reply']);
+    expect(mockPostMessage).toHaveBeenCalledWith({ the: 'client' }, 't1', 'Mejor mañana', 'Publicar');
+  });
+
+  it('still has the agent answer the words already posted when the answer fails', async () => {
+    mockAnswerCard.mockRejectedValueOnce(new Error('caído'));
+    await expect(answerWithWords(engine, proposal, 'no', undefined, { note: 'No me convence' })).rejects.toThrow('caído');
+    expect(mockLetAgentAnswer).toHaveBeenCalledWith(engine, 'chat-1', expect.any(Function));
   });
 });

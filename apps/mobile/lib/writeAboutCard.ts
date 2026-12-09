@@ -1,6 +1,7 @@
 import type { Decision } from '@ghostaff/shared';
 import { askAboutDecision, askAboutProposal, type EngineAccess, postMessage } from '@ghostaff/shared/services';
 import type { Href } from 'expo-router';
+import { answerCard } from './answerCard';
 import { letAgentAnswer } from './hooks/useChat';
 import { replyFailed } from './replyFailures';
 import { supabase } from './supabase';
@@ -48,4 +49,31 @@ export function askToReply(engine: EngineAccess | null, threadId: string): void 
     return;
   }
   letAgentAnswer(engine, threadId, (e) => replyFailed(threadId, e));
+}
+
+/**
+ * Answers a card with the person's words, wherever it is answered (the deck or the card's own screen;
+ * card-screen.md, decision 5). A decision takes them as its note, and a rule its signed text. For an
+ * action or a photo's proposal they are posted first, while the card is still there to quote, and
+ * the agent is asked to reply once the answer is in, or failed: the words are in its chat either way.
+ */
+export async function answerWithWords(
+  engine: EngineAccess | null,
+  card: Decision,
+  kind: 'ok' | 'no',
+  option?: string,
+  words: { note?: string; signedText?: string } = {},
+): Promise<void> {
+  const note = words.note?.trim() || undefined;
+  if (!card.action && !card.proposal) {
+    await answerCard(engine, card, kind, option, { ...(note ? { note } : {}), ...(words.signedText ? { signedText: words.signedText } : {}) });
+    return;
+  }
+  let posted: string | null = null;
+  try {
+    if (note) posted = (await writeAboutCard(engine, card, note, { reply: false })).threadId;
+    await answerCard(engine, card, kind);
+  } finally {
+    if (posted) askToReply(engine, posted);
+  }
 }

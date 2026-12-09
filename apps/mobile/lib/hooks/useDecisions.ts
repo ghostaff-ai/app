@@ -23,8 +23,9 @@ import {
 } from '@ghostaff/shared/services';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActionFailed, answerCard } from '../answerCard';
-import { deckOf, asideCount, tomorrowMorning } from '../deck';
+import { ActionFailed } from '../answerCard';
+import { deckOf, asideCount, tomorrowMorning, withPassed } from '../deck';
+import { answerWithWords } from '../writeAboutCard';
 import { supabase } from '../supabase';
 import { useEngine } from './useConnections';
 
@@ -206,8 +207,14 @@ export function useCard(orgId: string | null, kind: CardKind, id: string | undef
   return { card, error };
 }
 
-/** What the person did to the last card, so it can be undone (an OK card's «Aprobar» or «No» cannot: it has run). */
-export type DeckMove = { decision: Decision; kind: 'ok' | 'no' | 'later'; option?: string };
+/**
+ * What the person did to the last card, so it can be undone (an OK card's «Aprobar» or «No» cannot: it has run).
+ * `next` passed it over to the end of today's queue (empresa-equipo-decision.md, decision 7).
+ */
+export type DeckMove = { decision: Decision; kind: 'ok' | 'no' | 'later' | 'next'; option?: string };
+
+/** The person's words to the agent and a rule's text as signed, given with an answer. */
+export type AnswerWords = { note?: string; signedText?: string };
 
 /**
  * The decision deck (three-tabs.md, decision 7): the cards that wait for the
@@ -223,6 +230,9 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
   const aside = useMemo(() => ({ ...storedAside, ...localAside }), [storedAside, localAside]);
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const [showAside, setShowAside] = useState(false);
+  // The cards passed over with a swipe down, in that order: at the end of the queue, on this screen only.
+  const [passed, setPassed] = useState<string[]>([]);
+  useEffect(() => setPassed([]), [orgId]);
   const [last, setLast] = useState<DeckMove | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { reload: reloadInbox } = inbox;
@@ -251,7 +261,7 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
     };
   }, [orgId, userId, inbox.decisions]);
 
-  const cards = useMemo(() => deckOf(inbox.decisions, aside, { showAside, gone }), [inbox.decisions, aside, showAside, gone]);
+  const cards = useMemo(() => withPassed(deckOf(inbox.decisions, aside, { showAside, gone }), passed), [inbox.decisions, aside, showAside, gone, passed]);
   const asideTotal = useMemo(() => asideCount(inbox.decisions, aside), [inbox.decisions, aside]);
 
   const leave = (id: string) => setGone((g) => new Set(g).add(id));
@@ -262,11 +272,16 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
       return n;
     });
 
-  const act = useCallback(async (decision: Decision, kind: DeckMove['kind'], option?: string) => {
+  const act = useCallback(async (decision: Decision, kind: DeckMove['kind'], option?: string, words?: AnswerWords) => {
     setError(null);
+    if (kind === 'next') {
+      setPassed((p) => [...p.filter((id) => id !== decision.id), decision.id]);
+      setLast({ decision, kind });
+      return;
+    }
     leave(decision.id);
     try {
-      if (kind !== 'later') await answerCard(engine, decision, kind, option);
+      if (kind !== 'later') await answerWithWords(engine, decision, kind, option, words);
       else if (decision.proposal) {
         // A photo's proposal has no snooze of its own: «Más tarde» holds only on this screen.
         setLocalAside((a) => ({ ...a, [decision.id]: tomorrowMorning().toISOString() }));
@@ -296,6 +311,10 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
     setError(null);
     const { decision, kind } = last;
     setLast(null);
+    if (kind === 'next') {
+      setPassed((p) => p.filter((id) => id !== decision.id));
+      return;
+    }
     try {
       if ((decision.action || decision.proposal) && kind !== 'later') return; // it has run: nothing to take back
       if (decision.proposal) {
@@ -323,6 +342,8 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
 
   return {
     cards,
+    /** How many cards left the deck since it was last loaded: the top card is the next one, «i de n». */
+    done: gone.size,
     asked,
     asideTotal,
     showAside,

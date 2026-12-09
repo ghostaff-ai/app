@@ -1,276 +1,72 @@
 import { describeError } from '@ghostaff/shared';
-import { RULE_KIND, type DecisionSource } from '@ghostaff/shared';
-import { AUTONOMY_STREAK } from '@ghostaff/shared/services';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from 'react-native';
-import { AskBox } from '@/components/card/AskBox';
-import { CardHeader } from '@/components/card/CardHeader';
-import { CardOrigin } from '@/components/card/CardOrigin';
-import { Button, ErrorText, Loading, Notice } from '@/components/ui';
-import { answerLabel, dueLabel, kindLabel, shortDate } from '@/lib/format';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { FocusCard } from '@/components/decision/FocusCard';
+import { ErrorText, Loading, Notice } from '@/components/ui';
+import { answerLabel } from '@/lib/format';
 import { success } from '@/lib/haptics';
 import { useDecision } from '@/lib/hooks/useDecisions';
-import { KeyboardForm } from '@/lib/keyboard';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
-import { StakesReveal } from '@/components/StakesReveal';
-import { type Choice, choicesOf } from '@/lib/deck';
 import { askerOf } from '@/lib/team';
+import { useFocusTop } from './decision/useFocusTop';
 
-// One decision, laid out so it can be decided in a minute (docs/plans/ongoing/
-// app-design.md): who asks, the question, one quoted source, the sources, what
-// happens with yes and with no, the whole context, and the agent's
-// recommendation as the main button, with a box above it to write to the
-// agent in your own words (card-screen.md, decisions 1 and 2, and PR 3): sent,
-// it goes to the agent's chat; left there when you answer, it goes with the
-// answer. An answer given here can be taken back until the sync has handed it
-// to the agent.
+// One decision on its own screen (app/(app)/decision/[id].tsx: a push, a link, Registro), drawn as
+// the deck draws it (empresa-equipo-decision.md, decision 6): in focus, everything open, the round
+// buttons floating over it. Words left in the box go with the answer. Once answered it says how, and
+// whoever answered can take it back until the sync has handed it to the agent.
 
-// The decision screen (app/(app)/decision/[id].tsx).
-export function DecisionView({ id, onAnswered }: { id: string | undefined; onAnswered?: () => void }) {
+export function DecisionView({ id }: { id: string | undefined }) {
   const { decision, loading, error, answer, takeBack, streak } = useDecision(id);
   const { active } = useActiveOrg();
-  const [note, setNote] = useState('');
-  // The words on their way to the agent's chat: the answer waits, or they'd go twice.
-  const [sending, setSending] = useState(false);
-  const [signed, setSigned] = useState('');
-  const [busy, setBusy] = useState<string | null>(null);
-  // A high-stakes choice that differs from the agent's pick, waiting to be kept or switched.
-  const [held, setHeld] = useState<Choice | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (decision?.ruleProposal) setSigned(decision.ruleProposal);
-  }, [decision?.ruleProposal]);
+  const top = useFocusTop();
+  const [backBusy, setBackBusy] = useState(false);
+  const [backError, setBackError] = useState<string | null>(null);
 
   if (loading) return <Loading />;
   if (error || !decision) return <Notice title="No encontramos esta decisión" body={error ?? 'Puede que ya esté cerrada.'} />;
 
-  const isRule = decision.kind === RULE_KIND;
-  const choices = choicesOf(decision);
-  const pick = choices.find((c) => c.pick);
-  const hasOptions = decision.options.length > 0;
-  const asker = askerOf(decision);
-  const agent = asker.name;
-  const due = decision.dueOn && !decision.answer ? dueLabel(decision.dueOn) : null;
+  const agent = askerOf(decision).name;
   const mine = decision.answer?.byName === active?.displayName;
   const canTakeBack = !!decision.answer && decision.answer.source === 'app' && !decision.answer.writtenBackAt && !decision.closedAt && mine;
 
-  const keyOf = (c: Choice) => c.option ?? c.answer;
-  const send = async (c: Choice) => {
-    setBusy(keyOf(c));
-    setActionError(null);
-    try {
-      await answer({
-        ...(c.option ? { option: c.option } : { answer: c.answer }),
-        note,
-        ...(isRule && c.answer === 'ok' ? { signedText: signed } : {}),
-      });
-      setHeld(null);
-      setNote('');
-      success();
-      onAnswered?.();
-    } catch (e) {
-      setActionError(describeError(e).text);
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const undo = async () => {
-    setBusy('back');
-    setActionError(null);
+    setBackBusy(true);
+    setBackError(null);
     try {
       await takeBack();
-      onAnswered?.();
     } catch (e) {
-      setActionError(describeError(e).text);
+      setBackError(describeError(e).text);
     } finally {
-      setBusy(null);
+      setBackBusy(false);
     }
   };
 
-  // A high-stakes choice other than the pick is held, to show the pick before it goes.
-  const choose = (c: Choice) => {
-    if (decision.highStakes && pick && !c.pick) setHeld(c);
-    else void send(c);
-  };
-  const buttonOf = (c: Choice, primary: boolean) => (
-    <Button
-      key={keyOf(c)}
-      testID={`choice-${keyOf(c)}`}
-      label={isRule && c.answer === 'ok' ? 'Firmar la regla' : c.label}
-      variant={primary ? 'primary' : 'secondary'}
-      busy={busy === keyOf(c)}
-      disabled={!!busy || sending || (isRule && c.answer === 'ok' && !signed.trim())}
-      onPress={() => choose(c)}
+  const answered = decision.answer ? (
+    <View testID="answered" className="mt-6 rounded-[18px] bg-card p-4">
+      <Text className="text-base font-semibold text-ink">{answerLabel(decision.answer, agent, decision.options)}</Text>
+      {decision.answer.note ? <Text className="mt-2 text-base text-muted">Le dijiste: «{decision.answer.note}»</Text> : null}
+      {decision.answer.signedText ? <Text className="mt-2 text-base text-ink">«{decision.answer.signedText}»</Text> : null}
+      {canTakeBack ? (
+        <Pressable accessibilityRole="button" onPress={backBusy ? undefined : () => void undo()} className="mt-3 min-h-11 justify-center self-start" hitSlop={8}>
+          {backBusy ? <ActivityIndicator /> : <Text className="text-base font-semibold text-ink">Cambiar la respuesta</Text>}
+        </Pressable>
+      ) : null}
+      <ErrorText>{backError}</ErrorText>
+    </View>
+  ) : undefined;
+
+  return (
+    <FocusCard
+      card={decision}
+      streak={streak}
+      top={top}
+      onClose={() => (router.canGoBack() ? router.back() : router.navigate('/'))}
+      answered={answered}
+      onAnswer={async (c, words) => {
+        await answer({ ...(c.option ? { option: c.option } : { answer: c.answer }), ...words });
+        success();
+      }}
     />
-  );
-
-  /** The answer: nothing once given; the pick revealed after a high-stakes choice; each option; or no and yes. */
-  const answerButtons = () =>
-    decision.answer ? null : held && pick ? (
-      <StakesReveal chosen={held} pick={pick} agent={agent} busy={!!busy} onKeep={() => void send(held)} onSwitch={() => void send(pick)} />
-    ) : hasOptions ? (
-      // Each option a button, the agent's pick the main one unless the stakes are high.
-      <View className="gap-2.5">{choices.map((c) => buttonOf(c, c.pick && !decision.highStakes))}</View>
-    ) : (
-      <View className="flex-row gap-3">
-        {choices[0] ? buttonOf(choices[0], false) : null}
-        <View className="flex-1">{choices[1] ? buttonOf(choices[1], !decision.highStakes) : null}</View>
-      </View>
-    );
-
-  return (
-    <View className="flex-1 bg-surface">
-      {/* The note is typed at the bottom of the page: it and the buttons ride on the keyboard. */}
-      <KeyboardForm
-        footer={
-          <View className="gap-3 px-5 pt-3">
-            {decision.answer && !decision.agent ? null : (
-              <AskBox card={decision} text={note} onText={setNote} disabled={!!busy} onBusy={setSending} />
-            )}
-            {note.trim() && !decision.answer ? (
-              <Text testID="note-hint" className="text-footnote text-muted">
-                {decision.agent ? 'Envíaselo, o responde abajo y se lo lleva con tu respuesta.' : 'Se lo lleva con tu respuesta.'}
-              </Text>
-            ) : null}
-            {answerButtons()}
-          </View>
-        }
-      >
-      <View className="px-5 pb-10 pt-2">
-        <CardHeader card={decision} line={`${isRule ? 'Propone una regla' : kindLabel(decision.kind)} · ${shortDate(decision.createdOn)}`} />
-
-        {due ? (
-          <Text testID="due" className={`mt-4 text-footnote font-semibold ${due.urgent ? 'text-waiting' : 'text-muted'}`}>
-            {due.text}
-          </Text>
-        ) : null}
-        <Text accessibilityRole="header" className="mt-2 font-display text-[26px] leading-8 tracking-[-0.4px] text-ink">
-          {decision.question}
-        </Text>
-        {/* What explains the question comes right under it, open: a headline alone can't be decided (card-screen.md, decision 1). */}
-        {decision.context ? (
-          <Text testID="context" className="mt-3 text-base leading-6 text-ink" selectable>
-            {decision.context}
-          </Text>
-        ) : null}
-
-        {decision.quote ? (
-          <View testID="quote" className="mt-4 rounded-r-xl border-l-4 border-line bg-card px-4 py-3">
-            <Text className="text-base italic leading-6 text-muted" selectable>
-              {decision.quote}
-            </Text>
-          </View>
-        ) : null}
-
-        {decision.sources.length ? (
-          <View className="mt-3 flex-row flex-wrap gap-2">
-            {decision.sources.map((s, i) => (
-              <SourceChip key={`${s.text}-${i}`} source={s} />
-            ))}
-          </View>
-        ) : null}
-
-        {hasOptions ? (
-          <View testID="options" className="mt-4 gap-2">
-            {choices.map((c) => (
-              <View key={keyOf(c)} className="rounded-2xl bg-card p-3">
-                <Text className="text-footnote font-semibold text-ink">
-                  {c.label}
-                  {c.pick && !decision.highStakes ? <Text className="font-normal text-muted"> · te lo recomiendo</Text> : null}
-                </Text>
-                {c.if ? <Text className="mt-1 text-footnote leading-5 text-muted">{c.if}</Text> : null}
-              </View>
-            ))}
-          </View>
-        ) : decision.ifYes || decision.ifNo ? (
-          <View className="mt-4 flex-row gap-3">
-            <Outcome title={isRule ? 'Si la firmas' : 'Con el sí'} body={decision.ifYes} />
-            <Outcome title="Con el no" body={decision.ifNo} />
-          </View>
-        ) : null}
-
-        {isRule && !decision.answer ? (
-          <View className="mt-5">
-            <Text className="mb-2 text-footnote font-semibold text-ink">La regla que firmas</Text>
-            <TextInput
-              accessibilityLabel="Texto de la regla"
-              multiline
-              textAlignVertical="top"
-              className="min-h-24 rounded-xl border border-line bg-card px-4 py-3 text-base text-ink"
-              value={signed}
-              onChangeText={setSigned}
-            />
-          </View>
-        ) : null}
-
-        {streak != null && streak > 0 && !isRule ? <Streak n={streak} agent={agent} /> : null}
-
-        {decision.answer ? (
-          <View testID="answered" className="mt-6 rounded-2xl bg-card p-4">
-            <Text className="text-base font-semibold text-ink">{answerLabel(decision.answer, agent, decision.options)}</Text>
-            {decision.answer.note ? <Text className="mt-2 text-base text-muted">Le dijiste: «{decision.answer.note}»</Text> : null}
-            {decision.answer.signedText ? <Text className="mt-2 text-base text-ink">«{decision.answer.signedText}»</Text> : null}
-            {canTakeBack ? (
-              <Pressable accessibilityRole="button" onPress={busy ? undefined : () => void undo()} className="mt-3 self-start" hitSlop={8}>
-                {busy === 'back' ? (
-                  <ActivityIndicator />
-                ) : (
-                  <Text className="text-base font-semibold text-ink">Cambiar la respuesta</Text>
-                )}
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
-        <ErrorText>{actionError}</ErrorText>
-        <CardOrigin card={decision} />
-      </View>
-      </KeyboardForm>
-    </View>
-  );
-}
-
-function Outcome({ title, body }: { title: string; body: string | null }) {
-  return (
-    <View className="flex-1 rounded-2xl bg-card p-3">
-      <Text className="text-footnote font-semibold text-ink">{title}</Text>
-      <Text className="mt-1 text-footnote leading-5 text-muted">{body ?? '—'}</Text>
-    </View>
-  );
-}
-
-const isUrl = (s: string) => /^https?:\/\//i.test(s);
-
-function SourceChip({ source }: { source: DecisionSource }) {
-  const link = source.link && isUrl(source.link) ? source.link : null;
-  const body = (
-    <Text className={`text-footnote ${link ? 'text-ink underline' : 'text-ink'}`} numberOfLines={1}>
-      {source.text}
-    </Text>
-  );
-  const cls = 'max-w-full rounded-full bg-sunk px-3 py-1.5';
-  if (!link) return <View className={cls}>{body}</View>;
-  return (
-    <Pressable accessibilityRole="link" accessibilityHint="Abre la fuente" onPress={() => void Linking.openURL(link)} className={cls}>
-      {body}
-    </Pressable>
-  );
-}
-
-/** OKs in a row for this kind of decision, toward the streak that lets the agent ask to do it alone. */
-function Streak({ n, agent }: { n: number; agent: string }) {
-  const shown = Math.min(n, AUTONOMY_STREAK);
-  return (
-    <View testID="streak" className="mt-6 flex-row items-center">
-      <View className="flex-row gap-1" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {Array.from({ length: AUTONOMY_STREAK }, (_, i) => (
-          <View key={i} className={`h-1.5 w-3 rounded-full ${i < shown ? 'bg-ok' : 'bg-line'}`} />
-        ))}
-      </View>
-      <Text className="ml-3 flex-1 text-footnote text-muted">
-        {shown} de {AUTONOMY_STREAK} OK seguidos sin corregir a {agent} en esto.
-      </Text>
-    </View>
   );
 }

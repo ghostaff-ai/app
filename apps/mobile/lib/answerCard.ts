@@ -8,14 +8,26 @@ import { supabase } from './supabase';
  * photo's proposal go through the engine, as the person, and run at once; a decision is written
  * in the database, and the sync hands it to the agent. «Más tarde» is the deck's, not an answer.
  */
-export async function answerCard(engine: EngineAccess | null, card: Decision, kind: 'ok' | 'no', option?: string): Promise<void> {
+export async function answerCard(
+  engine: EngineAccess | null,
+  card: Decision,
+  kind: 'ok' | 'no',
+  option?: string,
+  /** A decision's: the person's words to the agent, and a rule's text as signed. */
+  words: { note?: string; signedText?: string } = {},
+): Promise<void> {
   if (card.proposal) {
     await answerPhotoProposal(signedIn(engine), card.proposal.agentId, card.proposal.title, kind === 'ok' ? 'add' : 'decline');
   } else if (card.action) {
     const ran = await decideAction(signedIn(engine), card.action.id, kind === 'ok' ? 'approve' : 'reject');
     if (ran.status === 'failed') throw new ActionFailed(ran.result ?? '');
   } else {
-    await answerDecision(supabase, { decisionId: card.id, ...(option ? { option } : { answer: kind }) });
+    await answerDecision(supabase, {
+      decisionId: card.id,
+      ...(option ? { option } : { answer: kind }),
+      ...(words.note ? { note: words.note } : {}),
+      ...(words.signedText && kind === 'ok' ? { signedText: words.signedText } : {}),
+    });
   }
 }
 

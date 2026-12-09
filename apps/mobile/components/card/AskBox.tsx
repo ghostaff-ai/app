@@ -21,6 +21,7 @@ export function AskBox({
   onText,
   disabled,
   onBusy,
+  autoFocus,
 }: {
   card: Pick<Decision, 'id' | 'question' | 'agent' | 'action' | 'proposal' | 'proposedBy'>;
   text: string;
@@ -29,6 +30,8 @@ export function AskBox({
   disabled?: boolean;
   /** While the words are being sent, so the parent holds its answer back. */
   onBusy?: (busy: boolean) => void;
+  /** Opened on purpose (the write button): the keyboard comes up with it. */
+  autoFocus?: boolean;
 }) {
   const c = usePalette();
   const engine = useEngine();
@@ -59,6 +62,7 @@ export function AskBox({
       <View className="min-h-11 flex-row items-end rounded-3xl border border-line bg-card py-1 pl-4 pr-1">
         <TextInput
           testID="ask-agent"
+          autoFocus={autoFocus}
           accessibilityLabel={`Escríbele a ${name}`}
           placeholder={`Escríbele a ${name}…`}
           placeholderTextColor={c.muted}

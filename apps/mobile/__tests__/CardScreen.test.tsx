@@ -28,29 +28,32 @@ const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockAnswerCard = jest.fn(async () => {});
 const mockInboxChanged = jest.fn();
-jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a), back: () => mockBack() } }));
+jest.mock('expo-router', () => ({ useFocusEffect: () => {}, router: { push: (...a: unknown[]) => mockPush(...a), back: () => mockBack(), canGoBack: () => true } }));
+jest.mock('expo-status-bar', () => ({ setStatusBarStyle: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('expo-haptics', () => ({ notificationAsync: jest.fn(() => Promise.resolve()), NotificationFeedbackType: { Success: 'success' } }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o' } }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'http://engine' }) }));
 jest.mock('@/lib/hooks/useDecisions', () => ({ useCard: () => mockCard, inboxChanged: () => mockInboxChanged() }));
-jest.mock('@/lib/answerCard', () => ({ ...jest.requireActual('@/lib/answerCard'), answerCard: (...a: unknown[]) => mockAnswerCard(...(a as [])) }));
+
 const mockWrite = jest.fn(async (..._a: unknown[]) => ({ to: '/chat/g2', threadId: 'chat-2' }));
 const mockAskToReply = jest.fn();
 jest.mock('@/lib/writeAboutCard', () => ({
   ...jest.requireActual('@/lib/writeAboutCard'),
   writeAboutCard: (...a: unknown[]) => mockWrite(...a),
   askToReply: (...a: unknown[]) => mockAskToReply(...a),
+  // How the words and the answer go together has its own test (writeAboutCard.test.ts).
+  answerWithWords: (...a: unknown[]) => mockAnswerCard(...(a as [])),
 }));
 // What's under the answer has its own test (CardOrigin.test.tsx).
 jest.mock('@/lib/hooks/useCardOrigin', () => ({ useCardOrigin: () => ({ view: null, error: null, photo: null, runs: [] }) }));
 jest.mock('@/lib/keyboard', () => {
   const { View } = require('react-native');
   return {
-    KeyboardForm: ({ children, footer }: { children: unknown; footer?: unknown }) => (
+    KeyboardFloat: ({ children, footer }: { children: unknown; footer?: unknown }) => (
       <View>
         <View testID="keyboard-page">{children}</View>
-        {footer ? <View testID="keyboard-footer">{footer}</View> : null}
+        <View testID="keyboard-footer">{footer}</View>
       </View>
     ),
   };
@@ -69,6 +72,7 @@ describe('an action on its screen', () => {
     expect(screen.getByText('texto: Hola a todos')).toBeTruthy();
     expect(screen.getByText('Al aprobarlo se hace enseguida y no se puede deshacer.')).toBeTruthy();
     const footer = within(screen.getByTestId('keyboard-footer'));
+    await fireEvent.press(footer.getByTestId('ask-open'));
     await fireEvent.changeText(footer.getByLabelText('Escríbele a Redes'), 'Mejor mañana');
     await fireEvent.press(footer.getByLabelText('Enviar a Redes'));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/conversacion/t1'));
@@ -76,54 +80,30 @@ describe('an action on its screen', () => {
     expect(mockAnswerCard).not.toHaveBeenCalled();
   });
 
-  it('posts the words first when answered with them, and asks the agent to reply once the answer is in', async () => {
-    const order: string[] = [];
-    mockWrite.mockImplementationOnce(async () => {
-      order.push('write');
-      return { to: '/conversacion/t1', threadId: 't1' };
-    });
-    mockAnswerCard.mockImplementationOnce(async () => {
-      order.push('answer');
-    });
-    mockAskToReply.mockImplementationOnce(() => {
-      order.push('reply');
-    });
+  it('gives the words in the box with the answer', async () => {
     await render(<CardView kind="accion" id="a1" />);
+    await fireEvent.press(screen.getByTestId('ask-open'));
     await fireEvent.changeText(screen.getByLabelText('Escríbele a Redes'), 'Hazlo ya');
-    await fireEvent.press(screen.getByTestId('card-ok'));
+    await fireEvent.press(screen.getByTestId('choice-ok'));
     await waitFor(() => expect(mockBack).toHaveBeenCalled());
-    expect(order).toEqual(['write', 'answer', 'reply']);
-    expect(mockWrite).toHaveBeenCalledWith({ url: 'http://engine' }, action, 'Hazlo ya', { reply: false });
-    expect(mockAskToReply).toHaveBeenCalledWith({ url: 'http://engine' }, 't1');
+    expect(mockAnswerCard).toHaveBeenCalledWith({ url: 'http://engine' }, action, 'ok', undefined, { note: 'Hazlo ya' });
     expect(mockPush).not.toHaveBeenCalled();
   });
 
   it('is approved there, the deck told, and goes back', async () => {
     await render(<CardView kind="accion" id="a1" />);
-    await fireEvent.press(screen.getByTestId('card-ok'));
+    await fireEvent.press(screen.getByTestId('choice-ok'));
     await waitFor(() => expect(mockBack).toHaveBeenCalled());
-    expect(mockAnswerCard).toHaveBeenCalledWith({ url: 'http://engine' }, action, 'ok');
+    expect(mockAnswerCard).toHaveBeenCalledWith({ url: 'http://engine' }, action, 'ok', undefined, {});
     expect(mockInboxChanged).toHaveBeenCalled();
   });
 
   it('stays, saying why, when the answer fails', async () => {
     mockAnswerCard.mockRejectedValueOnce(new Error('sin red'));
     await render(<CardView kind="accion" id="a1" />);
-    await fireEvent.press(screen.getByTestId('card-no'));
+    await fireEvent.press(screen.getByTestId('choice-no'));
     await waitFor(() => expect(screen.getByText('Algo ha fallado. Prueba otra vez.')).toBeTruthy());
     expect(mockBack).not.toHaveBeenCalled();
-  });
-});
-
-describe('words sent with an answer that fails', () => {
-  it('still has the agent answer the words already in the chat', async () => {
-    mockAnswerCard.mockRejectedValueOnce(new Error('sin red'));
-    mockWrite.mockResolvedValueOnce({ to: '/conversacion/t1', threadId: 't1' });
-    await render(<CardView kind="accion" id="a1" />);
-    await fireEvent.changeText(screen.getByLabelText('Escríbele a Redes'), 'Hazlo ya');
-    await fireEvent.press(screen.getByTestId('card-ok'));
-    await waitFor(() => expect(screen.getByText('Algo ha fallado. Prueba otra vez.')).toBeTruthy());
-    expect(mockAskToReply).toHaveBeenCalledWith({ url: 'http://engine' }, 't1');
   });
 });
 
@@ -132,9 +112,9 @@ describe('an approved action that failed', () => {
     const { ActionFailed } = jest.requireActual('@/lib/answerCard');
     mockAnswerCard.mockRejectedValueOnce(new ActionFailed('Gmail no deja enviar desde esta cuenta'));
     await render(<CardView kind="accion" id="a1" />);
-    await fireEvent.press(screen.getByTestId('card-ok'));
+    await fireEvent.press(screen.getByTestId('choice-ok'));
     await waitFor(() => expect(screen.getByText('Se intentó y no salió: Gmail no deja enviar desde esta cuenta')).toBeTruthy());
-    expect(screen.queryByTestId('card-ok')).toBeNull();
+    expect(screen.queryByTestId('choice-ok')).toBeNull();
     expect(mockInboxChanged).toHaveBeenCalled();
     expect(mockBack).not.toHaveBeenCalled();
   });
@@ -148,8 +128,9 @@ describe('a photo proposal on its screen', () => {
     expect(screen.getByText(/Si lo añades, este bloque se queda en la ficha de Dirección/)).toBeTruthy();
     expect(screen.getByTestId('photo-series')).toBeTruthy();
     expect(screen.getByText('Ver de un vistazo qué proveedor ha contestado.')).toBeTruthy();
-    expect(screen.getByTestId('card-ok')).toHaveTextContent('Añadir');
-    expect(screen.getByTestId('card-no')).toHaveTextContent('Ahora no');
+    expect(screen.getByTestId('choice-ok')).toHaveTextContent('Añadir');
+    expect(screen.getByTestId('choice-no')).toHaveTextContent('Ahora no');
+    await fireEvent.press(screen.getByTestId('ask-open'));
     await fireEvent.changeText(screen.getByLabelText('Escríbele a Dirección'), '¿Qué es esto?');
     await fireEvent.press(screen.getByLabelText('Enviar a Dirección'));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/chat/g2'));
@@ -162,6 +143,6 @@ describe('a card that no longer waits', () => {
     mockCard = { card: null, error: null };
     await render(<CardView kind="foto" id="g2" />);
     expect(screen.getByText('Ya no está pendiente')).toBeTruthy();
-    expect(screen.queryByTestId('card-ok')).toBeNull();
+    expect(screen.queryByTestId('choice-ok')).toBeNull();
   });
 });

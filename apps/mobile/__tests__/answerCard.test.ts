@@ -63,6 +63,15 @@ describe('answering a card', () => {
     ]);
   });
 
+  it('takes a decision’s note and a rule’s signed text with the answer', async () => {
+    await answerCard(engine, decision, 'no', undefined, { note: 'Mejor en enero' });
+    await answerCard(engine, { ...decision, kind: 'regla' }, 'ok', undefined, { signedText: 'Nunca más de 50 €' });
+    expect(mockAnswerDecision.mock.calls).toEqual([
+      [{ the: 'client' }, { decisionId: 'd1', answer: 'no', note: 'Mejor en enero' }],
+      [{ the: 'client' }, { decisionId: 'd1', answer: 'ok', signedText: 'Nunca más de 50 €' }],
+    ]);
+  });
+
   it('says so when an approved action ran and failed, with what went wrong', async () => {
     mockDecideAction.mockResolvedValueOnce({ status: 'failed', result: 'Gmail no deja enviar desde esta cuenta' });
     const failed = answerCard(engine, action, 'ok');

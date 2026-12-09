@@ -79,9 +79,10 @@ export default function AppLayout() {
     <Stack screenOptions={header}>
       <Stack.Protected guard={inOrg && !needsAi} redirectTo={step}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: org.active?.name ?? '' }} />
-        <Stack.Screen name="decision/[id]" options={{ title: 'Decisión' }} />
-        <Stack.Screen name="decision/accion/[id]" options={{ title: 'Te pide tu OK' }} />
-        <Stack.Screen name="decision/foto/[agentId]" options={{ title: 'Propuesta' }} />
+        {/* A card in focus draws its own «×», on the dark (empresa-equipo-decision.md, decision 6). */}
+        <Stack.Screen name="decision/[id]" options={{ title: 'Decisión', headerShown: false }} />
+        <Stack.Screen name="decision/accion/[id]" options={{ title: 'Te pide tu OK', headerShown: false }} />
+        <Stack.Screen name="decision/foto/[agentId]" options={{ title: 'Propuesta', headerShown: false }} />
         <Stack.Screen name="memoria/[...path]" options={{ title: '' }} />
         <Stack.Screen name="agente/[id]" options={{ title: '' }} />
         <Stack.Screen name="agente/[id]/ajustes" options={{ title: 'Ajustes' }} />

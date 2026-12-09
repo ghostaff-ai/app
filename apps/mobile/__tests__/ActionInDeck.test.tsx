@@ -1,6 +1,5 @@
 import type { Decision } from '@ghostaff/shared';
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { router } from 'expo-router';
 import { DecisionDeck, DeckToast } from '@/components/DecisionDeck';
 
 // An agent's action waiting for an OK, as a card of the deck (decision-model.md, PR 3).
@@ -31,7 +30,11 @@ const card: Decision = {
   action: { id: 'a1', threadId: 't1' },
 };
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ useFocusEffect: () => {}, router: { push: jest.fn() } }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+jest.mock('expo-status-bar', () => ({ setStatusBarStyle: jest.fn() }));
+jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'http://engine' }) }));
+jest.mock('@/lib/hooks/useCardOrigin', () => ({ useCardOrigin: () => ({ view: null, error: null, photo: null, runs: [] }) }));
 jest.mock('expo-haptics', () => ({
   notificationAsync: jest.fn(() => Promise.resolve()),
   selectionAsync: jest.fn(() => Promise.resolve()),
@@ -39,21 +42,15 @@ jest.mock('expo-haptics', () => ({
 }));
 
 describe('an action in the deck', () => {
-  it('shows what it will do, says it opens, and opens its own screen on a tap', async () => {
-    await render(<DecisionDeck cards={[card]} onMove={jest.fn()} />);
-    expect(screen.getByText('texto: Hola a todos')).toBeTruthy();
-    expect(screen.getByText('Al aprobarlo se hace enseguida y no se puede deshacer')).toBeTruthy();
-    expect(screen.getByTestId('deck-details')).toHaveTextContent('Ver detalles · Preguntar');
-    fireEvent.press(screen.getByTestId('deck-card'));
-    expect(router.push).toHaveBeenCalledWith('/decision/accion/a1');
-  });
-
-  it('is approved with «Aprobar», turned down with «No», or left for later', async () => {
+  it('shows what it will do, open, with «No» and «Aprobar» floating over it', async () => {
     const onMove = jest.fn();
-    await render(<DecisionDeck cards={[card]} onMove={onMove} />);
-    expect(screen.getByTestId('deck-ok')).toHaveTextContent('Aprobar');
-    fireEvent.press(screen.getByTestId('deck-no'));
-    expect(onMove).toHaveBeenCalledWith(card, 'no', undefined);
+    await render(<DecisionDeck cards={[card]} onMove={onMove} top={0} onClose={jest.fn()} />);
+    expect(screen.getByText('texto: Hola a todos')).toBeTruthy();
+    expect(screen.getByText('Al aprobarlo se hace enseguida y no se puede deshacer.')).toBeTruthy();
+    expect(screen.getByTestId('asker-line')).toHaveTextContent('Redes pide tu OK · 1 de 1');
+    expect(screen.getByTestId('choice-ok')).toHaveTextContent('Aprobar');
+    fireEvent.press(screen.getByTestId('choice-no'));
+    expect(onMove).toHaveBeenCalledWith(card, 'no', undefined, {});
   });
 
   it('cannot be undone once approved, only once left for later', async () => {

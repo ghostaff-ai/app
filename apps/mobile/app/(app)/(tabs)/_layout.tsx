@@ -6,6 +6,7 @@ import { spaceLook, type SpaceLook } from '@ghostaff/shared';
 import { useInbox } from '@/lib/hooks/useDecisions';
 import { useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
+import { useTabBarHidden } from '@/lib/tabs';
 import { usePalette } from '@/lib/theme';
 
 // The three tabs (three-tabs.md, Álvaro 2026-11-23): Equipo, one row per agent
@@ -33,12 +34,15 @@ export default function TabsLayout() {
   const waiting = inbox.decisions.filter((d) => !d.answer).length;
   const desktop = useIsDesktop();
   const look = spaceLook(active?.kind);
+  // A decision in focus takes the whole screen (lib/tabs.ts).
+  const hidden = useTabBarHidden();
   // On a desktop the sidebar (../_layout.tsx) is the navigation: no tab bar.
   if (desktop) return <Slot />;
   // On the web there is no system bar to borrow: the floating pill takes the page's colours.
   const web = Platform.OS === 'web';
   return (
     <NativeTabs
+      hidden={hidden}
       tintColor={c.ink}
       iconColor={{ default: c.muted, selected: c.ink }}
       labelStyle={{ default: { color: c.muted }, selected: { color: c.ink } }}

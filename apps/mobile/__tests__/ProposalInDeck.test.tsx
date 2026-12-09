@@ -1,6 +1,5 @@
 import { proposalCardFromRow } from '@ghostaff/shared/services';
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { router } from 'expo-router';
 import { DecisionDeck, DeckToast } from '@/components/DecisionDeck';
 import { ProposalView } from '@/components/photo/ProposalView';
 import { canSwipe } from '@/lib/deck';
@@ -13,7 +12,11 @@ const proposal = {
 };
 const card = proposalCardFromRow({ agent_id: 'g1', proposal, updated_at: '2026-11-28T09:00:00Z', agents: { name: 'Redes', ghost: 'redes' } }, 'o');
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ useFocusEffect: () => {}, router: { push: jest.fn() } }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+jest.mock('expo-status-bar', () => ({ setStatusBarStyle: jest.fn() }));
+jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'http://engine' }) }));
+jest.mock('@/lib/hooks/useCardOrigin', () => ({ useCardOrigin: () => ({ view: null, error: null, photo: null, runs: [] }) }));
 jest.mock('expo-haptics', () => ({
   notificationAsync: jest.fn(() => Promise.resolve()),
   selectionAsync: jest.fn(() => Promise.resolve()),
@@ -21,23 +24,20 @@ jest.mock('expo-haptics', () => ({
 }));
 
 describe('a photo proposal in the deck', () => {
-  it('draws the block it proposes, says why, and opens its own screen on a tap', async () => {
-    await render(<DecisionDeck cards={[card]} onMove={jest.fn()} />);
+  it('draws the block it proposes and says why, open, in the deck', async () => {
+    await render(<DecisionDeck cards={[card]} onMove={jest.fn()} top={0} onClose={jest.fn()} />);
     expect(screen.getByText('¿Quieres ver «Alcance por semana» en la ficha de Redes?')).toBeTruthy();
     expect(screen.getByTestId('photo-series')).toBeTruthy();
     expect(screen.getByText('Para ver si los reels van a más.')).toBeTruthy();
-    expect(screen.getByTestId('deck-details')).toHaveTextContent('Ver detalles · Preguntar');
-    fireEvent.press(screen.getByTestId('deck-card'));
-    expect(router.push).toHaveBeenCalledWith('/decision/foto/g1');
   });
 
   it('is added with «Añadir» or turned down with «Ahora no», never by a swipe', async () => {
     const onMove = jest.fn();
-    await render(<DecisionDeck cards={[card]} onMove={onMove} />);
-    expect(screen.getByTestId('deck-ok')).toHaveTextContent('Añadir');
-    expect(screen.getByTestId('deck-no')).toHaveTextContent('Ahora no');
-    fireEvent.press(screen.getByTestId('deck-no'));
-    expect(onMove).toHaveBeenCalledWith(card, 'no', undefined);
+    await render(<DecisionDeck cards={[card]} onMove={onMove} top={0} onClose={jest.fn()} />);
+    expect(screen.getByTestId('choice-ok')).toHaveTextContent('Añadir');
+    expect(screen.getByTestId('choice-no')).toHaveTextContent('Ahora no');
+    fireEvent.press(screen.getByTestId('choice-no'));
+    expect(onMove).toHaveBeenCalledWith(card, 'no', undefined, {});
     expect(canSwipe(card)).toBe(false);
   });
 

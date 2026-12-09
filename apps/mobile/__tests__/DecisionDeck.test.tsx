@@ -1,0 +1,124 @@
+import type { Decision } from '@ghostaff/shared';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
+import { DecisionDeck, DeckToast } from '@/components/DecisionDeck';
+import { useDeck } from '@/lib/hooks/useDecisions';
+
+// The deck in focus (empresa-equipo-decision.md, decisions 6–9): the top card whole, round buttons,
+// «Más tarde», a pull down passing it to the end of today's queue, and «Deshacer».
+const d = (id: string, more: Partial<Decision> = {}): Decision => ({
+  id,
+  orgId: 'o',
+  recordId: id,
+  sourcePath: `por-decidir/${id}.yaml`,
+  area: 'finanzas',
+  kind: 'precio',
+  question: `¿${id}?`,
+  context: `Por qué ${id}`,
+  proposedBy: 'finanzas',
+  createdOn: '2026-11-20',
+  ruleProposal: null,
+  recommendation: 'Subir',
+  ifYes: 'Más margen.',
+  ifNo: 'Seguimos igual.',
+  quote: null,
+  sources: [],
+  dueOn: null,
+  options: [],
+  recommendedOption: null,
+  highStakes: false,
+  agent: null,
+  answer: null,
+  closedAt: null,
+  ...more,
+});
+
+const mockOpen = jest.fn(async (..._a: unknown[]) => [d('a'), d('b'), d('c')]);
+jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@ghostaff/shared/services', () =>
+  require('@/test/fakeServices').fakeServices(
+    {
+      listOpenDecisions: (...a: unknown[]) => mockOpen(...a),
+      listPendingActions: async () => [],
+      listPhotoProposals: async () => [],
+      listMySnoozes: async () => ({}),
+      listMyActionSnoozes: async () => ({}),
+      listAskedDecisions: async () => new Set(),
+    },
+    { real: ['sortInbox'] },
+  ),
+);
+jest.mock('expo-router', () => ({ useFocusEffect: () => {}, router: { push: jest.fn() } }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+jest.mock('expo-status-bar', () => ({ setStatusBarStyle: jest.fn() }));
+jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'http://engine' }) }));
+jest.mock('@/lib/hooks/useCardOrigin', () => ({ useCardOrigin: () => ({ view: null, error: null, photo: null, runs: [] }) }));
+// The page and its pull, made visible to the test.
+jest.mock('@/lib/keyboard', () => {
+  const { Pressable, View } = require('react-native');
+  return {
+    KeyboardFloat: ({ children, footer, refreshControl }: { children: unknown; footer: unknown; refreshControl?: { props: { onRefresh: () => void } } }) => (
+      <View>
+        {refreshControl ? <Pressable testID="deck-pull" onPress={refreshControl.props.onRefresh} /> : null}
+        {children}
+        {footer}
+      </View>
+    ),
+  };
+});
+jest.mock('expo-haptics', () => ({
+  notificationAsync: jest.fn(() => Promise.resolve()),
+  selectionAsync: jest.fn(() => Promise.resolve()),
+  NotificationFeedbackType: { Success: 'success' },
+}));
+
+describe('the deck in focus', () => {
+  it('shows the top card whole, where it is in the queue, and leaves to Equipo with «×»', async () => {
+    const onClose = jest.fn();
+    await render(<DecisionDeck cards={[d('a'), d('b')]} done={1} onMove={jest.fn()} top={0} onClose={onClose} />);
+    expect(screen.getByTestId('asker-line')).toHaveTextContent('Finanzas te pregunta · 2 de 3');
+    expect(screen.getByText('Por qué a')).toBeTruthy();
+    expect(screen.getByText('Más margen.')).toBeTruthy();
+    expect(screen.queryByText('¿b?')).toBeNull();
+    await fireEvent.press(screen.getByTestId('focus-close'));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('leaves a card for tomorrow with «Más tarde»', async () => {
+    const onMove = jest.fn();
+    const card = d('a');
+    await render(<DecisionDeck cards={[card]} onMove={onMove} top={0} onClose={jest.fn()} />);
+    await fireEvent.press(screen.getByTestId('deck-later'));
+    await waitFor(() => expect(onMove).toHaveBeenCalledWith(card, 'later', undefined, undefined));
+  });
+
+  it('passes a card to the end of the queue with a pull from the top, only when another waits', async () => {
+    const onMove = jest.fn();
+    const card = d('a');
+    const view = await render(<DecisionDeck cards={[card, d('b')]} onMove={onMove} top={0} onClose={jest.fn()} />);
+    await fireEvent.press(screen.getByTestId('deck-pull'));
+    await waitFor(() => expect(onMove).toHaveBeenCalledWith(card, 'next', undefined, undefined));
+    await view.rerender(<DecisionDeck cards={[card]} onMove={onMove} top={0} onClose={jest.fn()} />);
+    expect(screen.queryByTestId('deck-pull')).toBeNull();
+  });
+
+  it('says where a passed card went, and lets it come back', async () => {
+    const onUndo = jest.fn();
+    await render(<DeckToast move={{ decision: d('a'), kind: 'next' }} onUndo={onUndo} onClose={jest.fn()} />);
+    expect(screen.getByText('Al final de la cola')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('deck-undo'));
+    expect(onUndo).toHaveBeenCalled();
+  });
+});
+
+describe('useDeck', () => {
+  it('sends a passed card to the end of today’s queue, stores nothing, and undoes it', async () => {
+    const { result } = await renderHook(() => useDeck('o', 'u'));
+    await waitFor(() => expect(result.current.cards.map((c) => c.id)).toEqual(['a', 'b', 'c']));
+    await act(() => result.current.act(result.current.cards[0]!, 'next'));
+    expect(result.current.cards.map((c) => c.id)).toEqual(['b', 'c', 'a']);
+    expect(result.current.last?.kind).toBe('next');
+    expect(result.current.done).toBe(0);
+    await act(() => result.current.undo());
+    expect(result.current.cards.map((c) => c.id)).toEqual(['a', 'b', 'c']);
+  });
+});
