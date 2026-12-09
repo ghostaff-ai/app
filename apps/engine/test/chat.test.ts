@@ -85,7 +85,7 @@ function setup(
     /** The space's kind: a company unless said (welcome-and-spaces.md). */
     kind?: 'company' | 'personal';
     /** Photos sent in the chat, from the bucket (files.ts). */
-    photoOf?: (path: string) => Promise<Uint8Array>;
+    fileOf?: (path: string) => Promise<Uint8Array>;
     /** The main agent's interview of its space (interview.ts). */
     interviews?: InterviewStore;
     /** Dirección's proposals of ways in (waysIn.ts). */
@@ -205,7 +205,7 @@ function setup(
       links: opts.links,
       general: opts.heard,
       jobs: opts.jobs,
-      photoOf: opts.photoOf,
+      fileOf: opts.fileOf,
       interviews: opts.interviews,
       waysIn: opts.waysIn,
     };
@@ -1624,8 +1624,8 @@ describe("the organisation's memory in the chat (business-brain.md)", () => {
     it('hands Dirección the photo sent to it as a picture, with the note, though its reply is already in the thread (beta, 2026-12-01)', async () => {
       const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
       const read: string[] = [];
-      const photoOf = async (path: string) => (read.push(path), jpeg);
-      const { call, asked } = setup({ agent: secretaria, memory: memory(true), photoOf, messages: [msg({ text: '', parts: [photo] })] });
+      const fileOf = async (path: string) => (read.push(path), jpeg);
+      const { call, asked } = setup({ agent: secretaria, memory: memory(true), fileOf, messages: [msg({ text: '', parts: [photo] })] });
       await call('ana', `/threads/${THREAD}/reply`);
       const last = (asked[0]!.messages as ModelTurn[]).at(-1)!;
       expect(read).toEqual([photo.path]);
@@ -1633,14 +1633,46 @@ describe("the organisation's memory in the chat (business-brain.md)", () => {
       expect(last.content).toContain('[Ghostaff: con esto te han pasado una foto.');
     });
 
+    it('hands Dirección the PDF sent to it as a document, with its name, and the note', async () => {
+      const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
+      const read: string[] = [];
+      const fileOf = async (path: string) => (read.push(path), bytes);
+      const { call, asked } = setup({ agent: secretaria, memory: memory(true), fileOf, messages: [msg({ text: '', parts: [pdf] })] });
+      await call('ana', `/threads/${THREAD}/reply`);
+      const last = (asked[0]!.messages as ModelTurn[]).at(-1)!;
+      expect(read).toEqual([pdf.path]);
+      expect(last.documents).toEqual([{ mediaType: 'application/pdf', data: Buffer.from(bytes).toString('base64'), name: 'factura.pdf' }]);
+      expect(last.images).toBeUndefined();
+      expect(last.content).toContain('[Archivo: factura.pdf');
+      expect(last.content).toContain('un archivo (factura.pdf)');
+    });
+
+    it('leaves as a line a PDF over 10 MB, one past the turn’s 20 MB, or one that can’t be read', async () => {
+      const big = { ...pdf, name: 'grande.pdf', path: `${ORG}/${THREAD}/m/grande.pdf`, size: 11 * 1024 * 1024 };
+      const broken = { ...pdf, name: 'roto.pdf', path: `${ORG}/${THREAD}/m/roto.pdf` };
+      const read: string[] = [];
+      const fileOf = async (path: string) => {
+        read.push(path);
+        if (path === broken.path) throw new Error('gone');
+        // What the part says is not what the bucket holds: the bytes read decide.
+        return new Uint8Array(path === pdf.path ? 21 * 1024 * 1024 : 4);
+      };
+      const { call, asked } = setup({ agent: secretaria, memory: memory(true), fileOf, messages: [msg({ text: '', parts: [big, pdf, broken] })] });
+      await call('ana', `/threads/${THREAD}/reply`);
+      const last = (asked[0]!.messages as ModelTurn[]).at(-1)!;
+      expect(read).toEqual([pdf.path, broken.path]);
+      expect(last.documents).toBeUndefined();
+      expect(last.content).toContain('[Archivo: grande.pdf');
+    });
+
     it('sends no picture of a photo it has already answered', async () => {
-      const photoOf = async () => new Uint8Array([1]);
+      const fileOf = async () => new Uint8Array([1]);
       const answered = [
         msg({ text: '', parts: [photo] }),
         msg({ text: 'Archivado en vida/fotos.md.', authorKind: 'agent', authorAgentId: AGENT, authorUserId: null, authorName: 'Secretaría' }),
         msg({ text: 'Gracias' }),
       ];
-      const { call, asked } = setup({ agent: secretaria, memory: memory(true), photoOf, messages: answered });
+      const { call, asked } = setup({ agent: secretaria, memory: memory(true), fileOf, messages: answered });
       await call('ana', `/threads/${THREAD}/reply`);
       const turns = asked[0]!.messages as ModelTurn[];
       expect(turns.flatMap((t) => t.images ?? [])).toEqual([]);

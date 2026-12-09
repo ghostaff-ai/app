@@ -70,4 +70,33 @@ describe('a reply through the Messages API', () => {
     expect((requests[0]?.tools as unknown[]).length).toBeGreaterThan(0);
     vi.restoreAllMocks();
   });
+
+  it("sends a turn's PDFs as document blocks, after its photos and before its text", async () => {
+    const { client, requests } = fakeClient({ input_tokens: 1, output_tokens: 1 });
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    await streamWith(client as never)({
+      system: 'sys',
+      messages: [
+        {
+          role: 'user',
+          content: 'Ana: mira',
+          images: [{ mediaType: 'image/jpeg', data: 'AAAA' }],
+          documents: [{ mediaType: 'application/pdf', data: 'JVBERi0=', name: 'factura.pdf' }],
+        },
+      ],
+      tools: NO_TOOLS,
+      onText: () => {},
+      onTool: () => {},
+    });
+    const messages = requests[0]?.messages as Array<{ role: string; content: unknown }>;
+    expect(messages[0]).toEqual({
+      role: 'user',
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } },
+        { type: 'document', title: 'factura.pdf', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERi0=' } },
+        { type: 'text', text: 'Ana: mira' },
+      ],
+    });
+    vi.restoreAllMocks();
+  });
 });

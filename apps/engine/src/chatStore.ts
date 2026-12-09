@@ -349,12 +349,14 @@ export const MAX_TOOL_ROUNDS = 8;
  */
 export function streamWith(client: Anthropic | AnthropicVertex): Writer {
   return async ({ system, messages, tools, onText, onTool, onUsage }) => {
+    // A turn's photos, then its PDFs, then its text.
     const history: Anthropic.MessageParam[] = messages.map((m) =>
-      m.images?.length
+      m.images?.length || m.documents?.length
         ? {
             role: m.role,
             content: [
-              ...m.images.map((i) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: i.mediaType, data: i.data } })),
+              ...(m.images ?? []).map((i) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: i.mediaType, data: i.data } })),
+              ...(m.documents ?? []).map((d) => ({ type: 'document' as const, title: d.name, source: { type: 'base64' as const, media_type: d.mediaType, data: d.data } })),
               { type: 'text' as const, text: m.content },
             ],
           }

@@ -76,7 +76,7 @@ function setup(levels: Record<string, Level> = { ana: 'talk', bea: 'read' }) {
     vault: new MemoryVault(),
     checks: {} as never,
     userFromToken: async (t) => (t.startsWith('token-') ? t.slice(6) : null),
-    chat: { chat, flushMs: 0, writerFor: async () => write, toolsFor: async () => NO_TOOLS, photoOf: (p) => files.get(p) },
+    chat: { chat, flushMs: 0, writerFor: async () => write, toolsFor: async () => NO_TOOLS, fileOf: (p) => files.get(p) },
     accounts: {} as never,
     actions: {} as never,
     files,
