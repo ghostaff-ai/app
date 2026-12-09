@@ -4,6 +4,8 @@ import { router } from 'expo-router';
 import { Markdown } from '@/components/chat/Markdown';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+const mockOpenFile = jest.fn(async () => {});
+jest.mock('@/lib/openFile', () => ({ openFile: (...a: unknown[]) => mockOpenFile(...(a as [])) }));
 
 /** Every string rendered, joined, to assert on what a person would read. */
 function allText(): string {
@@ -140,6 +142,14 @@ describe('Markdown', () => {
     expect(unhandled).not.toHaveBeenCalled();
     process.off('unhandledRejection', unhandled);
     open.mockRestore();
+  });
+
+  it('opens a file sent in the chat that a reply or a note links, and leaves a malformed one plain', async () => {
+    const path = '10000000-0000-0000-0000-000000000001/30000000-0000-0000-0000-000000000001/40000000-0000-0000-0000-000000000001/factura.pdf';
+    await render(<Markdown text={`Guardado con [la factura](/documentos/${path}); [otra](/documentos/x/y).`} names={[]} />);
+    await fireEvent.press(screen.getByText('la factura'));
+    expect(mockOpenFile).toHaveBeenCalledWith(path, 'factura.pdf');
+    expect(screen.getAllByRole('link')).toHaveLength(1);
   });
 
   it('marks headings as headers', async () => {

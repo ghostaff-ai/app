@@ -137,7 +137,7 @@ export function indication(thread: ChatThreadHead, messages: ChatMessage[]): str
   const lines = messages
     .filter((m) => m.authorKind === 'person' || m.state === 'done')
     .flatMap((m) => {
-      const body = [messageText(m.parts).trim(), ...audioLines(m.parts), ...m.parts.filter(isDocumentPart).map(fileLine)].filter(Boolean).join('\n\n');
+      const body = [messageText(m.parts).trim(), ...audioLines(m.parts), ...m.parts.filter(isDocumentPart).map((p) => fileLine(p))].filter(Boolean).join('\n\n');
       const who = m.authorKind === 'agent' ? 'agente' : 'persona';
       return body ? [`<mensaje de="${esc(m.authorName)}" tipo="${who}">${esc(body)}</mensaje>`] : [];
     });

@@ -13,7 +13,7 @@
 // more than a bound.
 
 import { audioLines, type ChatMessage, type Limits, messageText, type TokenUsage, withoutAppPasswords } from '@ghostaff/shared';
-import { fileLine, isDecisionPart, isDecisionQuotePart, isDocumentPart, isForwardPart, isProposalQuotePart, isQuotePart } from '@ghostaff/shared';
+import { documentLink, fileLine, isDecisionPart, isDecisionQuotePart, isDocumentPart, isForwardPart, isProposalQuotePart, isQuotePart } from '@ghostaff/shared';
 import { askLines } from './accountAsks';
 import { AiFailure, type AiAccount, type AiUse, type ChatAgent, type ChatDeps, type ChatThreadHead, failureKind, recordUse } from './chat';
 import { type DecisionBrief, decisionLine } from './decisionAsks';
@@ -101,7 +101,7 @@ export function bodyOf(m: ChatMessage, briefs: ReadonlyMap<string, DecisionBrief
   const forwarded = m.parts
     .filter(isForwardPart)
     .map((p) => `[Reenviado desde ${p.from}, de ${p.authorName}${stampOf(p.at) ? ` (${stampOf(p.at)})` : ''}${p.kind === 'voice' ? ', nota de voz' : ''}: «${p.text}»]`);
-  const files = m.parts.filter(isDocumentPart).map(fileLine);
+  const files = m.parts.filter(isDocumentPart).map((p) => fileLine(p, documentLink(p.path)));
   const proposals = m.parts.filter(isProposalQuotePart).map((p) => `[Pregunta sobre el bloque «${p.title}» que propusiste para tu foto.]`);
   const quoted = [
     ...replying,

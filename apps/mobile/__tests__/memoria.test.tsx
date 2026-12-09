@@ -10,6 +10,8 @@ const mockList = jest.fn();
 const mockRead = jest.fn();
 const mockListAgent = jest.fn();
 const mockReadAgent = jest.fn();
+const mockFileUrl = jest.fn();
+const mockBrowse = jest.fn();
 const AGENT = '30000000-0000-0000-0000-000000000001';
 
 jest.mock('@/lib/tabs', () => ({ useTabStackScreenTop: () => 0 }));
@@ -22,13 +24,17 @@ jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fake
   listAgentMemories: (...a: unknown[]) => mockListAgent(...a),
   readAgentMemory: (...a: unknown[]) => mockReadAgent(...a),
   getAgent: async () => ({ id: AGENT, name: 'Finanzas' }),
+  fileUrl: (...a: unknown[]) => mockFileUrl(...a),
 }));
+jest.mock('expo-web-browser', () => ({ openBrowserAsync: (...a: unknown[]) => mockBrowse(...a) }));
 
 beforeEach(() => {
   mockList.mockReset();
   mockRead.mockReset();
   mockListAgent.mockReset();
   mockReadAgent.mockReset();
+  mockFileUrl.mockReset();
+  mockBrowse.mockReset();
   (router.push as jest.Mock).mockReset();
   mockPath = ['proveedores', 'gestoria.md'];
 });
@@ -76,6 +82,43 @@ describe('a file of the memory', () => {
     expect(screen.queryByText('Facturas › 2026 10 acme')).toBeNull();
     expect(screen.getByText('Facturas · 26 nov 2026')).toBeOnTheScreen();
     expect(mockRead).toHaveBeenCalledWith({}, 'org-1', 'proveedores/gestoria.md');
+  });
+
+  describe('a note that files something sent in the chat (direccion-files-everything.md)', () => {
+    const FACTURA = '10000000-0000-0000-0000-000000000001/30000000-0000-0000-0000-000000000001/40000000-0000-0000-0000-000000000001/factura.pdf';
+    const TICKET = '10000000-0000-0000-0000-000000000001/30000000-0000-0000-0000-000000000001/40000000-0000-0000-0000-000000000002/ticket.jpg';
+    const filed = (content: string) => mockRead.mockResolvedValue({ path: 'facturas/2026-12-acme.md', content, updatedAt: '2026-12-09T09:00:00Z', updatedBy: 'Dirección (por Ana)' });
+
+    it('opens its original from «Ver documento»', async () => {
+      filed(`# Factura de Acme\n\nAna la pasó el 9 de diciembre: [factura.pdf](/documentos/${FACTURA}).`);
+      mockFileUrl.mockResolvedValue('https://storage/firmado');
+      await render(<Recuerdo />);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Ver documento' }));
+      expect(mockFileUrl).toHaveBeenCalledWith({}, FACTURA, 'factura.pdf');
+      expect(mockBrowse).toHaveBeenCalledWith('https://storage/firmado');
+    });
+
+    it('names each original when it links several', async () => {
+      filed(`[la factura](/documentos/${FACTURA}) y [el ticket](/documentos/${TICKET})`);
+      await render(<Recuerdo />);
+      expect(await screen.findByRole('button', { name: 'Ver la factura' })).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Ver el ticket' })).toBeOnTheScreen();
+    });
+
+    it('shows no button when it links none', async () => {
+      filed('Trabajamos con la Gestoría López.');
+      await render(<Recuerdo />);
+      expect(await screen.findByText('Trabajamos con la Gestoría López.')).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: /^Ver / })).toBeNull();
+    });
+
+    it('says so when the original no longer opens', async () => {
+      filed(`[factura.pdf](/documentos/${FACTURA})`);
+      mockFileUrl.mockRejectedValue(new Error('Object not found'));
+      await render(<Recuerdo />);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Ver documento' }));
+      expect(await screen.findByText(/No hemos podido abrir el documento/)).toBeOnTheScreen();
+    });
   });
 
   it('says when it is no longer there', async () => {

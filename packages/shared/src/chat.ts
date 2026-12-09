@@ -348,10 +348,43 @@ export function isDocumentPart(p: MessagePart): p is DocumentPart & MessagePart 
   return p.type === 'document' && typeof (p as { path?: unknown }).path === 'string';
 }
 
-/** How a file reads where it can't be shown (an agent's turn, a list): its name, kind and size. */
-export function fileLine(p: { name: string; mediaType: string; size: number }): string {
+/**
+ * How a file reads where it can't be shown (an agent's turn, a list): its name, kind and size, and
+ * with `link` where it opens (documentLink), so a note that files it can link the original.
+ */
+export function fileLine(p: { name: string; mediaType: string; size: number }, link?: string): string {
   const kb = p.size < 1024 * 1024 ? `${Math.max(1, Math.round(p.size / 1024))} kB` : `${(p.size / 1024 / 1024).toFixed(1)} MB`;
-  return `[Archivo: ${p.name} (${p.mediaType}, ${kb})]`;
+  return `[Archivo: ${p.name} (${p.mediaType}, ${kb})${link ? `, su enlace: ${link}` : ''}]`;
+}
+
+/**
+ * How a note of the memory or a reply links a file sent in the chat, and the app opens it: the
+ * prefix and the file's path in the bucket `documents`, `<org>/<thread>/<message>/<name>`. Whoever
+ * may read its chat opens it, and every member once a note of the organisation's memory links it
+ * whole (supabase/migrations/20261209700000_filed_documents.sql).
+ */
+export const DOCUMENT_LINK_PREFIX = '/documentos/';
+
+export const documentLink = (path: string) => `${DOCUMENT_LINK_PREFIX}${path}`;
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const DOCUMENT_PATH = new RegExp(`^${UUID}/${UUID}/${UUID}/[^/\\s]+$`);
+
+/** The file's path in the bucket from a link to it; null for anything else. */
+export function documentPath(href: string): string | null {
+  if (!href.startsWith(DOCUMENT_LINK_PREFIX)) return null;
+  const path = href.slice(DOCUMENT_LINK_PREFIX.length);
+  return DOCUMENT_PATH.test(path) ? path : null;
+}
+
+/** The files a note links, in order, each once, with the link's text as its name. */
+export function documentLinks(markdown: string): Array<{ name: string; path: string }> {
+  const seen = new Map<string, string>();
+  for (const [, name, href] of markdown.matchAll(/\[([^\]\n]+)\]\((\/documentos\/[^)\s]+)\)/g)) {
+    const path = documentPath(href!);
+    if (path && !seen.has(path)) seen.set(path, name!.trim());
+  }
+  return [...seen].map(([path, name]) => ({ name, path }));
 }
 
 /** A message forwarded to an agent from another chat: what it said, who said it, where and when. */

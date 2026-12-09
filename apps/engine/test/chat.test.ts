@@ -1710,6 +1710,13 @@ describe("the organisation's memory in the chat (business-brain.md)", () => {
       expect(last.content).toContain('[Archivo: grande.pdf');
     });
 
+    it('gives Dirección each file’s link in its line, and tells it to link the original in the note', async () => {
+      const { call, asked } = setup({ agent: secretaria, memory: memory(true), messages: [msg({ text: '', parts: [pdf] })] });
+      await call('ana', `/threads/${THREAD}/reply`);
+      expect(lastTurn(asked).content).toContain(`[Archivo: factura.pdf (application/pdf, 4 kB), su enlace: /documentos/${pdf.path}]`);
+      expect(asked[0]!.system).toContain('enlaza el original con el enlace de su línea [Archivo: …]');
+    });
+
     it('sends no picture of a photo it has already answered', async () => {
       const fileOf = async () => new Uint8Array([1]);
       const answered = [

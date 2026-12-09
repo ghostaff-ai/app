@@ -117,7 +117,7 @@ describe('POST /threads/:id/files', () => {
     expect(((await res.json()) as { replied: boolean }).replied).toBe(true);
     const last = asked[0]![asked[0]!.length - 1]!;
     expect(last.images).toEqual([{ mediaType: 'image/jpeg', data: Buffer.from([1, 2, 3]).toString('base64') }]);
-    expect(last.content).toContain('[Archivo: factura.jpg (image/jpeg, 1 kB)]');
+    expect(last.content).toMatch(new RegExp(`\\[Archivo: factura\\.jpg \\(image/jpeg, 1 kB\\), su enlace: /documentos/${ORG}/${CHAT}/[0-9a-f-]{36}/factura\\.jpg\\]`));
   });
 
   it('refuses what isn’t a file people send, someone who only reads, and a stranger', async () => {
