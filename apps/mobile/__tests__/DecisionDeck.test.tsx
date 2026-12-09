@@ -59,8 +59,8 @@ jest.mock('@/lib/hooks/useCardOrigin', () => ({ useCardOrigin: () => ({ view: nu
 jest.mock('@/lib/keyboard', () => {
   const { Pressable, View } = require('react-native');
   return {
-    KeyboardFloat: ({ children, footer, refreshControl }: { children: unknown; footer: unknown; refreshControl?: { props: { onRefresh: () => void } } }) => (
-      <View>
+    KeyboardFloat: ({ children, footer, refreshControl, clear }: { children: unknown; footer: unknown; refreshControl?: { props: { onRefresh: () => void } }; clear?: boolean }) => (
+      <View testID={clear ? 'float-clear' : 'float-backed'}>
         {refreshControl ? <Pressable testID="deck-pull" onPress={refreshControl.props.onRefresh} /> : null}
         {children}
         {footer}
@@ -87,6 +87,11 @@ describe('the deck in focus', () => {
     expect(screen.queryByText('¿b?')).toBeNull();
     await fireEvent.press(screen.getByTestId('focus-close'));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('floats its buttons over the page with no band behind them', async () => {
+    await render(<DecisionDeck cards={[d('a')]} done={0} onMove={jest.fn()} top={0} onClose={jest.fn()} />);
+    expect(screen.getByTestId('float-clear')).toBeTruthy();
   });
 
   it('leaves a card for tomorrow with «Más tarde»', async () => {
