@@ -111,7 +111,19 @@ describe('what settings_read tells the main agent about each agent', () => {
       return q;
     };
     return {
-      from: (t: string) => query(t === 'agents' ? rows : t === 'organizations' ? [{ name: 'Órdago', kind: 'company', logo_path: null }] : []),
+      from: (t: string) =>
+        query(
+          t === 'agents'
+            ? rows
+            : t === 'organizations'
+              ? [{ name: 'Órdago', kind: 'company', logo_path: null }]
+              : t === 'org_secrets'
+                ? [
+                    { id: 'k1', org_id: 'o', name: 'correo-info', label: 'Contraseña de info@', stored_by_name: 'Ana', stored_at: 'x', status: 'ok', pending_by_name: null, pending_at: null },
+                    { id: 'k2', org_id: 'o', name: 'meta-token', label: 'Meta', stored_by_name: null, stored_at: null, status: 'ok', pending_by_name: 'Bea', pending_at: 'x' },
+                  ]
+                : [],
+        ),
       rpc: () => ({ returns: async () => ({ data: [], error: null }) }),
     } as unknown as SupabaseClient;
   }
@@ -140,6 +152,13 @@ describe('what settings_read tells the main agent about each agent', () => {
     const { agents } = await read();
     expect(agents[1]).toMatchObject({ keys: ['correo-info', 'correo-gmail'], repos: [{ repo: 'ordago-app/ordago-apps', write: true }] });
     expect(agents[0]).toMatchObject({ keys: [], repos: [] });
+  });
+
+  it('lists the keys the organisation stored, by name and label, never a value, so it can give one', async () => {
+    expect((await read()).stored_keys).toEqual([
+      { name: 'correo-info', label: 'Contraseña de info@', waiting_for_an_owner: false },
+      { name: 'meta-token', label: 'Meta', waiting_for_an_owner: true },
+    ]);
   });
 
   it('says a ghost is only how an agent is drawn, and that keys are access too', () => {
@@ -548,5 +567,78 @@ describe('extra runs from spare weekly use (spareCredit.ts)', () => {
     await expect(tool.describe!(ctx, { agent_id: comercial, fills: true })).rejects.toBeInstanceOf(SettingError);
     await expect(tool.run(ctx, { agent_id: desarrollo, fills: 'yes' })).rejects.toBeInstanceOf(SettingError);
     expect(calls).toEqual([]);
+  });
+});
+
+describe('keys an agent gets (secrets-from-the-app.md, slice 2)', () => {
+  const tool = SETTING_TOOLS.find((t) => t.name === 'settings_agent_keys')!;
+  const main = '20000000-0000-0000-0000-000000000001';
+  const productor = '20000000-0000-0000-0000-000000000002';
+  const comercial = '20000000-0000-0000-0000-000000000003';
+  const agent = (id: string, name: string, runner: string, secrets: Record<string, string>, isMain = false) => ({
+    id, org_id: 'o', name, ghost: 'base', is_main: isMain, department: 'marketing', member_default: 'read', runner, accounts: null, secrets, created_at: '',
+  });
+  const rows = [
+    agent(main, 'Dirección', 'chat', {}, true),
+    agent(productor, 'Productor', 'ghostaff', { ELEVENLABS_API_KEY: 'elevenlabs', META: 'meta-token' }),
+    agent(comercial, 'Comercial', 'chat', {}),
+  ];
+  const keys = [
+    { id: 'k1', org_id: 'o', name: 'elevenlabs', label: 'ElevenLabs', stored_by_name: 'Ana', stored_at: 'x', status: 'ok' },
+    { id: 'k2', org_id: 'o', name: 'correo-gmail', label: 'Gmail de Órdago', stored_by_name: 'Ana', stored_at: 'x', status: 'ok' },
+  ];
+  const ctxWith = (agentId = main) => {
+    const query = (data: unknown[]) => {
+      const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data, error: null }) };
+      return q;
+    };
+    const calls: unknown[] = [];
+    const client = {
+      from: (t: string) => query(t === 'org_secrets' ? keys : rows),
+      rpc: async (...a: unknown[]) => (calls.push(a), { data: null, error: null }),
+    } as unknown as SupabaseClient;
+    return { ctx: { client, orgId: 'o', agentId } as SettingsContext, calls };
+  };
+
+  it('is a setting the main agent proposes and an owner approves', () => {
+    expect(DATABASE_FUNCTIONS.set_agent_keys).toEqual({ reach: 'agent', tool: 'settings_agent_keys' });
+    expect(DATABASE_FUNCTIONS.agent_secret_env_for).toEqual({ reach: 'not_a_setting' });
+    expect(tool.writes).toBe(true);
+  });
+
+  it('shows now and after by label, and sets it through the function the screen calls', async () => {
+    const { ctx, calls } = ctxWith();
+    const card = await tool.describe!(ctx, { agent_id: productor, keys: ['correo-gmail', 'elevenlabs', 'elevenlabs'] });
+    // meta-token has no row: it shows by its name.
+    expect(card).toEqual({
+      label: 'Cambiar las claves que usa Productor',
+      preview: 'Ahora: ElevenLabs, meta-token\nDespués: Gmail de Órdago, ElevenLabs',
+    });
+    expect(calls).toEqual([]);
+    expect(await tool.run(ctx, { agent_id: productor, keys: ['correo-gmail', 'elevenlabs'] })).toMatch(/^Productor usa ahora Gmail de Órdago, ElevenLabs\./);
+    expect(calls).toEqual([['set_agent_keys', { target_agent: productor, names: ['correo-gmail', 'elevenlabs'] }]]);
+  });
+
+  it('takes every key away with an empty list, and keeps one the agent names that nobody stored', async () => {
+    const { ctx, calls } = ctxWith();
+    expect((await tool.describe!(ctx, { agent_id: productor, keys: [] })).preview).toBe('Ahora: ElevenLabs, meta-token\nDespués: ninguna clave');
+    await tool.run(ctx, { agent_id: productor, keys: ['meta-token'] });
+    expect(calls).toEqual([['set_agent_keys', { target_agent: productor, names: ['meta-token'] }]]);
+  });
+
+  it('refuses a key nobody stored, a chat-only agent, its own keys and anything but names', async () => {
+    const { ctx, calls } = ctxWith();
+    await expect(tool.describe!(ctx, { agent_id: productor, keys: ['banco'] })).rejects.toThrow(/Conexiones › Claves/);
+    await expect(tool.describe!(ctx, { agent_id: comercial, keys: ['elevenlabs'] })).rejects.toThrow(/solo contesta en el chat/);
+    await expect(tool.describe!(ctx, { agent_id: productor, keys: 'elevenlabs' })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.describe!(ctx, { agent_id: productor, keys: ['Not a key'] })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.run(ctxWith(productor).ctx, { agent_id: productor, keys: [] })).rejects.toThrow(/tus propias herramientas/);
+    expect(calls).toEqual([]);
+  });
+
+  it('gives the main agent a key: it runs on the runner whatever its row says', async () => {
+    const { ctx, calls } = ctxWith(productor);
+    await tool.run(ctx, { agent_id: main, keys: ['elevenlabs'] });
+    expect(calls).toEqual([['set_agent_keys', { target_agent: main, names: ['elevenlabs'] }]]);
   });
 });

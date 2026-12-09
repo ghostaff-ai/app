@@ -114,7 +114,7 @@ export default function AjustesDelAgente() {
           <ListRow
             leading={<RowIcon icon={LinkSimple} />}
             title="Herramientas"
-            subtitle={`Qué cuentas conectadas usa ${agent.name}`}
+            subtitle={agent.runner === 'ghostaff' || agent.isMain ? `Qué cuentas y claves usa ${agent.name}` : `Qué cuentas conectadas usa ${agent.name}`}
             chevron
             onPress={() => router.push(`/herramientas/${agent.id}`)}
           />

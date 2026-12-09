@@ -56,6 +56,8 @@ import {
   setAgentAccess,
   setAgentAccounts,
   setAgentFillsSpare,
+  setAgentKeys,
+  listOrgSecrets,
   setAiOrder,
   setAiPick,
 } from './index';
@@ -194,17 +196,18 @@ export const SETTING_TOOLS: SettingTool[] = [
       "Read the organisation's current settings in Ghostaff: its agents, the connected accounts, the AI accounts in the owner's order and how they are picked (ai_accounts_pick), the members, who may see or talk to each agent, open invitations and routines. Read this before proposing any settings change, and use the ids it returns. " +
       "For each agent: its job (what it does; a ghost is only how it is drawn, so two agents drawn alike may do different work), " +
       "whether it only answers in chat or runs on its own runner, and its schedule (cron, Madrid time: it works on its own then, besides any routines). " +
-      "An agent reaches outside accounts not only through connected_accounts: an agent on a runner may also get keys (names of the organisation's stored keys or passwords, such as a mailbox's) and repos. " +
+      "An agent reaches outside accounts not only through connected_accounts: an agent on a runner may also get keys (names of the organisation's stored keys or passwords, such as a mailbox's: stored_keys) and repos. " +
       "So never say an agent cannot reach something because connected_accounts is empty.",
     input_schema: { type: 'object', properties: {} },
     writes: false,
     step: 'Mirando la configuración',
     async run(ctx) {
-      const [org, agents, setups, connections, members, invitations, routines] = await Promise.all([
+      const [org, agents, setups, connections, keys, members, invitations, routines] = await Promise.all([
         organizationOf(ctx),
         listAgents(ctx.client, ctx.orgId),
         listAgentRunnerSetup(ctx.client, ctx.orgId),
         listConnections(ctx.client, ctx.orgId),
+        listOrgSecrets(ctx.client, ctx.orgId),
         listMembers(ctx.client, ctx.orgId),
         ownerOnly(listPendingInvitations(ctx.client, ctx.orgId)),
         listRoutines(ctx.client, ctx.orgId),
@@ -231,6 +234,7 @@ export const SETTING_TOOLS: SettingTool[] = [
         connected_accounts: connections
           .filter((c) => c.kind === 'account')
           .map((c) => ({ provider: c.provider, name: providerName(c.provider), account: c.hint, status: c.status })),
+        stored_keys: keys.map((k) => ({ name: k.name, label: k.label, waiting_for_an_owner: k.storedAt === null })),
         ai_accounts: connections
           .filter((c) => c.kind === 'ai')
           .sort((a, b) => a.position - b.position)
@@ -322,6 +326,35 @@ export const SETTING_TOOLS: SettingTool[] = [
       const { agent, providers } = await agentAccounts(ctx, input);
       await setAgentAccounts(ctx.client, agent.id, providers);
       return `${agent.name} usa ahora ${toolsWords(providers)}.`;
+    },
+  },
+  {
+    name: 'settings_agent_keys',
+    description:
+      "Propose which of the organisation's stored keys or passwords (settings_read's stored_keys, by name) another agent on its own runner (runs: own_runner) gets. " +
+      'Pass every key it should keep: one left out is taken away. It gets each as a variable of its environment on its next run, never in a message. ' +
+      'You never see or ask for a value: a person stores it in Conexiones › Claves. You cannot change your own.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'From settings_read.' },
+        keys: { type: 'array', items: { type: 'string' }, description: "Key names from settings_read's stored_keys, or ones the agent already has." },
+      },
+      required: ['agent_id', 'keys'],
+    },
+    writes: true,
+    step: 'Preparando el cambio de claves',
+    async describe(ctx, input) {
+      const { agent, now, next, label } = await agentKeys(ctx, input);
+      return {
+        label: `Cambiar las claves que usa ${agent.name}`,
+        preview: `Ahora: ${keysWords(now, label)}\nDespués: ${keysWords(next, label)}`,
+      };
+    },
+    async run(ctx, input) {
+      const { agent, next, label } = await agentKeys(ctx, input);
+      await setAgentKeys(ctx.client, agent.id, next);
+      return `${agent.name} usa ahora ${keysWords(next, label)}. Las tendrá desde su próxima ejecución.`;
     },
   },
   {
@@ -933,6 +966,28 @@ async function agentAccounts(ctx: SettingsContext, input: Record<string, unknown
   return { agent, providers };
 }
 
+/** settings_agent_keys' input, checked: another agent on a runner, and keys the organisation has or the agent already names. */
+async function agentKeys(ctx: SettingsContext, input: Record<string, unknown>) {
+  const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+  if (agent.id === ctx.agentId) throw new SettingError('No puedes cambiar tus propias herramientas: eso lo decide una persona en la app.');
+  const raw = input.keys;
+  if (!Array.isArray(raw) || raw.length > 20 || raw.some((k) => typeof k !== 'string' || !/^[a-z][a-z0-9-]{0,62}$/.test(k))) {
+    throw new SettingError('keys tiene que ser una lista de nombres de clave de settings_read (por ejemplo ["elevenlabs"]), hasta 20.');
+  }
+  const stored = await listOrgSecrets(ctx.client, ctx.orgId);
+  const now = [...new Set(Object.values(agent.secrets ?? {}))].sort();
+  const next = [...new Set(raw as string[])].sort();
+  const unknown = next.filter((k) => !now.includes(k) && !stored.some((s) => s.name === k));
+  if (unknown.length) throw new SettingError(`No hay ninguna clave guardada con el nombre ${unknown.join(', ')}. Que la guarde una persona en Conexiones › Claves.`);
+  if (next.some((k) => !now.includes(k)) && agent.runner !== 'ghostaff' && !isMainAgent(agent)) {
+    throw new SettingError(`${agent.name} solo contesta en el chat: las claves son para un agente con su propio runner.`);
+  }
+  const label = (name: string) => stored.find((s) => s.name === name)?.label ?? name;
+  return { agent, now, next, label };
+}
+
+const keysWords = (keys: readonly string[], label: (name: string) => string) => (keys.length === 0 ? 'ninguna clave' : keys.map(label).join(', '));
+
 const fillsWords = (on: boolean) =>
   on ? 'aprovecha el crédito que sobra, con turnos extra cuando la suscripción va por debajo del ritmo de la semana' : 'trabaja solo en su horario y cuando se lo piden';
 
@@ -1003,6 +1058,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   json_int_between: { reach: 'not_a_setting' },
   valid_draft_routine: { reach: 'not_a_setting' },
   set_agent_accounts: { reach: 'agent', tool: 'settings_agent_accounts' },
+  set_agent_keys: { reach: 'agent', tool: 'settings_agent_keys' },
   set_agent_access: { reach: 'agent', tool: 'settings_agent_access' },
   set_agent_fills_spare: { reach: 'agent', tool: 'settings_agent_fills_spare' },
   set_ai_order: { reach: 'agent', tool: 'settings_ai_order' },
@@ -1044,6 +1100,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   agent_chat: { reach: 'not_a_setting' },
   agent_repos_valid: { reach: 'not_a_setting' },
   agent_secret_env_valid: { reach: 'not_a_setting' },
+  agent_secret_env_for: { reach: 'not_a_setting' },
   agent_secrets_valid: { reach: 'not_a_setting' },
   ai_usage_daily: { reach: 'not_a_setting' },
   ai_reply_outcomes: { reach: 'not_a_setting' },

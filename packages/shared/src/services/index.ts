@@ -1589,6 +1589,15 @@ export async function setAgentAccounts(client: SupabaseClient, agentId: string, 
 }
 
 /**
+ * The organisation's keys an agent gets, by name (set_agent_keys; secrets-from-the-app.md, slice 2): every one it
+ * should keep. A kept key keeps its variable; a new one gets its name in capitals. Owners only.
+ */
+export async function setAgentKeys(client: SupabaseClient, agentId: string, names: readonly string[]): Promise<void> {
+  const { error } = await client.rpc('set_agent_keys', { target_agent: agentId, names });
+  if (error) throw error;
+}
+
+/**
  * Whether an agent on our runner gets extra runs while the organisation's Claude subscription has spare weekly use
  * (set_agent_fills_spare; the engine's spareCredit.ts). Owners only.
  */

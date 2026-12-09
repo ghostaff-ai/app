@@ -1,26 +1,39 @@
-import { describeError } from '@ghostaff/shared';
+import { describeError, secretLabelFromName } from '@ghostaff/shared';
 import type { Agent } from '@ghostaff/shared';
 import { ACCOUNT_PROVIDERS, connectorFor, type AccountProvider } from '@ghostaff/shared';
-import { getAgent, setAgentAccounts } from '@ghostaff/shared/services';
+import { getAgent, setAgentAccounts, setAgentKeys } from '@ghostaff/shared/services';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, Switch } from 'react-native';
-import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
+import { ConnectorLogo, KeyLogo } from '@/components/connections/ConnectorLogo';
+import { Icon, Plus } from '@/components/icons';
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice } from '@/components/ui';
 import { useConnections } from '@/lib/hooks/useConnections';
+import { useOrgSecrets } from '@/lib/hooks/useOrgSecrets';
 import { supabase } from '@/lib/supabase';
+import { usePalette } from '@/lib/theme';
 
-// Which of the organisation's connected accounts one agent may use
-// (agent-settings.md). Owners only. Every account is on until an owner turns
-// one off; with all on again, the agent also gets the ones connected later.
-// The main agent can propose the same change in a conversation, through the
-// same set_agent_accounts.
+// What one agent works with (agent-settings.md). Owners only.
+// - Cuentas: which of the organisation's connected accounts it may use. Every
+//   account is on until an owner turns one off; with all on again, the agent
+//   also gets the ones connected later.
+// - Claves, for an agent on our runner: which of the organisation's keys it gets
+//   as variables on its next run (secrets-from-the-app.md, slice 2).
+// The main agent can propose the same changes in a conversation, through the
+// same set_agent_accounts and set_agent_keys.
 
 export default function Herramientas() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const { items, loading } = useConnections(agent?.orgId ?? null);
+  // Only an agent on our runner gets keys (decision 3: runner agents first); the main agent always runs there.
+  const onRunner = !!agent && (agent.runner === 'ghostaff' || agent.isMain);
+  const secrets = useOrgSecrets(onRunner ? agent.orgId : null);
+  // The keys chosen while saving: the database names each new one's variable, so the agent is read again after.
+  const [keysChoice, setKeysChoice] = useState<string[] | null>(null);
+  const keysSave = useRef(0);
+  const palette = usePalette();
   // One switch per service: a provider with several accounts (mailboxes) is given or not as a whole.
   const accounts = items
     // A provider this build doesn't know (a newer catalogue) is left out, never a crash.
@@ -46,7 +59,7 @@ export default function Herramientas() {
     void load();
   }, [load]);
 
-  if (agent === undefined || (agent && loading && accounts.length === 0)) return <Loading />;
+  if (agent === undefined || (agent && loading && accounts.length === 0) || (onRunner && !secrets.loaded)) return <Loading />;
   if (!agent) return <Notice title="No encontramos este agente" body={error ?? undefined} />;
 
   const uses = (provider: string) => agent.accounts === null || agent.accounts.includes(provider);
@@ -66,6 +79,33 @@ export default function Herramientas() {
     }
   };
 
+  // The organisation's keys, then any the agent names that nobody has stored.
+  const given = keysChoice ?? [...new Set(Object.values(agent.secrets ?? {}))];
+  const keys = [
+    ...secrets.items.map((k) => ({ name: k.name, label: k.label, maker: k.maker, note: k.storedAt ? null : 'Espera a que la apruebe quien es propietario' })),
+    ...given
+      .filter((n) => !secrets.items.some((k) => k.name === n))
+      .sort()
+      .map((n) => ({ name: n, label: secretLabelFromName(n), maker: null, note: 'Falta guardarla en Conexiones' })),
+  ];
+
+  const toggleKey = async (name: string, on: boolean) => {
+    const names = on ? [...given, name] : given.filter((n) => n !== name);
+    const save = ++keysSave.current;
+    setKeysChoice(names);
+    setError(null);
+    try {
+      await setAgentKeys(supabase, agent.id, names);
+      const fresh = await getAgent(supabase, agent.id);
+      if (save === keysSave.current) setAgent(fresh);
+    } catch (e) {
+      if (save === keysSave.current) setError(`No se ha guardado. ${describeError(e).text}`);
+    } finally {
+      // A later toggle owns the switches until it is saved.
+      if (save === keysSave.current) setKeysChoice(null);
+    }
+  };
+
   return (
     <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16">
       <Stack.Screen options={{ title: 'Herramientas' }} />
@@ -77,6 +117,7 @@ export default function Herramientas() {
         />
       ) : (
         <ListSection
+          header={onRunner ? 'Cuentas' : undefined}
           footer={
             agent.accounts === null
               ? `${agent.name} usa todas, también las que conectéis más adelante.`
@@ -103,7 +144,28 @@ export default function Herramientas() {
           })}
         </ListSection>
       )}
-      <ErrorText>{error}</ErrorText>
+      {onRunner ? (
+        <ListSection header="Claves" footer={`${agent.name} recibe las marcadas en su próxima ejecución, nunca en un mensaje.`}>
+          {keys.map((k) => (
+            <ListRow
+              key={k.name}
+              testID={`agent-key-${k.name}`}
+              leading={<KeyLogo maker={k.maker} name={k.label} keyName={k.name} size={36} />}
+              title={k.label}
+              subtitle={k.note ?? undefined}
+              trailing={
+                <Switch accessibilityLabel={`${agent.name} usa ${k.label}`} value={given.includes(k.name)} onValueChange={(on) => void toggleKey(k.name, on)} />
+              }
+            />
+          ))}
+          <ListRow
+            title="Añadir clave"
+            leading={<Icon icon={Plus} size={20} color={palette.accent} weight="bold" />}
+            onPress={() => router.push('/empresa/conexiones/clave')}
+          />
+        </ListSection>
+      ) : null}
+      <ErrorText>{error ?? (onRunner ? secrets.error : null)}</ErrorText>
     </ScrollView>
   );
 }
