@@ -1,6 +1,6 @@
 import type { ActionPart } from '@ghostaff/shared';
 import { describe, expect, it } from 'vitest';
-import { type ActionRecord, type ActionStore, approveAction, editableOf, previewOf, rejectAction } from '../src/actions';
+import { type ActionRecord, type ActionStore, approveAction, editableOf, previewOf, rejectAction, undoAction } from '../src/actions';
 import { createApp } from '../src/app';
 import type { Membership } from '../src/connections';
 import { type AgentTools, NO_TOOLS } from '../src/tools';
@@ -27,6 +27,8 @@ function setup(opts: { state?: 'working' | 'done'; fails?: boolean } = {}) {
     messageState: opts.state ?? 'done',
     decider: 'owner',
     requestedBy: null,
+    undo: null,
+    undoneBy: null,
   };
   const cards: Array<Partial<ActionPart>> = [];
   const ran: Array<{ name: string; input: unknown }> = [];
@@ -47,6 +49,9 @@ function setup(opts: { state?: 'working' | 'done'; fails?: boolean } = {}) {
     updateCard: async (_m, _a, patch) => {
       cards.push(patch);
     },
+    keepUndo: async () => {},
+    claimUndo: async () => false,
+    releaseUndo: async () => {},
   };
   const tools: AgentTools = {
     specs: [],
@@ -178,6 +183,9 @@ describe('approving a settings change (agent-settings.md)', () => {
         record.status = status;
       },
       updateCard: async () => {},
+      keepUndo: async () => {},
+      claimUndo: async () => false,
+      releaseUndo: async () => {},
     };
   }
   const record = (): ActionRecord => ({
@@ -193,6 +201,8 @@ describe('approving a settings change (agent-settings.md)', () => {
     messageState: 'done',
     decider: 'owner',
     requestedBy: null,
+    undo: null,
+    undoneBy: null,
   });
 
   it("runs as the owner who approved, through the app's own function", async () => {
@@ -225,6 +235,167 @@ describe('approving a settings change (agent-settings.md)', () => {
   });
 });
 
+describe('«Deshacer» on a done settings change (agent-settings.md)', () => {
+  const PROPOSER = '20000000-0000-0000-0000-000000000001';
+  function world(opts: { pick?: string; refuseSecond?: boolean } = {}) {
+    const org = { name: 'Acme', kind: 'company', logo_path: null, ai_pick: opts.pick ?? 'order' };
+    const db = fakeSupabase({ organizations: [org] });
+    const recorded = db.client.rpc.bind(db.client);
+    let calls = 0;
+    (db.client as { rpc: unknown }).rpc = (name: string, args: { pick: string }) => {
+      if (name === 'set_ai_pick') {
+        calls += 1;
+        if (opts.refuseSecond && calls > 1) return Promise.resolve({ data: null, error: { code: '42501' } });
+        org.ai_pick = args.pick;
+      }
+      return recorded(name, args);
+    };
+    const record: ActionRecord = {
+      id: ACTION,
+      orgId: ORG,
+      threadId: 't',
+      messageId: 'm',
+      agentId: PROPOSER,
+      tool: 'settings_ai_pick',
+      input: { pick: 'most_left' },
+      label: 'Cambiar qué cuenta de IA usan primero',
+      status: 'pending',
+      messageState: 'done',
+      decider: 'owner',
+      requestedBy: null,
+      undo: null,
+      undoneBy: null,
+    };
+    const members: Record<string, Membership> = {
+      ana: { role: 'owner', displayName: 'Ana' },
+      eva: { role: 'owner', displayName: 'Eva' },
+      bea: { role: 'member', displayName: 'Bea' },
+    };
+    const cards: Array<Partial<ActionPart>> = [];
+    const tokens: string[] = [];
+    const actions: ActionStore = {
+      membership: async (o, u) => (o === ORG ? (members[u] ?? null) : null),
+      action: async (id) => (id === ACTION ? { ...record } : null),
+      claim: async (_id, to) => {
+        if (record.status !== 'pending') return false;
+        record.status = to;
+        return true;
+      },
+      settle: async (_id, status) => {
+        record.status = status;
+      },
+      updateCard: async (_m, _a, patch) => {
+        cards.push(patch);
+      },
+      keepUndo: async (_id, undo) => {
+        record.undo = undo;
+      },
+      claimUndo: async (_id, _u, name) => {
+        if (record.status !== 'done' || !record.undo || record.undoneBy !== null) return false;
+        record.undoneBy = name;
+        return true;
+      },
+      releaseUndo: async () => {
+        record.undoneBy = null;
+      },
+    };
+    const deps = {
+      actions,
+      toolsFor: async (): Promise<AgentTools> => {
+        throw new Error('a setting never goes through the connected accounts');
+      },
+      asPerson: (t: string) => {
+        tokens.push(t);
+        return db.client;
+      },
+    };
+    const app = createApp({
+      store: {} as never,
+      vault: {} as never,
+      checks: {} as never,
+      userFromToken: async (t) => (t.startsWith('token-') ? t.slice(6) : null),
+      chat: {} as never,
+      accounts: {} as never,
+      actions: deps,
+    });
+    const undo = (user: string) => app.request(`/actions/${ACTION}/undo`, { method: 'POST', headers: { Authorization: `Bearer token-${user}` } });
+    return { org, db, record, cards, tokens, deps, undo };
+  }
+
+  it('approving keeps what was there and what it left; the card offers «Deshacer»', async () => {
+    const w = world();
+    expect(await approveAction(w.deps, 'ana', ACTION, 'jwt-ana')).toMatchObject({ status: 'done' });
+    expect(w.record.undo).toEqual({ input: { pick: 'order' }, after: { pick: 'most_left' } });
+    expect(w.cards.at(-1)).toMatchObject({ status: 'done', decidedBy: 'Ana', undoable: true });
+  });
+
+  it('an owner puts it back, as themselves, through the same function; once', async () => {
+    const w = world();
+    await approveAction(w.deps, 'ana', ACTION, 'jwt-ana');
+    const res = await w.undo('eva');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: 'undone', result: 'Guardado: en el orden de la lista.' });
+    expect(w.org.ai_pick).toBe('order');
+    expect(w.db.rpcs.map((r) => r.args)).toEqual([
+      { target_org: ORG, pick: 'most_left' },
+      { target_org: ORG, pick: 'order' },
+    ]);
+    expect(w.tokens.at(-1)).toBe('token-eva');
+    expect(w.record.undoneBy).toBe('Eva');
+    expect(w.cards.at(-1)).toEqual({ undoneBy: 'Eva' });
+    const again = await w.undo('ana');
+    expect(again.status).toBe(409);
+    expect(await again.json()).toMatchObject({ error: 'already_undone' });
+    expect(w.db.rpcs).toHaveLength(2);
+  });
+
+  it('is refused once someone has changed it since, and changes nothing', async () => {
+    const w = world();
+    await approveAction(w.deps, 'ana', ACTION, 'jwt-ana');
+    w.org.ai_pick = 'order';
+    await expect(undoAction(w.deps, 'ana', ACTION, 'jwt-ana')).rejects.toMatchObject({ status: 409, code: 'changed_since' });
+    expect(w.db.rpcs).toHaveLength(1);
+    expect(w.record.undoneBy).toBeNull();
+  });
+
+  it('a change back the database refuses is reported, and can be tried again', async () => {
+    const w = world({ refuseSecond: true });
+    await approveAction(w.deps, 'ana', ACTION, 'jwt-ana');
+    expect(await undoAction(w.deps, 'ana', ACTION, 'jwt-ana')).toEqual({
+      status: 'failed',
+      result: 'Solo quien es propietario de la empresa puede hacer este cambio.',
+    });
+    expect(w.record.undoneBy).toBeNull();
+    expect(w.cards.some((c) => 'undoneBy' in c)).toBe(false);
+  });
+
+  it('only whoever decides such a change may undo it; a member hears what an outsider hears', async () => {
+    const w = world();
+    await approveAction(w.deps, 'ana', ACTION, 'jwt-ana');
+    const member = await w.undo('bea');
+    const outsider = await w.undo('zoe');
+    expect(member.status).toBe(403);
+    expect(await outsider.json()).toEqual(await member.json());
+    expect(w.org.ai_pick).toBe('most_left');
+  });
+
+  it('nothing to undo: still pending, a change that changed nothing, or no session', async () => {
+    const pending = world();
+    await expect(undoAction(pending.deps, 'ana', ACTION, 'jwt-ana')).rejects.toMatchObject({ status: 409, code: 'not_undoable' });
+
+    const same = world({ pick: 'most_left' });
+    await approveAction(same.deps, 'ana', ACTION, 'jwt-ana');
+    expect(same.record.undo).toBeNull();
+    expect(same.cards.at(-1)).not.toHaveProperty('undoable');
+    await expect(undoAction(same.deps, 'ana', ACTION, 'jwt-ana')).rejects.toMatchObject({ status: 409, code: 'not_undoable' });
+
+    const w = world();
+    await approveAction(w.deps, 'ana', ACTION, 'jwt-ana');
+    await expect(undoAction(w.deps, 'ana', ACTION)).rejects.toMatchObject({ status: 503 });
+    await expect(undoAction(w.deps, 'ana', 'not-a-uuid', 'jwt-ana')).rejects.toMatchObject({ status: 400 });
+  });
+});
+
 describe('approving a write through a guided access', () => {
   const FINANZAS = '20000000-0000-0000-0000-000000000001';
   const record = (agentId: string | null): ActionRecord => ({
@@ -240,6 +411,8 @@ describe('approving a write through a guided access', () => {
     messageState: 'done',
     decider: 'owner',
     requestedBy: null,
+    undo: null,
+    undoneBy: null,
   });
   const store = (r: ActionRecord): ActionStore => ({
     membership: async () => ({ role: 'owner', displayName: 'Ana' }),
@@ -252,6 +425,9 @@ describe('approving a write through a guided access', () => {
       r.status = status;
     },
     updateCard: async () => {},
+    keepUndo: async () => {},
+    claimUndo: async () => false,
+    releaseUndo: async () => {},
   });
   const guidedOf = (asked: string[]) => async (orgId: string, agentId: string): Promise<AgentTools> => {
     asked.push(`${orgId}/${agentId}`);

@@ -3,7 +3,7 @@ import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { interviewLine, isWayKey, shortNext, soonest } from '@ghostaff/shared';
-import { agentJob, decideAction, offerInterview } from '@ghostaff/shared/services';
+import { agentJob, decideAction, offerInterview, undoSettingChange } from '@ghostaff/shared/services';
 import { AgentPage } from '@/components/agent/AgentPage';
 import { AgentSwitch, GoalStrip } from '@/components/agent/AgentSwitch';
 import { Wallpaper } from '@/components/chat/Wallpaper';
@@ -166,6 +166,16 @@ export default function Chat() {
       await decideAction(engine, actionId, decision, edits);
       // An approved routine shows on the clock at once.
       void reloadRoutines();
+    },
+    [engine, reloadRoutines],
+  );
+  const undo = useMemo(
+    () => async (actionId: string) => {
+      if (!engine) throw new Error('not signed in');
+      const out = await undoSettingChange(engine, actionId);
+      // A routine put back shows on the clock at once.
+      void reloadRoutines();
+      return out;
     },
     [engine, reloadRoutines],
   );
@@ -371,6 +381,7 @@ export default function Chat() {
                   names={names}
                   canDecide={isOwner}
                   onDecide={decide}
+                  onUndo={undo}
                   asks={asks}
                   guides={guides}
                   waysIn={waysIn}

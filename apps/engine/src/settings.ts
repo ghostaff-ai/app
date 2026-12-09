@@ -68,6 +68,37 @@ export async function runSetting(ctx: SettingsContext, name: string, input: unkn
 }
 
 /**
+ * What a settings tool would set again for what `input` changes («Deshacer»), read as the context's
+ * person; null for a tool with no «Deshacer», or when it cannot be read (then there is none). Never throws.
+ */
+export async function settingState(ctx: SettingsContext, name: string, input: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+  const tool = SETTING_TOOLS.find((t) => t.name === name);
+  if (!tool?.current) return null;
+  try {
+    return await tool.current(ctx, input);
+  } catch (e) {
+    log.warn('engine.settings.state.unreadable', { tool: name, error: e });
+    return null;
+  }
+}
+
+/** Two states of a setting are the same: equal values, whatever order their keys came in. */
+export function sameState(a: unknown, b: unknown): boolean {
+  return canonical(a) === canonical(b);
+}
+
+function canonical(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
+  if (v && typeof v === 'object') {
+    return `{${Object.keys(v)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(v ?? null);
+}
+
+/**
  * The settings tools in one reply, reading as the person who asked: every one
  * for the main agent; for any other, only those for its own routines
  * (`ctx.onlySelf`, agent-routines.md) and those for who the organisation works

@@ -34,6 +34,10 @@ export interface ActionPart {
   editable?: EditableField[];
   /** It ran after a person changed what the agent drafted (docs/plans/ongoing/model-routing.md). */
   edited?: boolean;
+  /** A done settings change that whoever decided it may put back («Deshacer», agent-settings.md). */
+  undoable?: boolean;
+  /** Who put it back with «Deshacer». */
+  undoneBy?: string;
 }
 
 /** A text field of an action a person may change before approving it, as the card shows it. */
