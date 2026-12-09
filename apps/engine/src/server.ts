@@ -57,6 +57,7 @@ import { supabaseInterviewStore } from './interview';
 import { supabaseWaysInStore } from './waysIn';
 import { nudgeInterviews } from './interviewTurns';
 import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startFills, startScheduled } from './runner';
+import { bigQueryWarehouse, exportUsageDue, supabaseUsageStore } from './usageExport';
 import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, vertexTranscriber } from './transcribe';
 import { supabaseVoiceNoteStore } from './voiceNotes';
 import { supabaseRunOutboxStore } from './runOutbox';
@@ -95,6 +96,23 @@ const googleCall: GoogleCall = async (method, url, data) => {
   const res = await client.request({ url, method, data, validateStatus: () => true });
   return { status: res.status, data: res.data };
 };
+// Usage data to BigQuery each night (usageExport.ts), in this environment's own project, the dataset made by setup-env.sh.
+const usageDataset = process.env.USAGE_DATASET;
+const usageProject = process.env.GCP_PROJECT;
+const usageWarehouse =
+  usageDataset && usageProject
+    ? bigQueryWarehouse({
+        project: usageProject,
+        dataset: usageDataset,
+        location: 'EU',
+        http: async ({ method, url, body, headers }) => {
+          const client = await auth.getClient();
+          const res = await client.request({ url, method, data: body, headers, validateStatus: () => true });
+          return { status: res.status, data: res.data };
+        },
+      })
+    : null;
+if (!usageWarehouse) log.warn('engine.config.usage.off', { reason: 'usage data not exported: set USAGE_DATASET and GCP_PROJECT.' });
 const tenantsProject = process.env.TENANTS_PROJECT;
 const engineAccount = process.env.ENGINE_SERVICE_ACCOUNT;
 if (!tenantsProject || !engineAccount) log.warn('engine.config.cloudAccounts.off', { reason: 'Google Cloud accounts off (and Claude on Vertex with them): set TENANTS_PROJECT and ENGINE_SERVICE_ACCOUNT.' });
@@ -351,6 +369,7 @@ const githubRecordToken = githubAppId && githubAppKey ? freshRepoToken(async () 
 const routineStore = supabaseRoutineStore(admin);
 const wakeStore = supabaseWakeStore(admin);
 const spareStore = supabaseSpareStore(admin);
+const usageStore = supabaseUsageStore(admin);
 const cronCallers = (process.env.CRON_CALLERS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 
 // The minute tick (Cloud Scheduler → POST /cron): records, syncs, runs, routines, paused replies, digests, pushes.
@@ -416,6 +435,8 @@ const cron = {
       digests: { run: () => digestDue({ chat: chatStore, writerFor: chatDeps.writerFor, costOf, general: generalStore }), fallback: 0 },
       // After the runs and routines, so what they just posted goes out in this tick.
       pushes: { run: () => pushTick(outbox, pushTransport), fallback: null },
+      // Last: the days that ended, to BigQuery for Ghostaff's own Producto (usage-data.md).
+      usage: { run: async () => (usageWarehouse ? (await exportUsageDue({ store: usageStore, warehouse: usageWarehouse })).length : 0), fallback: 0 },
     }),
 };
 

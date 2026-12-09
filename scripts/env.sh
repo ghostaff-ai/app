@@ -18,6 +18,8 @@ case "${1:-}" in
     # app «Ghostaff» 2220798145138492 of the Órdago portfolio.
     export WHATSAPP_PHONE_NUMBER_ID="1538276889366674" WHATSAPP_NUMBER="+15556432680"
     export INSTAGRAM_ACCOUNT_ID="17841457569222513" INSTAGRAM_USERNAME="ghostaff.ai"
+    # The BigQuery dataset the engine exports usage to (usage-data.md), made by setup-env.sh.
+    export USAGE_DATASET=usage
     ;;
   prod)
     export P=ghostaff-prod PROJECT_NUMBER=664656500315
@@ -26,6 +28,8 @@ case "${1:-}" in
     # Ghostaff's own number and account, once Meta has verified the business and reviewed the app.
     export WHATSAPP_PHONE_NUMBER_ID="" WHATSAPP_NUMBER=""
     export INSTAGRAM_ACCOUNT_ID="" INSTAGRAM_USERNAME=""
+    # Empty until `setup-env.sh prod` has made the dataset: then `usage`, as on beta.
+    export USAGE_DATASET=
     ;;
   *)
     echo "usage: source scripts/env.sh beta|prod (got '${1:-}')" >&2
