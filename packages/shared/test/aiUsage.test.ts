@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aiPickFrom, atLimit, estimateCostUsd, freshWindow, weeklyUseScore, limitsFromEvent, limitsFromRow, limitsToRow, mergeLimits, summarizeUsage, type AiUsageDay } from '../src/aiUsage';
+import { aiPickFrom, atLimit, estimateCostUsd, freshWindow, weeklyUseScore, limitsFromEvent, limitsFromRow, limitsToRow, madridMonth, mergeLimits, monthSpend, summarizeUsage, type AiUsageDay } from '../src/aiUsage';
 
 // The line Claude Code 2.1.330 wrote on 2026-11-22, session id left out.
 const EVENT = {
@@ -160,5 +160,55 @@ describe('how an organisation picks its AI accounts, as stored', () => {
     expect(aiPickFrom('order')).toBe('order');
     expect(aiPickFrom('newest')).toBe('order');
     expect(aiPickFrom(null)).toBe('order');
+  });
+});
+
+describe('the month’s spending, for Empresa', () => {
+  const day = (p: Partial<AiUsageDay>): AiUsageDay => ({
+    connectionId: 'key',
+    agentId: 'finanzas',
+    day: '2026-12-03',
+    uses: 1,
+    failures: 0,
+    tokens: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
+    costUsd: 1.5,
+    lastAt: '2026-12-03T10:00:00Z',
+    ...p,
+  });
+
+  it('is the month it is in Madrid, not in UTC', () => {
+    expect(madridMonth(new Date('2026-11-30T23:30:00Z'))).toBe('2026-12');
+    expect(madridMonth(new Date('2026-11-30T22:30:00Z'))).toBe('2026-11');
+  });
+
+  it('adds up only this month’s costs, per agent, the most first', () => {
+    const s = monthSpend(
+      [
+        day({}),
+        day({ day: '2026-12-08', costUsd: 0.25 }),
+        day({ agentId: 'redes', costUsd: 4 }),
+        day({ agentId: null, costUsd: 0.5 }),
+        day({ day: '2026-11-30', agentId: 'redes', costUsd: 100 }),
+      ],
+      '2026-12',
+    );
+    expect(s.used).toBe(true);
+    expect(s.costUsd).toBeCloseTo(6.25);
+    expect(s.byAgent).toEqual([
+      { agentId: 'redes', costUsd: 4 },
+      { agentId: 'finanzas', costUsd: 1.75 },
+      { agentId: null, costUsd: 0.5 },
+    ]);
+  });
+
+  it('has no cost when only a subscription was used, which is not paid per use', () => {
+    const s = monthSpend([day({ connectionId: 'sub', costUsd: null, uses: 3 })], '2026-12');
+    expect(s).toEqual({ used: true, costUsd: null, byAgent: [] });
+  });
+
+  it('is nothing when nothing was used this month', () => {
+    expect(monthSpend([], '2026-12')).toEqual({ used: false, costUsd: null, byAgent: [] });
+    expect(monthSpend([day({ uses: 0, failures: 2, costUsd: null })], '2026-12')).toEqual({ used: false, costUsd: null, byAgent: [] });
+    expect(monthSpend([day({ day: '2026-11-29' })], '2026-12').used).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import {
   type AccountConnectResult,
+  type Agent,
   type AiProvider,
   type AiUsageSummary,
   type CatalogueConnector,
@@ -7,6 +8,7 @@ import {
   CONNECTOR_AREAS,
   CONNECTORS,
   type LimitWindow,
+  type MonthSpend,
 } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
 
@@ -110,6 +112,41 @@ export function tokensLabel(n: number): string {
   if (n < 1000) return `${n}`;
   if (n < 1_000_000) return `${nf(0).format(Math.round(n / 1000))} mil`;
   return `${nf(1).format(n / 1_000_000)} M`;
+}
+
+/** Dollars with their cents, for the month's spending: «18,40 $», «<0,01 $». */
+export function usdLabel(usd: number): string {
+  if (usd > 0 && usd < 0.01) return '<0,01 $';
+  return `${new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }).format(usd)} $`;
+}
+
+/**
+ * The month's cost per agent with its name, the most first. What no agent did, and what an agent no longer
+ * in the list did, go together under «Sin agente».
+ */
+export function spendByAgent(
+  byAgent: MonthSpend['byAgent'],
+  agents: readonly Pick<Agent, 'id' | 'name'>[],
+): { key: string; name: string; costUsd: number }[] {
+  const rows = new Map<string, { key: string; name: string; costUsd: number }>();
+  for (const a of byAgent) {
+    const agent = agents.find((x) => x.id === a.agentId);
+    const key = agent?.id ?? 'none';
+    const row = rows.get(key) ?? { key, name: agent?.name ?? 'Sin agente', costUsd: 0 };
+    rows.set(key, { ...row, costUsd: row.costUsd + a.costUsd });
+  }
+  return [...rows.values()].sort((a, b) => b.costUsd - a.costUsd);
+}
+
+/** The organisation's outside accounts as Empresa's chips: their catalogue name, A to Z, and whether each is failing. */
+export function toolChips(items: readonly Connection[]): { id: string; connector: string; name: string; failing: boolean }[] {
+  return items
+    .filter((i) => i.kind === 'account')
+    .flatMap((i) => {
+      const connector = (CONNECTORS as readonly CatalogueConnector[]).find((x) => x.id === i.provider);
+      return connector ? [{ id: i.id, connector: connector.id, name: connector.name, failing: i.status === 'failing' }] : [];
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
 
 /** An estimated cost: «~0,40 $», «~18 $». */

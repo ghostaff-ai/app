@@ -1,36 +1,39 @@
-import { MAIN_AGENT_NAME } from '@ghostaff/shared';
+import { keyRows, MAIN_AGENT_NAME } from '@ghostaff/shared';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Avatar } from '@/components/chat/Message';
-import { Brain, Buildings, Camera, ChatCircleDots, CaretDown, FolderSimple, Handshake, Icon, InstagramLogo, LinkSimple, PencilSimple, SignOut, Trash, Tray, UserPlus, WhatsappLogo } from '@/components/icons';
-import { AreaGoals, useAgentPhotos } from '@/components/photo/AreaGoals';
+import { AiSpend } from '@/components/connections/AiSpend';
+import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
+import { KeyListRow } from '@/components/connections/ConnectionsList';
+import { Brain, Buildings, CaretDown, ChatCircleDots, FolderSimple, Handshake, Icon, LinkSimple, PencilSimple, SignOut, Tray, User, UserPlus } from '@/components/icons';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
-import { ListRow, ListSection, RowIcon } from '@/components/ui';
+import { ListRow, ListSection, Pill, RowIcon } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
-import { useAvatars } from '@/lib/avatars';
-import { changeMyPhoto, removeMyPhoto } from '@/lib/myPhoto';
-import { useProfile } from '@/lib/profile/ProfileContext';
+import { aiAccountName, failingText, toolChips } from '@/lib/connections';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { useMembers } from '@/lib/hooks/useChat';
-import { useConnections, useEngine } from '@/lib/hooks/useConnections';
+import { useConnections, useMonthAiUsage } from '@/lib/hooks/useConnections';
 import { useExternalParties } from '@/lib/hooks/useExternalParties';
-import { useChannel } from '@/lib/hooks/useChannel';
+import { useOrgSecrets } from '@/lib/hooks/useOrgSecrets';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useTabScreenTop } from '@/lib/tabs';
 import { usePalette } from '@/lib/theme';
 
-// Empresa, the third tab (three-tabs.md, decision 11), called Perfil in a
-// personal space, which is otherwise the same page (spaces.ts): the organisation
-// itself. Its name on top opens the switcher; then how each area goes against
-// its goal (agent-photo.md PR 3), when its agents keep one; then, for a
-// company's owner, its name and logo (editar.tsx); Conexiones, first and one
-// tap away; your photo, your WhatsApp and your Instagram, which are yours in every space
-// (whatsapp-instagram-channels.md); the people in it and inviting more; who it works with outside
-// (external-parties.md, decision 5); its memory, what the main agent filed
-// (business-brain.md); Registro, what it decided;
-// and at the end, switching and signing out.
+// Empresa, the third tab, called Perfil in a personal space, which is otherwise
+// the same page (spaces.ts): the overview of the organisation's Ghostaff
+// (empresa-equipo-decision.md, decision 1). Its name on top opens the switcher;
+// then what the AI cost this month and each subscription's week (AiSpend); the
+// tools its agents work with, a failing one marked; its AI accounts in the
+// order the agents use them; its keys, each with its maker's logo; the people in it and inviting more; its memory,
+// what the main agent filed (business-brain.md), Registro, Archivos and who it
+// works with outside (external-parties.md); and at the end its name and logo for
+// a company's owner, «Tu cuenta» (your photo, WhatsApp and Instagram, yours in
+// every space), switching and signing out. Each agent's goals are in Equipo.
+
+/** How many keys Empresa lists before «Ver las n claves». */
+const KEYS_SHOWN = 5;
 
 export default function Empresa() {
   const c = usePalette();
@@ -38,59 +41,31 @@ export default function Empresa() {
   const desktop = useIsDesktop();
   const { active, organizations } = useActiveOrg();
   const { session, signOut } = useAuth();
-  const { profile, reload: reloadProfile } = useProfile();
-  const avatars = useAvatars();
-  const engine = useEngine();
-  const [photoBusy, setPhotoBusy] = useState(false);
-  const [photoError, setPhotoError] = useState<string | null>(null);
-  const changePhoto = async (source: 'library' | 'camera') => {
-    if (!engine || photoBusy) return;
-    setPhotoError(null);
-    setPhotoBusy(true);
-    try {
-      const done = await changeMyPhoto(engine, source);
-      if (done === 'denied') setPhotoError('Ghostaff no tiene permiso para usar la cámara.');
-      else if (done) {
-        reloadProfile();
-        avatars.reload();
-      }
-    } catch {
-      setPhotoError('No se ha podido subir la foto. Inténtalo otra vez.');
-    } finally {
-      setPhotoBusy(false);
-    }
-  };
-  const removePhoto = async () => {
-    if (!engine) return;
-    try {
-      await removeMyPhoto(engine);
-      reloadProfile();
-      avatars.reload();
-    } catch {
-      setPhotoError('No se ha podido quitar la foto.');
-    }
-  };
-  const whatsapp = useChannel('whatsapp');
-  const instagram = useChannel('instagram');
   const orgId = active?.id ?? null;
   const connections = useConnections(orgId);
+  const usage = useMonthAiUsage(orgId);
   const { members, reload: reloadMembers } = useMembers(orgId);
   const externals = useExternalParties(orgId);
   const agents = useAgents(orgId);
-  const { photos, reload: reloadPhotos } = useAgentPhotos(orgId);
+  const secrets = useOrgSecrets(orgId);
   const { reload: reloadConnections } = connections;
   const { reload: reloadAgents } = agents;
+  const { reload: reloadUsage } = usage;
+  const { reload: reloadSecrets } = secrets;
   useFocusEffect(
     useCallback(() => {
       void reloadConnections();
       void reloadMembers();
       void reloadAgents();
-      void reloadPhotos();
-    }, [reloadConnections, reloadMembers, reloadAgents, reloadPhotos]),
+      void reloadUsage();
+      void reloadSecrets();
+    }, [reloadConnections, reloadMembers, reloadAgents, reloadUsage, reloadSecrets]),
   );
+  const aiAccounts = useMemo(() => connections.items.filter((i) => i.kind === 'ai'), [connections.items]);
+  const tools = useMemo(() => toolChips(connections.items), [connections.items]);
+  const keys = useMemo(() => keyRows(secrets.items, agents.items), [secrets.items, agents.items]);
   if (!active) return null;
   const owner = active.role === 'owner';
-  const count = connections.items.length;
   const others = organizations.length > 1;
 
   return (
@@ -129,40 +104,62 @@ export default function Empresa() {
         Firmas como {active.displayName}
       </Text>
 
-      <AreaGoals agents={agents.items} photos={photos} />
+      <AiSpend usage={usage} agents={agents.items} aiAccounts={aiAccounts} />
 
-      <ListSection>
-        {/* A company's owner changes its name and logo; a personal space has neither. */}
-        {owner && active.kind === 'company' ? (
-          <ListRow testID="edit-org" leading={<RowIcon icon={PencilSimple} />} title="Nombre y logo" chevron onPress={() => router.push('/empresa/editar')} />
+      <ListSection header="Herramientas" footer={connections.error ?? undefined}>
+        {connections.loaded ? (
+          <View className="flex-row flex-wrap gap-2 px-4 py-3">
+            {tools.length ? (
+              tools.map((t) => (
+                <Pill
+                  key={t.id}
+                  testID={`tool-${t.connector}`}
+                  leading={<ConnectorLogo id={t.connector} name={t.name} size={20} />}
+                  label={t.failing ? `${t.name} · falla` : t.name}
+                  tone={t.failing ? 'danger' : 'default'}
+                />
+              ))
+            ) : (
+              <Text className="text-base text-muted">Aún no hay ninguna conectada.</Text>
+            )}
+          </View>
         ) : null}
+        <ListRow testID="open-tools" title="Añadir o cambiar herramientas" chevron onPress={() => router.push('/empresa/conexiones')} />
+      </ListSection>
+
+      <ListSection header="IA">
+        {aiAccounts.map((a) => (
+          <ListRow
+            key={a.id}
+            leading={<ConnectorLogo id={`ai-${a.provider}`} name={aiAccountName(a)} size={32} />}
+            title={aiAccountName(a)}
+            subtitle={a.status === 'failing' ? failingText(a.statusReason) : undefined}
+            trailing={a.status === 'failing' ? <Text className="text-footnote font-medium text-no">Revisar</Text> : undefined}
+            chevron
+            onPress={() => router.push(`/empresa/conexiones/ia/${a.provider}?id=${a.id}` as never)}
+          />
+        ))}
         <ListRow
           testID="open-connections"
           leading={<RowIcon icon={LinkSimple} />}
           title="Conexiones"
-          subtitle="Tu IA y tus cuentas"
-          value={connections.loaded ? (count === 1 ? '1 conectada' : `${count} conectadas`) : undefined}
+          subtitle={connections.loaded && aiAccounts.length === 0 ? 'Aún no hay ninguna cuenta de IA' : 'Tu IA, tus cuentas y tus claves'}
           chevron
           onPress={() => router.push('/empresa/conexiones')}
         />
       </ListSection>
 
-      <ListSection header="Tu foto">
-        <ListRow
-          testID="my-photo"
-          leading={<Avatar name={profile?.fullName ?? active.displayName} id={session?.user.id ?? ''} size={40} path={profile?.avatarPath ?? null} />}
-          title={profile?.avatarPath ? 'Cambiar tu foto de perfil' : 'Poner una foto de perfil'}
-          subtitle={photoBusy ? 'Subiendo…' : photoError ?? 'La ven quienes trabajan contigo'}
-          chevron
-          onPress={() => void changePhoto('library')}
-        />
-        <ListRow leading={<RowIcon icon={Camera} />} title="Hacer una foto" onPress={() => void changePhoto('camera')} />
-        {profile?.avatarPath ? <ListRow leading={<RowIcon icon={Trash} tone="danger" />} title="Quitar la foto" tone="danger" onPress={() => void removePhoto()} /> : null}
-      </ListSection>
-
-      {/* Ghostaff's WhatsApp number and Instagram account: what you forward there reaches Dirección. Each only when the engine has it. */}
-      <ChannelSection channel="whatsapp" state={whatsapp} />
-      <ChannelSection channel="instagram" state={instagram} />
+      {/* The organisation's keys, as Conexiones › Claves lists them; the first few here, all of them there. */}
+      {keys.length > 0 ? (
+        <ListSection header="Claves" footer={secrets.error ?? undefined}>
+          {keys.slice(0, KEYS_SHOWN).map((k) => (
+            <KeyListRow key={k.name} row={k} chevron onPress={() => router.push(`/empresa/conexiones/clave?name=${encodeURIComponent(k.name)}` as never)} />
+          ))}
+          {keys.length > KEYS_SHOWN ? (
+            <ListRow testID="open-keys" title={`Ver las ${keys.length} claves`} chevron onPress={() => router.push('/empresa/conexiones')} />
+          ) : null}
+        </ListSection>
+      ) : null}
 
       <ListSection header="Personas">
         {members.map((m) => (
@@ -175,18 +172,6 @@ export default function Empresa() {
         ))}
         {/* Nobody is invited to a personal space (welcome-and-spaces.md): the database refuses it too. */}
         {owner && active.kind === 'company' ? <ListRow leading={<RowIcon icon={UserPlus} />} title="Invitar a alguien" chevron onPress={() => router.push('/invitar')} /> : null}
-      </ListSection>
-
-      <ListSection>
-        <ListRow
-          testID="open-externals"
-          leading={<RowIcon icon={Handshake} />}
-          title="Con quién trabajáis"
-          subtitle="Personas, empresas y servicios de fuera"
-          value={externals.loaded && externals.items.length ? String(externals.items.length) : undefined}
-          chevron
-          onPress={() => router.push('/empresa/externos')}
-        />
       </ListSection>
 
       <ListSection>
@@ -211,9 +196,23 @@ export default function Empresa() {
         ) : null}
         <ListRow leading={<RowIcon icon={Tray} />} title="Registro" subtitle="Lo decidido, lo último primero" chevron onPress={() => router.push('/empresa/registro')} />
         <ListRow testID="files" leading={<RowIcon icon={FolderSimple} />} title="Archivos" subtitle="Fotos y documentos de los chats" chevron onPress={() => router.push('/archivos')} />
+        <ListRow
+          testID="open-externals"
+          leading={<RowIcon icon={Handshake} />}
+          title="Con quién trabajáis"
+          subtitle="Personas, empresas y servicios de fuera"
+          value={externals.loaded && externals.items.length ? String(externals.items.length) : undefined}
+          chevron
+          onPress={() => router.push('/empresa/externos')}
+        />
       </ListSection>
 
       <ListSection footer={session?.user.email ? `Has entrado como ${session.user.email}` : undefined}>
+        {/* A company's owner changes its name and logo; a personal space has neither. */}
+        {owner && active.kind === 'company' ? (
+          <ListRow testID="edit-org" leading={<RowIcon icon={PencilSimple} />} title="Nombre y logo" chevron onPress={() => router.push('/empresa/editar')} />
+        ) : null}
+        <ListRow testID="open-account" leading={<RowIcon icon={User} />} title="Tu cuenta" subtitle="Tu foto, WhatsApp e Instagram" chevron onPress={() => router.push('/empresa/cuenta')} />
         <ListRow
           leading={<RowIcon icon={Buildings} />}
           title={others ? 'Cambiar de espacio' : 'Otra empresa'}
@@ -225,44 +224,5 @@ export default function Empresa() {
       </ListSection>
       <View className="h-2" />
     </ScrollView>
-  );
-}
-
-const CHANNELS = {
-  whatsapp: { name: 'WhatsApp', icon: WhatsappLogo, sends: 'Reenvía fotos, audios y documentos' },
-  instagram: { name: 'Instagram', icon: InstagramLogo, sends: 'Manda por mensaje publicaciones, reels, fotos y audios' },
-} as const;
-
-/** Your WhatsApp or Instagram linked to Ghostaff's (whatsapp-instagram-channels.md); nothing when Ghostaff doesn't have that channel on. */
-function ChannelSection({ channel, state }: { channel: 'whatsapp' | 'instagram'; state: ReturnType<typeof useChannel> }) {
-  const { name, icon, sends } = CHANNELS[channel];
-  if (!state.address) return null;
-  // Instagram's DM links take no text: the app copied the linking message, the person pastes it.
-  const hint = state.copied ? `Hemos copiado «${state.copied}». Pégalo en el chat con @${state.address} y envíalo.` : undefined;
-  return (
-    <ListSection header={name} footer={state.error ?? hint}>
-      {state.link ? (
-        <>
-          <ListRow
-            testID={`${channel}-linked`}
-            leading={<RowIcon icon={icon} />}
-            title={`${name} conectado`}
-            subtitle={`Lo que mandes a Ghostaff llega a ${MAIN_AGENT_NAME}`}
-            // A phone number means something to the person; an Instagram-scoped id doesn't.
-            value={channel === 'whatsapp' ? state.link.externalId : undefined}
-          />
-          <ListRow leading={<RowIcon icon={Trash} tone="danger" />} title={`Desconectar ${name}`} tone="danger" onPress={() => void state.disconnect()} />
-        </>
-      ) : (
-        <ListRow
-          testID={`${channel}-connect`}
-          leading={<RowIcon icon={icon} />}
-          title={`Conectar ${name}`}
-          subtitle={state.busy ? `Abriendo ${name}…` : `${sends} a ${MAIN_AGENT_NAME}`}
-          chevron
-          onPress={() => void state.connect()}
-        />
-      )}
-    </ListSection>
   );
 }

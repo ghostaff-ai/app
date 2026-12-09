@@ -1,3 +1,4 @@
+import { type CatalogueConnector, CONNECTORS } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
 
 // Words for Conexiones › Claves (docs/plans/ongoing/secrets-from-the-app.md).
@@ -40,4 +41,28 @@ export function keyErrorMessage(e: unknown): string {
     default:
       return 'No hemos podido hacerlo. Prueba otra vez.';
   }
+}
+
+/** Lowercase words without accents: «API de Notión» → «api de notion». */
+const words = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join(' ');
+
+/** The catalogue's makers by their name in words, the longest first: «google search console» is found before «google». */
+const MAKERS = (CONNECTORS as readonly CatalogueConnector[])
+  .map((c) => ({ id: c.id, name: words(c.name) }))
+  .filter((c) => c.name)
+  .sort((a, b) => b.name.length - a.name.length);
+
+/**
+ * Which maker a key is for, for its logo: the one it was stored with, else a catalogue maker its label or name
+ * names as whole words («Clave de Stripe», `stripe-api-key`), else null for a generic key. Keys stored from the
+ * app carry no maker, so without this nearly every key showed the plain key.
+ */
+export function keyMaker(maker: string | null, ...texts: string[]): string | null {
+  if (maker) return maker;
+  for (const text of texts) {
+    const said = ` ${words(text)} `;
+    const found = MAKERS.find((m) => said.includes(` ${m.name} `) || said.includes(` ${m.id} `));
+    if (found) return found.id;
+  }
+  return null;
 }

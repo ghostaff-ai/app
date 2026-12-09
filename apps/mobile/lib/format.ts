@@ -1,6 +1,10 @@
 import type { DecisionAnswer, DecisionOption } from '@ghostaff/shared';
 
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+export const MONTHS_LONG = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** `2026-12` → `diciembre`. */
+export const monthName = (month: string): string => MONTHS_LONG[Number(month.slice(5, 7)) - 1] ?? month;
 
 /** `2026-11-07` → `7 nov`. */
 export function shortDate(isoDate: string): string {

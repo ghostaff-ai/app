@@ -228,6 +228,16 @@ export function Chip({ label, on, onPress, multiple, testID }: { label: string; 
   );
 }
 
+/** A pill that only says something (a connected tool), not a choice; `danger` when it is failing. */
+export function Pill({ label, leading, tone = 'default', testID }: { label: string; leading?: ReactNode; tone?: 'default' | 'danger'; testID?: string }) {
+  return (
+    <View testID={testID} className={`flex-row items-center gap-1.5 rounded-full bg-sunk py-1.5 pr-3 ${leading ? 'pl-1.5' : 'pl-3'}`}>
+      {leading}
+      <Text className={`text-footnote ${tone === 'danger' ? 'font-medium text-no' : 'text-ink'}`}>{label}</Text>
+    </View>
+  );
+}
+
 /** One choice of several; tap again to clear. */
 export function Chips({
   label,
