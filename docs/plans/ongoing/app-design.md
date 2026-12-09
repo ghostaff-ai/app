@@ -1,8 +1,8 @@
 # The app's design: a calm desk
 
 **Priority:** high
-**Gate:** none
-**Next:** the signature motion (decision 26: the answered card folds into its ghost, whose eyes turn happy, with a light haptic). «Hecho sin ti» on Hoy and the mic left with Hoy in three-tabs.md
+**Gate:** blocked:a founder checks the fold and the smiling eyes on the beta app (#220)
+**Next:** after that check, retire this plan to docs/decisions/: what is left waits on something (Expo UI comes with the first native control the app needs) or belongs to other plans (notifications, summary and widget; «Preguntar» through team chat; Órdago agents writing the fields; the ghost on a real iPhone), and «Hecho sin ti» and the mic went with Hoy to three-tabs.md. The signature motion landed in #220 (1da6846, 2026-12-09): an answered card folds into its ghost, pre-made happy pictures (scripts/ghost-happy.mjs), a light haptic, reduced motion respected
 
 Álvaro asked (2026-11-17) for the app's design from first principles, with the state of the art in agent products, and every decision put in front of him to review. He took all my picks («go», 2026-11-17). The pages he reviewed, with the reasoning and the sources:
 
