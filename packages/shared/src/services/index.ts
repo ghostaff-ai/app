@@ -42,7 +42,7 @@ import type { AgentDraft, RoutineDraft } from '../agentDrafts';
 import { INTERVIEW_STATUSES, type InterviewStatus, type SpaceInterview } from '../interview';
 import { checkInOf, isCheckInKey, type CheckInKey } from '../checkIns';
 import { isWayKey, WAY_ANSWERS, type WayAnswer, type WayInRow, type WayKey } from '../waysIn';
-import type { AgentPhoto, PhotoBlock, PhotoProposal, SkippedBlock } from '../photo';
+import type { AgentPhoto, DecisionBlock, PhotoBlock, PhotoProposal, SkippedBlock } from '../photo';
 import { agentMemoryDir, COMPANY_MEMORY_DIR, memoryPath } from '../memory';
 
 // The only place the app talks to the database. Screens, hooks and components
@@ -73,6 +73,8 @@ export interface DecisionRow {
   options: DecisionOption[] | null;
   recommended_option: string | null;
   high_stakes: boolean | null;
+  /** Absent from a select made before the column (an app that doesn't ask for it). */
+  blocks?: unknown;
   agent_id: string | null;
   /** Embedded from agents through agent_id. */
   agent?: DecisionAgent | null;
@@ -110,6 +112,7 @@ export function decisionFromRow(r: DecisionRow): Decision {
     options: r.options ?? [],
     recommendedOption: r.recommended_option ?? null,
     highStakes: !!r.high_stakes,
+    blocks: storedBlocks(r.blocks),
     agent: r.agent ?? null,
     answer:
       r.answer && r.answered_at
@@ -129,8 +132,34 @@ export function decisionFromRow(r: DecisionRow): Decision {
   };
 }
 
+/** The kinds of block this app draws on a decision: a kind from a newer sync is left out, never a crash. */
+const DRAWN_KINDS: ReadonlySet<string> = new Set(['goal', 'figure', 'series', 'headlines', 'list', 'bars', 'table'] satisfies DecisionBlock['kind'][]);
+
+/** A row's `blocks`, as the sync wrote them (record/sync.ts): only what this app knows how to draw. */
+export function storedBlocks(v: unknown): DecisionBlock[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((b): b is DecisionBlock => !!b && typeof b === 'object' && DRAWN_KINDS.has(String((b as { kind?: unknown }).kind)) && drawable(b as Record<string, unknown>));
+}
+
+/** The lists a block's view maps over are there: what the row holds was written by a sync that may be newer. */
+function drawable(b: Record<string, unknown>): boolean {
+  switch (b.kind) {
+    case 'bars':
+      return typeof b.title === 'string' && Array.isArray(b.bars);
+    case 'table':
+      return typeof b.title === 'string' && Array.isArray(b.header) && Array.isArray(b.rows) && b.rows.every(Array.isArray);
+    case 'series':
+    case 'goal':
+      return typeof b.title === 'string' && Array.isArray(b.points);
+    case 'list':
+      return typeof b.title === 'string' && Array.isArray(b.items);
+    default:
+      return true;
+  }
+}
+
 const DECISION_COLUMNS =
-  'id, org_id, record_id, source_path, area, kind, question, context, proposed_by, created_on, rule_proposal, recommendation, if_yes, if_no, quote, sources, due_on, options, recommended_option, high_stakes, agent_id, agent:agents(id, name, ghost), answer, answer_option, answered_by_name, answered_at, answer_note, answer_text, answer_source, written_back_at, closed_at, origin_message';
+  'id, org_id, record_id, source_path, area, kind, question, context, proposed_by, created_on, rule_proposal, recommendation, if_yes, if_no, quote, sources, due_on, options, recommended_option, high_stakes, blocks, agent_id, agent:agents(id, name, ghost), answer, answer_option, answered_by_name, answered_at, answer_note, answer_text, answer_source, written_back_at, closed_at, origin_message';
 
 interface MembershipWithOrg {
   role: MembershipRole;

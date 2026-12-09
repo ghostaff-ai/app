@@ -6,7 +6,17 @@
 // answers both. The record wins, as for every decision.
 
 import { type DecisionPart, isDecisionPart, isDecisionQuotePart, type MessagePart } from '@ghostaff/shared';
-import { kebab, MAX_OPTIONS, readDecision, type RecordDecision, type RecordOption, writeDecision } from '@ghostaff/shared/record';
+import {
+  DECISION_BLOCK_TYPES,
+  decisionBlocksFormat,
+  kebab,
+  MAX_OPTIONS,
+  readDecision,
+  readDecisionBlocks,
+  type RecordDecision,
+  type RecordOption,
+  writeDecision,
+} from '@ghostaff/shared/record';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AgentTools, ToolOutcome, ToolSpec } from './tools';
 
@@ -54,6 +64,7 @@ export function decisionToolSpec(): ToolSpec {
       'Give a yes-or-no question with `recomienda` (what you would do, as a short verb phrase: the OK button), `con_si` and `con_no`; ' +
       `or 2 to ${MAX_OPTIONS} \`opciones\` with \`recomienda\` set to the id of the one you would pick. ` +
       'Mark `importancia: alta` only when getting it wrong is costly to undo. All text in Spanish. ' +
+      'When a picture decides it faster than words, draw it in `bloques`: prices or amounts compared as `barras`, a trend as `serie`, two or three numbers as `cifra`, a comparison of several columns as `tabla`; never a figure you do not have. ' +
       'After it, say in one line that it waits for their answer, and do not act on it until they answer.',
     input_schema: {
       type: 'object',
@@ -81,6 +92,11 @@ export function decisionToolSpec(): ToolSpec {
         fuentes: { type: 'array', items: { type: 'string' }, description: 'Where what you say comes from, one per item.' },
         vence: { type: 'string', description: 'YYYY-MM-DD: the last day the answer is useful.' },
         importancia: { type: 'string', enum: ['alta'], description: 'Only when a wrong answer is costly to undo.' },
+        bloques: {
+          type: 'array',
+          description: decisionBlocksFormat(),
+          items: { type: 'object', properties: { tipo: { type: 'string', enum: [...DECISION_BLOCK_TYPES] } }, required: ['tipo'] },
+        },
       },
       required: ['pregunta', 'contexto', 'tipo', 'recomienda'],
     },
@@ -158,9 +174,37 @@ export function decisionFromInput(input: unknown, who: { propone: string; area: 
   const vence = str(i.vence, 10);
   if (vence) d.vence = vence;
   if (i.importancia === 'alta') d.importancia = 'alta';
+  // Only the blocks the app can draw are written; the others are named back to the agent (proposeDecision).
+  const { keep } = sortBlocks(i.bloques);
+  if (keep.length) d.bloques = keep;
   // The reader is the judge: a decision it refuses is never committed.
   readDecision('comprobando', writeDecision({ id: 'comprobando', ...d }));
   return d;
+}
+
+/** A block as written, past which it is not kept: its lists are capped, so this only stops fields no reader knows. */
+const MAX_BLOCK_CHARS = 4000;
+
+/** The agent's blocks the app can draw, as it wrote them, and what it can't, and why, for the agent to fix next time. */
+function sortBlocks(raw: unknown): { keep: unknown[]; skipped: { index: number; reason: string }[] } {
+  if (raw === undefined || raw === null) return { keep: [], skipped: [] };
+  if (!Array.isArray(raw)) return { keep: [], skipped: [{ index: -1, reason: '`bloques` debe ser una lista' }] };
+  const skipped = readDecisionBlocks(raw).skipped;
+  const out = new Set(skipped.map((x) => x.index));
+  raw.forEach((b, index) => {
+    if (!out.has(index) && JSON.stringify(b).length > MAX_BLOCK_CHARS) {
+      out.add(index);
+      skipped.push({ index, reason: `pasa de ${MAX_BLOCK_CHARS} caracteres` });
+    }
+  });
+  return { keep: raw.filter((_, i) => !out.has(i)), skipped: skipped.sort((a, b) => a.index - b.index) };
+}
+
+function skippedBlocksNote(raw: unknown): string {
+  const { skipped } = sortBlocks(raw);
+  if (!skipped.length) return '';
+  if (skipped[0]?.index === -1) return ' `bloques` debe ser una lista: la decisión va sin dibujos.';
+  return ` No se dibuja ${skipped.map((x) => `el bloque ${x.index + 1} (${x.reason})`).join(', ')}; la decisión va sin ${skipped.length === 1 ? 'él' : 'ellos'}.`;
 }
 
 const fail = (content: string): { outcome: ToolOutcome } => ({ outcome: { content, isError: true } });
@@ -192,7 +236,7 @@ export async function proposeDecision(
   return {
     part,
     outcome: {
-      content: `Decisión abierta: «${d.pregunta}». Está en tu mensaje y en Decisiones. Di en una línea que espera su respuesta; no actúes hasta que la tengas.`,
+      content: `Decisión abierta: «${d.pregunta}». Está en tu mensaje y en Decisiones. Di en una línea que espera su respuesta; no actúes hasta que la tengas.${skippedBlocksNote((input as { bloques?: unknown } | null)?.bloques)}`,
       isError: false,
     },
   };

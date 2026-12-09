@@ -6,6 +6,8 @@ import {
   type RecordAnswer,
   type RecordDecision,
 } from './porDecidir';
+import { readDecisionBlocks } from './decisionBlocks';
+import type { DecisionBlock } from '../photo';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DecisionRow } from '../services';
 
@@ -40,6 +42,8 @@ export interface DecisionUpsert {
   options: { id: string; text: string; if?: string }[];
   recommended_option: string | null;
   high_stakes: boolean;
+  /** What the agent drew (`bloques`), as the app draws it; null when none can be drawn. */
+  blocks: DecisionBlock[] | null;
   agent_id: string | null;
   source_commit: string | null;
   synced_at: string;
@@ -53,6 +57,12 @@ export interface DecisionUpsert {
   answer_text?: string | null;
   answer_source?: 'record';
   written_back_at?: string;
+}
+
+/** A file's `bloques` as the row keeps them: what can be drawn, or null. */
+function drawn(bloques: unknown[] | undefined): DecisionBlock[] | null {
+  const { blocks } = readDecisionBlocks(bloques);
+  return blocks.length ? blocks : null;
 }
 
 /** An organisation's agent, as the sync matches a file's `propone` to it. */
@@ -152,6 +162,7 @@ export function planSync(args: {
       options: (d.opciones ?? []).map((o) => (o.con ? { id: o.id, text: o.texto, if: o.con } : { id: o.id, text: o.texto })),
       recommended_option: pick ? pick.id : null,
       high_stakes: d.importancia === 'alta',
+      blocks: drawn(d.bloques),
       // A decision asked from the chat is pointed at its agent when opened; keep that when the name does not match.
       agent_id: matchAgent(d.propone, agents) ?? row?.agent_id ?? null,
       source_commit: commit,

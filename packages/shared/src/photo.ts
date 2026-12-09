@@ -58,6 +58,30 @@ export interface ListBlock {
 
 export type PhotoBlock = GoalBlock | FigureBlock | SeriesBlock | HeadlinesBlock | ListBlock;
 
+/** A few values side by side, one of them marked (the one the agent proposes, or yours). A decision's own. */
+export interface BarsBlock {
+  kind: 'bars';
+  title: string;
+  unit: string | null;
+  bars: { label: string; value: number; marked: boolean }[];
+}
+
+/** A comparison: a header and rows of cells, each row as long as the header. A decision's own. */
+export interface TableBlock {
+  kind: 'table';
+  title: string;
+  header: string[];
+  rows: string[][];
+}
+
+/**
+ * What an agent draws on a decision (empresa-equipo-decision.md, decision 10; por-decidir `bloques`): the
+ * photo's blocks, and bars and a table. Drawn by the app, never free HTML.
+ */
+export type DecisionBlock = PhotoBlock | BarsBlock | TableBlock;
+
+export const DECISION_BLOCK_LIMITS = { blocks: 6, bars: 12, columns: 5, rows: 12 } as const;
+
 /** A block the file had and Ghostaff could not draw: its place in the file and why. */
 export interface SkippedBlock {
   index: number;
