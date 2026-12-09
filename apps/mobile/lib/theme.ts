@@ -1,4 +1,5 @@
 import { vars } from 'nativewind';
+import { createContext, useContext } from 'react';
 import { useColorScheme } from 'react-native';
 import { kebab, PALETTES, type Palette, type Scheme } from './palette';
 
@@ -13,8 +14,16 @@ export function useScheme(): Scheme {
   return useColorScheme() === 'dark' ? 'dark' : 'light';
 }
 
+/**
+ * A part of the app drawn in one palette whatever the phone says: the decision in focus is always
+ * dark (empresa-equipo-decision.md, decision 6). Set with `FocusTheme` (components/FocusTheme.tsx),
+ * which also sets the colour variables the Tailwind classes read.
+ */
+export const PaletteOverride = createContext<Palette | null>(null);
+
 export function usePalette(): Palette {
-  return PALETTES[useScheme()];
+  const scheme = useScheme();
+  return useContext(PaletteOverride) ?? PALETTES[scheme];
 }
 
 /** The CSS variables Tailwind's colour names read, set once on the root view. */

@@ -33,7 +33,12 @@ const mockAnswer = jest.fn(async () => {});
 const mockTakeBack = jest.fn(async () => {});
 
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({ id: 'd1' }), router: { push: (...a: unknown[]) => mockPush(...a) } }));
+jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => ({ id: 'd1' }),
+  useFocusEffect: () => {},
+  router: { push: (...a: unknown[]) => mockPush(...a), canGoBack: () => true, back: jest.fn() },
+}));
+jest.mock('expo-status-bar', () => ({ setStatusBarStyle: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('expo-haptics', () => ({ notificationAsync: jest.fn(), NotificationFeedbackType: { Success: 'success' } }));
 jest.mock('@/lib/hooks/useDecisions', () => ({
@@ -43,16 +48,16 @@ const mockWrite = jest.fn(async (..._a: unknown[]) => ({ to: '/chat/g1', threadI
 jest.mock('@/lib/writeAboutCard', () => ({ ...jest.requireActual('@/lib/writeAboutCard'), writeAboutCard: (...a: unknown[]) => mockWrite(...a) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'http://engine' }) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', displayName: 'Álvaro' } }) }));
-// The page that rides on the phone's keyboard, made visible to the test.
+// The page under its floating footer, made visible to the test.
 // What's under the answer has its own test (CardOrigin.test.tsx).
 jest.mock('@/lib/hooks/useCardOrigin', () => ({ useCardOrigin: () => ({ view: null, error: null, photo: null, runs: [] }) }));
 jest.mock('@/lib/keyboard', () => {
   const { View } = require('react-native');
   return {
-    KeyboardForm: ({ children, footer }: { children: unknown; footer?: unknown }) => (
+    KeyboardFloat: ({ children, footer }: { children: unknown; footer?: unknown }) => (
       <View>
         <View testID="keyboard-page">{children}</View>
-        {footer ? <View testID="keyboard-footer">{footer}</View> : null}
+        <View testID="keyboard-footer">{footer}</View>
       </View>
     ),
   };
@@ -67,38 +72,41 @@ describe('DecisionScreen', () => {
     mockWrite.mockClear();
   });
 
-  it('lays out the five parts and puts the recommendation on the main button', async () => {
+  it('shows everything about it in one scroll, no fold, and takes the pick with «Sí»', async () => {
     await render(<DecisionScreen />);
-    expect(screen.getByText('PORKBUN LLC · ghostaff.ai renewal · 49,00 EUR')).toBeTruthy();
-    expect(screen.getByText('Extracto bunq, 12/11')).toBeTruthy();
-    expect(screen.getByText('Lo apunto como gasto de Ghostaff.')).toBeTruthy();
-    expect(screen.getByText('Te pregunto quién lo pagó.')).toBeTruthy();
-    expect(screen.getByText('6 de 10 OK seguidos sin corregir a Finanzas en esto.')).toBeTruthy();
-    // Everything that explains it is open: a headline alone can't be decided (card-screen.md, decision 1).
-    expect(screen.getByText('El extracto no dice quién.')).toBeTruthy();
-    expect(screen.queryByText('Todo el contexto')).toBeNull();
+    const page = within(screen.getByTestId('keyboard-page'));
+    expect(page.getByText(base.question)).toBeTruthy();
+    expect(page.getByTestId('pick-line')).toHaveTextContent('Te recomiendo Lo pagó la empresa');
+    expect(page.getByText('PORKBUN LLC · ghostaff.ai renewal · 49,00 EUR')).toBeTruthy();
+    expect(page.getByText('Extracto bunq, 12/11')).toBeTruthy();
+    expect(page.getByText('Lo apunto como gasto de Ghostaff.')).toBeTruthy();
+    expect(page.getByText('Te pregunto quién lo pagó.')).toBeTruthy();
+    expect(page.getByText('El extracto no dice quién.')).toBeTruthy();
+    expect(page.getByText('6 de 10 OK seguidos sin corregir a Finanzas en esto.')).toBeTruthy();
+    expect(screen.queryByText(/Ver (más|detalles)/)).toBeNull();
 
-    await fireEvent.press(screen.getByText('Lo pagó la empresa'));
-    expect(mockAnswer).toHaveBeenCalledWith({ answer: 'ok', note: '' });
+    const footer = within(screen.getByTestId('keyboard-footer'));
+    expect(footer.getByTestId('choice-ok')).toHaveTextContent('Sí');
+    expect(footer.getByLabelText('Sí: Lo pagó la empresa')).toBeTruthy();
+    await fireEvent.press(footer.getByTestId('choice-ok'));
+    await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({ answer: 'ok' }));
   });
 
-  // The note is typed at the bottom of the page: unless the page is a
-  // KeyboardForm with the buttons as its footer, the keyboard covers the note
-  // and the buttons, and you can't see what you type.
-  it('rides the answer buttons on the keyboard, the decision scrolling above them', async () => {
+  it('answers «No» from the bar', async () => {
     await render(<DecisionScreen />);
-    expect(within(screen.getByTestId('keyboard-page')).getByText(base.question)).toBeTruthy();
-    expect(within(screen.getByTestId('keyboard-footer')).getByText('Lo pagó la empresa')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('choice-no'));
+    await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({ answer: 'no' }));
   });
 
-  it('writes to the agent in your own words from the box above the answer, and opens its chat (card-screen.md, PR 3)', async () => {
+  it('opens the box from the write button, and writes to the agent there, opening its chat', async () => {
     const decision = { ...base, agent: { id: 'g1', name: 'Finanzas', ghost: 'finanzas' } };
     mockCurrent = { decision, streak: 0 };
     await render(<DecisionScreen />);
-    const footer = within(screen.getByTestId('keyboard-footer'));
-    await fireEvent.changeText(footer.getByLabelText('Escríbele a Finanzas'), '¿De qué tarjeta salió?');
+    expect(screen.queryByTestId('ask-agent')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Escribir a Finanzas'));
+    await fireEvent.changeText(screen.getByLabelText('Escríbele a Finanzas'), '¿De qué tarjeta salió?');
     expect(screen.getByTestId('note-hint')).toHaveTextContent('Envíaselo, o responde abajo y se lo lleva con tu respuesta.');
-    await fireEvent.press(footer.getByLabelText('Enviar a Finanzas'));
+    await fireEvent.press(screen.getByLabelText('Enviar a Finanzas'));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/chat/g1'));
     expect(mockWrite).toHaveBeenCalledWith({ url: 'http://engine' }, decision, '¿De qué tarjeta salió?');
     expect(mockAnswer).not.toHaveBeenCalled();
@@ -108,6 +116,7 @@ describe('DecisionScreen', () => {
     mockWrite.mockRejectedValueOnce(new Error('sin red'));
     mockCurrent = { decision: { ...base, agent: { id: 'g1', name: 'Finanzas', ghost: 'finanzas' } }, streak: 0 };
     await render(<DecisionScreen />);
+    await fireEvent.press(screen.getByTestId('ask-open'));
     await fireEvent.changeText(screen.getByLabelText('Escríbele a Finanzas'), 'Hola');
     await fireEvent.press(screen.getByLabelText('Enviar a Finanzas'));
     await waitFor(() => expect(screen.getByText('Algo ha fallado. Prueba otra vez.')).toBeTruthy());
@@ -117,33 +126,18 @@ describe('DecisionScreen', () => {
 
   it('has nowhere to send when no agent row asked: the words only go with the answer', async () => {
     await render(<DecisionScreen />);
+    await fireEvent.press(screen.getByTestId('ask-open'));
     expect(screen.getByTestId('ask-agent')).toBeTruthy();
     expect(screen.queryByTestId('ask-send')).toBeNull();
   });
 
-  it('offers no box once answered when there is no agent to write to', async () => {
-    mockCurrent = {
-      decision: { ...base, answer: { answer: 'ok', byName: 'Álvaro', at: '2026-11-17T10:00:00Z', note: null, signedText: null, source: 'app', option: null, writtenBackAt: null } },
-      streak: 0,
-    };
-    await render(<DecisionScreen />);
-    expect(screen.queryByTestId('ask-agent')).toBeNull();
-  });
-
-  it('shows the context directly for a decision written as prose, with OK', async () => {
-    mockCurrent = { decision: { ...base, recommendation: null, ifYes: null, ifNo: null, quote: null, sources: [] }, streak: 0 };
-    await render(<DecisionScreen />);
-    expect(screen.getByText('El extracto no dice quién.')).toBeTruthy();
-    expect(screen.getByText('OK')).toBeTruthy();
-    expect(screen.queryByTestId('streak')).toBeNull();
-  });
-
   it('lets you tell the agent something with the answer, and shows it once answered', async () => {
     await render(<DecisionScreen />);
+    await fireEvent.press(screen.getByTestId('ask-open'));
     await fireEvent.changeText(screen.getByLabelText('Escríbele a Finanzas'), 'Apúntalo a marketing');
     expect(screen.getByTestId('note-hint')).toHaveTextContent('Se lo lleva con tu respuesta.');
-    await fireEvent.press(screen.getByText('Lo pagó la empresa'));
-    expect(mockAnswer).toHaveBeenCalledWith({ answer: 'ok', note: 'Apúntalo a marketing' });
+    await fireEvent.press(screen.getByTestId('choice-ok'));
+    await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({ answer: 'ok', note: 'Apúntalo a marketing' }));
 
     mockCurrent = {
       decision: { ...base, answer: { answer: 'ok', byName: 'Álvaro', at: '2026-11-17T10:00:00Z', note: 'Apúntalo a marketing', signedText: null, source: 'app', option: null, writtenBackAt: null } },
@@ -152,6 +146,54 @@ describe('DecisionScreen', () => {
     await screen.rerender(<DecisionScreen />);
     expect(screen.getByText('Le dijiste: «Apúntalo a marketing»')).toBeTruthy();
     expect(screen.getByText('OK de Álvaro · Finanzas aún no lo ha recogido')).toBeTruthy();
+    // Answered: no answer buttons, and with no agent row no box either.
+    expect(screen.queryByTestId('choice-ok')).toBeNull();
+    expect(screen.queryByTestId('ask-open')).toBeNull();
+  });
+
+  it('keeps three buttons with three options: the pick, «Otra» opening the rest, and write', async () => {
+    const options = [
+      { id: 'lun', text: 'El lunes' },
+      { id: 'mar', text: 'El martes' },
+      { id: 'mie', text: 'El miércoles' },
+    ];
+    mockCurrent = { decision: { ...base, options, recommendedOption: 'mar' }, streak: 0 };
+    await render(<DecisionScreen />);
+    expect(screen.getByTestId('choice-mar')).toHaveTextContent('El martes');
+    expect(screen.queryByTestId('choice-lun')).toBeNull();
+    await fireEvent.press(screen.getByTestId('choice-other'));
+    await fireEvent.press(screen.getByTestId('choice-mie'));
+    await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({ option: 'mie' }));
+  });
+
+  it('marks no pick on a high-stakes card, and shows the pick before keeping another choice', async () => {
+    mockCurrent = { decision: { ...base, highStakes: true }, streak: 0 };
+    await render(<DecisionScreen />);
+    expect(screen.queryByTestId('pick-line')).toHaveTextContent(/Importante: elige tú primero/);
+    await fireEvent.press(screen.getByTestId('choice-no'));
+    expect(screen.getByTestId('stakes-reveal')).toBeTruthy();
+    expect(mockAnswer).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('stakes-keep'));
+    await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({ answer: 'no' }));
+  });
+
+  it('signs a rule only with its text, in the words as edited', async () => {
+    mockCurrent = { decision: { ...base, kind: 'regla', ruleProposal: 'Nunca más de 50 €' }, streak: 0 };
+    await render(<DecisionScreen />);
+    expect(screen.getByTestId('choice-ok')).toHaveTextContent('Firmar');
+    await fireEvent.changeText(screen.getByTestId('rule-text'), '  ');
+    expect(screen.getByTestId('choice-ok').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.changeText(screen.getByTestId('rule-text'), 'Nunca más de 40 €');
+    await fireEvent.press(screen.getByTestId('choice-ok'));
+    await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({ answer: 'ok', signedText: 'Nunca más de 40 €' }));
+  });
+
+  it('says why when the answer fails, and keeps the buttons', async () => {
+    mockAnswer.mockRejectedValueOnce(new Error('sin red'));
+    await render(<DecisionScreen />);
+    await fireEvent.press(screen.getByTestId('choice-ok'));
+    await waitFor(() => expect(screen.getByText('Algo ha fallado. Prueba otra vez.')).toBeTruthy());
+    expect(screen.getByTestId('choice-ok')).toBeTruthy();
   });
 
   it('lets whoever answered take it back until the agent has it', async () => {

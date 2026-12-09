@@ -11,20 +11,20 @@ export function decisionHref(d: Pick<Decision, 'id' | 'action' | 'proposal'>): H
   return d.action ? `/decision/accion/${d.action.id}` : `/decision/${d.id}`;
 }
 
-/** How far a card must travel, in px, for a swipe to count. */
+/** How far a card must travel, in px, for a swipe to count: sideways to answer or leave it for tomorrow, down to pass. */
 export const SWIPE_DISTANCE = 120;
 
 /**
- * What a card's face leaves out when it doesn't fit (a small phone, larger
- * text), one step at a time until it does: «Con el sí / Con el no» first, then
- * the quoted line and the action's context, then the question past three
- * lines. The card's own screen, a tap away, shows all of it.
+ * Today's queue with the cards passed over by a swipe down at its end, in the order they were passed
+ * (empresa-equipo-decision.md, decision 7). Kept on this screen only: nothing is stored, so the next
+ * visit starts in the inbox's order again.
  */
-export const FACE_FOLDS = 3;
-
-/** The next fold for a face that needs `need` px and has `room`: one more while it overflows. */
-export function nextFold(fold: number, need: number, room: number): number {
-  return need > room && fold < FACE_FOLDS ? fold + 1 : fold;
+export function withPassed(cards: Decision[], passed: readonly string[]): Decision[] {
+  if (!passed.length) return cards;
+  const at = new Map(passed.map((id, i) => [id, i]));
+  const first = cards.filter((d) => !at.has(d.id));
+  const last = cards.filter((d) => at.has(d.id)).sort((a, b) => at.get(a.id)! - at.get(b.id)!);
+  return [...first, ...last];
 }
 
 /** When «Más tarde» brings a card back: tomorrow at 8:00, the person's own time. */
@@ -55,12 +55,20 @@ export function asideCount(decisions: Decision[], aside: Record<string, string>)
  * proposal, which run at once and cannot be undone; everything else takes the agent's pick.
  */
 export function canSwipe(d: Decision): boolean {
-  return d.kind !== RULE_KIND && !d.highStakes && !d.action && !d.proposal;
+  // With options and no pick, a right swipe would have nothing to take.
+  return d.kind !== RULE_KIND && !d.highStakes && !d.action && !d.proposal && (!d.options.length || !!d.recommendedOption);
+}
+
+/** What a swipe right gives: exactly what the pick's button gives, or nothing when the card can't be swiped. */
+export function swipeRight(d: Decision): Choice | null {
+  if (!canSwipe(d)) return null;
+  const right = barOf(d).right.choice;
+  return right?.pick ? right : null;
 }
 
 /** The main button's words: the action the agent recommends, as a verb. */
 export function pickLabel(d: Decision): string {
-  if (d.kind === RULE_KIND) return 'Revisar la regla';
+  if (d.kind === RULE_KIND) return 'Firmar la regla';
   const pick = d.options.find((o) => o.id === d.recommendedOption);
   if (pick) return pick.text;
   return d.recommendation?.trim() || 'OK';
@@ -96,6 +104,69 @@ export function choicesOf(d: Decision): Choice[] {
     { label: 'No', answer: 'no', pick: false, ...(d.ifNo ? { if: d.ifNo } : {}) },
     { label: d.highStakes ? 'Sí' : pickLabel(d), answer: 'ok', pick: true, ...(d.ifYes ? { if: d.ifYes } : {}) },
   ];
+}
+
+/** One of the round buttons floating over a card: an answer, or a way to the answers that don't fit. */
+export interface BarButton {
+  /** `ok`, `no` or the option's id for an answer; `other` or `choose` for the sheet. Its testID is `choice-<key>`. */
+  key: string;
+  label: string;
+  /** What a screen reader says, when the label alone («Sí») leaves out what it does. */
+  accessibilityLabel: string;
+  /** The agent's pick, drawn as the main button. Never on a high-stakes card. */
+  primary: boolean;
+  /** The answer it gives; none for a button that opens the sheet. */
+  choice?: Choice;
+}
+
+/**
+ * The bar floating over a card (empresa-equipo-decision.md, decisions 6 and 9): «No» on the left, the
+ * pick on the right, with the write button between them (the view's). Three options or more keep
+ * three buttons: the pick, «Otra» opening the rest in a sheet, and write. A high-stakes card marks
+ * no button as the pick: two options side by side, or «Elegir» opening them all. A rule is signed
+ * («Firmar»); an action is approved, a photo's proposal added.
+ */
+export function barOf(d: Decision): { left: BarButton | null; right: BarButton; sheet: Choice[] } {
+  const keyOf = (c: Choice) => c.option ?? c.answer;
+  const button = (c: Choice, primary: boolean, label = c.label): BarButton => ({
+    key: keyOf(c),
+    label,
+    accessibilityLabel: label === c.label || c.label === 'OK' ? label : `${label}: ${c.label}`,
+    primary,
+    choice: c,
+  });
+  if (d.action || d.proposal) {
+    const no: Choice = { label: d.proposal ? 'Ahora no' : 'No', answer: 'no', pick: false };
+    const ok: Choice = { label: d.proposal ? 'Añadir' : 'Aprobar', answer: 'ok', pick: true };
+    return { left: button(no, false), right: button(ok, true), sheet: [] };
+  }
+  const choices = choicesOf(d);
+  if (d.kind === RULE_KIND) {
+    const [no, ok] = choices as [Choice, Choice];
+    return { left: button(no, false), right: { ...button(ok, true, 'Firmar'), accessibilityLabel: 'Firmar la regla' }, sheet: [] };
+  }
+  const pick = choices.find((c) => c.pick);
+  if (d.options.length >= 3) {
+    if (d.highStakes || !pick) {
+      return { left: null, right: { key: 'choose', label: 'Elegir', accessibilityLabel: 'Elegir una opción', primary: false }, sheet: choices };
+    }
+    return {
+      left: { key: 'other', label: 'Otra', accessibilityLabel: 'Otra opción', primary: false },
+      right: button(pick, true),
+      sheet: choices.filter((c) => !c.pick),
+    };
+  }
+  if (d.options.length) {
+    if (d.highStakes || !pick) {
+      const [a, b] = choices;
+      return b ? { left: button(a!, false), right: button(b, false), sheet: [] } : { left: null, right: button(a!, false), sheet: [] };
+    }
+    const other = choices.find((c) => !c.pick);
+    return { left: other ? button(other, false) : null, right: button(pick, true), sheet: [] };
+  }
+  // Yes or no: «Sí» takes the agent's pick, which the line under the question names.
+  const [no, yes] = choices as [Choice, Choice];
+  return { left: button(no, false), right: button(yes, !d.highStakes, 'Sí'), sheet: [] };
 }
 
 /** The words for an answer once given: the option, or «no», or the pick. */

@@ -3,10 +3,11 @@ name: An owner answers the decisions her agent left in the record, and changes o
 ---
 # What the first version is for. The company was seeded before Maestro from
 # .maestro/fixtures/record by the real sync (scripts/e2e/seed.sh): two
-# decisions Dirección asks, a rich one on top and a plain one. The owner opens
-# the rich one, answers with the agent's pick, answers the plain one from the
-# deck, finds both in Registro and changes the first to No. After the whole
-# suite, seed.sh verify writes the answers back into a copy of the record.
+# decisions Dirección asks, a rich one on top and a plain one. The deck shows
+# the rich one in focus, whole (empresa-equipo-decision.md, decision 6). The
+# owner pulls it down to the end of the queue, answers the plain one with «Sí»,
+# then the rich one, finds both in Registro and changes the first to No. After
+# the whole suite, seed.sh verify writes the answers back into a copy of the record.
 - runScript:
     file: ../../scripts/connect-ai.js
     env:
@@ -23,33 +24,31 @@ name: An owner answers the decisions her agent left in the record, and changes o
       id: "agent-secretaria"
     timeout: 60000
 - tapOn: "Decisiones"
+# The card in focus: everything about it open, no «Ver detalles».
 - extendedWaitUntil:
-    visible: "Quedan 2"
+    visible: ".*te pregunta · 1 de 2"
     timeout: 20000
 - assertVisible: ".*Abrimos los domingos de diciembre.*"
-# The whole decision: what happens with each answer, and the agent's pick as the main button.
-- tapOn:
-    id: "deck-card"
-- extendedWaitUntil:
-    visible: "Con el sí"
-    timeout: 20000
+- assertVisible: "Con el sí"
 - assertVisible: "Publico el horario y pido un turno más."
-- assertVisible: "Abrir los domingos"
+- assertVisible: ".*Abrir los domingos.*"
+# A pull down from the top passes it to the end of today's queue.
+- swipe:
+    start: 50%, 30%
+    end: 50%, 85%
+    duration: 600
+- extendedWaitUntil:
+    visible: ".*Pagamos la factura de la harina.*"
+    timeout: 20000
+- assertVisible: "Al final de la cola"
+# The plain one, answered with the round «Sí».
 - tapOn:
     id: "choice-ok"
 - extendedWaitUntil:
-    visible:
-      id: "answered"
+    visible: ".*Abrimos los domingos de diciembre.*"
     timeout: 20000
-- assertVisible: "OK de Ana E2E.*"
-- back
-# The plain one, answered from the deck.
-- extendedWaitUntil:
-    visible: "Queda 1"
-    timeout: 20000
-- assertVisible: ".*Pagamos la factura de la harina.*"
 - tapOn:
-    id: "deck-ok"
+    id: "choice-ok"
 - extendedWaitUntil:
     visible: "Nada que decidir"
     timeout: 20000

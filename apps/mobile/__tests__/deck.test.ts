@@ -1,5 +1,5 @@
 import type { Decision } from '@ghostaff/shared';
-import { answeredLabel, asideCount, canSwipe, choicesOf, deckOf, FACE_FOLDS, nextFold, pickLabel, tomorrowMorning } from '@/lib/deck';
+import { answeredLabel, asideCount, barOf, canSwipe, choicesOf, deckOf, pickLabel, swipeRight, tomorrowMorning, withPassed } from '@/lib/deck';
 import { askerOf } from '@/lib/team';
 
 const d = (id: string, more: Partial<Decision> = {}): Decision => ({
@@ -49,7 +49,7 @@ describe('the decision deck', () => {
   it('names the main button after the agent\'s pick, and keeps rules off the swipe', () => {
     expect(pickLabel(d('a', { recommendation: ' Subir a 4,20 € ' }))).toBe('Subir a 4,20 €');
     expect(pickLabel(d('a'))).toBe('OK');
-    expect(pickLabel(d('r', { kind: 'regla' }))).toBe('Revisar la regla');
+    expect(pickLabel(d('r', { kind: 'regla' }))).toBe('Firmar la regla');
     expect(canSwipe(d('a'))).toBe(true);
     expect(canSwipe(d('r', { kind: 'regla' }))).toBe(false);
     expect(canSwipe(d('x', { kind: 'accion', action: { id: 'x', threadId: 't' } }))).toBe(false); // it runs at once
@@ -89,18 +89,71 @@ describe('the decision deck', () => {
   });
 });
 
-describe('nextFold', () => {
-  it('folds one more step while the face needs more room than the card has', () => {
-    expect(nextFold(0, 480, 300)).toBe(1);
-    expect(nextFold(1, 400, 300)).toBe(2);
+describe('swipeRight', () => {
+  const opts = [
+    { id: 'a', text: 'A' },
+    { id: 'b', text: 'B' },
+  ];
+  it('gives what the pick’s button gives', () => {
+    expect(swipeRight(d('x', { recommendation: 'Subir' }))).toMatchObject({ answer: 'ok', pick: true });
+    expect(swipeRight(d('x', { options: opts, recommendedOption: 'b' }))).toMatchObject({ answer: 'ok', option: 'b' });
   });
 
-  it('stays when the face fits', () => {
-    expect(nextFold(0, 300, 300)).toBe(0);
-    expect(nextFold(2, 250, 300)).toBe(2);
+  it('gives nothing where a swipe would answer what no button offers', () => {
+    expect(canSwipe(d('x', { options: opts }))).toBe(false);
+    expect(swipeRight(d('x', { options: opts }))).toBeNull();
+    expect(swipeRight(d('r', { kind: 'regla' }))).toBeNull();
+    expect(swipeRight(d('x', { highStakes: true }))).toBeNull();
+  });
+});
+
+describe('withPassed', () => {
+  it('sends the cards passed over to the end, in the order they were passed', () => {
+    const cards = [d('a'), d('b'), d('c'), d('e')];
+    expect(withPassed(cards, []).map((x) => x.id)).toEqual(['a', 'b', 'c', 'e']);
+    expect(withPassed(cards, ['b', 'a']).map((x) => x.id)).toEqual(['c', 'e', 'b', 'a']);
   });
 
-  it('stops at the last fold, even if it still overflows', () => {
-    expect(nextFold(FACE_FOLDS, 900, 200)).toBe(FACE_FOLDS);
+  it('ignores a passed card that has left the queue', () => {
+    expect(withPassed([d('a'), d('b')], ['z', 'a']).map((x) => x.id)).toEqual(['b', 'a']);
+  });
+});
+
+describe('barOf', () => {
+  const opts = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `o${i}`, text: `Opción ${i}` }));
+  const keys = (b: ReturnType<typeof barOf>) => [b.left?.key ?? null, b.right.key, b.right.primary, b.sheet.map((c) => c.option ?? c.answer)];
+
+  it('puts «No» on the left and «Sí», the pick, on the right of a yes or no', () => {
+    const b = barOf(d('a', { recommendation: 'Subir a 4,20 €' }));
+    expect(keys(b)).toEqual(['no', 'ok', true, []]);
+    expect(b.right.label).toBe('Sí');
+    expect(b.right.accessibilityLabel).toBe('Sí: Subir a 4,20 €');
+    expect(barOf(d('a')).right.accessibilityLabel).toBe('Sí');
+  });
+
+  it('marks no button as the pick on a high-stakes card', () => {
+    expect(keys(barOf(d('a', { recommendation: 'Subir', highStakes: true })))).toEqual(['no', 'ok', false, []]);
+    expect(keys(barOf(d('a', { options: opts(2), recommendedOption: 'o1', highStakes: true })))).toEqual(['o0', 'o1', false, []]);
+    expect(keys(barOf(d('a', { options: opts(3), recommendedOption: 'o1', highStakes: true })))).toEqual([null, 'choose', false, ['o0', 'o1', 'o2']]);
+  });
+
+  it('keeps three buttons with three options or more: the pick, «Otra» with the rest, and write', () => {
+    const b = barOf(d('a', { options: opts(4), recommendedOption: 'o2' }));
+    expect(keys(b)).toEqual(['other', 'o2', true, ['o0', 'o1', 'o3']]);
+    expect(b.left?.label).toBe('Otra');
+    expect(b.right.label).toBe('Opción 2');
+  });
+
+  it('shows both of two options, the pick on the right', () => {
+    expect(keys(barOf(d('a', { options: opts(2), recommendedOption: 'o0' })))).toEqual(['o1', 'o0', true, []]);
+  });
+
+  it('signs a rule, approves an action and adds a photo proposal', () => {
+    const rule = barOf(d('r', { kind: 'regla' }));
+    expect([rule.left?.label, rule.right.label, rule.right.key]).toEqual(['No', 'Firmar', 'ok']);
+    const action = barOf(d('x', { kind: 'accion', action: { id: 'x', threadId: 't' } }));
+    expect([action.left?.label, action.right.label]).toEqual(['No', 'Aprobar']);
+    const proposal = barOf(d('p', { proposal: { agentId: 'g', title: 'T', block: { kind: 'list', title: 'T', items: [] } } } as unknown as Partial<Decision>));
+    expect([proposal.left?.label, proposal.right.label]).toEqual(['Ahora no', 'Añadir']);
   });
 });

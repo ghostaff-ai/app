@@ -1,4 +1,5 @@
-import { tabBarSpace, tabScreenTop, tabStackHeaderOptions, tabStackScreenTop, WEB_TAB_BAR_ROOM } from '@/lib/tabs';
+import { act, renderHook } from '@testing-library/react-native';
+import { setTabBarHidden, tabBarSpace, tabScreenTop, tabStackHeaderOptions, tabStackScreenTop, useTabBarHidden, WEB_TAB_BAR_ROOM } from '@/lib/tabs';
 
 // Measured on an iPhone SE (iOS 26) inside a tab: the status bar, and the floating tab bar.
 const insets = { top: 20, bottom: 83 };
@@ -51,5 +52,16 @@ describe('a tab\'s own stack (Empresa\'s pages, under their header)', () => {
     expect(tabStackScreenTop('ios', false, insets)).toBe(tabScreenTop('ios', false, insets, true));
     expect(tabStackScreenTop('android', false, insets)).toBe(tabScreenTop('android', false, insets, true));
     expect(tabStackScreenTop('web', true, insets)).toBe(24);
+  });
+});
+
+describe('the tab bar while a decision is in focus', () => {
+  it('hides and comes back, telling whoever listens', async () => {
+    const { result } = await renderHook(() => useTabBarHidden());
+    expect(result.current).toBe(false);
+    await act(() => setTabBarHidden(true));
+    expect(result.current).toBe(true);
+    await act(() => setTabBarHidden(false));
+    expect(result.current).toBe(false);
   });
 });

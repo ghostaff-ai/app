@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { HeaderOptions } from 'expo-router/react-navigation';
@@ -87,4 +88,25 @@ export function useTabBarSpace(): number {
   const insets = useSafeAreaInsets();
   const desktop = useIsDesktop();
   return tabBarSpace(Platform.OS, desktop, insets);
+}
+
+// The tab bar hides while a decision is in focus in Decisiones (empresa-equipo-decision.md, decision 8):
+// the screen says so, the tabs' layout listens. On the web the floating bar can't be hidden (expo-router's
+// web tabs ignore it); on a desktop there is no tab bar, and the sidebar stays.
+let tabBarHidden = false;
+const tabBarListeners = new Set<() => void>();
+
+export function setTabBarHidden(hidden: boolean): void {
+  if (hidden === tabBarHidden) return;
+  tabBarHidden = hidden;
+  for (const f of tabBarListeners) f();
+}
+
+const subscribeTabBar = (f: () => void) => {
+  tabBarListeners.add(f);
+  return () => void tabBarListeners.delete(f);
+};
+
+export function useTabBarHidden(): boolean {
+  return useSyncExternalStore(subscribeTabBar, () => tabBarHidden, () => tabBarHidden);
 }

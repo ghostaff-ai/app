@@ -105,7 +105,7 @@ Two pull requests from one worktree, landed in order with `pnpm pr:land`:
 
 Álvaro moved the app to three tabs that morning ([three-tabs.md](three-tabs.md)): Hoy went and the switcher moved to Empresa. PR 1 had already landed; PR 2 was rebuilt on top (branch `feat/spaces-on-tabs`), with Jaime's call (2026-11-23) that **the space stays on top of every tab**:
 
-- `SpaceSwitcher` on top of Equipo and Decisiones; Empresa keeps its big name, with the space's avatar beside it. All three open «Tus espacios».
+- `SpaceSwitcher` on top of Equipo and Decisiones (since empresa-equipo-decision.md, decision 5, 2026-12-09: the name is only in Empresa); Empresa keeps its big name, with the space's avatar beside it. All three open «Tus espacios».
 - «Tus espacios» is only the switcher (three-tabs.md, decision 11): your spaces, personal first, «Crear tu espacio personal» when you have none, creating and joining a company, and a close. Inviting and signing out stay in Empresa, and «Invitar a alguien» isn't offered in a personal space.
 - Secretaría's first hello runs from Equipo instead of Hoy; it lands in the person's own chat with her (three-tabs.md, decision 3), so her row shows it, unread. The «Secretaría te ha escrito» card on Hoy went with Hoy.
 
