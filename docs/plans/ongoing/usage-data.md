@@ -2,7 +2,7 @@
 
 **Priority:** high — Ghostaff's Producto can't start without data, and Álvaro wants it built properly, not worked around
 **Gate:** none — decided by Álvaro, 2026-12-09
-**Next:** PR 2 (the export to BigQuery) landing; then organisation Ghostaff's Google Cloud account granted reader
+**Next:** a founder opens Empresa → Conexiones → IA → Google Vertex in the Ghostaff space (it shows the organisation's Google Cloud account; nothing to save), then `bash scripts/usage-reader.sh beta <that email>`; then Ghostaff's Producto
 
 Álvaro (2026-12-09) wants Ghostaff's own Producto to analyse how the product is used at night, as Órdago's Producto
 reads `ordago_bi`. He asked for the long-term setup, «no workaround». This absorbs the idea
@@ -34,10 +34,10 @@ Production's Supabase was found paused on 2026-12-09: the prod dataset stays emp
   `actor`, `name`, `attrs jsonb`, `at`), RLS closed to every app role, written by a `security definer` `track_event`
   that checks the caller's membership and the catalog; classified `never` in `settings.ts`; pgTAP; emitted at the
   service chokepoints and the engine's routes, never from screens. Retention in Postgres 90 days (BigQuery keeps it).
-- [ ] **PR 2, to BigQuery.** The dataset per environment (`scripts/setup-env.sh`), a nightly job (Cloud Run job or the
+- [x] **PR 2, to BigQuery** (#231, 2026-12-09). The dataset per environment (`scripts/setup-env.sh`), a nightly job (Cloud Run job or the
   engine's cron) that exports new `product_events` and writes daily counts per organisation from the existing tables;
   the backfill as its first run. Tested against the local Postgres.
-- [ ] **PR 3, access and words.** Organisation Ghostaff's cloud account on the beta, granted reader on the dataset and
+- [ ] **PR 3, access and words.** Wording: ghostaff-ai/web#6 (privacy policy; terms unchanged), open, green. Access: `scripts/usage-reader.sh` (#231) waits on the account. Organisation Ghostaff's cloud account on the beta, granted reader on the dataset and
   job user; checked with `bq` from a run. Terms and privacy wording.
 - [ ] **Ghostaff's Producto**, created through the platform once the data has a night in it.
 
@@ -54,3 +54,16 @@ Production's Supabase was found paused on 2026-12-09: the prod dataset stays emp
   sends), the person as `usage_actor(user)` (16 hex of a hash), the same visit once a minute. Writes by the
   engine (runs, messages, answers) aren't events: the nightly counts read them from their own tables. The local
   database was unusable (Docker, not restarted on Álvaro's word); pgTAP ran in CI.
+- **2026-12-09/10, PR 2 merged (#231), live on the beta.** The engine's minute tick exports each Madrid day that
+  ended (`apps/engine/src/usageExport.ts`): `usage_day(date)` gives the day's events and counts per organisation
+  (members, agents, decisions created/answered, people deciding, threads, messages by people and agents, people
+  writing, runs by origin and by end state, run minutes, people visiting, visits per screen), loaded with BigQuery
+  load jobs into `ghostaff-beta.usage.{events,daily_counts}`, each day replacing its own partition (`day`). The
+  first deploy backfilled 2026-11-12 → 2026-12-09 within minutes: 23 days with data, 6 organisations, 409 rows.
+  `events` is made by the first day with a visit (none on the beta yet: the app's update had just gone out), so a
+  query on it fails until then. Dataset-level IAM in BigQuery needs allowlisting we don't have, so the engine
+  (WRITER) and readers go through the dataset's access list (`scripts/lib/dataset-access.sh`). Production:
+  `USAGE_DATASET` is empty in `scripts/env.sh` until `setup-env.sh prod` makes the dataset.
+  **Not done:** organisation Ghostaff's Google Cloud account doesn't exist yet (checked: no `cloud_accounts` row).
+  `POST /cloud-account` needs an owner's session; minting one for a founder from the service role was not done.
+  **Open:** the analysis's retention, proposed 24 months in the privacy wording; no expiry is set on the dataset.
