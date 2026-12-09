@@ -1,0 +1,133 @@
+import { MAIN_AGENT_NAME } from '@ghostaff/shared';
+import { useState } from 'react';
+import { ScrollView } from 'react-native';
+import { Avatar } from '@/components/chat/Message';
+import { Camera, InstagramLogo, Trash, WhatsappLogo } from '@/components/icons';
+import { ListRow, ListSection, RowIcon, ScreenTitle } from '@/components/ui';
+import { useAuth } from '@/lib/auth/AuthContext';
+import { useAvatars } from '@/lib/avatars';
+import { useChannel } from '@/lib/hooks/useChannel';
+import { useEngine } from '@/lib/hooks/useConnections';
+import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
+import { changeMyPhoto, removeMyPhoto } from '@/lib/myPhoto';
+import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
+import { useProfile } from '@/lib/profile/ProfileContext';
+import { useTabStackScreenTop } from '@/lib/tabs';
+
+// «Tu cuenta», under Empresa (empresa-equipo-decision.md, decision 1): what is
+// yours in every space rather than the company's. Your photo, and your WhatsApp
+// and Instagram linked to Ghostaff's (whatsapp-instagram-channels.md).
+
+export default function Cuenta() {
+  const top = useTabStackScreenTop();
+  const desktop = useIsDesktop();
+  const { active } = useActiveOrg();
+  const { session } = useAuth();
+  const { profile, reload: reloadProfile } = useProfile();
+  const avatars = useAvatars();
+  const engine = useEngine();
+  const whatsapp = useChannel('whatsapp');
+  const instagram = useChannel('instagram');
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const changePhoto = async (source: 'library' | 'camera') => {
+    if (!engine || photoBusy) return;
+    setPhotoError(null);
+    setPhotoBusy(true);
+    try {
+      const done = await changeMyPhoto(engine, source);
+      if (done === 'denied') setPhotoError('Ghostaff no tiene permiso para usar la cámara.');
+      else if (done) {
+        reloadProfile();
+        avatars.reload();
+      }
+    } catch {
+      setPhotoError('No se ha podido subir la foto. Inténtalo otra vez.');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+  const removePhoto = async () => {
+    if (!engine) return;
+    try {
+      await removeMyPhoto(engine);
+      reloadProfile();
+      avatars.reload();
+    } catch {
+      setPhotoError('No se ha podido quitar la foto.');
+    }
+  };
+
+  return (
+    <ScrollView
+      className="flex-1 bg-surface"
+      contentContainerStyle={{
+        paddingHorizontal: desktop ? 40 : 20,
+        paddingBottom: 64,
+        paddingTop: (desktop ? 40 : 12) + top,
+        maxWidth: DESKTOP_CONTENT_MAX_WIDTH,
+        width: '100%',
+        alignSelf: 'center',
+      }}
+      contentInsetAdjustmentBehavior="automatic"
+    >
+      <ScreenTitle>Tu cuenta</ScreenTitle>
+
+      <ListSection header="Tu foto">
+        <ListRow
+          testID="my-photo"
+          leading={<Avatar name={profile?.fullName ?? active?.displayName ?? ''} id={session?.user.id ?? ''} size={40} path={profile?.avatarPath ?? null} />}
+          title={profile?.avatarPath ? 'Cambiar tu foto de perfil' : 'Poner una foto de perfil'}
+          subtitle={photoBusy ? 'Subiendo…' : photoError ?? 'La ven quienes trabajan contigo'}
+          chevron
+          onPress={() => void changePhoto('library')}
+        />
+        <ListRow leading={<RowIcon icon={Camera} />} title="Hacer una foto" onPress={() => void changePhoto('camera')} />
+        {profile?.avatarPath ? <ListRow leading={<RowIcon icon={Trash} tone="danger" />} title="Quitar la foto" tone="danger" onPress={() => void removePhoto()} /> : null}
+      </ListSection>
+
+      {/* Ghostaff's WhatsApp number and Instagram account: what you forward there reaches Dirección. Each only when the engine has it. */}
+      <ChannelSection channel="whatsapp" state={whatsapp} />
+      <ChannelSection channel="instagram" state={instagram} />
+    </ScrollView>
+  );
+}
+
+const CHANNELS = {
+  whatsapp: { name: 'WhatsApp', icon: WhatsappLogo, sends: 'Reenvía fotos, audios y documentos' },
+  instagram: { name: 'Instagram', icon: InstagramLogo, sends: 'Manda por mensaje publicaciones, reels, fotos y audios' },
+} as const;
+
+/** Your WhatsApp or Instagram linked to Ghostaff's (whatsapp-instagram-channels.md); nothing when Ghostaff doesn't have that channel on. */
+function ChannelSection({ channel, state }: { channel: 'whatsapp' | 'instagram'; state: ReturnType<typeof useChannel> }) {
+  const { name, icon, sends } = CHANNELS[channel];
+  if (!state.address) return null;
+  // Instagram's DM links take no text: the app copied the linking message, the person pastes it.
+  const hint = state.copied ? `Hemos copiado «${state.copied}». Pégalo en el chat con @${state.address} y envíalo.` : undefined;
+  return (
+    <ListSection header={name} footer={state.error ?? hint}>
+      {state.link ? (
+        <>
+          <ListRow
+            testID={`${channel}-linked`}
+            leading={<RowIcon icon={icon} />}
+            title={`${name} conectado`}
+            subtitle={`Lo que mandes a Ghostaff llega a ${MAIN_AGENT_NAME}`}
+            // A phone number means something to the person; an Instagram-scoped id doesn't.
+            value={channel === 'whatsapp' ? state.link.externalId : undefined}
+          />
+          <ListRow leading={<RowIcon icon={Trash} tone="danger" />} title={`Desconectar ${name}`} tone="danger" onPress={() => void state.disconnect()} />
+        </>
+      ) : (
+        <ListRow
+          testID={`${channel}-connect`}
+          leading={<RowIcon icon={icon} />}
+          title={`Conectar ${name}`}
+          subtitle={state.busy ? `Abriendo ${name}…` : `${sends} a ${MAIN_AGENT_NAME}`}
+          chevron
+          onPress={() => void state.connect()}
+        />
+      )}
+    </ListSection>
+  );
+}

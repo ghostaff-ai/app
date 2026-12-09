@@ -1,6 +1,6 @@
 import type { Agent, ChatMessage, ChatThread } from '@ghostaff/shared';
 import { isMainAgent } from '@ghostaff/shared/services';
-import { shortDate, todayIso } from './format';
+import { MONTHS_LONG, shortDate, todayIso } from './format';
 import { GHOST_ORDER, type GhostId } from './team';
 
 // The team chat's small rules for the screens (docs/plans/ongoing/team-chat.md).
@@ -19,7 +19,6 @@ export function shortTime(iso: string, now = new Date()): string {
 }
 
 const DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-const MONTHS_LONG = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
 /**
  * The pill between days in a chat, as WhatsApp says it (chat-like-whatsapp.md):

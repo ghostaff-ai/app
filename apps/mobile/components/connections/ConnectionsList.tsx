@@ -244,15 +244,15 @@ const PICKS: readonly { value: AiPick; title: string; line: string }[] = [
   { value: 'most_left', title: 'La que tenga más uso libre', line: 'La suscripción con más uso por gastar antes de que se renueve.' },
 ];
 
-/** One key in Claves: its label, the agents that get it, and whether it waits, failed or is missing. */
-function KeyListRow({ row, selected, chevron, onPress }: { row: KeyRow; selected?: boolean; chevron: boolean; onPress: () => void }) {
+/** One key in Claves (here and on Empresa): its label, the agents that get it, and whether it waits, failed or is missing. */
+export function KeyListRow({ row, selected, chevron, onPress }: { row: KeyRow; selected?: boolean; chevron: boolean; onPress: () => void }) {
   const label = row.secret?.label ?? secretLabelFromName(row.name);
   const users = row.agents.map((a) => a.name);
   const flag = !row.secret ? 'Falta' : row.secret.pendingAt ? 'Por aprobar' : row.secret.status === 'missing' ? 'Revisar' : null;
   return (
     <ListRow
       testID={`key-${row.name}`}
-      leading={<KeyLogo maker={row.secret?.maker ?? null} name={label} size={36} />}
+      leading={<KeyLogo maker={row.secret?.maker ?? null} name={label} keyName={row.name} size={36} />}
       title={label}
       subtitle={users.length ? namesList(users) : 'Ningún agente la usa'}
       trailing={flag ? <Text className={`text-footnote font-medium ${flag === 'Por aprobar' ? 'text-muted' : 'text-no'}`}>{flag}</Text> : undefined}

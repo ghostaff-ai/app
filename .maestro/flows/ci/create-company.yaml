@@ -74,17 +74,30 @@ name: A new person creates a company, connects its AI, walks its three tabs and 
 - extendedWaitUntil:
     visible: "Nada que decidir"
     timeout: 20000
-# Empresa: the company's name on top, then Registro and Conexiones.
+# Empresa: the company's name on top, then, further down, Registro and Conexiones.
 - tapOn: "Empresa"
 - extendedWaitUntil:
     visible: ${output.company}
     timeout: 20000
+- assertVisible:
+    id: "ai-spend"
+- scrollUntilVisible:
+    element: "Registro"
+    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 5000
 - tapOn: "Registro"
 - extendedWaitUntil:
     visible: "Lo decidido, lo último primero."
     timeout: 20000
 - back
-# «Nombre y logo»: the owner renames the company, and Empresa shows the new name.
+# «Nombre y logo», near the end: the owner renames the company, and Empresa shows the new name.
+- scrollUntilVisible:
+    element:
+      id: "edit-org"
+    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 5000
 - tapOn:
     id: "edit-org"
 - extendedWaitUntil:
@@ -99,8 +112,18 @@ name: A new person creates a company, connects its AI, walks its three tabs and 
 - tapOn:
     id: "org-name-save"
 - extendedWaitUntil:
-    visible: "Horno E2E"
+    visible:
+      id: "edit-org"
     timeout: 20000
+- scrollUntilVisible:
+    element: "Horno E2E"
+    direction: UP
+- scrollUntilVisible:
+    element:
+      id: "open-connections"
+    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 5000
 - tapOn:
     id: "open-connections"
 # Conexiones lists only what is connected: the two AI accounts, in the order

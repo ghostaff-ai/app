@@ -14,8 +14,13 @@ import {
   costLabel,
   PROVIDERS,
   resetText,
+  spendByAgent,
   tokensLabel,
+  toolChips,
+  usdLabel,
 } from '@/lib/connections';
+import { monthName } from '@/lib/format';
+import { keyMaker } from '@/lib/keys';
 
 describe('what the connections screen says when the engine refuses', () => {
   it('names the right key prefix for each provider', () => {
@@ -244,5 +249,108 @@ describe('an AI account that is not first', () => {
     const shuffled = [account('c', 3), account('a', 1), account('b', 2)];
     expect(aiAccountAhead(shuffled, 'b')?.id).toBe('a');
     expect(aiOrderWithFirst(shuffled, 'b')).toEqual(['b', 'a', 'c']);
+  });
+});
+
+describe('the month’s spending on Empresa', () => {
+  it('says dollars with two decimals, and a speck as under a cent', () => {
+    expect(usdLabel(18.4)).toBe('18,40 $');
+    expect(usdLabel(1234.5)).toBe('1234,50 $');
+    expect(usdLabel(0)).toBe('0,00 $');
+    expect(usdLabel(0.004)).toBe('<0,01 $');
+  });
+
+  it('names the month in Spanish', () => {
+    expect(monthName('2026-12')).toBe('diciembre');
+    expect(monthName('2026-01')).toBe('enero');
+  });
+
+  it('names each agent, and puts what no known agent did under «Sin agente», the most first', () => {
+    const agents = [
+      { id: 'f', name: 'Finanzas' },
+      { id: 'r', name: 'Redes' },
+    ];
+    const rows = spendByAgent(
+      [
+        { agentId: 'f', costUsd: 5 },
+        { agentId: null, costUsd: 2 },
+        { agentId: 'r', costUsd: 2.5 },
+        { agentId: 'gone', costUsd: 1 },
+      ],
+      agents,
+    );
+    expect(rows).toEqual([
+      { key: 'f', name: 'Finanzas', costUsd: 5 },
+      { key: 'none', name: 'Sin agente', costUsd: 3 },
+      { key: 'r', name: 'Redes', costUsd: 2.5 },
+    ]);
+  });
+});
+
+describe('the tools on Empresa', () => {
+  const conn = (p: Partial<Connection>): Connection => ({
+    id: 'x',
+    orgId: 'o',
+    kind: 'account',
+    provider: 'google',
+    method: 'oauth',
+    hint: 'a@b.es',
+    settings: {},
+    agentId: null,
+    status: 'ok',
+    statusReason: null,
+    checkedAt: '',
+    connectedByName: 'Ana',
+    updatedAt: '',
+    position: 0,
+    label: null,
+    limits: {},
+    lastUsedAt: null,
+    ...p,
+  });
+
+  it('are the outside accounts by their name, A to Z, a failing one marked, without the AI or unknown ones', () => {
+    const chips = toolChips([
+      conn({ id: '1', provider: 'stripe', status: 'failing' }),
+      conn({ id: '2', provider: 'google' }),
+      conn({ id: '3', kind: 'ai', provider: 'claude', method: 'subscription' }),
+      conn({ id: '4', provider: 'not-in-the-catalogue' }),
+    ]);
+    expect(chips.map((c) => [c.id, c.connector])).toEqual([
+      ['2', 'google'],
+      ['1', 'stripe'],
+    ]);
+    expect(chips[1]).toMatchObject({ failing: true });
+    expect(chips[0]).toMatchObject({ failing: false });
+  });
+});
+
+describe('the maker of a key stored without one, for its logo', () => {
+  it('keeps the maker it was stored with', () => {
+    expect(keyMaker('stripe', 'Clave de Holded')).toBe('stripe');
+  });
+
+  it('finds a catalogue maker named in its label or its name, as a whole word, accents and case aside', () => {
+    expect(keyMaker(null, 'Clave de Stripe')).toBe('stripe');
+    expect(keyMaker(null, 'stripe-api-key')).toBe('stripe');
+    expect(keyMaker(null, 'MAILCHIMP_KEY')).toBe('mailchimp');
+    expect(keyMaker(null, 'API de Notión')).toBe('notion');
+  });
+
+  it('prefers the longest name, so Google Search Console is not plain Google', () => {
+    expect(keyMaker(null, 'Google Search Console')).toBe('searchconsole');
+    expect(keyMaker(null, 'Google Maps')).toBe('google');
+  });
+
+  it('is none for a generic key or a word that only contains a maker', () => {
+    expect(keyMaker(null, 'Clave')).toBeNull();
+    expect(keyMaker(null, 'Contraseña del banco')).toBeNull();
+    expect(keyMaker(null, 'stripes')).toBeNull();
+    expect(keyMaker(null, 'Contraseña del correo')).toBeNull();
+    expect(keyMaker(null, 'MAKE_TARGET', 'close-account')).toBeNull();
+  });
+
+  it('looks at the vault name when the label says nothing', () => {
+    expect(keyMaker(null, 'Clave de pagos', 'stripe-live')).toBe('stripe');
   });
 });

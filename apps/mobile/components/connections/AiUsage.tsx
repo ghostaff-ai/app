@@ -32,7 +32,7 @@ export function LimitBars({ connection }: { connection: Connection }) {
   );
 }
 
-function LimitBar({ name, window: w, testID }: { name: string; window: LimitWindow; testID: string }) {
+export function LimitBar({ name, window: w, testID }: { name: string; window: LimitWindow; testID: string }) {
   const c = usePalette();
   // Renewed since it was read: what it used then no longer counts.
   const fresh = renewed(w);

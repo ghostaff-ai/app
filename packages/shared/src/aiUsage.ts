@@ -245,3 +245,36 @@ export function summarizeUsage(rows: readonly AiUsageDay[], connectionId: string
     byAgent: [...agents].map(([agentId, v]) => ({ agentId, ...v })).sort((a, b) => b.uses - a.uses || b.tokens - a.tokens),
   };
 }
+
+/** The month it is in Madrid, `YYYY-MM`: the one `ai_usage_daily`'s days are counted in. */
+export const madridMonth = (now: Date = new Date()): string => now.toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }).slice(0, 7);
+
+/** What the organisation's AI cost in one month, for Empresa (empresa-equipo-decision.md, decision 2). */
+export interface MonthSpend {
+  /** Whether any account answered at all this month, a subscription included. */
+  used: boolean;
+  /** The keys' and Google Cloud's estimate at list price, in dollars; null when nothing has a cost (only a subscription, or nothing). */
+  costUsd: number | null;
+  /** Per agent, the most first, only those with a cost; `null` is work no agent did. */
+  byAgent: { agentId: string | null; costUsd: number }[];
+}
+
+/** The rows of one month (`YYYY-MM`) added up: every account's cost, and per agent. */
+export function monthSpend(rows: readonly AiUsageDay[], month: string): MonthSpend {
+  const mine = rows.filter((r) => r.day.startsWith(`${month}-`));
+  const agents = new Map<string | null, number>();
+  let cost: number | null = null;
+  for (const r of mine) {
+    if (r.costUsd === null) continue;
+    cost = (cost ?? 0) + r.costUsd;
+    agents.set(r.agentId, (agents.get(r.agentId) ?? 0) + r.costUsd);
+  }
+  return {
+    used: mine.some((r) => r.uses > 0),
+    costUsd: cost,
+    byAgent: [...agents]
+      .filter(([, c]) => c > 0)
+      .map(([agentId, costUsd]) => ({ agentId, costUsd }))
+      .sort((a, b) => b.costUsd - a.costUsd),
+  };
+}

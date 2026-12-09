@@ -2,6 +2,7 @@ import { Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { EnvelopeSimple, Icon, Key } from '@/components/icons';
 import { BRAND_LOGOS } from '@/lib/brandLogos';
+import { keyMaker } from '@/lib/keys';
 import { usePalette } from '@/lib/theme';
 
 // A connector's logo on a rounded tile in its brand colour, the way the phone's
@@ -47,9 +48,13 @@ export function ConnectorLogo({ id, name, size = 40 }: { id: string; name: strin
   );
 }
 
-/** One of the organisation's keys (Conexiones › Claves): its maker's logo when we have it, else a key on a quiet tile. */
-export function KeyLogo({ maker, name, size = 40 }: { maker: string | null; name: string; size?: number }) {
-  if (maker && BRAND_LOGOS[maker]) return <ConnectorLogo id={maker} name={name} size={size} />;
+/**
+ * One of the organisation's keys (Conexiones › Claves, Empresa): its maker's logo when we have it, the maker it
+ * was stored with or the one its name says (keyMaker), else a key on a quiet tile.
+ */
+export function KeyLogo({ maker, name, keyName, size = 40 }: { maker: string | null; name: string; keyName?: string; size?: number }) {
+  const id = keyMaker(maker, name, keyName ?? '');
+  if (id && BRAND_LOGOS[id]) return <ConnectorLogo id={id} name={name} size={size} />;
   return <GlyphTile icon={Key} size={size} />;
 }
 
