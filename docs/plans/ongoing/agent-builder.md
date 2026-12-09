@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-11-24): «un agente de finanzas no me dice nada»; today an agent is a costume (ghost, name, department) and every organisation's real work is its own
 **Gate:** none
-**Next:** write slice 2's tasks (drafts and «Nuevo agente») against `develop` and build it: slice 1 landed (`20261126300000_main_agent.sql`), and the main agent is Dirección since #124, which answers «The main agent's name»
+**Next:** slice 4: the agent's card «Cómo trabaja» (instructions, schedule, what it does alone and what it asks, feedback), the instructions screen, «Conectores», settings_update_agent and settings_update_self as approval proposals, and «Ajustar con …» reopening the creation thread. Slice 2 («Nuevo agente») landed in #207 (9fd6ce7) and slice 3 («Probar») in #225 (3515eb2), 2026-12-09; a founder can try both on the beta
 
 ## Goal
 
