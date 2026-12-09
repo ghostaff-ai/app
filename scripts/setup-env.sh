@@ -78,6 +78,13 @@ echo "== Usage data: BigQuery dataset usage, in the EU (docs/plans/ongoing/usage
 # only, and runs its load jobs in $P. Who reads it is granted by scripts/usage-reader.sh.
 bq --project_id "$P" show --dataset "$P:usage" >/dev/null 2>&1 ||
   bq --project_id "$P" --location EU mk --dataset --description "What people do in Ghostaff, never what they write" "$P:usage" >/dev/null
+# Kept 24 months, as the privacy policy says (Álvaro, 2026-12-10): each day's partition expires 730 days after its
+# day. The dataset's default covers tables made later; a table that already exists is updated here.
+usage_keep_seconds=$((730 * 24 * 3600))
+bq --project_id "$P" update --default_partition_expiration "$usage_keep_seconds" "$P:usage" >/dev/null
+for table in $(bq --project_id "$P" ls --format json "$P:usage" | jq -r '.[].tableReference.tableId'); do
+  bq --project_id "$P" update --time_partitioning_expiration "$usage_keep_seconds" "$P:usage.$table" >/dev/null
+done
 source scripts/lib/dataset-access.sh
 dataset_access "$P:usage" WRITER "$(sa engine)"
 grant "$(sa engine)" roles/bigquery.jobUser
