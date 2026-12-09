@@ -2297,7 +2297,7 @@ export function proposalCardFromRow(r: PhotoProposalRow, orgId: string): Decisio
     sourcePath: '',
     area: '',
     kind: PROPOSAL_KIND,
-    question: `¿Quieres ver «${r.proposal.title}» en la ficha de ${name}?`,
+    question: `¿Quieres ver «${r.proposal.title}» en la mesa de ${name}?`,
     context: r.proposal.why ?? '',
     proposedBy: name,
     createdOn: r.updated_at.slice(0, 10),

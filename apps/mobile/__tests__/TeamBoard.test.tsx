@@ -21,7 +21,9 @@ let mockTeam: {
   reloadThreads: () => void;
 };
 
+let mockDesktop = false;
 jest.mock('@/lib/tabs', () => ({ useTabScreenTop: () => 0 }));
+jest.mock('@/lib/layout', () => ({ ...jest.requireActual('@/lib/layout'), useIsDesktop: () => mockDesktop }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() }, useFocusEffect: jest.fn() }));
 jest.mock('@/components/chat/Message', () => ({ Avatar: () => null }));
 jest.mock('@/lib/hooks/useTeam', () => ({ useTeam: () => mockTeam }));
@@ -52,6 +54,7 @@ const general: ChatThread = {
 };
 
 beforeEach(() => {
+  mockDesktop = false;
   jest.mocked(router.push).mockClear();
   jest.mocked(router.navigate).mockClear();
   mockCards = { photos: new Map(), runs: new Map(), failed: false, reload: jest.fn(async () => {}) };
@@ -101,15 +104,6 @@ describe('TeamBoard', () => {
     expect(router.push).toHaveBeenCalledWith('/chat/s');
     await fireEvent.press(screen.getByTestId('agent-finanzas-talk'));
     expect(router.push).toHaveBeenCalledWith('/chat/c');
-  });
-
-  it('leads the main agent’s card to what waits for you, only when something does', async () => {
-    await render(<TeamBoard />);
-    expect(screen.queryByTestId('agent-waiting')).toBeNull();
-    mockTeam.decisions = [{ id: 'd2', answer: null, agent: { id: 's', name: 'Secretaría', ghost: 'secretaria' } } as Decision];
-    await render(<TeamBoard />);
-    await fireEvent.press(screen.getByTestId('agent-waiting'));
-    expect(router.navigate).toHaveBeenCalledWith('/decisiones');
   });
 
   it('shows an agent’s goal, else its first figures, and what it did last', async () => {
@@ -168,5 +162,41 @@ describe('TeamBoard', () => {
     mockTeam.members = [{ userId: 'u1', displayName: 'Jaime', role: 'owner' }];
     await render(<TeamBoard />);
     expect(screen.queryByTestId('general')).toBeNull();
+  });
+
+  it('says on top how many decisions wait for you, all agents together, and opens Decisiones', async () => {
+    mockTeam.decisions = [
+      { id: 'd1', answer: null, agent: { id: 'c', name: 'Cuentas', ghost: 'finanzas' } } as Decision,
+      { id: 'd2', answer: null, agent: null } as Decision,
+      { id: 'd3', answer: 'yes', agent: { id: 's', name: 'Secretaría', ghost: 'secretaria' } } as unknown as Decision,
+    ];
+    await render(<TeamBoard />);
+    expect(screen.getByText('Te esperan 2 decisiones')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('team-waiting'));
+    expect(router.navigate).toHaveBeenCalledWith('/decisiones');
+  });
+
+  it('has no banner when nothing waits', async () => {
+    mockTeam.decisions = [];
+    await render(<TeamBoard />);
+    expect(screen.queryByTestId('team-waiting')).toBeNull();
+  });
+
+  it('lays the same cards three to a row on a desktop: the Sede', async () => {
+    mockDesktop = true;
+    await render(<TeamBoard />);
+    expect(screen.getByTestId('agent-secretaria')).toBeOnTheScreen();
+    expect(screen.getByTestId('add-agent')).toBeOnTheScreen();
+    let node = screen.getByTestId('agent-secretaria').parent;
+    while (node && !JSON.stringify(node.props.style ?? null).includes('33.333%')) node = node.parent;
+    expect(node).toBeTruthy();
+  });
+
+  it('draws how a goal got where it is when it has more than one point', async () => {
+    mockCards.photos = new Map([
+      ['r', photo('r', [{ kind: 'goal', title: 'Seguidores', unit: null, base: 0, from: '2026-12-01', target: 2000, by: '2026-12-31', points: [['2026-12-02', 400], ['2026-12-09', 1284]] }])],
+    ]);
+    await render(<TeamBoard />);
+    expect(screen.getByTestId('card-goal-spark', { includeHiddenElements: true })).toBeTruthy();
   });
 });

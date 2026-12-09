@@ -6,6 +6,7 @@ import { Image, Pressable, Text, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Avatar } from '@/components/chat/Message';
 import { Icon, Plus } from '@/components/icons';
+import { GoalSpark } from '@/components/photo/GoalSpark';
 import { formatNumber } from '@/components/photo/PhotoView';
 import { StageTag } from '@/components/team/StageTag';
 import { Button } from '@/components/ui';
@@ -84,7 +85,9 @@ const withUnit = (n: number, unit: string | null) => (unit ? `${formatNumber(n)}
 
 const VERDICTS: Record<GoalVerdict, string> = { ahead: 'Por encima', on: 'En la línea', behind: 'Por debajo' };
 
-/** The agent's goal: how far it got against where its path says it should be. */
+const SPARK = { width: 72, height: 22 };
+
+/** The agent's goal: how far it got against where its path says it should be, and how it got there. */
 function GoalLine({ goal }: { goal: GoalBlock }) {
   const c = usePalette();
   const verdict = goalVerdict(goal);
@@ -108,7 +111,13 @@ function GoalLine({ goal }: { goal: GoalBlock }) {
         <View className="h-full rounded-full" style={{ width: `${done * 100}%`, backgroundColor: colour }} />
         <View style={{ position: 'absolute', left: `${due * 100}%`, top: -3, width: 2, height: 12, marginLeft: -1, backgroundColor: c.ink }} />
       </View>
-      <Text className="mt-1.5 text-caption text-muted">{words}</Text>
+      <View className="mt-1.5 flex-row items-center justify-between">
+        <Text className="text-caption text-muted">{words}</Text>
+        {goal.points.length > 1 ? (
+          // Inside the goal's own label, which says it in words: the line is only for the eye.
+          <GoalSpark testID="card-goal-spark" goal={goal} colour={colour} width={SPARK.width} height={SPARK.height} />
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -135,23 +144,20 @@ function Figures({ figures }: { figures: FigureBlock[] }) {
  * One agent, wide (empresa-equipo-decision.md, decision 4): its ghost, its name, what it is doing, the
  * headline of its photo, the last thing it did or said and «Hablar». A tap anywhere on it opens its chat too
  * (team-board.md, decision 4); the card itself stays out of the screen reader's way so its buttons
- * can be reached, and «Hablar» says the same. The main agent's card, while decisions wait, leads with
- * «Ver lo que espera».
+ * can be reached, and «Hablar» says the same. What waits for you is above the cards, all agents
+ * together (TeamBoard's banner).
  */
 export function AgentCard({
   agent,
   tag,
   headline,
   last,
-  lead,
 }: {
   agent: Agent;
   tag: AgentTag;
   headline: CardHeadline;
   /** What it did or said last (`lastWord`). */
   last: { text: string; at: string } | null;
-  /** The main agent with decisions waiting: its card leads to them. */
-  lead: boolean;
 }) {
   const chat = () => router.push(`/chat/${agent.id}`);
   return (
@@ -175,16 +181,7 @@ export function AgentCard({
           Lo último: {last.text} · {agoLabel(last.at)}
         </Text>
       ) : null}
-      <View className="flex-row gap-2">
-        {lead ? (
-          <View className="flex-1">
-            <Button testID="agent-waiting" label="Ver lo que espera" onPress={() => router.navigate('/decisiones')} />
-          </View>
-        ) : null}
-        <View className="flex-1">
-          <Button testID={`agent-${agent.ghost}-talk`} label="Hablar" variant="secondary" onPress={chat} />
-        </View>
-      </View>
+      <Button testID={`agent-${agent.ghost}-talk`} label="Hablar" variant="secondary" onPress={chat} />
     </Pressable>
   );
 }

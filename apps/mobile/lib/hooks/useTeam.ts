@@ -10,10 +10,10 @@ import { useFirstHello } from '@/lib/hooks/useFirstHello';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 
-// What Equipo shows, for the phone's board (components/team/TeamBoard.tsx)
-// and the desktop's list (components/team/TeamList.tsx): the agents, their
-// chats, the people, whether the team can work, and, for the board, what each
-// agent is doing (team-board.md, decision 3). Everything reloads when Equipo
+// What Equipo shows (components/team/TeamBoard.tsx, the phone's cards and the
+// desktop's Sede): the agents, their chats, the people, whether the team can
+// work, and, with `withStatus`, what each agent is doing (team-board.md,
+// decision 3). Everything reloads when Equipo
 // comes back into view.
 
 /** How often the board asks again who is at work while it is on screen. */

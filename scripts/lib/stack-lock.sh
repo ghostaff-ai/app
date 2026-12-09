@@ -27,7 +27,7 @@ shift
 [[ -z "${GHOSTAFF_STACK_LOCK:-}" ]] || exec "$@"
 
 if ! command -v flock >/dev/null; then
-  echo "stack-lock: no flock on this machine, running «$label» without the local stack's lock" >&2
+  echo "stack-lock: no flock on this machine, running «${label}» without the local stack's lock" >&2
   exec "$@"
 fi
 
@@ -46,10 +46,10 @@ set +e
 flock -o -n -E "$busy" "$file" bash -c 'held "$@"' _ "$@"
 code=$?
 if [[ $code == "$busy" ]]; then
-  echo "stack-lock: «$label» is waiting for $(cat "$_stack_lock_holder" 2>/dev/null || echo 'another run'), which holds the local stack; giving up after ${timeout}s" >&2
+  echo "stack-lock: «${label}» is waiting for $(cat "$_stack_lock_holder" 2>/dev/null || echo 'another run'), which holds the local stack; giving up after ${timeout}s" >&2
   flock -o -w "$timeout" -E "$busy" "$file" bash -c 'held "$@"' _ "$@"
   code=$?
   [[ $code != "$busy" ]] ||
-    echo "stack-lock: gave up on «$label» after ${timeout}s; $(cat "$_stack_lock_holder" 2>/dev/null || echo 'another run') still holds the local stack (STACK_LOCK_TIMEOUT waits longer)" >&2
+    echo "stack-lock: gave up on «${label}» after ${timeout}s; $(cat "$_stack_lock_holder" 2>/dev/null || echo 'another run') still holds the local stack (STACK_LOCK_TIMEOUT waits longer)" >&2
 fi
 exit "$code"
