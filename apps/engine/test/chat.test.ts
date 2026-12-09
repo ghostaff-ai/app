@@ -95,6 +95,8 @@ function setup(
     draftId?: string;
     /** The record's copy, read from chat (recordTools.ts). */
     recordReader?: RecordReader;
+    /** The other agent of the organisation, Redes (a chat agent) unless given. */
+    other?: ChatAgent;
   } = {},
 ) {
   const threadAgent = opts.agent ?? finanzas;
@@ -116,7 +118,7 @@ function setup(
     threadLevelFor: async (_t, u) => opts.threadLevels?.[u] ?? levels[u] ?? 'none',
     thread: async (id) => threads.find((t) => t.id === id) ?? null,
     agent: async (id) => (id === AGENT ? threadAgent : null),
-    orgAgents: async () => [threadAgent, redes],
+    orgAgents: async () => [threadAgent, opts.other ?? redes],
     org: async () => ({ name: 'Panadería', kind: opts.kind ?? 'company' }),
     memberNames: async () => ['Ana', 'Bea'],
     recentMessages: async () => messages,
@@ -917,6 +919,43 @@ describe('Dirección leading the team from its chat (direccion-main-agent.md)', 
       ['reply-Dirección', 'Se lo he pedido a Redes: contesta aquí.'],
       ['reply-Redes', 'Tres posts: …'],
     ]);
+  });
+});
+
+describe('every agent answers in chat (every-agent-answers-in-chat.md PR 4)', () => {
+  const direccion: ChatAgent = { id: AGENT, orgId: ORG, name: 'Dirección', ghost: 'secretaria', department: 'direccion', isMain: true, runner: 'chat' };
+  const seo: ChatAgent = { ...redes, name: 'SEO', runner: 'ghostaff' };
+  const names = (a: unknown) => (a as { tools: AgentTools }).tools.specs.map((x) => x.name);
+
+  it('an agent on our runner that Dirección brings in answers in chat, with its own deep work', async () => {
+    const { call, asked } = setup({
+      agent: direccion,
+      other: seo,
+      asPerson: () => fakeSupabase({}).client,
+      jobs: {} as JobDeps,
+      levels: { ana: 'talk', 'ana/redes': 'talk' },
+      write: async ({ system, tools, onText }) => {
+        if (system.includes('Llevas el equipo de agentes')) {
+          expect((await tools.run(BRING_TOOL, { agente: 'SEO', encargo: 'Dime qué páginas han caído' })).isError).toBe(false);
+          onText('Se lo he pedido a SEO.');
+        } else onText('Dos páginas.');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(asked).toHaveLength(2);
+    expect(asked[1]?.system).toContain('Eres SEO');
+    expect(names(asked[1])).toContain(DEEP_TOOL);
+    expect(asked[1]?.system).toContain('Tus instrucciones son para tu trabajo a fondo');
+  });
+
+  it('a chat agent gets no deep work, nor an agent on our runner without a runner to launch on', async () => {
+    const chatAgent = setup({ jobs: {} as JobDeps });
+    await chatAgent.call('ana', `/threads/${THREAD}/reply`);
+    expect(names(chatAgent.asked[0])).not.toContain(DEEP_TOOL);
+    expect(chatAgent.asked[0]?.system).not.toContain('Tus instrucciones son para tu trabajo a fondo');
+    const noRunner = setup({ agent: { ...finanzas, runner: 'ghostaff' } });
+    await noRunner.call('ana', `/threads/${THREAD}/reply`);
+    expect(names(noRunner.asked[0])).not.toContain(DEEP_TOOL);
   });
 });
 

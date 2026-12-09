@@ -1,16 +1,18 @@
-// The main agent's hands in chat (docs/plans/ongoing/direccion-main-agent.md).
+// The agents' hands in chat (docs/plans/ongoing/direccion-main-agent.md,
+// every-agent-answers-in-chat.md).
 //
-// Dirección answers every message in a chat turn, in seconds. Three tools let
-// it lead the team from there:
+// Every agent answers a message in a chat turn, in seconds. One that can run on
+// our runner has `trabajar_a_fondo` there (`deepTools`), for what the chat has no
+// tool for. Dirección has three tools to lead the team from its chat:
 //
 // - `ver_ejecuciones`: what each agent did lately (agent_runs), read as the
 //   person who asked, so it shows only the agents they may see.
 // - `trabajar_a_fondo`: it launches itself on our runner with a brief, for
 //   what the chat turn has no tool for (a repo's code, BigQuery, a whole
 //   transcript, changing the record).
-// - `encargar_a_agente`: it brings another agent in with a brief. One on our
-//   runner starts a run; a chat agent answers in the same chat right after
-//   Dirección's message (a thread has one reply being written at a time).
+// - `encargar_a_agente`: it brings another agent in with a brief. It answers in
+//   the same chat right after Dirección's message (a thread has one reply being
+//   written at a time), and goes deep itself if it needs to.
 //
 // A run launched here holds no «working» message, so the chat stays free while
 // it works: its answer arrives as a new message in the same chat (jobs.ts).
@@ -31,7 +33,7 @@ const RUNS_MAX = 30;
 /** What it reads of each run's last message. */
 const SUMMARY_CHARS = 1200;
 
-/** A chat agent the main agent brought in: it answers in the same chat once the main agent's message is done. */
+/** An agent the main agent brought in: it answers in the same chat once the main agent's message is done. */
 export interface Bring {
   agent: ChatAgent;
   brief: string;
@@ -46,9 +48,9 @@ export interface DelegationContext {
   client: SupabaseClient;
   /** Whether whoever asked may talk to this agent: only then may it be brought in for them. */
   canTalk(agentId: string): Promise<boolean>;
-  /** Launches a run of an agent on our runner with the brief, without holding a message (runner.ts delegateRun). */
+  /** Launches the main agent's own run on our runner with the brief, without holding a message (runner.ts delegateRun). */
   launch(agent: ChatAgent, brief: string): Promise<{ started: true } | { started: false; said: string }>;
-  /** Where a chat agent brought in waits until the main agent's message is done. */
+  /** Where an agent brought in waits until the main agent's message is done. */
   pending: { bring: Bring | null };
 }
 
@@ -69,8 +71,8 @@ const SPECS: ToolSpec[] = [
   {
     name: DEEP_TOOL,
     description:
-      'Work on it in depth: you launch yourself on your own runner, with every repo of your team cloned, the organisation record, BigQuery and the other agents’ whole runs, and your answer arrives in this same chat in a few minutes. ' +
-      'Use it when answering for real needs something you have no tool for here (a repo’s code or files, a query, a whole transcript, changing the record), or when the person asks you to look into it in depth. ' +
+      'Work on it in depth: you launch yourself on your own runner, with the organisation record cloned and what your runs have (your repos, keys, scripts, BigQuery, earlier runs), and your answer arrives in this same chat in a few minutes. ' +
+      'Use it when answering for real needs something you have no tool for here (running a script, a query, a key, a repo’s code, a whole transcript, changing the record beyond your memory), or when the person asks you to look into it in depth. ' +
       'The brief must stand on its own: what to find out or do, why, and what the person expects back. After it, say in one line that you are on it and the answer will come here; say what you already know, if anything.',
     input_schema: {
       type: 'object',
@@ -81,7 +83,7 @@ const SPECS: ToolSpec[] = [
   {
     name: BRING_TOOL,
     description:
-      'Ask another agent of the team to do something or tell you something of its area that its runs do not say. It gets your brief and answers in this same chat: an agent on its runner in a few minutes, a chat agent right after your message. ' +
+      'Ask another agent of the team to do something or tell you something of its area that its runs do not say. It gets your brief and answers in this same chat right after your message, and works in depth on its runner if it needs to. ' +
       'Use the agent’s name or id (settings_read lists them). The brief must stand on its own. After it, say in one line who you asked and that the answer will come here.',
     input_schema: {
       type: 'object',
@@ -186,12 +188,7 @@ export function delegationTools(ctx: DelegationContext): AgentTools {
         if (!brief) return fail('Falta `encargo`: qué le pides y para qué.');
         if (!(await ctx.canTalk(target.id))) return fail(`Quien te lo pide no puede hablar con ${target.name}, así que no se lo puedes encargar por esa persona.`);
         if (target.runner === 'ordago_job') return fail(`${target.name} aún trabaja fuera de Ghostaff y no recibe encargos desde aquí.`);
-        if (target.runner === 'ghostaff') {
-          const r = await ctx.launch(target, brief);
-          if (!r.started) return fail(`${target.name} no ha podido ponerse: ${r.said}`);
-          delegated = true;
-          return ok(`Encargado a ${target.name}: su respuesta llegará a este chat en unos minutos. Dilo así, en una línea.`);
-        }
+        // Every agent answers in chat first (every-agent-answers-in-chat.md decision 1); one on our runner goes deep from there.
         ctx.pending.bring = { agent: target, brief };
         delegated = true;
         return ok(`Encargado a ${target.name}: contestará en este chat justo después de tu mensaje. Dilo así, en una línea.`);
@@ -211,12 +208,14 @@ async function goDeep(lead: ChatAgent, launch: DelegationContext['launch'], inpu
 }
 
 /**
- * The main agent's one tool in a routine's turn: its own deep work. A routine's turn has nobody's session to read
- * runs or bring an agent in as (agent-routines.md decision 3), but launching itself needs none, and a routine that
- * needs what only its runner has (a repo, a key the organisation gave its runs) can do it only there. The run does
- * the routine and its answer takes the place of this turn's message (runner.ts delegateRun).
+ * An agent's one delegation tool: its own deep work, where it has no other (every-agent-answers-in-chat.md).
+ * - Any agent on our runner, in a turn a person asked for: the run answers in the same chat as a new message.
+ * - The main agent in a routine's turn: a routine's turn has nobody's session to read runs or bring an agent in
+ *   as (agent-routines.md decision 3), but launching itself needs none, and a routine that needs what only its
+ *   runner has (a repo, a key the organisation gave its runs) can do it only there. The run does the routine and
+ *   its answer takes the place of this turn's message (runner.ts delegateRun).
  */
-export function routineDeepTools(lead: ChatAgent, launch: DelegationContext['launch']): AgentTools {
+export function deepTools(lead: ChatAgent, launch: DelegationContext['launch']): AgentTools {
   let delegated = false;
   return {
     specs: SPECS.filter((s) => s.name === DEEP_TOOL),
@@ -227,7 +226,7 @@ export function routineDeepTools(lead: ChatAgent, launch: DelegationContext['lau
     actionFor: (name) => name,
     async run(name, input) {
       if (name !== DEEP_TOOL) return fail(`No existe la herramienta ${name}.`);
-      if (delegated) return fail('Ya te has puesto a fondo con esta tarea: dilo en una línea y espera a que llegue la respuesta.');
+      if (delegated) return fail('Ya te has puesto a fondo en este mensaje: dilo en una línea y espera a que llegue la respuesta.');
       const r = await goDeep(lead, launch, input);
       if (!r.isError) delegated = true;
       return r;
@@ -235,7 +234,7 @@ export function routineDeepTools(lead: ChatAgent, launch: DelegationContext['lau
   };
 }
 
-/** What a chat agent brought in is told, after its usual instructions. */
+/** What an agent brought in is told, after its usual instructions. */
 export function broughtWithBrief(leadName: string, brief: string): string {
   return `${leadName}, que lleva el equipo, te ha traído a esta conversación con este encargo. Atiéndelo con lo que tienes y contesta para quien lo lea aquí.\n<encargo>\n${brief.replace(/</g, '&lt;')}\n</encargo>`;
 }
