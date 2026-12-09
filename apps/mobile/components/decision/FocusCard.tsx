@@ -1,7 +1,7 @@
 import { describeError, type Decision, RULE_KIND } from '@ghostaff/shared';
 import { useFocusEffect } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
-import { type ReactElement, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactElement, type ComponentRef, type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from 'react';
 import { type AccessibilityActionEvent, type AccessibilityActionInfo, ActivityIndicator, Modal, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, type RefreshControlProps, Text, View } from 'react-native';
 import { AskBox } from '@/components/card/AskBox';
 import { CardBody } from '@/components/decision/CardBody';
@@ -40,6 +40,7 @@ export function FocusCard({
   onComposing,
   actions,
   onAction,
+  ghostRef,
 }: {
   card: Decision;
   position?: { i: number; n: number };
@@ -68,6 +69,8 @@ export function FocusCard({
   /** The deck's gestures for a screen reader, on the question. */
   actions?: AccessibilityActionInfo[];
   onAction?: (e: AccessibilityActionEvent) => void;
+  /** The ghost on top of the card, for the deck's fold (DecisionDeck). */
+  ghostRef?: Ref<ComponentRef<typeof View>>;
 }) {
   const isRule = card.kind === RULE_KIND;
   const name = askerOf(card).name;
@@ -195,6 +198,7 @@ export function FocusCard({
             answered={answered}
             actions={actions}
             onAction={onAction}
+            ghostRef={ghostRef}
           />
         </View>
       </KeyboardFloat>

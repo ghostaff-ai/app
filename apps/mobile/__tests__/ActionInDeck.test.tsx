@@ -1,5 +1,5 @@
 import type { Decision } from '@ghostaff/shared';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { DecisionDeck, DeckToast } from '@/components/DecisionDeck';
 
 // An agent's action waiting for an OK, as a card of the deck (decision-model.md, PR 3).
@@ -38,7 +38,9 @@ jest.mock('@/lib/hooks/useCardOrigin', () => ({ useCardOrigin: () => ({ view: nu
 jest.mock('expo-haptics', () => ({
   notificationAsync: jest.fn(() => Promise.resolve()),
   selectionAsync: jest.fn(() => Promise.resolve()),
+  impactAsync: jest.fn(() => Promise.resolve()),
   NotificationFeedbackType: { Success: 'success' },
+  ImpactFeedbackStyle: { Light: 'light' },
 }));
 
 describe('an action in the deck', () => {
@@ -50,7 +52,7 @@ describe('an action in the deck', () => {
     expect(screen.getByTestId('asker-line')).toHaveTextContent('Redes pide tu OK · 1 de 1');
     expect(screen.getByTestId('choice-ok')).toHaveTextContent('Aprobar');
     fireEvent.press(screen.getByTestId('choice-no'));
-    expect(onMove).toHaveBeenCalledWith(card, 'no', undefined, {});
+    await waitFor(() => expect(onMove).toHaveBeenCalledWith(card, 'no', undefined, {}), { timeout: 3000 });
   });
 
   it('cannot be undone once approved, only once left for later', async () => {

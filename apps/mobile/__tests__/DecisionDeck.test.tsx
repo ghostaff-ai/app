@@ -1,5 +1,6 @@
 import type { Decision } from '@ghostaff/shared';
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
 import { DecisionDeck, DeckToast } from '@/components/DecisionDeck';
 import { useDeck } from '@/lib/hooks/useDecisions';
 
@@ -67,10 +68,13 @@ jest.mock('@/lib/keyboard', () => {
     ),
   };
 });
+const mockImpact = jest.fn((..._a: unknown[]) => Promise.resolve());
 jest.mock('expo-haptics', () => ({
   notificationAsync: jest.fn(() => Promise.resolve()),
   selectionAsync: jest.fn(() => Promise.resolve()),
+  impactAsync: (...a: unknown[]) => mockImpact(...a),
   NotificationFeedbackType: { Success: 'success' },
+  ImpactFeedbackStyle: { Light: 'light' },
 }));
 
 describe('the deck in focus', () => {
@@ -109,7 +113,7 @@ describe('the deck in focus', () => {
     await fireEvent.press(screen.getByTestId('ask-open'));
     await fireEvent.changeText(screen.getByTestId('ask-agent'), 'Mejor en enero');
     await fireEvent.press(screen.getByTestId('choice-no'));
-    expect(onMove).toHaveBeenCalledWith(card, 'no', undefined, { note: 'Mejor en enero' });
+    await waitFor(() => expect(onMove).toHaveBeenCalledWith(card, 'no', undefined, { note: 'Mejor en enero' }));
   });
 
   it('passes a card to the end of the queue with a pull from the top, only when another waits', async () => {
@@ -120,6 +124,46 @@ describe('the deck in focus', () => {
     await waitFor(() => expect(onMove).toHaveBeenCalledWith(card, 'next', undefined, undefined));
     await view.rerender(<DecisionDeck cards={[card]} onMove={onMove} top={0} onClose={jest.fn()} />);
     expect(screen.queryByTestId('deck-pull')).toBeNull();
+  });
+
+  it('folds an answered card into its smiling ghost, with a light haptic, before the next card', async () => {
+    mockImpact.mockClear();
+    const card = d('a');
+    // What the deck shows at the moment the answer is handed on.
+    let seen: { ghost: boolean; happy: boolean; haptic: boolean } | null = null;
+    const onMove = jest.fn(() => {
+      // The ghost is hidden from a screen reader: it only shows what the toast then says.
+      const hidden = { includeHiddenElements: true };
+      const ghost = screen.queryByTestId('folding-ghost', hidden);
+      seen = {
+        ghost: !!ghost,
+        happy: !!ghost && within(ghost).queryAllByTestId('happy-ghost', hidden).length === 1,
+        haptic: mockImpact.mock.calls.length > 0,
+      };
+    });
+    await render(<DecisionDeck cards={[card, d('b')]} onMove={onMove} top={0} onClose={jest.fn()} />);
+    expect(screen.queryByTestId('folding-ghost', { includeHiddenElements: true })).toBeNull();
+    await fireEvent.press(screen.getByTestId('choice-ok'));
+    await fireEvent.press(screen.getByTestId('choice-ok'));
+    await waitFor(() => expect(onMove).toHaveBeenCalledWith(card, 'ok', undefined, {}), { timeout: 3000 });
+    expect(seen).toEqual({ ghost: true, happy: true, haptic: true });
+    expect(mockImpact).toHaveBeenCalledWith('light');
+    // The second press while it folded answered nothing twice.
+    expect(onMove).toHaveBeenCalledTimes(1);
+  });
+
+  it('with reduced motion, answers at once with only the haptic', async () => {
+    mockImpact.mockClear();
+    const reduce = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+    const onMove = jest.fn();
+    const card = d('a');
+    await render(<DecisionDeck cards={[card]} onMove={onMove} top={0} onClose={jest.fn()} />);
+    await act(async () => {});
+    await fireEvent.press(screen.getByTestId('choice-no'));
+    expect(onMove).toHaveBeenCalledWith(card, 'no', undefined, {});
+    expect(screen.queryByTestId('folding-ghost', { includeHiddenElements: true })).toBeNull();
+    expect(mockImpact).toHaveBeenCalledWith('light');
+    reduce.mockRestore();
   });
 
   it('says where a passed card went, and lets it come back', async () => {
