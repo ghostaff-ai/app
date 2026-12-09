@@ -16,6 +16,7 @@ import { linkTools } from '../src/links';
 import type { JobDeps } from '../src/jobs';
 import { BRING_TOOL, DEEP_TOOL, RUNS_TOOL } from '../src/delegation';
 import { fakeSupabase } from './fixtures/fakeSupabase';
+import { AGENT_DRAFT_TOOL } from '../src/agentDrafts';
 import { fakeInterviews, interview } from './fixtures/fakeInterviews';
 import { INTERVIEW_TOOL, type InterviewStore, QUICK_TOOL } from '../src/interview';
 import { WAY_TOOL, type WaysInStore } from '../src/waysIn';
@@ -88,13 +89,17 @@ function setup(
     interviews?: InterviewStore;
     /** Dirección's proposals of ways in (waysIn.ts). */
     waysIn?: WaysInStore;
+    /** The thread is a draft's conversation with the main agent (agentDrafts.ts). */
+    draftId?: string;
   } = {},
 ) {
   const threadAgent = opts.agent ?? finanzas;
   const levels = opts.levels ?? { ana: 'talk', bea: 'read' };
   const messages: ChatMessage[] = opts.messages ?? [msg({ text: '¿Cómo vamos este mes?' })];
   if (opts.expose) opts.expose.messages = messages;
-  const threads: ChatThreadHead[] = [{ id: THREAD, orgId: ORG, agentId: opts.general ? null : AGENT, title: opts.general ? 'General' : 'Cierre' }];
+  const threads: ChatThreadHead[] = [
+    { id: THREAD, orgId: ORG, agentId: opts.general ? null : AGENT, title: opts.general ? 'General' : 'Cierre', ...(opts.draftId ? { draftId: opts.draftId } : {}) },
+  ];
   const updates: Array<{ id: string; text?: string; steps?: string[]; state?: string; cards?: unknown[] }> = [];
   const proposed: Array<{ tool: string; input: unknown; label: string; requestedBy: string; messageId: string }> = [];
   const used: AiUse[] = [];
@@ -1686,6 +1691,50 @@ describe("the organisation's memory in the chat (business-brain.md)", () => {
     expect(toolNames(asked)).not.toContain('memory_view');
     expect(asked[0]?.system).toContain('acceso al registro');
     expect(asked[0]?.system).not.toContain('memoria de la empresa');
+  });
+});
+
+describe('creating an agent with the main agent, in a draft’s conversation (agent-builder.md)', () => {
+  const direccion: ChatAgent = { id: AGENT, orgId: ORG, name: 'Dirección', ghost: 'secretaria', department: 'direccion', isMain: true, runner: 'chat' };
+  const DRAFT = '40000000-0000-0000-0000-000000000001';
+  const toolNames = (a: unknown) => (a as { tools: AgentTools }).tools.specs.map((x) => x.name);
+
+  it('gives the main agent the draft’s tool and the builder lines, and neither the interview nor its delegation', async () => {
+    const db = fakeSupabase({}, { name: 'Facturas', ghost: 'finanzas', department: null, description: null, task: null, accounts: null, routines: [], status: 'open' });
+    let ran: Promise<unknown> | null = null;
+    const { call, asked } = setup({
+      agent: direccion,
+      draftId: DRAFT,
+      interviews: fakeInterviews(),
+      asPerson: () => db.client,
+      jobs: {} as JobDeps,
+      write: async ({ tools, onText }) => {
+        ran = tools.run(AGENT_DRAFT_TOOL, { name: 'Facturas', ghost: 'finanzas', status: 'started' });
+        await ran;
+        onText('Hecho.');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(asked[0])).toContain(AGENT_DRAFT_TOOL);
+    expect(toolNames(asked[0])).not.toContain(INTERVIEW_TOOL);
+    expect(asked[0]!.system).toContain('estás creando un agente nuevo');
+    expect(asked[0]!.system).not.toContain('Llevas el equipo de agentes');
+    expect(await ran).toMatchObject({ isError: false });
+    // Only the draft's own fields reach the database, written as the person.
+    expect(db.rpcs).toEqual([{ name: 'update_agent_draft', args: { target_draft: DRAFT, patch: { name: 'Facturas', ghost: 'finanzas' } } }]);
+  });
+
+  it('has no draft tool in the main agent’s own chat', async () => {
+    const { call, asked } = setup({ agent: direccion, asPerson: () => fakeSupabase({}).client });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(asked[0])).not.toContain(AGENT_DRAFT_TOOL);
+    expect(asked[0]!.system).not.toContain('estás creando un agente nuevo');
+  });
+
+  it('tells an agent its instructions in full when it has them', () => {
+    const facturas: ChatAgent = { ...finanzas, task: 'Cada mañana lees las facturas nuevas de info@.' };
+    expect(systemPrompt(facturas, 'Panadería')).toContain('Tus instrucciones, que te ha dado la organización:\nCada mañana lees las facturas nuevas de info@.');
+    expect(systemPrompt(finanzas, 'Panadería')).not.toContain('Tus instrucciones');
   });
 });
 

@@ -24,7 +24,7 @@ function check<T>(r: { data: T; error: unknown }): T {
 const text = (t: string) => [{ type: 'text', text: t }];
 
 /** An agent as a reply needs it; `description` is its own job, which its prompt says instead of its ghost's (agentJob). */
-const CHAT_AGENT_COLUMNS = 'id, org_id, name, slug, ghost, is_main, department, runner, accounts, description';
+const CHAT_AGENT_COLUMNS = 'id, org_id, name, slug, ghost, is_main, department, runner, accounts, description, task';
 
 interface ChatAgentRow {
   id: string;
@@ -37,6 +37,7 @@ interface ChatAgentRow {
   runner: ChatAgent['runner'];
   accounts: string[] | null;
   description: string | null;
+  task: string | null;
 }
 
 const chatAgentFromRow = (r: ChatAgentRow): ChatAgent => ({
@@ -50,6 +51,7 @@ const chatAgentFromRow = (r: ChatAgentRow): ChatAgent => ({
   runner: r.runner,
   accounts: r.accounts,
   description: r.description,
+  task: r.task,
 });
 
 /** The most messages after a summary the engine reads at once: far past what a turn carries (context.ts). */
@@ -68,8 +70,11 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
       return check(await admin.rpc('thread_level_for', { target_thread: threadId, member: userId })) as Level;
     },
     async thread(id) {
-      const r = check(await admin.from('threads').select('id, org_id, agent_id, title').eq('id', id).maybeSingle());
-      return r ? { id: r.id, orgId: r.org_id, agentId: r.agent_id, title: r.title } : null;
+      const r = check(await admin.from('threads').select('id, org_id, agent_id, title, kind').eq('id', id).maybeSingle());
+      if (!r) return null;
+      // A draft's conversation (agentDrafts.ts): the draft the main agent writes there.
+      const draft = r.kind === 'draft' ? check(await admin.from('agent_drafts').select('id').eq('thread_id', r.id).maybeSingle()) : null;
+      return { id: r.id, orgId: r.org_id, agentId: r.agent_id, title: r.title, ...(draft ? { draftId: draft.id as string } : {}) };
     },
     async agent(id) {
       const r = check(await admin.from('agents').select(CHAT_AGENT_COLUMNS).eq('id', id).maybeSingle());

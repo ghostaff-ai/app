@@ -23,6 +23,7 @@ import { checkInLine } from './checkIns';
 import { wayTools, type WaysInStore, WAYS_LINE } from './waysIn';
 import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, proposeDecision, WITHDRAW_TOOL, withdrawDecision } from './decisionAsks';
 import { ASK_TOOL, ASK_TOOLS, askResumable, type AskStore, proposeAsk } from './accountAsks';
+import { builderLines, draftTools } from './agentDrafts';
 import { DIGESTS_READ, type GeneralDigest, type GeneralStore, generalTools, heardBlock } from './generalDigest';
 import { bodyOf, type ContextStore, CONVERSATION_TOOL, conversationTools, type ConversationSummary, personOf, stampOf, summarizeIfLong, summaryTurn, windowOf } from './context';
 import { GUIDE_TOOL, GUIDE_TOOLS, guideResumable, type GuideStore, proposeGuide } from './guides';
@@ -63,6 +64,8 @@ export interface ChatAgent {
   accounts?: string[] | null;
   /** Its own job (agents.description), told instead of its ghost's line when it has one (agentJob). */
   description?: string | null;
+  /** Its instructions (agents.task, or agentes/<slug>/AGENTS.md projected there), told in full when it has them. */
+  task?: string | null;
 }
 
 export interface ChatThreadHead {
@@ -71,6 +74,8 @@ export interface ChatThreadHead {
   /** The agent whose chat it is; null in General, the people's chat (general-chat.md). */
   agentId: string | null;
   title: string;
+  /** Set in a draft's conversation with the main agent (agentDrafts.ts): the draft it writes there. */
+  draftId?: string | null;
 }
 
 /** Where an agent answers, when it isn't its own chat: brought into another agent's, or into General. */
@@ -407,6 +412,7 @@ const SETTINGS_LINES = [
   'Eres el agente principal: puedes cambiar la configuración de la organización en Ghostaff, lo mismo que una persona propietaria cambia en la app (qué agentes hay, qué cuentas conectadas usa cada uno, quién puede ver o hablar con cada agente, el orden de las cuentas de IA, las invitaciones, las tareas programadas de cada agente). Mira antes la configuración con settings_read.',
   'Cada cambio queda como propuesta hasta que alguien propietario la aprueba (una tarea programada «solo para mí» la aprueba quien la pide). Propón un cambio solo cuando te lo pidan o cuando lo expliques y lo justifiques en la conversación.',
   'Puedes proponer quitar un agente del equipo (settings_remove_agent); a ti no te puede quitar nadie.',
+  'Si te piden crear un agente nuevo, di que lo preparáis juntos en «Nuevo agente» (en Equipo, «Añadir agente»): allí lo describe con sus palabras y tú vas rellenando su ficha. Usa settings_create_agent solo si insisten en crearlo aquí.',
   'Nunca puedes: conectar o desconectar cuentas ni tocar claves, cambiar propietarios o quitar personas, borrar datos, ni darte más herramientas a ti. Si te lo piden, explica que eso se hace en la app.',
 ];
 
@@ -512,6 +518,8 @@ export function systemPrompt(
     quick?: boolean;
     /** It may propose a way in (waysIn.ts). */
     ways?: boolean;
+    /** The main agent creating an agent with an owner, in the draft's conversation (agentDrafts.ts). */
+    building?: boolean;
   } = {},
 ): string {
   const job = agentJob(agent);
@@ -519,6 +527,7 @@ export function systemPrompt(
   return [
     `Eres ${agent.name}, un agente del equipo de ${orgName} en Ghostaff, en el departamento de ${agent.department}.`,
     job ? `Tu trabajo: ${job}` : '',
+    agent.task?.trim() ? `Tus instrucciones, que te ha dado la organización:\n${agent.task.trim()}` : '',
     broughtInto
       ? `Te han mencionado en una conversación con ${broughtInto}, otro agente del equipo; contesta a lo que te piden a ti, sin hacer su trabajo.`
       : '',
@@ -535,6 +544,7 @@ export function systemPrompt(
     ...(opts.leads ? DIRECTION_LINES : []),
     opts.routineDeep ? ROUTINE_DEEP_LINE : '',
     ...(opts.settings ? SETTINGS_LINES : []),
+    ...(opts.building ? builderLines() : []),
     ...(opts.routines ? ROUTINE_LINES : []),
     opts.quick ? QUICK_LINE : '',
     opts.ways ? WAYS_LINE : '',
@@ -1082,13 +1092,16 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     const settings = isMainAgent(who) && asked;
     const pending: { bring: Bring | null } = { bring: null };
     // The main agent leads from the chat a person asked in: what each agent did, its own deep work, another agent brought in.
-    const leads = settings && !!thread && !!deps.jobs && !!userId;
+    // In a draft's conversation the main agent creates an agent with an owner (agentDrafts.ts), and does only that.
+    const building = settings && !!thread?.draftId && !!userId;
+    const leads = settings && !building && !!thread && !!deps.jobs && !!userId;
     if (asked && deps.asPerson && accessToken) {
       // Every agent may propose its own routines; the main agent every setting.
       const client = deps.asPerson(accessToken);
       // A logo it proposes is a photo sent in this conversation (orgLogos.ts).
       const logo = deps.logos && thread ? { logo: logoAccess(deps.logos, client, who.orgId, thread.id) } : {};
       mine = mergeTools(mine, settingsTools({ client, orgId: who.orgId, agentId: who.id, userId: asker?.userId, onlySelf: !settings, ...logo }));
+      if (building && thread?.draftId) mine = mergeTools(mine, draftTools(client, thread.draftId));
       if (leads && thread && deps.jobs && userId) {
         const jobs = deps.jobs;
         mine = mergeTools(
@@ -1118,7 +1131,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     if (deps.decisions) mine = mergeTools(mine, DECISION_TOOLS);
     if (deps.links) mine = mergeTools(mine, deps.links);
     // The main agent's interview of its space, in its own chat (interview.ts): its tools, and where it stands.
-    const interviewing = !!deps.interviews && isMainAgent(who) && !place && !!userId;
+    const interviewing = !!deps.interviews && isMainAgent(who) && !place && !thread?.draftId && !!userId;
     let interview: Interview | null = null;
     if (deps.interviews && interviewing && userId) {
       // Not reading it costs the interview's line, not the reply.
@@ -1185,6 +1198,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       photo,
       quick: interviewing,
       ways: proposing,
+      building,
       heard,
       companyMemory,
       ownMemory,
@@ -1294,7 +1308,7 @@ export async function answerWaiting(
       continue;
     }
     const waiting = waitingRuns(messages);
-    if (round === 0 && waiting.length && agent && isMainAgent(agent) && deps.interviews) {
+    if (round === 0 && waiting.length && agent && isMainAgent(agent) && deps.interviews && !thread.draftId) {
       // Someone wrote in Dirección's chat: the interview's morning nudges count again from none (interviewTurns.ts).
       await deps.interviews.resetNudges(thread.orgId).catch((e: unknown) => log.error('engine.chat.interview.update.failed', { error: nameOnly(e) }));
     }

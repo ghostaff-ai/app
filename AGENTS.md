@@ -69,7 +69,8 @@ administrator, through Supabase's APIs with the service-role key from Secret Man
 6. **No setting ships unless the main agent can change it too** (Álvaro, 2026-11-23). Each setting is defined once, in
    `packages/shared/src/services/settings.ts`. The screen and Secretaría's tool both call the same service function, and
    a change runs only after an owner approves it, as that owner. A new database function is classified there: the agent
-   may propose it, or `never`, with the reason. A function left unclassified fails `apps/engine/test/settings.test.ts`.
+   may propose it, or `never`, with the reason, or `draft` when it only writes a draft that changes nothing live until a
+   person starts it (`update_agent_draft`, which the main agent writes without an approval). A function left unclassified fails `apps/engine/test/settings.test.ts`.
    The hard limits, and why, are in [agent-settings.md](docs/plans/ongoing/agent-settings.md).
 7. **Test at the boundary, against the real thing.** A store over Supabase gets a `*.db.test.ts` against the local
    Postgres (`pnpm db:start`); a fake is allowed only where it is held to the same conditions as the real one. A red
