@@ -2,7 +2,7 @@
 
 **Priority:** high — the founders' daily screens (Álvaro, 2026-12-09)
 **Gate:** none
-**Next:** PR 4 (what an agent draws on a decision)
+**Next:** all four PRs landed; try them on the beta app, then retire this plan
 
 Álvaro, 2026-12-09: «I don't like the tab Empresa. I don't like that the main ghostaff agents are also showing like a dashboard widget right there [...] that place is more for the overview of the ghostaff system of the company [...] how much have we spent. That should be really in front and useful. Also to change the tools [...] the information about the actual widgets of each agent should be more in team directly». On decisions: floating buttons that stay with you; content «more like an artifact», which the agent can draw on, not only text; «fully scrollable [...] I don't want to click Ver más»; «just two or maybe three [buttons] and then one to add a comment myself»; «the company name should be only present in Empresa»; «in the decisions we should be as minimalistic as possible [...] maybe we could even hide a bit the navigation».
 
@@ -29,4 +29,4 @@ It reverses, on his word, team-board.md decision 2 (agents large, two per row, o
 - [x] PR 1 — Empresa, [#203](https://github.com/ghostaff-ai/app/pull/203): spending this month, tools and keys with their logos, IA, «Tu cuenta»
 - [x] PR 2 — Equipo as cards, no name in Equipo ([#202](https://github.com/ghostaff-ai/app/pull/202)); «Ahora: …» not built: nothing says what a running agent is doing, so the card shows its job
 - [x] PR 3 — the decision screen, no name on Decisiones ([#206](https://github.com/ghostaff-ai/app/pull/206)): the card in focus, round buttons, swipe down to pass; not yet tried on a phone (the sideways swipe inside the scroll on iOS), and on a narrow web window the tab bar can't be hidden
-- [ ] PR 4 — blocks on a decision
+- [x] PR 4 — blocks on a decision ([#214](https://github.com/ghostaff-ai/app/pull/214)): `bloques` in por-decidir (the photo's kinds, `barras`, `tabla`), `decisions.blocks`, `pedir_decision` draws them; not yet seen on a phone
