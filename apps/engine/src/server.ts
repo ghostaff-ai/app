@@ -311,6 +311,8 @@ const chatDeps: ChatDeps = {
   },
   // Each agent's trays (trays.ts, sede-and-trays.md): written into the record and projected at once, as the sync does.
   trays: { store: recordSync.store, memberName },
+  // Each agent's collections (collections.ts), the same way.
+  collections: { store: recordSync.store, memberName },
   links: linkTools(),
   general: generalStore,
 };

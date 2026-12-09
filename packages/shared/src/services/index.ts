@@ -45,6 +45,7 @@ import { isWayKey, WAY_ANSWERS, type WayAnswer, type WayInRow, type WayKey } fro
 import { drawableBlock, drawableBlocks } from '../blocks';
 import type { AgentPhoto, PhotoProposal, SkippedBlock } from '../photo';
 import type { Tray, TrayAction, TrayItem, TrayItemContent } from '../trays';
+import type { Collection, CollectionItem, CollectionItemContent, CollectionStage } from '../collections';
 import { agentMemoryDir, COMPANY_MEMORY_DIR, memoryPath } from '../memory';
 
 // The only place the app talks to the database. Screens, hooks and components
@@ -2508,6 +2509,111 @@ export async function unanswerTrayItem(client: SupabaseClient, itemId: string): 
   const { data, error } = await client.rpc('unanswer_tray_item', { item: itemId }).select(TRAY_ITEM_COLUMNS).single<TrayItemRow>();
   if (error) throw error;
   return trayItemFromRow(data);
+}
+
+type CollectionItemRow = {
+  id: string;
+  collection_id: string;
+  item_id: string;
+  stage: string;
+  content: Partial<CollectionItemContent> | null;
+  moved_to: string | null;
+  moved_from: string | null;
+  moved_by_name: string | null;
+  moved_at: string | null;
+  written_back_at: string | null;
+};
+
+type CollectionRow = {
+  id: string;
+  org_id: string;
+  agent_id: string;
+  name: string;
+  title: string;
+  explanation: string | null;
+  stages: CollectionStage[] | null;
+  filters: string[] | null;
+  updated_at: string;
+};
+
+const COLLECTION_ITEM_COLUMNS = 'id, collection_id, item_id, stage, content, moved_to, moved_from, moved_by_name, moved_at, written_back_at';
+
+/** How many item rows one read asks for: under PostgREST's cap, so a collection of 1,000 reads in pages. */
+const COLLECTION_PAGE = 500;
+
+export function collectionItemFromRow(r: CollectionItemRow): CollectionItem {
+  const c = r.content ?? {};
+  const move = r.moved_to && r.moved_from && r.moved_at ? { from: r.moved_from, to: r.moved_to, byName: r.moved_by_name, at: r.moved_at, writtenBack: r.written_back_at !== null } : null;
+  return {
+    id: r.id,
+    itemId: r.item_id,
+    stage: move?.to ?? r.stage,
+    content: {
+      title: c.title ?? r.item_id,
+      detail: c.detail ?? null,
+      tags: Array.isArray(c.tags) ? c.tags : [],
+      figure: c.figure ?? null,
+      link: c.link ?? null,
+      data: c.data && typeof c.data === 'object' ? c.data : {},
+      moved: c.moved ?? null,
+    },
+    move,
+  };
+}
+
+/**
+ * One agent's collections, each with every item in the file's order: what its desk draws as a board
+ * by stage. By title. Empty when the person may not see the agent.
+ */
+export async function listCollections(client: SupabaseClient, agentId: string): Promise<Collection[]> {
+  const { data, error } = await client
+    .from('collections')
+    .select('id, org_id, agent_id, name, title, explanation, stages, filters, updated_at')
+    .eq('agent_id', agentId)
+    .returns<CollectionRow[]>();
+  if (error) throw error;
+  const rows = (data ?? []).filter((c) => Array.isArray(c.stages) && c.stages.length >= 2);
+  if (!rows.length) return [];
+  const items: CollectionItemRow[] = [];
+  for (let from = 0; ; from += COLLECTION_PAGE) {
+    const { data: page, error: e } = await client
+      .from('collection_items')
+      .select(COLLECTION_ITEM_COLUMNS)
+      .eq('agent_id', agentId)
+      .order('collection_id')
+      .order('position')
+      .range(from, from + COLLECTION_PAGE - 1)
+      .returns<CollectionItemRow[]>();
+    if (e) throw e;
+    items.push(...(page ?? []));
+    if ((page ?? []).length < COLLECTION_PAGE) break;
+  }
+  return rows
+    .map((c) => {
+      const stages = c.stages!;
+      const known = new Set(stages.map((s) => s.id));
+      return {
+        id: c.id,
+        orgId: c.org_id,
+        agentId: c.agent_id,
+        name: c.name,
+        title: c.title,
+        explanation: c.explanation,
+        stages,
+        filters: Array.isArray(c.filters) ? c.filters : [],
+        // An item whose stage the collection lost shows nowhere until the next sync sets it right.
+        items: items.filter((i) => i.collection_id === c.id).map(collectionItemFromRow).filter((i) => known.has(i.stage)),
+        updatedAt: c.updated_at,
+      };
+    })
+    .sort((a, b) => a.title.localeCompare(b.title, 'es'));
+}
+
+/** A person moves an item to another of its collection's stages; back to the file's stage, the move is gone (the undo). */
+export async function moveCollectionItem(client: SupabaseClient, itemId: string, toStage: string): Promise<CollectionItem> {
+  const { data, error } = await client.rpc('move_collection_item', { item: itemId, to_stage: toStage }).select(COLLECTION_ITEM_COLUMNS).single<CollectionItemRow>();
+  if (error) throw error;
+  return collectionItemFromRow(data);
 }
 
 /** One agent's finished runs since `since`, newest first, those that say what they did: its page's «Últimamente» (team-board.md). */

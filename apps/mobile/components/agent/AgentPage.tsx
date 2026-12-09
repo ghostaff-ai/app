@@ -4,6 +4,7 @@ import { agentJob, answerPhotoProposal } from '@ghostaff/shared/services';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { AgentCollections } from '@/components/collection/CollectionView';
 import { DecisionCard } from '@/components/DecisionCard';
 import { GhostViewer } from '@/components/ghost/GhostViewer';
 import { GearSix, Icon } from '@/components/icons';
@@ -14,9 +15,11 @@ import { ErrorText } from '@/components/ui';
 import { firstLine, shortTime } from '@/lib/chat';
 import { decisionHref } from '@/lib/deck';
 import { useAgentOverview } from '@/lib/hooks/useAgentOverview';
+import { useCollections } from '@/lib/hooks/useCollections';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { inboxChanged } from '@/lib/hooks/useDecisions';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
+import { useIsDesktop } from '@/lib/layout';
 import { departmentUnlessNamed } from '@/lib/team';
 import { agentTag } from '@/lib/team/status';
 import { usePalette } from '@/lib/theme';
@@ -24,7 +27,8 @@ import { usePalette } from '@/lib/theme';
 // An agent's desk (sede-and-trays.md, decision 2): live in 3D on top (drag to
 // spin it, tap to make it hop) with what it is doing, then what it keeps
 // (its photo, agent-photo.md), what waits for you from it (tap one to answer
-// it) and what its runs of the last week say they did. On a phone it is the
+// it), its collections (a board by stage, sede-and-trays.md) and what its runs
+// of the last week say they did. On a phone it is the
 // «Su mesa» side of the agent (agente/[id].tsx); on a desktop it stands beside
 // the agent's chat (chat/[agent].tsx), with its settings' gear on top, since
 // the header there is the chat's.
@@ -57,17 +61,23 @@ export function AgentPage({
   const engine = useEngine();
   const [answering, setAnswering] = useState(false);
   const [answerError, setAnswerError] = useState<string | null>(null);
+  const collections = useCollections(agent.id);
+  const desktop = useIsDesktop();
   const { reload: reloadOverview } = overview;
+  const { reload: reloadCollections } = collections;
   useFocusEffect(
     useCallback(() => {
       setFocused(true);
       void reloadOverview();
+      void reloadCollections();
       return () => setFocused(false);
-    }, [reloadOverview]),
+    }, [reloadOverview, reloadCollections]),
   );
   useEffect(() => {
-    if (refreshKey !== undefined) void reloadOverview();
-  }, [refreshKey, reloadOverview]);
+    if (refreshKey === undefined) return;
+    void reloadOverview();
+    void reloadCollections();
+  }, [refreshKey, reloadOverview, reloadCollections]);
 
   const department = departmentUnlessNamed(agent);
   const tag = agentTag({ waiting: overview.waiting.length, working: overview.working, unread: false });
@@ -135,6 +145,8 @@ export function AgentPage({
           ))}
         </View>
       ) : null}
+
+      <AgentCollections state={collections} board={desktop} canMove={level === 'talk'} />
 
       {overview.runs.length > 0 ? (
         <View testID="agent-lately" className="mt-5">

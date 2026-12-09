@@ -19,6 +19,14 @@ type TrayRow = {
   tray_items: Array<{ id: string; item_id: string; answer: string; answer_note: string | null; answered_by_name: string | null; answered_at: string; written_back_at: string | null }>;
 };
 
+type CollectionRow = {
+  id: string;
+  agent_id: string;
+  name: string;
+  sha: string;
+  collection_items: Array<{ id: string; item_id: string; moved_to: string; moved_from: string; moved_by_name: string | null; moved_at: string; written_back_at: string | null }>;
+};
+
 type OrgRow = { id: string; slug: string; record_host: 'github' | 'ghostaff' | null; record_repo: string | null; github_installation: number | null };
 const ORG = 'id, slug, record_host, record_repo, github_installation';
 
@@ -220,6 +228,111 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
       const now = new Date().toISOString();
       for (const w of written) {
         const { error } = await db.from('tray_items').update({ written_back_at: now }).eq('id', w.rowId).eq('answered_at', w.at);
+        if (error) throw error;
+      }
+    },
+    async collections(orgId) {
+      const { data, error } = await db
+        .from('collections')
+        .select('id, agent_id, name, sha, collection_items(id, item_id, moved_to, moved_from, moved_by_name, moved_at, written_back_at)')
+        .eq('org_id', orgId)
+        .not('collection_items.moved_to', 'is', null)
+        .returns<CollectionRow[]>();
+      if (error) throw error;
+      return (data ?? []).map((c) => ({
+        id: c.id,
+        agentId: c.agent_id,
+        name: c.name,
+        sha: c.sha,
+        moves: c.collection_items.map((i) => ({
+          rowId: i.id,
+          itemId: i.item_id,
+          from: i.moved_from,
+          to: i.moved_to,
+          byName: i.moved_by_name,
+          at: i.moved_at,
+          writtenBack: i.written_back_at !== null,
+        })),
+      }));
+    },
+    async setCollection(c) {
+      // The sha last: a projection cut short is read again on the next sync.
+      const { data, error } = await db
+        .from('collections')
+        .upsert(
+          {
+            org_id: c.orgId,
+            agent_id: c.agentId,
+            name: c.name,
+            title: c.title,
+            explanation: c.explanation,
+            stages: c.stages,
+            filters: c.filters,
+            skipped: c.skipped,
+            sha: '',
+            error: null,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'agent_id,name' },
+        )
+        .select('id')
+        .single<{ id: string }>();
+      if (error) throw error;
+      const collectionId = data.id;
+      // Every row the file no longer has goes, with any move made on it.
+      const kept = new Set(c.items.map((i) => i.itemId));
+      const rows: Array<{ id: string; item_id: string }> = [];
+      for (let from = 0; ; from += 1000) {
+        const { data: page, error: e0 } = await db
+          .from('collection_items')
+          .select('id, item_id')
+          .eq('collection_id', collectionId)
+          .order('id')
+          .range(from, from + 999)
+          .returns<Array<{ id: string; item_id: string }>>();
+        if (e0) throw e0;
+        rows.push(...(page ?? []));
+        if ((page ?? []).length < 1000) break;
+      }
+      const gone = rows.filter((r) => !kept.has(r.item_id)).map((r) => r.id);
+      for (let i = 0; i < gone.length; i += 100) {
+        const { error: e1 } = await db.from('collection_items').delete().in('id', gone.slice(i, i + 100));
+        if (e1) throw e1;
+      }
+      // Only the item's own columns, its stage in the file among them: a move made meanwhile stays.
+      for (let i = 0; i < c.items.length; i += 100) {
+        const batch = c.items
+          .slice(i, i + 100)
+          .map((x) => ({ org_id: c.orgId, collection_id: collectionId, agent_id: c.agentId, item_id: x.itemId, position: x.position, stage: x.stage, content: x.content }));
+        const { error: e2 } = await db.from('collection_items').upsert(batch, { onConflict: 'collection_id,item_id' });
+        if (e2) throw e2;
+      }
+      const { error: e3 } = await db.from('collections').update({ sha: c.sha }).eq('id', collectionId);
+      if (e3) throw e3;
+    },
+    async failCollection(collectionId, sha, why) {
+      const { error } = await db.from('collections').update({ sha, error: why }).eq('id', collectionId);
+      if (error) throw error;
+    },
+    async removeCollection(collectionId) {
+      const { error } = await db.from('collections').delete().eq('id', collectionId);
+      if (error) throw error;
+    },
+    async markCollectionWrittenBack(written) {
+      // Only the move that was written: one made again since stays pending.
+      const now = new Date().toISOString();
+      for (const w of written) {
+        const { error } = await db.from('collection_items').update({ written_back_at: now }).eq('id', w.rowId).eq('moved_at', w.at);
+        if (error) throw error;
+      }
+    },
+    async clearCollectionMoves(moves) {
+      for (const m of moves) {
+        const { error } = await db
+          .from('collection_items')
+          .update({ moved_to: null, moved_from: null, moved_by: null, moved_by_name: null, moved_at: null, written_back_at: null })
+          .eq('id', m.rowId)
+          .eq('moved_at', m.at);
         if (error) throw error;
       }
     },

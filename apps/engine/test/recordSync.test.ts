@@ -132,6 +132,12 @@ function store(rows: DecisionRow[] = [], agents: InstructedAgent[] = [], externa
     failTray: async () => {},
     removeTray: async () => {},
     markTrayWrittenBack: async () => {},
+    collections: async () => [],
+    setCollection: async () => {},
+    failCollection: async () => {},
+    removeCollection: async () => {},
+    markCollectionWrittenBack: async () => {},
+    clearCollectionMoves: async () => {},
   };
   return { s, applied, written, states, instructions, appliedExternal, externalWritten };
 }
@@ -217,6 +223,26 @@ describe('syncOrg', () => {
         expect(marked).toEqual(['item-1']);
       }
     }
+  });
+
+  it('writes the collections’ moves in the same commit as the trays’ answers, then marks them (sede-and-trays.md)', async () => {
+    const tray = 'titulo: Radar\nacciones: [{ id: embudo, etiqueta: Al embudo }, { id: descartar, etiqueta: Descartar }]\nelementos:\n  - { id: asesmus, titulo: Asesmus }\n';
+    const col = 'titulo: Organizadores\nfases: [{ id: identificado, nombre: Identificado }, { id: activo, nombre: Activo }]\nelementos:\n  - id: club\n    titulo: Club\n    fase: identificado\n';
+    const gh = fakeGithub({ 'agentes/comercial/bandejas/radar.yaml': tray, 'agentes/comercial/colecciones/organizadores.yaml': col });
+    const db = store([], [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false }]);
+    const marked: string[] = [];
+    db.s.trays = async () => [{ id: 't1', agentId: 'a-com', name: 'radar', sha: 'old', answers: [{ rowId: 'item-1', itemId: 'asesmus', action: 'embudo', note: null, byName: 'Ana', at: '2026-12-09T09:00:00Z', writtenBack: false }] }];
+    db.s.collections = async () => [
+      { id: 'c1', agentId: 'a-com', name: 'organizadores', sha: 'old', moves: [{ rowId: 'ci-1', itemId: 'club', from: 'identificado', to: 'activo', byName: 'Ana', at: '2026-12-09T09:00:00Z', writtenBack: false }] },
+    ];
+    db.s.markTrayWrittenBack = async (w) => void marked.push(...w.map((x) => x.rowId));
+    db.s.markCollectionWrittenBack = async (w) => void marked.push(...w.map((x) => x.rowId));
+    const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
+    expect(r.ok).toBe(true);
+    expect(gh.commits.map((c) => c.message)).toEqual(['bandejas: respuestas desde Ghostaff (comercial/radar)\n\ncolecciones: movimientos desde Ghostaff (comercial/organizadores)']);
+    expect(gh.commits[0]!.files['agentes/comercial/colecciones/organizadores.yaml']).toContain('fase: activo\n    movido:\n      desde: identificado\n      por: Ana\n      fecha: 2026-12-09T10:00:00+01:00\n');
+    expect(marked).toEqual(['item-1', 'ci-1']);
+    expect(r.summary).toContain('1 collection moves written back: comercial/organizadores');
   });
 
   it('leaves the write-back for the next tick when someone pushed meanwhile', async () => {

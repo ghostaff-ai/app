@@ -41,6 +41,7 @@ import type { MemoryDeps, MemoryStore } from './memory';
 import { projectRecord, type RecordFilesStore } from './recordFiles';
 import { GITHUB_API, githubHeaders, type RepoTokens } from './githubApp';
 import { projectTrays, type TrayStore } from './trays';
+import { type CollectionStore, projectCollections } from './collections';
 
 type Fetch = typeof fetch;
 
@@ -81,7 +82,7 @@ export interface InstructedAgent {
 }
 
 /** The database as the sync needs it (service role); each agent's trays among it (trays.ts). */
-export interface RecordSyncStore extends TrayStore {
+export interface RecordSyncStore extends TrayStore, CollectionStore {
   orgsWithRecord(): Promise<RecordOrg[]>;
   orgWithRecord(orgId: string): Promise<RecordOrg | null>;
   orgsWithoutRecord(): Promise<OrgWithoutRecord[]>;
@@ -420,8 +421,10 @@ export async function syncOrg(deps: RecordSyncDeps, org: RecordOrg): Promise<Org
     instructions.push(...(await projectPhotos(deps.store, gh, org.id, head.sha, now)));
     const trays = await projectTrays(deps.store, gh, org.id, head.sha);
     instructions.push(...trays.notes);
+    const collections = await projectCollections(deps.store, gh, org.id, head.sha);
+    instructions.push(...collections.notes);
 
-    // The answers given in the app, decisions' and trays', in one commit on the head read above.
+    // What people did in the app, decisions' and trays' answers and collections' moves, in one commit on the head read above.
     const written: string[] = [];
     let waits: string | null = null;
     const changed: RecordChange[] = [];
@@ -438,19 +441,24 @@ export async function syncOrg(deps: RecordSyncDeps, org: RecordOrg): Promise<Org
       }
       if (changed.length) changed.push({ path: HISTORY_PATH, content: csv ?? '' });
     }
-    if (changed.length || trays.changes.length) {
+    if (changed.length || trays.changes.length || collections.changes.length) {
       const message = [
         ids.length ? `por-decidir: respuestas desde Ghostaff (${ids.join(', ')})` : null,
         trays.changes.length ? `bandejas: respuestas desde Ghostaff (${trays.trays.join(', ')})` : null,
+        collections.changes.length ? `colecciones: movimientos desde Ghostaff (${collections.collections.join(', ')})` : null,
       ]
         .filter(Boolean)
         .join('\n\n');
-      if (await gh.commit(head, [...changed, ...trays.changes], message)) {
+      if (await gh.commit(head, [...changed, ...trays.changes, ...collections.changes], message)) {
         written.push(...ids);
         if (ids.length) await deps.store.markWrittenBack(plan.writeBacks.filter((w) => written.includes(w.recordId)).map((w) => w.rowId));
         if (trays.written.length) {
           await deps.store.markTrayWrittenBack(trays.written);
           instructions.push(`${trays.written.length} tray answers written back: ${trays.trays.join(', ')}`);
+        }
+        if (collections.written.length) {
+          await deps.store.markCollectionWrittenBack(collections.written);
+          instructions.push(`${collections.written.length} collection moves written back: ${collections.collections.join(', ')}`);
         }
       } else {
         waits = 'write-back waits: the record moved';

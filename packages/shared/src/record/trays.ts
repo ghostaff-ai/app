@@ -1,7 +1,7 @@
 import { isMap as isYamlMap, isSeq, parse, parseDocument } from 'yaml';
 import type { SkippedBlock } from '../photo';
 import { TRAY_LIMITS, type TrayAction, type TrayItemContent } from '../trays';
-import { madridMinute } from './porDecidir';
+import { bytes, isMap, itemId, link, madridInstant, message, optText as optTextOf, tags, text as textOf, type YamlMap as Map } from './fields';
 
 // An agent's tray as a file of its record, `agentes/<slug>/bandejas/<nombre>.yaml`
 // (docs/plans/ongoing/sede-and-trays.md, «A tray»): Spanish keys, the way the agent writes it, read
@@ -17,9 +17,6 @@ export const trayPath = (slug: string, name: string) => `${agentTraysDir(slug)}/
 
 /** A tray's name, as its file is named: lower case, digits and dashes. */
 export const TRAY_NAME = /^[a-z0-9][a-z0-9-]{0,59}$/;
-
-/** An item's or an action's id: unique in the file, stable across the agent's runs. */
-const ID = /^[a-z0-9][a-z0-9-]{0,79}$/;
 
 /** The tray's name from a file directly in `bandejas/` (`radar.yaml` → `radar`); null for any other file. */
 export function trayNameOf(file: string): string | null {
@@ -53,46 +50,9 @@ export interface TrayFileAnswer {
   fecha: string;
 }
 
-type Map = Record<string, unknown>;
-
-const isMap = (v: unknown): v is Map => !!v && typeof v === 'object' && !Array.isArray(v);
-
-function text(v: unknown, field: string): string {
-  if (v === undefined || v === null) throw new Error(`falta ${field}`);
-  if (typeof v !== 'string' && typeof v !== 'number') throw new Error(`${field} debe ser texto`);
-  const s = String(v).trim();
-  if (!s) throw new Error(`falta ${field}`);
-  if (s.length > TRAY_LIMITS.text) throw new Error(`${field} pasa de ${TRAY_LIMITS.text} caracteres`);
-  return s;
-}
-
-const optText = (v: unknown, field: string): string | null => (v === undefined || v === null || v === '' ? null : text(v, field));
-
-function id(v: unknown, field: string): string {
-  // A number would lose what it was written as (`007` reads 7, colliding with `7`): only text.
-  if (typeof v === 'number') throw new Error(`${field} debe ser texto: si es solo números, escríbelo entre comillas`);
-  const s = typeof v === 'string' ? v.trim() : '';
-  if (!ID.test(s)) throw new Error(`${field} debe ser minúsculas, números y guiones (como «asesmus-araba»)`);
-  return s;
-}
-
-function link(v: unknown): string | null {
-  const s = optText(v, 'enlace');
-  if (s === null) return null;
-  if (!/^https?:\/\/\S+$/i.test(s)) throw new Error('enlace debe empezar por https://');
-  return s;
-}
-
-function tags(v: unknown): string[] {
-  if (v === undefined || v === null) return [];
-  if (!Array.isArray(v)) throw new Error('etiquetas debe ser una lista');
-  if (v.length > TRAY_LIMITS.tags) throw new Error(`etiquetas tiene más de ${TRAY_LIMITS.tags}`);
-  return v.map((t, i) => {
-    const s = text(t, `etiquetas[${i}]`);
-    if (s.length > TRAY_LIMITS.tag) throw new Error(`etiquetas[${i}] pasa de ${TRAY_LIMITS.tag} caracteres`);
-    return s;
-  });
-}
+const text = (v: unknown, field: string) => textOf(v, field, TRAY_LIMITS.text);
+const optText = (v: unknown, field: string) => optTextOf(v, field, TRAY_LIMITS.text);
+const id = itemId;
 
 function actions(v: unknown): TrayAction[] {
   if (!Array.isArray(v) || v.length < 2 || v.length > TRAY_LIMITS.actions) throw new Error(`acciones debe ser una lista de 2 o ${TRAY_LIMITS.actions}`);
@@ -113,12 +73,10 @@ function item(e: Map): ReadTrayItem {
     title: text(e.titulo, 'titulo'),
     detail: optText(e.detalle, 'detalle'),
     text: optText(e.texto, 'texto'),
-    link: link(e.enlace),
-    tags: tags(e.etiquetas),
+    link: link(e.enlace, TRAY_LIMITS.text),
+    tags: tags(e.etiquetas, { count: TRAY_LIMITS.tags, length: TRAY_LIMITS.tag }),
   };
 }
-
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
  * Reads an agent's tray. Throws, saying why, only when the whole file can't be read (not YAML, too
@@ -126,7 +84,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * and named.
  */
 export function readTray(raw: string): ReadTray {
-  if (new TextEncoder().encode(raw).length > TRAY_LIMITS.fileBytes) throw new Error(`el fichero pasa de ${TRAY_LIMITS.fileBytes / 1000} KB`);
+  if (bytes(raw) > TRAY_LIMITS.fileBytes) throw new Error(`el fichero pasa de ${TRAY_LIMITS.fileBytes / 1000} KB`);
   let data: unknown;
   try {
     data = parse(raw);
@@ -170,13 +128,7 @@ export function readTray(raw: string): ReadTray {
 }
 
 /** `respuesta.fecha`: the minute, Madrid time, with its offset (`2026-12-09T18:02:00+01:00`). */
-export function trayAnswerTime(at: Date): string {
-  const local = madridMinute(at).replace(' ', 'T');
-  const minute = Math.floor(at.getTime() / 60_000) * 60_000;
-  const offset = Math.round((Date.parse(`${local}:00Z`) - minute) / 60_000);
-  const abs = Math.abs(offset);
-  return `${local}:00${offset < 0 ? '-' : '+'}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`;
-}
+export const trayAnswerTime = madridInstant;
 
 /**
  * Writes a person's answer into the item's `respuesta`, keeping the rest of the file as the agent

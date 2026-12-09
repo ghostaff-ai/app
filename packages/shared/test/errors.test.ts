@@ -46,6 +46,8 @@ describe('describeError', () => {
     // A tray's (sede-and-trays.md).
     expect(describeError(pg('22023', 'tray item already answered')).text).toBe('Ya se respondió desde otro sitio.');
     expect(describeError(pg('P0002', 'tray item not found'))).toEqual({ kind: 'notFound', text: 'Ya no está en la bandeja: el agente la ha cambiado.', retry: false });
+    expect(describeError(pg('P0002', 'collection item not found')).text).toBe('Ya no está en la colección: el agente la ha cambiado.');
+    expect(describeError(pg('22023', "not one of the collection's stages")).text).toBe('Esa fase ya no está en la colección: el agente la ha cambiado.');
     expect(describeError(pg('22023', "not one of the tray's actions")).text).toBe('Esa respuesta ya no está en la bandeja: el agente la ha cambiado.');
     expect(describeError(pg('42501', 'only who may talk to the agent answers its trays')).text).toBe('Solo quien puede hablar con el agente responde sus bandejas.');
     expect(describeError(pg('22023', 'the agent already has the answer')).text).toBe('El agente ya tiene la respuesta: no se puede deshacer.');
