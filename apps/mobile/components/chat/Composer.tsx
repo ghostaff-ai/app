@@ -9,6 +9,7 @@ import { ArrowUp, Camera, CaretLeft, CaretUp, Eye, FileText, Icon, ImageSquare, 
 import type { AttachKind } from '@/lib/attach';
 import { tap } from '@/lib/haptics';
 import { holdMove, holdRelease } from '@/lib/hold';
+import { useGrowingTextarea } from '@/lib/hooks/useGrowingTextarea';
 import { DENIED, type RecordedNote, useVoiceNote } from '@/lib/hooks/useVoiceNote';
 import { loadDraft, peekDraft, saveDraft } from '@/lib/drafts';
 import { useColorVars, usePalette } from '@/lib/theme';
@@ -124,6 +125,7 @@ export function Composer({
   const modeRef = useRef<Mode>('idle');
   const slide = useRef(new Animated.Value(0)).current;
   const input = useRef<TextInputInstance>(null);
+  useGrowingTextarea(input, text);
 
   // The names the box tags while it holds nothing else: they go with the note, and leave the box once it is sent.
   const tags = onlyMentions(text, names);
@@ -394,7 +396,7 @@ export function Composer({
                 voice.clearError();
               }}
               multiline
-              // A web textarea defaults to two rows; start at one and let it grow. Native keeps its own sizing.
+              // A web textarea defaults to two rows; start at one, and useGrowingTextarea grows it. Native sizes itself.
               rows={Platform.OS === 'web' ? 1 : undefined}
               autoFocus={autoFocus}
               maxLength={MAX_LENGTH}
