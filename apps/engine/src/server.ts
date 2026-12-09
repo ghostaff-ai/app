@@ -36,7 +36,7 @@ import { googleCaller } from './googleCaller';
 import { type ForgejoConfig, forgejoAdmin } from './forgejo';
 import { localCronSeconds, startLocalCron } from './localCron';
 import { provisionRecords } from './recordProvision';
-import { recordAgentsOf, supabaseMemoryStore, supabaseRecordFiles, supabaseRecordStore } from './recordStore';
+import { recordAgentsOf, supabaseMemoryStore, supabaseRecordFiles, supabaseRecordReader, supabaseRecordStore } from './recordStore';
 import { canReach, chatMemory, openDecision, recordRepoOf, removeDecisionFile, type RecordSyncDeps, syncAll, syncOrg } from './recordSync';
 import { cloudTasksQueue, ensurePushHooks, inlineQueue, type RecordPushDeps } from './recordPush';
 import { decisionBriefs, decisionWithdrawer } from './decisionAsks';
@@ -302,6 +302,7 @@ const chatDeps: ChatDeps = {
   // The organisation's memory in the record (memory.ts, business-brain.md): read by every chat agent, written by the
   // main agent, on whichever host keeps the record (Órdago's stays on GitHub until its flip, ordago-record-flip.md).
   memory: chatMemory(recordSync, supabaseMemoryStore(admin), memberName),
+  recordReader: supabaseRecordReader(admin),
   // Each agent's photo (photo.ts, agent-photo.md): written into the record and projected at once, as the sync does.
   photos: {
     setPhoto: (p) => recordSync.store.setPhoto(p),

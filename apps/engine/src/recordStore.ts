@@ -6,6 +6,7 @@ import type { DecisionRow } from '@ghostaff/shared/services';
 import { memoryPath } from '@ghostaff/shared';
 import { type MemoryPlace, type MemoryStore, placeDir } from './memory';
 import type { RecordFilesStore } from './recordFiles';
+import type { RecordReader } from './recordTools';
 import type { RecordAgent } from './recordProvision';
 import type { RecordPushStore } from './recordPush';
 import type { RecordOrg, RecordSyncStore } from './recordSync';
@@ -322,6 +323,39 @@ export function supabaseRecordFiles(db: SupabaseClient): RecordFilesStore {
         const { error } = await db.from('record_files').delete().eq('org_id', orgId).eq('path', p);
         if (error) throw error;
       }
+    },
+  };
+}
+
+/** The record's copy as a chat turn reads it (recordTools.ts), with the service role, one organisation at a time. */
+export function supabaseRecordReader(db: SupabaseClient): RecordReader {
+  return {
+    async listFolder(orgId, folder, max) {
+      const { data, error } = await db.rpc('list_record_folder', { target_org: orgId, folder, max_rows: max });
+      if (error) throw error;
+      return ((data ?? []) as Array<{ name: string; is_folder: boolean; files: number; size: number | string; updated_at: string; has_text: boolean }>).map((r) => ({
+        name: r.name,
+        folder: r.is_folder,
+        files: r.files,
+        size: Number(r.size),
+        updatedAt: r.updated_at,
+        hasText: r.has_text,
+      }));
+    },
+    async readFile(orgId, path) {
+      const { data, error } = await db
+        .from('record_files')
+        .select('content, size, updated_at')
+        .eq('org_id', orgId)
+        .eq('path', path)
+        .maybeSingle<{ content: string | null; size: number | string; updated_at: string }>();
+      if (error) throw error;
+      return data ? { content: data.content, size: Number(data.size), updatedAt: data.updated_at } : null;
+    },
+    async search(orgId, needle, folder, max) {
+      const { data, error } = await db.rpc('search_record_files', { target_org: orgId, needle, folder, max });
+      if (error) throw error;
+      return ((data ?? []) as Array<{ path: string; line_no: number; line: string }>).map((r) => ({ path: r.path, lineNo: r.line_no, line: r.line }));
     },
   };
 }

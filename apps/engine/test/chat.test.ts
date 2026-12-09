@@ -12,6 +12,7 @@ import { type AgentTools, NO_TOOLS } from '../src/tools';
 import type { MemoryDeps } from '../src/memory';
 import type { PhotoDeps } from '../src/photo';
 import type { RecordRepo } from '../src/recordSync';
+import type { RecordReader } from '../src/recordTools';
 import { linkTools } from '../src/links';
 import type { JobDeps } from '../src/jobs';
 import { BRING_TOOL, DEEP_TOOL, RUNS_TOOL } from '../src/delegation';
@@ -92,6 +93,8 @@ function setup(
     waysIn?: WaysInStore;
     /** The thread is a draft's conversation with the main agent (agentDrafts.ts). */
     draftId?: string;
+    /** The record's copy, read from chat (recordTools.ts). */
+    recordReader?: RecordReader;
   } = {},
 ) {
   const threadAgent = opts.agent ?? finanzas;
@@ -185,12 +188,12 @@ function setup(
       onText('Vamos ');
       onText('bien.');
     });
-  const asked: Array<{ system: string; messages: unknown; account?: string }> = [];
+  const asked: Array<{ system: string; messages: unknown; account?: string; model?: string }> = [];
   const chatDeps: ChatDeps = {
       chat,
       flushMs: 0,
-      writerFor: async (_org, account) => async (req) => {
-        asked.push({ ...req, account: account.id });
+      writerFor: async (_org, account, wopts) => async (req) => {
+        asked.push({ ...req, account: account.id, model: wopts.model });
         await (opts.writers?.[account.id] ?? write)(req);
       },
       costOf: (account, _model, tokens) => (account.provider === 'claude' ? null : tokens.output / 1000),
@@ -208,6 +211,7 @@ function setup(
       fileOf: opts.fileOf,
       interviews: opts.interviews,
       waysIn: opts.waysIn,
+      recordReader: opts.recordReader,
     };
   const app = createApp({
     store: {} as never,
@@ -1474,6 +1478,55 @@ describe('guided tools that cannot be read', () => {
     });
     await call('ana', `/threads/${THREAD}/reply`);
     expect(updates.at(-1)).toMatchObject({ state: 'done', text: 'Vamos bien.' });
+  });
+});
+
+describe('the record in the chat (every-agent-answers-in-chat.md PR 3)', () => {
+  const memStore = { memoryIndex: async () => [], memory: async () => null, latestMemory: async () => [], searchMemory: async () => [], saveMemory: async () => {} };
+  const memory = (reached: boolean): MemoryDeps => ({ store: memStore, repoFor: async () => (reached ? ({} as RecordRepo) : null), memberName: async () => 'Ana' });
+  const toolNames = (asked: Array<{ system: string }>) => (asked[0] as unknown as { tools: AgentTools }).tools.specs.map((x) => x.name);
+  const reader = (): RecordReader & { orgs: string[] } => {
+    const orgs: string[] = [];
+    return {
+      orgs,
+      listFolder: async (orgId) => (orgs.push(orgId), []),
+      readFile: async (orgId, path) => (orgs.push(orgId), path === 'contabilidad/2026.beancount' ? { content: '2026-11-01 * "GCP"\n', size: 19, updatedAt: '2026-12-01T10:00:00Z' } : null),
+      search: async (orgId) => (orgs.push(orgId), []),
+    };
+  };
+
+  it('lets every agent read the record of its own organisation, and tells it how', async () => {
+    const r = reader();
+    const outcomes: unknown[] = [];
+    const { call, asked } = setup({
+      memory: memory(true),
+      recordReader: r,
+      write: async ({ tools: t, onText }) => {
+        outcomes.push(await t.run('leer_registro', { ruta: 'contabilidad/2026.beancount' }));
+        onText('41,20 €.');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(asked)).toEqual(expect.arrayContaining(['listar_registro', 'leer_registro', 'buscar_en_registro']));
+    expect(asked[0]?.system).toContain('Puedes leer el registro de la organización');
+    expect(outcomes[0]).toMatchObject({ isError: false, content: expect.stringContaining('2026-11-01 * "GCP"') });
+    expect(r.orgs).toEqual([ORG]);
+  });
+
+  it('gives no record tools when the organisation has no record this engine reaches', async () => {
+    const { call, asked } = setup({ memory: memory(false), recordReader: reader() });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(asked)).not.toContain('leer_registro');
+    expect(asked[0]?.system).not.toContain('Puedes leer el registro');
+  });
+
+  it("answers with the agent's own model, and with the engine's when it has none", async () => {
+    const sonnet = setup({ agent: { ...finanzas, model: 'claude-sonnet-5-5' } });
+    await sonnet.call('ana', `/threads/${THREAD}/reply`);
+    expect(sonnet.asked[0]?.model).toBe('claude-sonnet-5-5');
+    const plain = setup();
+    await plain.call('ana', `/threads/${THREAD}/reply`);
+    expect(plain.asked[0]?.model).toBeUndefined();
   });
 });
 
