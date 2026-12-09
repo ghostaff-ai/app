@@ -12,9 +12,9 @@
 // 12). Every report syncs the
 // organisation's record, so a decision the agent opened is in the inbox at once.
 
-import { atLimit, audioLines, type ChatMessage, fileLine, isDocumentPart, type Limits, limitsFromEvent, messageText, type TokenUsage, tokensFromUsage } from '@ghostaff/shared';
+import { atLimit, audioLines, type KeyAskPart, type ChatMessage, fileLine, isDocumentPart, type Limits, limitsFromEvent, messageText, type TokenUsage, tokensFromUsage } from '@ghostaff/shared';
 import { dropOutbox, type OutboxItem, postOutbox, type RunOutboxStore } from './runOutbox';
-import type { ChatAgent, ChatDeps, ChatThreadHead } from './chat';
+import type { Card, ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { Refusal } from './connections';
 import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, pickSubscription, type RunnerDeps, runnerReporter } from './runner';
 import { pauseAtLimit } from './runResume';
@@ -96,10 +96,10 @@ export interface JobStore {
   run(id: string): Promise<RunRecord | null>;
   /** Closes a run still «running»; false when it was already closed (a report sent twice, or expired). */
   finishRun(id: string, patch: { state: 'done' | 'failed'; summary: string | null; noteworthy: boolean; decisionsOpened: number } & RunEnding): Promise<boolean>;
-  /** A finished message from the agent in its chat, once for everyone who sees it (group-chat-per-agent.md). */
-  postToAgentChat(agent: ChatAgent, text: string): Promise<void>;
+  /** A finished message from the agent in its chat, once for everyone who sees it (group-chat-per-agent.md), with its cards under the text. */
+  postToAgentChat(agent: ChatAgent, text: string, cards?: Card[]): Promise<void>;
   /** A finished message from the agent in the chat a run was launched from without holding a message (delegation.ts). */
-  postInThread(threadId: string, agent: ChatAgent, text: string): Promise<void>;
+  postInThread(threadId: string, agent: ChatAgent, text: string, cards?: Card[]): Promise<void>;
   /**
    * Runs still «running» whose job died without reporting: past their own deadline at `now`, or, without
    * one (the legacy jobs), started before `before`.
@@ -373,11 +373,30 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
   }
   if (reporter && !stoppedByAccount) await recordRunUse(chat, agent, run, report, now);
 
-  const threadId = await postReport(chat, deps, agent, run, { text, ok: report.ok, told, outbox });
+  const cards = reporter && deps.runner ? await keyAsks(deps.runner, agent) : [];
+  const threadId = await postReport(chat, deps, agent, run, { text, ok: report.ok, told, outbox, cards });
   // The decisions it opened, in the inbox now rather than at the next tick. After the answer, which never waits on it:
   // a sync reads the whole record through the host's API (11–24 s on Órdago's GitHub, beta 2026-11-30).
   await deps.syncOrg(agent.orgId).catch((e) => log.error('engine.run.report.sync.failed', { orgId: agent.orgId, error: e }));
   return { run: run.id, threadId };
+}
+
+/**
+ * A card under the run's words for each key the agent's row names that the organisation has no live value for
+ * (secrets-from-the-app.md, slice 3): it opens the secure field with that name, and the next run gets it. Only
+ * where the words are posted anyway, so a quiet run adds no message. A failed read costs the cards, never the report.
+ */
+async function keyAsks(runner: RunnerDeps, agent: ChatAgent): Promise<KeyAskPart[]> {
+  try {
+    const row = await runner.store.runnerAgent(agent.id);
+    const names = [...new Set(Object.values(row?.secrets ?? {}))].sort();
+    if (!names.length) return [];
+    const missing = await runner.store.missingKeys(agent.orgId, names);
+    return missing.map((k) => ({ type: 'key_ask', name: k.name, label: k.label }));
+  } catch (e) {
+    log.error('engine.run.keyAsks.read.failed', { agentId: agent.id, error: e });
+    return [];
+  }
 }
 
 /** Where a finished run's words land (jobs.ts header), with what it left in its outbox; the thread a person waits in, if any. */
@@ -386,9 +405,9 @@ async function postReport(
   deps: JobDeps,
   agent: ChatAgent,
   run: RunRecord,
-  r: { text: string; ok: boolean; told: boolean; outbox: OutboxItem[] },
+  r: { text: string; ok: boolean; told: boolean; outbox: OutboxItem[]; cards: KeyAskPart[] },
 ): Promise<string | null> {
-  const { text, told, outbox } = r;
+  const { text, told, outbox, cards } = r;
   const postFiles = () => (outbox.length ? postOutbox(deps, agent, run.id, outbox) : Promise.resolve(0));
   if (run.messageId && run.threadId) {
     // A routine with nothing to tell leaves nothing in the chat (agent-routines.md), but its outbox.
@@ -397,18 +416,18 @@ async function postReport(
       await postFiles();
       return null;
     }
-    await chat.chat.updateReply(run.messageId, { text, state: r.ok ? 'done' : 'failed', steps: ['Trabajando en ello', 'Hecho'] });
+    await chat.chat.updateReply(run.messageId, { text, cards, state: r.ok ? 'done' : 'failed', steps: ['Trabajando en ello', 'Hecho'] });
     await postFiles();
     await chat.chat.touchThread(run.threadId).catch(() => {});
     return run.threadId;
   }
   if (run.brief && run.threadId) {
     // Launched by the main agent from a chat it left free (delegation.ts): the answer is a new message there.
-    await deps.jobs.postInThread(run.threadId, agent, text);
+    await deps.jobs.postInThread(run.threadId, agent, text, cards);
     await postFiles();
     return run.threadId;
   }
-  if (told) await deps.jobs.postToAgentChat(agent, text);
+  if (told) await deps.jobs.postToAgentChat(agent, text, cards);
   await postFiles();
   return null;
 }

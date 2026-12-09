@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import type { Membership } from '../src/connections';
+import type { KeyCheck } from '../src/keyCheck';
 import type { OrgSecretRecord, OrgSecretStore } from '../src/orgSecrets';
 import { NO_TOOLS } from '../src/tools';
 import { agentSecretName, MemoryVault, pendingSecretName } from '../src/vault';
@@ -48,7 +49,7 @@ function memoryStore(): OrgSecretStore & { rows: Map<string, OrgSecretRecord> } 
   };
 }
 
-function setup() {
+function setup(keyCheck?: KeyCheck) {
   const secrets = memoryStore();
   const vault = new MemoryVault();
   const app = createApp({
@@ -61,6 +62,7 @@ function setup() {
     accounts: {} as never,
     actions: {} as never,
     orgSecrets: secrets,
+    keyCheck,
   });
   const call = async (user: string | null, method: string, path: string, body?: unknown) => {
     const res = await app.request(path, {
@@ -300,4 +302,38 @@ it('the routes answer 503 where keys are off', async () => {
   });
   const res = await app.request(`/orgs/${ORG}/secrets`, { method: 'POST', headers: { Authorization: 'Bearer x' }, body: '{}' });
   expect(res.status).toBe(503);
+});
+
+describe('trying a key with its maker first (slice 3)', () => {
+  const refuses: KeyCheck = async (_key, value) => (value === VALUE ? 'refused' : 'ok');
+
+  it('a key its maker turns down is not stored, and the answer names the maker, never the value', async () => {
+    const t = setup(refuses);
+    const r = await t.call(ANA, 'POST', `/orgs/${ORG}/secrets`, { label: 'Clave de ElevenLabs', value: VALUE });
+    expect(r.status).toBe(422);
+    expect(r.json).toMatchObject({ error: 'key_refused' });
+    expect(r.text).toContain('ElevenLabs');
+    expect(r.text).not.toContain(VALUE);
+    expect(t.secrets.rows.size).toBe(0);
+    expect(await t.vault.get(live('clave-de-elevenlabs'))).toBeNull();
+  });
+
+  it('a new value its maker turns down leaves the stored one as it was, for an owner and a member', async () => {
+    const t = setup(refuses);
+    expect((await t.call(ANA, 'POST', `/orgs/${ORG}/secrets`, { label: 'ElevenLabs', name: 'elevenlabs', value: NEW_VALUE })).status).toBe(201);
+    for (const who of [ANA, BEA]) {
+      const r = await t.call(who, 'POST', `/orgs/${ORG}/secrets/elevenlabs`, { value: VALUE });
+      expect(r.status).toBe(422);
+    }
+    expect(await t.vault.get(live('elevenlabs'))).toBe(NEW_VALUE);
+    expect(await t.vault.get(waiting('elevenlabs'))).toBeNull();
+    expect(t.secrets.rows.get(`${ORG}/elevenlabs`)).toMatchObject({ pending_at: null, stored_by_name: 'Ana' });
+  });
+
+  it('tries it with the key’s own words: its maker, name and label', async () => {
+    const seen: unknown[] = [];
+    const t = setup(async (key) => (seen.push(key), 'unchecked'));
+    expect((await t.call(BEA, 'POST', `/orgs/${ORG}/secrets`, { label: 'Token de Meta', name: 'meta-token', value: VALUE })).status).toBe(201);
+    expect(seen).toEqual([{ maker: null, name: 'meta-token', label: 'Token de Meta' }]);
+  });
 });

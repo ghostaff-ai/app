@@ -86,6 +86,24 @@ export function isAccountAskPart(p: MessagePart): p is AccountAskPart & MessageP
 }
 
 /**
+ * A key an agent on our runner needed and could not get (docs/plans/ongoing/secrets-from-the-app.md, slice 3):
+ * its row names it (agents.secrets) and nobody has stored it, or the vault lost it. The engine puts it under
+ * the run's report; the card reads Claves live to say whether it is stored yet, so the part holds no state.
+ * A type, not an interface, so a part of a message can be one as it is.
+ */
+export type KeyAskPart = {
+  type: 'key_ask';
+  /** Its name in agents.secrets and Claves: `elevenlabs`. */
+  name: string;
+  /** What a person reads: the row's label, or one made from the name. */
+  label: string;
+};
+
+export function isKeyAskPart(p: MessagePart): p is KeyAskPart & MessagePart {
+  return p.type === 'key_ask' && typeof (p as { name?: unknown }).name === 'string' && typeof (p as { label?: unknown }).label === 'string';
+}
+
+/**
  * A guide in the thread (guides.ts): the card that
  * opens the guide on the app's access. The engine trusts its own row, never the
  * part. A type, not an interface, so a part of a message can be one as it is.

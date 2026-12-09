@@ -1,8 +1,9 @@
-import { type ActionPart, type ChatMessage, type EditableField, type ForwardPart, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isProposalQuotePart, isForwardPart, isGuidePart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageText, type QuotePart, type Reaction, reactionChips, splitMentions } from '@ghostaff/shared';
+import { type ActionPart, type ChatMessage, type EditableField, type ForwardPart, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isProposalQuotePart, isForwardPart, isGuidePart, isKeyAskPart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageText, type QuotePart, type Reaction, reactionChips, splitMentions } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, PanResponder, Platform, Pressable, Text, View } from 'react-native';
 import { AccountAskCard } from '@/components/chat/AccountAskCard';
+import { KeyAskCard } from '@/components/chat/KeyAskCard';
 import { Bubble, Stamp, type Ticks } from '@/components/chat/Bubble';
 import { FileBubble } from '@/components/chat/FileBubble';
 import { LinkCard } from '@/components/chat/LinkCard';
@@ -523,6 +524,7 @@ export function MessageView({
   const text = messageText(message.parts);
   const actions = message.parts.filter(isActionPart);
   const accountAsks = message.parts.filter(isAccountAskPart);
+  const keyAsks = message.parts.filter(isKeyAskPart);
   const guideParts = message.parts.filter(isGuidePart);
   const decisions = message.parts.filter(isDecisionPart);
   const quick = message.parts.find(isQuickRepliesPart);
@@ -631,6 +633,9 @@ export function MessageView({
         ))}
         {accountAsks.map((a) => (
           <AccountAskCard key={a.askId} ask={a} controls={asks} writing={message.state === 'working'} />
+        ))}
+        {keyAsks.map((k) => (
+          <KeyAskCard key={k.name} ask={k} />
         ))}
         {guideParts.map((g) => (
           <GuideCard key={g.guideId} guide={g} controls={guides} writing={message.state === 'working'} />

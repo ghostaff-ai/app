@@ -45,6 +45,7 @@ import { stream } from 'hono/streaming';
 import { linkPreview } from './linkPreview';
 import { deleteMessage, type IncomingNote, sendVoiceNote, sendVoiceNoteToThread, transcribeVoiceNote, type VoiceNoteStore } from './voiceNotes';
 import { receiveOutboxFile } from './runOutbox';
+import type { KeyCheck } from './keyCheck';
 import { approveSecret, type OrgSecretStore, rejectSecret, removeSecret, replaceSecret, storeSecret } from './orgSecrets';
 
 /** Calls from Google service accounts, not people: the scheduler's tick (ordago-agents-in-ghostaff.md). */
@@ -99,6 +100,8 @@ export interface AppDeps extends Deps {
   pushes?: PushDrain;
   /** The organisation's keys' rows (orgSecrets.ts); off when not configured. */
   orgSecrets?: OrgSecretStore;
+  /** Tries a new key with its maker before it is stored (keyCheck.ts); none: stored unchecked. */
+  keyCheck?: KeyCheck;
   /** Ghostaff's WhatsApp number and Instagram account (channels/); off when neither is configured. */
   channels?: ChannelDeps;
   /** A push to a record syncing its organisation at once (recordPush.ts); off when not configured. */
@@ -655,7 +658,7 @@ export function createApp(deps: AppDeps) {
   // owner); owners decide and remove. Values are never logged nor echoed, and no answer is cached.
   const keys = () => {
     if (!deps.orgSecrets) throw new Refusal(503, 'unavailable', 'keys are off here');
-    return { store: deps.orgSecrets, vault: deps.vault, now: deps.now };
+    return { store: deps.orgSecrets, vault: deps.vault, now: deps.now, check: deps.keyCheck };
   };
   const KEY_BODY = bodyLimit({ maxSize: 128 * 1024, onError: (c) => c.json({ error: 'value_too_long', message: 'the value is longer than 64 KB' }, 413) });
   app.post('/orgs/:orgId/secrets', KEY_BODY, async (c) => {

@@ -12,6 +12,7 @@ import { isSecretName } from '@ghostaff/shared/record';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type Membership, Refusal, requireMember, requireOwner } from './connections';
 import { agentSecretName, pendingSecretName, type Vault } from './vault';
+import { type KeyFacts, type KeyCheck, checkableMaker, MAKER_NAMES } from './keyCheck';
 import { log, nameOnly } from './log';
 
 /** An org_secrets row as the engine reads and writes it (service role). */
@@ -51,6 +52,8 @@ export interface OrgSecretDeps {
   store: OrgSecretStore;
   vault: Vault;
   now?: () => Date;
+  /** Tries a new value with its maker before anything is written (keyCheck.ts); none: stored unchecked. */
+  check?: KeyCheck;
 }
 
 /** What the app gets back: the row without who is behind the names. */
@@ -93,6 +96,13 @@ function nameOf(raw: unknown): string {
   return raw;
 }
 
+/** Refuses a value its maker turns down, before anything is written; the value is never in the refusal. */
+async function tried(deps: OrgSecretDeps, key: KeyFacts, value: string): Promise<void> {
+  if (!deps.check || (await deps.check(key, value)) !== 'refused') return;
+  const maker = checkableMaker(key);
+  throw new Refusal(422, 'key_refused', `${maker ? MAKER_NAMES[maker] : 'the maker'} turned the key down`);
+}
+
 const stamp = (deps: OrgSecretDeps) => (deps.now ?? (() => new Date()))().toISOString();
 
 async function existing(deps: OrgSecretDeps, orgId: string, name: string): Promise<OrgSecretRecord> {
@@ -115,6 +125,7 @@ export async function storeSecret(deps: OrgSecretDeps, userId: string, orgId: un
   const name = nameOf(input.name === undefined || input.name === null ? secretNameFromLabel(label) : input.name);
   const maker = input.maker ?? null;
   if (maker !== null && (typeof maker !== 'string' || !/^[a-z][a-z0-9-]{0,40}$/.test(maker))) throw new Refusal(400, 'bad_request', 'not a maker id');
+  await tried(deps, { maker, name, label }, value);
 
   const now = stamp(deps);
   const owner = member.role === 'owner';
@@ -153,6 +164,7 @@ export async function replaceSecret(deps: OrgSecretDeps, userId: string, orgId: 
   const name = nameOf(rawName);
   const value = valueOf(body);
   const before = await existing(deps, org, name);
+  await tried(deps, before, value);
   const now = stamp(deps);
   if (member.role === 'owner') {
     await deps.vault.put(agentSecretName(org, name), value, { org_id: org, ...LIVE });
