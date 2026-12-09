@@ -31,7 +31,7 @@ Jaime, 2026-11-30: a chat with Ghostaff inside WhatsApp and inside Instagram, «
 6. **What the person sees in WhatsApp in PR 1:** «Listo…» when linked, the blue ticks on each message stored, and «Esto no lo he podido guardar: …» with the reason for what can't be. Dirección's answer is in the app (and its push); in WhatsApp it is PR 3.
 7. **What isn't a file:** a place becomes a line with a map link; a contact, its name, phones and emails; any audio, recorded or forwarded, a voice note.
 8. **One answer per batch:** forwarding five photos is five webhooks. Each message's request waits 5 seconds from when it started; then the newest one answers, and a voice note still being transcribed holds the answer until it is (its own request answers then).
-9. **The row is «WhatsApp» in Perfil/Empresa of every space**, under «Tu foto»: the link is the person's, not the space's. It shows only when the engine has the number on.
+9. **The row is «WhatsApp» in Perfil/Empresa of every space**, under «Tu foto» (since empresa-equipo-decision.md, on Empresa › Tu cuenta): the link is the person's, not the space's. It shows only when the engine has the number on.
 10. **The keys go in with `scripts/engine-secret.sh`**, not `connector-app.sh`, which takes only connectors of `connectors.ts`.
 
 ## Decisions (Jaime, 2026-12-02)

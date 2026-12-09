@@ -52,8 +52,8 @@ export function ConnectorLogo({ id, name, size = 40 }: { id: string; name: strin
  * One of the organisation's keys (Conexiones › Claves, Empresa): its maker's logo when we have it, the maker it
  * was stored with or the one its name says (keyMaker), else a key on a quiet tile.
  */
-export function KeyLogo({ maker, name, size = 40 }: { maker: string | null; name: string; size?: number }) {
-  const id = keyMaker(maker, name);
+export function KeyLogo({ maker, name, keyName, size = 40 }: { maker: string | null; name: string; keyName?: string; size?: number }) {
+  const id = keyMaker(maker, name, keyName ?? '');
   if (id && BRAND_LOGOS[id]) return <ConnectorLogo id={id} name={name} size={size} />;
   return <GlyphTile icon={Key} size={size} />;
 }

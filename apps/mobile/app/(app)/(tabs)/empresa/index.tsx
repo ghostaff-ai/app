@@ -30,7 +30,8 @@ import { usePalette } from '@/lib/theme';
 // what the main agent filed (business-brain.md), Registro, Archivos and who it
 // works with outside (external-parties.md); and at the end its name and logo for
 // a company's owner, «Tu cuenta» (your photo, WhatsApp and Instagram, yours in
-// every space), switching and signing out. Each agent's goals are in Equipo.
+// every space), switching and signing out. Each agent's goals (AreaGoals) move to
+// Equipo's cards (decision 4).
 
 /** How many keys Empresa lists before «Ver las n claves». */
 const KEYS_SHOWN = 5;

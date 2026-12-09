@@ -346,5 +346,11 @@ describe('the maker of a key stored without one, for its logo', () => {
     expect(keyMaker(null, 'Clave')).toBeNull();
     expect(keyMaker(null, 'Contraseña del banco')).toBeNull();
     expect(keyMaker(null, 'stripes')).toBeNull();
+    expect(keyMaker(null, 'Contraseña del correo')).toBeNull();
+    expect(keyMaker(null, 'MAKE_TARGET', 'close-account')).toBeNull();
+  });
+
+  it('looks at the vault name when the label says nothing', () => {
+    expect(keyMaker(null, 'Clave de pagos', 'stripe-live')).toBe('stripe');
   });
 });

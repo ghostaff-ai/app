@@ -28,7 +28,7 @@ export function AiSpend({
   const c = usePalette();
   const spend = monthSpend(usage.rows, usage.month);
   const subscriptions = aiAccounts.filter((a) => a.provider === 'claude');
-  const total = spend.costUsd !== null && spend.costUsd > 0 ? spend.costUsd : null;
+  const total = spend.costUsd;
   const said = usage.error
     ? 'No hemos podido leer el gasto de este mes'
     : !usage.loaded

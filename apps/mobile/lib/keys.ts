@@ -46,10 +46,13 @@ export function keyErrorMessage(e: unknown): string {
 /** Lowercase words without accents: «API de Notión» → «api de notion». */
 const words = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join(' ');
 
+/** Makers whose name is also an everyday word («Correo», «Close», «Make»): a key that says one names no maker. */
+const EVERYDAY = new Set(['correo', 'close', 'make', 'square', 'gamma', 'linear', 'tally', 'monday com', 'analytics']);
+
 /** The catalogue's makers by their name in words, the longest first: «google search console» is found before «google». */
 const MAKERS = (CONNECTORS as readonly CatalogueConnector[])
   .map((c) => ({ id: c.id, name: words(c.name) }))
-  .filter((c) => c.name)
+  .filter((c) => c.name && !EVERYDAY.has(c.name))
   .sort((a, b) => b.name.length - a.name.length);
 
 /**
@@ -61,7 +64,7 @@ export function keyMaker(maker: string | null, ...texts: string[]): string | nul
   if (maker) return maker;
   for (const text of texts) {
     const said = ` ${words(text)} `;
-    const found = MAKERS.find((m) => said.includes(` ${m.name} `) || said.includes(` ${m.id} `));
+    const found = MAKERS.find((m) => said.includes(` ${m.name} `));
     if (found) return found.id;
   }
   return null;

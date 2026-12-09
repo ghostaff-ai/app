@@ -87,10 +87,11 @@ export function useAiUsage(orgId: string | null) {
 export function useMonthAiUsage(orgId: string | null) {
   const [read, setRead] = useState<{ orgId: string; month: string; rows: AiUsageDay[] } | null>(null);
   const [error, setError] = useState(false);
-  const current = useRef(orgId);
-  current.current = orgId;
+  // Only the latest read counts: the first focus and the mount both read, and an older answer arriving last must not win.
+  const latest = useRef(0);
   const load = useCallback(async () => {
     if (!orgId) return;
+    const mine = ++latest.current;
     const now = new Date();
     const month = madridMonth(now);
     // Today's day of the month, and one more: listAiUsage counts back in whole days, and a change of time
@@ -98,17 +99,18 @@ export function useMonthAiUsage(orgId: string | null) {
     const days = Number(now.toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }).slice(8, 10)) + 1;
     try {
       const rows = await listAiUsage(supabase, orgId, days, now);
-      if (current.current !== orgId) return;
+      if (mine !== latest.current) return;
       setRead({ orgId, month, rows });
       setError(false);
     } catch {
-      if (current.current === orgId) setError(true);
+      if (mine === latest.current) setError(true);
     }
   }, [orgId]);
   useEffect(() => {
     setError(false);
     void load();
   }, [load]);
+  // A read started for another organisation is never shown: `latest` moved on with the switch, and `read` names its organisation.
   const mine = read && read.orgId === orgId ? read : null;
   return { rows: mine?.rows ?? [], month: mine?.month ?? madridMonth(), loaded: !!mine, error: error && !!orgId, reload: load };
 }

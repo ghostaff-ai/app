@@ -252,7 +252,7 @@ export function KeyListRow({ row, selected, chevron, onPress }: { row: KeyRow; s
   return (
     <ListRow
       testID={`key-${row.name}`}
-      leading={<KeyLogo maker={row.secret?.maker ?? null} name={label} size={36} />}
+      leading={<KeyLogo maker={row.secret?.maker ?? null} name={label} keyName={row.name} size={36} />}
       title={label}
       subtitle={users.length ? namesList(users) : 'Ningún agente la usa'}
       trailing={flag ? <Text className={`text-footnote font-medium ${flag === 'Por aprobar' ? 'text-muted' : 'text-no'}`}>{flag}</Text> : undefined}
