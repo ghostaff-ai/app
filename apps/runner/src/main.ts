@@ -19,7 +19,8 @@
 // in its environment but its credential, HOME, PATH and LANG, its Google Cloud and the organisation's
 // secrets its agent row names (every one of them hidden from what this process prints, keeps and reports).
 // It keeps Claude Code's stream-json, redacted, in a file of its own, and serves the agent its earlier runs
-// on 127.0.0.1 (pastRuns.ts). At the end, or on any crash before it, it sends the transcript and reports to
+// on 127.0.0.1 (pastRuns.ts), and its organisation's connected accounts' tools as an MCP server there
+// (accountTools.ts). At the end, or on any crash before it, it sends the transcript and reports to
 // the engine (best effort).
 
 import { spawn } from 'node:child_process';
@@ -27,6 +28,7 @@ import { chmodSync, chownSync, closeSync, existsSync, mkdirSync, mkdtempSync, op
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { gzipSync } from 'node:zlib';
+import { mcpConfig, serveAccountTools } from './accountTools';
 import { output, run as runCommand } from './exec';
 import { PUSH_RULES, recordDir } from './guard';
 import { outboxDir, outboxNote, readOutbox } from './outbox';
@@ -355,6 +357,24 @@ async function main(): Promise<number> {
     (path, body) => callEngine(`/runs/${run}${path}`, { ...body, nonce }),
     (e) => console.error('earlier runs not read', crashText(e, secrets)),
   );
+  // The connected accounts' tools, asked of the engine with this run's nonce (accountTools.ts). Their config is
+  // in a folder of root's the agent can read, not change: a run without them, or whose list failed, has none.
+  const accountTools = spec.accountTools
+    ? await serveAccountTools(
+        (path, body) => callEngine(`/runs/${run}${path}`, { ...body, nonce }),
+        (e) => console.error('account tools', crashText(e, secrets)),
+      )
+    : null;
+  let mcpConfigPath: string | null = null;
+  const mcpDir = accountTools ? mkdtempSync('/tmp/ghostaff-mcp-') : null;
+  if (accountTools && mcpDir) {
+    secrets.push(accountTools.token);
+    chmodSync(mcpDir, 0o711);
+    mcpConfigPath = join(mcpDir, 'mcp.json');
+    writeFileSync(mcpConfigPath, mcpConfig(accountTools), { mode: 0o640 });
+    chownSync(mcpConfigPath, 0, ids.gid);
+    chmodSync(mcpConfigPath, 0o640);
+  }
   // Root's folder (0700): the agent can neither read the transcript nor change what is sent.
   const transcriptDir = mkdtempSync('/tmp/ghostaff-transcript-');
   try {
@@ -432,12 +452,12 @@ async function main(): Promise<number> {
       );
     let ran =
       resumeSession && spec.resume
-        ? await claude([...claudeArgs(spec), '--resume', resumeSession], spec.resume.prompt + resumeNote)
-        : await claude(claudeArgs(spec), spec.prompt);
+        ? await claude([...claudeArgs(spec, mcpConfigPath), '--resume', resumeSession], spec.resume.prompt + resumeNote)
+        : await claude(claudeArgs(spec, mcpConfigPath), spec.prompt);
     // Claude Code could not carry on the session (it never started it): start over, as the prompt says.
     if (resumeSession && !ran.sessionId) {
       console.error('the session did not resume; starting over');
-      ran = await claude(claudeArgs(spec), spec.prompt);
+      ran = await claude(claudeArgs(spec, mcpConfigPath), spec.prompt);
     }
     const { code, last, usage, rateLimit } = ran;
     const result = resultOf(last);
@@ -479,6 +499,8 @@ async function main(): Promise<number> {
     tokens.close();
     google?.close();
     past.close();
+    accountTools?.close();
+    if (mcpDir) rmSync(mcpDir, { recursive: true, force: true });
   }
 }
 
