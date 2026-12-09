@@ -131,6 +131,8 @@ If the photo in step 1 shows a site on WordPress.com (or Wix), the guide hands o
 4. **Mail to the agents' addresses:** the first slice needs none (the application password replaces an invitation). Receiving mail at `<agent>@<org>.ghostaff.ai` waits for kind C's inbound mail in [connectors.md](../ongoing/connectors.md).
 5. **Live screen sharing on the web:** the same loop on a frame every few seconds or on demand. Privacy: what is on screen besides the app.
 
+6. **A guide's secret as an `org_secrets` key** (from secrets-from-the-app, 2026-12-09, pick 4a): guides should write the same kind runner agents read (`org-<org>-secret-<name>` plus its row), so a runner agent can use what a guide got. A guide's secret is structured (user and password, or a header) for chat tools, so this needs its own design before it is built.
+
 ## Builds on
 
 - [connector-in-chat.md](../ongoing/connector-in-chat.md): the card, `account_asks`, resume.
