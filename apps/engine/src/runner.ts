@@ -150,6 +150,11 @@ export interface RunnerStore {
    * the vault, for Conexiones › Claves. A name with no row is left alone.
    */
   noteSecrets(orgId: string, used: string[], missing: string[]): Promise<void>;
+  /**
+   * Of these key names, the ones the organisation has no live value for: no row, a member's value still
+   * waiting for an owner, or a row a run found empty in the vault (noteSecrets). Each with what a person reads.
+   */
+  missingKeys(orgId: string, names: string[]): Promise<{ name: string; label: string }[]>;
 }
 
 export interface RunnerDeps {

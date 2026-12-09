@@ -17,7 +17,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type AgentGhost, atLimit, type ChatMessage, interviewProgress, isDocumentPart, isForwardPart, isVoicePart, type Limits, MAIN_AGENT_NAME, messageText, type OrganizationKind, splitMentions, type TokenUsage } from '@ghostaff/shared';
-import type { AccountAskPart, ActionPart, DecisionPart, EditableField, GuidePart, QuickRepliesPart, WayInPart } from '@ghostaff/shared';
+import type { AccountAskPart, ActionPart, DecisionPart, EditableField, GuidePart, KeyAskPart, QuickRepliesPart, WayInPart } from '@ghostaff/shared';
 import type { CheckInKey } from '@ghostaff/shared';
 import { checkInLine } from './checkIns';
 import { wayTools, type WaysInStore, WAYS_LINE } from './waysIn';
@@ -207,7 +207,7 @@ export interface ChatStore extends ContextStore {
 }
 
 /** A card in an agent's message, after its text. */
-export type Card = ActionPart | AccountAskPart | GuidePart | DecisionPart | QuickRepliesPart | WayInPart;
+export type Card = ActionPart | AccountAskPart | GuidePart | DecisionPart | QuickRepliesPart | WayInPart | KeyAskPart;
 
 export interface ModelTurn {
   role: 'user' | 'assistant';

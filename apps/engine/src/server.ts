@@ -48,6 +48,7 @@ import type { ChatDeps } from './chat';
 import { retryPausedReplies } from './chat';
 import { linkTools } from './links';
 import { cloudRunLauncher, supabaseJobStore, supabaseRunnerStore, supabaseSpareStore } from './jobsStore';
+import { makerKeyCheck } from './keyCheck';
 import { supabaseOrgSecretStore } from './orgSecrets';
 import { supabaseTranscriptStore, sweepTranscripts } from './transcripts';
 import { drainSoon, pushFromEnv, pushTick, supabaseOutboxStore } from './notify';
@@ -498,6 +499,7 @@ const app = createApp({
   mailboxes,
   guides: { chat: chatDeps, store: guideStore, accesses: guided, vault },
   orgSecrets: supabaseOrgSecretStore(admin),
+  keyCheck: makerKeyCheck(),
   cron,
   ...(channels ? { channels } : {}),
   recordPush,

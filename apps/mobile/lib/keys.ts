@@ -36,6 +36,8 @@ export function keyErrorMessage(e: unknown): string {
     case 'nothing_pending':
     case 'conflict':
       return 'Alguien la cambió mientras tanto. Mira cómo está ahora.';
+    case 'key_refused':
+      return 'El servicio dice que esta clave no es válida. Cópiala otra vez desde su web y vuelve a probar.';
     case 'gone':
       return 'El valor que esperaba ya no está guardado. Hay que volver a guardarlo.';
     default:

@@ -2,11 +2,11 @@
 // Cloud Run's API as the engine's own service account, which Órdago's project
 // lets start each agent's job (`lanzan` in ghostaff-ai/agents' proyecto.yaml).
 
-import { limitsFromRow } from '@ghostaff/shared';
+import { limitsFromRow, secretLabelFromName } from '@ghostaff/shared';
 import type { AgentRepo, AgentSecrets } from '@ghostaff/shared/record';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { GoogleAuth } from 'google-auth-library';
-import type { ChatAgent } from './chat';
+import type { Card, ChatAgent } from './chat';
 import { type JobStore, type LaunchJob, RunBusy, type RunRecord } from './jobs';
 import { MAIN_AGENT_RUN, type RunnerAgent, type RunnerStore } from './runner';
 import type { SpareStore } from './spareCredit';
@@ -49,6 +49,11 @@ const toRun = (r: Record<string, string | null>): RunRecord => ({
 
 /** `afterAgentWrite` runs after each post of agent messages, as in `supabaseChatStore`. */
 export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?: () => void } = {}): JobStore {
+  /** The posted message's cards under its text: the posting functions take only text. */
+  const withCards = async (id: string, text: string, cards: Card[]) => {
+    if (!cards.length) return;
+    check(await admin.from('messages').update({ parts: [{ type: 'text', text }, ...cards] }).eq('id', id));
+  };
   return {
     async job(agentId) {
       const r = check(
@@ -131,12 +136,14 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
         brief: r.brief,
       }));
     },
-    async postToAgentChat(agent, text) {
-      check(await admin.rpc('post_to_agent_chat', { target_agent: agent.id, body: text }));
+    async postToAgentChat(agent, text, cards = []) {
+      const id = check(await admin.rpc('post_to_agent_chat', { target_agent: agent.id, body: text })) as string;
+      await withCards(id, text, cards);
       opts.afterAgentWrite?.();
     },
-    async postInThread(threadId, agent, text) {
-      check(await admin.rpc('post_in_thread', { target_thread: threadId, target_agent: agent.id, body: text }));
+    async postInThread(threadId, agent, text, cards = []) {
+      const id = check(await admin.rpc('post_in_thread', { target_thread: threadId, target_agent: agent.id, body: text })) as string;
+      await withCards(id, text, cards);
       opts.afterAgentWrite?.();
     },
   };
@@ -204,6 +211,23 @@ export function supabaseRunnerStore(admin: SupabaseClient): RunnerStore {
       if (used.length) check(await admin.from('org_secrets').update({ last_used_at: now, status: 'ok' }).eq('org_id', orgId).in('name', used).select('id'));
       if (missing.length)
         check(await admin.from('org_secrets').update({ status: 'missing' }).eq('org_id', orgId).in('name', missing).not('stored_at', 'is', null).select('id'));
+    },
+    async missingKeys(orgId, names) {
+      if (!names.length) return [];
+      const rows =
+        check(
+          await admin
+            .from('org_secrets')
+            .select('name, label, stored_at, status')
+            .eq('org_id', orgId)
+            .in('name', names)
+            .returns<{ name: string; label: string; stored_at: string | null; status: 'ok' | 'missing' }[]>(),
+        ) ?? [];
+      return names.flatMap((name) => {
+        const row = rows.find((r) => r.name === name);
+        if (row && row.stored_at !== null && row.status === 'ok') return [];
+        return [{ name, label: row?.label ?? secretLabelFromName(name) }];
+      });
     },
     async runnerAgent(agentId) {
       const r = check(await admin.from('agents').select(RUNNER_AGENT).eq('id', agentId).or(ON_RUNNER).maybeSingle<RunnerAgentRow>());

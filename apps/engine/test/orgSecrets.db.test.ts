@@ -10,7 +10,8 @@ import { randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { approveSecret, rejectSecret, removeSecret, replaceSecret, storeSecret, supabaseOrgSecretStore } from '../src/orgSecrets';
-import { supabaseRunnerStore } from '../src/jobsStore';
+import type { ChatAgent } from '../src/chat';
+import { supabaseJobStore, supabaseRunnerStore } from '../src/jobsStore';
 import { agentSecretName, MemoryVault, pendingSecretName } from '../src/vault';
 
 const url = process.env.SUPABASE_TEST_URL;
@@ -83,5 +84,26 @@ describe.skipIf(!url || !key)('the keys’ store, on Postgres', () => {
     ]);
     await supabaseRunnerStore(admin).noteSecrets(orgId, [], ['correo-info']);
     expect((await admin.from('org_secrets').select('status').eq('org_id', orgId).eq('name', 'correo-info').single()).data).toEqual({ status: 'missing' });
+  });
+
+  it('names the keys a run lacks: no row, a member’s value waiting, or one a run found empty', async () => {
+    // From the test above: correo-info was found empty, correo-gmail waits for an owner.
+    await storeSecret(deps(), users.owner, orgId, { label: 'ElevenLabs', name: 'elevenlabs', value: 'sk_eleven_live_value' });
+    const missing = await supabaseRunnerStore(admin).missingKeys(orgId, ['correo-gmail', 'correo-info', 'elevenlabs', 'sin-guardar']);
+    expect(missing).toEqual([
+      { name: 'correo-gmail', label: 'Gmail' },
+      { name: 'correo-info', label: 'Correo' },
+      { name: 'sin-guardar', label: 'Sin guardar' },
+    ]);
+  });
+
+  it('posts a run’s words in its agent’s chat with the cards under them', async () => {
+    const agent = await admin.from('agents').insert({ org_id: orgId, name: 'Productor', ghost: 'base', department: 'marketing' }).select('id, org_id, name').single();
+    if (agent.error) throw agent.error;
+    const card = { type: 'key_ask', name: 'elevenlabs', label: 'ElevenLabs' } as const;
+    const chatAgent = { id: agent.data.id, orgId, name: 'Productor' } as unknown as ChatAgent;
+    await supabaseJobStore(admin).postToAgentChat(chatAgent, 'Me falta la clave.', [card]);
+    const { data } = await admin.from('messages').select('parts').eq('author_agent', agent.data.id).single();
+    expect(data!.parts).toEqual([{ type: 'text', text: 'Me falta la clave.' }, card]);
   });
 });
