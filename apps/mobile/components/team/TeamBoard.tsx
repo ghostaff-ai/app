@@ -10,6 +10,7 @@ import { EmptyState, ErrorText, Loading, ScreenTitle } from '@/components/ui';
 import { generalChat, teamRows } from '@/lib/chat';
 import { useTeam } from '@/lib/hooks/useTeam';
 import { useTeamCards } from '@/lib/hooks/useTeamCards';
+import { useTrayCount } from '@/lib/hooks/useTrays';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useTabScreenTop } from '@/lib/tabs';
 import { cardHeadline, lastWord } from '@/lib/team/card';
@@ -23,11 +24,21 @@ import { usePalette } from '@/lib/theme';
 // cards stand in a grid, the Sede: every area's goal at a glance
 // (sede-and-trays.md, decision 1).
 
-/** What waits for you, all agents together: a tap opens Decisiones. */
-export function WaitingBanner({ count }: { count: number }) {
+/** What a banner says waits: the decisions, then the items in the agents' trays («Te esperan 2 decisiones y 40 por revisar»). */
+export function waitingWords(decisions: number, items: number): string | null {
+  const parts = [
+    decisions > 0 ? (decisions === 1 ? '1 decisión' : `${decisions} decisiones`) : null,
+    items > 0 ? `${items} por revisar` : null,
+  ].filter((p): p is string => p !== null);
+  if (!parts.length) return null;
+  return `${decisions + items === 1 ? 'Te espera' : 'Te esperan'} ${parts.join(' y ')}`;
+}
+
+/** What waits for you, all agents together, decisions and trays' items: a tap opens Decisiones. */
+export function WaitingBanner({ decisions, items = 0 }: { decisions: number; items?: number }) {
   const c = usePalette();
-  if (count <= 0) return null;
-  const words = count === 1 ? 'Te espera 1 decisión' : `Te esperan ${count} decisiones`;
+  const words = waitingWords(decisions, items);
+  if (!words) return null;
   return (
     <Pressable
       testID="team-waiting"
@@ -54,14 +65,19 @@ export function TeamBoard() {
   const cards = useTeamCards(active?.id ?? null);
   const { reload: reloadTeam } = team;
   const { reload: reloadCards } = cards;
+  // The items waiting in the agents' trays count in the banner too (sede-and-trays.md).
+  const trays = useTrayCount(active?.id ?? null);
+  const { reload: reloadTrays } = trays;
   const reload = useCallback(() => {
     reloadTeam();
     void reloadCards();
-  }, [reloadTeam, reloadCards]);
+    void reloadTrays();
+  }, [reloadTeam, reloadCards, reloadTrays]);
   useFocusEffect(
     useCallback(() => {
       void reloadCards();
-    }, [reloadCards]),
+      void reloadTrays();
+    }, [reloadCards, reloadTrays]),
   );
   if (!active) return null;
   if (agents.loading && agents.items.length === 0) return <Loading />;
@@ -105,9 +121,9 @@ export function TeamBoard() {
         <EmptyState icon={UsersThree} title="Aún no hay nadie en el equipo" body="Quien es propietario de la empresa incorpora a los agentes." />
       ) : null}
 
-      {waitingTotal > 0 ? (
+      {waitingTotal + trays.count > 0 ? (
         <View className="mt-4">
-          <WaitingBanner count={waitingTotal} />
+          <WaitingBanner decisions={waitingTotal} items={trays.count} />
         </View>
       ) : null}
 
