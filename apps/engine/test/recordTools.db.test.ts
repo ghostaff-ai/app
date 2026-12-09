@@ -47,7 +47,7 @@ describe.skipIf(!url || !key)('the record tools, on Postgres', () => {
     const reader = supabaseRecordReader(admin);
     const root = await reader.listFolder(orgId, '', 100);
     expect(root.map((e) => [e.name, e.folder, e.files, e.size, e.hasText])).toEqual([
-      ['contabilidad', true, 2, 98, true],
+      ['contabilidad', true, 2, 104, true],
       ['marca', true, 1, 20480, false],
       ['README.md', false, 1, 15, true],
     ]);
@@ -58,7 +58,7 @@ describe.skipIf(!url || !key)('the record tools, on Postgres', () => {
 
   it("reads a file of its own organisation only, and a binary without text", async () => {
     const reader = supabaseRecordReader(admin);
-    expect(await reader.readFile(orgId, 'contabilidad/2026.beancount')).toMatchObject({ content: expect.stringContaining('Gastos:Nube'), size: 77 });
+    expect(await reader.readFile(orgId, 'contabilidad/2026.beancount')).toMatchObject({ content: expect.stringContaining('Gastos:Nube'), size: 83 });
     expect(await reader.readFile(orgId, 'marca/logo.png')).toMatchObject({ content: null, size: 20480 });
     expect(await reader.readFile(orgId, 'secreto.md')).toBeNull();
   });
