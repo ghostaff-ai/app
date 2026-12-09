@@ -1,10 +1,15 @@
 # Órdago's record into our record store (the flip)
 
 **Priority:** medium — there is one master, so nothing is at risk, and Órdago's memory works on GitHub (decision 6); but no server hook guards what Órdago's agents push, its data is not on our storage, and the migration of its agents does not end until it moves
-**Gate:** none
-**Next:** the migration that drops `record_installation`, A's follow-up (A landed in #196, 2026-12-08). The door (C), and with it G, E and D, waits on open decision 7
+**Gate:** blocked:paused by Álvaro (2026-12-10): Órdago stays on GitHub and no door is built until a customer asks to clone their record or an agent writes where it should not (recheck then)
+**Next:** nothing until the gate fires; then decision 7 starts from the free route (a Cloud Run service forwarding git smart-HTTP to the VM through Direct VPC egress, ~0 $, to prove under Cloud Run's 32 MiB request cap) before the load balancer (~18–25 $ a month per environment). The migration that drops `record_installation` (A's follow-up) can still land
 
 **Goal:** When Órdago is made again in production, its record is born in production's record store (Forgejo on the VM `record-store`) with the whole history of `ordago-app/business`; people push to it through an authenticated door, GitHub becomes a read-only copy, and nothing that reads or writes the record today breaks. On the beta nothing changes: Órdago keeps its GitHub record there.
+
+
+## Paused (Álvaro, 2026-12-10)
+
+The model stays: a record is files with history, the database is the app's projection, and Forgejo is the internal store for organisations that never touch git (about 17 $ a month per environment: the VM, its disk and snapshots; Forgejo and git are free). What is paused is Órdago's move off GitHub and the public door. The move costs a public entry point, a mirror and a change in how both founders work, for a small visible gain; Claude Code on the web works only with GitHub; and the only people who push by hand are the founders. It comes back when a customer asks to clone their record, or when an agent writes on Órdago's GitHub record where the server hook would have refused it.
 
 ## Context
 
