@@ -1,8 +1,8 @@
 # The main agent changes the app's settings
 
 **Priority:** high — Álvaro (2026-11-23) wants this from the start: everything an organisation can configure, its agents can configure too
-**Gate:** none
-**Next:** build «Deshacer» on a done settings card (Open, first item: the before state is already on the card). The beta check (ask Dirección to take Google away from one agent, approve the card, see its Herramientas) is a founder's
+**Gate:** decision:a settings change an agent proposes on its own in a routine: (a) it reads a members-only view and its cards go to the owners' Decisiones (pick), (b) the engine acts as the routine's creator, or (c) wait (Álvaro's decision 39 of 2026-12-09)
+**Next:** a founder checks «Deshacer» on the beta (ask Dirección to take Google away from one agent, approve the card, press «Deshacer», see Herramientas back as before); once decision 39 is answered, build the agent-initiated change. «Deshacer» landed in #221 (1b42034, 2026-12-09); Open item 4 already holds for the ghostaff runner (runTools.ts restrictTo)
 
 ## The idea (Álvaro, 2026-11-23)
 
