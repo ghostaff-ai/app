@@ -36,6 +36,15 @@ describe('your profile photo', () => {
   });
 });
 
+describe('your notifications', () => {
+  it('opens Notificaciones', async () => {
+    mockActive = { id: 'o1', slug: 'o', name: 'Panadería', kind: 'company', role: 'member', displayName: 'Ana' };
+    await render(<Cuenta />);
+    fireEvent.press(screen.getByText('Notificaciones'));
+    expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/empresa/notificaciones');
+  });
+});
+
 describe('your WhatsApp', () => {
   const space: Space = { id: 'p1', slug: 'personal', name: 'Personal', kind: 'personal', role: 'owner', displayName: 'Ana' };
 

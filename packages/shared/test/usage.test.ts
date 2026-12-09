@@ -10,6 +10,8 @@ describe('the screen a path is', () => {
     expect(usageScreenOf('/chat/5b2c0d1e-aaaa')).toBe('chat');
     expect(usageScreenOf('/agente/5b2c/ajustes')).toBe('agente_ajustes');
     expect(usageScreenOf('/agente/5b2c/memoria/notas/x.md')).toBe('agente_memoria');
+    expect(usageScreenOf('/agente/5b2c/notificaciones')).toBe('notificaciones');
+    expect(usageScreenOf('/empresa/notificaciones/5b2c')).toBe('notificaciones');
     expect(usageScreenOf('/agente/5b2c')).toBe('agente');
     expect(usageScreenOf('/empresa/conexiones/ia/claude')).toBe('empresa_conexiones');
     expect(usageScreenOf('/empresa/editar')).toBe('empresa');

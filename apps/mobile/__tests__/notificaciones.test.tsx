@@ -1,0 +1,130 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import Notificaciones from '@/app/(app)/(tabs)/empresa/notificaciones';
+import NotificacionesDeUnEspacio from '@/app/(app)/(tabs)/empresa/notificaciones/[org]';
+import HoraDelResumen from '@/app/(app)/(tabs)/empresa/notificaciones/hora';
+import NotificacionesDelAgente from '@/app/(app)/agente/[id]/notificaciones';
+
+// «Notificaciones» under Tu cuenta, a space's switches and an agent's (decision-notifications.md, «Settings»).
+
+type Settings = { paused: boolean; dailyHour: number; mutes: Array<{ orgId: string; agentId: string | null; kind: string }> };
+let mockSettings: Settings;
+let mockParams: Record<string, string> = {};
+const company = { id: 'o1', slug: 'panaderia', name: 'Panadería', kind: 'company', role: 'member', displayName: 'Bea' };
+const personal = { id: 'p1', slug: 'personal', name: 'Personal', kind: 'personal', role: 'owner', displayName: 'Bea' };
+const redes = { id: 'a2', orgId: 'o1', name: 'Redes', ghost: 'redes', department: 'marketing', runner: 'chat', isMain: false };
+
+jest.mock('@/lib/tabs', () => ({ useTabStackScreenTop: () => 0 }));
+jest.mock('@/lib/haptics', () => ({ selection: jest.fn() }));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), back: jest.fn() },
+  Stack: { Screen: () => null },
+  useFocusEffect: (f: () => void) => require('react').useEffect(f, [f]),
+  useLocalSearchParams: () => mockParams,
+}));
+jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: company, organizations: [company, personal] }) }));
+jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@ghostaff/shared/services', () =>
+  require('@/test/fakeServices').fakeServices({
+    getPushSettings: jest.fn(async () => mockSettings),
+    setPushSwitch: jest.fn(async () => undefined),
+    setPushPaused: jest.fn(async () => undefined),
+    setDailyPushHour: jest.fn(async () => undefined),
+    listAgents: jest.fn(async () => [redes]),
+    getAgent: jest.fn(async () => redes),
+  }),
+);
+const services = jest.requireMock('@ghostaff/shared/services');
+const { router } = jest.requireMock('expo-router');
+
+beforeEach(() => {
+  mockSettings = { paused: false, dailyHour: 9, mutes: [] };
+  mockParams = {};
+  jest.clearAllMocks();
+});
+
+describe('Notificaciones', () => {
+  it('starts with everything on, the summary at 9 and each space to open', async () => {
+    await render(<Notificaciones />);
+    expect(await screen.findByText('9:00')).toBeOnTheScreen();
+    expect(screen.getByTestId('push-all').props.value).toBe(true);
+    fireEvent.press(screen.getByText('Personal'));
+    expect(router.push).toHaveBeenCalledWith('/empresa/notificaciones/p1');
+  });
+
+  it('turns everything off at once, and says so', async () => {
+    await render(<Notificaciones />);
+    await act(async () => fireEvent(await screen.findByTestId('push-all'), 'valueChange', false));
+    expect(services.setPushPaused).toHaveBeenCalledWith({}, true);
+    expect(screen.getByText('Ahora no te llega ningún aviso.')).toBeOnTheScreen();
+    expect(screen.queryByText('Panadería')).toBeNull();
+  });
+
+  it('shows the switch back and the error when the database refuses', async () => {
+    services.setPushPaused.mockRejectedValueOnce(new Error('sin red'));
+    await render(<Notificaciones />);
+    await act(async () => fireEvent(await screen.findByTestId('push-all'), 'valueChange', false));
+    await waitFor(() => expect(screen.getByTestId('push-all').props.value).toBe(true));
+    expect(services.getPushSettings).toHaveBeenCalledTimes(2);
+  });
+
+  it('marks a space switched off', async () => {
+    mockSettings.mutes = [{ orgId: 'o1', agentId: null, kind: 'all' }];
+    await render(<Notificaciones />);
+    expect(await screen.findByText('Apagados')).toBeOnTheScreen();
+  });
+});
+
+describe('the summary\'s hour', () => {
+  it('saves the hour chosen and goes back', async () => {
+    await render(<HoraDelResumen />);
+    await act(async () => fireEvent.press(await screen.findByText('7:00')));
+    expect(services.setDailyPushHour).toHaveBeenCalledWith({}, 7);
+    expect(router.back).toHaveBeenCalled();
+  });
+});
+
+describe('a space\'s notifications', () => {
+  it('switches a company\'s General off, and lists its agents with what each sends', async () => {
+    mockParams = { org: 'o1' };
+    mockSettings.mutes = [{ orgId: 'o1', agentId: 'a2', kind: 'reply' }];
+    await render(<NotificacionesDeUnEspacio />);
+    expect(await screen.findByText('Solo fallos')).toBeOnTheScreen();
+    await act(async () => fireEvent(screen.getByTestId('push-org-general'), 'valueChange', false));
+    expect(services.setPushSwitch).toHaveBeenCalledWith({}, { orgId: 'o1', agentId: null, kind: 'general', on: false });
+    fireEvent.press(screen.getByText('Redes'));
+    expect(router.push).toHaveBeenCalledWith('/agente/a2/notificaciones');
+  });
+
+  it('has no General in a personal space', async () => {
+    mockParams = { org: 'p1' };
+    await render(<NotificacionesDeUnEspacio />);
+    expect(await screen.findByTestId('push-org-daily')).toBeOnTheScreen();
+    expect(screen.queryByTestId('push-org-general')).toBeNull();
+  });
+
+  it('hides the rest while the whole space is off', async () => {
+    mockParams = { org: 'o1' };
+    mockSettings.mutes = [{ orgId: 'o1', agentId: null, kind: 'all' }];
+    await render(<NotificacionesDeUnEspacio />);
+    expect(await screen.findByText('No te llega nada de Panadería.')).toBeOnTheScreen();
+    expect(screen.queryByTestId('push-org-daily')).toBeNull();
+  });
+});
+
+describe('an agent\'s notifications', () => {
+  it('switches its answers and its failures apart', async () => {
+    mockParams = { id: 'a2' };
+    await render(<NotificacionesDelAgente />);
+    await act(async () => fireEvent(await screen.findByTestId('push-agent-failed'), 'valueChange', false));
+    expect(services.setPushSwitch).toHaveBeenCalledWith({}, { orgId: 'o1', agentId: 'a2', kind: 'failed', on: false });
+    expect(screen.getByTestId('push-agent-reply').props.value).toBe(true);
+    expect(screen.getByTestId('push-agent-failed').props.value).toBe(false);
+  });
+
+  it('says when its space is off', async () => {
+    mockParams = { id: 'a2' };
+    mockSettings.mutes = [{ orgId: 'o1', agentId: null, kind: 'all' }];
+    await render(<NotificacionesDelAgente />);
+    expect(await screen.findByText('Tienes apagados los avisos de Panadería: no te llega nada de Redes.')).toBeOnTheScreen();
+  });
+});

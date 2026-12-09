@@ -157,6 +157,7 @@ describe('planDaily', () => {
   const cand = (p: Partial<Candidate> = {}): Candidate => ({
     userId: 'u1',
     timeZone: 'Europe/Madrid',
+    dailyHour: 9,
     orgId: 'o1',
     orgName: 'Órdago',
     waiting: 3,
@@ -190,6 +191,18 @@ describe('planDaily', () => {
   it('is still due at 11:59 and no longer at 12:00', () => {
     expect(planDaily(at('2026-11-25T10:59:00Z'), [cand()])).toHaveLength(1);
     expect(planDaily(at('2026-11-25T11:00:00Z'), [cand()])).toEqual([]);
+  });
+
+  it('comes at the hour the person chose', () => {
+    expect(planDaily(at('2026-11-25T06:00:00Z'), [cand({ dailyHour: 7 })])).toHaveLength(1);
+    expect(planDaily(at('2026-11-25T05:59:00Z'), [cand({ dailyHour: 7 })])).toEqual([]);
+    expect(planDaily(at('2026-11-25T09:00:00Z'), [cand({ dailyHour: 7 })])).toEqual([]);
+  });
+
+  it('never goes out past midnight, which would be the next day\'s second one', () => {
+    expect(planDaily(at('2026-11-25T22:30:00Z'), [cand({ dailyHour: 23 })])).toHaveLength(1);
+    expect(planDaily(at('2026-11-25T23:10:00Z'), [cand({ dailyHour: 23 })])).toEqual([]);
+    expect(planDaily(at('2026-11-25T23:10:00Z'), [cand({ dailyHour: 22 })])).toEqual([]);
   });
 
   it('takes the date from the local clock, not UTC', () => {
@@ -373,7 +386,7 @@ describe('pushFromEnv', () => {
 });
 
 describe('pushTick', () => {
-  const due: Candidate = { userId: 'u1', timeZone: 'Europe/Madrid', orgId: 'o1', orgName: 'Órdago', waiting: 2 };
+  const due: Candidate = { userId: 'u1', timeZone: 'Europe/Madrid', dailyHour: 9, orgId: 'o1', orgName: 'Órdago', waiting: 2 };
   const nineInMadrid = new Date('2026-11-25T08:00:00Z');
 
   it('is off without a transport, and leaves the outbox alone', async () => {

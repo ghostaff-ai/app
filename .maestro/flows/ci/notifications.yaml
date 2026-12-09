@@ -1,0 +1,89 @@
+appId: ${APP_ID}
+name: A person chooses which notifications reach them, space by space and agent by agent
+---
+# «Notificaciones» under Tu cuenta (docs/plans/ongoing/decision-notifications.md, «Settings»).
+# A new owner opens it, finds everything on, switches the company's General off,
+# opens Dirección and switches its answers off, and on coming back sees that
+# Dirección now sends only its failures: read again from the database.
+- evalScript: ${output.email = 'e2e-push-' + Date.now() + '@ghostaff.test'}
+- evalScript: ${output.company = 'Avisos E2E ' + Date.now().toString().slice(-6)}
+- runFlow:
+    file: ../subflows/sign-in-email.yaml
+    env:
+      EMAIL: ${output.email}
+- extendedWaitUntil:
+    visible: "¿Cómo te llamas?"
+    timeout: 30000
+- tapOn: "Nombre y apellido"
+- inputText: "Eva E2E"
+- tapOn: "Seguir"
+- extendedWaitUntil:
+    visible: "¿Para qué vas a usar Ghostaff?"
+    timeout: 30000
+- tapOn: "Para mi empresa.*"
+- tapOn: "Seguir"
+- extendedWaitUntil:
+    visible: "Por ejemplo, Panadería Ana"
+    timeout: 15000
+- tapOn: "Por ejemplo, Panadería Ana"
+- inputText: ${output.company}
+- tapOn: "Crear"
+- extendedWaitUntil:
+    visible: "Conecta tu IA"
+    timeout: 30000
+- runScript:
+    file: ../../scripts/connect-ai.js
+    env:
+      COMPANY: ${output.company}
+      SUPABASE_URL: ${SUPABASE_URL}
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Dirección"
+    timeout: 60000
+- tapOn: "Empresa"
+- extendedWaitUntil:
+    visible:
+      id: "ai-spend"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "open-account"
+    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: "open-account"
+- extendedWaitUntil:
+    visible:
+      id: "open-notifications"
+    timeout: 15000
+- tapOn:
+    id: "open-notifications"
+- extendedWaitUntil:
+    visible: "9:00"
+    timeout: 20000
+- tapOn: ${output.company}
+- extendedWaitUntil:
+    visible:
+      id: "push-org-general"
+    timeout: 20000
+- tapOn:
+    id: "push-org-general"
+- extendedWaitUntil:
+    visible: "Todo"
+    timeout: 20000
+- tapOn: "Dirección"
+- extendedWaitUntil:
+    visible:
+      id: "push-agent-reply"
+    timeout: 20000
+- tapOn:
+    id: "push-agent-reply"
+- waitForAnimationToEnd:
+    timeout: 3000
+- back
+- extendedWaitUntil:
+    visible: "Solo fallos"
+    timeout: 20000

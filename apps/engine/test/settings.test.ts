@@ -43,7 +43,7 @@ describe('what the main agent may change (agent-settings.md)', () => {
   });
 
   it('only reads without an approval', () => {
-    expect(SETTING_TOOLS.filter((t) => !t.writes).map((t) => t.name)).toEqual(['settings_read', 'settings_read_routines', 'settings_read_external_parties']);
+    expect(SETTING_TOOLS.filter((t) => !t.writes).map((t) => t.name)).toEqual(['settings_read', 'settings_read_routines', 'settings_read_external_parties', 'settings_read_notifications']);
   });
 
   it('never lets an agent change its own accounts', async () => {
@@ -640,5 +640,91 @@ describe('keys an agent gets (secrets-from-the-app.md, slice 2)', () => {
     const { ctx, calls } = ctxWith(productor);
     await tool.run(ctx, { agent_id: main, keys: ['elevenlabs'] });
     expect(calls).toEqual([['set_agent_keys', { target_agent: main, names: ['elevenlabs'] }]]);
+  });
+});
+
+describe('a person\'s pushes as a setting (decision-notifications.md, «Settings»)', () => {
+  const main = '20000000-0000-0000-0000-000000000001';
+  const redes = '20000000-0000-0000-0000-000000000002';
+  const agentRows = [
+    { id: main, org_id: 'o', name: 'Secretaría', ghost: 'secretaria', is_main: true, department: 'direccion', member_default: 'talk', runner: 'chat', accounts: null, created_at: '' },
+    { id: redes, org_id: 'o', name: 'Redes', ghost: 'redes', is_main: false, department: 'marketing', member_default: 'talk', runner: 'chat', accounts: null, created_at: '' },
+  ];
+  function client(mutes: Array<{ org_id: string; agent_id: string | null; kind: string }>, calls: Array<[string, unknown]> = [], prefs: unknown = null) {
+    const rows: Record<string, unknown[]> = { agents: agentRows, push_mutes: mutes };
+    const query = (t: string) => {
+      const q = {
+        select: () => (t === 'push_mutes' ? Promise.resolve({ data: rows.push_mutes, error: null }) : q),
+        eq: () => q,
+        order: () => q,
+        returns: async () => ({ data: rows[t] ?? [], error: null }),
+        maybeSingle: async () => ({ data: t === 'push_preferences' ? prefs : null, error: null }),
+      };
+      return q;
+    };
+    return {
+      from: (t: string) => query(t),
+      rpc: async (fn: string, args: Record<string, unknown>) => {
+        calls.push([fn, args]);
+        return { data: null, error: null };
+      },
+    } as unknown as SupabaseClient;
+  }
+  const read = SETTING_TOOLS.find((t) => t.name === 'settings_read_notifications')!;
+  const tool = SETTING_TOOLS.find((t) => t.name === 'settings_notifications')!;
+
+  it('reads the asker\'s switches here, everything on unless switched off', async () => {
+    const ctx: SettingsContext = { client: client([{ org_id: 'o', agent_id: redes, kind: 'reply' }, { org_id: 'other', agent_id: null, kind: 'all' }]), orgId: 'o', agentId: main, userId: 'u' };
+    expect(JSON.parse(await read.run(ctx, {}))).toEqual({
+      paused: false,
+      daily_hour: 9,
+      organization: { all: true, daily: true, general: true },
+      agents: [
+        { agent_id: main, name: 'Secretaría', reply: true, failed: true },
+        { agent_id: redes, name: 'Redes', reply: false, failed: true },
+      ],
+    });
+  });
+
+  it('proposes a change the asker approves, saying what is and what will be', async () => {
+    const ctx: SettingsContext = { client: client([]), orgId: 'o', agentId: main, userId: 'u' };
+    const input = { daily_hour: 7, switches: [{ kind: 'reply', agent_id: redes, on: false }, { kind: 'general', on: false }] };
+    expect(await tool.describe!(ctx, input)).toEqual({
+      label: 'Cambiar tus avisos',
+      preview: 'Ahora: resumen diario a las 9:00; Redes, cuando te contesta: sí; Chat General: sí\nDespués: resumen diario a las 7:00; Redes, cuando te contesta: no; Chat General: no',
+      decider: 'requester',
+    });
+  });
+
+  it('changes them through the functions the screen calls, as the person approving', async () => {
+    const calls: Array<[string, unknown]> = [];
+    const ctx: SettingsContext = { client: client([], calls), orgId: 'o', agentId: main, userId: 'u' };
+    await tool.run(ctx, { paused: true, daily_hour: 8, switches: [{ kind: 'failed', agent_id: redes, on: false }, { kind: 'all', on: true }] });
+    expect(calls).toEqual([
+      ['set_push_paused', { pause: true }],
+      ['set_daily_push_hour', { hour: 8 }],
+      ['set_push_switch', { target_org: 'o', target_agent: redes, push_kind: 'failed', turn_on: false }],
+      ['set_push_switch', { target_org: 'o', target_agent: null, push_kind: 'all', turn_on: true }],
+    ]);
+  });
+
+  it('can be undone: what is there now for what the change touches', async () => {
+    const ctx: SettingsContext = { client: client([{ org_id: 'o', agent_id: redes, kind: 'reply' }], [], { paused: false, daily_hour: 10 }), orgId: 'o', agentId: main, userId: 'u' };
+    expect(await tool.current!(ctx, { daily_hour: 7, switches: [{ kind: 'reply', agent_id: redes, on: true }] })).toEqual({
+      daily_hour: 10,
+      switches: [{ kind: 'reply', agent_id: redes, on: false }],
+    });
+  });
+
+  it('refuses without a person who asked, for another agent, an agent it can\'t see, a mixed-up switch and nothing to change', async () => {
+    const ctx: SettingsContext = { client: client([]), orgId: 'o', agentId: main, userId: 'u' };
+    await expect(tool.describe!({ ...ctx, userId: undefined }, { paused: true })).rejects.toThrow(/cada persona/);
+    await expect(read.run({ ...ctx, userId: undefined }, {})).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.describe!({ ...ctx, onlySelf: true }, { paused: true })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.describe!(ctx, { switches: [{ kind: 'reply', agent_id: '20000000-0000-0000-0000-000000000099', on: false }] })).rejects.toThrow(/no está entre/);
+    await expect(tool.describe!(ctx, { switches: [{ kind: 'reply', on: false }] })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.describe!(ctx, { switches: [{ kind: 'daily', agent_id: redes, on: false }] })).rejects.toThrow(/sin agent_id/);
+    await expect(tool.describe!(ctx, { daily_hour: 24 })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.describe!(ctx, {})).rejects.toThrow(/nada que cambiar/);
   });
 });

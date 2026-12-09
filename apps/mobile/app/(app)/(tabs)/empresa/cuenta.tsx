@@ -1,8 +1,9 @@
 import { MAIN_AGENT_NAME } from '@ghostaff/shared';
 import { useState } from 'react';
+import { router } from 'expo-router';
 import { ScrollView } from 'react-native';
 import { Avatar } from '@/components/chat/Message';
-import { Camera, InstagramLogo, Trash, WhatsappLogo } from '@/components/icons';
+import { Bell, Camera, InstagramLogo, Trash, WhatsappLogo } from '@/components/icons';
 import { ListRow, ListSection, RowIcon, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useAvatars } from '@/lib/avatars';
@@ -15,7 +16,7 @@ import { useProfile } from '@/lib/profile/ProfileContext';
 import { useTabStackScreenTop } from '@/lib/tabs';
 
 // «Tu cuenta», under Empresa (empresa-equipo-decision.md, decision 1): what is
-// yours in every space rather than the company's. Your photo, and your WhatsApp
+// yours in every space rather than the company's. Your photo, your notifications, and your WhatsApp
 // and Instagram linked to Ghostaff's (whatsapp-instagram-channels.md).
 
 export default function Cuenta() {
@@ -84,6 +85,17 @@ export default function Cuenta() {
         />
         <ListRow leading={<RowIcon icon={Camera} />} title="Hacer una foto" onPress={() => void changePhoto('camera')} />
         {profile?.avatarPath ? <ListRow leading={<RowIcon icon={Trash} tone="danger" />} title="Quitar la foto" tone="danger" onPress={() => void removePhoto()} /> : null}
+      </ListSection>
+
+      <ListSection>
+        <ListRow
+          testID="open-notifications"
+          leading={<RowIcon icon={Bell} />}
+          title="Notificaciones"
+          subtitle="Qué te avisa y cuándo, espacio a espacio y agente a agente"
+          chevron
+          onPress={() => router.push('/empresa/notificaciones')}
+        />
       </ListSection>
 
       {/* Ghostaff's WhatsApp number and Instagram account: what you forward there reaches Dirección. Each only when the engine has it. */}
