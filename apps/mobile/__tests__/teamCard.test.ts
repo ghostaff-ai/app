@@ -1,5 +1,5 @@
-import type { AgentPhoto, FigureBlock, GoalBlock } from '@ghostaff/shared';
-import { agoLabel, cardHeadline, goalProgress } from '@/lib/team/card';
+import type { AgentPhoto, AgentRun, ChatThread, FigureBlock, GoalBlock } from '@ghostaff/shared';
+import { agoLabel, cardHeadline, goalProgress, lastWord } from '@/lib/team/card';
 
 const figure = (title: string): FigureBlock => ({ kind: 'figure', title, value: 1, unit: null, change: null, period: null });
 const goal: GoalBlock = { kind: 'goal', title: 'Ventas', unit: '€', base: 0, from: '2026-12-01', target: 100, by: '2026-12-11', points: [['2026-12-06', 60]] };
@@ -41,5 +41,21 @@ describe('agoLabel', () => {
     expect(agoLabel(new Date('2026-12-08T23:00:00').toISOString(), now)).toBe('ayer');
     expect(agoLabel(new Date('2026-12-06T10:00:00').toISOString(), now)).toBe('hace 3 días');
     expect(agoLabel(new Date('2026-11-20T10:00:00').toISOString(), now)).toBe('20 nov');
+  });
+});
+
+describe('lastWord', () => {
+  const run = { id: 'r', agentId: 'a', summary: '**Cuadró** el banco.\n\nDetalle', startedAt: '2026-12-09T09:00:00Z', finishedAt: '2026-12-09T10:00:00Z' } as AgentRun;
+  const chat = (at: string) => ({ id: 't', lastText: 'Hoy la cierro yo', lastAuthor: 'Bea', lastMessageAt: at }) as ChatThread;
+
+  it('takes what was last, the run or the chat, signed when a person said it', () => {
+    expect(lastWord('Finanzas', run, chat('2026-12-09T09:30:00Z'))).toEqual({ text: 'Cuadró el banco.', at: '2026-12-09T10:00:00Z' });
+    expect(lastWord('Finanzas', run, chat('2026-12-09T11:00:00Z'))).toEqual({ text: 'Bea: Hoy la cierro yo', at: '2026-12-09T11:00:00Z' });
+  });
+
+  it('takes whichever there is, else nothing', () => {
+    expect(lastWord('Finanzas', undefined, chat('2026-12-09T11:00:00Z'))?.text).toBe('Bea: Hoy la cierro yo');
+    expect(lastWord('Finanzas', run, null)?.text).toBe('Cuadró el banco.');
+    expect(lastWord('Finanzas', undefined, null)).toBeNull();
   });
 });

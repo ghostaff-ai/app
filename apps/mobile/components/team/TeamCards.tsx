@@ -1,4 +1,4 @@
-import { type Agent, type AgentRun, type ChatThread, type FigureBlock, type GoalBlock, goalVerdict, type GoalVerdict, type OrgMember } from '@ghostaff/shared';
+import { type Agent, type ChatThread, type FigureBlock, type GoalBlock, goalVerdict, type GoalVerdict, type OrgMember } from '@ghostaff/shared';
 import { agentJob } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { useId } from 'react';
@@ -9,7 +9,7 @@ import { Icon, Plus } from '@/components/icons';
 import { formatNumber } from '@/components/photo/PhotoView';
 import { StageTag } from '@/components/team/StageTag';
 import { Button } from '@/components/ui';
-import { firstLine, generalLastLine, shortTime } from '@/lib/chat';
+import { generalLastLine, shortTime } from '@/lib/chat';
 import { GHOSTS } from '@/lib/team';
 import { agoLabel, type CardHeadline, goalProgress } from '@/lib/team/card';
 import { type AgentTag, departmentLight } from '@/lib/team/status';
@@ -133,7 +133,7 @@ function Figures({ figures }: { figures: FigureBlock[] }) {
 
 /**
  * One agent, wide (empresa-equipo-decision.md, decision 4): its ghost, its name, what it is doing, the
- * headline of its photo, the last thing it did and «Hablar». A tap anywhere on it opens its chat too
+ * headline of its photo, the last thing it did or said and «Hablar». A tap anywhere on it opens its chat too
  * (team-board.md, decision 4); the card itself stays out of the screen reader's way so its buttons
  * can be reached, and «Hablar» says the same. The main agent's card, while decisions wait, leads with
  * «Ver lo que espera».
@@ -148,7 +148,8 @@ export function AgentCard({
   agent: Agent;
   tag: AgentTag;
   headline: CardHeadline;
-  last: AgentRun | undefined;
+  /** What it did or said last (`lastWord`). */
+  last: { text: string; at: string } | null;
   /** The main agent with decisions waiting: its card leads to them. */
   lead: boolean;
 }) {
@@ -171,7 +172,7 @@ export function AgentCard({
       {headline?.kind === 'figures' ? <Figures figures={headline.figures} /> : null}
       {last ? (
         <Text testID="card-last" className="text-footnote text-muted" numberOfLines={2}>
-          Lo último: {firstLine(last.summary ?? '')} · {agoLabel(last.finishedAt ?? last.startedAt)}
+          Lo último: {last.text} · {agoLabel(last.at)}
         </Text>
       ) : null}
       <View className="flex-row gap-2">

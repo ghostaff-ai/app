@@ -1,8 +1,9 @@
-import { type AgentPhoto, type FigureBlock, type GoalBlock, goalPathAt } from '@ghostaff/shared';
+import { type AgentPhoto, type AgentRun, type ChatThread, type FigureBlock, type GoalBlock, goalPathAt } from '@ghostaff/shared';
+import { agentLastLine, firstLine } from '@/lib/chat';
 import { shortDate, todayIso } from '@/lib/format';
 
 // What each agent's card on Equipo says besides its name (empresa-equipo-decision.md, decision 4):
-// the headline of its photo and when its last run finished. Pure, so the tests read it.
+// the headline of its photo and the last thing it did or said. Pure, so the tests read it.
 
 /** How many figures a card shows when the photo has no goal. */
 export const CARD_FIGURES = 3;
@@ -42,4 +43,18 @@ export function agoLabel(iso: string, now = new Date()): string {
   if (days === 1) return 'ayer';
   if (days < 7) return `hace ${days} días`;
   return shortDate(todayIso(at));
+}
+
+/**
+ * «Lo último» on an agent's card: what its last run says it did, or the last thing said in its chat
+ * («Bea: hoy la cierro yo»), whichever is newer. Null when there is neither.
+ */
+export function lastWord(agentName: string, run: AgentRun | undefined, chat: ChatThread | null): { text: string; at: string } | null {
+  const said = agentLastLine(agentName, chat);
+  const fromChat = chat && said ? { text: said, at: chat.lastMessageAt } : null;
+  const done = run ? firstLine(run.summary ?? '') : '';
+  const fromRun = run && done ? { text: done, at: run.finishedAt ?? run.startedAt } : null;
+  if (!fromRun) return fromChat;
+  if (!fromChat) return fromRun;
+  return Date.parse(fromChat.at) > Date.parse(fromRun.at) ? fromChat : fromRun;
 }

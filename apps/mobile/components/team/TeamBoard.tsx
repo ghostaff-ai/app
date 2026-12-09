@@ -11,7 +11,7 @@ import { useTeam } from '@/lib/hooks/useTeam';
 import { useTeamCards } from '@/lib/hooks/useTeamCards';
 import { DESKTOP_CONTENT_MAX_WIDTH } from '@/lib/layout';
 import { useTabScreenTop } from '@/lib/tabs';
-import { cardHeadline } from '@/lib/team/card';
+import { cardHeadline, lastWord } from '@/lib/team/card';
 import { agentTag, waitingByAgent } from '@/lib/team/status';
 import { usePalette } from '@/lib/theme';
 
@@ -84,7 +84,7 @@ export function TeamBoard() {
             agent={r.agent}
             tag={tagOf(r.agent, r.unread)}
             headline={cardHeadline(cards.photos.get(r.agent.id))}
-            last={cards.runs.get(r.agent.id)}
+            last={lastWord(r.agent.name, cards.runs.get(r.agent.id), r.last)}
             lead={isMainAgent(r.agent) && (waiting[r.agent.id] ?? 0) > 0}
           />
         ))}

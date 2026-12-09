@@ -130,6 +130,12 @@ describe('TeamBoard', () => {
     jest.useRealTimers();
   });
 
+  it('says on a card the last thing said in its chat, signed, when no run is newer', async () => {
+    mockTeam.threads = [general, { ...general, id: 't', kind: 'agent', agentId: 's', title: 'Secretaría', lastAuthor: 'Bea', lastText: 'Hoy la cierro yo', unread: false }];
+    await render(<TeamBoard />);
+    expect(screen.getByText(/^Lo último: Bea: Hoy la cierro yo · /)).toBeOnTheScreen();
+  });
+
   it('still shows the cards when their figures can’t be read, and says so', async () => {
     mockCards.failed = true;
     await render(<TeamBoard />);
