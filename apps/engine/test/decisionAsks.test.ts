@@ -67,7 +67,11 @@ describe('pedir_decision', () => {
     expect(readDecision('x', written).bloques).toEqual([bars]);
     expect(r.outcome.isError).toBe(false);
     expect(r.outcome.content).toMatch(/el bloque 2 \(tipo «embudo» no existe/);
-    expect(decisionFromInput({ pregunta: '¿X?', contexto: 'c', tipo: 't', recomienda: 'Sí', bloques: 'mucho' }, who)).not.toHaveProperty('bloques');
+    const notList = { pregunta: '¿X?', contexto: 'c', tipo: 't', recomienda: 'Sí', bloques: 'mucho' };
+    expect(decisionFromInput(notList, who)).not.toHaveProperty('bloques');
+    expect((await proposeDecision(opener, { orgId: 'o', agentId: 'a', messageId: 'm2', ...who }, notList, [])).outcome.content).toMatch(/`bloques` debe ser una lista/);
+    const huge = { ...bars, nota: 'x'.repeat(5000) };
+    expect(decisionFromInput({ ...input, bloques: [huge, bars] }, who).bloques).toEqual([bars]);
   });
 
   it('tells the agent when to draw', () => {

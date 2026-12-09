@@ -138,7 +138,24 @@ const DRAWN_KINDS: ReadonlySet<string> = new Set(['goal', 'figure', 'series', 'h
 /** A row's `blocks`, as the sync wrote them (record/sync.ts): only what this app knows how to draw. */
 export function storedBlocks(v: unknown): DecisionBlock[] {
   if (!Array.isArray(v)) return [];
-  return v.filter((b): b is DecisionBlock => !!b && typeof b === 'object' && DRAWN_KINDS.has(String((b as { kind?: unknown }).kind)));
+  return v.filter((b): b is DecisionBlock => !!b && typeof b === 'object' && DRAWN_KINDS.has(String((b as { kind?: unknown }).kind)) && drawable(b as Record<string, unknown>));
+}
+
+/** The lists a block's view maps over are there: what the row holds was written by a sync that may be newer. */
+function drawable(b: Record<string, unknown>): boolean {
+  switch (b.kind) {
+    case 'bars':
+      return typeof b.title === 'string' && Array.isArray(b.bars);
+    case 'table':
+      return typeof b.title === 'string' && Array.isArray(b.header) && Array.isArray(b.rows) && b.rows.every(Array.isArray);
+    case 'series':
+    case 'goal':
+      return typeof b.title === 'string' && Array.isArray(b.points);
+    case 'list':
+      return typeof b.title === 'string' && Array.isArray(b.items);
+    default:
+      return true;
+  }
 }
 
 const DECISION_COLUMNS =

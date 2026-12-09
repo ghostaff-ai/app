@@ -175,25 +175,36 @@ export function decisionFromInput(input: unknown, who: { propone: string; area: 
   if (vence) d.vence = vence;
   if (i.importancia === 'alta') d.importancia = 'alta';
   // Only the blocks the app can draw are written; the others are named back to the agent (proposeDecision).
-  const drawable = drawableBlocks(i.bloques);
-  if (drawable.length) d.bloques = drawable;
+  const { keep } = sortBlocks(i.bloques);
+  if (keep.length) d.bloques = keep;
   // The reader is the judge: a decision it refuses is never committed.
   readDecision('comprobando', writeDecision({ id: 'comprobando', ...d }));
   return d;
 }
 
-/** The agent's blocks the app can draw, as it wrote them. */
-function drawableBlocks(raw: unknown): unknown[] {
-  if (!Array.isArray(raw)) return [];
-  const skipped = new Set(readDecisionBlocks(raw).skipped.map((s) => s.index));
-  return raw.filter((_, i) => !skipped.has(i));
+/** A block as written, past which it is not kept: its lists are capped, so this only stops fields no reader knows. */
+const MAX_BLOCK_CHARS = 4000;
+
+/** The agent's blocks the app can draw, as it wrote them, and what it can't, and why, for the agent to fix next time. */
+function sortBlocks(raw: unknown): { keep: unknown[]; skipped: { index: number; reason: string }[] } {
+  if (raw === undefined || raw === null) return { keep: [], skipped: [] };
+  if (!Array.isArray(raw)) return { keep: [], skipped: [{ index: -1, reason: '`bloques` debe ser una lista' }] };
+  const skipped = readDecisionBlocks(raw).skipped;
+  const out = new Set(skipped.map((x) => x.index));
+  raw.forEach((b, index) => {
+    if (!out.has(index) && JSON.stringify(b).length > MAX_BLOCK_CHARS) {
+      out.add(index);
+      skipped.push({ index, reason: `pasa de ${MAX_BLOCK_CHARS} caracteres` });
+    }
+  });
+  return { keep: raw.filter((_, i) => !out.has(i)), skipped: skipped.sort((a, b) => a.index - b.index) };
 }
 
-/** What the agent drew that can't be drawn, and why, for it to fix next time; empty when all of it can. */
 function skippedBlocksNote(raw: unknown): string {
-  const { skipped } = readDecisionBlocks(raw);
+  const { skipped } = sortBlocks(raw);
   if (!skipped.length) return '';
-  return ` No se dibuja ${skipped.map((s) => `el bloque ${s.index + 1} (${s.reason})`).join(', ')}; la decisión va sin ${skipped.length === 1 ? 'él' : 'ellos'}.`;
+  if (skipped[0]?.index === -1) return ' `bloques` debe ser una lista: la decisión va sin dibujos.';
+  return ` No se dibuja ${skipped.map((x) => `el bloque ${x.index + 1} (${x.reason})`).join(', ')}; la decisión va sin ${skipped.length === 1 ? 'él' : 'ellos'}.`;
 }
 
 const fail = (content: string): { outcome: ToolOutcome } => ({ outcome: { content, isError: true } });

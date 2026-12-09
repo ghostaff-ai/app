@@ -97,7 +97,7 @@ describe('DecisionScreen', () => {
       decision: {
         ...base,
         blocks: [
-          { kind: 'bars', title: 'El pan en el barrio', unit: '€', bars: [{ label: 'Horno Real', value: 4.6, marked: false }, { label: 'Tú, con el sí', value: 4.2, marked: true }] },
+          { kind: 'bars', title: 'El pan en el barrio', unit: '€', bars: [{ label: 'Horno Real', value: 4.65, marked: false }, { label: 'Tú, con el sí', value: 4.2, marked: true }] },
           { kind: 'table', title: 'Proveedores de harina', header: ['Proveedor', 'Saco'], rows: [['Harinas Sol', '26 €']] },
           { kind: 'figure', title: 'Margen', value: 38, unit: '%', change: null, period: null },
         ],
@@ -107,8 +107,10 @@ describe('DecisionScreen', () => {
     await render(<DecisionScreen />);
     const page = within(screen.getByTestId('keyboard-page'));
     expect(page.getByTestId('decision-bars')).toBeTruthy();
-    expect(page.getByLabelText('Tú, con el sí: 4,2 €')).toBeTruthy();
+    expect(page.getByLabelText('Tú, con el sí: 4,2 €, la que te propone')).toBeTruthy();
+    expect(page.getByLabelText('Horno Real: 4,65 €')).toBeTruthy();
     expect(page.getByText('Proveedores de harina')).toBeTruthy();
+    expect(page.getByLabelText('Proveedor: Harinas Sol, Saco: 26 €')).toBeTruthy();
     expect(within(page.getByTestId('decision-table')).getByText('Harinas Sol')).toBeTruthy();
     expect(page.getByText('Margen')).toBeTruthy();
   });

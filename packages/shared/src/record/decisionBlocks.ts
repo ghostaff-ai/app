@@ -22,7 +22,9 @@ function bars(b: Record<string, unknown>): BarsBlock {
     unit: optText(b.unidad, 'unidad'),
     bars: b.barras.map((x, i) => {
       if (!isMap(x)) throw new Error(`barras[${i}] debe ser un mapa con etiqueta y valor`);
-      return { label: text(x.etiqueta, `barras[${i}].etiqueta`), value: num(x.valor, `barras[${i}].valor`), marked: x.marcada === true };
+      const value = num(x.valor, `barras[${i}].valor`);
+      if (value < 0) throw new Error(`barras[${i}].valor no puede ser negativo`);
+      return { label: text(x.etiqueta, `barras[${i}].etiqueta`), value, marked: x.marcada === true };
     }),
   };
 }
@@ -30,7 +32,7 @@ function bars(b: Record<string, unknown>): BarsBlock {
 /** A cell: text or a number, or empty. */
 function cell(v: unknown, field: string): string {
   if (v === null || v === undefined) return '';
-  if (typeof v === 'number') return String(v);
+  if (typeof v === 'number') return String(v).replace('.', ',');
   if (typeof v !== 'string') throw new Error(`${field} debe ser texto`);
   if (v.length > PHOTO_LIMITS.text) throw new Error(`${field} pasa de ${PHOTO_LIMITS.text} caracteres`);
   return v.trim();
@@ -89,7 +91,7 @@ export function decisionBlocksFormat(): string {
   return [
     `\`bloques\` (opcional, hasta ${DECISION_BLOCK_LIMITS.blocks}): lo que dibujas para que se decida en un minuto, debajo de la pregunta. Los dibuja la app; nunca HTML.`,
     'Cuándo: precios o importes comparados → `barras`; una evolución → `serie`; dos o tres números → `cifra`; una comparación con varias columnas → `tabla`. Si el contexto ya lo dice en una frase, no dibujes nada.',
-    `- \`barras\`: titulo, unidad y barras (de 2 a ${DECISION_BLOCK_LIMITS.bars}), cada una con etiqueta, valor y \`marcada: true\` en la que propones.`,
+    `- \`barras\`: titulo, unidad y barras (de 2 a ${DECISION_BLOCK_LIMITS.bars}), cada una con etiqueta, valor (cero o más) y \`marcada: true\` en la que propones.`,
     `- \`tabla\`: titulo, columnas (hasta ${DECISION_BLOCK_LIMITS.columns}) y filas (hasta ${DECISION_BLOCK_LIMITS.rows}), cada fila con tantas celdas como columnas.`,
     '- `cifra`: titulo, valor, unidad, cambio (fracción: 0.06 es +6 %) y periodo. `serie`: titulo, unidad, forma (lineas o barras) y puntos [[fecha o etiqueta, valor], …]. `lista`, `meta` y `titulares` como en la foto.',
     'Nunca inventes una cifra: si no la tienes, no la dibujes.',

@@ -26,10 +26,10 @@ describe('readDecisionBlocks', () => {
   titulo: Proveedores
   columnas: [Proveedor, Saco, Entrega]
   filas:
-    - [Harinas Sol, 26, 2 días]
+    - [Harinas Sol, 26.5, 2 días]
     - [Molino Viejo, 24, null]
 `);
-    expect(b).toEqual([{ kind: 'table', title: 'Proveedores', header: ['Proveedor', 'Saco', 'Entrega'], rows: [['Harinas Sol', '26', '2 días'], ['Molino Viejo', '24', '']] }]);
+    expect(b).toEqual([{ kind: 'table', title: 'Proveedores', header: ['Proveedor', 'Saco', 'Entrega'], rows: [['Harinas Sol', '26,5', '2 días'], ['Molino Viejo', '24', '']] }]);
   });
 
   it('reads the photo’s kinds', () => {
@@ -52,9 +52,13 @@ describe('readDecisionBlocks', () => {
   filas: [[1]]
 - { tipo: cifra, titulo: Bien, valor: 3 }
 - 7
+- tipo: barras
+  titulo: Con negativo
+  barras: [{ etiqueta: A, valor: -5 }, { etiqueta: B, valor: 5 }]
 `);
     expect(b).toEqual([{ kind: 'figure', title: 'Bien', value: 3, unit: null, change: null, period: null }]);
-    expect(skipped.map((s) => s.index)).toEqual([0, 1, 2, 4]);
+    expect(skipped.map((s) => s.index)).toEqual([0, 1, 2, 4, 5]);
+    expect(skipped[4]?.reason).toMatch(/negativo/);
     expect(skipped[0]?.reason).toMatch(/embudo/);
     expect(skipped[2]?.reason).toMatch(/2 celdas/);
   });
@@ -94,6 +98,8 @@ describe('the blocks stored on a decision row', () => {
   it('keeps only the kinds this app draws, and none when the column is absent', () => {
     const bars = { kind: 'bars', title: 'T', unit: null, bars: [] };
     expect(storedBlocks([bars, { kind: 'embudo' }, null, 'x'])).toEqual([bars]);
+    // A shape this app can't draw (a newer sync's) is left out, never a crash.
+    expect(storedBlocks([{ kind: 'bars', title: 'T' }, { kind: 'table', title: 'T', header: [] }, { kind: 'series', title: 'S' }])).toEqual([]);
     expect(storedBlocks(null)).toEqual([]);
     expect(storedBlocks({ kind: 'bars' })).toEqual([]);
     expect(decisionFromRow({ id: 'd' } as Parameters<typeof decisionFromRow>[0]).blocks).toEqual([]);
