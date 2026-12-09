@@ -200,6 +200,7 @@ export default function General() {
           attaching={ma.sendingFiles}
           onTyping={typing.say}
           draftKey={me && orgId ? draftKey(me, orgId, 'general') : null}
+          onPassword={asks.offerPassword}
         />
       </KeyboardColumn>
       {ma.overlays}

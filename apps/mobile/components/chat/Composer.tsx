@@ -1,5 +1,5 @@
 import { describeError } from '@ghostaff/shared';
-import { completeMention, mentionQuery, mentionSuggestions, onlyMentions } from '@ghostaff/shared';
+import { completeMention, mentionQuery, mentionSuggestions, onlyMentions, withoutAppPasswords } from '@ghostaff/shared';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Linking, Modal, PanResponder, Platform, Pressable, Text, TextInput, type TextInputInstance, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,6 +24,8 @@ import { useColorVars, usePalette } from '@/lib/theme';
 // in a conversation its opener keeps to reading, it turns into a quiet line.
 // What is typed and not sent stays as the chat's draft (drafts.ts): leave and
 // come back, even after closing the app, and it is still in the box.
+// An app password pasted in the box is never sent (mail-from-direccion.md): it
+// leaves the box and goes to the chat's mail card, if there is one to fill.
 
 /** What the database takes in one message (post_message). */
 const MAX_LENGTH = 8000;
@@ -42,6 +44,7 @@ export function Composer({
   attaching,
   onTyping,
   draftKey,
+  onPassword,
 }: {
   placeholder: string;
   /** What @ can complete to. */
@@ -66,6 +69,8 @@ export function Composer({
   onTyping?: (kind: 'typing' | 'recording') => void;
   /** Where what is typed and not sent is kept (drafts.ts); without it, nothing is. */
   draftKey?: string | null;
+  /** Hands an app password taken out of the box to the chat's mail card; false when there is none to take it. */
+  onPassword?: (password: string) => boolean;
 }) {
   const c = usePalette();
   const insets = useSafeAreaInsets();
@@ -80,6 +85,7 @@ export function Composer({
   };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [passwordNote, setPasswordNote] = useState<string | null>(null);
   const [hint, setHint] = useState(false);
   const [mode, setMode] = useState<Mode>('idle');
   const [emoji, setEmoji] = useState(false);
@@ -144,8 +150,19 @@ export function Composer({
 
   const send = async () => {
     if (!ready) return;
-    setBusy(true);
     setError(null);
+    const { text: rest, found } = withoutAppPasswords(text);
+    if (found.length) {
+      change(rest.replace(/[ \t]{2,}/g, ' ').trim());
+      setPasswordNote(
+        onPassword?.(found[0]!)
+          ? 'Eso es una contraseña: no la he enviado. Está en la tarjeta del correo, en su campo seguro.'
+          : 'Eso parece una contraseña: no la he enviado. Para conectar tu correo, pídeselo a Dirección: te abre una tarjeta segura.',
+      );
+      return;
+    }
+    setPasswordNote(null);
+    setBusy(true);
     const wasEditing = editing.current;
     try {
       await onSend(text.trim());
@@ -260,6 +277,11 @@ export function Composer({
       ) : null}
       {above}
       {error ? <Text className="mb-1 ml-3 text-footnote text-no">No se ha enviado. {error}</Text> : null}
+      {passwordNote ? (
+        <Text testID="password-note" accessibilityLiveRegion="polite" className="mb-1 ml-3 text-footnote text-muted">
+          {passwordNote}
+        </Text>
+      ) : null}
       {hint ? (
         <Text testID="hold-hint" className="mb-1 ml-3 text-footnote text-muted">
           Mantén pulsado para grabar, suelta para enviar

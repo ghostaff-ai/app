@@ -1397,6 +1397,8 @@ export interface Resumable {
   agentId: string;
   /** The app, as «Ya tienes acceso a <name>» says it. */
   name: string;
+  /** What the agent does first once it has it, after «Sigue con lo que se te pidió». */
+  goOnWith?: string;
   /** Refuses (409 not_yet) while the agent cannot use it yet. */
   ready(agent: ChatAgent): Promise<void>;
   /** Marks it gone on with; false when it already was, so a second call is refused. */
@@ -1483,7 +1485,7 @@ async function goOn(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, wa
   const { reachOf } = await orgReach(deps, thread.orgId);
   const mine = await reachOf(agent, placeIn(thread, agent, threadAgent), { userId: actorId, accessToken });
   const turns = await turnsOf(deps, thread.id, agent.id);
-  const line = `${who}: Ya tienes acceso a ${waited.name}. Sigue con lo que se te pidió.`;
+  const line = `${who}: Ya tienes acceso a ${waited.name}. Sigue con lo que se te pidió.${waited.goOnWith ? ` ${waited.goOnWith}` : ''}`;
   const lastTurn = turns[turns.length - 1];
   if (lastTurn?.role === 'user') lastTurn.content += `\n\n${line}`;
   else turns.push({ role: 'user', content: line });

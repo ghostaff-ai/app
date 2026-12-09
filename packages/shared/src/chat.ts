@@ -72,6 +72,11 @@ export type AccountAskPart = {
   need: 'connect' | 'reconnect' | 'grant' | 'unsupported';
   /** «done» once the account is there and the agent has gone on. */
   status: 'open' | 'done';
+  /**
+   * One more of an account an organisation may hold several of (a mailbox, mail-from-direccion.md): the agent has
+   * one already, so the card connects another and only connecting it lets the agent go on.
+   */
+  another?: boolean;
   /** Who made it possible, once done. */
   doneBy?: string;
 };

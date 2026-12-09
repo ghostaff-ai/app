@@ -12,7 +12,7 @@
 // counted: the subscription has no token-counting call, and a turn needs no
 // more than a bound.
 
-import { audioLines, type ChatMessage, type Limits, messageText, type TokenUsage } from '@ghostaff/shared';
+import { audioLines, type ChatMessage, type Limits, messageText, type TokenUsage, withoutAppPasswords } from '@ghostaff/shared';
 import { fileLine, isDecisionPart, isDecisionQuotePart, isDocumentPart, isForwardPart, isProposalQuotePart, isQuotePart } from '@ghostaff/shared';
 import { askLines } from './accountAsks';
 import { AiFailure, type AiAccount, type AiUse, type ChatAgent, type ChatDeps, type ChatThreadHead, failureKind, recordUse } from './chat';
@@ -111,8 +111,13 @@ export function bodyOf(m: ChatMessage, briefs: ReadonlyMap<string, DecisionBrief
     ...proposals,
   ];
   const asked = m.parts.filter(isDecisionPart).map((p) => decisionLine(briefs.get(p.decisionId), 'mine', p.question));
-  return [...quoted, messageText(m.parts).trim(), ...audioLines(m.parts), ...askLines(m.parts), ...guideLines(m.parts), ...asked].filter(Boolean).join('\n\n');
+  const body = [...quoted, messageText(m.parts).trim(), ...audioLines(m.parts), ...askLines(m.parts), ...guideLines(m.parts), ...asked].filter(Boolean).join('\n\n');
+  // An app password pasted in the chat (an old app, a channel) never reaches the model; the app takes it out before sending.
+  return withoutAppPasswords(body, PASSWORD_TAKEN_OUT).text;
 }
+
+/** What the agent reads where a person pasted an app password. */
+export const PASSWORD_TAKEN_OUT = '[contraseña quitada: se pone en la tarjeta del correo, nunca en el chat]';
 
 /** How a message is signed for the agent: its own as «Tú», anyone else's with their name and when. */
 function signed(m: ChatMessage, agentId: string): string {
