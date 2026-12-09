@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Decision } from '@ghostaff/shared';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   type AccessibilityActionEvent,
   Animated,
+  Easing,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   PanResponder,
@@ -16,9 +17,11 @@ import {
 } from 'react-native';
 import { FocusCard } from '@/components/decision/FocusCard';
 import { FocusTheme } from '@/components/FocusTheme';
+import { GHOST_BOX, GlowingGhost } from '@/components/ghost/GlowingGhost';
 import { answeredLabel, barOf, canSwipe, type Choice, SWIPE_DISTANCE, swipeRight } from '@/lib/deck';
-import { selection, success } from '@/lib/haptics';
+import { selection, tap } from '@/lib/haptics';
 import type { AnswerWords, DeckMove } from '@/lib/hooks/useDecisions';
+import { askerOf, type GhostId } from '@/lib/team';
 import { DARK } from '@/lib/theme';
 
 // The decision deck (empresa-equipo-decision.md, decisions 6–9; it replaces three-tabs.md decision 7's
@@ -27,6 +30,32 @@ import { DARK } from '@/lib/theme';
 // «no»: a swipe reads as throwing away), and a pull down from the top of the scroll passes it to the end
 // of today's queue. A rule, a high-stakes card, an agent's action and a photo's proposal can't be swiped
 // sideways (lib/deck.ts, canSwipe); every card can be passed. «Deshacer» after each move.
+//
+// The signature motion (app-design.md, decision 26): an answered card, by a button or a swipe, folds
+// into its agent's ghost, whose eyes turn happy, with a light haptic; then the next card. A card put
+// aside or passed flies off the way it was sent. Reduced motion skips both: only the haptic.
+
+/** How long the card takes to fold, the eyes to smile, the ghost to stay smiling and then go: under 0.8 s in all. */
+const FOLD_MS = 240;
+const SMILE_MS = 140;
+const HOLD_MS = 220;
+const FADE_MS = 160;
+/** How small the card gets before it is gone into its ghost. */
+const FOLDED_SCALE = 0.2;
+
+type Box = { x: number; y: number; w: number; h: number };
+type ViewNode = ComponentRef<typeof View>;
+/** A view's box on the screen, or null when it can't say (gone, or a test renderer that never answers). */
+function windowBox(v: ViewNode | null): Promise<Box | null> {
+  return new Promise((resolve) => {
+    if (!v?.measureInWindow) return resolve(null);
+    const late = setTimeout(() => resolve(null), 100);
+    v.measureInWindow((x, y, w, h) => {
+      clearTimeout(late);
+      resolve({ x, y, w, h });
+    });
+  });
+}
 
 const native = Platform.OS !== 'web';
 /**
@@ -92,6 +121,14 @@ export function DecisionDeck({
   const reduced = useReducedMotion();
   const [learned, learn] = useGesturesLearned();
   const pan = useRef(new Animated.ValueXY()).current;
+  // The fold: 0 the card whole, 1 gone into its ghost; the ghost it folds into, shown over the deck; its eyes.
+  const fold = useRef(new Animated.Value(0)).current;
+  const ghostShown = useRef(new Animated.Value(0)).current;
+  const happy = useRef(new Animated.Value(0)).current;
+  const [folding, setFolding] = useState<{ ghost: GhostId; x: number; y: number; done: () => void } | null>(null);
+  const cardRef = useRef<ViewNode>(null);
+  const ghostRef = useRef<ViewNode>(null);
+  const size = useRef({ w: 0, h: 0 });
   const topRef = useRef(card);
   topRef.current = card;
   const countRef = useRef(cards.length);
@@ -105,21 +142,53 @@ export function DecisionDeck({
   // A new top card starts in the middle.
   useEffect(() => {
     pan.setValue({ x: 0, y: 0 });
+    fold.setValue(0);
     busy.current = false;
     atTop.current = true;
     composing.current = false;
-  }, [card?.id, pan]);
+  }, [card?.id, pan, fold]);
+
+  // Folds the answered card into its ghost, smiles, then hands the move on and lets the ghost go. The
+  // move goes on even if the fold is cut short (the cards reloaded under it): an answer is never lost.
+  useEffect(() => {
+    if (!folding) return;
+    happy.setValue(0);
+    const timing = (v: Animated.Value | Animated.ValueXY, toValue: number | { x: number; y: number }, duration: number, easing = Easing.inOut(Easing.cubic)) =>
+      Animated.timing(v, { toValue, duration, easing, useNativeDriver: native });
+    Animated.parallel([timing(fold, 1, FOLD_MS), timing(pan, { x: 0, y: 0 }, FOLD_MS), timing(ghostShown, 1, FOLD_MS)]).start(() => {
+      tap();
+      Animated.sequence([timing(happy, 1, SMILE_MS, Easing.out(Easing.quad)), Animated.delay(HOLD_MS)]).start(() => {
+        folding.done();
+        // Unless another answer took the ghost over meanwhile.
+        timing(ghostShown, 0, FADE_MS).start(({ finished }) => finished && setFolding(null));
+      });
+    });
+  }, [folding, fold, pan, ghostShown, happy]);
 
   const go = (kind: DeckMove['kind'], option?: string, words?: AnswerWords) => {
     const d = topRef.current;
     if (!d || busy.current) return;
     if (kind === 'next' && countRef.current < 2) return;
     busy.current = true;
-    if (kind === 'ok' || kind === 'no') success();
-    else selection();
+    const answer = kind === 'ok' || kind === 'no';
     const moved = () => onMove(d, kind, option, words);
-    if (reduced || kind === 'no') return moved();
-    const to = kind === 'ok' ? { x: 500, y: 40 } : kind === 'later' ? { x: -500, y: 40 } : { x: 0, y: 900 };
+    if (answer && reduced) {
+      tap();
+      return moved();
+    }
+    if (answer) {
+      // Where the ghost is now, in the card (the scroll may have taken it up): what the card folds into.
+      void Promise.all([windowBox(ghostRef.current), windowBox(cardRef.current)]).then(([g, c]) => {
+        const { w } = size.current;
+        const x = g && c ? g.x - c.x + g.w / 2 : w / 2;
+        const y = g && c ? g.y - c.y + g.h / 2 : top + 44 + GHOST_BOX / 2;
+        setFolding({ ghost: askerOf(d).ghost, x, y: Math.max(y, top + GHOST_BOX / 2), done: moved });
+      });
+      return;
+    }
+    selection();
+    if (reduced) return moved();
+    const to = kind === 'later' ? { x: -500, y: 40 } : { x: 0, y: 900 };
     Animated.timing(pan, { toValue: to, duration: 220, useNativeDriver: native }).start(moved);
   };
   const goRef = useRef(go);
@@ -165,6 +234,17 @@ export function DecisionDeck({
   const rotate = pan.x.interpolate({ inputRange: [-300, 0, 300], outputRange: ['-6deg', '0deg', '6deg'] });
   const okHint = pan.x.interpolate({ inputRange: [0, SWIPE_DISTANCE], outputRange: [0, 1], extrapolate: 'clamp' });
   const laterHint = pan.x.interpolate({ inputRange: [-SWIPE_DISTANCE, 0], outputRange: [1, 0], extrapolate: 'clamp' });
+  // Scaled about the ghost's centre: moved toward it by as much as it shrinks.
+  const shrink = 1 - FOLDED_SCALE;
+  const toGhost = folding ? { x: (folding.x - size.current.w / 2) * shrink, y: (folding.y - size.current.h / 2) * shrink } : { x: 0, y: 0 };
+  const foldStyle = {
+    opacity: fold.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 0.7, 0] }),
+    transform: [
+      { translateX: fold.interpolate({ inputRange: [0, 1], outputRange: [0, toGhost.x] }) },
+      { translateY: fold.interpolate({ inputRange: [0, 1], outputRange: [0, toGhost.y] }) },
+      { scale: fold.interpolate({ inputRange: [0, 1], outputRange: [1, FOLDED_SCALE] }) },
+    ],
+  };
   const hint = learned || !gestures
     ? null
     : [swipes ? `Desliza a la derecha para «${barOf(card).right.label}», a la izquierda para mañana` : null, more ? 'Baja para pasar a la siguiente' : null]
@@ -204,34 +284,51 @@ export function DecisionDeck({
         key={card.id}
         testID="deck-card"
         {...responder.panHandlers}
-        style={{ flex: 1, transform: [{ translateX: pan.x }, { translateY: pan.y }, { rotate }] }}
+        onLayout={(e) => {
+          size.current = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height };
+        }}
+        style={[{ flex: 1 }, foldStyle]}
       >
-        <FocusCard
-          card={card}
-          position={{ i: done + 1, n: done + cards.length }}
-          asked={!!asked?.has(card.id)}
-          top={top}
-          onClose={onClose}
-          onLater={() => go('later')}
-          onAnswer={async (c: Choice, words) => go(c.answer, c.option, words)}
-          error={error}
-          toast={toast}
-          hint={hint}
-          refreshControl={pull}
-          onScroll={onScroll}
-          onComposing={(on) => {
-            composing.current = on;
-          }}
-          actions={actions}
-          onAction={onAction}
-        />
-        <Animated.View pointerEvents="none" style={{ position: 'absolute', top: top + 56, left: 24, opacity: okHint }} className="rounded-full bg-accent px-3 py-1.5">
-          <Text className="text-footnote font-semibold text-on-accent">{barOf(card).right.label}</Text>
-        </Animated.View>
-        <Animated.View pointerEvents="none" style={{ position: 'absolute', top: top + 56, right: 24, opacity: laterHint }} className="rounded-full bg-sunk px-3 py-1.5">
-          <Text className="text-footnote font-semibold text-ink">Más tarde</Text>
+        <Animated.View ref={cardRef} style={{ flex: 1, transform: [{ translateX: pan.x }, { translateY: pan.y }, { rotate }] }}>
+          <FocusCard
+            card={card}
+            position={{ i: done + 1, n: done + cards.length }}
+            asked={!!asked?.has(card.id)}
+            top={top}
+            onClose={onClose}
+            onLater={() => go('later')}
+            onAnswer={async (c: Choice, words) => go(c.answer, c.option, words)}
+            error={error}
+            toast={toast}
+            hint={hint}
+            refreshControl={pull}
+            onScroll={onScroll}
+            onComposing={(on) => {
+              composing.current = on;
+            }}
+            actions={actions}
+            onAction={onAction}
+            ghostRef={ghostRef}
+          />
+          <Animated.View pointerEvents="none" style={{ position: 'absolute', top: top + 56, left: 24, opacity: okHint }} className="rounded-full bg-accent px-3 py-1.5">
+            <Text className="text-footnote font-semibold text-on-accent">{barOf(card).right.label}</Text>
+          </Animated.View>
+          <Animated.View pointerEvents="none" style={{ position: 'absolute', top: top + 56, right: 24, opacity: laterHint }} className="rounded-full bg-sunk px-3 py-1.5">
+            <Text className="text-footnote font-semibold text-ink">Más tarde</Text>
+          </Animated.View>
         </Animated.View>
       </Animated.View>
+      {folding ? (
+        <Animated.View
+          testID="folding-ghost"
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={{ position: 'absolute', left: folding.x - GHOST_BOX / 2, top: folding.y - GHOST_BOX / 2, opacity: ghostShown }}
+        >
+          <GlowingGhost ghost={folding.ghost} happy={happy} />
+        </Animated.View>
+      ) : null}
     </FocusTheme>
   );
 }

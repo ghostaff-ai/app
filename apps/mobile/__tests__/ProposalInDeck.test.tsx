@@ -1,5 +1,5 @@
 import { proposalCardFromRow } from '@ghostaff/shared/services';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { DecisionDeck, DeckToast } from '@/components/DecisionDeck';
 import { ProposalView } from '@/components/photo/ProposalView';
 import { canSwipe } from '@/lib/deck';
@@ -20,7 +20,9 @@ jest.mock('@/lib/hooks/useCardOrigin', () => ({ useCardOrigin: () => ({ view: nu
 jest.mock('expo-haptics', () => ({
   notificationAsync: jest.fn(() => Promise.resolve()),
   selectionAsync: jest.fn(() => Promise.resolve()),
+  impactAsync: jest.fn(() => Promise.resolve()),
   NotificationFeedbackType: { Success: 'success' },
+  ImpactFeedbackStyle: { Light: 'light' },
 }));
 
 describe('a photo proposal in the deck', () => {
@@ -37,7 +39,7 @@ describe('a photo proposal in the deck', () => {
     expect(screen.getByTestId('choice-ok')).toHaveTextContent('Añadir');
     expect(screen.getByTestId('choice-no')).toHaveTextContent('Ahora no');
     fireEvent.press(screen.getByTestId('choice-no'));
-    expect(onMove).toHaveBeenCalledWith(card, 'no', undefined, {});
+    await waitFor(() => expect(onMove).toHaveBeenCalledWith(card, 'no', undefined, {}), { timeout: 3000 });
     expect(canSwipe(card)).toBe(false);
   });
 

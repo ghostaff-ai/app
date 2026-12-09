@@ -4,17 +4,18 @@ import type { ImageSourcePropType } from 'react-native';
 // The ghosts an organisation's agents are drawn as: the ones Álvaro designed
 // (Tripo models, made in the design pipeline on branch spike/ghost-3d), each
 // with the job and department it was drawn for (ghostaff-producto.md, «El
-// equipo de partida»). An organisation's agents are rows in `agents`.
+// equipo de partida»). An organisation's agents are rows in `agents`. `happy` is the same
+// picture with smiling eyes, made from it by scripts/ghost-happy.mjs.
 
 export type GhostId = AgentGhost;
 
-export const GHOSTS: Record<GhostId, { label: string; job: string; department: Department; picture: ImageSourcePropType; model: number }> = {
-  base: { department: 'direccion', ...AGENT_JOBS.base, picture: require('../../assets/ghosts/base.png'), model: require('../../assets/ghosts/base.glb') },
-  secretaria: { department: 'direccion', ...AGENT_JOBS.secretaria, picture: require('../../assets/ghosts/secretaria.png'), model: require('../../assets/ghosts/secretaria.glb') },
-  incorporacion: { department: 'direccion', ...AGENT_JOBS.incorporacion, picture: require('../../assets/ghosts/incorporacion.png'), model: require('../../assets/ghosts/incorporacion.glb') },
-  finanzas: { department: 'finanzas', ...AGENT_JOBS.finanzas, picture: require('../../assets/ghosts/finanzas.png'), model: require('../../assets/ghosts/finanzas.glb') },
-  redes: { department: 'marketing', ...AGENT_JOBS.redes, picture: require('../../assets/ghosts/redes.png'), model: require('../../assets/ghosts/redes.glb') },
-  productor: { department: 'marketing', ...AGENT_JOBS.productor, picture: require('../../assets/ghosts/productor.png'), model: require('../../assets/ghosts/productor.glb') },
+export const GHOSTS: Record<GhostId, { label: string; job: string; department: Department; picture: ImageSourcePropType; happy: ImageSourcePropType; model: number }> = {
+  base: { department: 'direccion', ...AGENT_JOBS.base, picture: require('../../assets/ghosts/base.png'), happy: require('../../assets/ghosts/base-happy.png'), model: require('../../assets/ghosts/base.glb') },
+  secretaria: { department: 'direccion', ...AGENT_JOBS.secretaria, picture: require('../../assets/ghosts/secretaria.png'), happy: require('../../assets/ghosts/secretaria-happy.png'), model: require('../../assets/ghosts/secretaria.glb') },
+  incorporacion: { department: 'direccion', ...AGENT_JOBS.incorporacion, picture: require('../../assets/ghosts/incorporacion.png'), happy: require('../../assets/ghosts/incorporacion-happy.png'), model: require('../../assets/ghosts/incorporacion.glb') },
+  finanzas: { department: 'finanzas', ...AGENT_JOBS.finanzas, picture: require('../../assets/ghosts/finanzas.png'), happy: require('../../assets/ghosts/finanzas-happy.png'), model: require('../../assets/ghosts/finanzas.glb') },
+  redes: { department: 'marketing', ...AGENT_JOBS.redes, picture: require('../../assets/ghosts/redes.png'), happy: require('../../assets/ghosts/redes-happy.png'), model: require('../../assets/ghosts/redes.glb') },
+  productor: { department: 'marketing', ...AGENT_JOBS.productor, picture: require('../../assets/ghosts/productor.png'), happy: require('../../assets/ghosts/productor-happy.png'), model: require('../../assets/ghosts/productor.glb') },
 };
 
 export const isGhostId = (id: string): id is GhostId => id in GHOSTS;

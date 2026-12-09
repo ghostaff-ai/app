@@ -1,16 +1,15 @@
 import { type Decision, type DecisionSource, RULE_KIND } from '@ghostaff/shared';
 import { AUTONOMY_STREAK } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
-import { type AccessibilityActionEvent, type AccessibilityActionInfo, Image, Linking, Pressable, Text, TextInput, View } from 'react-native';
-import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
+import type { ComponentRef, ReactNode, Ref } from 'react';
+import { type AccessibilityActionEvent, type AccessibilityActionInfo, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { CardOrigin } from '@/components/card/CardOrigin';
+import { GlowingGhost } from '@/components/ghost/GlowingGhost';
 import { PhotoBlockView } from '@/components/photo/PhotoView';
 import { DecisionBlocks } from '@/components/decision/DecisionBlocks';
 import { choicesOf, pickLabel } from '@/lib/deck';
 import { dueLabel, shortDate } from '@/lib/format';
-import { GHOSTS, askerOf } from '@/lib/team';
-import { usePalette } from '@/lib/theme';
+import { askerOf } from '@/lib/team';
 
 // Everything about a card, open, in one scroll (empresa-equipo-decision.md, decision 6; version C):
 // the agent's ghost glowing on top, who asks, the question, the line with its pick, what happens with
@@ -35,6 +34,7 @@ export function CardBody({
   answered,
   actions,
   onAction,
+  ghostRef,
 }: {
   card: Decision;
   /** Its place in today's queue, in the deck: «1 de 4». Elsewhere the line says when it was asked. */
@@ -51,6 +51,8 @@ export function CardBody({
   /** The deck's gestures, as a screen reader's actions on the question. */
   actions?: AccessibilityActionInfo[];
   onAction?: (e: AccessibilityActionEvent) => void;
+  /** The ghost on top, for the deck to fold an answered card into (DecisionDeck). */
+  ghostRef?: Ref<ComponentRef<typeof View>>;
 }) {
   const asker = askerOf(card);
   const isRule = card.kind === RULE_KIND;
@@ -63,7 +65,7 @@ export function CardBody({
   return (
     <View className="px-6 pb-4">
       <View className="items-center">
-        <Glowing ghost={GHOSTS[asker.ghost].picture} />
+        <GlowingGhost ghost={asker.ghost} boxRef={ghostRef} />
         <Text testID="asker-line" className="mt-1.5 text-center text-footnote text-muted">
           <Text className="font-semibold text-ink">{asker.name}</Text> {asksLine(card)} · {where}
         </Text>
@@ -192,24 +194,6 @@ export function CardBody({
 }
 
 /** The agent's ghost, glowing on the dark (version C). */
-function Glowing({ ghost }: { ghost: Parameters<typeof Image>[0]['source'] }) {
-  const c = usePalette();
-  return (
-    <View style={{ width: 112, height: 112 }} className="items-center justify-center">
-      <Svg width={112} height={112} style={{ position: 'absolute' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Defs>
-          <RadialGradient id="glow" cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor={c.chatAccent} stopOpacity={0.45} />
-            <Stop offset="1" stopColor={c.chatAccent} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Circle cx={56} cy={56} r={56} fill="url(#glow)" />
-      </Svg>
-      <Image testID="agent-ghost" source={ghost} style={{ width: 88, height: 88 }} resizeMode="contain" accessibilityIgnoresInvertColors />
-    </View>
-  );
-}
-
 function Outcome({ title, body }: { title: string; body: string | null }) {
   return (
     <View className="flex-1 rounded-[18px] bg-card p-3.5">

@@ -17,7 +17,7 @@ export function success() {
   if (native) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
 }
 
-/** A message sent. */
+/** A message sent; an answered card gone into its ghost, in the deck (decision 26). */
 export function tap() {
   if (native) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 }
