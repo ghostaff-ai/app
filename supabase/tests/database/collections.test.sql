@@ -1,4 +1,4 @@
--- Each agent's collections (20261209970000_collections.sql, docs/plans/ongoing/sede-and-trays.md):
+-- Each agent's collections (20261209999000_collections.sql, docs/plans/ongoing/sede-and-trays.md):
 -- whoever may see the agent reads them, another organisation never does; whoever may talk to the agent
 -- moves an item to one of its collection's stages; moving it back to the file's stage takes the move
 -- away (the app's undo); and only the engine writes the rows.
