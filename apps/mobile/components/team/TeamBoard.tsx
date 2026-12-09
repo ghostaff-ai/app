@@ -1,5 +1,4 @@
 import type { Agent } from '@ghostaff/shared';
-import { isMainAgent } from '@ghostaff/shared/services';
 import { useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { router } from 'expo-router';
@@ -71,7 +70,8 @@ export function TeamBoard() {
   const general = generalChat(threads, members.length);
   const waiting = waitingByAgent(decisions);
   const tagOf = (a: Agent, unread: boolean) => agentTag({ waiting: waiting[a.id] ?? 0, working: working.has(a.id), unread });
-  const waitingTotal = Object.values(waiting).reduce((n, k) => n + k, 0);
+  // Every decision still open, as Decisiones' badge counts them: one with no agent too.
+  const waitingTotal = decisions.filter((d) => !d.answer).length;
   // On a desktop, three cards to a row; on a phone, one under another.
   const cell = desktop ? { width: '33.333%' as const, padding: 6 } : undefined;
 
@@ -124,7 +124,6 @@ export function TeamBoard() {
               tag={tagOf(r.agent, r.unread)}
               headline={cardHeadline(cards.photos.get(r.agent.id))}
               last={lastWord(r.agent.name, cards.runs.get(r.agent.id), r.last)}
-              lead={isMainAgent(r.agent) && (waiting[r.agent.id] ?? 0) > 0}
             />
           </View>
         ))}

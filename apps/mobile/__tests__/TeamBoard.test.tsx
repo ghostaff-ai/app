@@ -106,15 +106,6 @@ describe('TeamBoard', () => {
     expect(router.push).toHaveBeenCalledWith('/chat/c');
   });
 
-  it('leads the main agent’s card to what waits for you, only when something does', async () => {
-    await render(<TeamBoard />);
-    expect(screen.queryByTestId('agent-waiting')).toBeNull();
-    mockTeam.decisions = [{ id: 'd2', answer: null, agent: { id: 's', name: 'Secretaría', ghost: 'secretaria' } } as Decision];
-    await render(<TeamBoard />);
-    await fireEvent.press(screen.getByTestId('agent-waiting'));
-    expect(router.navigate).toHaveBeenCalledWith('/decisiones');
-  });
-
   it('shows an agent’s goal, else its first figures, and what it did last', async () => {
     jest.useFakeTimers({ now: new Date('2026-12-09T15:00:00'), doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
     mockCards.photos = new Map([
@@ -176,7 +167,8 @@ describe('TeamBoard', () => {
   it('says on top how many decisions wait for you, all agents together, and opens Decisiones', async () => {
     mockTeam.decisions = [
       { id: 'd1', answer: null, agent: { id: 'c', name: 'Cuentas', ghost: 'finanzas' } } as Decision,
-      { id: 'd2', answer: null, agent: { id: 's', name: 'Secretaría', ghost: 'secretaria' } } as Decision,
+      { id: 'd2', answer: null, agent: null } as Decision,
+      { id: 'd3', answer: 'yes', agent: { id: 's', name: 'Secretaría', ghost: 'secretaria' } } as unknown as Decision,
     ];
     await render(<TeamBoard />);
     expect(screen.getByText('Te esperan 2 decisiones')).toBeOnTheScreen();

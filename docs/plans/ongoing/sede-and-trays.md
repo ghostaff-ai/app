@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-12-09): «si no es la parte de la UI, ¿qué nos está aportando Ghostaff?»
 **Gate:** none
-**Next:** PR 1 (the Sede and the desk), PR 2 (trays), PR 3 (collections), PR 4 (more blocks, and blocks in a chat message); then Órdago's agents write them (PR 5, in `ordago-app/business`)
+**Next:** PR 2 (trays), PR 3 (collections), PR 4 (more blocks, and blocks in a chat message); then Órdago's agents write them (PR 5, in `ordago-app/business`)
 
 Jaime, 2026-12-09, comparing Órdago's panel (`ordago-apps/apps/ordago-panel`) with organisation Órdago on the beta: in Ghostaff he can't see what the agents produce. The panel showed goals, retention, the organisers grouped by stage, graphs; in Ghostaff he enters Producto or Marketing «y lo veo todo muy poco visual». He asked for the comparison and for solutions, saw them drawn ([Ghostaff para Órdago: del panel a Ghostaff](https://claude.ai/artifact/WHaQP7Nya6j4M1ex94mH73): the comparison, «Para cualquier cliente», the desktop and phone screens) and said «vamos a probarlo».
 
@@ -94,7 +94,7 @@ Each agent writes only its own `bandejas/` and `colecciones/` (the record's hook
 
 ## Tasks
 
-- [ ] PR 1, the Sede and the desk
+- [x] PR 1, the Sede and the desk (`feat/sede-desk`). On a desktop a chat now has a back arrow to the Sede; an agent's ghost in its own chat opens its desk in the chat's place on a phone and is only a picture on a desktop
 - [ ] PR 2, trays
 - [ ] PR 3, collections
 - [ ] PR 4, more blocks and blocks in a chat message

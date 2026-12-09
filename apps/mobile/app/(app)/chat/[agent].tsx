@@ -16,6 +16,7 @@ import { useAuth } from '@/lib/auth/AuthContext';
 import { ChatSearch } from '@/components/chat/ChatSearch';
 import { agentIdsNamed, typingLine } from '@/lib/chat';
 import { useAccountAsks } from '@/lib/hooks/useAccountAsks';
+import { ChatAgentContext } from '@/lib/chatAgent';
 import { useAgentPhoto } from '@/lib/hooks/useAgentPhoto';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { useGuideCards } from '@/lib/hooks/useGuideCards';
@@ -55,9 +56,8 @@ import { usePalette } from '@/lib/theme';
 const interviewAsked = new Set<string>();
 
 // Where the header's title starts (react-navigation's web header): after the
-// back arrow, or at its margin when a desktop's chat has no arrow.
+// back arrow, which a chat has everywhere (on a desktop it leads to the Sede).
 const HEADER_START_BACK = 56;
-const HEADER_START_NO_BACK = 16;
 
 /** The chat's column beside the agent's desk on a desktop. */
 const DESK_CHAT_WIDTH = 460;
@@ -120,7 +120,7 @@ export default function Chat() {
   const { width: windowWidth } = useWindowDimensions();
   const [screenWidth, setScreenWidth] = useState<number | null>(null);
   const [rightWidth, setRightWidth] = useState(88);
-  const titleMax = Math.max(96, Math.min(260, (screenWidth ?? windowWidth) - (desktop ? HEADER_START_NO_BACK : HEADER_START_BACK) - rightWidth - 16));
+  const titleMax = Math.max(96, Math.min(260, (screenWidth ?? windowWidth) - HEADER_START_BACK - rightWidth - 16));
   const engine = useEngine();
   // While this chat is on screen, a push for its reply isn't shown.
   const { permission, setOnScreen } = usePush();
@@ -257,31 +257,43 @@ export default function Chat() {
       <Stack.Screen
         options={{
           title: agent.name,
-          headerTitle: () => (
-            <Pressable
-              testID="chat-agent"
-              accessibilityRole="button"
-              accessibilityLabel={agent.name}
-              accessibilityHint={desktop ? undefined : `Abre la mesa de ${agent.name}`}
-              disabled={desktop}
-              onPress={() => router.replace(`/agente/${agent.id}`)}
-              hitSlop={8}
-              className="flex-row items-center active:opacity-60"
-              style={{ maxWidth: titleMax }}
-            >
-              <Image source={g.picture} style={{ width: 28, height: 28 }} resizeMode="contain" />
-              <View className="ml-2 flex-shrink">
-                <Text className="font-display text-base text-ink" numberOfLines={1}>
-                  {agent.name}
-                </Text>
-                {(typingNow ?? interviewing ?? agentSubtitle(agent, desktop)) ? (
-                  <Text className="text-caption text-muted" numberOfLines={1}>
-                    {typingNow ?? interviewing ?? agentSubtitle(agent, desktop)}
+          headerTitle: () => {
+            const subtitle = typingNow ?? interviewing ?? agentSubtitle(agent, desktop);
+            const title = (
+              <>
+                <Image source={g.picture} style={{ width: 28, height: 28 }} resizeMode="contain" />
+                <View className="ml-2 flex-shrink">
+                  <Text className="font-display text-base text-ink" numberOfLines={1}>
+                    {agent.name}
                   </Text>
-                ) : null}
+                  {subtitle ? (
+                    <Text className="text-caption text-muted" numberOfLines={1}>
+                      {subtitle}
+                    </Text>
+                  ) : null}
+                </View>
+              </>
+            );
+            // On a desktop its desk is already beside the chat: the name is only a name.
+            return desktop ? (
+              <View testID="chat-agent" className="flex-row items-center" style={{ maxWidth: titleMax }}>
+                {title}
               </View>
-            </Pressable>
-          ),
+            ) : (
+              <Pressable
+                testID="chat-agent"
+                accessibilityRole="button"
+                accessibilityLabel={agent.name}
+                accessibilityHint={`Abre la mesa de ${agent.name}`}
+                onPress={() => router.replace(`/agente/${agent.id}`)}
+                hitSlop={8}
+                className="flex-row items-center active:opacity-60"
+                style={{ maxWidth: titleMax }}
+              >
+                {title}
+              </Pressable>
+            );
+          },
           headerRight: () => (
             <View className="flex-row items-center" onLayout={(e) => setRightWidth(Math.ceil(e.nativeEvent.layout.width))}>
               <Pressable accessibilityRole="button" accessibilityLabel="Buscar en el chat" onPress={() => setSearching(true)} hitSlop={6} className="min-h-11 min-w-11 items-center justify-center active:opacity-60">
@@ -307,9 +319,10 @@ export default function Chat() {
       />
       {desktop ? (
         <View className="flex-1 border-r border-line">
-          <AgentPage agent={agent} level={levels[agent.id]} beside />
+          <AgentPage agent={agent} level={levels[agent.id]} beside refreshKey={lastKey} />
         </View>
       ) : null}
+      <ChatAgentContext.Provider value={agent.id}>
       <View testID="chat-column" className="bg-chat" style={desktop ? { width: DESK_CHAT_WIDTH } : { flex: 1 }}>
         <Wallpaper />
         {desktop ? null : (
@@ -393,6 +406,7 @@ export default function Chat() {
         </KeyboardColumn>
         {ma.overlays}
       </View>
+      </ChatAgentContext.Provider>
     </View>
   );
 }

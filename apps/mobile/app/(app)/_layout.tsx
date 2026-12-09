@@ -43,8 +43,6 @@ export default function AppLayout() {
   // A modal's way out: an X on the right, not a back arrow (welcome-and-spaces.md).
   const modal = { presentation: 'modal', headerBackVisible: false, headerLeft: () => null, headerRight: () => <CloseButton /> } as const;
   const desktop = useIsDesktop();
-  // On a desktop a chat opens beside Equipo's list, which is the way back: no arrow.
-  const beside = desktop ? ({ headerBackVisible: false, headerLeft: () => null } as const) : {};
   const connections = useConnections(org.active?.id ?? null);
   // Wait for the connections only on the way in: switching or creating an
   // organisation keeps the screens mounted and the gate follows once they're read.
@@ -90,9 +88,9 @@ export default function AppLayout() {
         <Stack.Screen name="agente/[id]/memoria/[...path]" options={{ title: '' }} />
         <Stack.Screen name="acceso/[id]" options={{ title: 'Quién puede' }} />
         <Stack.Screen name="herramientas/[id]" options={{ title: 'Herramientas' }} />
-        <Stack.Screen name="conversacion/[id]" options={{ ...beside, title: '' }} />
-        <Stack.Screen name="chat/[agent]" options={{ ...beside, title: '' }} />
-        <Stack.Screen name="general" options={{ ...beside, title: 'General' }} />
+        <Stack.Screen name="conversacion/[id]" options={{ title: '' }} />
+        <Stack.Screen name="chat/[agent]" options={{ title: '' }} />
+        <Stack.Screen name="general" options={{ title: 'General' }} />
         <Stack.Screen name="archivos" options={{ title: 'Archivos' }} />
         <Stack.Screen name="tareas-programadas/[agent]" options={{ title: 'Tareas programadas' }} />
         <Stack.Screen name="tarea-programada" options={{ ...modal, title: 'Nueva tarea programada' }} />
@@ -122,8 +120,9 @@ export default function AppLayout() {
   );
 
   // On a desktop, once inside an organisation, the sidebar stands beside every
-  // screen, and Equipo's or Conexiones' list beside the item it opened
-  // (docs/plans/ongoing/desktop-web.md); the way in keeps the whole window.
+  // screen, and Conexiones' list beside the connection it opened
+  // (docs/plans/ongoing/desktop-web.md; Equipo is the Sede, sede-and-trays.md);
+  // the way in keeps the whole window.
   // Every face drawn inside an organisation can find its photo (lib/avatars.tsx).
   const orgId = org.active?.id ?? null;
   if (!desktop || !inOrg || needsAi) return <AvatarsProvider orgId={orgId}>{stack}</AvatarsProvider>;

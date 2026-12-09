@@ -2,7 +2,7 @@ import { describeError } from '@ghostaff/shared';
 import type { Agent } from '@ghostaff/shared';
 import { agentJob, answerPhotoProposal } from '@ghostaff/shared/services';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { DecisionCard } from '@/components/DecisionCard';
 import { GhostViewer } from '@/components/ghost/GhostViewer';
@@ -34,6 +34,7 @@ export function AgentPage({
   level,
   beside = false,
   header,
+  refreshKey,
 }: {
   agent: Agent;
   /** What the person may do with the agent: talk answers its photo's proposal. */
@@ -42,6 +43,11 @@ export function AgentPage({
   beside?: boolean;
   /** Drawn above everything, inside the scroll (the phone's switch). */
   header?: React.ReactNode;
+  /**
+   * Changes when something moves in the chat beside it on a desktop (that screen stays in focus the
+   * whole time): the page reads again what waits, what it did and its photo.
+   */
+  refreshKey?: string;
 }) {
   const { active } = useActiveOrg();
   const orgId = active?.id ?? null;
@@ -59,6 +65,9 @@ export function AgentPage({
       return () => setFocused(false);
     }, [reloadOverview]),
   );
+  useEffect(() => {
+    if (refreshKey !== undefined) void reloadOverview();
+  }, [refreshKey, reloadOverview]);
 
   const department = departmentUnlessNamed(agent);
   const tag = agentTag({ waiting: overview.waiting.length, working: overview.working, unread: false });

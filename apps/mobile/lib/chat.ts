@@ -108,7 +108,7 @@ export interface TeamRow {
 }
 
 /**
- * Equipo's list (three-tabs.md, decision 4): one row per agent, as in WhatsApp,
+ * Equipo's agents in order (three-tabs.md, decision 4; the cards of TeamBoard): one per agent, as in WhatsApp,
  * each its one chat, shared by everyone who may see the agent
  * (group-chat-per-agent.md). The main agent first, then the agents at work
  * right now (`working`: a run or a reply under way, which a scheduled run never

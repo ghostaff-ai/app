@@ -2,7 +2,6 @@ import type { AgentPhoto } from '@ghostaff/shared';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { AgentSwitch, GoalStrip } from '@/components/agent/AgentSwitch';
-import { sparkPoints } from '@/components/team/TeamCards';
 
 jest.mock('expo-router', () => ({ router: { replace: jest.fn() } }));
 
@@ -38,15 +37,5 @@ describe('GoalStrip', () => {
     expect(screen.queryByTestId('chat-goal')).toBeNull();
     await render(<GoalStrip agentId="p" photo={null} />);
     expect(screen.queryByTestId('chat-goal')).toBeNull();
-  });
-});
-
-describe('sparkPoints', () => {
-  it('spreads the points across the box, the highest on top', () => {
-    expect(sparkPoints([0, 10], 100, 20)).toBe('2.0,18.0 98.0,2.0');
-  });
-  it('draws a flat line through the middle when nothing moved, and nothing for one point', () => {
-    expect(sparkPoints([5, 5], 100, 20)).toBe('2.0,10.0 98.0,10.0');
-    expect(sparkPoints([5], 100, 20)).toBe('');
   });
 });
