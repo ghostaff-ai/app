@@ -8,7 +8,7 @@ jest.mock('react-native-keyboard-controller', () => require('react-native-keyboa
 // nothing, for screens that draw a voice note. Tests that drive the recorder or
 // the player mock it themselves.
 jest.mock('expo-audio', () => {
-  const player = { replace: () => {}, play: () => {}, pause: () => {}, seekTo: async () => {} };
+  const player = { replace: () => {}, play: () => {}, pause: () => {}, seekTo: async () => {}, setActiveForLockScreen: () => {} };
   return {
     useAudioPlayer: () => player,
     useAudioPlayerStatus: () => ({ playing: false, currentTime: 0, duration: 0, didJustFinish: false }),
@@ -19,3 +19,8 @@ jest.mock('expo-audio', () => {
     AudioQuality: { MEDIUM: 64 },
   };
 });
+// Nor does expo-keep-awake's: the voice-note tests spy on these to see the screen held on while recording.
+jest.mock('expo-keep-awake', () => ({
+  activateKeepAwakeAsync: jest.fn(async () => {}),
+  deactivateKeepAwake: jest.fn(async () => {}),
+}));

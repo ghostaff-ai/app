@@ -12,7 +12,9 @@ import { usePalette } from '@/lib/theme';
 // else's you haven't played, a dot. The audio is fetched on the first play,
 // through a short-lived link to the private bucket; one plays at a time. A
 // person's voice note wraps it with its transcript (VoiceNote), an agent's
-// audio with its title (AgentAudio).
+// audio with its title (AgentAudio). It goes on playing with the app in the
+// background or the phone locked, with its controls on the lock screen
+// (Jaime, 2026-12-09).
 
 /** One audio plays at a time, as in any messenger. */
 let playing: AudioPlayer | null = null;
@@ -22,6 +24,14 @@ const SPEEDS = [1, 1.5, 2];
 /** Audios played this session: their dot goes. */
 const played = new Set<string>();
 const BARS = 36;
+
+/**
+ * Listening to an audio: heard with the iPhone's ringer switched off, as an
+ * audio one chose to play; it goes on with the app in the background or the
+ * phone locked; and it pauses other apps' audio while it plays (the lock
+ * screen's controls need that too).
+ */
+export const LISTENING = { playsInSilentMode: true, allowsRecording: false, shouldPlayInBackground: true, interruptionMode: 'doNotMix' } as const;
 
 /** In your own bubble, or on a card in the page's colours. Both draw in the chat's violet. */
 export type AudioTone = 'mine' | 'card';
@@ -55,6 +65,7 @@ export function AudioClip({
   waveform,
   unplayed = false,
   stamp,
+  title = 'Nota de voz',
 }: {
   /** In the «voice-notes» bucket; also what the steady shape and «played» go by. */
   path: string;
@@ -69,6 +80,8 @@ export function AudioClip({
   unplayed?: boolean;
   /** The bubble's time and ticks: drawn at the right end of the length's row. */
   stamp?: ReactNode;
+  /** What the lock screen and the notification call it while it plays. */
+  title?: string;
 }) {
   const c = usePalette();
   const t = TONES[tone];
@@ -86,6 +99,7 @@ export function AudioClip({
     if (status.didJustFinish) {
       player.pause();
       void player.seekTo(0);
+      player.setActiveForLockScreen(false);
     }
   }, [status.didJustFinish, player]);
 
@@ -127,10 +141,12 @@ export function AudioClip({
     if (playing && playing !== player) playing.pause();
     playing = player;
     if (!(await load())) return;
-    // iPhone: heard even with the ringer switched off, as an audio one chose to play.
-    await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false }).catch(() => {});
+    await setAudioModeAsync(LISTENING).catch(() => {});
     player.setPlaybackRate(speed);
     player.play();
+    // Android stops an audio in the background after about three minutes unless
+    // it is the lock screen's; on both it puts play and pause there.
+    player.setActiveForLockScreen(true, { title, artist: 'Ghostaff' });
     played.add(path);
     setHeard(true);
   };

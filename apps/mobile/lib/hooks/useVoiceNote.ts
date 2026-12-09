@@ -1,5 +1,6 @@
 import { AudioQuality, IOSOutputFormat, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, type RecordingOptions } from 'expo-audio';
 import { File } from 'expo-file-system';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { foldLevels } from '@ghostaff/shared';
@@ -10,6 +11,9 @@ import { foldLevels } from '@ghostaff/shared';
 // it was (the bubble's waveform, from the recorder's metering). The file on the
 // phone is deleted once read; a note that couldn't go yet stays in memory until
 // it is sent or discarded.
+
+/** Keeps the phone from locking itself while a note records: locking would stop it (Jaime, 2026-12-09). */
+export const KEEP_AWAKE_TAG = 'voice-note';
 
 /** A note stops by itself at 10:00 and is sent. */
 export const MAX_SECONDS = 600;
@@ -331,6 +335,19 @@ export function useVoiceNote({ send }: { send: (note: RecordedNote) => Promise<v
     void release();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recorder]);
+
+  // The phone doesn't lock itself while a note records or is paused: locking
+  // sends the app to the background, which stops the note (below). A failure
+  // to hold the screen on (a browser without the Wake Lock API) leaves the
+  // recording as it was, so it is not an error worth showing.
+  const recording = state === 'recording' || state === 'paused';
+  useEffect(() => {
+    if (!recording) return;
+    activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
+    return () => {
+      deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
+    };
+  }, [recording]);
 
   // Recording happens only while the app is open: going to the background
   // stops the note and keeps it unsent. While starting there is nothing to stop

@@ -16,6 +16,7 @@ export function AgentAudio({ part }: { part: AudioPart }) {
         path={part.path}
         durationMs={part.durationMs}
         tone="card"
+        title={part.title}
         labels={{ play: `Escuchar «${part.title}»`, pause: `Pausar «${part.title}»`, position: 'Posición en el audio' }}
       />
     </View>
