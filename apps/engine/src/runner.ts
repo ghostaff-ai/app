@@ -22,7 +22,7 @@
 import { DIGESTS_READ, heardBlock } from './generalDigest';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { AGENT_SCHEDULE_TIMEZONE, agentMemoryDir, type ChatMessage, COMPANY_MEMORY_DIR, type Limits, MAIN_AGENT_NAME, MAX_MEMORY_CHARS, MAX_MEMORY_FILES } from '@ghostaff/shared';
-import { agentInstructionsPath, type AgentRepo, type AgentSecrets, isSecretEnv, isSecretName, photoGuide, repoDirs, trayGuide } from '@ghostaff/shared/record';
+import { agentInstructionsPath, type AgentRepo, type AgentSecrets, isSecretEnv, isSecretName, photoGuide, repoDirs, trayGuide, collectionGuide } from '@ghostaff/shared/record';
 import { Cron } from 'croner';
 import type { ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { madridNow } from './chat';
@@ -817,6 +817,7 @@ export function composePrompt(p: {
     photoGuide(agent.slug),
     memoryGuide(agent),
     trayGuide(agent.slug),
+    collectionGuide(agent.slug),
   ];
   if (p.repos?.reached.length) {
     parts.push(

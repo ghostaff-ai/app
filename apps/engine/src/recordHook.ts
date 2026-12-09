@@ -9,8 +9,8 @@
 // - `memoria/empresa/` only the main agent may push there, once it runs on our runner (today it is a
 //   chat agent, so no agent can: people change it from Ghostaff);
 // - in `memoria/agentes/`, each agent only its own folder;
-// - an agent's photo, `agentes/<slug>/foto.yaml`, and its trays, `agentes/<slug>/bandejas/`, only that
-//   agent (agent-photo.md, sede-and-trays.md);
+// - an agent's photo, `agentes/<slug>/foto.yaml`, its trays, `agentes/<slug>/bandejas/`, and its
+//   collections, `agentes/<slug>/colecciones/`, only that agent (agent-photo.md, sede-and-trays.md);
 // - `externos/` no agent: who the organisation works with is added or confirmed by a person
 //   (external-parties.md, decision 1); an agent proposes one with a settings tool;
 // - only `main`, never deleted.
@@ -61,6 +61,8 @@ while read -r old new ref; do
       agentes/*/foto.yaml) deny "esa foto ($f) es de otro agente." ;;
       agentes/"$own"/bandejas/*) ;;
       agentes/*/bandejas/*) deny "esa bandeja ($f) es de otro agente." ;;
+      agentes/"$own"/colecciones/*) ;;
+      agentes/*/colecciones/*) deny "esa colección ($f) es de otro agente." ;;
       memoria/agentes/"$own"/*) ;;
       memoria/agentes/*) deny "esa memoria ($f) es de otro agente." ;;
       memoria/*) deny "en memoria/ solo escribes en memoria/agentes/$own/ ($f)." ;;

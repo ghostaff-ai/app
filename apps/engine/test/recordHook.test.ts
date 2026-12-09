@@ -83,6 +83,8 @@ describe('the record’s pre-receive hook', () => {
     expect(push(FINANZAS, { 'agentes/finanzas/bandejas/radar.yaml': 'titulo: R\n' })).toBeNull();
     expect(push(FINANZAS, { 'agentes/secretaria/bandejas/radar.yaml': 'titulo: R\n' })).toContain('esa bandeja');
     expect(push(ADMIN, { 'agentes/secretaria/bandejas/radar.yaml': 'titulo: R\n' })).toBeNull();
+    expect(push(FINANZAS, { 'agentes/finanzas/colecciones/clientes.yaml': 'titulo: C\n' })).toBeNull();
+    expect(push(FINANZAS, { 'agentes/secretaria/colecciones/clientes.yaml': 'titulo: C\n' })).toContain('esa colección');
   });
 
   it('keeps who the organisation works with for people, even from the main agent (external-parties.md)', () => {
