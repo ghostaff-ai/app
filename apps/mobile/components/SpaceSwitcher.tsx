@@ -7,7 +7,8 @@ import { useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePalette } from '@/lib/theme';
 
-// Where you are, on top of every tab on a phone (welcome-and-spaces.md): the
+// Where you are, on top of a tab on a phone (welcome-and-spaces.md; not on
+// Equipo, empresa-equipo-decision.md decision 5): the
 // space's avatar and name; a tap opens «Tus espacios». On a desktop the
 // sidebar does this, so nothing is drawn.
 

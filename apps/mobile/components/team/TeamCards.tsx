@@ -1,18 +1,23 @@
-import type { Agent, ChatThread, OrgMember } from '@ghostaff/shared';
+import { type Agent, type ChatThread, type FigureBlock, type GoalBlock, goalVerdict, type GoalVerdict, type OrgMember } from '@ghostaff/shared';
 import { agentJob } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
+import { useId } from 'react';
+import { Image, Pressable, Text, View } from 'react-native';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Avatar } from '@/components/chat/Message';
-import { CaretRight, Icon, Plus } from '@/components/icons';
-import { GhostStage } from '@/components/team/GhostStage';
-import { agentLastLine, generalLastLine, shortTime } from '@/lib/chat';
-import { DEPARTMENT_NAMES } from '@/lib/team';
-import type { AgentTag } from '@/lib/team/status';
+import { Icon, Plus } from '@/components/icons';
+import { formatNumber } from '@/components/photo/PhotoView';
+import { StageTag } from '@/components/team/StageTag';
+import { Button } from '@/components/ui';
+import { generalLastLine, shortTime } from '@/lib/chat';
+import { GHOSTS } from '@/lib/team';
+import { agoLabel, type CardHeadline, goalProgress } from '@/lib/team/card';
+import { type AgentTag, departmentLight } from '@/lib/team/status';
 import { usePalette } from '@/lib/theme';
 
-// The cards of Equipo on a phone (team-board.md, decision 2): General, the
-// main agent, one tile per agent and «Contratar». Their test IDs are the ones
-// the list had, which the end-to-end flows tap.
+// The cards of Equipo on a phone (empresa-equipo-decision.md, decision 4):
+// General, one wide card per agent and «Contratar». Their test IDs are the
+// ones the list had, which the end-to-end flows tap.
 
 /** General: the people's chat, with their faces and the last thing said. */
 export function GeneralCard({ thread, members }: { thread: ChatThread; members: OrgMember[] }) {
@@ -49,71 +54,143 @@ export function GeneralCard({ thread, members }: { thread: ChatThread; members: 
   );
 }
 
-/**
- * The main agent, wide: the one you talk to about anything, so a tap opens her
- * chat. Its line says what she has for you, else the last thing said in her
- * chat, else her job.
- */
-export function LeadCard({ agent, tag, waiting, last }: { agent: Agent; tag: AgentTag; waiting: number; last: ChatThread | null }) {
-  const c = usePalette();
-  const line =
-    waiting > 0 ? `Tiene ${waiting === 1 ? 'una cosa' : `${waiting} cosas`} para ti.` : (agentLastLine(agent.name, last) ?? agentJob(agent));
+/** The agent's picture, small, in its department's light. */
+function GhostBadge({ agent }: { agent: Agent }) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const [r, g, b] = departmentLight(agent.department);
   return (
-    <Pressable
-      testID={`agent-${agent.ghost}`}
-      accessibilityRole="button"
-      accessibilityLabel={`${agent.name}. ${line}`}
-      onPress={() => router.push(`/chat/${agent.id}`)}
-      className="active:opacity-90"
-    >
-      <GhostStage ghost={agent.ghost} department={agent.department} ghostSize={118} ghostX={0.74} ghostBottom={20} tag={tag} height={156}>
-        <View style={{ position: 'absolute', left: 18, top: 18, bottom: 16, width: '52%' }}>
-          <Text className="font-display text-title2 text-ink" numberOfLines={1}>
-            {agent.name}
+    <View className="h-14 w-14 overflow-hidden rounded-2xl bg-surface">
+      <Svg width="100%" height="100%" style={{ position: 'absolute' }} pointerEvents="none">
+        <Defs>
+          <RadialGradient id={`light${id}`} cx="50%" cy="72%" rx="70%" ry="70%" fx="50%" fy="72%">
+            <Stop offset="0" stopColor={`rgb(${r},${g},${b})`} stopOpacity={0.32} />
+            <Stop offset="1" stopColor={`rgb(${r},${g},${b})`} stopOpacity={0.06} />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#light${id})`} />
+      </Svg>
+      <Image
+        source={GHOSTS[agent.ghost].picture}
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+        style={{ width: 56, height: 56 }}
+        resizeMode="contain"
+      />
+    </View>
+  );
+}
+
+const withUnit = (n: number, unit: string | null) => (unit ? `${formatNumber(n)} ${unit}` : formatNumber(n));
+
+const VERDICTS: Record<GoalVerdict, string> = { ahead: 'Por encima', on: 'En la línea', behind: 'Por debajo' };
+
+/** The agent's goal: how far it got against where its path says it should be. */
+function GoalLine({ goal }: { goal: GoalBlock }) {
+  const c = usePalette();
+  const verdict = goalVerdict(goal);
+  const colour = verdict === 'ahead' ? c.ok : verdict === 'behind' ? c.waiting : c.ink;
+  const { done, due } = goalProgress(goal);
+  const now = goal.points[goal.points.length - 1]?.[1] ?? goal.base;
+  const words = `${withUnit(now, goal.unit)} de ${withUnit(goal.target, goal.unit)}`;
+  return (
+    <View testID="card-goal" accessible accessibilityLabel={`${goal.title}: ${words}${verdict ? `, ${VERDICTS[verdict].toLowerCase()}` : ''}`}>
+      <View className="flex-row justify-between">
+        <Text className="mr-2 flex-1 text-footnote text-ink" numberOfLines={1}>
+          {goal.title}
+        </Text>
+        {verdict ? (
+          <Text className="text-footnote font-medium" style={{ color: verdict === 'on' ? c.muted : colour }}>
+            {VERDICTS[verdict]}
           </Text>
-          <Text className="mt-1 text-footnote text-muted" numberOfLines={3}>
-            {line}
+        ) : null}
+      </View>
+      <View className="mt-1.5 h-1.5 rounded-full bg-sunk">
+        <View className="h-full rounded-full" style={{ width: `${done * 100}%`, backgroundColor: colour }} />
+        <View style={{ position: 'absolute', left: `${due * 100}%`, top: -3, width: 2, height: 12, marginLeft: -1, backgroundColor: c.ink }} />
+      </View>
+      <Text className="mt-1.5 text-caption text-muted">{words}</Text>
+    </View>
+  );
+}
+
+/** The agent's first figures, side by side. */
+function Figures({ figures }: { figures: FigureBlock[] }) {
+  return (
+    <View testID="card-figures" className="flex-row gap-2">
+      {figures.map((f, i) => (
+        <View key={i} accessible accessibilityLabel={`${f.title}: ${withUnit(f.value, f.unit)}`} className="flex-1 rounded-xl bg-surface px-2.5 py-2">
+          <Text className="text-caption text-muted" numberOfLines={1}>
+            {f.title}
           </Text>
-          <View className="mt-auto flex-row items-center">
-            <Text className="text-footnote font-semibold text-ink">Hablar</Text>
-            <Icon icon={CaretRight} size={14} color={c.ink} weight="bold" />
-          </View>
+          <Text className="font-display-medium text-[15px] text-ink" numberOfLines={1}>
+            {withUnit(f.value, f.unit)}
+          </Text>
         </View>
-      </GhostStage>
-    </Pressable>
+      ))}
+    </View>
   );
 }
 
 /**
- * One agent of the team: large, on its stage, with what it is doing above it. A tap opens its chat,
- * like the main agent's card; its page is the name on top of the chat (team-board.md, decision 4).
+ * One agent, wide (empresa-equipo-decision.md, decision 4): its ghost, its name, what it is doing, the
+ * headline of its photo, the last thing it did or said and «Hablar». A tap anywhere on it opens its chat too
+ * (team-board.md, decision 4); the card itself stays out of the screen reader's way so its buttons
+ * can be reached, and «Hablar» says the same. The main agent's card, while decisions wait, leads with
+ * «Ver lo que espera».
  */
-export function AgentTile({ agent, tag }: { agent: Agent; tag: AgentTag }) {
+export function AgentCard({
+  agent,
+  tag,
+  headline,
+  last,
+  lead,
+}: {
+  agent: Agent;
+  tag: AgentTag;
+  headline: CardHeadline;
+  /** What it did or said last (`lastWord`). */
+  last: { text: string; at: string } | null;
+  /** The main agent with decisions waiting: its card leads to them. */
+  lead: boolean;
+}) {
+  const chat = () => router.push(`/chat/${agent.id}`);
   return (
-    <Pressable
-      testID={`agent-${agent.ghost}`}
-      accessibilityRole="button"
-      accessibilityLabel={agent.name}
-      accessibilityHint={`Abre el chat con ${agent.name}`}
-      onPress={() => router.push(`/chat/${agent.id}`)}
-      className="flex-1 active:opacity-90"
-    >
-      <GhostStage ghost={agent.ghost} department={agent.department} ghostSize={100} ghostBottom={62} tag={tag} height={200}>
-        <View style={{ position: 'absolute', left: 14, right: 14, bottom: 14 }}>
+    <Pressable testID={`agent-${agent.ghost}`} accessible={false} onPress={chat} className="gap-3 rounded-3xl bg-card p-4 active:opacity-90">
+      <View className="flex-row items-center gap-3">
+        <GhostBadge agent={agent} />
+        <View className="flex-1">
           <Text className="font-display-medium text-title3 text-ink" numberOfLines={1}>
             {agent.name}
           </Text>
-          <Text className="text-footnote text-muted" numberOfLines={1}>
-            {DEPARTMENT_NAMES[agent.department]}
+          <Text className="text-footnote text-muted" numberOfLines={2}>
+            {agentJob(agent)}
           </Text>
         </View>
-      </GhostStage>
+        {tag ? <StageTag tag={tag} /> : null}
+      </View>
+      {headline?.kind === 'goal' ? <GoalLine goal={headline.goal} /> : null}
+      {headline?.kind === 'figures' ? <Figures figures={headline.figures} /> : null}
+      {last ? (
+        <Text testID="card-last" className="text-footnote text-muted" numberOfLines={2}>
+          Lo último: {last.text} · {agoLabel(last.at)}
+        </Text>
+      ) : null}
+      <View className="flex-row gap-2">
+        {lead ? (
+          <View className="flex-1">
+            <Button testID="agent-waiting" label="Ver lo que espera" onPress={() => router.navigate('/decisiones')} />
+          </View>
+        ) : null}
+        <View className="flex-1">
+          <Button testID={`agent-${agent.ghost}-talk`} label="Hablar" variant="secondary" onPress={chat} />
+        </View>
+      </View>
     </Pressable>
   );
 }
 
-/** The last tile, for an owner: hire someone. */
-export function HireTile() {
+/** The last card, for an owner: hire someone. */
+export function HireCard() {
   const c = usePalette();
   return (
     <Pressable
@@ -121,13 +198,10 @@ export function HireTile() {
       accessibilityRole="button"
       accessibilityLabel="Contratar un agente"
       onPress={() => router.push('/anadir-agente')}
-      className="flex-1 items-center justify-center rounded-3xl border-[1.5px] border-dashed border-line active:opacity-80"
-      style={{ height: 200 }}
+      className="min-h-14 flex-row items-center justify-center rounded-3xl border-[1.5px] border-dashed border-line active:opacity-80"
     >
-      <View className="h-14 w-14 items-center justify-center rounded-full bg-card">
-        <Icon icon={Plus} size={22} color={c.ink} weight="bold" />
-      </View>
-      <Text className="mt-2.5 text-footnote font-medium text-muted">Contratar</Text>
+      <Icon icon={Plus} size={18} color={c.ink} weight="bold" />
+      <Text className="ml-2 text-base font-semibold text-ink">Contratar</Text>
     </Pressable>
   );
 }

@@ -9,7 +9,7 @@ import { GhostViewer } from '@/components/ghost/GhostViewer';
 import { ChatsCircle, GearSix, Icon } from '@/components/icons';
 import { PhotoView } from '@/components/photo/PhotoView';
 import { ProposalView } from '@/components/photo/ProposalView';
-import { StageTag } from '@/components/team/GhostStage';
+import { StageTag } from '@/components/team/StageTag';
 import { Button, ErrorText, Loading, Notice } from '@/components/ui';
 import { firstLine, shortTime } from '@/lib/chat';
 import { decisionHref } from '@/lib/deck';

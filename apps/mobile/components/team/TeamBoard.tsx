@@ -1,37 +1,43 @@
 import type { Agent } from '@ghostaff/shared';
 import { isMainAgent } from '@ghostaff/shared/services';
-import { Fragment } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
 import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { Icon, UsersThree, WarningCircle } from '@/components/icons';
-import { SpaceSwitcher } from '@/components/SpaceSwitcher';
-import { AgentTile, GeneralCard, HireTile, LeadCard } from '@/components/team/TeamCards';
+import { AgentCard, GeneralCard, HireCard } from '@/components/team/TeamCards';
 import { EmptyState, ErrorText, Loading, ScreenTitle } from '@/components/ui';
 import { generalChat, teamRows } from '@/lib/chat';
 import { useTeam } from '@/lib/hooks/useTeam';
+import { useTeamCards } from '@/lib/hooks/useTeamCards';
 import { DESKTOP_CONTENT_MAX_WIDTH } from '@/lib/layout';
 import { useTabScreenTop } from '@/lib/tabs';
+import { cardHeadline, lastWord } from '@/lib/team/card';
 import { agentTag, waitingByAgent } from '@/lib/team/status';
 import { usePalette } from '@/lib/theme';
 
-// Equipo on a phone (team-board.md, decision 2): General first, then the main
-// agent wide, then the others large, two to a row (whoever is at work first),
-// each with what it is doing above its head, and «Contratar» last for an owner. On a desktop Equipo is
+// Equipo on a phone (empresa-equipo-decision.md, decisions 4 and 5): General
+// first once there are two people, then one wide card per agent (the main
+// agent, then whoever is at work, then the rest), and «Contratar» last for an
+// owner. The organisation's name is only in Empresa. On a desktop Equipo is
 // the list beside the open chat instead (TeamList).
-
-type Cell = { kind: 'agent'; agent: Agent } | { kind: 'hire' };
-
-/** The cells two to a row; a lone last one keeps its half. */
-function pairs(cells: Cell[]): Cell[][] {
-  const out: Cell[][] = [];
-  for (let i = 0; i < cells.length; i += 2) out.push(cells.slice(i, i + 2));
-  return out;
-}
 
 export function TeamBoard() {
   const top = useTabScreenTop();
   const c = usePalette();
   const team = useTeam({ withStatus: true });
-  const { active, agents, threads, members, decisions, working, noAi, owner, reload } = team;
+  const { active, agents, threads, members, decisions, working, noAi, owner } = team;
+  const cards = useTeamCards(active?.id ?? null);
+  const { reload: reloadTeam } = team;
+  const { reload: reloadCards } = cards;
+  const reload = useCallback(() => {
+    reloadTeam();
+    void reloadCards();
+  }, [reloadTeam, reloadCards]);
+  useFocusEffect(
+    useCallback(() => {
+      void reloadCards();
+    }, [reloadCards]),
+  );
   if (!active) return null;
   if (agents.loading && agents.items.length === 0) return <Loading />;
 
@@ -39,20 +45,16 @@ export function TeamBoard() {
   const general = generalChat(threads, members.length);
   const waiting = waitingByAgent(decisions);
   const tagOf = (a: Agent, unread: boolean) => agentTag({ waiting: waiting[a.id] ?? 0, working: working.has(a.id), unread });
-  const lead = rows.find((r) => isMainAgent(r.agent)) ?? null;
-  const rest = rows.filter((r) => r !== lead);
-  const unread = new Map(rows.map((r) => [r.agent.id, r.unread]));
-  const cells: Cell[] = [...rest.map((r) => ({ kind: 'agent' as const, agent: r.agent })), ...(owner ? [{ kind: 'hire' as const }] : [])];
 
   return (
     <ScrollView
+      testID="team-board"
       className="flex-1 bg-surface"
       contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 96, paddingTop: 12 + top, maxWidth: DESKTOP_CONTENT_MAX_WIDTH, width: '100%', alignSelf: 'center' }}
       contentInsetAdjustmentBehavior="automatic"
       refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}
     >
       <View className="px-1">
-        <SpaceSwitcher />
         <ScreenTitle>Equipo</ScreenTitle>
       </View>
 
@@ -70,36 +72,28 @@ export function TeamBoard() {
         </View>
       ) : null}
 
-      <View className="mt-4 gap-3">
-        {general ? <GeneralCard thread={general} members={members} /> : null}
-        {lead ? <LeadCard agent={lead.agent} tag={tagOf(lead.agent, lead.unread)} waiting={waiting[lead.agent.id] ?? 0} last={lead.last} /> : null}
-      </View>
-
       {rows.length === 0 && !owner ? (
         <EmptyState icon={UsersThree} title="Aún no hay nadie en el equipo" body="Quien es propietario de la empresa incorpora a los agentes." />
       ) : null}
 
-      {cells.length > 0 ? (
-        <Fragment>
-          {rest.length > 0 ? (
-            <View className="mb-2.5 mt-6 flex-row justify-between px-1.5">
-              <Text className="text-footnote text-muted">Agentes</Text>
-              <Text className="text-footnote text-muted">{rest.length}</Text>
-            </View>
-          ) : (
-            <View className="mt-3" />
-          )}
-          <View className="gap-2.5">
-            {pairs(cells).map((pair, i) => (
-              <View key={i} className="flex-row gap-2.5">
-                {pair.map((cell) =>
-                  cell.kind === 'hire' ? <HireTile key="hire" /> : <AgentTile key={cell.agent.id} agent={cell.agent} tag={tagOf(cell.agent, unread.get(cell.agent.id) ?? false)} />,
-                )}
-                {pair.length === 1 ? <View className="flex-1" /> : null}
-              </View>
-            ))}
-          </View>
-        </Fragment>
+      <View className="mt-4 gap-3">
+        {general ? <GeneralCard thread={general} members={members} /> : null}
+        {rows.map((r) => (
+          <AgentCard
+            key={r.agent.id}
+            agent={r.agent}
+            tag={tagOf(r.agent, r.unread)}
+            headline={cardHeadline(cards.photos.get(r.agent.id))}
+            last={lastWord(r.agent.name, cards.runs.get(r.agent.id), r.last)}
+            lead={isMainAgent(r.agent) && (waiting[r.agent.id] ?? 0) > 0}
+          />
+        ))}
+        {owner ? <HireCard /> : null}
+      </View>
+      {cards.failed ? (
+        <Text testID="cards-failed" className="mt-3 px-1 text-footnote text-muted">
+          No se han podido cargar las cifras ni lo último de cada agente. Desliza hacia abajo para reintentar.
+        </Text>
       ) : null}
       <ErrorText>{agents.error}</ErrorText>
     </ScrollView>

@@ -1,6 +1,6 @@
 import type { Decision, Department } from '@ghostaff/shared';
 
-// What each ghost on Equipo shows above its head (team-board.md, decision 3):
+// What each agent's card on Equipo shows beside its name (team-board.md, decision 3):
 // one tag, the most pressing first. Only «Te espera» takes the signal colour.
 
 export type AgentTag = { kind: 'waiting'; count: number } | { kind: 'working' } | { kind: 'unread' } | null;
@@ -15,9 +15,9 @@ export function agentTag({ waiting, working, unread }: { waiting: number; workin
 export function tagLabel(tag: NonNullable<AgentTag>): string {
   switch (tag.kind) {
     case 'waiting':
-      return tag.count === 1 ? 'Te espera' : `${tag.count} para ti`;
+      return tag.count === 1 ? 'Te espera' : `Te espera · ${tag.count}`;
     case 'working':
-      return 'Trabajando';
+      return 'Trabajando…';
     case 'unread':
       return 'Nuevo';
   }
