@@ -1,4 +1,4 @@
-import type { Agent, ChatThread, Decision, OrgMember } from '@ghostaff/shared';
+import type { Agent, AgentPhoto, AgentRun, ChatThread, Decision, OrgMember } from '@ghostaff/shared';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { TeamBoard } from '@/components/team/TeamBoard';
@@ -22,10 +22,14 @@ let mockTeam: {
 };
 
 jest.mock('@/lib/tabs', () => ({ useTabScreenTop: () => 0 }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
-jest.mock('@/components/SpaceSwitcher', () => ({ SpaceSwitcher: () => null }));
+jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() }, useFocusEffect: jest.fn() }));
 jest.mock('@/components/chat/Message', () => ({ Avatar: () => null }));
 jest.mock('@/lib/hooks/useTeam', () => ({ useTeam: () => mockTeam }));
+jest.mock('@/lib/hooks/useTeamCards', () => ({ useTeamCards: () => mockCards }));
+
+let mockCards: { photos: Map<string, AgentPhoto>; runs: Map<string, AgentRun>; failed: boolean; reload: () => Promise<void> };
+
+const photo = (agentId: string, blocks: AgentPhoto['blocks']): AgentPhoto => ({ agentId, blocks, proposal: null, skipped: [], updatedAt: '2026-12-09T00:00:00Z', error: null }) as AgentPhoto;
 
 const space: Space = { id: 'o', slug: 'ordago', name: 'Órdago', kind: 'company', role: 'owner', displayName: 'Jaime' };
 const secretaria = agent('s', 'Secretaría', 'secretaria', 'direccion', true);
@@ -47,6 +51,8 @@ const general: ChatThread = {
 
 beforeEach(() => {
   jest.mocked(router.push).mockClear();
+  jest.mocked(router.navigate).mockClear();
+  mockCards = { photos: new Map(), runs: new Map(), failed: false, reload: jest.fn(async () => {}) };
   mockTeam = {
     active: space,
     agents: { items: [secretaria, cuentas, redes], loading: false, error: null },
@@ -65,7 +71,7 @@ beforeEach(() => {
 });
 
 describe('TeamBoard', () => {
-  it('puts General first, then the main agent, then the others and «Contratar»', async () => {
+  it('puts General first, then the agents and «Contratar»', async () => {
     await render(<TeamBoard />);
     expect(screen.getByTestId('general')).toBeOnTheScreen();
     expect(screen.getByTestId('agent-secretaria')).toBeOnTheScreen();
@@ -75,30 +81,73 @@ describe('TeamBoard', () => {
     expect(screen.getByTestId('general-unread')).toBeOnTheScreen();
   });
 
-  it('shows above each ghost what it is doing', async () => {
+  it('shows on each card what the agent is doing', async () => {
     await render(<TeamBoard />);
     expect(screen.getByText('Te espera')).toBeOnTheScreen();
-    expect(screen.getByText('Trabajando')).toBeOnTheScreen();
+    expect(screen.getByText('Trabajando…')).toBeOnTheScreen();
   });
 
-  it('opens each agent’s chat, the main agent’s and the others’', async () => {
+  it('puts the main agent first, then whoever is at work, then the rest', async () => {
+    await render(<TeamBoard />);
+    const ids = screen.getAllByTestId(/^agent-(secretaria|finanzas|redes)$/).map((n) => n.props.testID);
+    expect(ids).toEqual(['agent-secretaria', 'agent-redes', 'agent-finanzas']);
+  });
+
+  it('opens each agent’s chat from the card and from «Hablar»', async () => {
     await render(<TeamBoard />);
     await fireEvent.press(screen.getByTestId('agent-secretaria'));
     expect(router.push).toHaveBeenCalledWith('/chat/s');
-    await fireEvent.press(screen.getByTestId('agent-finanzas'));
+    await fireEvent.press(screen.getByTestId('agent-finanzas-talk'));
     expect(router.push).toHaveBeenCalledWith('/chat/c');
   });
 
-  it('says on the main agent’s card the last thing said in her chat, signed', async () => {
-    mockTeam.threads = [general, { ...general, id: 't', kind: 'agent', agentId: 's', title: 'Secretaría', lastAuthor: 'Bea', lastText: 'Hoy la cierro yo', unread: false }];
+  it('leads the main agent’s card to what waits for you, only when something does', async () => {
     await render(<TeamBoard />);
-    expect(screen.getByText('Bea: Hoy la cierro yo')).toBeOnTheScreen();
-  });
-
-  it('says first what the main agent has for you', async () => {
+    expect(screen.queryByTestId('agent-waiting')).toBeNull();
     mockTeam.decisions = [{ id: 'd2', answer: null, agent: { id: 's', name: 'Secretaría', ghost: 'secretaria' } } as Decision];
     await render(<TeamBoard />);
-    expect(screen.getByText('Tiene una cosa para ti.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('agent-waiting'));
+    expect(router.navigate).toHaveBeenCalledWith('/decisiones');
+  });
+
+  it('shows an agent’s goal, else its first figures, and what it did last', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-09T15:00:00'), doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+    mockCards.photos = new Map([
+      ['c', photo('c', [{ kind: 'figure', title: 'Caja', value: 8420, unit: '€', change: null, period: null }])],
+      ['r', photo('r', [{ kind: 'goal', title: 'Seguidores', unit: null, base: 0, from: '2026-12-01', target: 2000, by: '2026-12-31', points: [['2026-12-09', 1284]] }])],
+    ]);
+    mockCards.runs = new Map([
+      ['c', { id: 'run', agentId: 'c', summary: 'Mandó 3 recordatorios de pago.\n\nDetalles…', startedAt: '2026-12-09T12:00:00', finishedAt: new Date('2026-12-09T12:50:00').toISOString() } as AgentRun],
+    ]);
+    await render(<TeamBoard />);
+    expect(screen.getByText('Caja')).toBeOnTheScreen();
+    expect(screen.getByText('8420 €')).toBeOnTheScreen();
+    expect(screen.getByText('Seguidores')).toBeOnTheScreen();
+    expect(screen.getByText('Por encima')).toBeOnTheScreen();
+    expect(screen.getByText('1284 de 2000')).toBeOnTheScreen();
+    expect(screen.getByText('Lo último: Mandó 3 recordatorios de pago. · hace 2 h')).toBeOnTheScreen();
+    expect(screen.queryAllByTestId('card-last')).toHaveLength(1);
+    jest.useRealTimers();
+  });
+
+  it('still shows the cards when their figures can’t be read, and says so', async () => {
+    mockCards.failed = true;
+    await render(<TeamBoard />);
+    expect(screen.getByTestId('agent-secretaria')).toBeOnTheScreen();
+    expect(screen.getByTestId('cards-failed')).toBeOnTheScreen();
+  });
+
+  it('reads the cards’ figures again on a pull', async () => {
+    await render(<TeamBoard />);
+    const scroll = screen.getByTestId('team-board');
+    await scroll.props.refreshControl.props.onRefresh();
+    expect(mockTeam.reload).toHaveBeenCalled();
+    expect(mockCards.reload).toHaveBeenCalled();
+  });
+
+  it('doesn’t show the organisation’s name', async () => {
+    await render(<TeamBoard />);
+    expect(screen.queryByText('Órdago')).toBeNull();
   });
 
   it('leaves «Contratar» to an owner', async () => {

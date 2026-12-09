@@ -2278,6 +2278,36 @@ export async function listAgentRuns(client: SupabaseClient, agentId: string, sin
   return (data ?? []).map(agentRunFromRow);
 }
 
+/** How many of the organisation's newest runs `listLatestRuns` reads to find each agent's last. */
+export const LATEST_RUNS_SCAN = 300;
+
+/**
+ * Each agent's last finished run that says what it did, since `since`, newest first: «Lo último» on
+ * Equipo's cards (empresa-equipo-decision.md, decision 4). One query for the whole organisation, not one
+ * per agent; an agent whose last run is older than the `LATEST_RUNS_SCAN` newest has none.
+ */
+export async function listLatestRuns(client: SupabaseClient, orgId: string, since: Date): Promise<AgentRun[]> {
+  const { data, error } = await client
+    .from('agent_runs')
+    .select('id, org_id, agent_id, origin, state, summary, noteworthy, decisions_opened, started_at, finished_at')
+    .eq('org_id', orgId)
+    .eq('state', 'done')
+    .not('summary', 'is', null)
+    .gte('started_at', since.toISOString())
+    .order('started_at', { ascending: false })
+    .limit(LATEST_RUNS_SCAN)
+    .returns<AgentRunRow[]>();
+  if (error) throw error;
+  const seen = new Set<string>();
+  const latest: AgentRun[] = [];
+  for (const row of data ?? []) {
+    if (seen.has(row.agent_id)) continue;
+    seen.add(row.agent_id);
+    latest.push(agentRunFromRow(row));
+  }
+  return latest;
+}
+
 /** How long a run or a reply may say it is under way before we stop believing it: one that died never closes its row. */
 export const WORKING_FRESH_MS = 3 * 60 * 60 * 1000;
 

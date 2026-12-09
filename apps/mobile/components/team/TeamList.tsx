@@ -3,7 +3,6 @@ import { router, usePathname } from 'expo-router';
 import { useEffect } from 'react';
 import { Image, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { Icon, Plus, UsersThree, WarningCircle } from '@/components/icons';
-import { SpaceSwitcher } from '@/components/SpaceSwitcher';
 import { EmptyState, ErrorText, ListRow, ListSection, Loading, RowIcon, ScreenTitle } from '@/components/ui';
 import { agentLastLine, generalChat, generalLastLine, shortTime, teamRows } from '@/lib/chat';
 import { useTeam } from '@/lib/hooks/useTeam';
@@ -53,8 +52,6 @@ export function TeamList() {
       contentInsetAdjustmentBehavior="automatic"
       refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}
     >
-      {/* Where you are, on every tab (welcome-and-spaces.md); on a desktop the sidebar shows it. */}
-      <SpaceSwitcher />
       <ScreenTitle>Equipo</ScreenTitle>
       {noAi ? (
         <View testID="no-ai" className="mt-4 flex-row items-start rounded-2xl bg-card px-4 py-3.5">

@@ -22,8 +22,8 @@ describe('agentTag', () => {
 describe('tagLabel', () => {
   it('says what the ghost is doing in a word or two', () => {
     expect(tagLabel({ kind: 'waiting', count: 1 })).toBe('Te espera');
-    expect(tagLabel({ kind: 'waiting', count: 3 })).toBe('3 para ti');
-    expect(tagLabel({ kind: 'working' })).toBe('Trabajando');
+    expect(tagLabel({ kind: 'waiting', count: 3 })).toBe('Te espera · 3');
+    expect(tagLabel({ kind: 'working' })).toBe('Trabajando…');
     expect(tagLabel({ kind: 'unread' })).toBe('Nuevo');
   });
 });
