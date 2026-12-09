@@ -16,7 +16,8 @@
 // helper, for that repo only (and to `gh`, gh.mjs, for a repo whose pull requests
 // the agent handles), clones the record and the other repos (shallow
 // when read-only) as the user `agente` and runs the unmodified Claude Code there as `agente`, with nothing
-// in its environment but its credential, HOME, PATH and LANG, its Google Cloud and the organisation's
+// in its environment but a placeholder for its credential (it reaches Anthropic through root's proxy on 127.0.0.1,
+// which holds the subscription token: claudeProxy.ts), HOME, PATH and LANG, its Google Cloud and the organisation's
 // secrets its agent row names (every one of them hidden from what this process prints, keeps and reports).
 // It keeps Claude Code's stream-json, redacted, in a file of its own, and serves the agent its earlier runs
 // on 127.0.0.1 (pastRuns.ts), and its organisation's connected accounts' tools as an MCP server there
@@ -29,6 +30,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { gzipSync } from 'node:zlib';
 import { mcpConfig, serveAccountTools } from './accountTools';
+import { type ClaudeProxy, serveClaudeProxy } from './claudeProxy';
 import { output, run as runCommand } from './exec';
 import { PUSH_RULES, recordDir } from './guard';
 import { outboxDir, outboxNote, readOutbox } from './outbox';
@@ -273,6 +275,8 @@ const yamlNames = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f
  */
 function runClaude(
   spec: RunSpec,
+  /** Root's proxy to Anthropic, which holds the subscription token (claudeProxy.ts). */
+  claude: ClaudeProxy,
   ids: { uid: number; gid: number; home: string },
   cwd: string,
   google: { tokenFile: string; project: string | null } | null,
@@ -291,7 +295,7 @@ function runClaude(
       uid: ids.uid,
       gid: ids.gid,
       cwd,
-      env: agentEnv(spec.claudeToken, ids.home, google, pastRuns, spec.secrets, tokens),
+      env: agentEnv(claude, ids.home, google, pastRuns, spec.secrets, tokens),
       stdio: ['pipe', 'pipe', 'inherit'],
     });
     let last = '';
@@ -337,6 +341,8 @@ async function main(): Promise<number> {
   if (spec.google) secrets.push(spec.google.token);
 
   const ids = passwdIds(readFileSync('/etc/passwd', 'utf8'), AGENT_USER);
+  // The subscription token stays here: Claude Code gets a placeholder and reaches Anthropic through root.
+  const anthropic = await serveClaudeProxy(spec.claudeToken, (e) => console.error('anthropic not reached', crashText(e, secrets)));
   const credentials = new Map<string, RepoCredential>([
     [credentialKeyOf(spec.record.cloneUrl), { ...spec.record, renew: () => callEngine(`/runs/${run}/record-token`, { nonce }) }],
     ...others.map((r): [string, RepoCredential] => [
@@ -441,6 +447,7 @@ async function main(): Promise<number> {
     const claude = (args: string[], input: string) =>
       runClaude(
         spec,
+        anthropic,
         ids,
         record,
         google && spec.google ? { tokenFile: google.file, project: spec.google.project } : null,
@@ -496,6 +503,7 @@ async function main(): Promise<number> {
     });
     return ok ? 0 : 1;
   } finally {
+    anthropic.close();
     tokens.close();
     google?.close();
     past.close();

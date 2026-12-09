@@ -4,6 +4,9 @@ import { main as cli } from '../src/cli';
 import { agentEnv, CUT_EVENT, readableTranscript, redact, transcriptSink } from '../src/lib';
 import { type AskEngine, servePastRuns } from '../src/pastRuns';
 
+/** Root's proxy to Anthropic as Claude Code sees it: its URL and this run's placeholder. */
+const CLAUDE = { url: 'http://127.0.0.1:4000', placeholder: 'tok' };
+
 const RUN_A = '40000000-0000-0000-0000-00000000000a';
 const RUN_B = '40000000-0000-0000-0000-00000000000b';
 
@@ -67,9 +70,9 @@ describe('the run’s transcript', () => {
   });
 
   it('Claude Code is told where to ask for earlier runs, and nothing else of the runner’s', () => {
-    const env = agentEnv('tok', '/home/agente', null, 'http://127.0.0.1:4321');
+    const env = agentEnv(CLAUDE, '/home/agente', null, 'http://127.0.0.1:4321');
     expect(env.GHOSTAFF_RUNS).toBe('http://127.0.0.1:4321');
-    expect(Object.keys(env).sort()).toEqual(['CLAUDE_CODE_OAUTH_TOKEN', 'GHOSTAFF_RUNS', 'HOME', 'LANG', 'PATH']);
+    expect(Object.keys(env).sort()).toEqual(['ANTHROPIC_BASE_URL', 'CLAUDE_CODE_OAUTH_TOKEN', 'GHOSTAFF_RUNS', 'HOME', 'LANG', 'PATH']);
   });
 });
 

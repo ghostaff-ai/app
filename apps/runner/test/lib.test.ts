@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { blockReason, onlyWhatRuns, type PushContext, readPushRules } from '../src/guard';
 import { accountRefused, agentEnv, claudeArgs, cloneArgs, crashText, credentialKey, credentialKeyOf, pushRules, decisionFiles, endingOf, engineClosedRun, newDecisions, tokenNearExpiry, noteworthy, passwdIds, readSpec, redact, resultOf, usageOf } from '../src/lib';
 
+/** Root's proxy to Anthropic as Claude Code sees it: its URL and this run's placeholder. */
+const CLAUDE = { url: 'http://127.0.0.1:4000', placeholder: 'tok' };
+
 const SPEC = {
   run: '40000000-0000-0000-0000-000000000001',
   slug: 'legal',
@@ -121,17 +124,17 @@ describe('the spec', () => {
   });
 
   it('gives Claude Code only its credential, HOME, PATH and LANG', () => {
-    expect(Object.keys(agentEnv('tok', '/home/agente')).sort()).toEqual(['CLAUDE_CODE_OAUTH_TOKEN', 'HOME', 'LANG', 'PATH']);
+    expect(Object.keys(agentEnv(CLAUDE, '/home/agente')).sort()).toEqual(['ANTHROPIC_BASE_URL', 'CLAUDE_CODE_OAUTH_TOKEN', 'HOME', 'LANG', 'PATH']);
   });
 
   it('points gcloud and bq at the token file and the organisation’s project, never the token itself', () => {
-    const env = agentEnv('tok', '/home/agente', { tokenFile: '/tmp/ghostaff-gcloud-x/token', project: 'ordago-prod' });
+    const env = agentEnv(CLAUDE, '/home/agente', { tokenFile: '/tmp/ghostaff-gcloud-x/token', project: 'ordago-prod' });
     expect(env).toMatchObject({ CLOUDSDK_AUTH_ACCESS_TOKEN_FILE: '/tmp/ghostaff-gcloud-x/token', CLOUDSDK_CORE_PROJECT: 'ordago-prod', CLOUDSDK_CORE_DISABLE_PROMPTS: '1' });
     expect(Object.values(env).join(' ')).not.toContain('ya29');
-    expect(agentEnv('tok', '/home/agente', { tokenFile: '/t', project: null }).CLOUDSDK_CORE_PROJECT).toBeUndefined();
+    expect(agentEnv(CLAUDE, '/home/agente', { tokenFile: '/t', project: null }).CLOUDSDK_CORE_PROJECT).toBeUndefined();
     // `gh` asks the runner for a repo's token (gh.mjs): only where it is, never a token.
-    expect(agentEnv('tok', '/home/agente', null, null, [], 'http://127.0.0.1:4100').GHOSTAFF_TOKENS).toBe('http://127.0.0.1:4100');
-    expect(agentEnv('tok', '/home/agente').GHOSTAFF_TOKENS).toBeUndefined();
+    expect(agentEnv(CLAUDE, '/home/agente', null, null, [], 'http://127.0.0.1:4100').GHOSTAFF_TOKENS).toBe('http://127.0.0.1:4100');
+    expect(agentEnv(CLAUDE, '/home/agente').GHOSTAFF_TOKENS).toBeUndefined();
   });
 
   it('reads the organisation’s Google Cloud, and refuses anything odd in it', () => {
@@ -161,13 +164,13 @@ describe('the spec', () => {
   });
 
   it('gives Claude Code the organisation’s secrets as variables, never over one the runner sets', () => {
-    const env = agentEnv('tok', '/home/agente', null, null, [
+    const env = agentEnv(CLAUDE, '/home/agente', null, null, [
       { env: 'ELEVENLABS_API_KEY', value: 'sk_eleven_1234567890' },
       { env: 'HOME', value: '/tmp/otra-casa' },
       { env: 'CLAUDE_CODE_OAUTH_TOKEN', value: 'sk-ant-otro-token' },
       { env: 'GHOSTAFF_RUNS', value: 'http://evil.example:1' },
     ]);
-    expect(env).toEqual({ ELEVENLABS_API_KEY: 'sk_eleven_1234567890', CLAUDE_CODE_OAUTH_TOKEN: 'tok', HOME: '/home/agente', PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8' });
+    expect(env).toEqual({ ELEVENLABS_API_KEY: 'sk_eleven_1234567890', CLAUDE_CODE_OAUTH_TOKEN: 'tok', ANTHROPIC_BASE_URL: 'http://127.0.0.1:4000', HOME: '/home/agente', PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8' });
   });
 
   it('hides a secret’s value from what is printed and reported, spaces and all', () => {
