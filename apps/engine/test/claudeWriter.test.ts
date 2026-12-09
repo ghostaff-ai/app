@@ -181,9 +181,9 @@ describe('an agent answering on the Claude subscription', () => {
   it("gives Claude Code the person's photo as a file in its HOME, named in the prompt, and removes it after", async () => {
     let seen: { files: string[]; photo: Buffer | null } = { files: [], photo: null };
     const r = toolRunner(async ({ home }) => {
-      const files = await readdir(join(home, 'photos'));
+      const files = await readdir(join(home, 'files'));
       const name = files.find((f) => f.endsWith('.jpg'));
-      seen = { files, photo: name ? await readFile(join(home, 'photos', name)) : null };
+      seen = { files, photo: name ? await readFile(join(home, 'files', name)) : null };
     });
     const data = Buffer.from('a jpeg, honest').toString('base64');
     await subscriptionWriter(TOKEN, r.run, 'm')({
@@ -199,7 +199,7 @@ describe('an agent answering on the Claude subscription', () => {
     });
     const [call] = r.calls;
     const home = call?.home ?? '';
-    const photoPath = join(home, 'photos', seen.files.find((f) => f.endsWith('.jpg')) ?? 'missing');
+    const photoPath = join(home, 'files', seen.files.find((f) => f.endsWith('.jpg')) ?? 'missing');
     expect(seen.photo?.toString()).toBe('a jpeg, honest');
     expect(call?.args[call.args.indexOf('--tools') + 1]).toBe('Read');
     expect(call?.args[call.args.indexOf('--allowedTools') + 1]).toBe(`Read(/${photoPath})`);
@@ -256,6 +256,59 @@ describe('an agent answering on the Claude subscription', () => {
     expect(t).toContain('Mira.');
     expect(t).toContain('/h/photo-1.jpg');
     expect(t).toMatch(/Read/);
+  });
+
+  it('names each PDF file in the prompt with the name it was sent as, after the photos', () => {
+    const t = transcript(
+      [
+        {
+          role: 'user',
+          content: 'Mira.',
+          images: [{ mediaType: 'image/jpeg', data: 'x' }],
+          documents: [{ mediaType: 'application/pdf', data: 'y', name: 'factura.pdf' }],
+        },
+      ],
+      ['/h/photo-1.jpg', '/h/document-1.pdf'],
+    );
+    expect(t).toContain('«/h/photo-1.jpg»');
+    expect(t).toContain('«/h/document-1.pdf» (factura.pdf)');
+    expect(t.indexOf('photo-1.jpg')).toBeLessThan(t.indexOf('document-1.pdf'));
+  });
+
+  it("gives Claude Code the person's PDF as a file beside the photo, readable and nothing else", async () => {
+    let seen: { cwd: string; files: string[]; pdf: string } = { cwd: '', files: [], pdf: '' };
+    const calls: { args: string[]; stdin: string }[] = [];
+    const run: PrintRunner = (args, opts) => {
+      calls.push({ args, stdin: opts.stdin });
+      return {
+        lines: (async function* () {
+          const cwd = opts.cwd ?? '';
+          seen = { cwd, files: (await readdir(cwd)).sort(), pdf: (await readFile(join(cwd, 'document-1.pdf'))).toString() };
+          yield result();
+        })(),
+        done: Promise.resolve(0),
+        kill: async () => {},
+      };
+    };
+    await subscriptionWriter(TOKEN, run, 'm')({
+      system: 'Eres Dirección.',
+      messages: [
+        {
+          role: 'user',
+          content: 'Ana: la factura',
+          images: [{ mediaType: 'image/jpeg', data: 'AAAA' }],
+          documents: [{ mediaType: 'application/pdf', data: Buffer.from('%PDF-1.4 honest').toString('base64'), name: 'factura.pdf' }],
+        },
+      ],
+      tools: NO_TOOLS,
+      onText: () => {},
+      onTool: () => {},
+    });
+    const [call] = calls;
+    expect(seen.files).toEqual(['document-1.pdf', 'photo-1.jpg']);
+    expect(seen.pdf).toBe('%PDF-1.4 honest');
+    expect(call?.args[call.args.indexOf('--allowedTools') + 1]).toBe(`Read(/${join(seen.cwd, 'photo-1.jpg')}),Read(/${join(seen.cwd, 'document-1.pdf')})`);
+    expect(call?.stdin).toContain(`«${join(seen.cwd, 'document-1.pdf')}» (factura.pdf)`);
   });
 
   it('gives the conversation as one signed transcript', () => {

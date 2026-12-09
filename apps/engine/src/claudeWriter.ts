@@ -7,11 +7,10 @@
 // on loopback, behind a token written only into the run's throwaway HOME,
 // serving the reply's gated tools, so a write still waits for an owner.
 //
-// A turn's images (a photo sent in the chat, a guide's photo of the person's screen) are written into a
-// folder of their own inside the throwaway HOME, which becomes Claude Code's
-// working folder: what it may read there is the photo and nothing else (not
-// mcp.json, which stays in HOME). The prompt names each file, and `Read` is
-// allowed on those files only.
+// A turn's images (a photo sent in the chat, a guide's photo of the person's screen) and PDFs (a
+// document sent in the chat) are written into a folder of their own inside the throwaway HOME, which
+// becomes Claude Code's working folder: what it may read there is those files and nothing else (not
+// mcp.json, which stays in HOME). The prompt names each file, and `Read` is allowed on those files only.
 //
 // What Claude Code reports on the way, its `rate_limit_event` lines and the
 // `result` event's usage, goes to the reply's onUsage: the subscription's card
@@ -29,14 +28,17 @@ const RUN_TIMEOUT_MS = 5 * 60_000;
 
 /**
  * The conversation as one prompt: Claude Code in print mode takes a single
- * message on stdin. `photoPaths` are where the turns' images were written, in
- * the order they appear; each turn with images names its files.
+ * message on stdin. `filePaths` are where the turns' files were written, in
+ * the order writeFiles writes them (each turn's images, then its PDFs); each
+ * turn with files names them.
  */
-export function transcript(messages: ModelTurn[], photoPaths: string[] = []): string {
+export function transcript(messages: ModelTurn[], filePaths: string[] = []): string {
   let next = 0;
   const turns = messages.map((m) => {
-    const paths = (m.images ?? []).map(() => photoPaths[next++]).filter((p): p is string => !!p);
-    return paths.length ? { ...m, content: `${m.content}\n\n${photoLine(paths)}` } : m;
+    const photos = (m.images ?? []).map(() => filePaths[next++]).filter((p): p is string => !!p);
+    const pdfs = (m.documents ?? []).map((d) => ({ name: d.name, path: filePaths[next++] })).filter((d): d is { name: string; path: string } => !!d.path);
+    const lines = [photos.length ? photoLine(photos) : '', pdfs.length ? pdfLine(pdfs) : ''].filter(Boolean);
+    return lines.length ? { ...m, content: [m.content, ...lines].join('\n\n') } : m;
   });
   const [only] = turns;
   if (turns.length === 1 && only?.role === 'user') return only.content;
@@ -58,6 +60,12 @@ function photoLine(paths: string[]): string {
   return `Con este mensaje ${what}. Ábrela${paths.length === 1 ? '' : 's'} con tu herramienta Read antes de contestar: ${files}.`;
 }
 
+function pdfLine(pdfs: Array<{ name: string; path: string }>): string {
+  const files = pdfs.map((d) => `«${d.path}» (${d.name})`).join(', ');
+  const what = pdfs.length === 1 ? 'va un PDF' : `van ${pdfs.length} PDF`;
+  return `Con este mensaje ${what}. Léelo${pdfs.length === 1 ? '' : 's'} con tu herramienta Read antes de contestar: ${files}.`;
+}
+
 /**
  * Claude Code's arguments; with `mcpConfigPath`, the reply's tools server and
  * leave to use it; with `readable`, its `Read` tool on those files and no other.
@@ -75,7 +83,7 @@ export function claudeArgs(model: string, system: string, mcpConfigPath?: string
     model,
     '--system-prompt',
     system,
-    // No built-in tools (Read only for a photo), no MCP server but ours, nothing kept on disk.
+    // No built-in tools (Read only for a photo or a PDF), no MCP server but ours, nothing kept on disk.
     '--tools',
     readable.length ? 'Read' : '',
     '--strict-mcp-config',
@@ -126,12 +134,12 @@ async function runOnce(
       server = await startToolServer(tools, onTool);
       configPath = await writeMcpConfig(home.path, server);
     }
-    const photos = await writePhotos(home.path, messages);
-    const child = run(claudeArgs(model, system, configPath, photos.paths), {
+    const files = await writeFiles(home.path, messages);
+    const child = run(claudeArgs(model, system, configPath, files.paths), {
       home: home.path,
       token,
-      stdin: transcript(messages, photos.paths),
-      ...(photos.dir ? { cwd: photos.dir } : {}),
+      stdin: transcript(messages, files.paths),
+      ...(files.dir ? { cwd: files.dir } : {}),
     });
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -187,18 +195,25 @@ async function runOnce(
 }
 
 /**
- * Each turn's images as files, in the order they appear, in a folder of the
- * run's HOME that holds nothing else (Claude Code's working folder); removed with HOME.
+ * Each turn's images and PDFs as files, turn by turn (its images, then its PDFs), in a folder of
+ * the run's HOME that holds nothing else (Claude Code's working folder); removed with HOME. The
+ * names are ours, never the person's: transcript names each PDF as it was sent.
  */
-async function writePhotos(home: string, messages: ModelTurn[]): Promise<{ dir: string | null; paths: string[] }> {
-  const images = messages.flatMap((m) => m.images ?? []);
-  if (images.length === 0) return { dir: null, paths: [] };
-  const dir = join(home, 'photos');
+async function writeFiles(home: string, messages: ModelTurn[]): Promise<{ dir: string | null; paths: string[] }> {
+  const files = messages.flatMap((m) => [
+    ...(m.images ?? []).map((i) => ({ kind: 'photo', ext: 'jpg', data: i.data })),
+    ...(m.documents ?? []).map((d) => ({ kind: 'document', ext: 'pdf', data: d.data })),
+  ]);
+  if (files.length === 0) return { dir: null, paths: [] };
+  const dir = join(home, 'files');
   await mkdir(dir, { mode: 0o700 });
   const paths: string[] = [];
-  for (const [i, image] of images.entries()) {
-    const path = join(dir, `photo-${i + 1}.jpg`);
-    await writeFile(path, Buffer.from(image.data, 'base64'), { mode: 0o600 });
+  const counts = new Map<string, number>();
+  for (const f of files) {
+    const n = (counts.get(f.kind) ?? 0) + 1;
+    counts.set(f.kind, n);
+    const path = join(dir, `${f.kind}-${n}.${f.ext}`);
+    await writeFile(path, Buffer.from(f.data, 'base64'), { mode: 0o600 });
     paths.push(path);
   }
   return { dir, paths };

@@ -281,7 +281,7 @@ const chatDeps: ChatDeps = {
   logos: logoStore,
   interviews: interviewStore,
   waysIn: supabaseWaysInStore(admin),
-  photoOf: (path) => fileStore.get(path),
+  fileOf: (path) => fileStore.get(path),
   chat: chatStore,
   writerFor: writerFactory(vault, cloudToken),
   costOf,

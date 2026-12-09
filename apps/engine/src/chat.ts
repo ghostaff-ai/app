@@ -214,6 +214,8 @@ export interface ModelTurn {
   content: string;
   /** Pictures that go with this turn, before its text (a guide's photo of the person's screen). */
   images?: { mediaType: 'image/jpeg'; data: string }[];
+  /** PDFs that go with this turn, after its pictures and before its text (a document sent in the chat), with their names. */
+  documents?: { mediaType: 'application/pdf'; data: string; name: string }[];
 }
 
 /** What a writer reports at the end of a reply. */
@@ -306,8 +308,8 @@ export interface ChatDeps {
   links?: AgentTools;
   /** What the people said in General, summarised by day, and its search (generalDigest.ts); without it agents don't know. */
   general?: GeneralStore;
-  /** A photo sent in the chat, from the bucket (files.ts): the agent sees the ones it is asked about. */
-  photoOf?: (path: string) => Promise<Uint8Array>;
+  /** A file sent in the chat, from the bucket (files.ts): the agent sees the photos and reads the PDFs it is asked about. */
+  fileOf?: (path: string) => Promise<Uint8Array>;
   /** The main agent's interview of its space (interview.ts); without it there is none. */
   interviews?: InterviewStore;
   /** Dirección's proposals of ways in (waysIn.ts); without it, it proposes none. */
@@ -650,7 +652,7 @@ async function turnsOf(
   const ids = decisionIds(latest.map((m) => m.parts));
   const briefs = ids.length && deps.decisions ? await deps.decisions.briefs(ids).catch(() => new Map<string, DecisionBrief>()) : new Map<string, DecisionBrief>();
   const turns = toTurns(latest, agentId, briefs, summary);
-  await withPhotos(deps, turns, latest);
+  await withFiles(deps, turns, latest);
   const notes = [opts.files ? filingNote(latest) : null, opts.note ?? null].filter((n): n is string => !!n);
   const last = turns[turns.length - 1];
   if (notes.length && last?.role === 'user') last.content += `\n\n${notes.join('\n\n')}`;
@@ -701,28 +703,47 @@ export function filingNote(latest: ChatMessage[]): string | null {
 const PHOTOS_PER_TURN = 4;
 const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
+/** At most this many PDFs, of at most 10 MB each, go with a turn; a PDF's pages are read as text and pictures. */
+const PDFS_PER_TURN = 2;
+const PDF_MAX_BYTES = 10 * 1024 * 1024;
+
+/** The Messages API takes 32 MB a request and base64 adds a third: a turn's files stop at 20 MB, the photos first. */
+const FILES_MAX_BYTES = 20 * 1024 * 1024;
+
 /**
- * The photos (JPEG) of the newest person messages, after an agent's last
- * finished word (newest), go with the last turn as pictures: what it is asked about it sees.
- * Older ones read as a line naming them (bodyOf). A photo that can't be read
- * stays a line.
+ * The photos (JPEG) and PDFs of the newest person messages, after an agent's last finished word
+ * (newest), go with the last turn: what it is asked about it sees and reads. Older ones read as a
+ * line naming them (bodyOf). A file that can't be read stays a line.
  */
-async function withPhotos(deps: ChatDeps, turns: ModelTurn[], latest: ChatMessage[]): Promise<void> {
+async function withFiles(deps: ChatDeps, turns: ModelTurn[], latest: ChatMessage[]): Promise<void> {
   const last = turns[turns.length - 1];
-  if (!deps.photoOf || !last || last.role !== 'user') return;
-  const photos = newest(latest)
-    .flatMap((m) => m.parts.filter(isDocumentPart))
-    .filter((p) => p.mediaType === 'image/jpeg' && p.size <= PHOTO_MAX_BYTES)
-    .slice(-PHOTOS_PER_TURN);
-  const images: NonNullable<ModelTurn['images']> = [];
-  for (const p of photos) {
+  const fileOf = deps.fileOf;
+  if (!fileOf || !last || last.role !== 'user') return;
+  const sent = newest(latest).flatMap((m) => m.parts.filter(isDocumentPart));
+  let room = FILES_MAX_BYTES;
+  const read = async (path: string): Promise<string | null> => {
     try {
-      images.push({ mediaType: 'image/jpeg', data: Buffer.from(await deps.photoOf(p.path)).toString('base64') });
+      const bytes = await fileOf(path);
+      if (bytes.byteLength > room) return null;
+      room -= bytes.byteLength;
+      return Buffer.from(bytes).toString('base64');
     } catch {
       // It stays the line that names it.
+      return null;
     }
+  };
+  const images: NonNullable<ModelTurn['images']> = [];
+  for (const p of sent.filter((p) => p.mediaType === 'image/jpeg' && p.size <= PHOTO_MAX_BYTES).slice(-PHOTOS_PER_TURN)) {
+    const data = await read(p.path);
+    if (data) images.push({ mediaType: 'image/jpeg', data });
+  }
+  const documents: NonNullable<ModelTurn['documents']> = [];
+  for (const p of sent.filter((p) => p.mediaType === 'application/pdf' && p.size <= PDF_MAX_BYTES).slice(-PDFS_PER_TURN)) {
+    const data = await read(p.path);
+    if (data) documents.push({ mediaType: 'application/pdf', data, name: p.name });
   }
   if (images.length) last.images = [...(last.images ?? []), ...images];
+  if (documents.length) last.documents = [...(last.documents ?? []), ...documents];
 }
 
 async function requireTalk(deps: ChatDeps, agentId: string, userId: string) {

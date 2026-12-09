@@ -201,7 +201,7 @@ export function setup(o: Setup = {}) {
     vault: new MemoryVault(),
     checks: {} as never,
     userFromToken: async (t) => (t.startsWith('token-') ? t.slice(6) : null),
-    chat: { chat, flushMs: 0, writerFor: async () => write, toolsFor: async () => NO_TOOLS, photoOf: (p) => fileStore.get(p) },
+    chat: { chat, flushMs: 0, writerFor: async () => write, toolsFor: async () => NO_TOOLS, fileOf: (p) => fileStore.get(p) },
     accounts: {} as never,
     actions: {} as never,
     files: fileStore,

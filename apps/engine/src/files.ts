@@ -5,8 +5,9 @@
 // <org>/<thread>/<message>/<name>, writes the person's message with a
 // `document` part (and its caption), and lets the agent answer as it would a
 // text: in an agent's chat its agent; in General only those @mentioned. The
-// agent sees a photo it is asked about (JPEG, the app sends photos as JPEG) and
-// reads any other file as a line naming it. The bytes are never logged.
+// agent sees a photo it is asked about (JPEG, the app sends photos as JPEG),
+// reads a PDF it is asked about, and any other file as a line naming it
+// (withFiles in chat.ts). The bytes are never logged.
 
 import { randomUUID } from 'node:crypto';
 import type { ChatMessage, DocumentPart, MessagePart } from '@ghostaff/shared';
