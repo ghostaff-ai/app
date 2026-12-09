@@ -984,12 +984,24 @@ export type FunctionReach =
   | { reach: 'agent'; tool: string }
   /** A setting the agent never touches, even with an owner's approval: the hard limits. */
   | { reach: 'never'; why: string }
+  /**
+   * The main agent writes it directly, without an approval card, because it is a draft: it changes
+   * nothing live until an owner presses «Que empiece» (agent-builder.md). Through this engine tool.
+   */
+  | { reach: 'draft'; tool: string }
   /** Not a setting: a read, a helper, or the chat itself. */
   | { reach: 'not_a_setting' };
 
 /** Every function in supabase/migrations. A new one has to be added here (test/settings.test.ts). */
 export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   create_agent: { reach: 'agent', tool: 'settings_create_agent' },
+  update_agent_draft: { reach: 'draft', tool: 'agent_draft_update' },
+  create_agent_draft: { reach: 'never', why: 'a person opens «Nuevo agente»; the main agent then writes the draft' },
+  start_agent_draft: { reach: 'never', why: '«Que empiece» is a person pressing it, after reading the card' },
+  abandon_agent_draft: { reach: 'never', why: 'a person discards their draft in Equipo' },
+  open_draft_for_owner: { reach: 'not_a_setting' },
+  json_int_between: { reach: 'not_a_setting' },
+  valid_draft_routine: { reach: 'not_a_setting' },
   set_agent_accounts: { reach: 'agent', tool: 'settings_agent_accounts' },
   set_agent_access: { reach: 'agent', tool: 'settings_agent_access' },
   set_agent_fills_spare: { reach: 'agent', tool: 'settings_agent_fills_spare' },

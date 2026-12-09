@@ -38,6 +38,7 @@ import type {
 import { ACTION_KIND, PROPOSAL_KIND } from '../models';
 import { type ChatMessage, type ChatThread, type DocumentPart, isDecisionQuotePart, type MessagePart, type OrgMember, type Reaction, waveformToDigits } from '../chat';
 import type { Routine, RoutineWhen, Weekday } from '../routines';
+import type { AgentDraft, RoutineDraft } from '../agentDrafts';
 import { INTERVIEW_STATUSES, type InterviewStatus, type SpaceInterview } from '../interview';
 import { checkInOf, isCheckInKey, type CheckInKey } from '../checkIns';
 import { isWayKey, WAY_ANSWERS, type WayAnswer, type WayInRow, type WayKey } from '../waysIn';
@@ -1534,7 +1535,8 @@ export async function createAgent(client: SupabaseClient, a: NewAgent): Promise<
 
 /** Whether an agent has ever had a thread you can see: Secretaría's first hello happens only once (welcome-and-spaces.md). */
 export async function agentHasThreads(client: SupabaseClient, agentId: string): Promise<boolean> {
-  const { data, error } = await client.from('threads').select('id').eq('agent_id', agentId).limit(1);
+  // Its own chat: a draft's conversation is with the main agent too, and is not a hello.
+  const { data, error } = await client.from('threads').select('id').eq('agent_id', agentId).eq('kind', 'agent').limit(1);
   if (error) throw error;
   return (data ?? []).length > 0;
 }
@@ -2008,6 +2010,110 @@ export async function askAgent(engine: EngineAccess, threadId: string): Promise<
 /** A newly added agent introduces itself in a thread of its own; returns that thread. */
 export async function agentHello(engine: EngineAccess, agentId: string): Promise<{ threadId: string }> {
   return callEngine(engine, 'POST', `/agents/${agentId}/hello`, undefined, ENGINE_TIMEOUT_MS.agentRun);
+}
+
+// Agent drafts (agent-builder.md, slice 2) -------------------------------------------------
+
+interface AgentDraftRow {
+  id: string;
+  org_id: string;
+  thread_id: string;
+  created_by: string | null;
+  agent_id: string | null;
+  name: string | null;
+  ghost: AgentGhost;
+  department: Department | null;
+  description: string | null;
+  task: string | null;
+  accounts: string[] | null;
+  routines: Array<{ title: string; instruction: string; kind: RoutineDraft['kind']; weekdays: Weekday[] | null; month_day: number | null; hour: number; minute: number }> | null;
+  status: AgentDraft['status'];
+  created_at: string;
+  updated_at: string;
+}
+
+const AGENT_DRAFT_COLUMNS = 'id, org_id, thread_id, created_by, agent_id, name, ghost, department, description, task, accounts, routines, status, created_at, updated_at';
+
+export function agentDraftFromRow(r: AgentDraftRow): AgentDraft {
+  return {
+    id: r.id,
+    orgId: r.org_id,
+    threadId: r.thread_id,
+    createdBy: r.created_by,
+    agentId: r.agent_id,
+    name: r.name,
+    ghost: r.ghost,
+    department: r.department,
+    description: r.description,
+    task: r.task,
+    accounts: r.accounts,
+    routines: (r.routines ?? []).map((x) => ({
+      title: x.title,
+      instruction: x.instruction,
+      kind: x.kind,
+      weekdays: x.weekdays ?? null,
+      monthDay: x.month_day ?? null,
+      hour: x.hour,
+      minute: x.minute ?? 0,
+    })),
+    status: r.status,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+/** «Seguir» on «Nuevo agente»: the conversation with the main agent opens with the owner's words, and its draft beside it. */
+export async function createAgentDraft(client: SupabaseClient, orgId: string, firstMessage: string): Promise<AgentDraft> {
+  const { data, error } = await client.rpc('create_agent_draft', { target_org: orgId, body: firstMessage.trim() }).single<AgentDraftRow>();
+  if (error) throw error;
+  return agentDraftFromRow(data);
+}
+
+export async function getAgentDraft(client: SupabaseClient, draftId: string): Promise<AgentDraft | null> {
+  const { data, error } = await client.from('agent_drafts').select(AGENT_DRAFT_COLUMNS).eq('id', draftId).maybeSingle<AgentDraftRow>();
+  if (error) throw error;
+  return data ? agentDraftFromRow(data) : null;
+}
+
+/** The drafts left half made, newest first: Equipo shows each as «Agente a medio crear». Owners only (row-level security). */
+export async function listOpenAgentDrafts(client: SupabaseClient, orgId: string): Promise<AgentDraft[]> {
+  const { data, error } = await client
+    .from('agent_drafts')
+    .select(AGENT_DRAFT_COLUMNS)
+    .eq('org_id', orgId)
+    .eq('status', 'open')
+    .order('updated_at', { ascending: false })
+    .returns<AgentDraftRow[]>();
+  if (error) throw error;
+  return (data ?? []).map(agentDraftFromRow);
+}
+
+/** Discards a draft left half made; its conversation stays. */
+export async function abandonAgentDraft(client: SupabaseClient, draftId: string): Promise<void> {
+  const { error } = await client.rpc('abandon_agent_draft', { target_draft: draftId });
+  if (error) throw error;
+}
+
+/** The draft as the main agent writes it: the card above the conversation follows it live. */
+export function subscribeToAgentDraft(client: SupabaseClient, draftId: string, onDraft: (d: AgentDraft) => void, onLive?: () => void): () => void {
+  const channel = keepSubscribed(
+    client,
+    `agent-draft:${draftId}`,
+    (ch) =>
+      ch.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'agent_drafts', filter: `id=eq.${draftId}` }, (payload) => {
+        onDraft(agentDraftFromRow(payload.new as AgentDraftRow));
+      }),
+    { onLive },
+  );
+  return channel.stop;
+}
+
+/**
+ * «Que empiece»: the engine starts the agent as the person and writes its instructions to the
+ * organisation's record. Returns the new agent's id.
+ */
+export async function startAgentDraft(engine: EngineAccess, draftId: string): Promise<{ agentId: string }> {
+  return callEngine(engine, 'POST', `/agent-drafts/${draftId}/start`, undefined, ENGINE_TIMEOUT_MS.slow);
 }
 
 /** An app an organisation asked us to connect (connectors.md, phase 0: demand decides what comes next). */

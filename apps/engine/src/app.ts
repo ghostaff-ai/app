@@ -27,6 +27,7 @@ import { MAX_RESUME_STATE_BYTES, readResumeState, receiveResumeState } from './r
 import { clientMetadataDocument } from './mcp';
 import { connectAi, type Deps, disconnectAi, Refusal, requireOwner } from './connections';
 import { bearer, type CallerFromToken } from './googleCaller';
+import { startDraft } from './agentDrafts';
 import type { PushDrain } from './notify';
 import { NoteLimiter, type Transcriber } from './transcribe';
 import { type AvatarStore, removeAvatar, setAvatar } from './avatars';
@@ -790,6 +791,22 @@ export function createApp(deps: AppDeps) {
   );
 
   app.post('/agents/:id/hello', async (c) => c.json(await agentHello(deps.chat, c.get('userId'), c.req.param('id')), 201));
+  // «Que empiece» on «Nuevo agente» (agentDrafts.ts): the draft becomes the agent, as the person.
+  app.post('/agent-drafts/:id/start', async (c) =>
+    c.json(
+      await startDraft(
+        {
+          asPerson: deps.chat.asPerson,
+          repoFor: deps.chat.memory ? (orgId) => deps.chat.memory!.repoFor(orgId) : undefined,
+          memberName: deps.chat.memory ? (orgId, userId) => deps.chat.memory!.memberName(orgId, userId) : undefined,
+        },
+        c.get('userId'),
+        c.get('accessToken'),
+        c.req.param('id'),
+      ),
+      201,
+    ),
+  );
   // Dirección offers its interview to a space that never had one (interviewTurns.ts).
   app.post('/agents/:id/interview', async (c) => c.json(await offerInterview(deps.chat, c.get('userId'), c.req.param('id'))));
 
