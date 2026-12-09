@@ -1,0 +1,101 @@
+# The Sede, an agent's desk, trays and collections: what Órdago's panel did, for every customer
+
+**Priority:** high — Jaime (2026-12-09): «si no es la parte de la UI, ¿qué nos está aportando Ghostaff?»
+**Gate:** none
+**Next:** PR 1 (the Sede and the desk), PR 2 (trays), PR 3 (collections), PR 4 (more blocks, and blocks in a chat message); then Órdago's agents write them (PR 5, in `ordago-app/business`)
+
+Jaime, 2026-12-09, comparing Órdago's panel (`ordago-apps/apps/ordago-panel`) with organisation Órdago on the beta: in Ghostaff he can't see what the agents produce. The panel showed goals, retention, the organisers grouped by stage, graphs; in Ghostaff he enters Producto or Marketing «y lo veo todo muy poco visual». He asked for the comparison and for solutions, saw them drawn ([Ghostaff para Órdago: del panel a Ghostaff](https://claude.ai/artifact/WHaQP7Nya6j4M1ex94mH73): the comparison, «Para cualquier cliente», the desktop and phone screens) and said «vamos a probarlo».
+
+## What the panel did, and what Ghostaff has (walked on 2026-12-09)
+
+| What | In the panel | In Ghostaff before this plan |
+|---|---|---|
+| 1. The pulse: goals and figures per area | The Sede's «Pulso», each department's header, «Su meta» on each desk | The agent's photo (agent-photo.md), drawn well but two taps behind the chat; on a desktop Equipo was a list of chats. Producto's photo lacked its panel goal (retention at 56 days); Comercial's and Legal's were empty |
+| 2. Analysis | Retention by cohort with filters, Adopción (91 features with a trend), Crecimiento, Salud, Mapa | Five block types; the rest arrives as walls of bullets in the chat |
+| 3. Reviewing in bulk | Radar: 102 proposals; Comentarios: 139 replies; Redes: a piece waiting for its OK | Nothing: Decisiones said «Nada que decidir». Only one-at-a-time decisions exist |
+| 4. Living collections | Organizadores: 142 in six stages, filters, drag between stages; the map; the publisher's calendar | Nothing |
+| 5. Talking to an agent | «Hablar con Producto», «Lo que le habéis dicho», autonomy | Better in Ghostaff: the chat, voice notes, @, several people, memory |
+
+**Why it matters:** the panel was code written by hand for Órdago. Ghostaff's worth is giving any company the same without code: each agent says what there is to see, and the app draws it from a fixed catalogue of pieces, the same for everyone (agent-photo.md, decision 1, extended here).
+
+## Decisions (Jaime, 2026-12-09)
+
+1. **Equipo is the Sede.** What waits for you on top («Te esperan N decisiones», one tap to Decisiones), then every agent's card with its goal, a small line of how it got there, and its last word. On a phone one card under another (as today); on a desktop the same cards three to a row. The desktop's list of chats beside the open chat goes: it reverses desktop-web.md decision 5 and team-board.md decision 6 for Equipo (Conexiones keeps its list).
+2. **An agent opens as its desk.** On a desktop, its chat route shows its page (photo, what waits, «Últimamente») with the chat beside it, so you never talk to it without seeing how it is doing. On a phone, «Su mesa | Chat» on top of both screens switches between them, and the chat keeps the agent's goal in a strip under that switch; a tap on the strip opens the desk. A tap on a card still opens the chat (team-board.md, decision 4).
+3. **The middle tab stays «Decisiones»** (Jaime: «puedes seguir el botón, la tab del medio»). Trays live inside it, beside the one-at-a-time deck: a decision is answered alone, a tray's items in a row.
+4. **The ghosts stay**, on the cards, on top of each desk and on the cards in Decisiones.
+5. **New customers get the same without code** (Jaime: «¿qué pasa cuando llegan nuevos clientes?»). Ghostaff builds each piece once; an agent chooses which it needs, fills it on each run from its connections, and proposes new ones the way it proposes photo blocks today (a card in Decisiones, «Añadir» / «Ahora no»); a person can also ask for one in its chat. When the catalogue lacks a piece the agent proposes the closest and says what is missing, which tells us what to build next. Agents never write their own pages (agent-photo.md decision 1 stands).
+6. **Two new pieces, record-backed like decisions**: a **tray** (items an agent leaves for a person to answer in bulk: «Al embudo» / «Descartar», «Bien así» / a correction) and a **collection** (items in stages a person can move). Both are files the agent keeps in its record; Ghostaff projects them, a person's answer or move is stored in the database at once and written back into the file by the sync, as a decision's answer is; the record wins when both changed.
+7. **More blocks**: the photo takes `barras` and `tabla` (already drawn for decisions, decisionBlocks.ts) and a new `cohortes`; and an agent's chat message can carry blocks, so it answers with a chart instead of six bullets.
+
+## The files
+
+### A tray: `agentes/<slug>/bandejas/<nombre>.yaml`
+
+```yaml
+# Written by the agent; `respuesta` by Ghostaff when a person answers.
+titulo: Radar
+explica: Organizadores que encontré y aún no están en el embudo.
+acciones:                     # 2 or 3, in the order the buttons show; the first is the yes
+  - { id: embudo, etiqueta: Al embudo }
+  - { id: descartar, etiqueta: Descartar }
+elementos:
+  - id: asesmus-araba         # unique in the file, [a-z0-9-], stable across runs
+    titulo: Delegación de Asesmus en Araba
+    detalle: Álava · valederos de Asesmus
+    texto: Torneos valederos en bares de Amurrio y Llodio, y el Promaster provincial del 17 de octubre.
+    enlace: https://www.asesmus.com/torneos
+    etiquetas: [Recurrente]
+    respuesta:                # written by Ghostaff: never by the agent
+      accion: embudo
+      nota: Habla con el delegado
+      por: Jaime Rubio
+      fecha: 2026-12-09T18:02:00+01:00
+```
+
+The agent reads `respuesta` on its next run, acts on it (adds the organiser to its collection, learns from a correction) and removes the item from the file. An item with a `respuesta` is not shown to anyone. Limits: 10 trays an agent, 300 items a tray, 600 characters a text, 300 KB a file; an item over them is skipped and named, as a photo block is.
+
+### A collection: `agentes/<slug>/colecciones/<nombre>.yaml`
+
+```yaml
+titulo: Organizadores
+explica: Quien organiza torneos, por fase.
+fases:                        # 2 to 8, in order
+  - { id: identificado, nombre: Identificado, explica: Sabemos que organiza }
+  - { id: contactado, nombre: Contactado, explica: Le hemos escrito }
+  - { id: activo, nombre: Activo, explica: 2 o más jugados en 60 días }
+filtros: [provincia, recurrencia]   # keys of `datos` a person can filter by
+elementos:
+  - id: club-amantes-del-mus
+    titulo: Club Amantes del Mus
+    fase: activo
+    detalle: Madrid
+    etiquetas: [Excel, Vino solo]
+    cifra: 90 jugados · 1 en marcha
+    enlace: https://…
+    datos: { provincia: Madrid, recurrencia: recurrente }
+    movido:                   # written by Ghostaff when a person moves it
+      desde: empezando
+      por: Jaime Rubio
+      fecha: 2026-12-09T18:05:00+01:00
+```
+
+A person moves an item to another stage; the sync writes the new `fase` and `movido`. The agent sees `movido` on its next run, reconciles its own data (for Comercial, `marketing/datos/organizadores.yaml`) and may clear `movido`. Limits: 5 collections an agent, 1,000 items a collection, 600 KB a file.
+
+Each agent writes only its own `bandejas/` and `colecciones/` (the record's hook, as for `foto.yaml`). The formats and how to propose them go into the agents' prompts beside the photo's (`photoGuide`).
+
+## Pull requests
+
+1. **The Sede and the desk** (`feat/sede-desk`): decisions 1–4 on the app only, from the data there is. `TeamList` and the desktop list column for Equipo go; `TeamBoard` lays cards in a grid on a desktop, with `WaitingBanner`; the goal on a card gets its sparkline; `components/agent/AgentPage.tsx` (out of `agente/[id].tsx`) stands beside the chat on a desktop, and `agente/[id]` opens the chat there; `AgentSwitch` and `GoalStrip` on a phone.
+2. **Trays** (`feat/trays`): `packages/shared/src/record/trays.ts` (read, limits, `writeTrayAnswer` keeping the agent's comments; vitest); migration `tray_items` (org, agent, tray, item, content, answer…, `written_back_at`), `answer_tray_item` security definer (level `talk`), pgTAP; the engine projects them on each sync and writes answers back in the same commit as decisions' (`recordSync.ts`), the hook allows `agentes/<own>/bandejas/`; the prompt guide; the app: trays in Decisiones (a row per tray, then its items one at a time, with the deck's gestures and buttons, a note), counted in Equipo's banner and the tab's badge.
+3. **Collections** (`feat/collections`): the same for `colecciones/` (`collection_items`, `move_collection_item`), drawn on the desk as a board by stage on a desktop and as stages and a list on a phone, with filters.
+4. **More blocks** (`feat/more-blocks`): `barras`, `tabla` and a new `cohortes` in the photo; a chat message carries `bloques` drawn by the same pieces.
+5. **Órdago adopts them** (`ordago-app/business`): Producto's photo gets its panel goal (retention at 56 days); Comercial keeps `bandejas/radar.yaml` and `colecciones/organizadores.yaml`; Orgánico `bandejas/comentarios.yaml` and `bandejas/piezas.yaml`; each agent without a goal is asked for one. Done when Jaime and Álvaro use Ghostaff instead of the panel for these.
+
+## Tasks
+
+- [ ] PR 1, the Sede and the desk
+- [ ] PR 2, trays
+- [ ] PR 3, collections
+- [ ] PR 4, more blocks and blocks in a chat message
+- [ ] PR 5, Órdago's agents keep them
