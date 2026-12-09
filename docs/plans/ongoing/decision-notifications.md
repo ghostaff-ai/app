@@ -1,8 +1,8 @@
 # Notifications: an agent's reply and the decisions that wait reach a person without opening the app
 
 **Priority:** high — Telegram is today the only thing that reaches a person outside the app, and it goes off once Órdago's agents run on our runner ([ordago-agents-in-ghostaff.md](ordago-agents-in-ghostaff.md), decision 3)
-**Gate:** blocked:the APNs key on team 8HWS4483VD — the team is Individual, so only its Account Holder (Álvaro) reaches Certificates, Identifiers & Profiles, where keys are made; Firebase, setup-env.sh and #114 done 2026-11-27 (recheck 2026-12-16)
-**Next:** Álvaro creates the APNs key (or confirms Órdago's `54D676WU4J` belongs to this team) and stores it with `scripts/apns-key.mjs beta|prod`; then a new beta build and a real reply push on the beta
+**Gate:** none — the APNs key exists (Key ID `ABFS2466C2`, team `8HWS4483VD`, Sandbox & Production, team-scoped), stored as `apns-auth-key` in `ghostaff-beta` and `ghostaff-prod` on 2026-12-10; beta's engine redeployed with it
+**Next:** a real reply push on the beta iPhone once a new beta build with `expo-notifications` is installed; prod picks the key up on its next engine deploy
 
 **Goal:** When an agent finishes a message in a conversation a person can see and hasn't read, that person's phone says so («Legal · Te ha contestado») within seconds, and a tap opens that chat; once a day at 09:00 their time (or the hour they chose, «Settings» below), if decisions wait for them, one notification says how many, and a tap opens Decisiones. Nothing from the record's words leaves for Apple or Google.
 
