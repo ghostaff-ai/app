@@ -38,7 +38,7 @@ import { NOTHING_NEW } from './runner';
 import { CHAT_REPLY_SHAPE } from './replyShape';
 import { type LogoStore, logoAccess } from './orgLogos';
 import { type AsPerson, settingsTools, unaskedSettingsTools } from './settings';
-import { type AgentTools, mergeTools, NO_TOOLS, restrictTo } from './tools';
+import { type AgentTools, mergeTools, NO_TOOLS, readOnly, restrictTo } from './tools';
 import { LIST_TOOL, READ_TOOL, type RecordReader, recordTools, SEARCH_TOOL } from './recordTools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_FILES, ownMemoryLines } from './memory';
 import { BLOCKS_LINE, BLOCKS_TOOL, BLOCKS_TOOLS, drawBlocks } from './messageBlocks';
@@ -1623,6 +1623,33 @@ export async function speakUnasked(
   const said = await writeReply(deps, replyId, agent, mine.system, turns, mine.tools, { threadId: thread.id, userId }, step);
   await summarizeIfLong(deps, thread, agent);
   return said;
+}
+
+/** What a draft's trial is asked (agent-builder.md, slice 3). */
+export const TRIAL_ASK = 'Haz una pasada de prueba: qué harías hoy y qué me traerías.';
+
+const TRIAL_LINES = [
+  'Esto es una prueba antes de que empieces: todavía no formas parte del equipo, y quien te está creando quiere ver cómo trabajarías.',
+  'Solo puedes leer. No escribes, no envías ni propones nada: las herramientas que cambian algo no están en esta prueba.',
+  'Mira lo de hoy de verdad con lo que puedes leer y cuenta, en pocas líneas, qué harías y qué le traerías a una persona para decidir. Si te falta una cuenta para hacerlo, dilo.',
+];
+
+/**
+ * A draft's trial (agentTrial.ts): `agent` is the draft as if it had started, answering once in the
+ * message `replyId` of the draft's conversation, with only the tools of its accounts that read.
+ */
+export async function answerTrial(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, replyId: string, userId: string): Promise<{ text: string; ok: boolean }> {
+  const [org, tools] = await Promise.all([deps.chat.org(agent.orgId), deps.toolsFor(agent.orgId)]);
+  // Reading the mailboxes failing costs the trial its mail, not the trial.
+  const mail = deps.mailToolsFor
+    ? await deps.mailToolsFor(agent.orgId).catch((e: unknown) => {
+        log.error('engine.chat.mailTools.failed', { error: nameOnly(e) });
+        return NO_TOOLS;
+      })
+    : NO_TOOLS;
+  const mine = readOnly(restrictTo(mail.specs.length ? mergeTools(tools, mail) : tools, agent.accounts));
+  const system = [systemPrompt(agent, org.name, { accounts: mine.accounts, space: org.kind }), ...TRIAL_LINES].join('\n\n');
+  return writeReply(deps, replyId, agent, system, [{ role: 'user', content: TRIAL_ASK }], mine, { threadId: thread.id, userId }, 'Haciendo la prueba');
 }
 
 /** Starts a new space's interview; false when it can't (it had one, or the store failed, which is logged). */

@@ -17,6 +17,12 @@ export interface RoutineDraft {
   minute: number;
 }
 
+/** A trial's answer: the draft run once with only the tools that read («Probar»). */
+export interface DraftTrial {
+  text: string;
+  ranAt: string;
+}
+
 export type AgentDraftStatus = 'open' | 'started' | 'abandoned';
 
 export interface AgentDraft {
@@ -37,6 +43,8 @@ export interface AgentDraft {
   /** The connected accounts it will use, by provider; null for every one. */
   accounts: string[] | null;
   routines: RoutineDraft[];
+  /** What its last trial said it would have done (slice 3), and when it ran; null before «Probar». */
+  trial: DraftTrial | null;
   status: AgentDraftStatus;
   createdAt: string;
   updatedAt: string;

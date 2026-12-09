@@ -1054,6 +1054,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   create_agent_draft: { reach: 'never', why: 'a person opens «Nuevo agente»; the main agent then writes the draft' },
   start_agent_draft: { reach: 'never', why: '«Que empiece» is a person pressing it, after reading the card' },
   abandon_agent_draft: { reach: 'never', why: 'a person discards their draft in Equipo' },
+  set_agent_draft_trial: { reach: 'never', why: 'the engine keeps a trial\'s answer, as the owner who pressed «Probar»' },
   open_draft_for_owner: { reach: 'not_a_setting' },
   json_int_between: { reach: 'not_a_setting' },
   valid_draft_routine: { reach: 'not_a_setting' },

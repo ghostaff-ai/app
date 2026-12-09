@@ -30,6 +30,7 @@ import { COMPANY_STORE, type MemoryPlace } from './memory';
 import { editMemory, MemoryEditRefusal, memoryHistory, memoryVersion } from './memoryEdits';
 import { bearer, type CallerFromToken } from './googleCaller';
 import { startDraft } from './agentDrafts';
+import { trialDraft } from './agentTrial';
 import type { PushDrain } from './notify';
 import { NoteLimiter, type Transcriber } from './transcribe';
 import { type AvatarStore, removeAvatar, setAvatar } from './avatars';
@@ -866,6 +867,8 @@ export function createApp(deps: AppDeps) {
       201,
     ),
   );
+  // «Probar» on «Nuevo agente» (agentTrial.ts): the draft runs once with only the tools that read.
+  app.post('/agent-drafts/:id/trial', async (c) => c.json(await trialDraft(deps.chat, c.get('userId'), c.get('accessToken'), c.req.param('id'))));
   // Dirección offers its interview to a space that never had one (interviewTurns.ts).
   app.post('/agents/:id/interview', async (c) => c.json(await offerInterview(deps.chat, c.get('userId'), c.req.param('id'))));
 

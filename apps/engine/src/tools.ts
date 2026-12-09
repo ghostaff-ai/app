@@ -127,6 +127,25 @@ export function restrictTo(tools: AgentTools, allowed: readonly string[] | null 
   };
 }
 
+/**
+ * Only the tools that read: one that writes is not even offered, so nothing can become an approval
+ * card (a draft's trial, agentTrial.ts). A tool whose input decides it (a guided access's request)
+ * is offered and refused when a call would write.
+ */
+export function readOnly(tools: AgentTools): AgentTools {
+  const specs = tools.specs.filter((s) => !tools.writes(s.name));
+  const offered = new Set(specs.map((s) => s.name));
+  return {
+    ...tools,
+    specs,
+    writes: () => false,
+    run: async (name, input) =>
+      offered.has(name) && !tools.writes(name, input)
+        ? tools.run(name, input)
+        : { content: 'Esto es una prueba: solo puedes leer, ni escribir ni proponer nada.', isError: true },
+  };
+}
+
 /** Two sets of tools as one; a name in both keeps the first's. */
 export function mergeTools(a: AgentTools, b: AgentTools): AgentTools {
   const inA = new Set(a.specs.map((s) => s.name));
