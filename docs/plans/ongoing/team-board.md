@@ -22,6 +22,6 @@ The ghosts' stage could be more 3D (Jaime: «me falta como algo más 3D, pero bu
 
 - [x] `agentStatus` (pure, unit-tested): waiting decisions, working, unread → the tag.
 - [x] Data: open decisions by agent (`useInbox`), working agents (`agent_runs` running, `messages` working), the agent's recent runs (new `listAgentRuns`, RLS already lets whoever sees the agent read them).
-- [x] `components/team/`: `GhostStage`, `AgentTile`, `LeadCard`, `GeneralCard`; `TeamBoard` for the phone's Equipo, keeping the test IDs the end-to-end flows use (`general`, `agent-secretaria`, `add-agent`, `no-ai`).
+- [x] `components/team/`: `GhostStage`, `AgentTile`, `LeadCard`, `GeneralCard`; `TeamBoard` for the phone's Equipo, keeping the test IDs the end-to-end flows use (`general`, `agent-secretaria`, `add-agent`, `no-ai`). The tiles and the stage were replaced by one card per agent on 2026-12-09 (decision 2).
 - [x] The agent's page: the overview on top and «Escribir».
 - [x] Jest for the status and the board; check on the web at phone width against the local stack.

@@ -1,6 +1,6 @@
 import type { AgentPhoto, AgentRun } from '@ghostaff/shared';
 import { listAgentPhotos, listLatestRuns } from '@ghostaff/shared/services';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
 // What Equipo's cards show besides the team itself (empresa-equipo-decision.md, decision 4): each
@@ -20,15 +20,21 @@ const EMPTY: TeamCardsData = { photos: new Map(), runs: new Map(), failed: false
 
 export function useTeamCards(orgId: string | null) {
   const [data, setData] = useState<TeamCardsData>(EMPTY);
-  // An answer for an organisation the person has since left is dropped.
-  const current = useRef(orgId);
-  current.current = orgId;
+  // Only the newest request's answer is kept: an older one, or one for an organisation the person has since left, is dropped.
+  const latest = useRef(0);
+
+  // Another organisation starts empty, never with the last one's figures.
+  useEffect(() => {
+    latest.current += 1;
+    setData(EMPTY);
+  }, [orgId]);
 
   const reload = useCallback(async () => {
+    const request = ++latest.current;
     if (!orgId) return setData(EMPTY);
     const since = new Date(Date.now() - RECENT_DAYS * 86_400_000);
     const [photos, runs] = await Promise.allSettled([listAgentPhotos(supabase, orgId), listLatestRuns(supabase, orgId, since)]);
-    if (current.current !== orgId) return;
+    if (request !== latest.current) return;
     setData({
       photos: new Map(photos.status === 'fulfilled' ? photos.value.map((p) => [p.agentId, p]) : []),
       runs: new Map(runs.status === 'fulfilled' ? runs.value.map((r) => [r.agentId, r]) : []),
