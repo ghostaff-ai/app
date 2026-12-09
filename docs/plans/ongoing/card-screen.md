@@ -1,8 +1,8 @@
 # Every card on the deck opens a screen that explains it and lets you ask
 
 **Priority:** high — a decision you can't understand can't be decided (Jaime, 2026-12-02)
-**Gate:** none
-**Next:** PR 4's known gap: a card asked further back than the chat's last 300 messages opens the chat at that message. Then a founder checks all on the beta with a real proposal from Dirección, and retire this plan to docs/decisions/. PR 3 landed in #191 and PR 4 in #193 (2026-12-07)
+**Gate:** blocked:a founder checks it on the beta with a real proposal from Dirección
+**Next:** a founder opens a real Dirección proposal on the beta and taps «Ver en el chat» on an old card; then retire this plan to docs/decisions/. No code is left: #216 (61a56d0, 2026-12-09) opens the chat at a card older than the last 300 messages; PR 3 #191, PR 4 #193
 
 Jaime, 2026-12-02, on the beta: «ahora me ha mandado la decisión de… es que no me acuerdo ni lo que era. Y yo pincho en esa decisión y el tema es que ahí tendría que haber más información e incluso yo podría preguntar [...] sale como un titular y claro, pues a veces no se entiende. Entonces, si no se entiende ese titular de la decisión, ¿cómo va el usuario a tomar una decisión? Estaría bien que al pinchar se llegase a otra pantalla y en esa pantalla pues se pudiese hablar con el agente, hablar con dirección». He never reached a screen: he saw only the card's headline.
 
