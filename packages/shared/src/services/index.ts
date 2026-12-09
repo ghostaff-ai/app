@@ -1781,6 +1781,38 @@ export async function listMessages(client: SupabaseClient, threadId: string, lim
   return (data ?? []).map(messageFromRow).reverse();
 }
 
+/** The most PostgREST returns in one read (supabase/config.toml, `max_rows`). */
+const PAGE = 1000;
+
+/**
+ * A thread's messages from `messageId` up to `before` (exclusive), oldest first: what the chat loads back to a
+ * message older than its window (listMessages), so a card's «Ver en el chat» can scroll to it (card-screen.md).
+ * Read through the messages' own policy: null when the message isn't in this thread, or the person doesn't see it.
+ */
+export async function listMessagesBackTo(client: SupabaseClient, threadId: string, messageId: string, before: string | null): Promise<ChatMessage[] | null> {
+  const { data: target, error } = await client
+    .from('messages')
+    .select('created_at')
+    .eq('id', messageId)
+    .eq('thread_id', threadId)
+    .maybeSingle<{ created_at: string }>();
+  if (error) throw error;
+  if (!target) return null;
+  const rows: MessageRow[] = [];
+  for (;;) {
+    let q = client.from('messages').select(MESSAGE_COLUMNS).eq('thread_id', threadId).gte('created_at', target.created_at);
+    if (before) q = q.lt('created_at', before);
+    const { data, error: pageError } = await q
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(rows.length, rows.length + PAGE - 1)
+      .returns<MessageRow[]>();
+    if (pageError) throw pageError;
+    rows.push(...(data ?? []));
+    if ((data ?? []).length < PAGE) return rows.map(messageFromRow);
+  }
+}
+
 /** Writes to an agent in its chat, opening the chat with the first message. */
 export async function chatWith(client: SupabaseClient, agentId: string, body: string): Promise<ChatMessage> {
   const { data, error } = await client.rpc('chat_with', { target_agent: agentId, body }).single<MessageRow>();
