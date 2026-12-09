@@ -23,8 +23,8 @@ export const SPARE = {
   maxWeek: 0.85,
   /** A reading older than this says too little about now: the subscription may have been used since. */
   maxReadingAgeMs: 6 * HOUR_MS,
-  /** At most this many extra runs of one agent a Madrid day, whatever the credit says. */
-  maxPerDay: 8,
+  /** At most this many extra runs of one agent a Madrid day, whatever the credit says (8 until Álvaro, 2026-12-09). */
+  maxPerDay: 20,
   /** No extra run this close to the agent's next timetable fire, which it would make skip as busy. */
   quietBeforeFireMs: 30 * 60_000,
 } as const;

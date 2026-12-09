@@ -2018,14 +2018,14 @@ describe('extra runs from spare weekly use', () => {
     expect(await tick('2026-12-07T10:00:00Z')).toBe(0);
   });
 
-  it('at most SPARE.maxPerDay a Madrid day', async () => {
+  it('at most 20 a Madrid day', async () => {
     const { t, tick, finish } = fill(0.36);
     let started = 0;
-    for (let i = 0; i < 10; i += 1) {
+    for (let i = 0; i < 25; i += 1) {
       started += await tick(new Date(NOW.getTime() + i * 10 * 60_000).toISOString());
       if (t.launched.length === started && started > 0) await finish(true);
     }
-    expect(started).toBe(8);
+    expect(started).toBe(20);
   });
 
   it('none in the half hour before its timetable fires, which would then find it busy', async () => {
