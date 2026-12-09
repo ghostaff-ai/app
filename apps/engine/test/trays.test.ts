@@ -219,7 +219,10 @@ describe('trayTools', () => {
     expect((await trayTools(deps(db), repo({}).r, ctx).run(TRAY_VIEW, {})).content).toContain('Aún no tienes bandejas');
     const t = trayTools(deps(db), repo({ [PATH]: RADAR }).r, ctx);
     expect((await t.run(TRAY_VIEW, {})).content).toBe('- radar: «Radar», 2 esperan, 1 con respuesta, 1 mal escritos');
-    expect((await t.run(TRAY_VIEW, { nombre: 'radar' })).content).toContain('# Lo escribe Comercial');
+    const one = (await t.run(TRAY_VIEW, { nombre: 'radar' })).content;
+    expect(one).toContain('# Lo escribe Comercial');
+    // What Ghostaff can't show of it, under the file, so the agent fixes it before saving.
+    expect(one.endsWith('desde 1):\n- el elemento 4: «roto»: falta titulo')).toBe(true);
   });
 
   it('commits a good tray signed for whom it works, and projects it at once', async () => {

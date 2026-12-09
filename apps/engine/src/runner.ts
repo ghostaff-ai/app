@@ -40,6 +40,7 @@ import { log, nameOnly } from './log';
 import { runToolsLine } from './runTools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, type MemoryPlace, OWN_MEMORY_FILES, runMemoryLines } from './memory';
 import { type NoSpare, SPARE, type SpareStore, spareOf } from './spareCredit';
+import { type UnreadFiles, unreadLines } from './unreadFiles';
 
 /** What an agent on our runner runs with (its row in `agents`). */
 export interface RunnerAgent {
@@ -156,6 +157,8 @@ export interface RunnerStore {
    * waiting for an owner, or a row a run found empty in the vault (noteSecrets). Each with what a person reads.
    */
   missingKeys(orgId: string, names: string[]): Promise<{ name: string; label: string }[]>;
+  /** What the sync last skipped of the agent's photo, trays and collections, and the files it could not read (unreadFiles.ts). */
+  unreadFiles(agentId: string): Promise<UnreadFiles>;
 }
 
 export interface RunnerDeps {
@@ -796,6 +799,8 @@ export function composePrompt(p: {
   resumed?: boolean;
   /** An extra run from the subscription's spare weekly use (spareCredit.ts), not its timetable. */
   extra?: boolean;
+  /** What the sync could not read of its photo, trays and collections last time; null when unknown. */
+  unread?: UnreadFiles | null;
 }): string {
   const { agent, orgName } = p;
   const instructions = agentInstructionsPath(agent.slug);
@@ -819,6 +824,8 @@ export function composePrompt(p: {
     trayGuide(agent.slug),
     collectionGuide(agent.slug),
   ];
+  const unread = unreadLines(agent.slug, p.unread ?? null);
+  if (unread) parts.push(unread);
   if (p.repos?.reached.length) {
     parts.push(
       'Tienes también estos repos, clonados en tu casa:\n' +
@@ -1071,6 +1078,11 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
   const toolsLine = await runToolsLine(chat, chatAgent);
   // No search tool in a run (its engine tools are the accounts' only): the summaries are what it gets of General.
   const heard = chat.general ? heardBlock(orgName, await chat.general.digests(run.orgId, DIGESTS_READ).catch(() => []), false) : '';
+  // Reading it failing costs the run only this section, and is logged.
+  const unread = await runner.store.unreadFiles(agent.id).catch((e: unknown) => {
+    log.error('engine.run.unread.read.failed', { error: nameOnly(e) });
+    return null;
+  });
   return {
     run: run.id,
     slug: agent.slug,
@@ -1091,6 +1103,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       // Read only when the runner could not carry on the conversation: then it starts over, told so.
       resumed: (run.resumes ?? 0) > 0,
       extra: run.origin === 'fill',
+      unread,
     }),
     model: agent.model,
     tools: agent.tools,

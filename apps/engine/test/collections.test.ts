@@ -225,7 +225,9 @@ describe('collectionTools', () => {
     expect((await collectionTools(deps(db), repo({}).r, ctx).run(COLLECTION_VIEW, {})).content).toContain('Aún no tienes colecciones');
     const t = collectionTools(deps(db), repo({ [PATH]: ORGS }).r, ctx);
     expect((await t.run(COLLECTION_VIEW, {})).content).toBe('- organizadores: «Organizadores», Identificado 1, Contactado 1, Activo 0; 1 mal escritos');
-    expect((await t.run(COLLECTION_VIEW, { nombre: 'organizadores' })).content).toContain('# Lo escribe Comercial');
+    const one = (await t.run(COLLECTION_VIEW, { nombre: 'organizadores' })).content;
+    expect(one).toContain('# Lo escribe Comercial');
+    expect(one).toMatch(/desde 1\):\n- el elemento \d+: .+$/);
   });
 
   it('commits a good collection signed for whom it works, and projects it at once', async () => {

@@ -10,6 +10,7 @@
 import { type SkippedBlock, TRAY_LIMITS, type TrayAction, type TrayItemContent } from '@ghostaff/shared';
 import { agentTraysDir, readTray, TRAY_NAME, trayAnswerTime, trayFormat, trayNameOf, trayPath, writeTrayAnswer } from '@ghostaff/shared/record';
 import { log } from './log';
+import { viewNote } from './unreadFiles';
 import type { RecordChange, RecordRepo, RecordSyncStore } from './recordSync';
 import { type AgentTools, TOOL_OUTPUT_LIMIT, type ToolSpec } from './tools';
 
@@ -253,7 +254,9 @@ export function trayTools(
     const head = await repo.head();
     if (name !== null) {
       const file = await repo.file(trayPath(ctx.slug, name), head.sha);
-      return file === null ? `No tienes ninguna bandeja «${name}» (\`${trayPath(ctx.slug, name)}\`).` : `\`${trayPath(ctx.slug, name)}\`:\n\n${file}`;
+      return file === null
+        ? `No tienes ninguna bandeja «${name}» (\`${trayPath(ctx.slug, name)}\`).`
+        : `\`${trayPath(ctx.slug, name)}\`:\n\n${file}${viewNote(() => readTray(file), 'el elemento')}`;
     }
     const names = (await repo.files(dir, head.sha)).flatMap((f) => {
       const n = trayNameOf(f.name);
