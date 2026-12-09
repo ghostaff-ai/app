@@ -14,6 +14,7 @@ const mockHello = jest.fn();
 const mockReload = jest.fn();
 let mockMessages: Array<{ id: string; authorKind: string; state: string }> = [];
 const mockTry = jest.fn();
+const mockExpectReply = jest.fn();
 const mockEngine = { url: 'https://mockEngine', token: async () => 't' };
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
@@ -38,7 +39,7 @@ jest.mock('@/lib/hooks/useMessageActions', () => ({
 jest.mock('@/lib/hooks/useChat', () => ({
   letAgentAnswer: jest.fn(),
   useMembers: () => ({ members: [] }),
-  useDraftChat: () => ({ loading: false, messages: mockMessages, reactions: [], actions: {}, pinned: null, error: null, send: jest.fn() }),
+  useDraftChat: () => ({ loading: false, messages: mockMessages, reactions: [], actions: {}, pinned: null, error: null, send: jest.fn(), expectReply: mockExpectReply }),
 }));
 jest.mock('@/components/chat/ChatList', () => ({ ChatList: () => null }));
 jest.mock('@/components/chat/Wallpaper', () => ({ Wallpaper: () => null }));
@@ -178,4 +179,16 @@ it('reads the draft again each time the main agent finishes a reply', async () =
     view.rerender(<NuevoAgente />);
   });
   expect(mockReload).toHaveBeenCalledTimes(1);
+});
+
+it('reads the conversation again while the main agent’s first answer is awaited', async () => {
+  mockParams = { draft: 'd1' };
+  mockDraft = draft();
+  mockMessages = [{ id: 'm1', authorKind: 'person', state: 'done' }];
+  const view = await render(<NuevoAgente />);
+  expect(mockExpectReply).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    view.rerender(<NuevoAgente />);
+  });
+  expect(mockExpectReply).toHaveBeenCalledTimes(1);
 });

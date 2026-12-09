@@ -146,6 +146,14 @@ function Drafting({ draftId }: { draftId: string }) {
     if (repliesDone > 0) reloadDraft();
   }, [repliesDone, reloadDraft]);
 
+  // The person's first words were sent before this screen opened, so the main agent's first answer can land
+  // before the conversation's subscription is live: read the conversation again while it is awaited.
+  const threadId = draft?.threadId ?? null;
+  const { expectReply } = chat;
+  useEffect(() => {
+    if (threadId) expectReply();
+  }, [threadId, expectReply]);
+
   const main = agents.find(isMainAgent);
   const ghostOf = useMemo(() => Object.fromEntries(agents.map((a) => [a.id, a.ghost])), [agents]);
   const names = useMemo(() => agents.map((a) => a.name), [agents]);
