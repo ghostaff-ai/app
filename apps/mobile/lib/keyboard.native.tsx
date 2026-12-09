@@ -91,18 +91,22 @@ export function KeyboardForm({ children, footer }: { children: ReactNode; footer
  * A page that scrolls under a footer floating over its bottom (the decision in focus and its round
  * buttons, empresa-equipo-decision.md, decision 6). The footer rides on the keyboard; the page leaves
  * room for it at its end, and a field typed in scrolls into sight above it. `refreshControl` is the
- * page's pull from its top: the deck's swipe down to pass to the next card.
+ * page's pull from its top: the deck's swipe down to pass to the next card. `clear`: the footer has no
+ * backdrop, so the page stays readable around its buttons (decision 6, Álvaro 2026-12-09); its pieces
+ * bring their own.
  */
 export function KeyboardFloat({
   children,
   footer,
   refreshControl,
   onScroll,
+  clear,
 }: {
   children: ReactNode;
   footer: ReactNode;
   refreshControl?: ReactElement<RefreshControlProps>;
   onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  clear?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const c = usePalette();
@@ -126,8 +130,10 @@ export function KeyboardFloat({
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
         <KeyboardStickyView offset={{ opened: lift }}>
           <View pointerEvents="box-none" onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}>
-            <Fade />
-            <View style={{ paddingBottom: bottom, backgroundColor: c.surface }}>{footer}</View>
+            {clear ? null : <Fade />}
+            <View pointerEvents="box-none" style={{ paddingBottom: bottom, backgroundColor: clear ? undefined : c.surface }}>
+              {footer}
+            </View>
           </View>
         </KeyboardStickyView>
       </View>

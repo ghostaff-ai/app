@@ -18,7 +18,8 @@ import { chatOf } from '@/lib/writeAboutCard';
 
 // A card in focus (empresa-equipo-decision.md, decisions 6 and 9; version C): dark whatever the
 // phone says, everything about it in one scroll (CardBody), and floating over it, always in reach of
-// the thumb, three round buttons: «No», write to the agent, and the pick. The same view in the deck
+// the thumb, three round buttons: «No», write to the agent, and the pick. The page stays visible around
+// them, with no band behind (Álvaro, 2026-12-09); only the words among them get a backdrop of their own. The same view in the deck
 // (DecisionDeck, which adds the gestures) and on a card's own screen (DecisionView, CardView).
 
 export function FocusCard({
@@ -137,25 +138,31 @@ export function FocusCard({
   const off = !!busy || sending;
 
   const footer = (
-    <View className="px-5" style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
+    <View pointerEvents="box-none" className="px-5" style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
       {writing && canWrite ? (
         <View className="mb-3">
           <AskBox card={card} text={note} onText={setNote} disabled={!!busy} onBusy={setSending} autoFocus />
           {note.trim() && canAnswer ? (
-            <Text testID="note-hint" className="mt-1.5 text-footnote text-muted">
-              {chatOf(card) ? 'Envíaselo, o responde abajo y se lo lleva con tu respuesta.' : 'Se lo lleva con tu respuesta.'}
-            </Text>
+            <Backed>
+              <Text testID="note-hint" className="text-footnote text-muted">
+                {chatOf(card) ? 'Envíaselo, o responde abajo y se lo lleva con tu respuesta.' : 'Se lo lleva con tu respuesta.'}
+              </Text>
+            </Backed>
           ) : null}
         </View>
       ) : null}
       {held && pick ? (
-        <View className="mb-3">
+        <Backed wide>
           <StakesReveal chosen={held} pick={pick} agent={name} busy={!!busy} onKeep={() => void send(held)} onSwitch={() => void send(pick)} />
-        </View>
+        </Backed>
       ) : null}
-      <ErrorText>{failed ?? error}</ErrorText>
+      {failed ?? error ? (
+        <Backed>
+          <ErrorText>{failed ?? error}</ErrorText>
+        </Backed>
+      ) : null}
       {held ? null : (
-        <View className="mt-2 flex-row items-center justify-center gap-6">
+        <View pointerEvents="box-none" className="mt-2 flex-row items-center justify-center gap-6">
           {canAnswer && bar.left ? <Round button={bar.left} busy={busy === bar.left.key} disabled={off} onPress={() => press(bar.left!)} /> : null}
           {canWrite ? (
             <WriteButton name={name} open={writing} hasWords={!!note.trim()} onPress={() => setWriting((w) => !w)} />
@@ -170,7 +177,12 @@ export function FocusCard({
           ) : null}
         </View>
       )}
-      {toast ?? (hint ? <Text className="mt-3 text-center text-caption text-muted">{hint}</Text> : null)}
+      {/* The toast brings its own backdrop, and its row needs the footer's whole width. */}
+      {toast ? toast : hint ? (
+        <Backed>
+          <Text className="text-center text-caption text-muted">{hint}</Text>
+        </Backed>
+      ) : null}
     </View>
   );
 
@@ -186,7 +198,7 @@ export function FocusCard({
           </Pressable>
         ) : null}
       </View>
-      <KeyboardFloat footer={footer} refreshControl={refreshControl} onScroll={onScroll}>
+      <KeyboardFloat clear footer={footer} refreshControl={refreshControl} onScroll={onScroll}>
         <View style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
           <CardBody
             card={card}
@@ -215,6 +227,15 @@ export function FocusCard({
         </FocusTheme>
       </Modal>
     </FocusTheme>
+  );
+}
+
+/** Words among the floating buttons, readable over the page that scrolls behind them. */
+function Backed({ children, wide }: { children: ReactNode; wide?: boolean }) {
+  return (
+    <View className={`mt-2 rounded-2xl px-3 py-2 ${wide ? 'self-stretch' : 'self-center'}`} style={{ backgroundColor: `${DARK.surface}F0`, maxWidth: '100%' }}>
+      {children}
+    </View>
   );
 }
 
