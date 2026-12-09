@@ -1,8 +1,8 @@
 # Connecting a mailbox by talking to Dirección
 
 **Priority:** high — Jaime (2026-12-01): «conectar el correo lo veo como algo súper básico… esto tiene que poderse hacer desde dirección»; on 2026-12-01 his own Gmail needed Claude Code, the beta database and the vault
-**Gate:** none
-**Next:** slice 2, Dirección leads connecting a mailbox in the chat, on a new branch. Slice 1 landed in #176 (2026-12-02); its last steps (Jaime's mailbox moved with a new app password, the beta check) wait on Jaime
+**Gate:** blocked:Jaime on beta from his phone — slice 2's check («conecta mi correo» to Dirección, connect a second Gmail in the card, the first answer arrives without leaving the chat), and slice 1's move of his own mailbox with a new app password, then dropping CORREO_JAIMERUBIO3000_PASSWORD
+**Next:** slice 2 is on beta (#211, 7e020e4: the mailbox form in the chat card, a card for another mailbox, pasted app passwords taken out). After Jaime's check, slice 3: drop the mail variables of Órdago's Correo and Finanzas, on a founder's word (asked of Álvaro as /advance decision 34, 2026-12-09); runner runs already get the mail reading tools (#200)
 
 ## Goal
 
