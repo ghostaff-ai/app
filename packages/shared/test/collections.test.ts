@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COLLECTION_LIMITS, type CollectionItem, filterValues, passesFilters } from '../src/collections';
-import { collectionGuide, collectionNameOf, readCollection, writeCollectionMove } from '../src/record/collections';
+import { collectionGuide, collectionNameOf, readCollection, writeCollectionMove, writeCollectionMoves } from '../src/record/collections';
 
 // An agent's collection (docs/plans/ongoing/sede-and-trays.md, «A collection»).
 
@@ -118,6 +118,28 @@ describe('writeCollectionMove', () => {
   it('replaces an earlier `movido`', () => {
     const out = writeCollectionMove(FILE, 'club-amantes-del-mus', { ...move, fase: 'identificado', desde: 'activo' });
     expect(readCollection(out).items[0]!.moved).toEqual({ from: 'activo', by: 'Ana', at: '2026-12-09T19:00:00+01:00' });
+  });
+
+  it('writes several at once, refusing one without the rest, into the item the reader showed', () => {
+    const raw = `titulo: O
+fases: [{ id: a, nombre: A }, { id: b, nombre: B }]
+elementos:
+  - { id: uno, titulo: Roto }
+  - { id: uno, titulo: Uno, fase: a }
+  - { id: dos, titulo: Dos, fase: a }
+`;
+    const out = writeCollectionMoves(raw, [
+      { id: 'uno', fase: 'b', desde: 'a', por: 'Ana', fecha: 'f' },
+      { id: 'nadie', fase: 'b', desde: 'a', por: 'Ana', fecha: 'f' },
+      { id: 'dos', fase: 'b', desde: 'a', por: 'Ana', fecha: 'f' },
+    ]);
+    expect(out.written).toEqual(['uno', 'dos']);
+    expect(out.refused).toEqual([{ id: 'nadie', reason: '«nadie» ya no está en la colección' }]);
+    expect(out.content).toContain('  - { id: uno, titulo: Roto }\n');
+    expect(readCollection(out.content).items.map((i) => [i.id, i.stage])).toEqual([
+      ['uno', 'b'],
+      ['dos', 'b'],
+    ]);
   });
 
   it('refuses when the record moved on: the item gone, elsewhere, or the stage gone', () => {

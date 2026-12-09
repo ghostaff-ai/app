@@ -94,11 +94,12 @@ describe.skipIf(!url || !key)('collections, on Postgres', () => {
       ['b', 'activo'],
     ]);
 
-    // Only the move written is marked, and cleared: one with another time stays.
+    // A move made again while the sync wrote another (another time): it now starts from what the file has, and the collection is read again.
     const at = stored!.moves[0]!.at;
-    await store.markCollectionWrittenBack([{ rowId: b.id, at: '2020-01-01T00:00:00Z' }]);
-    expect((await store.collections(orgId))[0]!.moves[0]!.writtenBack).toBe(false);
-    await store.markCollectionWrittenBack([{ rowId: b.id, at }]);
+    await store.markCollectionWrittenBack([{ rowId: b.id, at: '2020-01-01T00:00:00Z', stage: 'contactado' }]);
+    expect((await store.collections(orgId))[0]!).toMatchObject({ sha: '', moves: [{ from: 'contactado', to: 'activo', writtenBack: false }] });
+    // The move written is marked.
+    await store.markCollectionWrittenBack([{ rowId: b.id, at, stage: 'activo' }]);
     expect((await store.collections(orgId))[0]!.moves[0]!.writtenBack).toBe(true);
     await store.clearCollectionMoves([{ rowId: b.id, at: '2020-01-01T00:00:00Z' }]);
     expect((await store.collections(orgId))[0]!.moves).toHaveLength(1);
@@ -113,6 +114,12 @@ describe.skipIf(!url || !key)('collections, on Postgres', () => {
     expect((await moveCollectionItem(person, a.id, 'contactado')).move).toMatchObject({ from: 'identificado', to: 'contactado' });
     expect(await moveCollectionItem(person, a.id, 'identificado')).toMatchObject({ stage: 'identificado', move: null });
     await expect(moveCollectionItem(person, a.id, 'cerrado')).rejects.toMatchObject({ message: "not one of the collection's stages" });
+
+    // Taken back while the sync wrote it: the file has it now, so it becomes a move back.
+    const sent = await moveCollectionItem(person, a.id, 'activo');
+    await moveCollectionItem(person, a.id, 'identificado');
+    await supabaseRecordStore(admin).markCollectionWrittenBack([{ rowId: a.id, at: sent.move!.at, stage: 'activo' }]);
+    expect((await listCollections(person, agentId))[0]!.items[1]).toMatchObject({ stage: 'identificado', move: { from: 'activo', to: 'identificado', byName: null, writtenBack: false } });
   });
 
   it('keeps the items of a collection whose file can’t be read, and drops it with its file', async () => {

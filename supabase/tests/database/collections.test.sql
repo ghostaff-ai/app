@@ -3,7 +3,7 @@
 -- moves an item to one of its collection's stages; moving it back to the file's stage takes the move
 -- away (the app's undo); and only the engine writes the rows.
 begin;
-select plan(19);
+select plan(20);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -111,6 +111,9 @@ select is(
   (select row(moved_to, moved_from)::text from public.move_collection_item('50000000-0000-0000-0000-000000000002', 'activo')),
   '(,)',
   '... and moving it back there takes it away');
+select throws_ok(
+  $$ select public.mark_collection_moves_written('[]') $$,
+  '42501', null, 'only the engine marks a move written');
 
 reset role;
 select is((select count(*)::int from public.collection_items where moved_to is not null), 0, 'nothing else moved');

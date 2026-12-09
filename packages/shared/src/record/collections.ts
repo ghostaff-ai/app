@@ -170,28 +170,64 @@ export function readCollection(raw: string): ReadCollection {
   return out;
 }
 
+/** One move for writeCollectionMoves: the item's id and what goes into it. */
+export interface CollectionFileMoveFor extends CollectionFileMove {
+  id: string;
+}
+
 /**
- * Writes a person's move into the item: its new `fase`, and `movido` with where it was, who and when,
- * keeping the rest of the file as the agent wrote it (its comments and order). Throws, saying why,
- * when the item is gone, the stage isn't one of the file's, or the item is no longer where the person
- * saw it: the record wins.
+ * Writes people's moves into their items, each its new `fase` and `movido` with where it was, who and
+ * when, keeping the rest of the file as the agent wrote it (its comments and order). A move is refused,
+ * saying why, when its item is gone, its stage isn't one of the file's, or the item is no longer where
+ * the person saw it: the record wins. The others are written.
  */
-export function writeCollectionMove(raw: string, id: string, move: CollectionFileMove): string {
+export function writeCollectionMoves(raw: string, moves: CollectionFileMoveFor[]): { content: string; written: string[]; refused: Array<{ id: string; reason: string }> } {
   const read = readCollection(raw);
-  const it = read.items.find((i) => i.id === id);
-  if (!it) throw new Error(`«${id}» ya no está en la colección`);
-  if (!read.stages.some((s) => s.id === move.fase)) throw new Error(`«${move.fase}» no es una de las fases de la colección`);
-  if (it.stage !== move.desde) throw new Error(`«${id}» ya no está en «${move.desde}» sino en «${it.stage}»`);
-  if (it.stage === move.fase) throw new Error(`«${id}» ya está en «${move.fase}»`);
+  const declared = new Set(read.stages.map((s) => s.id));
+  const where = new Map(read.items.map((i) => [i.id, i.stage]));
   const doc = parseDocument(raw);
   const list = doc.get('elementos', true);
-  const node = isSeq(list) ? list.items.find((n) => isYamlMap(n) && String(n.get('id')).trim() === id) : undefined;
-  if (!isYamlMap(node)) throw new Error('el fichero no tiene la forma esperada');
-  // An item written on one line takes its move as a block, readable under it; inside a list written on one line it can't.
-  if (isSeq(list) && !list.flow) node.flow = false;
-  node.set('fase', move.fase);
-  node.set('movido', doc.createNode({ desde: move.desde, por: move.por, fecha: move.fecha }));
-  return doc.toString({ lineWidth: 0 });
+  const elementos = (parse(raw) as YamlMap).elementos as unknown[];
+  // The node the reader showed: the first with that id it could read (an earlier broken one, or a later repeat, it skipped).
+  const shown = (id: string) =>
+    elementos.findIndex((e) => {
+      if (!isMap(e) || typeof e.id !== 'string' || e.id.trim() !== id) return false;
+      try {
+        item(e, declared);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  const written: string[] = [];
+  const refused: Array<{ id: string; reason: string }> = [];
+  for (const move of moves) {
+    try {
+      const stage = where.get(move.id);
+      if (stage === undefined) throw new Error(`«${move.id}» ya no está en la colección`);
+      if (!declared.has(move.fase)) throw new Error(`«${move.fase}» no es una de las fases de la colección`);
+      if (stage !== move.desde) throw new Error(`«${move.id}» ya no está en «${move.desde}» sino en «${stage}»`);
+      if (stage === move.fase) throw new Error(`«${move.id}» ya está en «${move.fase}»`);
+      const node = isSeq(list) ? list.items[shown(move.id)] : undefined;
+      if (!isYamlMap(node)) throw new Error('el fichero no tiene la forma esperada');
+      // An item written on one line takes its move as a block, readable under it; inside a list written on one line it can't.
+      if (isSeq(list) && !list.flow) node.flow = false;
+      node.set('fase', move.fase);
+      node.set('movido', doc.createNode({ desde: move.desde, por: move.por, fecha: move.fecha }));
+      where.set(move.id, move.fase);
+      written.push(move.id);
+    } catch (e) {
+      refused.push({ id: move.id, reason: message(e) });
+    }
+  }
+  return { content: written.length ? doc.toString({ lineWidth: 0 }) : raw, written, refused };
+}
+
+/** One move, as writeCollectionMoves writes it; throws, saying why, when it is refused. */
+export function writeCollectionMove(raw: string, id: string, move: CollectionFileMove): string {
+  const out = writeCollectionMoves(raw, [{ id, ...move }]);
+  if (out.refused.length) throw new Error(out.refused[0]!.reason);
+  return out.content;
 }
 
 /** How a collection is written, for any agent: its format, its limits and what to do with a move. Spanish, as every prompt the agents read. */

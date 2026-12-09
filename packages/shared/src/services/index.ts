@@ -2582,6 +2582,8 @@ export async function listCollections(client: SupabaseClient, agentId: string): 
       .eq('agent_id', agentId)
       .order('collection_id')
       .order('position')
+      // A tie-break: positions repeat while the sync writes a collection, and pages must not skip or repeat a row.
+      .order('id')
       .range(from, from + COLLECTION_PAGE - 1)
       .returns<CollectionItemRow[]>();
     if (e) throw e;

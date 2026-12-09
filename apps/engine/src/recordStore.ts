@@ -319,10 +319,11 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
       if (error) throw error;
     },
     async markCollectionWrittenBack(written) {
-      // Only the move that was written: one made again since stays pending.
-      const now = new Date().toISOString();
-      for (const w of written) {
-        const { error } = await db.from('collection_items').update({ written_back_at: now }).eq('id', w.rowId).eq('moved_at', w.at);
+      // In the database, under each row's lock: a move made again, or taken back, while the sync wrote is
+      // set against what the file has now (mark_collection_moves_written).
+      for (let i = 0; i < written.length; i += 100) {
+        const moves = written.slice(i, i + 100).map((w) => ({ row: w.rowId, at: w.at, stage: w.stage }));
+        const { error } = await db.rpc('mark_collection_moves_written', { moves });
         if (error) throw error;
       }
     },

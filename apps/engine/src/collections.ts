@@ -17,7 +17,7 @@ import {
   collectionPath,
   madridInstant,
   readCollection,
-  writeCollectionMove,
+  writeCollectionMoves,
 } from '@ghostaff/shared/record';
 import { log } from './log';
 import type { RecordChange, RecordRepo, RecordSyncStore } from './recordSync';
@@ -65,6 +65,11 @@ export interface MoveRef {
   at: string;
 }
 
+/** A move the sync wrote into the file: its row, its time and the stage the file has now. */
+export interface WrittenMove extends MoveRef {
+  stage: string;
+}
+
 /** The database as the collections' sync needs it (service role). */
 export interface CollectionStore {
   collections(orgId: string): Promise<StoredCollection[]>;
@@ -74,8 +79,11 @@ export interface CollectionStore {
   failCollection(collectionId: string, sha: string, error: string): Promise<void>;
   /** Its file is gone from the record: the collection and its items go. */
   removeCollection(collectionId: string): Promise<void>;
-  /** These moves are in the agent's files now. */
-  markCollectionWrittenBack(written: MoveRef[]): Promise<void>;
+  /**
+   * These moves are in the agent's files now. One made again, or taken back, while the sync wrote is
+   * set against the stage the file has; the collection is read again on the next sync.
+   */
+  markCollectionWrittenBack(written: WrittenMove[]): Promise<void>;
   /** These moves are done with: the file has them, or the agent's own stage won. The items show the file's stage. */
   clearCollectionMoves(moves: MoveRef[]): Promise<void>;
 }
@@ -86,7 +94,7 @@ export interface CollectionSync {
   /** The files with the moves written in. */
   changes: RecordChange[];
   /** The moves written, to mark once the commit lands. */
-  written: MoveRef[];
+  written: WrittenMove[];
   /** Which collections, for the commit's message: `comercial/organizadores`. */
   collections: string[];
 }
@@ -213,18 +221,15 @@ async function projectOne(
     out.notes.push(`${label}: collection, ${read.items.length} items${read.skipped.length ? `, ${read.skipped.length} skipped` : ''}`);
   }
   if (clear.length) await store.clearCollectionMoves(clear);
-  let content = raw;
-  const rows: MoveRef[] = [];
-  for (const m of live) {
-    try {
-      content = writeCollectionMove(content, m.itemId, { fase: m.to, desde: m.from, por: m.byName?.trim() || SOMEONE, fecha: madridInstant(new Date(m.at)) });
-      rows.push({ rowId: m.rowId, at: m.at });
-    } catch (e) {
-      out.notes.push(`${label}: move of ${m.itemId} not written (${why(e)})`);
-    }
-  }
+  if (!live.length) return;
+  const w = writeCollectionMoves(
+    raw,
+    live.map((m) => ({ id: m.itemId, fase: m.to, desde: m.from, por: m.byName?.trim() || SOMEONE, fecha: madridInstant(new Date(m.at)) })),
+  );
+  for (const r of w.refused) out.notes.push(`${label}: move of ${r.id} not written (${r.reason})`);
+  const rows = live.filter((m) => w.written.includes(m.itemId)).map((m) => ({ rowId: m.rowId, at: m.at, stage: m.to }));
   if (!rows.length) return;
-  out.changes.push({ path: collectionPath(f.slug, f.name), content });
+  out.changes.push({ path: collectionPath(f.slug, f.name), content: w.content });
   out.written.push(...rows);
   out.collections.push(label);
 }

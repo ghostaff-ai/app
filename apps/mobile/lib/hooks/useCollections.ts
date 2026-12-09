@@ -1,6 +1,6 @@
 import { type Collection, type CollectionItem, describeError, withTimeout } from '@ghostaff/shared';
 import { listCollections, moveCollectionItem } from '@ghostaff/shared/services';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../supabase';
 import { LIST_GRACE_MS } from './useDecisions';
 
@@ -30,9 +30,21 @@ export function useCollections(agentId: string | null) {
   const [error, setError] = useState<string | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [last, setLast] = useState<CollectionMoveDone | null>(null);
-  // Only the latest read, and the latest move, set state: one overtaken is dropped.
+  // Only the latest read sets the collections, and only an item's latest move sets that item.
   const readSeq = useRef(0);
+  const reading = useRef(false);
   const moveSeq = useRef(0);
+  const latest = useRef(new Map<string, number>());
+
+  // Another agent's desk starts empty, not with the last one's board.
+  useEffect(() => {
+    readSeq.current++;
+    latest.current.clear();
+    setCollections([]);
+    setLast(null);
+    setError(null);
+    setMoveError(null);
+  }, [agentId]);
 
   const reload = useCallback(async () => {
     const mine = ++readSeq.current;
@@ -40,6 +52,7 @@ export function useCollections(agentId: string | null) {
       setCollections([]);
       return;
     }
+    reading.current = true;
     try {
       const list = await withTimeout(LIST_GRACE_MS, listCollections(supabase, agentId));
       if (mine !== readSeq.current) return;
@@ -47,39 +60,48 @@ export function useCollections(agentId: string | null) {
       setError(null);
     } catch (e) {
       if (mine === readSeq.current) setError(describeError(e).text);
+    } finally {
+      if (mine === readSeq.current) reading.current = false;
     }
   }, [agentId]);
 
   const send = useCallback(
-    async (collectionId: string, item: CollectionItem, to: string, undoing: boolean): Promise<boolean> => {
+    async (collectionId: string, item: CollectionItem, to: string, undo: CollectionMoveDone | null): Promise<boolean> => {
       const mine = ++moveSeq.current;
-      // A read already on its way would bring the item back where it was.
+      latest.current.set(item.id, mine);
+      const current = () => latest.current.get(item.id) === mine;
+      // A read on its way would bring the item back where it was: it is dropped, and read again once the move lands.
+      const dropped = reading.current;
       readSeq.current++;
+      reading.current = false;
       const from = item.stage;
       setMoveError(null);
       setLast(null);
       setCollections((list) => place(list, collectionId, { ...item, stage: to }));
       try {
         const saved = await moveCollectionItem(supabase, item.id, to);
-        setCollections((list) => place(list, collectionId, saved));
-        if (mine === moveSeq.current && !undoing) setLast({ collectionId, item: saved, from, to });
+        if (current()) setCollections((list) => place(list, collectionId, saved));
+        if (mine === moveSeq.current && !undo) setLast({ collectionId, item: saved, from, to });
+        if (dropped) void reload();
         return true;
       } catch (e) {
         const message = (e as { message?: unknown } | null)?.message;
         setMoveError(describeError(e).text);
         if (typeof message === 'string' && GONE.test(message)) void reload();
-        else setCollections((list) => place(list, collectionId, item));
+        else if (current()) setCollections((list) => place(list, collectionId, item));
+        // An undo that didn't get through can be tried again.
+        if (undo && mine === moveSeq.current) setLast(undo);
         return false;
       }
     },
     [reload],
   );
 
-  const move = useCallback((collectionId: string, item: CollectionItem, to: string) => send(collectionId, item, to, false), [send]);
+  const move = useCallback((collectionId: string, item: CollectionItem, to: string) => send(collectionId, item, to, null), [send]);
 
   const undo = useCallback(async () => {
     if (!last) return;
-    await send(last.collectionId, last.item, last.from, true);
+    await send(last.collectionId, last.item, last.from, last);
   }, [last, send]);
 
   const clearLast = useCallback(() => setLast(null), []);

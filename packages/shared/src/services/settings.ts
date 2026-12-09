@@ -1125,6 +1125,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   unanswer_decision: { reach: 'never', why: "a decision is the person's to take" },
   answer_tray_item: { reach: 'never', why: "an item of an agent's tray is the person's to answer, as a decision" },
   unanswer_tray_item: { reach: 'never', why: "an item of an agent's tray is the person's to answer, as a decision" },
+  mark_collection_moves_written: { reach: 'not_a_setting' },
   move_collection_item: { reach: 'never', why: "an item of an agent's collection is the person's to move, as a tray's item is to answer" },
   search_record_memory: { reach: 'not_a_setting' },
   can_read_record_file: { reach: 'not_a_setting' },

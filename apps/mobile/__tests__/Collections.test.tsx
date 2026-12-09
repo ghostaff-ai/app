@@ -111,6 +111,18 @@ describe('an agent’s collections', () => {
     expect(screen.queryByTestId('collection-moved')).toBeNull();
   });
 
+  it('keeps «Deshacer» when the undo didn’t get through', async () => {
+    await render(<Desk board />);
+    await screen.findByText('Organizadores');
+    await act(async () => fireEvent.press(screen.getByTestId('collection-item-pena')));
+    await act(async () => fireEvent.press(screen.getByTestId('move-to-activo')));
+    await screen.findByTestId('collection-moved');
+    mockMove.mockRejectedValueOnce(new TypeError('Network request failed'));
+    await act(async () => fireEvent.press(screen.getByTestId('collection-undo')));
+    await waitFor(() => expect(screen.getByTestId('column-activo')).toHaveTextContent(/PENA/));
+    expect(screen.getByTestId('collection-moved')).toBeOnTheScreen();
+  });
+
   it('lets someone who may only read open nothing to move', async () => {
     await render(<Desk board canMove={false} />);
     await screen.findByText('Organizadores');

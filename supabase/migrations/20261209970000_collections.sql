@@ -138,3 +138,52 @@ $$;
 
 revoke execute on function public.move_collection_item(uuid, text) from public, anon;
 grant execute on function public.move_collection_item(uuid, text) to authenticated;
+
+-- The sync wrote these moves into the agents' files (the engine only). Each names its row, the move's
+-- time and the stage the file has now: [{"row": "…", "at": "…", "stage": "activo"}]. The move written
+-- is marked. One made again while the sync wrote now starts from the stage the file has (and goes, if
+-- it went back there); one taken back meanwhile becomes a move back from it, so neither is taken for
+-- the agent's on the next read. Either way the collection is read again on the next sync, so whatever
+-- else reached the file meanwhile (a chat agent's write) shows.
+create function public.mark_collection_moves_written(moves jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  m jsonb;
+  i public.collection_items;
+  written text;
+begin
+  for m in select value from jsonb_array_elements(moves) loop
+    select * into i from public.collection_items where id = (m->>'row')::uuid for update;
+    if not found then
+      continue;
+    end if;
+    written := m->>'stage';
+    if i.moved_at = (m->>'at')::timestamptz then
+      update public.collection_items set written_back_at = now() where id = i.id;
+    elsif i.moved_to is null then
+      -- Taken back: `stage` is still what the file had before; the file has `written` now.
+      if written is distinct from i.stage then
+        update public.collection_items set
+          moved_to = i.stage, moved_from = written, moved_by = null, moved_by_name = null, moved_at = now(), written_back_at = null
+        where id = i.id;
+      end if;
+    elsif i.written_back_at is null then
+      if i.moved_to = written then
+        update public.collection_items set
+          moved_to = null, moved_from = null, moved_by = null, moved_by_name = null, moved_at = null
+        where id = i.id;
+      else
+        update public.collection_items set moved_from = written where id = i.id;
+      end if;
+    end if;
+    update public.collections set sha = '' where id = i.collection_id;
+  end loop;
+end;
+$$;
+
+revoke execute on function public.mark_collection_moves_written(jsonb) from public, anon, authenticated;
+grant execute on function public.mark_collection_moves_written(jsonb) to service_role;

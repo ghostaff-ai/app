@@ -7,6 +7,7 @@ import {
   collectionTools,
   type MoveRef,
   projectCollections,
+  type WrittenMove,
   type StoredCollection,
   type StoredCollectionMove,
 } from '../src/collections';
@@ -81,7 +82,7 @@ function store(stored: StoredCollection[] = [], agents = [{ id: 'a-com', slug: '
   const set: CollectionProjection[] = [];
   const failed: Array<[string, string, string]> = [];
   const removed: string[] = [];
-  const marked: MoveRef[] = [];
+  const marked: WrittenMove[] = [];
   const cleared: MoveRef[] = [];
   const s = {
     instructedAgents: async () => agents,
@@ -89,7 +90,7 @@ function store(stored: StoredCollection[] = [], agents = [{ id: 'a-com', slug: '
     setCollection: async (c: CollectionProjection) => void set.push(c),
     failCollection: async (id: string, sha: string, why: string) => void failed.push([id, sha, why]),
     removeCollection: async (id: string) => void removed.push(id),
-    markCollectionWrittenBack: async (w: MoveRef[]) => void marked.push(...w),
+    markCollectionWrittenBack: async (w: WrittenMove[]) => void marked.push(...w),
     clearCollectionMoves: async (m: MoveRef[]) => void cleared.push(...m),
   };
   return { s, set, failed, removed, marked, cleared };
@@ -136,8 +137,8 @@ describe('projectCollections', () => {
     const db = store([{ id: 'c1', agentId: 'a-com', name: 'organizadores', sha: shaOf(PATH, ORGS), moves: [move('club', 'identificado', 'activo'), move('pena', 'contactado', 'identificado', { byName: null })] }]);
     const out = await projectCollections(db.s, r, 'org-1', 'head0');
     expect(out.written).toEqual([
-      { rowId: 'row-club', at: '2026-12-09T17:05:00Z' },
-      { rowId: 'row-pena', at: '2026-12-09T17:05:00Z' },
+      { rowId: 'row-club', at: '2026-12-09T17:05:00Z', stage: 'activo' },
+      { rowId: 'row-pena', at: '2026-12-09T17:05:00Z', stage: 'identificado' },
     ]);
     expect(out.collections).toEqual(['comercial/organizadores']);
     const file = out.changes[0]!.content!;
