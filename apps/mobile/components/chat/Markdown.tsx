@@ -1,9 +1,10 @@
 import { splitMentions } from '@ghostaff/shared';
-import { agentMemoryHref, agentMemoryLink, MEMORY_LINK_PREFIX, memoryPath } from '@ghostaff/shared';
+import { agentMemoryHref, agentMemoryLink, documentPath, MEMORY_LINK_PREFIX, memoryPath } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { Lexer, type Token, type Tokens } from 'marked';
 import { Fragment, type ReactNode, useMemo } from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
+import { openFile } from '@/lib/openFile';
 
 // An agent's reply, its markdown rendered (team-chat.md, step 5). marked's lexer
 // does the parsing; this file draws the tokens as Text and View in NativeWind
@@ -81,6 +82,20 @@ function Inline({ tokens, names }: { tokens: Token[]; names: string[] }) {
             if (inApp)
               return (
                 <Text key={i} className="text-accent underline" accessibilityRole="link" onPress={() => router.push(agentFile ? inApp : `${MEMORY_LINK_PREFIX}${inApp}`)}>
+                  {children}
+                </Text>
+              );
+            // A file sent in the chat that a reply or a note links: its original (direccion-files-everything.md).
+            const file = documentPath(link.href);
+            if (file)
+              return (
+                <Text
+                  key={i}
+                  className="text-accent underline"
+                  accessibilityRole="link"
+                  // One that no longer opens (deleted from its chat) has nothing to show here; the recuerdo's button says so.
+                  onPress={() => void openFile(file, file.slice(file.lastIndexOf('/') + 1)).catch(() => {})}
+                >
                   {children}
                 </Text>
               );

@@ -1,10 +1,10 @@
 import type { DocumentPart } from '@ghostaff/shared';
 import { fileUrl } from '@ghostaff/shared/services';
-import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Modal, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Pressable, Text, View } from 'react-native';
 import { Icon, X } from '@/components/icons';
 import { extensionOf, sizeLabel } from '@/lib/attach';
+import { openFile } from '@/lib/openFile';
 import { supabase } from '@/lib/supabase';
 import { useColorVars, usePalette } from '@/lib/theme';
 
@@ -29,13 +29,6 @@ function useLink(path: string, enabled: boolean): string | null {
     };
   }, [path, enabled]);
   return url;
-}
-
-/** Opens a file in the browser on the web, in the phone's own viewer on a phone. */
-async function open(part: DocumentPart) {
-  const url = await fileUrl(supabase, part.path, part.name);
-  if (Platform.OS === 'web') window.open(url, '_blank', 'noopener');
-  else await WebBrowser.openBrowserAsync(url);
 }
 
 export function FileBubble({ part, mine }: { part: DocumentPart; mine: boolean }) {
@@ -77,7 +70,7 @@ function DocumentCard({ part, mine }: { part: DocumentPart; mine: boolean }) {
       accessibilityLabel={`Abrir ${part.name}, ${sizeLabel(part.size)}`}
       onPress={() => {
         setBusy(true);
-        void open(part).finally(() => setBusy(false));
+        void openFile(part.path, part.name).finally(() => setBusy(false));
       }}
       className="mb-1 flex-row items-center overflow-hidden rounded-xl px-2 py-2"
       style={{ minWidth: 220, backgroundColor: mine ? c.mineSunk : c.sunk }}
