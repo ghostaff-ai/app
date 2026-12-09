@@ -1,0 +1,41 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { USAGE_SCREENS, usageScreenOf } from '../src';
+import { trackScreen } from '../src/services';
+
+describe('the screen a path is', () => {
+  it('names the screen, never the ids in its path', () => {
+    expect(usageScreenOf('/')).toBe('equipo');
+    expect(usageScreenOf('/decisiones')).toBe('decisiones');
+    expect(usageScreenOf('/chat/5b2c0d1e-aaaa')).toBe('chat');
+    expect(usageScreenOf('/agente/5b2c/ajustes')).toBe('agente_ajustes');
+    expect(usageScreenOf('/agente/5b2c/memoria/notas/x.md')).toBe('agente_memoria');
+    expect(usageScreenOf('/agente/5b2c')).toBe('agente');
+    expect(usageScreenOf('/empresa/conexiones/ia/claude')).toBe('empresa_conexiones');
+    expect(usageScreenOf('/empresa/editar')).toBe('empresa');
+    expect(usageScreenOf('/decision/accion/9')).toBe('decision');
+    expect(usageScreenOf('/tarea-programada')).toBe('tareas_programadas');
+    expect(usageScreenOf('/decisiones/')).toBe('decisiones');
+  });
+
+  it('counts nothing on the way in', () => {
+    for (const p of ['/entrar', '/bienvenida', '/empezar', '/crear-empresa', '/unirme']) expect(usageScreenOf(p)).toBeNull();
+  });
+
+  it('only ever answers with a catalogued key the database takes', () => {
+    for (const s of USAGE_SCREENS) expect(s).toMatch(/^[a-z][a-z0-9_]{0,39}$/);
+  });
+});
+
+describe('counting a visit', () => {
+  it('sends the organisation and the screen key, nothing else', async () => {
+    const rpc = vi.fn().mockResolvedValue({ error: null });
+    await trackScreen({ rpc } as unknown as SupabaseClient, 'org-1', 'decisiones');
+    expect(rpc).toHaveBeenCalledWith('track_event', { target_org: 'org-1', event_name: 'screen_viewed', event_attrs: { screen: 'decisiones' } });
+  });
+
+  it('throws what the database refused', async () => {
+    const rpc = vi.fn().mockResolvedValue({ error: { message: 'not a member', code: '42501' } });
+    await expect(trackScreen({ rpc } as unknown as SupabaseClient, 'org-2', 'equipo')).rejects.toMatchObject({ code: '42501' });
+  });
+});

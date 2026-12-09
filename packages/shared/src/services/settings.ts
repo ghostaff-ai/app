@@ -1128,6 +1128,8 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   mark_collection_moves_written: { reach: 'not_a_setting' },
   move_collection_item: { reach: 'never', why: "an item of an agent's collection is the person's to move, as a tray's item is to answer" },
   search_record_memory: { reach: 'not_a_setting' },
+  track_event: { reach: 'not_a_setting' },
+  usage_actor: { reach: 'not_a_setting' },
   can_read_record_file: { reach: 'not_a_setting' },
   is_record_folder: { reach: 'not_a_setting' },
   list_record_folder: { reach: 'not_a_setting' },

@@ -1,0 +1,78 @@
+// Usage data (docs/plans/ongoing/usage-data.md): what people do in the app, never what they
+// write. This catalog is the only list of what may be recorded. The database takes only short
+// lowercase identifiers (`track_event`), so free text can't get in by mistake, and this list
+// decides which identifiers the app sends.
+
+/** Every screen the app counts a visit to. The key is what reaches BigQuery. */
+export const USAGE_SCREENS = [
+  'equipo',
+  'decisiones',
+  'empresa',
+  'empresa_conexiones',
+  'empresa_memoria',
+  'empresa_registro',
+  'empresa_externos',
+  'empresa_cuenta',
+  'decision',
+  'chat',
+  'conversacion',
+  'general',
+  'agente',
+  'agente_ajustes',
+  'agente_memoria',
+  'archivos',
+  'memoria',
+  'nuevo_agente',
+  'tareas_programadas',
+  'organizaciones',
+  'invitar',
+  'conectar_ia',
+  'guia',
+  'acceso',
+  'herramientas',
+] as const;
+export type UsageScreen = (typeof USAGE_SCREENS)[number];
+
+/** Every event the app may record, with the attributes each carries. */
+export const USAGE_EVENTS = {
+  screen_viewed: ['screen'],
+} as const satisfies Record<string, readonly string[]>;
+export type UsageEvent = keyof typeof USAGE_EVENTS;
+
+// The first matching rule wins, so longer paths come before their prefixes. Ids in a path
+// (`/chat/<agent>`) never reach the event: only the screen's key does.
+const SCREEN_RULES: [RegExp, UsageScreen][] = [
+  [/^\/$/, 'equipo'],
+  [/^\/decisiones$/, 'decisiones'],
+  [/^\/empresa\/conexiones(\/|$)/, 'empresa_conexiones'],
+  [/^\/empresa\/memoria$/, 'empresa_memoria'],
+  [/^\/empresa\/registro$/, 'empresa_registro'],
+  [/^\/empresa\/externos(\/|$)/, 'empresa_externos'],
+  [/^\/empresa\/cuenta$/, 'empresa_cuenta'],
+  [/^\/empresa(\/|$)/, 'empresa'],
+  [/^\/decision\//, 'decision'],
+  [/^\/bandeja\//, 'decision'],
+  [/^\/chat\//, 'chat'],
+  [/^\/conversacion\//, 'conversacion'],
+  [/^\/general$/, 'general'],
+  [/^\/agente\/[^/]+\/ajustes$/, 'agente_ajustes'],
+  [/^\/agente\/[^/]+\/memoria(\/|$)/, 'agente_memoria'],
+  [/^\/agente\/[^/]+$/, 'agente'],
+  [/^\/archivos$/, 'archivos'],
+  [/^\/memoria\//, 'memoria'],
+  [/^\/nuevo-agente$/, 'nuevo_agente'],
+  [/^\/tareas?-programadas?(\/|$)/, 'tareas_programadas'],
+  [/^\/organizaciones$/, 'organizaciones'],
+  [/^\/invitar$/, 'invitar'],
+  [/^\/conectar-ia(\/|$)/, 'conectar_ia'],
+  [/^\/guia\//, 'guia'],
+  [/^\/acceso\//, 'acceso'],
+  [/^\/herramientas\//, 'herramientas'],
+];
+
+/** The counted screen an app path is, or null for one that isn't counted (sign-in, onboarding). */
+export function usageScreenOf(pathname: string): UsageScreen | null {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  for (const [rule, screen] of SCREEN_RULES) if (rule.test(path)) return screen;
+  return null;
+}

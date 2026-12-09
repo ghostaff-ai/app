@@ -16,6 +16,7 @@ const mockState = {
 };
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ ...mockState.org, reload: () => {} }) }));
 jest.mock('@/lib/profile/ProfileContext', () => ({ useProfile: () => ({ ...mockState.me, reload: () => {} }) }));
+jest.mock('@/lib/hooks/useCountScreens', () => ({ useCountScreens: () => {} }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useConnections: () => mockState.connections }));
 jest.mock('@/lib/connections', () => ({ canRunAgents: () => mockState.canRunAgents }));
 jest.mock('@/lib/layout', () => ({ useIsDesktop: () => false }));
