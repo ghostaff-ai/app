@@ -38,6 +38,7 @@ import type { RecordOrg } from './recordSync';
 import { agentSecretName, readAiSecret, type Vault } from './vault';
 import { log, nameOnly } from './log';
 import { runToolsLine } from './runTools';
+import { COMPANY_MEMORY_FILES, COMPANY_STORE, type MemoryPlace, OWN_MEMORY_FILES, runMemoryLines } from './memory';
 import { type NoSpare, SPARE, type SpareStore, spareOf } from './spareCredit';
 
 /** What an agent on our runner runs with (its row in `agents`). */
@@ -777,11 +778,10 @@ export function composePrompt(p: {
   request: { text: string; from: string } | null;
   /** The routine that started it, instead of a person (agent-routines.md). */
   routine?: { title: string; instruction: string; from: string } | null;
-  /**
-   * What the main agent asked this run to do (delegation.ts), besides the conversation in `request`: `by` is
-   * the main agent's name when it brought this agent in, null when it is the main agent's own deep work.
-   */
-  brief?: { text: string; by: string | null } | null;
+  /** What the agent asked its own run to do from a chat (delegation.ts `trabajar_a_fondo`), besides the conversation in `request`. */
+  brief?: { text: string } | null;
+  /** Both its memories (memory.ts runMemoryLines), or none. */
+  memory?: string[];
   /** The organisation's Google Cloud account, when the run has a token for it. */
   google?: { account: string; project: string | null } | null;
   /** The other repos it has, and the ones it should have and could not get. */
@@ -886,11 +886,8 @@ export function composePrompt(p: {
   } else if (p.request && p.brief) {
     const said = p.brief.text.replace(/</g, '&lt;');
     parts.push(
-      (p.brief.by
-        ? `Esta ejecución la ha lanzado ${p.brief.by}, que lleva el equipo de ${orgName}, desde su chat en Ghostaff con ${p.request.from}: te encarga lo de abajo. ` +
-          `Tu tarea habitual (${usual}) es tu contexto; no la hagas entera salvo que el encargo lo pida.\n`
-        : `Esta ejecución te la has encargado tú desde tu chat en Ghostaff, hablando con ${p.request.from}, porque la respuesta necesitaba trabajo a fondo. ` +
-          'Haz el encargo de verdad: lee, consulta y comprueba antes de afirmar.\n') +
+      `Esta ejecución te la has encargado tú desde un chat de Ghostaff, hablando con ${p.request.from}, porque la respuesta necesitaba trabajo a fondo. ` +
+        'Haz el encargo de verdad: lee, consulta y comprueba antes de afirmar.\n' +
         'La conversación de abajo es su contexto: lo que se ha hablado hasta el encargo.\n' +
         `Antes de acabar, mira qué de lo hecho debe seguir siendo verdad mañana y escríbelo en tu memoria (${agentMemoryDir(agent.slug)}/), con commit y push. ` +
         'Si no sale nada duradero, no escribas nada.\n' +
@@ -922,6 +919,7 @@ export function composePrompt(p: {
     );
   }
   if (p.heard) parts.push(p.heard);
+  if (p.memory?.length) parts.push(p.memory.join('\n'));
   if (p.resumed) parts.push(RESUMED_AFRESH);
   parts.push(
     agent.taskInRecord
@@ -983,10 +981,29 @@ export function withTeamRepos(own: AgentRepo[], team: AgentRepo[]): AgentRepo[] 
   return [...own, ...read];
 }
 
-/** How the organisation's main agent is called, for a run it asked another agent for. */
-async function mainAgentName(chat: ChatDeps, orgId: string): Promise<string> {
-  const agents = await chat.chat.orgAgents(orgId).catch(() => []);
-  return agents.find((a) => a.isMain)?.name ?? MAIN_AGENT_NAME;
+/**
+ * Both memories of a run's agent for its prompt (every-agent-answers-in-chat.md decision 4), from the record's
+ * copy: a run sees what Dirección filed and what it learnt in its chat. None without the copy; a store that
+ * can't be read is said so, and costs the run nothing else.
+ */
+async function runMemory(chat: ChatDeps, agent: RunnerAgent): Promise<string[]> {
+  const memory = chat.memory;
+  if (!memory) return [];
+  const own: MemoryPlace = { agentId: agent.id, slug: agent.slug };
+  const read = async (place: MemoryPlace, max: number) => {
+    const files = await memory.store.latestMemory(agent.orgId, place, max + 1).catch((e: unknown) => {
+      log.error('engine.run.memory.read.failed', { error: nameOnly(e) });
+      return null;
+    });
+    return { files: files && files.slice(0, max), more: !!files && files.length > max };
+  };
+  const [company, mine, agents] = await Promise.all([
+    read(COMPANY_STORE, COMPANY_MEMORY_FILES),
+    read(own, OWN_MEMORY_FILES),
+    agent.isMain ? Promise.resolve([]) : chat.chat.orgAgents(agent.orgId).catch(() => []),
+  ]);
+  const keeper = agent.isMain ? null : (agents.find((a) => a.isMain)?.name ?? MAIN_AGENT_NAME);
+  return runMemoryLines(company, { place: own, ...mine }, keeper);
 }
 
 /** The conversation that started a run: the thread's messages before the run's own, and who asked. */
@@ -1039,7 +1056,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     if (thread) request = requestOf(await chat.chat.recentMessages(thread.id, 40), thread, run);
   }
   const routine = run.origin === 'routine' && run.routineId ? await runner.store.routineAsk(run.routineId) : null;
-  const brief = run.brief && (request || routine) ? { text: run.brief, by: agent.isMain ? null : await mainAgentName(chat, run.orgId) } : null;
+  const brief = run.brief && (request || routine) ? { text: run.brief } : null;
   const access = await recordAccess(runner, record, agent.id, run.id);
   // The main agent reads every repo its team uses (direccion-main-agent.md).
   const repos = await reposAccess(runner, record, agent.isMain ? withTeamRepos(agent.repos, await runner.store.teamRepos(run.orgId, agent.id)) : agent.repos);
@@ -1067,6 +1084,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       repos,
       secrets,
       heard,
+      memory: await runMemory(chat, agent),
       toolsLine,
       // Read only when the runner could not carry on the conversation: then it starts over, told so.
       resumed: (run.resumes ?? 0) > 0,

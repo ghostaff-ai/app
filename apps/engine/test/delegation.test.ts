@@ -74,12 +74,12 @@ describe("Dirección's hands in chat (direccion-main-agent.md)", () => {
     expect(launched).toEqual([]);
   });
 
-  it('brings an agent on our runner in by launching it, found by its name as people write it', async () => {
+  it('brings an agent on our runner in to answer in chat first, found by its name as people write it, launching nothing', async () => {
     const { tools, launched, ctx } = setup();
     const r = await tools.run(BRING_TOOL, { agente: '@seo', encargo: 'Dime qué páginas han caído esta semana' });
-    expect(r.isError).toBe(false);
-    expect(launched).toEqual([{ agent: 'SEO', brief: 'Dime qué páginas han caído esta semana' }]);
-    expect(ctx.pending.bring).toBeNull();
+    expect(r).toEqual({ content: expect.stringContaining('justo después de tu mensaje'), isError: false });
+    expect(launched).toEqual([]);
+    expect(ctx.pending.bring).toEqual({ agent: seo, brief: 'Dime qué páginas han caído esta semana' });
   });
 
   it('leaves a chat agent waiting to answer right after its message', async () => {

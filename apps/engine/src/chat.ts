@@ -30,9 +30,9 @@ import { GUIDE_TOOL, GUIDE_TOOLS, guideResumable, type GuideStore, proposeGuide 
 import { editableOf, previewOf } from './actions';
 import { Refusal } from './connections';
 import { askJob, type JobDeps } from './jobs';
-import { askRunner, delegateRun } from './runner';
+import { delegateRun } from './runner';
 import { freeAt, whenText } from './runResume';
-import { BRING_TOOL, type Bring, broughtWithBrief, DEEP_TOOL, delegationTools, routineDeepTools, RUNS_TOOL } from './delegation';
+import { BRING_TOOL, type Bring, broughtWithBrief, DEEP_TOOL, deepTools, delegationTools, RUNS_TOOL } from './delegation';
 import { agentJob, isMainAgent } from '@ghostaff/shared/services';
 import { NOTHING_NEW } from './runner';
 import { CHAT_REPLY_SHAPE } from './replyShape';
@@ -431,7 +431,16 @@ const DIRECTION_LINES = [
   `Para que otro agente haga algo, o te cuente algo de su área que no está en sus ejecuciones, usa ${BRING_TOOL}. Un encargo por mensaje.`,
 ];
 
-/** What the main agent is told in a routine's turn, where its one delegation tool is its own deep work (routineDeepTools). */
+/**
+ * What an agent on our runner is told answering in chat (every-agent-answers-in-chat.md, «Its instructions in chat»):
+ * its instructions are written for its runs, in a container; here it reads and answers, and goes deep to do them.
+ */
+const OWN_DEEP_LINES = [
+  'Tus instrucciones son para tu trabajo a fondo, que haces en tu runner: un container con el registro clonado, tus repos, tus claves y tus scripts. Aquí, en el chat, lees y contestas, con lo que tienes en este turno: el registro, tu memoria y la de la empresa. Si con eso basta, contesta ya.',
+  `Para lo que aquí no tienes (ejecutar un script o un comando de tus instrucciones, una consulta a BigQuery, usar una clave, el código de un repo, cambiar ficheros del registro que no son tu memoria, leer un fichero que no tiene texto en la copia), usa ${DEEP_TOOL}: no lo supongas ni contestes a medias. Si te piden que lo mires a fondo, úsala siempre. Puedes adelantar lo que ya sepas y decir que lo compruebas.`,
+];
+
+/** What the main agent is told in a routine's turn, where its one delegation tool is its own deep work (deepTools). */
 const ROUTINE_DEEP_LINE =
   `En esta tarea programada no tienes lo que solo tiene tu runner: los repos, BigQuery y las claves que la organización da a tus ejecuciones (una contraseña de correo, por ejemplo). ` +
   `Si la tarea lo necesita, o tu memoria dice que se hace a fondo, usa ${DEEP_TOOL}: no contestes que no puedes. Tu ejecución hace la tarea y su respuesta ocupa el lugar de este mensaje.`;
@@ -527,8 +536,10 @@ export function systemPrompt(
     ownMemory?: string[];
     /** The main agent leading the team from its chat, with delegation.ts's tools. */
     leads?: boolean;
-    /** The main agent in a routine's turn, with its own deep work (routineDeepTools). */
+    /** The main agent in a routine's turn, with its own deep work (deepTools). */
     routineDeep?: boolean;
+    /** An agent on our runner answering in chat, with its own deep work (deepTools). */
+    ownDeep?: boolean;
     /** It may put one-tap answers under its question (interview.ts). */
     quick?: boolean;
     /** It may propose a way in (waysIn.ts). */
@@ -559,6 +570,7 @@ export function systemPrompt(
     ...(opts.record ? RECORD_LINES : []),
     ...(opts.leads ? DIRECTION_LINES : []),
     opts.routineDeep ? ROUTINE_DEEP_LINE : '',
+    ...(opts.ownDeep ? OWN_DEEP_LINES : []),
     ...(opts.settings ? SETTINGS_LINES : []),
     ...(opts.building ? builderLines() : []),
     ...(opts.routines ? ROUTINE_LINES : []),
@@ -1159,7 +1171,14 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     const routineDeep = !asked && !!routine && isMainAgent(who) && !!thread && !!deps.jobs && !!userId;
     if (routineDeep && routine && thread && deps.jobs && userId) {
       const jobs = deps.jobs;
-      mine = mergeTools(mine, routineDeepTools(who, (agent, brief) => delegateRun(deps, jobs, thread, agent, userId, brief, routine)));
+      mine = mergeTools(mine, deepTools(who, (agent, brief) => delegateRun(deps, jobs, thread, agent, userId, brief, routine)));
+    }
+    // Any other agent on our runner, answering a person in chat: its own deep work, answering in the same chat
+    // (every-agent-answers-in-chat.md, «The deep hand»). Its routines run on the runner and never come here.
+    const ownDeep = !routine && !isMainAgent(who) && who.runner === 'ghostaff' && !!thread && !!deps.jobs && !!userId;
+    if (ownDeep && thread && deps.jobs && userId) {
+      const jobs = deps.jobs;
+      mine = mergeTools(mine, deepTools(who, (agent, brief) => delegateRun(deps, jobs, thread, agent, userId, brief)));
     }
     if (deps.asks) mine = mergeTools(mine, ASK_TOOLS);
     if (deps.guides) mine = mergeTools(mine, GUIDE_TOOLS);
@@ -1227,6 +1246,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       settings,
       leads,
       routineDeep,
+      ownDeep,
       routines: asked,
       canAsk: !!deps.asks,
       canGuide: !!deps.guides,
@@ -1368,12 +1388,6 @@ export async function answerWaiting(
           replied = true;
           break rounds;
         }
-        if (who.runner === 'ghostaff' && deps.jobs) {
-          // Our own runner (runner.ts): the same, with the run in Ghostaff's project.
-          await askRunner(deps, deps.jobs, thread, who, replyId, run.authorId);
-          replied = true;
-          break rounds;
-        }
         // Read now, so a second agent reads the first one's answer too; never what was written after the message it answers.
         const mine = await reachOf(who, placeIn(thread, who, agent), { userId: run.authorId, accessToken: token }, thread);
         await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id, { files: mine.files, note: mine.note }), mine.tools, { threadId: thread.id, userId: run.authorId }, undefined, {
@@ -1381,12 +1395,13 @@ export async function answerWaiting(
         });
         await summarizeIfLong(deps, thread, who);
         replied = true;
-        // A chat agent the main agent brought in answers now, in the same chat (delegation.ts).
+        // An agent the main agent brought in answers now, in the same chat (delegation.ts).
         const bring = mine.pending.bring;
         if (bring) {
           const broughtId = await deps.chat.startReply(thread, bring.agent, ['Leyendo el encargo'], { replyTo: asked.id });
           if (broughtId) {
-            const theirs = await reachOf(bring.agent, placeIn(thread, bring.agent, agent) ?? { broughtInto: who.name }, { userId: run.authorId, accessToken: token });
+            // With the chat, so one on our runner can go deep from there.
+            const theirs = await reachOf(bring.agent, placeIn(thread, bring.agent, agent) ?? { broughtInto: who.name }, { userId: run.authorId, accessToken: token }, thread);
             await writeReply(
               deps,
               broughtId,
