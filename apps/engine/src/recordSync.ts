@@ -35,7 +35,7 @@ import {
   writeAnswer,
 } from '@ghostaff/shared/record';
 import type { DecisionRow } from '@ghostaff/shared/services';
-import { type ForgejoConfig, forgejoRepo } from './forgejo';
+import { type ForgejoConfig, forgejoRepo, type ListedCommit, recordCommits } from './forgejo';
 import { log } from './log';
 import type { MemoryDeps, MemoryStore } from './memory';
 import { projectRecord, type RecordFilesStore } from './recordFiles';
@@ -186,6 +186,16 @@ export interface RecordRepo {
   blobBytes(sha: string): Promise<Buffer>;
   /** One commit on top of `head` writing these files, or deleting those whose content is null; false when the record moved meanwhile. */
   commit(head: { branch: string; sha: string }, files: RecordChange[], message: string): Promise<boolean>;
+  /** The commits reachable from `ref` that touched `path`, the latest first, `max` at most: a memory file's history (memoryEdits.ts). */
+  history(path: string, ref: string, max: number): Promise<RecordCommit[]>;
+}
+
+/** A commit as a file's history shows it: its sha, its message, its author's name and date. */
+export interface RecordCommit {
+  sha: string;
+  message: string;
+  author: string | null;
+  date: string;
 }
 
 /** A file a commit writes, or deletes (`content` null). */
@@ -278,6 +288,9 @@ export function githubRepo(repo: string, token: string, f: Fetch = fetch): Recor
         if (e instanceof GithubError && e.status === 422) return false; // not a fast-forward: someone pushed
         throw e;
       }
+    },
+    async history(path, ref, max) {
+      return recordCommits(await call<ListedCommit[]>('GET', `/commits?sha=${encodeURIComponent(ref)}&path=${encodeURIComponent(path)}&per_page=${max}`));
     },
   };
 }

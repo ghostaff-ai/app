@@ -358,6 +358,10 @@ export function supabaseMemoryStore(db: SupabaseClient): MemoryStore {
       );
       if (error) throw error;
     },
+    async forgetMemory(orgId, place, path) {
+      const { error } = await db.from('record_files').delete().eq('org_id', orgId).eq('path', `${folderOf(place)}${path}`);
+      if (error) throw error;
+    },
   };
 }
 

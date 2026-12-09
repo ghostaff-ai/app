@@ -70,6 +70,8 @@ export interface MemoryStore {
   searchMemory(orgId: string, place: MemoryPlace, words: string[], max: number): Promise<Array<{ path: string; content: string; updatedAt: string }>>;
   /** A memory write's own files into the copy, after its commit, signed. */
   saveMemory(orgId: string, place: MemoryPlace, files: Array<{ path: string; content: string; sha: string; updatedBy: string | null }>): Promise<void>;
+  /** A file a person forgot out of the copy, after its commit (memoryEdits.ts). */
+  forgetMemory(orgId: string, place: MemoryPlace, path: string): Promise<void>;
 }
 
 /** What the memory tools need from the engine. */

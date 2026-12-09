@@ -1,15 +1,14 @@
 import { describeError } from '@ghostaff/shared';
-import { listAgentMemories, listMemories, type MemoryNote, readAgentMemory, readMemory } from '@ghostaff/shared/services';
+import { listAgentMemories, listMemories, type MemoryEntry, type MemoryNote, type MemorySource, readAgentMemory, readMemory } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 
 // The memory's stores, read from the record's copy (`record_files`): the organisation's (business-brain.md), which
 // every member sees, and each agent's own (agent-context.md PR 2), which whoever may see the agent
-// sees. Row-level security decides; these only read.
+// sees. Row-level security decides who reads; owners' corrections go through the engine
+// (editMemoryNote, MemoryNoteView).
 
-
-/** Which store: the organisation's, or one agent's own. */
-export type MemorySource = { orgId: string } | { agentId: string };
+export type { MemorySource };
 
 /** What `load` gives for `key`, reloaded when the key changes; `empty` while there is no key. */
 function useLoaded<T>(key: string | null, load: () => Promise<T>, empty: T) {
@@ -41,7 +40,7 @@ const keyOf = (source: MemorySource | null) => (!source ? null : 'orgId' in sour
 
 /** A store's files, the latest changed first. */
 export function useMemories(source: MemorySource | null) {
-  const { value, ...rest } = useLoaded<Omit<MemoryNote, 'content'>[]>(
+  const { value, ...rest } = useLoaded<MemoryEntry[]>(
     keyOf(source),
     () => (source && 'orgId' in source ? listMemories(supabase, source.orgId) : listAgentMemories(supabase, (source as { agentId: string }).agentId)),
     [],

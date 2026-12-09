@@ -11,7 +11,14 @@
 
 import { randomBytes } from 'node:crypto';
 import type { HookApi } from './recordPush';
-import type { RecordRepo } from './recordSync';
+import type { RecordCommit, RecordRepo } from './recordSync';
+
+/** A commit as GitHub's and Forgejo's commit listings give it. */
+export type ListedCommit = { sha: string; commit: { message: string; author?: { name?: string; date?: string } | null } };
+
+/** A commit listing as `history` returns it. */
+export const recordCommits = (list: ListedCommit[] | null): RecordCommit[] =>
+  (list ?? []).map((c) => ({ sha: c.sha, message: c.commit.message, author: c.commit.author?.name ?? null, date: c.commit.author?.date ?? '' }));
 
 type Fetch = typeof fetch;
 
@@ -151,6 +158,10 @@ export function forgejoRepo(cfg: ForgejoConfig, repo: string, f: Fetch = fetch):
         if (e instanceof ForgejoError && (e.status === 409 || e.status === 422)) return false;
         throw e;
       }
+    },
+    async history(path, ref, max) {
+      const q = `sha=${encodeURIComponent(ref)}&path=${encodeURIComponent(path)}&limit=${max}&stat=false&verification=false&files=false`;
+      return recordCommits(await call<ListedCommit[]>('GET', at(`/commits?${q}`)));
     },
   };
 }

@@ -92,6 +92,7 @@ describe.skipIf(!url || !token)('the record store, live', () => {
       latestMemory: async () => [...rows.values()],
       searchMemory: async () => [],
       saveMemory: async (_o, _s, files) => files.forEach((f) => rows.set(f.path, { ...f, updatedAt: new Date().toISOString() })),
+      forgetMemory: async (_o, _s, p) => void rows.delete(p),
     };
     const t = memoryTools({ store, repoFor: async () => repo, memberName: async () => 'Ana' }, repo, { orgId: 'o', agentName: 'Secretaría', canWrite: true, userId: 'u' });
     expect((await t.run('memory_create', { path: 'proveedores/gestoria.md', content: 'Gestoría López, desde 2024.' })).isError).toBe(false);

@@ -25,7 +25,9 @@ import { callRunTool, listRunTools, MAX_TOOL_CALL_BYTES } from './runTools';
 import { MAX_TRANSCRIPT_BYTES, pastRuns, pastTranscript, runTranscript } from './transcripts';
 import { MAX_RESUME_STATE_BYTES, readResumeState, receiveResumeState } from './runResume';
 import { clientMetadataDocument } from './mcp';
-import { connectAi, type Deps, disconnectAi, Refusal, requireOwner } from './connections';
+import { connectAi, type Deps, disconnectAi, Refusal, requireMember, requireOwner } from './connections';
+import { COMPANY_STORE, type MemoryPlace } from './memory';
+import { editMemory, MemoryEditRefusal, memoryHistory, memoryVersion } from './memoryEdits';
 import { bearer, type CallerFromToken } from './googleCaller';
 import { startDraft } from './agentDrafts';
 import type { PushDrain } from './notify';
@@ -765,6 +767,60 @@ export function createApp(deps: AppDeps) {
     }
     return c.json({ ok: true });
   });
+
+  // A memory store from the app (memoryEdits.ts, agent-memory.md decision 5): whoever may see the store reads its
+  // history; owners correct, forget and restore. Empresa is the organisation's; an agent's follows the agent.
+  const memoryOf = async (c: Context<Env>, edit: boolean) => {
+    const memory = deps.chat.memory;
+    if (!memory) throw new Refusal(503, 'memory_off', 'the memory is not configured on this engine');
+    const userId = c.get('userId');
+    const agentId = c.req.param('agentId');
+    let orgId: string;
+    let place: MemoryPlace;
+    if (agentId !== undefined) {
+      if (!/^[0-9a-f-]{36}$/i.test(agentId)) throw new Refusal(400, 'bad_request', 'agent must be a uuid');
+      const agent = await deps.chat.chat.agent(agentId);
+      // An agent you may not see reads the same as one that doesn't exist.
+      if (!agent || !agent.slug || (await deps.chat.chat.levelFor(agentId, userId)) === 'none') throw new Refusal(404, 'not_found', 'no such agent');
+      orgId = agent.orgId;
+      place = { agentId, slug: agent.slug };
+    } else {
+      orgId = c.req.param('orgId')!;
+      place = COMPANY_STORE;
+    }
+    await (edit ? requireOwner : requireMember)(deps.store, orgId, userId);
+    const repo = await memory.repoFor(orgId);
+    if (!repo) throw new Refusal(409, 'no_record', 'this organisation has no record this engine reaches');
+    return { memory, repo, orgId, place, userId };
+  };
+  const memoryRefusals = async <T>(work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work();
+    } catch (e) {
+      if (e instanceof MemoryEditRefusal) throw new Refusal(e.status, e.code, e.message);
+      throw e;
+    }
+  };
+  for (const base of ['/orgs/:orgId/memory', '/agents/:agentId/memory']) {
+    app.get(`${base}/history`, async (c) => {
+      const m = await memoryOf(c, false);
+      return c.json({ versions: await memoryRefusals(() => memoryHistory(m.repo, m.place, c.req.query('path'))) });
+    });
+    app.get(`${base}/version`, async (c) => {
+      const m = await memoryOf(c, false);
+      return c.json(await memoryRefusals(() => memoryVersion(m.repo, m.place, c.req.query('path'), c.req.query('commit'))));
+    });
+    app.post(`${base}/edit`, bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: 'too_big', message: 'too big' }, 413) }), async (c) => {
+      const body = (await c.req.json().catch(() => null)) as { path?: unknown; content?: unknown; base?: unknown } | null;
+      if (!body) throw new Refusal(400, 'bad_request', 'a JSON body is required');
+      const m = await memoryOf(c, true);
+      const done = await memoryRefusals(() =>
+        editMemory(m.memory, m.repo, { orgId: m.orgId, place: m.place, userId: m.userId }, { path: body.path, content: body.content, base: body.base }),
+      );
+      log.info('engine.memory.edit.ok', { orgId: m.orgId, agentId: m.place.agentId, forgot: done.sha === null });
+      return c.json(done);
+    });
+  }
 
   // A company's logo (orgLogos.ts): an owner's, set as them so the database checks it.
   const asOwner = async (c: { get(k: 'userId' | 'accessToken'): string }, orgId: string) => {
