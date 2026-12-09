@@ -11,6 +11,7 @@ import { supabase } from '../supabase';
 export function useAgentDraft(draftId: string | null) {
   const [draft, setDraft] = useState<AgentDraft | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const reloader = useRef<() => void>(() => {});
 
   useEffect(() => {
     setDraft(undefined);
@@ -27,14 +28,20 @@ export function useAgentDraft(draftId: string | null) {
         });
     // Read now for the first paint, and again each time the subscription is live, for what changed meanwhile.
     const stop = subscribeToAgentDraft(supabase, draftId, (d) => alive && setDraft(d), () => void load());
+    reloader.current = () => void load();
     void load();
     return () => {
       alive = false;
+      reloader.current = () => {};
       stop();
     };
   }, [draftId]);
 
-  return { draft, error };
+  // A change made while the subscription was still joining is never sent: Realtime reports the channel
+  // live before the database feeds it. The screen reads again when the main agent finishes a reply.
+  const reload = useCallback(() => reloader.current(), []);
+
+  return { draft, error, reload };
 }
 
 /** The drafts left half made in the organisation, for Equipo's quiet rows. Owners only: anyone else reads none. */

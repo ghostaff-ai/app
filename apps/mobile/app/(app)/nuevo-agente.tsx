@@ -2,7 +2,7 @@ import { AGENT_EXAMPLES, canStartDraft, describeError } from '@ghostaff/shared';
 import { agentHello, createAgentDraft, decideAction, isMainAgent, sendVoiceNoteToThread, startAgentDraft, transcribeVoiceNote } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { ChatError } from '@/components/chat/ChatError';
 import { ChatList } from '@/components/chat/ChatList';
@@ -121,7 +121,7 @@ function Drafting({ draftId }: { draftId: string }) {
   const desktop = useIsDesktop();
   const headerHeight = useHeaderHeight();
   const engine = useEngine();
-  const { draft, error: draftError } = useAgentDraft(draftId);
+  const { draft, error: draftError, reload: reloadDraft } = useAgentDraft(draftId);
   const { items: agents, reload: reloadAgents } = useAgents(orgId);
   const { members } = useMembers(orgId);
   const chat = useDraftChat(draft?.threadId ?? null);
@@ -137,6 +137,13 @@ function Drafting({ draftId }: { draftId: string }) {
       return () => setOnScreen(null);
     }, [draftId, setOnScreen]),
   );
+
+  // Each reply the main agent finishes may have written the draft: read it again, in case its change came
+  // before the subscription was live (useAgentDraft).
+  const repliesDone = chat.messages.filter((m) => m.authorKind === 'agent' && m.state !== 'working').length;
+  useEffect(() => {
+    if (repliesDone > 0) reloadDraft();
+  }, [repliesDone, reloadDraft]);
 
   const main = agents.find(isMainAgent);
   const ghostOf = useMemo(() => Object.fromEntries(agents.map((a) => [a.id, a.ghost])), [agents]);

@@ -11,6 +11,8 @@ let mockDraft: AgentDraft | null | undefined;
 const mockCreate = jest.fn();
 const mockStart = jest.fn();
 const mockHello = jest.fn();
+const mockReload = jest.fn();
+let mockMessages: Array<{ id: string; authorKind: string; state: string }> = [];
 const mockEngine = { url: 'https://mockEngine', token: async () => 't' };
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
@@ -26,7 +28,7 @@ jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: 
 jest.mock('@/lib/push/PushProvider', () => ({ usePush: () => ({ setOnScreen: () => {} }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => mockEngine }));
 jest.mock('@/lib/hooks/useAgents', () => ({ useAgents: () => ({ items: [{ id: 'm', name: 'Dirección', ghost: 'secretaria', isMain: true }], reload: jest.fn() }) }));
-jest.mock('@/lib/hooks/useAgentDraft', () => ({ useAgentDraft: () => ({ draft: mockDraft, error: null }) }));
+jest.mock('@/lib/hooks/useAgentDraft', () => ({ useAgentDraft: () => ({ draft: mockDraft, error: null, reload: mockReload }) }));
 jest.mock('@/lib/hooks/useAccountAsks', () => ({ useAccountAsks: () => ({}) }));
 jest.mock('@/lib/hooks/useGuideCards', () => ({ useGuideCards: () => ({}) }));
 jest.mock('@/lib/hooks/useMessageActions', () => ({
@@ -35,7 +37,7 @@ jest.mock('@/lib/hooks/useMessageActions', () => ({
 jest.mock('@/lib/hooks/useChat', () => ({
   letAgentAnswer: jest.fn(),
   useMembers: () => ({ members: [] }),
-  useDraftChat: () => ({ loading: false, messages: [], reactions: [], actions: {}, pinned: null, error: null, send: jest.fn() }),
+  useDraftChat: () => ({ loading: false, messages: mockMessages, reactions: [], actions: {}, pinned: null, error: null, send: jest.fn() }),
 }));
 jest.mock('@/components/chat/ChatList', () => ({ ChatList: () => null }));
 jest.mock('@/components/chat/Wallpaper', () => ({ Wallpaper: () => null }));
@@ -78,6 +80,7 @@ const draft = (over: Partial<AgentDraft> = {}): AgentDraft => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockMessages = [];
   mockCreate.mockResolvedValue(draft());
   mockStart.mockResolvedValue({ agentId: 'a9' });
   mockHello.mockResolvedValue({ threadId: 't9' });
@@ -122,4 +125,22 @@ it('says when the agent was already started', async () => {
   mockDraft = draft({ status: 'started', agentId: 'a9' });
   await render(<NuevoAgente />);
   expect(screen.getByText('Este agente ya trabaja en el equipo')).toBeOnTheScreen();
+});
+
+it('reads the draft again each time the main agent finishes a reply', async () => {
+  mockParams = { draft: 'd1' };
+  mockDraft = draft();
+  mockMessages = [{ id: 'm1', authorKind: 'person', state: 'done' }];
+  const view = await render(<NuevoAgente />);
+  expect(mockReload).not.toHaveBeenCalled();
+  mockMessages = [...mockMessages, { id: 'm2', authorKind: 'agent', state: 'working' }];
+  await act(async () => {
+    view.rerender(<NuevoAgente />);
+  });
+  expect(mockReload).not.toHaveBeenCalled();
+  mockMessages = [mockMessages[0]!, { id: 'm2', authorKind: 'agent', state: 'done' }];
+  await act(async () => {
+    view.rerender(<NuevoAgente />);
+  });
+  expect(mockReload).toHaveBeenCalledTimes(1);
 });
