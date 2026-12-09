@@ -42,8 +42,7 @@ export const BLOCKS_TOOLS: AgentTools = {
   accounts: [],
   accountProviders: [],
   stepFor: () => 'Dibujando',
-  // Only Ghostaff draws; any other name it is asked about is someone else's, and counts as writing.
-  writes: (name) => name !== BLOCKS_TOOL,
+  writes: () => false,
   actionFor: (name) => name,
   run: async () => fail('Solo se puede dibujar en un mensaje de una conversación.'),
 };

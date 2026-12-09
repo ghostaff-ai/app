@@ -1,9 +1,11 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { type Block, BLOCK_LIMITS, drawableBlocks, forOlderApps } from '../src/blocks';
 import { blocksLines, isBlocksPart, messageBlocks } from '../src/chat';
 import { photoForOlderApps } from '../src/photo';
 import { BLOCK_TYPES, blockTypesFormat, readBlock, readBlocks } from '../src/record/blocks';
+import { drawableProposal, listPhotoProposals } from '../src/services';
 import { photoFormat, readPhoto } from '../src/record/photo';
 
 // The catalogue of blocks (sede-and-trays.md, decision 7): one reader for a photo, a decision and a
@@ -42,6 +44,7 @@ describe('cohortes', () => {
     const b = one(`{ tipo: cohortes, titulo: T, destacar: OCT, filas: [{ cohorte: oct, valores: [3, 2] }] }`);
     expect(b).toMatchObject({ unit: null, period: null, highlight: 'oct' });
     expect(one(`{ tipo: cohortes, titulo: T, filas: [{ cohorte: oct, valores: [3] }] }`)).toMatchObject({ highlight: null });
+    expect(one(`{ tipo: cohortes, titulo: T, destacar: '', filas: [{ cohorte: oct, valores: [3] }] }`)).toMatchObject({ highlight: null });
   });
 
   it('reads a cohort written as a date as its day', () => {
@@ -74,6 +77,8 @@ describe('one reader for every place', () => {
   it('knows every type, and says which there are for one it does not', () => {
     expect(BLOCK_TYPES).toEqual(['meta', 'cifra', 'serie', 'titulares', 'lista', 'barras', 'tabla', 'cohortes']);
     expect(() => one('{ tipo: embudo }')).toThrow(/embudo.*cohortes/);
+    expect(() => one('{ tipo: constructor }')).toThrow(/constructor/);
+    expect(() => one('{ tipo: toString }')).toThrow(/toString/);
   });
 
   it('reads up to a limit, naming what it skipped', () => {
@@ -123,6 +128,15 @@ describe('what the app keeps of stored blocks', () => {
       ]),
     ).toEqual([]);
     expect(drawableBlocks({ kind: 'figure' })).toEqual([]);
+    // A cohort with no values yet, a bar without a number, a kind named like Object's own: none drawn.
+    expect(
+      drawableBlocks([
+        { kind: 'cohorts', title: 'T', cohorts: [{ label: 'a', values: [] }] },
+        { kind: 'bars', title: 'B', bars: [{ label: 'a' }] },
+        { kind: 'constructor', title: 'C' },
+        { kind: 'toString' },
+      ]),
+    ).toEqual([]);
   });
 
   it('gives the apps from before 2026-12-09 a list naming each new kind, keeping the rest and the proposal’s title', () => {
@@ -143,5 +157,40 @@ describe('blocks in a chat message', () => {
     expect(messageBlocks(parts)).toEqual([cohorts]);
     expect(blocksLines(parts)).toEqual(['(Dibujado debajo: «Siguen jugando, por mes de alta»)']);
     expect(blocksLines([{ type: 'text', text: 'Hola' }])).toEqual([]);
+  });
+});
+
+describe('the proposals Decisiones shows', () => {
+  const bars = { kind: 'bars', title: 'Por provincia', unit: null, bars: [{ label: 'Madrid', value: 3, marked: false }] };
+
+  it('keeps a stored proposal only when this app can draw its block', () => {
+    expect(drawableProposal({ title: 'Por provincia', why: 'Por qué', block: bars })).toEqual({ title: 'Por provincia', why: 'Por qué', block: bars });
+    expect(drawableProposal({ title: 'Ventas', why: null, block: { kind: 'embudo' } })).toBeNull();
+    expect(drawableProposal({ why: null, block: bars })).toBeNull();
+    expect(drawableProposal(null)).toBeNull();
+  });
+
+  it('reads the whole proposal, and leaves out one it can’t draw or of an agent the person may not talk to', async () => {
+    const asked: string[] = [];
+    const rows = [
+      { agent_id: 'a1', proposal: { title: 'Por provincia', why: null, block: bars }, updated_at: '2026-12-09T10:00:00Z', agents: { name: 'Comercial', ghost: 'base' } },
+      { agent_id: 'a2', proposal: { title: 'Ventas', why: null, block: { kind: 'embudo' } }, updated_at: '2026-12-09T10:00:00Z', agents: { name: 'Ventas', ghost: 'base' } },
+      { agent_id: 'a3', proposal: { title: 'Por provincia', why: null, block: bars }, updated_at: '2026-12-09T10:00:00Z', agents: { name: 'Legal', ghost: 'base' } },
+    ];
+    const query = {
+      select: (cols: string) => (asked.push(`select ${cols}`), query),
+      eq: () => query,
+      not: (col: string) => (asked.push(`not ${col}`), query),
+      returns: async () => ({ data: rows, error: null }),
+    };
+    const levels = [
+      { agent_id: 'a1', level: 'talk' },
+      { agent_id: 'a2', level: 'talk' },
+      { agent_id: 'a3', level: 'read' },
+    ];
+    const client = { from: () => query, rpc: async () => ({ data: levels, error: null }) } as unknown as SupabaseClient;
+    const cards = await listPhotoProposals(client, 'o');
+    expect(asked).toEqual([expect.stringContaining('proposal:drawn_proposal'), 'not drawn_proposal']);
+    expect(cards.map((c) => [c.agent?.name, c.proposal?.block])).toEqual([['Comercial', bars]]);
   });
 });

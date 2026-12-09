@@ -1143,7 +1143,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
           return NO_TOOLS;
         })
       : NO_TOOLS;
-    // Every agent may draw its numbers in its message (messageBlocks.ts). First, so every other name still reaches the tools after it.
+    // Every agent may draw its numbers in its message (messageBlocks.ts).
     let mine = mergeTools(BLOCKS_TOOLS, restrictTo(mail.specs.length ? mergeTools(tools, mail) : tools, who.accounts));
     // A guided access is this agent's own identity in the app: only it gets the tool, whatever agents.accounts says.
     // Reading them failing must not cost the reply, which has already started.

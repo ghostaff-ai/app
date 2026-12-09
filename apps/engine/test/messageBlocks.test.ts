@@ -41,7 +41,6 @@ describe('drawBlocks', () => {
   it('outside a reply it does nothing', async () => {
     expect(BLOCKS_TOOLS.specs.map((s) => s.name)).toEqual([BLOCKS_TOOL]);
     expect(BLOCKS_TOOLS.writes(BLOCKS_TOOL)).toBe(false);
-    expect(BLOCKS_TOOLS.writes('instagram_publish')).toBe(true);
     expect((await BLOCKS_TOOLS.run(BLOCKS_TOOL, { bloques: [figure] })).isError).toBe(true);
   });
 });

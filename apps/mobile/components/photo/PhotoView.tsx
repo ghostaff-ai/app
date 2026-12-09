@@ -248,8 +248,11 @@ export function photoRows(blocks: Block[]): Row[] {
   return rows;
 }
 
-/** One block on its own, full width: a proposal's, a decision's, a message's. A kind this app doesn't know draws nothing. */
-export function BlockView({ block }: { block: Block }) {
+/**
+ * One block on its own, full width: a proposal's, a decision's, a message's. A kind this app doesn't know draws nothing.
+ * `marked` is what a screen reader says of a marked bar (on a decision, the one the agent proposes).
+ */
+export function BlockView({ block, marked = 'la resaltada' }: { block: Block; marked?: string }) {
   switch (block.kind) {
     case 'figure':
       return (
@@ -266,7 +269,7 @@ export function BlockView({ block }: { block: Block }) {
     case 'list':
       return <ListView b={block} />;
     case 'bars':
-      return <BarsView b={block} />;
+      return <BarsView b={block} marked={marked} />;
     case 'table':
       return <TableView b={block} />;
     case 'cohorts':
@@ -283,7 +286,7 @@ const amount = (n: number, unit: string | null) => {
 };
 
 /** A few values side by side; a marked bar is ink, as a series marks its last point, the rest muted. */
-function BarsView({ b }: { b: BarsBlock }) {
+function BarsView({ b, marked }: { b: BarsBlock; marked: string }) {
   const top = Math.max(...b.bars.map((x) => x.value), 0);
   return (
     <Card testID="block-bars">
@@ -296,7 +299,7 @@ function BarsView({ b }: { b: BarsBlock }) {
             key={i}
             className="flex-row items-center"
             accessible
-            accessibilityLabel={`${x.label}: ${amount(x.value, b.unit)}${x.marked ? ', la resaltada' : ''}`}
+            accessibilityLabel={`${x.label}: ${amount(x.value, b.unit)}${x.marked ? `, ${marked}` : ''}`}
           >
             <Text className={`w-[96px] text-footnote ${x.marked ? 'font-semibold text-ink' : 'text-muted'}`} numberOfLines={2}>
               {x.label}
@@ -384,9 +387,11 @@ function CohortsView({ b }: { b: CohortsBlock }) {
   const y = (v: number) => (hi === lo ? h / 2 : pad + (1 - (v - lo) / (hi - lo)) * (h - 2 * pad - 14));
   const end = (v: number[]) => ({ x: x(v.length - 1), y: y(v[v.length - 1]!) });
   const labelled = top === oldest ? [top] : [oldest, top];
-  // Two labels closer than a line of text apart: the highlighted one moves away.
+  // Two labels on top of each other (ends close in both x and y): the highlighted one moves a line away, inside the drawing.
   const ys = labelled.map((k) => end(k.values).y + 3.5);
-  if (ys.length === 2 && Math.abs(ys[0]! - ys[1]!) < 12) ys[1] = ys[0]! + (ys[1]! >= ys[0]! ? 12 : -12);
+  const ends = labelled.map((k) => end(k.values).x);
+  if (ys.length === 2 && Math.abs(ends[0]! - ends[1]!) < 60 && Math.abs(ys[0]! - ys[1]!) < 12) ys[1] = ys[0]! + (ys[1]! >= ys[0]! && ys[0]! + 12 <= h - 16 ? 12 : -12);
+  const inside = (v: number) => Math.min(h - 16, Math.max(10, v));
   const now = top.values[top.values.length - 1]!;
   const said = b.cohorts.map((k) => `${k.label}, ${step(b, k.values.length - 1)}: ${withUnit(k.values[k.values.length - 1]!, b.unit)}`).join('; ');
   const line = (k: CohortsBlock['cohorts'][number], i: number) => (
@@ -418,16 +423,18 @@ function CohortsView({ b }: { b: CohortsBlock }) {
             {line(top, -1)}
             <Circle cx={end(top.values).x} cy={end(top.values).y} r={3.5} fill={c.accent} />
             {labelled.map((k, i) => (
-              <SvgText key={k.label} x={end(k.values).x + 6} y={ys[i]} fontSize={10} fill={k === top ? c.ink : c.muted} fontWeight={k === top ? '600' : '400'}>
+              <SvgText key={k.label} x={end(k.values).x + 6} y={inside(ys[i]!)} fontSize={10} fill={k === top ? c.ink : c.muted} fontWeight={k === top ? '600' : '400'}>
                 {k.label}
               </SvgText>
             ))}
             <SvgText x={pad} y={h - 2} fontSize={10} fill={c.muted}>
               {step(b, 0)}
             </SvgText>
-            <SvgText x={x(steps - 1)} y={h - 2} fontSize={10} fill={c.muted} textAnchor="end">
-              {step(b, steps - 1)}
-            </SvgText>
+            {steps > 1 ? (
+              <SvgText x={x(steps - 1)} y={h - 2} fontSize={10} fill={c.muted} textAnchor="end">
+                {step(b, steps - 1)}
+              </SvgText>
+            ) : null}
           </Svg>
         ) : null}
       </View>

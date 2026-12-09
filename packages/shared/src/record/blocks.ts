@@ -185,7 +185,7 @@ function cohorts(b: Map): CohortsBlock {
   rows.forEach((r, i) => {
     if (rows.findIndex((o) => sameLabel(o.label, r.label)) !== i) throw new Error(`la cohorte «${r.label}» está repetida`);
   });
-  const destacar = b.destacar === undefined || b.destacar === null ? null : label(b.destacar, 'destacar');
+  const destacar = b.destacar === undefined || b.destacar === null || b.destacar === '' ? null : label(b.destacar, 'destacar');
   const highlight = destacar === null ? null : rows.find((r) => sameLabel(r.label, destacar));
   if (highlight === undefined) throw new Error(`destacar «${destacar}» no es ninguna cohorte de filas`);
   return {
@@ -212,7 +212,9 @@ const READERS: Record<(typeof BLOCK_TYPES)[number], (b: Map) => Block> = {
 /** One block as the agent wrote it, or why it can't be drawn. */
 export function readBlock(b: unknown): Block {
   if (!isMap(b)) throw new Error('no es un mapa');
-  const read = READERS[String(b.tipo) as keyof typeof READERS];
+  const tipo = String(b.tipo);
+  // Own keys only: «constructor» or «toString» are no type.
+  const read = Object.prototype.hasOwnProperty.call(READERS, tipo) ? READERS[tipo as keyof typeof READERS] : undefined;
   if (!read) throw new Error(`tipo «${String(b.tipo)}» no existe; los tipos son ${BLOCK_TYPES.join(', ')}`);
   return read(b);
 }

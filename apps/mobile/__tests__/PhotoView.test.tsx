@@ -118,6 +118,14 @@ describe('the blocks added for a photo, a decision and a message (sede-and-trays
     expect(svg.filter((n) => n.type === 'RNSVGCircle')).toHaveLength(2);
   });
 
+  it('draws cohorts of a single period, and flat ones, without an axis end or a crash', async () => {
+    const young: Block = { ...cohorts, period: null, cohorts: [{ label: 'a', values: [5] }, { label: 'b', values: [5] }], highlight: null };
+    await render(<BlockView block={young} />);
+    await fireEvent(screen.getByTestId('block-cohorts-chart'), 'layout', { nativeEvent: { layout: { width: 320 } } });
+    const svg = nodes(screen.toJSON());
+    expect(svg.filter((n) => n.type === 'RNSVGTSpan').map((n) => n.props.content)).toEqual(['a', 'b', '0']);
+  });
+
   it('highlights the newest cohort when none is named', () => {
     expect(highlightedCohort({ ...cohorts, highlight: null }).label).toBe('dic 2026');
     expect(highlightedCohort(cohorts).label).toBe('nov 2026');

@@ -110,16 +110,19 @@ const SHAPES: Record<BlockKind, (b: Record<string, unknown>) => boolean> = {
   series: (b) => typeof b.title === 'string' && isList(b.points, Array.isArray) && (b.points as unknown[]).length > 0,
   headlines: () => true,
   list: (b) => typeof b.title === 'string' && isList(b.items, isMap),
-  bars: (b) => typeof b.title === 'string' && isList(b.bars, isMap),
+  bars: (b) => typeof b.title === 'string' && isList(b.bars, (x) => isMap(x) && isNumber(x.value)),
   table: (b) => typeof b.title === 'string' && Array.isArray(b.header) && isList(b.rows, Array.isArray),
   cohorts: (b) =>
-    typeof b.title === 'string' && isList(b.cohorts, (c) => isMap(c) && typeof c.label === 'string' && isList(c.values, isNumber)) && (b.cohorts as unknown[]).length > 0,
+    typeof b.title === 'string' && isList(b.cohorts, (c) => isMap(c) && typeof c.label === 'string' && isList(c.values, isNumber) && (c.values as unknown[]).length > 0) &&
+    (b.cohorts as unknown[]).length > 0,
 };
 
 /** One stored block, if this app can draw it: what the database holds was written by an engine that may be newer. */
 export function drawableBlock(v: unknown): Block | null {
   if (!isMap(v)) return null;
-  const fits = SHAPES[String(v.kind) as BlockKind];
+  const kind = String(v.kind);
+  // Own keys only: a kind named like Object's own («constructor») is no kind.
+  const fits = Object.prototype.hasOwnProperty.call(SHAPES, kind) ? SHAPES[kind as BlockKind] : undefined;
   return fits && fits(v) ? (v as unknown as Block) : null;
 }
 

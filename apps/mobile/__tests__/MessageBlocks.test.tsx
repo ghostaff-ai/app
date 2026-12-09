@@ -40,12 +40,12 @@ describe('blocks in an agent’s message', () => {
     expect(screen.getByTestId('message-blocks')).toBeTruthy();
     expect(screen.getByText('Jugadores')).toBeTruthy();
     expect(screen.getByText('Siguen jugando')).toBeTruthy();
-    expect(screen.getByLabelText('Producto: Noviembre aguanta mejor., gráfico «Jugadores», gráfico «Siguen jugando»')).toBeTruthy();
+    expect(screen.getByLabelText('Producto: Noviembre aguanta mejor., cifra «Jugadores», gráfico «Siguen jugando»')).toBeTruthy();
   });
 
   it('takes the bubble’s whole width, so a chart has room; a message without blocks sizes to its text', async () => {
     const { rerender } = await render(<MessageView message={said([{ type: 'text', text: 'Mira.' }, { type: 'blocks', blocks: [figure] }])} mine={false} showAuthor names={[]} />);
-    const bubble = screen.getByLabelText('Producto: Mira., gráfico «Jugadores»');
+    const bubble = screen.getByLabelText('Producto: Mira., cifra «Jugadores»');
     expect(String(bubble.props.className)).toContain('self-stretch');
     expect(JSON.stringify(screen.toJSON())).toContain('"style":{"width":"88%","maxWidth":560}');
     await rerender(<MessageView message={said([{ type: 'text', text: 'Mira.' }])} mine={false} showAuthor names={[]} />);

@@ -107,7 +107,7 @@ describe('DecisionScreen', () => {
     await render(<DecisionScreen />);
     const page = within(screen.getByTestId('keyboard-page'));
     expect(page.getByTestId('block-bars')).toBeTruthy();
-    expect(page.getByLabelText('Tú, con el sí: 4,2 €, la resaltada')).toBeTruthy();
+    expect(page.getByLabelText('Tú, con el sí: 4,2 €, la que te propone')).toBeTruthy();
     expect(page.getByLabelText('Horno Real: 4,65 €')).toBeTruthy();
     expect(page.getByText('Proveedores de harina')).toBeTruthy();
     expect(page.getByLabelText('Proveedor: Harinas Sol, Saco: 26 €')).toBeTruthy();

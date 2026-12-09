@@ -10,7 +10,7 @@ export function DecisionBlocks({ blocks }: { blocks: Block[] }) {
   return (
     <View testID="decision-blocks" className="mt-6">
       {blocks.map((b, i) => (
-        <BlockView key={i} block={b} />
+        <BlockView key={i} block={b} marked="la que te propone" />
       ))}
     </View>
   );
