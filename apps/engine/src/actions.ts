@@ -12,13 +12,19 @@
 // Whoever approves may first change the text fields its tool declares editable
 // («Editar», docs/plans/ongoing/model-routing.md): the row keeps what the agent
 // drafted beside what ran, which is how routing learns a draft was not right.
+//
+// A done settings change that can be put back gets «Deshacer» (docs/plans/ongoing/
+// agent-settings.md): approving keeps what was there before and what the change
+// left; undoing runs the same tool with what was there before, as whoever presses
+// it, and only while what the change left is still there.
 
 import { type ActionPart, type EditableField, isActionPart, type MessagePart } from '@ghostaff/shared';
 import type { SettingsContext } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type Membership, Refusal, requireOwner } from './connections';
 import { type LogoStore, logoAccess } from './orgLogos';
-import { type AsPerson, isSettingTool, runSetting } from './settings';
+import { type AsPerson, isSettingTool, runSetting, sameState, settingState } from './settings';
+import { log } from './log';
 import { type AgentTools, type EditableSpec, mergeTools, NO_TOOLS } from './tools';
 
 export interface ActionRecord {
@@ -37,6 +43,15 @@ export interface ActionRecord {
   /** Who decides: an owner, or the person who asked (a routine they make or made, agent-routines.md). */
   decider: 'owner' | 'requester';
   requestedBy: string | null;
+  /** For «Deshacer»: the tool's input that puts back what was there before, and what the change left. */
+  undo: ActionUndo | null;
+  /** Who put it back, once someone has. */
+  undoneBy: string | null;
+}
+
+export interface ActionUndo {
+  input: Record<string, unknown>;
+  after: Record<string, unknown>;
 }
 
 export interface ActionStore {
@@ -56,6 +71,12 @@ export interface ActionStore {
   settle(id: string, status: 'done' | 'failed', result: string): Promise<void>;
   /** Rewrites the action's card in its message, so everyone in the thread sees it change. */
   updateCard(messageId: string, actionId: string, patch: Partial<ActionPart>): Promise<void>;
+  /** Keeps how a done settings change is put back. */
+  keepUndo(id: string, undo: ActionUndo): Promise<void>;
+  /** Marks a done, undoable action as undone by this person; false when it was not, or already was. */
+  claimUndo(id: string, userId: string, name: string): Promise<boolean>;
+  /** Clears an undo that did not run, so it can be tried again. */
+  releaseUndo(id: string): Promise<void>;
 }
 
 export interface ActionDeps {
@@ -79,10 +100,14 @@ async function decidable(deps: ActionDeps, userId: string, id: unknown) {
   if (!a) throw new Refusal(404, 'not_found', 'action not found');
   // Owners decide: an action acts with the organisation's own accounts. Anyone else hears the same refusal.
   // A routine a person makes, or made, is theirs to decide, and only theirs (agent-routines.md, decision 1).
-  const owner = a.decider === 'requester' ? await requireRequester(deps.actions, a, userId) : await requireOwner(deps.actions, a.orgId, userId);
+  const owner = await requireDecider(deps, a, userId);
   if (a.messageState === 'working') throw new Refusal(409, 'still_writing', 'the agent is still writing that message');
   if (a.status !== 'pending') throw new Refusal(409, 'already_decided', 'this action was already decided');
   return { a, owner };
+}
+
+function requireDecider(deps: ActionDeps, a: ActionRecord, userId: string): Promise<Membership> {
+  return a.decider === 'requester' ? requireRequester(deps.actions, a, userId) : requireOwner(deps.actions, a.orgId, userId);
 }
 
 async function requireRequester(store: ActionStore, a: ActionRecord, userId: string): Promise<Membership> {
@@ -125,19 +150,67 @@ export async function approveAction(
   });
   let status: 'done' | 'failed' = 'failed';
   let result = 'No se ha podido hacer.';
+  let undoable = false;
   try {
     // A setting changes as the owner who approved, through the function the app's screen calls.
-    const outcome =
-      setting && deps.asPerson && accessToken && a.agentId
-        ? await runSetting(settingsAs(deps, deps.asPerson(accessToken), a), a.tool, input)
-        : await (await toolsOf(deps, a)).run(a.tool, input);
+    const ctx = setting && deps.asPerson && accessToken && a.agentId ? settingsAs(deps, deps.asPerson(accessToken), a) : null;
+    const before = ctx ? await settingState(ctx, a.tool, input) : null;
+    const outcome = ctx ? await runSetting(ctx, a.tool, input) : await (await toolsOf(deps, a)).run(a.tool, input);
     status = outcome.isError ? 'failed' : 'done';
     result = outcome.content.slice(0, 4000);
+    if (ctx && before && status === 'done') undoable = await keepUndo(deps, a, ctx, before, input);
   } finally {
     await deps.actions.settle(a.id, status, result);
-    await deps.actions.updateCard(a.messageId, a.id, { status, result, decidedBy: owner.displayName });
+    await deps.actions.updateCard(a.messageId, a.id, { status, result, decidedBy: owner.displayName, ...(undoable ? { undoable } : {}) });
   }
   return { status, result };
+}
+
+/**
+ * Keeps how to put a done settings change back, when it changed something. A failure here leaves the
+ * change done, with no «Deshacer», and is logged: the change itself went through.
+ */
+async function keepUndo(deps: ActionDeps, a: ActionRecord, ctx: SettingsContext, before: Record<string, unknown>, input: Record<string, unknown>) {
+  const after = await settingState(ctx, a.tool, input);
+  if (!after || sameState(before, after)) return false;
+  try {
+    await deps.actions.keepUndo(a.id, { input: before, after });
+    return true;
+  } catch (e) {
+    log.error('engine.actions.undo.keep_failed', { tool: a.tool, error: e });
+    return false;
+  }
+}
+
+/**
+ * «Deshacer» on a done settings card: puts back what was there before, through the same tool, as
+ * whoever decided such a change (an owner, or the person who asked for a routine of theirs), and only
+ * while what the change left is still there, so it never overwrites a later change.
+ */
+export async function undoAction(
+  deps: ActionDeps,
+  userId: string,
+  id: unknown,
+  accessToken?: string,
+): Promise<{ status: 'undone' | 'failed'; result: string }> {
+  if (!isUuid(id)) throw new Refusal(400, 'bad_request', 'action must be a uuid');
+  const a = await deps.actions.action(id);
+  if (!a) throw new Refusal(404, 'not_found', 'action not found');
+  const person = await requireDecider(deps, a, userId);
+  if (a.undoneBy) throw new Refusal(409, 'already_undone', 'this change was already undone');
+  if (a.status !== 'done' || !a.undo || !isSettingTool(a.tool)) throw new Refusal(409, 'not_undoable', 'this action cannot be undone');
+  if (!deps.asPerson || !accessToken || !a.agentId) throw new Refusal(503, 'unavailable', 'settings changes are off here');
+  const ctx = settingsAs(deps, deps.asPerson(accessToken), a);
+  const now = await settingState(ctx, a.tool, a.input);
+  if (!now || !sameState(now, a.undo.after)) throw new Refusal(409, 'changed_since', 'it has changed since; undoing would overwrite that');
+  if (!(await deps.actions.claimUndo(a.id, userId, person.displayName))) throw new Refusal(409, 'already_undone', 'this change was already undone');
+  const outcome = await runSetting(ctx, a.tool, a.undo.input);
+  if (outcome.isError) {
+    await deps.actions.releaseUndo(a.id);
+    return { status: 'failed', result: outcome.content };
+  }
+  await deps.actions.updateCard(a.messageId, a.id, { undoneBy: person.displayName });
+  return { status: 'undone', result: outcome.content.slice(0, 4000) };
 }
 
 /** Who an approved setting runs as and for: the owner who approved, in the action's organisation and conversation. */
@@ -222,7 +295,7 @@ export function supabaseActionStore(admin: SupabaseClient): ActionStore {
       const r = check(
         await admin
           .from('agent_actions')
-          .select('id, org_id, thread_id, message_id, agent_id, tool, input, label, status, decider, requested_by, messages(state)')
+          .select('id, org_id, thread_id, message_id, agent_id, tool, input, label, status, decider, requested_by, undo, undone_by_name, undone_at, messages(state)')
           .eq('id', id)
           .maybeSingle(),
       ) as Record<string, any> | null;
@@ -241,6 +314,8 @@ export function supabaseActionStore(admin: SupabaseClient): ActionStore {
         messageState: message?.state ?? 'done',
         decider: r.decider === 'requester' ? 'requester' : 'owner',
         requestedBy: r.requested_by ?? null,
+        undo: r.undo ?? null,
+        undoneBy: r.undone_at ? (r.undone_by_name ?? '') : null,
       };
     },
     async claim(id, to, userId, name, edited) {
@@ -263,6 +338,26 @@ export function supabaseActionStore(admin: SupabaseClient): ActionStore {
     },
     async settle(id, status, result) {
       check(await admin.from('agent_actions').update({ status, result }).eq('id', id));
+    },
+    async keepUndo(id, undo) {
+      check(await admin.from('agent_actions').update({ undo }).eq('id', id).eq('status', 'done'));
+    },
+    async claimUndo(id, userId, name) {
+      const rows =
+        check(
+          await admin
+            .from('agent_actions')
+            .update({ undone_by: userId, undone_by_name: name, undone_at: new Date().toISOString() })
+            .eq('id', id)
+            .eq('status', 'done')
+            .not('undo', 'is', null)
+            .is('undone_at', null)
+            .select('id'),
+        ) ?? [];
+      return rows.length === 1;
+    },
+    async releaseUndo(id) {
+      check(await admin.from('agent_actions').update({ undone_by: null, undone_by_name: null, undone_at: null }).eq('id', id));
     },
     async updateCard(messageId, actionId, patch) {
       const r = check(await admin.from('messages').select('parts').eq('id', messageId).maybeSingle());

@@ -1215,6 +1215,15 @@ export async function decideAction(
 }
 
 /**
+ * «Deshacer» on a done settings card (docs/plans/ongoing/agent-settings.md): puts back what was there
+ * before, as whoever decided such a change. Refused with `changed_since` when someone has changed it
+ * since; `failed` with the reason when the change back did not go through.
+ */
+export async function undoSettingChange(engine: EngineAccess, actionId: string): Promise<{ status: 'undone' | 'failed'; result: string }> {
+  return callEngine(engine, 'POST', `/actions/${encodeURIComponent(actionId)}/undo`, undefined, ENGINE_TIMEOUT_MS.agentRun);
+}
+
+/**
  * Lets the agent go on once the account it asked for is there (docs/plans/
  * ongoing/connector-in-chat.md). The engine checks it really is, and goes on
  * once whoever asks; a second call is refused with `already_done`.

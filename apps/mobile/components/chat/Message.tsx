@@ -1,4 +1,5 @@
 import { type ActionPart, type BlockKind, blockTitle, type ChatMessage, type EditableField, type ForwardPart, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isProposalQuotePart, isForwardPart, isGuidePart, isKeyAskPart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageBlocks, messageText, type QuotePart, type Reaction, reactionChips, splitMentions } from '@ghostaff/shared';
+import { EngineError } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, PanResponder, Platform, Pressable, Text, View } from 'react-native';
@@ -191,12 +192,15 @@ export function ActionCard({
   action,
   canDecide,
   onDecide,
+  onUndo,
 }: {
   action: ActionPart;
   canDecide: boolean;
   onDecide?: (actionId: string, decision: 'approve' | 'reject', edits?: Record<string, string>) => Promise<void>;
+  /** «Deshacer» on a done settings change: puts back what was there before. */
+  onUndo?: (actionId: string) => Promise<{ status: 'undone' | 'failed'; result: string }>;
 }) {
-  const [busy, setBusy] = useState<'approve' | 'reject' | null>(null);
+  const [busy, setBusy] = useState<'approve' | 'reject' | 'undo' | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The texts being edited, by field; null while not editing.
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
@@ -216,6 +220,23 @@ export function ActionCard({
       setDraft(null);
     } catch {
       setError('No se ha podido. Inténtalo otra vez.');
+    } finally {
+      setBusy(null);
+    }
+  };
+  const undo = async () => {
+    if (!onUndo) return;
+    setBusy('undo');
+    setError(null);
+    try {
+      const out = await onUndo(action.actionId);
+      if (out.status === 'failed') setError(out.result);
+    } catch (e) {
+      setError(
+        e instanceof EngineError && e.code === 'changed_since'
+          ? 'Ha cambiado desde entonces, así que ya no se deshace desde aquí.'
+          : 'No se ha podido deshacer. Inténtalo otra vez.',
+      );
     } finally {
       setBusy(null);
     }
@@ -244,10 +265,11 @@ export function ActionCard({
         </Text>
       ) : null}
       {editing ? null : (
-        <Text className={`mt-2 text-caption ${action.status === 'failed' ? 'text-no' : action.status === 'done' ? 'text-ok' : 'text-muted'}`}>
+        <Text className={`mt-2 text-caption ${action.status === 'failed' ? 'text-no' : action.status === 'done' && !action.undoneBy ? 'text-ok' : 'text-muted'}`}>
           {ACTION_STATUS[action.status]}
           {action.decidedBy && !pending ? ` · ${action.decidedBy}` : ''}
           {action.edited && !pending ? ' · con cambios' : ''}
+          {action.undoneBy !== undefined ? ` · deshecho por ${action.undoneBy}` : ''}
         </Text>
       )}
       {action.status === 'failed' && action.result ? <Text className="mt-1 text-caption text-no">{action.result}</Text> : null}
@@ -299,6 +321,17 @@ export function ActionCard({
           className="mt-1 min-h-11 items-center justify-center"
         >
           <Text className="text-footnote font-semibold text-accent">Editar</Text>
+        </Pressable>
+      ) : null}
+      {action.status === 'done' && action.undoable && action.undoneBy === undefined && canDecide && onUndo ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Deshacer: ${action.label}`}
+          disabled={busy !== null}
+          onPress={() => void undo()}
+          className="mt-1 min-h-11 items-center justify-center"
+        >
+          {busy === 'undo' ? <ActivityIndicator size="small" /> : <Text className="text-footnote font-semibold text-accent">Deshacer</Text>}
         </Pressable>
       ) : null}
       {pending && !canDecide ? <Text className="mt-2 text-caption text-muted">Lo aprueba quien es propietario de la empresa.</Text> : null}
@@ -473,6 +506,7 @@ export function MessageView({
   names,
   canDecide,
   onDecide,
+  onUndo,
   onRetryTranscript,
   asks,
   routineTitle,
@@ -504,6 +538,8 @@ export function MessageView({
   /** Whether the viewer may approve the agent's proposed actions (owners). */
   canDecide?: boolean;
   onDecide?: (actionId: string, decision: 'approve' | 'reject') => Promise<void>;
+  /** «Deshacer» on a done settings card, for whoever decides it. */
+  onUndo?: (actionId: string) => Promise<{ status: 'undone' | 'failed'; result: string }>;
   /** Asks again for a voice note's transcript. */
   onRetryTranscript?: (messageId: string) => Promise<void>;
   /** What an agent's cards asking for an account can do here (connector-in-chat.md). */
@@ -654,6 +690,7 @@ export function MessageView({
             action={a}
             canDecide={(a.decider === 'requester' ? !!me && a.requestedBy === me : !!canDecide) && message.state !== 'working'}
             onDecide={onDecide}
+            onUndo={onUndo}
           />
         ))}
         {accountAsks.map((a) => (

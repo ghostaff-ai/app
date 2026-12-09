@@ -108,6 +108,13 @@ export interface SettingTool {
   describe?(ctx: SettingsContext, input: Record<string, unknown>): Promise<{ label: string; preview: string; decider?: Decider }>;
   /** Makes the change, or reads; returns what the model reads back. Throws SettingError for a refusal it should hear. */
   run(ctx: SettingsContext, input: Record<string, unknown>): Promise<string>;
+  /**
+   * For a change that can be put back («Deshacer»): this same tool's input that would set what is there
+   * now for what `input` changes, read as the context's person; null when it cannot be said that way.
+   * The engine reads it before an approved change runs (what «Deshacer» restores) and after (what must
+   * still be there for «Deshacer» to run). A tool without it has no «Deshacer».
+   */
+  current?(ctx: SettingsContext, input: Record<string, unknown>): Promise<Record<string, unknown> | null>;
 }
 
 /** A refusal the model is told, in words it can pass on. */
@@ -327,6 +334,10 @@ export const SETTING_TOOLS: SettingTool[] = [
       await setAgentAccounts(ctx.client, agent.id, providers);
       return `${agent.name} usa ahora ${toolsWords(providers)}.`;
     },
+    async current(ctx, input) {
+      const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+      return { agent_id: agent.id, providers: agent.accounts === null ? null : [...new Set(agent.accounts)].sort() };
+    },
   },
   {
     name: 'settings_agent_keys',
@@ -356,6 +367,10 @@ export const SETTING_TOOLS: SettingTool[] = [
       await setAgentKeys(ctx.client, agent.id, next);
       return `${agent.name} usa ahora ${keysWords(next, label)}. Las tendrá desde su próxima ejecución.`;
     },
+    async current(ctx, input) {
+      const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+      return { agent_id: agent.id, keys: [...new Set(Object.values(agent.secrets ?? {}))].sort() };
+    },
   },
   {
     name: 'settings_agent_fills_spare',
@@ -381,6 +396,10 @@ export const SETTING_TOOLS: SettingTool[] = [
       const { agent, fills } = await agentFillsSpare(ctx, input);
       await setAgentFillsSpare(ctx.client, agent.id, fills);
       return `${agent.name} ${fillsWords(fills)}.`;
+    },
+    async current(ctx, input) {
+      const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+      return { agent_id: agent.id, fills: agent.fillsSpare === true };
     },
   },
   {
@@ -412,6 +431,12 @@ export const SETTING_TOOLS: SettingTool[] = [
       await setAgentAccess(ctx.client, agent.id, member.userId, level);
       return `${member.displayName} puede ahora ${LEVEL_WORDS[level]} con ${agent.name}.`;
     },
+    async current(ctx, input) {
+      const agent = uuid(input, 'agent_id');
+      const member = uuid(input, 'user_id');
+      const level = (await listAgentAccess(ctx.client, agent)).find((p) => p.userId === member)?.level;
+      return level ? { agent_id: agent, user_id: member, level } : null;
+    },
   },
   {
     name: 'settings_ai_order',
@@ -436,6 +461,9 @@ export const SETTING_TOOLS: SettingTool[] = [
       );
       return `Orden guardado: ${next.map(aiName).join(' → ')}.`;
     },
+    async current(ctx) {
+      return { connection_ids: (await aiAccounts(ctx)).map((c) => c.id) };
+    },
   },
   {
     name: 'settings_ai_pick',
@@ -455,6 +483,9 @@ export const SETTING_TOOLS: SettingTool[] = [
       const pick = oneOf<AiPick>(input, 'pick', AI_PICKS);
       await setAiPick(ctx.client, ctx.orgId, pick);
       return `Guardado: ${AI_PICK_WORDS[pick]}.`;
+    },
+    async current(ctx) {
+      return { pick: aiPickFrom((await organizationOf(ctx)).ai_pick) };
     },
   },
   {
@@ -476,6 +507,11 @@ export const SETTING_TOOLS: SettingTool[] = [
       await renameAiConnection(ctx.client, c.id, text(input, 'name', 60));
       return 'Nombre guardado.';
     },
+    async current(ctx, input) {
+      // An account with no name of its own cannot get that back through this tool.
+      const c = await aiAccount(ctx, input);
+      return c.label ? { connection_id: c.id, name: c.label } : null;
+    },
   },
   {
     name: 'settings_rename_organization',
@@ -492,6 +528,9 @@ export const SETTING_TOOLS: SettingTool[] = [
       const name = text(input, 'name', 120);
       await renameOrganization(ctx.client, ctx.orgId, name);
       return `Nombre guardado: ${name}.`;
+    },
+    async current(ctx) {
+      return { name: (await companyOf(ctx)).name };
     },
   },
   {
@@ -665,6 +704,10 @@ export const SETTING_TOOLS: SettingTool[] = [
       const paused = pausedOf(input);
       await setRoutinePaused(ctx.client, r.id, paused);
       return paused ? `Tarea programada «${r.title}» en pausa.` : `Tarea programada «${r.title}» reanudada: ${describeWhen(r).toLowerCase()}.`;
+    },
+    async current(ctx, input) {
+      const r = await routineOf(ctx, input);
+      return { routine_id: r.id, paused: r.paused };
     },
   },
   {

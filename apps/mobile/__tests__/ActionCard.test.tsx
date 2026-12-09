@@ -1,5 +1,6 @@
 import type { ActionPart } from '@ghostaff/shared';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { EngineError } from '@ghostaff/shared/services';
 import { ActionCard, changedTexts } from '@/components/chat/Message';
 
 // The decision card reads the database; these tests are about other parts.
@@ -96,5 +97,40 @@ describe('«Editar»: changing what the agent drafted before approving it', () =
     ];
     expect(changedTexts(fields, { subject: 'Hola', text: 'Buenas tardes' })).toEqual({ text: 'Buenas tardes' });
     expect(changedTexts(fields, { subject: '', text: 'Buenas' })).toBeNull();
+  });
+});
+
+describe('«Deshacer» on a done settings change', () => {
+  const done: ActionPart = { ...action, label: 'Cambiar qué cuenta de IA usan primero', preview: 'Ahora: x\nDespués: y', status: 'done', decidedBy: 'Ana', undoable: true };
+
+  it('whoever decides puts it back from the card', async () => {
+    const onUndo = jest.fn(async () => ({ status: 'undone' as const, result: 'Guardado.' }));
+    await render(<ActionCard action={done} canDecide onUndo={onUndo} />);
+    await fireEvent.press(screen.getByLabelText('Deshacer: Cambiar qué cuenta de IA usan primero'));
+    await waitFor(() => expect(onUndo).toHaveBeenCalledWith('a1'));
+  });
+
+  it('nobody else sees it, nor on a change that cannot be put back or was already', async () => {
+    await render(<ActionCard action={done} canDecide={false} onUndo={jest.fn()} />);
+    expect(screen.queryByText('Deshacer')).toBeNull();
+    await render(<ActionCard action={{ ...done, undoable: undefined }} canDecide onUndo={jest.fn()} />);
+    expect(screen.queryByText('Deshacer')).toBeNull();
+    await render(<ActionCard action={{ ...done, undoneBy: 'Eva' }} canDecide onUndo={jest.fn()} />);
+    expect(screen.queryByText('Deshacer')).toBeNull();
+    expect(screen.getByText('Hecho · Ana · deshecho por Eva')).toBeTruthy();
+  });
+
+  it('says why when it changed since, or the change back failed', async () => {
+    const changed = jest.fn(async () => {
+      throw new EngineError('changed_since', 409, 'changed');
+    });
+    await render(<ActionCard action={done} canDecide onUndo={changed} />);
+    await fireEvent.press(screen.getByText('Deshacer'));
+    expect(await screen.findByText('Ha cambiado desde entonces, así que ya no se deshace desde aquí.')).toBeTruthy();
+
+    const refused = jest.fn(async () => ({ status: 'failed' as const, result: 'Ese valor no está permitido.' }));
+    await render(<ActionCard action={done} canDecide onUndo={refused} />);
+    await fireEvent.press(screen.getByText('Deshacer'));
+    expect(await screen.findByText('Ese valor no está permitido.')).toBeTruthy();
   });
 });

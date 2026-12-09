@@ -2,7 +2,7 @@ import { router, Stack, useFocusEffect } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { decideAction, isMainAgent } from '@ghostaff/shared/services';
+import { decideAction, isMainAgent, undoSettingChange } from '@ghostaff/shared/services';
 import { GroupFace } from '@/components/chat/GroupFace';
 import { Wallpaper } from '@/components/chat/Wallpaper';
 import { ChatList } from '@/components/chat/ChatList';
@@ -82,6 +82,13 @@ export default function General() {
     () => async (actionId: string, decision: 'approve' | 'reject') => {
       if (!engine) throw new Error('not signed in');
       await decideAction(engine, actionId, decision);
+    },
+    [engine],
+  );
+  const undo = useMemo(
+    () => async (actionId: string) => {
+      if (!engine) throw new Error('not signed in');
+      return undoSettingChange(engine, actionId);
     },
     [engine],
   );
@@ -178,6 +185,7 @@ export default function General() {
                 names={shown}
                 canDecide={isOwner}
                 onDecide={decide}
+                onUndo={undo}
                 asks={asks}
                 guides={guides}
                 onRetryTranscript={retryTranscript}

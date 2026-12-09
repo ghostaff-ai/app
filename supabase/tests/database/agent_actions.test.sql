@@ -3,7 +3,7 @@
 -- and apps/engine/src/actions.ts: an action runs from this table, never from
 -- a message the app could have changed).
 begin;
-select plan(7);
+select plan(9);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -48,6 +48,12 @@ select throws_ok($$ update public.agent_actions set status = 'done' $$, '42501',
 select throws_ok(
   $$ update public.agent_actions set input = '{"kind": "carousel"}' $$,
   '42501', null, '... nor change what it will do');
+select throws_ok(
+  $$ update public.agent_actions set undo = '{"input": {}, "after": {}}' $$,
+  '42501', null, '... nor how a change is put back («Deshacer»)');
+select throws_ok(
+  $$ update public.agent_actions set undone_at = now(), undone_by_name = 'Ana' $$,
+  '42501', null, '... nor mark it undone');
 
 -- Bea, a member set to «none» on Redes: sees nothing of its threads.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';

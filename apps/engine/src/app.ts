@@ -13,7 +13,7 @@ import { cors } from 'hono/cors';
 import { type ClaudeSession, type ClaudeSessionDeps, claudeSession, MAX_MESSAGE } from './claudeSession';
 import { type AccountDeps, disconnectAccount, finishAccountConnect, returnFromProvider, startAccountConnect } from './accounts';
 import { connectMailbox, disconnectMailbox, lookupMailServer, type MailboxDeps } from './mailboxes';
-import { type ActionDeps, approveAction, rejectAction } from './actions';
+import { type ActionDeps, approveAction, rejectAction, undoAction } from './actions';
 import { CONNECTORS } from '@ghostaff/shared';
 import { agentHello, answerWaiting, type ChatDeps, replyInThread, resumeInThread } from './chat';
 import { offerInterview } from './interviewTurns';
@@ -603,6 +603,9 @@ export function createApp(deps: AppDeps) {
   });
 
   app.post('/actions/:id/reject', async (c) => c.json(await rejectAction(deps.actions, c.get('userId'), c.req.param('id'))));
+
+  // «Deshacer» on a done settings card (agent-settings.md): as whoever presses it, with their session.
+  app.post('/actions/:id/undo', async (c) => c.json(await undoAction(deps.actions, c.get('userId'), c.req.param('id'), c.get('accessToken'))));
 
   // Answers when the reply is written: Cloud Run keeps the CPU only while a request is open.
   app.post('/threads/:id/reply', async (c) => c.json(await replyInThread(deps.chat, c.get('userId'), c.req.param('id'), c.get('accessToken'))));
