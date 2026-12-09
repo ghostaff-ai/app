@@ -1084,6 +1084,20 @@ describe('composePrompt', () => {
     expect(p).toContain('Tu tarea habitual (tus instrucciones, en agentes/legal/AGENTS.md)');
     expect(p).not.toContain('Revisa la ley del juego.');
   });
+
+  it('names its own memory and the organisation’s, and only the main agent keeps that one (agent-memory.md)', () => {
+    const now = new Date('2027-01-15T08:00:00Z');
+    const request = { text: 'El informe, en tres líneas', from: 'Jaime' };
+    const p = composePrompt({ agent: spec(legal), orgName: 'Órdago', repo: 'ordago-app/business', now, request });
+    expect(p).toContain('Tu memoria es `memoria/agentes/legal/` del registro: léela al empezar.');
+    expect(p).toContain('escríbelo en tu memoria (memoria/agentes/legal/), con commit y push');
+    expect(p).toContain('`memoria/empresa/`');
+    expect(p).toContain('No la cambias');
+    expect(p).toContain('10240 caracteres como mucho y 1000 ficheros');
+    const main = composePrompt({ agent: spec(legal, { isMain: true }), orgName: 'Órdago', repo: 'ordago-app/business', now, request: null });
+    expect(main).toContain('La llevas tú');
+    expect(main).not.toContain('No la cambias');
+  });
 });
 
 describe('runs’ transcripts (transcripts.ts)', () => {
