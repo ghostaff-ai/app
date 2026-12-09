@@ -229,17 +229,18 @@ export function claudeArgs(spec: Pick<RunSpec, 'model' | 'tools' | 'maxTurns'>, 
  * and the organisation's secrets its agent row names. Nothing of the runner's. The secrets go in first, so
  * that nothing the runner sets can be replaced by one, even past readSpec's check.
  *
- * KNOWN GAP (before any customer organisation uses this runner): the
- * organisation's Claude subscription token and its secrets are in this
- * environment, so the agent can read them with Bash (`env`), and so can anyone
- * who can talk the agent into printing them. Today only Órdago's own agents run
- * here. The runner hides every one of them from what it prints and reports
- * (`redact`), not from the agent. The fix is a local proxy that holds them
- * outside the agent's reach (docs/plans/ongoing/ordago-agents-in-ghostaff.md,
- * step 5 and item 3).
+ * Its credential is not the organisation's Claude subscription token: it is a placeholder of this run, and
+ * Claude Code reaches Anthropic through root's proxy on 127.0.0.1, which swaps the real token in
+ * (claudeProxy.ts). The agent can use the subscription through it, never read the token.
+ *
+ * KNOWN GAP (before any customer organisation uses this runner): the organisation's secrets its agent row
+ * names are in this environment, so the agent can read them with Bash (`env`), and so can anyone who can talk
+ * the agent into printing them. Today only Órdago's own agents have any. The runner hides every one of them
+ * from what it prints and reports (`redact`), not from the agent.
  */
 export function agentEnv(
-  claudeToken: string,
+  /** Root's proxy to Anthropic (claudeProxy.ts): its URL, and the placeholder it takes in place of the token. */
+  claude: { url: string; placeholder: string },
   home: string,
   /** The organisation's Google Cloud: `gcloud` and `bq` read the token from this file, which root renews. */
   google?: { tokenFile: string; project: string | null } | null,
@@ -251,7 +252,8 @@ export function agentEnv(
 ): Record<string, string> {
   return {
     ...Object.fromEntries(secrets.filter((s) => isSecretEnv(s.env)).map((s) => [s.env, s.value])),
-    CLAUDE_CODE_OAUTH_TOKEN: claudeToken,
+    CLAUDE_CODE_OAUTH_TOKEN: claude.placeholder,
+    ANTHROPIC_BASE_URL: claude.url,
     HOME: home,
     PATH: '/usr/local/bin:/usr/bin:/bin',
     LANG: 'C.UTF-8',
