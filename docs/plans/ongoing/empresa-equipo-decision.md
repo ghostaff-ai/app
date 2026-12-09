@@ -2,7 +2,7 @@
 
 **Priority:** high — the founders' daily screens (Álvaro, 2026-12-09)
 **Gate:** none
-**Next:** PR 1 (Empresa), PR 2 (Equipo) and PR 3 (the decision screen) in parallel; PR 4 (what an agent draws on a decision) after PR 3
+**Next:** PR 2 (Equipo) and PR 3 (the decision screen) in parallel; PR 4 (what an agent draws on a decision) after PR 3
 
 Álvaro, 2026-12-09: «I don't like the tab Empresa. I don't like that the main ghostaff agents are also showing like a dashboard widget right there [...] that place is more for the overview of the ghostaff system of the company [...] how much have we spent. That should be really in front and useful. Also to change the tools [...] the information about the actual widgets of each agent should be more in team directly». On decisions: floating buttons that stay with you; content «more like an artifact», which the agent can draw on, not only text; «fully scrollable [...] I don't want to click Ver más»; «just two or maybe three [buttons] and then one to add a comment myself»; «the company name should be only present in Empresa»; «in the decisions we should be as minimalistic as possible [...] maybe we could even hide a bit the navigation».
 
@@ -26,7 +26,7 @@ It reverses, on his word, team-board.md decision 2 (agents large, two per row, o
 
 ## Progress
 
-- [ ] PR 1 — Empresa
+- [x] PR 1 — Empresa, [#203](https://github.com/ghostaff-ai/app/pull/203): spending this month, tools and keys with their logos, IA, «Tu cuenta»
 - [ ] PR 2 — Equipo as cards, no name in Equipo and Decisiones
 - [ ] PR 3 — the decision screen
 - [ ] PR 4 — blocks on a decision
