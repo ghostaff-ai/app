@@ -2,7 +2,7 @@
 
 **Priority:** high — Ghostaff's Producto can't start without data, and Álvaro wants it built properly, not worked around
 **Gate:** none — decided by Álvaro, 2026-12-09
-**Next:** PR 1, the event catalog, the `product_events` table and `track_event`
+**Next:** PR 2 (the export to BigQuery) landing; then organisation Ghostaff's Google Cloud account granted reader
 
 Álvaro (2026-12-09) wants Ghostaff's own Producto to analyse how the product is used at night, as Órdago's Producto
 reads `ordago_bi`. He asked for the long-term setup, «no workaround». This absorbs the idea
@@ -30,7 +30,7 @@ Production's Supabase was found paused on 2026-12-09: the prod dataset stays emp
 
 ## Tasks
 
-- [ ] **PR 1, events.** `packages/shared/src/events.ts` (catalog), a `product_events` table (`org_id`, pseudonymous
+- [x] **PR 1, events** (#229, 2026-12-09). `packages/shared/src/events.ts` (catalog), a `product_events` table (`org_id`, pseudonymous
   `actor`, `name`, `attrs jsonb`, `at`), RLS closed to every app role, written by a `security definer` `track_event`
   that checks the caller's membership and the catalog; classified `never` in `settings.ts`; pgTAP; emitted at the
   service chokepoints and the engine's routes, never from screens. Retention in Postgres 90 days (BigQuery keeps it).
@@ -44,3 +44,13 @@ Production's Supabase was found paused on 2026-12-09: the prod dataset stays emp
 ## Later
 
 - Each customer sees its own usage in the app.
+
+## Progress
+
+- **2026-12-09, PR 1 merged (#229).** As built: one event, `screen_viewed` with `screen`, counted in one place, the
+  signed-in layout (`apps/mobile/lib/hooks/useCountScreens.ts`), from the catalog `packages/shared/src/usage.ts`;
+  `apps/mobile/__tests__/countScreens.test.ts` fails on a new route that is neither counted nor on the way in. The
+  database takes only short lowercase identifiers as name and values (no free text can get in, whatever the app
+  sends), the person as `usage_actor(user)` (16 hex of a hash), the same visit once a minute. Writes by the
+  engine (runs, messages, answers) aren't events: the nightly counts read them from their own tables. The local
+  database was unusable (Docker, not restarted on Álvaro's word); pgTAP ran in CI.
