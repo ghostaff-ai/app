@@ -26,7 +26,7 @@ gcloud services enable --project "$P" \
   run.googleapis.com secretmanager.googleapis.com artifactregistry.googleapis.com \
   cloudresourcemanager.googleapis.com iam.googleapis.com iamcredentials.googleapis.com \
   sts.googleapis.com aiplatform.googleapis.com cloudscheduler.googleapis.com fcm.googleapis.com \
-  cloudtasks.googleapis.com
+  cloudtasks.googleapis.com bigquery.googleapis.com
 
 echo "== Service accounts"
 for a in engine:"Ghostaff engine" scheduler:"Ghostaff tick" runner:"Ghostaff agent runner" deployer:"Ghostaff CI deployer"; do
@@ -72,6 +72,15 @@ gcloud projects describe "$TENANTS_P" >/dev/null 2>&1 ||
 gcloud services enable --project "$TENANTS_P" iam.googleapis.com iamcredentials.googleapis.com
 retry gcloud projects add-iam-policy-binding "$TENANTS_P" --member "serviceAccount:$(sa engine)" \
   --role roles/iam.serviceAccountAdmin --condition None
+
+echo "== Usage data: BigQuery dataset usage, in the EU (docs/plans/ongoing/usage-data.md)"
+# The engine loads each day that ended into it (apps/engine/src/usageExport.ts): it edits this dataset
+# only, and runs its load jobs in $P. Who reads it is granted by scripts/usage-reader.sh.
+bq --project_id "$P" show --dataset "$P:usage" >/dev/null 2>&1 ||
+  bq --project_id "$P" --location EU mk --dataset --description "What people do in Ghostaff, never what they write" "$P:usage" >/dev/null
+source scripts/lib/dataset-access.sh
+dataset_access "$P:usage" WRITER "$(sa engine)"
+grant "$(sa engine)" roles/bigquery.jobUser
 
 echo "== Image registries"
 for repo in engine runner; do

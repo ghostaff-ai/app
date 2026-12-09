@@ -20,6 +20,7 @@ ENV_VARS="SUPABASE_URL=$SUPABASE_URL,GCP_PROJECT=$P,SECRETS_LOCATION=$R,ENGINE_S
 SECRETS="SUPABASE_SERVICE_ROLE_KEY=SUPABASE_SERVICE_ROLE_KEY:latest"
 # The web addresses of the app a provider's sign-in may send the person back to (one origin:
 # --set-env-vars splits on commas). The phones' own scheme needs none.
+if [ -n "$USAGE_DATASET" ]; then ENV_VARS="$ENV_VARS,USAGE_DATASET=$USAGE_DATASET"; fi
 if [ -n "$APP_RETURN_ORIGINS" ]; then ENV_VARS="$ENV_VARS,APP_RETURN_ORIGINS=$APP_RETURN_ORIGINS"; fi
 
 # A connector turns on when its app's id is in scripts/env.sh and its secret is in this project.
