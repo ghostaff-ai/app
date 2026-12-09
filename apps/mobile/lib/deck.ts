@@ -55,7 +55,15 @@ export function asideCount(decisions: Decision[], aside: Record<string, string>)
  * proposal, which run at once and cannot be undone; everything else takes the agent's pick.
  */
 export function canSwipe(d: Decision): boolean {
-  return d.kind !== RULE_KIND && !d.highStakes && !d.action && !d.proposal;
+  // With options and no pick, a right swipe would have nothing to take.
+  return d.kind !== RULE_KIND && !d.highStakes && !d.action && !d.proposal && (!d.options.length || !!d.recommendedOption);
+}
+
+/** What a swipe right gives: exactly what the pick's button gives, or nothing when the card can't be swiped. */
+export function swipeRight(d: Decision): Choice | null {
+  if (!canSwipe(d)) return null;
+  const right = barOf(d).right.choice;
+  return right?.pick ? right : null;
 }
 
 /** The main button's words: the action the agent recommends, as a verb. */

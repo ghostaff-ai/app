@@ -2,7 +2,7 @@ import { describeError, type Decision, RULE_KIND } from '@ghostaff/shared';
 import { useFocusEffect } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { type ReactElement, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, type RefreshControlProps, Text, View } from 'react-native';
+import { type AccessibilityActionEvent, type AccessibilityActionInfo, ActivityIndicator, Modal, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, type RefreshControlProps, Text, View } from 'react-native';
 import { AskBox } from '@/components/card/AskBox';
 import { CardBody } from '@/components/decision/CardBody';
 import { FocusTheme } from '@/components/FocusTheme';
@@ -37,6 +37,9 @@ export function FocusCard({
   hint,
   refreshControl,
   onScroll,
+  onComposing,
+  actions,
+  onAction,
 }: {
   card: Decision;
   position?: { i: number; n: number };
@@ -60,6 +63,11 @@ export function FocusCard({
   hint?: string | null;
   refreshControl?: ReactElement<RefreshControlProps>;
   onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  /** Whether the box is open or holds words: the deck takes no gesture meanwhile. */
+  onComposing?: (on: boolean) => void;
+  /** The deck's gestures for a screen reader, on the question. */
+  actions?: AccessibilityActionInfo[];
+  onAction?: (e: AccessibilityActionEvent) => void;
 }) {
   const isRule = card.kind === RULE_KIND;
   const name = askerOf(card).name;
@@ -83,6 +91,7 @@ export function FocusCard({
   useEffect(() => {
     if (card.ruleProposal) setSigned(card.ruleProposal);
   }, [card.ruleProposal]);
+  useEffect(() => onComposing?.(writing || !!note.trim()), [writing, note, onComposing]);
 
   // Light text on the dark, while this screen is in front.
   useFocusEffect(
@@ -176,12 +185,22 @@ export function FocusCard({
       </View>
       <KeyboardFloat footer={footer} refreshControl={refreshControl} onScroll={onScroll}>
         <View style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
-          <CardBody card={card} position={position} asked={asked} signed={signed} onSigned={canAnswer ? setSigned : undefined} streak={streak} after={answered} />
+          <CardBody
+            card={card}
+            position={position}
+            asked={asked}
+            signed={signed}
+            onSigned={canAnswer ? setSigned : undefined}
+            streak={streak}
+            answered={answered}
+            actions={actions}
+            onAction={onAction}
+          />
         </View>
       </KeyboardFloat>
       <Modal visible={sheet} transparent animationType="fade" onRequestClose={() => setSheet(false)}>
         <FocusTheme style={{ backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' }}>
-          <Pressable accessibilityLabel="Cerrar" className="flex-1" onPress={() => setSheet(false)} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Cerrar" className="flex-1" onPress={() => setSheet(false)} />
           <View testID="other-sheet" className="gap-2.5 rounded-t-[28px] bg-card px-5 pb-10 pt-5">
             <Text className="mb-1 text-footnote font-semibold text-muted">{bar.right.key === 'choose' ? 'Elige una opción' : 'Las otras opciones'}</Text>
             {bar.sheet.map((c) => (

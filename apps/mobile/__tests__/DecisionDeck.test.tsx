@@ -33,7 +33,9 @@ const d = (id: string, more: Partial<Decision> = {}): Decision => ({
 });
 
 const mockOpen = jest.fn(async (..._a: unknown[]) => [d('a'), d('b'), d('c')]);
+const mockAnswerWithWords = jest.fn(async (..._a: unknown[]) => {});
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@/lib/writeAboutCard', () => ({ ...jest.requireActual('@/lib/writeAboutCard'), answerWithWords: (...a: unknown[]) => mockAnswerWithWords(...a) }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices(
     {
@@ -91,6 +93,25 @@ describe('the deck in focus', () => {
     await waitFor(() => expect(onMove).toHaveBeenCalledWith(card, 'later', undefined, undefined));
   });
 
+  it('signs a rule in the deck, in its words as edited', async () => {
+    const onMove = jest.fn();
+    const rule = d('r', { kind: 'regla', ruleProposal: 'Nunca más de 50 €' });
+    await render(<DecisionDeck cards={[rule]} onMove={onMove} top={0} onClose={jest.fn()} />);
+    await fireEvent.changeText(screen.getByTestId('rule-text'), 'Nunca más de 40 €');
+    await fireEvent.press(screen.getByTestId('choice-ok'));
+    await waitFor(() => expect(onMove).toHaveBeenCalledWith(rule, 'ok', undefined, { signedText: 'Nunca más de 40 €' }));
+  });
+
+  it('takes the words in the box with an answer from the bar', async () => {
+    const onMove = jest.fn();
+    const card = d('a');
+    await render(<DecisionDeck cards={[card]} onMove={onMove} top={0} onClose={jest.fn()} />);
+    await fireEvent.press(screen.getByTestId('ask-open'));
+    await fireEvent.changeText(screen.getByTestId('ask-agent'), 'Mejor en enero');
+    await fireEvent.press(screen.getByTestId('choice-no'));
+    expect(onMove).toHaveBeenCalledWith(card, 'no', undefined, { note: 'Mejor en enero' });
+  });
+
   it('passes a card to the end of the queue with a pull from the top, only when another waits', async () => {
     const onMove = jest.fn();
     const card = d('a');
@@ -120,5 +141,15 @@ describe('useDeck', () => {
     expect(result.current.done).toBe(0);
     await act(() => result.current.undo());
     expect(result.current.cards.map((c) => c.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('answers with the words given, and counts the card as done', async () => {
+    const { result } = await renderHook(() => useDeck('o', 'u'));
+    await waitFor(() => expect(result.current.cards).toHaveLength(3));
+    const top = result.current.cards[0]!;
+    await act(() => result.current.act(top, 'no', undefined, { note: 'Mejor en enero' }));
+    expect(mockAnswerWithWords).toHaveBeenCalledWith({ url: 'http://engine' }, top, 'no', undefined, { note: 'Mejor en enero' });
+    expect(result.current.cards.map((c) => c.id)).toEqual(['b', 'c']);
+    expect(result.current.done).toBe(1);
   });
 });

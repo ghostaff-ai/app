@@ -22,7 +22,7 @@ import {
   type AnswerInput,
 } from '@ghostaff/shared/services';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionFailed } from '../answerCard';
 import { deckOf, asideCount, tomorrowMorning, withPassed } from '../deck';
 import { answerWithWords } from '../writeAboutCard';
@@ -229,6 +229,8 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
   const [localAside, setLocalAside] = useState<Record<string, string>>({});
   const aside = useMemo(() => ({ ...storedAside, ...localAside }), [storedAside, localAside]);
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  // Answers on their way: a reload keeps those cards out, or one could come back and be answered twice.
+  const inFlight = useRef(new Set<string>());
   const [showAside, setShowAside] = useState(false);
   // The cards passed over with a swipe down, in that order: at the end of the queue, on this screen only.
   const [passed, setPassed] = useState<string[]>([]);
@@ -241,7 +243,7 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
     if (!orgId) return;
     const [snoozes] = await Promise.all([fetchAside(orgId), reloadInbox()]);
     setAside(snoozes);
-    setGone(new Set());
+    setGone(new Set(inFlight.current));
   }, [orgId, reloadInbox]);
 
   useEffect(() => {
@@ -280,6 +282,7 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
       return;
     }
     leave(decision.id);
+    inFlight.current.add(decision.id);
     try {
       if (kind !== 'later') await answerWithWords(engine, decision, kind, option, words);
       else if (decision.proposal) {
@@ -301,6 +304,8 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
       }
       stay(decision.id);
       setError(decision.action && kind !== 'later' ? 'No se ha podido. Inténtalo otra vez, o desde la conversación.' : describeError(e).text);
+    } finally {
+      inFlight.current.delete(decision.id);
     }
   }, [engine]);
 

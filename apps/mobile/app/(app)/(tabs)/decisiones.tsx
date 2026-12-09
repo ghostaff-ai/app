@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 import { View } from 'react-native';
 import { DecisionDeck, DeckToast } from '@/components/DecisionDeck';
 import { SealCheck, WarningCircle } from '@/components/icons';
-import { Button, EmptyState, ErrorText, Loading, Notice } from '@/components/ui';
+import { Button, EmptyState, ErrorText, Loading, Notice, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useDeck } from '@/lib/hooks/useDecisions';
 import { useIsDesktop } from '@/lib/layout';
@@ -66,27 +66,30 @@ export default function Decisiones() {
   return (
     <View className="flex-1 bg-surface">
       <View
-        className="flex-1 justify-center px-5"
+        className="flex-1 px-5"
         style={{ paddingTop: (desktop ? 40 : 12) + top, paddingBottom: 24 + bottom, maxWidth: 480, width: '100%', alignSelf: 'center' }}
       >
+        <ScreenTitle>Decisiones</ScreenTitle>
         <ErrorText>{deck.error}</ErrorText>
-        <EmptyState
-          icon={SealCheck}
-          title="Nada que decidir"
-          body={
-            deck.asideTotal > 0
-              ? `Dejaste ${deck.asideTotal === 1 ? 'una' : deck.asideTotal} para más tarde. Vuelven mañana por la mañana.`
-              : 'Cuando un agente necesite tu OK, lo verás aquí.'
-          }
-          action={
-            deck.asideTotal > 0 ? (
-              <Button testID="deck-show-aside" label="Verlas ahora" variant="secondary" onPress={() => deck.setShowAside(true)} />
-            ) : (
-              <Button label="Ver lo decidido" variant="plain" onPress={() => router.push('/empresa/registro')} />
-            )
-          }
-        />
-        {toast}
+        <View className="flex-1 justify-center">
+          <EmptyState
+            icon={SealCheck}
+            title="Nada que decidir"
+            body={
+              deck.asideTotal > 0
+                ? `Dejaste ${deck.asideTotal === 1 ? 'una' : deck.asideTotal} para más tarde. Vuelven mañana por la mañana.`
+                : 'Cuando un agente necesite tu OK, lo verás aquí.'
+            }
+            action={
+              deck.asideTotal > 0 ? (
+                <Button testID="deck-show-aside" label="Verlas ahora" variant="secondary" onPress={() => deck.setShowAside(true)} />
+              ) : (
+                <Button label="Ver lo decidido" variant="plain" onPress={() => router.push('/empresa/registro')} />
+              )
+            }
+          />
+          {toast}
+        </View>
       </View>
     </View>
   );

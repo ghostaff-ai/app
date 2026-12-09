@@ -1,5 +1,5 @@
 import type { Decision } from '@ghostaff/shared';
-import { answeredLabel, asideCount, barOf, canSwipe, choicesOf, deckOf, pickLabel, tomorrowMorning, withPassed } from '@/lib/deck';
+import { answeredLabel, asideCount, barOf, canSwipe, choicesOf, deckOf, pickLabel, swipeRight, tomorrowMorning, withPassed } from '@/lib/deck';
 import { askerOf } from '@/lib/team';
 
 const d = (id: string, more: Partial<Decision> = {}): Decision => ({
@@ -86,6 +86,24 @@ describe('the decision deck', () => {
     expect(askerOf(d('a', { agent: { id: 'x', name: 'Pepa', ghost: 'redes' } }))).toEqual({ name: 'Pepa', ghost: 'redes' });
     expect(askerOf(d('a', { agent: { id: 'x', name: 'Pepa', ghost: 'nope' } })).ghost).toBe('base');
     expect(askerOf(d('a'))).toEqual({ name: 'Finanzas', ghost: 'finanzas' });
+  });
+});
+
+describe('swipeRight', () => {
+  const opts = [
+    { id: 'a', text: 'A' },
+    { id: 'b', text: 'B' },
+  ];
+  it('gives what the pick’s button gives', () => {
+    expect(swipeRight(d('x', { recommendation: 'Subir' }))).toMatchObject({ answer: 'ok', pick: true });
+    expect(swipeRight(d('x', { options: opts, recommendedOption: 'b' }))).toMatchObject({ answer: 'ok', option: 'b' });
+  });
+
+  it('gives nothing where a swipe would answer what no button offers', () => {
+    expect(canSwipe(d('x', { options: opts }))).toBe(false);
+    expect(swipeRight(d('x', { options: opts }))).toBeNull();
+    expect(swipeRight(d('r', { kind: 'regla' }))).toBeNull();
+    expect(swipeRight(d('x', { highStakes: true }))).toBeNull();
   });
 });
 

@@ -2,7 +2,7 @@ import { type Decision, type DecisionSource, RULE_KIND } from '@ghostaff/shared'
 import { AUTONOMY_STREAK } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Image, Linking, Pressable, Text, TextInput, View } from 'react-native';
+import { type AccessibilityActionEvent, type AccessibilityActionInfo, Image, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { CardOrigin } from '@/components/card/CardOrigin';
 import { PhotoBlockView } from '@/components/photo/PhotoView';
@@ -31,7 +31,9 @@ export function CardBody({
   signed,
   onSigned,
   streak,
-  after,
+  answered,
+  actions,
+  onAction,
 }: {
   card: Decision;
   /** Its place in today's queue, in the deck: «1 de 4». Elsewhere the line says when it was asked. */
@@ -43,8 +45,11 @@ export function CardBody({
   onSigned?: (text: string) => void;
   /** OKs in a row for this kind, toward the agent doing it alone. */
   streak?: number | null;
-  /** What goes before «Cómo surgió»: an answer already given. */
-  after?: ReactNode;
+  /** An answer already given: right under the question, since it is what the card is now. */
+  answered?: ReactNode;
+  /** The deck's gestures, as a screen reader's actions on the question. */
+  actions?: AccessibilityActionInfo[];
+  onAction?: (e: AccessibilityActionEvent) => void;
 }) {
   const asker = askerOf(card);
   const isRule = card.kind === RULE_KIND;
@@ -68,9 +73,14 @@ export function CardBody({
         ) : null}
       </View>
 
-      <Text accessibilityRole="header" className="mt-4 text-center font-display text-[28px] leading-[34px] tracking-[-0.4px] text-ink" selectable>
+      <Text
+        accessibilityRole="header"
+        accessibilityActions={actions}
+        onAccessibilityAction={onAction}
+        className="mt-4 text-center font-display text-[28px] leading-[34px] tracking-[-0.4px] text-ink" selectable>
         {card.question}
       </Text>
+      {answered}
 
       {card.highStakes ? (
         <Text testID="pick-line" className="mt-3 text-center text-[15px] leading-[22px] text-ink">
@@ -173,7 +183,6 @@ export function CardBody({
       ) : null}
 
       {streak != null && streak > 0 && !isRule ? <Streak n={streak} agent={asker.name} /> : null}
-      {after}
       <CardOrigin card={card} />
     </View>
   );
