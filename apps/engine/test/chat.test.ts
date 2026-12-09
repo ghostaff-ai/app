@@ -22,6 +22,7 @@ import { INTERVIEW_TOOL, type InterviewStore, QUICK_TOOL } from '../src/intervie
 import { WAY_TOOL, type WaysInStore } from '../src/waysIn';
 import { fakeWaysIn } from './fixtures/fakeWaysIn';
 import { nudgeInterviews } from '../src/interviewTurns';
+import { type AnsweredDecision, type DecisionWakeStore, wakeAnswered } from '../src/decisionWakes';
 import { guidedSecretName, MemoryVault } from '../src/vault';
 
 const ORG = '10000000-0000-0000-0000-000000000001';
@@ -2019,5 +2020,114 @@ describe('a way in when its store fails', () => {
     const out = await t.run(WAY_TOOL, { entrada: 'correo', beneficio: 'Te digo qué pide respuesta.' });
     expect(out).toMatchObject({ isError: true });
     expect(out.card).toBeUndefined();
+  });
+});
+
+describe('waking an agent when a decision it asked is answered (decision-model.md)', () => {
+  const lastTurn = (a: unknown) => {
+    const turns = (a as { messages: ModelTurn[] }).messages;
+    return turns[turns.length - 1]!.content;
+  };
+  const answered = (p: Partial<AnsweredDecision> = {}): AnsweredDecision => ({
+    id: 'd1',
+    agentId: AGENT,
+    threadId: THREAD,
+    brief: { id: 'd1', question: '¿Pago la factura de Makro?', choices: ['Pagarla hoy', 'No'], answer: { what: 'Pagarla hoy', by: 'Ana', note: 'antes del viernes' }, closed: false },
+    answeredBy: 'ana',
+    askedBy: 'ana',
+    ...p,
+  });
+  /** The decisions as the database keeps them: claimed once, in one statement. */
+  const fakeWakes = (rows: AnsweredDecision[]) => {
+    const woken = new Set<string>();
+    const store: DecisionWakeStore = {
+      due: async () => rows.filter((r) => !woken.has(r.id)),
+      claim: async (ids) => {
+        const mine = ids.filter((id) => !woken.has(id));
+        for (const id of mine) woken.add(id);
+        return mine;
+      },
+    };
+    return { store, woken };
+  };
+  const agentMessages = (h: { messages?: ChatMessage[] }) => h.messages?.filter((m) => m.authorKind === 'agent') ?? [];
+
+  it('gives the agent one turn in its chat with the answer, and only one', async () => {
+    const { store, woken } = fakeWakes([answered()]);
+    const holder: { messages?: ChatMessage[] } = {};
+    const { chatDeps, asked } = setup({ expose: holder, write: async ({ onText }) => onText('Hecho: la pago hoy.') });
+    expect(await wakeAnswered(chatDeps, store)).toBe(1);
+    expect(lastTurn(asked[0])).toContain('acaban de responder');
+    expect(lastTurn(asked[0])).toContain('«¿Pago la factura de Makro?»; respondida: Pagarla hoy, por Ana («antes del viernes»)');
+    expect(woken).toEqual(new Set(['d1']));
+    expect(agentMessages(holder)).toHaveLength(1);
+    // The next tick finds nothing to wake.
+    expect(await wakeAnswered(chatDeps, store)).toBe(0);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('a decision another path claimed first wakes nobody, and leaves no empty message', async () => {
+    const rows = [answered()];
+    const holder: { messages?: ChatMessage[] } = {};
+    const { chatDeps, asked } = setup({ expose: holder });
+    const store: DecisionWakeStore = { due: async () => rows, claim: async () => [] };
+    expect(await wakeAnswered(chatDeps, store)).toBe(0);
+    expect(asked).toHaveLength(0);
+    expect(agentMessages(holder)).toHaveLength(0);
+  });
+
+  it('several answers in one chat are one turn', async () => {
+    const second = answered({ id: 'd2', brief: { id: 'd2', question: '¿Subo el pan a 1,20 €?', choices: ['Subirlo', 'No'], answer: { what: 'no', by: 'Ana', note: null }, closed: false } });
+    const { store } = fakeWakes([answered(), second]);
+    const { chatDeps, asked } = setup();
+    expect(await wakeAnswered(chatDeps, store)).toBe(1);
+    expect(asked).toHaveLength(1);
+    expect(lastTurn(asked[0])).toContain('¿Subo el pan a 1,20 €?');
+    expect(lastTurn(asked[0])).toContain('¿Pago la factura de Makro?');
+  });
+
+  it('a busy chat claims nothing: the next tick tries again', async () => {
+    const { store, woken } = fakeWakes([answered()]);
+    const { chatDeps } = setup();
+    const start = chatDeps.chat.startReply;
+    chatDeps.chat.startReply = async () => null;
+    expect(await wakeAnswered(chatDeps, store)).toBe(0);
+    expect(woken.size).toBe(0);
+    chatDeps.chat.startReply = start;
+    expect(await wakeAnswered(chatDeps, store)).toBe(1);
+  });
+
+  it('speaks as whoever asked when the one who answered can no longer talk there; with nobody, passes it over', async () => {
+    const byBea = fakeWakes([answered({ answeredBy: 'bea', askedBy: 'ana' })]);
+    const a = setup();
+    expect(await wakeAnswered(a.chatDeps, byBea.store)).toBe(1);
+
+    const nobody = fakeWakes([answered({ answeredBy: 'bea', askedBy: null })]);
+    const b = setup();
+    expect(await wakeAnswered(b.chatDeps, nobody.store)).toBe(0);
+    expect(b.asked).toHaveLength(0);
+    expect(nobody.woken).toEqual(new Set(['d1']));
+  });
+
+  it('a job agent, or a decision asked outside the agent’s own chat, is passed over', async () => {
+    const job = fakeWakes([answered()]);
+    const a = setup({ agent: { ...finanzas, runner: 'ordago_job' } });
+    expect(await wakeAnswered(a.chatDeps, job.store)).toBe(0);
+    expect(a.asked).toHaveLength(0);
+    expect(job.woken.size).toBe(1);
+
+    const general = fakeWakes([answered()]);
+    const b = setup({ general: true });
+    expect(await wakeAnswered(b.chatDeps, general.store)).toBe(0);
+    expect(b.asked).toHaveLength(0);
+    expect(general.woken.size).toBe(1);
+  });
+
+  it('drops what it said when there was nothing to add', async () => {
+    const { store } = fakeWakes([answered()]);
+    const holder: { messages?: ChatMessage[] } = {};
+    const { chatDeps } = setup({ expose: holder, write: async ({ onText }) => onText('SIN NOVEDAD') });
+    expect(await wakeAnswered(chatDeps, store)).toBe(0);
+    expect(agentMessages(holder)).toHaveLength(0);
   });
 });
