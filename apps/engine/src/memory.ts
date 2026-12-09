@@ -248,7 +248,8 @@ class MemoryRefusal extends Error {}
 
 const ONLY_SECRETARIA = `Solo ${MAIN_AGENT_NAME} escribe en la memoria de la empresa: díselo a la persona para que se lo pase.`;
 
-const madridDay = (iso: string) =>
+/** A day as Madrid reads it: «3 dic 2026». */
+export const madridDay = (iso: string) =>
   new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
 
 const str = (input: Record<string, unknown>, key: string): string => {

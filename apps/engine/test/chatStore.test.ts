@@ -22,6 +22,26 @@ function fakeClient(usage: Record<string, number>) {
 }
 
 describe('a reply through the Messages API', () => {
+  it("answers with the model it is given (an agent's own), and says so in its usage", async () => {
+    const { client, requests } = fakeClient({ input_tokens: 1, output_tokens: 1 });
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    let model: unknown;
+    await streamWith(client as never, 'claude-sonnet-5-5')({
+      system: 'sys',
+      messages: [{ role: 'user', content: 'hola' }],
+      tools: NO_TOOLS,
+      onText: () => {},
+      onTool: () => {},
+      onUsage: (u) => {
+        model = u.model;
+      },
+    });
+    expect(requests[0]?.model).toBe('claude-sonnet-5-5');
+    expect(model).toBe('claude-sonnet-5-5');
+    await streamWith(client as never)({ system: 'sys', messages: [{ role: 'user', content: 'hola' }], tools: NO_TOOLS, onText: () => {}, onTool: () => {} });
+    expect(requests[1]?.model).toBe('claude-opus-5-5');
+  });
+
   it('asks for automatic prompt caching, and logs how much came from the cache', async () => {
     const { client, requests } = fakeClient({ input_tokens: 40, output_tokens: 10, cache_read_input_tokens: 12_000, cache_creation_input_tokens: 300 });
     const log = vi.spyOn(console, 'info').mockImplementation(() => {});

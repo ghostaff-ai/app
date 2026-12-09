@@ -24,7 +24,7 @@ function check<T>(r: { data: T; error: unknown }): T {
 const text = (t: string) => [{ type: 'text', text: t }];
 
 /** An agent as a reply needs it; `description` is its own job, which its prompt says instead of its ghost's (agentJob). */
-const CHAT_AGENT_COLUMNS = 'id, org_id, name, slug, ghost, is_main, department, runner, accounts, description, task';
+const CHAT_AGENT_COLUMNS = 'id, org_id, name, slug, ghost, is_main, department, runner, accounts, description, task, model';
 
 interface ChatAgentRow {
   id: string;
@@ -38,6 +38,7 @@ interface ChatAgentRow {
   accounts: string[] | null;
   description: string | null;
   task: string | null;
+  model: string | null;
 }
 
 const chatAgentFromRow = (r: ChatAgentRow): ChatAgent => ({
@@ -52,6 +53,7 @@ const chatAgentFromRow = (r: ChatAgentRow): ChatAgent => ({
   accounts: r.accounts,
   description: r.description,
   task: r.task,
+  model: r.model,
 });
 
 /** The most messages after a summary the engine reads at once: far past what a turn carries (context.ts). */
@@ -347,7 +349,7 @@ export const MAX_TOOL_ROUNDS = 8;
  * Its text is the model's raw deltas, as every writer's: the reply separates the
  * text before and after a tool (paragraphAfterTools in chat.ts).
  */
-export function streamWith(client: Anthropic | AnthropicVertex): Writer {
+export function streamWith(client: Anthropic | AnthropicVertex, model: string = CHAT_MODEL): Writer {
   return async ({ system, messages, tools, onText, onTool, onUsage }) => {
     // A turn's photos, then its PDFs, then its text.
     const history: Anthropic.MessageParam[] = messages.map((m) =>
@@ -364,12 +366,12 @@ export function streamWith(client: Anthropic | AnthropicVertex): Writer {
     );
     let used = NO_TOKENS;
     const done = () => {
-      log.info('engine.chat.usage.recorded', { model: CHAT_MODEL, ...used });
-      onUsage?.({ model: CHAT_MODEL, effort: CHAT_EFFORT, tokens: used, limits: null });
+      log.info('engine.chat.usage.recorded', { model, ...used });
+      onUsage?.({ model, effort: CHAT_EFFORT, tokens: used, limits: null });
     };
     for (let round = 0; ; round++) {
       const stream = client.messages.stream({
-        model: CHAT_MODEL,
+        model,
         max_tokens: 8000,
         cache_control: { type: 'ephemeral' },
         system,
@@ -408,7 +410,8 @@ export function streamWith(client: Anthropic | AnthropicVertex): Writer {
  * only reaches a project that organisation was let into.
  */
 export function writerFactory(vault: Vault, cloudToken: (orgId: string) => Promise<string | null>, runClaude: PrintRunner = runClaudePrint) {
-  return async (orgId: string, account: AiAccount, opts: { busyFails: boolean }): Promise<Writer> => {
+  return async (orgId: string, account: AiAccount, opts: { busyFails: boolean; model?: string }): Promise<Writer> => {
+    const model = opts.model ?? CHAT_MODEL;
     if (account.provider === 'vertex') {
       let accessToken: string | null;
       try {
@@ -418,11 +421,11 @@ export function writerFactory(vault: Vault, cloudToken: (orgId: string) => Promi
         throw e;
       }
       if (!accessToken) throw new AiFailure('refused', 'the organisation has no Google Cloud account');
-      return streamWith(new AnthropicVertex({ projectId: account.project, region: account.region, accessToken }));
+      return streamWith(new AnthropicVertex({ projectId: account.project, region: account.region, accessToken }), model);
     }
     const secret = await readAiSecret(vault, orgId, account);
     if (!secret) throw new AiFailure('refused', `the ${account.provider} account has nothing in the vault`);
-    if (account.provider === 'claude') return subscriptionWriter(secret, runClaude, CHAT_MODEL, { busyFails: opts.busyFails });
-    return streamWith(new Anthropic({ apiKey: secret }));
+    if (account.provider === 'claude') return subscriptionWriter(secret, runClaude, model, { busyFails: opts.busyFails });
+    return streamWith(new Anthropic({ apiKey: secret }), model);
   };
 }
