@@ -41,6 +41,7 @@ export function Bubble({
   nameColour,
   avatar,
   wide,
+  fill,
   stamp,
   stampInline,
   children,
@@ -59,6 +60,8 @@ export function Bubble({
   avatar?: ReactNode;
   /** An agent's answer: lists and long text need the room. */
   wide?: boolean;
+  /** As wide as it may be, whatever its text: a chart inside draws in the width it is given. */
+  fill?: boolean;
   /** The time and ticks; nothing is drawn when absent (a bubble that carries its own, like a voice note's). */
   stamp?: ReactNode;
   /**
@@ -86,7 +89,7 @@ export function Bubble({
   return (
     <View testID={testID} className={`flex-row px-3 ${mine ? 'justify-end' : 'justify-start'} ${tail ? 'mt-2' : 'mt-0.5'}`}>
       {mine ? null : <View style={{ width: 30 }}>{tail ? avatar : null}</View>}
-      <View className={`${mine ? 'items-end' : 'items-start ml-1'}`} style={{ maxWidth: wide ? '88%' : '78%' }}>
+      <View className={`${mine ? 'items-end' : 'items-start ml-1'}`} style={fill ? { width: wide ? '88%' : '78%', maxWidth: 560 } : { maxWidth: wide ? '88%' : '78%' }}>
         <Pressable
           onLongPress={onLongPress}
           delayLongPress={350}
@@ -98,7 +101,7 @@ export function Bubble({
           // icon beside shrinking text (a list item, a card's title) asks for that
           // marker's width more than the column has. Capped, the row gets the
           // column's width and its text wraps inside it instead of off the screen.
-          className={`${shape} max-w-full px-2.5 pb-1.5 pt-1.5`}
+          className={`${shape} max-w-full px-2.5 pb-1.5 pt-1.5 ${fill ? 'self-stretch' : ''}`}
           style={shadow}
         >
           {tail ? (

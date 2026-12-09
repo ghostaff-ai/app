@@ -1,5 +1,8 @@
 import {
   type AgentPhoto,
+  type BarsBlock,
+  type Block,
+  type CohortsBlock,
   type FigureBlock,
   type GoalBlock,
   goalVerdict,
@@ -7,12 +10,12 @@ import {
   type HeadlinesBlock,
   type ListBlock,
   type ListItemState,
-  type PhotoBlock,
   type PhotoPoint,
   type SeriesBlock,
+  type TableBlock,
 } from '@ghostaff/shared';
-import { type ReactNode, useState } from 'react';
-import { type LayoutChangeEvent, Text, View } from 'react-native';
+import { createContext, type ReactNode, useContext, useState } from 'react';
+import { type LayoutChangeEvent, ScrollView, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { shortTime } from '@/lib/chat';
 import { shortDate } from '@/lib/format';
@@ -20,7 +23,9 @@ import { usePalette } from '@/lib/theme';
 
 // An agent's photo on its page (docs/plans/ongoing/agent-photo.md): the
 // blocks it keeps, each drawn by one of the app's own pieces. The agent only
-// chooses which and gives the data; every word here is drawn as text.
+// chooses which and gives the data; every word here is drawn as text. The
+// same pieces draw a decision's blocks and those in an agent's message
+// (sede-and-trays.md, decision 7).
 
 /** A number the Spanish way, one decimal under 100: 31,5; 12.840. */
 export function formatNumber(n: number): string {
@@ -34,9 +39,20 @@ const pointLabel = (p: PhotoPoint) => (/^\d{4}-\d{2}-\d{2}$/.test(p[0]) ? shortD
 
 const VERDICTS: Record<GoalVerdict, string> = { ahead: 'Por encima del camino', on: 'En la línea', behind: 'Por debajo del camino' };
 
-function Card({ children, testID }: { children: ReactNode; testID?: string }) {
+/**
+ * What the blocks sit on: a card on a page, or sunk inside a message's bubble, which is
+ * itself the colour of a card.
+ */
+const Surface = createContext<'card' | 'sunk'>('card');
+
+export const BlockSurface = Surface.Provider;
+
+const useSurface = () => (useContext(Surface) === 'sunk' ? 'bg-sunk' : 'bg-card');
+
+function Card({ children, testID, label }: { children: ReactNode; testID?: string; label?: string }) {
+  const bg = useSurface();
   return (
-    <View testID={testID} className="mb-2.5 rounded-2xl bg-card px-4 py-3.5">
+    <View testID={testID} className={`mb-2.5 rounded-2xl ${bg} px-4 py-3.5`} accessible={label ? true : undefined} accessibilityLabel={label}>
       {children}
     </View>
   );
@@ -111,9 +127,10 @@ function GoalView({ b }: { b: GoalBlock }) {
 
 function FigureView({ b }: { b: FigureBlock }) {
   const c = usePalette();
+  const bg = useSurface();
   const up = (b.change ?? 0) >= 0;
   return (
-    <View testID="photo-figure" className="flex-1 rounded-2xl bg-card px-4 py-3.5">
+    <View testID="photo-figure" className={`flex-1 rounded-2xl ${bg} px-4 py-3.5`}>
       <Text className="text-caption text-muted" numberOfLines={2}>
         {b.title}
       </Text>
@@ -217,9 +234,9 @@ function ListView({ b }: { b: ListBlock }) {
 }
 
 /** Two figures side by side; every other block on its own row. */
-type Row = { kind: 'figures'; figures: FigureBlock[] } | { kind: 'block'; block: Exclude<PhotoBlock, FigureBlock> };
+type Row = { kind: 'figures'; figures: FigureBlock[] } | { kind: 'block'; block: Exclude<Block, FigureBlock> };
 
-export function photoRows(blocks: PhotoBlock[]): Row[] {
+export function photoRows(blocks: Block[]): Row[] {
   const rows: Row[] = [];
   for (const b of blocks) {
     const last = rows[rows.length - 1];
@@ -231,20 +248,197 @@ export function photoRows(blocks: PhotoBlock[]): Row[] {
   return rows;
 }
 
-/** One block on its own, full width: a proposal's, on its card or on the agent's page. */
-export function PhotoBlockView({ block }: { block: PhotoBlock }) {
-  return block.kind === 'figure' ? (
-    <View className="mb-2.5 flex-row">
-      <FigureView b={block} />
-    </View>
-  ) : block.kind === 'goal' ? (
-    <GoalView b={block} />
-  ) : block.kind === 'series' ? (
-    <SeriesView b={block} />
-  ) : block.kind === 'headlines' ? (
-    <HeadlinesView b={block} />
-  ) : (
-    <ListView b={block} />
+/**
+ * One block on its own, full width: a proposal's, a decision's, a message's. A kind this app doesn't know draws nothing.
+ * `marked` is what a screen reader says of a marked bar (on a decision, the one the agent proposes).
+ */
+export function BlockView({ block, marked = 'la resaltada' }: { block: Block; marked?: string }) {
+  switch (block.kind) {
+    case 'figure':
+      return (
+        <View className="mb-2.5 flex-row">
+          <FigureView b={block} />
+        </View>
+      );
+    case 'goal':
+      return <GoalView b={block} />;
+    case 'series':
+      return <SeriesView b={block} />;
+    case 'headlines':
+      return <HeadlinesView b={block} />;
+    case 'list':
+      return <ListView b={block} />;
+    case 'bars':
+      return <BarsView b={block} marked={marked} />;
+    case 'table':
+      return <TableView b={block} />;
+    case 'cohorts':
+      return <CohortsView b={block} />;
+    default:
+      return null;
+  }
+}
+
+/** An amount the Spanish way with its cents: bars compare prices, where 4,25 and 4,20 differ. */
+const amount = (n: number, unit: string | null) => {
+  const s = n.toLocaleString('es-ES', { maximumFractionDigits: 2 });
+  return unit ? `${s} ${unit}` : s;
+};
+
+/** A few values side by side; a marked bar is ink, as a series marks its last point, the rest muted. */
+function BarsView({ b, marked }: { b: BarsBlock; marked: string }) {
+  const top = Math.max(...b.bars.map((x) => x.value), 0);
+  return (
+    <Card testID="block-bars">
+      <Text accessibilityRole="header" className="mb-2 text-footnote font-semibold text-ink">
+        {b.title}
+      </Text>
+      <View className="gap-2">
+        {b.bars.map((x, i) => (
+          <View
+            key={i}
+            className="flex-row items-center"
+            accessible
+            accessibilityLabel={`${x.label}: ${amount(x.value, b.unit)}${x.marked ? `, ${marked}` : ''}`}
+          >
+            <Text className={`w-[96px] text-footnote ${x.marked ? 'font-semibold text-ink' : 'text-muted'}`} numberOfLines={2}>
+              {x.label}
+            </Text>
+            <View className="mx-2 h-3 flex-1 justify-center">
+              <View
+                className={`h-3 rounded ${x.marked ? 'bg-ink' : 'bg-muted opacity-35'}`}
+                style={{ width: `${top > 0 ? Math.max(2, (x.value / top) * 100) : 2}%` }}
+              />
+            </View>
+            {/* A fixed width, so every track is as long and the bars compare. */}
+            <Text
+              className={`w-[72px] text-right text-footnote ${x.marked ? 'font-semibold text-ink' : 'text-muted'}`}
+              style={{ fontVariant: ['tabular-nums'] }}
+              numberOfLines={1}
+            >
+              {amount(x.value, b.unit)}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </Card>
+  );
+}
+
+function TableView({ b }: { b: TableBlock }) {
+  return (
+    <Card testID="block-table">
+      <Text accessibilityRole="header" className="mb-2 text-footnote font-semibold text-ink">
+        {b.title}
+      </Text>
+      {/* More than fit on a phone scroll sideways, with the indicator saying there are more. */}
+      <ScrollView horizontal contentContainerClassName="min-w-full">
+        <View className="flex-1">
+          <View className="flex-row border-b border-line pb-1.5" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+            {b.header.map((h, j) => (
+              <Text key={j} className="min-w-[96px] flex-1 pr-2 text-caption font-semibold text-muted">
+                {h}
+              </Text>
+            ))}
+          </View>
+          {b.rows.map((r, i) => (
+            <View
+              key={i}
+              className={`flex-row py-1.5 ${i > 0 ? 'border-t border-line' : ''}`}
+              accessible
+              accessibilityLabel={r.map((cell, j) => `${b.header[j] ?? ''}: ${cell || '—'}`).join(', ')}
+            >
+              {r.map((cell, j) => (
+                <Text key={j} className="min-w-[96px] flex-1 pr-2 text-footnote text-ink">
+                  {cell}
+                </Text>
+              ))}
+            </View>
+          ))}
+        </View>
+      </ScrollView>
+    </Card>
+  );
+}
+
+/** The cohort drawn in the accent: the one the agent names, else the newest. */
+export const highlightedCohort = (b: CohortsBlock) => b.cohorts.find((c) => c.label === b.highlight) ?? b.cohorts[b.cohorts.length - 1]!;
+
+/** «mes 3», or «3» when the agent didn't say what a step is. */
+const step = (b: CohortsBlock, i: number) => (b.period ? `${b.period} ${i}` : String(i));
+
+/**
+ * Cohorts as lines, one per cohort, from period 0: the highlighted one in the accent and on top, the
+ * rest muted, with the label of the highlighted and of the oldest where their lines end.
+ */
+function CohortsView({ b }: { b: CohortsBlock }) {
+  const c = usePalette();
+  const [w, onLayout] = useWidth();
+  const h = 132;
+  const pad = 4;
+  const room = 72; // for the labels at the lines' ends
+  const top = highlightedCohort(b);
+  const oldest = b.cohorts[0]!;
+  const steps = Math.max(...b.cohorts.map((x) => x.values.length));
+  const vals = b.cohorts.flatMap((x) => x.values);
+  const lo = Math.min(0, ...vals);
+  const hi = Math.max(...vals);
+  const x = (i: number) => pad + (steps > 1 ? (i / (steps - 1)) * (w - 2 * pad - room) : 0);
+  const y = (v: number) => (hi === lo ? h / 2 : pad + (1 - (v - lo) / (hi - lo)) * (h - 2 * pad - 14));
+  const end = (v: number[]) => ({ x: x(v.length - 1), y: y(v[v.length - 1]!) });
+  const labelled = top === oldest ? [top] : [oldest, top];
+  // Two labels on top of each other (ends close in both x and y): the highlighted one moves a line away, inside the drawing.
+  const ys = labelled.map((k) => end(k.values).y + 3.5);
+  const ends = labelled.map((k) => end(k.values).x);
+  if (ys.length === 2 && Math.abs(ends[0]! - ends[1]!) < 60 && Math.abs(ys[0]! - ys[1]!) < 12) ys[1] = ys[0]! + (ys[1]! >= ys[0]! && ys[0]! + 12 <= h - 16 ? 12 : -12);
+  const inside = (v: number) => Math.min(h - 16, Math.max(10, v));
+  const now = top.values[top.values.length - 1]!;
+  const said = b.cohorts.map((k) => `${k.label}, ${step(b, k.values.length - 1)}: ${withUnit(k.values[k.values.length - 1]!, b.unit)}`).join('; ');
+  const line = (k: CohortsBlock['cohorts'][number], i: number) => (
+    <Polyline
+      key={i}
+      points={k.values.map((v, j) => `${x(j)},${y(v)}`).join(' ')}
+      fill="none"
+      stroke={k === top ? c.accent : c.muted}
+      strokeOpacity={k === top ? 1 : 0.4}
+      strokeWidth={k === top ? 2.6 : 1.5}
+      strokeLinejoin="round"
+    />
+  );
+  return (
+    <Card testID="block-cohorts" label={`${b.title}. ${said}`}>
+      <View className="flex-row items-baseline justify-between">
+        <Text className="mr-2 flex-1 text-footnote text-muted">{b.title}</Text>
+        <Text className="font-display-medium text-title3 text-ink">{withUnit(now, b.unit)}</Text>
+      </View>
+      <Text className="text-caption text-muted">
+        {top.label}, {step(b, top.values.length - 1)}
+      </Text>
+      <View testID="block-cohorts-chart" onLayout={onLayout} style={{ height: h, marginTop: 6 }}>
+        {w > 0 ? (
+          <Svg width={w} height={h}>
+            {b.cohorts.map((k, i) => (k === top ? null : line(k, i)))}
+            {/* A cohort of one period has no line to draw yet: its dot. */}
+            {b.cohorts.map((k, i) => (k === top || k.values.length > 1 ? null : <Circle key={`d${i}`} cx={x(0)} cy={y(k.values[0]!)} r={2.5} fill={c.muted} fillOpacity={0.6} />))}
+            {line(top, -1)}
+            <Circle cx={end(top.values).x} cy={end(top.values).y} r={3.5} fill={c.accent} />
+            {labelled.map((k, i) => (
+              <SvgText key={k.label} x={end(k.values).x + 6} y={inside(ys[i]!)} fontSize={10} fill={k === top ? c.ink : c.muted} fontWeight={k === top ? '600' : '400'}>
+                {k.label}
+              </SvgText>
+            ))}
+            <SvgText x={pad} y={h - 2} fontSize={10} fill={c.muted}>
+              {step(b, 0)}
+            </SvgText>
+            {steps > 1 ? (
+              <SvgText x={x(steps - 1)} y={h - 2} fontSize={10} fill={c.muted} textAnchor="end">
+                {step(b, steps - 1)}
+              </SvgText>
+            ) : null}
+          </Svg>
+        ) : null}
+      </View>
+    </Card>
   );
 }
 
@@ -262,7 +456,7 @@ export function PhotoView({ photo, agentName }: { photo: AgentPhoto; agentName: 
             {r.figures.length === 1 ? <View className="flex-1" /> : null}
           </View>
         ) : (
-          <PhotoBlockView key={i} block={r.block} />
+          <BlockView key={i} block={r.block} />
         ),
       )}
       {photo.blocks.length ? (

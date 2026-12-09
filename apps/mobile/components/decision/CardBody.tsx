@@ -5,7 +5,7 @@ import type { ComponentRef, ReactNode, Ref } from 'react';
 import { type AccessibilityActionEvent, type AccessibilityActionInfo, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { CardOrigin } from '@/components/card/CardOrigin';
 import { GlowingGhost } from '@/components/ghost/GlowingGhost';
-import { PhotoBlockView } from '@/components/photo/PhotoView';
+import { BlockView } from '@/components/photo/PhotoView';
 import { DecisionBlocks } from '@/components/decision/DecisionBlocks';
 import { choicesOf, pickLabel } from '@/lib/deck';
 import { dueLabel, shortDate } from '@/lib/format';
@@ -145,7 +145,7 @@ export function CardBody({
 
       {card.proposal ? (
         <View className="mt-6">
-          <PhotoBlockView block={card.proposal.block} />
+          <BlockView block={card.proposal.block} />
           {card.context ? (
             <Text className="mt-2 text-base leading-6 text-ink" selectable>
               {card.context}

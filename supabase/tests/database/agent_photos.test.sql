@@ -2,7 +2,7 @@
 -- may see the agent reads it, nobody else does, another organisation never does, and only the
 -- engine writes it.
 begin;
-select plan(11);
+select plan(20);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -31,6 +31,9 @@ insert into public.agent_photos (agent_id, org_id, blocks, sha) values
 -- A block each of two agents proposes (20261129370000_photo_proposals.sql): Legal's, which Beto doesn't see, and Redes', in the other organisation.
 update public.agent_photos set proposal = '{"title":"Contratos","why":null,"block":{"kind":"figure","title":"Contratos","value":3}}'
   where agent_id in ('30000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003');
+-- The whole photo, as the app draws it from 2026-12-09 (20261209960000_photo_drawn_blocks.sql): a cohorts block, and Legal's proposal.
+update public.agent_photos set drawn_blocks = '[{"kind":"cohorts","title":"Vuelven","unit":"%","period":"mes","cohorts":[{"label":"oct","values":[100,40]}],"highlight":null}]'
+  where agent_id = '30000000-0000-0000-0000-000000000001';
 
 select throws_ok(
   $$ insert into public.agent_photos (agent_id, org_id, sha) values ('30000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000001', 'x') $$,
@@ -41,6 +44,31 @@ select throws_ok(
 select throws_ok(
   $$ update public.agent_photos set proposal = '[]' where agent_id = '30000000-0000-0000-0000-000000000001' $$,
   '23514', null, 'a proposal is one block, never a list');
+select throws_ok(
+  $$ update public.agent_photos set drawn_blocks = (select jsonb_agg(x) from generate_series(1, 13) x) where agent_id = '30000000-0000-0000-0000-000000000001' $$,
+  '23514', null, 'the whole photo has at most twelve blocks too');
+select throws_ok(
+  $$ update public.agent_photos set drawn_proposal = '[]' where agent_id = '30000000-0000-0000-0000-000000000001' $$,
+  '23514', null, '... and its proposal is one block');
+
+-- The engine deployed before the migration writes only `blocks` and `proposal`: the whole photo follows them.
+select is(
+  (select drawn_proposal->>'title' from public.agent_photos where agent_id = '30000000-0000-0000-0000-000000000002'),
+  'Contratos', 'a proposal written only the old way is the whole proposal too');
+update public.agent_photos set blocks = '[{"kind":"figure","title":"Firmados","value":2}]' where agent_id = '30000000-0000-0000-0000-000000000002';
+select is(
+  (select drawn_blocks->0->>'title' from public.agent_photos where agent_id = '30000000-0000-0000-0000-000000000002'),
+  'Firmados', '... and so are blocks written only the old way');
+-- The new engine writes all four: what it gives the whole photo stays.
+update public.agent_photos set blocks = '[]', drawn_blocks = '[{"kind":"cohorts","title":"Nuevo"}]' where agent_id = '30000000-0000-0000-0000-000000000002';
+select is(
+  (select drawn_blocks->0->>'title' from public.agent_photos where agent_id = '30000000-0000-0000-0000-000000000002'),
+  'Nuevo', 'a write of the whole photo is kept as written');
+insert into public.agent_photos (agent_id, org_id, sha, blocks, drawn_blocks) values
+  ('30000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000002', 'a4', '[{"kind":"list","title":"Viejo","items":[]}]', '[{"kind":"cohorts","title":"Entero"}]');
+select is(
+  (select drawn_blocks->0->>'title' from public.agent_photos where agent_id = '30000000-0000-0000-0000-000000000004'),
+  'Entero', '... also when it is the first');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';
@@ -52,6 +80,17 @@ select is(
   (select count(*)::int from public.agent_photos where proposal is not null),
   0,
   '... nor the proposal of an agent they may not see, nor another organisation''s');
+select is(
+  (select array_agg(drawn_blocks->0->>'kind') from public.agent_photos),
+  array['cohorts'],
+  '... and reads the whole photo');
+select is(
+  (select count(*)::int from public.agent_photos where drawn_proposal is not null),
+  0,
+  '... but no whole proposal of an agent they may not see, nor another organisation''s');
+select throws_ok(
+  $$ update public.agent_photos set drawn_blocks = '[]' $$,
+  '42501', null, '... and changes none of it: only the engine writes it');
 select throws_ok(
   $$ update public.agent_photos set sha = 'x' $$,
   '42501', null, '... and changes none');
@@ -68,8 +107,8 @@ select throws_ok($$ delete from public.agent_photos $$, '42501', null, '... and 
 
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000c", "role": "authenticated"}';
 select is(
-  (select array_agg(agent_id::text) from public.agent_photos),
-  array['30000000-0000-0000-0000-000000000003'],
+  (select array_agg(agent_id::text order by agent_id) from public.agent_photos),
+  array['30000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000004'],
   'another organisation''s owner reads only her own');
 
 select * from finish();

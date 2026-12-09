@@ -42,7 +42,8 @@ import type { AgentDraft, RoutineDraft } from '../agentDrafts';
 import { INTERVIEW_STATUSES, type InterviewStatus, type SpaceInterview } from '../interview';
 import { checkInOf, isCheckInKey, type CheckInKey } from '../checkIns';
 import { isWayKey, WAY_ANSWERS, type WayAnswer, type WayInRow, type WayKey } from '../waysIn';
-import type { AgentPhoto, DecisionBlock, PhotoBlock, PhotoProposal, SkippedBlock } from '../photo';
+import { drawableBlock, drawableBlocks } from '../blocks';
+import type { AgentPhoto, PhotoProposal, SkippedBlock } from '../photo';
 import type { Tray, TrayAction, TrayItem, TrayItemContent } from '../trays';
 import { agentMemoryDir, COMPANY_MEMORY_DIR, memoryPath } from '../memory';
 
@@ -113,7 +114,7 @@ export function decisionFromRow(r: DecisionRow): Decision {
     options: r.options ?? [],
     recommendedOption: r.recommended_option ?? null,
     highStakes: !!r.high_stakes,
-    blocks: storedBlocks(r.blocks),
+    blocks: drawableBlocks(r.blocks),
     agent: r.agent ?? null,
     answer:
       r.answer && r.answered_at
@@ -131,32 +132,6 @@ export function decisionFromRow(r: DecisionRow): Decision {
     closedAt: r.closed_at,
     origin: r.origin_message ? { messageId: r.origin_message } : null,
   };
-}
-
-/** The kinds of block this app draws on a decision: a kind from a newer sync is left out, never a crash. */
-const DRAWN_KINDS: ReadonlySet<string> = new Set(['goal', 'figure', 'series', 'headlines', 'list', 'bars', 'table'] satisfies DecisionBlock['kind'][]);
-
-/** A row's `blocks`, as the sync wrote them (record/sync.ts): only what this app knows how to draw. */
-export function storedBlocks(v: unknown): DecisionBlock[] {
-  if (!Array.isArray(v)) return [];
-  return v.filter((b): b is DecisionBlock => !!b && typeof b === 'object' && DRAWN_KINDS.has(String((b as { kind?: unknown }).kind)) && drawable(b as Record<string, unknown>));
-}
-
-/** The lists a block's view maps over are there: what the row holds was written by a sync that may be newer. */
-function drawable(b: Record<string, unknown>): boolean {
-  switch (b.kind) {
-    case 'bars':
-      return typeof b.title === 'string' && Array.isArray(b.bars);
-    case 'table':
-      return typeof b.title === 'string' && Array.isArray(b.header) && Array.isArray(b.rows) && b.rows.every(Array.isArray);
-    case 'series':
-    case 'goal':
-      return typeof b.title === 'string' && Array.isArray(b.points);
-    case 'list':
-      return typeof b.title === 'string' && Array.isArray(b.items);
-    default:
-      return true;
-  }
 }
 
 const DECISION_COLUMNS =
@@ -2289,19 +2264,29 @@ export function agentRunFromRow(r: AgentRunRow): AgentRun {
   };
 }
 
+/** A photo's row as this app reads it: `drawn_*`, the whole photo (`blocks` and `proposal` are for older apps, photoForOlderApps). */
 interface AgentPhotoRow {
   agent_id: string;
-  blocks: PhotoBlock[];
-  proposal: PhotoProposal | null;
+  drawn_blocks: unknown;
+  drawn_proposal: unknown;
   skipped: SkippedBlock[];
   updated_at: string;
   error: string | null;
 }
 
-const AGENT_PHOTO_COLUMNS = 'agent_id, blocks, proposal, skipped, updated_at, error';
+const AGENT_PHOTO_COLUMNS = 'agent_id, drawn_blocks, drawn_proposal, skipped, updated_at, error';
+
+/** A stored proposal, if this app can draw its block: what the row holds was written by an engine that may be newer. */
+export function drawableProposal(v: unknown): PhotoProposal | null {
+  if (!v || typeof v !== 'object') return null;
+  const p = v as { title?: unknown; why?: unknown; block?: unknown };
+  const block = drawableBlock(p.block);
+  if (!block || typeof p.title !== 'string') return null;
+  return { title: p.title, why: typeof p.why === 'string' ? p.why : null, block };
+}
 
 function agentPhotoFromRow(r: AgentPhotoRow): AgentPhoto {
-  return { agentId: r.agent_id, blocks: r.blocks, proposal: r.proposal, skipped: r.skipped, updatedAt: r.updated_at, error: r.error };
+  return { agentId: r.agent_id, blocks: drawableBlocks(r.drawn_blocks), proposal: drawableProposal(r.drawn_proposal), skipped: r.skipped, updatedAt: r.updated_at, error: r.error };
 }
 
 /** Every photo of the organisation's agents the person may see: Empresa's «Cómo va cada área» (agent-photo.md PR 4). */
@@ -2365,14 +2350,17 @@ export async function listPhotoProposals(client: SupabaseClient, orgId: string):
   const [{ data, error }, levels] = await Promise.all([
     client
       .from('agent_photos')
-      .select('agent_id, proposal, updated_at, proposal_origin_message, proposal_origin_title, agents(name, ghost)')
+      .select('agent_id, proposal:drawn_proposal, updated_at, proposal_origin_message, proposal_origin_title, agents(name, ghost)')
       .eq('org_id', orgId)
-      .not('proposal', 'is', null)
-      .returns<PhotoProposalRow[]>(),
+      .not('drawn_proposal', 'is', null)
+      .returns<Array<Omit<PhotoProposalRow, 'proposal'> & { proposal: unknown }>>(),
     myAgentLevels(client, orgId),
   ]);
   if (error) throw error;
-  return (data ?? []).filter((r) => levels[r.agent_id] === 'talk').map((r) => proposalCardFromRow(r, orgId));
+  return (data ?? []).flatMap((r) => {
+    const proposal = drawableProposal(r.proposal);
+    return proposal && levels[r.agent_id] === 'talk' ? [proposalCardFromRow({ ...r, proposal }, orgId)] : [];
+  });
 }
 
 /** «Añadir» or «Ahora no» to the block an agent proposes: the engine writes it into its record, as this person. */

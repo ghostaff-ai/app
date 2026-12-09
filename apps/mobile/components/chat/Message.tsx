@@ -1,4 +1,4 @@
-import { type ActionPart, type ChatMessage, type EditableField, type ForwardPart, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isProposalQuotePart, isForwardPart, isGuidePart, isKeyAskPart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageText, type QuotePart, type Reaction, reactionChips, splitMentions } from '@ghostaff/shared';
+import { type ActionPart, type BlockKind, blockTitle, type ChatMessage, type EditableField, type ForwardPart, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isProposalQuotePart, isForwardPart, isGuidePart, isKeyAskPart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageBlocks, messageText, type QuotePart, type Reaction, reactionChips, splitMentions } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, PanResponder, Platform, Pressable, Text, View } from 'react-native';
@@ -13,6 +13,7 @@ import { QuickReplies } from '@/components/chat/QuickReplies';
 import type { QuickPicks } from '@/lib/hooks/useQuickPicks';
 import { WayInCard, type WayInControls } from '@/components/chat/WayInCard';
 import { Markdown } from '@/components/chat/Markdown';
+import { MessageBlocks } from '@/components/chat/MessageBlocks';
 import { VoiceNote } from '@/components/chat/VoiceNote';
 import { AgentAudio } from '@/components/chat/AgentAudio';
 import { ArrowUUpLeft, ChatCircleDots, Clock, Icon, Microphone, Prohibit, ShareFat } from '@/components/icons';
@@ -85,6 +86,18 @@ function RoutineLine({ title, question }: { title: string | null; question: bool
     </View>
   );
 }
+
+/** What a screen reader calls each block an agent draws in its message. */
+const BLOCK_NOUNS: Record<BlockKind, string> = {
+  goal: 'meta',
+  figure: 'cifra',
+  series: 'gráfico',
+  headlines: 'bloque',
+  list: 'lista',
+  bars: 'gráfico',
+  table: 'tabla',
+  cohorts: 'gráfico',
+};
 
 /** A voice note's message: the tags written before the audio, the audio, and its transcript after it. */
 function voiceOf(message: ChatMessage) {
@@ -586,7 +599,9 @@ export function MessageView({
   if (message.authorKind === 'agent') {
     // What a run left in its outbox (phone-first-replies.md): a picture in the bubble, a PDF as a card that opens it.
     const files = message.parts.filter(isDocumentPart);
-    const said = text || [...audio.map((a) => `audio «${a.title}»`), ...files.map((f) => f.name)].join(', ');
+    // What it drew (sede-and-trays.md, decision 7): the bubble takes its whole width, so a chart has room.
+    const drawn = messageBlocks(message.parts);
+    const said = [text, ...drawn.map((b) => `${BLOCK_NOUNS[b.kind]} «${blockTitle(b)}»`), ...audio.map((a) => `audio «${a.title}»`), ...files.map((f) => f.name)].filter(Boolean).join(', ');
     const picture = <Image source={GHOSTS[ghost ?? 'base'].picture} style={{ width: 28, height: 28 }} resizeMode="contain" />;
     // Its ghost opens its desk, from any chat (as its name on top of its own chat does): from its
     // own chat on a phone it takes the chat's place, as «Su mesa» does; on a desktop the desk stands
@@ -616,6 +631,7 @@ export function MessageView({
         nameColour={colour}
         avatar={face}
         wide
+        fill={drawn.length > 0}
         stamp={<Stamp time={time} mine={false} />}
         accessibilityLabel={`${message.authorName}: ${said}`}
         below={below}
@@ -624,6 +640,7 @@ export function MessageView({
         {message.routineId ? <RoutineLine title={routineTitle ?? null} question={routineQuestion} /> : null}
         <StatusLine message={message} />
         {text ? <Markdown text={text} names={names} /> : null}
+        <MessageBlocks blocks={drawn} />
         {audio.map((a) => (
           <AgentAudio key={a.path} part={a} />
         ))}

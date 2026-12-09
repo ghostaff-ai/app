@@ -7,7 +7,7 @@ import {
   type RecordDecision,
 } from './porDecidir';
 import { readDecisionBlocks } from './decisionBlocks';
-import type { DecisionBlock } from '../photo';
+import type { Block } from '../blocks';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DecisionRow } from '../services';
 
@@ -43,7 +43,7 @@ export interface DecisionUpsert {
   recommended_option: string | null;
   high_stakes: boolean;
   /** What the agent drew (`bloques`), as the app draws it; null when none can be drawn. */
-  blocks: DecisionBlock[] | null;
+  blocks: Block[] | null;
   agent_id: string | null;
   source_commit: string | null;
   synced_at: string;
@@ -60,7 +60,7 @@ export interface DecisionUpsert {
 }
 
 /** A file's `bloques` as the row keeps them: what can be drawn, or null. */
-function drawn(bloques: unknown[] | undefined): DecisionBlock[] | null {
+function drawn(bloques: unknown[] | undefined): Block[] | null {
   const { blocks } = readDecisionBlocks(bloques);
   return blocks.length ? blocks : null;
 }

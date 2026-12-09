@@ -12,7 +12,7 @@
 // 12). Every report syncs the
 // organisation's record, so a decision the agent opened is in the inbox at once.
 
-import { atLimit, audioLines, type KeyAskPart, type ChatMessage, fileLine, isDocumentPart, type Limits, limitsFromEvent, messageText, type TokenUsage, tokensFromUsage } from '@ghostaff/shared';
+import { atLimit, audioLines, blocksLines, type KeyAskPart, type ChatMessage, fileLine, isDocumentPart, type Limits, limitsFromEvent, messageText, type TokenUsage, tokensFromUsage } from '@ghostaff/shared';
 import { dropOutbox, type OutboxItem, postOutbox, type RunOutboxStore } from './runOutbox';
 import type { Card, ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { Refusal } from './connections';
@@ -137,7 +137,7 @@ export function indication(thread: ChatThreadHead, messages: ChatMessage[]): str
   const lines = messages
     .filter((m) => m.authorKind === 'person' || m.state === 'done')
     .flatMap((m) => {
-      const body = [messageText(m.parts).trim(), ...audioLines(m.parts), ...m.parts.filter(isDocumentPart).map((p) => fileLine(p))].filter(Boolean).join('\n\n');
+      const body = [messageText(m.parts).trim(), ...blocksLines(m.parts), ...audioLines(m.parts), ...m.parts.filter(isDocumentPart).map((p) => fileLine(p))].filter(Boolean).join('\n\n');
       const who = m.authorKind === 'agent' ? 'agente' : 'persona';
       return body ? [`<mensaje de="${esc(m.authorName)}" tipo="${who}">${esc(body)}</mensaje>`] : [];
     });

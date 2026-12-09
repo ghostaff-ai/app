@@ -17,7 +17,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type AgentGhost, atLimit, type ChatMessage, interviewProgress, isDocumentPart, isForwardPart, isVoicePart, type Limits, MAIN_AGENT_NAME, messageText, type OrganizationKind, splitMentions, type TokenUsage } from '@ghostaff/shared';
-import type { AccountAskPart, ActionPart, DecisionPart, EditableField, GuidePart, KeyAskPart, QuickRepliesPart, WayInPart } from '@ghostaff/shared';
+import type { AccountAskPart, ActionPart, BlocksPart, DecisionPart, EditableField, GuidePart, KeyAskPart, QuickRepliesPart, WayInPart } from '@ghostaff/shared';
 import type { CheckInKey } from '@ghostaff/shared';
 import { checkInLine } from './checkIns';
 import { wayTools, type WaysInStore, WAYS_LINE } from './waysIn';
@@ -41,6 +41,7 @@ import { type AsPerson, settingsTools, unaskedSettingsTools } from './settings';
 import { type AgentTools, mergeTools, NO_TOOLS, restrictTo } from './tools';
 import { LIST_TOOL, READ_TOOL, type RecordReader, recordTools, SEARCH_TOOL } from './recordTools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_FILES, ownMemoryLines } from './memory';
+import { BLOCKS_LINE, BLOCKS_TOOL, BLOCKS_TOOLS, drawBlocks } from './messageBlocks';
 import { PHOTO_WRITE, type PhotoDeps, photoLines, photoTools } from './photo';
 import { type TrayDeps, trayLines, trayTools } from './trays';
 import { givenByPerson, READ_LINK } from './links';
@@ -211,7 +212,7 @@ export interface ChatStore extends ContextStore {
 }
 
 /** A card in an agent's message, after its text. */
-export type Card = ActionPart | AccountAskPart | GuidePart | DecisionPart | QuickRepliesPart | WayInPart | KeyAskPart;
+export type Card = ActionPart | AccountAskPart | GuidePart | DecisionPart | QuickRepliesPart | WayInPart | KeyAskPart | BlocksPart;
 
 export interface ModelTurn {
   role: 'user' | 'assistant';
@@ -569,6 +570,7 @@ export function systemPrompt(
     `De la conversación ves un resumen de lo antiguo y los últimos mensajes; si necesitas el detalle exacto de algo anterior, búscalo con ${CONVERSATION_TOOL} antes de suponerlo.`,
     'Contesta en español, en primera persona y de tú, concreto y sin fórmulas de cortesía.',
     CHAT_REPLY_SHAPE,
+    BLOCKS_LINE,
     ...reachLines(opts.accounts ?? [], opts.canAsk ?? false, opts.canGuide ?? false, !!opts.memory),
     ...(opts.memory ? memoryLines(opts.space ?? 'company') : []),
     ...(opts.memory === 'read' ? MEMORY_READER_LINES : opts.memory === 'write' ? keeperLines(opts.space ?? 'company') : []),
@@ -839,6 +841,17 @@ async function writeReply(
           showCards();
         }
         return offered.outcome;
+      }
+      if (name === BLOCKS_TOOL) {
+        const drawn = drawBlocks(
+          input,
+          cards.find((c): c is BlocksPart => c.type === 'blocks'),
+        );
+        if (drawn.part) {
+          cards.push(drawn.part);
+          showCards();
+        }
+        return drawn.outcome;
       }
       if (name === GUIDE_TOOL && deps.guides) {
         const started = await proposeGuide(
@@ -1130,7 +1143,8 @@ async function orgReach(deps: ChatDeps, orgId: string) {
           return NO_TOOLS;
         })
       : NO_TOOLS;
-    let mine = restrictTo(mail.specs.length ? mergeTools(tools, mail) : tools, who.accounts);
+    // Every agent may draw its numbers in its message (messageBlocks.ts).
+    let mine = mergeTools(BLOCKS_TOOLS, restrictTo(mail.specs.length ? mergeTools(tools, mail) : tools, who.accounts));
     // A guided access is this agent's own identity in the app: only it gets the tool, whatever agents.accounts says.
     // Reading them failing must not cost the reply, which has already started.
     if (deps.guidedToolsFor) {

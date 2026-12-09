@@ -1,7 +1,7 @@
 import type { PhotoProposal } from '@ghostaff/shared';
 import { Text, View } from 'react-native';
 import { Button, ErrorText } from '@/components/ui';
-import { PhotoBlockView } from './PhotoView';
+import { BlockView } from './PhotoView';
 
 // A block an agent proposes for its photo, on its page (agent-photo.md, PR 3):
 // drawn as it would be, with why, and «Ahora no» or «Añadir» for whoever may
@@ -26,7 +26,7 @@ export function ProposalView({
     <View testID="photo-proposal" className="mt-2">
       <Text className="mb-2 ml-1 text-footnote text-muted">{agentName} propone añadir</Text>
       <View style={{ opacity: 0.72 }}>
-        <PhotoBlockView block={proposal.block} />
+        <BlockView block={proposal.block} />
       </View>
       {proposal.why ? <Text className="mb-3 ml-1 text-[15px] leading-[21px] text-ink">{proposal.why}</Text> : null}
       {canAnswer ? (

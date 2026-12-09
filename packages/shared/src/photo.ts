@@ -1,86 +1,9 @@
 // An agent's photo (docs/plans/ongoing/agent-photo.md): the blocks it keeps
-// on its page, chosen from a fixed catalogue and drawn by the app. The agent
-// writes them in its record (record/photo.ts reads the file); the database's
-// `agent_photos` holds what the app draws. Pure, no I/O.
+// on its page, chosen from a fixed catalogue (blocks.ts) and drawn by the app.
+// The agent writes them in its record (record/photo.ts reads the file); the
+// database's `agent_photos` holds what the app draws. Pure, no I/O.
 
-/** A point of a series: its day (`YYYY-MM-DD`) or a label, and its value. */
-export type PhotoPoint = [string, number];
-
-/** A goal: where it started, where it is, where it has to get and by when. Its verdict is ours (goalVerdict). */
-export interface GoalBlock {
-  kind: 'goal';
-  title: string;
-  unit: string | null;
-  /** Where it started, on `from`. */
-  base: number;
-  from: string;
-  target: number;
-  /** The day it has to be reached. */
-  by: string;
-  /** What happened, oldest first; the last point is where it is now. */
-  points: PhotoPoint[];
-}
-
-/** A number with how it moved against its last period. */
-export interface FigureBlock {
-  kind: 'figure';
-  title: string;
-  value: number;
-  unit: string | null;
-  /** The change against the last period, as a fraction: 0.06 is +6 %. */
-  change: number | null;
-  period: string | null;
-}
-
-export interface SeriesBlock {
-  kind: 'series';
-  title: string;
-  unit: string | null;
-  shape: 'lines' | 'bars';
-  points: PhotoPoint[];
-}
-
-/** What the agent did last, in three lines: did, found, changes. */
-export interface HeadlinesBlock {
-  kind: 'headlines';
-  did: string | null;
-  found: string | null;
-  changes: string | null;
-}
-
-export type ListItemState = 'waiting' | 'done' | 'planned' | 'failed';
-
-export interface ListBlock {
-  kind: 'list';
-  title: string;
-  items: { title: string; detail: string | null; state: ListItemState | null }[];
-}
-
-export type PhotoBlock = GoalBlock | FigureBlock | SeriesBlock | HeadlinesBlock | ListBlock;
-
-/** A few values side by side, one of them marked (the one the agent proposes, or yours). A decision's own. */
-export interface BarsBlock {
-  kind: 'bars';
-  title: string;
-  unit: string | null;
-  bars: { label: string; value: number; marked: boolean }[];
-}
-
-/** A comparison: a header and rows of cells, each row as long as the header. A decision's own. */
-export interface TableBlock {
-  kind: 'table';
-  title: string;
-  header: string[];
-  rows: string[][];
-}
-
-/**
- * What an agent draws on a decision (empresa-equipo-decision.md, decision 10; por-decidir `bloques`): the
- * photo's blocks, and bars and a table. Drawn by the app, never free HTML.
- */
-export type DecisionBlock = PhotoBlock | BarsBlock | TableBlock;
-
-export const DECISION_BLOCK_LIMITS = { blocks: 6, bars: 12, columns: 5, rows: 12 } as const;
+import { type Block, forOlderApps, type GoalBlock } from './blocks';
 
 /** A block the file had and Ghostaff could not draw: its place in the file and why. */
 export interface SkippedBlock {
@@ -94,19 +17,16 @@ export interface SkippedBlock {
  * One at a time per agent.
  */
 export interface PhotoProposal {
-  /** What names it in the answer: its block's title (a headlines block's is «Titulares»). */
+  /** What names it in the answer: its block's title (blockTitle). */
   title: string;
   /** Why the agent thinks it is worth keeping, in one sentence. */
   why: string | null;
-  block: PhotoBlock;
+  block: Block;
 }
-
-/** How a proposal is named: its block's title, or «Titulares», which has none. */
-export const proposalTitle = (b: PhotoBlock): string => (b.kind === 'headlines' ? 'Titulares' : b.title);
 
 export interface AgentPhoto {
   agentId: string;
-  blocks: PhotoBlock[];
+  blocks: Block[];
   /** The block it proposes adding, waiting for an answer; null when none. */
   proposal: PhotoProposal | null;
   skipped: SkippedBlock[];
@@ -116,7 +36,16 @@ export interface AgentPhoto {
   error: string | null;
 }
 
-export const PHOTO_LIMITS = { blocks: 12, points: 200, items: 20, text: 200, fileBytes: 20_000, declined: 30 } as const;
+export const PHOTO_LIMITS = { blocks: 12, fileBytes: 20_000, declined: 30 } as const;
+
+/**
+ * A photo as the apps from before 2026-12-09 read it (`agent_photos.blocks` and `.proposal`): they draw
+ * it unchecked and would crash on a kind added since, so each such block becomes a list naming it. The
+ * app from then on reads `drawn_blocks` and `drawn_proposal`, whole. Goes once no supported build reads them.
+ */
+export function photoForOlderApps(blocks: Block[], proposal: PhotoProposal | null): { blocks: Block[]; proposal: PhotoProposal | null } {
+  return { blocks: blocks.map(forOlderApps), proposal: proposal && { ...proposal, block: forOlderApps(proposal.block) } };
+}
 
 export type GoalVerdict = 'ahead' | 'on' | 'behind';
 
