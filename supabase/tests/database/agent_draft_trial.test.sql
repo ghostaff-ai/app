@@ -1,4 +1,4 @@
--- A draft's trial (20261209800001_agent_draft_trial.sql, agent-builder.md slice 3): the engine keeps
+-- A draft's trial (20261209970000_agent_draft_trial.sql, agent-builder.md slice 3): the engine keeps
 -- what the trial answered in the draft, as the owner who asked for it. A member and another
 -- organisation's owner can't, and a draft no longer open takes no trial.
 begin;
