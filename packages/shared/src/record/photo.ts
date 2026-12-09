@@ -65,6 +65,9 @@ function num(v: unknown, field: string): number {
   return v;
 }
 
+/** The field readers the photo's blocks use, for the blocks of a decision (decisionBlocks.ts): the same words and limits. */
+export const blockFields = { text, optText, num, isMap };
+
 const optNum = (v: unknown, field: string): number | null => (v === undefined || v === null ? null : num(v, field));
 
 /** A series' points: `[[día o etiqueta, valor], …]`. */
@@ -143,8 +146,8 @@ function list(b: Map): ListBlock {
 
 const READERS: Record<(typeof PHOTO_TYPES)[number], (b: Map) => PhotoBlock> = { meta: goal, cifra: figure, serie: series, titulares: headlines, lista: list };
 
-/** One block as the agent wrote it, or why it can't be drawn. */
-function readBlock(b: unknown): PhotoBlock {
+/** One block as the agent wrote it, or why it can't be drawn: a photo's, or one drawn on a decision (decisionBlocks.ts). */
+export function readPhotoBlock(b: unknown): PhotoBlock {
   if (!isMap(b)) throw new Error('no es un mapa');
   const read = READERS[String(b.tipo) as keyof typeof READERS];
   if (!read) throw new Error(`tipo «${String(b.tipo)}» no existe; los tipos son ${PHOTO_TYPES.join(', ')}`);
@@ -156,7 +159,7 @@ const sameTitle = (a: string, b: string) => a.trim().toLocaleLowerCase('es') ===
 /** `propuesta`: one block and why, or why it can't be shown. */
 function readProposal(p: unknown, blocks: PhotoBlock[], declined: string[]): PhotoProposal {
   if (!isMap(p)) throw new Error('debe ser un mapa con motivo y bloque');
-  const block = readBlock(p.bloque);
+  const block = readPhotoBlock(p.bloque);
   const title = proposalTitle(block);
   if (declined.some((d) => sameTitle(d, title))) throw new Error(`«${title}» ya lo descartaron`);
   if (blocks.some((b) => sameTitle(proposalTitle(b), title))) throw new Error(`ya hay un bloque «${title}»`);
@@ -187,7 +190,7 @@ export function readPhoto(raw: string): ReadPhoto {
   data.bloques.forEach((b: unknown, index: number) => {
     if (blocks.length >= PHOTO_LIMITS.blocks) return skipped.push({ index, reason: `pasa de ${PHOTO_LIMITS.blocks} bloques` });
     try {
-      blocks.push(readBlock(b));
+      blocks.push(readPhotoBlock(b));
     } catch (e) {
       skipped.push({ index, reason: e instanceof Error ? e.message : String(e) });
     }

@@ -6,7 +6,17 @@
 // answers both. The record wins, as for every decision.
 
 import { type DecisionPart, isDecisionPart, isDecisionQuotePart, type MessagePart } from '@ghostaff/shared';
-import { kebab, MAX_OPTIONS, readDecision, type RecordDecision, type RecordOption, writeDecision } from '@ghostaff/shared/record';
+import {
+  DECISION_BLOCK_TYPES,
+  decisionBlocksFormat,
+  kebab,
+  MAX_OPTIONS,
+  readDecision,
+  readDecisionBlocks,
+  type RecordDecision,
+  type RecordOption,
+  writeDecision,
+} from '@ghostaff/shared/record';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AgentTools, ToolOutcome, ToolSpec } from './tools';
 
@@ -54,6 +64,7 @@ export function decisionToolSpec(): ToolSpec {
       'Give a yes-or-no question with `recomienda` (what you would do, as a short verb phrase: the OK button), `con_si` and `con_no`; ' +
       `or 2 to ${MAX_OPTIONS} \`opciones\` with \`recomienda\` set to the id of the one you would pick. ` +
       'Mark `importancia: alta` only when getting it wrong is costly to undo. All text in Spanish. ' +
+      'When a picture decides it faster than words, draw it in `bloques`: prices or amounts compared as `barras`, a trend as `serie`, two or three numbers as `cifra`, a comparison of several columns as `tabla`; never a figure you do not have. ' +
       'After it, say in one line that it waits for their answer, and do not act on it until they answer.',
     input_schema: {
       type: 'object',
@@ -81,6 +92,11 @@ export function decisionToolSpec(): ToolSpec {
         fuentes: { type: 'array', items: { type: 'string' }, description: 'Where what you say comes from, one per item.' },
         vence: { type: 'string', description: 'YYYY-MM-DD: the last day the answer is useful.' },
         importancia: { type: 'string', enum: ['alta'], description: 'Only when a wrong answer is costly to undo.' },
+        bloques: {
+          type: 'array',
+          description: decisionBlocksFormat(),
+          items: { type: 'object', properties: { tipo: { type: 'string', enum: [...DECISION_BLOCK_TYPES] } }, required: ['tipo'] },
+        },
       },
       required: ['pregunta', 'contexto', 'tipo', 'recomienda'],
     },
@@ -158,9 +174,26 @@ export function decisionFromInput(input: unknown, who: { propone: string; area: 
   const vence = str(i.vence, 10);
   if (vence) d.vence = vence;
   if (i.importancia === 'alta') d.importancia = 'alta';
+  // Only the blocks the app can draw are written; the others are named back to the agent (proposeDecision).
+  const drawable = drawableBlocks(i.bloques);
+  if (drawable.length) d.bloques = drawable;
   // The reader is the judge: a decision it refuses is never committed.
   readDecision('comprobando', writeDecision({ id: 'comprobando', ...d }));
   return d;
+}
+
+/** The agent's blocks the app can draw, as it wrote them. */
+function drawableBlocks(raw: unknown): unknown[] {
+  if (!Array.isArray(raw)) return [];
+  const skipped = new Set(readDecisionBlocks(raw).skipped.map((s) => s.index));
+  return raw.filter((_, i) => !skipped.has(i));
+}
+
+/** What the agent drew that can't be drawn, and why, for it to fix next time; empty when all of it can. */
+function skippedBlocksNote(raw: unknown): string {
+  const { skipped } = readDecisionBlocks(raw);
+  if (!skipped.length) return '';
+  return ` No se dibuja ${skipped.map((s) => `el bloque ${s.index + 1} (${s.reason})`).join(', ')}; la decisión va sin ${skipped.length === 1 ? 'él' : 'ellos'}.`;
 }
 
 const fail = (content: string): { outcome: ToolOutcome } => ({ outcome: { content, isError: true } });
@@ -192,7 +225,7 @@ export async function proposeDecision(
   return {
     part,
     outcome: {
-      content: `Decisión abierta: «${d.pregunta}». Está en tu mensaje y en Decisiones. Di en una línea que espera su respuesta; no actúes hasta que la tengas.`,
+      content: `Decisión abierta: «${d.pregunta}». Está en tu mensaje y en Decisiones. Di en una línea que espera su respuesta; no actúes hasta que la tengas.${skippedBlocksNote((input as { bloques?: unknown } | null)?.bloques)}`,
       isError: false,
     },
   };

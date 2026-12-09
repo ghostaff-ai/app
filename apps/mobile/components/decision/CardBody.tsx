@@ -6,6 +6,7 @@ import { type AccessibilityActionEvent, type AccessibilityActionInfo, Image, Lin
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { CardOrigin } from '@/components/card/CardOrigin';
 import { PhotoBlockView } from '@/components/photo/PhotoView';
+import { DecisionBlocks } from '@/components/decision/DecisionBlocks';
 import { choicesOf, pickLabel } from '@/lib/deck';
 import { dueLabel, shortDate } from '@/lib/format';
 import { GHOSTS, askerOf } from '@/lib/team';
@@ -107,6 +108,8 @@ export function CardBody({
           </Text>
         ) : null
       ) : null}
+
+      {card.blocks?.length ? <DecisionBlocks blocks={card.blocks} /> : null}
 
       {card.quote ? (
         <View testID="quote" className="mt-5 rounded-r-xl border-l-4 border-raised bg-card px-4 py-3">

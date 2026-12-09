@@ -92,6 +92,32 @@ describe('DecisionScreen', () => {
     await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({ answer: 'ok' }));
   });
 
+  it('draws what the agent drew under the question: bars with the one it proposes, a table, a figure', async () => {
+    mockCurrent = {
+      decision: {
+        ...base,
+        blocks: [
+          { kind: 'bars', title: 'El pan en el barrio', unit: '€', bars: [{ label: 'Horno Real', value: 4.6, marked: false }, { label: 'Tú, con el sí', value: 4.2, marked: true }] },
+          { kind: 'table', title: 'Proveedores de harina', header: ['Proveedor', 'Saco'], rows: [['Harinas Sol', '26 €']] },
+          { kind: 'figure', title: 'Margen', value: 38, unit: '%', change: null, period: null },
+        ],
+      },
+      streak: 6,
+    };
+    await render(<DecisionScreen />);
+    const page = within(screen.getByTestId('keyboard-page'));
+    expect(page.getByTestId('decision-bars')).toBeTruthy();
+    expect(page.getByLabelText('Tú, con el sí: 4,2 €')).toBeTruthy();
+    expect(page.getByText('Proveedores de harina')).toBeTruthy();
+    expect(within(page.getByTestId('decision-table')).getByText('Harinas Sol')).toBeTruthy();
+    expect(page.getByText('Margen')).toBeTruthy();
+  });
+
+  it('draws nothing when the agent drew nothing', async () => {
+    await render(<DecisionScreen />);
+    expect(screen.queryByTestId('decision-blocks')).toBeNull();
+  });
+
   it('answers «No» from the bar', async () => {
     await render(<DecisionScreen />);
     await fireEvent.press(screen.getByTestId('choice-no'));

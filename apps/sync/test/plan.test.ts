@@ -158,3 +158,28 @@ importancia: alta
     expect(answered('  decision: ok\n  por: Jaime\n  fecha: 2026-11-25 10:00\n')?.answer_option).toBe('lunes');
   });
 });
+
+describe('what the agent drew', () => {
+  const now = new Date('2026-12-09T10:00:00Z');
+  it('stores the blocks it can draw, skipping the rest, and null when there are none', () => {
+    const file = yaml(`bloques:
+  - tipo: barras
+    titulo: El barrio
+    unidad: €
+    barras:
+      - etiqueta: Horno Real
+        valor: 4.6
+      - etiqueta: Tú
+        valor: 4.2
+        marcada: true
+  - tipo: embudo
+    titulo: No existe
+`);
+    const [up] = planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: file }], existing: [], commit: null, now }).upserts;
+    expect(up?.blocks).toEqual([
+      { kind: 'bars', title: 'El barrio', unit: '€', bars: [{ label: 'Horno Real', value: 4.6, marked: false }, { label: 'Tú', value: 4.2, marked: true }] },
+    ]);
+    const [plain] = planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: yaml() }], existing: [], commit: null, now }).upserts;
+    expect(plain?.blocks).toBeNull();
+  });
+});

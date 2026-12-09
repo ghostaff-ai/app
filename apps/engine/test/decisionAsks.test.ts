@@ -1,6 +1,6 @@
 import { readDecision } from '@ghostaff/shared/record';
 import { describe, expect, it } from 'vitest';
-import { briefOf, decisionFromInput, decisionLine, type DecisionOpener, proposeDecision, withdrawDecision } from '../src/decisionAsks';
+import { briefOf, decisionFromInput, decisionToolSpec, decisionLine, type DecisionOpener, proposeDecision, withdrawDecision } from '../src/decisionAsks';
 import { toTurns } from '../src/chat';
 
 const who = { propone: 'redes', area: 'Marketing', today: '2026-11-25' };
@@ -47,6 +47,34 @@ describe('pedir_decision', () => {
     expect(r.part).toEqual({ type: 'decision', decisionId: 'row-1', question: '¿Subo el pan?' });
     expect(r.outcome.isError).toBe(false);
     expect(opened).toEqual(['redes-subo-el-pan@m1']);
+  });
+
+  it('writes the blocks it can draw into the file, and names the others back to the agent', async () => {
+    const bars = { tipo: 'barras', titulo: 'El barrio', unidad: '€', barras: [{ etiqueta: 'Horno Real', valor: 4.6 }, { etiqueta: 'Tú', valor: 4.2, marcada: true }] };
+    const bloques = [bars, { tipo: 'embudo', titulo: 'Ventas' }];
+    const input = { pregunta: '¿Subo el pan?', contexto: 'c', tipo: 'precio', recomienda: 'Subirlo', bloques };
+    expect(decisionFromInput(input, who).bloques).toEqual([bars]);
+    let written = '';
+    const opener: DecisionOpener = {
+      async open(a) {
+        written = a.decision(a.base);
+        return { decisionId: 'row-1', recordId: a.base };
+      },
+      briefs: async () => new Map(),
+      withdraw: async () => 'withdrawn',
+    };
+    const r = await proposeDecision(opener, { orgId: 'o', agentId: 'a', messageId: 'm1', ...who }, input, []);
+    expect(readDecision('x', written).bloques).toEqual([bars]);
+    expect(r.outcome.isError).toBe(false);
+    expect(r.outcome.content).toMatch(/el bloque 2 \(tipo «embudo» no existe/);
+    expect(decisionFromInput({ pregunta: '¿X?', contexto: 'c', tipo: 't', recomienda: 'Sí', bloques: 'mucho' }, who)).not.toHaveProperty('bloques');
+  });
+
+  it('tells the agent when to draw', () => {
+    const spec = decisionToolSpec();
+    expect(spec.description).toMatch(/`barras`/);
+    const bloques = (spec.input_schema.properties as Record<string, { description?: string }>).bloques;
+    expect(bloques?.description).toMatch(/precios o importes comparados → `barras`/);
   });
 
   it('says so when the organisation has no record yet', async () => {

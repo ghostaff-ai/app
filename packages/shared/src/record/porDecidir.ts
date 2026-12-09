@@ -73,6 +73,11 @@ export interface RecordDecision {
   fuentes?: RecordSource[];
   /** `YYYY-MM-DD`: the last day the answer is useful. */
   vence?: string;
+  /**
+   * What the agent draws (por-decidir/README.md, «`bloques`»), as it wrote them: read into blocks by
+   * `readDecisionBlocks`, which skips what it can't draw. Never a reason to refuse the file.
+   */
+  bloques?: unknown[];
 }
 
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -152,6 +157,8 @@ export function readDecision(id: string, yaml: string): RecordDecision {
       throw new Error(`${DECISIONS_DIR}/${id}.yaml: \`respuesta.opcion\` is not one of the options («${respuesta.opcion}»)`);
     }
   }
+  // Kept as written: a bad block is the drawing's problem, never the decision's (decisionBlocks.ts).
+  if (Array.isArray(d.bloques) && d.bloques.length) extras.bloques = d.bloques;
   const importancia = optional('importancia');
   if (importancia) {
     if (importancia !== 'alta') throw new Error(`${DECISIONS_DIR}/${id}.yaml: \`importancia\` is alta, or left out («${importancia}»)`);
@@ -227,6 +234,7 @@ export function writeDecision(d: RecordDecision): string {
   if (d.fuentes?.length) o.fuentes = d.fuentes.map((f) => (f.enlace ? { texto: f.texto, enlace: f.enlace } : { texto: f.texto }));
   if (d.vence) o.vence = d.vence;
   if (d.importancia) o.importancia = d.importancia;
+  if (d.bloques?.length) o.bloques = d.bloques;
   const yaml = stringify(o, { lineWidth: 0 });
   readDecision(d.id, yaml);
   return yaml;
