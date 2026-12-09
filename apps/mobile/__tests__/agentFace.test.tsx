@@ -24,13 +24,13 @@ describe("an agent's ghost beside its message", () => {
   it('opens its page', async () => {
     await render(<MessageView message={reply} mine={false} ghost="base" showAuthor names={[]} />);
     expect(screen.getByText('Lo preparo esta tarde')).toBeTruthy();
-    fireEvent.press(screen.getByLabelText('Ver la ficha de Secretaría'));
+    fireEvent.press(screen.getByLabelText('Ver la mesa de Secretaría'));
     expect(router.push).toHaveBeenCalledWith('/agente/agent-1');
   });
 
   it('is only a picture when the agent is unknown', async () => {
     await render(<MessageView message={{ ...reply, authorAgentId: null }} mine={false} showAuthor names={[]} />);
     expect(screen.getByText('Lo preparo esta tarde')).toBeTruthy();
-    expect(screen.queryByLabelText('Ver la ficha de Secretaría')).toBeNull();
+    expect(screen.queryByLabelText('Ver la mesa de Secretaría')).toBeNull();
   });
 });

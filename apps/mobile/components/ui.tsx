@@ -280,7 +280,7 @@ export function Segmented<T extends string>({
   label,
   disabled,
 }: {
-  options: readonly { value: T; label: string; badge?: number; accessibilityLabel?: string }[];
+  options: readonly { value: T; label: string; badge?: number; accessibilityLabel?: string; testID?: string }[];
   value: T;
   onChange: (v: T) => void;
   /** What the whole control is about, read out with it. */
@@ -298,6 +298,7 @@ export function Segmented<T extends string>({
         return (
           <Pressable
             key={o.value}
+            testID={o.testID}
             accessibilityRole="radio"
             accessibilityLabel={o.accessibilityLabel ?? o.label}
             accessibilityState={{ checked: on, disabled: !!disabled }}

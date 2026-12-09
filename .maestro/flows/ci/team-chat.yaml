@@ -47,10 +47,15 @@ name: An owner writes to Dirección and sees her answer arrive
 - extendedWaitUntil:
     visible: ${output.reply}
     timeout: 30000
-# Her ghost beside the answer opens her page, as it does in any chat.
+# Her ghost beside the answer opens her desk, as it does in any chat; «Chat» on top goes back.
 - tapOn:
     id: "message-agent-face"
 - extendedWaitUntil:
     visible:
-      id: "agent-write"
+      id: "agent-page"
+    timeout: 20000
+- tapOn:
+    id: "agent-write"
+- extendedWaitUntil:
+    visible: ${output.reply}
     timeout: 20000

@@ -22,6 +22,7 @@ import type { AskControls } from '@/lib/hooks/useAccountAsks';
 import { useAvatars, usePhotoUrl } from '@/lib/avatars';
 import { emojiOnly, firstLink, personColour, timeOf } from '@/lib/chat';
 import type { GuideControls } from '@/lib/hooks/useGuideCards';
+import { useIsDesktop } from '@/lib/layout';
 import { GHOSTS, type GhostId } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
 
@@ -520,6 +521,7 @@ export function MessageView({
   /** What Dirección's proposals of a way in can do here (WayInCard). */
   waysIn?: WayInControls;
 }) {
+  const desktop = useIsDesktop();
   const c = usePalette();
   const text = messageText(message.parts);
   const actions = message.parts.filter(isActionPart);
@@ -584,14 +586,16 @@ export function MessageView({
     const files = message.parts.filter(isDocumentPart);
     const said = text || [...audio.map((a) => `audio «${a.title}»`), ...files.map((f) => f.name)].join(', ');
     const picture = <Image source={GHOSTS[ghost ?? 'base'].picture} style={{ width: 28, height: 28 }} resizeMode="contain" />;
-    // Its ghost opens its page, from any chat (as its name on top of its own chat does).
+    // Its ghost opens its desk, from any chat (as its name on top of its own chat does). On a
+    // desktop the desk stands beside the agent's chat (sede-and-trays.md, decision 2): go there,
+    // which from its own chat stays put.
     const agentId = message.authorAgentId;
     const face = agentId ? (
       <Pressable
         testID="message-agent-face"
         accessibilityRole="button"
-        accessibilityLabel={`Ver la ficha de ${message.authorName}`}
-        onPress={() => router.push(`/agente/${agentId}`)}
+        accessibilityLabel={`Ver la mesa de ${message.authorName}`}
+        onPress={() => (desktop ? router.navigate(`/chat/${agentId}`) : router.push(`/agente/${agentId}`))}
         hitSlop={8}
         className="active:opacity-60"
       >

@@ -2,9 +2,10 @@ import { usePathname } from 'expo-router';
 import { Platform, useWindowDimensions } from 'react-native';
 
 // The app on a computer (docs/plans/ongoing/desktop-web.md): same screens and
-// brand, a desktop structure (a sidebar instead of the three tabs; Equipo and
-// Conexiones with their list beside the open item) from this width up. Only on
-// the web: a tablet in landscape keeps the phone's native tabs.
+// brand, a desktop structure (a sidebar instead of the three tabs; Equipo as
+// the Sede, an agent's desk with its chat beside it, Conexiones with its list
+// beside the open item: sede-and-trays.md) from this width up. Only on the web:
+// a tablet in landscape keeps the phone's native tabs.
 
 export const DESKTOP_MIN_WIDTH = 1024;
 
@@ -21,22 +22,24 @@ export function useIsDesktop(): boolean {
 /** A page that is one thing to read and act on (a connection): a phone's measure, centred. */
 export const DESKTOP_PAGE = { maxWidth: 640, width: '100%', alignSelf: 'center' } as const;
 
-/** The list column between the sidebar and the open item (Equipo, Conexiones). */
+/** The list column between the sidebar and the open item (Conexiones). */
 export const DESKTOP_LIST_WIDTH = 340;
 
 /** The sidebar's entries: the three tabs, and Empresa's pages a desk uses most. */
 export type DesktopNav = 'equipo' | 'decisiones' | 'empresa' | 'conexiones' | 'memoria' | 'registro';
 
 /** A list that stays beside the item it opened. */
-export type DesktopList = 'team' | 'connections';
+export type DesktopList = 'connections';
 
 /** Where the list's own screen is: what shows when nothing in it is open. */
-export const LIST_HOME: Record<DesktopList, string> = { team: '/', connections: '/empresa/conexiones' };
+export const LIST_HOME: Record<DesktopList, string> = { connections: '/empresa/conexiones' };
 
-// An agent's chat and every page about the agent: they open from Equipo's
-// list and keep it beside them. `conversacion` is an old link to a chat by its
-// thread, which opens the agent's (group-chat-per-agent.md). General, the
-// people's chat, opens beside the list too, marked as `general`.
+// An agent's chat and every page about the agent, under Equipo. Equipo itself
+// is the Sede, every agent's card in a grid, and an agent opens as its desk
+// (its page and its chat side by side, sede-and-trays.md, decision 2), so no
+// list stands beside them. `conversacion` is an old link to a chat by its
+// thread, which opens the agent's (group-chat-per-agent.md); `general` is the
+// people's chat.
 const TEAM_DETAILS = new Set(['chat', 'conversacion', 'agente', 'acceso', 'herramientas', 'tareas-programadas', 'tarea-programada']);
 // Equipo's, but a wide page of its own: creating an agent with the main agent (agent-builder.md).
 const TEAM_PAGES = new Set(['nuevo-agente']);
@@ -48,9 +51,9 @@ const TEAM_PAGES = new Set(['nuevo-agente']);
  */
 export function desktopSection(path: string): { nav: DesktopNav | null; list: DesktopList | null; open: string | null } {
   const [first, second, third] = path.split('/').filter(Boolean);
-  if (!first) return { nav: 'equipo', list: 'team', open: null };
-  if (first === 'general') return { nav: 'equipo', list: 'team', open: 'general' };
-  if (TEAM_DETAILS.has(first)) return { nav: 'equipo', list: 'team', open: second ?? null };
+  if (!first) return { nav: 'equipo', list: null, open: null };
+  if (first === 'general') return { nav: 'equipo', list: null, open: 'general' };
+  if (TEAM_DETAILS.has(first)) return { nav: 'equipo', list: null, open: second ?? null };
   if (TEAM_PAGES.has(first)) return { nav: 'equipo', list: null, open: null };
   if (first === 'decisiones' || first === 'decision') return { nav: 'decisiones', list: null, open: null };
   // A file of the memory opens from the memory's list or from a reply's link (business-brain.md).

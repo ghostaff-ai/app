@@ -3,7 +3,7 @@ import { agentJob } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { useId } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
-import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, Polyline, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Avatar } from '@/components/chat/Message';
 import { Icon, Plus } from '@/components/icons';
 import { formatNumber } from '@/components/photo/PhotoView';
@@ -84,7 +84,19 @@ const withUnit = (n: number, unit: string | null) => (unit ? `${formatNumber(n)}
 
 const VERDICTS: Record<GoalVerdict, string> = { ahead: 'Por encima', on: 'En la línea', behind: 'Por debajo' };
 
-/** The agent's goal: how far it got against where its path says it should be. */
+/** Where a goal's points sit in a box of this size, oldest on the left: an SVG polyline's points. */
+export function sparkPoints(values: number[], width: number, height: number): string {
+  if (values.length < 2) return '';
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  const pad = 2;
+  const y = (v: number) => (hi === lo ? height / 2 : pad + (1 - (v - lo) / (hi - lo)) * (height - 2 * pad));
+  return values.map((v, i) => `${((i / (values.length - 1)) * (width - 2 * pad) + pad).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+}
+
+const SPARK = { width: 72, height: 22 };
+
+/** The agent's goal: how far it got against where its path says it should be, and how it got there. */
 function GoalLine({ goal }: { goal: GoalBlock }) {
   const c = usePalette();
   const verdict = goalVerdict(goal);
@@ -108,7 +120,22 @@ function GoalLine({ goal }: { goal: GoalBlock }) {
         <View className="h-full rounded-full" style={{ width: `${done * 100}%`, backgroundColor: colour }} />
         <View style={{ position: 'absolute', left: `${due * 100}%`, top: -3, width: 2, height: 12, marginLeft: -1, backgroundColor: c.ink }} />
       </View>
-      <Text className="mt-1.5 text-caption text-muted">{words}</Text>
+      <View className="mt-1.5 flex-row items-center justify-between">
+        <Text className="text-caption text-muted">{words}</Text>
+        {goal.points.length > 1 ? (
+          // Inside the goal's own label, which says it in words: the line is only for the eye.
+          <Svg testID="card-goal-spark" width={SPARK.width} height={SPARK.height}>
+            <Polyline
+              points={sparkPoints(goal.points.map((p) => p[1]), SPARK.width, SPARK.height)}
+              fill="none"
+              stroke={colour}
+              strokeWidth={2}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          </Svg>
+        ) : null}
+      </View>
     </View>
   );
 }

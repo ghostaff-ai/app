@@ -30,9 +30,14 @@ describe('agentSubtitle', () => {
     expect(agentSubtitle({ name: 'Facturas', department: 'finanzas' })).toBe('Finanzas');
   });
 
-  it('gives a hint when the name already says the department, as the main agent’s does', () => {
-    expect(agentSubtitle({ name: 'Dirección', department: 'direccion' })).toBe('Toca para ver su ficha');
-    expect(agentSubtitle({ name: ' finanzas', department: 'finanzas' })).toBe('Toca para ver su ficha');
+  it('gives a hint on a phone when the name already says the department, as the main agent’s does', () => {
+    expect(agentSubtitle({ name: 'Dirección', department: 'direccion' })).toBe('Toca para ver su mesa');
+    expect(agentSubtitle({ name: ' finanzas', department: 'finanzas' })).toBe('Toca para ver su mesa');
+  });
+
+  it('gives no hint on a desktop, where the desk stands beside the chat', () => {
+    expect(agentSubtitle({ name: 'Dirección', department: 'direccion' }, true)).toBeNull();
+    expect(agentSubtitle({ name: 'Pedidos', department: 'producto' }, true)).toBe('Producto');
   });
 });
 

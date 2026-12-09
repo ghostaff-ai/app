@@ -14,14 +14,14 @@ describe('isDesktopWidth', () => {
 });
 
 describe('desktopSection', () => {
-  it('keeps Equipo’s list beside a chat and every page about an agent or a conversation', () => {
-    expect(desktopSection('/')).toEqual({ nav: 'equipo', list: 'team', open: null });
-    expect(desktopSection('/chat/a1')).toEqual({ nav: 'equipo', list: 'team', open: 'a1' });
-    expect(desktopSection('/conversacion/t1')).toEqual({ nav: 'equipo', list: 'team', open: 't1' });
-    expect(desktopSection('/agente/a1')).toEqual({ nav: 'equipo', list: 'team', open: 'a1' });
+  it('puts a chat and every page about an agent under Equipo, with no list beside them: Equipo is the Sede', () => {
+    expect(desktopSection('/')).toEqual({ nav: 'equipo', list: null, open: null });
+    expect(desktopSection('/chat/a1')).toEqual({ nav: 'equipo', list: null, open: 'a1' });
+    expect(desktopSection('/conversacion/t1')).toEqual({ nav: 'equipo', list: null, open: 't1' });
+    expect(desktopSection('/agente/a1')).toEqual({ nav: 'equipo', list: null, open: 'a1' });
     expect(desktopSection('/herramientas/a1').nav).toBe('equipo');
-    expect(desktopSection('/tareas-programadas/a1').list).toBe('team');
-    expect(desktopSection('/general')).toEqual({ nav: 'equipo', list: 'team', open: 'general' });
+    expect(desktopSection('/tareas-programadas/a1').list).toBeNull();
+    expect(desktopSection('/general')).toEqual({ nav: 'equipo', list: null, open: 'general' });
   });
 
   it('gives creating an agent a page of its own, under Equipo', () => {
@@ -45,7 +45,7 @@ describe('desktopSection', () => {
     expect(desktopSection('/empresa/memoria').nav).toBe('memoria');
     expect(desktopSection('/memoria/proveedores/gestoria.md').nav).toBe('memoria');
     // An agent's own memory is under the agent, in Equipo.
-    expect(desktopSection('/agente/a1/memoria/como-trabajo.md')).toEqual({ nav: 'equipo', list: 'team', open: 'a1' });
+    expect(desktopSection('/agente/a1/memoria/como-trabajo.md')).toEqual({ nav: 'equipo', list: null, open: 'a1' });
     expect(desktopSection('/empresa').nav).toBe('empresa');
     expect(desktopSection('/invitar').nav).toBe('empresa');
   });
