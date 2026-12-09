@@ -1089,6 +1089,13 @@ describe('composePrompt', () => {
     expect(p).toContain('Nunca inventes una cifra');
   });
 
+  it('tells the agent where its trays are, that it reads their answers and never writes one (sede-and-trays.md)', () => {
+    const p = composePrompt({ agent: spec(legal), orgName: 'Órdago', repo: 'ordago-app/business', now: new Date('2027-01-15T08:00:00Z'), request: null });
+    expect(p).toContain(`agentes/${spec(legal).slug}/bandejas/<nombre>.yaml`);
+    expect(p).toContain('nunca la escribas tú');
+    expect(p).toContain('quita del fichero los elementos respondidos');
+  });
+
   it('a scheduled run is told what its last message is for, and SIN NOVEDAD', () => {
     const p = composePrompt({ agent: spec(legal), orgName: 'Órdago', repo: 'ordago-app/business', now: new Date('2027-01-15T08:00:00Z'), request: null });
     expect(p).toContain('en su chat contigo');

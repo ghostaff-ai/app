@@ -11,6 +11,14 @@ import type { RecordAgent } from './recordProvision';
 import type { RecordPushStore } from './recordPush';
 import type { RecordOrg, RecordSyncStore } from './recordSync';
 
+type TrayRow = {
+  id: string;
+  agent_id: string;
+  name: string;
+  sha: string;
+  tray_items: Array<{ id: string; item_id: string; answer: string; answer_note: string | null; answered_by_name: string | null; answered_at: string; written_back_at: string | null }>;
+};
+
 type OrgRow = { id: string; slug: string; record_host: 'github' | 'ghostaff' | null; record_repo: string | null; github_installation: number | null };
 const ORG = 'id, slug, record_host, record_repo, github_installation';
 
@@ -131,6 +139,85 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
     async removePhoto(agentId) {
       const { error } = await db.from('agent_photos').delete().eq('agent_id', agentId);
       if (error) throw error;
+    },
+    async trays(orgId) {
+      const { data, error } = await db
+        .from('trays')
+        .select('id, agent_id, name, sha, tray_items(id, item_id, answer, answer_note, answered_by_name, answered_at, written_back_at)')
+        .eq('org_id', orgId)
+        .not('tray_items.answer', 'is', null)
+        .returns<TrayRow[]>();
+      if (error) throw error;
+      return (data ?? []).map((t) => ({
+        id: t.id,
+        agentId: t.agent_id,
+        name: t.name,
+        sha: t.sha,
+        answers: t.tray_items.map((i) => ({
+          rowId: i.id,
+          itemId: i.item_id,
+          action: i.answer,
+          note: i.answer_note,
+          byName: i.answered_by_name,
+          at: i.answered_at,
+          writtenBack: i.written_back_at !== null,
+        })),
+      }));
+    },
+    async setTray(t) {
+      // The sha last: a projection cut short is read again on the next sync.
+      const { data, error } = await db
+        .from('trays')
+        .upsert(
+          { org_id: t.orgId, agent_id: t.agentId, name: t.name, title: t.title, explanation: t.explanation, actions: t.actions, skipped: t.skipped, sha: '', error: null, updated_at: new Date().toISOString() },
+          { onConflict: 'agent_id,name' },
+        )
+        .select('id')
+        .single<{ id: string }>();
+      if (error) throw error;
+      const trayId = data.id;
+      // Every row the file no longer has waiting goes: gone from it, or answered in it (the record wins).
+      const { data: rows, error: e0 } = await db.from('tray_items').select('id, item_id').eq('tray_id', trayId).returns<Array<{ id: string; item_id: string }>>();
+      if (e0) throw e0;
+      const waiting = new Set(t.items.map((i) => i.itemId));
+      const gone = (rows ?? []).filter((r) => !waiting.has(r.item_id)).map((r) => r.id);
+      for (let i = 0; i < gone.length; i += 100) {
+        const { error: e1 } = await db.from('tray_items').delete().in('id', gone.slice(i, i + 100));
+        if (e1) throw e1;
+      }
+      // Only the item's own columns: an answer given meanwhile stays.
+      for (let i = 0; i < t.items.length; i += 100) {
+        const rows = t.items.slice(i, i + 100).map((x) => ({ org_id: t.orgId, tray_id: trayId, agent_id: t.agentId, item_id: x.itemId, position: x.position, content: x.content }));
+        const { error: e2 } = await db.from('tray_items').upsert(rows, { onConflict: 'tray_id,item_id' });
+        if (e2) throw e2;
+      }
+      if (t.reopen.length) {
+        const { error: e3 } = await db
+          .from('tray_items')
+          .update({ answer: null, answer_note: null, answered_by: null, answered_by_name: null, answered_at: null, written_back_at: null })
+          .eq('tray_id', trayId)
+          .in('item_id', t.reopen);
+        if (e3) throw e3;
+      }
+      const { error: e4 } = await db.from('trays').update({ sha: t.sha }).eq('id', trayId);
+      if (e4) throw e4;
+    },
+    async failTray(trayId, sha, why) {
+      const { error } = await db.from('trays').update({ sha, error: why }).eq('id', trayId);
+      if (error) throw error;
+    },
+    async removeTray(trayId) {
+      const { error } = await db.from('trays').delete().eq('id', trayId);
+      if (error) throw error;
+    },
+    async markTrayWrittenBack(written) {
+      // Only the answer that was written: one taken back since has nothing to mark (the next sync drops the row, the file
+      // having it), and one given again since stays pending, so the record wins with no answer marked that it lacks.
+      const now = new Date().toISOString();
+      for (const w of written) {
+        const { error } = await db.from('tray_items').update({ written_back_at: now }).eq('id', w.rowId).eq('answered_at', w.at);
+        if (error) throw error;
+      }
     },
     async externalParties(orgId) {
       const { data, error } = await db

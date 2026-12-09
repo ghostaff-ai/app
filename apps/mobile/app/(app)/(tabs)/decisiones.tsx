@@ -1,20 +1,25 @@
+import type { Tray } from '@ghostaff/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
-import { View } from 'react-native';
+import { Image, ScrollView, View } from 'react-native';
 import { DecisionDeck, DeckToast } from '@/components/DecisionDeck';
 import { SealCheck, WarningCircle } from '@/components/icons';
-import { Button, EmptyState, ErrorText, Loading, Notice, ScreenTitle } from '@/components/ui';
+import { Button, EmptyState, ErrorText, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useDeck } from '@/lib/hooks/useDecisions';
+import { useTrays } from '@/lib/hooks/useTrays';
 import { useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { setTabBarHidden, useTabBarSpace, useTabScreenTop } from '@/lib/tabs';
+import { GHOSTS, isGhostId } from '@/lib/team';
 
 // Decisiones, the middle tab (empresa-equipo-decision.md, decisions 5–9): what waits for you, one card
 // at a time and in focus (components/DecisionDeck.tsx), with the tab bar hidden and a «×» back to
-// Equipo. No organisation name here: it is only in Empresa. When nothing waits the tab bar comes back
-// with the empty state. What you put aside comes back tomorrow morning, or now if you ask; what was
-// decided is in Empresa, Registro, where an answer can still be changed until the agent has it.
+// Equipo. No organisation name here: it is only in Empresa. When no card waits the tab bar comes back
+// with the agents' trays (sede-and-trays.md, decision 3: a decision is answered alone, a tray's items in
+// a row), one row each, or the empty state when there are none either. What you put aside comes back
+// tomorrow morning, or now if you ask; what was decided is in Empresa, Registro, where an answer can
+// still be changed until the agent has it.
 
 export default function Decisiones() {
   // Nothing here scrolls under the bars the system clears: the screen leaves the room itself (lib/tabs.ts).
@@ -24,12 +29,19 @@ export default function Decisiones() {
   const { active } = useActiveOrg();
   const { session } = useAuth();
   const deck = useDeck(active?.id ?? null, session?.user.id ?? null);
+  const trays = useTrays(active?.id ?? null);
   const { reload, clearLast } = deck;
+  const { reload: reloadTrays } = trays;
   const count = deck.cards.length;
   const focus = count > 0;
 
-  // Back from a decision's own screen: show what changed there.
-  useFocusEffect(useCallback(() => void reload(), [reload]));
+  // Back from a decision's or a tray's own screen: show what changed there.
+  useFocusEffect(
+    useCallback(() => {
+      void reload();
+      void reloadTrays();
+    }, [reload, reloadTrays]),
+  );
   // While a card is in focus the tab bar steps aside; leaving the tab brings it back.
   useFocusEffect(
     useCallback(() => {
@@ -38,7 +50,7 @@ export default function Decisiones() {
     }, [focus]),
   );
 
-  if (deck.loading && count === 0 && !deck.last) return <Loading />;
+  if ((deck.loading || trays.loading) && count === 0 && !trays.trays.length && !deck.last) return <Loading />;
   if (deck.loadError)
     return (
       <Notice
@@ -63,6 +75,11 @@ export default function Decisiones() {
         onClose={() => router.navigate('/')}
       />
     );
+  const aside =
+    deck.asideTotal > 0 ? (
+      <Button testID="deck-show-aside" label="Verlas ahora" variant="secondary" onPress={() => deck.setShowAside(true)} />
+    ) : null;
+  const asideLine = `Dejaste ${deck.asideTotal === 1 ? 'una' : deck.asideTotal} para más tarde. Vuelven mañana por la mañana.`;
   return (
     <View className="flex-1 bg-surface">
       <View
@@ -70,27 +87,53 @@ export default function Decisiones() {
         style={{ paddingTop: (desktop ? 40 : 12) + top, paddingBottom: 24 + bottom, maxWidth: 480, width: '100%', alignSelf: 'center' }}
       >
         <ScreenTitle>Decisiones</ScreenTitle>
-        <ErrorText>{deck.error}</ErrorText>
-        <View className="flex-1 justify-center">
-          <EmptyState
-            icon={SealCheck}
-            title="Nada que decidir"
-            body={
-              deck.asideTotal > 0
-                ? `Dejaste ${deck.asideTotal === 1 ? 'una' : deck.asideTotal} para más tarde. Vuelven mañana por la mañana.`
-                : 'Cuando un agente necesite tu OK, lo verás aquí.'
-            }
-            action={
-              deck.asideTotal > 0 ? (
-                <Button testID="deck-show-aside" label="Verlas ahora" variant="secondary" onPress={() => deck.setShowAside(true)} />
-              ) : (
+        <ErrorText>{deck.error ?? (trays.error ? `No hemos podido cargar las bandejas: ${trays.error}` : null)}</ErrorText>
+        {trays.trays.length ? (
+          <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>
+            <ListSection header="Bandejas" footer="Lo que tus agentes te dejan para responder en fila.">
+              {trays.trays.map((t) => (
+                <TrayRow key={t.id} tray={t} />
+              ))}
+            </ListSection>
+            {deck.asideTotal > 0 ? (
+              <EmptyState icon={SealCheck} title="Ninguna decisión ahora" body={asideLine} action={aside} />
+            ) : (
+              <View className="mt-6 items-center">
                 <Button label="Ver lo decidido" variant="plain" onPress={() => router.push('/empresa/registro')} />
-              )
-            }
-          />
-          {toast}
-        </View>
+              </View>
+            )}
+            {toast}
+          </ScrollView>
+        ) : (
+          <View className="flex-1 justify-center">
+            <EmptyState
+              icon={SealCheck}
+              title="Nada que decidir"
+              body={deck.asideTotal > 0 ? asideLine : 'Cuando un agente necesite tu OK, lo verás aquí.'}
+              action={aside ?? <Button label="Ver lo decidido" variant="plain" onPress={() => router.push('/empresa/registro')} />}
+            />
+            {toast}
+          </View>
+        )}
       </View>
     </View>
+  );
+}
+
+/** A tray with items waiting: its agent's ghost, its title, who keeps it and how many wait. */
+function TrayRow({ tray }: { tray: Tray }) {
+  const ghost = tray.agent && isGhostId(tray.agent.ghost) ? tray.agent.ghost : 'base';
+  const n = tray.items.length;
+  return (
+    <ListRow
+      testID={`tray-row-${tray.name}`}
+      title={tray.title}
+      subtitle={tray.agent?.name ?? null}
+      leading={<Image source={GHOSTS[ghost].picture} style={{ width: 36, height: 36 }} resizeMode="contain" accessibilityIgnoresInvertColors />}
+      value={String(n)}
+      accessibilityLabel={`${tray.title}, de ${tray.agent?.name ?? 'un agente'}: ${n === 1 ? 'uno espera' : `${n} esperan`}`}
+      chevron
+      href={`/bandeja/${tray.id}`}
+    />
   );
 }

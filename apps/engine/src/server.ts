@@ -309,6 +309,8 @@ const chatDeps: ChatDeps = {
     memberName,
     proposalFrom: (agentId, messageId) => markProposalOrigin(admin, agentId, messageId),
   },
+  // Each agent's trays (trays.ts, sede-and-trays.md): written into the record and projected at once, as the sync does.
+  trays: { store: recordSync.store, memberName },
   links: linkTools(),
   general: generalStore,
 };

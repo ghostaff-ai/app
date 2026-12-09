@@ -1,0 +1,84 @@
+import type { Decision, Tray } from '@ghostaff/shared';
+import { render, screen } from '@testing-library/react-native';
+import Decisiones from '@/app/(app)/(tabs)/decisiones';
+
+// Decisiones with the agents' trays (sede-and-trays.md, decision 3): beside the deck, a row per tray
+// with items waiting; «Nada que decidir» only when there are neither decisions nor items.
+
+const tray = (name: string, n: number): Tray => ({
+  id: `t-${name}`,
+  orgId: 'o',
+  agentId: 'a-com',
+  agent: { name: 'Comercial', ghost: 'base' },
+  name,
+  title: name === 'radar' ? 'Radar' : 'Piezas',
+  explanation: null,
+  actions: [
+    { id: 'si', label: 'Sí' },
+    { id: 'no', label: 'No' },
+  ],
+  items: Array.from({ length: n }, (_, i) => ({ id: `${name}-${i}`, itemId: `i${i}`, content: { title: `E${i}`, detail: null, text: null, link: null, tags: [] }, answer: null })),
+  updatedAt: '2026-12-09T10:00:00Z',
+});
+const decision = { id: 'd1', orgId: 'o', recordId: 'd1', sourcePath: '', area: 'seo', kind: 'titulo', question: '¿Cambio el título?', context: '', proposedBy: 'seo', createdOn: '2026-12-09', ruleProposal: null, recommendation: 'Cambiar', ifYes: null, ifNo: null, quote: null, sources: [], dueOn: null, options: [], recommendedOption: null, highStakes: false, agent: null, answer: null, closedAt: null } as Decision;
+
+let mockDecisions: Decision[] = [];
+let mockTrays: Tray[] = [];
+jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@ghostaff/shared/services', () =>
+  require('@/test/fakeServices').fakeServices(
+    {
+      listOpenDecisions: async () => mockDecisions,
+      listPendingActions: async () => [],
+      listPhotoProposals: async () => [],
+      listMySnoozes: async () => ({}),
+      listMyActionSnoozes: async () => ({}),
+      listAskedDecisions: async () => new Set(),
+      listTrays: async () => mockTrays,
+    },
+    { real: ['sortInbox'] },
+  ),
+);
+jest.mock('expo-router', () => {
+  const { useEffect } = require('react');
+  return { useFocusEffect: (f: () => void | (() => void)) => useEffect(f, [f]), router: { push: jest.fn(), navigate: jest.fn() }, Link: ({ children }: { children: unknown }) => children };
+});
+jest.mock('@/lib/tabs', () => ({ useTabScreenTop: () => 0, useTabBarSpace: () => 0, setTabBarHidden: jest.fn() }));
+jest.mock('@/lib/layout', () => ({ ...jest.requireActual('@/lib/layout'), useIsDesktop: () => false }));
+jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o' } }) }));
+jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'u' } } }) }));
+jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
+jest.mock('@/components/DecisionDeck', () => {
+  const { Text } = require('react-native');
+  return { DecisionDeck: ({ cards }: { cards: Decision[] }) => <Text testID="deck">{cards.length} en el mazo</Text>, DeckToast: () => null };
+});
+
+describe('Decisiones with trays', () => {
+  it('shows a row per tray with items waiting, how many and whose, when no decision waits', async () => {
+    mockDecisions = [];
+    mockTrays = [tray('radar', 40), tray('piezas', 1)];
+    await render(<Decisiones />);
+    expect(await screen.findByTestId('tray-row-radar')).toBeTruthy();
+    expect(screen.getByText('Radar')).toBeTruthy();
+    expect(screen.getByText('40')).toBeTruthy();
+    expect(screen.getByTestId('tray-row-piezas')).toBeTruthy();
+    expect(screen.getAllByText('Comercial')).toHaveLength(2);
+    expect(screen.queryByText('Nada que decidir')).toBeNull();
+  });
+
+  it('says «Nada que decidir» only when there are neither decisions nor items', async () => {
+    mockDecisions = [];
+    mockTrays = [];
+    await render(<Decisiones />);
+    expect(await screen.findByText('Nada que decidir')).toBeTruthy();
+    expect(screen.queryByTestId(/^tray-row-/)).toBeNull();
+  });
+
+  it('puts the decisions first, in focus, as before', async () => {
+    mockDecisions = [decision];
+    mockTrays = [tray('radar', 3)];
+    await render(<Decisiones />);
+    expect(await screen.findByTestId('deck')).toHaveTextContent('1 en el mazo');
+    expect(screen.queryByTestId('tray-row-radar')).toBeNull();
+  });
+});

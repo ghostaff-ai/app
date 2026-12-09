@@ -218,8 +218,8 @@ export function FocusCard({
   );
 }
 
-/** A round answer button for the thumb: a circle for a short word, a wider pill for an option's words. */
-function Round({ button, busy, disabled, onPress }: { button: BarButton; busy: boolean; disabled: boolean; onPress: () => void }) {
+/** A round answer button for the thumb: a circle for a short word, a wider pill for an option's words. Also a tray's (TrayDeck). */
+export function Round({ button, busy, disabled, onPress }: { button: BarButton; busy: boolean; disabled: boolean; onPress: () => void }) {
   const c = usePalette();
   return (
     <Pressable

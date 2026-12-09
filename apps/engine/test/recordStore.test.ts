@@ -126,6 +126,11 @@ describe('which records this engine reaches', () => {
         setPhoto: async () => {},
         failPhoto: async () => {},
         removePhoto: async () => {},
+        trays: async () => [],
+        setTray: async () => {},
+        failTray: async () => {},
+        removeTray: async () => {},
+        markTrayWrittenBack: async () => {},
       },
     });
     expect(r).toEqual([]);
@@ -175,6 +180,11 @@ describe('the sync on a record in our record store', () => {
         setPhoto: async () => {},
         failPhoto: async () => {},
         removePhoto: async () => {},
+        trays: async () => [],
+        setTray: async () => {},
+        failTray: async () => {},
+        removeTray: async () => {},
+        markTrayWrittenBack: async () => {},
           setInstructions: async (id, change) => void instructed.push([id, change]),
         },
       },

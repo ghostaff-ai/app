@@ -79,6 +79,12 @@ describe('the record’s pre-receive hook', () => {
     expect(push(ADMIN, { 'agentes/secretaria/foto.yaml': 'bloques: []\n' })).toBeNull();
   });
 
+  it('lets an agent write its own trays, and no other agent’s (sede-and-trays.md)', () => {
+    expect(push(FINANZAS, { 'agentes/finanzas/bandejas/radar.yaml': 'titulo: R\n' })).toBeNull();
+    expect(push(FINANZAS, { 'agentes/secretaria/bandejas/radar.yaml': 'titulo: R\n' })).toContain('esa bandeja');
+    expect(push(ADMIN, { 'agentes/secretaria/bandejas/radar.yaml': 'titulo: R\n' })).toBeNull();
+  });
+
   it('keeps who the organisation works with for people, even from the main agent (external-parties.md)', () => {
     expect(push(FINANZAS, { 'externos/gestoria.md': 'x\n' })).toContain('lo añade o confirma una persona desde Ghostaff');
     expect(push(SECRETARIA, { 'externos/gestoria.md': 'x\n' })).toContain('lo añade o confirma una persona desde Ghostaff');

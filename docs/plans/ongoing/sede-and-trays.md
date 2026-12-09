@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-12-09): «si no es la parte de la UI, ¿qué nos está aportando Ghostaff?»
 **Gate:** none
-**Next:** PR 2 (trays), PR 3 (collections), PR 4 (more blocks, and blocks in a chat message); then Órdago's agents write them (PR 5, in `ordago-app/business`)
+**Next:** PR 3 (collections), PR 4 (more blocks, and blocks in a chat message); then Órdago's agents write them (PR 5, in `ordago-app/business`)
 
 Jaime, 2026-12-09, comparing Órdago's panel (`ordago-apps/apps/ordago-panel`) with organisation Órdago on the beta: in Ghostaff he can't see what the agents produce. The panel showed goals, retention, the organisers grouped by stage, graphs; in Ghostaff he enters Producto or Marketing «y lo veo todo muy poco visual». He asked for the comparison and for solutions, saw them drawn ([Ghostaff para Órdago: del panel a Ghostaff](https://claude.ai/artifact/WHaQP7Nya6j4M1ex94mH73): the comparison, «Para cualquier cliente», the desktop and phone screens) and said «vamos a probarlo».
 
@@ -95,7 +95,11 @@ Each agent writes only its own `bandejas/` and `colecciones/` (the record's hook
 ## Tasks
 
 - [x] PR 1, the Sede and the desk (`feat/sede-desk`). On a desktop a chat now has a back arrow to the Sede; an agent's ghost in its own chat opens its desk in the chat's place on a phone and is only a picture on a desktop
-- [ ] PR 2, trays
+- [x] PR 2, trays (`feat/trays`). As built:
+  - **Tables** `trays` (one per file: title, explanation, actions, skipped items with why, the blob read, an error that keeps the last good items) and `tray_items` (one per waiting item: content, answer, note, who, when, `written_back_at`); read by whoever may see the agent, written only by the engine. `answer_tray_item(item, action, note)` needs level `talk` and refuses an item already answered, gone, or an action the tray lacks; `unanswer_tray_item(item)` only by who answered, until it is written back. Both classified `never` in settings.ts. pgTAP `trays.test.sql`.
+  - **The sync** (`apps/engine/src/trays.ts`, `projectTrays`) reads a file again only when its blob changed or an answer waits; an item gone from the file, or answered in it, leaves the table (the record wins, and an app answer to it is dropped with a line in the summary); an answer whose action the agent removed, or an item the agent cleared and keeps asking, waits again. Answers go into the decisions' write-back commit (`bandejas: respuestas desde Ghostaff (comercial/radar)`), `respuesta.fecha` with Madrid's offset. Past ten trays an agent, those it already has keep their place and a new file past them is not read, so a new file never takes a tray people use, nor its answers. An answer goes into the file only if the row still holds that same answer (`answered_at`).
+  - **Chat agents** get `tray_view` and `tray_write` beside their photo's tools (`trayLines`); a write that would drop an answer or forge one is refused, and a tray too big to read back whole in a chat turn (past ~12 KB) is changed only by its runs. Runner agents get `trayGuide`.
+  - **The app**: in Decisiones the deck comes first, in focus, as before; when no card waits, a row per tray with items (ghost, title, agent, count), and «Nada que decidir» only when there are no items either. A tray opens on `bandeja/[id]`: its items one at a time on the dark, the yes on the right and swiping right, the second on the left and swiping left, a third in the middle, an optional note, «Deshacer» while it isn't written back; on a computer the keys 1–3, ← → and Z. The Decisiones tab's badge and the sidebar count the items (`countTrayItems`, a count with no items read). So does Equipo's `WaitingBanner`: «Te esperan 2 decisiones y 40 por revisar».
 - [ ] PR 3, collections
 - [ ] PR 4, more blocks and blocks in a chat message
 - [ ] PR 5, Órdago's agents keep them

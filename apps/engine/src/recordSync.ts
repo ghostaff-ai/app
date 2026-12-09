@@ -40,6 +40,7 @@ import { log } from './log';
 import type { MemoryDeps, MemoryStore } from './memory';
 import { projectRecord, type RecordFilesStore } from './recordFiles';
 import { GITHUB_API, githubHeaders, type RepoTokens } from './githubApp';
+import { projectTrays, type TrayStore } from './trays';
 
 type Fetch = typeof fetch;
 
@@ -79,8 +80,8 @@ export interface InstructedAgent {
   taskInRecord: boolean;
 }
 
-/** The database as the sync needs it (service role). */
-export interface RecordSyncStore {
+/** The database as the sync needs it (service role); each agent's trays among it (trays.ts). */
+export interface RecordSyncStore extends TrayStore {
   orgsWithRecord(): Promise<RecordOrg[]>;
   orgWithRecord(orgId: string): Promise<RecordOrg | null>;
   orgsWithoutRecord(): Promise<OrgWithoutRecord[]>;
@@ -404,14 +405,17 @@ export async function syncOrg(deps: RecordSyncDeps, org: RecordOrg): Promise<Org
       );
     }
     instructions.push(...(await projectPhotos(deps.store, gh, org.id, head.sha, now)));
+    const trays = await projectTrays(deps.store, gh, org.id, head.sha);
+    instructions.push(...trays.notes);
 
+    // The answers given in the app, decisions' and trays', in one commit on the head read above.
     const written: string[] = [];
     let waits: string | null = null;
+    const changed: RecordChange[] = [];
+    const ids: string[] = [];
     if (plan.writeBacks.length) {
       const byId = new Map(files.map((x) => [x.id, x.yaml]));
       let csv = await gh.file(HISTORY_PATH, head.sha);
-      const changed: RecordChange[] = [];
-      const ids: string[] = [];
       for (const w of plan.writeBacks) {
         const yaml = byId.get(w.recordId);
         if (yaml === undefined) continue;
@@ -419,14 +423,24 @@ export async function syncOrg(deps: RecordSyncDeps, org: RecordOrg): Promise<Org
         csv = appendHistoryRow(csv, historyRow(readDecision(w.recordId, yaml), w.answer));
         ids.push(w.recordId);
       }
-      if (changed.length) {
-        changed.push({ path: HISTORY_PATH, content: csv ?? '' });
-        if (await gh.commit(head, changed, `por-decidir: respuestas desde Ghostaff (${ids.join(', ')})`)) {
-          written.push(...ids);
-          await deps.store.markWrittenBack(plan.writeBacks.filter((w) => written.includes(w.recordId)).map((w) => w.rowId));
-        } else {
-          waits = 'write-back waits: the record moved';
+      if (changed.length) changed.push({ path: HISTORY_PATH, content: csv ?? '' });
+    }
+    if (changed.length || trays.changes.length) {
+      const message = [
+        ids.length ? `por-decidir: respuestas desde Ghostaff (${ids.join(', ')})` : null,
+        trays.changes.length ? `bandejas: respuestas desde Ghostaff (${trays.trays.join(', ')})` : null,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+      if (await gh.commit(head, [...changed, ...trays.changes], message)) {
+        written.push(...ids);
+        if (ids.length) await deps.store.markWrittenBack(plan.writeBacks.filter((w) => written.includes(w.recordId)).map((w) => w.rowId));
+        if (trays.written.length) {
+          await deps.store.markTrayWrittenBack(trays.written);
+          instructions.push(`${trays.written.length} tray answers written back: ${trays.trays.join(', ')}`);
         }
+      } else {
+        waits = 'write-back waits: the record moved';
       }
     }
     const externals = await syncExternals(deps.store, gh, org.id, now);
