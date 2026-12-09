@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Composer, ReadOnlyComposer } from '@/components/chat/Composer';
 import { barsThatFit } from '@/components/chat/RecordingBar';
 import { saveDraft } from '@/lib/drafts';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 
 // expo-audio is a native module: a recorder that records nothing and a permission we can flip.
 let mockRecording = false;
@@ -165,6 +166,27 @@ describe('Composer voice notes', () => {
     expect(onSend).not.toHaveBeenCalled();
     expect(mockDelete).toHaveBeenCalled();
     expect(screen.getByLabelText('Escribe aquí')).toBeTruthy();
+  });
+
+  it('keeps the phone from locking itself while it records, paused too, and lets it lock once sent', async () => {
+    await setup(jest.fn(async () => {}));
+    expect(activateKeepAwakeAsync).not.toHaveBeenCalled();
+    await record();
+    expect(activateKeepAwakeAsync).toHaveBeenCalledWith('voice-note');
+    await press('Pausar la grabación');
+    expect(deactivateKeepAwake).not.toHaveBeenCalled();
+    await press('Seguir grabando');
+    expect(deactivateKeepAwake).not.toHaveBeenCalled();
+    await press('Enviar nota de voz');
+    await settle();
+    expect(deactivateKeepAwake).toHaveBeenCalledWith('voice-note');
+  });
+
+  it('lets the phone lock again when the screen is left mid-note', async () => {
+    await setup(jest.fn(async () => {}));
+    await record();
+    await screen.unmount();
+    expect(deactivateKeepAwake).toHaveBeenCalledWith('voice-note');
   });
 
   it('pauses a locked note and goes on where it left off', async () => {

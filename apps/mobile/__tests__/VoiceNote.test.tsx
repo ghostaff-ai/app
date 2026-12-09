@@ -18,11 +18,13 @@ const mockPlayer = {
   }),
   seekTo: jest.fn(async () => {}),
   setPlaybackRate: jest.fn(),
+  setActiveForLockScreen: jest.fn(),
 };
+const mockAudioMode = jest.fn(async (_: object) => {});
 jest.mock('expo-audio', () => ({
   useAudioPlayer: () => mockPlayer,
   useAudioPlayerStatus: () => ({ ...mockStatus }),
-  setAudioModeAsync: jest.fn(async () => {}),
+  setAudioModeAsync: (mode: object) => mockAudioMode(mode),
 }));
 const mockLink = jest.fn(async (path: string) => `https://storage.test/${path}?token=t`);
 jest.mock('@/lib/hooks/useChat', () => ({ voiceNoteLink: (p: string) => mockLink(p) }));
@@ -109,6 +111,24 @@ describe('a voice note', () => {
     await fireEvent.press(screen.getByLabelText('Escuchar nota de voz'));
     await waitFor(() => expect(mockPlayer.play).toHaveBeenCalledTimes(2));
     expect(mockLink).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes on playing with the app in the background or the phone locked, from the lock screen', async () => {
+    await render(note());
+    await fireEvent.press(screen.getByLabelText('Escuchar nota de voz'));
+    await waitFor(() => expect(mockPlayer.play).toHaveBeenCalled());
+    expect(mockAudioMode).toHaveBeenCalledWith(expect.objectContaining({ shouldPlayInBackground: true, interruptionMode: 'doNotMix', playsInSilentMode: true }));
+    expect(mockPlayer.setActiveForLockScreen).toHaveBeenCalledWith(true, { title: 'Nota de voz', artist: 'Ghostaff' });
+  });
+
+  it('leaves the lock screen once it has played to the end', async () => {
+    await render(note());
+    await fireEvent.press(screen.getByLabelText('Escuchar nota de voz'));
+    await waitFor(() => expect(mockPlayer.play).toHaveBeenCalled());
+    Object.assign(mockStatus, { playing: false, didJustFinish: true });
+    await screen.rerender(note());
+    expect(mockPlayer.setActiveForLockScreen).toHaveBeenLastCalledWith(false);
+    expect(mockPlayer.seekTo).toHaveBeenCalledWith(0);
   });
 
   it('changes speed, 1× → 1,5× → 2×, once playing', async () => {

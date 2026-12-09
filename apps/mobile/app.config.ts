@@ -178,9 +178,11 @@ const config: ExpoConfig = {
       'expo-audio',
       {
         microphonePermission: 'Ghostaff usa el micrófono para que puedas dictar tus mensajes.',
-        // Recording only while the app is open: no UIBackgroundModes audio, no foreground-service permissions.
+        // Recording only while the app is open (the screen stays awake while it records), but an audio
+        // being listened to goes on with the app in the background or the phone locked, as in WhatsApp:
+        // UIBackgroundModes audio on iOS, the media-playback foreground service on Android (Jaime, 2026-12-09).
         enableBackgroundRecording: false,
-        enableBackgroundPlayback: false,
+        enableBackgroundPlayback: true,
       },
     ],
     [
