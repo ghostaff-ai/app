@@ -37,6 +37,7 @@ import type { PastRun, TranscriptStore } from './transcripts';
 import type { RecordOrg } from './recordSync';
 import { agentSecretName, readAiSecret, type Vault } from './vault';
 import { log, nameOnly } from './log';
+import { runToolsLine } from './runTools';
 import { type NoSpare, SPARE, type SpareStore, spareOf } from './spareCredit';
 
 /** What an agent on our runner runs with (its row in `agents`). */
@@ -210,6 +211,11 @@ export interface RunSpec {
    * `prompt` instead of starting over with the spec's. Null on a run's first execution, or when nothing was saved.
    */
   resume: { prompt: string } | null;
+  /**
+   * The run has tools of the organisation's connected accounts (runTools.ts): the runner serves them to Claude
+   * Code as an MCP server, listing and calling them at POST /runs/:id/tools and /tools/call.
+   */
+  accountTools: boolean;
 }
 
 /** One of the organisation's secrets for a run: Claude Code gets `value` as the variable `env`. */
@@ -779,6 +785,8 @@ export function composePrompt(p: {
   secrets?: { given: { env: string }[]; missed: { env: string; name: string }[] };
   /** What the people said in General lately (generalDigest.ts heardBlock), or empty. */
   heard?: string;
+  /** What it is told of its connected accounts' tools (runTools.ts runToolsLine); absent or null with none. */
+  toolsLine?: string | null;
   /** An earlier execution of this same run stopped at its subscription's limit (runResume.ts). */
   resumed?: boolean;
   /** An extra run from the subscription's spare weekly use (spareCredit.ts), not its timetable. */
@@ -849,6 +857,7 @@ export function composePrompt(p: {
           : 'No hay proyecto por defecto: nómbralo en cada orden (`--project=…`, `bq --project_id=…`), el que digan tus instrucciones.'),
     );
   }
+  if (p.toolsLine) parts.push(p.toolsLine);
   parts.push(
     'Puedes leer lo que hiciste en tus ejecuciones anteriores: `ghostaff ejecuciones` las lista y `ghostaff leer` enseña la última ' +
       '(o `ghostaff leer <id>` una concreta).' +
@@ -1014,7 +1023,9 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
   const secrets = await secretsAccess(runner, run.orgId, agent.secrets);
   await noteSecrets(runner, run.orgId, agent.secrets, secrets.missed);
   const { name: orgName } = await chat.chat.org(run.orgId);
-  // No search tool in a run (it has no engine tools): the summaries are what it gets of General.
+  // Its connected accounts' tools, only those that read (runTools.ts); reading them failing leaves it without.
+  const toolsLine = await runToolsLine(chat, chatAgent);
+  // No search tool in a run (its engine tools are the accounts' only): the summaries are what it gets of General.
   const heard = chat.general ? heardBlock(orgName, await chat.general.digests(run.orgId, DIGESTS_READ).catch(() => []), false) : '';
   return {
     run: run.id,
@@ -1031,6 +1042,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       repos,
       secrets,
       heard,
+      toolsLine,
       // Read only when the runner could not carry on the conversation: then it starts over, told so.
       resumed: (run.resumes ?? 0) > 0,
       extra: run.origin === 'fill',
@@ -1046,6 +1058,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     google,
     secrets: secrets.given,
     resume: (run.resumes ?? 0) > 0 && run.resumePath ? { prompt: RESUME_PROMPT } : null,
+    accountTools: toolsLine !== null,
   };
 }
 

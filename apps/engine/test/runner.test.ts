@@ -31,7 +31,8 @@ import {
   startScheduled,
 } from '../src/runner';
 import type { SpareStore } from '../src/spareCredit';
-import { NO_TOOLS } from '../src/tools';
+import { type AgentTools, NO_TOOLS } from '../src/tools';
+import { NO_WRITES_IN_RUN, readOnly } from '../src/runTools';
 import { agentSecretName, aiSecretName, legacyAiSecretName, MemoryVault } from '../src/vault';
 
 const ORG = '10000000-0000-0000-0000-000000000001';
@@ -378,7 +379,7 @@ function setup(
     writerFor: async () => {
       throw new Error('an agent on our runner never calls the model here');
     },
-    toolsFor: async () => NO_TOOLS,
+    toolsFor: async (_orgId: string): Promise<AgentTools> => NO_TOOLS,
     jobs: jobDeps,
   };
   const app = createApp({
@@ -2043,3 +2044,135 @@ describe('extra runs from spare weekly use', () => {
   });
 });
 
+
+/** An organisation's connected accounts' tools: a reading and a writing tool of Google, and one of Notion. */
+function orgTools(orgId: string, ran: string[]): AgentTools {
+  const specs = [
+    { name: 'calendar_list', provider: 'google', writes: false },
+    { name: 'calendar_create', provider: 'google', writes: true },
+    { name: 'notion_search', provider: 'notion', writes: false },
+  ];
+  return {
+    specs: specs.map((s) => ({ name: s.name, description: `${s.name} de ${orgId}`, input_schema: { type: 'object', properties: {} } })),
+    accounts: [`Google (${orgId})`, `Notion (${orgId})`],
+    accountProviders: ['google', 'notion'],
+    stepFor: () => 'Mirando',
+    writes: (name) => specs.find((s) => s.name === name)?.writes ?? true,
+    actionFor: (name) => name,
+    providerOf: (name) => specs.find((s) => s.name === name)?.provider,
+    run: async (name, input) => {
+      ran.push(`${orgId}:${name}:${JSON.stringify(input)}`);
+      if (name === 'notion_search') throw new Error('db password=hunter2');
+      return { content: `hecho ${name} para ${orgId}`, isError: false };
+    },
+  };
+}
+
+describe('the connected accounts’ tools in a run (wearables.md, phase 3)', () => {
+  async function withTools(accounts: string[] | null = null) {
+    const t = setup();
+    const ran: string[] = [];
+    t.chatDeps.toolsFor = async (orgId: string) => orgTools(orgId, ran);
+    const agent = t.chatDeps.chat.agent;
+    t.chatDeps.chat.agent = async (id) => {
+      const a = await agent(id);
+      return a && a.id === LEGAL ? { ...a, accounts } : a;
+    };
+    await t.ask();
+    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+    return { t, ran, run: run!, nonce: nonce! };
+  }
+
+  it('the spec says the run has tools and tells the agent they only read', async () => {
+    const { t, run, nonce } = await withTools();
+    const s = await (await t.fetchSpec(run, nonce)).json();
+    expect(s.accountTools).toBe(true);
+    expect(s.prompt).toContain('`mcp__ghostaff__…`');
+    expect(s.prompt).toContain(`Google (${ORG}); Notion (${ORG})`);
+    expect(s.prompt).toContain('Solo leen');
+  });
+
+  it('without connected accounts the spec has no tools and the prompt names none', async () => {
+    const t = setup();
+    await t.ask();
+    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+    const s = await (await t.fetchSpec(run!, nonce!)).json();
+    expect(s.accountTools).toBe(false);
+    expect(s.prompt).not.toContain('mcp__ghostaff');
+  });
+
+  it('lists only the tools that read, of the accounts its agent may use, for a run that has its spec', async () => {
+    const { t, run, nonce } = await withTools(['google']);
+    expect((await t.post(`/runs/${run}/tools`, RUNNER, { nonce })).status).toBe(403);
+    await t.fetchSpec(run, nonce);
+    const res = await t.post(`/runs/${run}/tools`, RUNNER, { nonce });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(await res.json()).toEqual({
+      tools: [{ name: 'calendar_list', description: `calendar_list de ${ORG}`, input_schema: { type: 'object', properties: {} } }],
+      accounts: [`Google (${ORG})`],
+    });
+  });
+
+  it('runs a reading tool for the run’s own organisation, with the input given', async () => {
+    const { t, ran, run, nonce } = await withTools();
+    await t.fetchSpec(run, nonce);
+    const res = await t.post(`/runs/${run}/tools/call`, RUNNER, { nonce, name: 'calendar_list', input: { day: '2026-12-09' } });
+    expect(await res.json()).toEqual({ content: `hecho calendar_list para ${ORG}`, isError: false });
+    expect(ran).toEqual([`${ORG}:calendar_list:{"day":"2026-12-09"}`]);
+  });
+
+  it('refuses a tool that writes, an account its agent may not use, and a tool that does not exist, running none', async () => {
+    const { t, ran, run, nonce } = await withTools(['google']);
+    await t.fetchSpec(run, nonce);
+    const call = async (name: string) => (await t.post(`/runs/${run}/tools/call`, RUNNER, { nonce, name, input: {} })).json();
+    expect(await call('calendar_create')).toMatchObject({ isError: true });
+    expect(await call('notion_search')).toMatchObject({ isError: true, content: 'No existe la herramienta notion_search.' });
+    expect(await call('nada')).toMatchObject({ isError: true });
+    expect(ran).toEqual([]);
+  });
+
+  it('a tool that throws tells the model it failed, never what it threw', async () => {
+    const { t, run, nonce } = await withTools();
+    await t.fetchSpec(run, nonce);
+    const out = await (await t.post(`/runs/${run}/tools/call`, RUNNER, { nonce, name: 'notion_search', input: {} })).json();
+    expect(out).toEqual({ content: 'La herramienta ha fallado. Prueba otra vez en un momento.', isError: true });
+    expect(JSON.stringify(out)).not.toContain('hunter2');
+  });
+
+  it('refuses another nonce, another caller, a run that has ended, and a call without a name', async () => {
+    const { t, ran, run, nonce } = await withTools();
+    await t.fetchSpec(run, nonce);
+    const body = { nonce, name: 'calendar_list', input: {} };
+    expect((await t.post(`/runs/${run}/tools/call`, RUNNER, { ...body, nonce: 'y'.repeat(43) })).status).toBe(403);
+    expect((await t.post(`/runs/${run}/tools/call`, 'someone@else.iam.gserviceaccount.com', body)).status).toBe(403);
+    expect((await t.post(`/runs/${run}/tools/call`, RUNNER, { nonce, input: {} })).status).toBe(400);
+    t.runs.get(run)!.state = 'done';
+    expect((await t.post(`/runs/${run}/tools/call`, RUNNER, body)).status).toBe(403);
+    expect((await t.post(`/runs/${run}/tools`, RUNNER, { nonce })).status).toBe(403);
+    expect(ran).toEqual([]);
+  });
+
+  it('another organisation’s run gets its own organisation’s tools, never Órdago’s', async () => {
+    const { t, ran } = await withTools();
+    const other = await otherOrgRun(t);
+    await t.fetchSpec(other.run, other.nonce);
+    const list = await (await t.post(`/runs/${other.run}/tools`, RUNNER, { nonce: other.nonce })).json();
+    expect(list.accounts).toEqual([`Google (${OTHER_ORG})`, `Notion (${OTHER_ORG})`]);
+    await t.post(`/runs/${other.run}/tools/call`, RUNNER, { nonce: other.nonce, name: 'calendar_list', input: {} });
+    expect(ran).toEqual([`${OTHER_ORG}:calendar_list:{}`]);
+  });
+});
+
+describe('readOnly', () => {
+  it('a tool that writes for some inputs is refused for those, even when listed', async () => {
+    const ran: string[] = [];
+    const tools = readOnly({
+      ...orgTools(ORG, ran),
+      writes: (name, input) => name !== 'calendar_list' || (input as { method?: string } | undefined)?.method === 'POST',
+    });
+    expect(tools.specs.map((s) => s.name)).toEqual(['calendar_list']);
+    expect(await tools.run('calendar_list', { method: 'POST' })).toEqual({ content: NO_WRITES_IN_RUN, isError: true });
+    expect(ran).toEqual([]);
+  });
+});

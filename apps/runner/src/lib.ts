@@ -6,6 +6,7 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
+import { MCP_SERVER_NAME } from './accountTools';
 
 /** What the engine gives a run, once (apps/engine/src/runner.ts, RunSpec). */
 export interface RunSpec {
@@ -43,6 +44,11 @@ export interface RunSpec {
    * and carry on the conversation with `prompt`. Absent or null: start with `prompt` above.
    */
   resume?: { prompt: string } | null;
+  /**
+   * The run has tools of the organisation's connected accounts (accountTools.ts): list them at POST
+   * /runs/:id/tools and serve them to Claude Code. Absent from an engine older than them: none.
+   */
+  accountTools?: boolean;
 }
 
 /** One of the organisation's secrets: Claude Code gets `value` as the variable `env`. */
@@ -195,21 +201,26 @@ export function readSpec(body: unknown): RunSpec {
     isRepos(b.repos) &&
     isGoogle(b.google) &&
     isSecrets(b.secrets) &&
+    (b.accountTools === undefined || typeof b.accountTools === 'boolean') &&
     (b.resume === undefined || b.resume === null || (typeof (b.resume as { prompt?: unknown }).prompt === 'string' && (b.resume as { prompt: string }).prompt.length > 0));
   if (!ok) throw new Error('the engine sent a spec this runner cannot read');
   return b as unknown as RunSpec;
 }
 
-/** `claude -p`'s arguments: the agent's model, tools and turns, never asking, every event as JSON. */
-export function claudeArgs(spec: Pick<RunSpec, 'model' | 'tools' | 'maxTurns'>): string[] {
+/**
+ * `claude -p`'s arguments: the agent's model, tools and turns, never asking, every event as JSON. With
+ * `mcpConfigPath`, the run's connected accounts' tools too (accountTools.ts), every one of them allowed.
+ */
+export function claudeArgs(spec: Pick<RunSpec, 'model' | 'tools' | 'maxTurns'>, mcpConfigPath?: string | null): string[] {
   return [
     '-p',
     '--model', spec.model,
     '--permission-mode', 'dontAsk',
-    '--allowedTools', spec.tools.join(','),
+    '--allowedTools', [...spec.tools, ...(mcpConfigPath ? [`mcp__${MCP_SERVER_NAME}`] : [])].join(','),
     '--max-turns', String(spec.maxTurns),
     '--output-format', 'stream-json',
     '--verbose',
+    ...(mcpConfigPath ? ['--mcp-config', mcpConfigPath] : []),
   ];
 }
 

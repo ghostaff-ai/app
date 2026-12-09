@@ -108,6 +108,18 @@ describe('the spec', () => {
     ]);
   });
 
+  it('with the accounts’ tools, Claude Code reads their config and may use every one of them', () => {
+    const args = claudeArgs(SPEC, '/tmp/ghostaff-mcp-x/mcp.json');
+    expect(args.slice(args.indexOf('--allowedTools'), args.indexOf('--allowedTools') + 2)).toEqual(['--allowedTools', 'Bash,Read,WebSearch,mcp__ghostaff']);
+    expect(args.slice(-2)).toEqual(['--mcp-config', '/tmp/ghostaff-mcp-x/mcp.json']);
+  });
+
+  it('reads whether the run has the accounts’ tools, and refuses anything but a boolean', () => {
+    expect(readSpec({ ...SPEC, accountTools: true }).accountTools).toBe(true);
+    expect(readSpec(SPEC).accountTools).toBeUndefined();
+    expect(() => readSpec({ ...SPEC, accountTools: 'yes' })).toThrow();
+  });
+
   it('gives Claude Code only its credential, HOME, PATH and LANG', () => {
     expect(Object.keys(agentEnv('tok', '/home/agente')).sort()).toEqual(['CLAUDE_CODE_OAUTH_TOKEN', 'HOME', 'LANG', 'PATH']);
   });
