@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { actionCardFromRow, cardOrigin, decisionFromRow, type DecisionRow, proposalCardFromRow } from '../src/services';
+import { actionCardFromRow, cardOrigin, decisionFromRow, type DecisionRow, listMessagesBackTo, proposalCardFromRow } from '../src/services';
 
 // Where a card started and the conversation around it (card-screen.md, PR 4).
 
@@ -83,5 +83,33 @@ describe('cardOrigin', () => {
     const { client } = recordingClient([[message('m9', '2026-12-07T09:59:59Z'), message('m8', '2026-12-07T09:50:00Z')]]);
     const v = await cardOrigin(client, { threadId: 't1', before: '2026-12-07T10:00:00Z' });
     expect(v).toMatchObject({ threadId: 't1', messageId: 'm9' });
+  });
+});
+
+describe('loading the chat back to a card\'s message', () => {
+  it('reads from the message up to the oldest loaded, in pages until one comes short', async () => {
+    const full = Array.from({ length: 1000 }, (_, i) => message(`p${i}`, '2026-12-01T10:00:00Z'));
+    const { client, urls } = recordingClient([{ created_at: '2026-12-01T10:00:00Z' }, full, [message('last', '2026-12-02T10:00:00Z')]]);
+    const ms = await listMessagesBackTo(client, 't1', 'm1', '2026-12-08T10:00:00Z');
+    expect(ms?.map((m) => m.id)).toEqual([...full.map((m) => m.id), 'last']);
+    expect(urls[0]!.searchParams.get('id')).toBe('eq.m1');
+    expect(urls[0]!.searchParams.get('thread_id')).toBe('eq.t1');
+    expect(urls[1]!.searchParams.getAll('created_at')).toEqual(['gte.2026-12-01T10:00:00Z', 'lt.2026-12-08T10:00:00Z']);
+    expect(urls[1]!.searchParams.get('order')).toBe('created_at.asc,id.asc');
+    expect(urls[1]!.searchParams.get('offset')).toBe('0');
+    expect(urls[2]!.searchParams.get('offset')).toBe('1000');
+    expect(urls).toHaveLength(3);
+  });
+
+  it('is null when the message is not in that thread or not seen', async () => {
+    const { client, urls } = recordingClient([null]);
+    expect(await listMessagesBackTo(client, 't1', 'm1', null)).toBeNull();
+    expect(urls).toHaveLength(1);
+  });
+
+  it('reads to the newest when nothing is loaded yet', async () => {
+    const { client, urls } = recordingClient([{ created_at: '2026-12-01T10:00:00Z' }, []]);
+    expect(await listMessagesBackTo(client, 't1', 'm1', null)).toEqual([]);
+    expect(urls[1]!.searchParams.getAll('created_at')).toEqual(['gte.2026-12-01T10:00:00Z']);
   });
 });

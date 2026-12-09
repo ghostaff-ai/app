@@ -16,6 +16,7 @@ import {
   getThread,
   listMembers,
   listMessages,
+  listMessagesBackTo,
   listThreads,
   markThreadRead,
   myAgentLevels,
@@ -137,9 +138,11 @@ const CATCH_UP_MS = [2_000, 5_000, 10_000, 20_000, 40_000, 80_000];
  * One thread, live: its messages, new ones as anyone writes them, marked read
  * while the person can see it. `send` writes as the signed-in person.
  * `expectReply` reads the messages again a few times (CATCH_UP_MS); for a thread
- * that isn't open yet, once it is.
+ * that isn't open yet, once it is. With `reachBack`, a message older than the
+ * latest ones it loads (a card's «Ver en el chat», card-screen.md), it loads
+ * back to that message too.
  */
-export function useThread(threadId: string | null) {
+export function useThread(threadId: string | null, reachBack?: string) {
   const [head, setHead] = useState<ThreadHead | null | undefined>(undefined);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -203,6 +206,30 @@ export function useThread(threadId: string | null) {
       stop();
     };
   }, [threadId, markRead]);
+
+  // Back to `reachBack` once the latest messages are in, if it isn't among them: everything from it to the oldest
+  // loaded, so the chat has no gap. Later loads of the latest merge in and keep these.
+  const loaded = head !== undefined;
+  const messagesNow = useRef(messages);
+  messagesNow.current = messages;
+  useEffect(() => {
+    if (!threadId || !reachBack || !loaded) return;
+    const have = messagesNow.current;
+    if (have.some((m) => m.id === reachBack)) return;
+    let alive = true;
+    listMessagesBackTo(supabase, threadId, reachBack, have[0]?.createdAt ?? null)
+      .then((older) => {
+        if (!alive || !older) return;
+        setMessages((live) => {
+          const known = new Set(live.map((m) => m.id));
+          return [...older.filter((m) => !known.has(m.id)), ...live].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        });
+      })
+      .catch((e: unknown) => alive && setError(describeError(e).text));
+    return () => {
+      alive = false;
+    };
+  }, [threadId, reachBack, loaded]);
 
   // A reply asked for from a card's screen that never started (writeAboutCard.ts) shows here, where it was awaited.
   useEffect(() => (threadId ? onReplyFailed(threadId, setError) : undefined), [threadId]);
@@ -419,12 +446,12 @@ export function letAgentAnswer(engine: EngineAccess, threadId: string, onError?:
  * (group-chat-per-agent.md), with what the agent did on its own in it too. The
  * first message opens the chat; `send` writes in it and asks the agent to answer.
  */
-export function useAgentChat(orgId: string | null, agentId: string | null) {
+export function useAgentChat(orgId: string | null, agentId: string | null, reachBack?: string) {
   const fetch = useCallback(() => listThreads(supabase, orgId!, agentId!), [orgId, agentId]);
   const { data: threads, loading, reload } = useLoad<ChatThread[]>(orgId && agentId ? fetch : null, []);
   const [opened, setOpened] = useState<string | null>(null);
   const chatId = threads[0]?.id ?? opened;
-  const chat = useThread(chatId);
+  const chat = useThread(chatId, reachBack);
   const engine = useEngine();
   const [error, setError] = useState<string | null>(null);
 
