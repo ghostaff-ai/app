@@ -2,17 +2,21 @@ import { type AccountAskPart, type CatalogueConnector, CONNECTORS } from '@ghost
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
-import type { AskControls } from '@/lib/hooks/useAccountAsks';
+import { MailboxForm } from '@/components/connections/MailboxForm';
+import { type AskControls, isMailboxAsk } from '@/lib/hooks/useAccountAsks';
 
 // An agent asking for an account it lacks (docs/plans/ongoing/connector-in-
 // chat.md): what it needs and why, and one button for whoever can get it. An
 // owner connects it (or gives it to the agent) right here; anyone else reads who
 // can. An app we can't connect yet can be asked for. Once it's there, the agent
 // goes on in a new message and the card says who made it possible.
+// A mailbox connects in the card itself (mail-from-direccion.md): its form asks for the address, gives the
+// provider's steps and takes the password in a secure field; an app password pasted in the chat lands there.
 
 const catalogue = (id: string | undefined) => (id ? ((CONNECTORS as readonly CatalogueConnector[]).find((c) => c.id === id) ?? null) : null);
 
 function titleOf(ask: AccountAskPart): string {
+  if (ask.another) return 'Conectar otro buzón';
   switch (ask.need) {
     case 'reconnect':
       return `${ask.name} ya no me da acceso`;
@@ -26,6 +30,7 @@ function titleOf(ask: AccountAskPart): string {
 }
 
 function buttonOf(ask: AccountAskPart): string {
+  if (isMailboxAsk(ask)) return ask.another ? 'Conectar otro buzón' : ask.need === 'reconnect' ? 'Volver a poner la contraseña' : 'Conectar tu correo';
   switch (ask.need) {
     case 'reconnect':
       return 'Volver a conectar';
@@ -54,9 +59,37 @@ export function AccountAskCard({ ask, controls, writing = false }: { ask: Accoun
   const resuming = !done && !!controls?.resuming(ask.askId);
   const cannot = controls ? whoCan(ask, controls) : null;
   const canPress = !!controls && !done && !writing && !requested && !resuming && cannot === null;
+  // A mailbox to connect or fix: the card's own form, opened by its button or by a password pasted in the chat.
+  const mailbox = isMailboxAsk(ask) && ask.need !== 'grant';
+  const offered = controls?.offered(ask.askId);
+  const [formOpen, setFormOpen] = useState(false);
+  // Connected here, but the agent couldn't go on yet (it was answering): the button only lets it go on.
+  const [connected, setConnected] = useState(false);
+  const showForm = mailbox && canPress && !connected && !!controls?.orgId && (formOpen || !!offered);
+
+  const mailboxIn = async () => {
+    if (!controls) return;
+    setConnected(true);
+    setFormOpen(false);
+    setError(await controls.mailboxIn(ask));
+  };
 
   const press = async () => {
     if (!controls) return;
+    if (mailbox && connected) {
+      setBusy(true);
+      setError(null);
+      try {
+        setError(await controls.mailboxIn(ask));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    if (mailbox) {
+      setFormOpen(true);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -83,20 +116,24 @@ export function AccountAskCard({ ask, controls, writing = false }: { ask: Accoun
         <Text className="ml-2.5 shrink text-footnote font-semibold text-ink">{titleOf(ask)}</Text>
       </View>
       {ask.why ? <Text className="mt-1.5 text-caption text-muted">{ask.why}</Text> : null}
-      {connector?.before && ask.need === 'connect' && !done && cannot === null ? <Text className="mt-1 text-caption text-muted">{connector.before}</Text> : null}
+      {connector?.before && ask.need === 'connect' && !done && cannot === null && !showForm ? <Text className="mt-1 text-caption text-muted">{connector.before}</Text> : null}
       {status ? (
         <Text accessibilityLiveRegion="polite" className={`mt-2 text-caption ${done ? 'text-ok' : 'text-muted'}`}>
           {status}
         </Text>
       ) : null}
-      {canPress ? (
+      {showForm ? (
+        <View className="mt-3">
+          <MailboxForm orgId={controls!.orgId!} initialAddress="" initialPassword={offered} onConnected={mailboxIn} />
+        </View>
+      ) : canPress ? (
         <Pressable
           accessibilityRole="button"
           disabled={busy}
           onPress={() => void press()}
           className="mt-3 min-h-[44px] items-center justify-center rounded-full bg-accent px-3 py-2"
         >
-          {busy ? <ActivityIndicator size="small" /> : <Text className="text-footnote font-semibold text-on-accent">{buttonOf(ask)}</Text>}
+          {busy ? <ActivityIndicator size="small" /> : <Text className="text-footnote font-semibold text-on-accent">{mailbox && connected ? 'Seguir' : buttonOf(ask)}</Text>}
         </Pressable>
       ) : null}
       {cannot && !done ? <Text className="mt-2 text-caption text-muted">{cannot}</Text> : null}

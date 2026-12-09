@@ -1,6 +1,5 @@
-import { type AccountAskPart, type AccountProvider, type AccountStates, type Agent, type ChatMessage, type Connection, accountNeed, accountStatesFrom, connectorFor, isAccountAskPart } from '@ghostaff/shared';
+import { ACCOUNT_PROVIDERS, type AccountAskPart, type AccountProvider, type AccountStates, type Agent, type ChatMessage, type Connection, accountNeed, accountStatesFrom, connectorFor, isAccountAskPart } from '@ghostaff/shared';
 import { EngineError, listConnectorRequests, requestConnector, resumeAfterAccount, setAgentAccounts } from '@ghostaff/shared/services';
-import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabase';
 import { useAccountConnect } from './useAccountConnect';
@@ -17,6 +16,8 @@ import { useConnections, useEngine } from './useConnections';
 export interface AskControls {
   /** The viewer is an owner: they connect accounts and give them to agents. */
   canConnect: boolean;
+  /** The organisation the chat is in, for a mailbox card's form. */
+  orgId: string | null;
   /** The organisation's owners, for «Lo conecta quien es propietario: Ana». */
   owners: string[];
   /** The organisation already asked us for this app. */
@@ -25,7 +26,20 @@ export interface AskControls {
   resuming(askId: string): boolean;
   /** Connects, gives or asks for it; resolves with what went wrong, if anything. */
   act(ask: AccountAskPart): Promise<string | null>;
+  /**
+   * A mailbox the card's own form just connected (mail-from-direccion.md): gives it to the agent that asked if it
+   * reads only some accounts, and lets it go on. Resolves with what went wrong, if anything.
+   */
+  mailboxIn(ask: AccountAskPart): Promise<string | null>;
+  /** An app password the person pasted in the chat, handed to this card's form; undefined when none was. */
+  offered(askId: string): string | undefined;
+  /** Hands a pasted app password to the latest open mailbox card; false when there is none the viewer can fill. */
+  offerPassword(password: string): boolean;
 }
+
+/** A card asking for a mailbox, which connects with its own form rather than a sign-in. */
+export const isMailboxAsk = (ask: AccountAskPart): boolean =>
+  !!ask.connector && (ACCOUNT_PROVIDERS as readonly string[]).includes(ask.connector) && connectorFor(ask.connector as AccountProvider).kind === 'imap';
 
 type Where = { threadId: string; agentId: string | null };
 
@@ -35,7 +49,8 @@ export function asksToResume(messages: readonly ChatMessage[], ready: (ask: Acco
   if (!latest || latest.state !== 'done') return [];
   return latest.parts
     .filter(isAccountAskPart)
-    .filter((a) => a.status === 'open' && a.need !== 'unsupported' && ready(a, latest.authorAgentId))
+    // A card for another mailbox goes on only once its own form connects one: the agent «has» mail already.
+    .filter((a) => a.status === 'open' && a.need !== 'unsupported' && !a.another && ready(a, latest.authorAgentId))
     .map((a) => ({ threadId: latest.threadId, askId: a.askId }));
 }
 
@@ -59,6 +74,7 @@ export function useAccountAsks(opts: {
   const { connect } = useAccountConnect(orgId);
   const [requested, setRequested] = useState<ReadonlySet<string>>(new Set());
   const [resuming, setResuming] = useState<ReadonlySet<string>>(new Set());
+  const [offer, setOffer] = useState<{ askId: string; password: string } | null>(null);
   // Asks this screen already let go on, so a render never asks twice.
   const tried = useRef(new Set<string>());
 
@@ -139,12 +155,6 @@ export function useAccountAsks(opts: {
         await reloadAgents();
         return resume(ask.askId);
       }
-      // A mailbox is a form, not a sign-in: its page in Conexiones, until Dirección leads it in the chat
-      // (mail-from-direccion.md, slice 2). Back here, the agent goes on as soon as this chat sees it.
-      if (connectorFor(ask.connector as AccountProvider).kind === 'imap') {
-        router.push(`/empresa/conexiones/${ask.connector}`);
-        return null;
-      }
       const note = await connect(ask.connector as AccountProvider, returnPath);
       if (!note) return null; // they closed the sign-in
       if (!note.ok) return note.text;
@@ -153,14 +163,49 @@ export function useAccountAsks(opts: {
     [orgId, agents, where, reloadAgents, resume, connect, returnPath],
   );
 
+  const mailboxIn = useCallback(
+    async (ask: AccountAskPart): Promise<string | null> => {
+      setOffer((o) => (o?.askId === ask.askId ? null : o));
+      const agent = agents.find((a) => a.id === where.get(ask.askId)?.agentId);
+      if (!agent) return 'Este agente ya no está en el equipo.';
+      // An agent that reads only some accounts gets the mailboxes too: the owner connecting it for this agent is the press that gives it.
+      if (ask.connector && agent.accounts != null && !agent.accounts.includes(ask.connector)) {
+        await setAgentAccounts(supabase, agent.id, [...agent.accounts, ask.connector]);
+        await reloadAgents();
+      }
+      return resume(ask.askId);
+    },
+    [agents, where, reloadAgents, resume],
+  );
+
+  // The card a pasted password goes to: the newest open mailbox card, for someone who can connect one.
+  const offerPassword = useCallback(
+    (password: string): boolean => {
+      if (!isOwner) return false;
+      for (const m of [...messages].reverse()) {
+        const ask = m.parts.filter(isAccountAskPart).find((a) => a.status === 'open' && isMailboxAsk(a) && a.need !== 'grant');
+        if (ask) {
+          setOffer({ askId: ask.askId, password });
+          return true;
+        }
+      }
+      return false;
+    },
+    [isOwner, messages],
+  );
+
   return useMemo(
     () => ({
       canConnect: isOwner,
+      orgId,
       owners,
       requested: (name: string) => requested.has(name.toLocaleLowerCase('es')),
       resuming: (askId: string) => resuming.has(askId),
       act,
+      mailboxIn,
+      offered: (askId: string) => (offer?.askId === askId ? offer.password : undefined),
+      offerPassword,
     }),
-    [isOwner, owners, requested, resuming, act],
+    [isOwner, orgId, owners, requested, resuming, act, mailboxIn, offer, offerPassword],
   );
 }

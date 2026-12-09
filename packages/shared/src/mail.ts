@@ -78,3 +78,56 @@ export function mailAddress(raw: unknown): string | null {
   const a = raw.trim().toLowerCase();
   return a.length <= 80 && /^[^\s@"<>()\[\],;:\\]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(a) ? a : null;
 }
+
+// ---- App passwords pasted where they don't belong ----
+//
+// The obvious place to paste a mailbox's password is the chat, where it would stay for everyone in it and reach the
+// model (mail-from-direccion.md, what it took on 2026-12-01). Gmail, iCloud and Yahoo app passwords have a shape:
+// sixteen random lowercase letters, shown in four groups of four (Google with spaces, Apple with hyphens) or together.
+// Words have the shape too, so the letters must also look random: few vowels, or a run of consonants no Spanish
+// word has. A real app password slips through about one time in thirty; a sentence is taken for one almost never.
+
+// A run of groups of four letters with one separator: a password with words of four letters around it
+// («toma qwrt zxcv bnmk plkj») is a run of five, and the password is the four that look most random.
+const GROUPS = /(?<![\p{L}\p{N}])[a-z]{4}([ \u00a0-])[a-z]{4}(?:\1[a-z]{4}){2,}(?![\p{L}\p{N}])/gu;
+const JOINED = /(?<![\p{L}\p{N}])[a-z]{16}(?![\p{L}\p{N}])/gu;
+
+const vowelsIn = (letters: string) => (letters.match(/[aeiou]/g) ?? []).length;
+
+/** Sixteen letters that look drawn at random rather than written. */
+export function looksRandom(letters: string): boolean {
+  const vowels = vowelsIn(letters);
+  const run = Math.max(0, ...(letters.match(/[^aeiou]+/g) ?? []).map((r) => r.length));
+  return vowels <= 5 || (run >= 4 && vowels <= 7);
+}
+
+/**
+ * The text with every app password taken out (`replacement` in its place) and the passwords found, with their
+ * separators dropped, as a mail server takes them. `found` is empty, and `text` unchanged, when there is none.
+ */
+export function withoutAppPasswords(text: string, replacement = ''): { text: string; found: string[] } {
+  const found: string[] = [];
+  /** The groups with the passwords among them replaced, each the window of four that looks most random. */
+  const inGroups = (groups: string[]): string[] => {
+    let best = -1;
+    for (let i = 0; i + 4 <= groups.length; i++) {
+      const letters = groups.slice(i, i + 4).join('');
+      if (looksRandom(letters) && (best < 0 || vowelsIn(letters) <= vowelsIn(groups.slice(best, best + 4).join('')))) best = i;
+    }
+    if (best < 0) return groups;
+    found.push(groups.slice(best, best + 4).join(''));
+    return [...inGroups(groups.slice(0, best)), replacement, ...inGroups(groups.slice(best + 4))];
+  };
+  const out = text
+    .replace(GROUPS, (match, sep: string) => {
+      const groups = match.split(sep);
+      const kept = inGroups(groups);
+      return kept.length === groups.length && kept.every((g, i) => g === groups[i]) ? match : kept.filter((g) => g !== '').join(sep === '-' ? ' ' : sep);
+    })
+    .replace(JOINED, (match) => {
+      if (!looksRandom(match)) return match;
+      found.push(match);
+      return replacement;
+    });
+  return found.length ? { text: out, found } : { text, found };
+}

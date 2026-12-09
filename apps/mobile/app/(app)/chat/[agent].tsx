@@ -361,6 +361,7 @@ export default function Chat() {
             attaching={ma.sendingFiles}
             onTyping={typing.say}
             draftKey={me && orgId && agentId ? draftKey(me, orgId, `agent:${agentId}`) : null}
+            onPassword={asks.offerPassword}
           />
         ) : (
           <ReadOnlyComposer note={owner ? `Pide acceso a ${owner}` : null} />

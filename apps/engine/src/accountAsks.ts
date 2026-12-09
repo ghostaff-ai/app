@@ -17,6 +17,12 @@ import type { AgentTools, ToolOutcome, ToolSpec } from './tools';
 
 export const ASK_TOOL = 'ask_for_account';
 
+const MAILBOXES = 'correo';
+
+/** How an agent goes on once a mailbox it asked for is in: what is in it, at once (mail-from-direccion.md). */
+export const MAILBOX_GO_ON =
+  'Si solo se te pidió conectar el correo, di en una línea que ya está y cuenta en pocas líneas lo último que ha llegado (correo_buscar).';
+
 /** Cards of this kind one message may carry. */
 export const MAX_ASKS = 3;
 
@@ -85,6 +91,8 @@ export function askToolSpec(): ToolSpec {
       'Ask for an outside account you need and do not have (a calendar, documents, invoices, a social network…). ' +
       'The person sees a card in your message with a button to connect it, or to give it to you; once it is there you are asked to go on. ' +
       'Use it instead of saying you cannot, then end your message saying what you will do once you have it. ' +
+      'For mail (Gmail, iCloud, Yahoo, a domain\'s mailbox), ask for `correo`, also to add another mailbox when you have one: ' +
+      'the card asks for the address, shows the provider\'s steps and takes the password in a secure field. Never ask for a password in the chat. ' +
       'Pass the id from this list, or the app\'s plain name when it is not on it:\n' +
       list,
     input_schema: {
@@ -129,8 +137,11 @@ export async function proposeAsk(
   const name = connector?.name ?? named;
   if (already.some((p) => key(p.name) === key(name))) return fail(`Ya has pedido ${name} en este mensaje.`);
   if (already.length >= MAX_ASKS) return fail(`Ya hay ${MAX_ASKS} peticiones en este mensaje: espera a tenerlas.`);
-  const need = needFor(connector, await store.accountStates(at.orgId), at.agentAccounts);
-  if (need === 'have') return fail(`Ya tienes ${name}: usa sus herramientas.`);
+  const needed = needFor(connector, await store.accountStates(at.orgId), at.agentAccounts);
+  // A mailbox is one of several: with one already, the card connects another (mail-from-direccion.md).
+  const another = needed === 'have' && connector?.kind === 'imap';
+  if (needed === 'have' && !another) return fail(`Ya tienes ${name}: usa sus herramientas.`);
+  const need = needed === 'have' ? 'connect' : needed;
   const askId = await store.propose({
     orgId: at.orgId,
     threadId: at.threadId,
@@ -141,12 +152,24 @@ export async function proposeAsk(
     need,
     requestedBy: at.userId,
   });
-  const part: AccountAskPart = { type: 'account_ask', askId, name, why, need, status: 'open', ...(connector ? { connector: connector.id } : {}) };
+  const part: AccountAskPart = {
+    type: 'account_ask',
+    askId,
+    name,
+    why,
+    need,
+    status: 'open',
+    ...(connector ? { connector: connector.id } : {}),
+    ...(another ? { another: true } : {}),
+  };
   const content =
     need === 'unsupported'
       ? `Todavía no podemos conectar ${name}: la tarjeta deja pedirlo. Dilo así y, si hay otra forma de hacerlo, proponla.`
-      : `Tarjeta mostrada: quien es propietario puede ${need === 'grant' ? `darte acceso a ${name}` : `conectar ${name}`} desde esta conversación. ` +
-        'Termina tu mensaje diciendo qué harás cuando la tengas; no sigas con lo que la necesita. Te avisarán para que sigas.';
+      : connector?.kind === 'imap' && need !== 'grant'
+        ? `Tarjeta mostrada: quien es propietario ${another ? 'conecta otro buzón' : 'conecta su buzón'} en ella, aquí mismo: escribe la dirección, la tarjeta le da los pasos de su proveedor y pega la contraseña en su campo seguro. ` +
+          'No le pidas la dirección ni la contraseña en el chat. Termina tu mensaje en una o dos líneas; te avisarán para que sigas en cuanto entre.'
+        : `Tarjeta mostrada: quien es propietario puede ${need === 'grant' ? `darte acceso a ${name}` : `conectar ${name}`} desde esta conversación. ` +
+          'Termina tu mensaje diciendo qué harás cuando la tengas; no sigas con lo que la necesita. Te avisarán para que sigas.';
   return { part, outcome: { content, isError: false } };
 }
 
@@ -173,6 +196,7 @@ export async function askResumable(store: AskStore, threadId: string, askId: str
   return {
     agentId: ask.agentId,
     name: ask.name,
+    ...(ask.connector === MAILBOXES ? { goOnWith: MAILBOX_GO_ON } : {}),
     async ready(agent: ChatAgent) {
       const connector = (CONNECTORS as readonly CatalogueConnector[]).find((c) => c.id === ask.connector) ?? null;
       if (needFor(connector, await store.accountStates(agent.orgId), agent.accounts) !== 'have') {

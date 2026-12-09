@@ -527,3 +527,37 @@ describe('Composer drafts (lib/drafts.ts)', () => {
     expect(box().props.value).toBe('Mi borrador');
   });
 });
+
+describe('an app password pasted in the box (mail-from-direccion.md)', () => {
+  const PASSWORD = 'qwrt zxcv bnmk plkj';
+  beforeEach(() => jest.clearAllMocks());
+
+  it('is never sent: it leaves the box and goes to the mail card', async () => {
+    const onPassword = jest.fn(() => true);
+    await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onPassword={onPassword} />);
+    await fireEvent.changeText(screen.getByLabelText('Escribe aquí'), `toma ${PASSWORD}`);
+    await press('Enviar');
+    await settle();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(onPassword).toHaveBeenCalledWith('qwrtzxcvbnmkplkj');
+    expect(screen.getByLabelText('Escribe aquí').props.value).toBe('toma');
+    expect(screen.getByTestId('password-note').props.children).toMatch(/Está en la tarjeta del correo/);
+  });
+
+  it('with no card to take it, says how to connect the mail, and still sends nothing', async () => {
+    await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onPassword={() => false} />);
+    await fireEvent.changeText(screen.getByLabelText('Escribe aquí'), PASSWORD);
+    await press('Enviar');
+    await settle();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByTestId('password-note').props.children).toMatch(/pídeselo a Dirección/);
+  });
+
+  it('sends ordinary words as always', async () => {
+    await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onPassword={() => true} />);
+    await fireEvent.changeText(screen.getByLabelText('Escribe aquí'), 'para esta casa hace falta luz');
+    await press('Enviar');
+    await settle();
+    expect(onSend).toHaveBeenCalledWith('para esta casa hace falta luz');
+  });
+});

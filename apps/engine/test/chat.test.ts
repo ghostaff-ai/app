@@ -696,6 +696,13 @@ describe('the chat as the model reads it', () => {
     expect(toTurns(ms, AGENT)).toEqual([{ role: 'user', content: `Ana (${stampOf(ms[1]!.createdAt)}): Hola\n\nBea (${stampOf(ms[2]!.createdAt)}): Y yo` }]);
   });
 
+  it('never passes on an app password pasted in the chat (mail-from-direccion.md)', () => {
+    const ms = [msg({ text: 'toma: qwrt zxcv bnmk plkj' })];
+    const content = toTurns(ms, AGENT)[0]?.content ?? '';
+    expect(content).not.toContain('qwrt');
+    expect(content).toContain('toma: [contraseña quitada');
+  });
+
   it('opens with the summary of what came before, and keeps an agent message after it', () => {
     const ms = [msg({ authorKind: 'agent', authorAgentId: AGENT, authorName: 'Finanzas', authorUserId: null, text: 'Ya está' })];
     const turns = toTurns(ms, AGENT, new Map(), { text: 'Ana pidió el cierre.', throughAt: '2026-11-17T09:00:00Z', throughMessage: 'm0' });
@@ -1188,6 +1195,44 @@ describe('an agent asking for an account it lacks (connector-in-chat.md)', () =>
     await call('ana', `/threads/${THREAD}/reply`);
     expect(told[0]).toMatchObject({ isError: true, content: expect.stringContaining('Ya tienes Notion') });
     expect(updates[updates.length - 1]?.cards).toBeUndefined();
+  });
+
+  it('a mailbox: the card takes the address and password, and the agent is told not to ask for them in the chat', async () => {
+    const { store } = memoryAsks();
+    const { told, write } = asking('correo', 'Para leer tu correo');
+    const { call, updates } = setup({ asks: store, write });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(told[0]).toMatchObject({ isError: false, content: expect.stringContaining('No le pidas la dirección ni la contraseña en el chat') });
+    expect(updates[updates.length - 1]?.cards).toMatchObject([{ connector: 'correo', need: 'connect', status: 'open' }]);
+    expect((updates[updates.length - 1]?.cards as Array<Record<string, unknown>>)[0]).not.toHaveProperty('another');
+  });
+
+  it('with a mailbox already, asking for correo is a card for another one, not «ya tienes»', async () => {
+    const { store, records } = memoryAsks({ correo: 'ok' });
+    const { told, write } = asking('correo', 'Para leer tu otro correo');
+    const { call, updates } = setup({ asks: store, write });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(told[0]).toMatchObject({ isError: false, content: expect.stringContaining('conecta otro buzón') });
+    expect(updates[updates.length - 1]?.cards).toEqual([
+      { type: 'account_ask', askId: ASK, connector: 'correo', name: 'Correo', why: 'Para leer tu otro correo', need: 'connect', status: 'open', another: true },
+    ]);
+    expect(records.get(ASK)).toMatchObject({ connector: 'correo', need: 'connect' });
+  });
+
+  it('once a mailbox is in, the agent goes on telling what has arrived', async () => {
+    const asks = memoryAsks({});
+    let write: Writer = asking('correo').write;
+    const s = setup({ asks: asks.store, write: (req) => write(req) });
+    await s.call('ana', `/threads/${THREAD}/reply`);
+    asks.states.correo = 'ok';
+    const said: string[] = [];
+    write = async ({ messages, onText }) => {
+      said.push(messages[messages.length - 1]?.content ?? '');
+      onText('Ya está.');
+    };
+    expect((await s.call('ana', `/threads/${THREAD}/resume`, { askId: ASK })).status).toBe(200);
+    expect(said[0]).toContain('Ana: Ya tienes acceso a Correo. Sigue con lo que se te pidió. Si solo se te pidió conectar el correo');
+    expect(said[0]).toContain('correo_buscar');
   });
 
   it('one card per app, three at most per message', async () => {
