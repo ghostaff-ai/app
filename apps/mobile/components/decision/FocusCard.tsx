@@ -152,7 +152,7 @@ export function FocusCard({
         </View>
       ) : null}
       {held && pick ? (
-        <Backed>
+        <Backed wide>
           <StakesReveal chosen={held} pick={pick} agent={name} busy={!!busy} onKeep={() => void send(held)} onSwitch={() => void send(pick)} />
         </Backed>
       ) : null}
@@ -177,7 +177,8 @@ export function FocusCard({
           ) : null}
         </View>
       )}
-      {toast ? <Backed>{toast}</Backed> : hint ? (
+      {/* The toast brings its own backdrop, and its row needs the footer's whole width. */}
+      {toast ? toast : hint ? (
         <Backed>
           <Text className="text-center text-caption text-muted">{hint}</Text>
         </Backed>
@@ -230,9 +231,9 @@ export function FocusCard({
 }
 
 /** Words among the floating buttons, readable over the page that scrolls behind them. */
-function Backed({ children }: { children: ReactNode }) {
+function Backed({ children, wide }: { children: ReactNode; wide?: boolean }) {
   return (
-    <View className="mt-2 self-center rounded-2xl px-3 py-2" style={{ backgroundColor: `${DARK.surface}F0`, maxWidth: '100%' }}>
+    <View className={`mt-2 rounded-2xl px-3 py-2 ${wide ? 'self-stretch' : 'self-center'}`} style={{ backgroundColor: `${DARK.surface}F0`, maxWidth: '100%' }}>
       {children}
     </View>
   );
