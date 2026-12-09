@@ -1,8 +1,8 @@
 # Dirección files what reaches it, every time
 
 **Priority:** high — step 2 of [direccion-knows-you.md](../ideas/direccion-knows-you.md): on beta on 2026-11-30 Dirección had filed one note across every space
-**Gate:** none
-**Next:** the follow-up «Dirección reads PDFs» (a document block on the Messages API, the file in the run's folder on the subscription), with «The note links the original». PR 2 landed as #171 (2026-12-01); its beta check (a photo to Dirección, described in the reply) is a founder's
+**Gate:** blocked:a founder checks on beta: a photo and a PDF sent to Dirección are described in its reply and filed with a link to the original, and «Ver documento» opens it from the recuerdo for another member
+**Next:** after that beta check, tick PR 2 tasks 3–4 and the follow-ups below, and unblock business-brain PR 2. Code landed: #209 (7748496, PDFs reach the model on the API and the subscription) and #210 (6a39b31, file lines carry /documentos/<path>, the prompt links the original, «Ver documento», can_read_document via a memoria/empresa note, pgTAP test), 2026-12-09. Left out: the shared chat test fake (8 test files) and «a share marked as one»
 
 ## The problem
 
