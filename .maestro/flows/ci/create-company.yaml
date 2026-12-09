@@ -4,7 +4,7 @@ name: A new person creates a company, connects its AI, walks its three tabs and 
 # The first thing anyone does after signing up: say it's for their company, name it, be asked
 # to connect an AI account (the step can't be skipped; a stand-in key and a
 # stand-in subscription are written into the local database, scripts/connect-ai.js),
-# land on Equipo, fill a vacancy, and open Decisiones, then Empresa's Registro
+# land on Equipo, start an agent in «Nuevo agente», and open Decisiones, then Empresa's Registro
 # and Conexiones (only what is connected, then «Añadir conexión»), renaming the
 # company on the way through «Nombre y logo». In
 # Conexiones the owner moves the key below the subscription.
@@ -47,29 +47,48 @@ name: A new person creates a company, connects its AI, walks its three tabs and 
 # The app reads the connections again on launch and lets the owner in.
 - stopApp
 - launchApp
-# Equipo first: Dirección comes hired with the company. «Añadir agente»
-# fills a vacancy, which opens the chat with it (no engine runs in e2e, so it
-# stays quiet).
+# Equipo first: Dirección comes hired with the company. «Añadir agente» opens
+# «Nuevo agente»: an example fills the box and sending it opens the
+# conversation with Dirección, with the agent's card on top. No engine runs in
+# e2e, so scripts/draft-written.js writes the draft and Dirección's answer as
+# the engine would, and the card and the conversation follow live. «Que
+# empiece» needs the engine; the draft stays as a quiet row in Equipo.
 - extendedWaitUntil:
     visible: "Dirección"
     timeout: 60000
 - tapOn:
     id: "add-agent"
 - extendedWaitUntil:
-    visible:
-      id: "vacancy-.*"
+    visible: "¿Qué quieres que haga?"
     timeout: 20000
 - tapOn:
-    id: "vacancy-.*"
+    id: "example-Finanzas"
+- tapOn: "Enviar"
 - extendedWaitUntil:
-    visible: "Que empiece"
-    timeout: 15000
-- tapOn: "Que empiece"
-- extendedWaitUntil:
-    visible: "La ve todo el que tiene acceso a .*"
+    visible:
+      id: "draft-card"
     timeout: 20000
+- assertVisible: "Nuevo agente"
+- runScript:
+    file: ../../scripts/draft-written.js
+    env:
+      COMPANY: ${output.company}
+      NAME: "Facturas E2E"
+      REPLY: "He preparado su ficha: dime si cambio algo."
+      SUPABASE_URL: ${SUPABASE_URL}
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+- extendedWaitUntil:
+    visible: "He preparado su ficha: dime si cambio algo."
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Facturas E2E"
+    timeout: 30000
+- assertVisible: "Qué hace ✓ · Conectores … · Cuándo …"
 - back
-- back
+- scrollUntilVisible:
+    element:
+      id: "open-draft"
+    timeout: 20000
 - tapOn: "Decisiones"
 - extendedWaitUntil:
     visible: "Nada que decidir"

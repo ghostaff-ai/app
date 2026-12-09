@@ -3,6 +3,7 @@ import { router, usePathname } from 'expo-router';
 import { useEffect } from 'react';
 import { Image, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { Icon, Plus, UsersThree, WarningCircle } from '@/components/icons';
+import { OpenDrafts } from '@/components/team/OpenDrafts';
 import { EmptyState, ErrorText, ListRow, ListSection, Loading, RowIcon, ScreenTitle } from '@/components/ui';
 import { agentLastLine, generalChat, generalLastLine, shortTime, teamRows } from '@/lib/chat';
 import { useTeam } from '@/lib/hooks/useTeam';
@@ -132,9 +133,10 @@ export function TeamList() {
       )}
       <ErrorText>{agents.error}</ErrorText>
 
+      <OpenDrafts orgId={active.id} owner={owner} />
       {owner ? (
         <ListSection>
-          <ListRow testID="add-agent" leading={<RowIcon icon={Plus} />} title="Añadir agente" chevron onPress={() => router.push('/anadir-agente')} />
+          <ListRow testID="add-agent" leading={<RowIcon icon={Plus} />} title="Añadir agente" chevron onPress={() => router.push('/nuevo-agente')} />
         </ListSection>
       ) : null}
     </ScrollView>

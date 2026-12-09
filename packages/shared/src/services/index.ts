@@ -1352,7 +1352,7 @@ export interface ChatFile {
   messageId: string;
   threadId: string;
   threadTitle: string;
-  threadKind: 'agent' | 'general';
+  threadKind: 'agent' | 'general' | 'draft';
   authorName: string;
   createdAt: string;
   part: DocumentPart;
@@ -1362,7 +1362,7 @@ export interface ChatFile {
 export async function listFiles(client: SupabaseClient, orgId: string, threadId?: string): Promise<ChatFile[]> {
   const { data, error } = await client.rpc('list_files', { target_org: orgId, target_thread: threadId ?? null });
   if (error) throw error;
-  return ((data ?? []) as Array<{ message_id: string; thread_id: string; thread_title: string; thread_kind: 'agent' | 'general'; author_name: string; created_at: string; part: DocumentPart }>).map((r) => ({
+  return ((data ?? []) as Array<{ message_id: string; thread_id: string; thread_title: string; thread_kind: 'agent' | 'general' | 'draft'; author_name: string; created_at: string; part: DocumentPart }>).map((r) => ({
     messageId: r.message_id,
     threadId: r.thread_id,
     threadTitle: r.thread_title,
@@ -1725,7 +1725,8 @@ export async function listThreads(client: SupabaseClient, orgId: string, agentId
 export interface ThreadHead {
   id: string;
   orgId: string;
-  kind: 'agent' | 'general';
+  /** `draft`: the conversation an agent is created in, with the main agent (agent-builder.md). */
+  kind: 'agent' | 'general' | 'draft';
   /** Null in General, the people's chat (general-chat.md). */
   agentId: string | null;
   title: string;
@@ -1736,7 +1737,7 @@ export interface ThreadHead {
 interface ThreadHeadRow {
   id: string;
   org_id: string;
-  kind: 'agent' | 'general';
+  kind: 'agent' | 'general' | 'draft';
   agent_id: string | null;
   title: string;
   pinned_message: string | null;
@@ -2141,6 +2142,13 @@ export async function createAgentDraft(client: SupabaseClient, orgId: string, fi
 
 export async function getAgentDraft(client: SupabaseClient, draftId: string): Promise<AgentDraft | null> {
   const { data, error } = await client.from('agent_drafts').select(AGENT_DRAFT_COLUMNS).eq('id', draftId).maybeSingle<AgentDraftRow>();
+  if (error) throw error;
+  return data ? agentDraftFromRow(data) : null;
+}
+
+/** The draft a draft's conversation belongs to: where a link to that conversation opens. */
+export async function getAgentDraftByThread(client: SupabaseClient, threadId: string): Promise<AgentDraft | null> {
+  const { data, error } = await client.from('agent_drafts').select(AGENT_DRAFT_COLUMNS).eq('thread_id', threadId).maybeSingle<AgentDraftRow>();
   if (error) throw error;
   return data ? agentDraftFromRow(data) : null;
 }

@@ -26,6 +26,8 @@ jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn()
 jest.mock('@/components/chat/Message', () => ({ Avatar: () => null }));
 jest.mock('@/lib/hooks/useTeam', () => ({ useTeam: () => mockTeam }));
 jest.mock('@/lib/hooks/useTeamCards', () => ({ useTeamCards: () => mockCards }));
+// The drafts left half made have their own test (OpenDrafts.test.tsx).
+jest.mock('@/components/team/OpenDrafts', () => ({ OpenDrafts: () => null }));
 
 let mockCards: { photos: Map<string, AgentPhoto>; runs: Map<string, AgentRun>; failed: boolean; reload: () => Promise<void> };
 
