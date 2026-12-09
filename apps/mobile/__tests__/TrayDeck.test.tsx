@@ -1,0 +1,100 @@
+import type { Tray } from '@ghostaff/shared';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import TrayScreen from '@/app/(app)/bandeja/[id]';
+
+// A tray's items one at a time (sede-and-trays.md, PR 2): the tray's own buttons, the first its yes, a
+// note that goes with the answer, «Deshacer» while the agent doesn't have it.
+
+const item = (id: string, title: string) => ({ id: `row-${id}`, itemId: id, content: { title, detail: `${title}, detalle`, text: null, link: null, tags: ['Recurrente'] }, answer: null });
+const RADAR: Tray = {
+  id: 't1',
+  orgId: 'o',
+  agentId: 'a-com',
+  agent: { name: 'Comercial', ghost: 'base' },
+  name: 'radar',
+  title: 'Radar',
+  explanation: 'Organizadores que encontré.',
+  actions: [
+    { id: 'embudo', label: 'Al embudo' },
+    { id: 'descartar', label: 'Descartar' },
+  ],
+  items: [item('asesmus', 'Asesmus en Araba'), item('club-norte', 'Club Norte')],
+  updatedAt: '2026-12-09T10:00:00Z',
+};
+
+const mockList = jest.fn(async (..._a: unknown[]) => [RADAR]);
+const mockAnswer = jest.fn(async (..._a: unknown[]) => ({}));
+const mockUnanswer = jest.fn(async (..._a: unknown[]) => ({}));
+jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@ghostaff/shared/services', () =>
+  require('@/test/fakeServices').fakeServices({
+    listTrays: (...a: unknown[]) => mockList(...a),
+    answerTrayItem: (...a: unknown[]) => mockAnswer(...a),
+    unanswerTrayItem: (...a: unknown[]) => mockUnanswer(...a),
+  }),
+);
+const mockBack = jest.fn();
+jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({ id: 't1' }), useFocusEffect: () => {}, router: { canGoBack: () => true, back: () => mockBack(), navigate: jest.fn() } }));
+jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o' } }) }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+jest.mock('expo-status-bar', () => ({ setStatusBarStyle: jest.fn() }));
+jest.mock('@/lib/keyboard', () => {
+  const { View } = require('react-native');
+  return { KeyboardFloat: ({ children, footer }: { children: unknown; footer: unknown }) => <View>{children}{footer}</View> };
+});
+jest.mock('expo-haptics', () => ({
+  notificationAsync: jest.fn(() => Promise.resolve()),
+  selectionAsync: jest.fn(() => Promise.resolve()),
+  impactAsync: jest.fn(() => Promise.resolve()),
+  NotificationFeedbackType: { Success: 'success' },
+  ImpactFeedbackStyle: { Light: 'light' },
+}));
+
+beforeEach(() => jest.clearAllMocks());
+
+describe('a tray in focus', () => {
+  it('shows its first item whole, with the tray’s buttons, the yes on the right', async () => {
+    await render(<TrayScreen />);
+    expect(await screen.findByText('Asesmus en Araba')).toBeTruthy();
+    expect(screen.getByTestId('tray-line')).toHaveTextContent('Comercial · Radar · 1 de 2');
+    expect(screen.getByText('Recurrente')).toBeTruthy();
+    expect(screen.getByText('Organizadores que encontré.')).toBeTruthy();
+    const buttons = screen.getAllByTestId(/^choice-/).map((b) => b.props.testID);
+    expect(buttons).toEqual(['choice-descartar', 'choice-embudo']);
+  });
+
+  it('answers with an action and the note, shows the next one, and takes the answer back with «Deshacer»', async () => {
+    await render(<TrayScreen />);
+    await screen.findByText('Asesmus en Araba');
+    await act(async () => fireEvent.press(screen.getByTestId('tray-note-open')));
+    await act(async () => fireEvent.changeText(await screen.findByTestId('tray-note'), ' Habla con el delegado '));
+    await act(async () => fireEvent.press(screen.getByTestId('choice-embudo')));
+    await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({}, 'row-asesmus', 'embudo', 'Habla con el delegado'), { timeout: 3000 });
+    expect(await screen.findByText('Club Norte')).toBeTruthy();
+    expect(screen.getByTestId('tray-line')).toHaveTextContent('Comercial · Radar · 2 de 2');
+    expect(screen.getByText('Al embudo: Asesmus en Araba')).toBeTruthy();
+
+    await act(async () => fireEvent.press(screen.getByTestId('tray-undo')));
+    expect(mockUnanswer).toHaveBeenCalledWith({}, 'row-asesmus');
+    expect(await screen.findByText('Asesmus en Araba')).toBeTruthy();
+  });
+
+  it('keeps the item and says why when the database refuses the answer', async () => {
+    mockAnswer.mockRejectedValueOnce(new Error('tray item already answered'));
+    await render(<TrayScreen />);
+    await screen.findByText('Asesmus en Araba');
+    await act(async () => fireEvent.press(screen.getByTestId('choice-descartar')));
+    await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({}, 'row-asesmus', 'descartar', undefined), { timeout: 3000 });
+    expect(await screen.findByText('Asesmus en Araba')).toBeTruthy();
+    expect(screen.getByText('Ya se respondió desde otro sitio.')).toBeTruthy();
+  });
+
+  it('says the tray is done once every item is answered', async () => {
+    mockList.mockResolvedValueOnce([{ ...RADAR, items: [RADAR.items[0]!] }]);
+    await render(<TrayScreen />);
+    await screen.findByText('Asesmus en Araba');
+    await act(async () => fireEvent.press(screen.getByTestId('choice-embudo')));
+    expect(await screen.findByText('Bandeja al día', {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByText('Comercial verá tus respuestas en su próxima ejecución.')).toBeTruthy();
+  });
+});

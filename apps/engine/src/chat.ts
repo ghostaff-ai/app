@@ -42,6 +42,7 @@ import { type AgentTools, mergeTools, NO_TOOLS, restrictTo } from './tools';
 import { LIST_TOOL, READ_TOOL, type RecordReader, recordTools, SEARCH_TOOL } from './recordTools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_FILES, ownMemoryLines } from './memory';
 import { PHOTO_WRITE, type PhotoDeps, photoLines, photoTools } from './photo';
+import { type TrayDeps, trayLines, trayTools } from './trays';
 import { givenByPerson, READ_LINK } from './links';
 import { type Interview, interviewNote, type InterviewStore, interviewTools, openingTurn, QUICK_TOOL, quickReplies } from './interview';
 import { log, nameOnly } from './log';
@@ -309,6 +310,8 @@ export interface ChatDeps {
   recordReader?: RecordReader;
   /** Each agent's photo, kept in the record like its memory (photo.ts, agent-photo.md); needs `memory`'s record. */
   photos?: PhotoDeps;
+  /** Each agent's trays, in the same record (trays.ts, sede-and-trays.md); needs `memory`'s record. */
+  trays?: TrayDeps;
   /** Reading a link someone pastes (links.ts); without it agents cannot. */
   links?: AgentTools;
   /** What the people said in General, summarised by day, and its search (generalDigest.ts); without it agents don't know. */
@@ -530,6 +533,8 @@ export function systemPrompt(
     record?: boolean;
     /** It keeps a photo with its tools (photo.ts). */
     photo?: boolean;
+    /** It keeps trays with its tools (trays.ts). */
+    trays?: boolean;
     /** The organisation's memory as `companyMemoryLines` gives it (memory.ts); near the end, so the rest stays cached when it changes. */
     companyMemory?: string[];
     /** The agent's own store as `ownMemoryLines` gives it (memory.ts); last, so the rest stays the same when it changes. */
@@ -577,6 +582,7 @@ export function systemPrompt(
     opts.quick ? QUICK_LINE : '',
     opts.ways ? WAYS_LINE : '',
     ...(opts.photo ? photoLines() : []),
+    ...(opts.trays ? trayLines() : []),
     'No inventes datos de la organización. Si no sabes algo, pregúntalo.',
     opts.canDecide
       ? `Cuando algo sea de una persona decidirlo (dinero, algo que se publica, un cliente, un cambio de plan), pídeselo con ${DECISION_TOOL} en vez de preguntarlo en el texto, y no actúes hasta que conteste. Lo que ya respondió no lo vuelvas a preguntar. Si te escriben sobre una decisión tuya sin responder y lo que dicen la deja mal planteada o innecesaria, retírala con ${WITHDRAW_TOOL} y, si aún tienen que decidir algo, pide la nueva.`
@@ -1236,6 +1242,9 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     // Its photo, in the same record (agent-photo.md PR 2).
     const photo = !!deps.photos && !!record && !!who.slug;
     if (deps.photos && record && who.slug) mine = mergeTools(mine, photoTools(deps.photos, record, { orgId, agentId: who.id, agentName: who.name, slug: who.slug, userId }));
+    // Its trays, in the same record (sede-and-trays.md, PR 2).
+    const trays = !!deps.trays && !!record && !!who.slug;
+    if (deps.trays && record && who.slug) mine = mergeTools(mine, trayTools(deps.trays, record, { orgId, agentId: who.id, agentName: who.name, slug: who.slug, userId }));
     // What the people said in General (general-chat.md, decision 2); answering there, the agent reads General itself.
     const inGeneral = place?.general === true;
     if (general.chatId && deps.general && !inGeneral) mine = mergeTools(mine, generalTools(deps.general, general.chatId, who.id));
@@ -1255,6 +1264,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       record: reads,
       space: org.kind,
       photo,
+      trays,
       quick: interviewing,
       ways: proposing,
       building,

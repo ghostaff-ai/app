@@ -43,6 +43,7 @@ import { INTERVIEW_STATUSES, type InterviewStatus, type SpaceInterview } from '.
 import { checkInOf, isCheckInKey, type CheckInKey } from '../checkIns';
 import { isWayKey, WAY_ANSWERS, type WayAnswer, type WayInRow, type WayKey } from '../waysIn';
 import type { AgentPhoto, DecisionBlock, PhotoBlock, PhotoProposal, SkippedBlock } from '../photo';
+import type { Tray, TrayAction, TrayItem, TrayItemContent } from '../trays';
 import { agentMemoryDir, COMPANY_MEMORY_DIR, memoryPath } from '../memory';
 
 // The only place the app talks to the database. Screens, hooks and components
@@ -2338,6 +2339,112 @@ export async function listPhotoProposals(client: SupabaseClient, orgId: string):
 /** «Añadir» or «Ahora no» to the block an agent proposes: the engine writes it into its record, as this person. */
 export async function answerPhotoProposal(engine: EngineAccess, agentId: string, title: string, answer: 'add' | 'decline'): Promise<void> {
   await callEngine(engine, 'POST', `/agents/${encodeURIComponent(agentId)}/photo/proposal`, { title, answer }, ENGINE_TIMEOUT_MS.slow);
+}
+
+// Each agent's trays (sede-and-trays.md, decision 6): items it leaves for a person to answer in a row.
+// The engine's sync projects them from the record; a person answers through answer_tray_item, and the
+// sync writes the answer back into the agent's file.
+
+export interface TrayItemRow {
+  id: string;
+  item_id: string;
+  position: number;
+  content: Partial<TrayItemContent> | null;
+  answer: string | null;
+  answer_note: string | null;
+  answered_by_name: string | null;
+  answered_at: string | null;
+  written_back_at: string | null;
+}
+
+export interface TrayRow {
+  id: string;
+  org_id: string;
+  agent_id: string;
+  name: string;
+  title: string;
+  explanation: string | null;
+  actions: TrayAction[] | null;
+  updated_at: string;
+  agents: { name: string; ghost: string } | null;
+  tray_items: TrayItemRow[];
+}
+
+const TRAY_ITEM_COLUMNS = 'id, item_id, position, content, answer, answer_note, answered_by_name, answered_at, written_back_at';
+
+/** One item as the app shows it; a field the database lacks is shown empty, never a crash. Pure. */
+export function trayItemFromRow(r: TrayItemRow): TrayItem {
+  const c = r.content ?? {};
+  return {
+    id: r.id,
+    itemId: r.item_id,
+    content: {
+      title: typeof c.title === 'string' ? c.title : r.item_id,
+      detail: typeof c.detail === 'string' ? c.detail : null,
+      text: typeof c.text === 'string' ? c.text : null,
+      link: typeof c.link === 'string' ? c.link : null,
+      tags: Array.isArray(c.tags) ? c.tags.filter((t): t is string => typeof t === 'string') : [],
+    },
+    answer:
+      r.answer && r.answered_at
+        ? { action: r.answer, note: r.answer_note, byName: r.answered_by_name, at: r.answered_at, writtenBack: r.written_back_at !== null }
+        : null,
+  };
+}
+
+/** A tray as the app shows it, with the items its row carries. Pure. */
+export function trayFromRow(r: TrayRow): Tray {
+  return {
+    id: r.id,
+    orgId: r.org_id,
+    agentId: r.agent_id,
+    agent: r.agents,
+    name: r.name,
+    title: r.title,
+    explanation: r.explanation,
+    actions: (r.actions ?? []).filter((a) => a && typeof a.id === 'string' && typeof a.label === 'string'),
+    items: [...r.tray_items].sort((a, b) => a.position - b.position).map(trayItemFromRow),
+    updatedAt: r.updated_at,
+  };
+}
+
+/**
+ * The organisation's trays with items waiting, of the agents this person may talk to (who answers
+ * them), each with its waiting items in the file's order: by agent, then by title.
+ */
+export async function listTrays(client: SupabaseClient, orgId: string): Promise<Tray[]> {
+  const [{ data, error }, levels] = await Promise.all([
+    client
+      .from('trays')
+      .select(`id, org_id, agent_id, name, title, explanation, actions, updated_at, agents(name, ghost), tray_items(${TRAY_ITEM_COLUMNS})`)
+      .eq('org_id', orgId)
+      .is('tray_items.answer', null)
+      .returns<TrayRow[]>(),
+    myAgentLevels(client, orgId),
+  ]);
+  if (error) throw error;
+  return (data ?? [])
+    .filter((r) => levels[r.agent_id] === 'talk' && r.tray_items.length > 0)
+    .map(trayFromRow)
+    .filter((t) => t.actions.length >= 2)
+    .sort((a, b) => (a.agent?.name ?? '').localeCompare(b.agent?.name ?? '', 'es') || a.title.localeCompare(b.title, 'es'));
+}
+
+/** A person's answer to one item: one of its tray's actions, and a note for the agent. The database checks who may. */
+export async function answerTrayItem(client: SupabaseClient, itemId: string, action: string, note?: string): Promise<TrayItem> {
+  const { data, error } = await client
+    .rpc('answer_tray_item', { item: itemId, action, note: note?.trim() || null })
+    .select(TRAY_ITEM_COLUMNS)
+    .single<TrayItemRow>();
+  if (error) throw error;
+  return trayItemFromRow(data);
+}
+
+/** Takes back an answer to an item, while the agent does not have it yet. */
+export async function unanswerTrayItem(client: SupabaseClient, itemId: string): Promise<TrayItem> {
+  const { data, error } = await client.rpc('unanswer_tray_item', { item: itemId }).select(TRAY_ITEM_COLUMNS).single<TrayItemRow>();
+  if (error) throw error;
+  return trayItemFromRow(data);
 }
 
 /** One agent's finished runs since `since`, newest first, those that say what they did: its page's «Últimamente» (team-board.md). */

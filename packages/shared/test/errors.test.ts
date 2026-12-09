@@ -43,6 +43,12 @@ describe('describeError', () => {
     expect(describeError(pg('23505', 'already a member')).text).toBe('Esa persona ya está en la empresa.');
     expect(describeError(pg('42501', 'only an owner invites')).text).toBe('Solo quien es propietario puede hacerlo.');
     expect(describeError(pg('P0002', 'decision not found'))).toEqual({ kind: 'notFound', text: TEXTS.notFound, retry: false });
+    // A tray's (sede-and-trays.md).
+    expect(describeError(pg('22023', 'tray item already answered')).text).toBe('Ya se respondió desde otro sitio.');
+    expect(describeError(pg('P0002', 'tray item not found'))).toEqual({ kind: 'notFound', text: 'Ya no está en la bandeja: el agente la ha cambiado.', retry: false });
+    expect(describeError(pg('22023', "not one of the tray's actions")).text).toBe('Esa respuesta ya no está en la bandeja: el agente la ha cambiado.');
+    expect(describeError(pg('42501', 'only who may talk to the agent answers its trays')).text).toBe('Solo quien puede hablar con el agente responde sus bandejas.');
+    expect(describeError(pg('22023', 'the agent already has the answer')).text).toBe('El agente ya tiene la respuesta: no se puede deshacer.');
   });
 
   it('never shows English or a raw object', () => {

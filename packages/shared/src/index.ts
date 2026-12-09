@@ -11,6 +11,7 @@ export * from './waysIn';
 export * from './guides';
 export * from './memory';
 export * from './photo';
+export * from './trays';
 export * from './orgSecrets';
 export * from './errors';
 export * from './agentDrafts';

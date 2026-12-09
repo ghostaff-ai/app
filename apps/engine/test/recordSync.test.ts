@@ -127,6 +127,11 @@ function store(rows: DecisionRow[] = [], agents: InstructedAgent[] = [], externa
     setPhoto: async () => {},
     failPhoto: async () => {},
     removePhoto: async () => {},
+    trays: async () => [],
+    setTray: async () => {},
+    failTray: async () => {},
+    removeTray: async () => {},
+    markTrayWrittenBack: async () => {},
   };
   return { s, applied, written, states, instructions, appliedExternal, externalWritten };
 }
@@ -172,6 +177,46 @@ describe('syncOrg', () => {
     expect(gh.commits[0]!.files['por-decidir/seo-a.yaml']).toContain('decision: ok');
     expect(gh.commits[0]!.files['agentes/historial-decisiones.csv']!.trim().split('\n')).toHaveLength(3);
     expect(db.written).toEqual(['row-seo-a', 'row-seo-b']);
+  });
+
+  it('writes the trays’ answers in the decisions’ commit, then marks both (sede-and-trays.md)', async () => {
+    const tray = 'titulo: Radar\nacciones: [{ id: embudo, etiqueta: Al embudo }, { id: descartar, etiqueta: Descartar }]\nelementos:\n  - id: asesmus\n    titulo: Asesmus\n';
+    const gh = fakeGithub({ 'por-decidir/seo-a.yaml': decisionYaml('a'), 'agentes/comercial/bandejas/radar.yaml': tray });
+    const db = store([appAnswered('seo-a')], [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false }]);
+    const marked: string[] = [];
+    db.s.trays = async () => [
+      { id: 't1', agentId: 'a-com', name: 'radar', sha: 'old', answers: [{ rowId: 'item-1', itemId: 'asesmus', action: 'descartar', note: null, byName: 'Álvaro', at: '2026-12-09T09:00:00Z', writtenBack: false }] },
+    ];
+    db.s.markTrayWrittenBack = async (ids) => void marked.push(...ids);
+    const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
+    expect(r.ok).toBe(true);
+    expect(gh.commits).toHaveLength(1);
+    expect(gh.commits[0]!.message).toBe('por-decidir: respuestas desde Ghostaff (seo-a)\n\nbandejas: respuestas desde Ghostaff (comercial/radar)');
+    expect(gh.commits[0]!.files['agentes/comercial/bandejas/radar.yaml']).toContain('respuesta:\n      accion: descartar\n      por: Álvaro\n      fecha: 2026-12-09T10:00:00+01:00\n');
+    expect(db.written).toEqual(['row-seo-a']);
+    expect(marked).toEqual(['item-1']);
+    expect(r.summary).toContain('1 tray answers written back: comercial/radar');
+  });
+
+  it('writes the trays’ answers alone when no decision was answered, and marks nothing when the record moved', async () => {
+    const tray = 'titulo: Radar\nacciones: [{ id: embudo, etiqueta: Al embudo }, { id: descartar, etiqueta: Descartar }]\nelementos:\n  - { id: asesmus, titulo: Asesmus }\n';
+    for (const moved of [false, true]) {
+      const gh = fakeGithub({ 'agentes/comercial/bandejas/radar.yaml': tray }, { moved });
+      const db = store([], [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false }]);
+      const marked: string[] = [];
+      db.s.trays = async () => [{ id: 't1', agentId: 'a-com', name: 'radar', sha: 'old', answers: [{ rowId: 'item-1', itemId: 'asesmus', action: 'embudo', note: 'Llámale', byName: 'Ana', at: '2026-12-09T09:00:00Z', writtenBack: false }] }];
+      db.s.markTrayWrittenBack = async (ids) => void marked.push(...ids);
+      const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
+      expect(r.ok).toBe(true);
+      if (moved) {
+        expect(marked).toEqual([]);
+        expect(r.summary).toContain('write-back waits: the record moved');
+      } else {
+        expect(gh.commits.map((c) => c.message)).toEqual(['bandejas: respuestas desde Ghostaff (comercial/radar)']);
+        expect(Object.keys(gh.commits[0]!.files)).toEqual(['agentes/comercial/bandejas/radar.yaml']);
+        expect(marked).toEqual(['item-1']);
+      }
+    }
   });
 
   it('leaves the write-back for the next tick when someone pushed meanwhile', async () => {

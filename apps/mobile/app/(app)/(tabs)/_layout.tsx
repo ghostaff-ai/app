@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { spaceLook, type SpaceLook } from '@ghostaff/shared';
 import { useInbox } from '@/lib/hooks/useDecisions';
+import { trayItemCount, useTrays } from '@/lib/hooks/useTrays';
 import { useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useTabBarHidden } from '@/lib/tabs';
@@ -28,10 +29,16 @@ export default function TabsLayout() {
   const { active } = useActiveOrg();
   const inbox = useInbox(active?.id ?? null);
   const { reload } = inbox;
+  // The items waiting in the agents' trays count too (sede-and-trays.md); a tray that can't be read counts none.
+  const trays = useTrays(active?.id ?? null);
+  const { reload: reloadTrays } = trays;
   const path = usePathname();
-  // A decision is answered on another screen: count again on every move.
-  useEffect(() => void reload(), [path, reload]);
-  const waiting = inbox.decisions.filter((d) => !d.answer).length;
+  // A decision or a tray's item is answered on another screen: count again on every move.
+  useEffect(() => {
+    void reload();
+    void reloadTrays();
+  }, [path, reload, reloadTrays]);
+  const waiting = inbox.decisions.filter((d) => !d.answer).length + trayItemCount(trays.trays);
   const desktop = useIsDesktop();
   const look = spaceLook(active?.kind);
   // A decision in focus takes the whole screen (lib/tabs.ts).

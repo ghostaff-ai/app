@@ -81,6 +81,7 @@ export default function AppLayout() {
         <Stack.Screen name="decision/[id]" options={{ title: 'Decisión', headerShown: false }} />
         <Stack.Screen name="decision/accion/[id]" options={{ title: 'Te pide tu OK', headerShown: false }} />
         <Stack.Screen name="decision/foto/[agentId]" options={{ title: 'Propuesta', headerShown: false }} />
+        <Stack.Screen name="bandeja/[id]" options={{ title: 'Bandeja', headerShown: false }} />
         <Stack.Screen name="memoria/[...path]" options={{ title: '' }} />
         <Stack.Screen name="agente/[id]" options={{ title: '' }} />
         <Stack.Screen name="agente/[id]/ajustes" options={{ title: 'Ajustes' }} />
