@@ -47,6 +47,7 @@ import type { AgentPhoto, PhotoProposal, SkippedBlock } from '../photo';
 import type { Tray, TrayAction, TrayItem, TrayItemContent } from '../trays';
 import type { Collection, CollectionItem, CollectionItemContent, CollectionStage } from '../collections';
 import { agentMemoryDir, COMPANY_MEMORY_DIR, memoryPath } from '../memory';
+import type { UsageScreen } from '../usage';
 
 // The only place the app talks to the database. Screens, hooks and components
 // call these functions, never `supabase.from(...)` (the same rule as
@@ -2902,4 +2903,14 @@ export async function cardOrigin(client: SupabaseClient, origin: CardOrigin, n =
   if (!data?.length) return null;
   const messages = data.map(messageFromRow).reverse();
   return { threadId, messageId: messageId ?? messages[messages.length - 1]!.id, messages };
+}
+
+/**
+ * Counts a visit to one of the app's screens (usage-data.md). Only the screen's key from the
+ * catalog is sent, never an id or anything written. Throws on failure: the caller decides that a
+ * visit not counted must not stop the screen.
+ */
+export async function trackScreen(client: SupabaseClient, orgId: string, screen: UsageScreen): Promise<void> {
+  const { error } = await client.rpc('track_event', { target_org: orgId, event_name: 'screen_viewed', event_attrs: { screen } });
+  if (error) throw error;
 }

@@ -9,6 +9,7 @@ import { Sidebar } from '@/components/Sidebar';
 import { Button, Loading, Notice } from '@/components/ui';
 import { canRunAgents } from '@/lib/connections';
 import { useConnections } from '@/lib/hooks/useConnections';
+import { useCountScreens } from '@/lib/hooks/useCountScreens';
 import { useIsDesktop } from '@/lib/layout';
 import { headerFor } from '@/lib/header';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
@@ -60,6 +61,8 @@ export default function AppLayout() {
   // A tapped push opens only past every step, with this Stack mounted: any
   // earlier, a guard below would redirect it away.
   useOpenPushTap(!waiting && !error && inOrg && !needsAi);
+  // Usage data (usage-data.md): a visit to a screen of the organisation, once past the way in.
+  useCountScreens(!waiting && !error && inOrg && !needsAi ? (org.active?.id ?? null) : null);
 
   if (waiting) return <Loading />;
   if (error)
