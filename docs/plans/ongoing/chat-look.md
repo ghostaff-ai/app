@@ -1,8 +1,8 @@
 # The chat's look: lavender, a wallpaper, real tails
 
 **Priority:** high — next to WhatsApp and Telegram our chat still looks worse, and people compare
-**Gate:** none
-**Next:** on the web the composer's box grows while typing; then a founder checks tails and shadows on a phone in the next beta. Landed in #117 (2026-11-28)
+**Gate:** blocked:a founder checks the bubble tails and shadows on a phone, in the beta that carries #213
+**Next:** once a founder confirms tails and shadows on a phone, retire chat-look.md and chat-look-plan.md. No code is left: #213 (49e4f76) makes the web composer grow 44→144 px and back
 
 Jaime (2026-11-27), with screenshots of General, WhatsApp and Telegram side by side: «la UI del chat la sigo viendo regular, primero el color negro de mis mensajes no me convence nada … es mucho más feo el nuestro». The mockup he approved: `ghostaff/capturas/propuesta-chat-2026-11-27.html` (and `.png`): today's General, the proposal in light and dark, and a chat with an agent. He picked **lavender** for his own bubbles over ink grey and WhatsApp green.
 
