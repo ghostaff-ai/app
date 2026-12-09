@@ -20,9 +20,9 @@ export default function HoraDelResumen() {
             testID={`push-hour-${h}`}
             title={pushHourName(h)}
             checked={settings.dailyHour === h}
-            onPress={() => {
-              void setHour(h);
-              router.back();
+            onPress={async () => {
+              // Back only once it is kept: Notificaciones reads it again on coming back.
+              if (await setHour(h)) router.back();
             }}
           />
         ))}

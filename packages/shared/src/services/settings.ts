@@ -820,7 +820,7 @@ export const SETTING_TOOLS: SettingTool[] = [
     writes: false,
     step: 'Mirando tus avisos',
     async run(ctx) {
-      const { settings, agents } = await pushContext(ctx);
+      const { settings, agents } = await pushContext(ctx, true);
       return JSON.stringify({
         paused: settings.paused,
         daily_hour: settings.dailyHour,
@@ -859,7 +859,7 @@ export const SETTING_TOOLS: SettingTool[] = [
     writes: true,
     step: 'Preparando el cambio de tus avisos',
     async describe(ctx, input) {
-      const change = await pushChange(ctx, input);
+      const change = await pushChange(ctx, input, true);
       return {
         label: 'Cambiar tus avisos',
         preview: `Ahora: ${pushWords(change, change.before, ctx.orgId)}\nDespués: ${pushWords(change, change.after, ctx.orgId)}`,
@@ -1063,16 +1063,19 @@ interface PushChange {
   after: PushSettings;
 }
 
-/** The person's pushes and the agents they see here: theirs only, so never without a person who asked. */
-async function pushContext(ctx: SettingsContext) {
+/**
+ * The pushes and visible agents of the context's person: theirs only. Reading and proposing need a person
+ * who asked (`asked`); an approved change runs as that same person, who alone may approve it (`requester`).
+ */
+async function pushContext(ctx: SettingsContext, asked: boolean) {
   if (ctx.onlySelf) throw new SettingError(`Los avisos se cambian con ${MAIN_AGENT_NAME}.`);
-  if (!ctx.userId) throw new SettingError('Los avisos son de cada persona: solo los cambio cuando me lo pide quien los recibe.');
+  if (asked && !ctx.userId) throw new SettingError('Los avisos son de cada persona: solo los cambio cuando me lo pide quien los recibe.');
   const [settings, agents] = await Promise.all([getPushSettings(ctx.client), listAgents(ctx.client, ctx.orgId)]);
   return { settings, agents };
 }
 
-async function pushChange(ctx: SettingsContext, input: Record<string, unknown>): Promise<PushChange> {
-  const { settings, agents } = await pushContext(ctx);
+async function pushChange(ctx: SettingsContext, input: Record<string, unknown>, asked = false): Promise<PushChange> {
+  const { settings, agents } = await pushContext(ctx, asked);
   const paused = input.paused === undefined ? undefined : input.paused;
   if (paused !== undefined && typeof paused !== 'boolean') throw new SettingError('paused tiene que ser true o false.');
   const hour = input.daily_hour;

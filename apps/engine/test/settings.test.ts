@@ -698,7 +698,8 @@ describe('a person\'s pushes as a setting (decision-notifications.md, «Settings
 
   it('changes them through the functions the screen calls, as the person approving', async () => {
     const calls: Array<[string, unknown]> = [];
-    const ctx: SettingsContext = { client: client([], calls), orgId: 'o', agentId: main, userId: 'u' };
+    // As actions.ts runs an approved card: the approver's session, no asker in the context.
+    const ctx: SettingsContext = { client: client([], calls), orgId: 'o', agentId: main };
     await tool.run(ctx, { paused: true, daily_hour: 8, switches: [{ kind: 'failed', agent_id: redes, on: false }, { kind: 'all', on: true }] });
     expect(calls).toEqual([
       ['set_push_paused', { pause: true }],
@@ -709,7 +710,7 @@ describe('a person\'s pushes as a setting (decision-notifications.md, «Settings
   });
 
   it('can be undone: what is there now for what the change touches', async () => {
-    const ctx: SettingsContext = { client: client([{ org_id: 'o', agent_id: redes, kind: 'reply' }], [], { paused: false, daily_hour: 10 }), orgId: 'o', agentId: main, userId: 'u' };
+    const ctx: SettingsContext = { client: client([{ org_id: 'o', agent_id: redes, kind: 'reply' }], [], { paused: false, daily_hour: 10 }), orgId: 'o', agentId: main };
     expect(await tool.current!(ctx, { daily_hour: 7, switches: [{ kind: 'reply', agent_id: redes, on: true }] })).toEqual({
       daily_hour: 10,
       switches: [{ kind: 'reply', agent_id: redes, on: false }],

@@ -8,7 +8,7 @@ import { supabase } from '../supabase';
 /**
  * The signed-in person's push switches (decision-notifications.md, «Settings»), read again whenever the
  * screen comes back, so a change Secretaría made on an approved card shows. A switch moves at once and
- * goes back, with the error, if the database refuses it.
+ * goes back, with the error, if the database refuses it; each change says whether it was kept.
  */
 export function usePushSettings() {
   const [settings, setSettings] = useState<PushSettings | null>(null);
@@ -35,16 +35,19 @@ export function usePushSettings() {
   );
 
   const change = useCallback(
-    async (next: (s: PushSettings) => PushSettings, write: () => Promise<void>) => {
+    async (next: (s: PushSettings) => PushSettings, write: () => Promise<void>): Promise<boolean> => {
       setSettings((s) => (s ? next(s) : s));
       setError(null);
-      const mine = ++latest.current;
+      // A read already on its way would bring back what was there before this change.
+      latest.current++;
       try {
         await write();
+        return true;
       } catch (e) {
-        if (mine !== latest.current) return;
+        // Whichever change failed, the screen goes back to what the database holds, and says why.
         setError(describeError(e).text);
         void load();
+        return false;
       }
     },
     [load],

@@ -81,6 +81,16 @@ describe('the summary\'s hour', () => {
     expect(services.setDailyPushHour).toHaveBeenCalledWith({}, 7);
     expect(router.back).toHaveBeenCalled();
   });
+
+  it('stays, saying why, when the hour isn\'t kept', async () => {
+    services.setDailyPushHour.mockRejectedValueOnce(new Error('sin red'));
+    await render(<HoraDelResumen />);
+    await act(async () => fireEvent.press(await screen.findByText('7:00')));
+    expect(router.back).not.toHaveBeenCalled();
+    // The hour goes back to what the database holds.
+    expect(services.getPushSettings).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.getByTestId('push-hour-9').props.accessibilityState).toMatchObject({ checked: true }));
+  });
 });
 
 describe('a space\'s notifications', () => {
