@@ -1521,7 +1521,7 @@ describe('guided tools that cannot be read', () => {
 });
 
 describe('the record in the chat (every-agent-answers-in-chat.md PR 3)', () => {
-  const memStore = { memoryIndex: async () => [], memory: async () => null, latestMemory: async () => [], searchMemory: async () => [], saveMemory: async () => {} };
+  const memStore = { memoryIndex: async () => [], memory: async () => null, latestMemory: async () => [], searchMemory: async () => [], saveMemory: async () => {}, forgetMemory: async () => {} };
   const memory = (reached: boolean): MemoryDeps => ({ store: memStore, repoFor: async () => (reached ? ({} as RecordRepo) : null), memberName: async () => 'Ana' });
   const toolNames = (asked: Array<{ system: string }>) => (asked[0] as unknown as { tools: AgentTools }).tools.specs.map((x) => x.name);
   const reader = (): RecordReader & { orgs: string[] } => {
