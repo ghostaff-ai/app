@@ -52,6 +52,8 @@ function FirstStep({ orgId }: { orgId: string }) {
   const me = session?.user.id;
   const [prefill, setPrefill] = useState<{ key: string; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The composer rides on the keyboard below the header, as in a chat; without it the keyboard covers it.
+  const headerHeight = useHeaderHeight();
 
   const begin = async (firstMessage: string) => {
     setError(null);
@@ -83,7 +85,7 @@ function FirstStep({ orgId }: { orgId: string }) {
 
   return (
     <View className="flex-1 bg-surface">
-      <KeyboardColumn>
+      <KeyboardColumn offset={headerHeight}>
         <ScrollView className="flex-1" contentContainerClassName="px-6 pt-4 pb-6" keyboardShouldPersistTaps="handled">
           <Text accessibilityRole="header" className="font-display text-title text-ink">
             ¿Qué quieres que haga?
