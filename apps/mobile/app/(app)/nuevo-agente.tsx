@@ -1,94 +1,267 @@
-import { describeError } from '@ghostaff/shared';
-import { AGENT_DESCRIPTION_MAX, type Department, DEPARTMENTS } from '@ghostaff/shared';
-import { createAgent } from '@ghostaff/shared/services';
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { Image, Pressable, ScrollView, Text, View } from 'react-native';
-import { Button, Chips, ErrorText, Field } from '@/components/ui';
+import { AGENT_EXAMPLES, canStartDraft, describeError } from '@ghostaff/shared';
+import { agentHello, createAgentDraft, decideAction, isMainAgent, sendVoiceNoteToThread, startAgentDraft, transcribeVoiceNote } from '@ghostaff/shared/services';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/react-navigation';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { ScrollView, Text, View } from 'react-native';
+import { ChatError } from '@/components/chat/ChatError';
+import { ChatList } from '@/components/chat/ChatList';
+import { Composer } from '@/components/chat/Composer';
+import { MessageView } from '@/components/chat/Message';
+import { Wallpaper } from '@/components/chat/Wallpaper';
+import { DraftCard } from '@/components/team/DraftCard';
+import { Button, Chip, ErrorText, Loading, Notice } from '@/components/ui';
+import { useAuth } from '@/lib/auth/AuthContext';
+import { draftKey } from '@/lib/drafts';
+import { useAccountAsks } from '@/lib/hooks/useAccountAsks';
+import { useAgentDraft } from '@/lib/hooks/useAgentDraft';
+import { useAgents } from '@/lib/hooks/useAgents';
+import { letAgentAnswer, useDraftChat, useMembers } from '@/lib/hooks/useChat';
+import { useEngine } from '@/lib/hooks/useConnections';
+import { useGuideCards } from '@/lib/hooks/useGuideCards';
+import { useMessageActions } from '@/lib/hooks/useMessageActions';
+import type { RecordedNote } from '@/lib/hooks/useVoiceNote';
+import { KeyboardColumn } from '@/lib/keyboard';
+import { useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
+import { usePush } from '@/lib/push/PushProvider';
 import { supabase } from '@/lib/supabase';
-import { DEPARTMENT_NAMES, GHOST_ORDER, GHOSTS, type GhostId } from '@/lib/team';
 
-// An owner adds an agent to the team: picks its ghost, and the name and
-// department follow from it, both changeable. «¿Qué hará?» is its job, which
-// the agent is told and its card shows; left blank, it does its ghost's
-// (agentJob). The ghost is only how it looks.
+// «Nuevo agente» (agent-builder.md, slice 2): an owner creates an agent by telling the main agent
+// what they want, in their own words. First «¿Qué quieres que haga?»: the box with its mic, and the
+// examples that start it. Then the agent's card on top, filling in as the main agent writes the
+// draft, and the conversation with it below, which only the organisation's owners see; on a desktop
+// side by side. «Que empiece» makes the agent and opens its chat, where it introduces itself.
+// Leaving keeps the draft: Equipo shows it as «Agente a medio crear».
 
-const nameToDepartment = Object.fromEntries(DEPARTMENTS.map((d) => [DEPARTMENT_NAMES[d], d])) as Record<string, Department>;
+/** The first message when the owner starts with a voice note: the note follows it at once. */
+const VOICE_START = 'Te lo cuento en una nota de voz.';
 
 export default function NuevoAgente() {
+  const { draft: draftId } = useLocalSearchParams<{ draft?: string }>();
   const { active } = useActiveOrg();
-  const [ghost, setGhost] = useState<GhostId | null>(null);
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [department, setDepartment] = useState<Department | null>(null);
-  const [busy, setBusy] = useState(false);
+  if (!active) return null;
+  if (active.role !== 'owner') return <Notice title="Solo quien es propietario de la empresa incorpora agentes" />;
+  return draftId ? <Drafting draftId={draftId} /> : <FirstStep orgId={active.id} />;
+}
+
+/** «¿Qué quieres que haga?»: what the person writes or says is the conversation's first message. */
+function FirstStep({ orgId }: { orgId: string }) {
+  const engine = useEngine();
+  const { session } = useAuth();
+  const me = session?.user.id;
+  const [prefill, setPrefill] = useState<{ key: string; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  if (!active) return null;
-
-  const pick = (g: GhostId) => {
-    // The name follows the ghost until the owner writes one of their own.
-    if (!name.trim() || (ghost && name === GHOSTS[ghost].label)) setName(GHOSTS[g].label);
-    setDepartment(GHOSTS[g].department);
-    setGhost(g);
-  };
-
-  const save = async () => {
-    if (!ghost || !department) return;
-    setBusy(true);
+  const begin = async (firstMessage: string) => {
     setError(null);
     try {
-      await createAgent(supabase, { orgId: active.id, name, ghost, department, description });
-      router.back();
+      return await createAgentDraft(supabase, orgId, firstMessage);
     } catch (e) {
       setError(describeError(e).text);
-      setBusy(false);
+      throw e;
+    }
+  };
+
+  const send = async (text: string) => {
+    const d = await begin(text);
+    if (engine) letAgentAnswer(engine, d.threadId);
+    router.setParams({ draft: d.id });
+  };
+
+  const sendVoice = async (note: RecordedNote) => {
+    if (!engine) throw new Error('not signed in');
+    const d = await begin(VOICE_START);
+    try {
+      const m = await sendVoiceNoteToThread(engine, d.threadId, { ...note, mentions: [] });
+      // Once transcribed, the main agent answers the note (voiceNotes.ts).
+      void transcribeVoiceNote(engine, m.id).catch(() => {});
+    } finally {
+      router.setParams({ draft: d.id });
     }
   };
 
   return (
-    <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-6 pt-2 pb-16" keyboardShouldPersistTaps="handled">
-      <Text className="mt-2 text-footnote font-semibold text-ink">Elige su fantasma</Text>
-      <View className="mt-2 flex-row flex-wrap justify-between">
-        {GHOST_ORDER.map((g) => {
-          const on = g === ghost;
-          return (
-            <Pressable
-              key={g}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: on }}
-              accessibilityLabel={GHOSTS[g].label}
-              onPress={() => pick(g)}
-              className={`mb-3 w-[31%] items-center rounded-2xl border-2 bg-card p-2 ${on ? 'border-accent' : 'border-line'}`}
-            >
-              <Image source={GHOSTS[g].picture} style={{ width: 72, height: 72 }} resizeMode="contain" />
-              <Text className="mt-1 text-caption text-ink">{GHOSTS[g].label}</Text>
-            </Pressable>
-          );
-        })}
+    <View className="flex-1 bg-surface">
+      <KeyboardColumn>
+        <ScrollView className="flex-1" contentContainerClassName="px-6 pt-4 pb-6" keyboardShouldPersistTaps="handled">
+          <Text accessibilityRole="header" className="font-display text-title text-ink">
+            ¿Qué quieres que haga?
+          </Text>
+          <Text className="mt-2 text-base text-muted">Cuéntalo con tus palabras, escrito o en un audio. Lo preparáis juntos en una conversación, y no empieza hasta que tú lo digas.</Text>
+          <Text className="mt-8 text-footnote font-semibold text-muted">Por ejemplo</Text>
+          <View className="mt-2 flex-row flex-wrap gap-2">
+            {AGENT_EXAMPLES.map((x) => (
+              <Chip key={x.label} testID={`example-${x.label}`} label={x.label} on={prefill?.text === x.text} onPress={() => setPrefill({ key: `${x.label}-${Date.now()}`, text: x.text })} />
+            ))}
+          </View>
+          <ErrorText>{error}</ErrorText>
+        </ScrollView>
+        <Composer
+          placeholder="Qué quieres que haga"
+          names={[]}
+          onSend={send}
+          onVoiceNote={engine ? (note) => sendVoice(note) : undefined}
+          prefill={prefill}
+          draftKey={me ? draftKey(me, orgId, 'nuevo-agente') : null}
+        />
+      </KeyboardColumn>
+    </View>
+  );
+}
+
+/** The card on top, the conversation with the main agent below, and «Que empiece». */
+function Drafting({ draftId }: { draftId: string }) {
+  const { session } = useAuth();
+  const me = session?.user.id;
+  const { active } = useActiveOrg();
+  const orgId = active?.id ?? null;
+  const desktop = useIsDesktop();
+  const headerHeight = useHeaderHeight();
+  const engine = useEngine();
+  const { draft, error: draftError } = useAgentDraft(draftId);
+  const { items: agents, reload: reloadAgents } = useAgents(orgId);
+  const { members } = useMembers(orgId);
+  const chat = useDraftChat(draft?.threadId ?? null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const jump = useRef<((id: string) => void) | null>(null);
+
+  // While the conversation is on screen, its pushes aren't shown.
+  const { setOnScreen } = usePush();
+  useFocusEffect(
+    useCallback(() => {
+      setOnScreen(`/nuevo-agente?draft=${draftId}`);
+      return () => setOnScreen(null);
+    }, [draftId, setOnScreen]),
+  );
+
+  const main = agents.find(isMainAgent);
+  const ghostOf = useMemo(() => Object.fromEntries(agents.map((a) => [a.id, a.ghost])), [agents]);
+  const names = useMemo(() => agents.map((a) => a.name), [agents]);
+  const owners = useMemo(() => members.filter((m) => m.role === 'owner').map((m) => m.displayName), [members]);
+  // Connecting an account the agent will need, right here (connector-in-chat.md).
+  const asks = useAccountAsks({ orgId, messages: chat.messages, agents, reloadAgents, owners, isOwner: true, returnPath: 'nuevo-agente' });
+  const guides = useGuideCards({ messages: chat.messages, isOwner: true, owners, canTalk: true });
+  const cardState = useMemo(() => ({ asks, guides }), [asks, guides]);
+  const decide = useMemo(
+    () => async (actionId: string, decision: 'approve' | 'reject', edits?: Record<string, string>) => {
+      if (!engine) throw new Error('not signed in');
+      await decideAction(engine, actionId, decision, edits);
+    },
+    [engine],
+  );
+  const ma = useMessageActions({
+    messages: chat.messages,
+    reactions: chat.reactions,
+    actions: chat.actions,
+    me,
+    canWrite: true,
+    pinned: chat.pinned,
+    agents: [],
+    send: chat.send,
+    sendVoice: engine ? (note, _tagged, quoted) => chat.sendVoice(note, quoted) : undefined,
+    jumpTo: (id) => jump.current?.(id),
+    onError: setActionError,
+    sendFile: engine ? chat.sendFile : undefined,
+  });
+
+  const start = async () => {
+    if (!engine || !draft) return;
+    setStarting(true);
+    setActionError(null);
+    try {
+      const { agentId } = await startAgentDraft(engine, draft.id);
+      // It introduces itself in its chat, as an agent added any other way; without it the chat opens quiet.
+      const hello = await agentHello(engine, agentId).catch(() => null);
+      if (hello) letAgentAnswer(engine, hello.threadId);
+      router.replace(`/chat/${agentId}`);
+    } catch (e) {
+      setActionError(describeError(e).text);
+      setStarting(false);
+    }
+  };
+
+  if (draft === undefined) return <Loading />;
+  if (draft === null) return <Notice title="No encontramos este agente a medio crear" body={draftError ?? 'Puede que alguien lo haya descartado.'} />;
+  if (draft.status === 'abandoned') return <Notice title="Este agente a medio crear se descartó" body="Puedes empezar otro desde Equipo." />;
+  if (draft.status === 'started' && draft.agentId) {
+    const agentId = draft.agentId;
+    return <Notice title="Este agente ya trabaja en el equipo" action={<Button label="Abrir su chat" onPress={() => router.replace(`/chat/${agentId}`)} />} />;
+  }
+
+  const ready = canStartDraft(draft);
+  const card = <DraftCard draft={draft} startOpen={desktop} />;
+  const conversation = (
+    <KeyboardColumn offset={headerHeight}>
+      {chat.loading ? (
+        <Loading />
+      ) : (
+        <ChatList
+          messages={chat.messages}
+          me={me}
+          openedAt={chat.openedAt}
+          readByAll={chat.readByAll}
+          extraData={[cardState, chat.reactions]}
+          jumpRef={jump}
+          renderMessage={(row, ticks) => (
+            <MessageView
+              message={row.message}
+              mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
+              ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
+              showAuthor={row.first}
+              ticks={ticks}
+              unplayed={row.unread}
+              names={names}
+              canDecide
+              onDecide={decide}
+              asks={asks}
+              guides={guides}
+              onRetryTranscript={chat.retryTranscript}
+              me={me}
+              {...ma.itemProps(row.message)}
+            />
+          )}
+        />
+      )}
+      <ChatError text={chat.error ?? actionError} />
+      <View className="px-4 pb-1 pt-2">
+        <Button testID="draft-start" label="Que empiece" disabled={!ready || !engine} busy={starting} onPress={() => void start()} />
+        {!ready ? <Text className="mt-1 text-center text-footnote text-muted">Cuando tenga nombre e instrucciones</Text> : null}
       </View>
-      <Field label="Nombre" placeholder="Por ejemplo, Lucía" maxLength={60} value={name} onChangeText={setName} />
-      <Field
-        testID="agent-description"
-        label="¿Qué hará?"
-        hint={ghost ? `Si lo dejas en blanco: ${GHOSTS[ghost].job}` : undefined}
-        placeholder="Por ejemplo: recoge los pedidos de los restaurantes y prepara la lista del día"
-        value={description}
-        onChangeText={setDescription}
-        multiline
-        maxLength={AGENT_DESCRIPTION_MAX}
+      <Composer
+        placeholder={`Escribe a ${main?.name ?? 'Dirección'}`}
+        names={[]}
+        onSend={ma.send}
+        onVoiceNote={ma.sendVoice}
+        above={ma.above}
+        prefill={ma.prefill}
+        onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
+        attaching={ma.sendingFiles}
+        draftKey={me && orgId ? draftKey(me, orgId, `draft:${draftId}`) : null}
       />
-      <Chips
-        label="Departamento"
-        options={DEPARTMENTS.map((d) => DEPARTMENT_NAMES[d])}
-        value={department ? DEPARTMENT_NAMES[department] : null}
-        onChange={(v) => setDepartment(v ? (nameToDepartment[v] ?? null) : null)}
-      />
-      <View className="mt-8">
-        <Button label="Añadir al equipo" disabled={!ghost || !department || !name.trim()} busy={busy} onPress={() => void save()} />
-      </View>
-      <ErrorText>{error}</ErrorText>
-    </ScrollView>
+    </KeyboardColumn>
+  );
+
+  return (
+    <View className="flex-1 bg-chat">
+      <Wallpaper />
+      <Stack.Screen options={{ title: draft.name?.trim() || 'Nuevo agente' }} />
+      {ma.pinnedBar}
+      {desktop ? (
+        <View className="flex-1 flex-row">
+          <ScrollView style={{ width: 360, flexGrow: 0 }} contentContainerClassName="p-4">
+            {card}
+          </ScrollView>
+          <View className="flex-1">{conversation}</View>
+        </View>
+      ) : (
+        <View className="flex-1">
+          <View className="px-3 pt-3">{card}</View>
+          {conversation}
+        </View>
+      )}
+      {ma.overlays}
+    </View>
   );
 }

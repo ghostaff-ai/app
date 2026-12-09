@@ -197,7 +197,7 @@ export function HireCard() {
       testID="add-agent"
       accessibilityRole="button"
       accessibilityLabel="Contratar un agente"
-      onPress={() => router.push('/anadir-agente')}
+      onPress={() => router.push('/nuevo-agente')}
       className="min-h-14 flex-row items-center justify-center rounded-3xl border-[1.5px] border-dashed border-line active:opacity-80"
     >
       <Icon icon={Plus} size={18} color={c.ink} weight="bold" />

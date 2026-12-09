@@ -24,8 +24,8 @@ describe('desktopSection', () => {
     expect(desktopSection('/general')).toEqual({ nav: 'equipo', list: 'team', open: 'general' });
   });
 
-  it('gives hiring a page of its own, under Equipo', () => {
-    expect(desktopSection('/anadir-agente')).toEqual({ nav: 'equipo', list: null, open: null });
+  it('gives creating an agent a page of its own, under Equipo', () => {
+    expect(desktopSection('/nuevo-agente')).toEqual({ nav: 'equipo', list: null, open: null });
   });
 
   it('leaves Decisiones without a list: the deck stays centred', () => {

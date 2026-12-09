@@ -3,8 +3,9 @@ import { Loading, Notice } from '@/components/ui';
 import { useThreadRoute } from '@/lib/hooks/useChat';
 
 // A link to a thread by its id (a push or an OK card from before one chat per
-// agent, group-chat-per-agent.md): every thread is now an agent's chat or
-// General (general-chat.md), so it opens that.
+// agent, group-chat-per-agent.md): every thread is now an agent's chat,
+// General (general-chat.md) or an agent being created («Nuevo agente»,
+// agent-builder.md), so it opens that.
 
 export default function Conversacion() {
   const { id, m } = useLocalSearchParams<{ id: string; m?: string }>();

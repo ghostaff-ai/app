@@ -1,5 +1,5 @@
 import type { Agent, ChatMessage, ChatThread } from '@ghostaff/shared';
-import { agentLastLine, chatRows, plainLine, dayLabel, emojiOnly, generalChat, generalLastLine, groupSubtitle, noteLength, personColour, shortTime, showAuthors, teamRows, timeOf, vacancies } from '@/lib/chat';
+import { agentLastLine, chatRows, plainLine, dayLabel, emojiOnly, generalChat, generalLastLine, groupSubtitle, noteLength, personColour, shortTime, showAuthors, teamRows, timeOf } from '@/lib/chat';
 import { addMessage } from '@/lib/hooks/useChat';
 
 const agent = (id: string, ghost: Agent['ghost'], isMain = ghost === 'secretaria'): Agent => ({
@@ -119,10 +119,6 @@ describe('the chat rules', () => {
     expect(generalLastLine({ ...general, lastVoiceMs: null })).toBe('Álvaro: Lo de la feria lo vemos mañana');
     expect(generalLastLine({ ...general, lastVoiceMs: null, lastText: null })).toBeNull();
     expect(noteLength(725_000)).toBe('12:05');
-  });
-
-  it('lists the jobs nobody does yet', () => {
-    expect(vacancies([agent('sec', 'secretaria'), agent('x', 'base')])).toEqual(['incorporacion', 'finanzas', 'redes', 'productor']);
   });
 });
 

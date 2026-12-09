@@ -13,6 +13,7 @@ import {
   reactTo,
   subscribeToReactions,
   type EngineAccess,
+  getAgentDraftByThread,
   getThread,
   listMembers,
   listMessages,
@@ -421,7 +422,17 @@ export function useThreadRoute(threadId: string | null) {
     if (!threadId) return;
     let alive = true;
     getThread(supabase, threadId)
-      .then((h) => alive && setRoute(!h ? null : h.kind === 'general' ? '/general' : `/chat/${h.agentId}`))
+      .then(async (h) => {
+        if (!h) return null;
+        if (h.kind === 'general') return '/general';
+        // A draft's conversation opens on «Nuevo agente», with its card.
+        if (h.kind === 'draft') {
+          const d = await getAgentDraftByThread(supabase, h.id);
+          return d ? `/nuevo-agente?draft=${d.id}` : null;
+        }
+        return `/chat/${h.agentId}`;
+      })
+      .then((r) => alive && setRoute(r))
       .catch(() => alive && setRoute(null));
     return () => {
       alive = false;
@@ -557,6 +568,49 @@ export function useGeneralChat(orgId: string | null) {
     sendFile: chat.sendFile,
     error: chat.error,
     send: chat.send,
+    sendVoice,
+    retryTranscript,
+  };
+}
+
+/**
+ * A draft's conversation with the main agent (agent-builder.md), live, by its id: only the
+ * organisation's owners read and write it. As General, a voice note goes to the chat by its id.
+ */
+export function useDraftChat(threadId: string | null) {
+  const chat = useThread(threadId);
+  const engine = useEngine();
+
+  const sendVoice = useCallback(
+    async (note: RecordedNote, quote?: string | null) => {
+      if (!engine || !threadId) throw new Error('not signed in');
+      const m = await sendVoiceNoteToThread(engine, threadId, { ...note, mentions: [], quote });
+      chat.add(m);
+      void transcribeVoiceNote(engine, m.id).catch(() => {});
+    },
+    [engine, threadId, chat.add],
+  );
+
+  const retryTranscript = useCallback(
+    async (messageId: string) => {
+      if (!engine) throw new Error('not signed in');
+      await transcribeVoiceNote(engine, messageId);
+    },
+    [engine],
+  );
+
+  return {
+    loading: threadId !== null && chat.head === undefined,
+    messages: chat.messages,
+    openedAt: chat.openedAt,
+    readByAll: chat.readByAll,
+    reactions: chat.reactions,
+    actions: chat.actions,
+    pinned: chat.head?.pinnedMessage ?? null,
+    sendFile: chat.sendFile,
+    error: chat.error,
+    send: chat.send,
+    expectReply: chat.expectReply,
     sendVoice,
     retryTranscript,
   };

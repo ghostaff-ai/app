@@ -97,11 +97,6 @@ export default function AppLayout() {
         <Stack.Screen name="tareas-programadas/[agent]" options={{ title: 'Tareas programadas' }} />
         <Stack.Screen name="tarea-programada" options={{ ...modal, title: 'Nueva tarea programada' }} />
         <Stack.Screen name="guia/[id]" options={{ title: '' }} />
-        <Stack.Screen name="anadir-agente" options={{ title: 'Añadir agente' }} />
-        <Stack.Screen
-          name="contratar"
-          options={{ title: 'Incorporar', presentation: 'formSheet', sheetAllowedDetents: [0.65, 1], sheetGrabberVisible: true, headerShown: false }}
-        />
         <Stack.Screen name="nuevo-agente" options={{ ...modal, title: 'Nuevo agente' }} />
         <Stack.Screen
           name="organizaciones"

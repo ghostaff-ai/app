@@ -38,8 +38,8 @@ export const LIST_HOME: Record<DesktopList, string> = { team: '/', connections: 
 // thread, which opens the agent's (group-chat-per-agent.md). General, the
 // people's chat, opens beside the list too, marked as `general`.
 const TEAM_DETAILS = new Set(['chat', 'conversacion', 'agente', 'acceso', 'herramientas', 'tareas-programadas', 'tarea-programada']);
-// Equipo's, but wide pages of their own: the jobs to hire for.
-const TEAM_PAGES = new Set(['anadir-agente', 'nuevo-agente', 'contratar']);
+// Equipo's, but a wide page of its own: creating an agent with the main agent (agent-builder.md).
+const TEAM_PAGES = new Set(['nuevo-agente']);
 
 /**
  * Which sidebar entry a path is under, and which list (if any) stands beside

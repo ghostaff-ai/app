@@ -1,7 +1,7 @@
 import type { Agent, ChatMessage, ChatThread } from '@ghostaff/shared';
 import { isMainAgent } from '@ghostaff/shared/services';
 import { MONTHS_LONG, shortDate, todayIso } from './format';
-import { GHOST_ORDER, type GhostId } from './team';
+import { GHOST_ORDER } from './team';
 
 // The team chat's small rules for the screens (docs/plans/ongoing/team-chat.md).
 
@@ -216,12 +216,6 @@ function graphemes(text: string): string[] {
 export function emojiOnly(text: string): boolean {
   const parts = graphemes(text.replace(/\s+/g, ''));
   return parts.length >= 1 && parts.length <= 3 && parts.every((g) => EMOJI.test(g));
-}
-
-/** The team's jobs nobody does yet, in the order the team is drawn (team-chat.md, decision 8). */
-export function vacancies(agents: Agent[]): GhostId[] {
-  const taken = new Set(agents.map((a) => a.ghost));
-  return GHOST_ORDER.filter((g) => g !== 'base' && !taken.has(g));
 }
 
 /** General's header line: the other people by name, then «tú», then how many agents are in the group. */

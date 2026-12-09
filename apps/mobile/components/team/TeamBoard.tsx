@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { Icon, UsersThree, WarningCircle } from '@/components/icons';
+import { OpenDrafts } from '@/components/team/OpenDrafts';
 import { AgentCard, GeneralCard, HireCard } from '@/components/team/TeamCards';
 import { EmptyState, ErrorText, Loading, ScreenTitle } from '@/components/ui';
 import { generalChat, teamRows } from '@/lib/chat';
@@ -88,6 +89,7 @@ export function TeamBoard() {
             lead={isMainAgent(r.agent) && (waiting[r.agent.id] ?? 0) > 0}
           />
         ))}
+        <OpenDrafts orgId={active.id} owner={owner} />
         {owner ? <HireCard /> : null}
       </View>
       {cards.failed ? (
