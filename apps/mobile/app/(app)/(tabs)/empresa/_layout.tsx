@@ -8,7 +8,7 @@ import { tabStackHeaderOptions } from '@/lib/tabs';
 import { usePalette } from '@/lib/theme';
 
 // Empresa (Perfil in a personal space) is a tab with its own stack (three-tabs.md, decision 11), so
-// Conexiones, Registro, Memoria, Preguntas de Dirección, «Con quién trabajáis», «Tu cuenta», «Añadir conexión» and a connection's page slide in
+// Conexiones, Registro, Memoria, Preguntas de Dirección, «Con quién trabajáis», «Tu cuenta», its «Notificaciones», «Añadir conexión» and a connection's page slide in
 // over it and the tab bar stays. Each page carries its own title; the header
 // above it holds only the way back.
 // On a narrow web window the tab bar floats over the top of the page, so the
@@ -38,6 +38,9 @@ export default function EmpresaLayout() {
       <Stack.Screen name="preguntas" options={{ title: '' }} />
       <Stack.Screen name="editar" options={{ title: '' }} />
       <Stack.Screen name="cuenta" options={{ title: '' }} />
+      <Stack.Screen name="notificaciones/index" options={{ title: '' }} />
+      <Stack.Screen name="notificaciones/[org]" options={{ title: '' }} />
+      <Stack.Screen name="notificaciones/hora" options={{ title: '' }} />
     </Stack>
   );
 }

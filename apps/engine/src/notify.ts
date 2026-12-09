@@ -24,6 +24,8 @@ export interface OutboxRow {
 export interface Candidate {
   userId: string;
   timeZone: string;
+  /** The hour the person chose for their summary (push_preferences.daily_hour, 9 by default). */
+  dailyHour: number;
   orgId: string;
   orgName: string;
   waiting: number;
@@ -57,8 +59,8 @@ export interface OutboxStore {
 export const MAX_ATTEMPTS = 5;
 
 const DEFAULT_ZONE = 'Europe/Madrid';
-const DAILY_FROM_HOUR = 9;
-const DAILY_UNTIL_HOUR = 12;
+/** How long after the person's hour the summary may still go out: a tick that was missed, or a slow one. */
+const DAILY_WINDOW_HOURS = 3;
 const UNIQUE_VIOLATION = '23505';
 const DRAIN_SOON_MS = 500;
 /** The longest a request waits for its pushes; what is still sending then goes on, or the reclaim and the tick retry it. */
@@ -283,15 +285,19 @@ function localClock(now: Date, timeZone: string): { day: string; hour: number } 
   }
 }
 
-/** One row per person whose morning it is (09:00 to 11:59 local), summing what waits across their organisations. */
+/**
+ * One row per person at their summary's hour (three hours to go out, never past midnight: the next local
+ * day would be a second summary), summing what waits across their organisations.
+ */
 export function planDaily(now: Date, candidates: Candidate[]): DailyRow[] {
   const byPerson = new Map<string, Candidate[]>();
   for (const c of candidates) byPerson.set(c.userId, [...(byPerson.get(c.userId) ?? []), c]);
 
   const rows: DailyRow[] = [];
   for (const [userId, orgs] of byPerson) {
-    const { day, hour } = localClock(now, orgs[0]!.timeZone);
-    if (hour < DAILY_FROM_HOUR || hour >= DAILY_UNTIL_HOUR) continue;
+    const { timeZone, dailyHour } = orgs[0]!;
+    const { day, hour } = localClock(now, timeZone);
+    if (hour < dailyHour || hour >= Math.min(dailyHour + DAILY_WINDOW_HOURS, 24)) continue;
 
     const waiting = orgs.reduce((sum, o) => sum + o.waiting, 0);
     const route = '/decisiones';
@@ -384,6 +390,7 @@ export function supabaseOutboxStore(admin: SupabaseClient): OutboxStore {
       return (rows ?? []).map((r) => ({
         userId: r.user_id as string,
         timeZone: r.time_zone as string,
+        dailyHour: r.daily_hour as number,
         orgId: r.org_id as string,
         orgName: r.org_name as string,
         waiting: r.waiting as number,

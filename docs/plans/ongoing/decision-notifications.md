@@ -4,7 +4,7 @@
 **Gate:** blocked:the APNs key on team 8HWS4483VD — the team is Individual, so only its Account Holder (Álvaro) reaches Certificates, Identifiers & Profiles, where keys are made; Firebase, setup-env.sh and #114 done 2026-11-27 (recheck 2026-12-16)
 **Next:** Álvaro creates the APNs key (or confirms Órdago's `54D676WU4J` belongs to this team) and stores it with `scripts/apns-key.mjs beta|prod`; then a new beta build and a real reply push on the beta
 
-**Goal:** When an agent finishes a message in a conversation a person can see and hasn't read, that person's phone says so («Legal · Te ha contestado») within seconds, and a tap opens that chat; once a day at 09:00 their time, if decisions wait for them, one notification says how many, and a tap opens Decisiones. Nothing from the record's words leaves for Apple or Google.
+**Goal:** When an agent finishes a message in a conversation a person can see and hasn't read, that person's phone says so («Legal · Te ha contestado») within seconds, and a tap opens that chat; once a day at 09:00 their time (or the hour they chose, «Settings» below), if decisions wait for them, one notification says how many, and a tap opens Decisiones. Nothing from the record's words leaves for Apple or Google.
 
 ## Why, and why now (Jaime, 2026-11-24)
 
@@ -26,7 +26,7 @@ Telegram tells Órdago's founders when an agent answered, reported, opened a dec
 ## Goals, non-goals, anti-goals
 
 - **Goals:** a reply reaches its person outside the app; waiting decisions are recalled once a day; Telegram can go off without anyone losing anything.
-- **Non-goals (later, on the same sender):** «vence hoy» pushes, «money leaving», `@Ana` in a chat, web notifications, email, a weekly summary, a settings screen.
+- **Non-goals (later, on the same sender):** «vence hoy» pushes, «money leaving», `@Ana` in a chat, web notifications, email, a weekly summary. (A settings screen was one until Álvaro asked for it on 2026-12-10: «Settings» below.)
 - **Anti-goals:** a phone that buzzes for every line of a conversation it is looking at; the text of a message or a decision on Apple's or Google's servers or on a lock screen; a push that fails silently forever.
 
 ## Approaches
@@ -54,7 +54,7 @@ Sending, decided on 2026-11-22 and kept: **straight to Apple (APNs) and Google (
 - **Not while you look**: the app's foreground handler hides a `reply` for the chat on screen.
 - **Not when already read**: the sender checks `thread_reads` just before sending, against the message's `finished_at` (its `created_at` when it was inserted finished), never its `created_at` alone (see «What exists»). `my_threads`' unread flag is fixed the same way in this migration, so the dot and the push agree.
 - **The daily one is skipped** when nothing waits, and sent once per person and local day.
-- **No quiet hours for replies** (my call): Telegram has none today, a reply follows something the person asked, and the phone's own Do Not Disturb exists. The daily one only fires at 09:00.
+- **No quiet hours for replies** (my call): Telegram has none today, a reply follows something the person asked, and the phone's own Do Not Disturb exists. The daily one only fires at the person's hour (09:00 unless they chose another).
 - **Who, today:** a personal chat's person; in a shared conversation, those who can read it (`thread_level_for <> 'none'`) **and follow it** in `my_threads`' sense (opened, read, wrote or were @mentioned), not everyone with access to the agent (my call, after the builder check: otherwise every reply in every shared thread buzzes every member). The author of the message that started the reply is not special: they get it like anyone who hasn't read it.
 - **A decision an agent opens** reaches people through the run's own report in the chat («Te he dejado una decisión…»), which is a `reply` push like any other; no separate push per decision (my call). A decision that appears only through the record sync, with no run behind it, waits for the daily one. Telegram covers the legacy agents until each moves.
 - **OK cards count only for owners** in the daily one, since only an owner can approve them; a member's daily count is decisions only.
@@ -126,9 +126,22 @@ Once, after the person sends their **first message to an agent**: a line of ours
 
 ## Picks in this design that Jaime can change
 
-The two kinds and their wording; names but never text in a push; one push per thread, replacing; no quiet hours for replies; 09:00 in the phone's time zone with no settings screen (the phone's settings turn it off; a screen would need Secretaría to change it too, AGENTS.md rule 6); the ask after the first message to an agent; who is told following today's conversation model, followers only in a shared one; no push per decision beyond the run's report; OK cards in the daily count for owners only.
+The two kinds and their wording; names but never text in a push; one push per thread, replacing; no quiet hours for replies; 09:00 in the phone's time zone (now the person's choice, with a settings screen Secretaría can change too: «Settings», 2026-12-10); the ask after the first message to an agent; who is told following today's conversation model, followers only in a shared one; no push per decision beyond the run's report; OK cards in the daily count for owners only.
 
 ---
+
+## Settings (Álvaro, 2026-12-10)
+
+Álvaro asked for notifications he can turn on and off exactly, «for every agent, every company». His picks, all as proposed:
+
+1. **Where:** Empresa → Tu cuenta → «Notificaciones» (every push off at once, the summary's hour, then each space the person is in, which opens to its switches and its agents), and a «Notificaciones» row in each agent's Ajustes that changes the same two switches.
+2. **How fine:** everything off (`push_preferences.paused`); per space: the space as a whole (`all`), its daily summary (`daily`), its General (`general`, a company's only); per agent: «Cuando te contesta» (`reply`) and «Cuando no puede acabar» (`failed`) apart. A future kind («vence hoy», «money leaving», a mention) joins the same list.
+3. **Defaults:** everything starts on; only what is switched off is stored (`push_mutes`), so an agent added later follows its space's switch.
+4. **The summary's hour** is the person's (`push_preferences.daily_hour`, 9 by default; the screen offers 6:00 to 23:00), one hour for every space, since the summary is one push summing them all; each space's summary switches off on its own. It may go out until three hours after, never past midnight (that would be the next day's second one).
+5. **Quiet hours:** not now; the phone's Do Not Disturb covers it ([notification-quiet-hours.md](../ideas/notification-quiet-hours.md)).
+6. **Secretaría changes them too** (AGENTS.md rule 6): `settings_read_notifications` reads the asker's switches in this space, `settings_notifications` proposes a change the asker approves themselves (`decider: 'requester'`), with «Deshacer». Never without a person who asked: they are that person's.
+
+Built as approach A of that message: the check sits where a push is queued (`wants_push`, called by `messages_notify` and `daily_push_candidates`), so a push switched off is never written, and every kind added later passes through the same check. A row already queued before a switch went off still goes out (at most one, within seconds). Tables, functions and pgTAP: `supabase/migrations/20261210300000_push_settings.sql`, `supabase/tests/database/push_settings.test.sql`.
 
 ## Progress
 

@@ -4,7 +4,7 @@ import { deleteAgent, getAgent, setAgentFillsSpare } from '@ghostaff/shared/serv
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, Switch, Text, View } from 'react-native';
-import { Brain, Clock, Eye, Lightning, LinkSimple, Prohibit } from '@/components/icons';
+import { Bell, Brain, Clock, Eye, Lightning, LinkSimple, Prohibit } from '@/components/icons';
 import { Button, ErrorText, LEVEL_NAMES, ListRow, ListSection, Loading, Notice, RowIcon } from '@/components/ui';
 import { useMyLevels } from '@/lib/hooks/useChat';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
@@ -18,6 +18,7 @@ import { supabase } from '@/lib/supabase';
 // accounts it uses, and can remove it (two taps, so not by accident). On an
 // agent with its own runner, an owner also chooses whether it takes extra runs
 // while the subscription has weekly use to spare (the engine's spareCredit.ts).
+// Anyone who sees it chooses its «Notificaciones», their own.
 
 export default function AjustesDelAgente() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -100,6 +101,17 @@ export default function AjustesDelAgente() {
           />
         </ListSection>
       ) : null}
+      <ListSection>
+        {/* The person's own pushes from this agent (decision-notifications.md, «Settings»), for whoever sees it. */}
+        <ListRow
+          testID="agent-notifications"
+          leading={<RowIcon icon={Bell} />}
+          title="Notificaciones"
+          subtitle={`Cuándo te avisa ${agent.name}`}
+          chevron
+          onPress={() => router.push(`/agente/${agent.id}/notificaciones`)}
+        />
+      </ListSection>
       {level && level !== 'talk' ? <Text className="mt-6 text-center text-footnote text-muted">Puedes {LEVEL_NAMES[level].toLowerCase()} a {agent.name}.</Text> : null}
 
       {owner ? (

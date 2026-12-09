@@ -2835,7 +2835,7 @@ export interface DeviceRegistration {
   /** iPhone only: which APNs gateway the token belongs to. Null on Android. */
   apnsEnvironment: 'production' | 'sandbox' | null;
   bundleId: string;
-  /** IANA name (`Europe/Madrid`): the daily push goes out at 09:00 in it. */
+  /** IANA name (`Europe/Madrid`): the daily push goes out at the person's hour in it (09:00 unless they chose another). */
   timeZone: string;
 }
 
@@ -2859,6 +2859,7 @@ export async function forgetDevice(client: SupabaseClient, token: string): Promi
 
 // Before settings: settings.ts imports this module back, and a test's fake of it reads what is defined by then.
 export * from './channels';
+export * from './pushSettings';
 export * from './settings';
 export * from './externalParties';
 export * from './links';

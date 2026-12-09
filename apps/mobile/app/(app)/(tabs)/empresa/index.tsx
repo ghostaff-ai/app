@@ -213,7 +213,7 @@ export default function Empresa() {
         {owner && active.kind === 'company' ? (
           <ListRow testID="edit-org" leading={<RowIcon icon={PencilSimple} />} title="Nombre y logo" chevron onPress={() => router.push('/empresa/editar')} />
         ) : null}
-        <ListRow testID="open-account" leading={<RowIcon icon={User} />} title="Tu cuenta" subtitle="Tu foto, WhatsApp e Instagram" chevron onPress={() => router.push('/empresa/cuenta')} />
+        <ListRow testID="open-account" leading={<RowIcon icon={User} />} title="Tu cuenta" subtitle="Tu foto, notificaciones, WhatsApp e Instagram" chevron onPress={() => router.push('/empresa/cuenta')} />
         <ListRow
           leading={<RowIcon icon={Buildings} />}
           title={others ? 'Cambiar de espacio' : 'Otra empresa'}

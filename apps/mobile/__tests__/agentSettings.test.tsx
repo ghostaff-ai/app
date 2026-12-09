@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import AjustesDelAgente from '@/app/(app)/agente/[id]/ajustes';
 
 // An agent's settings, behind the gear on top of its page.
@@ -38,5 +38,13 @@ describe('an agent’s settings', () => {
     expect(screen.queryByText('Tareas programadas')).toBeNull();
     expect(screen.queryByText('Quién puede')).toBeNull();
     expect(screen.getByText('Puedes ver a Cuentas.')).toBeOnTheScreen();
+  });
+
+  it('gives anyone who sees it their own notifications from it', async () => {
+    mockRole = 'member';
+    mockLevel = 'read';
+    await render(<AjustesDelAgente />);
+    fireEvent.press(await screen.findByText('Notificaciones'));
+    expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/agente/a1/notificaciones');
   });
 });
