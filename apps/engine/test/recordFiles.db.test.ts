@@ -104,7 +104,13 @@ describe.skipIf(!url || !key)('the record’s copy, on Postgres', () => {
 
     // The app's reads (with the service role here; who may read is pgTAP's, record_files.test.sql).
     expect((await listMemories(admin, orgId)).map((n) => n.path)).toEqual(['clientes/acme.md', 'proveedores/gestoria.md']);
-    expect(await readMemory(admin, orgId, 'clientes/acme.md')).toEqual({ path: 'clientes/acme.md', content: 'Acme, desde 2025.\n', updatedAt: expect.any(String), updatedBy: 'Dirección (por Ana)' });
+    expect(await readMemory(admin, orgId, 'clientes/acme.md')).toEqual({
+      path: 'clientes/acme.md',
+      content: 'Acme, desde 2025.\n',
+      sha: gitBlobSha('Acme, desde 2025.\n'),
+      updatedAt: expect.any(String),
+      updatedBy: 'Dirección (por Ana)',
+    });
     expect((await listAgentMemories(admin, agentId)).map((n) => n.path)).toEqual(['informe.md']);
     expect((await readAgentMemory(admin, agentId, 'informe.md'))?.content).toBe('El informe, los viernes.\n');
     expect(await listAgentMemories(admin, randomUUID())).toEqual([]);
@@ -116,5 +122,11 @@ describe.skipIf(!url || !key)('the record’s copy, on Postgres', () => {
       { store: 'agente', agent_id: agentId, path: 'informe.md' },
       { store: 'empresa', agent_id: null, path: 'proveedores/gestoria.md' },
     ]);
+
+    // An owner's «Olvidar» (memoryEdits.ts): that file out of its store's copy, nothing else.
+    await memory.forgetMemory(orgId, own, 'informe.md');
+    expect(await memory.memoryIndex(orgId, own)).toEqual([]);
+    expect((await memory.memoryIndex(orgId, COMPANY_STORE)).map((f) => f.path)).toEqual(['clientes/acme.md', 'proveedores/gestoria.md']);
+    expect((await memory.memoryIndex(otherId, COMPANY_STORE)).map((f) => f.path)).toEqual(['taller.md']);
   });
 });

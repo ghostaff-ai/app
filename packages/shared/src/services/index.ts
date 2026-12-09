@@ -255,10 +255,15 @@ export interface MemoryNote {
   /** Inside the store, e.g. `proveedores/gestoria.md`. */
   path: string;
   content: string;
+  /** Its blob in the record: what a correction or «Olvidar» says it started from. */
+  sha: string;
   updatedAt: string;
   /** As its last commit signs it («Secretaría (por Ana)»); null when it came from the record another way. */
   updatedBy: string | null;
 }
+
+/** A file of a store as its list shows it, without its text. */
+export type MemoryEntry = Omit<MemoryNote, 'content' | 'sha'>;
 
 /**
  * The memory files of one folder of the record's copy (`record_files`, every-agent-answers-in-chat.md
@@ -274,14 +279,14 @@ const memoryFiles = (client: SupabaseClient, orgId: string, folder: string, colu
     .ilike('path', '%.md')
     .not('content', 'is', null);
 
-type MemoryRow = { path: string; content: string; updated_at: string; updated_by: string | null };
+type MemoryRow = { path: string; content: string; sha: string; updated_at: string; updated_by: string | null };
 
 /** A store's files, the latest changed first, without each file's text. */
-async function listStore(client: SupabaseClient, orgId: string, folder: string): Promise<Omit<MemoryNote, 'content'>[]> {
+async function listStore(client: SupabaseClient, orgId: string, folder: string): Promise<MemoryEntry[]> {
   const { data, error } = await memoryFiles(client, orgId, folder, 'path, updated_at, updated_by')
     .order('updated_at', { ascending: false })
     .limit(1000)
-    .returns<Array<Omit<MemoryRow, 'content'>>>();
+    .returns<Array<Omit<MemoryRow, 'content' | 'sha'>>>();
   if (error) throw error;
   return (data ?? []).flatMap((r) => {
     const path = r.path.slice(folder.length);
@@ -293,13 +298,13 @@ async function listStore(client: SupabaseClient, orgId: string, folder: string):
 async function readStore(client: SupabaseClient, orgId: string, folder: string, path: string): Promise<MemoryNote | null> {
   const { data, error } = await client
     .from('record_files')
-    .select('path, content, updated_at, updated_by')
+    .select('path, content, sha, updated_at, updated_by')
     .eq('org_id', orgId)
     .eq('path', `${folder}${path}`)
     .not('content', 'is', null)
     .maybeSingle<MemoryRow>();
   if (error) throw error;
-  return data ? { path, content: data.content, updatedAt: data.updated_at, updatedBy: data.updated_by } : null;
+  return data ? { path, content: data.content, sha: data.sha, updatedAt: data.updated_at, updatedBy: data.updated_by } : null;
 }
 
 /** Where an agent's memory is, by its slug; null when the person may not see the agent (or it has no slug). */
@@ -310,7 +315,7 @@ async function agentStore(client: SupabaseClient, agentId: string): Promise<{ or
 }
 
 /** The organisation's memory, the latest changed first, without each file's text. */
-export async function listMemories(client: SupabaseClient, orgId: string): Promise<Omit<MemoryNote, 'content'>[]> {
+export async function listMemories(client: SupabaseClient, orgId: string): Promise<MemoryEntry[]> {
   return listStore(client, orgId, `${COMPANY_MEMORY_DIR}/`);
 }
 
@@ -320,7 +325,7 @@ export async function readMemory(client: SupabaseClient, orgId: string, path: st
 }
 
 /** One agent's own memory (agent-context.md PR 2), the latest changed first, without each file's text. Row-level security: whoever may see the agent. */
-export async function listAgentMemories(client: SupabaseClient, agentId: string): Promise<Omit<MemoryNote, 'content'>[]> {
+export async function listAgentMemories(client: SupabaseClient, agentId: string): Promise<MemoryEntry[]> {
   const store = await agentStore(client, agentId);
   return store ? listStore(client, store.orgId, store.folder) : [];
 }
@@ -329,6 +334,40 @@ export async function listAgentMemories(client: SupabaseClient, agentId: string)
 export async function readAgentMemory(client: SupabaseClient, agentId: string, path: string): Promise<MemoryNote | null> {
   const store = await agentStore(client, agentId);
   return store ? readStore(client, store.orgId, store.folder, path) : null;
+}
+
+/** Which store of the memory: the organisation's (Empresa), or one agent's own. */
+export type MemorySource = { orgId: string } | { agentId: string };
+
+/** One version of a memory file: the commit that left it, when, and who signed it. */
+export interface MemoryVersion {
+  commit: string;
+  at: string;
+  by: string | null;
+}
+
+const memoryRoute = (source: MemorySource) =>
+  'orgId' in source ? `/orgs/${encodeURIComponent(source.orgId)}/memory` : `/agents/${encodeURIComponent(source.agentId)}/memory`;
+
+/**
+ * An owner's correction of a memory file (`content`), or «Olvidar» (`content` null), made by the engine
+ * as one commit on the record, only if the file is still the blob `base` they read (null: no file, to
+ * bring back one forgotten). Returns its new blob, null once forgotten. The engine checks the owner.
+ */
+export async function editMemoryNote(engine: EngineAccess, source: MemorySource, path: string, content: string | null, base: string | null): Promise<{ sha: string | null }> {
+  return callEngine(engine, 'POST', `${memoryRoute(source)}/edit`, { path, content, base }, ENGINE_TIMEOUT_MS.slow);
+}
+
+/** A memory file's versions, the latest first, from the record's history. */
+export async function memoryHistory(engine: EngineAccess, source: MemorySource, path: string): Promise<MemoryVersion[]> {
+  const { versions } = await callEngine<{ versions: MemoryVersion[] }>(engine, 'GET', `${memoryRoute(source)}/history?path=${encodeURIComponent(path)}`);
+  return versions;
+}
+
+/** A memory file as one commit left it; null when that commit forgot it. */
+export async function memoryVersion(engine: EngineAccess, source: MemorySource, path: string, commit: string): Promise<string | null> {
+  const { content } = await callEngine<{ content: string | null }>(engine, 'GET', `${memoryRoute(source)}/version?path=${encodeURIComponent(path)}&commit=${encodeURIComponent(commit)}`);
+  return content;
 }
 
 /** How many decisions wait for a person in each of these organisations (none listed: 0). */

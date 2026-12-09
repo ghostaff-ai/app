@@ -1,5 +1,5 @@
 import { memoryTitle } from '@ghostaff/shared';
-import type { MemoryNote } from '@ghostaff/shared/services';
+import type { MemoryEntry } from '@ghostaff/shared/services';
 import { useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
@@ -9,7 +9,8 @@ import { memoryDay, type MemorySource, useMemories } from '@/lib/hooks/useMemory
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 
 // A store of the memory as a list, the latest changed first: the organisation's («Memoria de la
-// empresa») and each agent's own («Memoria de Finanzas»). Read-only; a file opens on its own screen.
+// empresa») and each agent's own («Memoria de Finanzas»). A file opens on its own screen, where an
+// owner corrects or forgets it.
 
 export function MemoryList(props: {
   source: MemorySource | null;
@@ -30,7 +31,7 @@ export function MemoryList(props: {
     return <Notice icon={WarningCircle} title="No hemos podido cargar la memoria" body={error} action={<Button label="Reintentar" variant="secondary" onPress={() => void reload()} />} />;
 
   return (
-    <FlatList<Omit<MemoryNote, 'content'>>
+    <FlatList<MemoryEntry>
       className="flex-1 bg-surface"
       contentContainerStyle={{
         paddingHorizontal: desktop ? 40 : 20,
