@@ -1,8 +1,8 @@
 # Agent memory: folders in the record every agent reads and writes, and a screen to see and fix them
 
 **Priority:** medium — people trust an agent they can check and correct; today the chat agents forget everything outside the conversation, so there is nothing to show yet
-**Gate:** none
-**Next:** write the File Structure and Tasks for the correcting, forgetting and history screens and runner agents' stores against `develop`, and build them (Empresa's store landed in #91, each chat agent's in #101, `record_files` in #175); then «Sobre ti» (decision 7)
+**Gate:** decision:«Sobre ti» was meant for a person's private conversations, which group-chat-per-agent (migration 20261128700000, Jaime 2026-11-26) removed; drop it to ideas/ or attach it another way (Álvaro's decision 36 of 2026-12-09)
+**Next:** once decision 36 is answered, build «Sobre ti» its way or move it to ideas/, then retire this plan. Correcting, forgetting, restoring and «Historial» for Empresa and agent stores landed in #218, and runs name memoria/agentes/<slug>/ and memoria/empresa/ in #219 (2026-12-09). Órdago's «Aprendizajes» move with decision 37 (every-agent-answers-in-chat.md)
 
 **Goal:** Every agent, whether people talk to it or it runs on a timetable, reads and writes memory stores that outlive a conversation; the organisation's and each agent's stores are folders of its record (git), a person's own store is private to them; people see each store in the app and correct or delete what is in it, and feedback given in a chat reaches the agent's next scheduled run. Each agent's instructions are a file of the same record, beside its memory.
 
