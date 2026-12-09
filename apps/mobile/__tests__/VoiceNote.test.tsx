@@ -232,7 +232,8 @@ describe('an agent’s audio in the chat (agent-audio.md)', () => {
     parts: [audio],
     state: 'done',
     steps: [],
-    createdAt: now(),
+    // A fixed time: one taken from the clock read «21:00» at nine at night, as the length below does.
+    createdAt: '2026-11-30T09:30:00.000Z',
   };
 
   beforeEach(() => {
