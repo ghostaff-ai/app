@@ -187,7 +187,7 @@ describe('syncOrg', () => {
     db.s.trays = async () => [
       { id: 't1', agentId: 'a-com', name: 'radar', sha: 'old', answers: [{ rowId: 'item-1', itemId: 'asesmus', action: 'descartar', note: null, byName: 'Álvaro', at: '2026-12-09T09:00:00Z', writtenBack: false }] },
     ];
-    db.s.markTrayWrittenBack = async (ids) => void marked.push(...ids);
+    db.s.markTrayWrittenBack = async (w) => void marked.push(...w.map((x) => x.rowId));
     const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
     expect(r.ok).toBe(true);
     expect(gh.commits).toHaveLength(1);
@@ -205,7 +205,7 @@ describe('syncOrg', () => {
       const db = store([], [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false }]);
       const marked: string[] = [];
       db.s.trays = async () => [{ id: 't1', agentId: 'a-com', name: 'radar', sha: 'old', answers: [{ rowId: 'item-1', itemId: 'asesmus', action: 'embudo', note: 'Llámale', byName: 'Ana', at: '2026-12-09T09:00:00Z', writtenBack: false }] }];
-      db.s.markTrayWrittenBack = async (ids) => void marked.push(...ids);
+      db.s.markTrayWrittenBack = async (w) => void marked.push(...w.map((x) => x.rowId));
       const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
       expect(r.ok).toBe(true);
       if (moved) {

@@ -5,7 +5,7 @@ import { spaceLook } from '@ghostaff/shared';
 import { Brain, Buildings, CaretDown, Icon, LinkSimple, SealCheck, Tray, User, UsersThree, type IconComponent } from '@/components/icons';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { useInbox } from '@/lib/hooks/useDecisions';
-import { trayItemCount, useTrays } from '@/lib/hooks/useTrays';
+import { useTrayCount } from '@/lib/hooks/useTrays';
 import { desktopSection, type DesktopNav } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useProfile } from '@/lib/profile/ProfileContext';
@@ -35,14 +35,14 @@ export function Sidebar() {
   const inbox = useInbox(active?.id ?? null);
   const { reload } = inbox;
   // The items waiting in the agents' trays count too (sede-and-trays.md); a tray that can't be read counts none.
-  const trays = useTrays(active?.id ?? null);
+  const trays = useTrayCount(active?.id ?? null);
   const { reload: reloadTrays } = trays;
   // Answering a decision or a tray's item happens on another route: count again on every move.
   useEffect(() => {
     void reload();
     void reloadTrays();
   }, [path, reload, reloadTrays]);
-  const waiting = inbox.decisions.filter((d) => !d.answer).length + trayItemCount(trays.trays);
+  const waiting = inbox.decisions.filter((d) => !d.answer).length + trays.count;
   const look = spaceLook(active?.kind);
   const current = desktopSection(path).nav;
 

@@ -88,6 +88,13 @@ elementos:
     expect(() => readTray(`titulo: R\nexplica: '${'x'.repeat(TRAY_LIMITS.fileBytes)}'`)).toThrow(/KB/);
   });
 
+  it('takes no number for an id, which would lose its zeros, and no empty answer as one', () => {
+    const t = readTray('titulo: R\nacciones: [{ id: a, etiqueta: A }, { id: b, etiqueta: B }]\nelementos:\n  - { id: 007, titulo: X }\n  - { id: \'007\', titulo: Y }\n  - { id: vacio, titulo: Z, respuesta: {} }\n  - { id: nada, titulo: W, respuesta: \'\' }\n');
+    expect(t.items.map((i) => i.id)).toEqual(['007', 'vacio', 'nada']);
+    expect(t.skipped[0]!.reason).toMatch(/entre comillas/);
+    expect(t.answered).toEqual([]);
+  });
+
   it('takes a tray with no items yet', () => {
     expect(readTray('titulo: R\nacciones: [{ id: a, etiqueta: A }, { id: b, etiqueta: B }, { id: c, etiqueta: C }]\n').items).toEqual([]);
   });

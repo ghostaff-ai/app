@@ -50,6 +50,7 @@ export function TrayDeck({
   error,
   top,
   onClose,
+  keys,
 }: {
   tray: Tray;
   /** The items still waiting on this screen; the top one is in focus. */
@@ -65,6 +66,8 @@ export function TrayDeck({
   error?: string | null;
   top: number;
   onClose: () => void;
+  /** Whether the computer's keys answer: only while this screen is the one in front. */
+  keys: boolean;
 }) {
   const item = items[0];
   const reduced = useReducedMotion();
@@ -92,13 +95,17 @@ export function TrayDeck({
     if (!it || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
+    // The note goes with this item and leaves the box at once: the next one starts with none.
     const words = note.trim() || undefined;
+    setNote('');
+    setWriting(false);
     const send = () =>
       void onAnswer(it, action, words).then((ok) => {
-        if (ok) {
-          setNote('');
-          setWriting(false);
-          return;
+        if (ok) return;
+        // Refused: the note comes back to the box, unless something new was written there meanwhile.
+        if (words) {
+          setNote((n) => n || words);
+          setWriting(true);
         }
         pan.setValue(0);
         busyRef.current = false;
@@ -132,7 +139,7 @@ export function TrayDeck({
 
   // A computer's keys: 1, 2, 3 for the actions, → and ← for the first two, Z to undo.
   useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    if (!keys || Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
       const byKey: Record<string, TrayAction | undefined> = { '1': tray.actions[0], '2': tray.actions[1], '3': tray.actions[2], ArrowRight: yes, ArrowLeft: second };
@@ -148,7 +155,7 @@ export function TrayDeck({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [tray.actions, yes, second]);
+  }, [keys, tray.actions, yes, second]);
 
   if (!item) return null;
   const rotate = pan.interpolate({ inputRange: [-300, 0, 300], outputRange: ['-6deg', '0deg', '6deg'] });
@@ -168,7 +175,7 @@ export function TrayDeck({
           testID="tray-note"
           value={note}
           onChangeText={setNote}
-          placeholder={`Una nota para ${tray.agent?.name ?? 'el agente'}`}
+          placeholder={`Una nota para ${tray.agent?.name ?? 'el agente'}…`}
           placeholderTextColor={DARK.muted}
           maxLength={2000}
           multiline

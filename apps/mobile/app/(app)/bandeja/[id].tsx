@@ -1,5 +1,5 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useRef } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { SealCheck } from '@/components/icons';
 import { TrayDeck, TrayToast } from '@/components/tray/TrayDeck';
 import { useFocusTop } from '@/components/decision/useFocusTop';
@@ -24,6 +24,14 @@ export default function TrayScreen() {
   const top = useFocusTop();
   const close = () => (router.canGoBack() ? router.back() : router.navigate('/decisiones'));
   const { clearLast } = deck;
+  // The keys answer only while this screen is in front: on the web one pushed over it leaves it mounted.
+  const [front, setFront] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setFront(true);
+      return () => setFront(false);
+    }, []),
+  );
 
   if (!tray) {
     if (loading) return <Loading />;
@@ -38,7 +46,7 @@ export default function TrayScreen() {
       <Notice
         icon={SealCheck}
         title="Bandeja al día"
-        body={`${tray.agent?.name ?? 'El agente'} verá tus respuestas en su próxima ejecución.`}
+        body={deck.error ?? `${tray.agent?.name ?? 'El agente'} verá tus respuestas en su próxima ejecución.`}
         action={
           deck.last ? (
             <Button testID="tray-undo" label="Deshacer la última" variant="secondary" onPress={() => void deck.undo()} />
@@ -60,6 +68,7 @@ export default function TrayScreen() {
       error={deck.error}
       top={top}
       onClose={close}
+      keys={front}
     />
   );
 }

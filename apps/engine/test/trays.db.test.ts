@@ -6,7 +6,7 @@
 // and person, and removes them after.
 
 import { randomUUID } from 'node:crypto';
-import { answerTrayItem, listTrays, unanswerTrayItem } from '@ghostaff/shared/services';
+import { answerTrayItem, countTrayItems, listTrays, unanswerTrayItem } from '@ghostaff/shared/services';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { supabaseRecordStore } from '../src/recordStore';
@@ -82,6 +82,7 @@ describe.skipIf(!url || !key)('trays, on Postgres', () => {
     const answered = await answerTrayItem(person, b.id, 'embudo', ' Llámale ');
     expect(answered.answer).toMatchObject({ action: 'embudo', note: 'Llámale', byName: 'Ana', writtenBack: false });
     expect((await listTrays(person, orgId))[0]!.items.map((i) => i.itemId)).toEqual(['a', 'c']);
+    expect(await countTrayItems(person, orgId)).toBe(2);
     expect((await store.trays(orgId))[0]!.answers).toEqual([
       { rowId: b.id, itemId: 'b', action: 'embudo', note: 'Llámale', byName: 'Ana', at: expect.any(String), writtenBack: false },
     ]);
@@ -97,7 +98,11 @@ describe.skipIf(!url || !key)('trays, on Postgres', () => {
     expect((await store.trays(orgId))[0]!.sha).toBe('sha-d-a-b');
 
     // Written back: it can no longer be taken back.
-    await store.markTrayWrittenBack([b.id, (await listTrays(person, orgId))[0]!.items[0]!.id]);
+    // Only the answer written is marked: one with another time (given again meanwhile) stays pending.
+    const at = (await store.trays(orgId))[0]!.answers[0]!.at;
+    await store.markTrayWrittenBack([{ rowId: b.id, at: '2020-01-01T00:00:00Z' }, { rowId: (await listTrays(person, orgId))[0]!.items[0]!.id, at }]);
+    expect((await store.trays(orgId))[0]!.answers[0]!.writtenBack).toBe(false);
+    await store.markTrayWrittenBack([{ rowId: b.id, at }]);
     expect((await store.trays(orgId))[0]!.answers[0]!.writtenBack).toBe(true);
     await expect(unanswerTrayItem(person, b.id)).rejects.toMatchObject({ message: 'the agent already has the answer' });
 

@@ -2430,6 +2430,21 @@ export async function listTrays(client: SupabaseClient, orgId: string): Promise<
     .sort((a, b) => (a.agent?.name ?? '').localeCompare(b.agent?.name ?? '', 'es') || a.title.localeCompare(b.title, 'es'));
 }
 
+/** How many items wait in the trays of the agents this person may talk to: the badges' count, without the items. */
+export async function countTrayItems(client: SupabaseClient, orgId: string): Promise<number> {
+  const levels = await myAgentLevels(client, orgId);
+  const agents = Object.keys(levels).filter((id) => levels[id] === 'talk');
+  if (!agents.length) return 0;
+  const { count, error } = await client
+    .from('tray_items')
+    .select('id', { count: 'exact', head: true })
+    .eq('org_id', orgId)
+    .is('answer', null)
+    .in('agent_id', agents);
+  if (error) throw error;
+  return count ?? 0;
+}
+
 /** A person's answer to one item: one of its tray's actions, and a note for the agent. The database checks who may. */
 export async function answerTrayItem(client: SupabaseClient, itemId: string, action: string, note?: string): Promise<TrayItem> {
   const { data, error } = await client

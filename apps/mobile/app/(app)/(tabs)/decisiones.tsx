@@ -87,7 +87,7 @@ export default function Decisiones() {
         style={{ paddingTop: (desktop ? 40 : 12) + top, paddingBottom: 24 + bottom, maxWidth: 480, width: '100%', alignSelf: 'center' }}
       >
         <ScreenTitle>Decisiones</ScreenTitle>
-        <ErrorText>{deck.error}</ErrorText>
+        <ErrorText>{deck.error ?? (trays.error ? `No hemos podido cargar las bandejas: ${trays.error}` : null)}</ErrorText>
         {trays.trays.length ? (
           <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>
             <ListSection header="Bandejas" footer="Lo que tus agentes te dejan para responder en fila.">
@@ -97,7 +97,11 @@ export default function Decisiones() {
             </ListSection>
             {deck.asideTotal > 0 ? (
               <EmptyState icon={SealCheck} title="Ninguna decisión ahora" body={asideLine} action={aside} />
-            ) : null}
+            ) : (
+              <View className="mt-6 items-center">
+                <Button label="Ver lo decidido" variant="plain" onPress={() => router.push('/empresa/registro')} />
+              </View>
+            )}
             {toast}
           </ScrollView>
         ) : (

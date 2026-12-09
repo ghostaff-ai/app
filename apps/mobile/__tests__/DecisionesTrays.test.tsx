@@ -1,7 +1,6 @@
 import type { Decision, Tray } from '@ghostaff/shared';
 import { render, screen } from '@testing-library/react-native';
 import Decisiones from '@/app/(app)/(tabs)/decisiones';
-import { trayItemCount } from '@/lib/hooks/useTrays';
 
 // Decisiones with the agents' trays (sede-and-trays.md, decision 3): beside the deck, a row per tray
 // with items waiting; «Nada que decidir» only when there are neither decisions nor items.
@@ -81,10 +80,5 @@ describe('Decisiones with trays', () => {
     await render(<Decisiones />);
     expect(await screen.findByTestId('deck')).toHaveTextContent('1 en el mazo');
     expect(screen.queryByTestId('tray-row-radar')).toBeNull();
-  });
-
-  it('counts every waiting item, for the tab’s badge', () => {
-    expect(trayItemCount([tray('radar', 40), tray('piezas', 2)])).toBe(42);
-    expect(trayItemCount([])).toBe(0);
   });
 });

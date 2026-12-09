@@ -74,7 +74,7 @@ function store(stored: StoredTray[] = [], agents = [{ id: 'a-com', slug: 'comerc
     setTray: async (t: TrayProjection) => void set.push(t),
     failTray: async (id: string, sha: string, why: string) => void failed.push([id, sha, why]),
     removeTray: async (id: string) => void removed.push(id),
-    markTrayWrittenBack: async (ids: string[]) => void marked.push(...ids),
+    markTrayWrittenBack: async (w: Array<{ rowId: string; at: string }>) => void marked.push(...w.map((x) => x.rowId)),
   };
   return { s, set, failed, removed, marked };
 }
@@ -108,13 +108,13 @@ describe('projectTrays', () => {
       { itemId: 'club-norte', position: 1, content: { title: 'Club Norte', detail: null, text: null, link: null, tags: [] } },
     ]);
     expect(db.set[0]!.skipped).toEqual([{ index: 3, reason: '«roto»: falta titulo' }]);
-    expect(out).toEqual({ notes: ['comercial/radar: tray, 2 waiting, 1 skipped'], changes: [], rowIds: [], trays: [] });
+    expect(out).toEqual({ notes: ['comercial/radar: tray, 2 waiting, 1 skipped'], changes: [], written: [], trays: [] });
   });
 
   it('reads a file again only when its blob changed or an answer waits to be written', async () => {
     const { r, reads, shaOf } = repo({ [PATH]: RADAR });
     const db = store([{ id: 't1', agentId: 'a-com', name: 'radar', sha: shaOf(PATH, RADAR), answers: [answer('ya-visto', { writtenBack: true })] }]);
-    expect(await projectTrays(db.s, r, 'org-1', 'head0')).toEqual({ notes: [], changes: [], rowIds: [], trays: [] });
+    expect(await projectTrays(db.s, r, 'org-1', 'head0')).toEqual({ notes: [], changes: [], written: [], trays: [] });
     expect(reads).toEqual([]);
     expect(db.set).toEqual([]);
   });
@@ -126,7 +126,10 @@ describe('projectTrays', () => {
     ]);
     const out = await projectTrays(db.s, r, 'org-1', 'head0');
     expect(db.set).toEqual([]);
-    expect(out.rowIds).toEqual(['row-asesmus', 'row-club-norte']);
+    expect(out.written).toEqual([
+      { rowId: 'row-asesmus', at: '2026-12-09T17:02:00Z' },
+      { rowId: 'row-club-norte', at: '2026-12-09T17:02:00Z' },
+    ]);
     expect(out.trays).toEqual(['comercial/radar']);
     expect(out.changes).toHaveLength(1);
     expect(out.changes[0]!.path).toBe(PATH);
@@ -152,7 +155,12 @@ describe('projectTrays', () => {
     // Club Norte's answer took an action that is gone, and Asesmus' was taken by the agent and asked again: both wait again.
     expect(db.set[0]!.reopen).toEqual(['club-norte', 'asesmus']);
     expect(out.changes).toEqual([]);
-    expect(out.notes).toContain("conflict on comercial/radar/ya-visto: app said embudo, the record has its answer; kept the record's");
+    expect(out.notes).toEqual([
+      "conflict on comercial/radar/ya-visto: app said embudo, the record has its answer; kept the record's",
+      'comercial/radar: answer to se-fue dropped: the item left the file',
+      'comercial/radar: answer to club-norte asked again: the tray no longer has descartar',
+      'comercial/radar: tray, 2 waiting, 1 skipped',
+    ]);
   });
 
   it('removes a tray whose file is gone, or whose agent has no folder any more', async () => {
@@ -165,15 +173,17 @@ describe('projectTrays', () => {
     expect(out.notes).toEqual(['tray piezas gone: its agent has no folder', 'comercial: tray radar gone']);
   });
 
-  it('keeps a tray’s items when its file can’t be read, saying why; reads at most ten trays an agent', async () => {
-    const files: Record<string, string> = { [PATH]: 'titulo: [' };
-    for (let i = 0; i < 11; i++) files[`agentes/comercial/bandejas/b${String(i).padStart(2, '0')}.yaml`] = 'titulo: B\nacciones: [{ id: a, etiqueta: A }, { id: b, etiqueta: B }]\n';
+  it('reads at most ten trays an agent, those it already has first, so a new file never takes one people use', async () => {
+    const files: Record<string, string> = {};
+    const tray = 'titulo: B\nacciones: [{ id: a, etiqueta: A }, { id: b, etiqueta: B }]\n';
+    for (let i = 0; i < 11; i++) files[`agentes/comercial/bandejas/b${String(i).padStart(2, '0')}.yaml`] = tray;
+    files[PATH] = tray;
+    // radar sorts last, but it is there already, with an answer waiting.
     const db = store([{ id: 't1', agentId: 'a-com', name: 'radar', sha: 'old', answers: [] }]);
     const out = await projectTrays(db.s, repo(files).r, 'org-1', 'head0');
-    expect(out.notes[0]).toBe('comercial: trays past 10 not read (b10, radar)');
-    // radar sorts last: past the tenth, so it goes.
-    expect(db.removed).toEqual(['t1']);
-    expect(db.set.map((t) => t.name)).toEqual(['b00', 'b01', 'b02', 'b03', 'b04', 'b05', 'b06', 'b07', 'b08', 'b09']);
+    expect(out.notes[0]).toBe('comercial: trays past 10 not read (b09, b10)');
+    expect(db.removed).toEqual([]);
+    expect(db.set.map((t) => t.name)).toEqual(['radar', 'b00', 'b01', 'b02', 'b03', 'b04', 'b05', 'b06', 'b07', 'b08']);
   });
 
   it('says why a file can’t be read, and keeps what the tray had', async () => {
@@ -191,7 +201,7 @@ describe('projectTrays', () => {
     db.s.trays = async () => {
       throw new Error('down');
     };
-    expect(await projectTrays(db.s, repo({}).r, 'org-1', 'head0')).toEqual({ notes: ['trays not read: down'], changes: [], rowIds: [], trays: [] });
+    expect(await projectTrays(db.s, repo({}).r, 'org-1', 'head0')).toEqual({ notes: ['trays not read: down'], changes: [], written: [], trays: [] });
   });
 });
 
@@ -232,6 +242,8 @@ describe('trayTools', () => {
     const dropped = await t.run(TRAY_WRITE, { nombre: 'radar', yaml: `${NEW}  - { id: ya-visto, titulo: Ya visto }\n` });
     expect(dropped.content).toContain('«ya-visto» ya tiene respuesta');
     expect(await t.run(TRAY_WRITE, { nombre: 'Radar', yaml: NEW })).toMatchObject({ isError: true });
+    const huge = await t.run(TRAY_WRITE, { nombre: 'grande', yaml: `${NEW}  - { id: largo, titulo: '${'x'.repeat(590)}', texto: '${'y'.repeat(590)}' }\n`.repeat(1) + Array.from({ length: 30 }, (_, i) => `  - { id: e${i}, titulo: '${'z'.repeat(500)}' }`).join('\n') });
+    expect(huge.content).toContain('demasiado grande');
     expect(commits).toEqual([]);
   });
 });

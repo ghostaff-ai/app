@@ -69,7 +69,9 @@ function text(v: unknown, field: string): string {
 const optText = (v: unknown, field: string): string | null => (v === undefined || v === null || v === '' ? null : text(v, field));
 
 function id(v: unknown, field: string): string {
-  const s = typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '';
+  // A number would lose what it was written as (`007` reads 7, colliding with `7`): only text.
+  if (typeof v === 'number') throw new Error(`${field} debe ser texto: si es solo números, escríbelo entre comillas`);
+  const s = typeof v === 'string' ? v.trim() : '';
   if (!ID.test(s)) throw new Error(`${field} debe ser minúsculas, números y guiones (como «asesmus-araba»)`);
   return s;
 }
@@ -102,7 +104,8 @@ function actions(v: unknown): TrayAction[] {
   return out;
 }
 
-const answered = (e: Map) => e.respuesta !== undefined && e.respuesta !== null;
+/** Whether the item carries an answer: a `respuesta` with something in it (an empty one hides nothing). */
+const answered = (e: Map) => (isMap(e.respuesta) ? Object.keys(e.respuesta).length > 0 : e.respuesta !== undefined && e.respuesta !== null && e.respuesta !== '');
 
 function item(e: Map): ReadTrayItem {
   return {

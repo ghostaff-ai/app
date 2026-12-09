@@ -79,14 +79,39 @@ describe('a tray in focus', () => {
     expect(await screen.findByText('Asesmus en Araba')).toBeTruthy();
   });
 
-  it('keeps the item and says why when the database refuses the answer', async () => {
+  it('keeps the item, and its note, to answer again when the answer didn’t get through', async () => {
+    mockAnswer.mockRejectedValueOnce(new TypeError('Network request failed'));
+    await render(<TrayScreen />);
+    await screen.findByText('Asesmus en Araba');
+    await act(async () => fireEvent.press(screen.getByTestId('tray-note-open')));
+    await act(async () => fireEvent.changeText(await screen.findByTestId('tray-note'), 'Llámale'));
+    await act(async () => fireEvent.press(screen.getByTestId('choice-descartar')));
+    await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({}, 'row-asesmus', 'descartar', 'Llámale'), { timeout: 3000 });
+    expect(await screen.findByText('Asesmus en Araba')).toBeTruthy();
+    expect(screen.getByTestId('tray-note')).toHaveProp('value', 'Llámale');
+  });
+
+  it('moves on, saying why, from an item that can no longer be answered here', async () => {
     mockAnswer.mockRejectedValueOnce(new Error('tray item already answered'));
     await render(<TrayScreen />);
     await screen.findByText('Asesmus en Araba');
     await act(async () => fireEvent.press(screen.getByTestId('choice-descartar')));
     await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({}, 'row-asesmus', 'descartar', undefined), { timeout: 3000 });
-    expect(await screen.findByText('Asesmus en Araba')).toBeTruthy();
+    expect(await screen.findByText('Club Norte')).toBeTruthy();
     expect(screen.getByText('Ya se respondió desde otro sitio.')).toBeTruthy();
+    expect(screen.queryByText('Asesmus en Araba')).toBeNull();
+  });
+
+  it('starts the next item with an empty note', async () => {
+    await render(<TrayScreen />);
+    await screen.findByText('Asesmus en Araba');
+    await act(async () => fireEvent.press(screen.getByTestId('tray-note-open')));
+    await act(async () => fireEvent.changeText(await screen.findByTestId('tray-note'), 'Solo para Asesmus'));
+    await act(async () => fireEvent.press(screen.getByTestId('choice-embudo')));
+    expect(await screen.findByText('Club Norte', {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.queryByTestId('tray-note')).toBeNull();
+    await act(async () => fireEvent.press(screen.getByTestId('choice-embudo')));
+    await waitFor(() => expect(mockAnswer).toHaveBeenLastCalledWith({}, 'row-club-norte', 'embudo', undefined), { timeout: 3000 });
   });
 
   it('says the tray is done once every item is answered', async () => {

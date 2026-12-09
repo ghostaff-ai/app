@@ -59,7 +59,7 @@ export interface TrayStore {
   /** Its file is gone from the record: the tray and its items go. */
   removeTray(trayId: string): Promise<void>;
   /** These answers are in the agent's files now: they can no longer be taken back. */
-  markTrayWrittenBack(rowIds: string[]): Promise<void>;
+  markTrayWrittenBack(written: Array<{ rowId: string; at: string }>): Promise<void>;
 }
 
 /** What one sync of the trays leaves for the write-back commit. */
@@ -67,8 +67,8 @@ export interface TraySync {
   notes: string[];
   /** The files with the answers written in. */
   changes: RecordChange[];
-  /** The rows those answers are, to mark once the commit lands. */
-  rowIds: string[];
+  /** The answers written, to mark once the commit lands: each row with the answer's time, so one given again meanwhile isn't. */
+  written: Array<{ rowId: string; at: string }>;
   /** Which trays, for the commit's message: `comercial/radar`. */
   trays: string[];
 }
@@ -88,7 +88,7 @@ export async function projectTrays(
   orgId: string,
   ref: string,
 ): Promise<TraySync> {
-  const out: TraySync = { notes: [], changes: [], rowIds: [], trays: [] };
+  const out: TraySync = { notes: [], changes: [], written: [], trays: [] };
   try {
     const agents = await store.instructedAgents(orgId);
     const stored = await store.trays(orgId);
@@ -110,9 +110,12 @@ export async function projectTrays(
           return name ? [{ name, sha: f.sha }] : [];
         })
         .sort((x, y) => x.name.localeCompare(y.name));
-      const kept = files.slice(0, TRAY_LIMITS.trays);
-      if (files.length > kept.length) out.notes.push(`${a.slug}: trays past ${TRAY_LIMITS.trays} not read (${files.slice(kept.length).map((f) => f.name).join(', ')})`);
       const mine = stored.filter((t) => t.agentId === a.id);
+      // The trays it has first, then new ones by name: one more file never takes the place, and the answers, of a tray people use.
+      const known = (f: { name: string }) => mine.some((t) => t.name === f.name);
+      const ordered = [...files.filter(known), ...files.filter((f) => !known(f))];
+      const kept = ordered.slice(0, TRAY_LIMITS.trays);
+      if (ordered.length > kept.length) out.notes.push(`${a.slug}: trays past ${TRAY_LIMITS.trays} not read (${ordered.slice(kept.length).map((f) => f.name).join(', ')})`);
       for (const t of mine) {
         if (kept.some((f) => f.name === t.name)) continue;
         await store.removeTray(t.id);
@@ -153,8 +156,10 @@ async function projectOne(
   // The answers still worth writing: to an item that waits, with an action the tray still has.
   const live = pending.filter((x) => open.has(x.itemId) && actions.has(x.action));
   if (changed) {
-    for (const x of pending.filter((p) => read.answered.includes(p.itemId))) {
-      out.notes.push(`conflict on ${label}/${x.itemId}: app said ${x.action}, the record has its answer; kept the record's`);
+    for (const x of pending) {
+      if (read.answered.includes(x.itemId)) out.notes.push(`conflict on ${label}/${x.itemId}: app said ${x.action}, the record has its answer; kept the record's`);
+      else if (!open.has(x.itemId)) out.notes.push(`${label}: answer to ${x.itemId} dropped: the item left the file`);
+      else if (!actions.has(x.action)) out.notes.push(`${label}: answer to ${x.itemId} asked again: the tray no longer has ${x.action}`);
     }
     await store.setTray({
       orgId: f.orgId,
@@ -171,18 +176,18 @@ async function projectOne(
     out.notes.push(`${label}: tray, ${read.items.length} waiting${read.skipped.length ? `, ${read.skipped.length} skipped` : ''}`);
   }
   let content = raw;
-  const rows: string[] = [];
+  const rows: Array<{ rowId: string; at: string }> = [];
   for (const x of live) {
     try {
       content = writeTrayAnswer(content, x.itemId, { accion: x.action, ...(x.note ? { nota: x.note } : {}), por: x.byName?.trim() || SOMEONE, fecha: trayAnswerTime(new Date(x.at)) });
-      rows.push(x.rowId);
+      rows.push({ rowId: x.rowId, at: x.at });
     } catch (e) {
       out.notes.push(`${label}: answer to ${x.itemId} not written (${why(e)})`);
     }
   }
   if (!rows.length) return;
   out.changes.push({ path: trayPath(f.slug, f.name), content });
-  out.rowIds.push(...rows);
+  out.written.push(...rows);
   out.trays.push(label);
 }
 
@@ -276,6 +281,7 @@ export function trayTools(
     } catch (e) {
       throw new TrayRefusal(`No la guardo: ${why(e)}.`);
     }
+    if (Buffer.byteLength(content, 'utf8') > CHAT_TRAY_BYTES) throw new TrayRefusal('Esta bandeja es demasiado grande para guardarla entera desde aquí; hazla en tus ejecuciones.');
     if (next.skipped.length) throw new TrayRefusal(`No la guardo, ${next.skipped.map((s) => `el elemento ${s.index + 1}: ${s.reason}`).join('; ')}. Corrígelo y vuelve a guardarla entera.`);
     const path = trayPath(ctx.slug, name);
     const who = ctx.userId ? await deps.memberName(ctx.orgId, ctx.userId).catch(() => null) : null;

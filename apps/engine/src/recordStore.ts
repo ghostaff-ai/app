@@ -210,14 +210,12 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
       const { error } = await db.from('trays').delete().eq('id', trayId);
       if (error) throw error;
     },
-    async markTrayWrittenBack(rowIds) {
-      // An answer taken back between the commit and now has nothing to mark: the file has it, and the next sync drops the row.
-      for (let i = 0; i < rowIds.length; i += 100) {
-        const { error } = await db
-          .from('tray_items')
-          .update({ written_back_at: new Date().toISOString() })
-          .in('id', rowIds.slice(i, i + 100))
-          .not('answer', 'is', null);
+    async markTrayWrittenBack(written) {
+      // Only the answer that was written: one taken back since has nothing to mark (the next sync drops the row, the file
+      // having it), and one given again since stays pending, so the record wins with no answer marked that it lacks.
+      const now = new Date().toISOString();
+      for (const w of written) {
+        const { error } = await db.from('tray_items').update({ written_back_at: now }).eq('id', w.rowId).eq('answered_at', w.at);
         if (error) throw error;
       }
     },

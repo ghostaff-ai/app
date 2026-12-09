@@ -435,9 +435,9 @@ export async function syncOrg(deps: RecordSyncDeps, org: RecordOrg): Promise<Org
       if (await gh.commit(head, [...changed, ...trays.changes], message)) {
         written.push(...ids);
         if (ids.length) await deps.store.markWrittenBack(plan.writeBacks.filter((w) => written.includes(w.recordId)).map((w) => w.rowId));
-        if (trays.rowIds.length) {
-          await deps.store.markTrayWrittenBack(trays.rowIds);
-          instructions.push(`${trays.rowIds.length} tray answers written back: ${trays.trays.join(', ')}`);
+        if (trays.written.length) {
+          await deps.store.markTrayWrittenBack(trays.written);
+          instructions.push(`${trays.written.length} tray answers written back: ${trays.trays.join(', ')}`);
         }
       } else {
         waits = 'write-back waits: the record moved';
