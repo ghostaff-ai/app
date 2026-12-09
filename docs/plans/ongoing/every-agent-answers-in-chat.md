@@ -1,8 +1,8 @@
 # Every agent answers in chat, and reads the record without cloning it
 
 **Priority:** high — Jaime (2026-12-01): «por mucho que tengan rutinas, los agentes por defecto tendrían que tener un modo chat». A question to any of Órdago's agents takes more than a minute today.
-**Gate:** none
-**Next:** PR 3 (the chat hand's tools), then PR 4 (every agent answers in chat). PR 1 landed in #175, PR 2 in #174 and #179
+**Gate:** decision:ordago-app/business moves each agent's «Indicaciones» and «Aprendizajes» to memoria/agentes/<slug>/ and the rest of its README to its AGENTS.md (Álvaro's decision 37 of 2026-12-09); then a founder runs the four beta checks: Finanzas answers the November GCP question in seconds with no job; Correo goes deep with leer_correo.py and answers in the same chat; a hand push to business is seen within seconds; something filed with Dirección is seen by Finanzas in chat and in a run
+**Next:** the business commit once decision 37 is answered, the founder's beta checks, then retire this plan. No Ghostaff code is left: PR 3 landed in #217 and PR 4 in #226 (8a61d4b, 2026-12-09, deployed to beta by run 48373902238), so Órdago's 10 runner agents answer in chat there. Until the move, a chat turn reaches an agent's Indicaciones only by opening its README
 
 **Goal:** Every agent answers a message in seconds, from a chat turn that reads the organisation's record (its files, its memory and its own instructions) out of a copy in Postgres. Only work the chat cannot do (bash, BigQuery, a secret, a push, a repo's code) starts its container, and that run answers in the same chat. This is [direccion-main-agent.md](../ongoing/direccion-main-agent.md) decision 3, «one head, two hands», extended from Dirección to every agent, with the record readable from chat.
 
