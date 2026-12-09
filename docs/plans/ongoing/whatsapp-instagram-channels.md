@@ -1,8 +1,8 @@
 # Ghostaff in WhatsApp and Instagram: forward anything to Dirección
 
 **Priority:** high — Jaime (2026-11-30): «esto lo vamos a acabar metiendo sí o sí… hacerlo cuanto antes»; step 6 of [direccion-knows-you.md](../ideas/direccion-knows-you.md)
-**Gate:** Jaime's part (below) for anything real: the Meta app, the business verification, the number, the Instagram account. PR 1 can be built and tested against Meta's test number as soon as the Meta app and its test number exist.
-**Next:** PR 1 and PR 2 are merged (#183, 2026-12-02). Generating the tokens waits for Álvaro (Jaime, 2026-12-02): the five secrets in beta (below, «Pending with Álvaro») and his phone's code for WhatsApp's test recipient; then a deploy, both webhooks, publishing the app and the testers. Meanwhile Jaime starts the business verification and gets the production number.
+**Gate:** blocked:Álvaro puts the five secrets in the beta and his phone's code for WhatsApp's test recipient («Pending with Álvaro»); Jaime starts the business verification (recheck 2026-12-16)
+**Next:** then a deploy, both webhooks, publishing the app and the testers. PR 1 and PR 2 are merged (#183, 2026-12-02)
 
 ## Where it stands in Meta (2026-12-02)
 

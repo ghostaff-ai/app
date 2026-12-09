@@ -1,8 +1,8 @@
 # General: the people's chat, by voice, that the agents learn from
 
 **Priority:** high — Órdago's founders talk about the business in a Telegram group the agents never read; moving that talk into Ghostaff is how the agents learn what the people decide
-**Gate:** none: #84 and #81 are in `develop`, and so are both PRs of this plan
-**Next:** on the beta app, a real voice note between two phones, its push, and the first day's summary reaching an agent; then «Later»
+**Gate:** blocked:ghostaff-ai/app:decision-notifications — the beta check is a real voice note between two phones and its push
+**Next:** meanwhile read the first nights' `general_digests` on the beta; then «Later». Both PRs landed (#94, #98)
 
 **Goal:** Every organisation has one chat called **General** where its people talk to each other, mostly by voice notes, as in a WhatsApp group. Agents stay out of it unless someone @mentions one. What is said there reaches every agent once a day as a summary, and any agent can search it.
 

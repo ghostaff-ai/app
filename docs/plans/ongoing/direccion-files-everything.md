@@ -2,7 +2,7 @@
 
 **Priority:** high — step 2 of [direccion-knows-you.md](../ideas/direccion-knows-you.md): on beta on 2026-11-30 Dirección had filed one note across every space
 **Gate:** none
-**Next:** on beta, send Dirección a photo and check its reply says what it shows (PR 2, task 4); a voice note and a personal space are still unchecked there
+**Next:** the follow-up «Dirección reads PDFs» (a document block on the Messages API, the file in the run's folder on the subscription), with «The note links the original». PR 2 landed as #171 (2026-12-01); its beta check (a photo to Dirección, described in the reply) is a founder's
 
 ## The problem
 

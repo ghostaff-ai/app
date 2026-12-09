@@ -1,8 +1,8 @@
 # One ghostaff.ai: the website for visitors, the app on a desktop layout once you sign in
 
 **Priority:** high — Jaime (2026-11-21): the web is a way in and where the product is sold, and today the app on a computer is the phone app stretched
-**Gate:** blocked:Jaime — signed in as ghostaff.ai@gmail.com, the Google web client's origin, the domain at Porkbun (Handoff) (recheck 2026-12-03)
-**Next:** Jaime goes live with the Handoff's steps: a preview channel first, then ghostaff.ai on Firebase Hosting
+**Gate:** blocked:Jaime — ghostaff.ai already resolves to Firebase Hosting but answers «Site Not Found» (2026-12-09): the Handoff's step 6, the deploy, is left (recheck 2026-12-16)
+**Next:** Jaime runs `pnpm build:all && firebase deploy --only hosting` in ghostaff-ai/web with the founders' OK, then signs in at ghostaff.ai/app
 
 Jaime's request (2026-11-21), after seeing the app on `localhost:8083`: on a computer it is the phone app in a browser window, one 400-px column on a wide screen. He wants one web at `ghostaff.ai` that sells the product to a visitor and, once they sign in, gives them everything the app does, laid out for a computer. Sketches of the desktop screens (2026-11-21, before the three tabs): [Ghostaff en escritorio](https://claude.ai/artifact/AwAH4NaD8rFB8weuW6TUZA) (Hoy, Equipo, Conexiones).
 

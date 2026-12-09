@@ -1,8 +1,8 @@
 # Swipe to hire: pick your agents like a dating app
 
 **Priority:** low — a nicer way in to something that already works (tap a vacancy, «Que empiece»)
-**Gate:** none
-**Next:** a first deck on Equipo, behind the existing hire step, then on a new organisation's first Hoy
+**Gate:** blocked:ghostaff-ai/app:agent-builder — slice 2 removes the vacancies this deals; it would deal examples instead
+**Next:** once slice 2 lands, a first deck of examples on Equipo, then on a new organisation's first Hoy
 
 Álvaro's idea (2026-11-20): at some point, picking the agents you work with feels like Tinder. He answered the four questions on 2026-11-21, taking every proposed answer, in the first decision deck (decision-deck.md).
 

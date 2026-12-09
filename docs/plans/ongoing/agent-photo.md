@@ -1,8 +1,8 @@
 # Each agent's photo: blocks it keeps, drawn by the app
 
 **Priority:** high — the way Órdago's panel converges into Ghostaff (desktop-web.md), and what makes an agent's work readable at a glance
-**Gate:** none
-**Next:** on the beta, have a chat agent with no photo propose one and answer it from Decisiones, and check its goal shows in Empresa. Every PR landed: PR 4 in [ghostaff-ai/app#134](https://github.com/ghostaff-ai/app/pull/134) and PR 3 in #132 on 2026-11-28–29, PR 2 in [ghostaff-ai/app#123](https://github.com/ghostaff-ai/app/pull/123), PR 1 in [ghostaff-ai/app#113](https://github.com/ghostaff-ai/app/pull/113)
+**Gate:** blocked:a founder, on the beta, has a chat agent with no photo propose one and answers it from Decisiones (recheck 2026-12-16)
+**Next:** that check, and the agent's goal showing in Empresa; then retire this plan. Every PR landed: #113, #123, #132 and #134 (2026-11-28–29)
 
 Jaime, 2026-11-27, after mockups of Redes and Comercial: «escríbelo y mételo en el código». Órdago's panel shows goals, retention, adoption, the Redes calendar, the organisers' funnel: «elementos que nos están dando los agentes para entender las acciones que están tomando, para entender la empresa». Ghostaff should show them too, for every customer, without a panel built per customer. The mockups are pictures, not in the repo: `~/Desktop/ghostaff/capturas/propuesta-graficos-agentes-2026-11-27.png` and `propuesta-bloques-redes-comercial-2026-11-27.png`.
 

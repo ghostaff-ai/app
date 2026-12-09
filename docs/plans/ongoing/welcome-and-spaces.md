@@ -1,8 +1,8 @@
 # The way in, step by step, and your spaces
 
 **Priority:** high — every new person goes through it, and Jaime's own first use (a personal assistant) has no way in today
-**Gate:** none
-**Next:** both PRs landed (#43, #64): see them on beta on a phone, then retire this plan to docs/decisions/
+**Gate:** blocked:a founder sees both PRs (#43, #64) on the beta on a phone (recheck 2026-12-16)
+**Next:** that check; then retire this plan to docs/decisions/
 
 Jaime walked the way in on the web (2026-11-22, local Supabase, a phone-sized window) and found it poor: too much text, the buttons halfway down the screen, sheets you can't close, the organisation only visible on Hoy, and nothing for someone who wants Ghostaff for themselves. **His first use of Ghostaff is a personal assistant**, before any company. He took the mockups below («me gusta más, sí; usa los fantasmas», 2026-11-22). It builds on [entry-flows.md](../ideas/entry-flows.md) and answers its open question 1.
 

@@ -2,7 +2,7 @@
 
 **Priority:** high — a decision you can't understand can't be decided (Jaime, 2026-12-02)
 **Gate:** none
-**Next:** PR 3 (own words), then PR 4 (where a card came from). Then check all on the beta with a real proposal from Dirección (open it from the deck, ask about it, answer it; it should close at the first try), then retire this plan to docs/decisions/. PR 1 landed in [ghostaff-ai/app#187](https://github.com/ghostaff-ai/app/pull/187) on 2026-12-02, PR 2 in [ghostaff-ai/app#189](https://github.com/ghostaff-ai/app/pull/189) on 2026-12-03
+**Next:** PR 4's known gap: a card asked further back than the chat's last 300 messages opens the chat at that message. Then a founder checks all on the beta with a real proposal from Dirección, and retire this plan to docs/decisions/. PR 3 landed in #191 and PR 4 in #193 (2026-12-07)
 
 Jaime, 2026-12-02, on the beta: «ahora me ha mandado la decisión de… es que no me acuerdo ni lo que era. Y yo pincho en esa decisión y el tema es que ahí tendría que haber más información e incluso yo podría preguntar [...] sale como un titular y claro, pues a veces no se entiende. Entonces, si no se entiende ese titular de la decisión, ¿cómo va el usuario a tomar una decisión? Estaría bien que al pinchar se llegase a otra pantalla y en esa pantalla pues se pudiese hablar con el agente, hablar con dirección». He never reached a screen: he saw only the card's headline.
 

@@ -2,7 +2,7 @@
 
 **Priority:** high — «runs its routine work» is half of what Ghostaff promises, and today no customer can make an agent work on a timetable: only we can, by CLI
 **Gate:** none
-**Next:** once group-chat-per-agent's two PRs are on beta, make a routine with a chat agent a few minutes ahead and check it answers in the agent's chat; then one by asking Secretaría, approving its card
+**Next:** verify from the beta's data that routines fire and answer in the agent's chat since #198 (2026-12-08; Jaime's 8:30 mail review in his space failed on 2026-12-02–04); a routine asked of Dirección and approved from its card is a founder's check. The next stage waits on every-agent-answers-in-chat.md PR 4, which routes a turn to chat or a run
 
 **Goal:** Anyone who talks to an agent can give it routines («cada viernes a las 9, mándame el resumen de ventas»), from a clock on top of its chat or by asking, and each routine's answer lands in their chat with that agent as if they had written to it at that hour.
 
@@ -12,7 +12,7 @@
 
 ## Context
 
-Jaime (2026-11-24) was worried that nothing tells a person whether an agent is «a chat or a job», nor how to make it run on its own. The decision already exists, without a plan: [agent-memory.md](../ready/agent-memory.md), decision 3, «Nobody picks chat or job when creating an agent», an agent is one thing you can always write to, and a timetable is an option shown as a clock on the agent. This is that plan.
+Jaime (2026-11-24) was worried that nothing tells a person whether an agent is «a chat or a job», nor how to make it run on its own. The decision already exists, without a plan: [agent-memory.md](../ongoing/agent-memory.md), decision 3, «Nobody picks chat or job when creating an agent», an agent is one thing you can always write to, and a timetable is an option shown as a clock on the agent. This is that plan.
 
 What the code does today (`develop`, 2026-11-24):
 
@@ -90,10 +90,10 @@ Routines are settings: defined once in `packages/shared/src/services/settings.ts
 
 Jaime (2026-11-24). Today a routine runs however its agent runs: one of a `chat` agent is one model call in the engine, in seconds; one of an agent on our runner starts `agent-runner` every time (a container, a clone of the record, Claude Code for up to `maxTurns`, minutes, and only on a Claude subscription). A routine of Legal that only reads and answers («¿hay novedades en el BOE sobre el juego?») pays a container it does not need.
 
-That is half of [agent-memory.md](../ready/agent-memory.md) decision 3: «whether a turn runs as a quick model call or in a container is the engine's choice, by what the turn needs». To decide when this stage starts, against that day's code:
+That is half of [agent-memory.md](../ongoing/agent-memory.md) decision 3: «whether a turn runs as a quick model call or in a container is the engine's choice, by what the turn needs». To decide when this stage starts, against that day's code:
 
 - **What decides**: a rule (the turn needs the record's files, or writes them → container; otherwise a chat turn), the model itself choosing a tool that hands off to the runner, or a field on the routine set when it is made.
-- **What a chat turn of a runner agent gets**: its instructions (`agents.task`, projected from the record), its memory stores once [agent-memory.md](../ready/agent-memory.md) lands, and the connected accounts' tools; no clone.
+- **What a chat turn of a runner agent gets**: its instructions (`agents.task`, projected from the record), its memory stores once [agent-memory.md](../ongoing/agent-memory.md) lands, and the connected accounts' tools; no clone.
 - **The same for messages, not only routines**: a person writing to Legal also starts a container today.
 - **Measure first**: per routine run, origin, runner, time and tokens (`agent_runs`, the AI account's card), so the saving is seen, not guessed.
 
@@ -113,7 +113,7 @@ Jaime accepted these (2026-11-24).
 
 ## Builds on, and changes
 
-- [agent-memory.md](../ready/agent-memory.md) decision 3: this is the plan it asks for. Memory does not wait for it.
+- [agent-memory.md](../ongoing/agent-memory.md) decision 3: this is the plan it asks for. Memory does not wait for it.
 - [agent-settings.md](../ongoing/agent-settings.md): closes «the agent's own rules and schedule as settings» for the schedule half.
 - [three-tabs.md](../ongoing/three-tabs.md) decision 12: a `team` routine posts where scheduled runs post today; a `me` routine, only to its creator.
 - [wearables.md](../ongoing/wearables.md) phase 3: still needed for routines of runner agents.

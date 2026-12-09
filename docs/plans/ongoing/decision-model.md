@@ -1,8 +1,8 @@
 # The decision model: options, stakes, the agent that asks, and decisions from the chat
 
 **Priority:** high — step 3 of [three-tabs.md](../ongoing/three-tabs.md) (decision 8); the deck is only as good as what a decision can say
-**Gate:** none — Álvaro took every pick (2026-11-25)
-**Next:** a chat agent acting on its own once its decision is answered (below); then retire this plan
+**Gate:** none
+**Next:** wake a chat agent when a decision it asked is answered (Progress, «Open»: a small trigger of its own); then retire this plan. PRs 1–3 landed
 
 Álvaro asked (2026-11-23) for decisions to be «really modelled in our system». As of `d80952f` (2026-11-24) a decision is a row copied from a `por-decidir/*.yaml` file in an organisation's record on GitHub, answered only OK or No, with the asking agent as free text (`proposed_by`). Three consequences:
 

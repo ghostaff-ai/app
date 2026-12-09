@@ -1,8 +1,8 @@
 # Dirección goes after the person: the interview, check-ins, and proposing a way in
 
 **Priority:** high — step 4 of [direccion-knows-you.md](../ideas/direccion-knows-you.md). Jaime (2026-11-30): people «no saben lo que quieren»; Dirección has to lead them towards what it still lacks
-**Gate:** none — Jaime's OK on 2026-12-01 («Sí, empieza»): the design, the gamification's shape and every recommendation in Decisions
-**Next:** PR 4 (growth), waiting for Jaime: how the two measures are shown, and one level or two
+**Gate:** decision:how are Dirección's two measures shown (two rings round the ghost, or two bars on «Lo que Dirección sabe de ti»), and is there one level from both or two?
+**Next:** PR 4 (growth) once a founder answers; then the beta checks. PRs 1–3 landed: #177, #180, #181
 
 ## What Jaime wants (2026-11-30)
 

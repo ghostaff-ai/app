@@ -2,7 +2,7 @@
 
 **Priority:** high — with one group chat per agent the conversation grows without end, and what a turn carries decides how good and how dear every reply is
 **Gate:** none
-**Next:** on beta, check PR 1 and PR 2 in real turns: cache reads in the «chat usage» log, a `conversation_summaries` row for a long chat, and an agent that keeps something in `memoria/agentes/<slug>/` and reads it the next turn; then retire this plan
+**Next:** verify PR 1 and PR 2 from the beta's data, read-only (`scripts/db-admin.sh beta GET`): cache reads in `ai_usage`, a `conversation_summaries` row for a long chat, and an agent that keeps something in `memoria/agentes/<slug>/` and reads it the next turn; then retire this plan
 
 Jaime (2026-11-24), on the line «the engine reads the last 40 messages» in [group-chat-per-agent.md](group-chat-per-agent.md): sending the last 40 messages «no tiene sentido». He decided how it works instead on 2026-11-26 (Decisions, below).
 
@@ -12,22 +12,22 @@ Jaime (2026-11-24), on the line «the engine reads the last 40 messages» in [gr
 - **The system prompt carries the time to the minute** (`Ahora es …`, `madridNow` in `systemPrompt`), so no two turns share a prefix and nothing is cached; `streamWith` in `apps/engine/src/chatStore.ts` sends no `cache_control`. `ai_usage` already records `cache_read_tokens` and `cache_write_tokens`.
 - **Three providers, one `Writer`**: an API key and Vertex AI go through `streamWith` (the Messages API); the Claude subscription goes through `subscriptionWriter` (`apps/engine/src/claudeWriter.ts`), a fresh `claude -p` per reply, without a session, with the conversation as one text prompt (`transcript`). Neither path compacts.
 - **Runner agents** (`runner = 'ordago_job' | 'ghostaff'`) get the last 40 messages as their indication (`runSpec` in `apps/engine/src/runner.ts`, `askJob` in `jobs.ts`) and keep their memory in the record, as Órdago's agents do (`ghostaff-ai/agents`: a fresh `claude -p` per message, only that message, memory in the business repo). This plan does not change them.
-- **[agent-memory.md](../ready/agent-memory.md)** (ready, blocked on the record store) puts memory stores in the record; chat agents don't read or write the record yet.
+- **[agent-memory.md](../ongoing/agent-memory.md)** (ready, blocked on the record store) puts memory stores in the record; chat agents don't read or write the record yet.
 
 ## Decisions
 
 Jaime, 2026-11-26. The first answers came in the morning; in the afternoon he replaced the first one, on seeing that one chat per agent ([group-chat-per-agent.md](group-chat-per-agent.md)) makes a conversation grow without end.
 
 1. **A turn never carries the whole conversation.** «Esto va a crecer hasta el infinito y no podemos estar mandando toda la conversación.» People get one chat per agent on purpose, so they never open a new conversation or think about context: managing it is ours, and it is part of the product. It replaces the morning's answer (the whole conversation, with the API's compaction at 150K tokens), which still let every turn grow to 150K tokens and did nothing on the subscription.
-2. **A turn carries a summary, the latest messages word for word, and a search.** The agent's instructions; a summary of everything older, kept in Postgres; the messages after it, up to **about 30K tokens**; and a tool to search the conversation's older messages in Postgres (agentic search, no embeddings, as agreed in [agent-memory.md](../ready/agent-memory.md)). This is the «running summary» of three-tabs.md decision 3; there is no other.
+2. **A turn carries a summary, the latest messages word for word, and a search.** The agent's instructions; a summary of everything older, kept in Postgres; the messages after it, up to **about 30K tokens**; and a tool to search the conversation's older messages in Postgres (agentic search, no embeddings, as agreed in [agent-memory.md](../ongoing/agent-memory.md)). This is the «running summary» of three-tabs.md decision 3; there is no other.
 3. **The summary is rewritten in the background** once the latest messages pass the 30K tokens, after the reply is written, so nobody waits for it. It works the same on the three providers.
-4. **The agent writes to its memory in the record at the end of each turn**, as runner agents do. It needs chat agents to reach the record ([agent-memory.md](../ready/agent-memory.md)), so it is PR 2, not this one.
+4. **The agent writes to its memory in the record at the end of each turn**, as runner agents do. It needs chat agents to reach the record ([agent-memory.md](../ongoing/agent-memory.md)), so it is PR 2, not this one.
 5. **Without a record the agent still has its summary, latest messages and search**, only no memory. The record is made with the organisation ([record-store.md](record-store.md), decision 4).
 
 Jaime, 2026-11-26 (evening), on PR 2, once business-brain's PR 1 (ghostaff-ai/app#91) gave chat agents the record:
 
 6. **The agent writes its memory itself, in its own turn**, as runner agents do: it has tools on its own store and its instructions tell it to keep what should still be true tomorrow before it answers. No second call after each reply. Rejected: a pass after every reply deciding what to keep, more reliable but one more call per message, which on the subscription spends its limit twice as fast.
-7. **People see what each agent remembers now, read-only**: a «Memoria» row under the agent in Equipo, for whoever may see the agent, on business-brain's screens. Correcting and forgetting stay [agent-memory.md](../ready/agent-memory.md)'s.
+7. **People see what each agent remembers now, read-only**: a «Memoria» row under the agent in Equipo, for whoever may see the agent, on business-brain's screens. Correcting and forgetting stay [agent-memory.md](../ongoing/agent-memory.md)'s.
 
 How decision 3 is built (the engine's choice, not Jaime's): the summary is written by the organisation's own AI account, through the same `Writer` and account order as a reply, with one prompt of ours. The API's on-demand compaction returns a signed block only the Messages API reads, and the subscription can't run it; Anthropic's docs list «your own summarizer» as a supported shape. One path, one prompt, three providers.
 
@@ -66,13 +66,13 @@ Merged 2026-11-26 as ghostaff-ai/app#81. Still to check on beta: the «chat usag
 3. `ChatStore` and its Supabase implementation.
 4. `chat.ts`: chat agents read the conversation (`replyInThread`, `goOn`, `answerRoutine`); job and runner agents keep their 40 messages; `toTurns` with time and summary; `systemPrompt` without the clock (a routine's turn says the time in its own line); the search tool; `summarizeIfLong` after each reply, before the request ends (Cloud Run keeps the CPU only while it is open).
 5. `streamWith`: automatic caching and the usage log; a test that two turns of the same conversation send the same prefix.
-6. `docs/architecture.md` and [agent-memory.md](../ready/agent-memory.md)'s «Today» say what a turn reads now.
+6. `docs/architecture.md` and [agent-memory.md](../ongoing/agent-memory.md)'s «Today» say what a turn reads now.
 
 ### PR 2: each agent's own memory (decisions 4, 6 and 7) — landed
 
 Against `develop` at `9baa85b` (2026-11-26), after #91. What #91 built: the `memories` projection (Empresa only: `store = 'empresa'`, key `(org_id, store, path)`), `projectMemory` on the tick, `memory.ts`'s four tools (`memory_view`, `memory_search` for every chat agent; `memory_create`, `memory_str_replace` for Secretaría), the recuerdo screen `/memoria/[...path]` and «Memoria de la empresa». Agents hired in Equipo have no `slug`, which the store's folder needs.
 
-**How it works.** Each chat agent has its own store, `memoria/agentes/<slug>/` in the record ([agent-memory.md](../ready/agent-memory.md) decision 1), on whichever host keeps the organisation's record, as Empresa. The agent reads and writes it; nobody else's agent writes it. At the start of a turn the engine puts the store in the system prompt, whole while it fits `OWN_MEMORY_BUDGET` (24,000 characters, ~8K tokens), otherwise its index (paths and first lines) for the agent to open; the prompt changes only when the store does, so caching holds. The same four tools take a `store` argument, `"empresa"` (the default, so #91's prompts and links still work) or `"propia"`; writing `"empresa"` stays Secretaría's. The instructions say: before answering, keep in your own store what should still be true tomorrow (how they want the work done, a correction, a fact of your area), one topic per file; what the whole organisation should know, Secretaría keeps; nothing only one person's («Sobre ti» isn't built). Limits as Empresa's: 1,000 files, 10 kB each, per store.
+**How it works.** Each chat agent has its own store, `memoria/agentes/<slug>/` in the record ([agent-memory.md](../ongoing/agent-memory.md) decision 1), on whichever host keeps the organisation's record, as Empresa. The agent reads and writes it; nobody else's agent writes it. At the start of a turn the engine puts the store in the system prompt, whole while it fits `OWN_MEMORY_BUDGET` (24,000 characters, ~8K tokens), otherwise its index (paths and first lines) for the agent to open; the prompt changes only when the store does, so caching holds. The same four tools take a `store` argument, `"empresa"` (the default, so #91's prompts and links still work) or `"propia"`; writing `"empresa"` stays Secretaría's. The instructions say: before answering, keep in your own store what should still be true tomorrow (how they want the work done, a correction, a fact of your area), one topic per file; what the whole organisation should know, Secretaría keeps; nothing only one person's («Sobre ti» isn't built). Limits as Empresa's: 1,000 files, 10 kB each, per store.
 
 File Structure:
 
@@ -93,7 +93,7 @@ Tasks:
 4. [x] `chat.ts`: the own store and its lines in the system prompt; a test that two turns with the same store send the same system prompt.
 5. [x] Shared services, the screens (on `components/memory/`, which Empresa's now use too), the row, the link; Jest.
 6. [x] Checked on the web (2026-11-26) against a local Supabase: a member who may see the agent opens Equipo → agent → «Memoria», its list and a file, desktop and phone width; with level `none` the list is empty. The tool's commit into `memoria/agentes/<slug>/` and the next turn's prompt are covered by the unit tests only (no local Forgejo or model run); the record's hook lets the engine, its admin, write there.
-7. [x] `docs/architecture.md`; [agent-memory.md](../ready/agent-memory.md) says what is left (correcting, forgetting, history, «Sobre ti», runner agents' stores). Merged 2026-11-26 as ghostaff-ai/app#101; the migration is `20261128600000_agent_memories.sql`.
+7. [x] `docs/architecture.md`; [agent-memory.md](../ongoing/agent-memory.md) says what is left (correcting, forgetting, history, «Sobre ti», runner agents' stores). Merged 2026-11-26 as ghostaff-ai/app#101; the migration is `20261128600000_agent_memories.sql`.
 
 ### Later
 

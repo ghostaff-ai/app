@@ -1,8 +1,8 @@
 # Two environments: beta from develop, production from main
 
 **Priority:** high — production will hold customers' AI keys and mailboxes; today the only engine talks to the beta database, and deploys are run by hand
-**Gate:** none
-**Next:** once PR #42 merges, the next push to `develop` deploys beta from CI green; production comes up with the first release
+**Gate:** decision:when is the first release: `develop` merged into `main`, which brings production up from CI?
+**Next:** once a founder sets it, land `develop` into `main` and check production's `/health`. Beta already deploys from CI green (#42 was closed; the «Beta» workflow ran green on 2026-12-08)
 
 Jaime (2026-11-22): one Google Cloud project and one Supabase per environment, set up as Órdago's: merge to `develop` brings up beta, merge to `main` brings up production. Front 1 of [ordago-as-customer.md](ordago-as-customer.md). It replaces the proposal in [build-first-version.md](build-first-version.md#environments-beta-and-production) of 2026-11-15.
 

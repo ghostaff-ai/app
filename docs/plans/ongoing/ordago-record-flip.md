@@ -2,7 +2,7 @@
 
 **Priority:** medium — there is one master, so nothing is at risk, and Órdago's memory works on GitHub (decision 6); but no server hook guards what Órdago's agents push, its data is not on our storage, and the migration of its agents does not end until it moves
 **Gate:** none
-**Next:** build A (the organisation's GitHub installation apart from its record) on its own branch
+**Next:** the migration that drops `record_installation`, A's follow-up (A landed in #196, 2026-12-08). The door (C), and with it G, E and D, waits on open decision 7
 
 **Goal:** When Órdago is made again in production, its record is born in production's record store (Forgejo on the VM `record-store`) with the whole history of `ordago-app/business`; people push to it through an authenticated door, GitHub becomes a read-only copy, and nothing that reads or writes the record today breaks. On the beta nothing changes: Órdago keeps its GitHub record there.
 

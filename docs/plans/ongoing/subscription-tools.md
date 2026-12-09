@@ -1,8 +1,8 @@
 # Tools on the Claude subscription
 
 **Priority:** high — Jaime (2026-11-22): an organisation that connects only its Claude subscription gets connectors that do nothing (found on the beta: Google connected, the agent could not read the calendar)
-**Gate:** none
-**Next:** build it (tasks below), land it with `pnpm pr:land`, then Jaime asks the calendar on the beta
+**Gate:** blocked:Jaime asks an agent about his calendar on the beta, with only the Claude subscription and Google connected (recheck 2026-12-16)
+**Next:** that check: built and landed as #44 (2026-11-22); then retire this plan to docs/decisions/
 
 ## Why
 

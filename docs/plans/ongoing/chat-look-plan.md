@@ -1,5 +1,9 @@
 # The chat's look: implementation plan
 
+**Priority:** high
+**Gate:** blocked:ghostaff-ai/app:chat-look
+**Next:** retire with chat-look.md: every task landed in #117
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** General and every agent chat look like the approved mockup: lavender bubbles for you, white ones without a border for everyone else, real tails, a ghost wallpaper, violet voice notes, big emoji, a group face in General's header.

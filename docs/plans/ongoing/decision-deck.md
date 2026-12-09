@@ -1,8 +1,8 @@
 # Decision deck: find the card that frees the most attention, before Hoy ships it
 
 **Priority:** medium — the decision card is what Hoy is made of (app-design.md, decisions 5–13), and it has not been tested on a person yet
-**Gate:** none
-**Next:** round 3 on the phone, so swipe gets a fair test; then compare swipe and button cards across rounds 1–3
+**Gate:** decision:keep testing the deck (round 3 on the phone) or retire this plan with what rounds 1–3 found?
+**Next:** Álvaro's answer. Decks from `/decide` are paused until that skill is reworked (2026-12-09); decisions now come as text plus one artifact each
 
 Álvaro asked (2026-11-21) for a way to take decisions that leaves him the most attention: things he can see (a picture when it helps), always a choice with the preferred option pointed out, and in Ghostaff something as easy as swiping. We test it now, on his real decisions, with agent-skills' `decision-deck` skill (a claude.ai page with the cards in a store), and Ghostaff takes the shape that wins. The cards use the same fields as Hoy's card and Órdago's `por-decidir`, so nothing has to be rebuilt.
 

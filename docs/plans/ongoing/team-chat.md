@@ -1,8 +1,8 @@
 # Talking to the team: the chat
 
 **Priority:** high — «hablar con un departamento» is one of the four things the first version promises
-**Gate:** blocked:ghostaff-ai/app:build-first-version
-**Next:** step 4, decision cards in the chat, once the engine gives agents the record and tools (build-first-version, «The engine»): an agent raises a decision and it shows inline as the Hoy card (decision 5)
+**Gate:** blocked:a founder checks on an iPhone whether the dots under a long thread's header move with the scroll (step 5, task 3) (recheck 2026-12-16)
+**Next:** then the fix step 5 names, and retire. Step 4 landed with decision-model.md PR 2 (`DecisionInChat`), and «Copiar» with chat-like-whatsapp's long-press menu (#100)
 
 Álvaro asked (2026-11-17) for a really good, curated chat: several people of one organisation talking to its agents, the owner deciding who can read or talk to each agent, and agents that are added by department and start working the moment they arrive, as a conversation rather than a form. I researched the libraries and guidelines and drew ten decisions; he took all my picks («go», 2026-11-17). The page he reviewed, with the options drawn and the sources: [Ghostaff chat choices](https://claude.ai/artifact/DCyY8cKXptDmf3xgBJp5an).
 

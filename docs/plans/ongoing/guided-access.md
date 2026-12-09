@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-11-24): «una parte super importante del producto que hay que trabajar muy mucho»: the agent will need access we never built a connector for, and a non-technical person has to be able to give it
 **Gate:** none
-**Next:** Task 8 on beta: Jaime picks a public WordPress test site; then a phone with the next native beta (expo-image-picker, expo-image-manipulator, expo-clipboard)
+**Next:** the review's follow-ups (Progress, last paragraph): claim the resume before the card's update, a handover's ask through `ask_for_account`'s checks, a timeout on `callEngine`, orphaned vault secrets. Task 8 on the beta waits on Jaime picking a public WordPress test site
 
 ## Goal
 

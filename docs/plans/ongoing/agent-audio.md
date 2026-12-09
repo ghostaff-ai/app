@@ -1,8 +1,8 @@
 # Audio from an agent: an mp3 a run made, played in the agent's chat
 
 **Priority:** high — La Mesa and Productor can't move off Telegram without it ([ordago-agents-in-ghostaff.md](ordago-agents-in-ghostaff.md), What Ghostaff builds for it, item 5)
-**Gate:** none
-**Next:** Jaime plays the beta check's audio («Prueba de audio» in Legal's chat) on his phone; then La Mesa and Productor move with the `AGENTS.md` lines below
+**Gate:** blocked:Jaime plays «Prueba de audio» (Legal's chat on the beta) on his phone (recheck 2026-12-16)
+**Next:** Jaime hears it on the phone; then retire this plan to docs/decisions/. La Mesa and Productor already moved with the outbox lines below (2026-11-28)
 
 Jaime took this design as proposed on 2026-11-26 («Sí, ambas»). An agent on our runner makes an audio in its run (La Mesa's weekly episode, a Productor draft) and the people who work with it hear it in Ghostaff, with the player the voice notes already have ([voice.md](voice.md)). It replaces what Telegram does for those two today.
 

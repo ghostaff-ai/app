@@ -1,8 +1,8 @@
 # The chat, as good as WhatsApp
 
 **Priority:** high — people talk in Ghostaff the way they talk in WhatsApp, or they go back to WhatsApp (and Telegram)
-**Gate:** none: everything is in `develop`
-**Next:** a new beta build (`expo-document-picker` is a native module), then try recording, files, typing and profile photos on two phones
+**Gate:** blocked:two people try recording, files, the camera, typing and profile photos on two phones in the beta (recheck 2026-12-16)
+**Next:** that check; then retire this plan. All four phases and profile photos landed (#99–#104)
 
 Jaime (2026-11-26), after trying General on the web: «es feísima la interfaz». Days, times, emoji, replying to one message and files are missing; the audio box is ugly; holding the mic should record, and keep recording for a long note. «Revisa cómo es la interfaz de WhatsApp y haz una interfaz y mete funcionalidades igual de top». It covers General ([general-chat.md](general-chat.md)) and every chat with an agent ([group-chat-per-agent.md](../ongoing/group-chat-per-agent.md)): one set of components for both.
 

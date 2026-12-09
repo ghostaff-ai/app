@@ -1,8 +1,8 @@
 # External parties: the freelancers, companies and services an organisation works with
 
 **Priority:** medium — the record and the agents get more useful once they know who does what outside, so they route work instead of asking every time
-**Gate:** none
-**Next:** check it on beta (Tasks): an owner adds one and it appears in the record's `externos/`; an agent proposes one and approving the card adds it
+**Gate:** blocked:a founder checks it on the beta: an owner adds a party and it appears in the record's `externos/`; an agent proposes one and approving the card adds it (recheck 2026-12-16)
+**Next:** that check; then retire this plan to docs/decisions/
 
 **Goal:** Each organisation keeps one list of the people, companies and services it works with outside, each with what it does for the organisation, the departments it works with and how to reach it. Owners add them in Empresa → «Con quién trabajáis»; any chat agent proposes the ones it sees in mail and invoices, and an owner confirms. The list is a folder of the record, `externos/`, and reaches the app through the database.
 

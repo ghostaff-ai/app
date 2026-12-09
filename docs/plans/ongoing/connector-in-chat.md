@@ -1,8 +1,8 @@
 # An agent asks for the account it lacks, in the chat
 
 **Priority:** high — Jaime (Trello, 2026-11-23): «que si el agente detecta que quiere usar una herramienta pida el acceso y el conector»
-**Gate:** none
-**Next:** land `claude/connector-request-ac0b3c` with `pnpm pr:land`; then Jaime asks an agent for something that needs an account he hasn't connected, on the beta
+**Gate:** blocked:Jaime asks an agent on the beta for something that needs an account he hasn't connected (recheck 2026-12-16)
+**Next:** that check: the branch is in `develop` (`20261125100000_account_asks.sql`); then retire this plan to docs/decisions/
 
 ## Goal
 

@@ -1,8 +1,8 @@
 # The main agent changes the app's settings
 
-**Priority:** high. Álvaro (2026-11-23) wants this from the start: everything an organisation can configure, its agents can configure too
+**Priority:** high — Álvaro (2026-11-23) wants this from the start: everything an organisation can configure, its agents can configure too
 **Gate:** none
-**Next:** try it on the beta: ask Secretaría to take Google away from one agent, approve the card, and check the agent's Herramientas screen. Then do the open steps below
+**Next:** build «Deshacer» on a done settings card (Open, first item: the before state is already on the card). The beta check (ask Dirección to take Google away from one agent, approve the card, see its Herramientas) is a founder's
 
 ## The idea (Álvaro, 2026-11-23)
 

@@ -10,7 +10,7 @@
 - Adding the repo to Dirección's `repos`: only the runner would see it, not the chat.
 
 **What this binds.**
-- Órdago is not the only organisation with a GitHub master on beta. The record flip ([ordago-record-flip.md](../plans/ready/ordago-record-flip.md)) has to carry this space too, or leave it on GitHub knowingly.
+- Órdago is not the only organisation with a GitHub master on beta. The record flip ([ordago-record-flip.md](../plans/ongoing/ordago-record-flip.md)) has to carry this space too, or leave it on GitHub knowingly.
 - Until then, the space shares Órdago's known gap: no server-side hook on what agents push.
 - The old Forgejo repo `records/ed129990…` is left as it was on 2026-12-01, as a backup.
 

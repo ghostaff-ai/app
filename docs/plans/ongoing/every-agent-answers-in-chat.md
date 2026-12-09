@@ -1,8 +1,8 @@
 # Every agent answers in chat, and reads the record without cloning it
 
-**Priority:** high. Jaime (2026-12-01): «por mucho que tengan rutinas, los agentes por defecto tendrían que tener un modo chat». A question to any of Órdago's agents takes more than a minute today.
+**Priority:** high — Jaime (2026-12-01): «por mucho que tengan rutinas, los agentes por defecto tendrían que tener un modo chat». A question to any of Órdago's agents takes more than a minute today.
 **Gate:** none
-**Next:** PR 2 (push webhooks) and PR 3 (the chat hand's tools)
+**Next:** PR 3 (the chat hand's tools), then PR 4 (every agent answers in chat). PR 1 landed in #175, PR 2 in #174 and #179
 
 **Goal:** Every agent answers a message in seconds, from a chat turn that reads the organisation's record (its files, its memory and its own instructions) out of a copy in Postgres. Only work the chat cannot do (bash, BigQuery, a secret, a push, a repo's code) starts its container, and that run answers in the same chat. This is [direccion-main-agent.md](../ongoing/direccion-main-agent.md) decision 3, «one head, two hands», extended from Dirección to every agent, with the record readable from chat.
 

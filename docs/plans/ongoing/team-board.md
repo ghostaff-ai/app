@@ -2,7 +2,7 @@
 
 **Priority:** high — Equipo looked like a list of chats, so the product reads as «another ChatGPT» (Jaime and Álvaro, WhatsApp audios of 2026-11-26)
 **Gate:** none
-**Next:** a name for Secretaría (the founders'); then a more 3D stage for the ghosts, if Jaime still wants it. Landed in [ghostaff-ai/app#109](https://github.com/ghostaff-ai/app/pull/109) on 2026-11-27
+**Next:** retire this plan to docs/decisions/: it landed in #109 (2026-11-27), and the main agent is named Dirección since #124. A more 3D stage for the ghosts is a new idea if a founder asks for it
 
 Jaime, 2026-11-27, after three rounds of mockups in a session: «tiene que quedar en la pantalla principal más claro los agentes que tienen, lo que están haciendo, en el medio las decisiones, igual que hasta ahora, y luego además cuando entras en los agentes, pues que también salgan las decisiones, si tienes que hacer algo, lo que ha hecho [...] y si le das a escribir, que te saliese ya un chat con él». It follows the founders' audios of 2026-11-26: Álvaro «quitamos la lista de chats y ponemos a los fantasmas en una oficina»; Jaime «no tiene que ser una lista de chats [...] tienen que ser más entidades [...] el fantasma que quiera decir algo, que tenga una notificación arriba». The approved mockup is a picture, not in the repo: `~/Desktop/ghostaff/capturas/propuesta-equipo-2026-11-27.png` (and its `.html`).
 

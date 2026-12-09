@@ -1,8 +1,8 @@
 # Connectors: every outside account behind one button
 
 **Priority:** high — Jaime (2026-11-18): without connectors a non-technical person can use, the product is worthless; Álvaro (2026-11-14): connectors are a crucial part of the app
-**Gate:** none for the code; trying each maker for real waits on Jaime signing in to it (his Chrome has no session with any of them)
-**Next:** Jaime connects Search Console, Analytics and YouTube on the local web (the shared Google callback is fixed); then #21 and #22 (each needs its migration pushed to beta first); an AI account to try an agent using a connected account
+**Gate:** blocked:Jaime signs in to each maker (Search Console, Analytics and YouTube on the local web first); phase 2 also waits on open question 1, own vault or Zernio
+**Next:** Jaime connects them. #21's and #22's fixes reached `develop` through #33 (`publicFetch.ts`, `refresh_leases`). Phase 0's forwarding address needs a plan of its own
 
 ## Goal
 

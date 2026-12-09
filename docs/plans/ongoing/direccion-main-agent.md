@@ -1,8 +1,8 @@
 # Dirección: one agent leads the team, answers in seconds and works in depth when it must
 
 **Priority:** high — Jaime (2026-11-28): «no puedo visualizar la diferencia entre Secretaría y Dirección»; the agent that leads must have the power over everything
-**Gate:** none
-**Next:** ask Dirección in Órdago's beta something that needs BigQuery and check it goes deep and answers in the same chat; Monday 1 December at 10:00 its weekly review runs as the main agent
+**Gate:** blocked:a founder asks Dirección in Órdago's beta something that needs BigQuery, and checks it goes deep and answers in the same chat (recheck 2026-12-16)
+**Next:** that check; its Monday 10:00 weekly reviews (1 and 8 December) can be read in `agent_runs`. Then retire PR 1's part to docs/decisions/
 
 **Goal:** Every organisation has one agent that leads its team and reports to its owners: **Dirección**. It knows the whole organisation (the record, every repo the team uses, what each agent did), talks to the other agents, creates and removes them (with an owner's OK), and proposes. It answers in chat in seconds, and when the answer needs real work (code, BigQuery, a transcript, changing the record) it launches itself on our runner and reports in the same chat.
 

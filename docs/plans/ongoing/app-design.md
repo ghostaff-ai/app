@@ -2,7 +2,7 @@
 
 **Priority:** high
 **Gate:** none
-**Next:** the signature motion (decision 26); then «Hecho sin ti» and the mic once the engine records what agents do alone and can talk
+**Next:** the signature motion (decision 26: the answered card folds into its ghost, whose eyes turn happy, with a light haptic). «Hecho sin ti» on Hoy and the mic left with Hoy in three-tabs.md
 
 Álvaro asked (2026-11-17) for the app's design from first principles, with the state of the art in agent products, and every decision put in front of him to review. He took all my picks («go», 2026-11-17). The pages he reviewed, with the reasoning and the sources:
 

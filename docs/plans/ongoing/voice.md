@@ -1,8 +1,8 @@
 # Voice: voice notes in the chat, and dictation
 
 **Priority:** medium — people on the go, and many small-business owners, would rather speak than type
-**Gate:** none
-**Next:** send a voice note in Spanish and one in English from the beta app on iPhone, Android and the web, and play each on another device
+**Gate:** blocked:a founder sends a voice note in Spanish and one in English from the beta app on iPhone, Android and the web, and plays each on another device (recheck 2026-12-16)
+**Next:** that check; production's `setup-env.sh prod` comes with the first release
 
 Two pieces, in order:
 

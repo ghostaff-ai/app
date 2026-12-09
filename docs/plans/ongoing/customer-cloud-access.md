@@ -1,8 +1,8 @@
 # A customer's Google Cloud, reached as that organisation's own service account
 
 **Priority:** high — Órdago's agents read BigQuery and write buckets in `ordago-prod`, and none of that can move to Ghostaff without it, and every other Google Cloud use must not share one identity across customers as Vertex did
-**Gate:** none
-**Next:** App, data: the Google Cloud page in Conexiones (Jaime saw a mockup on 2026-11-26; two questions open below)
+**Gate:** decision:what «Comprobar» checks (resources typed by the person, or declared by each agent as Órdago's `gcp:`), and where the billing project is chosen
+**Next:** once answered, build «App, data» (Conexiones → Datos → Google Cloud). Production's `setup-env.sh prod` comes with the first release (environments.md)
 
 The design is in [architecture.md](../../architecture.md#a-customers-google-cloud); this plan is the work. Jaime (2026-11-24): Órdago runs on Ghostaff as any customer would, and a customer with data in its own BigQuery can give an agent that data without Ghostaff holding one identity that reaches every customer.
 

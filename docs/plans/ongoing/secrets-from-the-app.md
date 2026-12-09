@@ -2,8 +2,7 @@
 
 **Priority:** high — Jaime (2026-11-27): «estamos apuntando a usuarios no técnicos»; today any tool without a sign-in button (ElevenLabs, a Meta token) only reaches an agent through `org set-secret` in a terminal; a mailbox has its own card since mail-from-direccion.md, slice 1
 **Gate:** none
-**Landed:** slice 1 in ghostaff-ai/app#112 (2026-11-28), deployed to beta; Órdago's four rows backfilled
-**Next:** Jaime replaces `elevenlabs` from his phone (Empresa › Conexiones › Claves) and Productor's next run uses it — on an iPhone this waits for the iOS beta build, failing since before #112 (below); then slice 2
+**Next:** slice 2 (slice 1 landed in ghostaff-ai/app#112 on 2026-11-28, deployed to beta, Órdago's four rows backfilled): Herramientas gives or takes a key, and the main agent's setting with its approval card. Slice 1's check is Jaime's: replace `elevenlabs` from his phone and see Productor's next run use it
 
 Found moving Órdago's agents ([ordago-agents-in-ghostaff.md](../ongoing/ordago-agents-in-ghostaff.md)): Correo, Finanzas, Productor and Orgánico needed four secrets (`correo-info`, `correo-gmail`, `elevenlabs`, `meta-token`), and the only way in was a hidden prompt in `pnpm --filter @ghostaff/sync org set-secret`, run by someone with `gcloud` and the service-role key. The map of every manual step and its in-app equivalent is in [ordago-as-customer.md](../ongoing/ordago-as-customer.md#what-we-did-by-hand-for-órdago-and-how-a-customer-will-do-it-jaime-2026-11-27).
 

@@ -1,8 +1,8 @@
 # Órdago as a customer: grow Ghostaff by walking a real company through it
 
 **Priority:** high — Ghostaff lacks too much to take Órdago's agents today, and a real company is how we find out exactly what
-**Gate:** none
-**Next:** create the production Supabase project ([environments.md](environments.md), step 1)
+**Gate:** blocked:ghostaff-ai/app:agent-builder — the walk with a non-technical person needs creating agents by talking to Dirección (slices 2–4)
+**Next:** then a person who never used a terminal makes a company with five or six working agents on the beta while a founder watches. Production's Supabase exists since 2026-11-22 (environments.md)
 
 Jaime (2026-11-22): before moving Órdago's twelve agents ([ordago-agents-in-ghostaff.md](ordago-agents-in-ghostaff.md)), walk Órdago through Ghostaff the way a new customer would, see what is missing, and build that. Ghostaff should take everything Órdago's panel does today, and become more generic on the way: a person comes in wanting to automate a task, and Ghostaff helps them define it, instead of handing them pre-made agents that are only a face.
 

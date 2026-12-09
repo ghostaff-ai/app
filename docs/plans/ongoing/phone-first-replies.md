@@ -1,8 +1,8 @@
 # Phone-first replies: short text, and the rest as an image or a PDF in the chat
 
 **Priority:** high — every agent's long answers are hard to read on a phone, the place people read them
-**Gate:** none
-**Next:** seeing it in the app on a phone, once a beta build exists for develop's native fingerprint (every cloud build fails since the share extension, `65767f4`); the server side is checked
+**Gate:** blocked:a founder sees a run's PNG and PDF in an agent's chat on a phone, in a beta build with develop's fingerprint (recheck 2026-12-16)
+**Next:** that check (the server side is checked; the share extension's build reached TestFlight on 2026-12-02); then retire this plan to docs/decisions/
 
 Jaime, 2026-11-30, after Dirección answered a request for a team map with five long paragraphs and a path in the
 record («le pido un html y me da un link a no sé dónde»): replies should be visual by default, for every agent of

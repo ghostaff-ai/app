@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-12-01): «conectar el correo lo veo como algo súper básico… esto tiene que poderse hacer desde dirección»; on 2026-12-01 his own Gmail needed Claude Code, the beta database and the vault
 **Gate:** none
-**Next:** slice 1 landed in [ghostaff-ai/app#176](https://github.com/ghostaff-ai/app/pull/176) (2026-12-02); left: Jaime's mailbox moved and the check on beta, both waiting on Jaime's word
+**Next:** slice 2, Dirección leads connecting a mailbox in the chat, on a new branch. Slice 1 landed in #176 (2026-12-02); its last steps (Jaime's mailbox moved with a new app password, the beta check) wait on Jaime
 
 ## Goal
 

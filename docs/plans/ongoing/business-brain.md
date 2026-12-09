@@ -1,8 +1,8 @@
 # The business brain: drop anything in, ask anything, every answer linked to its source
 
 **Priority:** high — Jaime decided (2026-11-26) to build it and to tell the product this way: it is the clearest way to explain Ghostaff to a small business
-**Gate:** none
-**Next:** on beta, drop a text in Secretaría's chat, see where she filed it and ask about it; then PR 2 (photos and PDFs) on a new branch
+**Gate:** blocked:ghostaff-ai/app:direccion-files-everything — its follow-ups «Dirección reads PDFs» and «The note links the original» are what is left of PR 2: photos and files in the chat landed in #102, photos reach the turn in #171
+**Next:** once they land, file a PDF on the beta and open it from its recuerdo, then retire PR 2. Task 9 was checked on the beta on 2026-12-01 (direccion-files-everything.md, PR 1 task 4)
 
 **Goal:** The owner of a small business sees Ghostaff as the business's memory and assistant. They drop in whatever they have, without sorting it (a PDF, a photo of an invoice, a link, a voice note, loose text); Secretaría files it in the record and says where it went. They ask anything about the business («¿cuánto facturamos en octubre?», «¿con qué gestoría trabajamos?», «¿qué acordamos con el proveedor X?») and the answer comes from the record, with a link to its source.
 
@@ -10,14 +10,14 @@
 
 Jaime's idea (2026-11-18): at Órdago he keeps putting every business document in `ordago-app/business`, and it then answers any question about the business. Every organisation should have that, and know it has it. The same need is front 4 of [ordago-as-customer.md](ordago-as-customer.md), «the organisation's assistant».
 
-Most of it is the **record**: the organisation's shared memory, in files with history ([agent-memory.md](../ready/agent-memory.md), [record-store.md](record-store.md)). What was missing is a way in for «drop anything here» at any time, not only during onboarding, answers that cite their source, and a message that makes the owner get it.
+Most of it is the **record**: the organisation's shared memory, in files with history ([agent-memory.md](../ongoing/agent-memory.md), [record-store.md](record-store.md)). What was missing is a way in for «drop anything here» at any time, not only during onboarding, answers that cite their source, and a message that makes the owner get it.
 
 ## Decisions (Jaime, 2026-11-26)
 
 1. **Feature and message at once.** Build what is missing (a way in to drop anything, and answers about the business with a link to their source) and change how the product is told: first the business's memory and assistant, then the team that does the work. The product plan says so as decision 17 of [`ghostaff-producto.md`](https://github.com/ordago-app/business/blob/main/docs/plans/ideas/ghostaff-producto.md#la-memoria-del-negocio-cómo-se-cuenta-ghostaff).
 2. **Four ways in, in this order:** the chat with Secretaría → an «Añadir» button in Empresa → Registro → sharing from other apps (the phone's share sheet) → an email address per organisation. Each its own PR, the first one first.
 3. **Secretaría files.** It fits the record store's hook: only Secretaría writes `memoria/empresa/` (agent-memory.md decision 4). If something belongs to a department, she passes it on. When she files, she says where it went.
-4. **Privacy:** what is filed in the record, the whole organisation sees. What is only one person's goes to their private «Sobre ti» ([agent-memory.md](../ready/agent-memory.md)). When Secretaría is unsure, she asks.
+4. **Privacy:** what is filed in the record, the whole organisation sees. What is only one person's goes to their private «Sobre ti» ([agent-memory.md](../ongoing/agent-memory.md)). When Secretaría is unsure, she asks.
 5. Consequence of decision 1: the change to `ghostaff-producto.md` (done, `ordago-app/business` `c555d81`).
 
 Decision 3 replaces Jaime's note of 2026-11-22 in ordago-as-customer.md that the organisation's assistant would be an agent separate from Secretaría.
@@ -60,7 +60,7 @@ What is missing:
 - **No owner approval** for these writes: they change nothing outside Ghostaff, and git keeps every version (agent-memory.md).
 - **The system prompt** tells every agent that the company memory exists and to search it before answering about the organisation, citing each fact with a link to its file; and tells Secretaría to file what people drop in, one topic per file, and to say where it went with that link.
 - **Limits:** agent-memory.md decision 6: 1,000 files in the store, 10 kB each. At the limit, the tool fails with a message asking to merge first.
-- **On whichever host keeps the record** (Jaime, 2026-11-30, [ordago-record-flip.md](../ready/ordago-record-flip.md) decision 6; it replaces «only on our record store»). Órdago's chat agents (Dirección, Secretaría) read and write `memoria/` on its GitHub record until its flip; there no server hook guards the folders: the engine's tools hold chat turns, and runner agents only the record's `AGENTS.md` (no hook there checks `memoria/`). Its `AGENTS.md` says what goes in `memoria/empresa/` beside its own map of where a fact goes. What Órdago's runner agents learnt stays in `agentes/<a>/` until agent-memory.md moves it.
+- **On whichever host keeps the record** (Jaime, 2026-11-30, [ordago-record-flip.md](../ongoing/ordago-record-flip.md) decision 6; it replaces «only on our record store»). Órdago's chat agents (Dirección, Secretaría) read and write `memoria/` on its GitHub record until its flip; there no server hook guards the folders: the engine's tools hold chat turns, and runner agents only the record's `AGENTS.md` (no hook there checks `memoria/`). Its `AGENTS.md` says what goes in `memoria/empresa/` beside its own map of where a fact goes. What Órdago's runner agents learnt stays in `agentes/<a>/` until agent-memory.md moves it.
 
 ### Photos and PDFs in the chat
 

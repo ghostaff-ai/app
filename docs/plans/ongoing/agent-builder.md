@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-11-24): «un agente de finanzas no me dice nada»; today an agent is a costume (ghost, name, department) and every organisation's real work is its own
 **Gate:** none
-**Next:** write slice 2's tasks (drafts and «Nuevo agente») against `develop` once slice 1 (`feat/main-agent`) has landed
+**Next:** write slice 2's tasks (drafts and «Nuevo agente») against `develop` and build it: slice 1 landed (`20261126300000_main_agent.sql`), and the main agent is Dirección since #124, which answers «The main agent's name»
 
 ## Goal
 
@@ -142,7 +142,7 @@ Slice 2 depends on routines' functions ([agent-routines.md](../ongoing/agent-rou
 - [welcome-and-spaces.md](../ongoing/welcome-and-spaces.md) decision 6: every new space starts with the main agent, under its role.
 - [agent-routines.md](../ongoing/agent-routines.md): «Not at hiring» changes; the creation conversation sets an agent's first routines.
 - [agent-templates.md](../ideas/agent-templates.md): the examples of «Nuevo agente» are where templates will live.
-- [swipe-to-hire.md](swipe-to-hire.md): built on the vacancies this plan removes; it would deal examples instead.
+- [swipe-to-hire.md](../ready/swipe-to-hire.md): built on the vacancies this plan removes; it would deal examples instead.
 
 ## Build slice 1: the main agent as a role
 

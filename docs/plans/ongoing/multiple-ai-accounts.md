@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-11-22): an owner adds as many AI accounts as they like and decides which goes first
 **Gate:** none
-**Next:** Álvaro adds a second Claude sign-in on the beta and asks an agent something, to see the limit bars fill
+**Next:** verify from the beta's data, read-only: Órdago's several Claude sign-ins each with usage rows in `ai_usage`, and a run at a limit that carried on in a second execution (`runResume.ts`); then retire this plan
 
 Follows [llm-connectors.md](llm-connectors.md), which built one AI account per provider.
 

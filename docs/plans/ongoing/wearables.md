@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime's Whoop subscription ends soon (2026-11-23) and his history must be in Ghostaff before the API stops answering; his own first use of Ghostaff is personal (welcome-and-spaces.md)
 **Gate:** none
-**Next:** phase 1, task 4: Jaime finishes his Whoop export, exposes `health` on beta's Data API, and the import runs against beta
+**Next:** phase 3: scheduled runs on our runner get the connected accounts' tools through a per-run MCP server (mail-from-direccion.md slice 3 and agent-settings.md need it too). Phase 1, task 4 (Jaime's Whoop history on the beta) waits on Jaime
 
 Jaime (2026-11-23): he is leaving Whoop for a Google band and wants his whole Whoop history kept, read later next to the new band's. He wants Ghostaff to connect health wearables through their APIs so that a personal agent («mi agente de métricas») can do whatever the person asks with that data: a weekly review of trends, a daily dashboard page, cross it with voice notes. The connector does not decide what is done with the data; the person tells the agent.
 

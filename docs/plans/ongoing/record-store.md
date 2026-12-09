@@ -1,7 +1,7 @@
 # Ghostaff's own record store: one Forgejo per environment, a repo per organisation
 
-**Priority:** high — every organisation needs a record before agents can remember anything or have instructions of their own ([agent-memory.md](../ready/agent-memory.md), decision 2)
-**Gate:** none
+**Priority:** high — every organisation needs a record before agents can remember anything or have instructions of their own ([agent-memory.md](../ongoing/agent-memory.md), decision 2)
+**Gate:** blocked:ghostaff-ai/app:environments — production's record store comes with the first release
 **Next:** production: `bash scripts/setup-record-store.sh prod` with the first release, then check a run there as on beta
 
 **Goal:** Every organisation, personal spaces included, gets a record (a git repo) on storage we own in the EU when it is created; the engine and our runner read and write it as they do Órdago's GitHub record today; an agent can push only what it may write.
@@ -10,7 +10,7 @@
 
 As of `2b52551` (2026-11-24). The product plan puts the record in «Forgejo on a small server in that project, one repo per organisation, with an optional live copy to the organisation's Drive or GitHub» ([build-first-version.md](../ongoing/build-first-version.md)). It is step 6 of [ordago-agents-in-ghostaff.md](../ongoing/ordago-agents-in-ghostaff.md), not built. Today a record exists only where an owner connects a GitHub repo through our GitHub App «Ghostaff Registro» (`organizations.record_repo`, `record_installation`): Órdago's `ordago-app/business`. The engine reads and writes it through GitHub's API (`apps/engine/src/recordSync.ts`, `githubApp.ts`), and a run clones it with a one-hour installation token ([architecture.md](../../architecture.md)).
 
-Jaime decided on 2026-11-24 that memory lives in the record ([agent-memory.md](../ready/agent-memory.md)) and so does each agent's prompt (`agentes/<slug>/AGENTS.md`), with this store built first. Without it, only Órdago could have either.
+Jaime decided on 2026-11-24 that memory lives in the record ([agent-memory.md](../ongoing/agent-memory.md)) and so does each agent's prompt (`agentes/<slug>/AGENTS.md`), with this store built first. Without it, only Órdago could have either.
 
 ## Design
 
@@ -20,7 +20,7 @@ Jaime decided on 2026-11-24 that memory lives in the record ([agent-memory.md](.
 
 ### How it is reached (decision 2)
 
-**No public address.** The VM sits on the project's VPC; the engine (Cloud Run service) and `agent-runner` (Cloud Run job) reach it on its internal address through Direct VPC egress. No person reaches it; a person reads the record through the app. A member cloning the record from their own Claude Code ([agent-memory.md](../ready/agent-memory.md), Out of scope) will need a public, authenticated door; it is its own card.
+**No public address.** The VM sits on the project's VPC; the engine (Cloud Run service) and `agent-runner` (Cloud Run job) reach it on its internal address through Direct VPC egress. No person reaches it; a person reads the record through the app. A member cloning the record from their own Claude Code ([agent-memory.md](../ongoing/agent-memory.md), Out of scope) will need a public, authenticated door; it is its own card.
 
 ### Who pushes as whom (decision 3)
 
@@ -109,7 +109,7 @@ Stage 2, switched on in beta when this lands:
 
 - A person cloning the record (decision 2), and the live copy to the organisation's own GitHub or Drive.
 - High availability: one VM per environment, restarted by Compute Engine if it stops; a second one when an outage has cost something.
-- Moving Órdago's master from GitHub: [ordago-record-flip.md](../ready/ordago-record-flip.md).
+- Moving Órdago's master from GitHub: [ordago-record-flip.md](../ongoing/ordago-record-flip.md).
 
 ## Testing strategy
 

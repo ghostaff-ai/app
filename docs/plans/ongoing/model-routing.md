@@ -2,7 +2,7 @@
 
 **Priority:** medium — AI is the biggest variable cost of the product, and today everything runs on the strongest model; nothing is at scale yet, so there is room to do it right
 **Gate:** none
-**Next:** read a week of `ai_reply_outcomes` on beta (phase 0 landed in #95, 2026-11-26), then start phase 1 with the old engine's agents (decision 4)
+**Next:** read the beta's `ai_reply_outcomes` since phase 0 landed (#95, 2026-11-26) and Órdago's runs, then start phase 1 with Órdago's agents, which now run on our runner (decision 4)
 
 Jaime's concern (2026-11-18), researched the same day. A small company does not know what Sonnet or Opus are and should never choose one. Something in the engine has to choose for it: the cheapest model that does the task well, never the strongest for everything.
 

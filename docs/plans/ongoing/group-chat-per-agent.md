@@ -1,8 +1,8 @@
 # One chat per agent, shared like a WhatsApp group
 
 **Priority:** high — it changes how every conversation with an agent works, and the longer the private chats live, the more there is to fold in
-**Gate:** none
-**Next:** on the beta, two people write to one agent within seconds of each other: one chat, both signed, each answered in turn; then retire this plan to docs/decisions/
+**Gate:** blocked:two people write to one agent on the beta within seconds of each other (recheck 2026-12-16)
+**Next:** that check: one chat, both signed, each answered in turn; then retire this plan to docs/decisions/
 
 Jaime's idea (2026-11-24): each agent has **one chat**, and **everyone with access to the agent talks in that same chat**, as in a WhatsApp group. «Yo creo que solo tiene que haber un chat con los agentes y que todas las personas con acceso hablen al mismo chat con ese agente». He answered the open questions on 2026-11-26 (Decisions, below): only the group, and everything that exists today folds into it.
 
