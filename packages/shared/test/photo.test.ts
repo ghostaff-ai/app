@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { type GoalBlock, goalPathAt, goalVerdict, PHOTO_LIMITS } from '../src/photo';
+import type { GoalBlock } from '../src/blocks';
+import { goalPathAt, goalVerdict, PHOTO_LIMITS } from '../src/photo';
 import { agentPhotoPath, answerProposal, photoGuide, readPhoto } from '../src/record/photo';
 
 const FILE = `

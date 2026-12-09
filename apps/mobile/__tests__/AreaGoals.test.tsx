@@ -1,4 +1,4 @@
-import type { Agent, AgentPhoto, PhotoBlock } from '@ghostaff/shared';
+import type { Agent, AgentPhoto, Block } from '@ghostaff/shared';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { AreaGoals, areaGoals } from '@/components/photo/AreaGoals';
@@ -9,7 +9,7 @@ jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 
 const agent = (id: string, name: string, ghost: Agent['ghost']): Agent => ({ id, name, ghost, orgId: 'o', department: 'finanzas' }) as unknown as Agent;
-const goal = (title: string, last: number): PhotoBlock => ({
+const goal = (title: string, last: number): Block => ({
   kind: 'goal',
   title,
   unit: '%',
@@ -22,7 +22,7 @@ const goal = (title: string, last: number): PhotoBlock => ({
     ['2026-07-02', last],
   ],
 });
-const photo = (agentId: string, blocks: PhotoBlock[]): AgentPhoto => ({ agentId, blocks, proposal: null, skipped: [], updatedAt: '2026-11-28T08:00:00Z', error: null });
+const photo = (agentId: string, blocks: Block[]): AgentPhoto => ({ agentId, blocks, proposal: null, skipped: [], updatedAt: '2026-11-28T08:00:00Z', error: null });
 
 const cuentas = agent('c', 'Cuentas', 'finanzas');
 const redes = agent('r', 'Redes', 'redes');

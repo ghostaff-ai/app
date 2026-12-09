@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-12-09): «si no es la parte de la UI, ¿qué nos está aportando Ghostaff?»
 **Gate:** none
-**Next:** PR 3 (collections), PR 4 (more blocks, and blocks in a chat message); then Órdago's agents write them (PR 5, in `ordago-app/business`)
+**Next:** PR 3 (collections); PR 4 (more blocks, and blocks in a chat message) is built; then Órdago's agents write them (PR 5, in `ordago-app/business`)
 
 Jaime, 2026-12-09, comparing Órdago's panel (`ordago-apps/apps/ordago-panel`) with organisation Órdago on the beta: in Ghostaff he can't see what the agents produce. The panel showed goals, retention, the organisers grouped by stage, graphs; in Ghostaff he enters Producto or Marketing «y lo veo todo muy poco visual». He asked for the comparison and for solutions, saw them drawn ([Ghostaff para Órdago: del panel a Ghostaff](https://claude.ai/artifact/WHaQP7Nya6j4M1ex94mH73): the comparison, «Para cualquier cliente», the desktop and phone screens) and said «vamos a probarlo».
 
@@ -92,6 +92,14 @@ Each agent writes only its own `bandejas/` and `colecciones/` (the record's hook
 4. **More blocks** (`feat/more-blocks`): `barras`, `tabla` and a new `cohortes` in the photo; a chat message carries `bloques` drawn by the same pieces.
 5. **Órdago adopts them** (`ordago-app/business`): Producto's photo gets its panel goal (retention at 56 days); Comercial keeps `bandejas/radar.yaml` and `colecciones/organizadores.yaml`; Orgánico `bandejas/comentarios.yaml` and `bandejas/piezas.yaml`; each agent without a goal is asked for one. Done when Jaime and Álvaro use Ghostaff instead of the panel for these.
 
+## PR 4, as built (2026-12-09)
+
+- **One catalogue, one reader.** `packages/shared/src/blocks.ts` holds the eight kinds (the photo's five, `bars`, `table` and the new `cohorts`) and `drawableBlocks`, which keeps only what this app can draw of what is stored, so a kind added later is left out by the apps of today instead of crashing them. `record/blocks.ts` reads the Spanish the agents write, for a photo's `bloques`, a decision's and a message's alike; the prompt text for each kind is written once there (`blockTypesFormat`).
+- **`cohortes`**: `titulo`, `unidad`, `periodo` (mes, semana), `destacar` and `filas`, each a `cohorte` and its `valores` by period since it started, oldest cohort first; up to 12 cohorts of 24 periods. Drawn as one line each, the highlighted one (the newest when none is named) in the accent with its last value on top, the rest muted, and the labels of the highlighted and of the oldest at their ends. Decisions take it too (same reader; written into Órdago's `por-decidir/README.md`).
+- **The photo, kept working for older apps.** The apps built before this PR draw `agent_photos.blocks` and `.proposal` without checking the kind and would crash on a new one. So the engine writes the whole photo to two new columns, `drawn_blocks` and `drawn_proposal`, which the app now reads, and keeps in the old two every new kind as a list that names it and asks to update the app (`photoForOlderApps`). The old two go once no supported build reads them.
+- **Blocks in a chat message**: a `blocks` part (`{ type: 'blocks', blocks }`, up to 4), drawn inside the agent's bubble by the same pieces, sunk into it, the bubble at its full width. Older apps skip a part they don't know; the message's text still says the conclusion. The chat agent draws with a tool, `dibujar` (`apps/engine/src/messageBlocks.ts`), the way it offers quick answers, not with a fenced block in its text: the call is checked whole before anything shows, a wrong block goes back to the model to fix while it writes, and the streamed text never shows half a fence. Once per message; its prompt says to draw numbers that read better as a chart, with the conclusion in one sentence of text. An agent reads what it drew earlier as its titles.
+- **Later: a runner agent's final report with blocks.** Runner agents already make a picture or a PDF of what doesn't fit (`runOutboxLines`). Blocks in their last message would be a fenced `bloques` the engine parses in `reportRun`: a second way in for the same thing, to build when an agent's report needs a chart a person can read in the app rather than an image.
+
 ## Tasks
 
 - [x] PR 1, the Sede and the desk (`feat/sede-desk`). On a desktop a chat now has a back arrow to the Sede; an agent's ghost in its own chat opens its desk in the chat's place on a phone and is only a picture on a desktop
@@ -101,5 +109,5 @@ Each agent writes only its own `bandejas/` and `colecciones/` (the record's hook
   - **Chat agents** get `tray_view` and `tray_write` beside their photo's tools (`trayLines`); a write that would drop an answer or forge one is refused, and a tray too big to read back whole in a chat turn (past ~12 KB) is changed only by its runs. Runner agents get `trayGuide`.
   - **The app**: in Decisiones the deck comes first, in focus, as before; when no card waits, a row per tray with items (ghost, title, agent, count), and «Nada que decidir» only when there are no items either. A tray opens on `bandeja/[id]`: its items one at a time on the dark, the yes on the right and swiping right, the second on the left and swiping left, a third in the middle, an optional note, «Deshacer» while it isn't written back; on a computer the keys 1–3, ← → and Z. The Decisiones tab's badge and the sidebar count the items (`countTrayItems`, a count with no items read). So does Equipo's `WaitingBanner`: «Te esperan 2 decisiones y 40 por revisar».
 - [ ] PR 3, collections
-- [ ] PR 4, more blocks and blocks in a chat message
+- [x] PR 4, more blocks and blocks in a chat message: `barras`, `tabla` and `cohortes` in the photo, on a decision and in a chat message, one reader for the three (`record/blocks.ts`); a chat agent draws with `dibujar`; not yet seen on a phone
 - [ ] PR 5, Órdago's agents keep them

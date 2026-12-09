@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { readDecision, readDecisionBlocks, writeDecision } from '../src/record';
-import { decisionFromRow, storedBlocks } from '../src/services';
+import { drawableBlocks } from '../src/blocks';
+import { decisionFromRow } from '../src/services';
 
 // What an agent draws on a decision (empresa-equipo-decision.md, decision 10), read tolerantly.
 const blocks = (y: string) => readDecisionBlocks(parse(y));
@@ -30,6 +31,16 @@ describe('readDecisionBlocks', () => {
     - [Molino Viejo, 24, null]
 `);
     expect(b).toEqual([{ kind: 'table', title: 'Proveedores', header: ['Proveedor', 'Saco', 'Entrega'], rows: [['Harinas Sol', '26,5', '2 días'], ['Molino Viejo', '24', '']] }]);
+  });
+
+  it('reads every kind of the catalogue, cohorts too', () => {
+    const { blocks: b, skipped } = blocks(`
+- tipo: cohortes
+  titulo: Siguen jugando
+  filas: [{ cohorte: oct, valores: [100, 40] }]
+`);
+    expect(skipped).toEqual([]);
+    expect(b.map((x) => x.kind)).toEqual(['cohorts']);
   });
 
   it('reads the photo’s kinds', () => {
@@ -97,11 +108,11 @@ creada: 2026-12-09
 describe('the blocks stored on a decision row', () => {
   it('keeps only the kinds this app draws, and none when the column is absent', () => {
     const bars = { kind: 'bars', title: 'T', unit: null, bars: [] };
-    expect(storedBlocks([bars, { kind: 'embudo' }, null, 'x'])).toEqual([bars]);
+    expect(drawableBlocks([bars, { kind: 'embudo' }, null, 'x'])).toEqual([bars]);
     // A shape this app can't draw (a newer sync's) is left out, never a crash.
-    expect(storedBlocks([{ kind: 'bars', title: 'T' }, { kind: 'table', title: 'T', header: [] }, { kind: 'series', title: 'S' }])).toEqual([]);
-    expect(storedBlocks(null)).toEqual([]);
-    expect(storedBlocks({ kind: 'bars' })).toEqual([]);
+    expect(drawableBlocks([{ kind: 'bars', title: 'T' }, { kind: 'table', title: 'T', header: [] }, { kind: 'series', title: 'S' }])).toEqual([]);
+    expect(drawableBlocks(null)).toEqual([]);
+    expect(drawableBlocks({ kind: 'bars' })).toEqual([]);
     expect(decisionFromRow({ id: 'd' } as Parameters<typeof decisionFromRow>[0]).blocks).toEqual([]);
   });
 });

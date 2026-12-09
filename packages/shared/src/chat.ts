@@ -4,6 +4,7 @@
 // parts in the AI SDK's shape, so the agents can later add tool calls, files or
 // decisions beside the text.
 
+import { type Block, blockTitle, drawableBlocks } from './blocks';
 import type { GuideStatus } from './guides';
 
 export type MessagePart = { type: 'text'; text: string } | { type: string; [key: string]: unknown };
@@ -280,6 +281,34 @@ export type DecisionPart = {
 
 export function isDecisionPart(p: MessagePart): p is DecisionPart & MessagePart {
   return p.type === 'decision' && typeof (p as { decisionId?: unknown }).decisionId === 'string';
+}
+
+/**
+ * Blocks an agent draws in its message (sede-and-trays.md, decision 7): numbers clearer as a chart
+ * than as six bullets, drawn inside its bubble by the same pieces as a photo's and a decision's. An
+ * app that doesn't know this part leaves it out, and the message's text still says the conclusion.
+ */
+export type BlocksPart = {
+  type: 'blocks';
+  blocks: Block[];
+};
+
+/** The blocks one message carries at most. */
+export const MESSAGE_BLOCKS = 4;
+
+export function isBlocksPart(p: MessagePart): p is BlocksPart & MessagePart {
+  return p.type === 'blocks' && Array.isArray((p as { blocks?: unknown }).blocks);
+}
+
+/** The blocks of a message this app can draw: those of a newer engine's kinds are left out. */
+export function messageBlocks(parts: MessagePart[]): Block[] {
+  return parts.filter(isBlocksPart).flatMap((p) => drawableBlocks(p.blocks));
+}
+
+/** How an agent's drawn blocks read to an agent: it sees their titles, not the drawing. */
+export function blocksLines(parts: MessagePart[]): string[] {
+  const titles = parts.filter(isBlocksPart).flatMap((p) => drawableBlocks(p.blocks).map((b) => `«${blockTitle(b)}»`));
+  return titles.length ? [`(Dibujado debajo: ${titles.join(', ')})`] : [];
 }
 
 /** A decision a person asks its agent about («Preguntar», decision 7), quoted above their words. */

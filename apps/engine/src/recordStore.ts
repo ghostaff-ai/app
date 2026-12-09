@@ -3,7 +3,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { applySync, type ExternalSyncRow, markWrittenBack, type SyncAgent } from '@ghostaff/shared/record';
 import type { DecisionRow } from '@ghostaff/shared/services';
-import { memoryPath } from '@ghostaff/shared';
+import { memoryPath, photoForOlderApps } from '@ghostaff/shared';
 import { type MemoryPlace, type MemoryStore, placeDir } from './memory';
 import type { RecordFilesStore } from './recordFiles';
 import type { RecordReader } from './recordTools';
@@ -116,11 +116,15 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
       return new Map((data ?? []).map((r) => [r.agent_id, r.sha]));
     },
     async setPhoto(p) {
+      // The apps from before 2026-12-09 read `blocks` and `proposal`, and crash on a kind they don't know.
+      const older = photoForOlderApps(p.blocks, p.proposal);
       const { error } = await db.from('agent_photos').upsert({
         agent_id: p.agentId,
         org_id: p.orgId,
-        blocks: p.blocks,
-        proposal: p.proposal,
+        blocks: older.blocks,
+        proposal: older.proposal,
+        drawn_blocks: p.blocks,
+        drawn_proposal: p.proposal,
         skipped: p.skipped,
         sha: p.sha,
         error: null,

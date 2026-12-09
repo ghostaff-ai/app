@@ -1,4 +1,4 @@
-import type { DecisionBlock, PhotoBlock } from '../photo';
+import type { Block } from '../blocks';
 import type { AccountProvider } from '../connectors';
 import type { MailboxSettings } from '../mail';
 import type { Limits } from '../aiUsage';
@@ -136,7 +136,7 @@ export interface Decision {
   answer: DecisionAnswer | null;
   closedAt: string | null;
   /** What the agent drew to explain it (por-decidir `bloques`): drawn under the question. Absent or empty when none. */
-  blocks?: DecisionBlock[];
+  blocks?: Block[];
   /**
    * Set when the card is not a decision but an action an agent wants to do outside
    * Ghostaff (agent_actions), waiting for this person's OK: «Aprobar» runs it through
@@ -157,7 +157,7 @@ export interface Decision {
 export interface DecisionProposal {
   agentId: string;
   title: string;
-  block: PhotoBlock;
+  block: Block;
 }
 
 /**

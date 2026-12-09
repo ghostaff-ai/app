@@ -9,7 +9,7 @@
 // refuses the fast-forward and the next tick tries again on the new head.
 
 import { createHash } from 'node:crypto';
-import type { PhotoBlock, PhotoProposal, SkippedBlock } from '@ghostaff/shared';
+import type { Block, PhotoProposal, SkippedBlock } from '@ghostaff/shared';
 import {
   AGENT_PHOTO_FILE,
   agentInstructionsPath,
@@ -64,7 +64,7 @@ export interface OrgWithoutRecord {
 export interface PhotoRow {
   orgId: string;
   agentId: string;
-  blocks: PhotoBlock[];
+  blocks: Block[];
   /** The block it proposes, waiting for a person's answer (agent-photo.md, PR 3). */
   proposal: PhotoProposal | null;
   skipped: SkippedBlock[];

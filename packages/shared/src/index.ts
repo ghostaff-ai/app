@@ -10,6 +10,7 @@ export * from './checkIns';
 export * from './waysIn';
 export * from './guides';
 export * from './memory';
+export * from './blocks';
 export * from './photo';
 export * from './trays';
 export * from './orgSecrets';

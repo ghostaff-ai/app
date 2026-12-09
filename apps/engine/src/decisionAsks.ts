@@ -7,7 +7,7 @@
 
 import { type DecisionPart, isDecisionPart, isDecisionQuotePart, type MessagePart } from '@ghostaff/shared';
 import {
-  DECISION_BLOCK_TYPES,
+  BLOCK_TYPES,
   decisionBlocksFormat,
   kebab,
   MAX_OPTIONS,
@@ -95,7 +95,7 @@ export function decisionToolSpec(): ToolSpec {
         bloques: {
           type: 'array',
           description: decisionBlocksFormat(),
-          items: { type: 'object', properties: { tipo: { type: 'string', enum: [...DECISION_BLOCK_TYPES] } }, required: ['tipo'] },
+          items: { type: 'object', properties: { tipo: { type: 'string', enum: [...BLOCK_TYPES] } }, required: ['tipo'] },
         },
       },
       required: ['pregunta', 'contexto', 'tipo', 'recomienda'],

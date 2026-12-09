@@ -20,6 +20,7 @@ import { fakeSupabase } from './fixtures/fakeSupabase';
 import { AGENT_DRAFT_TOOL } from '../src/agentDrafts';
 import { fakeInterviews, interview } from './fixtures/fakeInterviews';
 import { INTERVIEW_TOOL, type InterviewStore, QUICK_TOOL } from '../src/interview';
+import { BLOCKS_LINE, BLOCKS_TOOL } from '../src/messageBlocks';
 import { WAY_TOOL, type WaysInStore } from '../src/waysIn';
 import { fakeWaysIn } from './fixtures/fakeWaysIn';
 import { nudgeInterviews } from '../src/interviewTurns';
@@ -702,6 +703,15 @@ describe('the chat as the model reads it', () => {
     expect(toTurns(ms, AGENT)).toEqual([{ role: 'user', content: `Ana (${stampOf(ms[1]!.createdAt)}): Hola\n\nBea (${stampOf(ms[2]!.createdAt)}): Y yo` }]);
   });
 
+  it('reads what it drew in an earlier message as its titles (sede-and-trays.md, decision 7)', () => {
+    const figure = { kind: 'figure', title: 'Jugadores', value: 3, unit: null, change: null, period: null };
+    const ms = [
+      msg({ text: '¿Cómo vamos?' }),
+      msg({ authorKind: 'agent', authorAgentId: AGENT, authorName: 'Finanzas', authorUserId: null, text: 'Bien.', parts: [{ type: 'text', text: 'Bien.' }, { type: 'blocks', blocks: [figure] }] }),
+    ];
+    expect(toTurns(ms, AGENT)[1]).toEqual({ role: 'assistant', content: 'Bien.\n\n(Dibujado debajo: «Jugadores»)' });
+  });
+
   it('never passes on an app password pasted in the chat (mail-from-direccion.md)', () => {
     const ms = [msg({ text: 'toma: qwrt zxcv bnmk plkj' })];
     const content = toTurns(ms, AGENT)[0]?.content ?? '';
@@ -1051,7 +1061,7 @@ describe("the main agent changing the organisation's settings (agent-settings.md
     const { call, asked } = setup({ agent: { ...finanzas, accounts: [] }, tools: google });
     await call('ana', `/threads/${THREAD}/reply`);
     const t = (asked[0] as unknown as { tools: AgentTools }).tools;
-    expect(t.specs.map((s) => s.name)).toEqual([CONVERSATION_TOOL]);
+    expect(t.specs.map((s) => s.name)).toEqual([CONVERSATION_TOOL, BLOCKS_TOOL]);
     expect(asked[0]?.system).not.toContain('Google, con la cuenta');
     expect(await t.run('google_calendar_list_events', {})).toMatchObject({ isError: true });
   });
@@ -1912,6 +1922,35 @@ describe('creating an agent with the main agent, in a draft’s conversation (ag
     const facturas: ChatAgent = { ...finanzas, task: 'Cada mañana lees las facturas nuevas de info@.' };
     expect(systemPrompt(facturas, 'Panadería')).toContain('Tus instrucciones, que te ha dado la organización:\nCada mañana lees las facturas nuevas de info@.');
     expect(systemPrompt(finanzas, 'Panadería')).not.toContain('Tus instrucciones');
+  });
+});
+
+describe('blocks in an agent’s message (sede-and-trays.md, decision 7)', () => {
+  const toolNames = (a: unknown) => (a as { tools: AgentTools }).tools.specs.map((x) => x.name);
+
+  it('every agent may draw, and is told when', async () => {
+    const { call, asked } = setup({});
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(asked[0])).toContain(BLOCKS_TOOL);
+    expect(asked[0]?.system).toContain(BLOCKS_LINE);
+  });
+
+  it('puts what it draws under its text, once, and a wrong block draws nothing', async () => {
+    const outcomes: Array<{ isError: boolean }> = [];
+    const figure = { tipo: 'cifra', titulo: 'Jugadores', valor: 1284 };
+    const { call, updates } = setup({
+      write: async ({ tools, onText }) => {
+        onText('Noviembre aguanta mejor que octubre.');
+        outcomes.push(await tools.run(BLOCKS_TOOL, { bloques: [{ tipo: 'cohortes', titulo: 'Mal' }] }));
+        outcomes.push(await tools.run(BLOCKS_TOOL, { bloques: [figure] }));
+        outcomes.push(await tools.run(BLOCKS_TOOL, { bloques: [figure] }));
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(outcomes.map((o) => o.isError)).toEqual([true, false, true]);
+    const done = updates.find((u) => u.state === 'done');
+    expect(done?.text).toBe('Noviembre aguanta mejor que octubre.');
+    expect(done?.cards).toEqual([{ type: 'blocks', blocks: [{ kind: 'figure', title: 'Jugadores', value: 1284, unit: null, change: null, period: null }] }]);
   });
 });
 
