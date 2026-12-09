@@ -329,7 +329,7 @@ export const SETTING_TOOLS: SettingTool[] = [
     description:
       "Propose whether an agent that runs on its own runner (runs: own_runner in settings_read, or you) gets extra runs beyond its schedule while the organisation's Claude subscription is behind its week's pace: " +
       'the share of the week gone by less what it used, at least 10 points, with the 5-hour window under half and the week under 85%. ' +
-      'At most 8 extra runs a day, and none after one that found nothing to do or failed. Use it for an agent with more work than its schedule gets through.',
+      'At most 20 extra runs a day, and none after one that found nothing to do or failed. Use it for an agent with more work than its schedule gets through.',
     input_schema: {
       type: 'object',
       properties: { agent_id: { type: 'string', description: 'From settings_read.' }, fills: { type: 'boolean' } },
