@@ -2113,12 +2113,13 @@ interface AgentDraftRow {
   task: string | null;
   accounts: string[] | null;
   routines: Array<{ title: string; instruction: string; kind: RoutineDraft['kind']; weekdays: Weekday[] | null; month_day: number | null; hour: number; minute: number }> | null;
+  trial?: { text?: unknown; ran_at?: unknown } | null;
   status: AgentDraft['status'];
   created_at: string;
   updated_at: string;
 }
 
-const AGENT_DRAFT_COLUMNS = 'id, org_id, thread_id, created_by, agent_id, name, ghost, department, description, task, accounts, routines, status, created_at, updated_at';
+const AGENT_DRAFT_COLUMNS = 'id, org_id, thread_id, created_by, agent_id, name, ghost, department, description, task, accounts, routines, trial, status, created_at, updated_at';
 
 export function agentDraftFromRow(r: AgentDraftRow): AgentDraft {
   return {
@@ -2142,6 +2143,8 @@ export function agentDraftFromRow(r: AgentDraftRow): AgentDraft {
       hour: x.hour,
       minute: x.minute ?? 0,
     })),
+    // A trial missing its text or time is read as none (tolerant reader).
+    trial: typeof r.trial?.text === 'string' && typeof r.trial.ran_at === 'string' ? { text: r.trial.text, ranAt: r.trial.ran_at } : null,
     status: r.status,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -2207,6 +2210,15 @@ export function subscribeToAgentDraft(client: SupabaseClient, draftId: string, o
  */
 export async function startAgentDraft(engine: EngineAccess, draftId: string): Promise<{ agentId: string }> {
   return callEngine(engine, 'POST', `/agent-drafts/${draftId}/start`, undefined, ENGINE_TIMEOUT_MS.slow);
+}
+
+/**
+ * «Probar»: the engine runs the draft once with only the tools that read and keeps what it would
+ * have done today in the draft (the card shows it). `ran` is false when no answer came (the
+ * conversation says why).
+ */
+export async function tryAgentDraft(engine: EngineAccess, draftId: string): Promise<{ ran: boolean }> {
+  return callEngine(engine, 'POST', `/agent-drafts/${draftId}/trial`, undefined, ENGINE_TIMEOUT_MS.agentRun);
 }
 
 /** An app an organisation asked us to connect (connectors.md, phase 0: demand decides what comes next). */

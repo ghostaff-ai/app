@@ -1,5 +1,5 @@
 import { AGENT_EXAMPLES, canStartDraft, describeError } from '@ghostaff/shared';
-import { agentHello, createAgentDraft, decideAction, isMainAgent, sendVoiceNoteToThread, startAgentDraft, transcribeVoiceNote } from '@ghostaff/shared/services';
+import { agentHello, createAgentDraft, decideAction, isMainAgent, sendVoiceNoteToThread, startAgentDraft, transcribeVoiceNote, tryAgentDraft } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -31,7 +31,7 @@ import { supabase } from '@/lib/supabase';
 // what they want, in their own words. First «¿Qué quieres que haga?»: the box with its mic, and the
 // examples that start it. Then the agent's card on top, filling in as the main agent writes the
 // draft, and the conversation with it below, which only the organisation's owners see; on a desktop
-// side by side. «Que empiece» makes the agent and opens its chat, where it introduces itself.
+// side by side. «Probar» runs it once without touching anything; «Que empiece» makes the agent and opens its chat, where it introduces itself.
 // Leaving keeps the draft: Equipo shows it as «Agente a medio crear».
 
 /** The first message when the owner starts with a voice note: the note follows it at once. */
@@ -127,6 +127,7 @@ function Drafting({ draftId }: { draftId: string }) {
   const chat = useDraftChat(draft?.threadId ?? null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [trying, setTrying] = useState(false);
   const jump = useRef<((id: string) => void) | null>(null);
 
   // While the conversation is on screen, its pushes aren't shown.
@@ -144,6 +145,14 @@ function Drafting({ draftId }: { draftId: string }) {
   useEffect(() => {
     if (repliesDone > 0) reloadDraft();
   }, [repliesDone, reloadDraft]);
+
+  // The person's first words were sent before this screen opened, so the main agent's first answer can land
+  // before the conversation's subscription is live: read the conversation again while it is awaited.
+  const threadId = draft?.threadId ?? null;
+  const { expectReply } = chat;
+  useEffect(() => {
+    if (threadId) expectReply();
+  }, [threadId, expectReply]);
 
   const main = agents.find(isMainAgent);
   const ghostOf = useMemo(() => Object.fromEntries(agents.map((a) => [a.id, a.ghost])), [agents]);
@@ -191,6 +200,21 @@ function Drafting({ draftId }: { draftId: string }) {
     }
   };
 
+  // «Probar»: the draft runs once with only the tools that read; its answer lands in the card, and the
+  // conversation says why when none came.
+  const tryIt = async () => {
+    if (!engine || !draft) return;
+    setTrying(true);
+    setActionError(null);
+    try {
+      await tryAgentDraft(engine, draft.id);
+    } catch (e) {
+      setActionError(describeError(e).text);
+    } finally {
+      setTrying(false);
+    }
+  };
+
   if (draft === undefined) return <Loading />;
   if (draft === null) return <Notice title="No encontramos este agente a medio crear" body={draftError ?? 'Puede que alguien lo haya descartado.'} />;
   if (draft.status === 'abandoned') return <Notice title="Este agente a medio crear se descartó" body="Puedes empezar otro desde Equipo." />;
@@ -235,7 +259,14 @@ function Drafting({ draftId }: { draftId: string }) {
       )}
       <ChatError text={chat.error ?? actionError} />
       <View className="px-4 pb-1 pt-2">
-        <Button testID="draft-start" label="Que empiece" disabled={!ready || !engine} busy={starting} onPress={() => void start()} />
+        <View className="flex-row gap-3">
+          <View className="flex-1">
+            <Button testID="draft-try" variant="secondary" label="Probar" disabled={!ready || !engine || starting} busy={trying} onPress={() => void tryIt()} />
+          </View>
+          <View className="flex-[2]">
+            <Button testID="draft-start" label="Que empiece" disabled={!ready || !engine || trying} busy={starting} onPress={() => void start()} />
+          </View>
+        </View>
         {!ready ? <Text className="mt-1 text-center text-footnote text-muted">Cuando tenga nombre e instrucciones</Text> : null}
       </View>
       <Composer

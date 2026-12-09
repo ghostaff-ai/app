@@ -1,13 +1,15 @@
 import { ACCOUNT_PROVIDERS, type AccountProvider, type AgentDraft, connectorFor, DEPARTMENT_NAMES, describeWhen, draftParts } from '@ghostaff/shared';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import { CaretDown, CaretUp, Icon } from '@/components/icons';
+import { whenLabel } from '@/lib/format';
 import { GHOSTS } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
 
 // The card of an agent being created (agent-builder.md, «Nuevo agente»): above the conversation,
 // collapsed to its name and one line saying which parts are settled («Qué hace ✓ · Cuándo …»),
-// and on a tap every field the main agent has written. It follows the draft live.
+// and on a tap every field the main agent has written. It follows the draft live, and opens by
+// itself when a trial («Probar», slice 3) brings what the agent would have done today.
 
 const isProvider = (p: string): p is AccountProvider => (ACCOUNT_PROVIDERS as readonly string[]).includes(p);
 const accountName = (p: string) => (isProvider(p) ? connectorFor(p).name : p);
@@ -22,6 +24,12 @@ export function partsLine(draft: Pick<AgentDraft, 'task' | 'accounts' | 'routine
 export function DraftCard({ draft, startOpen = false }: { draft: AgentDraft; startOpen?: boolean }) {
   const c = usePalette();
   const [open, setOpen] = useState(startOpen);
+  const trialAt = draft.trial?.ranAt ?? null;
+  const seenTrial = useRef(trialAt);
+  useEffect(() => {
+    if (trialAt && trialAt !== seenTrial.current) setOpen(true);
+    seenTrial.current = trialAt;
+  }, [trialAt]);
   const g = GHOSTS[draft.ghost];
   const name = draft.name?.trim() || 'Nuevo agente';
 
@@ -65,6 +73,11 @@ export function DraftCard({ draft, startOpen = false }: { draft: AgentDraft; sta
                 : null
             }
           />
+          {draft.trial ? (
+            <View testID="draft-trial">
+              <Field label={`Prueba · ${whenLabel(draft.trial.ranAt)}`} value={draft.trial.text} long />
+            </View>
+          ) : null}
         </View>
       ) : null}
     </View>
