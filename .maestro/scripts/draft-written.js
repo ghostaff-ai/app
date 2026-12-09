@@ -1,7 +1,8 @@
 // The main agent writing the draft in create-company.yaml (agent-builder.md). No engine runs in
 // e2e, so this does what agent_draft_update and a finished reply leave behind: the company COMPANY's
 // open draft gets the name NAME and instructions, and the main agent says so in the draft's
-// conversation, with the local Supabase's service-role key. The app has to show both live, through
+// conversation, with the local Supabase's service-role key. With TRIAL, it also keeps that text as
+// the draft's trial, as POST /agent-drafts/:id/trial would after «Probar». The app has to show both live, through
 // Realtime. Runs on the host, in Maestro's JavaScript.
 const base = SUPABASE_URL || 'http://127.0.0.1:54321';
 const headers = { apikey: SERVICE_ROLE_KEY, Authorization: 'Bearer ' + SERVICE_ROLE_KEY, 'Content-Type': 'application/json' };
@@ -29,6 +30,7 @@ patch('agent_drafts?id=eq.' + draft.id, {
   department: 'finanzas',
   description: 'Lleva las facturas al día',
   task: 'Cada mañana recoges las facturas nuevas del correo y me dices qué falta por pagar.',
+  trial: typeof TRIAL === 'string' && TRIAL ? { text: TRIAL, ran_at: new Date().toISOString() } : null,
   updated_at: new Date().toISOString(),
 });
 

@@ -28,6 +28,8 @@ interface TrialDraft {
 /** The longest answer kept, as set_agent_draft_trial allows. */
 const TRIAL_LIMIT = 20_000;
 
+const TRIAL_FAILED = 'No he podido hacer la prueba ahora. Vuelve a pulsar «Probar» en un momento.';
+
 /** What the conversation says once the answer is in the card. */
 export function trialPointer(name: string): string {
   return `He hecho una prueba de ${name}: lo que haría hoy está en su ficha, en «Prueba».`;
@@ -66,7 +68,14 @@ export async function trialDraft(deps: ChatDeps, userId: string, accessToken: st
   };
   const replyId = await deps.chat.startReply(thread, main, ['Haciendo la prueba']);
   if (!replyId) throw new Refusal(409, 'busy', 'the conversation is answering; try again when it ends');
-  const said = await answerTrial(deps, thread, agent, replyId, userId);
+  let said: { text: string; ok: boolean };
+  try {
+    said = await answerTrial(deps, thread, agent, replyId, userId);
+  } catch (e) {
+    // Failing before the reply took over (reading the organisation) must not leave the conversation «working».
+    await deps.chat.updateReply(replyId, { text: TRIAL_FAILED, state: 'failed' }).catch(() => {});
+    throw e;
+  }
   // Without an answer the message already says why (no AI account, a failure).
   if (!said.ok || !said.text) return { ran: false };
 

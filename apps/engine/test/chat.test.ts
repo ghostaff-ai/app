@@ -876,6 +876,17 @@ describe('a draft’s trial, «Probar» (agent-builder.md, slice 3)', () => {
     expect((await first).status).toBe(200);
   });
 
+  it('never leaves the conversation «working» when the trial fails before its turn', async () => {
+    const db = fakeSupabase({ agent_drafts: [draft] });
+    const { call, updates, chatDeps } = setup({ agent: direccion, asPerson: () => db.client });
+    chatDeps.toolsFor = async () => {
+      throw new Error('vault down');
+    };
+    expect((await call('ana', `/agent-drafts/${DRAFT}/trial`)).status).toBe(500);
+    expect(updates.at(-1)).toMatchObject({ state: 'failed', text: expect.stringContaining('Probar') });
+    expect(db.rpcs).toEqual([]);
+  });
+
   it('keeps nothing when no answer came: the conversation says why', async () => {
     const db = fakeSupabase({ agent_drafts: [draft] });
     const { call, updates } = setup({ agent: direccion, asPerson: () => db.client, accounts: [] });

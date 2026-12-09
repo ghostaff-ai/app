@@ -19,6 +19,7 @@ const draft = (id: string, name: string | null, task: string | null = null): Age
   task,
   accounts: null,
   routines: [],
+  trial: null,
   status: 'open',
   createdAt: '',
   updatedAt: '',

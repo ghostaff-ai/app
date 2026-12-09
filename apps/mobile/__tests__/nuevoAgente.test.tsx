@@ -1,4 +1,4 @@
-import type { AgentDraft } from '@ghostaff/shared';
+import { type AgentDraft, describeError } from '@ghostaff/shared';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import NuevoAgente from '@/app/(app)/nuevo-agente';
@@ -13,6 +13,7 @@ const mockStart = jest.fn();
 const mockHello = jest.fn();
 const mockReload = jest.fn();
 let mockMessages: Array<{ id: string; authorKind: string; state: string }> = [];
+const mockTry = jest.fn();
 const mockEngine = { url: 'https://mockEngine', token: async () => 't' };
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
@@ -56,6 +57,7 @@ jest.mock('@ghostaff/shared/services', () =>
     createAgentDraft: (...a: unknown[]) => mockCreate(...a),
     startAgentDraft: (...a: unknown[]) => mockStart(...a),
     agentHello: (...a: unknown[]) => mockHello(...a),
+    tryAgentDraft: (...a: unknown[]) => mockTry(...a),
   }),
 );
 
@@ -72,6 +74,7 @@ const draft = (over: Partial<AgentDraft> = {}): AgentDraft => ({
   task: null,
   accounts: null,
   routines: [],
+  trial: null,
   status: 'open',
   createdAt: '',
   updatedAt: '',
@@ -84,6 +87,7 @@ beforeEach(() => {
   mockCreate.mockResolvedValue(draft());
   mockStart.mockResolvedValue({ agentId: 'a9' });
   mockHello.mockResolvedValue({ threadId: 't9' });
+  mockTry.mockResolvedValue({ ran: true });
 });
 
 it('opens the draft’s conversation with the example the owner picked', async () => {
@@ -106,6 +110,37 @@ it('waits for a name and instructions before «Que empiece»', async () => {
   await render(<NuevoAgente />);
   expect(screen.getByText('Cuando tenga nombre e instrucciones')).toBeOnTheScreen();
   expect(screen.getByTestId('draft-start')).toBeDisabled();
+  expect(screen.getByTestId('draft-try')).toBeDisabled();
+});
+
+it('«Probar» asks the engine for a trial, and the card shows what it would have done', async () => {
+  mockParams = { draft: 'd1' };
+  mockDraft = draft({ name: 'Facturas', task: 'Lees las facturas.' });
+  const view = await render(<NuevoAgente />);
+  await act(async () => {
+    fireEvent.press(screen.getByTestId('draft-try'));
+  });
+  expect(mockTry).toHaveBeenCalledWith(mockEngine, 'd1');
+  expect(mockStart).not.toHaveBeenCalled();
+  // The trial's answer arrives with the draft, live: the card opens on it.
+  mockDraft = draft({ name: 'Facturas', task: 'Lees las facturas.', trial: { text: 'Hoy leería tres facturas.', ranAt: '2026-12-09T09:00:00Z' } });
+  await act(async () => {
+    view.rerender(<NuevoAgente />);
+  });
+  expect(screen.getByText('Hoy leería tres facturas.')).toBeOnTheScreen();
+});
+
+it('says why a trial could not run, next to the buttons', async () => {
+  mockParams = { draft: 'd1' };
+  mockDraft = draft({ name: 'Facturas', task: 'Lees las facturas.' });
+  mockTry.mockRejectedValue(new Error('the conversation is answering'));
+  await render(<NuevoAgente />);
+  await act(async () => {
+    fireEvent.press(screen.getByTestId('draft-try'));
+  });
+  expect(screen.getByText(describeError(new Error('the conversation is answering')).text)).toBeOnTheScreen();
+  expect(screen.getByTestId('draft-try')).not.toBeDisabled();
+  expect(mockStart).not.toHaveBeenCalled();
 });
 
 it('starts the agent, lets it say hello and opens its chat', async () => {
