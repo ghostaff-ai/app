@@ -2299,6 +2299,7 @@ describe('every agent answers in chat (every-agent-answers-in-chat.md PR 4)', ()
         },
         searchMemory: async () => [],
         saveMemory: async () => {},
+        forgetMemory: async () => {},
       },
       repoFor: async () => ({}) as RecordRepo,
       memberName: async () => 'Ana',
