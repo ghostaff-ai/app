@@ -1,8 +1,8 @@
 # The main agent changes the app's settings
 
 **Priority:** high — Álvaro (2026-11-23) wants this from the start: everything an organisation can configure, its agents can configure too
-**Gate:** decision:a settings change an agent proposes on its own in a routine: (a) it reads a members-only view and its cards go to the owners' Decisiones (pick), (b) the engine acts as the routine's creator, or (c) wait (Álvaro's decision 39 of 2026-12-09)
-**Next:** a founder checks «Deshacer» on the beta (ask Dirección to take Google away from one agent, approve the card, press «Deshacer», see Herramientas back as before); once decision 39 is answered, build the agent-initiated change. «Deshacer» landed in #221 (1b42034, 2026-12-09); Open item 4 already holds for the ghostaff runner (runTools.ts restrictTo)
+**Gate:** none
+**Next:** a founder checks «Deshacer» on the beta (ask Dirección to take Google away from one agent, approve the card, press «Deshacer», see Herramientas back as before); build the agent-initiated change as decision 8 says: an unasked routine turn reads a members-only view of the settings and its cards go to the owners' Decisiones deck. «Deshacer» landed in #221 (1b42034, 2026-12-09); Open item 4 already holds for the ghostaff runner (runTools.ts restrictTo)
 
 ## The idea (Álvaro, 2026-11-23)
 
@@ -24,6 +24,7 @@ Anything an owner can change in the app, the organisation's main agent (Secretar
    **Changed 2026-11-28 (Jaime, [direccion-main-agent.md](direccion-main-agent.md) decision 2):** removing an agent left this list. The main agent proposes it (`settings_remove_agent`) and an owner approves it, like any other change; the main agent itself is never removed.
 6. **A rule, not a feature.** Every setting is defined once, and both the screen and the agent use that definition. A test fails when a setting has not been classified. AGENTS.md says so.
 7. **First slice:** which connected accounts each agent may use (new, with its own screen), plus the settings that already exist.
+8. **A change an agent proposes on its own** (Álvaro, 2026-12-09, /advance decision 39, option a): an unasked routine turn reads a members-only view of the settings (nobody asked, so there is no person to read as), and its cards go to the owners' Decisiones deck. Not (b) the engine acting as the routine's creator, not (c) wait.
 
 ## How it works
 
@@ -45,6 +46,6 @@ Anything an owner can change in the app, the organisation's main agent (Secretar
 ## Open
 
 - [ ] An «Deshacer» on a done settings card. The before state is already on the card.
-- [ ] A settings change proposed on the agent's own initiative (a job), as a decision in Hoy
+- [ ] A settings change proposed on the agent's own initiative (a job), as a decision in Hoy: decided, decision 8 (a members-only view; cards to the owners' Decisiones)
 - [ ] The agent's own rules as settings, once they exist in the app; its timetable is [agent-routines.md](agent-routines.md)
 - [ ] Agents on a runner (`ordago_job`, `ghostaff`) honour `agents.accounts` when they get connected accounts

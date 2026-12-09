@@ -1,8 +1,8 @@
 # Dirección goes after the person: the interview, check-ins, and proposing a way in
 
 **Priority:** high — step 4 of [direccion-knows-you.md](../ideas/direccion-knows-you.md). Jaime (2026-11-30): people «no saben lo que quieren»; Dirección has to lead them towards what it still lacks
-**Gate:** decision:how are Dirección's two measures shown (two rings round the ghost, or two bars on «Lo que Dirección sabe de ti»), and is there one level from both or two?
-**Next:** PR 4 (growth) once a founder answers; then the beta checks. PRs 1–3 landed: #177, #180, #181
+**Gate:** none
+**Next:** PR 4 (growth): two bars («Lo que sabe», «Lo que hace solo») on «Lo que Dirección sabe de ti», one level from both, a small level mark on Dirección's ghost that opens that screen, and the «+1» line naming which bar moved; then the beta checks. PRs 1–3 landed: #177, #180, #181
 
 ## What Jaime wants (2026-11-30)
 
@@ -90,7 +90,7 @@ Jaime: «el objetivo de ambos es automatizar, pero para eso necesitamos datos; q
 - **Lo que sabe** (the data): notes in the space's memory, interview answers, things sent to it, ways in connected. Personal: about the person; company: about the company.
 - **Lo que hace solo** (the automation): routines and check-ins running, agents hired below Dirección, decisions it may take alone (rules signed, the autonomy ladder), work done without anyone asking.
 - **The first feeds the second**: what Dirección learns turns into a proposal to automate («ya sé que facturas por Gmail: ¿te preparo cada lunes las pendientes?»). Proposing a way in (piece 3) is how «sabe» grows; proposing a routine is how «hace solo» grows.
-- Still open: how each is shown (two rings round the ghost, two bars on «Lo que Dirección sabe de ti») and whether there is one level from both or two.
+- How each is shown: decision 8 below (two bars on «Lo que Dirección sabe de ti», one level from both).
 
 ### A person and a company grow differently (Jaime, 2026-12-01, open)
 
@@ -116,6 +116,7 @@ Jaime: the mocks lean too much on him; another person may not want Dirección li
 5. **Resume**: a morning nudge at most 3 days in a row, then quiet until someone writes.
 6. **Dirección is generic**: no topic or example leans on one kind of person (wearables are one answer among many).
 7. **Gamification: Dirección grows by what it knows of you** (above), with one-tap answers and something back after every answer.
+8. **Two bars, one level** (Álvaro, 2026-12-09, /advance decision 13): Dirección's ghost carries only a small level mark; tapping it opens «Lo que Dirección sabe de ti» with two bars, «Lo que sabe» and «Lo que hace solo», explaining where the level came from. Every answer or automation raises the single level, and the «+1» line names which bar moved. Not two rings round the ghost, not two levels.
 
 ## PRs
 

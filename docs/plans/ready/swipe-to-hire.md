@@ -4,7 +4,7 @@
 **Gate:** blocked:ghostaff-ai/app:agent-builder — slice 2 removes the vacancies this deals; it would deal examples instead
 **Next:** once slice 2 lands, a first deck of examples on Equipo, then on a new organisation's first Hoy
 
-Álvaro's idea (2026-11-20): at some point, picking the agents you work with feels like Tinder. He answered the four questions on 2026-11-21, taking every proposed answer, in the first decision deck (decision-deck.md).
+Álvaro's idea (2026-11-20): at some point, picking the agents you work with feels like Tinder. He answered the four questions on 2026-11-21, taking every proposed answer, in the first decision deck ([docs/decisions/decision-deck.md](../../decisions/decision-deck.md)).
 
 ## The idea
 

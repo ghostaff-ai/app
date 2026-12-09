@@ -1,8 +1,8 @@
 # Agent memory: folders in the record every agent reads and writes, and a screen to see and fix them
 
 **Priority:** medium — people trust an agent they can check and correct; today the chat agents forget everything outside the conversation, so there is nothing to show yet
-**Gate:** decision:«Sobre ti» was meant for a person's private conversations, which group-chat-per-agent (migration 20261128700000, Jaime 2026-11-26) removed; drop it to ideas/ or attach it another way (Álvaro's decision 36 of 2026-12-09)
-**Next:** once decision 36 is answered, build «Sobre ti» its way or move it to ideas/, then retire this plan. Correcting, forgetting, restoring and «Historial» for Empresa and agent stores landed in #218, and runs name memoria/agentes/<slug>/ and memoria/empresa/ in #219 (2026-12-09). Órdago's «Aprendizajes» move with decision 37 (every-agent-answers-in-chat.md)
+**Gate:** none
+**Next:** retire this plan once Órdago's «Indicaciones» and «Aprendizajes» move into memoria/agentes/<slug>/ (decision 37, every-agent-answers-in-chat.md). Before retiring, check one piece not found in code on 2026-12-09: an agent's instructions edited in the app written back to the record (`agents.task_sha`); if still wanted, file it as its own idea. «Sobre ti» left this plan for [ideas/sobre-ti.md](../ideas/sobre-ti.md) (Álvaro, decision 36). Correcting, forgetting, restoring and «Historial» landed in #218, runs name memoria/agentes/<slug>/ and memoria/empresa/ in #219
 
 **Goal:** Every agent, whether people talk to it or it runs on a timetable, reads and writes memory stores that outlive a conversation; the organisation's and each agent's stores are folders of its record (git), a person's own store is private to them; people see each store in the app and correct or delete what is in it, and feedback given in a chat reaches the agent's next scheduled run. Each agent's instructions are a file of the same record, beside its memory.
 
@@ -39,11 +39,12 @@ So Álvaro's files and Managed Agents' stores are the same thing to the agent: f
 
 ### Where each store lives (decision 1)
 
+«Sobre ti», a private store per person, left this plan (Álvaro, 2026-12-09): it was meant for a person's private conversations, which group-chat-per-agent removed. Its design is kept in [ideas/sobre-ti.md](../ideas/sobre-ti.md). What follows still mentions it where it records what was decided on 2026-11-24.
+
 | Store | In the app | What goes in | Kept in | Attached to |
 |---|---|---|---|---|
 | **Empresa** | «Memoria de la empresa» | What the organisation is and how it works: customers, suppliers, prices, how it invoices, rules agreed («los pedidos de más de 500 € los aprueba Ana») | the record: `memoria/empresa/` | every session of every agent |
 | **{Agente}** (one per agent) | «Memoria de Finanzas» | How this agent does its job and the feedback it got («el informe, los viernes y en tres líneas») | the record: `memoria/agentes/<slug>/` | every session of that agent, scheduled runs included |
-| **Sobre ti** (one per person) | «Lo que sabe de ti» | That person's preferences and context («prefiere audio», «lleva las cuentas de Madrid») | Postgres, row-level security to that person | only that person's private conversations; never a shared one, never a scheduled run (chat-permissions.md decision 5) |
 
 - **The record is the master** of Empresa and of each agent's store, as it is of `por-decidir/`. The database keeps a **projection** (`memories`: `org_id`, `store`, `path`, `content`, `sha`, `updated_at`) so the app lists and opens them and a chat turn reads them without cloning. The rules are `por-decidir/`'s, in `packages/shared/src/record/`: the record wins; an edit made in the app is written back in one commit on top of the head it read.
 - **History is git's.** «Historial» under a recuerdo is the file's commits (who: an agent's run, a person through the app); «Volver a esta versión» is a new commit with that content. No versions table for these stores.
@@ -59,7 +60,7 @@ So Álvaro's files and Managed Agents' stores are the same thing to the agent: f
 - **The rest of an agent's settings stay on the row**: its timetable, tools, model and who may see or talk to it. Access is what row-level security enforces, and it must not be a file anyone with a clone could change.
 - **Where there is no record yet**, nothing changes: chat agents keep the prompt the engine builds in code (`systemPrompt` in `chat.ts`, `AGENT_JOBS`), and get an `AGENTS.md` of their own when their organisation gets a record (decision 2). An organisation with a GitHub record, Órdago today, can have it now.
 - **Writing it is owners' only, as Empresa is**: an agent may propose a change to its own instructions, never make it alone, since a prompt-injected agent rewriting its own prompt is the worst case of Managed Agents' warning.
-- **Sobre ti is the one store outside the record**, on purpose: the record is shared by the whole organisation and cloned by every run of every agent, so nothing in it can be private to one person. It is data about a person, like `profiles`, and it is the store Jaime was worried about. A personal space (`organizations.kind = 'personal'`, [welcome-and-spaces.md](../ongoing/welcome-and-spaces.md)) has its own record, so what you keep for yourself there is in its Empresa store.
+- **Nothing private to one person goes in the record**: it is shared by the whole organisation and cloned by every run of every agent. A personal space (`organizations.kind = 'personal'`, [welcome-and-spaces.md](../ongoing/welcome-and-spaces.md)) has its own record, so what you keep for yourself there is in its Empresa store.
 
 ### Ghostaff's own record store first (decision 2)
 
@@ -88,7 +89,6 @@ The wall is the record store: it refuses a push that touches `memoria/empresa/` 
 
 - **Equipo → agent → «Memoria»**, a row beside «Quién puede»: the stores that agent reads, each with its access («Lee y escribe» / «Solo lee») and how many recuerdos it holds. A store opens a list of its recuerdos (the first line, and «hace 3 días · Finanzas»); one opens to read it, correct it or «Olvidar». «Historial» is folded under it, with «Volver a esta versión».
 - **Empresa → «Memoria de la empresa»**, beside Registro (three-tabs.md decision 1): the Empresa store, the same screens.
-- **Empresa (Perfil in a personal space) → «Lo que saben de ti»**: your Sobre ti in this organisation, the same screens without history, shown only to you.
 - Empty state: «Finanzas aún no recuerda nada. Lo que le cuentes y deba seguir sabiendo aparecerá aquí».
 
 ### Who sees and edits (decision 5)
@@ -97,9 +97,8 @@ The wall is the record store: it refuses a push that touches `memoria/empresa/` 
 |---|---|---|
 | Empresa | every member | owners |
 | {Agente} | whoever may read the agent | owners |
-| Sobre ti | only that person | only that person |
 
-Owners do not see someone else's Sobre ti. Today only agents' runs clone the record; a person with a clone would see every agent's store, so giving one is its own card (Out of scope).
+Today only agents' runs clone the record; a person with a clone would see every agent's store, so giving one is its own card (Out of scope).
 
 ### Limits (decision 6)
 
@@ -116,6 +115,7 @@ Owners do not see someone else's Sobre ti. Today only agents' runs clone the rec
 5. **Owners edit Empresa and agent stores; each person edits only their own Sobre ti** (my pick); or anyone who may talk to the agent edits its store.
 6. **Limits:** 8 stores per session, 1,000 recuerdos per store, 10 kB each, Sobre ti without history at first (my pick); or Managed Agents' 10,000 and 100 kB.
 7. **Order of work:** the record store, then the projection and the screens on Empresa and agent stores, then Sobre ti (my pick); or Sobre ti first, since it needs no record store and is the store people worry about most.
+8. **«Sobre ti» leaves this plan** (Álvaro, 2026-12-09, /advance decision 36, option a): every agent chat is shared since group-chat-per-agent (migration 20261128700000, Jaime 2026-11-26), so the private conversations it was for are gone. It is filed as [ideas/sobre-ti.md](../ideas/sobre-ti.md), to revisit if private chats with an agent return.
 
 ## Out of scope
 

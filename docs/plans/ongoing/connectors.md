@@ -1,8 +1,8 @@
 # Connectors: every outside account behind one button
 
 **Priority:** high — Jaime (2026-11-18): without connectors a non-technical person can use, the product is worthless; Álvaro (2026-11-14): connectors are a crucial part of the app
-**Gate:** blocked:Jaime signs in to each maker (Search Console, Analytics and YouTube on the local web first); phase 2 also waits on open question 1, own vault or Zernio
-**Next:** Jaime connects them. #21's and #22's fixes reached `develop` through #33 (`publicFetch.ts`, `refresh_leases`). Phase 0's forwarding address needs a plan of its own
+**Gate:** blocked:Jaime signs in to each maker (Search Console, Analytics and YouTube on the local web first)
+**Next:** Jaime connects them. Phase 2 is decided: own apps, own vault, no Zernio (open question 1, Álvaro 2026-12-09): build it on the Meta app made for WhatsApp, TikTok's app when a customer needs it, then film each permission for App Review. #21's and #22's fixes reached `develop` through #33 (`publicFetch.ts`, `refresh_leases`). Phase 0's forwarding address needs a plan of its own
 
 ## Goal
 
@@ -86,7 +86,7 @@ Ordered by what Jaime put first (2026-11-18): Google (calendar, spreadsheets, re
 - *Opens:* Google Calendar, Google Sheets, Google Business Profile reviews, Drive files the person picks, Search Console, Google Analytics.
 
 **Phase 2: Instagram and TikTok, ours.** The first kind-A connectors, and what Marketing needs.
-- Decide first: whose name the apps go in (open question 4), and own vault or Zernio (open question 1).
+- Decide first: whose name the apps go in (open question 4). Own vault, not Zernio: decided (open question 1).
 - Build publishing (reels, carousels, video), stats and comments for Instagram and Facebook Pages on our Meta app, and publishing and stats for TikTok with the consent screen TikTok's audit checks (the account's name, avatar and privacy options shown before posting).
 - Órdago uses it first in Meta's test mode (`@ordago.app` given a role in our app), which retires the hand-made `ordago-meta-token`. TikTok without its audit only posts privately, so Órdago keeps its current way there until the audit passes.
 - Film each permission working, verify the business with Meta, send Meta's App Review and TikTok's audit.
@@ -232,7 +232,7 @@ From the security review of 2026-11-19; fixed on the branch unless listed here. 
 
 ## Open questions
 
-1. **Own vault or Zernio for social networks** (the gate). If invariant 2 covers social tokens, only our own apps and vault meet it. If it does not, Zernio with our own app ids (`oauthAppId`, where the platform allows it) is cheaper and covers video publishing for us. Before deciding, ask Zernio in writing where tokens live.
+1. ~~Own vault or Zernio for social networks.~~ **Decided (Álvaro, 2026-12-09, /advance decision 15): own apps, own vault.** Phase 2 is built on the Meta app that already exists for WhatsApp (Instagram and Pages now, under Órdago's portfolio), and TikTok's app when a customer needs it; tokens live in our vault like every other connector; then each permission is filmed for App Review and TikTok's audit. Invariant 3 already puts keys in our vault, and no third party holds customers' tokens.
 2. **Nango or our own refresh code.** Self-hosted Nango (Elastic License 2.0) brings what Nango learnt the hard way about refresh and rate limits; our own code avoids running another service. `[unknown: what the free self-hosted Nango leaves out, and whether ELv2 allows our use]`
 3. ~~How the engine gives a maker's MCP tools to an agent.~~ Settled 2026-11-18: the engine is the MCP client itself (`apps/engine/src/mcp.ts`, the official TypeScript SDK), so it works whatever model provider runs the agent, Vertex AI in the EU included. It signs in as the MCP authorisation spec asks: a client metadata document at a Ghostaff URL where the server takes one and the engine is on https, otherwise a client registered once per server and kept in the vault; PKCE and the `resource` parameter on every request; tokens kept per organisation and server, refreshed and rotated by the engine. A server's tools are listed once per access token and named `<connector>_<tool>`.
 4. **Whose name the platform apps are in.** Only LinkedIn requires a registered company. Meta verifies the business, and by consultants' accounts a registered autónomo passes `[unknown: which documents Meta accepts from an autónomo in Spain]`; TikTok asks for no legal form in what was read. So one of the founders as autónomo could hold the Meta and TikTok apps now, or we wait for the SL and skip moving them later. It is in the product plan's «Por decidir entre los dos».

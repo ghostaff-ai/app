@@ -1,10 +1,19 @@
-# Decision deck: find the card that frees the most attention, before Hoy ships it
+# Decision deck: what three rounds of decision cards found, and why the experiment stopped
 
-**Priority:** medium — the decision card is what Hoy is made of (app-design.md, decisions 5–13), and it has not been tested on a person yet
-**Gate:** decision:keep testing the deck (round 3 on the phone) or retire this plan with what rounds 1–3 found?
-**Next:** Álvaro's answer. Decks from `/decide` are paused until that skill is reworked (2026-12-09); decisions now come as text plus one artifact each
+**Decision (Álvaro, 2026-12-09, /advance decision 16, option A).** The experiment is retired, here, with what rounds 1–3 found; the plan (`docs/plans/ongoing/decision-deck.md`) is gone. Round 3 on the phone is not run. The product question it served is settled in the shipped deck (three-tabs.md, empresa-equipo-decision.md), and the bench it used, `/decide` decks, was paused the same day (decisions now come as text plus one artifact each). If swipe against tap still matters, it is measured later from the beta app's real answers, as a new idea.
 
-Álvaro asked (2026-11-21) for a way to take decisions that leaves him the most attention: things he can see (a picture when it helps), always a choice with the preferred option pointed out, and in Ghostaff something as easy as swiping. We test it now, on his real decisions, with agent-skills' `decision-deck` skill (a claude.ai page with the cards in a store), and Ghostaff takes the shape that wins. The cards use the same fields as Hoy's card and Órdago's `por-decidir`, so nothing has to be rebuilt.
+**What rounds 1–3 found.**
+- **No swipe on a computer.** In rounds 1 and 2 he never swiped: the button beside the card won with a mouse. Swipe was never tried on the phone.
+- **Picks get rubber-stamped on confirmations.** Every pick taken in round 1 with no context opened; round 3 was all picks taken in chat («I take your recommendation in all»).
+- **Real decisions take longer** (median 31 s against 10 s for confirmations), and the context gets opened.
+- **A card needs a «question» option.** In round 2 he used «Something else…» to ask rather than answer; every card now offers it (agent-skills `a393b99`).
+- **Yes/no approvals of plans already written need no deck**: one message with the picks got the same answers.
+
+**Options not taken.** (B) park it until `/decide` is reworked, keeping an open plan for a tool just set aside; (C) run round 3 now with today's `/decide`, on a format being replaced by artifacts.
+
+## The experiment, as the plan had it
+
+Álvaro asked (2026-11-21) for a way to take decisions that leaves him the most attention: things he can see (a picture when it helps), always a choice with the preferred option pointed out, and in Ghostaff something as easy as swiping. We tested it on his real decisions, with agent-skills' `decision-deck` skill (a claude.ai page with the cards in a store), and Ghostaff takes the shape that wins. The cards use the same fields as Hoy's card and Órdago's `por-decidir`, so nothing has to be rebuilt.
 
 ## The tension to settle with numbers
 

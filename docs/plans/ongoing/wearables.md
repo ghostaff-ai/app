@@ -103,6 +103,7 @@ Each phase adds its line to connectors.md's checklist (kind A) and goes through 
 4. **Default mode «Solo cuando lo pida»** (Claude's recommendation, Jaime asked for the option that scales best): stores nothing unasked, and what does scale (history, pages) is one tap away.
 5. **Scheduled agents get connectors in this plan** (Jaime, 2026-11-23), phase 3.
 6. **Health data may reach an AI provider outside the EU** (Jaime, 2026-11-23): what an agent reads goes to the space's connected AI account (a Claude subscription, an Anthropic or OpenAI key), as mail or Notion already does; only Vertex AI keeps it in the EU. The storage stays in the EU (invariant 2); the consent screen says the processing may not.
+7. **Scheduled runs get read-only tools now** (Álvaro, 2026-12-09, /advance decision 31, option a): a write outside Ghostaff (mail, a calendar, a connected account) in a scheduled run is refused with a note telling the agent to propose it in its run report, as #200 does. An action card on the run's report for an owner to approve is its own idea, [run-report-action-cards.md](../ideas/run-report-action-cards.md).
 
 ## Open questions
 

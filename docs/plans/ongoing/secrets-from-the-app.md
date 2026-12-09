@@ -37,6 +37,15 @@ Invariants: the value goes app → engine → vault and nowhere else; the model 
 2. **One key, many agents** (decided: the organisation's key, given per agent): a key is the organisation's and any agent can be given it (Órdago's `correo-gmail` is used by Correo and Finanzas), or one key per agent? Recommendation: the organisation's, given per agent.
 3. **Chat agents** (decided: runner agents first; chat agents when a maker needs it): should a chat agent (answering with the model in the engine) be able to use a stored key, through a tool that calls the maker for it without the model seeing the value? Or only runner agents for now? Recommendation: runner agents first; chat agents when a maker needs it.
 
+## Decisions (Álvaro, 2026-12-09, /advance decision 35: slice 3, the picks confirmed)
+
+1. **1a, a card in the report**: an agent missing a key asks for it with a card under its run's report, not also with a tool of its own.
+2. **2a, nothing starts after saving**: storing the key does not start a run; the agent uses it on its next one.
+3. **3a, a check where the maker offers a free call**: a new key is tried first with a read-only call; a refused key writes nothing.
+4. **4a, guides' secrets later**: guides writing the same kind of key is not part of this plan.
+
+Already built in #215 (e6d42c6); recorded here as decided.
+
 ## Slices
 
 1. The metadata table, Conexiones › Claves (add, replace, remove), and `org set-secret` writing the same row. Checked: Jaime replaces Órdago's `elevenlabs` from his phone on the beta and Productor's next run uses it.

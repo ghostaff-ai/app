@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-12-01): «conectar el correo lo veo como algo súper básico… esto tiene que poderse hacer desde dirección»; on 2026-12-01 his own Gmail needed Claude Code, the beta database and the vault
 **Gate:** blocked:Jaime on beta from his phone — slice 2's check («conecta mi correo» to Dirección, connect a second Gmail in the card, the first answer arrives without leaving the chat), and slice 1's move of his own mailbox with a new app password, then dropping CORREO_JAIMERUBIO3000_PASSWORD
-**Next:** slice 2 is on beta (#211, 7e020e4: the mailbox form in the chat card, a card for another mailbox, pasted app passwords taken out). After Jaime's check, slice 3: drop the mail variables of Órdago's Correo and Finanzas, on a founder's word (asked of Álvaro as /advance decision 34, 2026-12-09); runner runs already get the mail reading tools (#200)
+**Next:** slice 2 is on beta (#211, 7e020e4: the mailbox form in the chat card, a card for another mailbox, pasted app passwords taken out). Slice 3 is decided (Álvaro, /advance decision 34, 2026-12-09): once a beta runner run since the 2026-12-09 deploy ends success with the mail reading tools (#200; the soak in wearables.md, Desarrollo at 01:00 UTC on 2026-12-10), drop the mail-password variables of Órdago's Correo and Finanzas. Jaime's checks of slices 1–2 on beta are what remains for him
 
 ## Goal
 
@@ -69,6 +69,7 @@ Each as recommended:
 2. **Whose is a mailbox?** The organisation's, given per agent through `agents.accounts` (Órdago's Gmail is used by Correo and Finanzas), or one agent's, as a guided access is? Decided: **the organisation's**, like every connector.
 3. **Sending.** Never (drafts only, the person sends from their mail app, as `ordago-mail` and the Microsoft card do), or sending with an approval card per message? Decided: **drafts only in v1**; sending with approval as its own slice once someone misses it. With drafts the worst a wrong tool call does is a draft nobody sends.
 4. **The variable on the runner.** Once the tools exist, take `CORREO_JAIMERUBIO3000_PASSWORD` off Jaime's Dirección row (and later Correo's and Finanzas' in Órdago), so no agent holds a mail password? Decided: **yes for Jaime's at once**; Órdago's when its runner agents get engine tools (slice 3).
+5. **Órdago's Correo and Finanzas drop their mail variables** (Álvaro, 2026-12-09, /advance decision 34): yes, read mail through the connected mailboxes, once a beta runner run since the 2026-12-09 deploy has ended success with the mail tools (#200).
 
 ## Slices
 

@@ -1,8 +1,8 @@
 # Two environments: beta from develop, production from main
 
 **Priority:** high — production will hold customers' AI keys and mailboxes; today the only engine talks to the beta database, and deploys are run by hand
-**Gate:** decision:when is the first release: `develop` merged into `main`, which brings production up from CI?
-**Next:** once a founder sets it, land `develop` into `main` and check production's `/health`. Beta already deploys from CI green (#42 was closed; the «Beta» workflow ran green on 2026-12-08)
+**Gate:** blocked:a founder lands `develop` into `main` (the first release, decided: now, production up empty); that step stays a founder's
+**Next:** a founder lands `develop` into `main` this week; CI migrates production's Supabase and deploys the runner and the engine; then `setup-record-store.sh prod` and production's `/health`. Production holds no organisation yet: Órdago stays on beta and its move is a later sitting, rehearsed on a production that already works. Beta already deploys from CI green (the «Beta» workflow ran green on 2026-12-08)
 
 Jaime (2026-11-22): one Google Cloud project and one Supabase per environment, set up as Órdago's: merge to `develop` brings up beta, merge to `main` brings up production. Front 1 of [ordago-as-customer.md](ordago-as-customer.md). It replaces the proposal in [build-first-version.md](build-first-version.md#environments-beta-and-production) of 2026-11-15.
 
@@ -34,6 +34,7 @@ On green CI on each branch, the workflow for that environment: applies Supabase 
 4. **Repository secrets with a `_BETA` / `_PROD` suffix**, since the `ghostaff-ai` organisation is on GitHub's free plan (no environment secrets on a private repo). **Google enforces the branch**: each project's Workload Identity provider accepts only `ghostaff-ai/app` from `develop` (beta) or `main` (production), so a run on `develop` cannot touch production even with the repository's secrets.
 5. **Setup apart from deploy**: a one-time setup per environment (APIs, service accounts, roles, Workload Identity, secrets), run by a person; the deploy (build, push, deploy, tick) is what CI runs on every merge.
 6. **Beta moves without a gap**: the new engine, runner and tick come up in `ghostaff-beta` first, then the beta app gets the new engine URL over the air, and only then is the old one removed from `ghostaff-prod`. The beta Supabase does not change.
+7. **The first release is now, production up empty** (Álvaro, 2026-12-09, /advance decision 1): a founder lands `develop` into `main` this week, and production comes up holding no organisation. Órdago stays on beta; its move (and the record cut) is its own later sitting. The 900-commit first deploy happens while nobody depends on it.
 
 ## Steps
 
