@@ -5,7 +5,13 @@
 #   magick icon-t.png -background '#0b0b0f' -flatten -alpha off icon.png
 # The Android adaptive foreground (visible in its centre 2/3) with:
 #   blender -b -P render.py -- adaptive-foreground.png 0.8 0.15 none 0.5 1.95 0
-# favicon.png is icon.png at 48x48.
+# notification-icon.png (Android's status-bar icon) is logo.png's shape as a white silhouette, eyes cut out:
+#   magick logo.png -alpha extract -threshold 50% -morphology close disk:3 -fill black \
+#     -draw "ellipse 165,105 14,23 0,360" -draw "ellipse 222,107 15,24 0,360" mask.png
+#   magick mask.png -background white -alpha shape -trim +repage -gravity center -background none \
+#     -resize 352x352 -extent 384x384 -resize 96x96 -define png:color-type=6 notification-icon.png
+# favicon.png is that silhouette (at 150px, before the 96x96 step) centred on a 192px #0b0b0f tile with
+#   40px corners, resized to 48x48: a bare white ghost would vanish on a light browser tab.
 # logo.png (the sign-in screen's logo) is the adaptive foreground's centre 560px, at 384:
 #   magick adaptive-foreground.png -gravity center -crop 560x560+0+0 +repage -resize 384x384 logo.png
 import bpy, sys, math
