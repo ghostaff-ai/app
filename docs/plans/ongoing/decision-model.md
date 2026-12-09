@@ -1,8 +1,8 @@
 # The decision model: options, stakes, the agent that asks, and decisions from the chat
 
 **Priority:** high — step 3 of [three-tabs.md](../ongoing/three-tabs.md) (decision 8); the deck is only as good as what a decision can say
-**Gate:** none
-**Next:** wake a chat agent when a decision it asked is answered (Progress, «Open»: a small trigger of its own); then retire this plan. PRs 1–3 landed
+**Gate:** soak:a decision a chat agent asks on beta (pedir_decision) is answered, then agent_woken_at is set once and the agent takes one turn in that chat (beta had no chat-asked decision on 2026-12-09)
+**Next:** after someone on beta answers a decision an agent asked in its chat, read-only: `bash scripts/db-admin.sh beta GET '/rest/v1/decisions?select=id,question,answered_at,written_back_at,agent_woken_at,origin_message&origin_message=not.is.null&answer=not.is.null&order=answered_at.desc&limit=5'`; expect agent_woken_at a few minutes after written_back_at and one agent message after it; then retire this plan and three-tabs.md. The wake is on beta (#199, 0b45658; engine-00129-gix)
 
 Álvaro asked (2026-11-23) for decisions to be «really modelled in our system». As of `d80952f` (2026-11-24) a decision is a row copied from a `por-decidir/*.yaml` file in an organisation's record on GitHub, answered only OK or No, with the asking agent as free text (`proposed_by`). Three consequences:
 
