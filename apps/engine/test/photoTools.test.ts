@@ -39,6 +39,17 @@ describe('photoTools', () => {
     expect((await empty.run(PHOTO_VIEW, {})).content).toContain('Aún no tienes foto');
     const kept = photoTools(deps().d, repo({ 'agentes/cuentas/foto.yaml': GOOD }).r, ctx);
     expect((await kept.run(PHOTO_VIEW, {})).content).toContain('titulo: Activos');
+    expect((await kept.run(PHOTO_VIEW, {})).content).not.toContain('Ghostaff no');
+  });
+
+  it('says under the photo what Ghostaff can’t draw of it: a block by its place, the proposal by its reason', async () => {
+    const motivo = 'm'.repeat(201);
+    const file = `${GOOD}  - { tipo: cifra, titulo: Sin valor }\npropuesta:\n  motivo: ${motivo}\n  bloque: { tipo: cifra, titulo: Otra, valor: 1 }\n`;
+    const out = (await photoTools(deps().d, repo({ 'agentes/cuentas/foto.yaml': file }).r, ctx).run(PHOTO_VIEW, {})).content;
+    expect(out).toContain('- el bloque 2: valor debe ser un número');
+    expect(out).toContain('- la propuesta: motivo pasa de 200 caracteres');
+    const broken = (await photoTools(deps().d, repo({ 'agentes/cuentas/foto.yaml': 'bloques: 3\n' }).r, ctx).run(PHOTO_VIEW, {})).content;
+    expect(broken).toContain('Ghostaff no puede leer este fichero: falta la lista bloques.');
   });
 
   it('commits a good photo signed for whom it works, and shows it at once', async () => {

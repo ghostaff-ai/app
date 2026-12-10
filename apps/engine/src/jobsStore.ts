@@ -2,7 +2,7 @@
 // Cloud Run's API as the engine's own service account, which Órdago's project
 // lets start each agent's job (`lanzan` in ghostaff-ai/agents' proyecto.yaml).
 
-import { limitsFromRow, secretLabelFromName } from '@ghostaff/shared';
+import { limitsFromRow, secretLabelFromName, type SkippedBlock } from '@ghostaff/shared';
 import type { AgentRepo, AgentSecrets } from '@ghostaff/shared/record';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { GoogleAuth } from 'google-auth-library';
@@ -228,6 +228,22 @@ export function supabaseRunnerStore(admin: SupabaseClient): RunnerStore {
         if (row && row.stored_at !== null && row.status === 'ok') return [];
         return [{ name, label: row?.label ?? secretLabelFromName(name) }];
       });
+    },
+    async unreadFiles(agentId) {
+      type Row = { skipped: SkippedBlock[] | null; error: string | null };
+      type Named = Row & { name: string };
+      const [photo, trays, collections] = await Promise.all([
+        admin.from('agent_photos').select('skipped, error').eq('agent_id', agentId).maybeSingle<Row>(),
+        admin.from('trays').select('name, skipped, error').eq('agent_id', agentId).order('name').returns<Named[]>(),
+        admin.from('collections').select('name, skipped, error').eq('agent_id', agentId).order('name').returns<Named[]>(),
+      ]);
+      const file = <T extends Row>(r: T) => ({ ...r, skipped: r.skipped ?? [] });
+      const p = check(photo);
+      return {
+        photo: p ? file(p) : null,
+        trays: (check(trays) ?? []).map(file),
+        collections: (check(collections) ?? []).map(file),
+      };
     },
     async runnerAgent(agentId) {
       const r = check(await admin.from('agents').select(RUNNER_AGENT).eq('id', agentId).or(ON_RUNNER).maybeSingle<RunnerAgentRow>());

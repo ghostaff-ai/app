@@ -443,7 +443,7 @@ function CohortsView({ b }: { b: CohortsBlock }) {
 }
 
 export function PhotoView({ photo, agentName }: { photo: AgentPhoto; agentName: string }) {
-  // A proposal it couldn't draw is the agent's to fix (photo_write tells it), not a block missing here.
+  // A proposal it couldn't draw is the agent's to fix (photo_write, or its next run's prompt, tells it), not a block missing here.
   const skipped = photo.skipped.filter((s) => s.index >= 0).length;
   return (
     <View testID="agent-photo">

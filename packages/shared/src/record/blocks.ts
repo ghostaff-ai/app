@@ -254,5 +254,6 @@ export function blockTypesFormat(): string[] {
     `- \`tabla\`: titulo, columnas (hasta ${L.columns}) y filas (hasta ${L.rows}), cada fila con tantas celdas como columnas.`,
     `- \`cohortes\`: titulo, unidad (casi siempre %), periodo (mes o semana), destacar (la cohorte a resaltar; si no, la más reciente) y filas (hasta ${L.cohorts}, de la más antigua a la más reciente), ` +
       `cada una con cohorte (su etiqueta, «oct 2026») y valores (el de cada periodo desde que empezó: 0, 1, 2…, hasta ${L.periods}). Por ejemplo, de cada mes de alta, qué parte sigue activa cada mes después.`,
+    `Cada texto de un bloque (titulo, unidad, periodo, detalle, una etiqueta, una celda…) tiene como mucho ${L.text} caracteres: un bloque con uno más largo no se dibuja.`,
   ];
 }

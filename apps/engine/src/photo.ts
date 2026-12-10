@@ -11,6 +11,7 @@ import { gitBlobSha } from './memory';
 import type { PhotoRow, RecordRepo } from './recordSync';
 import type { AgentTools, ToolSpec } from './tools';
 import { log } from './log';
+import { viewNote } from './unreadFiles';
 
 export const PHOTO_VIEW = 'photo_view';
 export const PHOTO_WRITE = 'photo_write';
@@ -159,7 +160,7 @@ export function photoTools(
     if (name === PHOTO_VIEW) {
       const head = await repo.head();
       const file = await repo.file(path, head.sha);
-      return file === null ? `Aún no tienes foto (\`${path}\`).` : `\`${path}\`:\n\n${file}`;
+      return file === null ? `Aún no tienes foto (\`${path}\`).` : `\`${path}\`:\n\n${file}${viewNote(() => readPhoto(file), 'el bloque')}`;
     }
     if (typeof input.yaml !== 'string' || !input.yaml.trim()) throw new PhotoRefusal('Falta `yaml`, el fichero entero como texto.');
     return write(input.yaml);

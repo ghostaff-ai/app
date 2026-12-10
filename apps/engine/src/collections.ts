@@ -20,6 +20,7 @@ import {
   writeCollectionMoves,
 } from '@ghostaff/shared/record';
 import { log } from './log';
+import { viewNote } from './unreadFiles';
 import type { RecordChange, RecordRepo, RecordSyncStore } from './recordSync';
 import { type AgentTools, TOOL_OUTPUT_LIMIT, type ToolSpec } from './tools';
 
@@ -303,7 +304,7 @@ export function collectionTools(
       if (Buffer.byteLength(file, 'utf8') > CHAT_COLLECTION_BYTES) {
         return `\`${path}\` es demasiado grande para leerla entera aquí. ${summary(name, file)}\nCámbiala en tus ejecuciones.`;
       }
-      return `\`${path}\`:\n\n${file}`;
+      return `\`${path}\`:\n\n${file}${viewNote(() => readCollection(file), 'el elemento')}`;
     }
     const names = (await repo.files(dir, head.sha)).flatMap((f) => {
       const n = collectionNameOf(f.name);

@@ -33,7 +33,7 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
   let admin: SupabaseClient;
   const orgId = randomUUID();
   // Each test its own agent: an agent holds one running run with a nonce at a time.
-  const agents = { busy: randomUUID(), spec: randomUUID(), pause: randomUUID(), stale: randomUUID(), schedule: randomUUID(), chat: randomUUID(), job: randomUUID(), fills: randomUUID() };
+  const agents = { busy: randomUUID(), spec: randomUUID(), pause: randomUUID(), stale: randomUUID(), schedule: randomUUID(), chat: randomUUID(), job: randomUUID(), fills: randomUUID(), unread: randomUUID() };
   const identity = `redes-${orgId.slice(0, 8)}@ordago-test.iam.gserviceaccount.com`;
 
   const check = <T>(r: { data: T; error: unknown }): T => {
@@ -54,6 +54,7 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
         { id: agents.schedule, org_id: orgId, name: 'Cinco', ghost: 'base', department: 'direccion', slug: 'cinco', schedule: '0 9 * * *', ...ours },
         { id: agents.chat, org_id: orgId, name: 'Charla', ghost: 'base', department: 'marketing', slug: 'charla' },
         { id: agents.fills, org_id: orgId, name: 'Seis', ghost: 'base', department: 'producto', slug: 'seis', fills_spare: true, ...ours },
+        { id: agents.unread, org_id: orgId, name: 'Siete', ghost: 'base', department: 'marketing', slug: 'siete', ...ours },
         {
           id: agents.job,
           org_id: orgId,
@@ -74,6 +75,27 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
 
   afterAll(async () => {
     if (admin) await admin.from('organizations').delete().eq('id', orgId);
+  });
+
+  it('reads what the sync left unread of an agent’s photo, trays and collections, and nothing of another’s', async () => {
+    const store = supabaseRunnerStore(admin);
+    expect(await store.unreadFiles(agents.unread)).toEqual({ photo: null, trays: [], collections: [] });
+    const proposal = { index: -1, reason: 'la propuesta: motivo pasa de 200 caracteres' };
+    check(await admin.from('agent_photos').insert({ agent_id: agents.unread, org_id: orgId, sha: 'a', skipped: [proposal] }));
+    const actions = [{ id: 'si', label: 'Sí' }, { id: 'no', label: 'No' }];
+    check(
+      await admin.from('trays').insert([
+        { org_id: orgId, agent_id: agents.unread, name: 'radar', title: 'Radar', actions, sha: 'b', error: 'no es YAML válido' },
+        { org_id: orgId, agent_id: agents.busy, name: 'otra', title: 'Otra', actions, sha: 'c', error: 'de otro agente' },
+      ]),
+    );
+    const stages = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
+    check(await admin.from('collections').insert({ org_id: orgId, agent_id: agents.unread, name: 'organizadores', title: 'Organizadores', stages, sha: 'd', skipped: [{ index: 0, reason: 'falta fase' }] }));
+    expect(await store.unreadFiles(agents.unread)).toEqual({
+      photo: { skipped: [proposal], error: null },
+      trays: [{ name: 'radar', skipped: [], error: 'no es YAML válido' }],
+      collections: [{ name: 'organizadores', skipped: [{ index: 0, reason: 'falta fase' }], error: null }],
+    });
   });
 
   it('an Órdago job is found by its agent and by its service account, any case', async () => {

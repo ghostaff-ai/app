@@ -34,6 +34,7 @@ import {
   startScheduled,
 } from '../src/runner';
 import type { SpareStore } from '../src/spareCredit';
+import type { UnreadFiles } from '../src/unreadFiles';
 import { type AgentTools, NO_TOOLS } from '../src/tools';
 import { NO_WRITES_IN_RUN, readOnly } from '../src/runTools';
 import { agentSecretName, aiSecretName, legacyAiSecretName, MemoryVault } from '../src/vault';
@@ -119,6 +120,8 @@ function setup(
   const runs = new Map<string, RunRecord & { summary?: string | null; specFetchedAt?: string; deadlineAt?: string; startedAt?: string; turns?: number | null; ending?: string | null }>();
   const skipped: Array<{ agentId: string; reason: SkipReason }> = [];
   const notedSecrets: Array<{ orgId: string; used: string[]; missing: string[] }> = [];
+  // What the sync left in agent_photos, trays and collections, by agent.
+  const unread = new Map<string, UnreadFiles>();
   const ciAsked: Array<[number, string]> = [];
   const notices: string[] = [];
   const noticeCards: unknown[][] = [];
@@ -319,6 +322,7 @@ function setup(
       for (const name of names) if ((await vault.get(agentSecretName(orgId, name))) === null) out.push({ name, label: `Clave ${name}` });
       return out;
     },
+    unreadFiles: async (agentId) => unread.get(agentId) ?? { photo: null, trays: [], collections: [] },
   };
   // The buckets, the runs' lists and the posted messages, in memory (runOutbox.ts); a stored file's key is <bucket>:<path>.
   const bucket = new Map<string, { bytes: number; mediaType: string }>();
@@ -433,7 +437,7 @@ function setup(
   const report = (body: unknown, as = RUNNER) => post('/runs/report', as, body);
   return {
     ask, reply, asked, fetchSpec, report, post, stored, app, updates, launched, runs, notices, agents, vault, chatDeps, jobDeps, used, subscriptionOf, deleted, thread, tokenAccess, limits,
-    skipped, ciAsked, notedSecrets, noticeCards,
+    skipped, ciAsked, notedSecrets, noticeCards, unread,
     bucket, runOutbox, posted,
     setNow: (d: Date) => {
       now = d;
@@ -805,6 +809,32 @@ describe('the organisation’s secrets in a run', () => {
     await store(t, ORG, 'correo-gmail', 'abcd efgh ijkl mnop');
     await specOf(t);
     expect(t.notedSecrets).toEqual([{ orgId: ORG, used: ['correo-gmail'], missing: ['correo-info'] }]);
+  });
+
+  it('tells the run what the sync could not read of its photo, trays and collections, to fix it', async () => {
+    const t = setup();
+    t.unread.set(LEGAL, {
+      photo: { skipped: [{ index: -1, reason: 'la propuesta: motivo pasa de 200 caracteres' }, { index: 2, reason: 'elementos[0].detalle\npasa de 200 caracteres' }], error: null },
+      trays: [{ name: 'radar', skipped: [], error: 'no es YAML válido: línea 3' }],
+      collections: [{ name: 'organizadores', skipped: [{ index: 0, reason: '«x»: falta fase' }], error: null }],
+    });
+    const { prompt } = await specOf(t);
+    expect(prompt).toContain('Corrígelo en esta ejecución:');
+    expect(prompt).toContain('- `agentes/legal/foto.yaml`: la propuesta: motivo pasa de 200 caracteres\n');
+    expect(prompt).toContain('- `agentes/legal/foto.yaml`: el bloque 3: elementos[0].detalle pasa de 200 caracteres');
+    expect(prompt).toContain('- `agentes/legal/bandejas/radar.yaml` no se puede leer: no es YAML válido: línea 3. Se sigue viendo su última versión buena.');
+    expect(prompt).toContain('- `agentes/legal/colecciones/organizadores.yaml`: el elemento 1: «x»: falta fase');
+  });
+
+  it('says nothing of its files when the sync read them whole, or when they cannot be told', async () => {
+    const t = setup();
+    t.unread.set(LEGAL, { photo: { skipped: [], error: null }, trays: [{ name: 'radar', skipped: [], error: null }], collections: [] });
+    expect((await specOf(t)).prompt).not.toContain('Corrígelo en esta ejecución');
+    const u = setup();
+    u.jobDeps.runner!.store.unreadFiles = async () => {
+      throw new Error('db down');
+    };
+    expect((await specOf(u)).prompt).not.toContain('Corrígelo en esta ejecución');
   });
 
   it('a run whose row names no key notes nothing', async () => {
