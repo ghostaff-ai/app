@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Composer, ReadOnlyComposer } from '@/components/chat/Composer';
 import { barsThatFit } from '@/components/chat/RecordingBar';
 import { saveDraft } from '@/lib/drafts';
+import { claimPlayback, releasePlayback } from '@/lib/playback';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 
 // expo-audio is a native module: a recorder that records nothing and a permission we can flip.
@@ -316,6 +317,16 @@ describe('Composer voice notes', () => {
     expect(onVoiceNote).not.toHaveBeenCalled();
     expect(screen.getByText('La nota es demasiado corta.')).toBeTruthy();
     expect(mockDelete).toHaveBeenCalled();
+  });
+
+  it('pauses the audio playing when the mic is pressed, as in WhatsApp', async () => {
+    const player = { pause: jest.fn() };
+    claimPlayback(player);
+    await setup(jest.fn());
+    await record();
+    expect(player.pause).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('recording-locked')).toBeTruthy();
+    releasePlayback(player);
   });
 
   it('cancelling goes back to the box and never sends', async () => {

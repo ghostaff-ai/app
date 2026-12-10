@@ -4,6 +4,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { foldLevels } from '@ghostaff/shared';
+import { pausePlayback } from '@/lib/playback';
 
 // Voice notes (voice.md), as in WhatsApp (chat-like-whatsapp.md): hold the
 // mic, speak, let go; or lock it and record hands-free, with pause. The note
@@ -254,6 +255,8 @@ export function useVoiceNote({ send }: { send: (note: RecordedNote) => Promise<v
     // Claimed now so a second press can't start another, and so that the
     // background event Android's permission dialog causes finds nothing to stop.
     phase.current = 'starting';
+    // An audio playing in the chat pauses at the press, keeping its place, as in WhatsApp.
+    pausePlayback();
     try {
       const { granted } = await requestRecordingPermissionsAsync();
       if (!granted) {
