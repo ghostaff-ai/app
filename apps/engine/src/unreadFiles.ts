@@ -30,16 +30,25 @@ const reason = (s: string) => {
   return one.length > REASON_CHARS ? `${one.slice(0, REASON_CHARS - 1)}…` : one;
 };
 
+/** How an agent is told where a skipped thing is: «el bloque 3: …», from 1; a photo's proposal is -1, and its
+ *  reason already says «la propuesta: …». */
+export const skippedLine = (s: SkippedBlock, part: string): string => `${s.index < 0 ? '' : `${part} ${s.index + 1}: `}${reason(s.reason)}`;
+
+/** Said of a file the sync could not read: Ghostaff keeps showing what it last read of it, when there was any. */
+const STILL_SHOWN = 'Se sigue viendo lo último que se pudo leer de él, si lo hubo.';
+
 /** The section of a run's prompt that names what wasn't read, or null when every file was read whole. */
 export function unreadLines(slug: string, u: UnreadFiles | null): string | null {
   if (!u) return null;
   const lines: string[] = [];
   const add = (path: string, f: UnreadFile, part: string) => {
-    if (f.error) lines.push(`- \`${path}\` no se puede leer: ${reason(f.error)}. Se sigue viendo su última versión buena.`);
-    for (const s of f.skipped) {
-      // A photo's proposal is -1, and its reason already says «la propuesta: …».
-      lines.push(`- \`${path}\`: ${s.index < 0 ? '' : `${part} ${s.index + 1}: `}${reason(s.reason)}`);
+    // A file that can't be read keeps the skipped items of its last good version, whose places no longer match
+    // the file: only its error is worth fixing.
+    if (f.error) {
+      lines.push(`- \`${path}\` no se puede leer: ${reason(f.error)}. ${STILL_SHOWN}`);
+      return;
     }
+    for (const s of f.skipped) lines.push(`- \`${path}\`: ${skippedLine(s, part)}`);
   };
   if (u.photo) add(agentPhotoPath(slug), u.photo, 'el bloque');
   for (const t of u.trays) add(trayPath(slug, t.name), t, 'el elemento');
@@ -62,10 +71,10 @@ export function viewNote(read: () => { skipped: SkippedBlock[] }, part: string):
   try {
     skipped = read().skipped;
   } catch (e) {
-    return `\n\nGhostaff no puede leer este fichero: ${reason(e instanceof Error ? e.message : String(e))}. Se sigue viendo su última versión buena.`;
+    return `\n\nGhostaff no puede leer este fichero: ${reason(e instanceof Error ? e.message : String(e))}. ${STILL_SHOWN}`;
   }
   if (!skipped.length) return '';
-  const lines = skipped.slice(0, UNREAD_LINES).map((s) => `- ${s.index < 0 ? '' : `${part} ${s.index + 1}: `}${reason(s.reason)}`);
+  const lines = skipped.slice(0, UNREAD_LINES).map((s) => `- ${skippedLine(s, part)}`);
   if (skipped.length > lines.length) lines.push(`- y ${skipped.length - lines.length} más.`);
   return `\n\nGhostaff no enseña esto de este fichero (el número es su lugar en la lista, desde 1):\n${lines.join('\n')}`;
 }

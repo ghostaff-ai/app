@@ -21,6 +21,17 @@ describe('unreadLines', () => {
     ]);
   });
 
+  it('names only the error of a file it cannot read: the skipped items it keeps are of its last good version', () => {
+    const out = unreadLines('comercial', {
+      photo: null,
+      trays: [{ name: 'radar', skipped: [{ index: 3, reason: 'falta titulo' }], error: 'no es YAML válido' }],
+      collections: [],
+    })!;
+    expect(out.split('\n').slice(1)).toEqual([
+      '- `agentes/comercial/bandejas/radar.yaml` no se puede leer: no es YAML válido. Se sigue viendo lo último que se pudo leer de él, si lo hubo.',
+    ]);
+  });
+
   it('keeps the prompt bounded: at most UNREAD_LINES problems, then how many more, each reason on one short line', () => {
     const skipped = Array.from({ length: UNREAD_LINES + 5 }, (_, i) => ({ index: i, reason: `${'x'.repeat(400)}\nmás` }));
     const out = unreadLines('organico', { photo: null, trays: [], collections: [{ name: 'piezas', skipped, error: null }] })!;
@@ -42,6 +53,6 @@ describe('viewNote', () => {
       viewNote(() => {
         throw new Error('no es YAML válido');
       }, 'el bloque'),
-    ).toBe('\n\nGhostaff no puede leer este fichero: no es YAML válido. Se sigue viendo su última versión buena.');
+    ).toBe('\n\nGhostaff no puede leer este fichero: no es YAML válido. Se sigue viendo lo último que se pudo leer de él, si lo hubo.');
   });
 });
