@@ -620,6 +620,73 @@ export async function removeGuidedAccess(deps: GuideDeps, userId: string, id: un
   return { removed: true };
 }
 
+/** A queued credential: its guide's id, as the vault names it (migration 20261210400000_guided_secret_orphans.sql). */
+export interface GuidedSecretOrphan {
+  orgId: string;
+  guideId: string;
+}
+
+/** The queue of guided credentials whose guide or access was deleted or replaced. */
+export interface GuidedSecretOrphans {
+  /** Up to `max` credentials queued before `queuedBefore` that nothing uses any more, oldest first. */
+  due(max: number, queuedBefore: Date): Promise<GuidedSecretOrphan[]>;
+  /** Takes one off the queue, once the vault no longer has it. */
+  forget(o: GuidedSecretOrphan): Promise<void>;
+  /** Sends one the vault refused to the back of the queue, so it never holds up the rest. */
+  postpone(o: GuidedSecretOrphan): Promise<void>;
+}
+
+/** How many credentials one tick removes at most. */
+export const GUIDED_SECRET_SWEEP_MAX = 50;
+
+/**
+ * How long a queued credential waits before it is due: a grant under way when
+ * its guide was deleted (the vault written, the access not yet inserted) has
+ * finished well before, so the sweep never takes a credential an access is about to read.
+ */
+export const GUIDED_SECRET_GRACE_MS = 15 * 60_000;
+
+/**
+ * The tick's sweep: the credentials of guides and accesses that were deleted
+ * (an agent, a conversation or an organisation removed) or replaced go from the
+ * vault. One the vault fails to remove goes to the back of the queue, logged,
+ * and the rest still go. How many went.
+ */
+export async function sweepGuidedSecrets(orphans: GuidedSecretOrphans, vault: Pick<Vault, 'remove'>, now: Date = new Date(), max = GUIDED_SECRET_SWEEP_MAX): Promise<number> {
+  let removed = 0;
+  for (const o of await orphans.due(max, new Date(now.getTime() - GUIDED_SECRET_GRACE_MS))) {
+    try {
+      await vault.remove(guidedSecretName(o.orgId, o.guideId));
+    } catch (e) {
+      log.error('engine.guide.secret.sweep.failed', { orgId: o.orgId, guideId: o.guideId, error: nameOnly(e) });
+      await orphans.postpone(o);
+      continue;
+    }
+    await orphans.forget(o);
+    removed++;
+  }
+  return removed;
+}
+
+/** The queue over Supabase with the service role. */
+export function supabaseGuidedSecretOrphans(admin: SupabaseClient): GuidedSecretOrphans {
+  return {
+    async due(max, queuedBefore) {
+      const { data, error } = await admin.rpc('guided_secret_orphans_due', { max_rows: max, queued_before: queuedBefore.toISOString() });
+      if (error) throw error;
+      return ((data ?? []) as { org_id: string; guide_id: string }[]).map((r) => ({ orgId: r.org_id, guideId: r.guide_id }));
+    },
+    async forget(o) {
+      const { error } = await admin.from('guided_secret_orphans').delete().eq('org_id', o.orgId).eq('guide_id', o.guideId);
+      if (error) throw error;
+    },
+    async postpone(o) {
+      const { error } = await admin.from('guided_secret_orphans').update({ queued_at: new Date().toISOString() }).eq('org_id', o.orgId).eq('guide_id', o.guideId);
+      if (error) throw error;
+    },
+  };
+}
+
 /**
  * A done guide, for the agent to go on once (`resumeInThread` in chat.ts).
  * Refused while it is not done (a member's grant waits for an owner), and once it went on.

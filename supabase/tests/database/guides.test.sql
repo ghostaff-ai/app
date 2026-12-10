@@ -3,7 +3,7 @@
 -- a member reads their organisation's, never another's, and it always belongs
 -- to an agent.
 begin;
-select plan(13);
+select plan(20);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -80,9 +80,26 @@ select throws_ok($$ update public.connections set hint = 'hack' where kind = 'gu
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000c", "role": "authenticated"}';
 select is((select hint from public.connections where kind = 'guided'), 'carla', 'another organisation sees only its own guided access');
 select throws_ok($$ select count(*) from public.guides $$, '42501', null, '... and no guide either');
+select throws_ok($$ select count(*) from public.guided_secret_orphans $$, '42501', null, '... nor the queue of deleted guides'' credentials');
+select throws_ok($$ delete from public.guided_secret_orphans $$, '42501', null, '... nor empty it');
+select throws_ok($$ select * from public.guided_secret_orphans_due(10, now()) $$, '42501', null, '... nor ask which credentials are due');
 
 reset role;
 select is((select status from public.guides), 'open', 'the guide is still open');
+
+-- Deleting the workshop's agent takes its access and queues the credential it names.
+delete from public.agents where id = '20000000-0000-0000-0000-000000000002';
+select is((select count(*)::integer from public.guided_secret_orphans where org_id = '10000000-0000-0000-0000-000000000002'), 0,
+  'an access that names no guide queues nothing');
+-- Deleting the bakery's agent takes its guide and its access: one credential queued, and due.
+delete from public.agents where id = '20000000-0000-0000-0000-000000000001';
+select is((select array_agg(guide_id) from public.guided_secret_orphans where org_id = '10000000-0000-0000-0000-000000000001'), array['50000000-0000-0000-0000-000000000001'],
+  'the guide and its access queue their credential once');
+select is_empty($$ select * from public.guided_secret_orphans_due(10, now() - interval '1 minute') $$,
+  'one queued after the time asked for is not due yet');
+select results_eq($$ select org_id, guide_id from public.guided_secret_orphans_due(10, now() + interval '1 second') $$,
+  $$ values ('10000000-0000-0000-0000-000000000001'::uuid, '50000000-0000-0000-0000-000000000001'::text) $$,
+  'nothing names it any more, so it is due');
 
 select * from finish();
 rollback;

@@ -16,7 +16,7 @@ import { spawnSetupToken } from './claudeCode';
 import { CONNECTORS } from '@ghostaff/shared';
 import { googleOAuth, googleTools } from './google';
 import { guidedToolsFor, supabaseGuidedStore } from './guidedAccounts';
-import { supabaseGuideStore } from './guides';
+import { supabaseGuidedSecretOrphans, supabaseGuideStore, sweepGuidedSecrets } from './guides';
 import { googleBusinessTools } from './googleBusiness';
 import { googleInsightsTools } from './googleInsights';
 import { instagramOAuth, instagramTools } from './instagram';
@@ -287,6 +287,8 @@ const guided = supabaseGuidedStore(admin);
 const guidedTools = (orgId: string, agentId: string) => guidedToolsFor(guided, vault, orgId, agentId);
 // The guides that give them (guides.ts): started from a reply, driven by the app through the engine.
 const guideStore = supabaseGuideStore(admin);
+// The credentials of guides and accesses deleted with their agent, conversation or organisation, for the tick to remove.
+const guidedSecretOrphans = supabaseGuidedSecretOrphans(admin);
 const chatStore = supabaseChatStore(admin, { afterAgentWrite });
 // What the people said in General, summarised by day (generalDigest.ts).
 const generalStore = supabaseGeneralStore(admin, (threadId, q) => chatStore.searchMessages(threadId, q));
@@ -418,6 +420,7 @@ const cron = {
       },
       expired: { run: () => expireRuns(chatDeps, jobs), fallback: 0 },
       transcriptsSwept: { run: () => sweepTranscripts(runner), fallback: 0 },
+      guidedSecretsSwept: { run: () => sweepGuidedSecrets(guidedSecretOrphans, vault), fallback: 0 },
       // Before the timetable: a paused run holds its agent, and carries on before anything new starts.
       resumed: { run: () => resumeDue(chatDeps, jobs), fallback: 0 },
       // Replies paused because every AI account was at its limit (chat.ts).
