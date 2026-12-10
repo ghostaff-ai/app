@@ -1,8 +1,8 @@
 # Usage data for Ghostaff's own Producto
 
-**Priority:** high — Ghostaff's Producto can't start without data, and Álvaro wants it built properly, not worked around
-**Gate:** none — decided by Álvaro, 2026-12-09
-**Next:** once the beta has a night of screen visits in `usage.events`, create Ghostaff's Producto through the platform (`apps/sync/projects/ghostaff/agentes/`) and check one of its runs reads the dataset with `bq`
+**Priority:** low — the data is built and fills itself; Ghostaff's Producto waits for the first outside customers
+**Gate:** blocked:the first outside customers — with only the founders using Ghostaff, usage analysis says little (Álvaro, 2026-12-10)
+**Next:** when the first outside customers arrive, create Ghostaff's Producto through the platform (`apps/sync/projects/ghostaff/agentes/`) and check one of its runs reads the dataset with `bq`. Meanwhile the agents' own health is [agent-health-check.md](../ideas/agent-health-check.md)
 
 Álvaro (2026-12-09) wants Ghostaff's own Producto to analyse how the product is used at night, as Órdago's Producto
 reads `ordago_bi`. He asked for the long-term setup, «no workaround». This absorbs the idea
@@ -73,3 +73,7 @@ Production's Supabase was found paused on 2026-12-09: the prod dataset stays emp
   with `usage-reader.sh beta` (reader on `ghostaff-beta:usage`, job user on `ghostaff-beta`). ghostaff-ai/web#6 merged
   with «24 meses» confirmed. Retention 24 months: `setup-env.sh` sets the dataset's default partition expiration and
   updates existing tables (730 days); applied to the beta by hand the same day (`daily_counts` checked).
+- **2026-12-10, Producto put off (Álvaro).** With only the two founders using Ghostaff, a nightly usage analyst would
+  tell them what they already know. The data keeps filling, so Producto starts with history when customers arrive.
+  What loses value now is agents failing unnoticed: filed as [agent-health-check.md](../ideas/agent-health-check.md).
+  #234 merged (24-month retention in `setup-env.sh`).
