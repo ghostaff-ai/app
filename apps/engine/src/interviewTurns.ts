@@ -15,7 +15,7 @@ import { isMainAgent } from '@ghostaff/shared/services';
 import { type ChatDeps, type ChatThreadHead, speakUnasked } from './chat';
 import { Refusal } from './connections';
 import { INTERVIEW_TOOL, type Interview, type InterviewStore, MAX_NUDGES, QUICK_TOOL } from './interview';
-import { log } from './log';
+import { log, nameOnly } from './log';
 import { NOTHING_NEW } from './runner';
 import { isNothingNew } from './routines';
 
@@ -44,6 +44,8 @@ function madrid(at: Date): { day: string; hour: number } {
 /**
  * Offers the interview, once, in a space that has never had one: Dirección says it in its chat.
  * `{ offered: false }` when the space had one already, or Dirección is answering right now.
+ * When Dirección was busy, had no AI account working or its reply could not start, the offer is taken back,
+ * so it is made the next time the chat is opened.
  */
 export async function offerInterview(deps: ChatDeps, userId: string, agentId: unknown): Promise<{ offered: boolean }> {
   if (!isUuid(agentId)) throw new Refusal(400, 'bad_request', 'agent must be a uuid');
@@ -53,9 +55,18 @@ export async function offerInterview(deps: ChatDeps, userId: string, agentId: un
   if (!isMainAgent(agent)) throw new Refusal(400, 'bad_request', 'only the main agent interviews');
   if ((await deps.chat.levelFor(agent.id, userId)) !== 'talk') throw new Refusal(403, 'not_allowed', 'you may not talk to this agent');
 
-  if (!(await deps.interviews.begin(agent.orgId, 'offered', userId))) return { offered: false };
-  const thread: ChatThreadHead = { id: await deps.chat.agentChat(agent.id), orgId: agent.orgId, agentId: agent.id, title: agent.name };
-  const replyId = await deps.chat.startReply(thread, agent, ['Saludando']);
+  const interviews = deps.interviews;
+  if (!(await interviews.begin(agent.orgId, 'offered', userId))) return { offered: false };
+  let thread: ChatThreadHead;
+  let replyId: string | null;
+  try {
+    thread = { id: await deps.chat.agentChat(agent.id), orgId: agent.orgId, agentId: agent.id, title: agent.name };
+    replyId = await deps.chat.startReply(thread, agent, ['Saludando']);
+  } catch (e) {
+    // Nothing was said: take the offer back, or it is never made again (and in a day counts as a no).
+    await interviews.remove(agent.orgId).catch((err) => log.error('engine.interview.offer.remove.failed', { orgId: agent.orgId, error: nameOnly(err) }));
+    throw e;
+  }
   if (!replyId) {
     // Busy: it is offered the next time the chat is opened.
     await deps.interviews.remove(agent.orgId);
