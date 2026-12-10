@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-12-10): «tenemos que conseguir que los agentes de Ghostaff tengamos uno de finanzas SI O SI»; «NO QUIERO HACER MANUALIDADES»
 **Gate:** none
-**Next:** Task 1 Step 3's two open checks (`tr_refresh`'s lifetime on 2026-12-12; Trade Republic from Cloud Run), then Task 2 from a worktree on `feat/personal-finance`
+**Next:** Tasks 2–11 overnight (2026-12-11) on `feat/personal-finance`, subagent-driven; Task 1 Step 3's two open checks along the way; Task 12 Steps 1–2 so Jaime finds it on beta in the morning
 **Landed:** none
 
 ## Intent
@@ -103,7 +103,7 @@ Each spike's answer is written here before building on it.
 
 **Architecture:** three read-only connectors in the engine, built the way `correo` is (`mailboxes.ts`: a `connections` row without secrets, the credential in the vault, tools exposing `providerOf`/`accountProviders` so `restrictTo` works). `banco` reuses the sign-in round trip of `accounts.ts` (`connection_attempts`, `returnFromProvider`) with Enable Banking as the provider; `myinvestor` and `traderepublic` are a form plus a second step (SMS code, or approval in the phone app). A per-organisation allow-list keeps them out of every other organisation's catalogue, and a new catalogue flag keeps them out of agents that were given «every account».
 
-**Tech Stack:** TypeScript (engine on Hono, Node `crypto` for RS256, `ws` for Trade Republic's socket), Supabase migrations + pgTAP, Expo Router app, vitest, jest-expo.
+**Tech Stack:** TypeScript (engine on Hono, Node `crypto` for RS256, Node's own `WebSocket` for Trade Republic's socket), Supabase migrations + pgTAP, Expo Router app, vitest, jest-expo.
 
 **Spec:** the design above, same file.
 
@@ -121,7 +121,7 @@ Each spike's answer is written here before building on it.
 
 1. **A PSD2 consent that expired or a bank that limits reads (HTTP 429, about four unattended reads a day):** the tool says so in words and the connection turns `failing` on expiry; the agent never fills the gap with a guess. Tested in Task 6.
 2. **Several pages of movements** (`continuation_key`) over a month or more: the tool follows every page up to `TOOL_OUTPUT_LIMIT` and says when it cut. Tested in Task 5.
-3. **MyInvestor asking for an SMS again when the engine logs in by itself:** the connection turns `failing` once, with no loop of SMS codes. Tested in Task 8.
+3. **A MyInvestor mail missing or in a new shape:** an unknown subject is skipped, never guessed; a fund with no current price is valued at its last operation price, said with its date. Tested in Tasks 7–8.
 4. **An agent given «every account» (`agents.accounts = null`, Dirección):** gets no bank tool, in chat, in a draft's trial and in a run. Tested in Task 3.
 5. **Positions in two currencies** (a fund priced in USD): values are reported per currency with the bank's own EUR value when it gives one, never summed across currencies. Tested in Tasks 8 and 11.
 
@@ -145,11 +145,11 @@ Throwaway scripts in the worktree's `scratch/finance-spikes/` (added to `.git/in
 - Test: `packages/shared/test/connectors.test.ts`
 
 **Interfaces:**
-- Produces: `interface BankConnector extends ConnectorBase { kind: 'bank' }`; `interface LoginConnector extends ConnectorBase { kind: 'login'; second: 'sms' | 'app' }`; on `ConnectorBase`: `preview?: true` (shown only to organisations that list it) and `explicitGrant?: true` (never part of «every account»). Entries `banco` (kind `bank`), `myinvestor` (kind `login`, `second: 'sms'`), `traderepublic` (kind `login`, `second: 'app'`), all three `preview: true, explicitGrant: true`. Helper `export function grantedByDefault(id: string): boolean` (false for `explicitGrant`).
+- Produces: `interface BankConnector extends ConnectorBase { kind: 'bank' }`; `interface LoginConnector extends ConnectorBase { kind: 'login' }`, `interface MailSourceConnector extends ConnectorBase { kind: 'mail'; sender: string }`; on `ConnectorBase`: `preview?: true` (shown only to organisations that list it) and `explicitGrant?: true` (never part of «every account»). Entries `banco` (kind `bank`), `myinvestor` (kind `mail`, `sender: 'notificaciones@myinvestor.es'`), `traderepublic` (kind `login`), all three `preview: true, explicitGrant: true`. Helper `export function grantedByDefault(id: string): boolean` (false for `explicitGrant`).
 
 - [ ] **Step 1: Write the failing tests:** `banco`, `myinvestor`, `traderepublic` exist in area `'Facturas, cobros y banco'`; each has `preview` and `explicitGrant`; `grantedByDefault('banco') === false`, `grantedByDefault('correo') === true`; `accountNeed('banco', states with banco ok, null) === 'grant'`.
 - [ ] **Step 2: Run** `pnpm --filter @ghostaff/shared test connectors` — FAIL.
-- [ ] **Step 3: Implement.** `accountNeed` treats `agentAccounts == null` as «not given» for `explicitGrant` connectors. Copy: `banco` title «Tus bancos: saldos y movimientos», reach «Tus agentes podrán ver los saldos y movimientos de las cuentas que conectes. Solo leer: nunca mueven dinero.», before «Al conectar, tu banco te pedirá confirmarlo en su app. Cada pocos meses te avisaremos para renovarlo.»; `myinvestor` title «MyInvestor: tus fondos», reach «Tus agentes podrán ver tus fondos, su valor y tu cuenta. Solo leer.», before «La primera vez te llegará un SMS de MyInvestor.»; `traderepublic` title «Trade Republic: tus acciones», reach «Tus agentes podrán ver tu cartera, su valor y tus movimientos. Solo leer.», before «Cuando haga falta, te pediremos aprobar el acceso en la app de Trade Republic.»
+- [ ] **Step 3: Implement.** `accountNeed` treats `agentAccounts == null` as «not given» for `explicitGrant` connectors. Copy: `banco` title «Tus bancos: saldos y movimientos», reach «Tus agentes podrán ver los saldos y movimientos de las cuentas que conectes. Solo leer: nunca mueven dinero.», before «Al conectar, tu banco te pedirá confirmarlo en su app. Cada pocos meses te avisaremos para renovarlo.»; `myinvestor` title «MyInvestor: tus fondos», reach «Tus agentes podrán ver tus fondos y su valor, sacados de los correos de operaciones de MyInvestor. Solo leer.», before «Necesita tu correo conectado: ahí llegan las confirmaciones de MyInvestor.»; `traderepublic` title «Trade Republic: tus acciones», reach «Tus agentes podrán ver tu cartera, su valor y tus movimientos. Solo leer.», before «Cuando haga falta, te pediremos aprobar el acceso en la app de Trade Republic.»
 - [ ] **Step 4: Run** `pnpm --filter @ghostaff/shared test` — PASS; `pnpm typecheck` — PASS (fix any exhaustive `switch` on `kind` it finds).
 - [ ] **Step 5: Commit** `feat(shared): bank connectors in the catalogue, preview and explicit grant`.
 
@@ -163,7 +163,7 @@ Throwaway scripts in the worktree's `scratch/finance-spikes/` (added to `.git/in
 - Test: `apps/engine/test/tools.test.ts`, `apps/mobile/__tests__/herramientas.test.tsx`
 
 **Interfaces:**
-- Produces (SQL): `organizations.preview_connectors text[] not null default '{}'`, writable only by the service role; `connections.method` allows `'psd2'` and `'login'`; `connections_psd2_check ((method = 'psd2') = (kind = 'account' and provider = 'banco'))`; `connections_login_check ((method = 'login') = (kind = 'account' and provider in ('myinvestor', 'traderepublic')))`; `account_key` becomes `'banco:' || lower(hint)` for `banco` (one row per bank), unchanged otherwise.
+- Produces (SQL): `organizations.preview_connectors text[] not null default '{}'`, writable only by the service role; `connections.method` allows `'psd2'` and `'login'`; `connections_psd2_check ((method = 'psd2') = (kind = 'account' and provider = 'banco'))`; `connections_login_check ((method = 'login') = (kind = 'account' and provider = 'traderepublic'))`, `connections_mail_check ((method = 'mail') = (kind = 'account' and provider = 'myinvestor'))` (method list gains `'mail'` too); `account_key` becomes `'banco:' || lower(hint)` for `banco` (one row per bank), unchanged otherwise.
 - Produces (engine): `restrictTo(tools, allowed)` drops tools whose provider is `explicitGrant` when `allowed == null`; `export async function previewAllowed(client, orgId, provider): Promise<boolean>` in `apps/engine/src/connections.ts`.
 
 - [ ] **Step 1: Write the failing pgTAP test:** a member cannot update `preview_connectors`; a `banco` row with `method 'psd2'` inserts; `method 'psd2'` with provider `correo` fails the check; two `banco` rows with hints `CaixaBank` and `Revolut` coexist; two `myinvestor` rows conflict.
@@ -231,71 +231,75 @@ Throwaway scripts in the worktree's `scratch/finance-spikes/` (added to `.git/in
 - [ ] **Step 3: Implement.** The page's top line: «Conecta tus bancos. Solo leer: nunca mueven dinero.»
 - [ ] **Step 4: Run** `pnpm app:test` — PASS. **Commit** `feat(app): connect your banks`.
 
-### Task 7: MyInvestor client
+### Task 7: MyInvestor from its mails
+
+MyInvestor's web API is closed (Spike results), so its connector reads the operation mails in one of the organisation's `correo` mailboxes. Its card exists so the person sees MyInvestor connected like any bank.
 
 **Files:**
-- Create: `apps/engine/src/myInvestor.ts`
-- Test: `apps/engine/test/myInvestor.test.ts`, fixtures `apps/engine/test/fixtures/finance/mi-*.json` (from Task 1, anonymised)
+- Create: `apps/engine/src/myInvestorMail.ts` (parsing and positions), `apps/engine/src/fundPrices.ts` (today's net asset value)
+- Modify: `packages/shared/src/connectors.ts` (`myinvestor` becomes `kind: 'mail'` with `sender: 'notificaciones@myinvestor.es'`; Task 2's `second` stays only on `traderepublic`)
+- Test: `apps/engine/test/myInvestorMail.test.ts`, `apps/engine/test/fundPrices.test.ts`, fixtures `apps/engine/test/fixtures/finance/mi-subjects.txt` (invented subjects in the real format)
 
 **Interfaces:**
-- Produces: `class MyInvestor { constructor(f: typeof fetch); login(p: { user: string; password: string; deviceId: string }): Promise<{ token: string } | { otpRequestId: string }>; validateOtp(p: { user: string; password: string; deviceId: string; requestId: string; code: string }): Promise<{ token: string }>; cash(token: string): Promise<MiCash[]>; positions(token: string): Promise<MiPosition[]> }`; `interface MiPosition { account: string; name: string; isin: string; units: number; value: number; cost: number | null; currency: string; valueEur: number | null }`; `class MiAuthGone extends Error`, `class MiNeedsSms extends Error`.
+- Produces: `type MiOperation = { date: string; kind: 'suscripcion' | 'reembolso'; fund: string; units: number; price: number; amount: number; currency: 'EUR' | 'USD' } | { date: string; kind: 'transferencia_entrada' | 'transferencia_salida' | 'intereses'; amount: number; currency: 'EUR' }`; `function parseMiSubject(subject: string): MiOperation | null`; `function positionsFrom(ops: MiOperation[]): MiPosition[]` with `interface MiPosition { fund: string; units: number; invested: number; currency: 'EUR' | 'USD'; lastPrice: number; lastPriceDate: string }` (invested: subscriptions minus the cost basis of redemptions, average-cost method; a fund whose units reach zero is dropped); `interface FundPrices { price(fund: string, currency: string): Promise<{ price: number; date: string } | null> }`.
+- `fundPrices.ts`: a table `FUND_ISINS` from the mail's fund name to its ISIN (seeded with the five names in Jaime's mails; an unknown name gets no price) and one public source of a fund's last net asset value by ISIN, chosen by the implementer and recorded in this plan. Unreachable source or unknown fund: `null`, and the tool values that fund at its last operation price, saying so with its date.
 
-- [ ] **Step 1: Write the failing tests** against the fixtures: login with a known device returns a token; with a new one returns `otpRequestId`; `positions` maps the fixture to `MiPosition[]`, a USD fund keeps `currency 'USD'` and its `valueEur` when the API gives it; 401 → `MiAuthGone`.
-- [ ] **Step 2: Run** — FAIL. **Step 3: Implement** (base `https://app.myinvestor.es/myinvestor-server/rest`, `Authorization` as Task 1 found it works). **Step 4: Run** — PASS. **Commit** `feat(engine): MyInvestor client`.
+- [ ] **Step 1: Write the failing tests:** every subject shape in Spike results parses (numbers with `,` and `.` thousands, `TIT: 3.70522`, `1,500.00`, `100,00`, `0,36`); a newsletter subject returns `null`; two subscriptions and a partial redemption give the right units and invested amount; a fully redeemed fund disappears; USD funds stay in USD.
+- [ ] **Step 2: Run** — FAIL. **Step 3: Implement.** **Step 4: Run** — PASS. **Commit** `feat(engine): MyInvestor positions from its operation mails`.
 
 ### Task 8: `myinvestor` connection and tools
 
 **Files:**
-- Create: `apps/engine/src/brokers.ts` (connections of kind `login`, shared by MyInvestor and Trade Republic), `apps/engine/src/myInvestorTools.ts`
-- Modify: `apps/engine/src/app.ts`, `server.ts`, `chat.ts`, `runTools.ts` (as in Task 5), `apps/engine/src/vault.ts` (`loginSecretName(orgId, provider)`), `packages/shared/src/services/index.ts` (`connectLogin`, `confirmLogin`, `disconnectLogin`)
-- Test: `apps/engine/test/brokers.test.ts`, `apps/engine/test/brokers.db.test.ts`
+- Create: `apps/engine/src/myInvestorTools.ts`
+- Modify: `apps/engine/src/app.ts`, `server.ts`, `chat.ts`, `runTools.ts` (as in Task 5), the migration of Task 3 (`method 'mail'` with `connections_mail_check ((method = 'mail') = (kind = 'account' and provider = 'myinvestor'))`), `packages/shared/src/services/index.ts` (`connectMailSource`, `disconnectMailSource`)
+- Test: `apps/engine/test/myInvestorTools.test.ts`
 
 **Interfaces:**
-- Produces:
-  - Routes: `POST /connections/logins/:provider {orgId, user, password}` → `{ result: 'ok' } | { result: 'second', step: 'sms' | 'app', pendingId }`; `POST /connections/logins/:provider/confirm {orgId, pendingId, code?}` → `{ result: 'ok' | 'waiting' | 'refused' }`; `DELETE /connections/logins/:provider?org=`. Pending logins live in the engine's memory for ten minutes, keyed by a random `pendingId`, bound to the user who started them.
-  - Vault for MyInvestor: `{ user, password, deviceId, token }`.
-  - `myinvestorTools(deps, orgId): Promise<AgentTools>` with `myinvestor_cartera()` (per fund: name, units, value, cost, gain, currency; totals per currency) and `myinvestor_efectivo()`.
-  - On `MiAuthGone` the engine logs in again with the stored password and `deviceId` and saves the new token; if that returns `otpRequestId` (`MiNeedsSms`), the row turns `failing` and the tool answers «MyInvestor pide confirmar por SMS otra vez: reconéctalo en Conexiones.» No SMS is requested again until a person reconnects.
-- [ ] **Step 1: Write the failing tests:** allow-list 403; first connect returns `second: 'sms'` and stores nothing; `confirm` with the code stores the vault JSON and a row `method 'login'`, `hint 'MyInvestor'`; a `confirm` by another user → 403; an expired token re-logs in silently once; `MiNeedsSms` on re-login → `failing`, and a second tool call makes no request to MyInvestor.
-- [ ] **Step 2: Run** — FAIL. **Step 3: Implement.** **Step 4:** `brokers.db.test.ts`, `pnpm test:db` — PASS. **Step 5:** `pnpm check` — PASS. **Commit** `feat(engine): MyInvestor connection and tools`.
+- Consumes: `mailboxTools`' plumbing in `mailboxes.ts`/`mail.ts` (`searchMail` with `from`, `since`), Task 7.
+- Produces: `POST /connections/mail-sources/myinvestor {orgId}`: owner, allow-list; looks through the organisation's `ok` mailboxes for mail from the sender and stores the one with the most as `settings { mailboxId }`, `hint 'MyInvestor'`; `409 no_mail` with «No encontramos correos de MyInvestor en tus buzones conectados.» when none. `DELETE` the same path. No secret of its own.
+- Tools: `myinvestor_cartera()` (per fund: units, invested, today's value and its date or the last operation price and its date, gain; totals per currency) and `myinvestor_movimientos({ desde })` (operations, transfers and interest from the mails). The mailbox's parsed operations are cached per organisation for an hour. The mailbox turning `failing` makes the tool say «No puedo leer tu correo: reconéctalo en Conexiones.»
 
-### Task 9: Login connectors in the app
+- [ ] **Step 1: Write the failing tests:** allow-list 403; connect picks the mailbox with mail from the sender and refuses with `no_mail`; `myinvestor_cartera` over the fixture subjects with a fake price source gives values, and with the source failing says «precio de la última compra, del 8 de diciembre»; an agent with `accounts = null` gets no `myinvestor_*` tool.
+- [ ] **Step 2–4:** run FAIL, implement, `pnpm check` PASS. **Commit** `feat(engine): MyInvestor connection and tools`.
+
+### Task 9: Trade Republic and MyInvestor in the app
 
 **Files:**
-- Create: `apps/mobile/app/(app)/(tabs)/empresa/conexiones/myinvestor.tsx`, `.../traderepublic.tsx`, `apps/mobile/components/connections/LoginForm.tsx`
+- Create: `apps/mobile/app/(app)/(tabs)/empresa/conexiones/myinvestor.tsx`, `.../traderepublic.tsx`, `apps/mobile/components/connections/TradeRepublicForm.tsx`, `apps/mobile/components/connections/MailSourcePage.tsx`
 - Modify: `AccountAskCard.tsx`, `useAccountAsks.ts`, `ConnectorLogo.tsx`
-- Test: `apps/mobile/__tests__/loginForm.test.tsx`
+- Test: `apps/mobile/__tests__/tradeRepublicForm.test.tsx`, `apps/mobile/__tests__/mailSource.test.tsx`
 
 **Interfaces:**
-- Produces: `LoginForm({ orgId, provider, onConnected })`: step one user (label «Usuario (tu DNI)» for MyInvestor, «Teléfono» for Trade Republic) and a secret field («Contraseña» / «PIN»); step two either a code field («Te ha llegado un SMS de MyInvestor») or a waiting state («Abre la app de Trade Republic y aprueba el acceso») that calls `confirmLogin` every 3 s for up to 2 min.
+- Produces: `TradeRepublicForm({ orgId, onConnected })`: «Teléfono» (with `+34` prefilled) and «PIN» (four digits, secure), then «Abre la app de Trade Republic y aprueba el acceso» while it calls `confirmLogin` every 3 s for up to 2 min, then «Volver a intentarlo». `MailSourcePage`: «MyInvestor se lee de sus correos de operaciones» with the mailbox it uses, «Conectar» (calls `connectMailSource`), and when there is no mailbox, a button to the Correo card first.
 
-- [ ] **Step 1: Write the failing tests:** both steps for `sms`; the waiting state polls and finishes on `ok`, and offers «Volver a intentarlo» after 2 min; the chat card renders `LoginForm` for `myinvestor` and `traderepublic` and resumes the agent.
-- [ ] **Step 2: Run** — FAIL. **Step 3: Implement.** **Step 4: Run** `pnpm app:test` — PASS. **Commit** `feat(app): connect MyInvestor and Trade Republic`.
+- [ ] **Step 1: Write the failing tests:** the form's two states and its timeout; the MyInvestor page without a mailbox sends to Correo, with one connects; the chat card renders the right one for `traderepublic` and `myinvestor` and resumes the agent.
+- [ ] **Step 2–4:** run FAIL, implement, `pnpm app:test` PASS. **Commit** `feat(app): connect Trade Republic and MyInvestor`.
 
-### Task 10: Trade Republic client (only if Task 1 Step 3 confirms Cloud Run)
+### Task 10: Trade Republic client
 
 **Files:**
 - Create: `apps/engine/src/tradeRepublic.ts`
-- Modify: `apps/engine/package.json` (`ws`, unless the engine's Node has a global `WebSocket` that sets cookies; Task 1 decides)
-- Test: `apps/engine/test/tradeRepublic.test.ts`, fixtures `tr-*.json`
+- Test: `apps/engine/test/tradeRepublic.test.ts`, fixtures `tr-*.json` (anonymised from the spike)
 
 **Interfaces:**
-- Produces: `class TradeRepublic { constructor(f: typeof fetch, socket: TrSocketFactory); startLogin(p: { phone: string; pin: string }): Promise<{ processId: string; cookies: string[] }>; pollLogin(processId: string, cookies: string[]): Promise<'waiting' | { cookies: string[] } | 'refused'>; portfolio(session: TrSession): Promise<TrPosition[]>; cash(session: TrSession): Promise<{ amount: number; currency: string }>; transactions(session: TrSession, since: string): Promise<TrTransaction[]> }`; `interface TrPosition { isin: string; name: string; shares: number; averagePrice: number; value: number; currency: string }`; `class TrSessionGone extends Error`.
+- Produces: `class TradeRepublic { constructor(f: typeof fetch, socket: (url: string, headers: Record<string, string>) => WebSocketLike); startLogin(p: { phone: string; pin: string; deviceId: string }): Promise<{ processId: string; cookies: TrCookies }>; pollLogin(processId: string, cookies: TrCookies): Promise<'waiting' | 'expired' | { cookies: TrCookies }>; refresh(cookies: TrCookies): Promise<TrCookies>; portfolio(cookies: TrCookies): Promise<TrPosition[]>; cash(cookies: TrCookies): Promise<{ amount: number; currency: string }[]>; transactions(cookies: TrCookies, since: string): Promise<TrTransaction[]> }`; `type TrCookies = Record<string, string>`; `interface TrPosition { isin: string; name: string; kind: 'stock' | 'crypto'; shares: number; averagePrice: number; price: number | null; value: number | null; currency: 'EUR' }`; `class TrSessionGone extends Error`.
+- Exactly as Spike results describe: the three `x-tr-*` headers (app version fetched once a day), `deviceId` kept with the cookies, `refresh` before any read when `tr_session` is older than four minutes, `secAccNo` from `tr_claims`, prices from `ticker` `<isin>.LSX` (`.BHS` for `cryptos`), `name` falling back to the ISIN. Node's own `WebSocket` with `{ headers }`; no new dependency.
 
-- [ ] **Step 1: Write the failing tests** with a fake socket replaying the fixtures: `portfolio` maps `compactPortfolio` plus each ISIN's ticker to `TrPosition[]`; a socket closed with an auth error → `TrSessionGone`; `pollLogin` returns `waiting` until the fixture's approved response.
+- [ ] **Step 1: Write the failing tests** with a fake fetch and socket replaying the fixtures: login headers present; `pollLogin` `waiting` then cookies; `410` → `expired`; `refresh` keeps `tr_refresh` and replaces `tr_session`; `portfolio` sends `secAccNo` and maps both categories with prices; refresh answering 401 → `TrSessionGone`.
 - [ ] **Step 2–4:** run FAIL, implement, run PASS. **Commit** `feat(engine): Trade Republic client`.
 
 ### Task 11: `traderepublic` connection and tools
 
 **Files:**
-- Create: `apps/engine/src/tradeRepublicTools.ts`
-- Modify: `apps/engine/src/brokers.ts` (second step `app`), `apps/engine/src/vault.ts` (same `loginSecretName`)
-- Test: `apps/engine/test/brokers.test.ts`
+- Create: `apps/engine/src/brokers.ts`, `apps/engine/src/tradeRepublicTools.ts`
+- Modify: `apps/engine/src/app.ts`, `server.ts`, `chat.ts`, `runTools.ts`, `vault.ts` (`loginSecretName(orgId, provider)`), `packages/shared/src/services/index.ts` (`connectLogin`, `confirmLogin`, `reloginLogin`, `disconnectLogin`)
+- Test: `apps/engine/test/brokers.test.ts`, `apps/engine/test/brokers.db.test.ts`
 
 **Interfaces:**
-- Produces: vault `{ phone, pin, cookies }`; `traderepublicTools(deps, orgId)` with `tr_cartera()` (per position: name, shares, average price, value, gain; totals per currency), `tr_movimientos({ desde })`, `tr_efectivo()`. On `TrSessionGone` the row turns `failing` and the tool answers «Trade Republic pide aprobar el acceso otra vez.»; the reconnect card's single button calls `POST /connections/logins/traderepublic/relogin {orgId}`, which starts a login with the stored phone and PIN, so Jaime only approves in the app.
-- [ ] **Step 1: Write the failing tests:** connect returns `second: 'app'`; `confirm` returns `waiting` then `ok` and stores cookies; `relogin` uses the stored PIN and needs no form; `TrSessionGone` → `failing`.
-- [ ] **Step 2–4:** run FAIL, implement, `pnpm check` PASS. **Commit** `feat(engine): Trade Republic connection and tools`.
+- Produces: `POST /connections/logins/traderepublic {orgId, phone, pin}` → `{ pendingId }`; `POST /connections/logins/traderepublic/confirm {orgId, pendingId}` → `{ result: 'ok' | 'waiting' | 'expired' }`; `POST /connections/logins/traderepublic/relogin {orgId}` → `{ pendingId }` with the stored phone and PIN; `DELETE /connections/logins/traderepublic?org=`. Pending logins live in the engine's memory for ten minutes, bound to the user who started them. Vault `{ phone, pin, deviceId, cookies }`, written again whenever a refresh changes the cookies. Row `method 'login'`, `hint 'Trade Republic'`.
+- Tools: `tr_cartera()` (per position: name, shares, average price, price, value, gain; totals), `tr_efectivo()`, `tr_movimientos({ desde })`. On `TrSessionGone` the row turns `failing` and the tool answers «Trade Republic pide aprobar el acceso otra vez: en Conexiones, «Volver a conectar» y apruébalo en su app.»; the card's button calls `relogin`, so Jaime only approves.
+- [ ] **Step 1: Write the failing tests:** allow-list 403; connect + confirm stores vault and row; confirm by another user 403; relogin needs no form; refreshed cookies are written back; `TrSessionGone` → `failing`; Dirección (`accounts = null`) gets no `tr_*` tool.
+- [ ] **Step 2–4:** run FAIL, implement, `brokers.db.test.ts` and `pnpm check` PASS. **Commit** `feat(engine): Trade Republic connection and tools`.
 
 ### Task 12: Live on beta, and Finanzas made in the app
 
