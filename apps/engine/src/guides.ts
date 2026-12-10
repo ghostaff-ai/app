@@ -383,8 +383,9 @@ export async function guideStep(deps: GuideDeps, userId: string, id: unknown, bo
  * A guide handed over to the catalogue's button asks for that account in the
  * same message, as the agent would with `ask_for_account` (accountAsks.ts), so
  * connector-in-chat's connect → grant → resume takes over from there. Null when
- * asking is off here, or when the message already asks for that account: that
- * card takes over, and a second one would let the agent go on twice. An account
+ * asking is off here, or when the message already has an open card for that
+ * account: that card takes over, and a second one would let the agent go on
+ * twice (one already done gets the new card, so a button is still there). An account
  * the agent already has is asked as a grant: the chat finds it ready at once and
  * the agent goes on.
  */
@@ -392,7 +393,8 @@ async function handOverAsk(deps: GuideDeps, g: GuideRecord, connectorId: string,
   const asks = deps.chat.asks;
   const connector = catalogueEntry(connectorId);
   if (!asks || !connector) return null;
-  if (alreadyAsked(await deps.store.asksIn(g.messageId), connector.name)) return null;
+  const open = (await deps.store.asksIn(g.messageId)).filter((p) => p.status === 'open');
+  if (open.some((p) => p.connector === connector.id) || alreadyAsked(open, connector.name)) return null;
   const agent = await deps.chat.chat.agent(g.agentId);
   const found = needFor(connector, await asks.accountStates(g.orgId), agent?.accounts);
   const need = found === 'have' ? 'grant' : found;

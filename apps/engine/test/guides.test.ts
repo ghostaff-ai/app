@@ -487,6 +487,16 @@ describe('the guide screen: reading and stepping', () => {
     expect(s.guides.asksIn.get(MESSAGE)).toEqual([asked]);
   });
 
+  it('a handover after the same account was already given in its message still adds the card, so there is a button below', async () => {
+    const asks = memoryAsks();
+    const s = setup({ asks: asks.store, write: stepping({ blocks: [{ type: 'use_connector', connector: 'wordpress' }] }) });
+    const id = await s.guides.seed();
+    s.guides.asksIn.set(MESSAGE, [{ type: 'account_ask', askId: '80000000-0000-0000-0000-000000000009', name: 'WordPress.com', why: 'Para publicar', need: 'connect', status: 'done', connector: 'wordpress' }]);
+    await s.call('luis', `/guides/${id}/step`, {});
+    expect(asks.proposed).toHaveLength(1);
+    expect(s.guides.cards[0]?.add).toMatchObject({ type: 'account_ask', connector: 'wordpress', status: 'open' });
+  });
+
   it('a handover for an account that is connected but not given to the agent asks to give it', async () => {
     const asks = memoryAsks();
     asks.states.set('wordpress', 'ok');
