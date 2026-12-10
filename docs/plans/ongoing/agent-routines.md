@@ -2,7 +2,7 @@
 
 **Priority:** high — «runs its routine work» is half of what Ghostaff promises, and today no customer can make an agent work on a timetable: only we can, by CLI
 **Gate:** none
-**Next:** verify from the beta's data that routines fire and answer in the agent's chat since #198 (2026-12-08; Jaime's 8:30 mail review in his space failed on 2026-12-02–04); a routine asked of Dirección and approved from its card is a founder's check. The next stage waits on every-agent-answers-in-chat.md PR 4, which routes a turn to chat or a run
+**Next:** a routine asked of Dirección and approved from its card is a founder's check (Jaime's Nvidia watch, 2026-12-10, is the first). *Verified on beta (2026-12-10):* since #198 routines fire and answer in the agent's chat: Jaime's 8:30 mail review ran a chat turn and a deep run (`trabajar_a_fondo`) on 2026-12-09 and 12-10, both `done` by 08:32, and each answer is in his chat with Dirección; on 2026-12-05–08 it still answered that it had no `trabajar_a_fondo`. The next stage waits on every-agent-answers-in-chat.md PR 4, which routes a turn to chat or a run
 
 **Goal:** Anyone who talks to an agent can give it routines («cada viernes a las 9, mándame el resumen de ventas»), from a clock on top of its chat or by asking, and each routine's answer lands in their chat with that agent as if they had written to it at that hour.
 
