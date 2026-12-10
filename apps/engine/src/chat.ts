@@ -1472,7 +1472,7 @@ export interface Resumable {
   ready(agent: ChatAgent): Promise<void>;
   /** Marks it gone on with; false when it already was, so a second call is refused. */
   claim(userId: string): Promise<boolean>;
-  /** Undoes the claim when the agent could not go on after all (another reply was being written). */
+  /** Undoes the claim when the agent could not go on after all (another reply was being written, or none could start). */
   release(): Promise<void>;
   /** Once the agent goes on: its card says who made it possible. */
   settle(who: string): Promise<void>;
@@ -1538,11 +1538,21 @@ export async function resumeAs(deps: ChatDeps, threadId: string, waited: Resumab
   return { resumed: true };
 }
 
-/** The agent goes on, once: claimed before its reply starts, written as `actorId` asked. Whoever calls has checked who may. */
+/**
+ * The agent goes on, once: claimed before its reply starts, written as `actorId` asked. Whoever calls has checked who may.
+ * The claim is handed back when no reply could start (`busy`, or starting it failed).
+ */
 async function goOn(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, waited: Resumable, actorId: string, accessToken?: string): Promise<void> {
   await waited.ready(agent);
   if (!(await waited.claim(actorId))) throw new Refusal(409, 'already_done', 'the agent already went on');
-  const replyId = await deps.chat.startReply(thread, agent, ['Retomando']);
+  let replyId: string | null;
+  try {
+    replyId = await deps.chat.startReply(thread, agent, ['Retomando']);
+  } catch (e) {
+    // No reply was started: hand the claim back, or the agent could never go on.
+    await waited.release().catch((err) => log.error('engine.chat.resume.release.failed', { error: nameOnly(err) }));
+    throw e;
+  }
   if (!replyId) {
     // Another reply is being written; the person can go on once it ends.
     await waited.release();
