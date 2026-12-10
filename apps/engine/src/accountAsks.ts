@@ -73,6 +73,11 @@ export function catalogueEntry(named: string): CatalogueConnector | null {
   return (CONNECTORS as readonly CatalogueConnector[]).find((c) => c.id === k || key(c.name) === k) ?? null;
 }
 
+/** Whether a card in this message already asks for that account, by its name as the card shows it. */
+export function alreadyAsked(already: readonly AccountAskPart[], name: string): boolean {
+  return already.some((p) => key(p.name) === key(name));
+}
+
 /** What is missing for this agent to use the connector, or `have` when nothing is. */
 export function needFor(
   connector: CatalogueConnector | null,
@@ -135,7 +140,7 @@ export async function proposeAsk(
   const why = typeof i.why === 'string' ? i.why.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
   const connector = catalogueEntry(named);
   const name = connector?.name ?? named;
-  if (already.some((p) => key(p.name) === key(name))) return fail(`Ya has pedido ${name} en este mensaje.`);
+  if (alreadyAsked(already, name)) return fail(`Ya has pedido ${name} en este mensaje.`);
   if (already.length >= MAX_ASKS) return fail(`Ya hay ${MAX_ASKS} peticiones en este mensaje: espera a tenerlas.`);
   const needed = needFor(connector, await store.accountStates(at.orgId), at.agentAccounts);
   // A mailbox is one of several: with one already, the card connects another (mail-from-direccion.md).

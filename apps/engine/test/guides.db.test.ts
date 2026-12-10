@@ -132,6 +132,20 @@ describe.skipIf(!url || !key)('guides and guided accesses, on Postgres', () => {
     ]);
   });
 
+  it("a message's account cards are read back, and none from a message that is gone", async () => {
+    const store = supabaseGuideStore(admin);
+    const own = randomUUID();
+    const card: GuidePart = { type: 'guide', guideId: 'asks', app: 'WordPress', why: 'Para publicar', status: 'open' };
+    check(
+      await admin.from('messages').insert({ id: own, thread_id: threadId, org_id: orgId, author_kind: 'agent', author_agent: agentId, author_name: 'Redes', parts: [card], state: 'done' }),
+    );
+    expect(await store.asksIn(own)).toEqual([]);
+    const ask: MessagePart = { type: 'account_ask', askId: randomUUID(), name: 'WordPress.com', why: 'Para publicar', need: 'connect', status: 'open', connector: 'wordpress' };
+    await store.updateCard(own, 'asks', {}, ask);
+    expect(await store.asksIn(own)).toEqual([ask]);
+    expect(await store.asksIn(randomUUID())).toEqual([]);
+  });
+
   it('a guided access is inserted, replaced for the same agent and app (naming the guide it replaced), found and deleted', async () => {
     const accesses = supabaseGuidedStore(admin);
     const [first, second] = [randomUUID(), randomUUID()];

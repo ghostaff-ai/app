@@ -18,9 +18,9 @@
 // What the person typed in the check goes to `secretFrom` and the vault only:
 // never into the row, its history, a message, a log or an error.
 
-import { type AccountAskPart, agentEmail, type GuideAnswer, type GuideAuth, type GuideCheckOutcome, type GuideField, type GuideLanding, type GuidePart, type GuidePhoto, type GuideStatus, type GuideStep, type GuideView, guidedProvider, isGuidePart, type MessagePart, normaliseBase, type PendingGuide, parseLanding } from '@ghostaff/shared';
+import { type AccountAskPart, agentEmail, type GuideAnswer, type GuideAuth, type GuideCheckOutcome, type GuideField, type GuideLanding, type GuidePart, type GuidePhoto, type GuideStatus, type GuideStep, type GuideView, guidedProvider, isAccountAskPart, isGuidePart, type MessagePart, normaliseBase, type PendingGuide, parseLanding } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { catalogueEntry, needFor } from './accountAsks';
+import { alreadyAsked, catalogueEntry, needFor } from './accountAsks';
 import { type ChatAgent, type ChatDeps, type Resumable, resumeAs } from './chat';
 import { type Membership, Refusal, requireOwner } from './connections';
 import { type CheckValues, checkLanding, type GuidedSecret, type GuidedSettings, type GuidedStore, secretFrom, secretOf } from './guidedAccounts';
@@ -106,6 +106,8 @@ export interface GuideStore {
    * `add` goes after it, in the same write (the account a handed-over guide asks for).
    */
   updateCard(messageId: string, guideId: string, patch: Partial<GuidePart>, add?: MessagePart): Promise<void>;
+  /** The account cards the message already carries, oldest first; empty when it has none or is gone. */
+  asksIn(messageId: string): Promise<AccountAskPart[]>;
   membership(orgId: string, userId: string): Promise<Membership | null>;
   /** What the agent's address is made of; null when the agent is gone. */
   identity(orgId: string, agentId: string): Promise<{ orgSlug: string; agent: { slug: string | null; name: string } } | null>;
@@ -381,13 +383,18 @@ export async function guideStep(deps: GuideDeps, userId: string, id: unknown, bo
  * A guide handed over to the catalogue's button asks for that account in the
  * same message, as the agent would with `ask_for_account` (accountAsks.ts), so
  * connector-in-chat's connect → grant → resume takes over from there. Null when
- * asking is off here. An account the agent already has is asked as a grant: the
- * chat finds it ready at once and the agent goes on.
+ * asking is off here, or when the message already has an open card for that
+ * account: that card takes over, and a second one would let the agent go on
+ * twice (one already done gets the new card, so a button is still there). An account
+ * the agent already has is asked as a grant: the chat finds it ready at once and
+ * the agent goes on.
  */
 async function handOverAsk(deps: GuideDeps, g: GuideRecord, connectorId: string, userId: string): Promise<AccountAskPart | null> {
   const asks = deps.chat.asks;
   const connector = catalogueEntry(connectorId);
   if (!asks || !connector) return null;
+  const open = (await deps.store.asksIn(g.messageId)).filter((p) => p.status === 'open');
+  if (open.some((p) => p.connector === connector.id) || alreadyAsked(open, connector.name)) return null;
   const agent = await deps.chat.chat.agent(g.agentId);
   const found = needFor(connector, await asks.accountStates(g.orgId), agent?.accounts);
   const need = found === 'have' ? 'grant' : found;
@@ -748,6 +755,10 @@ export function supabaseGuideStore(admin: SupabaseClient): GuideStore {
       if (!r) return;
       const parts = (r.parts as MessagePart[]).map((p) => (isGuidePart(p) && p.guideId === guideId ? { ...p, ...patch } : p));
       check(await admin.from('messages').update({ parts: add ? [...parts, add] : parts }).eq('id', messageId));
+    },
+    async asksIn(messageId) {
+      const r = check(await admin.from('messages').select('parts').eq('id', messageId).maybeSingle());
+      return r ? (r.parts as MessagePart[]).filter(isAccountAskPart) : [];
     },
     async membership(orgId, userId) {
       const r = check(await admin.from('memberships').select('role, display_name').eq('org_id', orgId).eq('user_id', userId).maybeSingle());

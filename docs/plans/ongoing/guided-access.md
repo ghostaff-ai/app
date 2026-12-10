@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-11-24): «una parte super importante del producto que hay que trabajar muy mucho»: the agent will need access we never built a connector for, and a non-technical person has to be able to give it
 **Gate:** none
-**Next:** the review's follow-ups left (Progress, last paragraph): a handover's ask through `ask_for_account`'s checks, orphaned vault secrets. Task 8 on the beta waits on Jaime picking a public WordPress test site
+**Next:** the review's follow-ups left (Progress, last paragraph): orphaned vault secrets. Task 8 on the beta waits on Jaime picking a public WordPress test site
 
 ## Goal
 
@@ -338,4 +338,4 @@ Not checked yet (Task 8): a real WordPress, a real model reading a real screensh
 
 Fixed before landing: «Pendientes de aprobar» is read each time Conexiones comes into view and after every decision, so a row someone else decided (409) leaves; a grant made on the guide's own screen (an owner's passed check, an approval) reads the connections again wherever they show.
 
-Follow-ups noted in review, not blocking: ~~a race between approve's card update and its resume claim (claim earlier)~~ (approve claims the resume in the same write that decides the guide, so the chat's own resume is refused, 2026-12-10, agent desarrollo); ~~`callEngine` without a timeout~~ (done in 22de6bd); a claim kept when `startReply` throws instead of returning null (`goOn`, chat.ts), so that resume is refused until someone clears it; a handover's ask skipping `ask_for_account`'s duplicate and "already have it" checks; a `version` column instead of `updated_at` for optimistic updates; orphaned vault secrets when an agent is deleted or a `checked` guide is never decided.
+Follow-ups noted in review, not blocking: ~~a race between approve's card update and its resume claim (claim earlier)~~ (approve claims the resume in the same write that decides the guide, so the chat's own resume is refused, 2026-12-10, agent desarrollo); ~~`callEngine` without a timeout~~ (done in 22de6bd); a claim kept when `startReply` throws instead of returning null (`goOn`, chat.ts), so that resume is refused until someone clears it; ~~a handover's ask skipping `ask_for_account`'s duplicate and "already have it" checks~~ (a handover adds no card when its message already has an open one for that account, so the agent goes on once; that card may sit above the guide's, where its «aquí debajo» doesn't fit: the card's wording is a person's call; an account the agent already has stays asked as a grant on purpose, so it goes on at once, 2026-12-10, agent desarrollo); a `version` column instead of `updated_at` for optimistic updates; orphaned vault secrets when an agent is deleted or a `checked` guide is never decided.
