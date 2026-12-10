@@ -2,7 +2,7 @@
 
 **Priority:** high — Ghostaff's Producto can't start without data, and Álvaro wants it built properly, not worked around
 **Gate:** none — decided by Álvaro, 2026-12-09
-**Next:** a founder opens Empresa → Conexiones → IA → Google Vertex in the Ghostaff space (it shows the organisation's Google Cloud account; nothing to save), then `bash scripts/usage-reader.sh beta <that email>`; then Ghostaff's Producto
+**Next:** once the beta has a night of screen visits in `usage.events`, create Ghostaff's Producto through the platform (`apps/sync/projects/ghostaff/agentes/`) and check one of its runs reads the dataset with `bq`
 
 Álvaro (2026-12-09) wants Ghostaff's own Producto to analyse how the product is used at night, as Órdago's Producto
 reads `ordago_bi`. He asked for the long-term setup, «no workaround». This absorbs the idea
@@ -37,7 +37,7 @@ Production's Supabase was found paused on 2026-12-09: the prod dataset stays emp
 - [x] **PR 2, to BigQuery** (#231, 2026-12-09). The dataset per environment (`scripts/setup-env.sh`), a nightly job (Cloud Run job or the
   engine's cron) that exports new `product_events` and writes daily counts per organisation from the existing tables;
   the backfill as its first run. Tested against the local Postgres.
-- [ ] **PR 3, access and words.** Wording: ghostaff-ai/web#6 (privacy policy; terms unchanged), open, green. Access: `scripts/usage-reader.sh` (#231) waits on the account. Organisation Ghostaff's cloud account on the beta, granted reader on the dataset and
+- [x] **PR 3, access and words.** Wording: ghostaff-ai/web#6 (privacy policy; terms unchanged), open, green. Access: `scripts/usage-reader.sh` (#231) waits on the account. Organisation Ghostaff's cloud account on the beta, granted reader on the dataset and
   job user; checked with `bq` from a run. Terms and privacy wording.
 - [ ] **Ghostaff's Producto**, created through the platform once the data has a night in it.
 
@@ -67,3 +67,9 @@ Production's Supabase was found paused on 2026-12-09: the prod dataset stays emp
   **Not done:** organisation Ghostaff's Google Cloud account doesn't exist yet (checked: no `cloud_accounts` row).
   `POST /cloud-account` needs an owner's session; minting one for a founder from the service role was not done.
   **Open:** the analysis's retention, proposed 24 months in the privacy wording; no expiry is set on the dataset.
+- **2026-12-10, access, wording and retention (Álvaro: «do as much as you can… i approve ur preferences»).**
+  Organisation Ghostaff's Google Cloud account made by opening the Vertex screen in the Ghostaff space on Álvaro's phone
+  (nothing saved): `org-f570bbd4326a40a48b50ae79@ghostaff-tenants-beta.iam.gserviceaccount.com`, row checked; granted
+  with `usage-reader.sh beta` (reader on `ghostaff-beta:usage`, job user on `ghostaff-beta`). ghostaff-ai/web#6 merged
+  with «24 meses» confirmed. Retention 24 months: `setup-env.sh` sets the dataset's default partition expiration and
+  updates existing tables (730 days); applied to the beta by hand the same day (`daily_counts` checked).
