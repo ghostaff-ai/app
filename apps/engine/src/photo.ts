@@ -11,7 +11,7 @@ import { gitBlobSha } from './memory';
 import type { PhotoRow, RecordRepo } from './recordSync';
 import type { AgentTools, ToolSpec } from './tools';
 import { log } from './log';
-import { viewNote } from './unreadFiles';
+import { skippedLine, viewNote } from './unreadFiles';
 
 export const PHOTO_VIEW = 'photo_view';
 export const PHOTO_WRITE = 'photo_write';
@@ -144,7 +144,7 @@ export function photoTools(
       throw new PhotoRefusal(`No la guardo: ${e instanceof Error ? e.message : String(e)}.`);
     }
     if (photo.skipped.length) {
-      throw new PhotoRefusal(`No la guardo, ${photo.skipped.map((s) => `el bloque ${s.index + 1}: ${s.reason}`).join('; ')}. Corrígelo y vuelve a guardarla entera.`);
+      throw new PhotoRefusal(`No la guardo, ${photo.skipped.map((s) => skippedLine(s, 'el bloque')).join('; ')}. Corrígelo y vuelve a guardarla entera.`);
     }
     if (!photo.blocks.length && !photo.proposal) throw new PhotoRefusal('No la guardo: no tiene ningún bloque ni propuesta.');
     const who = ctx.userId ? await deps.memberName(ctx.orgId, ctx.userId).catch(() => null) : null;

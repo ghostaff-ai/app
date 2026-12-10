@@ -72,6 +72,19 @@ describe('photoTools', () => {
     expect(set).toEqual([]);
   });
 
+  it('names a refused proposal by its reason, not as a block', async () => {
+    const { r, commits } = repo();
+    const { d } = deps();
+    const motivo = 'x'.repeat(201);
+    const out = await photoTools(d, r, ctx).run(PHOTO_WRITE, {
+      yaml: `${GOOD}propuesta:\n  motivo: ${motivo}\n  bloque: { tipo: cifra, titulo: Nuevos, valor: 3 }\n`,
+    });
+    expect(out.isError).toBe(true);
+    expect(out.content).toMatch(/^No la guardo, la propuesta: /);
+    expect(out.content).not.toMatch(/el bloque 0/);
+    expect(commits).toEqual([]);
+  });
+
   it('refuses a file it cannot read, or one with no blocks', async () => {
     const t = photoTools(deps().d, repo().r, ctx);
     expect((await t.run(PHOTO_WRITE, { yaml: 'bloques: [' })).content).toMatch(/YAML/);

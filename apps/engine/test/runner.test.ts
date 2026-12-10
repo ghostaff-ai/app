@@ -822,7 +822,7 @@ describe('the organisation’s secrets in a run', () => {
     expect(prompt).toContain('Corrígelo en esta ejecución:');
     expect(prompt).toContain('- `agentes/legal/foto.yaml`: la propuesta: motivo pasa de 200 caracteres\n');
     expect(prompt).toContain('- `agentes/legal/foto.yaml`: el bloque 3: elementos[0].detalle pasa de 200 caracteres');
-    expect(prompt).toContain('- `agentes/legal/bandejas/radar.yaml` no se puede leer: no es YAML válido: línea 3. Se sigue viendo su última versión buena.');
+    expect(prompt).toContain('- `agentes/legal/bandejas/radar.yaml` no se puede leer: no es YAML válido: línea 3. Se sigue viendo lo último que se pudo leer de él, si lo hubo.');
     expect(prompt).toContain('- `agentes/legal/colecciones/organizadores.yaml`: el elemento 1: «x»: falta fase');
   });
 
