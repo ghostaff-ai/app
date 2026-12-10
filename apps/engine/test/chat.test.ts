@@ -2206,6 +2206,20 @@ describe('Dirección going after the person: the interview (direccion-goes-after
       expect(interviews.rows.has(ORG)).toBe(false);
     });
 
+    it('is offered again when Dirección’s offer failed before it could start', async () => {
+      const interviews = fakeInterviews();
+      const { call, chatDeps, asked } = setup({ agent: direccion, interviews });
+      const start = chatDeps.chat.startReply;
+      chatDeps.chat.startReply = async () => {
+        throw new Error('connection reset');
+      };
+      expect((await call('ana', `/agents/${AGENT}/interview`)).status).toBe(500);
+      expect(interviews.rows.has(ORG)).toBe(false);
+      chatDeps.chat.startReply = start;
+      expect(await (await call('ana', `/agents/${AGENT}/interview`)).json()).toEqual({ offered: true });
+      expect(asked).toHaveLength(1);
+    });
+
     it('only the main agent, only to someone who may talk to it', async () => {
       expect((await setup({ interviews: fakeInterviews() }).call('ana', `/agents/${AGENT}/interview`)).status).toBe(400);
       expect((await setup({ agent: direccion, interviews: fakeInterviews() }).call('bea', `/agents/${AGENT}/interview`)).status).toBe(403);
