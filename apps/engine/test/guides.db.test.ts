@@ -12,7 +12,7 @@ import type { GuideLanding, GuidePart, MessagePart } from '@ghostaff/shared';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { supabaseGuidedStore } from '../src/guidedAccounts';
-import { supabaseGuideStore } from '../src/guides';
+import { supabaseGuidedSecretOrphans, supabaseGuideStore } from '../src/guides';
 
 const url = process.env.SUPABASE_TEST_URL;
 const key = process.env.SUPABASE_TEST_SERVICE_KEY;
@@ -66,6 +66,7 @@ describe.skipIf(!url || !key)('guides and guided accesses, on Postgres', () => {
   afterAll(async () => {
     if (!admin) return;
     await admin.from('organizations').delete().eq('id', orgId);
+    await admin.from('guided_secret_orphans').delete().eq('org_id', orgId);
     for (const id of Object.values(users)) if (id) await admin.auth.admin.deleteUser(id);
   });
 
@@ -171,5 +172,88 @@ describe.skipIf(!url || !key)('guides and guided accesses, on Postgres', () => {
     await accesses.removeAccess(made.id);
     expect(await accesses.find(made.id)).toBeNull();
     expect(await accesses.accesses(orgId, agentId)).toEqual([]);
+  });
+
+  it('a deleted guide or guided access queues its credential, given out only once nothing names it', async () => {
+    const orphans = supabaseGuidedSecretOrphans(admin);
+    const mine = async () => (await orphans.due(100_000, new Date(Date.now() + 60_000))).filter((o) => o.orgId === orgId).map((o) => o.guideId).sort();
+    const queued = async () =>
+      ((check(await admin.from('guided_secret_orphans').select('guide_id').eq('org_id', orgId)) ?? []) as { guide_id: string }[]).map((r) => r.guide_id).sort();
+
+    // A second agent, with a done guide and its access, and a checked guide waiting for an owner.
+    const agent = randomUUID();
+    const thread = randomUUID();
+    check(await admin.from('agents').insert({ id: agent, org_id: orgId, name: 'Web', ghost: 'redes', department: 'marketing' }));
+    check(await admin.from('threads').insert({ id: thread, org_id: orgId, agent_id: agent, title: 'Web' }));
+    const message = async () => {
+      const id = randomUUID();
+      check(await admin.from('messages').insert({ id, thread_id: thread, org_id: orgId, author_kind: 'agent', author_agent: agent, author_name: 'Web', parts: [], state: 'done' }));
+      return id;
+    };
+    const store = supabaseGuideStore(admin);
+    const guide = async (messageId: string) =>
+      store.create({ orgId, threadId: thread, messageId, agentId: agent, app: 'WordPress', goal: 'Publicar', why: 'Para publicar', landing, startedBy: users.owner });
+    const doneMessage = await message();
+    const done = await guide(doneMessage);
+    const checked = await guide(await message());
+    check(
+      await admin.from('connections').insert({
+        org_id: orgId, kind: 'guided', provider: 'xwordpress', method: 'guided', hint: 'redes', agent_id: agent, connected_by: users.owner, connected_by_name: 'Ana',
+        settings: { base: 'https://miweb.com/wp-json', auth: 'basic', app: 'WordPress', guideId: done },
+      }),
+    );
+    // What the tests above deleted is queued too; this test starts from an empty queue.
+    check(await admin.from('guided_secret_orphans').delete().eq('org_id', orgId));
+    expect(await queued()).toEqual([]);
+
+    // The done guide's message goes, and the guide with it; its access still reads the credential.
+    check(await admin.from('messages').delete().eq('id', doneMessage));
+    expect(await queued()).toEqual([done]);
+    expect(await mine()).toEqual([]);
+    expect(await queued()).toEqual([]);
+
+    // The agent goes, with its access and its other guide: both credentials are due, once each.
+    check(await admin.from('agents').delete().eq('id', agent));
+    expect(await mine()).toEqual([done, checked].sort());
+    for (const guideId of [done, checked]) await orphans.forget({ orgId, guideId });
+    expect(await mine()).toEqual([]);
+
+    // A guided access whose settings name no uuid still deletes, and queues what it names.
+    check(
+      await admin.from('connections').insert({
+        org_id: orgId, kind: 'guided', provider: 'xblog', method: 'guided', hint: 'x', agent_id: agentId, connected_by: users.owner, connected_by_name: 'Ana',
+        settings: { guideId: 'not-a-uuid' },
+      }),
+    );
+    check(await admin.from('connections').delete().eq('org_id', orgId).eq('provider', 'xblog'));
+    expect(await mine()).toEqual(['not-a-uuid']);
+    await orphans.forget({ orgId, guideId: 'not-a-uuid' });
+
+    // A checked guide's credential waits for an owner even once its access went; done with no access, it is due.
+    const waiting = await store.create({ orgId, threadId, messageId, agentId, app: 'Tienda', goal: 'Vender', why: 'Para vender', landing, startedBy: users.member });
+    expect(await store.update(waiting, { status: 'open' }, { status: 'checked', completedBy: users.member })).toBe(true);
+    const access = { org_id: orgId, kind: 'guided', provider: 'xtienda', method: 'guided', hint: 'x', agent_id: agentId, connected_by: users.owner, connected_by_name: 'Ana' };
+    check(await admin.from('connections').insert({ ...access, settings: { guideId: waiting } }));
+    check(await admin.from('connections').delete().eq('org_id', orgId).eq('provider', 'xtienda'));
+    expect(await queued()).toEqual([waiting]);
+    expect(await mine()).toEqual([]);
+    expect(await queued()).toEqual([]);
+    expect(await store.update(waiting, { status: 'checked' }, { status: 'done', decidedBy: users.owner })).toBe(true);
+    check(await admin.from('connections').insert({ ...access, settings: { guideId: waiting } }));
+    check(await admin.from('connections').delete().eq('org_id', orgId).eq('provider', 'xtienda'));
+    expect(await mine()).toEqual([waiting]);
+
+    // An access a later guide replaces queues the credential it named, and the one the vault refused goes to the back.
+    check(await admin.from('connections').insert({ ...access, settings: { guideId: 'older' } }));
+    check(await admin.from('connections').update({ settings: { guideId: 'newer' } }).eq('org_id', orgId).eq('provider', 'xtienda'));
+    expect(await mine()).toEqual(['older', waiting].sort());
+    const firstQueued = (await mine())[0]!;
+    const before = ((check(await admin.from('guided_secret_orphans').select('queued_at').eq('org_id', orgId).eq('guide_id', firstQueued).single()) as { queued_at: string }).queued_at);
+    await orphans.postpone({ orgId, guideId: firstQueued });
+    const after = ((check(await admin.from('guided_secret_orphans').select('queued_at').eq('org_id', orgId).eq('guide_id', firstQueued).single()) as { queued_at: string }).queued_at);
+    expect(new Date(after).getTime()).toBeGreaterThan(new Date(before).getTime());
+    // Nothing is due before the time asked for.
+    expect((await orphans.due(100_000, new Date(Date.now() - 3_600_000))).filter((o) => o.orgId === orgId)).toEqual([]);
+    check(await admin.from('connections').delete().eq('org_id', orgId).eq('provider', 'xtienda'));
   });
 });

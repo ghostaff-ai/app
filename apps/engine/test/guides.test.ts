@@ -6,7 +6,7 @@ import type { AskRecord, AskStore } from '../src/accountAsks';
 import type { Membership } from '../src/connections';
 import type { GuidedStore } from '../src/guidedAccounts';
 import { FALLBACK_STEP, SHOW_STEP } from '../src/guideModel';
-import { GUIDE_TOOL, type GuideRecord, type GuideStore } from '../src/guides';
+import { GUIDE_TOOL, GUIDED_SECRET_GRACE_MS, GUIDED_SECRET_SWEEP_MAX, type GuidedSecretOrphan, type GuidedSecretOrphans, type GuideRecord, type GuideStore, sweepGuidedSecrets } from '../src/guides';
 import { NO_TOOLS } from '../src/tools';
 import { guidedSecretName, MemoryVault } from '../src/vault';
 
@@ -1080,5 +1080,65 @@ describe('removing a guided access', () => {
   it('an access whose guide has no undo text yet says null', async () => {
     const { s } = await withAccess(null);
     expect(await (await s.get('ana', `/connections/guided/${CONN}`)).json()).toEqual({ app: 'WordPress', undo: null });
+  });
+});
+
+describe('sweeping the credentials of deleted guides and accesses', () => {
+  const A = { orgId: ORG, guideId: '50000000-0000-0000-0000-0000000000a1' };
+  const B = { orgId: ORG, guideId: '50000000-0000-0000-0000-0000000000b2' };
+  function queue(...items: GuidedSecretOrphan[]) {
+    const queued = [...items];
+    const asked: { max: number; before: Date }[] = [];
+    const orphans: GuidedSecretOrphans = {
+      async due(max, before) {
+        asked.push({ max, before });
+        return queued.slice(0, max);
+      },
+      async forget(o) {
+        queued.splice(queued.findIndex((q) => q.guideId === o.guideId), 1);
+      },
+      async postpone(o) {
+        queued.push(...queued.splice(queued.findIndex((q) => q.guideId === o.guideId), 1));
+      },
+    };
+    return { queued, asked, orphans };
+  }
+
+  it('each queued credential goes from the vault and then from the queue; the others in the vault stay', async () => {
+    const vault = new MemoryVault();
+    for (const o of [A, B]) await vault.put(guidedSecretName(o.orgId, o.guideId), '{"token":"t"}', {});
+    await vault.put(guidedSecretName(ORG, 'kept'), '{"token":"k"}', {});
+    const q = queue(A, B);
+    const now = new Date('2026-12-10T09:00:00Z');
+    expect(await sweepGuidedSecrets(q.orphans, vault, now)).toBe(2);
+    expect([...vault.secrets.keys()]).toEqual([guidedSecretName(ORG, 'kept')]);
+    expect(q.queued).toEqual([]);
+    // Only what was queued a while ago: a grant under way when its guide went has finished by then.
+    expect(q.asked).toEqual([{ max: GUIDED_SECRET_SWEEP_MAX, before: new Date(now.getTime() - GUIDED_SECRET_GRACE_MS) }]);
+    expect(GUIDED_SECRET_GRACE_MS).toBeGreaterThanOrEqual(5 * 60_000);
+  });
+
+  it('one the vault fails to remove goes to the back of the queue for a later tick, and the rest still go', async () => {
+    const vault = new MemoryVault();
+    for (const o of [A, B]) await vault.put(guidedSecretName(o.orgId, o.guideId), '{"token":"t"}', {});
+    const remove = vault.remove.bind(vault);
+    vault.remove = async (name) => {
+      if (name === guidedSecretName(A.orgId, A.guideId)) throw new Error('vault down');
+      return remove(name);
+    };
+    const C = { orgId: ORG, guideId: '50000000-0000-0000-0000-0000000000c3' };
+    const q = queue(A, B, C);
+    expect(await sweepGuidedSecrets(q.orphans, vault, new Date(), 1)).toBe(0);
+    expect(q.queued).toEqual([B, C, A]);
+    expect(await sweepGuidedSecrets(q.orphans, vault)).toBe(2);
+    expect(q.queued).toEqual([A]);
+    expect(await vault.get(guidedSecretName(A.orgId, A.guideId))).not.toBeNull();
+    expect(await vault.get(guidedSecretName(B.orgId, B.guideId))).toBeNull();
+  });
+
+  it('a credential already gone from the vault still leaves the queue', async () => {
+    const q = queue(A);
+    expect(await sweepGuidedSecrets(q.orphans, new MemoryVault())).toBe(1);
+    expect(q.queued).toEqual([]);
   });
 });
