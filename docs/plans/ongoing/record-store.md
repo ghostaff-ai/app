@@ -49,6 +49,8 @@ Jaime decided on 2026-11-24 that memory lives in the record ([agent-memory.md](.
 5. **Daily snapshots, 30 days, a monthly restore check** (my pick); or hourly, at a higher price, if losing a day of an organisation's record is too much.
 6. **GitHub as master only for Órdago until its flip, then a push mirror** (my pick); or keep «bring your own GitHub repo as master» as a product option for customers who want it, at the price of two ways of writing a record forever.
 
+- **2026-12-10, Álvaro:** the beta's VM runs on `e2-micro` (1 GB) to save about 6.5 $ a month; Forgejo used about 155 MB on `e2-small`, and 490 MB stayed free after the resize. Production's store starts on `e2-micro` too; `scripts/setup-record-store.sh` still says `e2-small` and gets changed with its next PR. Back to `e2-small` (a stop, `set-machine-type`, a start: about two minutes) when clones slow down or memory runs short.
+
 ## Cost and capacity (estimated 2026-11-24, check in Google's pricing calculator before building)
 
 | Per environment, a month | |

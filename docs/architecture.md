@@ -129,14 +129,14 @@ Decided 2026-11-24 ([agent-memory.md](plans/ongoing/agent-memory.md), [record-st
 
 | Resource | What for | A month |
 |---|---|---|
-| VM `record-store`, `e2-small` (2 shared vCPU, 2 GB), Forgejo's container | Every organisation's repo and Forgejo's SQLite database | about 13.5 $ |
+| VM `record-store`, `e2-micro` (2 shared vCPU, 1 GB) on the beta since 2026-12-10 (Forgejo used about 155 MB of 2 GB on `e2-small`); `e2-small` when the load asks | Every organisation's repo and Forgejo's SQLite database | about 7 $ (`e2-small`: about 13.5 $) |
 | Its `pd-balanced` disk, 20 GB | The repos; resized without stopping the VM, about 1 $ per 10 GB more | about 2 $ |
 | A snapshot schedule: daily, 30 days, stored in the EU; a monthly restore check | Backups | 1–2 $ |
 | A firewall rule (the VPC only) and Direct VPC egress on `engine` and `agent-runner` | No public address | — |
 | `FORGEJO_ADMIN_TOKEN` in Secret Manager (listed in `secrets/inventory.yml` when created) | The engine as Forgejo's admin | — |
 | In Forgejo: a repo per organisation, a user per agent (`agent-<id>`), branch protection and the pre-receive hook on each repo | Separation and write rules | — |
 
-About 16–18 $ per environment, 35 $ for beta and production, whatever the number of repos: Órdago's record (900 commits) is about 30 MB, so 20 GB holds some 600 of its size and thousands of new ones. Past that it grows by disk and by a larger machine (`e2-medium`, about 27 $), not per repo. Not covered: high availability (one VM, restarted by Compute Engine) and a person cloning the record (no public door yet).
+About 10–11 $ per environment on `e2-micro` (16–18 $ on `e2-small`), whatever the number of repos: Órdago's record (900 commits) is about 30 MB, so 20 GB holds some 600 of its size and thousands of new ones. Past that it grows by disk and by a larger machine (`e2-medium`, about 27 $), not per repo. Not covered: high availability (one VM, restarted by Compute Engine) and a person cloning the record (no public door yet).
 
 **Who the organisation works with** ([external-parties.md](plans/ongoing/external-parties.md)): one file per person, company or service it works with outside, `externos/<slug>.md`, its front matter what it does, the departments it works with and how to reach it. The database keeps `external_parties` as the projection, every member reads it, and only an owner writes it (`save_external_party`, `remove_external_party`), by hand or approving an agent's proposal; the sync writes the change into the record on the tick, the record winning when the same file changed meanwhile. No agent pushes to `externos/`.
 
