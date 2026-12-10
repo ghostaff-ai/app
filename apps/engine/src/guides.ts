@@ -67,12 +67,13 @@ export interface GuideRecord {
 export interface GuideCondition {
   status: GuideStatus;
   updatedAt?: string;
-  /** Only while the agent has not gone on yet. */
-  notResumed?: boolean;
 }
 
-/** A move of the guide; it marks when the row last changed. Going on (`resumedAt`) is not one: `claimResume`. */
-export type GuidePatch = Partial<Pick<GuideRecord, 'status' | 'history' | 'undo' | 'blockedReason' | 'completedBy' | 'decidedBy'>>;
+/**
+ * A move of the guide; it marks when the row last changed. Going on (`resumedAt`) is not one: `claimResume`.
+ * Only an owner's approval sets `resumedAt` here, claiming the resume in the same write that decides it.
+ */
+export type GuidePatch = Partial<Pick<GuideRecord, 'status' | 'history' | 'undo' | 'blockedReason' | 'completedBy' | 'decidedBy' | 'resumedAt'>>;
 
 /** The database as guides need it (service role). */
 export interface GuideStore {
@@ -506,9 +507,10 @@ async function decidable(deps: GuideDeps, userId: string, id: unknown) {
  * An owner approves a member's grant: the access is written, for the guide's
  * agent only, and the agent goes on in its chat as the member who did the
  * guide, whatever screen the owner approved it from. Answers
- * once that reply is written. `resumed` is false when the agent could not go on
- * now (it was answering, or someone's chat let it go on first): the chat does it
- * when it next sees the guide done, once.
+ * once that reply is written. The approval claims going on as it decides, so
+ * the chat's own resume can't go first. `resumed` is false when the agent could
+ * not go on now (it was answering, or its thread or message was not there): the
+ * claim is handed back and the chat does it when it next sees the guide done, once.
  */
 export async function approveGuide(deps: GuideDeps, userId: string, id: unknown): Promise<{ status: 'done'; resumed: boolean }> {
   const { g, owner } = await decidable(deps, userId, id);
@@ -516,26 +518,45 @@ export async function approveGuide(deps: GuideDeps, userId: string, id: unknown)
   const secret = secretOf(g.landing.auth, await deps.vault.get(guidedSecretName(g.orgId, g.id)));
   const completedBy = g.completedBy;
   if (!base || !secret || !completedBy) throw new Refusal(409, 'gone', 'the access is no longer kept; the guide has to be done again');
-  if (!(await deps.store.update(g.id, { status: 'checked' }, { status: 'done', decidedBy: userId }))) {
+  // Decided and claimed in one write: the chat's own resume, once it sees the
+  // guide done, is refused, so the agent goes on once, here, after the grant.
+  if (!(await deps.store.update(g.id, { status: 'checked' }, { status: 'done', decidedBy: userId, resumedAt: new Date().toISOString() }))) {
     throw new Refusal(409, 'already_decided', 'this guide was already decided');
   }
   try {
     const completer = await deps.store.membership(g.orgId, completedBy);
     await grant(deps, g, base, secret, { id: completedBy, name: completer?.displayName ?? 'Alguien' });
   } catch (e) {
-    await deps.store.update(g.id, { status: 'done', notResumed: true }, { status: 'checked', decidedBy: null }).catch(() => false);
+    // Back to checked, claim and all, so the owner can approve again.
+    const back = await deps.store.update(g.id, { status: 'done' }, { status: 'checked', decidedBy: null, resumedAt: null }).catch((err) => {
+      log.error('engine.guide.approve.revert.failed', { error: nameOnly(err) });
+      return true;
+    });
+    if (!back) log.error('engine.guide.approve.revert.missed', { guideId: g.id });
     throw e;
   }
-  await deps.store.updateCard(g.messageId, g.id, { status: 'done', decidedBy: owner.displayName });
+  // The access is written and the resume claimed: a card that fails to change must not keep the agent from going on.
+  await deps.store
+    .updateCard(g.messageId, g.id, { status: 'done', decidedBy: owner.displayName })
+    .catch((err) => log.error('engine.guide.approve.card.failed', { error: nameOnly(err) }));
   return { status: 'done', resumed: await resumeAfterApproval(deps, g, completedBy) };
 }
 
+/**
+ * The agent goes on after an approval that already holds the claim. If it
+ * never got as far as claiming (the thread, the agent or the message not
+ * there), the claim is handed back for the chat to resume later; past that,
+ * `goOn` owns it (it releases on `busy`).
+ */
 async function resumeAfterApproval(deps: GuideDeps, g: GuideRecord, completedBy: string): Promise<boolean> {
+  let reached = false;
   try {
-    await resumeAs(deps.chat, g.threadId, await guideResumable(deps.store, g.threadId, g.id), completedBy);
+    const waited = await guideResumable(deps.store, g.threadId, g.id, { claimed: true });
+    await resumeAs(deps.chat, g.threadId, { ...waited, claim: async () => (reached = true) }, completedBy);
     return true;
   } catch (e) {
     // The approval stands either way.
+    if (!reached) await deps.store.releaseResume(g.id).catch((err) => log.error('engine.guide.approve.release.failed', { error: nameOnly(err) }));
     if (!(e instanceof Refusal)) log.error('engine.guide.approve.continue.failed', { error: nameOnly(e) });
     return false;
   }
@@ -595,11 +616,12 @@ export async function removeGuidedAccess(deps: GuideDeps, userId: string, id: un
 /**
  * A done guide, for the agent to go on once (`resumeInThread` in chat.ts).
  * Refused while it is not done (a member's grant waits for an owner), and once it went on.
+ * `claimed`: the caller already holds the claim (an owner's approval).
  */
-export async function guideResumable(store: GuideStore, threadId: string, guideId: string): Promise<Resumable> {
+export async function guideResumable(store: GuideStore, threadId: string, guideId: string, opts: { claimed?: boolean } = {}): Promise<Resumable> {
   const g = await store.guide(guideId);
   if (!g || g.threadId !== threadId) throw new Refusal(404, 'not_found', 'guide not found');
-  if (g.resumedAt) throw new Refusal(409, 'already_done', 'the agent already went on');
+  if (g.resumedAt && !opts.claimed) throw new Refusal(409, 'already_done', 'the agent already went on');
   if (g.status !== 'done') throw new Refusal(409, 'not_yet', 'the agent does not have that access yet');
   if (g.messageState === 'working') throw new Refusal(409, 'still_writing', 'the agent is still writing that message');
   return {
@@ -632,6 +654,7 @@ export function supabaseGuideStore(admin: SupabaseClient): GuideStore {
     blockedReason: 'blocked_reason',
     completedBy: 'completed_by',
     decidedBy: 'decided_by',
+    resumedAt: 'resumed_at',
   };
   return {
     async create(g) {
@@ -686,7 +709,6 @@ export function supabaseGuideStore(admin: SupabaseClient): GuideStore {
       for (const [k, v] of Object.entries(patch)) if (v !== undefined) row[columns[k as keyof GuidePatch]] = v;
       let q = admin.from('guides').update(row).eq('id', id).eq('status', cond.status);
       if (cond.updatedAt !== undefined) q = q.eq('updated_at', cond.updatedAt);
-      if (cond.notResumed) q = q.is('resumed_at', null);
       const rows = check(await q.select('id')) ?? [];
       return rows.length === 1;
     },

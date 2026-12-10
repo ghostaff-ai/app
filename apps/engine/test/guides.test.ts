@@ -81,7 +81,6 @@ function memoryGuides() {
       const r = rows.get(id);
       if (!r || r.status !== cond.status) return false;
       if (cond.updatedAt !== undefined && r.updatedAt !== cond.updatedAt) return false;
-      if (cond.notResumed && r.resumedAt) return false;
       Object.assign(r, structuredClone(patch), { updatedAt: `t${clock++}` });
       return true;
     },
@@ -754,6 +753,73 @@ describe('an owner approves a member\'s guide from a conversation they cannot se
     expect(again.status).toBe(409);
     expect(await again.json()).toMatchObject({ error: 'already_done' });
     expect(said).toHaveLength(1);
+  });
+
+  it("the chat's own resume, sent while the approval writes the access or the card, is refused: the approval goes on, once", async () => {
+    const s = await inLuisChat();
+    const said: string[] = [];
+    s.answerWith(async ({ messages, onText }) => {
+      said.push(messages.at(-1)?.content ?? '');
+      onText('Publico el borrador.');
+    });
+    const tried: Array<{ at: string; status: number; body: unknown }> = [];
+    const tryResume = async (at: string) => {
+      const res = await s.call('luis', `/threads/${THREAD}/resume`, { guideId: s.id });
+      tried.push({ at, status: res.status, body: await res.json() });
+    };
+    const createAccess = s.accesses.store.createAccess;
+    s.accesses.store.createAccess = async (a) => {
+      await tryResume('grant');
+      return createAccess(a);
+    };
+    const updateCard = s.guides.store.updateCard;
+    s.guides.store.updateCard = async (...args) => {
+      await tryResume('card');
+      return updateCard(...args);
+    };
+    expect(await (await s.call('ana', `/guides/${s.id}/approve`)).json()).toEqual({ status: 'done', resumed: true });
+    expect(tried).toEqual([
+      { at: 'grant', status: 409, body: expect.objectContaining({ error: 'already_done' }) },
+      { at: 'card', status: 409, body: expect.objectContaining({ error: 'already_done' }) },
+    ]);
+    expect(said).toEqual([expect.stringContaining('Luis: Ya tienes acceso a WordPress.')]);
+    expect(s.guides.rows.get(s.id)).toMatchObject({ status: 'done', resumedAt: expect.any(String) });
+  });
+
+  it('when writing the access fails, the guide is checked again and nobody holds its resume', async () => {
+    const s = await inLuisChat();
+    s.accesses.store.createAccess = async () => {
+      throw new Error('database down');
+    };
+    expect((await s.call('ana', `/guides/${s.id}/approve`)).status).toBe(500);
+    expect(s.guides.rows.get(s.id)).toMatchObject({ status: 'checked', decidedBy: null, resumedAt: null });
+    expect(s.asked).toHaveLength(0);
+  });
+
+  it('when the agent cannot start going on (its message is being written again), the approval hands the resume back to the chat', async () => {
+    const s = await inLuisChat();
+    const read = s.guides.store.guide;
+    let reads = 0;
+    // The first read decides; the one before going on finds the message being written.
+    s.guides.store.guide = async (id) => {
+      const g = await read(id);
+      return g && ++reads === 2 ? { ...g, messageState: 'working' } : g;
+    };
+    expect(await (await s.call('ana', `/guides/${s.id}/approve`)).json()).toEqual({ status: 'done', resumed: false });
+    expect(s.guides.rows.get(s.id)).toMatchObject({ status: 'done', resumedAt: null });
+    s.guides.store.guide = read;
+    s.answerWith(async ({ onText }) => onText('Publico el borrador.'));
+    expect(await (await s.call('luis', `/threads/${THREAD}/resume`, { guideId: s.id })).json()).toEqual({ resumed: true });
+  });
+
+  it('a card that fails to change does not keep the agent from going on', async () => {
+    const s = await inLuisChat();
+    s.answerWith(async ({ onText }) => onText('Publico el borrador.'));
+    s.guides.store.updateCard = async () => {
+      throw new Error('database down');
+    };
+    expect(await (await s.call('ana', `/guides/${s.id}/approve`)).json()).toEqual({ status: 'done', resumed: true });
+    expect(s.updates.at(-1)).toMatchObject({ id: MESSAGE, state: 'done', text: 'Publico el borrador.' });
   });
 
   it('the owner rejects it without seeing the conversation too', async () => {

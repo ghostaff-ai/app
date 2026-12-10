@@ -106,14 +106,18 @@ describe.skipIf(!url || !key)('guides and guided accesses, on Postgres', () => {
     const claimed = await store.guide(id);
     expect(claimed?.resumedAt).toEqual(expect.any(String));
     expect(claimed?.updatedAt).toBe(done?.updatedAt);
-    // A move on condition of not gone on is refused now.
-    expect(await store.update(id, { status: 'done', notResumed: true }, { status: 'checked' })).toBe(false);
     // The closing step, saved on the updated_at read before the claim, still goes in.
     expect(await store.update(id, { status: 'done', updatedAt: done!.updatedAt }, { undo: 'Quita el usuario redes en WordPress.' })).toBe(true);
     // Released, it can be claimed again.
     await store.releaseResume(id);
     expect((await store.guide(id))?.resumedAt).toBeNull();
     expect(await store.claimResume(id)).toBe(true);
+    // An approval that fails to grant puts it back, claim and all; approving again decides and claims in one write.
+    expect(await store.update(id, { status: 'done' }, { status: 'checked', decidedBy: null, resumedAt: null })).toBe(true);
+    expect(await store.guide(id)).toMatchObject({ status: 'checked', resumedAt: null });
+    expect(await store.update(id, { status: 'checked' }, { status: 'done', decidedBy: users.owner, resumedAt: new Date().toISOString() })).toBe(true);
+    expect((await store.guide(id))?.resumedAt).toEqual(expect.any(String));
+    expect(await store.claimResume(id)).toBe(false);
   });
 
   it('the card changes in its message, and a handover adds the account\'s card after it in the same write', async () => {
