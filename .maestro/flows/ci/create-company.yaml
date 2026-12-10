@@ -51,9 +51,11 @@ name: A new person creates a company, connects its AI, walks its three tabs and 
 # «Nuevo agente»: an example fills the box and sending it opens the
 # conversation with Dirección, with the agent's card on top. No engine runs in
 # e2e, so scripts/draft-written.js writes the draft and Dirección's answer as
-# the engine would, and the card and the conversation follow live; a trial's
-# answer opens the card by itself. «Probar» and «Que empiece» need the engine;
-# the draft stays as a quiet row in Equipo.
+# the engine would, and the card and the conversation follow live. Then
+# scripts/draft-tried.js writes a trial, whose answer opens the card by itself:
+# only after the reply is seen, as the open card covers the conversation.
+# «Probar» and «Que empiece» need the engine; the draft stays as a quiet row
+# in Equipo.
 - extendedWaitUntil:
     visible: "Dirección"
     timeout: 60000
@@ -76,7 +78,6 @@ name: A new person creates a company, connects its AI, walks its three tabs and 
       COMPANY: ${output.company}
       NAME: "Facturas E2E"
       REPLY: "He preparado su ficha: dime si cambio algo."
-      TRIAL: "Hoy revisaría tres facturas y te traería una duda."
       SUPABASE_URL: ${SUPABASE_URL}
       SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
 - extendedWaitUntil:
@@ -86,6 +87,13 @@ name: A new person creates a company, connects its AI, walks its three tabs and 
     visible: "Facturas E2E"
     timeout: 30000
 - assertVisible: "Qué hace ✓ · Conectores … · Cuándo …"
+- runScript:
+    file: ../../scripts/draft-tried.js
+    env:
+      COMPANY: ${output.company}
+      TRIAL: "Hoy revisaría tres facturas y te traería una duda."
+      SUPABASE_URL: ${SUPABASE_URL}
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
 - extendedWaitUntil:
     visible: "Hoy revisaría tres facturas y te traería una duda."
     timeout: 20000
