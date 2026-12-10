@@ -1,23 +1,23 @@
-import { type AudioPlayer, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, type LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { clock } from '@/components/chat/RecordingBar';
 import { Icon, Pause, Play } from '@/components/icons';
 import { voiceNoteLink } from '@/lib/hooks/useChat';
+import { claimPlayback, releasePlayback } from '@/lib/playback';
 import { usePalette } from '@/lib/theme';
 
 // An audio in the chat, whoever made it (voice.md, agent-audio.md), as in
 // WhatsApp (chat-like-whatsapp.md): play, its waveform (drag along it to
 // jump), the length, the speed (1×, 1.5×, 2×) once playing and, on someone
 // else's you haven't played, a dot. The audio is fetched on the first play,
-// through a short-lived link to the private bucket; one plays at a time. A
+// through a short-lived link to the private bucket; one plays at a time
+// (lib/playback.ts), and recording a voice note pauses it. A
 // person's voice note wraps it with its transcript (VoiceNote), an agent's
 // audio with its title (AgentAudio). It goes on playing with the app in the
 // background or the phone locked, with its controls on the lock screen
 // (Jaime, 2026-12-09).
 
-/** One audio plays at a time, as in any messenger. */
-let playing: AudioPlayer | null = null;
 /** The speed chosen, for every audio this session, as WhatsApp keeps it. */
 let speed = 1;
 const SPEEDS = [1, 1.5, 2];
@@ -103,12 +103,7 @@ export function AudioClip({
     }
   }, [status.didJustFinish, player]);
 
-  useEffect(
-    () => () => {
-      if (playing === player) playing = null;
-    },
-    [player],
-  );
+  useEffect(() => () => releasePlayback(player), [player]);
 
   const total = status.duration > 0 ? status.duration : (durationMs ?? 0) / 1000;
   const at = Math.min(status.currentTime, total);
@@ -138,8 +133,7 @@ export function AudioClip({
       player.pause();
       return;
     }
-    if (playing && playing !== player) playing.pause();
-    playing = player;
+    claimPlayback(player);
     if (!(await load())) return;
     await setAudioModeAsync(LISTENING).catch(() => {});
     player.setPlaybackRate(speed);
