@@ -20,7 +20,7 @@ import {
   writeCollectionMoves,
 } from '@ghostaff/shared/record';
 import { log } from './log';
-import { viewNote } from './unreadFiles';
+import { skippedLine, viewNote } from './unreadFiles';
 import type { RecordChange, RecordRepo, RecordSyncStore } from './recordSync';
 import { type AgentTools, TOOL_OUTPUT_LIMIT, type ToolSpec } from './tools';
 
@@ -325,7 +325,7 @@ export function collectionTools(
     }
     if (Buffer.byteLength(content, 'utf8') > CHAT_COLLECTION_BYTES) throw new CollectionRefusal('Esta colección es demasiado grande para guardarla entera desde aquí; hazla en tus ejecuciones.');
     if (next.skipped.length) {
-      throw new CollectionRefusal(`No la guardo, ${next.skipped.map((s) => `el elemento ${s.index + 1}: ${s.reason}`).join('; ')}. Corrígelo y vuelve a guardarla entera.`);
+      throw new CollectionRefusal(`No la guardo, ${next.skipped.map((s) => skippedLine(s, 'el elemento')).join('; ')}. Corrígelo y vuelve a guardarla entera.`);
     }
     const path = collectionPath(ctx.slug, name);
     const who = ctx.userId ? await deps.memberName(ctx.orgId, ctx.userId).catch(() => null) : null;

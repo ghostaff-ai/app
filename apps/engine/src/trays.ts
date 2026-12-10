@@ -10,7 +10,7 @@
 import { type SkippedBlock, TRAY_LIMITS, type TrayAction, type TrayItemContent } from '@ghostaff/shared';
 import { agentTraysDir, readTray, TRAY_NAME, trayAnswerTime, trayFormat, trayNameOf, trayPath, writeTrayAnswer } from '@ghostaff/shared/record';
 import { log } from './log';
-import { viewNote } from './unreadFiles';
+import { skippedLine, viewNote } from './unreadFiles';
 import type { RecordChange, RecordRepo, RecordSyncStore } from './recordSync';
 import { type AgentTools, TOOL_OUTPUT_LIMIT, type ToolSpec } from './tools';
 
@@ -285,7 +285,7 @@ export function trayTools(
       throw new TrayRefusal(`No la guardo: ${why(e)}.`);
     }
     if (Buffer.byteLength(content, 'utf8') > CHAT_TRAY_BYTES) throw new TrayRefusal('Esta bandeja es demasiado grande para guardarla entera desde aquí; hazla en tus ejecuciones.');
-    if (next.skipped.length) throw new TrayRefusal(`No la guardo, ${next.skipped.map((s) => `el elemento ${s.index + 1}: ${s.reason}`).join('; ')}. Corrígelo y vuelve a guardarla entera.`);
+    if (next.skipped.length) throw new TrayRefusal(`No la guardo, ${next.skipped.map((s) => skippedLine(s, 'el elemento')).join('; ')}. Corrígelo y vuelve a guardarla entera.`);
     const path = trayPath(ctx.slug, name);
     const who = ctx.userId ? await deps.memberName(ctx.orgId, ctx.userId).catch(() => null) : null;
     const by = who ? `${ctx.agentName} (por ${who})` : ctx.agentName;
