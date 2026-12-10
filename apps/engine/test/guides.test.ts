@@ -268,6 +268,7 @@ function setup(
   return {
     call,
     get: (user: string, path: string) => call(user, path, undefined, 'GET'),
+    chat,
     guides,
     accesses,
     vault,
@@ -955,6 +956,29 @@ describe('the agent going on after a guide', () => {
     expect((await s.call('ana', `/threads/${THREAD}/resume`, { guideId: 'nope' })).status).toBe(400);
     s.guides.rows.get(id)!.threadId = '30000000-0000-0000-0000-000000000099';
     expect((await s.call('ana', `/threads/${THREAD}/resume`, { guideId: id })).status).toBe(404);
+  });
+
+  it('hands the claim back when the reply could not even start, from the chat or from an approval', async () => {
+    const s = setup();
+    const start = s.chat.startReply;
+    const failing = async () => {
+      throw new Error('connection reset');
+    };
+    const byOwner = await s.guides.seed();
+    await s.call('ana', `/guides/${byOwner}/check`, { values: VALUES });
+    s.chat.startReply = failing;
+    expect((await s.call('ana', `/threads/${THREAD}/resume`, { guideId: byOwner })).status).toBe(500);
+    expect(s.guides.rows.get(byOwner)?.resumedAt).toBeNull();
+
+    const byMember = await s.guides.seed();
+    await s.call('luis', `/guides/${byMember}/check`, { values: VALUES });
+    expect(await (await s.call('ana', `/guides/${byMember}/approve`)).json()).toEqual({ status: 'done', resumed: false });
+    expect(s.guides.rows.get(byMember)?.resumedAt).toBeNull();
+
+    s.chat.startReply = start;
+    for (const id of [byOwner, byMember]) {
+      expect(await (await s.call('luis', `/threads/${THREAD}/resume`, { guideId: id })).json()).toEqual({ resumed: true });
+    }
   });
 
   it('leaves the guide to resume when the agent is busy answering', async () => {

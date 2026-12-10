@@ -516,7 +516,7 @@ async function decidable(deps: GuideDeps, userId: string, id: unknown) {
  * guide, whatever screen the owner approved it from. Answers
  * once that reply is written. The approval claims going on as it decides, so
  * the chat's own resume can't go first. `resumed` is false when the agent could
- * not go on now (it was answering, or its thread or message was not there): the
+ * not go on now (it was answering, its reply could not start, or its thread or message was not there): the
  * claim is handed back and the chat does it when it next sees the guide done, once.
  */
 export async function approveGuide(deps: GuideDeps, userId: string, id: unknown): Promise<{ status: 'done'; resumed: boolean }> {
@@ -553,7 +553,7 @@ export async function approveGuide(deps: GuideDeps, userId: string, id: unknown)
  * The agent goes on after an approval that already holds the claim. If it
  * never got as far as claiming (the thread, the agent or the message not
  * there), the claim is handed back for the chat to resume later; past that,
- * `goOn` owns it (it releases on `busy`).
+ * `goOn` owns it (it releases when no reply could start).
  */
 async function resumeAfterApproval(deps: GuideDeps, g: GuideRecord, completedBy: string): Promise<boolean> {
   let reached = false;

@@ -1507,6 +1507,19 @@ describe('an agent asking for an account it lacks (connector-in-chat.md)', () =>
     expect((await t.call('ana', `/threads/${THREAD}/resume`, { askId: 'nope' })).status).toBe(400);
   });
 
+  it('leaves the ask open when its reply could not even start, so the person can go on again', async () => {
+    const t = await asked({});
+    t.states.notion = 'ok';
+    const start = t.chatDeps.chat.startReply;
+    t.chatDeps.chat.startReply = async () => {
+      throw new Error('connection reset');
+    };
+    expect((await t.call('ana', `/threads/${THREAD}/resume`, { askId: ASK })).status).toBe(500);
+    expect(t.records.get(ASK)?.status).toBe('open');
+    t.chatDeps.chat.startReply = start;
+    expect(await (await t.call('ana', `/threads/${THREAD}/resume`, { askId: ASK })).json()).toEqual({ resumed: true });
+  });
+
   it('leaves the ask open when the agent is busy answering', async () => {
     const t = await asked({});
     t.states.notion = 'ok';
