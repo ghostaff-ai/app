@@ -173,7 +173,17 @@ const config: ExpoConfig = {
     'expo-apple-authentication',
     // Pushes straight from our engine to APNs and FCM (no Expo push service).
     // A push that arrives before the app has made its channel lands in this one.
-    ['expo-notifications', { defaultChannel: 'default' }],
+    [
+      'expo-notifications',
+      {
+        defaultChannel: 'default',
+        // Android draws the status-bar icon from its alpha alone, so the full-colour app icon showed as a
+        // white blob. This is the ghost as a white silhouette (assets/icon/render.py says how it is made);
+        // `color` fills the circle behind it in the pulled-down notification.
+        icon: './assets/icon/notification-icon.png',
+        color: '#5b7cfa',
+      },
+    ],
     [
       'expo-audio',
       {
