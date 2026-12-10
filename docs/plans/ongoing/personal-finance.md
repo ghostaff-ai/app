@@ -310,3 +310,5 @@ Person steps are Jaime's; the rest is the implementer's.
 ## Spike results
 
 (Written by Task 1.)
+
+- **Enable Banking linking (Jaime, 2026-12-10):** CaixaBank and Revolut linked in the Control Panel. MyInvestor refused («imposible de autenticar»), so its cash account does not come through PSD2: MyInvestor is read only through Task 1 Step 2's private API, or, failing that, its operation mails (Jaime agrees to the mails).
