@@ -1,4 +1,4 @@
-import type { AccountAskPart, ChatMessage, GuideLanding, GuidePart, GuideStep, MessagePart } from '@ghostaff/shared';
+import { type AccountAskPart, type ChatMessage, type GuideLanding, type GuidePart, type GuideStep, isAccountAskPart, type MessagePart } from '@ghostaff/shared';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { type ChatAgent, type ChatDeps, type ChatStore, type ChatThreadHead, type Level, toTurns, type Writer } from '../src/chat';
@@ -49,6 +49,8 @@ function msg(p: Partial<ChatMessage> & { text: string }): ChatMessage {
 function memoryGuides() {
   const rows = new Map<string, GuideRecord>();
   const cards: Array<{ messageId: string; guideId: string; patch: Partial<GuidePart>; add?: MessagePart }> = [];
+  /** The account cards each message carries, as the database keeps them in its parts. */
+  const asksIn = new Map<string, AccountAskPart[]>();
   let clock = 0;
   const members: Record<string, Membership> = {
     ana: { role: 'owner', displayName: 'Ana' },
@@ -108,13 +110,15 @@ function memoryGuides() {
         })),
     updateCard: async (messageId, guideId, patch, add) => {
       cards.push({ messageId, guideId, patch, ...(add ? { add } : {}) });
+      if (add && isAccountAskPart(add)) asksIn.set(messageId, [...(asksIn.get(messageId) ?? []), add]);
     },
+    asksIn: async (messageId) => structuredClone(asksIn.get(messageId) ?? []),
     membership: async (_org, userId) => members[userId] ?? null,
     identity: async () => ({ orgSlug: 'panaderia', agent: { slug: 'redes', name: 'Redes' } }),
   };
   const seed = async (landing: GuideLanding = wordpress) =>
     store.create({ orgId: ORG, threadId: THREAD, messageId: MESSAGE, agentId: REDES, app: 'WordPress', goal: 'Redes publica borradores en tu web', why: 'Para publicar', landing, startedBy: 'luis' });
-  return { store, rows, cards, seed };
+  return { store, rows, cards, asksIn, seed };
 }
 
 function memoryAccesses() {
@@ -469,6 +473,18 @@ describe('the guide screen: reading and stepping', () => {
     const resumed = await s.call('ana', `/threads/${THREAD}/resume`, { askId });
     expect(await resumed.json()).toEqual({ resumed: true });
     expect(said[0]).toContain('Ana: Ya tienes acceso a WordPress.com.');
+  });
+
+  it('a handover for an account the message already asks for adds no second card, so the agent goes on once', async () => {
+    const asks = memoryAsks();
+    const s = setup({ asks: asks.store, write: stepping({ blocks: [{ type: 'use_connector', connector: 'wordpress' }] }) });
+    const id = await s.guides.seed();
+    const asked: AccountAskPart = { type: 'account_ask', askId: '80000000-0000-0000-0000-000000000009', name: 'WordPress.com', why: 'Para publicar', need: 'connect', status: 'open', connector: 'wordpress' };
+    s.guides.asksIn.set(MESSAGE, [asked]);
+    expect(await (await s.call('luis', `/guides/${id}/step`, {})).json()).toMatchObject({ status: 'handed_over' });
+    expect(asks.proposed).toEqual([]);
+    expect(s.guides.cards).toEqual([{ messageId: MESSAGE, guideId: id, patch: { status: 'handed_over', connector: 'wordpress', decidedBy: 'Luis' } }]);
+    expect(s.guides.asksIn.get(MESSAGE)).toEqual([asked]);
   });
 
   it('a handover for an account that is connected but not given to the agent asks to give it', async () => {
