@@ -11,7 +11,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AI_PICKS, type AiPick, aiPickFrom } from '../aiUsage';
-import { ACCOUNT_PROVIDERS, type AccountProvider, connectorFor } from '../connectors';
+import { ACCOUNT_PROVIDERS, type AccountProvider, connectorFor, grantedByDefault } from '../connectors';
 import {
   AGENT_DESCRIPTION_MAX,
   AGENT_GHOSTS,
@@ -151,8 +151,15 @@ const AI_PICK_WORDS: Record<AiPick, string> = { order: 'en el orden de la lista'
 
 const providerName = (p: string) => ((ACCOUNT_PROVIDERS as readonly string[]).includes(p) ? connectorFor(p as AccountProvider).name : p);
 
+/** «Every account» (agents.accounts null): never a bank or a broker, which are given one by one (grantedByDefault). */
+const EVERY_ACCOUNT = 'todas las cuentas salvo bancos y brokers, que se dan una a una';
+
 const toolsWords = (tools: readonly string[] | null) =>
-  tools === null ? 'todas las cuentas conectadas' : tools.length === 0 ? 'ninguna cuenta' : tools.map(providerName).join(', ');
+  tools === null ? EVERY_ACCOUNT : tools.length === 0 ? 'ninguna cuenta' : tools.map(providerName).join(', ');
+
+/** The connected providers an agent with these accounts reaches: «every account» leaves out the ones given one by one. */
+const reaches = (accounts: readonly string[] | null, connected: readonly string[]) =>
+  [...new Set(connected)].filter((p) => (accounts === null ? grantedByDefault(p) : accounts.includes(p)));
 
 /** settings_create_agent's input, checked: the job is required, so a new agent never falls back to its ghost's line. */
 function newAgent(input: Record<string, unknown>) {
@@ -202,7 +209,7 @@ export const SETTING_TOOLS: SettingTool[] = [
   {
     name: 'settings_read',
     description:
-      "Read the organisation's current settings in Ghostaff: its agents, the connected accounts, the AI accounts in the owner's order and how they are picked (ai_accounts_pick), the members, who may see or talk to each agent, open invitations and routines. Read this before proposing any settings change, and use the ids it returns. " +
+      "Read the organisation's current settings in Ghostaff: its agents (with the connected accounts each one reaches now), the connected accounts (banks and brokers marked given_one_by_one: an agent gets them only when they are listed in its accounts), the AI accounts in the owner's order and how they are picked (ai_accounts_pick), the members, who may see or talk to each agent, open invitations and routines. Read this before proposing any settings change, and use the ids it returns. " +
       "For each agent: its job (what it does; a ghost is only how it is drawn, so two agents drawn alike may do different work), " +
       "whether it only answers in chat or runs on its own runner, and its schedule (cron, Madrid time: it works on its own then, besides any routines). " +
       "An agent reaches outside accounts not only through connected_accounts: an agent on a runner may also get keys (names of the organisation's stored keys or passwords, such as a mailbox's: stored_keys) and repos. " +
@@ -222,6 +229,7 @@ export const SETTING_TOOLS: SettingTool[] = [
         listRoutines(ctx.client, ctx.orgId),
       ]);
       const access = await Promise.all(agents.map((a) => ownerOnly(listAgentAccess(ctx.client, a.id))));
+      const connected = connections.filter((c) => c.kind === 'account').map((c) => c.provider);
       return JSON.stringify({
         organization: { name: org.name, kind: org.kind, has_logo: !!org.logo_path },
         agents: agents.map((a, i) => ({
@@ -233,7 +241,8 @@ export const SETTING_TOOLS: SettingTool[] = [
           you: a.id === ctx.agentId,
           runs: a.runner === 'chat' ? 'chat_only' : 'own_runner',
           schedule: a.schedule ? { cron: a.schedule, timezone: AGENT_SCHEDULE_TIMEZONE } : null,
-          accounts: a.accounts ?? 'all',
+          accounts: a.accounts ?? 'all except those given one by one',
+          reaches: reaches(a.accounts, connected),
           fills_spare: a.fillsSpare,
           keys: setups.find((x) => x.agentId === a.id)?.keys ?? [],
           repos: setups.find((x) => x.agentId === a.id)?.repos ?? [],
@@ -242,7 +251,13 @@ export const SETTING_TOOLS: SettingTool[] = [
         })),
         connected_accounts: connections
           .filter((c) => c.kind === 'account')
-          .map((c) => ({ provider: c.provider, name: providerName(c.provider), account: c.hint, status: c.status })),
+          .map((c) => ({
+            provider: c.provider,
+            name: providerName(c.provider),
+            account: c.hint,
+            status: c.status,
+            ...(grantedByDefault(c.provider) ? {} : { given_one_by_one: true }),
+          })),
         stored_keys: keys.map((k) => ({ name: k.name, label: k.label, waiting_for_an_owner: k.storedAt === null })),
         ai_accounts: connections
           .filter((c) => c.kind === 'ai')
@@ -313,7 +328,8 @@ export const SETTING_TOOLS: SettingTool[] = [
   {
     name: 'settings_agent_accounts',
     description:
-      "Propose which of the organisation's connected accounts another agent may use, by provider (from settings_read's connected_accounts). Pass every provider it should keep, or null to give it every connected account, including ones connected later. You cannot change your own.",
+      "Propose which of the organisation's connected accounts another agent may use, by provider (from settings_read's connected_accounts). Pass every provider it should keep, " +
+      'or null for every connected account except banks and brokers, including ones connected later. Banks and brokers (given_one_by_one in settings_read) are given only by listing them: null takes them away. You cannot change your own.',
     input_schema: {
       type: 'object',
       properties: {
@@ -326,9 +342,11 @@ export const SETTING_TOOLS: SettingTool[] = [
     step: 'Preparando el cambio de herramientas',
     async describe(ctx, input) {
       const { agent, providers } = await agentAccounts(ctx, input);
+      // «Every account» never has a bank or a broker: the owner reads which ones the agent would stop using.
+      const lost = providers === null ? (agent.accounts ?? []).filter((p) => !grantedByDefault(p)) : [];
       return {
         label: `Cambiar las cuentas que usa ${agent.name}`,
-        preview: `Ahora: ${toolsWords(agent.accounts)}\nDespués: ${toolsWords(providers)}`,
+        preview: `Ahora: ${toolsWords(agent.accounts)}\nDespués: ${toolsWords(providers)}${lost.length ? `\nDeja de usar: ${lost.map(providerName).join(', ')}` : ''}`,
       };
     },
     async run(ctx, input) {
@@ -1327,6 +1345,8 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   guided_secret_orphans_due: { reach: 'not_a_setting' },
   queue_guided_secret_of_connection: { reach: 'not_a_setting' },
   queue_guided_secret_of_guide: { reach: 'not_a_setting' },
+  connection_secret_orphans_due: { reach: 'not_a_setting' },
+  queue_connection_secret: { reach: 'not_a_setting' },
   ensure_main_agent: { reach: 'not_a_setting' },
   expired_run_transcripts: { reach: 'not_a_setting' },
   follows_thread: { reach: 'not_a_setting' },

@@ -169,6 +169,56 @@ describe('what settings_read tells the main agent about each agent', () => {
   });
 });
 
+describe('«every account» and the banks (personal-finance.md)', () => {
+  const main = '20000000-0000-0000-0000-000000000001';
+  const finanzas = '20000000-0000-0000-0000-000000000002';
+  const agent = (id: string, name: string, accounts: string[] | null, isMain = false) => ({
+    id, org_id: 'o', name, ghost: 'secretaria', is_main: isMain, department: 'finanzas', member_default: 'read', runner: 'chat', description: null, schedule: null, accounts, repos: [], secrets: {}, created_at: '',
+  });
+  const connection = (provider: string, hint: string) => ({
+    id: `c-${provider}`, org_id: 'o', kind: 'account', provider, method: 'oauth', hint, settings: {}, status: 'ok', status_reason: null, checked_at: null, connected_by_name: 'Ana', updated_at: '', position: 0, label: null, limits: null, last_used_at: null, agent_id: null,
+  });
+  function client(finanzasAccounts: string[] | null) {
+    const tables: Record<string, unknown[]> = {
+      agents: [agent(main, 'Dirección', null, true), agent(finanzas, 'Finanzas', finanzasAccounts)],
+      organizations: [{ name: 'Jaime', kind: 'personal', logo_path: null }],
+      connections: [connection('correo', 'ana@example.test'), connection('banco', 'CaixaBank'), connection('traderepublic', 'Trade Republic')],
+    };
+    const query = (data: unknown[]) => {
+      const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data, error: null }), maybeSingle: async () => ({ data: data[0] ?? null, error: null }) };
+      return q;
+    };
+    return { from: (t: string) => query(tables[t] ?? []), rpc: () => ({ returns: async () => ({ data: [], error: null }) }) } as unknown as SupabaseClient;
+  }
+  const tool = (name: string) => SETTING_TOOLS.find((t) => t.name === name)!;
+
+  it('never says «todas las cuentas conectadas» for null, and says what going to null takes away', async () => {
+    const ctx: SettingsContext = { client: client(['banco', 'correo']), orgId: 'o', agentId: main };
+    const { preview } = await tool('settings_agent_accounts').describe!(ctx, { agent_id: finanzas, providers: null });
+    expect(preview).not.toContain('todas las cuentas conectadas');
+    expect(preview).toBe('Ahora: Banco, Correo\nDespués: todas las cuentas salvo bancos y brokers, que se dan una a una\nDeja de usar: Banco');
+    const toAll = await tool('settings_agent_accounts').describe!({ ...ctx, client: client(null) }, { agent_id: finanzas, providers: ['banco'] });
+    expect(toAll.preview).toBe('Ahora: todas las cuentas salvo bancos y brokers, que se dan una a una\nDespués: Banco');
+  });
+
+  it('the tool says null leaves out banks and brokers, which are given only by listing them', () => {
+    expect(tool('settings_agent_accounts').description).toMatch(/null .*except banks and brokers/i);
+    expect(tool('settings_agent_accounts').description).toContain('given_one_by_one');
+  });
+
+  it('settings_read gives what each agent reaches, and marks the accounts given one by one', async () => {
+    const read = async (accounts: string[] | null) => JSON.parse(await tool('settings_read').run({ client: client(accounts), orgId: 'o', agentId: main }, {}));
+    const everything = await read(null);
+    expect(everything.agents[1]).toMatchObject({ name: 'Finanzas', accounts: 'all except those given one by one', reaches: ['correo'] });
+    expect(everything.connected_accounts).toEqual([
+      { provider: 'correo', name: 'Correo', account: 'ana@example.test', status: 'ok' },
+      { provider: 'banco', name: 'Banco', account: 'CaixaBank', status: 'ok', given_one_by_one: true },
+      { provider: 'traderepublic', name: 'Trade Republic', account: 'Trade Republic', status: 'ok', given_one_by_one: true },
+    ]);
+    expect((await read(['banco', 'notion'])).agents[1]).toMatchObject({ accounts: ['banco', 'notion'], reaches: ['banco'] });
+  });
+});
+
 describe('routines as settings (agent-routines.md)', () => {
   const secretaria = '20000000-0000-0000-0000-000000000001';
   const finanzas = '20000000-0000-0000-0000-000000000002';

@@ -724,6 +724,19 @@ export function connectorFor(id: AccountProvider): CatalogueConnector {
   return c;
 }
 
+/** A broker login's phone (Trade Republic), E.164: `+` and 8 to 15 digits, the first not 0. The app and the engine check with it. */
+export function isLoginPhone(phone: string): boolean {
+  return /^\+[1-9]\d{7,14}$/.test(phone);
+}
+
+/**
+ * The catalogue as an organisation sees it: a preview connector (a bank) only when its `preview_connectors` lists it.
+ * Conexiones, an agent's `ask_for_account` and a guide's hand-over all offer from this.
+ */
+export function offeredConnectors(previews: readonly string[] | null | undefined): CatalogueConnector[] {
+  return (CONNECTORS as readonly CatalogueConnector[]).filter((c) => !c.preview || !!previews?.includes(c.id));
+}
+
 /** Whether an agent whose accounts are «every account» (null) gets this connector: not the explicit-grant ones. */
 export function grantedByDefault(id: string): boolean {
   const c = (CONNECTORS as readonly Connector[]).find((x) => x.id === id);
