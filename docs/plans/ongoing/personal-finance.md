@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-12-10): «tenemos que conseguir que los agentes de Ghostaff tengamos uno de finanzas SI O SI»; «NO QUIERO HACER MANUALIDADES»
 **Gate:** none
-**Next:** Tasks 2–11 overnight (2026-12-11) on `feat/personal-finance`, subagent-driven; Task 1 Step 3's two open checks along the way; Task 12 Steps 1–2 so Jaime finds it on beta in the morning
+**Next:** Task 12 on beta (Jaime creates Finanzas, connects from the chat cards); follow-up: generation-scoped secret names so a reconnect during the orphan sweep can never lose its new secret (today: rare, asks to reconnect, nothing leaks); IMAP folders other than INBOX for non-Gmail mailboxes before this leaves preview
 **Landed:** none
 
 ## Intent
