@@ -25,19 +25,34 @@ function usePanels(): Panels {
   return panels;
 }
 
-// The library starts a drag from any press inside a handle's reach, listening
-// on the document before the press reaches the fold buttons there, and then
-// swallows the click. It leaves alone a press already marked as handled, so the
-// window, which hears it first, marks those on a fold button.
+// The fold buttons sit on the handle, and the library takes what reaches it.
+// A press inside a handle's reach starts a drag (it listens on the document,
+// before the press gets to the button) and its click is swallowed; but the
+// library leaves alone a press already marked as handled, so the window, which
+// hears it first, marks those on a fold button. And the handle's own keys
+// (Enter folds the first pane, arrows resize) would answer a key meant for the
+// button, so a key on a fold button stops there: Enter and Space press it.
+const onFoldButton = (e: Event) => e.target instanceof Element && !!e.target.closest('.pane-fold');
+
 function useFoldButtonsPressable() {
   useEffect(() => {
-    const mark = (e: PointerEvent) => {
-      if (e.target instanceof Element && e.target.closest('.pane-fold')) e.preventDefault();
+    const markPress = (e: PointerEvent) => {
+      if (onFoldButton(e)) e.preventDefault();
     };
-    window.addEventListener('pointerdown', mark, true);
-    return () => window.removeEventListener('pointerdown', mark, true);
+    const keepKey = (e: KeyboardEvent) => {
+      if (onFoldButton(e)) e.stopPropagation();
+    };
+    window.addEventListener('pointerdown', markPress, true);
+    window.addEventListener('keydown', keepKey, true);
+    return () => {
+      window.removeEventListener('pointerdown', markPress, true);
+      window.removeEventListener('keydown', keepKey, true);
+    };
   }, []);
 }
+
+/** How far either side of the line a handle answers the pointer: past the fold buttons' 22 px, so they stay shown under it. */
+const HANDLE_REACH = { fine: 24, coarse: 24 };
 
 /** Columns side by side; the browser remembers their widths and what is folded under `storageId`. */
 export function PaneGroup({ storageId, children }: { storageId: string; children: ReactNode }) {
@@ -57,7 +72,13 @@ export function PaneGroup({ storageId, children }: { storageId: string; children
   useFoldButtonsPressable();
   return (
     <PanelsContext.Provider value={panels}>
-      <Group orientation="horizontal" defaultLayout={defaultLayout} onLayoutChanged={onLayoutChanged} style={{ flex: 1 }}>
+      <Group
+        orientation="horizontal"
+        defaultLayout={defaultLayout}
+        onLayoutChanged={onLayoutChanged}
+        resizeTargetMinimumSize={HANDLE_REACH}
+        style={{ flex: 1 }}
+      >
         {children}
       </Group>
     </PanelsContext.Provider>

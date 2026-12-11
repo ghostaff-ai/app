@@ -22,7 +22,7 @@ It builds on [desktop-web.md](desktop-web.md) (decision 5, the list beside its i
 1. **Every column folds.** The sidebar, Conexiones' list, the desk and the chat.
 2. **The sidebar folds to a rail of its icons**, not to nothing: folded away entirely, the desktop would have no navigation. The rail keeps the badge on Decisiones, and each icon has its label as a tooltip.
 3. **The desk and the chat fold all the way**, leaving a slim strip on the edge with the column's icon and name that opens it again. One of the two always stays open: folding one gives the other the whole width.
-4. **The columns beside each other drag**: desk ↔ chat, and Conexiones' list ↔ the connection open beside it. Each has a minimum and a maximum width, so no column becomes unreadable. A double click on a handle puts it back to its default width.
+4. **The columns beside each other drag**: desk ↔ chat, and Conexiones' list ↔ the connection open beside it. Each has a minimum and a maximum width, so no column becomes unreadable. (PR 1: the chat has no maximum, or the desk couldn't fold, decision 3; the desk's minimum bounds the drag instead. Pending Jaime's OK.) A double click on a handle puts it back to its default width.
 5. **The browser remembers** widths and what is folded, across agents and reloads. It is one person's layout on one browser: not stored in the account.
 6. **Built on `react-resizable-panels`** (v4), web-only (Approaches).
 7. **Nothing changes below 1024 px or on a phone.**
@@ -50,6 +50,14 @@ Jaime chose A: the most maintainable, since its edge cases are the library's.
 **PR 1, the desk and the chat** (`feat/resizable-desk`): the dependency, `Panes.web.tsx`, desk ↔ chat dragging and folding, remembered. What Jaime asked first.
 
 **PR 2, the sidebar and Conexiones' list**: the root group, the sidebar's rail, the list's handle and fold.
+
+**Left from PR 1's review** (2026-12-11), for PR 2 or a fix of their own:
+- **Folding unmounts the pane.** Reopening the chat loses its scroll and anything open in it (a recording, a sheet); reopening the desk loads it again; crossing 1024 px now remounts the chat too. Hiding a folded pane's content instead of unmounting it keeps all of that.
+- **A reload with a pane folded shows it open for a frame**: which panes are folded is known only from the library's first resize callback, so the content mounts in 28 px and starts loading. Reading the saved layout first would avoid it.
+- **`Pane` registers its panel's handle during render** and never removes it; a layout effect with a cleanup is the right place.
+- **The fold and open copy live in two places** (by pane id in `Panes.web.tsx`, by label in `FoldedStrip`): one map keyed by the pane's label would do.
+- **The fold buttons are 22 px**, under AGENTS.md's 44-px tap target: fine for a mouse, small for a touch screen.
+- The library saves the layout under `react-resizable-panels:<storageId>`, not `<storageId>` alone.
 
 Each PR: unit tests for what is ours (defaults, limits, what one folded column does to the other); checked by eye in Chrome on `localhost` at 1024 px and at a wide screen, dragging, folding, reloading.
 
