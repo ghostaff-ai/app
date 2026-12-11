@@ -65,6 +65,7 @@
     "react-native-url-polyfill": "^3.0.0",
     "react-native-web": "^0.21.0",
     "react-native-worklets": "0.13.0",
+    "react-resizable-panels": "^4.27.2",
     "semver": "^7.8.6",
     "three": "^0.187.0"
   },

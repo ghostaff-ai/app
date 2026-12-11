@@ -25,6 +25,20 @@ export const DESKTOP_PAGE = { maxWidth: 640, width: '100%', alignSelf: 'center' 
 /** The list column between the sidebar and the open item (Conexiones). */
 export const DESKTOP_LIST_WIDTH = 340;
 
+/** A folded column on a desktop: a strip with its name that opens it again (resizable-panes.md). */
+export const FOLDED_PANE_WIDTH = 28;
+
+/**
+ * An agent's desk and its chat side by side (sede-and-trays.md, decision 2),
+ * which drag wider and fold (resizable-panes.md). Sizes in pixels unless a
+ * string says otherwise; the browser remembers the layout under `storageId`.
+ */
+export const DESK_PANES = {
+  storageId: 'ghostaff.layout.desk',
+  desk: { id: 'desk', minSize: 320 },
+  chat: { id: 'chat', defaultSize: 460, minSize: 360 },
+} as const;
+
 /** The sidebar's entries: the three tabs, and Empresa's pages a desk uses most. */
 export type DesktopNav = 'equipo' | 'decisiones' | 'empresa' | 'conexiones' | 'memoria' | 'registro';
 

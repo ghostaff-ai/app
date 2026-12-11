@@ -19,3 +19,50 @@ textarea:focus {
   right: 8px;
   transform: translateY(-50%);
 }
+
+/* Web only: the line between two columns of a desktop, which drags and offers
+   to fold either (components/desktop/Panes.web.tsx, resizable-panes.md). */
+.pane-handle {
+  position: relative;
+  width: 1px;
+  background: var(--c-line);
+  transition: background 120ms ease-out;
+}
+.pane-handle[data-separator='hover'],
+.pane-handle[data-separator='active'],
+.pane-handle[data-separator='focus'] {
+  background: var(--c-muted);
+}
+.pane-folds {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+.pane-handle[data-separator='hover'] .pane-folds,
+.pane-handle[data-separator='focus'] .pane-folds,
+.pane-folds:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+.pane-fold {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
+  background: var(--c-card);
+  cursor: pointer;
+}
+.pane-fold:hover {
+  background: var(--c-sunk);
+}

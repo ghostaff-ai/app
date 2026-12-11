@@ -10,7 +10,7 @@ import { Wallpaper } from '@/components/chat/Wallpaper';
 import { ChatList } from '@/components/chat/ChatList';
 import { Composer, ReadOnlyComposer } from '@/components/chat/Composer';
 import { MessageView } from '@/components/chat/Message';
-import { Clock, Icon, MagnifyingGlass } from '@/components/icons';
+import { ChatsCircle, Clock, Icon, MagnifyingGlass, UsersThree } from '@/components/icons';
 import { Button, Loading, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { ChatSearch } from '@/components/chat/ChatSearch';
@@ -33,7 +33,8 @@ import { WAY_SCREENS } from '@/lib/waysIn';
 import { shouldOfferInterview } from '@/lib/interviewOffer';
 import { draftKey } from '@/lib/drafts';
 import { KeyboardColumn } from '@/lib/keyboard';
-import { useIsDesktop } from '@/lib/layout';
+import { DESK_PANES, useIsDesktop } from '@/lib/layout';
+import { Pane, PaneGroup, PaneHandle } from '@/components/desktop/Panes';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePush } from '@/lib/push/PushProvider';
 import { loadAskState, saveDecline, shouldAsk, type AskState } from '@/lib/push/softAsk';
@@ -45,7 +46,8 @@ import { usePalette } from '@/lib/theme';
 // did on its own in it too. Everyone who may see the agent reads it, and
 // whoever may talk to it writes, each message signed. On a phone «Su mesa |
 // Chat» on top switches to its desk, and its goal stays in a strip under it;
-// on a desktop the desk stands beside the chat (sede-and-trays.md, decision 2).
+// on a desktop the desk stands beside the chat (sede-and-trays.md, decision 2),
+// and either drags wider or folds away (resizable-panes.md).
 // The agent's name on top opens its desk on a phone (three-tabs.md, decision 6). The mic sends voice notes (voice.md), here only: no engine, no mic.
 // The clock on the right is the agent's routines (agent-routines.md): an
 // outline when the person has none with it, the next one's day and hour
@@ -58,9 +60,6 @@ const interviewAsked = new Set<string>();
 // Where the header's title starts (react-navigation's web header): after the
 // back arrow, which a chat has everywhere (on a desktop it leads to the Sede).
 const HEADER_START_BACK = 56;
-
-/** The chat's column beside the agent's desk on a desktop. */
-const DESK_CHAT_WIDTH = 460;
 
 // Under the person's first message of the session, once: would they like to be
 // told when the agent answers? «Sí» opens the phone's own dialog; «Ahora no» is
@@ -262,6 +261,93 @@ export default function Chat() {
   const showClock = agent.runner !== 'ordago_job' && (canTalk || routines.length > 0);
   const nextLabel = next ? shortNext(next, new Date(), next.timezone) : null;
 
+  const chatBody = (
+    <ChatAgentContext.Provider value={agent.id}>
+      <Wallpaper />
+      {desktop ? null : (
+        <View className="bg-surface px-4 pb-1">
+          <AgentSwitch agentId={agent.id} at="chat" />
+          <GoalStrip agentId={agent.id} photo={photo} />
+        </View>
+      )}
+      {ma.pinnedBar}
+      <KeyboardColumn offset={headerHeight}>
+        {searching ? (
+          <ChatSearch
+            messages={messages}
+            onClose={() => setSearching(false)}
+            onPick={(id) => {
+              setSearching(false);
+              setTimeout(() => jump.current?.(id), 300);
+            }}
+          />
+        ) : loading ? (
+          <Loading />
+        ) : messages.length === 0 ? (
+          <View className="flex-1 items-center justify-center px-8">
+            <Image source={g.picture} style={{ width: 120, height: 120 }} resizeMode="contain" />
+            <Text className="mt-3 font-display text-title2 text-ink">{agent.name}</Text>
+            <Text className="mt-1 text-center text-base text-muted">{agentJob(agent)}</Text>
+            <Text className="mt-6 text-center text-footnote text-muted">La ve todo el que tiene acceso a {agent.name}.</Text>
+          </View>
+        ) : (
+          <ChatList
+            messages={messages}
+            me={me}
+            openedAt={openedAt}
+            readByAll={readByAll}
+            extraData={[cardState, reactions, lastId, canTalk, waysIn, quick.controls]}
+            jumpRef={jump}
+            startAt={openAt}
+            renderMessage={(row, ticks) => (
+              <MessageView
+                message={row.message}
+                mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
+                ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
+                showAuthor={row.first}
+                ticks={ticks}
+                unplayed={row.unread}
+                names={names}
+                canDecide={isOwner}
+                onDecide={decide}
+                onUndo={undo}
+                asks={asks}
+                guides={guides}
+                waysIn={waysIn}
+                onRetryTranscript={retryTranscript}
+                routineTitle={row.message.routineId ? routineTitles[row.message.routineId] : null}
+                routineQuestion={!!row.message.routineId && questions.has(row.message.routineId)}
+                me={me}
+                quickPicks={canTalk && row.message.id === lastId ? quick.controls : undefined}
+                {...ma.itemProps(row.message)}
+              />
+            )}
+          />
+        )}
+        <ChatError text={error ?? actionError} />
+        {showPushAsk ? <PushAsk onAnswered={() => setAsked(true)} /> : null}
+        {canTalk ? (
+          <Composer
+            placeholder={quick.pending ? 'Añade algo, o envía lo marcado' : `Escribe a ${agent.name}`}
+            names={names}
+            onSend={quick.send}
+            onVoiceNote={quick.sendVoice}
+            above={ma.above}
+            prefill={ma.prefill}
+            onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
+            attaching={ma.sendingFiles}
+            onTyping={typing.say}
+            draftKey={me && orgId && agentId ? draftKey(me, orgId, `agent:${agentId}`) : null}
+            onPassword={asks.offerPassword}
+          />
+        ) : (
+          <ReadOnlyComposer note={owner ? `Pide acceso a ${owner}` : null} />
+        )}
+      </KeyboardColumn>
+      {ma.overlays}
+    </ChatAgentContext.Provider>
+  );
+
   return (
     <View className="flex-1 flex-row bg-surface" onLayout={(e) => setScreenWidth(Math.round(e.nativeEvent.layout.width))}>
       <Stack.Screen
@@ -328,96 +414,20 @@ export default function Chat() {
         }}
       />
       {desktop ? (
-        <View className="flex-1 border-r border-line">
-          <AgentPage agent={agent} level={levels[agent.id]} beside refreshKey={lastKey} />
+        <PaneGroup storageId={DESK_PANES.storageId}>
+          <Pane {...DESK_PANES.desk} label="Mesa" icon={UsersThree}>
+            <AgentPage agent={agent} level={levels[agent.id]} beside refreshKey={lastKey} />
+          </Pane>
+          <PaneHandle before={DESK_PANES.desk.id} after={DESK_PANES.chat.id} />
+          <Pane {...DESK_PANES.chat} label="Chat" icon={ChatsCircle} keepPixelSize testID="chat-column" className="bg-chat">
+            {chatBody}
+          </Pane>
+        </PaneGroup>
+      ) : (
+        <View testID="chat-column" className="flex-1 bg-chat">
+          {chatBody}
         </View>
-      ) : null}
-      <ChatAgentContext.Provider value={agent.id}>
-      <View testID="chat-column" className="bg-chat" style={desktop ? { width: DESK_CHAT_WIDTH } : { flex: 1 }}>
-        <Wallpaper />
-        {desktop ? null : (
-          <View className="bg-surface px-4 pb-1">
-            <AgentSwitch agentId={agent.id} at="chat" />
-            <GoalStrip agentId={agent.id} photo={photo} />
-          </View>
-        )}
-        {ma.pinnedBar}
-        <KeyboardColumn offset={headerHeight}>
-          {searching ? (
-            <ChatSearch
-              messages={messages}
-              onClose={() => setSearching(false)}
-              onPick={(id) => {
-                setSearching(false);
-                setTimeout(() => jump.current?.(id), 300);
-              }}
-            />
-          ) : loading ? (
-            <Loading />
-          ) : messages.length === 0 ? (
-            <View className="flex-1 items-center justify-center px-8">
-              <Image source={g.picture} style={{ width: 120, height: 120 }} resizeMode="contain" />
-              <Text className="mt-3 font-display text-title2 text-ink">{agent.name}</Text>
-              <Text className="mt-1 text-center text-base text-muted">{agentJob(agent)}</Text>
-              <Text className="mt-6 text-center text-footnote text-muted">La ve todo el que tiene acceso a {agent.name}.</Text>
-            </View>
-          ) : (
-            <ChatList
-              messages={messages}
-              me={me}
-              openedAt={openedAt}
-              readByAll={readByAll}
-              extraData={[cardState, reactions, lastId, canTalk, waysIn, quick.controls]}
-              jumpRef={jump}
-              startAt={openAt}
-              renderMessage={(row, ticks) => (
-                <MessageView
-                  message={row.message}
-                  mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
-                  ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
-                  showAuthor={row.first}
-                  ticks={ticks}
-                  unplayed={row.unread}
-                  names={names}
-                  canDecide={isOwner}
-                  onDecide={decide}
-                  onUndo={undo}
-                  asks={asks}
-                  guides={guides}
-                  waysIn={waysIn}
-                  onRetryTranscript={retryTranscript}
-                  routineTitle={row.message.routineId ? routineTitles[row.message.routineId] : null}
-                  routineQuestion={!!row.message.routineId && questions.has(row.message.routineId)}
-                  me={me}
-                  quickPicks={canTalk && row.message.id === lastId ? quick.controls : undefined}
-                  {...ma.itemProps(row.message)}
-                />
-              )}
-            />
-          )}
-          <ChatError text={error ?? actionError} />
-          {showPushAsk ? <PushAsk onAnswered={() => setAsked(true)} /> : null}
-          {canTalk ? (
-            <Composer
-              placeholder={quick.pending ? 'Añade algo, o envía lo marcado' : `Escribe a ${agent.name}`}
-              names={names}
-              onSend={quick.send}
-              onVoiceNote={quick.sendVoice}
-              above={ma.above}
-              prefill={ma.prefill}
-              onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
-              attaching={ma.sendingFiles}
-              onTyping={typing.say}
-              draftKey={me && orgId && agentId ? draftKey(me, orgId, `agent:${agentId}`) : null}
-              onPassword={asks.offerPassword}
-            />
-          ) : (
-            <ReadOnlyComposer note={owner ? `Pide acceso a ${owner}` : null} />
-          )}
-        </KeyboardColumn>
-        {ma.overlays}
-      </View>
-      </ChatAgentContext.Provider>
+      )}
     </View>
   );
 }
