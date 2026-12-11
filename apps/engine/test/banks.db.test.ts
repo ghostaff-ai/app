@@ -23,8 +23,8 @@ describe.skipIf(!url || !key)('the banks’ store and the notices, on Postgres',
   let owner = '';
   let member = '';
   const at = new Date().toISOString();
-  const cuenta = { name: 'Cuenta Nómina', currency: 'EUR', ibanLast4: '5678', kind: 'current' as const };
-  const hucha = { name: null, currency: 'EUR', ibanLast4: null, kind: 'savings' as const };
+  const cuenta = { label: 'cuenta EUR ···5678', currency: 'EUR', ibanLast4: '5678', kind: 'current' as const };
+  const hucha = { label: 'hucha EUR 1', currency: 'EUR', ibanLast4: null, kind: 'savings' as const };
 
   beforeAll(async () => {
     admin = createClient(url!, key!, { auth: { persistSession: false } });

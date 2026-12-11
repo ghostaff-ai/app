@@ -48,7 +48,7 @@ export function mailboxSecretName(orgId: string, address: string): string {
 }
 
 /**
- * A bank's PSD2 session (banks.ts), the JSON `{ sessionId, accounts: [{ uid, name, currency, ibanLast4, kind }], validUntil }`.
+ * A bank's PSD2 session (banks.ts), the JSON `{ sessionId, accounts: [{ uid, label, currency, ibanLast4, kind }], validUntil }`.
  * Named after the bank, so connecting it again replaces it; hashed, as a bank's name has spaces.
  */
 export function bankSecretName(orgId: string, bank: string): string {

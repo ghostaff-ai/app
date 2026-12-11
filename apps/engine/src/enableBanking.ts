@@ -26,7 +26,8 @@ export interface EbSession {
   /** The bank the person authorised, as Enable Banking names it (`aspsp.name`); null if the answer names none. */
   bank: string | null;
   validUntil: string;
-  accounts: { uid: string; name: string | null; currency: string; ibanLast4: string | null; kind: 'current' | 'savings' }[];
+  /** No name: a PSD2 account's `name` is its holder's (the person's full name), never kept. */
+  accounts: { uid: string; currency: string; ibanLast4: string | null; kind: 'current' | 'savings' }[];
 }
 
 export interface EbBalance {
@@ -163,7 +164,6 @@ export class EnableBanking {
       aspsp?: { name?: string | null } | null;
       accounts?: {
         uid: string;
-        name?: string | null;
         account_id?: { iban?: string } | null;
         currency: string;
         cash_account_type?: string;
@@ -175,7 +175,6 @@ export class EnableBanking {
       validUntil: r.access.valid_until,
       accounts: (r.accounts ?? []).map((a) => ({
         uid: a.uid,
-        name: a.name ?? null,
         currency: a.currency,
         ibanLast4: a.account_id?.iban ? a.account_id.iban.slice(-4) : null,
         kind: a.cash_account_type === 'SVGS' ? 'savings' : 'current',

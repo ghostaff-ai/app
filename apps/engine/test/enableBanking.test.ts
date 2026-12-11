@@ -75,8 +75,8 @@ describe('EnableBanking', () => {
       bank: 'Banco Ejemplo',
       validUntil: '2027-06-09T10:00:00Z',
       accounts: [
-        { uid: 'uid-cc', name: 'Cuenta Ejemplo', currency: 'EUR', ibanLast4: '5678', kind: 'current' },
-        { uid: 'uid-sv', name: null, currency: 'EUR', ibanLast4: null, kind: 'savings' },
+        { uid: 'uid-cc', currency: 'EUR', ibanLast4: '5678', kind: 'current' },
+        { uid: 'uid-sv', currency: 'EUR', ibanLast4: null, kind: 'savings' },
       ],
     });
     expect(JSON.stringify(s)).not.toContain('ES0000');

@@ -8,7 +8,7 @@ import { createApp } from '../src/app';
 import { type Bank, BankCache, type BankDeps, type BankRecord, type BankStore, bankTools, expiringBanks, warnExpiringBanks } from '../src/banks';
 import { EnableBanking } from '../src/enableBanking';
 import type { Notice } from '../src/notify';
-import { NO_TOOLS, restrictTo } from '../src/tools';
+import { NO_TOOLS, restrictTo, TOOL_OUTPUT_LIMIT } from '../src/tools';
 import { bankSecretName, MemoryVault } from '../src/vault';
 
 const ORG = '10000000-0000-0000-0000-000000000001';
@@ -29,8 +29,8 @@ const SESSION = {
   access: { valid_until: '2027-06-09T10:00:00Z' },
   aspsp: { name: 'CaixaBank', country: 'ES' },
   accounts: [
-    { uid: 'uid-cc', name: 'Cuenta Nómina', account_id: { iban: 'ES0000000000000012345678' }, currency: 'EUR', cash_account_type: 'CACC' },
-    { uid: 'uid-sv', name: null, account_id: { other: { identification: 'SPACE-9' } }, currency: 'EUR', cash_account_type: 'SVGS' },
+    { uid: 'uid-cc', name: 'Ana Titular Pérez', account_id: { iban: 'ES0000000000000012345678' }, currency: 'EUR', cash_account_type: 'CACC' },
+    { uid: 'uid-sv', name: 'Ana Titular Pérez', account_id: { other: { identification: 'SPACE-9' } }, currency: 'EUR', cash_account_type: 'SVGS' },
   ],
 };
 
@@ -320,22 +320,23 @@ describe('the banks’ routes', () => {
     expect(await s.call('ana', 'POST', '/connections/banks/finish', { state, code })).toMatchObject({ status: 200, json: { result: 'ok' } });
     expect(s.calls.find((c) => c.path === '/sessions')?.body).toEqual({ code: 'code-1' });
 
+    // Never the account's name at the bank: it is the holder's (real data showed the person's full name on each).
     const accounts = [
-      { name: 'Cuenta Nómina', currency: 'EUR', ibanLast4: '5678', kind: 'current' },
-      { name: null, currency: 'EUR', ibanLast4: null, kind: 'savings' },
+      { label: 'cuenta EUR ···5678', currency: 'EUR', ibanLast4: '5678', kind: 'current' },
+      { label: 'hucha EUR 1', currency: 'EUR', ibanLast4: null, kind: 'savings' },
     ];
     expect(s.rows).toEqual([
       { orgId: ORG, id: 'b1', name: 'CaixaBank', status: 'ok', version: NOW.toISOString(), validUntil: '2027-06-09T10:00:00.000Z', accounts, connectedBy: 'ana' },
     ]);
     const row = JSON.stringify(s.rows);
-    for (const secret of ['uid-cc', 'uid-sv', 'sess-0001', 'ES00000000', '12345678']) expect(row).not.toContain(secret);
+    for (const secret of ['uid-cc', 'uid-sv', 'sess-0001', 'ES00000000', '12345678', 'Titular']) expect(row).not.toContain(secret);
 
     const secret = s.vault.secrets.get(bankSecretName(ORG, 'CaixaBank'));
     expect(JSON.parse(secret!.value)).toEqual({
       sessionId: 'sess-0001',
       accounts: [
-        { uid: 'uid-cc', name: 'Cuenta Nómina', currency: 'EUR', ibanLast4: '5678', kind: 'current' },
-        { uid: 'uid-sv', name: null, currency: 'EUR', ibanLast4: null, kind: 'savings' },
+        { uid: 'uid-cc', label: 'cuenta EUR ···5678', currency: 'EUR', ibanLast4: '5678', kind: 'current' },
+        { uid: 'uid-sv', label: 'hucha EUR 1', currency: 'EUR', ibanLast4: null, kind: 'savings' },
       ],
       validUntil: '2027-06-09T10:00:00.000Z',
     });
@@ -440,7 +441,7 @@ describe('the banks’ tools', () => {
     const s = await connected({ 'GET /accounts/uid-cc/transactions': endless, 'GET /accounts/uid-sv/transactions': endless });
     const out = await run(s, 'banco_movimientos', { desde: '2026-12-01' });
     expect(s.calls.filter((c) => c.path === '/accounts/uid-cc/transactions')).toHaveLength(30);
-    expect(out.content.split('\n').at(-1)).toBe('Hay más movimientos en la cuenta «Cuenta Nómina» en EUR de CaixaBank de los que he podido leer: pide un periodo más corto.');
+    expect(out.content.split('\n').at(-1)).toBe('Hay más movimientos en la cuenta EUR ···5678 de CaixaBank de los que he podido leer: pide un periodo más corto.');
   });
 
   it('banco_movimientos checks its dates, and the bank and account it is given', async () => {
@@ -452,16 +453,70 @@ describe('the banks’ tools', () => {
       content: 'No hay ningún banco Santander conectado. Los conectados: CaixaBank.',
       isError: true,
     });
-    const one = await run(s, 'banco_movimientos', { desde: '2026-12-01', banco: 'caixabank', cuenta: 'nómina' });
+    const one = await run(s, 'banco_movimientos', { desde: '2026-12-01', banco: 'caixabank', cuenta: '5678' });
     expect(one.isError).toBe(false);
     expect(s.calls.some((c) => c.path === '/accounts/uid-sv/transactions')).toBe(false);
+  });
+
+  it('banco_movimientos reads at most 24 months back, so a broad call cannot spend the bank’s reads', async () => {
+    const s = await connected();
+    expect(await run(s, 'banco_movimientos', { desde: '2024-12-10' })).toEqual({
+      content: 'Solo puedo leer hasta 24 meses atrás: desde el 2024-12-11.',
+      isError: true,
+    });
+    expect(s.calls).toEqual([]);
+    expect((await run(s, 'banco_movimientos', { desde: '2024-12-11', hasta: '2024-12-31' })).isError).toBe(false);
+  });
+
+  it('a read too long to show whole keeps its totals and its notes, and says how many movements it left out', async () => {
+    const many = {
+      transactions: Array.from({ length: 400 }, (_, i) => ({
+        transaction_amount: { currency: 'EUR', amount: '1.00' },
+        credit_debit_indicator: 'DBIT',
+        creditor: { name: `Comercio ${i}` },
+        status: 'BOOK',
+        booking_date: `2026-12-${String(1 + (i % 10)).padStart(2, '0')}`,
+        remittance_information: ['COMPRA CON UN CONCEPTO BASTANTE LARGO PARA OCUPAR SITIO'],
+      })),
+    };
+    const s = await connected({
+      'GET /accounts/uid-cc/transactions': { status: 200, json: many },
+      'GET /accounts/uid-sv/transactions': { status: 400, json: { error: 'ASPSP_ERROR' } },
+    });
+    const out = await run(s, 'banco_movimientos', { desde: '2026-12-01' });
+    expect(out.content.length).toBeLessThanOrEqual(TOOL_OUTPUT_LIMIT);
+    expect(out.content).toContain('En EUR: entradas 0,00 EUR, salidas -400,00 EUR.');
+    expect(out.content).toContain('No pude leer la hucha EUR 1 de CaixaBank.');
+    const shown = out.content.split('\n').filter((l) => l.startsWith('2026-12-')).length;
+    expect(shown).toBeGreaterThan(0);
+    expect(out.content).toContain(`…y ${400 - shown} movimientos más que no caben aquí: pide un periodo más corto o una sola cuenta.`);
+    expect(out.content).not.toContain('(recortado)');
+  });
+
+  it('banco_cuentas too long to show whole keeps its notes', async () => {
+    const accounts = Array.from({ length: 300 }, (_, i) => ({
+      uid: `uid-${i}`,
+      name: 'Ana Titular Pérez',
+      account_id: { iban: `ES00000000000000${String(i).padStart(8, '0')}` },
+      currency: 'EUR',
+      cash_account_type: 'CACC',
+    }));
+    const s = await connected({
+      'POST /sessions': { status: 200, json: { ...SESSION, accounts } },
+      'GET /accounts/uid-7/balances': { status: 400, json: { error: 'ASPSP_ERROR' } },
+    });
+    const out = await run(s, 'banco_cuentas');
+    expect(out.content.length).toBeLessThanOrEqual(TOOL_OUTPUT_LIMIT);
+    expect(out.content).toContain('No pude leer la cuenta EUR ···0007 de CaixaBank.');
+    expect(out.content).toMatch(/…y \d+ líneas más que no caben aquí\./);
+    expect(out.content).not.toContain('Titular');
   });
 
   it('banco_cuentas: every current account, savings with money, and how many are empty', async () => {
     const s = await connected();
     const out = await run(s, 'banco_cuentas');
     expect(out).toEqual({
-      content: ['CaixaBank:', '- cuenta «Cuenta Nómina» en EUR: 1234,56 EUR (saldo contable al cierre, 2026-12-10)', '- y 1 hucha vacía'].join('\n'),
+      content: ['CaixaBank:', '- cuenta EUR ···5678: 1234,56 EUR (saldo contable al cierre, 2026-12-10)', '- y 1 hucha vacía'].join('\n'),
       isError: false,
     });
   });
@@ -470,8 +525,8 @@ describe('the banks’ tools', () => {
     const s = await connected({ 'GET /accounts/uid-sv/balances': { status: 400, json: { error: 'ASPSP_ERROR' } } });
     const out = await run(s, 'banco_cuentas');
     expect(out.isError).toBe(false);
-    expect(out.content).toContain('- cuenta «Cuenta Nómina» en EUR: 1234,56 EUR');
-    expect(out.content).toContain('No pude leer la hucha en EUR de CaixaBank.');
+    expect(out.content).toContain('- cuenta EUR ···5678: 1234,56 EUR');
+    expect(out.content).toContain('No pude leer la hucha EUR 1 de CaixaBank.');
     expect(out.content).not.toContain('hucha vacía');
   });
 

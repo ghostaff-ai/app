@@ -2,7 +2,8 @@
 // two tools its agents get with them. Only reading: nothing here can move money.
 //
 // Each bank is a connection of the `banco` card: `hint` the bank's name as Enable Banking names it, `settings` when
-// the consent ends and each account's name, currency and last four digits, `status` `failing` once the consent is
+// the consent ends and each account's label («cuenta EUR ···1234», «hucha EUR 2»), currency and last four digits, never
+// its name at the bank, which is its holder's (the person's full name); `status` `failing` once the consent is
 // gone. An organisation may have several banks, one row each. Connecting one is an owner's act, and only for an
 // organisation in the card's preview (`organizations.preview_connectors`):
 //
@@ -25,14 +26,15 @@ import { type Membership, previewAllowed, Refusal, requireOwner } from './connec
 import { type EbBalance, EbBankError, type EbBank, EbConsentGone, EbRateLimited, type EbTransaction, type EnableBanking } from './enableBanking';
 import { log, nameOnly } from './log';
 import type { NoticeOutbox } from './notify';
-import { type AgentTools, clip, NO_TOOLS, ToolError, type ToolSpec } from './tools';
+import { type AgentTools, clip, NO_TOOLS, TOOL_OUTPUT_LIMIT, ToolError, type ToolSpec } from './tools';
 import { bankSecretName, type Vault } from './vault';
 
 export const BANK_PROVIDER_ID = 'banco';
 
 /** What the app and the database may know of an account: never its uid nor its IBAN. */
 export interface BankAccount {
-  name: string | null;
+  /** «cuenta EUR ···1234», «hucha USD ···9876», or «hucha EUR 2» without an IBAN (numbered within its bank). */
+  label: string;
   currency: string;
   ibanLast4: string | null;
   kind: 'current' | 'savings';
@@ -247,14 +249,15 @@ export async function finishBankConnect(deps: BankDeps, userId: string, body: un
     const validUntil = new Date(session.validUntil).toISOString();
     const name = bankSecretName(attempt.orgId, session.bank);
     const before = await deps.vault.get(name);
-    const secret: BankSecret = { sessionId: session.sessionId, accounts: session.accounts, validUntil };
+    const labels = accountLabels(session.accounts);
+    const secret: BankSecret = { sessionId: session.sessionId, accounts: session.accounts.map((a, i) => ({ ...a, label: labels[i]! })), validUntil };
     await deps.vault.put(name, JSON.stringify(secret), { org_id: attempt.orgId, provider: BANK_PROVIDER_ID, kind: 'bank' });
     sessionId = null; // Kept now: a failure below leaves it for a retry, not ended.
     await deps.store.saveBank({
       orgId: attempt.orgId,
       name: session.bank,
       validUntil,
-      accounts: session.accounts.map(({ name: n, currency, ibanLast4, kind }) => ({ name: n, currency, ibanLast4, kind })),
+      accounts: secret.accounts.map(({ label, currency, ibanLast4, kind }) => ({ label, currency, ibanLast4, kind })),
       connectedBy: attempt.userId,
       connectedByName: owner.displayName,
       at: now.toISOString(),
@@ -388,7 +391,7 @@ const SPECS: ToolSpec[] = [
         desde: { type: 'string', description: 'Primer día, AAAA-MM-DD.' },
         hasta: { type: 'string', description: 'Último día, AAAA-MM-DD: hoy si no se da.' },
         banco: { type: 'string', description: 'Solo este banco, por su nombre (si hay más de uno).' },
-        cuenta: { type: 'string', description: 'Solo esta cuenta: su nombre, o su moneda (EUR, USD…).' },
+        cuenta: { type: 'string', description: 'Solo esta cuenta: su etiqueta, como «cuenta EUR ···1234» o «hucha EUR 2», o parte de ella (sus últimas cuatro cifras, su moneda).' },
       },
       required: ['desde'],
     },
@@ -494,10 +497,39 @@ async function readBank<T>(
   return out;
 }
 
-/** The words for one account: «cuenta «Nómina» en EUR», «hucha en USD». */
-function accountWords(a: BankAccount): string {
-  const what = a.kind === 'savings' ? 'hucha' : 'cuenta';
-  return a.name ? `${what} «${a.name}» en ${a.currency}` : `${what} en ${a.currency}`;
+/**
+ * Each account's label, in the session's order: kind, currency and the IBAN's last four digits, or a number within
+ * the bank for one without an IBAN (Revolut's savings spaces). Never the account's name at the bank: it is the holder's.
+ */
+export function accountLabels(accounts: readonly Pick<BankAccount, 'currency' | 'ibanLast4' | 'kind'>[]): string[] {
+  const numbered = new Map<string, number>();
+  return accounts.map((a) => {
+    const what = a.kind === 'savings' ? 'hucha' : 'cuenta';
+    if (a.ibanLast4) return `${what} ${a.currency} ···${a.ibanLast4}`;
+    const n = (numbered.get(what) ?? 0) + 1;
+    numbered.set(what, n);
+    return `${what} ${a.currency} ${n}`;
+  });
+}
+
+const accountWords = (a: BankAccount) => a.label;
+
+/**
+ * `head` and `tail` whole (a read's totals and its notes: an account that could not be read, a consent gone), and as
+ * many `body` lines between them as fit in what the model reads back, with `leftOut` saying how many did not.
+ */
+function fitted(head: string[], body: string[], tail: string[], leftOut: (n: number) => string): string {
+  const whole = [...head, ...body, ...tail].join('\n');
+  if (whole.length <= TOOL_OUTPUT_LIMIT) return whole;
+  let used = [...head, ...tail].join('\n').length + leftOut(body.length).length + 2;
+  const kept: string[] = [];
+  for (const line of body) {
+    if (used + line.length + 1 > TOOL_OUTPUT_LIMIT) break;
+    kept.push(line);
+    used += line.length + 1;
+  }
+  // Only notes too long on their own could still pass the limit: clip() is the last guard.
+  return clip([...head, ...kept, leftOut(body.length - kept.length), ...tail].join('\n'));
 }
 
 const cents = (n: number) => Math.round(n * 100);
@@ -572,11 +604,20 @@ async function balancesTool(deps: BankDeps, orgId: string, banks: Bank[]) {
     if (shown.length) lines.push(`${r.bank.name}:`, ...shown);
     if (r.limited) notes.push(RATE_LIMITED(r.bank.name));
   }
-  const content = [...lines, ...notes].join('\n') || 'No hay cuentas en los bancos conectados.';
-  return { content: clip(content), isError: !read && notes.length > 0 };
+  const content = lines.length || notes.length ? fitted([], lines, notes, (n) => `…y ${n} líneas más que no caben aquí.`) : 'No hay cuentas en los bancos conectados.';
+  return { content, isError: !read && notes.length > 0 };
 }
 
+/** How far back banco_movimientos reads. */
+export const MAX_MONTHS_BACK = 24;
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The day `months` months before `day` (YYYY-MM-DD). */
+const monthsBack = (day: string, months: number) => {
+  const [y, m, d] = [Number(day.slice(0, 4)), Number(day.slice(5, 7)), Number(day.slice(8, 10))];
+  return new Date(Date.UTC(y, m - 1 - months, d)).toISOString().slice(0, 10);
+};
 const validDay = (s: string) => DAY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
 
 /** The months from `from` to `to`, as YYYY-MM. */
@@ -613,6 +654,9 @@ async function movementsTool(deps: BankDeps, orgId: string, banks: Bank[], input
   const today = madridDay(nowDate);
   const desde = typeof input.desde === 'string' ? input.desde.trim() : '';
   if (!validDay(desde)) throw new ToolError('`desde` tiene que ser una fecha AAAA-MM-DD.');
+  // A bank allows a few unattended reads a day: a broad call must not spend them on years nobody asked for.
+  const earliest = monthsBack(today, MAX_MONTHS_BACK);
+  if (desde < earliest) throw new ToolError(`Solo puedo leer hasta ${MAX_MONTHS_BACK} meses atrás: desde el ${earliest}.`);
   const rawHasta = typeof input.hasta === 'string' && input.hasta.trim() ? input.hasta.trim() : today;
   if (!validDay(rawHasta)) throw new ToolError('`hasta` tiene que ser una fecha AAAA-MM-DD.');
   const hasta = rawHasta > today ? today : rawHasta;
@@ -622,7 +666,7 @@ async function movementsTool(deps: BankDeps, orgId: string, banks: Bank[], input
   const chosen = bankName ? banks.filter((b) => b.name.toLowerCase() === bankName) : banks;
   if (!chosen.length) throw new ToolError(`No hay ningún banco ${String(input.banco).trim()} conectado. Los conectados: ${banks.map((b) => b.name).join(', ')}.`);
   const accountName = typeof input.cuenta === 'string' ? input.cuenta.trim().toLowerCase() : '';
-  const only = (a: BankAccount) => !accountName || a.currency.toLowerCase() === accountName || (a.name ?? '').toLowerCase().includes(accountName);
+  const only = (a: BankAccount) => !accountName || a.label.toLowerCase().includes(accountName);
   // Only the banks with such an account are read: the others are not asked at all.
   const withAccount = chosen.filter((b) => b.accounts.some(only));
   if (!withAccount.length) {
@@ -683,10 +727,12 @@ async function movementsTool(deps: BankDeps, orgId: string, banks: Bank[], input
 
   lines.sort((a, b) => a.date.localeCompare(b.date));
   const several = sources.size > 1;
-  const out: string[] = [];
+  const head: string[] = [];
+  const body: string[] = [];
+  const totalLines: string[] = [];
   if (lines.length) {
-    out.push(`Movimientos del ${desde} al ${hasta} (${lines.length}):`);
-    for (const l of lines) out.push(several ? `${l.text} · ${l.where}` : l.text);
+    head.push(`Movimientos del ${desde} al ${hasta} (${lines.length}):`);
+    for (const l of lines) body.push(several ? `${l.text} · ${l.where}` : l.text);
     const totals = new Map<string, { in: number; out: number }>();
     for (const l of lines) {
       if (!Number.isFinite(l.amount)) continue;
@@ -696,13 +742,13 @@ async function movementsTool(deps: BankDeps, orgId: string, banks: Bank[], input
       totals.set(l.currency, t);
     }
     for (const [currency, t] of [...totals].sort(([a], [b]) => a.localeCompare(b))) {
-      out.push(`En ${currency}: entradas ${money(t.in, currency, true)}, salidas ${money(t.out, currency, true)}.`);
+      totalLines.push(`En ${currency}: entradas ${money(t.in, currency, true)}, salidas ${money(t.out, currency, true)}.`);
     }
   } else if (read) {
-    out.push(`No hay movimientos del ${desde} al ${hasta}.`);
+    head.push(`No hay movimientos del ${desde} al ${hasta}.`);
   }
-  out.push(...notes);
-  return { content: clip(out.join('\n')), isError: !read && notes.length > 0 };
+  const content = fitted(head, body, [...totalLines, ...notes], (n) => `…y ${n} movimientos más que no caben aquí: pide un periodo más corto o una sola cuenta.`);
+  return { content, isError: !read && notes.length > 0 };
 }
 
 function movementText(t: EbTransaction): string {
@@ -728,8 +774,8 @@ interface BankRow {
 const accountsOf = (v: unknown): BankAccount[] =>
   Array.isArray(v)
     ? v.flatMap((a: Partial<BankAccount>) =>
-        a && typeof a.currency === 'string'
-          ? [{ name: typeof a.name === 'string' ? a.name : null, currency: a.currency, ibanLast4: typeof a.ibanLast4 === 'string' ? a.ibanLast4 : null, kind: a.kind === 'savings' ? 'savings' : 'current' } as BankAccount]
+        a && typeof a.label === 'string' && typeof a.currency === 'string'
+          ? [{ label: a.label, currency: a.currency, ibanLast4: typeof a.ibanLast4 === 'string' ? a.ibanLast4 : null, kind: a.kind === 'savings' ? 'savings' : 'current' } as BankAccount]
           : [],
       )
     : [];
