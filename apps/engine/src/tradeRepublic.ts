@@ -95,6 +95,8 @@ export interface TradeRepublicOptions {
   now?: () => number;
   /** How long one websocket read waits for its answer. */
   readTimeoutMs?: number;
+  /** Most timeline pages `transactions` reads before it gives up (with an error, never a partial list). */
+  maxTimelinePages?: number;
 }
 
 function cookieHeader(jar: TrCookies): string {
@@ -104,8 +106,25 @@ function cookieHeader(jar: TrCookies): string {
     .join('; ');
 }
 
-/** A new jar: `jar` with each Set-Cookie applied by name (an empty value or Max-Age=0 removes it). */
-function mergeCookies(jar: TrCookies, setCookies: string[]): TrCookies {
+/** True when a Set-Cookie's attributes end the cookie now: `Max-Age` <= 0, or an `Expires` in the past. */
+function expired(attrs: string[], now: number): boolean {
+  let maxAge: number | null = null;
+  let expires: number | null = null;
+  for (const a of attrs) {
+    const eq = a.indexOf('=');
+    if (eq < 0) continue;
+    const key = a.slice(0, eq).trim().toLowerCase();
+    const val = a.slice(eq + 1).trim();
+    if (key === 'max-age' && /^-?\d+$/.test(val)) maxAge = Number(val);
+    if (key === 'expires') expires = Date.parse(val);
+  }
+  // As in RFC 6265: Max-Age wins over Expires.
+  if (maxAge !== null) return maxAge <= 0;
+  return expires !== null && !Number.isNaN(expires) && expires <= now;
+}
+
+/** A new jar: `jar` with each Set-Cookie applied by name (an empty value or an ended cookie removes it). */
+function mergeCookies(jar: TrCookies, setCookies: string[], now: number): TrCookies {
   const out = { ...jar };
   for (const c of setCookies) {
     const [pair = '', ...attrs] = c.split(';');
@@ -114,10 +133,15 @@ function mergeCookies(jar: TrCookies, setCookies: string[]): TrCookies {
     const name = pair.slice(0, eq).trim();
     const value = pair.slice(eq + 1).trim();
     if (!name || name.startsWith('@')) continue;
-    if (value === '' || attrs.some((a) => /^\s*max-age\s*=\s*0\s*$/i.test(a))) delete out[name];
+    if (value === '' || expired(attrs, now)) delete out[name];
     else out[name] = value;
   }
   return out;
+}
+
+/** The names a response's Set-Cookie headers give a live value to. */
+function setNames(setCookies: string[], now: number): Set<string> {
+  return new Set(Object.keys(mergeCookies({}, setCookies, now)));
 }
 
 /** Minutes east of UTC with the sign `Date#getTimezoneOffset` uses (Madrid in winter: -60). */
@@ -204,6 +228,7 @@ interface RawTimeline {
 export class TradeRepublic {
   private readonly now: () => number;
   private readonly readTimeoutMs: number;
+  private readonly maxTimelinePages: number;
   private version: { value: string; at: number } | null = null;
 
   constructor(
@@ -213,6 +238,7 @@ export class TradeRepublic {
   ) {
     this.now = opts.now ?? Date.now;
     this.readTimeoutMs = opts.readTimeoutMs ?? READ_TIMEOUT_MS;
+    this.maxTimelinePages = opts.maxTimelinePages ?? MAX_TIMELINE_PAGES;
   }
 
   /** The web app's version, fetched at most once a day; a stale one is used while a new fetch fails. */
@@ -234,7 +260,9 @@ export class TradeRepublic {
   }
 
   private async headers(jar: TrCookies): Promise<Record<string, string>> {
+    // Without the device id Trade Republic answers 400/401, which would read as a lost session.
     const deviceId = jar[DEVICE_ID];
+    if (!deviceId) throw new Error('Trade Republic cookies carry no device id');
     const cookie = cookieHeader(jar);
     return {
       Accept: 'application/json',
@@ -244,7 +272,7 @@ export class TradeRepublic {
       'accept-language': 'es',
       'x-tr-platform': 'web',
       'x-tr-app-version': await this.appVersion(),
-      ...(deviceId ? { 'x-tr-device-info': deviceInfo(deviceId, this.now()) } : {}),
+      'x-tr-device-info': deviceInfo(deviceId, this.now()),
       ...(cookie ? { Cookie: cookie } : {}),
     };
   }
@@ -258,7 +286,7 @@ export class TradeRepublic {
     if (!res.ok) throw new Error(`Trade Republic login failed: ${res.status}`);
     const body = (await res.json().catch(() => ({}))) as { processId?: string };
     if (!body.processId) throw new Error('Trade Republic login gave no process');
-    return { processId: body.processId, cookies: mergeCookies({ [DEVICE_ID]: p.deviceId }, res.headers.getSetCookie()) };
+    return { processId: body.processId, cookies: mergeCookies({ [DEVICE_ID]: p.deviceId }, res.headers.getSetCookie(), this.now()) };
   }
 
   /** One check of the login: still waiting for the approval, expired (about two minutes), or the session's cookies. */
@@ -271,7 +299,10 @@ export class TradeRepublic {
     const body = (await res.json().catch(() => ({}))) as { status?: string };
     if (body.status === 'PENDING') return 'waiting';
     if (body.status !== 'CONFIRMED') return 'expired';
-    return { cookies: { ...mergeCookies(cookies, res.headers.getSetCookie()), [SESSION_AT]: String(this.now()) } };
+    const set = res.headers.getSetCookie();
+    const named = setNames(set, this.now());
+    if (!named.has('tr_session') || !named.has('tr_refresh')) throw new Error('Trade Republic login gave no session');
+    return { cookies: { ...mergeCookies(cookies, set, this.now()), [SESSION_AT]: String(this.now()) } };
   }
 
   /** A new `tr_session` from `tr_refresh` (which is kept: it is not rotated). */
@@ -279,9 +310,9 @@ export class TradeRepublic {
     const res = await this.f(`${API}/api/v1/auth/web/session`, { headers: await this.headers(cookies) });
     if (res.status === 401) throw new TrSessionGone();
     if (!res.ok) throw new Error(`Trade Republic session refresh failed: ${res.status}`);
-    const merged = mergeCookies(cookies, res.headers.getSetCookie());
-    if (merged.tr_session && merged.tr_session !== cookies.tr_session) merged[SESSION_AT] = String(this.now());
-    return merged;
+    const set = res.headers.getSetCookie();
+    if (!setNames(set, this.now()).has('tr_session')) throw new Error('Trade Republic refresh gave no session');
+    return { ...mergeCookies(cookies, set, this.now()), [SESSION_AT]: String(this.now()) };
   }
 
   /** `cookies` itself while its session is younger than four minutes; otherwise the refreshed cookies. */
@@ -299,10 +330,15 @@ export class TradeRepublic {
       const categories = (pf as { categories?: { categoryType?: string; positions?: RawPosition[] }[] }).categories ?? [];
       const held = categories.flatMap((c) =>
         (c.positions ?? []).flatMap((p) => {
+          // A missing field means the answer's shape changed: fail rather than show a made-up number.
           const shares = num(p.netSize);
-          if (!p.isin || shares === null || shares === 0) return [];
+          if (!p.isin) throw new Error('Trade Republic position without isin');
+          if (shares === null) throw new Error('Trade Republic position without netSize');
+          if (shares === 0) return [];
+          const averagePrice = num(p.averageBuyIn);
+          if (averagePrice === null) throw new Error('Trade Republic position without averageBuyIn');
           const kind: TrPosition['kind'] = c.categoryType === 'cryptos' ? 'crypto' : 'stock';
-          return [{ isin: p.isin, name: p.name || p.isin, kind, shares, averagePrice: num(p.averageBuyIn) ?? 0 }];
+          return [{ isin: p.isin, name: p.name || p.isin, kind, shares, averagePrice }];
         }),
       );
       const ids = [...new Set(held.map((p) => `${p.isin}.${p.kind === 'crypto' ? 'BHS' : 'LSX'}`))];
@@ -319,7 +355,11 @@ export class TradeRepublic {
     return this.withSocket(cookies, async (read) => {
       const [cash] = await read([{ type: 'cash' }]);
       if (!Array.isArray(cash)) throw new Error('Trade Republic cash read failed');
-      return (cash as { amount?: unknown; currencyId?: string }[]).map((c) => ({ amount: num(c.amount) ?? 0, currency: c.currencyId ?? '' }));
+      return (cash as { amount?: unknown; currencyId?: string }[]).map((c) => {
+        const amount = num(c.amount);
+        if (amount === null) throw new Error('Trade Republic cash without amount');
+        return { amount, currency: c.currencyId ?? '' };
+      });
     });
   }
 
@@ -328,7 +368,8 @@ export class TradeRepublic {
     return this.withSocket(cookies, async (read) => {
       const out: TrTransaction[] = [];
       let after: string | null = null;
-      for (let page = 0; page < MAX_TIMELINE_PAGES; page++) {
+      for (let page = 0; ; page++) {
+        if (page === this.maxTimelinePages) throw new Error(`Trade Republic transactions go past ${this.maxTimelinePages} pages`);
         const [raw] = await read([after === null ? { type: 'timelineTransactions' } : { type: 'timelineTransactions', after }]);
         if (!raw) throw new Error('Trade Republic transactions read failed');
         const tl = raw as RawTimeline;

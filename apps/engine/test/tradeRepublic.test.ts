@@ -189,6 +189,12 @@ describe('TradeRepublic login', () => {
     expect(start).toEqual({ AWSALB: 'lb-1', '@deviceId': 'device-abc' });
   });
 
+  it('pollLogin CONFIRMED without tr_session and tr_refresh fails', async () => {
+    const { f } = fakeFetch([{ json: { status: 'CONFIRMED' }, cookies: ['tr_session=sess-1; Path=/'] }]);
+    const tr = new TradeRepublic(f, noSocket, { now: () => T0 });
+    await expect(tr.pollLogin('proc-0001', { '@deviceId': 'd' })).rejects.toThrow('Trade Republic login gave no session');
+  });
+
   it('pollLogin answers expired on 410', async () => {
     const { f } = fakeFetch([{ status: 410, json: { errors: [{ errorCode: 'PROCESS_EXPIRED' }] } }]);
     const tr = new TradeRepublic(f, noSocket, { now: () => T0 });
@@ -208,6 +214,40 @@ describe('TradeRepublic session', () => {
     expect(call.method).toBe('GET');
     expect(call.headers.Cookie).toBe(`tr_session=sess-old; tr_refresh=refresh-1; tr_claims=${jar().tr_claims}; tr_device=dev-cookie`);
     expect(call.headers['x-tr-platform']).toBe('web');
+  });
+
+  it('refresh answering 200 without a new tr_session fails instead of passing the old one off as fresh', async () => {
+    const { f } = fakeFetch([{ cookies: ['AWSALB=lb-2'] }]);
+    const tr = new TradeRepublic(f, noSocket, { now: () => T0 });
+    await expect(tr.refresh(jar(10))).rejects.toThrow('Trade Republic refresh gave no session');
+  });
+
+  it('a Set-Cookie with Max-Age<=0 or a past Expires removes the cookie', async () => {
+    const { f } = fakeFetch([
+      {
+        cookies: [
+          'tr_session=sess-new; Path=/; Max-Age=290',
+          'tr_device=x; Path=/; Max-Age=-1',
+          'AWSALB=x; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+          'KEEP=yes; Path=/; Expires=Fri, 01 Jan 2100 00:00:00 GMT',
+        ],
+      },
+    ]);
+    const tr = new TradeRepublic(f, noSocket, { now: () => T0 });
+    const out = await tr.refresh({ ...jar(10), AWSALB: 'lb-1' });
+    expect(out.tr_device).toBeUndefined();
+    expect(out.AWSALB).toBeUndefined();
+    expect(out.KEEP).toBe('yes');
+    expect(out.tr_session).toBe('sess-new');
+  });
+
+  it('a jar without @deviceId fails clearly before calling Trade Republic', async () => {
+    const { f, api } = fakeFetch([{ cookies: ['tr_session=sess-new'] }]);
+    const tr = new TradeRepublic(f, noSocket, { now: () => T0 });
+    const { '@deviceId': _, ...noDevice } = jar(10);
+    await expect(tr.refresh(noDevice)).rejects.toThrow('Trade Republic cookies carry no device id');
+    await expect(tr.pollLogin('proc-0001', {})).rejects.toThrow('Trade Republic cookies carry no device id');
+    expect(api()).toHaveLength(0);
   });
 
   it('refresh answering 401 is TrSessionGone', async () => {
@@ -309,6 +349,34 @@ describe('TradeRepublic reads', () => {
     const tr = new TradeRepublic(f, socket, { now: () => T0 });
     await expect(tr.portfolio(jar())).rejects.toThrow('Trade Republic portfolio read failed');
     expect((sockets[0] as FakeSocket).closed).toBe(true);
+  });
+
+  it('a position without averageBuyIn fails the read rather than inventing a zero cost', async () => {
+    const { f } = fakeFetch([]);
+    const broken = { categories: [{ categoryType: 'stocksAndETFs', positions: [{ isin: 'XX0000000001', netSize: '1' }] }] };
+    const { socket } = fakeSockets((sub) => (sub.type === 'compactPortfolioByType' ? { A: broken } : portfolioReplies(sub)));
+    const tr = new TradeRepublic(f, socket, { now: () => T0 });
+    await expect(tr.portfolio(jar())).rejects.toThrow('Trade Republic position without averageBuyIn');
+  });
+
+  it('a cash account without an amount fails the read rather than inventing a zero', async () => {
+    const { f } = fakeFetch([]);
+    const { socket } = fakeSockets((sub) => (sub.type === 'cash' ? { A: [{ accountNumber: '0', currencyId: 'EUR' }] } : null));
+    const tr = new TradeRepublic(f, socket, { now: () => T0 });
+    await expect(tr.cash(jar())).rejects.toThrow('Trade Republic cash without amount');
+  });
+
+  it('transactions fail when the page cap is hit with history still left', async () => {
+    const { f } = fakeFetch([]);
+    let n = 0;
+    const page = () => ({
+      items: [{ id: `tx-${++n}`, timestamp: '2026-12-09T08:15:00.000+0000', title: 't', amount: { currency: 'EUR', value: -1 }, status: 'EXECUTED', eventType: 'X' }],
+      cursors: { after: `c-${n}` },
+    });
+    const { socket, sockets } = fakeSockets((sub) => (sub.type === 'timelineTransactions' ? { A: page() } : null));
+    const tr = new TradeRepublic(f, socket, { now: () => T0, maxTimelinePages: 3 });
+    await expect(tr.transactions(jar(), '2026-01-01')).rejects.toThrow('Trade Republic transactions go past 3 pages');
+    expect((sockets[0] as FakeSocket).sent.filter((m) => m.startsWith('sub '))).toHaveLength(3);
   });
 
   it('cash maps the accounts', async () => {
