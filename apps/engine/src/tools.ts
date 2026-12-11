@@ -177,6 +177,31 @@ export function mergeAll(base: AgentTools, ...more: AgentTools[]): AgentTools {
 }
 
 /**
+ * `financeToolsFor` over the finance providers (server.ts): the organisation's preview list read once, and only the
+ * providers on it asked for their tools, so an organisation with none (nearly every one) costs that one read per reply
+ * or run. A provider that cannot be read costs only its own tools.
+ */
+export function financeToolsOf(
+  previewsOf: (orgId: string) => Promise<readonly string[]>,
+  sources: readonly (readonly [provider: string, tools: (orgId: string) => Promise<AgentTools>])[],
+): (orgId: string) => Promise<AgentTools> {
+  return async (orgId) => {
+    const previews = await previewsOf(orgId);
+    const open = sources.filter(([provider]) => previews.includes(provider));
+    if (!open.length) return NO_TOOLS;
+    const tools = await Promise.all(
+      open.map(([provider, read]) =>
+        read(orgId).catch((e: unknown) => {
+          log.error('engine.finance.tools.failed', { provider, error: nameOnly(e) });
+          return NO_TOOLS;
+        }),
+      ),
+    );
+    return mergeAll(NO_TOOLS, ...tools);
+  };
+}
+
+/**
  * The finance providers' tools (ChatDeps/ActionDeps `financeToolsFor`, personal-finance.md), or none when they cannot be
  * read: a reply, a run or an approval never fails on them.
  */

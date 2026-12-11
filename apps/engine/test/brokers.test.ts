@@ -3,9 +3,10 @@
 // fetch and socket is tradeRepublic.test.ts). The fake store keeps the same conditions as the real one, which
 // brokers.db.test.ts holds against Postgres. Two app instances share the store and the vault, as Cloud Run's do.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { disconnectAccount } from '../src/accounts';
 import { createApp } from '../src/app';
+import { type ConnectionSecretOrphan, secretNameOf } from '../src/connectionSecretOrphans';
 import { type Broker, type BrokerDeps, type BrokerRecord, type BrokerStore, type PendingLogin, sweepPendingLogins, type TrApi } from '../src/brokers';
 import { FinanceCache } from '../src/finance';
 import type { Notice } from '../src/notify';
@@ -72,6 +73,9 @@ function setup(opts: Setup = {}) {
   const starts: { phone: string; pin: string; deviceId: string }[] = [];
   const polls: Poll[] = [...(opts.polls ?? [])];
   const pendings = new Map<string, PendingLogin & { checkingUntil: string | null }>();
+  /** The secrets queued, and whether the vault had each already when it was queued. */
+  const queued: { o: ConnectionSecretOrphan; written: boolean }[] = [];
+  const flags = { preview: opts.preview ?? true };
   const tr: TrApi = {
     async startLogin(p) {
       calls.push('startLogin');
@@ -112,7 +116,7 @@ function setup(opts: Setup = {}) {
   // Held to what supabaseBrokerStore does (brokers.db.test.ts).
   const store: BrokerStore = {
     membership: async (_org, user) => (user === 'ana' || user === 'carla' ? { role: 'owner', displayName: user === 'ana' ? 'Ana' : 'Carla' } : user === 'bea' ? { role: 'member', displayName: 'Bea' } : null),
-    inPreview: async () => opts.preview ?? true,
+    inPreview: async () => flags.preview,
     broker: async (orgId) => (orgId === ORG ? broker : null),
     saveBroker: async (r) => {
       if (opts.saveFails) throw new Error('the database is down');
@@ -178,6 +182,7 @@ function setup(opts: Setup = {}) {
     tr,
     notices: noticeOutbox,
     cache: new FinanceCache(),
+    secrets: { queue: async (o) => void queued.push({ o, written: vault.secrets.has(secretNameOf(o)) }) },
     now: () => new Date(clock.now),
     newDeviceId: () => 'device-new',
   });
@@ -225,6 +230,8 @@ function setup(opts: Setup = {}) {
     clock,
     stored,
     pendingSecrets,
+    queued,
+    flags,
     broker: () => broker,
   };
 }
@@ -246,6 +253,15 @@ describe('connecting Trade Republic', () => {
     expect(await s.call('ana', 'POST', START, { orgId: 'nope', phone: PHONE, pin: PIN })).toMatchObject({ status: 400 });
     expect(await s.call('ana', 'POST', '/connections/logins/banco', { orgId: ORG, phone: PHONE, pin: PIN })).toMatchObject({ status: 404, json: { error: 'not_found' } });
     expect(out.calls).toEqual([]);
+    expect(s.calls).toEqual([]);
+  });
+
+  it('refuses a body too big to be one before reading it, on every login route', async () => {
+    const s = setup();
+    const pad = 'x'.repeat(17 * 1024);
+    for (const path of [START, CONFIRM, RELOGIN]) {
+      expect(await s.call('ana', 'POST', path, { orgId: ORG, phone: PHONE, pin: PIN, pad })).toMatchObject({ status: 413, json: { error: 'too_big' } });
+    }
     expect(s.calls).toEqual([]);
   });
 
@@ -282,6 +298,11 @@ describe('connecting Trade Republic', () => {
     expect(s.stored()).toEqual({ phone: PHONE, pin: PIN, deviceId: 'device-new', cookies: SESSION });
     expect(s.vault.secrets.get(loginSecretName(ORG, 'traderepublic'))?.labels).toEqual({ org_id: ORG, provider: 'traderepublic', kind: 'login' });
     expect(s.saved).toEqual([{ orgId: ORG, connectedBy: 'ana', connectedByName: 'Ana', at: NOW.toISOString() }]);
+    // Each secret queued before it was written: one whose row never came is removed by the tick (connectionSecretOrphans.ts).
+    expect(s.queued).toEqual([
+      { o: { orgId: ORG, kind: 'login-pending', key: pendingId }, written: false },
+      { o: { orgId: ORG, kind: 'login', key: 'traderepublic' }, written: false },
+    ]);
     // Used up: the same login cannot be confirmed twice.
     expect(await s.call('ana', 'POST', CONFIRM, { orgId: ORG, pendingId })).toMatchObject({ status: 404, json: { error: 'not_found' } });
   });
@@ -423,6 +444,39 @@ describe('connecting Trade Republic', () => {
     expect(t.calls.filter((c) => c.startsWith('pollLogin'))).toHaveLength(1);
   });
 
+  it('a space taken out of the preview reads so on a confirm, even of a login already expired, and nothing is asked', async () => {
+    const s = setup();
+    const { pendingId } = (await s.call('ana', 'POST', START, { orgId: ORG, phone: PHONE, pin: PIN })).json;
+    s.flags.preview = false;
+    s.clock.now += 10 * MINUTE + 1;
+    expect(await s.call('ana', 'POST', CONFIRM, { orgId: ORG, pendingId })).toMatchObject({ status: 403, json: { error: 'not_in_preview' } });
+    expect(s.calls).toEqual(['startLogin']);
+  });
+
+  it('one login the sweep cannot remove waits for the next tick; the others still go', async () => {
+    const s = setup();
+    const first = (await s.call('ana', 'POST', START, { orgId: ORG, phone: PHONE, pin: PIN })).json.pendingId as string;
+    // Another organisation's, at the same time: each organisation keeps its own.
+    await s.store.startPending({ id: 'other-login', orgId: 'org-2', userId: 'ana', at: NOW.toISOString() });
+    const remove = s.vault.remove.bind(s.vault);
+    s.vault.remove = async (name) => {
+      if (name === pendingLoginSecretName(ORG, first)) throw new Error('vault down');
+      return remove(name);
+    };
+    s.clock.now += 11 * MINUTE;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(await sweepPendingLogins(s.deps)).toBe(1);
+      expect(error.mock.calls.map((c) => (JSON.parse(String(c[0])) as { message: string }).message)).toEqual(['engine.traderepublic.pending.sweep.failed']);
+    } finally {
+      error.mockRestore();
+    }
+    expect([...s.pendings.keys()]).toEqual([first]);
+    s.vault.remove = remove;
+    expect(await sweepPendingLogins(s.deps)).toBe(1);
+    expect(s.pendings.size).toBe(0);
+  });
+
   it('a login nobody confirmed is swept, its secret half first, by the tick or the next start', async () => {
     const s = setup();
     const { pendingId } = (await s.call('ana', 'POST', START, { orgId: ORG, phone: PHONE, pin: PIN })).json;
@@ -463,9 +517,20 @@ describe('the Trade Republic tools', () => {
     expect(restrictTo(tools, ['traderepublic']).specs).toHaveLength(3);
   });
 
-  it('none without Trade Republic connected, or with it failing', async () => {
+  it('none without Trade Republic connected', async () => {
     expect(await tradeRepublicTools(setup().deps, ORG)).toBe(NO_TOOLS);
-    expect(await tradeRepublicTools(setup({ broker: { ...CONNECTED, status: 'failing' }, secret: STORED }).deps, ORG)).toBe(NO_TOOLS);
+  });
+
+  it('failing, the tools stay and every one says it is not in these figures, without asking Trade Republic', async () => {
+    const s = setup({ broker: { ...CONNECTED, status: 'failing' }, secret: STORED });
+    const tools = await tradeRepublicTools(s.deps, ORG);
+    expect(tools.specs.map((t) => t.name)).toEqual(['tr_cartera', 'tr_efectivo', 'tr_movimientos']);
+    expect(tools.accounts).toEqual(['Trade Republic: pide aprobar el acceso otra vez en Conexiones; no se puede leer (herramientas tr_*)']);
+    const NOTE = 'Trade Republic pide aprobar el acceso otra vez: no está en estas cifras.';
+    for (const [name, input] of [['tr_cartera', {}], ['tr_efectivo', {}], ['tr_movimientos', { desde: '2026-12-01' }]] as const) {
+      expect(await tools.run(name, input)).toEqual({ content: NOTE, isError: true });
+    }
+    expect(s.calls).toEqual([]);
   });
 
   it('tr_cartera: each position with its gain, one without a price said and left out of the totals', async () => {

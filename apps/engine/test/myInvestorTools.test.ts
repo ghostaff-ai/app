@@ -121,6 +121,12 @@ const CONNECTED: MailSource = { id: 's1', mailboxId: 'm2', status: 'ok', version
 const run = async (s: ReturnType<typeof setup>, name: string, input: unknown = {}) => (await myInvestorTools(s.deps, ORG)).run(name, input);
 
 describe('connecting MyInvestor', () => {
+  it('refuses a body too big to be one before reading it', async () => {
+    const s = setup();
+    expect(await s.call('ana', 'POST', '/connections/mail-sources/myinvestor', { orgId: ORG, pad: 'x'.repeat(17 * 1024) })).toMatchObject({ status: 413, json: { error: 'too_big' } });
+    expect(s.reads).toEqual([]);
+  });
+
   it('is for owners of an organisation in its preview only', async () => {
     const out = setup({ preview: false });
     expect(await out.call('ana', 'POST', '/connections/mail-sources/myinvestor', { orgId: ORG })).toMatchObject({ status: 403, json: { error: 'not_in_preview' } });
@@ -230,6 +236,35 @@ describe('the MyInvestor tools', () => {
       '- MSCI WORLD INDEX P ACC EUR: 21,029 participaciones · invertido 299,99 EUR · valor 300,08 EUR (precio de la última compra, del 8 de diciembre) · ganancia +0,09 EUR',
     );
     expect(out.content).toContain('Total en EUR: invertido 1884,52 EUR · valor 1884,61 EUR · ganancia +0,09 EUR');
+  });
+
+  it('a fund without today’s price is not asked again for ten minutes, so a hung source never stalls every call', async () => {
+    const s = setup({ source: CONNECTED, prices: 'failing' });
+    await run(s, 'myinvestor_cartera');
+    expect(s.priceAsks).toHaveLength(3);
+    s.clock.now += 9 * 60_000;
+    await run(s, 'myinvestor_cartera');
+    expect(s.priceAsks).toHaveLength(3);
+    s.clock.now += 2 * 60_000;
+    await run(s, 'myinvestor_cartera');
+    expect(s.priceAsks).toHaveLength(6);
+  });
+
+  it('an operation mail it cannot understand is counted and said, never guessed', async () => {
+    const broken = [
+      '** MYINVESTOR **CONFIRMACIÓN DE OPERACIÓN DE VALORES : XXXXXX6832 # 08/12/2026 # SUSCRIPCION # MSCI WORLD INDEX P ACC EUR # TIT: muchas # PRE: 14.27 # 299.99 EUR',
+      '** MYINVESTOR **CONFIRMACION DE OPERACION DE VALORES : XXXXXX6832 # 31/02/2026 # TRASPASO # OTRO FONDO # TIT: 1 # PRE: 1 # 1 EUR',
+    ];
+    const s = setup({ source: CONNECTED, mail: { m2: [...SUBJECTS, ...broken] } });
+    const cartera = await run(s, 'myinvestor_cartera');
+    expect(cartera.content.split('\n').at(-1)).toBe('2 correos de operación no se entendieron: lo de arriba puede no estar completo.');
+    expect(cartera.content).not.toContain('muchas');
+    const moves = await run(s, 'myinvestor_movimientos', { desde: '2026-01-01' });
+    expect(moves.content.split('\n').at(-1)).toBe('2 correos de operación no se entendieron: lo de arriba puede no estar completo.');
+    const one = setup({ source: CONNECTED, mail: { m2: [...SUBJECTS, broken[0]!] } });
+    expect((await run(one, 'myinvestor_cartera')).content.split('\n').at(-1)).toBe('1 correo de operación no se entendió: lo de arriba puede no estar completo.');
+    // A newsletter is no operation: never counted.
+    expect((await run(setup({ source: CONNECTED }), 'myinvestor_cartera')).content).not.toContain('no se entend');
   });
 
   it('myinvestor_cartera says a sale when the last operation of a fund was one, and drops a fund sold whole', async () => {

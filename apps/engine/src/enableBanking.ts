@@ -4,6 +4,7 @@
 // keys or IBANs; the IBAN is reduced to its last four digits on arrival.
 
 import { createSign } from 'node:crypto';
+import { log } from './log';
 
 const BASE = 'https://api.enablebanking.com';
 const JWT_SECONDS = 3600;
@@ -38,10 +39,16 @@ export interface EbBalance {
 }
 
 export interface EbTransaction {
-  /** Signed: negative for a debit. */
+  /**
+   * Signed: negative for a debit. NaN when the bank gave no number (said as «importe desconocido», out of the totals);
+   * unsigned when the bank did not say which way it went (`unknownDirection`).
+   */
   amount: number;
+  /** Set when the bank's `credit_debit_indicator` is neither CRDT nor DBIT: never taken for a credit. */
+  unknownDirection?: true;
   currency: string;
-  date: string;
+  /** Null when the bank gave no date at all. */
+  date: string | null;
   counterparty: string | null;
   concept: string;
   mcc: string | null;
@@ -60,6 +67,14 @@ export class EbRateLimited extends Error {
   constructor() {
     super('Enable Banking rate limit');
     this.name = 'EbRateLimited';
+  }
+}
+
+/** Enable Banking said yes (2xx) with something that is not what was asked: never read as «nothing». */
+export class EbBadAnswer extends Error {
+  constructor(what: string) {
+    super(`Enable Banking answered without ${what}`);
+    this.name = 'EbBadAnswer';
   }
 }
 
@@ -98,18 +113,37 @@ interface RawTx {
   transaction_date?: string | null;
 }
 
+/** A number the bank wrote as text (or as a number); NaN for anything else, never 0. */
+function amountOf(raw: unknown): number {
+  if (typeof raw === 'number') return raw;
+  if (typeof raw !== 'string' || !raw.trim()) return NaN;
+  return Number(raw);
+}
+
 function toTransaction(t: RawTx): EbTransaction {
   const debit = t.credit_debit_indicator === 'DBIT';
-  const abs = Number(t.transaction_amount?.amount ?? 0);
+  const known = debit || t.credit_debit_indicator === 'CRDT';
+  const abs = amountOf(t.transaction_amount?.amount);
   return {
     amount: debit ? -abs : abs,
+    ...(known ? {} : { unknownDirection: true as const }),
     currency: t.transaction_amount?.currency ?? '',
-    date: t.booking_date ?? t.value_date ?? t.transaction_date ?? '',
-    counterparty: (debit ? t.creditor?.name : t.debtor?.name) ?? null,
+    date: t.booking_date || t.value_date || t.transaction_date || null,
+    // Which side is the other party depends on the direction: without it, neither (one of them is the holder).
+    counterparty: known ? ((debit ? t.creditor?.name : t.debtor?.name) ?? null) : null,
     concept: (t.remittance_information ?? []).join(' '),
     mcc: t.merchant_category_code ?? null,
     status: t.status ?? '',
   };
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** `r[key]` when it is a list; else the answer is not one (EbBadAnswer). */
+function listOf<T>(r: unknown, key: string): T[] {
+  const v = isRecord(r) ? r[key] : undefined;
+  if (!Array.isArray(v)) throw new EbBadAnswer(key);
+  return v as T[];
 }
 
 export class EnableBanking {
@@ -135,15 +169,23 @@ export class EnableBanking {
       if (res.status === 400 && err.error === 'ASPSP_ERROR') throw new EbBankError();
       throw new Error(`Enable Banking ${method} failed: ${res.status}`);
     }
-    return (await res.json().catch(() => ({}))) as T;
+    const text = await res.text();
+    // Ending a session may answer with nothing; anything else that does not parse is not an answer.
+    if (!text.trim() && method === 'DELETE') return undefined as T;
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      throw new EbBadAnswer('JSON');
+    }
   }
 
   async banks(country: 'ES'): Promise<EbBank[]> {
-    const r = await this.call<{ aspsps?: { name: string; country: string; maximum_consent_validity: number }[] }>(
-      'GET',
-      `/aspsps?country=${country}&psu_type=personal`,
-    );
-    return (r.aspsps ?? []).map((a) => ({ name: a.name, country: a.country, maxConsentSeconds: a.maximum_consent_validity }));
+    const r = await this.call<unknown>('GET', `/aspsps?country=${country}&psu_type=personal`);
+    return listOf<{ name: string; country: string; maximum_consent_validity: number }>(r, 'aspsps').map((a) => ({
+      name: a.name,
+      country: a.country,
+      maxConsentSeconds: a.maximum_consent_validity,
+    }));
   }
 
   async startAuth(p: { bank: string; state: string; redirectUrl: string; validUntil: Date }): Promise<{ url: string }> {
@@ -188,18 +230,16 @@ export class EnableBanking {
   }
 
   async balances(accountUid: string): Promise<EbBalance[]> {
-    const r = await this.call<{
-      balances?: {
-        balance_amount: { currency: string; amount: string };
-        balance_type: string;
-        reference_date?: string | null;
-        last_change_date_time?: string | null;
-      }[];
-    }>('GET', `/accounts/${encodeURIComponent(accountUid)}/balances`);
-    return (r.balances ?? []).map((b) => ({
+    const r = await this.call<unknown>('GET', `/accounts/${encodeURIComponent(accountUid)}/balances`);
+    return listOf<{
+      balance_amount?: { currency?: string; amount?: string };
+      balance_type: string;
+      reference_date?: string | null;
+      last_change_date_time?: string | null;
+    }>(r, 'balances').map((b) => ({
       type: b.balance_type,
-      amount: Number(b.balance_amount.amount),
-      currency: b.balance_amount.currency,
+      amount: amountOf(b.balance_amount?.amount),
+      currency: b.balance_amount?.currency ?? '',
       date: b.reference_date ?? b.last_change_date_time ?? '',
     }));
   }
@@ -208,18 +248,22 @@ export class EnableBanking {
   async transactions(accountUid: string, from: string, to: string, maxPages: number): Promise<{ items: EbTransaction[]; cut: boolean }> {
     const items: EbTransaction[] = [];
     let key: string | null = null;
+    let cut = true;
     for (let page = 0; page < maxPages; page++) {
       const q = new URLSearchParams({ date_from: from, date_to: to });
       if (key) q.set('continuation_key', key);
-      const r: { transactions?: RawTx[]; continuation_key?: string | null } = await this.call(
-        'GET',
-        `/accounts/${encodeURIComponent(accountUid)}/transactions?${q}`,
-      );
-      items.push(...(r.transactions ?? []).map(toTransaction));
-      key = r.continuation_key ?? null;
-      if (!key) return { items, cut: false };
+      const r = await this.call<unknown>('GET', `/accounts/${encodeURIComponent(accountUid)}/transactions?${q}`);
+      items.push(...listOf<RawTx>(r, 'transactions').map(toTransaction));
+      const next = (r as { continuation_key?: unknown }).continuation_key;
+      key = typeof next === 'string' && next ? next : null;
+      if (!key) {
+        cut = false;
+        break;
+      }
     }
-    return { items, cut: true };
+    const sideways = items.filter((t) => t.unknownDirection).length;
+    if (sideways) log.warn('engine.bank.movement.direction.unknown', { movements: sideways });
+    return { items, cut };
   }
 
   async endSession(id: string): Promise<void> {

@@ -7,7 +7,7 @@ const ENGINE = 'https://engine.example';
 
 function depsWith(attempt: Attempt): AccountDeps {
   return {
-    accounts: { findAttempt: async (s: string) => (s === attempt.state ? attempt : null), takeAttempt: async () => attempt } as never,
+    accounts: { findAttempt: async (s: string) => (s === attempt.state ? attempt : null), takeAttempt: async (_s: string, p: string) => (p === attempt.provider ? attempt : null) } as never,
     vault: null as never,
     providers: {},
     publicUrl: ENGINE,

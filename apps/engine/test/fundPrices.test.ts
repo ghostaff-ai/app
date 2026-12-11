@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FUND_ISINS, yahooFundPrices } from '../src/fundPrices.js';
 
 const json = (body: unknown, ok = true) => ({ ok, json: async () => body }) as Response;
@@ -49,5 +49,17 @@ describe('yahooFundPrices', () => {
     expect(await yahooFundPrices(fakeFetch({ 'finance/search': search('X.F'), 'chart/X.F': chart('EUR', -1, time) })).price('MSCI WORLD INDEX P ACC EUR', 'EUR')).toBeNull();
     const boom = (async () => { throw new Error('net'); }) as typeof fetch;
     expect(await yahooFundPrices(boom).price('MSCI WORLD INDEX P ACC EUR', 'EUR')).toBeNull();
+  });
+  it('says Yahoo refused, by its status only, never the address or the fund', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const refusing = (async () => new Response('busy', { status: 503 })) as unknown as typeof fetch;
+      expect(await yahooFundPrices(refusing).price('MSCI WORLD INDEX P ACC EUR', 'EUR')).toBeNull();
+      const lines = warn.mock.calls.map((c) => JSON.parse(String(c[0])) as Record<string, unknown>);
+      expect(lines).toEqual([{ severity: 'WARNING', message: 'engine.finance.fundPrice.refused', status: 503 }]);
+      expect(JSON.stringify(lines)).not.toMatch(/IE00|yahoo|MSCI/i);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

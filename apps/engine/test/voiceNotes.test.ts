@@ -91,7 +91,7 @@ function setup(
     thread: async (id) => threads.find((t) => t.id === id) ?? null,
     agent: async (id) => (id === AGENT ? secretaria : null),
     orgAgents: async () => [secretaria],
-    org: async () => ({ name: 'Panadería', kind: 'company' as const }),
+    org: async () => ({ name: 'Panadería', kind: 'company' as const, previewConnectors: [] }),
     memberNames: async () => ['Ana', 'Bea'],
     recentMessages: async () => messages,
     conversation: async () => ({ summary: null, messages }),

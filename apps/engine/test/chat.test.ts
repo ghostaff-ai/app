@@ -88,6 +88,8 @@ function setup(
     pausing?: boolean;
     /** The space's kind: a company unless said (welcome-and-spaces.md). */
     kind?: 'company' | 'personal';
+    /** The preview connectors the organisation may see (organizations.preview_connectors). */
+    previews?: string[];
     /** Photos sent in the chat, from the bucket (files.ts). */
     fileOf?: (path: string) => Promise<Uint8Array>;
     /** The main agent's interview of its space (interview.ts). */
@@ -122,7 +124,7 @@ function setup(
     thread: async (id) => threads.find((t) => t.id === id) ?? null,
     agent: async (id) => (id === AGENT ? threadAgent : null),
     orgAgents: async () => [threadAgent, opts.other ?? redes],
-    org: async () => ({ name: 'Panadería', kind: opts.kind ?? 'company' }),
+    org: async () => ({ name: 'Panadería', kind: opts.kind ?? 'company', previewConnectors: opts.previews ?? [] }),
     memberNames: async () => ['Ana', 'Bea'],
     recentMessages: async () => messages,
     conversation: async (_t, agentId) => {
@@ -1293,11 +1295,12 @@ describe('an agent asking for an account it lacks (connector-in-chat.md)', () =>
   const ASK = '50000000-0000-0000-0000-000000000001';
 
   /** The asks in memory, with the organisation's accounts as given. */
-  function memoryAsks(states: Record<string, 'ok' | 'failing'> = {}) {
+  function memoryAsks(states: Record<string, 'ok' | 'failing'> = {}, previews: string[] = []) {
     const records = new Map<string, AskRecord>();
     const cards: Array<{ messageId: string; askId: string; patch: unknown }> = [];
     const store: AskStore = {
       accountStates: async () => new Map(Object.entries(states)),
+      previewConnectors: async () => previews,
       propose: async (a) => {
         const id = records.size === 0 ? ASK : `50000000-0000-0000-0000-00000000000${records.size + 1}`;
         records.set(id, { id, ...a, status: 'open', messageState: 'done' });
@@ -1339,6 +1342,35 @@ describe('an agent asking for an account it lacks (connector-in-chat.md)', () =>
     expect(spec?.description).toContain('google: Google');
     expect(spec?.description).toContain('notion: Notion');
     expect(asked[0]?.system).toContain('ask_for_account');
+  });
+
+  it('lists a preview connector only to an organisation on its allow-list', async () => {
+    const without = setup({ asks: memoryAsks().store });
+    await without.call('ana', `/threads/${THREAD}/reply`);
+    const spec = (asked: typeof without.asked) => (asked[0] as unknown as { tools: AgentTools }).tools.specs.find((s) => s.name === 'ask_for_account')?.description ?? '';
+    expect(spec(without.asked)).not.toContain('banco:');
+    expect(spec(without.asked)).not.toContain('traderepublic:');
+    const allowed = setup({ asks: memoryAsks({}, ['banco']).store, previews: ['banco'] });
+    await allowed.call('ana', `/threads/${THREAD}/reply`);
+    expect(spec(allowed.asked)).toContain('banco: Banco');
+    expect(spec(allowed.asked)).not.toContain('traderepublic:');
+  });
+
+  it('asking for a preview connector outside the allow-list is an app we cannot connect yet; inside it, the connector', async () => {
+    const hidden = memoryAsks();
+    const { told, write } = asking('banco', 'Para ver tus movimientos');
+    const s = setup({ asks: hidden.store, write });
+    await s.call('ana', `/threads/${THREAD}/reply`);
+    expect(told[0]).toMatchObject({ isError: false, content: expect.stringContaining('Todavía no podemos conectar') });
+    expect(s.updates[s.updates.length - 1]?.cards).toMatchObject([{ need: 'unsupported' }]);
+    expect((s.updates[s.updates.length - 1]?.cards as Array<Record<string, unknown>>)[0]).not.toHaveProperty('connector');
+    expect(hidden.records.get(ASK)?.connector).toBeNull();
+
+    const open = memoryAsks({}, ['banco']);
+    const asked = asking('banco', 'Para ver tus movimientos');
+    const t = setup({ asks: open.store, write: asked.write, previews: ['banco'] });
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    expect(t.updates[t.updates.length - 1]?.cards).toMatchObject([{ connector: 'banco', name: 'Banco', need: 'connect' }]);
   });
 
   it('without the store, agents keep today\'s words and get no tool', async () => {

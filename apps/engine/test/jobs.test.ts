@@ -53,7 +53,7 @@ function setup(opts: { launchFails?: boolean } = {}) {
     thread: async (id) => (id === THREAD ? thread : null),
     agent: async (id) => (id === LEGAL ? legal : null),
     orgAgents: async () => [legal, seo],
-    org: async () => ({ name: 'Órdago', kind: 'company' as const }),
+    org: async () => ({ name: 'Órdago', kind: 'company' as const, previewConnectors: [] }),
     memberNames: async () => ['Ana'],
     recentMessages: async () => messages,
     conversation: async () => ({ summary: null, messages }),

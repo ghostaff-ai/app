@@ -13,7 +13,6 @@
 // answers carry only the non-secret fields, and anything else is dropped.
 
 import {
-  ACCOUNT_PROVIDERS,
   fieldsFor,
   GUIDE_IMAGES,
   type GuideAnswer,
@@ -23,6 +22,7 @@ import {
   type Limits,
   parseGuideStep,
   type TokenUsage,
+  offeredConnectors,
 } from '@ghostaff/shared';
 import { type AiAccount, AiFailure, type ChatDeps, type ChatStore, failureKind, type ModelTurn, type ReplyUsage, recordUse } from './chat';
 import type { AgentTools, ToolSpec } from './tools';
@@ -43,6 +43,8 @@ export interface GuideState {
   goal: string;
   landing: GuideLanding;
   agentEmail: string;
+  /** The organisation's preview connectors (`preview_connectors`): a guide hands over only to connectors it is offered. */
+  previewConnectors: readonly string[];
   history: GuideHistoryEntry[];
 }
 
@@ -129,7 +131,7 @@ const block = (type: string, properties: Record<string, unknown> = {}, required:
  * The `show_step` tool for one guide: its schema says what `parseGuideStep`
  * accepts for this landing (its limits, the fields its auth allows).
  */
-export function showStepSpec(landing: GuideLanding): ToolSpec {
+export function showStepSpec(landing: GuideLanding, previews: readonly string[]): ToolSpec {
   const allowed = fieldsFor(landing.auth);
   const secrets = SECRET_FIELDS.filter((f) => allowed.includes(f));
   const texts = TEXT_FIELDS.filter((f) => allowed.includes(f));
@@ -185,7 +187,7 @@ export function showStepSpec(landing: GuideLanding): ToolSpec {
               block('confirm'),
               block('check'),
               block('scope', { text: str(90) }, ['text']),
-              block('use_connector', { connector: { enum: [...ACCOUNT_PROVIDERS] } }, ['connector']),
+              block('use_connector', { connector: { enum: offeredConnectors(previews).map((c) => c.id) } }, ['connector']),
             ],
           },
         },
@@ -303,9 +305,9 @@ function guideTurn(guide: GuideState, answer: GuideAnswer | undefined, photo: bo
 /** What one model call gave back: the input of its first `show_step`, and any text it wrote. */
 type Attempt = { input?: unknown; got: boolean; text: string };
 
-function captureTools(landing: GuideLanding, attempt: Attempt): AgentTools {
+function captureTools(guide: GuideState, attempt: Attempt): AgentTools {
   return {
-    specs: [showStepSpec(landing)],
+    specs: [showStepSpec(guide.landing, guide.previewConnectors)],
     accounts: [],
     stepFor: () => 'Preparando el paso',
     // A capture, never a write: nothing leaves Ghostaff, nothing waits for an approval.
@@ -326,7 +328,7 @@ function captureTools(landing: GuideLanding, attempt: Attempt): AgentTools {
  * before sending a step. Each account's use is recorded as a reply's is, so a
  * failing one turns failing and its tokens are counted.
  */
-async function ask(deps: GuideModelDeps, landing: GuideLanding, system: string, messages: ModelTurn[]): Promise<Attempt> {
+async function ask(deps: GuideModelDeps, guide: GuideState, system: string, messages: ModelTurn[]): Promise<Attempt> {
   const accounts: AiAccount[] = await deps.aiAccounts(deps.orgId);
   if (accounts.length === 0) throw new AiFailure('refused', 'the organisation has no AI account');
   const who = { orgId: deps.orgId, agentId: deps.agentId ?? null };
@@ -339,7 +341,7 @@ async function ask(deps: GuideModelDeps, landing: GuideLanding, system: string, 
       await write({
         system,
         messages,
-        tools: captureTools(landing, attempt),
+        tools: captureTools(guide, attempt),
         onText: (t) => {
           attempt.text += t;
         },
@@ -366,10 +368,13 @@ async function ask(deps: GuideModelDeps, landing: GuideLanding, system: string, 
  * ends the guide on the person's screen, so it belongs to the closing step only:
  * refused before the check passed, required after.
  */
-function check(attempt: Attempt, landing: GuideLanding, photo: boolean, closing: boolean): { step: GuideStep } | { error: string } {
+function check(attempt: Attempt, guide: GuideState, photo: boolean, closing: boolean): { step: GuideStep } | { error: string } {
   if (!attempt.got) return { error: `you wrote text instead of calling ${SHOW_STEP}; a step only counts as a ${SHOW_STEP} call` };
-  const parsed = parseGuideStep(attempt.input, landing);
+  const parsed = parseGuideStep(attempt.input, guide.landing);
   if ('error' in parsed) return parsed;
+  const offered = new Set<string>(offeredConnectors(guide.previewConnectors).map((c) => c.id));
+  const handOver = parsed.step.blocks.find((b) => b.type === 'use_connector' && !offered.has(b.connector));
+  if (handOver?.type === 'use_connector') return { error: `use_connector: unknown connector ${handOver.connector}` };
   if (!photo && parsed.step.blocks.some((b) => b.type === 'annotated_shot')) {
     return { error: 'annotated_shot needs a photo sent with this turn, and there is none; ask for one instead' };
   }
@@ -405,8 +410,8 @@ export async function nextStep(deps: GuideModelDeps, guide: GuideState, answer?:
   const closing = isClosing(guide.history);
   const turns: ModelTurn[] = [{ role: 'user', content: guideTurn(guide, answer, !!photo) }];
   for (let round = 0; round < 2; round++) {
-    const attempt = await ask(deps, guide.landing, system, withPhoto(turns, photo));
-    const checked = check(attempt, guide.landing, !!photo, closing);
+    const attempt = await ask(deps, guide, system, withPhoto(turns, photo));
+    const checked = check(attempt, guide, !!photo, closing);
     if ('step' in checked) return checked.step;
     turns.push(
       { role: 'assistant', content: echo(attempt) },

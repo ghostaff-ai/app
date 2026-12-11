@@ -29,7 +29,10 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 async function getJson(fetchFn: typeof fetch, url: string): Promise<unknown> {
   const res = await fetchFn(url, { headers: HEADERS, signal: AbortSignal.timeout(8000) });
-  return res.ok ? await res.json() : null;
+  if (res.ok) return await res.json();
+  // Only the status: the address names the fund.
+  log.warn('engine.finance.fundPrice.refused', { status: res.status });
+  return null;
 }
 
 function fundSymbol(body: unknown): string | null {

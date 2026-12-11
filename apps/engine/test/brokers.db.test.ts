@@ -127,4 +127,24 @@ describe.skipIf(!url || !key)('Trade Republic’s store, on Postgres', () => {
     expect(await store.dropPendings(otherOrg)).toEqual([id('f')]);
     await admin.from('connection_attempts').delete().eq('state', id('g'));
   });
+
+  it('a login in progress is not an OAuth sign-in: finding or taking its state as one leaves it whole', async () => {
+    const store = supabaseBrokerStore(admin);
+    const accounts = supabaseAccountStore(admin);
+    const login = 'h'.repeat(43);
+    await store.startPending({ id: login, orgId, userId: owner, at: new Date().toISOString() });
+    // finishAccountConnect, finishBankConnect and the callback's error branch read it as an OAuth attempt.
+    expect(await accounts.findAttempt(login)).toBeNull();
+    expect(await accounts.takeAttempt(login, 'banco')).toBeNull();
+    expect(await accounts.takeAttempt(login, 'traderepublic')).toBeNull();
+    expect(await store.pending(login)).not.toBeNull();
+    // An OAuth attempt still is one.
+    const oauth = 'i'.repeat(43);
+    await accounts.createAttempt({ state: oauth, orgId, userId: owner, provider: 'banco', codeVerifier: 'v'.repeat(43), returnTo: 'ghostaff://conexiones' });
+    expect((await accounts.findAttempt(oauth))?.provider).toBe('banco');
+    expect(await accounts.takeAttempt(oauth, 'google')).toBeNull();
+    expect((await accounts.takeAttempt(oauth, 'banco'))?.provider).toBe('banco');
+    expect(await accounts.takeAttempt(oauth, 'banco')).toBeNull();
+    expect(await store.dropPendings(orgId)).toEqual([login]);
+  });
 });

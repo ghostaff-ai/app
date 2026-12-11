@@ -22,6 +22,7 @@
 import type { AccountConnectResult } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type AccountStore, allowedReturn, ATTEMPT_TTL_MS, callbackUrl, isLocalEngine, NotConfigured, randomToken } from './accounts';
+import type { ConnectionSecretOrphans } from './connectionSecretOrphans';
 import { type Membership, previewAllowed, Refusal, requireOwner } from './connections';
 import { type EbBalance, EbBankError, type EbBank, EbConsentGone, EbRateLimited, type EbTransaction, type EnableBanking } from './enableBanking';
 import { log, nameOnly } from './log';
@@ -113,6 +114,8 @@ export interface BankDeps {
   /** Web origins the app may ask to go back to, besides its own scheme. */
   returnOrigins: string[];
   cache: FinanceCache;
+  /** Each session is queued before it is written, so one whose row never comes is swept (connectionSecretOrphans.ts). */
+  secrets: Pick<ConnectionSecretOrphans, 'queue'>;
   now?: () => Date;
 }
 
@@ -156,6 +159,11 @@ async function offered(deps: BankDeps, api: BankApi): Promise<EbBank[]> {
   } catch (e) {
     log.error('engine.bank.list.failed', { error: nameOnly(e) });
     throw new Refusal(502, 'provider_unavailable', 'Enable Banking did not answer');
+  }
+  // Spain without a bank is not an answer: never kept, so the next picker asks again.
+  if (banks.length === 0) {
+    log.warn('engine.bank.list.refused', { reason: 'empty' });
+    throw new Refusal(502, 'provider_unavailable', 'Enable Banking listed no bank');
   }
   deps.cache.set('aspsps:ES', banks, now + BANK_LIST_MS, now);
   return banks;
@@ -201,7 +209,7 @@ export async function finishBankConnect(deps: BankDeps, userId: string, body: un
   if (typeof input.state !== 'string' || input.state.length > 128 || typeof input.code !== 'string' || !input.code || input.code.length > 2048) {
     throw new Refusal(400, 'bad_request', 'state and code are required');
   }
-  const attempt = await deps.attempts.takeAttempt(input.state);
+  const attempt = await deps.attempts.takeAttempt(input.state, BANK_PROVIDER_ID);
   if (!attempt || attempt.provider !== BANK_PROVIDER_ID) throw new Refusal(404, 'not_found', 'no such connect in progress');
   // Only the person who started may finish: the same refusal for anyone else, whoever they are.
   if (attempt.userId !== userId) throw new Refusal(403, 'not_yours', 'this connect was started by someone else');
@@ -228,6 +236,8 @@ export async function finishBankConnect(deps: BankDeps, userId: string, body: un
     const before = await deps.vault.get(name);
     const labels = accountLabels(session.accounts);
     const secret: BankSecret = { sessionId: session.sessionId, accounts: session.accounts.map((a, i) => ({ ...a, label: labels[i]! })), validUntil };
+    // Queued before it is written: if the row then fails to be written, the tick removes the session nothing leads to.
+    await deps.secrets.queue({ orgId: attempt.orgId, kind: 'bank', key: session.bank });
     await deps.vault.put(name, JSON.stringify(secret), { org_id: attempt.orgId, provider: BANK_PROVIDER_ID, kind: 'bank' });
     sessionId = null; // Kept now: a failure below leaves it for a retry, not ended.
     await deps.store.saveBank({
@@ -290,12 +300,6 @@ const WARN_BEFORE_MS = 7 * 24 * HOUR;
 /** Hours in Madrid a notice may go out: never in the night. */
 const DAY_HOURS = { from: 9, to: 21 };
 
-/** The working banks whose consent ends in seven days or less, and has not ended yet. */
-export async function expiringBanks(store: Pick<BankStore, 'expiring'>, now: Date): Promise<ExpiringBank[]> {
-  const rows = await store.expiring(new Date(now.getTime() + WARN_BEFORE_MS).toISOString());
-  return rows.filter((b) => Date.parse(b.validUntil) > now.getTime());
-}
-
 /**
  * The tick's step: whoever connected each bank whose consent ends within seven days (every owner, if they no
  * longer are one) gets one push per expiry, by day in Madrid, that opens the bank in Conexiones; a bank whose
@@ -321,7 +325,7 @@ export async function warnExpiringBanks(deps: { store: BankStore; notices: Notic
         userId,
         orgId: b.orgId,
         title: b.orgName,
-        body: `Tu permiso con ${b.bank} caduca el ${dayOf(b.validUntil)}. Renuévalo para que Finanzas siga viendo tus movimientos.`,
+        body: `Tu permiso con ${b.bank} caduca el ${dayOf(b.validUntil)}. Renuévalo para que tus agentes sigan viendo tus movimientos.`,
         route: '/empresa/conexiones/banco',
         key: `bank-expiry:${b.id}:${b.validUntil.slice(0, 10)}`,
       });
@@ -339,7 +343,8 @@ const byDay = (d: Date) => {
 
 // ---- The tools ----
 
-const CONSENT_GONE = (bank: string) => `El permiso con ${bank} ha caducado: hay que renovarlo en Conexiones.`;
+/** A bank that cannot be read, said in every output: nothing of it is in the figures. */
+const CONSENT_GONE = (bank: string) => `${bank}: el permiso ha caducado, renuévalo en Conexiones; no está en estas cifras.`;
 const RATE_LIMITED = (bank: string) => `${bank} no deja más consultas automáticas hoy.`;
 const UNAVAILABLE = 'Los bancos no están disponibles ahora mismo. Prueba más tarde.';
 
@@ -380,16 +385,21 @@ interface BankRead<T> {
 }
 
 /**
- * The bank tools of an organisation's working banks. Both only read; `providerOf` is `banco`, an explicit-grant
- * connector, so only an agent an owner gave `banco` gets them (tools.ts, restrictTo).
+ * The bank tools of an organisation with any bank. Both only read; `providerOf` is `banco`, an explicit-grant
+ * connector, so only an agent an owner gave `banco` gets them (tools.ts, restrictTo). A bank whose consent is over
+ * (`failing`) is not read, and every output says it is not in the figures, so the agent never takes the rest for all.
  */
 export async function bankTools(deps: BankDeps, orgId: string): Promise<AgentTools> {
-  const banks = (await deps.store.banks(orgId)).filter((b) => b.status === 'ok');
+  const banks = await deps.store.banks(orgId);
   if (banks.length === 0) return NO_TOOLS;
   const known = new Set(SPECS.map((s) => s.name));
   return {
     specs: SPECS,
-    accounts: banks.map((b) => `Banco ${b.name}: saldos y movimientos, solo leer (herramientas banco_*)`),
+    accounts: banks.map((b) =>
+      b.status === 'ok'
+        ? `Banco ${b.name}: saldos y movimientos, solo leer (herramientas banco_*)`
+        : `Banco ${b.name}: el permiso ha caducado y hay que renovarlo en Conexiones; no se puede leer (herramientas banco_*)`,
+    ),
     accountProviders: banks.map(() => BANK_PROVIDER_ID),
     providerOf: (name) => (known.has(name) ? BANK_PROVIDER_ID : undefined),
     stepFor: (name) => STEPS[name] ?? 'Trabajando',
@@ -410,6 +420,10 @@ export async function bankTools(deps: BankDeps, orgId: string): Promise<AgentToo
     },
   };
 }
+
+const working = (banks: Bank[]) => banks.filter((b) => b.status === 'ok');
+/** One note per bank that is not read, first among the notes. */
+const failingNotes = (banks: Bank[]) => banks.filter((b) => b.status !== 'ok').map((b) => CONSENT_GONE(b.name));
 
 /**
  * Reads `accounts` of one bank with `readOne`, which takes `live()` only when it has to ask Enable Banking: the
@@ -508,8 +522,10 @@ function pickBalance(balances: EbBalance[]): EbBalance | null {
 
 async function balancesTool(deps: BankDeps, orgId: string, banks: Bank[]) {
   const now = clockOf(deps)().getTime();
+  // Before reading: a read that finds a consent gone says so itself.
+  const notes = failingNotes(banks);
   const reads = await Promise.all(
-    banks.map((bank) =>
+    working(banks).map((bank) =>
       readBank(deps, orgId, bank, () => true, async (live, account) => {
         const key = `${orgId}/${bank.id}/${bank.version}/${account.uid}/balances`;
         const kept = deps.cache.get<EbBalance[]>(key, now);
@@ -521,7 +537,6 @@ async function balancesTool(deps: BankDeps, orgId: string, banks: Bank[]) {
     ),
   );
   const lines: string[] = [];
-  const notes: string[] = [];
   let read = false;
   for (const r of reads) {
     if (r.gone) {
@@ -600,12 +615,17 @@ async function movementsTool(deps: BankDeps, orgId: string, banks: Bank[], input
   if (!chosen.length) throw new ToolError(`No hay ningún banco ${String(input.banco).trim()} conectado. Los conectados: ${banks.map((b) => b.name).join(', ')}.`);
   const accountName = typeof input.cuenta === 'string' ? input.cuenta.trim().toLowerCase() : '';
   const only = (a: BankAccount) => !accountName || a.label.toLowerCase().includes(accountName);
-  // Only the banks with such an account are read: the others are not asked at all.
-  const withAccount = chosen.filter((b) => b.accounts.some(only));
-  if (!withAccount.length) {
+  // Only the working banks with such an account are read: the others are not asked at all.
+  const matching = chosen.filter((b) => b.accounts.some(only));
+  if (!matching.length) {
     const names = chosen.flatMap((b) => b.accounts.map((a) => `${accountWords(a)} (${b.name})`));
     throw new ToolError(`No hay ninguna cuenta «${String(input.cuenta).trim()}». Las conectadas: ${names.join('; ')}.`);
   }
+  const withAccount = working(matching);
+  /** The banks this read should have had and did not: the totals say they are not in them. */
+  const missing = new Set(matching.filter((b) => b.status !== 'ok').map((b) => b.name));
+  // Before reading: a read that finds a consent gone says so itself.
+  const notes = failingNotes(banks);
 
   const months = monthsOf(desde, hasta);
   const thisMonth = today.slice(0, 7);
@@ -621,7 +641,9 @@ async function movementsTool(deps: BankDeps, orgId: string, banks: Bank[], input
         const span = monthsOf(`${first}-01`, `${last}-01`);
         const to = lastDayOf(last) < today ? lastDayOf(last) : today;
         const got = await (await live()).transactions(account.uid, `${first}-01`, to, MAX_PAGES);
-        const byMonth = new Map(span.map((m) => [m, got.items.filter((t) => t.date.startsWith(m))]));
+        const byMonth = new Map(span.map((m) => [m, got.items.filter((t) => t.date?.startsWith(m))]));
+        // A movement without a date belongs to no month: kept with the last one read, so it is counted once.
+        byMonth.get(last)!.push(...got.items.filter((t) => !t.date));
         // A cut read is not the whole month: used once, never kept.
         if (!got.cut) for (const [m, items] of byMonth) deps.cache.set(key(m), items, now + (m < thisMonth ? CLOSED_MONTH_MS : CURRENT_MONTH_MS), now);
         return { items: months.flatMap((m) => byMonth.get(m) ?? kept.get(m) ?? []), cut: got.cut };
@@ -629,14 +651,15 @@ async function movementsTool(deps: BankDeps, orgId: string, banks: Bank[], input
     ),
   );
 
-  type Line = { date: string; text: string; amount: number; currency: string; where: string };
+  type Line = { date: string; text: string; amount: number; sideways: boolean; currency: string; where: string };
   const lines: Line[] = [];
-  const notes: string[] = [];
   const sources = new Set<string>();
   let read = false;
+  let undated = 0;
   for (const r of reads) {
     if (r.gone) {
       notes.push(CONSENT_GONE(r.bank.name));
+      missing.add(r.bank.name);
       continue;
     }
     for (const { account, value, failed } of r.accounts) {
@@ -648,10 +671,14 @@ async function movementsTool(deps: BankDeps, orgId: string, banks: Bank[], input
       read = true;
       const where = `${r.bank.name}, ${accountWords(account)}`;
       for (const t of value.items) {
+        if (!t.date) {
+          undated += 1;
+          continue;
+        }
         const day = t.date.slice(0, 10);
-        if (!day || day < desde || day > hasta) continue;
+        if (day < desde || day > hasta) continue;
         sources.add(where);
-        lines.push({ date: day, amount: t.amount, currency: t.currency, where, text: movementText(t) });
+        lines.push({ date: day, amount: t.amount, sideways: !!t.unknownDirection, currency: t.currency, where, text: movementText(t) });
       }
       if (value.cut) notes.push(`Hay más movimientos en la ${accountWords(account)} de ${r.bank.name} de los que he podido leer: pide un periodo más corto.`);
     }
@@ -668,24 +695,34 @@ async function movementsTool(deps: BankDeps, orgId: string, banks: Bank[], input
     for (const l of lines) body.push(several ? `${l.text} · ${l.where}` : l.text);
     const totals = new Map<string, { in: number; out: number }>();
     for (const l of lines) {
-      if (!Number.isFinite(l.amount)) continue;
+      // An amount it could not read, or one going no known way, is neither in nor out.
+      if (!Number.isFinite(l.amount) || l.sideways) continue;
       const t = totals.get(l.currency) ?? { in: 0, out: 0 };
       if (l.amount > 0) t.in += cents(l.amount);
       else t.out += cents(l.amount);
       totals.set(l.currency, t);
     }
     for (const [currency, t] of [...totals].sort(([a], [b]) => a.localeCompare(b))) {
-      totalLines.push(`En ${currency}: entradas ${money(t.in, currency, true)}, salidas ${money(t.out, currency, true)}.`);
+      const without = missing.size ? ` (sin contar ${[...missing].join(', ')})` : '';
+      totalLines.push(`En ${currency}: entradas ${money(t.in, currency, true)}, salidas ${money(t.out, currency, true)}${without}.`);
     }
   } else if (read) {
     head.push(`No hay movimientos del ${desde} al ${hasta}.`);
   }
+  const sideways = lines.filter((l) => l.sideways).length;
+  if (sideways) notes.push(sideways === 1 ? '1 movimiento sin saber si entra o sale no cuenta en los totales.' : `${sideways} movimientos sin saber si entran o salen no cuentan en los totales.`);
+  if (undated) notes.push(undated === 1 ? '1 movimiento sin fecha no se muestra.' : `${undated} movimientos sin fecha no se muestran.`);
   const content = fitted(head, body, [...totalLines, ...notes], (n) => `…y ${n} movimientos más que no caben aquí: pide un periodo más corto o una sola cuenta.`);
   return { content, isError: !read && notes.length > 0 };
 }
 
 function movementText(t: EbTransaction): string {
-  const parts = [t.date.slice(0, 10), Number.isFinite(t.amount) ? money(cents(t.amount), t.currency, true) : `importe desconocido ${t.currency}`];
+  const amount = !Number.isFinite(t.amount)
+    ? `importe desconocido ${t.currency}`
+    : t.unknownDirection
+      ? `${money(cents(t.amount), t.currency)}, sin saber si entra o sale`
+      : money(cents(t.amount), t.currency, true);
+  const parts = [(t.date ?? '').slice(0, 10), amount];
   if (t.counterparty) parts.push(maskIbans(t.counterparty));
   if (t.concept.trim()) parts.push(maskIbans(t.concept.trim()));
   if (t.mcc) parts.push(`MCC ${t.mcc}`);

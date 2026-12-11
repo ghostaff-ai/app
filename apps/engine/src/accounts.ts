@@ -135,9 +135,13 @@ export interface AccountConnection {
 export interface AccountStore {
   membership(orgId: string, userId: string): Promise<Membership | null>;
   createAttempt(a: Omit<Attempt, 'createdAt'>): Promise<void>;
+  /** An OAuth sign-in in progress by its state; never a broker's login in progress (brokers.ts), which is not one. */
   findAttempt(state: string): Promise<Attempt | null>;
-  /** Deletes the attempt and returns it: a `state` works once. */
-  takeAttempt(state: string): Promise<Attempt | null>;
+  /**
+   * Deletes the attempt for `provider` and returns it: a `state` works once. Another provider's attempt, or a broker's
+   * login in progress (whose secret half in the vault only its own row leads to), is left whole.
+   */
+  takeAttempt(state: string, provider: string): Promise<Attempt | null>;
   upsertAccount(row: AccountRecord): Promise<void>;
   removeAccount(orgId: string, provider: AccountProvider): Promise<void>;
   setStatus(orgId: string, provider: AccountProvider, status: 'ok' | 'failing'): Promise<void>;
@@ -284,7 +288,7 @@ export async function returnFromProvider(
   const attempt = await deps.accounts.findAttempt(query.state);
   if (!attempt || callbackKey(attempt.provider) !== provider) return null;
   if (query.error || typeof query.code !== 'string' || !query.code) {
-    await deps.accounts.takeAttempt(query.state);
+    await deps.accounts.takeAttempt(query.state, attempt.provider);
     return backTo(attempt.returnTo, attempt.provider, query.error === 'access_denied' ? 'denied' : 'failed');
   }
   const u = new URL(attempt.returnTo);
@@ -306,7 +310,7 @@ export async function finishAccountConnect(
   if (typeof input.state !== 'string' || input.state.length > 128 || typeof input.code !== 'string' || !input.code) {
     throw new Refusal(400, 'bad_request', 'state and code are required');
   }
-  const attempt = await deps.accounts.takeAttempt(input.state);
+  const attempt = await deps.accounts.takeAttempt(input.state, provider);
   if (!attempt || attempt.provider !== provider) throw new Refusal(404, 'not_found', 'no such connect in progress');
   // Only the person who started may finish: the same refusal for anyone else, whoever they are.
   if (attempt.userId !== userId) throw new Refusal(403, 'not_yours', 'this connect was started by someone else');
@@ -601,7 +605,7 @@ function attemptFromRow(r: AttemptRow): Attempt {
   };
 }
 
-/** The catalogue's brokers signed in with a login: their attempts are not this store's to sweep. */
+/** The catalogue's brokers signed in with a login: their attempts are not this store's to sweep, find or take. */
 const LOGIN_PROVIDERS = (CONNECTORS as readonly Connector[]).filter((c) => c.kind === 'login').map((c) => c.id);
 
 /** The AccountStore over Supabase with the service role. */
@@ -639,11 +643,14 @@ export function supabaseAccountStore(admin: SupabaseClient): AccountStore {
       );
     },
     async findAttempt(state) {
-      const r = check(await admin.from('connection_attempts').select().eq('state', state).maybeSingle<AttemptRow>());
+      const r = check(
+        await admin.from('connection_attempts').select().eq('state', state).not('provider', 'in', `(${LOGIN_PROVIDERS.join(',')})`).maybeSingle<AttemptRow>(),
+      );
       return r ? attemptFromRow(r) : null;
     },
-    async takeAttempt(state) {
-      const rows = check(await admin.from('connection_attempts').delete().eq('state', state).select().returns<AttemptRow[]>()) ?? [];
+    async takeAttempt(state, provider) {
+      if (LOGIN_PROVIDERS.includes(provider)) return null;
+      const rows = check(await admin.from('connection_attempts').delete().eq('state', state).eq('provider', provider).select().returns<AttemptRow[]>()) ?? [];
       return rows[0] ? attemptFromRow(rows[0]) : null;
     },
     async upsertAccount(row) {

@@ -94,6 +94,14 @@ function parseTransfer(subject: string): MiOperation | null {
   return { date, kind: shape.kind, amount: value, currency: 'EUR' };
 }
 
+/** A fund operation's mail by its first words, whether or not the rest is understood. */
+const VALORES_MARKER = /^\*\* MYINVESTOR \*\*\s*CONFIRMACI[OÓ]N DE OPERACI[OÓ]N DE VALORES\b/i;
+
+/** Whether a subject is a fund operation's mail (it says so in its first words), whatever its rest. */
+export function isOperationSubject(subject: string): boolean {
+  return VALORES_MARKER.test(subject.trim());
+}
+
 /** One mail subject to its operation; null for newsletters and any shape not known. */
 export function parseMiSubject(subject: string): MiOperation | null {
   const s = subject.trim();

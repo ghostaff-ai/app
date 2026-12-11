@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatDeps } from '../src/chat';
 import { runAgentTools } from '../src/runTools';
-import { mergeAll, NO_TOOLS, restrictTo, type AgentTools, type ToolOutcome } from '../src/tools';
+import { financeToolsOf, mergeAll, NO_TOOLS, restrictTo, type AgentTools, type ToolOutcome } from '../src/tools';
 
 const ok: ToolOutcome = { content: 'ok', isError: false };
 
@@ -86,6 +86,34 @@ describe('the finance tools in a run (one seam: financeToolsFor)', () => {
     const given = await runAgentTools(chat, { orgId: 'o', accounts: ['google', 'banco'] });
     expect(names(given)).toEqual(['calendar_events', 'banco_cuentas']);
     expect(await given.run('banco_cuentas', {})).toEqual(ok);
+  });
+
+  it('financeToolsOf reads the preview list once and asks only the providers on it; none on it, none asked', async () => {
+    const asked: string[] = [];
+    let reads = 0;
+    const previews: Record<string, string[]> = { mine: ['banco'], others: [] };
+    const of = financeToolsOf(
+      async (orgId) => (reads++, previews[orgId] ?? []),
+      [
+        ['banco', async () => (asked.push('banco'), bank())],
+        ['traderepublic', async () => (asked.push('traderepublic'), NO_TOOLS)],
+        ['myinvestor', async () => (asked.push('myinvestor'), NO_TOOLS)],
+      ],
+    );
+    expect(await of('others')).toBe(NO_TOOLS);
+    expect(asked).toEqual([]);
+    expect(reads).toBe(1);
+    expect(names(await of('mine'))).toEqual(['banco_cuentas']);
+    expect(asked).toEqual(['banco']);
+    expect(reads).toBe(2);
+  });
+
+  it('financeToolsOf: one provider failing costs only its own tools', async () => {
+    const of = financeToolsOf(async () => ['banco', 'traderepublic'], [
+      ['banco', async () => bank()],
+      ['traderepublic', async () => Promise.reject(new Error('down'))],
+    ]);
+    expect(names(await of('o'))).toEqual(['banco_cuentas']);
   });
 
   it('mergeAll leaves out what has no tools, and the base alone is itself', () => {

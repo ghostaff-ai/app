@@ -9,10 +9,10 @@
 // in the app, and giving an agent an account stays an owner's press: nothing
 // here connects or grants anything.
 
-import { type AccountAskPart, type AccountStates, accountNeed, accountStatesFrom, CONNECTORS, type CatalogueConnector, isAccountAskPart, type MessagePart } from '@ghostaff/shared';
+import { type AccountAskPart, type AccountStates, accountNeed, accountStatesFrom, CONNECTORS, type CatalogueConnector, isAccountAskPart, type MessagePart, offeredConnectors } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ChatAgent, Resumable } from './chat';
-import { Refusal } from './connections';
+import { previewConnectors, Refusal } from './connections';
 import type { AgentTools, ToolOutcome, ToolSpec } from './tools';
 
 export const ASK_TOOL = 'ask_for_account';
@@ -44,6 +44,8 @@ export interface AskRecord {
 export interface AskStore {
   /** The organisation's connected accounts (not its AI accounts), and whether each works. */
   accountStates(orgId: string): Promise<AccountStates>;
+  /** The preview connectors (a bank) the organisation may see: the others are not offered to its agents. */
+  previewConnectors(orgId: string): Promise<string[]>;
   propose(a: {
     orgId: string;
     threadId: string;
@@ -67,10 +69,13 @@ export interface AskStore {
 
 const key = (s: string) => s.trim().toLocaleLowerCase('es');
 
-/** The catalogue's connector the model named, by id or by name; null when we have none. */
-export function catalogueEntry(named: string): CatalogueConnector | null {
+/**
+ * The catalogue's connector the model named, by id or by name, among those the organisation is offered (a preview one
+ * only on its allow-list); null when we have none for it.
+ */
+export function catalogueEntry(named: string, previews: readonly string[]): CatalogueConnector | null {
   const k = key(named);
-  return (CONNECTORS as readonly CatalogueConnector[]).find((c) => c.id === k || key(c.name) === k) ?? null;
+  return offeredConnectors(previews).find((c) => c.id === k || key(c.name) === k) ?? null;
 }
 
 /** Whether a card in this message already asks for that account, by its name as the card shows it. */
@@ -87,9 +92,12 @@ export function needFor(
   return accountNeed(connector?.id ?? null, states, agentAccounts);
 }
 
-/** The tool as the model sees it: the catalogue goes in its description, so the model picks the id itself. */
-export function askToolSpec(): ToolSpec {
-  const list = (CONNECTORS as readonly CatalogueConnector[]).map((c) => `${c.id}: ${c.name}`).join('\n');
+/**
+ * The tool as the model sees it: the catalogue the organisation is offered goes in its description, so the model picks
+ * the id itself and never names a preview connector the organisation cannot see.
+ */
+export function askToolSpec(previews: readonly string[]): ToolSpec {
+  const list = offeredConnectors(previews).map((c) => `${c.id}: ${c.name}`).join('\n');
   return {
     name: ASK_TOOL,
     description:
@@ -111,16 +119,18 @@ export function askToolSpec(): ToolSpec {
   };
 }
 
-/** The tool for an agent's set of tools. It only works inside a reply, which intercepts it (chat.ts). */
-export const ASK_TOOLS: AgentTools = {
-  specs: [askToolSpec()],
-  accounts: [],
-  accountProviders: [],
-  stepFor: () => 'Pidiendo acceso',
-  writes: () => false,
-  actionFor: (name) => name,
-  run: async () => ({ content: 'Solo se puede pedir una cuenta en una conversación.', isError: true }),
-};
+/** The tool for an agent's set of tools, for its organisation. It only works inside a reply, which intercepts it (chat.ts). */
+export function askTools(previews: readonly string[]): AgentTools {
+  return {
+    specs: [askToolSpec(previews)],
+    accounts: [],
+    accountProviders: [],
+    stepFor: () => 'Pidiendo acceso',
+    writes: () => false,
+    actionFor: (name) => name,
+    run: async () => ({ content: 'Solo se puede pedir una cuenta en una conversación.', isError: true }),
+  };
+}
 
 const fail = (content: string): { outcome: ToolOutcome } => ({ outcome: { content, isError: true } });
 
@@ -138,13 +148,14 @@ export async function proposeAsk(
   const named = typeof i.connector === 'string' ? i.connector.replace(/\s+/g, ' ').trim() : '';
   if (named.length < 1 || named.length > 80) return fail('Di qué cuenta necesitas: un id de la lista o el nombre de la aplicación.');
   const why = typeof i.why === 'string' ? i.why.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
-  const connector = catalogueEntry(named);
+  const connector = catalogueEntry(named, await store.previewConnectors(at.orgId));
   const name = connector?.name ?? named;
   if (alreadyAsked(already, name)) return fail(`Ya has pedido ${name} en este mensaje.`);
   if (already.length >= MAX_ASKS) return fail(`Ya hay ${MAX_ASKS} peticiones en este mensaje: espera a tenerlas.`);
   const needed = needFor(connector, await store.accountStates(at.orgId), at.agentAccounts);
-  // A mailbox is one of several: with one already, the card connects another (mail-from-direccion.md).
-  const another = needed === 'have' && connector?.kind === 'imap';
+  // A mailbox or a bank is one of several: with one already, the card connects another (mail-from-direccion.md), or,
+  // for a bank, renews one whose consent is over (the agent «has» banks while any one works: accountStatesFrom).
+  const another = needed === 'have' && (connector?.kind === 'imap' || connector?.kind === 'bank');
   if (needed === 'have' && !another) return fail(`Ya tienes ${name}: usa sus herramientas.`);
   const need = needed === 'have' ? 'connect' : needed;
   const askId = await store.propose({
@@ -173,7 +184,10 @@ export async function proposeAsk(
       : connector?.kind === 'imap' && need !== 'grant'
         ? `Tarjeta mostrada: quien es propietario ${another ? 'conecta otro buzón' : 'conecta su buzón'} en ella, aquí mismo: escribe la dirección, la tarjeta le da los pasos de su proveedor y pega la contraseña en su campo seguro. ` +
           'No le pidas la dirección ni la contraseña en el chat. Termina tu mensaje en una o dos líneas; te avisarán para que sigas en cuanto entre.'
-        : `Tarjeta mostrada: quien es propietario puede ${need === 'grant' ? `darte acceso a ${name}` : `conectar ${name}`} desde esta conversación. ` +
+        : another && connector?.kind === 'bank'
+          ? 'Tarjeta mostrada: quien es propietario conecta otro banco o renueva el que ha caducado en ella, aquí mismo, eligiendo el banco. ' +
+            'Termina tu mensaje en una o dos líneas; te avisarán para que sigas en cuanto entre.'
+          : `Tarjeta mostrada: quien es propietario puede ${need === 'grant' ? `darte acceso a ${name}` : `conectar ${name}`} desde esta conversación. ` +
           'Termina tu mensaje diciendo qué harás cuando la tengas; no sigas con lo que la necesita. Te avisarán para que sigas.';
   return { part, outcome: { content, isError: false } };
 }
@@ -226,6 +240,7 @@ export function supabaseAskStore(admin: SupabaseClient): AskStore {
       const rows = check(await admin.from('connections').select('provider, status').eq('org_id', orgId).eq('kind', 'account')) ?? [];
       return accountStatesFrom(rows as { provider: string; status: 'ok' | 'failing' }[]);
     },
+    previewConnectors: (orgId) => previewConnectors(admin, orgId),
     async propose(a) {
       const r = check(
         await admin

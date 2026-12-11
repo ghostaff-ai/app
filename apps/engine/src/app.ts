@@ -604,6 +604,9 @@ export function createApp(deps: AppDeps) {
     return c.json({ ok: true });
   });
 
+  // The finance connections' bodies are a few short fields: anything bigger is refused before it is read.
+  const FINANCE_BODY = bodyLimit({ maxSize: 16 * 1024, onError: (c) => c.json({ error: 'too_big', message: 'too big' }, 413) });
+
   // Banks (banks.ts), owners of an organisation in the card's preview only: the banks there are, the bank's sign-in,
   // then the code it sent back (through /connections/oauth/banco/callback) made a session. Nothing secret is echoed.
   const banks = () => {
@@ -611,13 +614,13 @@ export function createApp(deps: AppDeps) {
     return deps.banks;
   };
   app.get('/connections/banks/list', async (c) => c.json(await listBanks(banks(), c.get('userId'), c.req.query('org'))));
-  app.post('/connections/banks/start', async (c) => {
+  app.post('/connections/banks/start', FINANCE_BODY, async (c) => {
     const b = banks();
     const body = await c.req.json().catch(() => null);
     c.header('Cache-Control', 'no-store');
     return c.json(await startBankConnect(b, c.get('userId'), body));
   });
-  app.post('/connections/banks/finish', async (c) => {
+  app.post('/connections/banks/finish', FINANCE_BODY, async (c) => {
     const b = banks();
     const body = await c.req.json().catch(() => null);
     c.header('Cache-Control', 'no-store');
@@ -634,7 +637,7 @@ export function createApp(deps: AppDeps) {
     if (!deps.myInvestor) throw new Refusal(503, 'unavailable', 'mail sources are off here');
     return deps.myInvestor;
   };
-  app.post('/connections/mail-sources/:provider', async (c) => {
+  app.post('/connections/mail-sources/:provider', FINANCE_BODY, async (c) => {
     const m = mailSources();
     const body = await c.req.json().catch(() => null);
     c.header('Cache-Control', 'no-store');
@@ -652,19 +655,19 @@ export function createApp(deps: AppDeps) {
     if (!deps.brokers) throw new Refusal(503, 'unavailable', 'logins are off here');
     return deps.brokers;
   };
-  app.post('/connections/logins/:provider', async (c) => {
+  app.post('/connections/logins/:provider', FINANCE_BODY, async (c) => {
     const b = logins();
     const body = await c.req.json().catch(() => null);
     c.header('Cache-Control', 'no-store');
     return c.json(await connectLogin(b, c.get('userId'), c.req.param('provider'), body));
   });
-  app.post('/connections/logins/:provider/confirm', async (c) => {
+  app.post('/connections/logins/:provider/confirm', FINANCE_BODY, async (c) => {
     const b = logins();
     const body = await c.req.json().catch(() => null);
     c.header('Cache-Control', 'no-store');
     return c.json(await confirmLogin(b, c.get('userId'), c.req.param('provider'), body));
   });
-  app.post('/connections/logins/:provider/relogin', async (c) => {
+  app.post('/connections/logins/:provider/relogin', FINANCE_BODY, async (c) => {
     const b = logins();
     const body = await c.req.json().catch(() => null);
     c.header('Cache-Control', 'no-store');

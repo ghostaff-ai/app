@@ -23,6 +23,8 @@ const MOVEMENTS_MS = 60 * MINUTE;
 const SESSION_GONE = 'Trade Republic pide aprobar el acceso otra vez: en Conexiones, «Volver a conectar» y apruébalo en su app.';
 const NOT_CONNECTED = 'Trade Republic no está bien conectado: vuelve a conectarlo en Conexiones.';
 const DOWN = 'Trade Republic no ha contestado o ha fallado. Prueba otra vez en un momento.';
+/** Every output while the connection is failing: nothing of Trade Republic is in the figures. */
+const NOT_IN_FIGURES = 'Trade Republic pide aprobar el acceso otra vez: no está en estas cifras.';
 
 const SPECS: ToolSpec[] = [
   {
@@ -53,16 +55,23 @@ const SPECS: ToolSpec[] = [
 const STEPS: Record<string, string> = { tr_cartera: 'Mirando tu cartera', tr_efectivo: 'Mirando tu efectivo', tr_movimientos: 'Mirando tus movimientos de Trade Republic' };
 
 /**
- * The Trade Republic tools of an organisation that has it connected and working. All three only read; `providerOf`
- * is `traderepublic`, an explicit-grant connector, so only an agent an owner gave it gets them (tools.ts, restrictTo).
+ * The Trade Republic tools of an organisation that has it connected. All three only read; `providerOf` is
+ * `traderepublic`, an explicit-grant connector, so only an agent an owner gave it gets them (tools.ts, restrictTo).
+ * While the connection is failing nothing is read, and every tool says Trade Republic is not in the figures, so the
+ * agent never answers as if it had nothing there.
  */
 export async function tradeRepublicTools(deps: BrokerDeps, orgId: string): Promise<AgentTools> {
   const broker = await deps.store.broker(orgId);
-  if (!broker || broker.status !== 'ok') return NO_TOOLS;
+  if (!broker) return NO_TOOLS;
+  const failing = broker.status !== 'ok';
   const known = new Set(SPECS.map((s) => s.name));
   return {
     specs: SPECS,
-    accounts: ['Trade Republic: cartera, efectivo y movimientos, solo leer (herramientas tr_*)'],
+    accounts: [
+      failing
+        ? 'Trade Republic: pide aprobar el acceso otra vez en Conexiones; no se puede leer (herramientas tr_*)'
+        : 'Trade Republic: cartera, efectivo y movimientos, solo leer (herramientas tr_*)',
+    ],
     accountProviders: [TR_PROVIDER_ID],
     providerOf: (name) => (known.has(name) ? TR_PROVIDER_ID : undefined),
     stepFor: (name) => STEPS[name] ?? 'Trabajando',
@@ -72,6 +81,7 @@ export async function tradeRepublicTools(deps: BrokerDeps, orgId: string): Promi
     async run(name, input) {
       if (!known.has(name)) return { content: `No existe la herramienta ${name}.`, isError: true };
       if (typeof input !== 'object' || input === null || Array.isArray(input)) return { content: 'La entrada de la herramienta tiene que ser un objeto.', isError: true };
+      if (failing) return { content: NOT_IN_FIGURES, isError: true };
       try {
         if (name === 'tr_cartera') return { content: portfolioText(await portfolio(deps, orgId, broker)), isError: false };
         if (name === 'tr_efectivo') return { content: cashText(await cash(deps, orgId, broker)), isError: false };

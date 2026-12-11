@@ -24,8 +24,9 @@
 // database, the app, a log or the model.
 
 import { randomBytes, randomUUID } from 'node:crypto';
-import { type Connector, CONNECTORS } from '@ghostaff/shared';
+import { type Connector, CONNECTORS, isLoginPhone } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { ConnectionSecretOrphans } from './connectionSecretOrphans';
 import { type Membership, previewAllowed, Refusal, requireOwner } from './connections';
 import { clockOf, type FinanceCache, madridDay } from './finance';
 import { log, nameOnly } from './log';
@@ -107,6 +108,8 @@ export interface BrokerDeps {
   tr: TrApi;
   notices: NoticeOutbox;
   cache: FinanceCache;
+  /** Each secret is queued before it is written, so one whose row never comes is swept (connectionSecretOrphans.ts). */
+  secrets: Pick<ConnectionSecretOrphans, 'queue'>;
   now?: () => Date;
   /** A new device's id, for a first login (tests fix it). */
   newDeviceId?: () => string;
@@ -184,7 +187,7 @@ async function requirePreview(store: BrokerStore, orgId: string): Promise<void> 
 /** A phone as Trade Republic takes it: `+`, the country's code and the number, without spaces. */
 function phoneOf(raw: unknown): string {
   const phone = typeof raw === 'string' ? raw.replace(/[\s().-]/g, '') : '';
-  if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw new Refusal(400, 'bad_phone', 'El teléfono tiene que llevar el prefijo del país, como +34 600 000 000.');
+  if (!isLoginPhone(phone)) throw new Refusal(400, 'bad_phone', 'El teléfono tiene que llevar el prefijo del país, como +34 600 000 000.');
   return phone;
 }
 
@@ -203,8 +206,10 @@ async function startLogin(deps: BrokerDeps, orgId: string, userId: string, login
     throw new Refusal(502, 'login_failed', 'Trade Republic no ha aceptado el acceso. Revisa el teléfono y el PIN y prueba otra vez.');
   }
   const pendingId = randomBytes(32).toString('base64url');
-  // The secret half first: a confirm that finds the row finds it too.
+  // The secret half first: a confirm that finds the row finds it too. Queued before it is written: if the row
+  // never comes (the process dies, the database fails), the tick removes it.
   const secret: PendingSecret = { ...login, processId: started.processId, cookies: started.cookies };
+  await deps.secrets.queue({ orgId, kind: 'login-pending', key: pendingId });
   await deps.vault.put(pendingLoginSecretName(orgId, pendingId), JSON.stringify(secret), { org_id: orgId, provider: TR_PROVIDER_ID, kind: 'login-pending' });
   let replaced: string[];
   try {
@@ -249,6 +254,8 @@ export async function confirmLogin(deps: BrokerDeps, userId: string, provider: u
   const input = (body ?? {}) as { orgId?: unknown; pendingId?: unknown };
   const owner = await requireOwner(deps.store, input.orgId, userId);
   const orgId = input.orgId as string;
+  // Before anything else, an expired login included: out of the preview, the answer is always the same.
+  await requirePreview(deps.store, orgId);
   if (typeof input.pendingId !== 'string' || !input.pendingId || input.pendingId.length > 128) throw new Refusal(400, 'bad_request', 'pendingId is required');
   const id = input.pendingId;
   const p = await deps.store.pending(id);
@@ -260,7 +267,6 @@ export async function confirmLogin(deps: BrokerDeps, userId: string, provider: u
     await endPending(deps, orgId, id);
     return { result: 'expired' };
   }
-  await requirePreview(deps.store, orgId);
   if (!(await deps.store.holdPending(id, now.toISOString(), new Date(now.getTime() + CHECK_HOLD_MS).toISOString()))) return { result: 'waiting' };
 
   let ended = false;
@@ -285,6 +291,8 @@ export async function confirmLogin(deps: BrokerDeps, userId: string, provider: u
       await endPending(deps, orgId, id);
       return { result: 'expired' };
     }
+    // Queued before it is written: if the row then fails to be written, the tick removes the login nothing leads to.
+    await deps.secrets.queue({ orgId, kind: 'login', key: TR_PROVIDER_ID });
     // Taken before anything is written: a disconnect or a new start meanwhile took it first, and wins.
     const taken = await deps.store.takePending(id);
     try {
@@ -304,14 +312,19 @@ export async function confirmLogin(deps: BrokerDeps, userId: string, provider: u
 
 /**
  * The tick's step: the logins nobody confirmed in ten minutes, of every organisation, are removed, their secret
- * half first (if that fails, the row stays for the next tick). Returns how many.
+ * half first (if that fails, the row stays for the next tick, and the others still go). Returns how many.
  */
 export async function sweepPendingLogins(deps: Pick<BrokerDeps, 'store' | 'vault' | 'now'>): Promise<number> {
   const before = new Date(clockOf(deps)().getTime() - PENDING_TTL_MS).toISOString();
   let swept = 0;
   for (const p of await deps.store.stalePendings(before)) {
-    await deps.vault.remove(pendingLoginSecretName(p.orgId, p.id));
-    if (await deps.store.takePending(p.id)) swept += 1;
+    try {
+      await deps.vault.remove(pendingLoginSecretName(p.orgId, p.id));
+      if (await deps.store.takePending(p.id)) swept += 1;
+    } catch (e) {
+      // This one waits for the next tick; the rest still go.
+      log.error('engine.traderepublic.pending.sweep.failed', { error: nameOnly(e) });
+    }
   }
   return swept;
 }

@@ -36,7 +36,7 @@ function setup(levels: Record<string, Level> = { ana: 'talk', bea: 'read' }) {
     thread: async (id: string) => (id === CHAT ? { id: CHAT, orgId: ORG, agentId: AGENT, title: 'Dirección' } : null),
     agent: async (id: string) => (id === AGENT ? direccion : null),
     orgAgents: async () => [direccion],
-    org: async () => ({ name: 'Personal', kind: 'personal' as const }),
+    org: async () => ({ name: 'Personal', kind: 'personal' as const, previewConnectors: [] }),
     memberNames: async () => ['Ana'],
     recentMessages: async (t: string) => messages.filter((m) => m.threadId === t),
     conversation: async (t: string) => ({ summary: null, messages: messages.filter((m) => m.threadId === t) }),

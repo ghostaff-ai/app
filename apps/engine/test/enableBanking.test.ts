@@ -1,7 +1,7 @@
 import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { EbBankError, EbConsentGone, EbRateLimited, EnableBanking, ebJwt } from '../src/enableBanking';
+import { EbBadAnswer, EbBankError, EbConsentGone, EbRateLimited, EnableBanking, ebJwt } from '../src/enableBanking';
 
 const fx = (n: string) => JSON.parse(readFileSync(new URL(`./fixtures/finance/${n}.json`, import.meta.url), 'utf8'));
 const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -130,6 +130,40 @@ describe('EnableBanking', () => {
     const { eb, calls } = client([{ status: 200 }]);
     await eb.endSession('s9');
     expect((calls[0] as Call)).toMatchObject({ method: 'DELETE', url: 'https://api.enablebanking.com/sessions/s9' });
+  });
+
+  it('a 2xx that does not parse, or lacks what was asked, throws instead of reading as nothing', async () => {
+    const raw = (body: string) => new EnableBanking(app, (async () => new Response(body, { status: 200 })) as unknown as typeof fetch, () => NOW);
+    await expect(raw('<html>oops</html>').balances('u')).rejects.toBeInstanceOf(EbBadAnswer);
+    await expect(raw('').transactions('u', '2026-12-01', '2026-12-10', 3)).rejects.toBeInstanceOf(EbBadAnswer);
+    await expect(raw('{}').transactions('u', '2026-12-01', '2026-12-10', 3)).rejects.toBeInstanceOf(EbBadAnswer);
+    await expect(raw('{}').balances('u')).rejects.toBeInstanceOf(EbBadAnswer);
+    await expect(raw('{}').banks('ES')).rejects.toBeInstanceOf(EbBadAnswer);
+    await expect(raw('null').banks('ES')).rejects.toBeInstanceOf(EbBadAnswer);
+    // Ending a session may answer with nothing at all.
+    await expect(raw('').endSession('s')).resolves.toBeUndefined();
+  });
+
+  it('an amount missing or not a number is NaN, a movement without a date has none, an unknown direction is never a credit', async () => {
+    const tx = (over: Record<string, unknown>) => ({ transaction_amount: { currency: 'EUR', amount: '5.00' }, credit_debit_indicator: 'DBIT', booking_date: '2026-12-02', status: 'BOOK', ...over });
+    const { eb } = client([
+      {
+        json: {
+          transactions: [
+            tx({ transaction_amount: { currency: 'EUR' } }),
+            tx({ transaction_amount: { currency: 'EUR', amount: 'abc' } }),
+            tx({ transaction_amount: { currency: 'EUR', amount: '' } }),
+            tx({ booking_date: null }),
+            tx({ credit_debit_indicator: 'SIDEWAYS', debtor: { name: 'Ana Titular Pérez' } }),
+          ],
+        },
+      },
+    ]);
+    const { items } = await eb.transactions('u', '2026-12-01', '2026-12-10', 3);
+    expect(items.slice(0, 3).map((t) => t.amount)).toEqual([NaN, NaN, NaN]);
+    expect(items[3]!.date).toBeNull();
+    expect(items[4]).toMatchObject({ amount: 5, unknownDirection: true, counterparty: null });
+    expect(items[0]!.unknownDirection).toBeUndefined();
   });
 
   it('maps errors: 429, 401, ASPSP_ERROR', async () => {

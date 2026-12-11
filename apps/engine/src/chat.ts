@@ -22,7 +22,7 @@ import type { CheckInKey } from '@ghostaff/shared';
 import { checkInLine } from './checkIns';
 import { wayTools, type WaysInStore, WAYS_LINE } from './waysIn';
 import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, proposeDecision, WITHDRAW_TOOL, withdrawDecision } from './decisionAsks';
-import { ASK_TOOL, ASK_TOOLS, askResumable, type AskStore, proposeAsk } from './accountAsks';
+import { ASK_TOOL, askResumable, type AskStore, askTools, proposeAsk } from './accountAsks';
 import { builderLines, draftTools } from './agentDrafts';
 import { DIGESTS_READ, type GeneralDigest, type GeneralStore, generalTools, heardBlock } from './generalDigest';
 import { bodyOf, type ContextStore, CONVERSATION_TOOL, conversationTools, type ConversationSummary, personOf, stampOf, summarizeIfLong, summaryTurn, windowOf } from './context';
@@ -168,7 +168,8 @@ export interface ChatStore extends ContextStore {
   /** All the organisation's agents (to find one brought in by an @mention). */
   orgAgents(orgId: string): Promise<ChatAgent[]>;
   /** Its name, and whether it is a company or someone's personal space (welcome-and-spaces.md). */
-  org(orgId: string): Promise<{ name: string; kind: OrganizationKind }>;
+  /** Its name, its kind and the preview connectors (a bank) it may see (`preview_connectors`), offered to its agents. */
+  org(orgId: string): Promise<{ name: string; kind: OrganizationKind; previewConnectors: string[] }>;
   /** Display names of the organisation's members. */
   memberNames(orgId: string): Promise<string[]>;
   /** The thread's latest messages, oldest first: who answers, and what a job agent reads. A chat agent reads `conversation`. */
@@ -1216,7 +1217,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       const jobs = deps.jobs;
       mine = mergeTools(mine, deepTools(who, (agent, brief) => delegateRun(deps, jobs, thread, agent, userId, brief)));
     }
-    if (deps.asks) mine = mergeTools(mine, ASK_TOOLS);
+    if (deps.asks) mine = mergeTools(mine, askTools(org.previewConnectors));
     if (deps.guides) mine = mergeTools(mine, GUIDE_TOOLS);
     if (deps.decisions) mine = mergeTools(mine, DECISION_TOOLS);
     if (deps.links) mine = mergeTools(mine, deps.links);

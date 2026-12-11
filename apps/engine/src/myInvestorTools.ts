@@ -20,7 +20,7 @@ import type { FundPrices } from './fundPrices';
 import { log, nameOnly } from './log';
 import { MailboxRefused } from './mail';
 import type { Mailbox, MailboxStore, SenderMail } from './mailboxes';
-import { incompleteFunds, type MiOperation, parseMiSubject, positionsFrom } from './myInvestorMail';
+import { incompleteFunds, isOperationSubject, type MiOperation, parseMiSubject, positionsFrom } from './myInvestorMail';
 import { type AgentTools, NO_TOOLS, ToolError, type ToolSpec } from './tools';
 
 export const MYINVESTOR_PROVIDER_ID = 'myinvestor';
@@ -68,6 +68,8 @@ export interface MyInvestorDeps {
 const HOUR = 3_600_000;
 /** How long the mails read and a fund's price are kept. */
 const KEPT_MS = HOUR;
+/** How long a fund without today's price waits before it is asked again: a hung source never stalls every call. */
+const NO_PRICE_MS = 10 * 60_000;
 /** Every mail: MyInvestor started in 2016. */
 const HISTORY_SINCE = '2015-01-01';
 
@@ -196,13 +198,23 @@ export async function myInvestorTools(deps: MyInvestorDeps, orgId: string): Prom
   };
 }
 
+/** What the mails said: the operations understood, and how many operation mails were not (never guessed). */
+interface Read {
+  ops: MiOperation[];
+  unread: number;
+}
+
+/** Said under what the tools show when operation mails were not understood: what is shown may lack them. */
+const unreadNote = (n: number) =>
+  n === 1 ? '1 correo de operación no se entendió: lo de arriba puede no estar completo.' : `${n} correos de operación no se entendieron: lo de arriba puede no estar completo.`;
+
 /** The operations in the source's mailbox, the whole history, read at most once an hour. */
-async function operations(deps: MyInvestorDeps, orgId: string, source: MailSource): Promise<MiOperation[]> {
+async function operations(deps: MyInvestorDeps, orgId: string, source: MailSource): Promise<Read> {
   const mailbox = (await deps.mailboxes.mailboxes(orgId)).find((m) => m.id === source.mailboxId);
   if (!mailbox || mailbox.status !== 'ok') throw new ToolError(MAIL_GONE);
   const now = clockOf(deps)().getTime();
   const key = `${MYINVESTOR_PROVIDER_ID}/${orgId}/${source.version}/${mailbox.id}/${mailbox.version}`;
-  const kept = deps.cache.get<MiOperation[]>(key, now);
+  const kept = deps.cache.get<Read>(key, now);
   if (kept) return kept;
   let subjects: string[];
   try {
@@ -215,19 +227,25 @@ async function operations(deps: MyInvestorDeps, orgId: string, source: MailSourc
     log.warn('engine.myinvestor.read.failed', { error: nameOnly(e) });
     throw new ToolError(MAIL_DOWN);
   }
-  const ops = subjects.flatMap((s) => parseMiSubject(s) ?? []);
-  deps.cache.set(key, ops, now + KEPT_MS, now);
-  return ops;
+  const read: Read = { ops: [], unread: 0 };
+  for (const subject of subjects) {
+    const op = parseMiSubject(subject);
+    if (op) read.ops.push(op);
+    else if (isOperationSubject(subject)) read.unread += 1;
+  }
+  if (read.unread) log.warn('engine.myinvestor.mail.unread', { mails: read.unread });
+  deps.cache.set(key, read, now + KEPT_MS, now);
+  return read;
 }
 
-/** Today's price of a fund, kept for an hour when there is one. */
+/** Today's price of a fund, kept for an hour when there is one, and its absence for ten minutes. */
 async function todaysPrice(deps: MyInvestorDeps, fund: string, currency: string): Promise<{ price: number; date: string } | null> {
   const now = clockOf(deps)().getTime();
   const key = `fund-price/${currency}/${fund}`;
-  const kept = deps.cache.get<{ price: number; date: string }>(key, now);
-  if (kept) return kept;
+  const kept = deps.cache.get<{ price: { price: number; date: string } | null }>(key, now);
+  if (kept) return kept.price;
   const got = await deps.prices.price(fund, currency);
-  if (got) deps.cache.set(key, got, now + KEPT_MS, now);
+  deps.cache.set(key, { price: got }, now + (got ? KEPT_MS : NO_PRICE_MS), now);
   return got;
 }
 
@@ -235,11 +253,12 @@ const NO_FUNDS = 'No tienes fondos en MyInvestor según sus correos de operacion
 const units = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 6, useGrouping: false });
 const price = (n: number, currency: string) => `${n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 6, useGrouping: false })} ${currency}`;
 
-async function portfolioTool(deps: MyInvestorDeps, ops: MiOperation[]): Promise<string> {
+async function portfolioTool(deps: MyInvestorDeps, { ops, unread }: Read): Promise<string> {
   const incomplete = incompleteFunds(ops);
+  const unreadLines = unread ? [unreadNote(unread)] : [];
   const positions = positionsFrom(ops.filter((o) => !('fund' in o) || !incomplete.has(o.fund))).sort((a, b) => a.fund.localeCompare(b.fund, 'es'));
   const missing = [...incomplete].sort((a, b) => a.localeCompare(b, 'es')).map((fund) => `Historial incompleto: falta la compra de ${fund} en tus correos.`);
-  if (!positions.length && !missing.length) return NO_FUNDS;
+  if (!positions.length && !missing.length) return [NO_FUNDS, ...unreadLines].join('\n');
 
   const priced = await Promise.all(positions.map(async (p) => ({ p, today: await todaysPrice(deps, p.fund, p.currency) })));
   const body: string[] = [];
@@ -260,7 +279,7 @@ async function portfolioTool(deps: MyInvestorDeps, ops: MiOperation[]): Promise<
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([c, t]) => `Total en ${c}: invertido ${money(t.invested, c)} · valor ${money(t.value, c)} · ganancia ${money(t.value - t.invested, c, true)}`);
   const head = [positions.length ? `Tus fondos en MyInvestor, según sus correos de operaciones (${positions.length}):` : NO_FUNDS];
-  return fitted(head, body, [...totalLines, ...missing], (n) => `…y ${n} fondos más que no caben aquí.`);
+  return fitted(head, body, [...totalLines, ...missing, ...unreadLines], (n) => `…y ${n} fondos más que no caben aquí.`);
 }
 
 function desdeOf(deps: MyInvestorDeps, raw: unknown): string {
@@ -288,13 +307,14 @@ function movementLine(op: MiOperation): string {
   return `${op.date} · ${what} · ${money(op.kind === 'transferencia_salida' ? -cents(op.amount) : cents(op.amount), op.currency, true)}`;
 }
 
-function movementsTool(ops: MiOperation[], desde: string): string {
+function movementsTool({ ops, unread }: Read, desde: string): string {
+  const unreadLines = unread ? [unreadNote(unread)] : [];
   const since = ops
     .map((op, i) => ({ op, i }))
     .filter(({ op }) => op.date >= desde)
     .sort((a, b) => a.op.date.localeCompare(b.op.date) || a.i - b.i)
     .map(({ op }) => op);
-  if (!since.length) return `No hay movimientos de MyInvestor desde el ${desde}.`;
+  if (!since.length) return [`No hay movimientos de MyInvestor desde el ${desde}.`, ...unreadLines].join('\n');
   const totals = KINDS.flatMap(({ kind, total }) => {
     const byCurrency = new Map<string, number>();
     for (const op of since) if (op.kind === kind) byCurrency.set(op.currency, (byCurrency.get(op.currency) ?? 0) + cents(op.amount));
@@ -304,7 +324,7 @@ function movementsTool(ops: MiOperation[], desde: string): string {
   return fitted(
     [`Movimientos de MyInvestor desde el ${desde} (${since.length}):`],
     since.map(movementLine),
-    totals,
+    [...totals, ...unreadLines],
     (n) => `…y ${n} movimientos más que no caben aquí: pide desde un día más reciente.`,
   );
 }

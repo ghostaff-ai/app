@@ -5,7 +5,8 @@ import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { type Attempt, disconnectAccount, NotConfigured } from '../src/accounts';
 import { createApp } from '../src/app';
-import { type Bank, type BankDeps, type BankRecord, type BankStore, bankTools, expiringBanks, warnExpiringBanks } from '../src/banks';
+import { type ConnectionSecretOrphan, secretNameOf } from '../src/connectionSecretOrphans';
+import { type Bank, type BankDeps, type BankRecord, type BankStore, bankTools, warnExpiringBanks } from '../src/banks';
 import { EnableBanking } from '../src/enableBanking';
 import { FinanceCache } from '../src/finance';
 import type { Notice } from '../src/notify';
@@ -147,8 +148,9 @@ function memoryAttempts() {
       membership: async () => null,
       createAttempt: async (a: Omit<Attempt, 'createdAt'>) => void attempts.set(a.state, { ...a, createdAt: new Date(clock.now).toISOString() }),
       findAttempt: async (state: string) => attempts.get(state) ?? null,
-      takeAttempt: async (state: string) => {
+      takeAttempt: async (state: string, provider: string) => {
         const a = attempts.get(state) ?? null;
+        if (!a || a.provider !== provider) return null;
         attempts.delete(state);
         return a;
       },
@@ -169,6 +171,8 @@ function setup(opts: { preview?: boolean; over?: Parameters<typeof fakeBank>[0];
   const att = memoryAttempts();
   const vault = new MemoryVault();
   const now = () => new Date(clock.now);
+  /** The secrets queued, and whether the vault had each already when it was queued. */
+  const queued: { o: ConnectionSecretOrphan; written: boolean }[] = [];
   const banks: BankDeps = {
     store,
     attempts: att.store,
@@ -180,6 +184,7 @@ function setup(opts: { preview?: boolean; over?: Parameters<typeof fakeBank>[0];
     publicUrl: 'https://engine.example',
     returnOrigins: ['https://app.example'],
     cache: new FinanceCache(),
+    secrets: { queue: async (o) => void queued.push({ o, written: vault.secrets.has(secretNameOf(o)) }) },
     now,
   };
   const app = createApp({
@@ -196,7 +201,7 @@ function setup(opts: { preview?: boolean; over?: Parameters<typeof fakeBank>[0];
     const res = await app.request(path, { method, headers: { Authorization: `Bearer token-${user}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     return { status: res.status, json: (await res.json().catch(() => ({}))) as Record<string, unknown>, location: res.headers.get('Location') };
   };
-  return { app, call, calls, rows, statuses, attempts: att.attempts, vault, banks };
+  return { app, call, calls, rows, statuses, attempts: att.attempts, vault, banks, queued };
 }
 
 /** Starts a connect as `user` and comes back from the bank: the state and code the app finishes with. */
@@ -238,6 +243,14 @@ describe('the banks’ routes', () => {
     const s = setup();
     expect(await s.call('ana', 'GET', `/connections/banks/list?org=${ORG}`)).toMatchObject({ status: 200, json: { banks: ['CaixaBank', 'Revolut'] } });
     expect(s.calls.map((c) => `${c.method} ${c.url.pathname}${c.url.search}`)).toEqual(['GET /aspsps?country=ES&psu_type=personal']);
+  });
+
+  it('an empty list of banks is not one: refused, and asked again next time', async () => {
+    let empty = true;
+    const s = setup({ over: { 'GET /aspsps': (url) => (empty ? { status: 200, json: { aspsps: [] } } : defaultAnswer('GET', url)) } });
+    expect((await s.call('ana', 'GET', `/connections/banks/list?org=${ORG}`)).json).toMatchObject({ error: 'provider_unavailable' });
+    empty = false;
+    expect((await s.call('ana', 'GET', `/connections/banks/list?org=${ORG}`)).json).toEqual({ banks: ['CaixaBank', 'Revolut'] });
   });
 
   it('answer 503 until our Enable Banking app is in the vault', async () => {
@@ -291,6 +304,15 @@ describe('the banks’ routes', () => {
     expect(new URL(back.headers.get('Location')!).searchParams.get('result')).toBe('denied');
   });
 
+  it('start and finish refuse a body too big to be one before reading it', async () => {
+    const s = setup();
+    const pad = 'x'.repeat(17 * 1024);
+    expect(await s.call('ana', 'POST', '/connections/banks/start', { orgId: ORG, bank: 'CaixaBank', returnTo: 'ghostaff://conexiones', pad })).toMatchObject({ status: 413, json: { error: 'too_big' } });
+    expect(await s.call('ana', 'POST', '/connections/banks/finish', { state: 's', code: 'c', pad })).toMatchObject({ status: 413, json: { error: 'too_big' } });
+    expect(s.calls).toEqual([]);
+    expect(s.attempts.size).toBe(0);
+  });
+
   it('finish refuses anyone but who started, and the attempt is spent', async () => {
     const s = setup();
     const { state, code } = await startAndReturn(s);
@@ -342,6 +364,8 @@ describe('the banks’ routes', () => {
       validUntil: '2027-06-09T10:00:00.000Z',
     });
     expect(secret!.labels).toEqual({ org_id: ORG, provider: 'banco', kind: 'bank' });
+    // Queued before it was written: if the row had failed, the tick would remove it (connectionSecretOrphans.ts).
+    expect(s.queued).toEqual([{ o: { orgId: ORG, kind: 'bank', key: 'CaixaBank' }, written: false }]);
   });
 
   it('finish with a session that gives no account keeps nothing and ends it', async () => {
@@ -410,10 +434,42 @@ describe('the banks’ tools', () => {
     expect(restrictTo(tools, ['banco']).specs).toHaveLength(2);
   });
 
-  it('none for an organisation without a working bank', async () => {
+  it('none for an organisation without a bank', async () => {
+    expect(await bankTools(setup().banks, ORG)).toBe(NO_TOOLS);
+  });
+
+  it('a bank whose consent is over stays in the tools: every output says it is not in these figures, and the totals say so', async () => {
+    const s = await connected();
+    s.rows.push({ orgId: ORG, id: 'b9', name: 'Revolut', status: 'failing', version: 'v9', validUntil: '2026-12-01T00:00:00Z', accounts: [{ label: 'cuenta EUR 1', currency: 'EUR', ibanLast4: null, kind: 'current' }], connectedBy: 'ana' });
+    const tools = await bankTools(s.banks, ORG);
+    expect(tools.specs.map((t) => t.name)).toEqual(['banco_cuentas', 'banco_movimientos']);
+    expect(tools.accounts).toEqual([
+      'Banco CaixaBank: saldos y movimientos, solo leer (herramientas banco_*)',
+      'Banco Revolut: el permiso ha caducado y hay que renovarlo en Conexiones; no se puede leer (herramientas banco_*)',
+    ]);
+    const NOTE = 'Revolut: el permiso ha caducado, renuévalo en Conexiones; no está en estas cifras.';
+    const balances = await tools.run('banco_cuentas', {});
+    expect(balances.isError).toBe(false);
+    expect(balances.content).toContain('1234,56 EUR');
+    expect(balances.content).toContain(NOTE);
+    const moves = await tools.run('banco_movimientos', { desde: '2026-12-01' });
+    expect(moves.content).toContain('En EUR: entradas +1500,00 EUR, salidas -12,50 EUR (sin contar Revolut).');
+    expect(moves.content).toContain(NOTE);
+    // Asked for the failing bank alone: only the note, and nothing asked of anyone.
+    s.calls.length = 0;
+    expect(await tools.run('banco_movimientos', { desde: '2026-12-01', banco: 'revolut' })).toEqual({ content: NOTE, isError: true });
+    expect(s.calls).toEqual([]);
+    expect(s.calls.some((c) => c.path.includes('Revolut'))).toBe(false);
+  });
+
+  it('with every bank failing the tools are still there, and say so without asking the bank', async () => {
     const s = await connected();
     s.rows[0]!.status = 'failing';
-    expect(await bankTools(s.banks, ORG)).toBe(NO_TOOLS);
+    const tools = await bankTools(s.banks, ORG);
+    const NOTE = 'CaixaBank: el permiso ha caducado, renuévalo en Conexiones; no está en estas cifras.';
+    expect(await tools.run('banco_cuentas', {})).toEqual({ content: NOTE, isError: true });
+    expect(await tools.run('banco_movimientos', { desde: '2026-12-01' })).toEqual({ content: NOTE, isError: true });
+    expect(s.calls).toEqual([]);
   });
 
   it('banco_movimientos reads every page, by date, with per-currency totals and no IBAN', async () => {
@@ -534,14 +590,14 @@ describe('the banks’ tools', () => {
   it('a consent that is gone turns the bank failing, only at the version read', async () => {
     const s = await connected({ 'GET /accounts/uid-cc/balances': { status: 401, json: {} } });
     const out = await run(s, 'banco_cuentas');
-    expect(out).toEqual({ content: 'El permiso con CaixaBank ha caducado: hay que renovarlo en Conexiones.', isError: true });
+    expect(out).toEqual({ content: 'CaixaBank: el permiso ha caducado, renuévalo en Conexiones; no está en estas cifras.', isError: true });
     expect(s.statuses).toEqual([{ id: 'b1', version: NOW.toISOString(), status: 'failing' }]);
   });
 
   it('a session Enable Banking no longer authorises is a consent gone, before any account is read', async () => {
     const s = await connected({ 'GET /sessions/sess-0001': { status: 200, json: { status: 'REVOKED', access: { valid_until: '2027-06-09T10:00:00Z' } } } });
     const out = await run(s, 'banco_movimientos', { desde: '2026-12-01' });
-    expect(out.content).toBe('El permiso con CaixaBank ha caducado: hay que renovarlo en Conexiones.');
+    expect(out.content).toBe('CaixaBank: el permiso ha caducado, renuévalo en Conexiones; no está en estas cifras.');
     expect(s.rows[0]!.status).toBe('failing');
     expect(s.calls.some((c) => c.path.startsWith('/accounts/'))).toBe(false);
   });
@@ -549,7 +605,7 @@ describe('the banks’ tools', () => {
   it('a consent past its date is gone without asking anyone', async () => {
     const s = await connected();
     clock.now = Date.parse('2027-06-10T00:00:00Z');
-    expect((await run(s, 'banco_cuentas')).content).toBe('El permiso con CaixaBank ha caducado: hay que renovarlo en Conexiones.');
+    expect((await run(s, 'banco_cuentas')).content).toBe('CaixaBank: el permiso ha caducado, renuévalo en Conexiones; no está en estas cifras.');
     expect(s.calls).toEqual([]);
   });
 
@@ -590,6 +646,52 @@ describe('the banks’ tools', () => {
     expect(s.calls.some((c) => c.path.endsWith('/transactions'))).toBe(true);
   });
 
+  it('a 2xx it cannot read is an account it could not read, never «no movements», and nothing of it is kept', async () => {
+    let odd = true;
+    const s = await connected({
+      'GET /accounts/uid-cc/transactions': (url) => (odd ? { status: 200, json: { unexpected: true } } : defaultAnswer('GET', url)),
+      'GET /accounts/uid-cc/balances': (url) => (odd ? { status: 200, json: 'nope' } : defaultAnswer('GET', url)),
+    });
+    const moves = await run(s, 'banco_movimientos', { desde: '2026-12-01', cuenta: '5678' });
+    expect(moves).toEqual({ content: 'No pude leer la cuenta EUR ···5678 de CaixaBank.', isError: true });
+    expect((await run(s, 'banco_cuentas')).content).toContain('No pude leer la cuenta EUR ···5678 de CaixaBank.');
+    odd = false;
+    s.calls.length = 0;
+    expect((await run(s, 'banco_movimientos', { desde: '2026-12-01' })).content).toContain('Supermercado Ficticio');
+    expect((await run(s, 'banco_cuentas')).content).toContain('1234,56 EUR');
+    expect(s.calls.some((c) => c.path === '/accounts/uid-cc/transactions')).toBe(true);
+  });
+
+  it('banco_movimientos: an amount it cannot read is said and left out of the totals; one without a date is counted; one going no known way is neither in nor out', async () => {
+    const tx = (over: Record<string, unknown>) => ({ transaction_amount: { currency: 'EUR', amount: '10.00' }, credit_debit_indicator: 'DBIT', creditor: { name: 'Tienda' }, status: 'BOOK', booking_date: '2026-12-03', ...over });
+    const s = await connected({
+      'GET /accounts/uid-cc/transactions': {
+        status: 200,
+        json: {
+          transactions: [
+            tx({}),
+            tx({ transaction_amount: { currency: 'EUR' }, booking_date: '2026-12-04' }),
+            tx({ booking_date: null }),
+            tx({ booking_date: null, value_date: null }),
+            tx({ credit_debit_indicator: 'XXXX', booking_date: '2026-12-05', debtor: { name: 'Ana Titular Pérez' } }),
+          ],
+        },
+      },
+    });
+    const out = await run(s, 'banco_movimientos', { desde: '2026-12-01' });
+    expect(out.isError).toBe(false);
+    expect(out.content).toContain('2026-12-04 · importe desconocido EUR · Tienda');
+    expect(out.content).toContain('2026-12-05 · 10,00 EUR, sin saber si entra o sale');
+    expect(out.content).not.toContain('Titular');
+    expect(out.content).toContain('En EUR: entradas 0,00 EUR, salidas -10,00 EUR.');
+    expect(out.content).toContain('2 movimientos sin fecha no se muestran.');
+    expect(out.content).toContain('1 movimiento sin saber si entra o sale no cuenta en los totales.');
+    // Kept as read: the same answer from what is kept.
+    s.calls.length = 0;
+    expect(await run(s, 'banco_movimientos', { desde: '2026-12-01' })).toEqual(out);
+    expect(s.calls).toEqual([]);
+  });
+
   it('say the banks are not available while our Enable Banking app is missing', async () => {
     const s = await connected();
     s.banks.client = async () => {
@@ -612,13 +714,15 @@ describe('a consent about to expire', () => {
     ...over,
   });
 
-  it('is a bank whose consent ends within seven days, not one already over or further off', async () => {
+  it('warns of a bank whose consent ends within seven days, not one already over or further off', async () => {
     const { store } = memoryStore([
       bank('2026-12-17T10:00:00.000Z'),
       bank('2026-12-19T10:00:00.000Z', { id: 'b2', name: 'Revolut' }),
       bank('2026-12-10T10:00:00.000Z', { id: 'b3', name: 'imagin' }),
     ]);
-    expect((await expiringBanks(store, NOW)).map((b) => b.bank)).toEqual(['CaixaBank']);
+    const queued: Notice[] = [];
+    expect(await warnExpiringBanks({ store, notices: { queueNotice: async (n) => (queued.push(n), true) } }, NOW)).toEqual({ warned: 1, expired: 1 });
+    expect(queued.map((n) => n.key)).toEqual(['bank-expiry:b1:2026-12-17']);
   });
 
   it('warns whoever connected it once per expiry, by day, opening the bank in Conexiones', async () => {
@@ -634,7 +738,7 @@ describe('a consent about to expire', () => {
         userId: 'ana',
         orgId: ORG,
         title: 'Jaime',
-        body: 'Tu permiso con CaixaBank caduca el 12 de marzo. Renuévalo para que Finanzas siga viendo tus movimientos.',
+        body: 'Tu permiso con CaixaBank caduca el 12 de marzo. Renuévalo para que tus agentes sigan viendo tus movimientos.',
         route: '/empresa/conexiones/banco',
         key: 'bank-expiry:b1:2027-03-12',
       },
