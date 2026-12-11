@@ -1,6 +1,7 @@
 import type { Connection } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import AddConnection from '@/app/(app)/(tabs)/empresa/conexiones/anadir';
 import BanksScreen from '@/app/(app)/(tabs)/empresa/conexiones/banco';
 import { bankExpiry, banksInOrder, matchBanks } from '@/lib/banks';
 
@@ -15,6 +16,7 @@ const mockStart = jest.fn();
 const mockFinish = jest.fn();
 const mockDisconnect = jest.fn();
 const mockAuth = jest.fn();
+const mockPush = jest.fn();
 const mockEngine = { url: 'http://engine', token: async () => 't' };
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
@@ -24,8 +26,8 @@ jest.mock('expo-linking', () => ({
   createURL: (path: string) => `ghostaff://${path.replace(/^\/+/, '')}`,
   parse: (url: string) => ({ queryParams: Object.fromEntries(new URL(url).searchParams) }),
 }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
-jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', role: mockRole } }) }));
+jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) }, Stack: { Screen: () => null } }));
+jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', role: mockRole, previewConnectors: ['banco'] } }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({
   useConnections: () => ({ items: mockItems, reload: mockReload }),
   useEngine: () => mockEngine,
@@ -37,6 +39,7 @@ jest.mock('@ghostaff/shared/services', () =>
       startBankConnect: (...a: unknown[]) => mockStart(...a),
       finishBankConnect: (...a: unknown[]) => mockFinish(...a),
       disconnectBank: (...a: unknown[]) => mockDisconnect(...a),
+      listConnectorRequests: async () => [],
     },
     { real: ['EngineError'] },
   ),
@@ -169,11 +172,27 @@ describe('connecting a bank', () => {
     });
     expect(screen.getByText('No se pudo conectar el banco. Inténtalo otra vez.')).toBeTruthy();
 
-    mockAuth.mockResolvedValueOnce({ type: 'cancel' });
+  });
+
+  it('closing the bank\'s page says nothing, as with any other account', async () => {
+    mockAuth.mockResolvedValue({ type: 'cancel' });
+    await render(<BanksScreen />);
+    await openPicker('Conectar un banco');
     await act(async () => {
       await fireEvent.press(screen.getByTestId('bank-pick-CaixaBank'));
     });
-    expect(screen.getByText('Has cancelado la conexión con el banco.')).toBeTruthy();
+    expect(mockFinish).not.toHaveBeenCalled();
+    expect(screen.queryByText('Has cancelado la conexión con el banco.')).toBeNull();
+    expect(screen.queryByText('No se pudo conectar el banco. Inténtalo otra vez.')).toBeNull();
+    expect(screen.getByTestId('bank-pick-CaixaBank')).toBeTruthy();
+  });
+
+  it('«Añadir conexión» opens this page for banco', async () => {
+    await render(<AddConnection />);
+    await act(async () => {
+      await fireEvent.press(screen.getByTestId('connector-banco'));
+    });
+    expect(mockPush).toHaveBeenCalledWith('/empresa/conexiones/banco');
   });
 
   it('a space outside the preview reads that banks are not there yet', async () => {

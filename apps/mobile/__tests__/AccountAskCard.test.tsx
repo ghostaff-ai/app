@@ -184,6 +184,21 @@ describe('an agent asking for a bank (personal-finance.md)', () => {
     expect(c.accountIn).not.toHaveBeenCalled();
   });
 
+  it('closing the bank\'s page says nothing, and a failure after connecting says to try again', async () => {
+    const closed = controls({ connectBank: jest.fn(async () => null) });
+    const { rerender } = await render(<AccountAskCard ask={banco} controls={closed} />);
+    await fireEvent.press(screen.getByText('Conectar tu banco'));
+    await fireEvent.press(await screen.findByTestId('bank-pick-CaixaBank'));
+    await waitFor(() => expect(closed.connectBank).toHaveBeenCalled());
+    expect(closed.accountIn).not.toHaveBeenCalled();
+    expect(screen.getByTestId('bank-pick-CaixaBank')).toBeTruthy();
+
+    const broken = controls({ accountIn: jest.fn(async () => Promise.reject(new Error('down'))) });
+    await rerender(<AccountAskCard ask={banco} controls={broken} />);
+    await fireEvent.press(screen.getByTestId('bank-pick-CaixaBank'));
+    expect(await screen.findByText('No se ha podido. Inténtalo otra vez.')).toBeTruthy();
+  });
+
   it('a bank connected but not given to the agent is given with one press, no picker', async () => {
     const c = controls();
     await render(<AccountAskCard ask={{ ...banco, need: 'grant' }} controls={c} />);

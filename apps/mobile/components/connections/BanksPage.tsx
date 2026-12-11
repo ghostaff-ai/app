@@ -44,7 +44,9 @@ export default function BanksPage() {
   const start = async (bank: string) => {
     setNote(null);
     try {
-      const said = bankResultMessage(await connect(bank, RETURN_PATH));
+      const result = await connect(bank, RETURN_PATH);
+      if (!result) return; // they closed the bank's page
+      const said = bankResultMessage(result);
       setNote(said);
       if (said.ok) setPicking(false);
     } catch (e) {

@@ -93,8 +93,11 @@ export function AccountAskCard({ ask, controls, writing = false }: { ask: Accoun
     setError(null);
     try {
       const said = await controls.connectBank(name);
+      if (!said) return; // they closed the bank's page
       if (said.ok) await accountIn();
       else setError(said.text);
+    } catch {
+      setError('No se ha podido. Inténtalo otra vez.');
     } finally {
       setBanking(null);
     }

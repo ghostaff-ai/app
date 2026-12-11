@@ -89,6 +89,10 @@ it('a bank picked in the card signs in there, coming back to this chat', async (
   await act(async () => {
     expect(await result.current.connectBank('CaixaBank')).toEqual({ text: 'Has cancelado la conexión con el banco.', ok: false });
   });
+  mockBankConnect.mockResolvedValueOnce(null);
+  await act(async () => {
+    expect(await result.current.connectBank('CaixaBank')).toBeNull();
+  });
   mockBankConnect.mockRejectedValueOnce(new (jest.requireActual('@ghostaff/shared/services').EngineError)('not_in_preview', 403, 'x'));
   await act(async () => {
     expect(await result.current.connectBank('CaixaBank')).toEqual({ text: 'Los bancos aún no están disponibles en este espacio.', ok: false });

@@ -35,8 +35,8 @@ export interface AskControls {
    * Resolves with what went wrong, if anything.
    */
   accountIn(ask: AccountAskPart): Promise<string | null>;
-  /** Signs in at the bank picked in a card asking for a bank, coming back to this chat; what the person reads. */
-  connectBank(bank: string): Promise<{ text: string; ok: boolean }>;
+  /** Signs in at the bank picked in a card asking for a bank, coming back to this chat; what the person reads, null when they closed the bank's page. */
+  connectBank(bank: string): Promise<{ text: string; ok: boolean } | null>;
   /** An app password the person pasted in the chat, handed to this card's form; undefined when none was. */
   offered(askId: string): string | undefined;
   /** Hands a pasted app password to the latest open mailbox card; false when there is none the viewer can fill. */
@@ -197,9 +197,10 @@ export function useAccountAsks(opts: {
   );
 
   const connectBank = useCallback(
-    async (bank: string): Promise<{ text: string; ok: boolean }> => {
+    async (bank: string): Promise<{ text: string; ok: boolean } | null> => {
       try {
-        return bankResultMessage(await connectBankAt(bank, returnPath));
+        const result = await connectBankAt(bank, returnPath);
+        return result ? bankResultMessage(result) : null;
       } catch (e) {
         return { text: bankErrorMessage(e), ok: false };
       }
