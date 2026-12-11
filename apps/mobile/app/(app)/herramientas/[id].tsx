@@ -1,6 +1,6 @@
 import { describeError, secretLabelFromName } from '@ghostaff/shared';
 import type { Agent } from '@ghostaff/shared';
-import { ACCOUNT_PROVIDERS, connectorFor, type AccountProvider } from '@ghostaff/shared';
+import { ACCOUNT_PROVIDERS, connectorFor, grantedByDefault, type AccountProvider } from '@ghostaff/shared';
 import { getAgent, setAgentAccounts, setAgentKeys } from '@ghostaff/shared/services';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -62,13 +62,15 @@ export default function Herramientas() {
   if (agent === undefined || (agent && loading && accounts.length === 0) || (onRunner && !secrets.loaded)) return <Loading />;
   if (!agent) return <Notice title="No encontramos este agente" body={error ?? undefined} />;
 
-  const uses = (provider: string) => agent.accounts === null || agent.accounts.includes(provider);
+  // «Every account» (null) leaves out the explicit-grant connectors (a bank): an owner turns those on one by one.
+  const uses = (provider: string) => (agent.accounts === null ? grantedByDefault(provider) : agent.accounts.includes(provider));
 
   const toggle = async (provider: string, on: boolean) => {
     const before = agent;
     const chosen = accounts.map((a) => a.provider).filter((p) => (p === provider ? on : uses(p)));
-    // All on is «every account», including the ones connected later.
-    const tools = chosen.length === accounts.length ? null : chosen;
+    // Exactly the default ones on is «every account», including the ones connected later; an explicit one on makes a list.
+    const defaults = accounts.filter((a) => grantedByDefault(a.provider));
+    const tools = chosen.length === defaults.length && chosen.every(grantedByDefault) ? null : chosen;
     setAgent({ ...agent, accounts: tools });
     setError(null);
     try {

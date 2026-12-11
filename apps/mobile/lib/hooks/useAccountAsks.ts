@@ -1,4 +1,4 @@
-import { ACCOUNT_PROVIDERS, type AccountAskPart, type AccountProvider, type AccountStates, type Agent, type ChatMessage, type Connection, accountNeed, accountStatesFrom, connectorFor, isAccountAskPart } from '@ghostaff/shared';
+import { ACCOUNT_PROVIDERS, type AccountAskPart, type AccountProvider, type AccountStates, type Agent, type ChatMessage, type Connection, accountNeed, accountsWithGrant, accountStatesFrom, connectorFor, isAccountAskPart } from '@ghostaff/shared';
 import { EngineError, listConnectorRequests, requestConnector, resumeAfterAccount, setAgentAccounts } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabase';
@@ -79,6 +79,7 @@ export function useAccountAsks(opts: {
   const tried = useRef(new Set<string>());
 
   const states = useMemo(() => accountStates(items), [items]);
+  const connectedProviders = useMemo(() => items.filter((i) => i.kind === 'account').map((i) => i.provider), [items]);
   const where = useMemo(() => {
     const m = new Map<string, Where>();
     for (const msg of messages) for (const p of msg.parts) if (isAccountAskPart(p)) m.set(p.askId, { threadId: msg.threadId, agentId: msg.authorAgentId });
@@ -151,7 +152,8 @@ export function useAccountAsks(opts: {
         const agent = agents.find((a) => a.id === where.get(ask.askId)?.agentId);
         if (!agent) return 'Este agente ya no está en el equipo.';
         // The same function as the agent's tools page: an owner gives it one more account.
-        await setAgentAccounts(supabase, agent.id, agent.accounts == null ? null : [...new Set([...agent.accounts, ask.connector])]);
+        // An explicit-grant connector (a bank) turns «every account» into a list, or the ask would never be met.
+        await setAgentAccounts(supabase, agent.id, accountsWithGrant(agent.accounts ?? null, connectedProviders, ask.connector));
         await reloadAgents();
         return resume(ask.askId);
       }
@@ -160,7 +162,7 @@ export function useAccountAsks(opts: {
       if (!note.ok) return note.text;
       return resume(ask.askId);
     },
-    [orgId, agents, where, reloadAgents, resume, connect, returnPath],
+    [orgId, agents, where, reloadAgents, resume, connect, returnPath, connectedProviders],
   );
 
   const mailboxIn = useCallback(

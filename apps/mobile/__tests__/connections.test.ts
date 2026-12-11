@@ -90,6 +90,14 @@ describe('the account cards of Conexiones', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it('hide a preview connector the organisation does not list', () => {
+    const ids = (previews?: string[]) => connectorSections(new Set(), '', previews).flatMap((s) => s.connectors.map((c) => c.id));
+    expect(ids()).not.toContain('banco');
+    expect(ids(['myinvestor'])).toContain('myinvestor');
+    expect(ids(['myinvestor'])).not.toContain('banco');
+    expect(ids(['banco'])).toContain('banco');
+  });
+
   it('a search ignores accents and case, and finds a card by what it does', () => {
     const ids = (q: string) => connectorSections(new Set(), q).flatMap((s) => s.connectors.map((c) => c.id));
     expect(ids('RESENAS')).toEqual(['googlebusiness']);

@@ -111,3 +111,26 @@ it('counts a provider working while any of its accounts does', () => {
     ['google', 'failing'],
   ]);
 });
+
+it('giving a bank to an agent on «every account» makes its list explicit, with what it already used', async () => {
+  mockItems = [
+    { kind: 'account', provider: 'google', status: 'ok' },
+    { kind: 'account', provider: 'banco', status: 'ok' },
+  ];
+  const a = ask('banco', { need: 'grant' });
+  const { result } = await hook([messageWith(a)], null);
+  await act(async () => {
+    await result.current.act(a);
+  });
+  expect(mockSetAccounts).toHaveBeenCalledWith(expect.anything(), 'a1', ['google', 'banco']);
+});
+
+it('giving a default connector to an agent on «every account» leaves it on every account', async () => {
+  mockItems = [{ kind: 'account', provider: 'google', status: 'ok' }];
+  const a = ask('google', { need: 'grant' });
+  const { result } = await hook([messageWith(a)], null);
+  await act(async () => {
+    await result.current.act(a);
+  });
+  expect(mockSetAccounts).toHaveBeenCalledWith(expect.anything(), 'a1', null);
+});

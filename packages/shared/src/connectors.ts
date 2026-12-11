@@ -730,6 +730,19 @@ export function grantedByDefault(id: string): boolean {
   return !c?.explicitGrant;
 }
 
+/**
+ * The accounts an agent has once an owner gives it `provider`. An agent whose list is «every account» (null)
+ * keeps it when the connector comes by default; for an explicit-grant one (a bank) the list becomes explicit:
+ * the connected providers it had by default, plus this one, so nothing it used is lost.
+ */
+export function accountsWithGrant(current: readonly string[] | null, connected: readonly string[], provider: string): string[] | null {
+  if (current === null) {
+    if (grantedByDefault(provider)) return null;
+    return [...new Set([...connected.filter(grantedByDefault), provider])];
+  }
+  return [...new Set([...current, provider])];
+}
+
 /** A connected account's health, by provider. */
 export type AccountStates = ReadonlyMap<string, 'ok' | 'failing'>;
 

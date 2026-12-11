@@ -50,6 +50,21 @@ it('shows each provider once, with all its accounts, and gives or takes them tog
   expect(mockSetAccounts).toHaveBeenCalledWith({}, 'a1', ['google']);
 });
 
+it('shows a bank off for an agent on «every account», and turning it on makes the list explicit', async () => {
+  mockItems.push(account('b1', 'banco', 'CaixaBank'));
+  try {
+    await render(<Herramientas />);
+    expect(screen.getByLabelText('Dirección usa Banco').props.value).toBe(false);
+    expect(screen.getByLabelText('Dirección usa Google').props.value).toBe(true);
+    await act(async () => {
+      await fireEvent(screen.getByLabelText('Dirección usa Banco'), 'valueChange', true);
+    });
+    expect(mockSetAccounts).toHaveBeenLastCalledWith({}, 'a1', ['correo', 'google', 'banco']);
+  } finally {
+    mockItems.pop();
+  }
+});
+
 describe('keys (secrets-from-the-app.md, slice 2)', () => {
   it('has no keys for an agent that only answers in chat', async () => {
     await render(<Herramientas />);

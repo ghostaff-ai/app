@@ -29,7 +29,8 @@ export default function AddConnection() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   // Every service in its area, connected or not.
-  const sections = useMemo(() => connectorSections(new Set(), search), [search]);
+  const previews = active?.previewConnectors;
+  const sections = useMemo(() => connectorSections(new Set(), search, previews), [search, previews]);
   const connected = useMemo(() => new Set(items.filter((i) => i.kind === 'account').map((i) => i.provider)), [items]);
   const hasAi = items.some((i) => i.kind === 'ai');
   const orgId = active?.id ?? null;

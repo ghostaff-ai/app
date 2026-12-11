@@ -6,7 +6,7 @@
 // hands it a fresh access token for the organisation of the run, taken from the
 // run and never from the model.
 
-import type { AccountProvider, EditableField, WayInPart } from '@ghostaff/shared';
+import { grantedByDefault, type AccountProvider, type EditableField, type WayInPart } from '@ghostaff/shared';
 
 /** The JSON Schema of a tool's input, as the model sees it. */
 export interface ToolInputSchema {
@@ -109,15 +109,18 @@ export const NO_TOOLS: AgentTools = {
 
 /**
  * Only the tools of the connected accounts one agent may use (agents.accounts,
- * set by an owner); null leaves every one.
+ * set by an owner); null leaves every one except an explicit-grant connector's
+ * (a bank): those need an owner to name them. A provider outside the catalogue
+ * keeps the old behaviour.
  */
 export function restrictTo(tools: AgentTools, allowed: readonly string[] | null | undefined): AgentTools {
-  if (allowed == null || !tools.providerOf) return tools;
+  if (!tools.providerOf) return tools;
+  const permits = (p: string) => (allowed == null ? grantedByDefault(p) : allowed.includes(p));
   const ok = (name: string) => {
     const p = tools.providerOf?.(name);
-    return p !== undefined && allowed.includes(p);
+    return p === undefined ? allowed == null : permits(p);
   };
-  const keep = (tools.accountProviders ?? []).map((p) => allowed.includes(p));
+  const keep = (tools.accountProviders ?? []).map(permits);
   return {
     ...tools,
     specs: tools.specs.filter((s) => ok(s.name)),

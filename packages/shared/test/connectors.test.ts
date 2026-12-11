@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_PROVIDERS, accountNeed, accountStatesFrom, CONNECTOR_AREAS, CONNECTORS, grantedByDefault, type Connector } from '../src/connectors';
+import { ACCOUNT_PROVIDERS, accountNeed, accountStatesFrom, CONNECTOR_AREAS, CONNECTORS, accountsWithGrant, grantedByDefault, type Connector } from '../src/connectors';
 
 describe('the connector catalogue', () => {
   it('ids fit the database check and are unique', () => {
@@ -65,5 +65,11 @@ describe('the finance connectors', () => {
     const states = new Map([['banco', 'ok' as const]]);
     expect(accountNeed('banco', states, null)).toBe('grant');
     expect(accountNeed('banco', states, ['banco'])).toBe('have');
+  });
+
+  it('granting an explicit connector to «every account» makes the list explicit, keeping the default ones connected', () => {
+    expect(accountsWithGrant(null, ['google', 'banco', 'correo'], 'banco')).toEqual(['google', 'correo', 'banco']);
+    expect(accountsWithGrant(null, ['google'], 'correo')).toBeNull();
+    expect(accountsWithGrant(['google'], ['google', 'banco'], 'banco')).toEqual(['google', 'banco']);
   });
 });

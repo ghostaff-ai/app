@@ -18,6 +18,8 @@ export interface Organization {
   kind: OrganizationKind;
   /** A company's logo in the bucket `avatars` (orgs/<org>/<file>); its initial while there is none. */
   logoPath?: string | null;
+  /** The preview connectors (a bank) this organisation may see and connect; only the service role sets them. */
+  previewConnectors?: string[];
 }
 
 /** An organisation as the signed-in person sees it: with their role and how they sign. */

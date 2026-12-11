@@ -142,7 +142,7 @@ const DECISION_COLUMNS =
 interface MembershipWithOrg {
   role: MembershipRole;
   display_name: string;
-  organizations: { id: string; slug: string; name: string; kind: OrganizationKind; logo_path: string | null } | null;
+  organizations: { id: string; slug: string; name: string; kind: OrganizationKind; logo_path: string | null; preview_connectors: string[] | null } | null;
 }
 
 /** Your spaces as the switcher lists them: your personal space first, then by name. */
@@ -154,13 +154,13 @@ export function sortSpaces(list: MyOrganization[]): MyOrganization[] {
 export async function listMyOrganizations(client: SupabaseClient, userId: string): Promise<MyOrganization[]> {
   const { data, error } = await client
     .from('memberships')
-    .select('role, display_name, organizations ( id, slug, name, kind, logo_path )')
+    .select('role, display_name, organizations ( id, slug, name, kind, logo_path, preview_connectors )')
     .eq('user_id', userId)
     .returns<MembershipWithOrg[]>();
   if (error) throw error;
   const spaces = (data ?? []).flatMap((m) =>
     m.organizations
-      ? [{ id: m.organizations.id, slug: m.organizations.slug, name: m.organizations.name, kind: m.organizations.kind, logoPath: m.organizations.logo_path, role: m.role, displayName: m.display_name }]
+      ? [{ id: m.organizations.id, slug: m.organizations.slug, name: m.organizations.name, kind: m.organizations.kind, logoPath: m.organizations.logo_path, previewConnectors: m.organizations.preview_connectors ?? [], role: m.role, displayName: m.display_name }]
       : [],
   );
   return sortSpaces(spaces);

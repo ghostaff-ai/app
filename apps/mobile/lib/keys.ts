@@ -48,8 +48,8 @@ export function keyErrorMessage(e: unknown): string {
 /** Lowercase words without accents: «API de Notión» → «api de notion». */
 const words = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join(' ');
 
-/** Makers whose name is also an everyday word («Correo», «Close», «Make»): a key that says one names no maker. */
-const EVERYDAY = new Set(['correo', 'close', 'make', 'square', 'gamma', 'linear', 'tally', 'monday com', 'analytics']);
+/** Makers whose name is also an everyday word («Correo», «Banco», «Close», «Make»): a key that says one names no maker. */
+const EVERYDAY = new Set(['correo', 'close', 'make', 'square', 'gamma', 'linear', 'tally', 'monday com', 'analytics', 'banco']);
 
 /** The catalogue's makers by their name in words, the longest first: «google search console» is found before «google». */
 const MAKERS = (CONNECTORS as readonly CatalogueConnector[])

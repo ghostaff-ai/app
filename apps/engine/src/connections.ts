@@ -198,3 +198,14 @@ export function supabaseStore(admin: SupabaseClient): Store {
     },
   };
 }
+
+/**
+ * Whether the organisation may connect a preview connector (a bank): only when its
+ * `preview_connectors` lists the provider. Unreadable or absent counts as no.
+ */
+export async function previewAllowed(client: SupabaseClient, orgId: string, provider: string): Promise<boolean> {
+  const { data, error } = await client.from('organizations').select('preview_connectors').eq('id', orgId).maybeSingle();
+  if (error) throw error;
+  const list = (data as { preview_connectors?: unknown } | null)?.preview_connectors;
+  return Array.isArray(list) && list.includes(provider);
+}
