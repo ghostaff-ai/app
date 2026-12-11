@@ -8,7 +8,7 @@ import { TradeRepublicForm } from '@/components/connections/TradeRepublicForm';
 import { CheckCircle, Icon, LockSimple, WarningCircle } from '@/components/icons';
 import { Button, ListRow, ListSection, Notice } from '@/components/ui';
 import { useConnections, useEngine } from '@/lib/hooks/useConnections';
-import { CONNECTED_NOTE, loginErrorMessage } from '@/lib/investments';
+import { CONNECTED_NOTE, investmentErrorMessage } from '@/lib/investments';
 import { DESKTOP_PAGE, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePalette } from '@/lib/theme';
@@ -50,7 +50,7 @@ export default function TradeRepublicPage() {
       setConfirm(false);
       await reload();
     } catch (e) {
-      setNote({ text: loginErrorMessage(e, connector.name), ok: false });
+      setNote({ text: investmentErrorMessage(e, connector.name), ok: false });
     } finally {
       setRemoving(false);
     }

@@ -72,7 +72,7 @@ describe('Conexiones › MyInvestor', () => {
     expect(screen.getByText(/^Conectado\./)).toBeTruthy();
   });
 
-  it('says when no mailbox holds its mails, when the space is outside the preview, and anything else', async () => {
+  it('says when no mailbox holds its mails or none could be read (the engine’s words), when the space is outside the preview, and anything else', async () => {
     mockItems = [mailbox('mb1', 'ana@gmail.com')];
     await render(<MyInvestorScreen />);
     const tryWith = async (e: EngineError) => {
@@ -85,7 +85,9 @@ describe('Conexiones › MyInvestor', () => {
     expect(screen.getByText('No encontramos correos de MyInvestor en tus buzones conectados.')).toBeTruthy();
     await tryWith(new EngineError('not_in_preview', 403, 'not in preview'));
     expect(screen.getByText('MyInvestor aún no está disponible en este espacio.')).toBeTruthy();
-    await tryWith(new EngineError('mail_unavailable', 502, 'down'));
+    await tryWith(new EngineError('mail_unavailable', 502, 'No hemos podido leer tus buzones. Prueba otra vez en un momento.'));
+    expect(screen.getByText('No hemos podido leer tus buzones. Prueba otra vez en un momento.')).toBeTruthy();
+    await tryWith(new EngineError('failed', 500, 'internal detail'));
     expect(screen.getByText('No se ha podido. Inténtalo otra vez.')).toBeTruthy();
   });
 

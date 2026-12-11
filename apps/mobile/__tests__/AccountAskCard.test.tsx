@@ -199,6 +199,17 @@ describe('an agent asking for a bank (personal-finance.md)', () => {
     expect(await screen.findByText('No se ha podido. Inténtalo otra vez.')).toBeTruthy();
   });
 
+  it('another bank, or one whose consent is over: the card says so and opens the picker, never «otro buzón»', async () => {
+    const c = controls();
+    const another = { ...banco, another: true };
+    await render(<AccountAskCard ask={another} controls={c} />);
+    expect(screen.getByText('Conectar otro banco o renovar uno')).toBeTruthy();
+    expect(screen.queryByText('Conectar otro buzón')).toBeNull();
+    await fireEvent.press(screen.getByText('Elegir el banco'));
+    await fireEvent.press(await screen.findByTestId('bank-pick-CaixaBank'));
+    await waitFor(() => expect(c.accountIn).toHaveBeenCalledWith(another));
+  });
+
   it('a bank connected but not given to the agent is given with one press, no picker', async () => {
     const c = controls();
     await render(<AccountAskCard ask={{ ...banco, need: 'grant' }} controls={c} />);

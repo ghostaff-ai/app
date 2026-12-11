@@ -1,5 +1,6 @@
-import type { Connection } from '@ghostaff/shared';
-import { accountErrorCode } from './connections';
+import { type Connection, isLoginPhone } from '@ghostaff/shared';
+import { EngineError } from '@ghostaff/shared/services';
+import { accountErrorCode, accountErrorMessage } from './connections';
 
 // What Conexiones says for the investments (docs/plans/ongoing/personal-finance.md): Trade Republic, signed in with
 // the person's phone and PIN, and MyInvestor, read from its mails. One place for their pages and an agent's card
@@ -18,24 +19,32 @@ export function e164Phone(typed: string): string | null {
   let phone = typed.replace(/[\s().-]/g, '');
   if (phone.startsWith('00')) phone = `+${phone.slice(2)}`;
   if (/^[6789]\d{8}$/.test(phone)) phone = `+34${phone}`;
-  return /^\+[1-9]\d{6,14}$/.test(phone) ? phone : null;
+  return isLoginPhone(phone) ? phone : null;
 }
 
 /** A broker's PIN: exactly four digits. */
 export const isPin = (pin: string) => /^\d{4}$/.test(pin);
 
-/** What the person reads when the engine refuses a broker's sign-in, its approval or its removal. */
-export function loginErrorMessage(e: unknown, name: string): string {
-  return accountErrorCode(e) === 'not_in_preview' ? `${name} aún no está disponible en este espacio.` : FAILED;
-}
+/** The refusals the engine words in Spanish for the person (brokers.ts, myInvestorTools.ts): shown as they come. */
+const SAID_BY_THE_ENGINE = new Set(['login_failed', 'bad_phone', 'bad_pin', 'no_mail', 'mail_unavailable']);
 
-/** What the person reads when the engine refuses a provider read from its mails. */
-export function mailSourceErrorMessage(e: unknown, name: string): string {
-  switch (accountErrorCode(e)) {
-    case 'not_in_preview':
-      return `${name} aún no está disponible en este espacio.`;
-    case 'no_mail':
-      return `No encontramos correos de ${name} en tus buzones conectados.`;
+/**
+ * What the person reads when the engine refuses Trade Republic (its sign-in, its approval, its removal) or MyInvestor
+ * (read from its mails): the engine's own words where it has them, the codes every connection shares as banks say them.
+ */
+export function investmentErrorMessage(e: unknown, name: string): string {
+  const code = accountErrorCode(e);
+  if (code === 'not_in_preview') return `${name} aún no está disponible en este espacio.`;
+  if (SAID_BY_THE_ENGINE.has(code) && e instanceof EngineError && e.message) return e.message;
+  switch (code) {
+    case 'provider_unavailable':
+    case 'not_owner':
+    case 'unauthorized':
+    case 'not_configured':
+    case 'unreachable':
+    case 'not_yours':
+    case 'not_found':
+      return accountErrorMessage(e);
     default:
       return FAILED;
   }

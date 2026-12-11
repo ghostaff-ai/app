@@ -41,13 +41,14 @@ export function useBankConnect(orgId: string | null) {
                 : 'failed';
         }
         if (result === 'ok') success();
-        // Every screen showing connections reads them again.
-        await reload();
         return result;
       } catch (e) {
         signInWindow.close();
         throw e;
       } finally {
+        // Every screen showing connections reads them again, a finish that failed on the way back included: the
+        // engine may have kept the bank before the answer was lost.
+        await reload();
         setBusy(null);
       }
     },

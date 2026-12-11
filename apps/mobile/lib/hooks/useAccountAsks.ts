@@ -69,7 +69,7 @@ export function asksToResume(messages: readonly ChatMessage[], ready: (ask: Acco
   if (!latest || latest.state !== 'done') return [];
   return latest.parts
     .filter(isAccountAskPart)
-    // A card for another mailbox goes on only once its own form connects one: the agent «has» mail already.
+    // A card for another mailbox or bank goes on only once its own form or picker connects one: the agent «has» it already.
     .filter((a) => a.status === 'open' && a.need !== 'unsupported' && !a.another && ready(a, latest.authorAgentId))
     .map((a) => ({ threadId: latest.threadId, askId: a.askId }));
 }

@@ -6,7 +6,7 @@ import { Button, ErrorText, Field } from '@/components/ui';
 import { accountErrorCode } from '@/lib/connections';
 import { success } from '@/lib/haptics';
 import { reloadConnections, useEngine } from '@/lib/hooks/useConnections';
-import { e164Phone, isPin, loginErrorMessage } from '@/lib/investments';
+import { e164Phone, investmentErrorMessage, isPin } from '@/lib/investments';
 import { usePalette } from '@/lib/theme';
 
 // Connecting Trade Republic (docs/plans/ongoing/personal-finance.md): Conexiones › Trade Republic, and the card an
@@ -88,7 +88,7 @@ export function TradeRepublicForm({
       setStep('done');
     } catch (e) {
       if (!alive.current) return;
-      setError(loginErrorMessage(e, name));
+      setError(investmentErrorMessage(e, name));
       setStep('unfinished');
     }
   }, []);
@@ -110,7 +110,7 @@ export function TradeRepublicForm({
           if (isGone(e)) result = 'expired';
           else if (PASSING.has(accountErrorCode(e))) result = 'waiting';
           else {
-            setError(loginErrorMessage(e, name));
+            setError(investmentErrorMessage(e, name));
             setStep(relogin ? 'expired' : 'form');
             return;
           }
@@ -138,7 +138,7 @@ export function TradeRepublicForm({
         if (alive.current) wait(pendingId);
       } catch (e) {
         if (!alive.current) return;
-        setError(loginErrorMessage(e, name));
+        setError(investmentErrorMessage(e, name));
         setStep(login ? 'form' : 'expired');
       }
     },

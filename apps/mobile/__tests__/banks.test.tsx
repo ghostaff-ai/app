@@ -174,6 +174,17 @@ describe('connecting a bank', () => {
 
   });
 
+  it('a finish that fails on the way back still reads the connections again: the bank may be connected', async () => {
+    mockFinish.mockRejectedValueOnce(new EngineError('unreachable', 0, 'offline'));
+    await render(<BanksScreen />);
+    await openPicker('Conectar un banco');
+    await act(async () => {
+      await fireEvent.press(screen.getByTestId('bank-pick-CaixaBank'));
+    });
+    expect(mockFinish).toHaveBeenCalled();
+    expect(mockReload).toHaveBeenCalled();
+  });
+
   it('closing the bank\'s page says nothing, as with any other account', async () => {
     mockAuth.mockResolvedValue({ type: 'cancel' });
     await render(<BanksScreen />);

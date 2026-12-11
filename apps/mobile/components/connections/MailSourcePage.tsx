@@ -8,7 +8,7 @@ import { CheckCircle, Icon, LockSimple, WarningCircle } from '@/components/icons
 import { Button, ErrorText, ListRow, ListSection, Notice } from '@/components/ui';
 import { success } from '@/lib/haptics';
 import { reloadConnections, useConnections, useEngine } from '@/lib/hooks/useConnections';
-import { CONNECTED_NOTE, mailboxesOf, mailSourceErrorMessage, sourceMailbox } from '@/lib/investments';
+import { CONNECTED_NOTE, investmentErrorMessage, mailboxesOf, sourceMailbox } from '@/lib/investments';
 import { DESKTOP_PAGE, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePalette } from '@/lib/theme';
@@ -51,7 +51,7 @@ export function MailSourceConnect({ orgId, provider, onConnected }: { orgId: str
       await reloadConnections();
       await onConnected();
     } catch (e) {
-      setError(mailSourceErrorMessage(e, connector.name));
+      setError(investmentErrorMessage(e, connector.name));
     } finally {
       setBusy(false);
     }
@@ -96,7 +96,7 @@ export default function MailSourcePage({ provider }: { provider: AccountProvider
       setConfirm(false);
       await reload();
     } catch (e) {
-      setNote({ text: mailSourceErrorMessage(e, connector.name), ok: false });
+      setNote({ text: investmentErrorMessage(e, connector.name), ok: false });
     } finally {
       setRemoving(false);
     }

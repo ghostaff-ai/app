@@ -26,7 +26,8 @@ const CARD_BANKS = 6;
 const catalogue = (id: string | undefined) => (id ? ((CONNECTORS as readonly CatalogueConnector[]).find((c) => c.id === id) ?? null) : null);
 
 function titleOf(ask: AccountAskPart): string {
-  if (ask.another) return 'Conectar otro buzón';
+  // A bank's: another one, or one of them whose consent is over (the agent «has» banks while any one works).
+  if (ask.another) return isBankAsk(ask) ? 'Conectar otro banco o renovar uno' : 'Conectar otro buzón';
   switch (ask.need) {
     case 'reconnect':
       return `${ask.name} ya no me da acceso`;
@@ -41,7 +42,7 @@ function titleOf(ask: AccountAskPart): string {
 
 function buttonOf(ask: AccountAskPart): string {
   if (isMailboxAsk(ask)) return ask.another ? 'Conectar otro buzón' : ask.need === 'reconnect' ? 'Volver a poner la contraseña' : 'Conectar tu correo';
-  if (isBankAsk(ask) && ask.need !== 'grant') return ask.need === 'reconnect' ? 'Volver a conectar tu banco' : 'Conectar tu banco';
+  if (isBankAsk(ask) && ask.need !== 'grant') return ask.another ? 'Elegir el banco' : ask.need === 'reconnect' ? 'Volver a conectar tu banco' : 'Conectar tu banco';
   switch (ask.need) {
     case 'reconnect':
       return 'Volver a conectar';

@@ -9,6 +9,7 @@ import {
   CONNECTORS,
   type LimitWindow,
   type MonthSpend,
+  offeredConnectors,
 } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
 
@@ -346,7 +347,7 @@ export function connectorSections(connected: ReadonlySet<string>, search = '', p
     const text = fold(`${c.name} ${c.title} ${c.reach} ${c.area}`);
     return words.every((w) => text.includes(w));
   };
-  const all = (CONNECTORS as readonly CatalogueConnector[]).filter((c) => (!c.preview || previews.includes(c.id)) && matches(c));
+  const all = offeredConnectors(previews).filter(matches);
   const sections: ConnectorSection[] = [{ title: 'Conectadas', connectors: all.filter((c) => connected.has(c.id)) }];
   for (const area of CONNECTOR_AREAS) {
     sections.push({ title: area, connectors: all.filter((c) => c.area === area && !connected.has(c.id)) });
