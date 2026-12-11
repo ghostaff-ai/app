@@ -13,7 +13,8 @@ import { useConnections, useEngine } from './useConnections';
 // goes on: right after the press, or, when an owner connected it elsewhere,
 // as soon as this chat sees it, if the card is in the agent's latest message.
 // The engine checks it all again and goes on once, whoever asks.
-// A mailbox (its form) and a bank (its picker) connect in the card itself; then accountIn gives it to the agent.
+// A mailbox (its form), a bank (its picker), Trade Republic (its login) and MyInvestor (its mails) connect in the
+// card itself; then accountIn gives it to the agent.
 
 /** What a chat screen lets an agent's card asking for an account do (AccountAskCard). */
 export interface AskControls {
@@ -30,8 +31,9 @@ export interface AskControls {
   /** Connects, gives or asks for it; resolves with what went wrong, if anything. */
   act(ask: AccountAskPart): Promise<string | null>;
   /**
-   * An account the card itself just connected, a mailbox by its form (mail-from-direccion.md) or a bank by its
-   * picker (personal-finance.md): gives it to the agent that asked if it doesn't have it yet, and lets it go on.
+   * An account the card itself just connected, a mailbox by its form (mail-from-direccion.md), a bank by its picker,
+   * Trade Republic by its login or MyInvestor from its mails (personal-finance.md): gives it to the agent that asked
+   * if it doesn't have it yet, and lets it go on.
    * Resolves with what went wrong, if anything.
    */
   accountIn(ask: AccountAskPart): Promise<string | null>;
@@ -43,13 +45,21 @@ export interface AskControls {
   offerPassword(password: string): boolean;
 }
 
+/** Whether a card asks for a connector of this kind. */
+const asksForKind = (ask: AccountAskPart, kind: string): boolean =>
+  !!ask.connector && (ACCOUNT_PROVIDERS as readonly string[]).includes(ask.connector) && connectorFor(ask.connector as AccountProvider).kind === kind;
+
 /** A card asking for a mailbox, which connects with its own form rather than a sign-in. */
-export const isMailboxAsk = (ask: AccountAskPart): boolean =>
-  !!ask.connector && (ACCOUNT_PROVIDERS as readonly string[]).includes(ask.connector) && connectorFor(ask.connector as AccountProvider).kind === 'imap';
+export const isMailboxAsk = (ask: AccountAskPart): boolean => asksForKind(ask, 'imap');
 
 /** A card asking for a bank, which connects by picking the bank first (BankPicker). */
-export const isBankAsk = (ask: AccountAskPart): boolean =>
-  !!ask.connector && (ACCOUNT_PROVIDERS as readonly string[]).includes(ask.connector) && connectorFor(ask.connector as AccountProvider).kind === 'bank';
+export const isBankAsk = (ask: AccountAskPart): boolean => asksForKind(ask, 'bank');
+
+/** A card asking for a broker signed in with its own login (Trade Republic: TradeRepublicForm). */
+export const isLoginAsk = (ask: AccountAskPart): boolean => asksForKind(ask, 'login');
+
+/** A card asking for a provider read from its mails (MyInvestor: MailSourceConnect). */
+export const isMailSourceAsk = (ask: AccountAskPart): boolean => asksForKind(ask, 'mail');
 
 type Where = { threadId: string; agentId: string | null };
 

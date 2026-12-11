@@ -7,6 +7,7 @@ import type { GuideAnswer, GuideCheckOutcome, GuideCheckValues, GuidePhoto, Guid
 import type {
   CardOrigin,
   AccountConnectResult,
+  LoginConfirmResult,
   Agent,
   AgentAccess,
   AgentGhost,
@@ -991,6 +992,40 @@ export async function connectMailSource(engine: EngineAccess, input: { orgId: st
 /** Removes a provider read from its mails; the mailbox stays connected. */
 export async function disconnectMailSource(engine: EngineAccess, orgId: string, provider: AccountProvider): Promise<void> {
   await callEngine(engine, 'DELETE', `/connections/mail-sources/${encodeURIComponent(provider)}?org=${encodeURIComponent(orgId)}`);
+}
+
+// Brokers signed in with the person's own login (personal-finance.md): Trade Republic. Owners of an organisation in
+// the card's preview only. The phone and the PIN go to the engine once and live in its vault; the broker then asks
+// the person to approve the access in its own app, and `confirmLogin` says whether they did. Later sign-ins
+// (`reloginLogin`) use what the engine keeps, so the person only approves again. The app reads the broker as a
+// connection like any other (`provider` the broker, `method` `login`).
+
+/** Starts a broker's sign-in with the person's phone and PIN; the broker then asks them to approve it in its app. */
+export async function connectLogin(
+  engine: EngineAccess,
+  input: { orgId: string; provider: AccountProvider; phone: string; pin: string },
+): Promise<{ pendingId: string }> {
+  const { orgId, provider, phone, pin } = input;
+  const { pendingId } = await callEngine<{ pendingId: string }>(engine, 'POST', `/connections/logins/${encodeURIComponent(provider)}`, { orgId, phone, pin }, ENGINE_TIMEOUT_MS.slow);
+  return { pendingId };
+}
+
+/** Whether the person approved the pending sign-in in the broker's app; only who started it may ask (`not_yours`). */
+export async function confirmLogin(engine: EngineAccess, input: { orgId: string; provider: AccountProvider; pendingId: string }): Promise<LoginConfirmResult> {
+  const { orgId, provider, pendingId } = input;
+  const { result } = await callEngine<{ result: LoginConfirmResult }>(engine, 'POST', `/connections/logins/${encodeURIComponent(provider)}/confirm`, { orgId, pendingId }, ENGINE_TIMEOUT_MS.slow);
+  return result;
+}
+
+/** Signs in at the broker again with the phone and PIN the engine keeps: the person only approves it. */
+export async function reloginLogin(engine: EngineAccess, input: { orgId: string; provider: AccountProvider }): Promise<{ pendingId: string }> {
+  const { pendingId } = await callEngine<{ pendingId: string }>(engine, 'POST', `/connections/logins/${encodeURIComponent(input.provider)}/relogin`, { orgId: input.orgId }, ENGINE_TIMEOUT_MS.slow);
+  return { pendingId };
+}
+
+/** Removes a broker: its login gone from the vault and its connection with it. */
+export async function disconnectLogin(engine: EngineAccess, orgId: string, provider: AccountProvider): Promise<void> {
+  await callEngine(engine, 'DELETE', `/connections/logins/${encodeURIComponent(provider)}?org=${encodeURIComponent(orgId)}`);
 }
 
 /** Removes one AI account and deletes its key or token from the vault. */

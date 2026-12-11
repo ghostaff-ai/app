@@ -224,6 +224,14 @@ export interface BankSettings {
   accounts: { label: string }[];
 }
 
+/**
+ * A provider read from its mails (MyInvestor; apps/engine/src/myInvestorTools.ts): the connected mailbox (its
+ * connection's id) the engine reads them from.
+ */
+export interface MailSourceSettings {
+  mailboxId: string;
+}
+
 export interface Connection {
   id: string;
   orgId: string;
@@ -232,8 +240,8 @@ export interface Connection {
   method: ConnectionMethod;
   /** What the app shows to recognise it: a key's last 4 characters, the project, or the account's email. */
   hint: string;
-  /** A cloud project's project and region; an account's granted scopes; a guided access's app; a mailbox's server (mail.ts); a bank's accounts (BankSettings); empty for a key. */
-  settings: { project?: string; region?: string; scopes?: string[]; app?: string } & Partial<MailboxSettings> & Partial<BankSettings>;
+  /** A cloud project's project and region; an account's granted scopes; a guided access's app; a mailbox's server (mail.ts); a bank's accounts (BankSettings); the mailbox a provider is read from (MailSourceSettings); empty for a key. */
+  settings: { project?: string; region?: string; scopes?: string[]; app?: string } & Partial<MailboxSettings> & Partial<BankSettings> & Partial<MailSourceSettings>;
   /** The agent a guided access belongs to (it is that agent's own identity in the app); null for every other kind, or once the agent is gone. */
   agentId: string | null;
   status: 'ok' | 'failing';
@@ -274,6 +282,12 @@ export type ClaudeSessionEvent =
  * app (`?connected=<provider>&result=<result>`).
  */
 export type AccountConnectResult = 'ok' | 'denied' | 'missing_scopes' | 'expired' | 'failed';
+
+/**
+ * Whether the person approved a broker's sign-in in the broker's own app (personal-finance.md): `waiting` until they
+ * do, `expired` once the broker gave up on it.
+ */
+export type LoginConfirmResult = 'ok' | 'waiting' | 'expired';
 
 /** EU regions where Vertex AI serves Claude. The first is the default. */
 export const VERTEX_EU_REGIONS = ['europe-west1', 'europe-west4'] as const;

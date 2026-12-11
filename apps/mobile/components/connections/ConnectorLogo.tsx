@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { Bank, EnvelopeSimple, Icon, Key } from '@/components/icons';
+import { Bank, ChartLineUp, EnvelopeSimple, Icon, Key } from '@/components/icons';
 import { BRAND_LOGOS } from '@/lib/brandLogos';
 import { keyMaker } from '@/lib/keys';
 import { usePalette } from '@/lib/theme';
@@ -23,6 +23,8 @@ export function ConnectorLogo({ id, name, size = 40 }: { id: string; name: strin
   if (id === 'correo') return <GlyphTile icon={EnvelopeSimple} size={size} />;
   // Banks are any bank's, the way a mailbox is any provider's: a bank's front.
   if (id === 'banco') return <GlyphTile icon={Bank} size={size} />;
+  // The brokers have no mark in simple-icons: a rising line, for what they hold.
+  if (id === 'traderepublic' || id === 'myinvestor') return <GlyphTile icon={ChartLineUp} size={size} />;
   if (!logo)
     return (
       <View

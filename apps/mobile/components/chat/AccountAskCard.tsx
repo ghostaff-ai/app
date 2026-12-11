@@ -1,10 +1,12 @@
-import { type AccountAskPart, type CatalogueConnector, CONNECTORS } from '@ghostaff/shared';
+import { type AccountAskPart, type AccountProvider, type CatalogueConnector, CONNECTORS } from '@ghostaff/shared';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { BankPicker } from '@/components/connections/BankPicker';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { MailboxForm } from '@/components/connections/MailboxForm';
-import { type AskControls, isBankAsk, isMailboxAsk } from '@/lib/hooks/useAccountAsks';
+import { MailSourceConnect } from '@/components/connections/MailSourcePage';
+import { TradeRepublicForm } from '@/components/connections/TradeRepublicForm';
+import { type AskControls, isBankAsk, isLoginAsk, isMailboxAsk, isMailSourceAsk } from '@/lib/hooks/useAccountAsks';
 
 // An agent asking for an account it lacks (docs/plans/ongoing/connector-in-
 // chat.md): what it needs and why, and one button for whoever can get it. An
@@ -15,6 +17,8 @@ import { type AskControls, isBankAsk, isMailboxAsk } from '@/lib/hooks/useAccoun
 // provider's steps and takes the password in a secure field; an app password pasted in the chat lands there.
 // A bank connects in the card too (personal-finance.md): its button opens the bank picker, and picking one signs in
 // there; once it's connected the agent gets it and goes on, as with a mailbox.
+// Trade Republic connects in the card with its login form (or, once it stopped answering, only its approval in the
+// app), and MyInvestor with the «Conectar» that reads it from the mailbox's mails (or the way to Correo first).
 
 /** The banks a card shows before a search: the usual ones and a few more, so the chat stays short. */
 const CARD_BANKS = 6;
@@ -70,7 +74,11 @@ export function AccountAskCard({ ask, controls, writing = false }: { ask: Accoun
   const mailbox = isMailboxAsk(ask) && ask.need !== 'grant';
   // A bank to connect or fix: the bank picker, opened by its button.
   const bank = isBankAsk(ask) && ask.need !== 'grant';
-  const inCard = mailbox || bank;
+  // Trade Republic: its login, or only the approval again once it stopped answering.
+  const login = isLoginAsk(ask) && ask.need !== 'grant';
+  // MyInvestor: read from a connected mailbox's mails.
+  const mailSource = isMailSourceAsk(ask) && ask.need !== 'grant';
+  const inCard = mailbox || bank || login || mailSource;
   const offered = controls?.offered(ask.askId);
   const [formOpen, setFormOpen] = useState(false);
   const [banking, setBanking] = useState<string | null>(null);
@@ -79,6 +87,8 @@ export function AccountAskCard({ ask, controls, writing = false }: { ask: Accoun
   const formReady = canPress && !connected && !!controls?.orgId;
   const showForm = mailbox && formReady && (formOpen || !!offered);
   const showBanks = bank && formReady && formOpen;
+  const showLogin = login && formReady && formOpen;
+  const showMailSource = mailSource && formReady && formOpen;
 
   const accountIn = async () => {
     if (!controls) return;
@@ -145,7 +155,7 @@ export function AccountAskCard({ ask, controls, writing = false }: { ask: Accoun
         <Text className="ml-2.5 shrink text-footnote font-semibold text-ink">{titleOf(ask)}</Text>
       </View>
       {ask.why ? <Text className="mt-1.5 text-caption text-muted">{ask.why}</Text> : null}
-      {connector?.before && ask.need === 'connect' && !done && cannot === null && !showForm && !showBanks ? <Text className="mt-1 text-caption text-muted">{connector.before}</Text> : null}
+      {connector?.before && ask.need === 'connect' && !done && cannot === null && !showForm && !showBanks && !showLogin && !showMailSource ? <Text className="mt-1 text-caption text-muted">{connector.before}</Text> : null}
       {status ? (
         <Text accessibilityLiveRegion="polite" className={`mt-2 text-caption ${done ? 'text-ok' : 'text-muted'}`}>
           {status}
@@ -158,6 +168,14 @@ export function AccountAskCard({ ask, controls, writing = false }: { ask: Accoun
       ) : showBanks ? (
         <View className="mt-3">
           <BankPicker orgId={controls!.orgId!} busy={banking} limit={CARD_BANKS} onPick={(name) => void pickBank(name)} />
+        </View>
+      ) : showLogin ? (
+        <View className="mt-3">
+          <TradeRepublicForm orgId={controls!.orgId!} relogin={ask.need === 'reconnect'} onConnected={accountIn} />
+        </View>
+      ) : showMailSource ? (
+        <View className="mt-3">
+          <MailSourceConnect orgId={controls!.orgId!} provider={ask.connector as AccountProvider} onConnected={accountIn} />
         </View>
       ) : canPress ? (
         <Pressable
