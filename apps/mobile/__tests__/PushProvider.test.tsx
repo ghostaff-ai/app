@@ -330,6 +330,12 @@ describe('signing out', () => {
     expect(mockSupabase.auth.signOut).toHaveBeenCalledTimes(1);
   });
 
+  it('signs out only this device, never the person\'s other sessions', async () => {
+    await signedInApp();
+    await act(async () => auth?.signOut());
+    expect(mockSupabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
+
   it("signs out when forgetting fails, and doesn't wait past the bound when it stalls", async () => {
     await AsyncStorage.setItem('ghostaff.pushToken', 'tok-1');
     await signedInApp();

@@ -104,7 +104,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             .GoogleSignin.signOut()
             .catch(() => undefined);
         }
-        const { error } = await supabase.auth.signOut();
+        // This device only: supabase-js's default ends every session of the person, and a
+        // sign-out on the web left the phone with a token the engine refused (2026-12-11).
+        const { error } = await supabase.auth.signOut({ scope: 'local' });
         if (error) throw error;
       },
     }),
