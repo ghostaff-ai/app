@@ -392,10 +392,11 @@ export type DevicePlatform = 'ios' | 'android';
 /**
  * What a push carries besides its title and body: never a message's text, only
  * where a tap goes (`/chat/<agentId>`, `/conversacion/<threadId>`,
- * `/decisiones`) and, when it belongs to one, the organisation to open it in.
+ * `/decisiones`, a notice's screen such as `/empresa/conexiones/banco`) and,
+ * when it belongs to one, the organisation to open it in.
  */
 export interface PushData {
-  kind: 'reply' | 'daily';
+  kind: 'reply' | 'daily' | 'notice';
   orgId?: string;
   route: string;
 }

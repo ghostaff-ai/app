@@ -1323,6 +1323,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   chat_with: { reach: 'not_a_setting' },
   connections_place_last: { reach: 'not_a_setting' },
   daily_push_candidates: { reach: 'not_a_setting' },
+  queue_notice: { reach: 'not_a_setting' },
   guided_secret_orphans_due: { reach: 'not_a_setting' },
   queue_guided_secret_of_connection: { reach: 'not_a_setting' },
   queue_guided_secret_of_guide: { reach: 'not_a_setting' },

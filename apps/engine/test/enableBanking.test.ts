@@ -72,6 +72,7 @@ describe('EnableBanking', () => {
     expect(JSON.parse((calls[0] as Call).body)).toEqual({ code: 'code-1' });
     expect(s).toEqual({
       sessionId: 'sess-0001',
+      bank: 'Banco Ejemplo',
       validUntil: '2027-06-09T10:00:00Z',
       accounts: [
         { uid: 'uid-cc', name: 'Cuenta Ejemplo', currency: 'EUR', ibanLast4: '5678', kind: 'current' },
@@ -79,6 +80,12 @@ describe('EnableBanking', () => {
       ],
     });
     expect(JSON.stringify(s)).not.toContain('ES0000');
+  });
+
+  it('createSession says no bank when the answer names none', async () => {
+    const { aspsp: _aspsp, ...rest } = fx('eb-session');
+    const { eb } = client([{ json: rest }]);
+    expect((await eb.createSession('code-1')).bank).toBeNull();
   });
 
   it('session returns status and validity as the bank reports them', async () => {

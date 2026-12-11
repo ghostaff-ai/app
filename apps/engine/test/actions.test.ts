@@ -456,6 +456,31 @@ describe('approving a write through a guided access', () => {
     expect(out).toEqual({ status: 'done', result: 'Borrador para luis@example.test' });
   });
 
+  it('runs with the finance tools too, the same seam as the chat', async () => {
+    const r = { ...record(null), tool: 'banco_cuentas', input: {}, label: 'Leer' };
+    const finance = async (): Promise<AgentTools> => ({
+      ...NO_TOOLS,
+      specs: [{ name: 'banco_cuentas', description: '', input_schema: { type: 'object', properties: {} } }],
+      run: async (name) => (name === 'banco_cuentas' ? { content: 'CaixaBank: 10,00 EUR', isError: false } : NO_TOOLS.run(name, {})),
+    });
+    const out = await approveAction({ actions: store(r), toolsFor: async () => NO_TOOLS, financeToolsFor: finance }, 'ana', ACTION);
+    expect(out).toEqual({ status: 'done', result: 'CaixaBank: 10,00 EUR' });
+  });
+
+  it('the finance tools failing never fail an approval', async () => {
+    const r = { ...record(null), tool: 'correo_borrador', input: { to: ['luis@example.test'], subject: 'Hola', text: 'Qué tal' }, label: 'Dejar un borrador' };
+    const mail = async (): Promise<AgentTools> => ({
+      ...NO_TOOLS,
+      specs: [{ name: 'correo_borrador', description: '', input_schema: { type: 'object', properties: {} } }],
+      run: async () => ({ content: 'Borrador guardado', isError: false }),
+    });
+    const finance = async (): Promise<AgentTools> => {
+      throw new Error('database down');
+    };
+    const out = await approveAction({ actions: store(r), toolsFor: async () => NO_TOOLS, mailToolsFor: mail, financeToolsFor: finance }, 'ana', ACTION);
+    expect(out).toEqual({ status: 'done', result: 'Borrador guardado' });
+  });
+
   it('an action with no agent gets no guided tools', async () => {
     const asked: string[] = [];
     const out = await approveAction({ actions: store(record(null)), toolsFor: async () => NO_TOOLS, guidedToolsFor: guidedOf(asked) }, 'ana', ACTION);

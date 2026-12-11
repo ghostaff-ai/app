@@ -13,6 +13,7 @@ import { cors } from 'hono/cors';
 import { type ClaudeSession, type ClaudeSessionDeps, claudeSession, MAX_MESSAGE } from './claudeSession';
 import { type AccountDeps, disconnectAccount, finishAccountConnect, returnFromProvider, startAccountConnect } from './accounts';
 import { connectMailbox, disconnectMailbox, lookupMailServer, type MailboxDeps } from './mailboxes';
+import { type BankDeps, disconnectBank, finishBankConnect, listBanks, startBankConnect } from './banks';
 import { type ActionDeps, approveAction, rejectAction, undoAction } from './actions';
 import { CONNECTORS } from '@ghostaff/shared';
 import { agentHello, answerWaiting, type ChatDeps, replyInThread, resumeInThread } from './chat';
@@ -111,6 +112,8 @@ export interface AppDeps extends Deps {
   recordPush?: RecordPushDeps;
   /** Mailboxes connected with an address and a password (mailboxes.ts); off when not configured. */
   mailboxes?: MailboxDeps;
+  /** Banks read over PSD2 through Enable Banking (banks.ts); off when not configured. */
+  banks?: BankDeps;
 }
 
 /** What both of Ghostaff's Meta channels have: the webhook's keys and the calls back. */
@@ -592,6 +595,30 @@ export function createApp(deps: AppDeps) {
   });
   app.delete('/connections/mailboxes/:id', async (c) => {
     await disconnectMailbox(mailboxes(), c.get('userId'), c.req.query('org'), c.req.param('id'));
+    return c.json({ ok: true });
+  });
+
+  // Banks (banks.ts), owners of an organisation in the card's preview only: the banks there are, the bank's sign-in,
+  // then the code it sent back (through /connections/oauth/banco/callback) made a session. Nothing secret is echoed.
+  const banks = () => {
+    if (!deps.banks) throw new Refusal(503, 'unavailable', 'banks are off here');
+    return deps.banks;
+  };
+  app.get('/connections/banks/list', async (c) => c.json(await listBanks(banks(), c.get('userId'), c.req.query('org'))));
+  app.post('/connections/banks/start', async (c) => {
+    const b = banks();
+    const body = await c.req.json().catch(() => null);
+    c.header('Cache-Control', 'no-store');
+    return c.json(await startBankConnect(b, c.get('userId'), body));
+  });
+  app.post('/connections/banks/finish', async (c) => {
+    const b = banks();
+    const body = await c.req.json().catch(() => null);
+    c.header('Cache-Control', 'no-store');
+    return c.json(await finishBankConnect(b, c.get('userId'), body));
+  });
+  app.delete('/connections/banks/:id', async (c) => {
+    await disconnectBank(banks(), c.get('userId'), c.req.query('org'), c.req.param('id'));
     return c.json({ ok: true });
   });
 

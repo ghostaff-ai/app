@@ -75,6 +75,7 @@ function setup(
     asks?: AskStore;
     guidedToolsFor?: (orgId: string, agentId: string) => Promise<AgentTools>;
     mailToolsFor?: ChatDeps['mailToolsFor'];
+    financeToolsFor?: ChatDeps['financeToolsFor'];
     decisions?: DecisionOpener;
     /** What the agent already summarised of the thread. */
     summary?: ConversationSummary;
@@ -206,6 +207,7 @@ function setup(
       asks: opts.asks,
       guidedToolsFor: opts.guidedToolsFor,
       mailToolsFor: opts.mailToolsFor,
+      financeToolsFor: opts.financeToolsFor,
       decisions: opts.decisions,
       memory: opts.memory,
       photos: opts.photos,
@@ -839,6 +841,27 @@ describe('a draft’s trial, «Probar» (agent-builder.md, slice 3)', () => {
     // The conversation keeps a line pointing at the card; the turn is the main agent's to pay.
     expect(updates.at(-1)).toMatchObject({ text: trialPointer('Facturas') });
     expect(used[0]).toMatchObject({ agentId: AGENT, orgId: ORG });
+  });
+
+  it('reads the bank in the trial of a draft given it', async () => {
+    const db = fakeSupabase({ agent_drafts: [{ ...draft, accounts: ['banco'] }] });
+    const { call, asked } = setup({
+      agent: direccion,
+      tools,
+      asPerson: () => db.client,
+      financeToolsFor: async () => ({
+        ...NO_TOOLS,
+        specs: [{ name: 'banco_movimientos', description: '', input_schema: { type: 'object', properties: {} } }],
+        accounts: ['Banco CaixaBank'],
+        accountProviders: ['banco'],
+        providerOf: (name) => (name === 'banco_movimientos' ? 'banco' : undefined),
+        writes: () => false,
+      }),
+      write: async ({ onText }) => onText('Miraría tus movimientos.'),
+    });
+    expect((await call('ana', `/agent-drafts/${DRAFT}/trial`)).status).toBe(200);
+    expect(toolNames(asked[0])).toContain('banco_movimientos');
+    expect(toolNames(asked[0])).not.toContain('google_calendar_list_events');
   });
 
   it('refuses a draft without a name and instructions, before any turn', async () => {
@@ -1646,6 +1669,52 @@ describe("the organisation's mailboxes in the chat (mail-from-direccion.md)", ()
   it('that cannot be read cost the agent only those tools, not the reply', async () => {
     const { call, updates } = setup({
       mailToolsFor: async () => {
+        throw new Error('database down');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(updates.at(-1)).toMatchObject({ state: 'done', text: 'Vamos bien.' });
+  });
+});
+
+describe('the finance tools in the chat (personal-finance.md)', () => {
+  const finance: ChatDeps['financeToolsFor'] = async () => ({
+    ...NO_TOOLS,
+    specs: [{ name: 'banco_cuentas', description: '', input_schema: { type: 'object', properties: {} } }],
+    accounts: ['Banco CaixaBank: saldos y movimientos, solo leer (herramientas banco_*)'],
+    accountProviders: ['banco'],
+    providerOf: (name) => (name === 'banco_cuentas' ? 'banco' : undefined),
+    writes: () => false,
+    run: async () => ({ content: 'CaixaBank: 10,00 EUR', isError: false }),
+  });
+  const toolNames = (asked: Array<{ system: string }>) => (asked[0] as unknown as { tools: AgentTools }).tools.specs.map((x) => x.name);
+
+  it('reach an agent an owner gave the bank', async () => {
+    const told: unknown[] = [];
+    const { call, asked } = setup({
+      agent: { ...finanzas, accounts: ['banco'] },
+      financeToolsFor: finance,
+      write: async ({ tools: t, onText }) => {
+        told.push(await t.run('banco_cuentas', {}));
+        onText('Tienes 10 €.');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(asked)).toContain('banco_cuentas');
+    expect(asked[0]?.system).toContain('Banco CaixaBank');
+    expect(told).toEqual([{ content: 'CaixaBank: 10,00 EUR', isError: false }]);
+  });
+
+  it('not an agent with every account: a bank must be given by name', async () => {
+    const { call, asked } = setup({ agent: { ...finanzas, accounts: null }, financeToolsFor: finance });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(asked)).not.toContain('banco_cuentas');
+    expect(asked[0]?.system).not.toContain('CaixaBank');
+  });
+
+  it('that cannot be read cost the agent only those tools, not the reply', async () => {
+    const { call, updates } = setup({
+      financeToolsFor: async () => {
         throw new Error('database down');
       },
     });

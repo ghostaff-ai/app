@@ -1,6 +1,7 @@
-// Push notifications, the engine's side: drain the outbox to the phones, and
-// once a day queue the one that says what waits. Only names leave in a payload
-// (the agent's, the organisation's), never message or card text.
+// Push notifications, the engine's side: drain the outbox to the phones, once a
+// day queue the one that says what waits, and queue the engine's notices (something
+// an owner has to do: a bank's consent to renew). Only names leave in a payload
+// (the agent's, the organisation's, a bank's), never message or card text.
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -13,7 +14,7 @@ export interface OutboxRow {
   id: string;
   userId: string;
   orgId: string | null;
-  kind: 'reply' | 'daily';
+  kind: 'reply' | 'daily' | 'notice';
   title: string;
   body: string;
   data: Record<string, string>;
@@ -53,6 +54,25 @@ export interface OutboxStore {
   dailyCandidates(): Promise<Candidate[]>;
   /** Insert, skipping a person's day that already has its row. */
   queueDaily(rows: DailyRow[]): Promise<void>;
+}
+
+/**
+ * Something one person has to do in an organisation, told once: `key` names it (`bank-expiry:<id>:<day>`), and the
+ * outbox keeps one notice per person and key (migration 20261211100000_push_notices.sql). A tap opens `route`.
+ */
+export interface Notice {
+  userId: string;
+  orgId: string;
+  title: string;
+  body: string;
+  route: string;
+  /** At most 64 characters: it is also the push's collapse id. */
+  key: string;
+}
+
+export interface NoticeOutbox {
+  /** Queues it unless the person has it already or switched the organisation's pushes off; true when queued now. */
+  queueNotice(n: Notice): Promise<boolean>;
 }
 
 /** Failures a row may take before it is closed as `gave_up`. */
@@ -345,6 +365,25 @@ const toRow = (r: Raw): OutboxRow => ({
   collapseId: (r.collapse_id as string | null) ?? null,
   attempts: r.attempts as number,
 });
+
+/** The notices through `queue_notice`, which checks the person's switches and keeps one per key. */
+export function supabaseNoticeOutbox(admin: SupabaseClient): NoticeOutbox {
+  return {
+    async queueNotice(n) {
+      const queued = check(
+        await admin.rpc('queue_notice', {
+          person: n.userId,
+          target_org: n.orgId,
+          push_title: n.title,
+          push_body: n.body,
+          push_data: { kind: 'notice', orgId: n.orgId, route: n.route },
+          notice_key: n.key,
+        }),
+      );
+      return queued === true;
+    },
+  };
+}
 
 export function supabaseOutboxStore(admin: SupabaseClient): OutboxStore {
   return {

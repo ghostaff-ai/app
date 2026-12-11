@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatDeps } from '../src/chat';
 import { runAgentTools } from '../src/runTools';
-import { restrictTo, type AgentTools, type ToolOutcome } from '../src/tools';
+import { mergeAll, NO_TOOLS, restrictTo, type AgentTools, type ToolOutcome } from '../src/tools';
 
 const ok: ToolOutcome = { content: 'ok', isError: false };
 
@@ -66,5 +66,32 @@ describe('runAgentTools', () => {
   it('lists it once the agent was given the bank', async () => {
     const t = await runAgentTools(chat, { orgId: 'o', accounts: ['banco'] });
     expect(names(t)).toEqual(['banco_cuentas']);
+  });
+});
+
+describe('the finance tools in a run (one seam: financeToolsFor)', () => {
+  /** Google from the accounts, the bank from the finance seam. */
+  const google = (): AgentTools => {
+    const f = fixture();
+    return { ...f, specs: f.specs.slice(0, 1), accounts: ['Google'], accountProviders: ['google'], providerOf: (n) => (n === 'calendar_events' ? 'google' : undefined) };
+  };
+  const bank = (): AgentTools => {
+    const f = fixture();
+    return { ...f, specs: f.specs.slice(1), accounts: ['Banco'], accountProviders: ['banco'], providerOf: (n) => (n === 'banco_cuentas' ? 'banco' : undefined) };
+  };
+  const chat = { toolsFor: async () => google(), financeToolsFor: async () => bank() } as unknown as ChatDeps;
+
+  it('reach a run only when its agent was given the bank', async () => {
+    expect(names(await runAgentTools(chat, { orgId: 'o', accounts: null }))).toEqual(['calendar_events']);
+    const given = await runAgentTools(chat, { orgId: 'o', accounts: ['google', 'banco'] });
+    expect(names(given)).toEqual(['calendar_events', 'banco_cuentas']);
+    expect(await given.run('banco_cuentas', {})).toEqual(ok);
+  });
+
+  it('mergeAll leaves out what has no tools, and the base alone is itself', () => {
+    const base = google();
+    expect(mergeAll(base, NO_TOOLS)).toBe(base);
+    expect(names(mergeAll(base, NO_TOOLS, bank()))).toEqual(['calendar_events', 'banco_cuentas']);
+    expect(mergeAll(NO_TOOLS, NO_TOOLS)).toBe(NO_TOOLS);
   });
 });

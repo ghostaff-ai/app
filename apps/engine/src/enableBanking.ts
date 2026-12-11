@@ -23,6 +23,8 @@ export interface EbBank {
 
 export interface EbSession {
   sessionId: string;
+  /** The bank the person authorised, as Enable Banking names it (`aspsp.name`); null if the answer names none. */
+  bank: string | null;
   validUntil: string;
   accounts: { uid: string; name: string | null; currency: string; ibanLast4: string | null; kind: 'current' | 'savings' }[];
 }
@@ -158,6 +160,7 @@ export class EnableBanking {
     const r = await this.call<{
       session_id: string;
       access: { valid_until: string };
+      aspsp?: { name?: string | null } | null;
       accounts?: {
         uid: string;
         name?: string | null;
@@ -168,6 +171,7 @@ export class EnableBanking {
     }>('POST', '/sessions', { code });
     return {
       sessionId: r.session_id,
+      bank: r.aspsp?.name ?? null,
       validUntil: r.access.valid_until,
       accounts: (r.accounts ?? []).map((a) => ({
         uid: a.uid,

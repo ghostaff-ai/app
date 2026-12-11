@@ -952,6 +952,33 @@ export async function disconnectMailbox(engine: EngineAccess, orgId: string, mai
   await callEngine(engine, 'DELETE', `/connections/mailboxes/${encodeURIComponent(mailboxId)}?org=${encodeURIComponent(orgId)}`);
 }
 
+// Banks (docs/plans/ongoing/personal-finance.md): read over PSD2 through Enable Banking, owners of an organisation in
+// the `banco` preview only. The bank's sign-in comes back through the engine to `returnTo` with
+// `?connected=banco&state=…&code=…` (or `&result=denied|failed`), which `finishBankConnect` turns into the connection.
+// The app reads the banks as connections like any other (`provider` `banco`, `hint` the bank's name).
+
+/** The names of the banks that may be connected, for the picker. */
+export async function listBanks(engine: EngineAccess, orgId: string): Promise<string[]> {
+  const { banks } = await callEngine<{ banks: string[] }>(engine, 'GET', `/connections/banks/list?org=${encodeURIComponent(orgId)}`, undefined, ENGINE_TIMEOUT_MS.slow);
+  return banks;
+}
+
+/** The bank's sign-in page, for the bank picked by its name in `listBanks`. */
+export async function startBankConnect(engine: EngineAccess, input: { orgId: string; bank: string; returnTo: string }): Promise<{ url: string }> {
+  return callEngine(engine, 'POST', '/connections/banks/start', input, ENGINE_TIMEOUT_MS.slow);
+}
+
+/** Finishes a bank's connect as the person who started it. */
+export async function finishBankConnect(engine: EngineAccess, input: { state: string; code: string }): Promise<AccountConnectResult> {
+  const { result } = await callEngine<{ result: AccountConnectResult }>(engine, 'POST', '/connections/banks/finish', input, ENGINE_TIMEOUT_MS.slow);
+  return result;
+}
+
+/** Removes one bank: its session at Enable Banking ended, its secret and its connection gone. */
+export async function disconnectBank(engine: EngineAccess, orgId: string, bankId: string): Promise<void> {
+  await callEngine(engine, 'DELETE', `/connections/banks/${encodeURIComponent(bankId)}?org=${encodeURIComponent(orgId)}`);
+}
+
 /** Removes one AI account and deletes its key or token from the vault. */
 export async function disconnectAi(engine: EngineAccess, orgId: string, connectionId: string): Promise<void> {
   await callEngine(engine, 'DELETE', `/connections/ai/${encodeURIComponent(connectionId)}?org=${encodeURIComponent(orgId)}`);

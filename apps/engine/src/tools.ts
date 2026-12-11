@@ -7,6 +7,7 @@
 // run and never from the model.
 
 import { grantedByDefault, type AccountProvider, type EditableField, type WayInPart } from '@ghostaff/shared';
+import { log, nameOnly } from './log';
 
 /** The JSON Schema of a tool's input, as the model sees it. */
 export interface ToolInputSchema {
@@ -165,4 +166,24 @@ export function mergeTools(a: AgentTools, b: AgentTools): AgentTools {
     providerOf: (name) => pick(name).providerOf?.(name),
     run: (name, input) => pick(name).run(name, input),
   };
+}
+
+/**
+ * `base` with each of `more` that has any tool merged after it (the mailboxes', the finance providers'). One
+ * without tools is left out, so `base` alone comes back as it is: restrictTo treats a set without providerOf apart.
+ */
+export function mergeAll(base: AgentTools, ...more: AgentTools[]): AgentTools {
+  return more.reduce((acc, t) => (!t.specs.length ? acc : acc === NO_TOOLS ? t : mergeTools(acc, t)), base);
+}
+
+/**
+ * The finance providers' tools (ChatDeps/ActionDeps `financeToolsFor`, personal-finance.md), or none when they cannot be
+ * read: a reply, a run or an approval never fails on them.
+ */
+export async function financeTools(deps: { financeToolsFor?(orgId: string): Promise<AgentTools> }, orgId: string): Promise<AgentTools> {
+  if (!deps.financeToolsFor) return NO_TOOLS;
+  return deps.financeToolsFor(orgId).catch((e: unknown) => {
+    log.error('engine.finance.tools.failed', { error: nameOnly(e) });
+    return NO_TOOLS;
+  });
 }

@@ -363,6 +363,8 @@ export async function disconnectAccount(deps: AccountDeps, userId: string, orgId
   if (!isAccountProvider(provider)) throw new Refusal(400, 'bad_request', 'unknown provider');
   // A mailbox has its own route, one mailbox at a time, with its password (mailboxes.ts).
   if (connectorFor(provider).kind === 'imap') throw new Refusal(400, 'bad_request', 'a mailbox is removed with DELETE /connections/mailboxes/:id');
+  // So does a bank, one bank at a time, with its session (banks.ts).
+  if (connectorFor(provider).kind === 'bank') throw new Refusal(400, 'bad_request', 'a bank is removed with DELETE /connections/banks/:id');
   await requireOwner(deps.accounts, orgId, userId);
   const name = accountSecretName(orgId as string, provider);
   const stored = await deps.vault.get(name);
