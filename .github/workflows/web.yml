@@ -1,0 +1,25 @@
+name: Web
+
+# ghostaff.ai/app follows develop like the beta app on the phone (beta.yml): once CI
+# has passed on develop, ghostaff-ai/web's Deploy workflow builds its site and this
+# app's web build, each at its newest green develop, and publishes both to Firebase
+# Hosting (ghostaff-ai/web README, «Deploy»; docs/plans/ongoing/desktop-web.md).
+# Google hands its deploy account only to that workflow on develop, so calling it
+# from another branch fails at sign-in. Needs the variable SUPABASE_ANON_KEY_BETA.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: ghostaff.ai
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    uses: ghostaff-ai/web/.github/workflows/deploy.yml@develop
