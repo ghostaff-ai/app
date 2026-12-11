@@ -17,6 +17,8 @@ export interface MiPosition {
   currency: 'EUR' | 'USD';
   lastPrice: number;
   lastPriceDate: string;
+  /** What the operation `lastPrice` comes from was: a purchase or a sale. */
+  lastKind: 'suscripcion' | 'reembolso';
 }
 
 /** dd/mm/yyyy or dd-mm-yyyy to yyyy-mm-dd; null if it is not a real date. */
@@ -114,7 +116,7 @@ export function positionsFrom(ops: MiOperation[]): MiPosition[] {
   const byFund = new Map<string, MiPosition>();
   for (const op of sorted) {
     if (op.kind !== 'suscripcion' && op.kind !== 'reembolso') continue;
-    const p = byFund.get(op.fund) ?? { fund: op.fund, units: 0, invested: 0, currency: op.currency, lastPrice: op.price, lastPriceDate: op.date };
+    const p = byFund.get(op.fund) ?? { fund: op.fund, units: 0, invested: 0, currency: op.currency, lastPrice: op.price, lastPriceDate: op.date, lastKind: op.kind };
     if (op.kind === 'suscripcion') {
       p.units += op.units;
       p.invested += op.amount;
@@ -130,7 +132,25 @@ export function positionsFrom(ops: MiOperation[]): MiPosition[] {
     p.currency = op.currency;
     p.lastPrice = op.price;
     p.lastPriceDate = op.date;
+    p.lastKind = op.kind;
     byFund.set(op.fund, p);
   }
   return [...byFund.values()];
+}
+
+/**
+ * The funds whose mails sell more than they buy at some point, taken by date: their history is missing a purchase
+ * (the mailbox starts after it), so `positionsFrom` would make up a position for them. They are no position at all.
+ */
+export function incompleteFunds(ops: MiOperation[]): Set<string> {
+  const units = new Map<string, number>();
+  const incomplete = new Set<string>();
+  const sorted = ops.map((op, i) => ({ op, i })).sort((a, b) => a.op.date.localeCompare(b.op.date) || a.i - b.i);
+  for (const { op } of sorted) {
+    if (op.kind !== 'suscripcion' && op.kind !== 'reembolso') continue;
+    const left = (units.get(op.fund) ?? 0) + (op.kind === 'suscripcion' ? op.units : -op.units);
+    if (left < -EPS) incomplete.add(op.fund);
+    units.set(op.fund, left);
+  }
+  return incomplete;
 }

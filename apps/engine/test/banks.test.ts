@@ -5,8 +5,9 @@ import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { type Attempt, disconnectAccount, NotConfigured } from '../src/accounts';
 import { createApp } from '../src/app';
-import { type Bank, BankCache, type BankDeps, type BankRecord, type BankStore, bankTools, expiringBanks, warnExpiringBanks } from '../src/banks';
+import { type Bank, type BankDeps, type BankRecord, type BankStore, bankTools, expiringBanks, warnExpiringBanks } from '../src/banks';
 import { EnableBanking } from '../src/enableBanking';
+import { FinanceCache } from '../src/finance';
 import type { Notice } from '../src/notify';
 import { NO_TOOLS, restrictTo, TOOL_OUTPUT_LIMIT } from '../src/tools';
 import { bankSecretName, MemoryVault } from '../src/vault';
@@ -178,7 +179,7 @@ function setup(opts: { preview?: boolean; over?: Parameters<typeof fakeBank>[0];
     },
     publicUrl: 'https://engine.example',
     returnOrigins: ['https://app.example'],
-    cache: new BankCache(),
+    cache: new FinanceCache(),
     now,
   };
   const app = createApp({

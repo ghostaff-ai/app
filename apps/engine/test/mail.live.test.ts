@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import MailComposer from 'nodemailer/lib/mail-composer/index.js';
-import { attachmentOf, checkMailbox, MailboxRefused, type MailboxAccess, type MailNet, openMailbox, PUBLIC_ONLY, readMail, saveDraft, searchMail, withMailbox } from '../src/mail';
+import { attachmentOf, checkMailbox, MailboxRefused, type MailboxAccess, type MailNet, openMailbox, PUBLIC_ONLY, readMail, saveDraft, searchMail, subjectsFrom, withMailbox } from '../src/mail';
 
 const host = process.env.MAIL_TEST_HOST;
 const local: MailNet = { allowPrivate: true, trustAnyCert: true };
@@ -85,5 +85,19 @@ describe.skipIf(!host)('a mailbox over IMAP, live', () => {
         lock.release();
       }
     });
+  });
+
+  it('reads every subject from a sender since a day, oldest first, past the fifty a search shows', async () => {
+    const tag = randomUUID().slice(0, 8);
+    const sender = `avisos-${tag}@example.test`;
+    await withMailbox(ana, local, async (c) => {
+      for (let i = 0; i < 55; i++) {
+        await c.append('INBOX', await raw({ from: sender, to: ana.address, subject: `Operación ${i}`, text: '.' }), [], new Date(Date.UTC(2025, 0, 1 + i)));
+      }
+      await c.append('INBOX', await raw({ from: sender, to: ana.address, subject: 'De antes', text: '.' }), [], new Date('2014-06-01T10:00:00Z'));
+      await c.append('INBOX', await raw({ from: `otro-${tag}@example.test`, to: ana.address, subject: 'De otro', text: '.' }), [], new Date('2025-03-01T10:00:00Z'));
+    });
+    const subjects = await withMailbox(ana, local, (c) => subjectsFrom(c, { from: sender, since: '2015-01-01' }));
+    expect(subjects).toEqual(Array.from({ length: 55 }, (_, i) => `Operación ${i}`));
   });
 });

@@ -13,6 +13,7 @@ import { cors } from 'hono/cors';
 import { type ClaudeSession, type ClaudeSessionDeps, claudeSession, MAX_MESSAGE } from './claudeSession';
 import { type AccountDeps, disconnectAccount, finishAccountConnect, returnFromProvider, startAccountConnect } from './accounts';
 import { connectMailbox, disconnectMailbox, lookupMailServer, type MailboxDeps } from './mailboxes';
+import { connectMailSource, disconnectMailSource, type MyInvestorDeps } from './myInvestorTools';
 import { type BankDeps, disconnectBank, finishBankConnect, listBanks, startBankConnect } from './banks';
 import { type ActionDeps, approveAction, rejectAction, undoAction } from './actions';
 import { CONNECTORS } from '@ghostaff/shared';
@@ -114,6 +115,8 @@ export interface AppDeps extends Deps {
   mailboxes?: MailboxDeps;
   /** Banks read over PSD2 through Enable Banking (banks.ts); off when not configured. */
   banks?: BankDeps;
+  /** MyInvestor read from its operation mails in a connected mailbox (myInvestorTools.ts); off when not configured. */
+  myInvestor?: MyInvestorDeps;
 }
 
 /** What both of Ghostaff's Meta channels have: the webhook's keys and the calls back. */
@@ -619,6 +622,23 @@ export function createApp(deps: AppDeps) {
   });
   app.delete('/connections/banks/:id', async (c) => {
     await disconnectBank(banks(), c.get('userId'), c.req.query('org'), c.req.param('id'));
+    return c.json({ ok: true });
+  });
+
+  // Providers read from the mails they send (myInvestorTools.ts), owners of an organisation in the card's preview only:
+  // the engine picks the mailbox their mails come to. Nothing of the mailbox but its id is echoed.
+  const mailSources = () => {
+    if (!deps.myInvestor) throw new Refusal(503, 'unavailable', 'mail sources are off here');
+    return deps.myInvestor;
+  };
+  app.post('/connections/mail-sources/:provider', async (c) => {
+    const m = mailSources();
+    const body = await c.req.json().catch(() => null);
+    c.header('Cache-Control', 'no-store');
+    return c.json(await connectMailSource(m, c.get('userId'), c.req.param('provider'), body), 201);
+  });
+  app.delete('/connections/mail-sources/:provider', async (c) => {
+    await disconnectMailSource(mailSources(), c.get('userId'), c.req.param('provider'), c.req.query('org'));
     return c.json({ ok: true });
   });
 

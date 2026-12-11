@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseMiSubject, positionsFrom, type MiOperation } from '../src/myInvestorMail.js';
+import { incompleteFunds, parseMiSubject, positionsFrom, type MiOperation } from '../src/myInvestorMail.js';
 
 const subjects = readFileSync(new URL('./fixtures/finance/mi-subjects.txt', import.meta.url), 'utf8')
   .split('\n')
@@ -82,5 +82,21 @@ describe('positionsFrom', () => {
     ]);
     expect(ps).toHaveLength(1);
     expect(ps[0]).toMatchObject({ lastPrice: 12, lastPriceDate: '2026-05-01', units: 2, invested: 22 });
+  });
+});
+
+describe('incompleteFunds', () => {
+  const sell = (date: string, fund: string, units: number): MiOperation => ({ date, kind: 'reembolso', fund, units, price: 10, amount: units * 10, currency: 'EUR' });
+  it('names a fund whose mails sell before they buy, taken by date, and only those', () => {
+    const ops: MiOperation[] = [
+      sub('2026-03-01', 'LATER', 5, 10),
+      sell('2026-02-01', 'LATER', 2),
+      sub('2026-01-01', 'WHOLE', 4, 10),
+      sell('2026-02-01', 'WHOLE', 4),
+      sub('2026-01-01', 'OVERSOLD', 1, 10),
+      sell('2026-02-01', 'OVERSOLD', 3),
+      { date: '2026-01-01', kind: 'transferencia_salida', amount: 1, currency: 'EUR' },
+    ];
+    expect([...incompleteFunds(ops)].sort()).toEqual(['LATER', 'OVERSOLD']);
   });
 });

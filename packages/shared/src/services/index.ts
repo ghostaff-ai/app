@@ -979,6 +979,20 @@ export async function disconnectBank(engine: EngineAccess, orgId: string, bankId
   await callEngine(engine, 'DELETE', `/connections/banks/${encodeURIComponent(bankId)}?org=${encodeURIComponent(orgId)}`);
 }
 
+// Providers read from the mails they send to a connected mailbox (personal-finance.md): MyInvestor. Owners of an
+// organisation in the card's preview only. The engine keeps the mailbox with the most mail from the provider's sender
+// (`no_mail`, 409, when none has any); the app reads it as a connection like any other (`settings.mailboxId`).
+
+/** Connects a provider read from its mails: the mailbox it is read from is the engine's pick. */
+export async function connectMailSource(engine: EngineAccess, input: { orgId: string; provider: AccountProvider }): Promise<{ id: string; mailboxId: string }> {
+  return callEngine(engine, 'POST', `/connections/mail-sources/${encodeURIComponent(input.provider)}`, { orgId: input.orgId }, ENGINE_TIMEOUT_MS.slow);
+}
+
+/** Removes a provider read from its mails; the mailbox stays connected. */
+export async function disconnectMailSource(engine: EngineAccess, orgId: string, provider: AccountProvider): Promise<void> {
+  await callEngine(engine, 'DELETE', `/connections/mail-sources/${encodeURIComponent(provider)}?org=${encodeURIComponent(orgId)}`);
+}
+
 /** Removes one AI account and deletes its key or token from the vault. */
 export async function disconnectAi(engine: EngineAccess, orgId: string, connectionId: string): Promise<void> {
   await callEngine(engine, 'DELETE', `/connections/ai/${encodeURIComponent(connectionId)}?org=${encodeURIComponent(orgId)}`);

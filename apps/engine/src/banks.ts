@@ -16,7 +16,7 @@
 //
 // The session's id and each account's uid go to the vault (vault.ts, bankSecretName) and never reach the database,
 // the app, a log or the model; neither does an IBAN, cut to its last four digits on arrival (enableBanking.ts) and
-// masked in a movement's text. What the tools read is kept in this process for a while (BankCache), because a bank
+// masked in a movement's text. What the tools read is kept in this process for a while (FinanceCache, finance.ts), because a bank
 // allows about four unattended reads a day per account.
 
 import type { AccountConnectResult } from '@ghostaff/shared';
@@ -26,7 +26,8 @@ import { type Membership, previewAllowed, Refusal, requireOwner } from './connec
 import { type EbBalance, EbBankError, type EbBank, EbConsentGone, EbRateLimited, type EbTransaction, type EnableBanking } from './enableBanking';
 import { log, nameOnly } from './log';
 import type { NoticeOutbox } from './notify';
-import { type AgentTools, clip, NO_TOOLS, TOOL_OUTPUT_LIMIT, ToolError, type ToolSpec } from './tools';
+import { cents, dayOf, FinanceCache, fitted, madridDay, money, validDay } from './finance';
+import { type AgentTools, NO_TOOLS, ToolError, type ToolSpec } from './tools';
 import { bankSecretName, type Vault } from './vault';
 
 export const BANK_PROVIDER_ID = 'banco';
@@ -111,7 +112,7 @@ export interface BankDeps {
   publicUrl: string;
   /** Web origins the app may ask to go back to, besides its own scheme. */
   returnOrigins: string[];
-  cache: BankCache;
+  cache: FinanceCache;
   now?: () => Date;
 }
 
@@ -129,30 +130,6 @@ export const BANK_CALL_TIMEOUT_MS = 30_000;
 export const MAX_PAGES = 30;
 /** Accounts of one bank read at once. */
 const AT_ONCE = 4;
-
-/** What the tools read, in this engine process: an account's balances, a month of its movements, the list of banks. */
-export class BankCache {
-  private readonly entries = new Map<string, { until: number; value: unknown }>();
-
-  get<T>(key: string, now: number): T | undefined {
-    const e = this.entries.get(key);
-    if (!e) return undefined;
-    if (e.until <= now) {
-      this.entries.delete(key);
-      return undefined;
-    }
-    return e.value as T;
-  }
-
-  set(key: string, value: unknown, until: number, now: number): void {
-    if (this.entries.size > 5000) for (const [k, e] of this.entries) if (e.until <= now) this.entries.delete(k);
-    this.entries.set(key, { until, value });
-  }
-
-  forget(prefix: string): void {
-    for (const k of this.entries.keys()) if (k.startsWith(prefix)) this.entries.delete(k);
-  }
-}
 
 // ---- Connecting ----
 
@@ -361,10 +338,6 @@ const byDay = (d: Date) => {
   const h = madridHour(d);
   return h >= DAY_HOURS.from && h < DAY_HOURS.to;
 };
-/** «12 de marzo», in Madrid. */
-const dayOf = (iso: string) => new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long', timeZone: 'Europe/Madrid' }).format(new Date(iso));
-/** Today in Madrid, YYYY-MM-DD. */
-const madridDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Madrid' }).format(d);
 
 // ---- The tools ----
 
@@ -514,28 +487,6 @@ export function accountLabels(accounts: readonly Pick<BankAccount, 'currency' | 
 
 const accountWords = (a: BankAccount) => a.label;
 
-/**
- * `head` and `tail` whole (a read's totals and its notes: an account that could not be read, a consent gone), and as
- * many `body` lines between them as fit in what the model reads back, with `leftOut` saying how many did not.
- */
-function fitted(head: string[], body: string[], tail: string[], leftOut: (n: number) => string): string {
-  const whole = [...head, ...body, ...tail].join('\n');
-  if (whole.length <= TOOL_OUTPUT_LIMIT) return whole;
-  let used = [...head, ...tail].join('\n').length + leftOut(body.length).length + 2;
-  const kept: string[] = [];
-  for (const line of body) {
-    if (used + line.length + 1 > TOOL_OUTPUT_LIMIT) break;
-    kept.push(line);
-    used += line.length + 1;
-  }
-  // Only notes too long on their own could still pass the limit: clip() is the last guard.
-  return clip([...head, ...kept, leftOut(body.length - kept.length), ...tail].join('\n'));
-}
-
-const cents = (n: number) => Math.round(n * 100);
-const money = (c: number, currency: string, signed = false) =>
-  `${signed && c > 0 ? '+' : c < 0 ? '-' : ''}${(Math.abs(c) / 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
-
 /** The balance a person calls «saldo», by preference: booked first, then available, then whatever the bank gives. */
 const BALANCE_ORDER = ['ITBD', 'CLBD', 'ITAV', 'CLAV', 'XPCD', 'OPBD', 'FWAV'];
 const BALANCE_WORDS: Record<string, string> = {
@@ -611,14 +562,11 @@ async function balancesTool(deps: BankDeps, orgId: string, banks: Bank[]) {
 /** How far back banco_movimientos reads. */
 export const MAX_MONTHS_BACK = 24;
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-
 /** The day `months` months before `day` (YYYY-MM-DD). */
 const monthsBack = (day: string, months: number) => {
   const [y, m, d] = [Number(day.slice(0, 4)), Number(day.slice(5, 7)), Number(day.slice(8, 10))];
   return new Date(Date.UTC(y, m - 1 - months, d)).toISOString().slice(0, 10);
 };
-const validDay = (s: string) => DAY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
 
 /** The months from `from` to `to`, as YYYY-MM. */
 function monthsOf(from: string, to: string): string[] {

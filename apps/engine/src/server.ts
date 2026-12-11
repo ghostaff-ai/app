@@ -61,9 +61,12 @@ import { bigQueryWarehouse, exportUsageDue, supabaseUsageStore } from './usageEx
 import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, vertexTranscriber } from './transcribe';
 import { supabaseVoiceNoteStore } from './voiceNotes';
 import { supabaseRunOutboxStore } from './runOutbox';
-import { type MailboxDeps, mailboxTools, supabaseMailboxStore } from './mailboxes';
-import { BANK_CALL_TIMEOUT_MS, BankCache, type BankDeps, bankTools, supabaseBankStore, warnExpiringBanks } from './banks';
+import { imapSenderMail, type MailboxDeps, mailboxTools, supabaseMailboxStore } from './mailboxes';
+import { type MyInvestorDeps, myInvestorTools, supabaseMailSourceStore } from './myInvestorTools';
+import { yahooFundPrices } from './fundPrices';
+import { BANK_CALL_TIMEOUT_MS, type BankDeps, bankTools, supabaseBankStore, warnExpiringBanks } from './banks';
 import { EnableBanking } from './enableBanking';
+import { FinanceCache } from './finance';
 import { type AgentTools, mergeAll, NO_TOOLS } from './tools';
 import { realLookupDeps } from './mailServers';
 import { log, nameOnly } from './log';
@@ -286,11 +289,23 @@ const banks: BankDeps = {
   },
   publicUrl,
   returnOrigins: accounts.returnOrigins,
-  cache: new BankCache(),
+  cache: new FinanceCache(),
+};
+// MyInvestor (myInvestorTools.ts): read from its operation mails in one of the organisation's mailboxes, its funds
+// valued at today's price from Yahoo Finance (fundPrices.ts).
+const myInvestor: MyInvestorDeps = {
+  store: supabaseMailSourceStore(admin),
+  mailboxes: mailboxes.store,
+  mail: imapSenderMail(mailboxes),
+  prices: yahooFundPrices(),
+  cache: new FinanceCache(),
 };
 // Personal finance's read-only tools: each provider's, merged into the one seam the chat, actions and runs read
-// (financeToolsFor). A provider that cannot be read costs only its own tools. MyInvestor and Trade Republic join here.
-const financeSources: [provider: string, tools: (orgId: string) => Promise<AgentTools>][] = [['banco', (orgId) => bankTools(banks, orgId)]];
+// (financeToolsFor). A provider that cannot be read costs only its own tools. Trade Republic joins here.
+const financeSources: [provider: string, tools: (orgId: string) => Promise<AgentTools>][] = [
+  ['banco', (orgId) => bankTools(banks, orgId)],
+  ['myinvestor', (orgId) => myInvestorTools(myInvestor, orgId)],
+];
 const financeToolsFor = async (orgId: string): Promise<AgentTools> =>
   mergeAll(
     NO_TOOLS,
@@ -566,6 +581,7 @@ const app = createApp({
   },
   mailboxes,
   banks,
+  myInvestor,
   guides: { chat: chatDeps, store: guideStore, accesses: guided, vault },
   orgSecrets: supabaseOrgSecretStore(admin),
   keyCheck: makerKeyCheck(),

@@ -293,19 +293,41 @@ async function inFolder<T>(client: ImapFlow, folder: string, work: () => Promise
   }
 }
 
+/** `f` as this server searches best: Gmail's own syntax where it has it, IMAP SEARCH keys elsewhere. */
+function queryFor(client: ImapFlow, f: MailSearch): SearchObject {
+  const raw = client.capabilities.has('X-GM-EXT-1') ? gmailQuery(f) : '';
+  return raw ? { gmraw: raw } : imapQuery(f);
+}
+
 /** The newest messages matching `f`, newest first, envelopes only. */
 export async function searchMail(client: ImapFlow, f: MailSearch): Promise<{ total: number; messages: FetchMessageObject[] }> {
   const max = Math.min(Math.max(1, Math.trunc(f.max ?? SEARCH_DEFAULT)), SEARCH_MAX);
   return inFolder(client, f.folder || 'INBOX', async () => {
-    const gmail = client.capabilities.has('X-GM-EXT-1');
-    const raw = gmail ? gmailQuery(f) : '';
-    const query: SearchObject = gmail && raw ? { gmraw: raw } : imapQuery(f);
-    const uids = (await client.search(query, { uid: true })) || [];
+    const uids = (await client.search(queryFor(client, f), { uid: true })) || [];
     const newest = [...uids].sort((a, b) => a - b).slice(-max);
     if (newest.length === 0) return { total: 0, messages: [] };
     const messages = await client.fetchAll(newest, { uid: true, envelope: true, flags: true, internalDate: true, bodyStructure: true }, { uid: true });
     messages.sort((a, b) => new Date(b.internalDate ?? 0).getTime() - new Date(a.internalDate ?? 0).getTime() || b.uid - a.uid);
     return { total: uids.length, messages };
+  });
+}
+
+/** The folder that holds every message, archived ones too (marked \All: Gmail's «Todos»); INBOX where there is none. */
+export async function everythingFolder(client: ImapFlow): Promise<string> {
+  return (await client.list()).find((m) => m.specialUse === '\\All')?.path ?? 'INBOX';
+}
+
+/**
+ * The subject of every message from `from` since `since` (YYYY-MM-DD), oldest first, in the folder that holds them
+ * all: a provider read from its mails (myInvestorTools.ts) needs the whole history, not the newest fifty.
+ */
+export async function subjectsFrom(client: ImapFlow, f: { from: string; since: string }): Promise<string[]> {
+  return inFolder(client, await everythingFolder(client), async () => {
+    const uids = (await client.search(queryFor(client, f), { uid: true })) || [];
+    if (uids.length === 0) return [];
+    const messages = await client.fetchAll([...uids].sort((a, b) => a - b), { uid: true, envelope: true, internalDate: true }, { uid: true });
+    messages.sort((a, b) => new Date(a.internalDate ?? 0).getTime() - new Date(b.internalDate ?? 0).getTime() || a.uid - b.uid);
+    return messages.map((m) => m.envelope?.subject ?? '');
   });
 }
 
