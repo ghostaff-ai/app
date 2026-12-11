@@ -52,3 +52,96 @@ Jaime chose A: the most maintainable, since its edge cases are the library's.
 **PR 2, the sidebar and Conexiones' list**: the root group, the sidebar's rail, the list's handle and fold.
 
 Each PR: unit tests for what is ours (defaults, limits, what one folded column does to the other); checked by eye in Chrome on `localhost` at 1024 px and at a wide screen, dragging, folding, reloading.
+
+## PR 1, step by step
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** on a desktop, the agent's desk and its chat drag wider or narrower and each folds to a strip, remembered by the browser.
+
+**Architecture:** three thin components of ours (`PaneGroup`, `Pane`, `PaneHandle`) in `components/desktop/Panes.web.tsx` wrap `react-resizable-panels` v4 (`Group`, `Panel`, `Separator`, `useDefaultLayout`, `usePanelRef`); `Panes.tsx` is the native twin, a plain row, which only jest and a phone resolve (neither ever draws the desktop). The folded strip is a React Native component, shared and unit-tested.
+
+**Tech stack:** Expo 58 web (react-native-web 0.21), NativeWind, `react-resizable-panels@^4.27.2`, jest-expo.
+
+**Spec:** this file, Decisions 3–7 and «How it fits».
+
+### Global constraints
+
+- Desktop only: nothing changes when `useIsDesktop()` is false.
+- Defaults: chat 460 px; desk the rest. Limits: chat 360 px to 70 %; desk from 320 px. Folded strip: 28 px.
+- Storage key: `ghostaff.layout.desk`, panel ids `desk` and `chat`, in `localStorage` (the hook's default).
+- Copy: strips «Mesa» and «Chat»; buttons «Plegar la mesa», «Plegar el chat», «Abrir la mesa», «Abrir el chat».
+- Work in a worktree off `origin/develop` (AGENTS.md, Branches); land with `pnpm pr:land`.
+
+### Review focus
+
+The web file doesn't run under jest (jest-expo resolves the native twin), so these are checked by eye in Chrome, Task 2 step 3:
+
+1. **The narrowest desktop** (1024 px wide, sidebar 240): desk 320 + chat 460 must fit; with the chat dragged to its 70 %, the desk must not go under its minimum. Expected: the library holds both limits.
+2. **A fold button pressed on the handle** must fold, not start a drag. Expected: `onPointerDown` on the button stops propagation.
+3. **A saved layout that is garbage** (`localStorage.setItem('ghostaff.layout.desk', 'x')`, reload). Expected: the default layout, no crash.
+4. **Crossing 1024 px** (narrow to phone layout and back) and **switching agent**. Expected: the saved layout comes back each time.
+5. **Dark mode.** Expected: the handle and the strip use the theme's colours (`var(--c-line)`, `bg-surface`).
+
+---
+
+### Task 1: the panes
+
+**Files:**
+- Modify: `apps/mobile/package.json` (dependency), `pnpm-lock.yaml`
+- Modify: `apps/mobile/lib/layout.ts` (constants below)
+- Create: `apps/mobile/components/desktop/FoldedStrip.tsx`
+- Create: `apps/mobile/components/desktop/Panes.web.tsx`, `apps/mobile/components/desktop/Panes.tsx`
+- Modify: `apps/mobile/global.css` (the handle's look)
+- Test: `apps/mobile/__tests__/FoldedStrip.test.tsx`
+
+**Interfaces (produces):**
+
+```ts
+// lib/layout.ts
+export const FOLDED_PANE_WIDTH = 28;
+export const DESK_PANES = {
+  storageId: 'ghostaff.layout.desk',
+  desk: { id: 'desk', minSize: 320 },
+  chat: { id: 'chat', defaultSize: 460, minSize: 360, maxSize: '70%' },
+} as const;
+
+// components/desktop/FoldedStrip.tsx
+export function FoldedStrip(props: { label: string; icon: PhosphorIcon; onOpen: () => void }): JSX.Element;
+
+// components/desktop/Panes(.web).tsx — same exports in both files
+export function PaneGroup(props: { storageId: string; children: ReactNode }): JSX.Element;
+export function Pane(props: {
+  id: string; label: string; icon: PhosphorIcon;
+  defaultSize?: number; minSize: number; maxSize?: string;
+  keepPixelSize?: boolean; testID?: string; className?: string; children: ReactNode;
+}): JSX.Element;
+export function PaneHandle(props: { before: string; after: string }): JSX.Element; // the ids of the panes either side
+```
+
+- [ ] **Step 1: write the failing test** `__tests__/FoldedStrip.test.tsx`: rendering `<FoldedStrip label="Chat" icon={ChatsCircle} onOpen={onOpen} />` shows the text «Chat»; the element with role `button` and label «Abrir el chat» calls `onOpen` once on press. With `label="Mesa"` its button is «Abrir la mesa».
+- [ ] **Step 2: run it, see it fail:** `pnpm --filter mobile test FoldedStrip` → cannot find module.
+- [ ] **Step 3: `FoldedStrip`.** A full-height `Pressable` in `bg-surface`, `FOLDED_PANE_WIDTH` wide: the icon on top, the label underneath written vertically. Its accessibility label comes from a map `{ Mesa: 'Abrir la mesa', Chat: 'Abrir el chat' }` keyed by `label` (typed as `'Mesa' | 'Chat'`, so a new pane adds its copy here).
+- [ ] **Step 4: run it, see it pass.**
+- [ ] **Step 5: add the dependency** from `apps/mobile`: `pnpm add react-resizable-panels@^4.27.2`. It is plain JS, so the native fingerprint doesn't move; confirm with `git diff apps/mobile/fingerprint*` showing nothing.
+- [ ] **Step 6: `Panes.web.tsx`.**
+  - `PaneGroup`: `useDefaultLayout({ id: storageId })` → `<Group orientation="horizontal" defaultLayout onLayoutChanged style={{ flex: 1 }}>`; a context holding a `Map<string, RefObject<PanelImperativeHandle>>` the panes register into.
+  - `Pane`: `<Panel id collapsible collapsedSize={FOLDED_PANE_WIDTH} minSize maxSize defaultSize groupResizeBehavior={keepPixelSize ? 'preserve-pixel-size' : 'preserve-relative-size'} panelRef onResize>`; `onResize` sets `folded` from `panelRef.current.isCollapsed()`. Folded, it draws `<FoldedStrip onOpen={() => ref.expand()} />`; open, a `View className="flex-1"` with the children (check in the browser that it fills the panel's height; if not, give the panel `className="flex flex-col"`).
+  - `PaneHandle`: `<Separator>` 1 px wide in `var(--c-line)`, with a hit area of ~8 px; on hover it thickens and shows two small round buttons, `CaretLeft` («Plegar la mesa», folds `before`) and `CaretRight` («Plegar el chat», folds `after`), whose `onPointerDown` calls `stopPropagation()`. The labels come from the same kind of map as the strip's.
+  - Hover and drag styles in `global.css` on `[data-separator='hover']` and `[data-separator='active']`.
+- [ ] **Step 7: `Panes.tsx`**, the native twin: `PaneGroup` a `View className="flex-1 flex-row"`, `Pane` a `View` `{ width: defaultSize }` or `flex-1`, `PaneHandle` a 1-px `border-line` line. A header comment says why it exists (jest and phones resolve it; neither draws the desktop).
+- [ ] **Step 8: `pnpm check`** from the repo root → typecheck and every unit test green.
+- [ ] **Step 9: commit** `feat(desktop): panes that drag and fold, on react-resizable-panels`.
+
+### Task 2: the desk and the chat use them
+
+**Files:**
+- Modify: `apps/mobile/app/(app)/chat/[agent].tsx` (the desktop branch at the end of `Chat`, and `DESK_CHAT_WIDTH` deleted)
+
+**Interfaces (consumes):** `PaneGroup`, `Pane`, `PaneHandle` and `DESK_PANES` from Task 1.
+
+- [ ] **Step 1: the screen.** On a desktop, the root `View`'s two columns become
+  `<PaneGroup storageId={DESK_PANES.storageId}>` → `<Pane {...DESK_PANES.desk} label="Mesa" icon={UsersThree}>` (the `AgentPage`) → `<PaneHandle before="desk" after="chat" />` → `<Pane {...DESK_PANES.chat} label="Chat" icon={ChatsCircle} keepPixelSize testID="chat-column">` (the chat column as today). The phone branch is untouched: no group, the chat column with `flex: 1`. Delete `DESK_CHAT_WIDTH` and the desk's `border-r` (the handle draws the line).
+- [ ] **Step 2: `pnpm check`** → green.
+- [ ] **Step 3: by eye** (`pnpm app:web`, Chrome, signed in on the local stack, memory: ghostaff-local-testing): drag both ways; fold each from the handle and reopen from its strip; drag the chat past its minimum (it folds); double-click the handle (back to 460); reload (layout kept); then the five Review focus cases. Screenshot the folded and widened states for the PR.
+- [ ] **Step 4: commit** `feat(chat): the desk and the chat drag wider and fold, on a desktop`, then `pnpm pr:land` until it exits `0`, and reap the worktree with what it prints.
