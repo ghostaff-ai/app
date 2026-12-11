@@ -1,8 +1,8 @@
 # One ghostaff.ai: the website for visitors, the app on a desktop layout once you sign in
 
 **Priority:** high — Jaime (2026-11-21): the web is a way in and where the product is sold, and today the app on a computer is the phone app stretched
-**Gate:** blocked:Jaime — ghostaff.ai already resolves to Firebase Hosting but answers «Site Not Found» (2026-12-09): the Handoff's step 6, the deploy, is left (recheck 2026-12-16)
-**Next:** Jaime runs `pnpm build:all && firebase deploy --only hosting` in ghostaff-ai/web with the founders' OK, then signs in at ghostaff.ai/app
+**Gate:** none — live at `ghostaff.ai` (site) and `ghostaff.ai/app` (the app, against beta) since 2026-12-11
+**Next:** `www.ghostaff.ai` (still Porkbun's parking, no certificate) and Google sign-in's origin (Handoff 2 and 5), then deploy on every green `develop` (Stage 2's last task)
 
 Jaime's request (2026-11-21), after seeing the app on `localhost:8083`: on a computer it is the phone app in a browser window, one 400-px column on a wide screen. He wants one web at `ghostaff.ai` that sells the product to a visitor and, once they sign in, gives them everything the app does, laid out for a computer. Sketches of the desktop screens (2026-11-21, before the three tabs): [Ghostaff en escritorio](https://claude.ai/artifact/AwAH4NaD8rFB8weuW6TUZA) (Hoy, Equipo, Conexiones).
 
@@ -111,7 +111,7 @@ Found on the way, not in this PR: an AI account's row in Conexiones is a `<butto
 - [x] «Entrar» in the website's header to `/app/entrar`; «Pedir acceso» stays the mail to hola@ghostaff.ai (decision 1); on a phone the language link shortens to its code so both fit
 - [x] Someone signed in who opens `/` or `/en/` goes to `/app` (the home pages read the app's Supabase session in this origin's storage; an expired one the app clears, so no loop)
 - [x] Checked in the Hosting emulator: the site, `/app` signed in against local Supabase (desktop shell, a deep link reloaded, the sidebar's links under `/app`), the redirect, the headers, the 404, a phone width
-- [ ] Jaime goes live (Handoff)
+- [x] Jaime goes live (Handoff), 2026-12-11: everything as it was, the unfinished site included («ya lo iremos modificando»); app at develop `e48d4ffe`, deployed with `firebase deploy --only hosting --account ghostaff.ai@gmail.com` from `ghostaff-ai/web` `9bd4d2c`
 - [ ] Later, its own task: deploy on every green `develop` instead of by hand (today the web app is as fresh as the last `pnpm build:all`)
 
 ## Handoff
