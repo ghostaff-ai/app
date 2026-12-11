@@ -67,6 +67,9 @@ import { yahooFundPrices } from './fundPrices';
 import { BANK_CALL_TIMEOUT_MS, type BankDeps, bankTools, supabaseBankStore, warnExpiringBanks } from './banks';
 import { EnableBanking } from './enableBanking';
 import { FinanceCache } from './finance';
+import { type BrokerDeps, PendingLogins, supabaseBrokerStore, TR_CALL_TIMEOUT_MS } from './brokers';
+import { nodeSocket, TradeRepublic } from './tradeRepublic';
+import { tradeRepublicTools } from './tradeRepublicTools';
 import { type AgentTools, mergeAll, NO_TOOLS } from './tools';
 import { realLookupDeps } from './mailServers';
 import { log, nameOnly } from './log';
@@ -300,11 +303,23 @@ const myInvestor: MyInvestorDeps = {
   prices: yahooFundPrices(),
   cache: new FinanceCache(),
 };
+const notices = supabaseNoticeOutbox(admin);
+// Trade Republic (brokers.ts, tradeRepublicTools.ts): its web app's private API, signed in with the person's phone
+// and PIN, kept in the vault; each call to it gives up after a while (its socket reads have their own limit).
+const brokers: BrokerDeps = {
+  store: supabaseBrokerStore(admin),
+  vault,
+  tr: new TradeRepublic(timedFetch(fetch, TR_CALL_TIMEOUT_MS), nodeSocket),
+  pending: new PendingLogins(),
+  notices,
+  cache: new FinanceCache(),
+};
 // Personal finance's read-only tools: each provider's, merged into the one seam the chat, actions and runs read
-// (financeToolsFor). A provider that cannot be read costs only its own tools. Trade Republic joins here.
+// (financeToolsFor). A provider that cannot be read costs only its own tools.
 const financeSources: [provider: string, tools: (orgId: string) => Promise<AgentTools>][] = [
   ['banco', (orgId) => bankTools(banks, orgId)],
   ['myinvestor', (orgId) => myInvestorTools(myInvestor, orgId)],
+  ['traderepublic', (orgId) => tradeRepublicTools(brokers, orgId)],
 ];
 const financeToolsFor = async (orgId: string): Promise<AgentTools> =>
   mergeAll(
@@ -318,7 +333,6 @@ const financeToolsFor = async (orgId: string): Promise<AgentTools> =>
       ),
     )),
   );
-const notices = supabaseNoticeOutbox(admin);
 const jobs = {
   runner,
   jobs: supabaseJobStore(admin, { afterAgentWrite }),
@@ -582,6 +596,7 @@ const app = createApp({
   mailboxes,
   banks,
   myInvestor,
+  brokers,
   guides: { chat: chatDeps, store: guideStore, accesses: guided, vault },
   orgSecrets: supabaseOrgSecretStore(admin),
   keyCheck: makerKeyCheck(),

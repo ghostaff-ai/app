@@ -26,7 +26,7 @@ import { type Membership, previewAllowed, Refusal, requireOwner } from './connec
 import { type EbBalance, EbBankError, type EbBank, EbConsentGone, EbRateLimited, type EbTransaction, type EnableBanking } from './enableBanking';
 import { log, nameOnly } from './log';
 import type { NoticeOutbox } from './notify';
-import { cents, dayOf, FinanceCache, fitted, madridDay, money, validDay } from './finance';
+import { cents, dayOf, FinanceCache, fitted, madridDay, maskIbans, MAX_MONTHS_BACK, money, monthsBack, validDay } from './finance';
 import { type AgentTools, NO_TOOLS, ToolError, type ToolSpec } from './tools';
 import { bankSecretName, type Vault } from './vault';
 
@@ -559,15 +559,6 @@ async function balancesTool(deps: BankDeps, orgId: string, banks: Bank[]) {
   return { content, isError: !read && notes.length > 0 };
 }
 
-/** How far back banco_movimientos reads. */
-export const MAX_MONTHS_BACK = 24;
-
-/** The day `months` months before `day` (YYYY-MM-DD). */
-const monthsBack = (day: string, months: number) => {
-  const [y, m, d] = [Number(day.slice(0, 4)), Number(day.slice(5, 7)), Number(day.slice(8, 10))];
-  return new Date(Date.UTC(y, m - 1 - months, d)).toISOString().slice(0, 10);
-};
-
 /** The months from `from` to `to`, as YYYY-MM. */
 function monthsOf(from: string, to: string): string[] {
   const out: string[] = [];
@@ -586,10 +577,6 @@ const lastDayOf = (month: string) => {
   const [y, m] = [Number(month.slice(0, 4)), Number(month.slice(5, 7))];
   return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
 };
-
-/** Something in a movement's text that looks like an IBAN, cut to its last four. */
-const IBAN = /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){10,30}\b/g;
-const masked = (s: string) => s.replace(IBAN, (m) => `···${m.replace(/ /g, '').slice(-4)}`);
 
 interface Movements {
   items: EbTransaction[];
@@ -701,8 +688,8 @@ async function movementsTool(deps: BankDeps, orgId: string, banks: Bank[], input
 
 function movementText(t: EbTransaction): string {
   const parts = [t.date.slice(0, 10), Number.isFinite(t.amount) ? money(cents(t.amount), t.currency, true) : `importe desconocido ${t.currency}`];
-  if (t.counterparty) parts.push(masked(t.counterparty));
-  if (t.concept.trim()) parts.push(masked(t.concept.trim()));
+  if (t.counterparty) parts.push(maskIbans(t.counterparty));
+  if (t.concept.trim()) parts.push(maskIbans(t.concept.trim()));
   if (t.mcc) parts.push(`MCC ${t.mcc}`);
   if (t.status === 'PDNG') parts.push('pendiente');
   return parts.join(' · ');

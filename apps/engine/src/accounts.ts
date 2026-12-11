@@ -367,6 +367,8 @@ export async function disconnectAccount(deps: AccountDeps, userId: string, orgId
   if (connectorFor(provider).kind === 'bank') throw new Refusal(400, 'bad_request', 'a bank is removed with DELETE /connections/banks/:id');
   // And a provider read from its mails (myInvestorTools.ts).
   if (connectorFor(provider).kind === 'mail') throw new Refusal(400, 'bad_request', 'a mail source is removed with DELETE /connections/mail-sources/:provider');
+  // And a broker signed in with the person's login (brokers.ts).
+  if (connectorFor(provider).kind === 'login') throw new Refusal(400, 'bad_request', 'a login is removed with DELETE /connections/logins/:provider');
   await requireOwner(deps.accounts, orgId, userId);
   const name = accountSecretName(orgId as string, provider);
   const stored = await deps.vault.get(name);

@@ -15,6 +15,7 @@ import { type AccountDeps, disconnectAccount, finishAccountConnect, returnFromPr
 import { connectMailbox, disconnectMailbox, lookupMailServer, type MailboxDeps } from './mailboxes';
 import { connectMailSource, disconnectMailSource, type MyInvestorDeps } from './myInvestorTools';
 import { type BankDeps, disconnectBank, finishBankConnect, listBanks, startBankConnect } from './banks';
+import { type BrokerDeps, confirmLogin, connectLogin, disconnectLogin, reloginLogin } from './brokers';
 import { type ActionDeps, approveAction, rejectAction, undoAction } from './actions';
 import { CONNECTORS } from '@ghostaff/shared';
 import { agentHello, answerWaiting, type ChatDeps, replyInThread, resumeInThread } from './chat';
@@ -117,6 +118,8 @@ export interface AppDeps extends Deps {
   banks?: BankDeps;
   /** MyInvestor read from its operation mails in a connected mailbox (myInvestorTools.ts); off when not configured. */
   myInvestor?: MyInvestorDeps;
+  /** Brokers signed in with the person's login, Trade Republic (brokers.ts); off when not configured. */
+  brokers?: BrokerDeps;
 }
 
 /** What both of Ghostaff's Meta channels have: the webhook's keys and the calls back. */
@@ -639,6 +642,36 @@ export function createApp(deps: AppDeps) {
   });
   app.delete('/connections/mail-sources/:provider', async (c) => {
     await disconnectMailSource(mailSources(), c.get('userId'), c.req.param('provider'), c.req.query('org'));
+    return c.json({ ok: true });
+  });
+
+  // Brokers signed in with the person's own login (brokers.ts), owners of an organisation in the card's preview only:
+  // the phone and PIN start a login the person approves in the broker's app, then the app confirms every few seconds.
+  // Nothing of the login but its pending id is echoed.
+  const logins = () => {
+    if (!deps.brokers) throw new Refusal(503, 'unavailable', 'logins are off here');
+    return deps.brokers;
+  };
+  app.post('/connections/logins/:provider', async (c) => {
+    const b = logins();
+    const body = await c.req.json().catch(() => null);
+    c.header('Cache-Control', 'no-store');
+    return c.json(await connectLogin(b, c.get('userId'), c.req.param('provider'), body));
+  });
+  app.post('/connections/logins/:provider/confirm', async (c) => {
+    const b = logins();
+    const body = await c.req.json().catch(() => null);
+    c.header('Cache-Control', 'no-store');
+    return c.json(await confirmLogin(b, c.get('userId'), c.req.param('provider'), body));
+  });
+  app.post('/connections/logins/:provider/relogin', async (c) => {
+    const b = logins();
+    const body = await c.req.json().catch(() => null);
+    c.header('Cache-Control', 'no-store');
+    return c.json(await reloginLogin(b, c.get('userId'), c.req.param('provider'), body));
+  });
+  app.delete('/connections/logins/:provider', async (c) => {
+    await disconnectLogin(logins(), c.get('userId'), c.req.param('provider'), c.req.query('org'));
     return c.json({ ok: true });
   });
 

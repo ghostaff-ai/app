@@ -62,3 +62,16 @@ export const madridDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { year: '
 
 /** «12 de marzo», in Madrid, for a moment (ISO) or a day (YYYY-MM-DD: its midnight UTC is that same day in Madrid). */
 export const dayOf = (iso: string) => new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long', timeZone: 'Europe/Madrid' }).format(new Date(iso));
+
+/** How far back a provider's movements are read: a broad call must not spend a bank's few daily reads on years nobody asked for. */
+export const MAX_MONTHS_BACK = 24;
+
+/** The day `months` months before `day` (YYYY-MM-DD). */
+export const monthsBack = (day: string, months: number) => {
+  const [y, m, d] = [Number(day.slice(0, 4)), Number(day.slice(5, 7)), Number(day.slice(8, 10))];
+  return new Date(Date.UTC(y, m - 1 - months, d)).toISOString().slice(0, 10);
+};
+
+/** Something in a movement's text that looks like an IBAN, cut to its last four. */
+const IBAN = /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){10,30}\b/g;
+export const maskIbans = (s: string) => s.replace(IBAN, (m) => `···${m.replace(/ /g, '').slice(-4)}`);
