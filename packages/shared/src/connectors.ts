@@ -31,6 +31,10 @@ interface ConnectorBase {
    * laptop's localhost.
    */
   httpsOnly?: boolean;
+  /** Shown only to organisations that list it (their `connectors` setting), not to everyone. */
+  preview?: true;
+  /** Never part of «every account» (agents.accounts null): an agent sees it only when it is named. */
+  explicitGrant?: true;
 }
 
 /** The groups of Conexiones, in the order it shows them. */
@@ -86,7 +90,31 @@ export interface ImapConnector extends ConnectorBase {
   kind: 'imap';
 }
 
-export type Connector = GoogleConnector | OwnConnector | McpConnector | ImapConnector;
+/** A bank read over PSD2 through an aggregator (Enable Banking): read-only, renewed every few months. */
+export interface BankConnector extends ConnectorBase {
+  kind: 'bank';
+}
+
+/** A broker signed in with the person's own login (phone and PIN), read-only. */
+export interface LoginConnector extends ConnectorBase {
+  kind: 'login';
+}
+
+/** Data read from the mails a service sends to the person's connected mailbox. */
+export interface MailSourceConnector extends ConnectorBase {
+  kind: 'mail';
+  /** The address those mails come from. */
+  sender: string;
+}
+
+export type Connector =
+  | GoogleConnector
+  | OwnConnector
+  | McpConnector
+  | ImapConnector
+  | BankConnector
+  | LoginConnector
+  | MailSourceConnector;
 
 /** In the order Conexiones shows them: by area, and within an area Jaime's priorities first (2026-11-18). */
 export const CONNECTORS = [
@@ -256,6 +284,42 @@ export const CONNECTORS = [
     httpsOnly: true,
     title: 'SumUp: cobros con tarjeta',
     reach: 'Tus agentes podrán consultar los cobros y las transacciones de tu SumUp.',
+  },
+  {
+    id: 'banco',
+    area: 'Facturas, cobros y banco',
+    kind: 'bank',
+    name: 'Banco',
+    preview: true,
+    explicitGrant: true,
+    title: 'Tus bancos: saldos y movimientos',
+    reach:
+      'Tus agentes podrán ver los saldos y movimientos de las cuentas que conectes. Solo leer: nunca mueven dinero.',
+    before: 'Al conectar, tu banco te pedirá confirmarlo en su app. Cada pocos meses te avisaremos para renovarlo.',
+  },
+  {
+    id: 'myinvestor',
+    area: 'Facturas, cobros y banco',
+    kind: 'mail',
+    name: 'MyInvestor',
+    sender: 'notificaciones@myinvestor.es',
+    preview: true,
+    explicitGrant: true,
+    title: 'MyInvestor: tus fondos',
+    reach:
+      'Tus agentes podrán ver tus fondos y su valor, sacados de los correos de operaciones de MyInvestor. Solo leer.',
+    before: 'Necesita tu correo conectado: ahí llegan las confirmaciones de MyInvestor.',
+  },
+  {
+    id: 'traderepublic',
+    area: 'Facturas, cobros y banco',
+    kind: 'login',
+    name: 'Trade Republic',
+    preview: true,
+    explicitGrant: true,
+    title: 'Trade Republic: tus acciones',
+    reach: 'Tus agentes podrán ver tu cartera, su valor y tus movimientos. Solo leer.',
+    before: 'Cuando haga falta, te pediremos aprobar el acceso en la app de Trade Republic.',
   },
   {
     id: 'correo',
@@ -660,6 +724,12 @@ export function connectorFor(id: AccountProvider): CatalogueConnector {
   return c;
 }
 
+/** Whether an agent whose accounts are «every account» (null) gets this connector: not the explicit-grant ones. */
+export function grantedByDefault(id: string): boolean {
+  const c = (CONNECTORS as readonly Connector[]).find((x) => x.id === id);
+  return !c?.explicitGrant;
+}
+
 /** A connected account's health, by provider. */
 export type AccountStates = ReadonlyMap<string, 'ok' | 'failing'>;
 
@@ -689,6 +759,6 @@ export function accountNeed(
   const state = states.get(connector);
   if (!state) return 'connect';
   if (state === 'failing') return 'reconnect';
-  if (agentAccounts != null && !agentAccounts.includes(connector)) return 'grant';
+  if (agentAccounts == null ? !grantedByDefault(connector) : !agentAccounts.includes(connector)) return 'grant';
   return 'have';
 }

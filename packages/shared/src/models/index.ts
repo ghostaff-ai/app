@@ -186,7 +186,7 @@ export const PROPOSAL_KIND = 'foto';
 export type ConnectionKind = 'ai' | 'account' | 'guided';
 /** `claude` is a Claude subscription, signed in through the unmodified Claude Code the engine hosts. */
 export type AiProvider = 'anthropic' | 'openai' | 'vertex' | 'claude';
-export type ConnectionMethod = 'api_key' | 'cloud_project' | 'oauth' | 'mcp' | 'subscription' | 'guided' | 'imap';
+export type ConnectionMethod = 'api_key' | 'cloud_project' | 'oauth' | 'mcp' | 'subscription' | 'guided' | 'imap' | 'psd2' | 'login' | 'mail';
 
 /**
  * One of the organisation's keys or passwords its agents get (org_secrets, docs/plans/ongoing/secrets-from-the-app.md):
