@@ -5,13 +5,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { foldLevels } from '@ghostaff/shared';
 import { pausePlayback } from '@/lib/playback';
+import { forgetUnsentNote, keepUnsentNote, loadUnsentNote } from '@/lib/unsentNotes';
 
 // Voice notes (voice.md), as in WhatsApp (chat-like-whatsapp.md): hold the
 // mic, speak, let go; or lock it and record hands-free, with pause. The note
 // goes to the engine as audio, which keeps it and transcribes it, with how loud
-// it was (the bubble's waveform, from the recorder's metering). The file on the
-// phone is deleted once read; a note that couldn't go yet stays in memory until
-// it is sent or discarded.
+// it was (the bubble's waveform, from the recorder's metering). On a phone the
+// recording stays a file until it is sent or discarded: with the chat's key
+// (Composer's draftKey) it is kept where a closed app, a left chat or an ended
+// sign-in don't lose it (lib/unsentNotes.ts), and comes back when the chat
+// opens. The web's note is a blob in the page's memory.
 
 /** Keeps the phone from locking itself while a note records: locking would stop it (Jaime, 2026-12-09). */
 export const KEEP_AWAKE_TAG = 'voice-note';
@@ -85,6 +88,22 @@ const NOT_SENT = 'No se ha enviado la nota.';
 const TOO_MANY = 'Has enviado muchas notas de voz en la última hora. Espera un poco.';
 const TOO_LONG = 'La nota es demasiado larga.';
 const STOPPED = 'La nota se ha parado sin enviar.';
+const WAITING = 'Tienes una nota de voz sin enviar.';
+const ONE_AT_A_TIME = 'Antes, envía o descarta la nota que no se ha enviado.';
+const UNREADABLE = 'No he podido abrir la nota que no se envió.';
+/** The engine refused who sent it: the sign-in ended (on another device, or it ran out). */
+const SIGNED_OUT =
+  Platform.OS === 'web'
+    ? 'Tu sesión ha caducado: vuelve a entrar.'
+    : 'Tu sesión ha caducado. Sal y vuelve a entrar: la nota se queda guardada en este chat.';
+
+/** A note that didn't go, and where its recording is on the phone (none on the web). */
+interface Waiting {
+  note: RecordedNote;
+  file: string | null;
+  /** The chat it is kept for; null when it lives only as long as the screen. */
+  key: string | null;
+}
 
 /**
  * The recording's bytes and the type to send. A phone's file is always what the
@@ -96,13 +115,15 @@ async function readRecording(uri: string): Promise<{ audio: Blob; mimeType: stri
   return { audio, mimeType: uri.startsWith('blob:') ? audio.type || 'audio/webm' : 'audio/mp4' };
 }
 
-export function useVoiceNote({ send }: { send: (note: RecordedNote) => Promise<void> }) {
+export function useVoiceNote({ send, keepKey = null }: { send: (note: RecordedNote) => Promise<void>; keepKey?: string | null }) {
   const recorder = useAudioRecorder(SPEECH);
   const [state, setState] = useState<VoiceNoteState>('idle');
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
   /** Whether a note waits to be sent again or discarded. */
   const [held, setHeld] = useState(false);
+  /** Its recording on the phone, to listen to before deciding; null on the web. */
+  const [heldUri, setHeldUri] = useState<string | null>(null);
   /** The latest levels, for the recording bar. */
   const [live, setLive] = useState<number[]>([]);
   /** Every level of this note, for its waveform. */
@@ -115,18 +136,22 @@ export function useVoiceNote({ send }: { send: (note: RecordedNote) => Promise<v
   const clock = useRef<ReturnType<typeof setInterval> | null>(null);
   const alive = useRef(true);
   const lastMillis = useRef(0);
-  /** A note that didn't go: in memory only (the file is already deleted), for «Enviar». */
-  const kept = useRef<RecordedNote | null>(null);
+  /** A note that didn't go, for «Enviar». */
+  const kept = useRef<Waiting | null>(null);
   const latest = useRef(send);
   latest.current = send;
+  const keyNow = useRef(keepKey);
+  keyNow.current = keepKey;
 
   const go = (next: Phase) => {
     phase.current = next;
     if (alive.current) setState(next === 'starting' ? 'idle' : next);
   };
-  const hold = (note: RecordedNote | null) => {
-    kept.current = note;
-    if (alive.current) setHeld(note !== null);
+  const hold = (waiting: Waiting | null) => {
+    kept.current = waiting;
+    if (!alive.current) return;
+    setHeld(waiting !== null);
+    setHeldUri(waiting?.file ?? null);
   };
   const stopClock = () => {
     if (clock.current) clearInterval(clock.current);
@@ -146,22 +171,52 @@ export function useVoiceNote({ send }: { send: (note: RecordedNote) => Promise<v
   };
   const release = () => setAudioModeAsync({ allowsRecording: false }).catch(() => {});
 
-  /** Sends a note; on a failure it is kept to send again, unless it can never go. */
-  const deliver = async (note: RecordedNote) => {
+  /**
+   * The recording, read, becomes a note waiting to go: kept for this chat where
+   * nothing clears it. If keeping fails it stays in the cache for this screen,
+   * as before there was a key.
+   */
+  const toWaiting = async (note: RecordedNote, uri: string | null): Promise<Waiting> => {
+    const key = keyNow.current;
+    if (!uri || !key) return { note, file: uri, key: null };
     try {
-      await latest.current(note);
-      if (!alive.current) return;
-      hold(null);
-    } catch (e) {
-      if (!alive.current) return;
-      const code = (e as { code?: string }).code;
-      setError(code === 'too_large' ? TOO_LONG : code === 'too_many' ? TOO_MANY : NOT_SENT);
-      hold(code === 'too_large' ? null : note);
+      return { note, file: await keepUnsentNote(key, uri, { durationMs: note.durationMs, waveform: note.waveform }), key };
+    } catch {
+      return { note, file: uri, key: null };
     }
   };
 
-  /** Stops the recorder and reads the note into memory; null when there is nothing worth keeping. */
-  const finishRecording = async (): Promise<RecordedNote | null> => {
+  /** Sent or discarded: off the phone. */
+  const forget = (w: Waiting) => {
+    if (w.key && w.file) void forgetUnsentNote(w.key, w.file).catch(() => discardFile(w.file));
+    else discardFile(w.file);
+  };
+
+  /** Sends a note; on a failure it is kept to send again, unless it can never go. */
+  const deliver = async (w: Waiting) => {
+    try {
+      await latest.current(w.note);
+    } catch (e) {
+      const { code, status } = e as { code?: string; status?: number };
+      if (code === 'too_large') {
+        forget(w);
+        hold(null);
+      } else if (!alive.current && !w.key) {
+        discardFile(w.file); // the screen is gone and nothing kept it
+      } else {
+        hold(w);
+      }
+      if (alive.current) {
+        setError(code === 'too_large' ? TOO_LONG : code === 'too_many' ? TOO_MANY : code === 'unauthorized' || status === 401 ? SIGNED_OUT : NOT_SENT);
+      }
+      return;
+    }
+    forget(w);
+    hold(null);
+  };
+
+  /** Stops the recorder and reads the note into memory, its file still there; null when there is nothing worth keeping. */
+  const finishRecording = async (): Promise<{ note: RecordedNote; uri: string | null } | null> => {
     stopClock();
     // The last measure before stopping: after it the recorder reports zero.
     const durationMs = Math.max(lastMillis.current, recorder.getStatus().durationMillis || 0);
@@ -173,14 +228,19 @@ export function useVoiceNote({ send }: { send: (note: RecordedNote) => Promise<v
       if (!uri) throw new Error('no recording');
       if (durationMs < MIN_MILLIS) {
         if (alive.current) setError(TOO_SHORT);
+        discardFile(uri);
         return null;
       }
-      return { ...(await readRecording(uri)), durationMs, waveform: foldLevels(levels.current) };
+      const note = { ...(await readRecording(uri)), durationMs, waveform: foldLevels(levels.current) };
+      if (uri.startsWith('blob:')) {
+        discardFile(uri); // the web's blob is read into memory
+        return { note, uri: null };
+      }
+      return { note, uri };
     } catch {
       if (alive.current) setError(NOT_RECORDED);
+      discardFile(uri);
       return null;
-    } finally {
-      discardFile(uri); // read into memory, or not worth keeping
     }
   };
 
@@ -194,8 +254,8 @@ export function useVoiceNote({ send }: { send: (note: RecordedNote) => Promise<v
     if (phase.current !== 'recording' && phase.current !== 'paused') return;
     go('sending');
     try {
-      const note = await finishRecording();
-      if (note) await deliver(note);
+      const done = await finishRecording();
+      if (done) await deliver(await toWaiting(done.note, done.uri));
     } finally {
       go('idle');
     }
@@ -210,10 +270,10 @@ export function useVoiceNote({ send }: { send: (note: RecordedNote) => Promise<v
     if (phase.current !== 'recording' && phase.current !== 'paused') return;
     go('sending');
     try {
-      const note = await finishRecording();
-      if (note && alive.current) {
-        hold(note);
-        setError(STOPPED);
+      const done = await finishRecording();
+      if (done) {
+        hold(await toWaiting(done.note, done.uri));
+        if (alive.current) setError(STOPPED);
       }
     } finally {
       go('idle');
@@ -222,12 +282,12 @@ export function useVoiceNote({ send }: { send: (note: RecordedNote) => Promise<v
   }, [recorder]);
 
   const resend = useCallback(async () => {
-    const note = kept.current;
-    if (phase.current !== 'idle' || !note) return;
+    const waiting = kept.current;
+    if (phase.current !== 'idle' || !waiting) return;
     setError(null);
     go('sending');
     try {
-      await deliver(note);
+      await deliver(waiting);
     } finally {
       go('idle');
     }
@@ -236,6 +296,7 @@ export function useVoiceNote({ send }: { send: (note: RecordedNote) => Promise<v
 
   const discard = useCallback(() => {
     setError(null);
+    if (kept.current) forget(kept.current);
     hold(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -247,8 +308,12 @@ export function useVoiceNote({ send }: { send: (note: RecordedNote) => Promise<v
 
   const start = useCallback(async () => {
     if (phase.current !== 'idle') return;
+    // One waiting note per chat: a new one would take its place on the phone.
+    if (kept.current) {
+      setError(ONE_AT_A_TIME);
+      return;
+    }
     setError(null);
-    hold(null);
     dropWhenStarted.current = false;
     levels.current = [];
     setLive([]);
@@ -362,12 +427,37 @@ export function useVoiceNote({ send }: { send: (note: RecordedNote) => Promise<v
     return () => sub.remove();
   }, [interrupt]);
 
-  // Leaving the screen mid-note stops and discards it.
+  // A note this chat kept from before (the app closed, the chat was left, the
+  // person signed in again) waits again to be sent or discarded.
+  useEffect(() => {
+    if (!keepKey) return;
+    let current = true;
+    const usable = () => current && alive.current && !kept.current && phase.current === 'idle';
+    loadUnsentNote(keepKey)
+      .then(async (stored) => {
+        if (!stored || !usable()) return;
+        const { audio, mimeType } = await readRecording(stored.uri);
+        if (!usable()) return;
+        hold({ note: { audio, mimeType, durationMs: stored.durationMs, waveform: stored.waveform }, file: stored.uri, key: keepKey });
+        setError(WAITING);
+      })
+      .catch(() => {
+        if (current && alive.current) setError(UNREADABLE);
+      });
+    return () => {
+      current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keepKey]);
+
+  // Leaving the screen mid-note stops and discards it. A note waiting to go
+  // stays on the phone when the chat kept it; otherwise its file goes.
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
       stopClock();
+      if (kept.current && !kept.current.key) discardFile(kept.current.file);
       kept.current = null;
       if (phase.current === 'recording' || phase.current === 'paused') {
         phase.current = 'idle';
@@ -377,5 +467,5 @@ export function useVoiceNote({ send }: { send: (note: RecordedNote) => Promise<v
     };
   }, [recorder]);
 
-  return { state, seconds, live, error, held, start, finish, cancel, pause, resume, resend, discard, clearError };
+  return { state, seconds, live, error, held, heldUri, start, finish, cancel, pause, resume, resend, discard, clearError };
 }

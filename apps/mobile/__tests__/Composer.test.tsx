@@ -29,18 +29,47 @@ const mockRecorder = {
 };
 const mockPermission = jest.fn(async () => ({ granted: true }));
 const mockDelete = jest.fn();
+/** The phone's files: what exists, by uri. */
+const mockFiles = new Set<string>();
+const mockPlayer = { play: jest.fn(), pause: jest.fn(), seekTo: jest.fn(async () => {}) };
 jest.mock('expo-audio', () => ({
   useAudioRecorder: () => mockRecorder,
+  useAudioPlayer: () => mockPlayer,
+  useAudioPlayerStatus: () => ({ playing: false, didJustFinish: false }),
   requestRecordingPermissionsAsync: () => mockPermission(),
   setAudioModeAsync: jest.fn(async () => {}),
   IOSOutputFormat: { MPEG4AAC: 'aac ' },
   AudioQuality: { MEDIUM: 64 },
 }));
-jest.mock('expo-file-system', () => ({
-  File: class {
-    delete = mockDelete;
-  },
-}));
+jest.mock('expo-file-system', () => {
+  const join = (parts: unknown[]) => parts.map((p) => (typeof p === 'string' ? p : (p as { uri: string }).uri)).join('/');
+  class File {
+    uri: string;
+    constructor(...parts: unknown[]) {
+      this.uri = join(parts);
+    }
+    get exists() {
+      return mockFiles.has(this.uri);
+    }
+    delete() {
+      mockFiles.delete(this.uri);
+      mockDelete(this.uri);
+    }
+    async move(to: File) {
+      if (!mockFiles.delete(this.uri)) throw new Error(`no file at ${this.uri}`);
+      mockFiles.add(to.uri);
+      this.uri = to.uri;
+    }
+  }
+  class Directory {
+    uri: string;
+    constructor(...parts: unknown[]) {
+      this.uri = join(parts);
+    }
+    create() {}
+  }
+  return { File, Directory, Paths: { document: new Directory('file:///documents') } };
+});
 
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 
@@ -48,8 +77,8 @@ const names = ['Ana', 'Secretaría'];
 const onSend = jest.fn(() => Promise.resolve());
 
 type Note = { audio: Blob; mimeType: string; durationMs: number; waveform: number[] };
-const setup = async (onVoiceNote?: (note: Note, tagged: string[]) => Promise<void>) => {
-  await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onVoiceNote={onVoiceNote} />);
+const setup = async (onVoiceNote?: (note: Note, tagged: string[]) => Promise<void>, draftKey?: string) => {
+  await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onVoiceNote={onVoiceNote} draftKey={draftKey} />);
 };
 
 const press = async (label: string) => {
@@ -125,6 +154,8 @@ describe('Composer voice notes', () => {
     mockMinMillis = 4200;
     mockPermission.mockResolvedValue({ granted: true });
     mockRecorder.uri = 'file:///cache/ExpoAudio/note.m4a';
+    mockFiles.clear();
+    mockFiles.add('file:///cache/ExpoAudio/note.m4a');
     globalThis.fetch = jest.fn(async () => ({ blob: async () => new Blob(['voz'], { type: '' }) })) as unknown as typeof fetch;
   });
 
@@ -263,13 +294,85 @@ describe('Composer voice notes', () => {
     await setup(onVoiceNote);
     await recordAndSend();
     expect(screen.getByText('No se ha enviado la nota.')).toBeTruthy();
-    expect(mockDelete).toHaveBeenCalledTimes(1); // the file is gone; the note is in memory
+    expect(mockDelete).not.toHaveBeenCalled(); // its file stays until it goes
     await press('Enviar la nota');
     await settle();
     expect(onVoiceNote).toHaveBeenCalledTimes(2);
     expect(onVoiceNote.mock.calls[1]![0]).toBe(onVoiceNote.mock.calls[0]![0]);
     expect(screen.queryByText('No se ha enviado la nota.')).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(1); // not read again
+    expect(mockDelete).toHaveBeenCalledWith('file:///cache/ExpoAudio/note.m4a');
+  });
+
+  describe('kept on the phone for its chat (lib/unsentNotes.ts)', () => {
+    const KEY = 'user-1:org-1:general';
+    const KEPT_AT = `file:///documents/unsent-notes/${encodeURIComponent(KEY)}.m4a`;
+    beforeEach(async () => {
+      await AsyncStorage.clear();
+    });
+
+    it('a note that did not go survives leaving the chat, and is sent when it opens again', async () => {
+      const onVoiceNote = jest.fn<Promise<void>, [Note]>().mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(undefined);
+      await setup(onVoiceNote, KEY);
+      await recordAndSend();
+      expect(mockFiles.has(KEPT_AT)).toBe(true);
+      expect(JSON.parse((await AsyncStorage.getItem(`ghostaff.unsentNote.${KEY}`))!)).toMatchObject({ uri: KEPT_AT, durationMs: expect.any(Number) });
+      await screen.unmount();
+      expect(mockFiles.has(KEPT_AT)).toBe(true);
+
+      await setup(onVoiceNote, KEY);
+      await settle();
+      expect(screen.getByText('Tienes una nota de voz sin enviar.')).toBeTruthy();
+      expect(screen.getByLabelText('Escuchar la nota')).toBeTruthy();
+      await press('Enviar la nota');
+      await settle();
+      expect(onVoiceNote).toHaveBeenCalledTimes(2);
+      expect(onVoiceNote.mock.calls[1]![0]).toMatchObject({ mimeType: 'audio/mp4', durationMs: onVoiceNote.mock.calls[0]![0].durationMs });
+      expect(mockFiles.has(KEPT_AT)).toBe(false);
+      expect(await AsyncStorage.getItem(`ghostaff.unsentNote.${KEY}`)).toBeNull();
+    });
+
+    it('another chat does not get it', async () => {
+      await setup(jest.fn<Promise<void>, [Note]>().mockRejectedValue(new Error('boom')), KEY);
+      await recordAndSend();
+      await screen.unmount();
+      await setup(jest.fn(async (_: Note) => {}), 'user-1:org-1:agent:a1');
+      await settle();
+      expect(screen.queryByText('Tienes una nota de voz sin enviar.')).toBeNull();
+    });
+
+    it('discarding takes it off the phone', async () => {
+      await setup(jest.fn<Promise<void>, [Note]>().mockRejectedValue(new Error('boom')), KEY);
+      await recordAndSend();
+      await press('Descartar la nota');
+      await settle();
+      expect(mockFiles.has(KEPT_AT)).toBe(false);
+      expect(await AsyncStorage.getItem(`ghostaff.unsentNote.${KEY}`)).toBeNull();
+    });
+
+    it('a sent note leaves nothing behind', async () => {
+      await setup(jest.fn(async (_: Note) => {}), KEY);
+      await recordAndSend();
+      expect(mockFiles.size).toBe(0);
+      expect(await AsyncStorage.getItem(`ghostaff.unsentNote.${KEY}`)).toBeNull();
+    });
+
+    it('a new note waits until the one that did not go is sent or discarded', async () => {
+      await setup(jest.fn<Promise<void>, [Note]>().mockRejectedValue(new Error('boom')), KEY);
+      await recordAndSend();
+      mockRecorder.record.mockClear();
+      await record();
+      expect(mockRecorder.record).not.toHaveBeenCalled();
+      expect(screen.getByText('Antes, envía o descarta la nota que no se ha enviado.')).toBeTruthy();
+      expect(mockFiles.has(KEPT_AT)).toBe(true);
+    });
+  });
+
+  it('says the sign-in ended when the engine refuses who sent it, and keeps the note', async () => {
+    await setup(jest.fn(async () => Promise.reject(Object.assign(new Error('x'), { code: 'unauthorized', status: 401 }))));
+    await recordAndSend();
+    expect(screen.getByText('Tu sesión ha caducado. Sal y vuelve a entrar: la nota se queda guardada en este chat.')).toBeTruthy();
+    expect(screen.getByLabelText('Enviar la nota')).toBeTruthy();
   });
 
   it('discards a note that did not go', async () => {

@@ -5,6 +5,7 @@ import { ActivityIndicator, Animated, Linking, Modal, PanResponder, Platform, Pr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { clock, LiveWave } from '@/components/chat/RecordingBar';
+import { UnsentNotePlayer } from '@/components/chat/UnsentNotePlayer';
 import { ArrowUp, Camera, CaretLeft, CaretUp, Eye, FileText, Icon, ImageSquare, LockSimple, Microphone, Paperclip, Pause, PaperPlaneRight, Smiley, Trash } from '@/components/icons';
 import type { AttachKind } from '@/lib/attach';
 import { tap } from '@/lib/haptics';
@@ -137,6 +138,8 @@ export function Composer({
       if (tagged.current.length > 0) change('');
       tagged.current = [];
     },
+    // A note that didn't go is kept with the chat's draft, and survives the same things.
+    keepKey: draftKey,
   });
 
   const setModeBoth = (m: Mode) => {
@@ -299,6 +302,7 @@ export function Composer({
           ) : null}
           {voice.held && !recording ? (
             <>
+              {voice.heldUri ? <UnsentNotePlayer uri={voice.heldUri} /> : null}
               <Pressable accessibilityRole="button" accessibilityLabel="Enviar la nota" onPress={() => void voice.resend()} hitSlop={8} className="active:opacity-70">
                 <Text className="text-footnote text-ink underline">Enviar</Text>
               </Pressable>
