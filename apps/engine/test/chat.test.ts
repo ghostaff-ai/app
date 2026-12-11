@@ -75,6 +75,7 @@ function setup(
     asks?: AskStore;
     guidedToolsFor?: (orgId: string, agentId: string) => Promise<AgentTools>;
     mailToolsFor?: ChatDeps['mailToolsFor'];
+    financeToolsFor?: ChatDeps['financeToolsFor'];
     decisions?: DecisionOpener;
     /** What the agent already summarised of the thread. */
     summary?: ConversationSummary;
@@ -87,6 +88,8 @@ function setup(
     pausing?: boolean;
     /** The space's kind: a company unless said (welcome-and-spaces.md). */
     kind?: 'company' | 'personal';
+    /** The preview connectors the organisation may see (organizations.preview_connectors). */
+    previews?: string[];
     /** Photos sent in the chat, from the bucket (files.ts). */
     fileOf?: (path: string) => Promise<Uint8Array>;
     /** The main agent's interview of its space (interview.ts). */
@@ -121,7 +124,7 @@ function setup(
     thread: async (id) => threads.find((t) => t.id === id) ?? null,
     agent: async (id) => (id === AGENT ? threadAgent : null),
     orgAgents: async () => [threadAgent, opts.other ?? redes],
-    org: async () => ({ name: 'Panadería', kind: opts.kind ?? 'company' }),
+    org: async () => ({ name: 'Panadería', kind: opts.kind ?? 'company', previewConnectors: opts.previews ?? [] }),
     memberNames: async () => ['Ana', 'Bea'],
     recentMessages: async () => messages,
     conversation: async (_t, agentId) => {
@@ -206,6 +209,7 @@ function setup(
       asks: opts.asks,
       guidedToolsFor: opts.guidedToolsFor,
       mailToolsFor: opts.mailToolsFor,
+      financeToolsFor: opts.financeToolsFor,
       decisions: opts.decisions,
       memory: opts.memory,
       photos: opts.photos,
@@ -841,6 +845,27 @@ describe('a draft’s trial, «Probar» (agent-builder.md, slice 3)', () => {
     expect(used[0]).toMatchObject({ agentId: AGENT, orgId: ORG });
   });
 
+  it('reads the bank in the trial of a draft given it', async () => {
+    const db = fakeSupabase({ agent_drafts: [{ ...draft, accounts: ['banco'] }] });
+    const { call, asked } = setup({
+      agent: direccion,
+      tools,
+      asPerson: () => db.client,
+      financeToolsFor: async () => ({
+        ...NO_TOOLS,
+        specs: [{ name: 'banco_movimientos', description: '', input_schema: { type: 'object', properties: {} } }],
+        accounts: ['Banco CaixaBank'],
+        accountProviders: ['banco'],
+        providerOf: (name) => (name === 'banco_movimientos' ? 'banco' : undefined),
+        writes: () => false,
+      }),
+      write: async ({ onText }) => onText('Miraría tus movimientos.'),
+    });
+    expect((await call('ana', `/agent-drafts/${DRAFT}/trial`)).status).toBe(200);
+    expect(toolNames(asked[0])).toContain('banco_movimientos');
+    expect(toolNames(asked[0])).not.toContain('google_calendar_list_events');
+  });
+
   it('refuses a draft without a name and instructions, before any turn', async () => {
     const db = fakeSupabase({ agent_drafts: [{ ...draft, task: null }] });
     const { call, asked } = setup({ agent: direccion, asPerson: () => db.client });
@@ -1270,11 +1295,12 @@ describe('an agent asking for an account it lacks (connector-in-chat.md)', () =>
   const ASK = '50000000-0000-0000-0000-000000000001';
 
   /** The asks in memory, with the organisation's accounts as given. */
-  function memoryAsks(states: Record<string, 'ok' | 'failing'> = {}) {
+  function memoryAsks(states: Record<string, 'ok' | 'failing'> = {}, previews: string[] = []) {
     const records = new Map<string, AskRecord>();
     const cards: Array<{ messageId: string; askId: string; patch: unknown }> = [];
     const store: AskStore = {
       accountStates: async () => new Map(Object.entries(states)),
+      previewConnectors: async () => previews,
       propose: async (a) => {
         const id = records.size === 0 ? ASK : `50000000-0000-0000-0000-00000000000${records.size + 1}`;
         records.set(id, { id, ...a, status: 'open', messageState: 'done' });
@@ -1316,6 +1342,35 @@ describe('an agent asking for an account it lacks (connector-in-chat.md)', () =>
     expect(spec?.description).toContain('google: Google');
     expect(spec?.description).toContain('notion: Notion');
     expect(asked[0]?.system).toContain('ask_for_account');
+  });
+
+  it('lists a preview connector only to an organisation on its allow-list', async () => {
+    const without = setup({ asks: memoryAsks().store });
+    await without.call('ana', `/threads/${THREAD}/reply`);
+    const spec = (asked: typeof without.asked) => (asked[0] as unknown as { tools: AgentTools }).tools.specs.find((s) => s.name === 'ask_for_account')?.description ?? '';
+    expect(spec(without.asked)).not.toContain('banco:');
+    expect(spec(without.asked)).not.toContain('traderepublic:');
+    const allowed = setup({ asks: memoryAsks({}, ['banco']).store, previews: ['banco'] });
+    await allowed.call('ana', `/threads/${THREAD}/reply`);
+    expect(spec(allowed.asked)).toContain('banco: Banco');
+    expect(spec(allowed.asked)).not.toContain('traderepublic:');
+  });
+
+  it('asking for a preview connector outside the allow-list is an app we cannot connect yet; inside it, the connector', async () => {
+    const hidden = memoryAsks();
+    const { told, write } = asking('banco', 'Para ver tus movimientos');
+    const s = setup({ asks: hidden.store, write });
+    await s.call('ana', `/threads/${THREAD}/reply`);
+    expect(told[0]).toMatchObject({ isError: false, content: expect.stringContaining('Todavía no podemos conectar') });
+    expect(s.updates[s.updates.length - 1]?.cards).toMatchObject([{ need: 'unsupported' }]);
+    expect((s.updates[s.updates.length - 1]?.cards as Array<Record<string, unknown>>)[0]).not.toHaveProperty('connector');
+    expect(hidden.records.get(ASK)?.connector).toBeNull();
+
+    const open = memoryAsks({}, ['banco']);
+    const asked = asking('banco', 'Para ver tus movimientos');
+    const t = setup({ asks: open.store, write: asked.write, previews: ['banco'] });
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    expect(t.updates[t.updates.length - 1]?.cards).toMatchObject([{ connector: 'banco', name: 'Banco', need: 'connect' }]);
   });
 
   it('without the store, agents keep today\'s words and get no tool', async () => {
@@ -1646,6 +1701,52 @@ describe("the organisation's mailboxes in the chat (mail-from-direccion.md)", ()
   it('that cannot be read cost the agent only those tools, not the reply', async () => {
     const { call, updates } = setup({
       mailToolsFor: async () => {
+        throw new Error('database down');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(updates.at(-1)).toMatchObject({ state: 'done', text: 'Vamos bien.' });
+  });
+});
+
+describe('the finance tools in the chat (personal-finance.md)', () => {
+  const finance: ChatDeps['financeToolsFor'] = async () => ({
+    ...NO_TOOLS,
+    specs: [{ name: 'banco_cuentas', description: '', input_schema: { type: 'object', properties: {} } }],
+    accounts: ['Banco CaixaBank: saldos y movimientos, solo leer (herramientas banco_*)'],
+    accountProviders: ['banco'],
+    providerOf: (name) => (name === 'banco_cuentas' ? 'banco' : undefined),
+    writes: () => false,
+    run: async () => ({ content: 'CaixaBank: 10,00 EUR', isError: false }),
+  });
+  const toolNames = (asked: Array<{ system: string }>) => (asked[0] as unknown as { tools: AgentTools }).tools.specs.map((x) => x.name);
+
+  it('reach an agent an owner gave the bank', async () => {
+    const told: unknown[] = [];
+    const { call, asked } = setup({
+      agent: { ...finanzas, accounts: ['banco'] },
+      financeToolsFor: finance,
+      write: async ({ tools: t, onText }) => {
+        told.push(await t.run('banco_cuentas', {}));
+        onText('Tienes 10 €.');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(asked)).toContain('banco_cuentas');
+    expect(asked[0]?.system).toContain('Banco CaixaBank');
+    expect(told).toEqual([{ content: 'CaixaBank: 10,00 EUR', isError: false }]);
+  });
+
+  it('not an agent with every account: a bank must be given by name', async () => {
+    const { call, asked } = setup({ agent: { ...finanzas, accounts: null }, financeToolsFor: finance });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(asked)).not.toContain('banco_cuentas');
+    expect(asked[0]?.system).not.toContain('CaixaBank');
+  });
+
+  it('that cannot be read cost the agent only those tools, not the reply', async () => {
+    const { call, updates } = setup({
+      financeToolsFor: async () => {
         throw new Error('database down');
       },
     });

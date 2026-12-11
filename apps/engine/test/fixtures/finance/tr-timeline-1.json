@@ -1,0 +1,8 @@
+{
+  "items": [
+    { "id": "tx-0004", "timestamp": "2026-12-09T08:15:00.000+0000", "title": "Ejemplo World ETF", "subtitle": "Plan de inversión ejecutado", "amount": { "currency": "EUR", "value": -100, "fractionDigits": 2 }, "status": "EXECUTED", "eventType": "SAVINGS_PLAN_EXECUTED", "icon": "logos/XX0000000001/v2" },
+    { "id": "tx-0003", "timestamp": "2026-12-01T23:30:00.000+0000", "title": "Juan Ejemplo", "subtitle": null, "amount": { "currency": "EUR", "value": 500, "fractionDigits": 2 }, "status": "EXECUTED", "eventType": "INCOMING_TRANSFER" },
+    { "id": "doc-0001", "timestamp": "2026-11-30T10:00:00.000+0000", "title": "Informe trimestral", "subtitle": "Documento", "status": "EXECUTED", "eventType": "DOCUMENTS_CREATED" }
+  ],
+  "cursors": { "before": "c-0", "after": "c-1" }
+}

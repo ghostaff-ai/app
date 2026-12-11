@@ -9,6 +9,7 @@ import {
   CONNECTORS,
   type LimitWindow,
   type MonthSpend,
+  offeredConnectors,
 } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
 
@@ -295,7 +296,8 @@ export function accountErrorMessage(e: unknown): string {
   }
 }
 
-function accountErrorCode(e: unknown): string {
+/** The engine's refusal code of an error, or what the browser said; `failed` for anything else. */
+export function accountErrorCode(e: unknown): string {
   if (e instanceof EngineError) return e.code;
   // expo-web-browser on the web, when the browser refuses the sign-in window.
   if ((e as { code?: unknown } | null)?.code === 'ERR_WEB_BROWSER_BLOCKED') return 'popup_blocked';
@@ -336,15 +338,16 @@ export interface ConnectorSection {
 /**
  * The account cards of Conexiones, in sections: the ones already connected
  * first, then each area of the catalogue. A search keeps only the cards whose
- * name, title or reach has every word typed.
+ * name, title or reach has every word typed. A preview connector (a bank) shows
+ * only when the organisation lists it in `previews`.
  */
-export function connectorSections(connected: ReadonlySet<string>, search = ''): ConnectorSection[] {
+export function connectorSections(connected: ReadonlySet<string>, search = '', previews: readonly string[] = []): ConnectorSection[] {
   const words = fold(search).split(/\s+/).filter(Boolean);
   const matches = (c: CatalogueConnector) => {
     const text = fold(`${c.name} ${c.title} ${c.reach} ${c.area}`);
     return words.every((w) => text.includes(w));
   };
-  const all = (CONNECTORS as readonly CatalogueConnector[]).filter(matches);
+  const all = offeredConnectors(previews).filter(matches);
   const sections: ConnectorSection[] = [{ title: 'Conectadas', connectors: all.filter((c) => connected.has(c.id)) }];
   for (const area of CONNECTOR_AREAS) {
     sections.push({ title: area, connectors: all.filter((c) => c.area === area && !connected.has(c.id)) });

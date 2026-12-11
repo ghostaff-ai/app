@@ -18,6 +18,8 @@ export interface Organization {
   kind: OrganizationKind;
   /** A company's logo in the bucket `avatars` (orgs/<org>/<file>); its initial while there is none. */
   logoPath?: string | null;
+  /** The preview connectors (a bank) this organisation may see and connect; only the service role sets them. */
+  previewConnectors?: string[];
 }
 
 /** An organisation as the signed-in person sees it: with their role and how they sign. */
@@ -186,7 +188,7 @@ export const PROPOSAL_KIND = 'foto';
 export type ConnectionKind = 'ai' | 'account' | 'guided';
 /** `claude` is a Claude subscription, signed in through the unmodified Claude Code the engine hosts. */
 export type AiProvider = 'anthropic' | 'openai' | 'vertex' | 'claude';
-export type ConnectionMethod = 'api_key' | 'cloud_project' | 'oauth' | 'mcp' | 'subscription' | 'guided' | 'imap';
+export type ConnectionMethod = 'api_key' | 'cloud_project' | 'oauth' | 'mcp' | 'subscription' | 'guided' | 'imap' | 'psd2' | 'login' | 'mail';
 
 /**
  * One of the organisation's keys or passwords its agents get (org_secrets, docs/plans/ongoing/secrets-from-the-app.md):
@@ -213,6 +215,23 @@ export interface OrgSecret {
   pendingAt: string | null;
 }
 
+/**
+ * A bank's connection settings, as the engine writes them (apps/engine/src/banks.ts): when the permission the bank
+ * gave ends, and its accounts. The app reads only each account's label («cuenta EUR ···1234»), never more.
+ */
+export interface BankSettings {
+  validUntil: string;
+  accounts: { label: string }[];
+}
+
+/**
+ * A provider read from its mails (MyInvestor; apps/engine/src/myInvestorTools.ts): the connected mailbox (its
+ * connection's id) the engine reads them from.
+ */
+export interface MailSourceSettings {
+  mailboxId: string;
+}
+
 export interface Connection {
   id: string;
   orgId: string;
@@ -221,8 +240,8 @@ export interface Connection {
   method: ConnectionMethod;
   /** What the app shows to recognise it: a key's last 4 characters, the project, or the account's email. */
   hint: string;
-  /** A cloud project's project and region; an account's granted scopes; a guided access's app; a mailbox's server (mail.ts); empty for a key. */
-  settings: { project?: string; region?: string; scopes?: string[]; app?: string } & Partial<MailboxSettings>;
+  /** A cloud project's project and region; an account's granted scopes; a guided access's app; a mailbox's server (mail.ts); a bank's accounts (BankSettings); the mailbox a provider is read from (MailSourceSettings); empty for a key. */
+  settings: { project?: string; region?: string; scopes?: string[]; app?: string } & Partial<MailboxSettings> & Partial<BankSettings> & Partial<MailSourceSettings>;
   /** The agent a guided access belongs to (it is that agent's own identity in the app); null for every other kind, or once the agent is gone. */
   agentId: string | null;
   status: 'ok' | 'failing';
@@ -263,6 +282,12 @@ export type ClaudeSessionEvent =
  * app (`?connected=<provider>&result=<result>`).
  */
 export type AccountConnectResult = 'ok' | 'denied' | 'missing_scopes' | 'expired' | 'failed';
+
+/**
+ * Whether the person approved a broker's sign-in in the broker's own app (personal-finance.md): `waiting` until they
+ * do, `expired` once the broker gave up on it.
+ */
+export type LoginConfirmResult = 'ok' | 'waiting' | 'expired';
 
 /** EU regions where Vertex AI serves Claude. The first is the default. */
 export const VERTEX_EU_REGIONS = ['europe-west1', 'europe-west4'] as const;
@@ -390,10 +415,11 @@ export type DevicePlatform = 'ios' | 'android';
 /**
  * What a push carries besides its title and body: never a message's text, only
  * where a tap goes (`/chat/<agentId>`, `/conversacion/<threadId>`,
- * `/decisiones`) and, when it belongs to one, the organisation to open it in.
+ * `/decisiones`, a notice's screen such as `/empresa/conexiones/banco`) and,
+ * when it belongs to one, the organisation to open it in.
  */
 export interface PushData {
-  kind: 'reply' | 'daily';
+  kind: 'reply' | 'daily' | 'notice';
   orgId?: string;
   route: string;
 }

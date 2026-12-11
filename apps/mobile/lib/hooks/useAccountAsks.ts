@@ -1,8 +1,10 @@
-import { ACCOUNT_PROVIDERS, type AccountAskPart, type AccountProvider, type AccountStates, type Agent, type ChatMessage, type Connection, accountNeed, accountStatesFrom, connectorFor, isAccountAskPart } from '@ghostaff/shared';
+import { ACCOUNT_PROVIDERS, type AccountAskPart, type AccountProvider, type AccountStates, type Agent, type ChatMessage, type Connection, accountNeed, accountsWithGrant, accountStatesFrom, connectorFor, isAccountAskPart } from '@ghostaff/shared';
 import { EngineError, listConnectorRequests, requestConnector, resumeAfterAccount, setAgentAccounts } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { bankErrorMessage, bankResultMessage } from '../banks';
 import { supabase } from '../supabase';
 import { useAccountConnect } from './useAccountConnect';
+import { useBankConnect } from './useBankConnect';
 import { useConnections, useEngine } from './useConnections';
 
 // What an agent's card asking for an account can do in a chat (docs/plans/
@@ -11,6 +13,8 @@ import { useConnections, useEngine } from './useConnections';
 // goes on: right after the press, or, when an owner connected it elsewhere,
 // as soon as this chat sees it, if the card is in the agent's latest message.
 // The engine checks it all again and goes on once, whoever asks.
+// A mailbox (its form), a bank (its picker), Trade Republic (its login) and MyInvestor (its mails) connect in the
+// card itself; then accountIn gives it to the agent.
 
 /** What a chat screen lets an agent's card asking for an account do (AccountAskCard). */
 export interface AskControls {
@@ -27,19 +31,35 @@ export interface AskControls {
   /** Connects, gives or asks for it; resolves with what went wrong, if anything. */
   act(ask: AccountAskPart): Promise<string | null>;
   /**
-   * A mailbox the card's own form just connected (mail-from-direccion.md): gives it to the agent that asked if it
-   * reads only some accounts, and lets it go on. Resolves with what went wrong, if anything.
+   * An account the card itself just connected, a mailbox by its form (mail-from-direccion.md), a bank by its picker,
+   * Trade Republic by its login or MyInvestor from its mails (personal-finance.md): gives it to the agent that asked
+   * if it doesn't have it yet, and lets it go on.
+   * Resolves with what went wrong, if anything.
    */
-  mailboxIn(ask: AccountAskPart): Promise<string | null>;
+  accountIn(ask: AccountAskPart): Promise<string | null>;
+  /** Signs in at the bank picked in a card asking for a bank, coming back to this chat; what the person reads, null when they closed the bank's page. */
+  connectBank(bank: string): Promise<{ text: string; ok: boolean } | null>;
   /** An app password the person pasted in the chat, handed to this card's form; undefined when none was. */
   offered(askId: string): string | undefined;
   /** Hands a pasted app password to the latest open mailbox card; false when there is none the viewer can fill. */
   offerPassword(password: string): boolean;
 }
 
+/** Whether a card asks for a connector of this kind. */
+const asksForKind = (ask: AccountAskPart, kind: string): boolean =>
+  !!ask.connector && (ACCOUNT_PROVIDERS as readonly string[]).includes(ask.connector) && connectorFor(ask.connector as AccountProvider).kind === kind;
+
 /** A card asking for a mailbox, which connects with its own form rather than a sign-in. */
-export const isMailboxAsk = (ask: AccountAskPart): boolean =>
-  !!ask.connector && (ACCOUNT_PROVIDERS as readonly string[]).includes(ask.connector) && connectorFor(ask.connector as AccountProvider).kind === 'imap';
+export const isMailboxAsk = (ask: AccountAskPart): boolean => asksForKind(ask, 'imap');
+
+/** A card asking for a bank, which connects by picking the bank first (BankPicker). */
+export const isBankAsk = (ask: AccountAskPart): boolean => asksForKind(ask, 'bank');
+
+/** A card asking for a broker signed in with its own login (Trade Republic: TradeRepublicForm). */
+export const isLoginAsk = (ask: AccountAskPart): boolean => asksForKind(ask, 'login');
+
+/** A card asking for a provider read from its mails (MyInvestor: MailSourceConnect). */
+export const isMailSourceAsk = (ask: AccountAskPart): boolean => asksForKind(ask, 'mail');
 
 type Where = { threadId: string; agentId: string | null };
 
@@ -49,7 +69,7 @@ export function asksToResume(messages: readonly ChatMessage[], ready: (ask: Acco
   if (!latest || latest.state !== 'done') return [];
   return latest.parts
     .filter(isAccountAskPart)
-    // A card for another mailbox goes on only once its own form connects one: the agent «has» mail already.
+    // A card for another mailbox or bank goes on only once its own form or picker connects one: the agent «has» it already.
     .filter((a) => a.status === 'open' && a.need !== 'unsupported' && !a.another && ready(a, latest.authorAgentId))
     .map((a) => ({ threadId: latest.threadId, askId: a.askId }));
 }
@@ -72,6 +92,7 @@ export function useAccountAsks(opts: {
   const engine = useEngine();
   const { items } = useConnections(orgId);
   const { connect } = useAccountConnect(orgId);
+  const { connect: connectBankAt } = useBankConnect(orgId);
   const [requested, setRequested] = useState<ReadonlySet<string>>(new Set());
   const [resuming, setResuming] = useState<ReadonlySet<string>>(new Set());
   const [offer, setOffer] = useState<{ askId: string; password: string } | null>(null);
@@ -79,6 +100,7 @@ export function useAccountAsks(opts: {
   const tried = useRef(new Set<string>());
 
   const states = useMemo(() => accountStates(items), [items]);
+  const connectedProviders = useMemo(() => items.filter((i) => i.kind === 'account').map((i) => i.provider), [items]);
   const where = useMemo(() => {
     const m = new Map<string, Where>();
     for (const msg of messages) for (const p of msg.parts) if (isAccountAskPart(p)) m.set(p.askId, { threadId: msg.threadId, agentId: msg.authorAgentId });
@@ -151,7 +173,8 @@ export function useAccountAsks(opts: {
         const agent = agents.find((a) => a.id === where.get(ask.askId)?.agentId);
         if (!agent) return 'Este agente ya no está en el equipo.';
         // The same function as the agent's tools page: an owner gives it one more account.
-        await setAgentAccounts(supabase, agent.id, agent.accounts == null ? null : [...new Set([...agent.accounts, ask.connector])]);
+        // An explicit-grant connector (a bank) turns «every account» into a list, or the ask would never be met.
+        await setAgentAccounts(supabase, agent.id, accountsWithGrant(agent.accounts ?? null, connectedProviders, ask.connector));
         await reloadAgents();
         return resume(ask.askId);
       }
@@ -160,22 +183,39 @@ export function useAccountAsks(opts: {
       if (!note.ok) return note.text;
       return resume(ask.askId);
     },
-    [orgId, agents, where, reloadAgents, resume, connect, returnPath],
+    [orgId, agents, where, reloadAgents, resume, connect, returnPath, connectedProviders],
   );
 
-  const mailboxIn = useCallback(
+  const accountIn = useCallback(
     async (ask: AccountAskPart): Promise<string | null> => {
       setOffer((o) => (o?.askId === ask.askId ? null : o));
       const agent = agents.find((a) => a.id === where.get(ask.askId)?.agentId);
       if (!agent) return 'Este agente ya no está en el equipo.';
-      // An agent that reads only some accounts gets the mailboxes too: the owner connecting it for this agent is the press that gives it.
-      if (ask.connector && agent.accounts != null && !agent.accounts.includes(ask.connector)) {
-        await setAgentAccounts(supabase, agent.id, [...agent.accounts, ask.connector]);
-        await reloadAgents();
+      // The owner connecting it for this agent is the press that gives it: to an agent that reads only some accounts,
+      // and, for an explicit-grant connector (a bank), to one on «every account» too, whose list becomes explicit.
+      if (ask.connector) {
+        const current = agent.accounts ?? null;
+        const next = accountsWithGrant(current, connectedProviders, ask.connector);
+        if (next !== null && (current === null || next.length !== current.length)) {
+          await setAgentAccounts(supabase, agent.id, next);
+          await reloadAgents();
+        }
       }
       return resume(ask.askId);
     },
-    [agents, where, reloadAgents, resume],
+    [agents, where, reloadAgents, resume, connectedProviders],
+  );
+
+  const connectBank = useCallback(
+    async (bank: string): Promise<{ text: string; ok: boolean } | null> => {
+      try {
+        const result = await connectBankAt(bank, returnPath);
+        return result ? bankResultMessage(result) : null;
+      } catch (e) {
+        return { text: bankErrorMessage(e), ok: false };
+      }
+    },
+    [connectBankAt, returnPath],
   );
 
   // The card a pasted password goes to: the newest open mailbox card, for someone who can connect one.
@@ -202,10 +242,11 @@ export function useAccountAsks(opts: {
       requested: (name: string) => requested.has(name.toLocaleLowerCase('es')),
       resuming: (askId: string) => resuming.has(askId),
       act,
-      mailboxIn,
+      accountIn,
+      connectBank,
       offered: (askId: string) => (offer?.askId === askId ? offer.password : undefined),
       offerPassword,
     }),
-    [isOwner, orgId, owners, requested, resuming, act, mailboxIn, offer, offerPassword],
+    [isOwner, orgId, owners, requested, resuming, act, accountIn, connectBank, offer, offerPassword],
   );
 }

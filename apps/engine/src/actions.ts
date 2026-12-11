@@ -25,7 +25,7 @@ import { type Membership, Refusal, requireOwner } from './connections';
 import { type LogoStore, logoAccess } from './orgLogos';
 import { type AsPerson, isSettingTool, runSetting, sameState, settingState } from './settings';
 import { log } from './log';
-import { type AgentTools, type EditableSpec, mergeTools, NO_TOOLS } from './tools';
+import { type AgentTools, type EditableSpec, financeTools, mergeAll, mergeTools, NO_TOOLS } from './tools';
 
 export interface ActionRecord {
   id: string;
@@ -86,6 +86,8 @@ export interface ActionDeps {
   guidedToolsFor?(orgId: string, agentId: string): Promise<AgentTools>;
   /** The tools of the organisation's mailboxes (mailboxes.ts): a draft an agent proposed is left with them. */
   mailToolsFor?(orgId: string): Promise<AgentTools>;
+  /** The finance providers' tools (chat.ts, financeToolsFor): the same seam as the chat's, all of them reading. */
+  financeToolsFor?(orgId: string): Promise<AgentTools>;
   /** A client signed in as the approving owner: a settings change runs as them (settings.ts). */
   asPerson?: AsPerson;
   /** Companies' logos (orgLogos.ts): a proposed logo is a photo sent in the action's conversation. */
@@ -116,11 +118,12 @@ async function requireRequester(store: ActionStore, a: ActionRecord, userId: str
   return m;
 }
 
-/** The tools an action runs with: the organisation's accounts and mailboxes, and the guided accesses of the agent that proposed it. */
+/** The tools an action runs with: the organisation's accounts, mailboxes and finance providers, and the guided accesses of the agent that proposed it. */
 async function toolsOf(deps: ActionDeps, a: ActionRecord): Promise<AgentTools> {
   const accounts = await deps.toolsFor(a.orgId);
   const mail = deps.mailToolsFor ? await deps.mailToolsFor(a.orgId) : NO_TOOLS;
-  const org = mail.specs.length ? mergeTools(accounts, mail) : accounts;
+  const finance = await financeTools(deps, a.orgId);
+  const org = mergeAll(accounts, mail, finance);
   return a.agentId && deps.guidedToolsFor ? mergeTools(org, await deps.guidedToolsFor(a.orgId, a.agentId)) : org;
 }
 

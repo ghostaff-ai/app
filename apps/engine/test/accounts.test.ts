@@ -43,8 +43,9 @@ function setup(opts: { grantScopes?: string[]; now?: () => Date; exchangeFails?:
       attempts.set(a.state, { ...a, createdAt: now().toISOString() });
     },
     findAttempt: async (state) => attempts.get(state) ?? null,
-    takeAttempt: async (state) => {
+    takeAttempt: async (state, provider) => {
       const a = attempts.get(state) ?? null;
+      if (!a || a.provider !== provider) return null;
       attempts.delete(state);
       return a;
     },

@@ -1,0 +1,1 @@
+{"transactions":[{"entry_reference":"r1","merchant_category_code":"5411","transaction_amount":{"currency":"EUR","amount":"12.50"},"credit_debit_indicator":"DBIT","creditor":{"name":"Supermercado Ficticio"},"debtor":null,"status":"BOOK","booking_date":"2026-12-01","value_date":"2026-12-02","remittance_information":["COMPRA","TARJETA 0000"]}],"continuation_key":"k2"}

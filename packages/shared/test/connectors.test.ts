@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_PROVIDERS, accountNeed, accountStatesFrom, CONNECTOR_AREAS, CONNECTORS } from '../src/connectors';
+import { ACCOUNT_PROVIDERS, accountNeed, accountStatesFrom, CONNECTOR_AREAS, CONNECTORS, accountsWithGrant, grantedByDefault, isLoginPhone, offeredConnectors, type Connector } from '../src/connectors';
 
 describe('the connector catalogue', () => {
   it('ids fit the database check and are unique', () => {
@@ -40,5 +40,54 @@ describe("a provider's health from its accounts", () => {
     ]);
     expect(accountNeed('correo', states, null)).toBe('have');
     expect(accountNeed('google', states, null)).toBe('reconnect');
+  });
+});
+
+describe('the finance connectors', () => {
+  it.each(['banco', 'myinvestor', 'traderepublic'])('%s is a preview, explicit-grant card in the bank area', (id) => {
+    const c = (CONNECTORS as readonly Connector[]).find((x) => x.id === id);
+    expect(c?.area).toBe('Facturas, cobros y banco');
+    expect(c?.preview).toBe(true);
+    expect(c?.explicitGrant).toBe(true);
+  });
+
+  it('banco is PSD2, MyInvestor is read from its mails, Trade Republic is a login', () => {
+    const kind = (id: string) => (CONNECTORS as readonly Connector[]).find((x) => x.id === id);
+    expect(kind('banco')?.kind).toBe('bank');
+    expect(kind('traderepublic')?.kind).toBe('login');
+    const m = kind('myinvestor');
+    expect(m?.kind === 'mail' && m.sender).toBe('notificaciones@myinvestor.es');
+  });
+
+  it('a preview connector is offered only to an organisation that lists it', () => {
+    const ids = (previews: string[] | null) => offeredConnectors(previews).map((c) => c.id);
+    for (const none of [[], null]) {
+      expect(ids(none)).not.toEqual(expect.arrayContaining(['banco']));
+      expect(ids(none).some((id) => ['banco', 'myinvestor', 'traderepublic'].includes(id))).toBe(false);
+      expect(ids(none)).toEqual(expect.arrayContaining(['google', 'correo']));
+    }
+    expect(ids(['banco']).filter((id) => ['banco', 'myinvestor', 'traderepublic'].includes(id))).toEqual(['banco']);
+    expect(ids(['banco', 'myinvestor', 'traderepublic'])).toHaveLength(CONNECTORS.length);
+  });
+
+  it('a broker login phone is E.164 with 8 to 15 digits after the +, one rule for the app and the engine', () => {
+    expect(isLoginPhone('+34600112233')).toBe(true);
+    expect(isLoginPhone('+12345678')).toBe(true);
+    expect(isLoginPhone('+123456789012345')).toBe(true);
+    for (const bad of ['+1234567', '+1234567890123456', '+0123456789', '34600112233', '+34 600 11 22 33']) expect(isLoginPhone(bad)).toBe(false);
+  });
+
+  it('an explicit-grant connector is never part of «every account»', () => {
+    expect(grantedByDefault('banco')).toBe(false);
+    expect(grantedByDefault('correo')).toBe(true);
+    const states = new Map([['banco', 'ok' as const]]);
+    expect(accountNeed('banco', states, null)).toBe('grant');
+    expect(accountNeed('banco', states, ['banco'])).toBe('have');
+  });
+
+  it('granting an explicit connector to «every account» makes the list explicit, keeping the default ones connected', () => {
+    expect(accountsWithGrant(null, ['google', 'banco', 'correo'], 'banco')).toEqual(['google', 'correo', 'banco']);
+    expect(accountsWithGrant(null, ['google'], 'correo')).toBeNull();
+    expect(accountsWithGrant(['google'], ['google', 'banco'], 'banco')).toEqual(['google', 'banco']);
   });
 });

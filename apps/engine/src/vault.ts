@@ -48,6 +48,33 @@ export function mailboxSecretName(orgId: string, address: string): string {
 }
 
 /**
+ * A bank's PSD2 session (banks.ts), the JSON `{ sessionId, accounts: [{ uid, label, currency, ibanLast4, kind }], validUntil }`.
+ * Named after the bank, so connecting it again replaces it; hashed, as a bank's name has spaces.
+ */
+export function bankSecretName(orgId: string, bank: string): string {
+  const id = createHash('sha256').update(bank.trim().toLowerCase()).digest('hex').slice(0, 16);
+  return `org-${orgId}-bank-${id}`.replace(/[^A-Za-z0-9_-]/g, '-');
+}
+
+/**
+ * A broker signed in with the person's own login (brokers.ts), the JSON `{ phone, pin, deviceId, cookies }`.
+ * One per organisation and provider; hashed like the others, so a provider's name never shapes the secret's id.
+ */
+export function loginSecretName(orgId: string, provider: string): string {
+  const id = createHash('sha256').update(provider.trim().toLowerCase()).digest('hex').slice(0, 16);
+  return `org-${orgId}-login-${id}`.replace(/[^A-Za-z0-9_-]/g, '-');
+}
+
+/**
+ * A login waiting for the person's approval (brokers.ts), the JSON `{ phone, pin, deviceId, processId, cookies }`,
+ * named after its pending id (`connection_attempts.state`), hashed; gone once it is confirmed, expired or replaced.
+ */
+export function pendingLoginSecretName(orgId: string, pendingId: string): string {
+  const id = createHash('sha256').update(pendingId).digest('hex').slice(0, 16);
+  return `org-${orgId}-login-pending-${id}`.replace(/[^A-Za-z0-9_-]/g, '-');
+}
+
+/**
  * A guided access's credential (guidedAccounts.ts), one per guide: the JSON
  * `{ username?, password? | token? | key? }`, from the moment its check passes.
  */

@@ -7,6 +7,7 @@ import type { GuideAnswer, GuideCheckOutcome, GuideCheckValues, GuidePhoto, Guid
 import type {
   CardOrigin,
   AccountConnectResult,
+  LoginConfirmResult,
   Agent,
   AgentAccess,
   AgentGhost,
@@ -142,7 +143,7 @@ const DECISION_COLUMNS =
 interface MembershipWithOrg {
   role: MembershipRole;
   display_name: string;
-  organizations: { id: string; slug: string; name: string; kind: OrganizationKind; logo_path: string | null } | null;
+  organizations: { id: string; slug: string; name: string; kind: OrganizationKind; logo_path: string | null; preview_connectors: string[] | null } | null;
 }
 
 /** Your spaces as the switcher lists them: your personal space first, then by name. */
@@ -154,13 +155,13 @@ export function sortSpaces(list: MyOrganization[]): MyOrganization[] {
 export async function listMyOrganizations(client: SupabaseClient, userId: string): Promise<MyOrganization[]> {
   const { data, error } = await client
     .from('memberships')
-    .select('role, display_name, organizations ( id, slug, name, kind, logo_path )')
+    .select('role, display_name, organizations ( id, slug, name, kind, logo_path, preview_connectors )')
     .eq('user_id', userId)
     .returns<MembershipWithOrg[]>();
   if (error) throw error;
   const spaces = (data ?? []).flatMap((m) =>
     m.organizations
-      ? [{ id: m.organizations.id, slug: m.organizations.slug, name: m.organizations.name, kind: m.organizations.kind, logoPath: m.organizations.logo_path, role: m.role, displayName: m.display_name }]
+      ? [{ id: m.organizations.id, slug: m.organizations.slug, name: m.organizations.name, kind: m.organizations.kind, logoPath: m.organizations.logo_path, previewConnectors: m.organizations.preview_connectors ?? [], role: m.role, displayName: m.display_name }]
       : [],
   );
   return sortSpaces(spaces);
@@ -950,6 +951,81 @@ export async function connectMailbox(engine: EngineAccess, input: ConnectMailbox
 /** Removes one mailbox and its password. */
 export async function disconnectMailbox(engine: EngineAccess, orgId: string, mailboxId: string): Promise<void> {
   await callEngine(engine, 'DELETE', `/connections/mailboxes/${encodeURIComponent(mailboxId)}?org=${encodeURIComponent(orgId)}`);
+}
+
+// Banks (docs/plans/ongoing/personal-finance.md): read over PSD2 through Enable Banking, owners of an organisation in
+// the `banco` preview only. The bank's sign-in comes back through the engine to `returnTo` with
+// `?connected=banco&state=…&code=…` (or `&result=denied|failed`), which `finishBankConnect` turns into the connection.
+// The app reads the banks as connections like any other (`provider` `banco`, `hint` the bank's name).
+
+/** The names of the banks that may be connected, for the picker. */
+export async function listBanks(engine: EngineAccess, orgId: string): Promise<string[]> {
+  const { banks } = await callEngine<{ banks: string[] }>(engine, 'GET', `/connections/banks/list?org=${encodeURIComponent(orgId)}`, undefined, ENGINE_TIMEOUT_MS.slow);
+  return banks;
+}
+
+/** The bank's sign-in page, for the bank picked by its name in `listBanks`. */
+export async function startBankConnect(engine: EngineAccess, input: { orgId: string; bank: string; returnTo: string }): Promise<{ url: string }> {
+  return callEngine(engine, 'POST', '/connections/banks/start', input, ENGINE_TIMEOUT_MS.slow);
+}
+
+/** Finishes a bank's connect as the person who started it. */
+export async function finishBankConnect(engine: EngineAccess, input: { state: string; code: string }): Promise<AccountConnectResult> {
+  const { result } = await callEngine<{ result: AccountConnectResult }>(engine, 'POST', '/connections/banks/finish', input, ENGINE_TIMEOUT_MS.slow);
+  return result;
+}
+
+/** Removes one bank: its session at Enable Banking ended, its secret and its connection gone. */
+export async function disconnectBank(engine: EngineAccess, orgId: string, bankId: string): Promise<void> {
+  await callEngine(engine, 'DELETE', `/connections/banks/${encodeURIComponent(bankId)}?org=${encodeURIComponent(orgId)}`);
+}
+
+// Providers read from the mails they send to a connected mailbox (personal-finance.md): MyInvestor. Owners of an
+// organisation in the card's preview only. The engine keeps the mailbox with the most mail from the provider's sender
+// (`no_mail`, 409, when none has any); the app reads it as a connection like any other (`settings.mailboxId`).
+
+/** Connects a provider read from its mails: the mailbox it is read from is the engine's pick. */
+export async function connectMailSource(engine: EngineAccess, input: { orgId: string; provider: AccountProvider }): Promise<{ id: string; mailboxId: string }> {
+  return callEngine(engine, 'POST', `/connections/mail-sources/${encodeURIComponent(input.provider)}`, { orgId: input.orgId }, ENGINE_TIMEOUT_MS.slow);
+}
+
+/** Removes a provider read from its mails; the mailbox stays connected. */
+export async function disconnectMailSource(engine: EngineAccess, orgId: string, provider: AccountProvider): Promise<void> {
+  await callEngine(engine, 'DELETE', `/connections/mail-sources/${encodeURIComponent(provider)}?org=${encodeURIComponent(orgId)}`);
+}
+
+// Brokers signed in with the person's own login (personal-finance.md): Trade Republic. Owners of an organisation in
+// the card's preview only. The phone and the PIN go to the engine once and live in its vault; the broker then asks
+// the person to approve the access in its own app, and `confirmLogin` says whether they did. Later sign-ins
+// (`reloginLogin`) use what the engine keeps, so the person only approves again. The app reads the broker as a
+// connection like any other (`provider` the broker, `method` `login`).
+
+/** Starts a broker's sign-in with the person's phone and PIN; the broker then asks them to approve it in its app. */
+export async function connectLogin(
+  engine: EngineAccess,
+  input: { orgId: string; provider: AccountProvider; phone: string; pin: string },
+): Promise<{ pendingId: string }> {
+  const { orgId, provider, phone, pin } = input;
+  const { pendingId } = await callEngine<{ pendingId: string }>(engine, 'POST', `/connections/logins/${encodeURIComponent(provider)}`, { orgId, phone, pin }, ENGINE_TIMEOUT_MS.slow);
+  return { pendingId };
+}
+
+/** Whether the person approved the pending sign-in in the broker's app; only who started it may ask (`not_yours`). */
+export async function confirmLogin(engine: EngineAccess, input: { orgId: string; provider: AccountProvider; pendingId: string }): Promise<LoginConfirmResult> {
+  const { orgId, provider, pendingId } = input;
+  const { result } = await callEngine<{ result: LoginConfirmResult }>(engine, 'POST', `/connections/logins/${encodeURIComponent(provider)}/confirm`, { orgId, pendingId }, ENGINE_TIMEOUT_MS.slow);
+  return result;
+}
+
+/** Signs in at the broker again with the phone and PIN the engine keeps: the person only approves it. */
+export async function reloginLogin(engine: EngineAccess, input: { orgId: string; provider: AccountProvider }): Promise<{ pendingId: string }> {
+  const { pendingId } = await callEngine<{ pendingId: string }>(engine, 'POST', `/connections/logins/${encodeURIComponent(input.provider)}/relogin`, { orgId: input.orgId }, ENGINE_TIMEOUT_MS.slow);
+  return { pendingId };
+}
+
+/** Removes a broker: its login gone from the vault and its connection with it. */
+export async function disconnectLogin(engine: EngineAccess, orgId: string, provider: AccountProvider): Promise<void> {
+  await callEngine(engine, 'DELETE', `/connections/logins/${encodeURIComponent(provider)}?org=${encodeURIComponent(orgId)}`);
 }
 
 /** Removes one AI account and deletes its key or token from the vault. */

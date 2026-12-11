@@ -22,7 +22,7 @@ import type { CheckInKey } from '@ghostaff/shared';
 import { checkInLine } from './checkIns';
 import { wayTools, type WaysInStore, WAYS_LINE } from './waysIn';
 import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, proposeDecision, WITHDRAW_TOOL, withdrawDecision } from './decisionAsks';
-import { ASK_TOOL, ASK_TOOLS, askResumable, type AskStore, proposeAsk } from './accountAsks';
+import { ASK_TOOL, askResumable, type AskStore, askTools, proposeAsk } from './accountAsks';
 import { builderLines, draftTools } from './agentDrafts';
 import { DIGESTS_READ, type GeneralDigest, type GeneralStore, generalTools, heardBlock } from './generalDigest';
 import { bodyOf, type ContextStore, CONVERSATION_TOOL, conversationTools, type ConversationSummary, personOf, stampOf, summarizeIfLong, summaryTurn, windowOf } from './context';
@@ -38,7 +38,7 @@ import { NOTHING_NEW } from './runner';
 import { CHAT_REPLY_SHAPE } from './replyShape';
 import { type LogoStore, logoAccess } from './orgLogos';
 import { type AsPerson, settingsTools, unaskedSettingsTools } from './settings';
-import { type AgentTools, mergeTools, NO_TOOLS, readOnly, restrictTo } from './tools';
+import { type AgentTools, financeTools, mergeAll, mergeTools, NO_TOOLS, readOnly, restrictTo } from './tools';
 import { LIST_TOOL, READ_TOOL, type RecordReader, recordTools, SEARCH_TOOL } from './recordTools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_FILES, ownMemoryLines } from './memory';
 import { BLOCKS_LINE, BLOCKS_TOOL, BLOCKS_TOOLS, drawBlocks } from './messageBlocks';
@@ -168,7 +168,8 @@ export interface ChatStore extends ContextStore {
   /** All the organisation's agents (to find one brought in by an @mention). */
   orgAgents(orgId: string): Promise<ChatAgent[]>;
   /** Its name, and whether it is a company or someone's personal space (welcome-and-spaces.md). */
-  org(orgId: string): Promise<{ name: string; kind: OrganizationKind }>;
+  /** Its name, its kind and the preview connectors (a bank) it may see (`preview_connectors`), offered to its agents. */
+  org(orgId: string): Promise<{ name: string; kind: OrganizationKind; previewConnectors: string[] }>;
   /** Display names of the organisation's members. */
   memberNames(orgId: string): Promise<string[]>;
   /** The thread's latest messages, oldest first: who answers, and what a job agent reads. A chat agent reads `conversation`. */
@@ -302,6 +303,12 @@ export interface ChatDeps {
   guidedToolsFor?(orgId: string, agentId: string): Promise<AgentTools>;
   /** The tools of the organisation's mailboxes (mailboxes.ts), with the chat a file is saved in; without it no agent reads mail. */
   mailToolsFor?(orgId: string, place?: MailPlace): Promise<AgentTools>;
+  /**
+   * The read-only tools of the organisation's finance providers (banks.ts; personal-finance.md), merged: the one seam
+   * the chat, actions and runs take them through. Explicit-grant connectors, so restrictTo gives them only to an agent
+   * given them by name. Without it no agent reads a bank.
+   */
+  financeToolsFor?(orgId: string): Promise<AgentTools>;
   /** An agent starting a guide to get an access (guides.ts); without it agents cannot. */
   guides?: GuideStore;
   /** An agent asking a person to decide (decisionAsks.ts); without it agents ask in their text. */
@@ -1142,15 +1149,19 @@ async function orgReach(deps: ChatDeps, orgId: string) {
   }> => {
     const accessToken = asker?.accessToken;
     const userId = asker?.userId ?? null;
-    // The mailboxes, with this reply's chat for a file saved from one. Reading them failing must not cost the reply.
-    const mail = deps.mailToolsFor
-      ? await deps.mailToolsFor(orgId, thread ? { threadId: thread.id, agent: who } : undefined).catch((e: unknown) => {
-          log.error('engine.chat.mailTools.failed', { error: nameOnly(e) });
-          return NO_TOOLS;
-        })
-      : NO_TOOLS;
+    // The mailboxes, with this reply's chat for a file saved from one, and the finance providers. Reading them failing
+    // must not cost the reply.
+    const [mail, finance] = await Promise.all([
+      deps.mailToolsFor
+        ? deps.mailToolsFor(orgId, thread ? { threadId: thread.id, agent: who } : undefined).catch((e: unknown) => {
+            log.error('engine.chat.mailTools.failed', { error: nameOnly(e) });
+            return NO_TOOLS;
+          })
+        : NO_TOOLS,
+      financeTools(deps, orgId),
+    ]);
     // Every agent may draw its numbers in its message (messageBlocks.ts).
-    let mine = mergeTools(BLOCKS_TOOLS, restrictTo(mail.specs.length ? mergeTools(tools, mail) : tools, who.accounts));
+    let mine = mergeTools(BLOCKS_TOOLS, restrictTo(mergeAll(tools, mail, finance), who.accounts));
     // A guided access is this agent's own identity in the app: only it gets the tool, whatever agents.accounts says.
     // Reading them failing must not cost the reply, which has already started.
     if (deps.guidedToolsFor) {
@@ -1206,7 +1217,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       const jobs = deps.jobs;
       mine = mergeTools(mine, deepTools(who, (agent, brief) => delegateRun(deps, jobs, thread, agent, userId, brief)));
     }
-    if (deps.asks) mine = mergeTools(mine, ASK_TOOLS);
+    if (deps.asks) mine = mergeTools(mine, askTools(org.previewConnectors));
     if (deps.guides) mine = mergeTools(mine, GUIDE_TOOLS);
     if (deps.decisions) mine = mergeTools(mine, DECISION_TOOLS);
     if (deps.links) mine = mergeTools(mine, deps.links);
@@ -1662,14 +1673,17 @@ const TRIAL_LINES = [
  */
 export async function answerTrial(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, replyId: string, userId: string): Promise<{ text: string; ok: boolean }> {
   const [org, tools] = await Promise.all([deps.chat.org(agent.orgId), deps.toolsFor(agent.orgId)]);
-  // Reading the mailboxes failing costs the trial its mail, not the trial.
-  const mail = deps.mailToolsFor
-    ? await deps.mailToolsFor(agent.orgId).catch((e: unknown) => {
-        log.error('engine.chat.mailTools.failed', { error: nameOnly(e) });
-        return NO_TOOLS;
-      })
-    : NO_TOOLS;
-  const mine = readOnly(restrictTo(mail.specs.length ? mergeTools(tools, mail) : tools, agent.accounts));
+  // Reading the mailboxes or the finance providers failing costs the trial those tools, not the trial.
+  const [mail, finance] = await Promise.all([
+    deps.mailToolsFor
+      ? deps.mailToolsFor(agent.orgId).catch((e: unknown) => {
+          log.error('engine.chat.mailTools.failed', { error: nameOnly(e) });
+          return NO_TOOLS;
+        })
+      : NO_TOOLS,
+    financeTools(deps, agent.orgId),
+  ]);
+  const mine = readOnly(restrictTo(mergeAll(tools, mail, finance), agent.accounts));
   const system = [systemPrompt(agent, org.name, { accounts: mine.accounts, space: org.kind }), ...TRIAL_LINES].join('\n\n');
   return writeReply(deps, replyId, agent, system, [{ role: 'user', content: TRIAL_ASK }], mine, { threadId: thread.id, userId }, 'Haciendo la prueba');
 }

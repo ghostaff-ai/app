@@ -126,7 +126,7 @@ export function setup(o: Setup = {}) {
     },
     agent: async (id: string) => agents[id] ?? null,
     orgAgents: async (org: string) => Object.values(agents).filter((a) => a.orgId === org),
-    org: async () => ({ name: 'Personal', kind: 'personal' as const }),
+    org: async () => ({ name: 'Personal', kind: 'personal' as const, previewConnectors: [] }),
     memberNames: async () => ['Ana'],
     recentMessages: async (t: string) => messages.filter((m) => m.threadId === t),
     conversation: async (t: string) => ({ summary: null, messages: messages.filter((m) => m.threadId === t) }),

@@ -171,7 +171,7 @@ function setup(
     thread: async (id) => (id === THREAD ? thread : null),
     agent: async (id) => (id === LEGAL ? legal : id === TALLER ? taller : id === DIRECCION ? direccion : null),
     orgAgents: async () => [legal],
-    org: async (id) => ({ name: id === ORG ? 'Órdago' : 'Taller', kind: 'company' as const }),
+    org: async (id) => ({ name: id === ORG ? 'Órdago' : 'Taller', kind: 'company' as const, previewConnectors: [] }),
     memberNames: async () => ['Ana'],
     recentMessages: async () => messages,
     conversation: async () => ({ summary: null, messages }),

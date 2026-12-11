@@ -152,6 +152,7 @@ function memoryAsks() {
   const proposed: Array<Parameters<AskStore['propose']>[0]> = [];
   const store: AskStore = {
     accountStates: async () => new Map(states),
+    previewConnectors: async () => [],
     propose: async (a) => {
       proposed.push(a);
       const id = `80000000-0000-0000-0000-00000000000${rows.size + 1}`;
@@ -203,7 +204,7 @@ function setup(
     thread: async (id) => threads.find((t) => t.id === id) ?? null,
     agent: async (id) => (id === REDES ? redes : null),
     orgAgents: async () => [redes],
-    org: async () => ({ name: 'Panadería', kind: 'company' as const }),
+    org: async () => ({ name: 'Panadería', kind: 'company' as const, previewConnectors: [] }),
     memberNames: async () => ['Ana', 'Luis', 'Bea'],
     recentMessages: async () => messages,
     conversation: async () => ({ summary: null, messages }),

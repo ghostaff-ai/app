@@ -94,7 +94,7 @@ function setup(
     thread: async () => null,
     agent: async (id) => (id === FINANZAS ? finanzas : id === LEGAL ? legal : id === DIRECCION ? direccion : null),
     orgAgents: async () => [finanzas, legal, direccion],
-    org: async () => ({ name: 'Panadería', kind: 'company' as const }),
+    org: async () => ({ name: 'Panadería', kind: 'company' as const, previewConnectors: [] }),
     memberNames: async () => ['Bea', 'Ana'],
     recentMessages: async () => [],
     conversation: async () => ({ summary: null, messages: [] }),

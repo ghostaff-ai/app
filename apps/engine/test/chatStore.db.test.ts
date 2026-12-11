@@ -54,13 +54,13 @@ describe.skipIf(!url || !key)('the chat’s store, on Postgres', () => {
     if (admin) await admin.from('organizations').delete().eq('id', orgId);
   });
 
-  it('reads a space’s name and whether it is personal (direccion-files-everything.md)', async () => {
+  it('reads a space’s name, whether it is personal (direccion-files-everything.md) and its preview connectors', async () => {
     const chat = supabaseChatStore(admin);
-    expect(await chat.org(orgId)).toEqual({ name: 'Cuentas', kind: 'company' });
+    expect(await chat.org(orgId)).toEqual({ name: 'Cuentas', kind: 'company', previewConnectors: [] });
     const personal = randomUUID();
-    check(await admin.from('organizations').insert({ id: personal, slug: `p${personal.slice(0, 8)}`, name: 'Personal', kind: 'personal' }));
+    check(await admin.from('organizations').insert({ id: personal, slug: `p${personal.slice(0, 8)}`, name: 'Personal', kind: 'personal', preview_connectors: ['banco'] }));
     try {
-      expect(await chat.org(personal)).toEqual({ name: 'Personal', kind: 'personal' });
+      expect(await chat.org(personal)).toEqual({ name: 'Personal', kind: 'personal', previewConnectors: ['banco'] });
     } finally {
       await admin.from('organizations').delete().eq('id', personal);
     }

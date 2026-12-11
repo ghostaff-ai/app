@@ -7,16 +7,17 @@ import { createClient } from '@supabase/supabase-js';
 import { asPersonFactory } from './settings';
 import { GoogleAuth } from 'google-auth-library';
 import { supabaseAskStore } from './accountAsks';
-import { type AccountDeps, accessTokens, isLocalEngine, supabaseAccountStore, supabaseRefreshLeases, toolsFor } from './accounts';
+import { type AccountDeps, accessTokens, isLocalEngine, NotConfigured, supabaseAccountStore, supabaseRefreshLeases, timedFetch, toolsFor } from './accounts';
 import { supabaseActionStore } from './actions';
 import { type ChannelDeps, createApp } from './app';
 import { costOf, supabaseChatStore, writerFactory } from './chatStore';
-import { supabaseStore } from './connections';
+import { previewConnectors, supabaseStore } from './connections';
 import { spawnSetupToken } from './claudeCode';
 import { CONNECTORS } from '@ghostaff/shared';
 import { googleOAuth, googleTools } from './google';
 import { guidedToolsFor, supabaseGuidedStore } from './guidedAccounts';
 import { supabaseGuidedSecretOrphans, supabaseGuideStore, sweepGuidedSecrets } from './guides';
+import { supabaseConnectionSecretOrphans, sweepConnectionSecrets } from './connectionSecretOrphans';
 import { googleBusinessTools } from './googleBusiness';
 import { googleInsightsTools } from './googleInsights';
 import { instagramOAuth, instagramTools } from './instagram';
@@ -51,7 +52,7 @@ import { cloudRunLauncher, supabaseJobStore, supabaseRunnerStore, supabaseSpareS
 import { makerKeyCheck } from './keyCheck';
 import { supabaseOrgSecretStore } from './orgSecrets';
 import { supabaseTranscriptStore, sweepTranscripts } from './transcripts';
-import { drainSoon, pushFromEnv, pushTick, supabaseOutboxStore } from './notify';
+import { drainSoon, pushFromEnv, pushTick, supabaseNoticeOutbox, supabaseOutboxStore } from './notify';
 import { startRoutines, supabaseRoutineStore } from './routines';
 import { supabaseInterviewStore } from './interview';
 import { supabaseWaysInStore } from './waysIn';
@@ -61,7 +62,16 @@ import { bigQueryWarehouse, exportUsageDue, supabaseUsageStore } from './usageEx
 import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, vertexTranscriber } from './transcribe';
 import { supabaseVoiceNoteStore } from './voiceNotes';
 import { supabaseRunOutboxStore } from './runOutbox';
-import { type MailboxDeps, mailboxTools, supabaseMailboxStore } from './mailboxes';
+import { imapSenderMail, type MailboxDeps, mailboxTools, supabaseMailboxStore } from './mailboxes';
+import { type MyInvestorDeps, myInvestorTools, supabaseMailSourceStore } from './myInvestorTools';
+import { yahooFundPrices } from './fundPrices';
+import { BANK_CALL_TIMEOUT_MS, type BankDeps, bankTools, supabaseBankStore, warnExpiringBanks } from './banks';
+import { EnableBanking } from './enableBanking';
+import { FinanceCache } from './finance';
+import { type BrokerDeps, supabaseBrokerStore, sweepPendingLogins, TR_CALL_TIMEOUT_MS } from './brokers';
+import { nodeSocket, TradeRepublic } from './tradeRepublic';
+import { tradeRepublicTools } from './tradeRepublicTools';
+import { financeToolsOf } from './tools';
 import { realLookupDeps } from './mailServers';
 import { log } from './log';
 import { runTick } from './tick';
@@ -269,6 +279,55 @@ const mailboxes: MailboxDeps = {
   lookup: realLookupDeps(),
   files: runOutbox,
 };
+// The organisation's banks (banks.ts, personal-finance.md): Enable Banking as our app there, from the vault
+// (`engine-app-banco`: the application id and its PEM key); until it is there, the card says «not available yet».
+const enableBankingApp = appClient(vault, 'banco');
+// The bank and broker secrets whose row went, or never came (connectionSecretOrphans.ts): queued, then swept by the tick.
+const connectionSecretOrphans = supabaseConnectionSecretOrphans(admin);
+const banks: BankDeps = {
+  store: supabaseBankStore(admin),
+  attempts: accounts.accounts,
+  vault,
+  async client() {
+    const app = await enableBankingApp();
+    if (!app.clientSecret) throw new NotConfigured('banco');
+    return new EnableBanking({ appId: app.clientId, privateKey: app.clientSecret }, timedFetch(fetch, BANK_CALL_TIMEOUT_MS));
+  },
+  publicUrl,
+  returnOrigins: accounts.returnOrigins,
+  cache: new FinanceCache(),
+  secrets: connectionSecretOrphans,
+};
+// MyInvestor (myInvestorTools.ts): read from its operation mails in one of the organisation's mailboxes, its funds
+// valued at today's price from Yahoo Finance (fundPrices.ts).
+const myInvestor: MyInvestorDeps = {
+  store: supabaseMailSourceStore(admin),
+  mailboxes: mailboxes.store,
+  mail: imapSenderMail(mailboxes),
+  prices: yahooFundPrices(),
+  cache: new FinanceCache(),
+};
+const notices = supabaseNoticeOutbox(admin);
+// Trade Republic (brokers.ts, tradeRepublicTools.ts): its web app's private API, signed in with the person's phone
+// and PIN, kept in the vault; each call to it gives up after a while (its socket reads have their own limit).
+const brokers: BrokerDeps = {
+  store: supabaseBrokerStore(admin),
+  vault,
+  tr: new TradeRepublic(timedFetch(fetch, TR_CALL_TIMEOUT_MS), nodeSocket),
+  notices,
+  cache: new FinanceCache(),
+  secrets: connectionSecretOrphans,
+};
+// Personal finance's read-only tools: each provider's, merged into the one seam the chat, actions and runs read
+// (financeToolsFor), asked only when the organisation's preview list has it (tools.ts, financeToolsOf).
+const financeToolsFor = financeToolsOf(
+  (orgId) => previewConnectors(admin, orgId),
+  [
+    ['banco', (orgId) => bankTools(banks, orgId)],
+    ['myinvestor', (orgId) => myInvestorTools(myInvestor, orgId)],
+    ['traderepublic', (orgId) => tradeRepublicTools(brokers, orgId)],
+  ],
+);
 const jobs = {
   runner,
   jobs: supabaseJobStore(admin, { afterAgentWrite }),
@@ -313,6 +372,7 @@ const chatDeps: ChatDeps = {
   asks: supabaseAskStore(admin),
   guidedToolsFor: guidedTools,
   mailToolsFor: (orgId, place) => mailboxTools(mailboxes, orgId, place),
+  financeToolsFor,
   guides: guideStore,
   decisions: {
     open: (a) => openDecision(recordSync, a),
@@ -436,6 +496,12 @@ const cron = {
       decisionsWoken: { run: () => wakeAnswered(chatDeps, wakeStore), fallback: 0 },
       // Yesterday's General, summarised for the agents once the day is over (general-chat.md).
       digests: { run: () => digestDue({ chat: chatStore, writerFor: chatDeps.writerFor, costOf, general: generalStore }), fallback: 0 },
+      // A bank's consent that ends within a week: whoever connected it is told once, by day; one over turns failing (banks.ts).
+      bankConsents: { run: () => warnExpiringBanks({ store: banks.store, notices }, new Date()), fallback: null },
+      // Trade Republic logins nobody confirmed in ten minutes, and their secret half in the vault (brokers.ts).
+      loginsSwept: { run: () => sweepPendingLogins(brokers), fallback: 0 },
+      // Bank and broker secrets whose row went (an organisation deleted whole) or never came (connectionSecretOrphans.ts).
+      connectionSecretsSwept: { run: () => sweepConnectionSecrets(connectionSecretOrphans, vault), fallback: 0 },
       // After the runs and routines, so what they just posted goes out in this tick.
       pushes: { run: () => pushTick(outbox, pushTransport), fallback: null },
       // Last: the days that ended, to BigQuery for Ghostaff's own Producto (usage-data.md).
@@ -522,10 +588,14 @@ const app = createApp({
     toolsFor: (orgId) => toolsFor(accounts, tokenFor, orgId),
     guidedToolsFor: guidedTools,
     mailToolsFor: (orgId) => mailboxTools(mailboxes, orgId),
+    financeToolsFor,
     asPerson,
     logos: logoStore,
   },
   mailboxes,
+  banks,
+  myInvestor,
+  brokers,
   guides: { chat: chatDeps, store: guideStore, accesses: guided, vault },
   orgSecrets: supabaseOrgSecretStore(admin),
   keyCheck: makerKeyCheck(),

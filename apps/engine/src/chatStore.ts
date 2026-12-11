@@ -87,8 +87,13 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
       return rows.map(chatAgentFromRow);
     },
     async org(orgId) {
-      const r = check(await admin.from('organizations').select('name, kind').eq('id', orgId).single());
-      return { name: (r?.name as string | undefined) ?? '', kind: r?.kind === 'personal' ? 'personal' : 'company' };
+      const r = check(await admin.from('organizations').select('name, kind, preview_connectors').eq('id', orgId).single());
+      const previews: unknown = r?.preview_connectors;
+      return {
+        name: (r?.name as string | undefined) ?? '',
+        kind: r?.kind === 'personal' ? 'personal' : 'company',
+        previewConnectors: Array.isArray(previews) ? previews.filter((p): p is string => typeof p === 'string') : [],
+      };
     },
     async memberNames(orgId) {
       return (check(await admin.from('memberships').select('display_name').eq('org_id', orgId)) ?? []).map((m) => m.display_name as string);

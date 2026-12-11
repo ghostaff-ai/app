@@ -343,7 +343,8 @@ export async function guideStep(deps: GuideDeps, userId: string, id: unknown, bo
   const closing = (g.status === 'checked' || g.status === 'done') && g.undo === null;
   if (g.status !== 'open' && !closing) throw new Refusal(409, 'finished', 'this guide has ended');
   notWhileWriting(g);
-  const state = { app: g.app, goal: g.goal, landing: g.landing, agentEmail: await addressOf(deps, g), history: g.history };
+  const [agentEmail, org] = await Promise.all([addressOf(deps, g), deps.chat.chat.org(g.orgId)]);
+  const state = { app: g.app, goal: g.goal, landing: g.landing, agentEmail, previewConnectors: org.previewConnectors, history: g.history };
   let step: GuideStep;
   try {
     step = await nextStep(modelDeps(deps.chat, g), state, input.answer, input.photo);
@@ -391,7 +392,8 @@ export async function guideStep(deps: GuideDeps, userId: string, id: unknown, bo
  */
 async function handOverAsk(deps: GuideDeps, g: GuideRecord, connectorId: string, userId: string): Promise<AccountAskPart | null> {
   const asks = deps.chat.asks;
-  const connector = catalogueEntry(connectorId);
+  if (!asks) return null;
+  const connector = catalogueEntry(connectorId, await asks.previewConnectors(g.orgId));
   if (!asks || !connector) return null;
   const open = (await deps.store.asksIn(g.messageId)).filter((p) => p.status === 'open');
   if (open.some((p) => p.connector === connector.id) || alreadyAsked(open, connector.name)) return null;

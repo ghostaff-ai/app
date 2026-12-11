@@ -6,7 +6,8 @@
 // hands it a fresh access token for the organisation of the run, taken from the
 // run and never from the model.
 
-import type { AccountProvider, EditableField, WayInPart } from '@ghostaff/shared';
+import { grantedByDefault, type AccountProvider, type EditableField, type WayInPart } from '@ghostaff/shared';
+import { log, nameOnly } from './log';
 
 /** The JSON Schema of a tool's input, as the model sees it. */
 export interface ToolInputSchema {
@@ -109,15 +110,18 @@ export const NO_TOOLS: AgentTools = {
 
 /**
  * Only the tools of the connected accounts one agent may use (agents.accounts,
- * set by an owner); null leaves every one.
+ * set by an owner); null leaves every one except an explicit-grant connector's
+ * (a bank): those need an owner to name them. A provider outside the catalogue
+ * keeps the old behaviour.
  */
 export function restrictTo(tools: AgentTools, allowed: readonly string[] | null | undefined): AgentTools {
-  if (allowed == null || !tools.providerOf) return tools;
+  if (!tools.providerOf) return tools;
+  const permits = (p: string) => (allowed == null ? grantedByDefault(p) : allowed.includes(p));
   const ok = (name: string) => {
     const p = tools.providerOf?.(name);
-    return p !== undefined && allowed.includes(p);
+    return p === undefined ? allowed == null : permits(p);
   };
-  const keep = (tools.accountProviders ?? []).map((p) => allowed.includes(p));
+  const keep = (tools.accountProviders ?? []).map(permits);
   return {
     ...tools,
     specs: tools.specs.filter((s) => ok(s.name)),
@@ -162,4 +166,49 @@ export function mergeTools(a: AgentTools, b: AgentTools): AgentTools {
     providerOf: (name) => pick(name).providerOf?.(name),
     run: (name, input) => pick(name).run(name, input),
   };
+}
+
+/**
+ * `base` with each of `more` that has any tool merged after it (the mailboxes', the finance providers'). One
+ * without tools is left out, so `base` alone comes back as it is: restrictTo treats a set without providerOf apart.
+ */
+export function mergeAll(base: AgentTools, ...more: AgentTools[]): AgentTools {
+  return more.reduce((acc, t) => (!t.specs.length ? acc : acc === NO_TOOLS ? t : mergeTools(acc, t)), base);
+}
+
+/**
+ * `financeToolsFor` over the finance providers (server.ts): the organisation's preview list read once, and only the
+ * providers on it asked for their tools, so an organisation with none (nearly every one) costs that one read per reply
+ * or run. A provider that cannot be read costs only its own tools.
+ */
+export function financeToolsOf(
+  previewsOf: (orgId: string) => Promise<readonly string[]>,
+  sources: readonly (readonly [provider: string, tools: (orgId: string) => Promise<AgentTools>])[],
+): (orgId: string) => Promise<AgentTools> {
+  return async (orgId) => {
+    const previews = await previewsOf(orgId);
+    const open = sources.filter(([provider]) => previews.includes(provider));
+    if (!open.length) return NO_TOOLS;
+    const tools = await Promise.all(
+      open.map(([provider, read]) =>
+        read(orgId).catch((e: unknown) => {
+          log.error('engine.finance.tools.failed', { provider, error: nameOnly(e) });
+          return NO_TOOLS;
+        }),
+      ),
+    );
+    return mergeAll(NO_TOOLS, ...tools);
+  };
+}
+
+/**
+ * The finance providers' tools (ChatDeps/ActionDeps `financeToolsFor`, personal-finance.md), or none when they cannot be
+ * read: a reply, a run or an approval never fails on them.
+ */
+export async function financeTools(deps: { financeToolsFor?(orgId: string): Promise<AgentTools> }, orgId: string): Promise<AgentTools> {
+  if (!deps.financeToolsFor) return NO_TOOLS;
+  return deps.financeToolsFor(orgId).catch((e: unknown) => {
+    log.error('engine.finance.tools.failed', { error: nameOnly(e) });
+    return NO_TOOLS;
+  });
 }

@@ -34,6 +34,7 @@ import {
   saveDraft,
   SEARCH_MAX,
   searchMail,
+  subjectsFrom,
   withDefaults,
   withMailbox,
 } from './mail';
@@ -408,7 +409,24 @@ export async function mailboxTools(deps: MailboxDeps, orgId: string, place?: Mai
   };
 }
 
-async function accessOf(deps: MailboxDeps, orgId: string, m: Mailbox): Promise<MailboxAccess> {
+// ---- A provider read from its mails ----
+
+/** A sender's mail in a connected mailbox, for a provider read from the mails it sends (myInvestorTools.ts). */
+export interface SenderMail {
+  /** The subject of every message from `sender` since `since` (YYYY-MM-DD), oldest first. Throws MailboxRefused when the mailbox will not open. */
+  subjects(orgId: string, mailbox: Mailbox, sender: string, since: string): Promise<string[]>;
+}
+
+/** SenderMail over IMAP, with the mailbox's password from the vault. */
+export function imapSenderMail(deps: Pick<MailboxDeps, 'vault' | 'net'>): SenderMail {
+  return {
+    async subjects(orgId, mailbox, sender, since) {
+      return withMailbox(await accessOf(deps, orgId, mailbox), deps.net, (c) => subjectsFrom(c, { from: sender, since }));
+    },
+  };
+}
+
+async function accessOf(deps: Pick<MailboxDeps, 'vault'>, orgId: string, m: Mailbox): Promise<MailboxAccess> {
   const raw = await deps.vault.get(mailboxSecretName(orgId, m.address));
   const password = raw ? (JSON.parse(raw) as { password?: unknown }).password : undefined;
   // No password where it should be: as good as a refused one, the owner puts it back.

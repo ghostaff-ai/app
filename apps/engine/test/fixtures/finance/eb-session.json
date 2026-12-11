@@ -1,0 +1,3 @@
+{"session_id":"sess-0001","access":{"valid_until":"2027-06-09T10:00:00Z"},"aspsp":{"name":"Banco Ejemplo","country":"ES"},"accounts":[
+{"uid":"uid-cc","name":"Cuenta Ejemplo","account_id":{"iban":"ES0000000000000012345678"},"currency":"EUR","usage":"PRIV","cash_account_type":"CACC","product":"Cuenta"},
+{"uid":"uid-sv","name":null,"account_id":{"other":{"identification":"SPACE-9"}},"currency":"EUR","usage":"PRIV","cash_account_type":"SVGS","product":"Espacio"}]}

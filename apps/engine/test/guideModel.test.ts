@@ -12,11 +12,12 @@ const wordpress: GuideLanding = {
   check: { path: '/wp/v2/users/me?context=edit', expect: { field: 'roles', includes: 'editor' } },
 };
 
-const guide = (history: GuideState['history'] = []): GuideState => ({
+const guide = (history: GuideState['history'] = [], previewConnectors: string[] = []): GuideState => ({
   app: 'WordPress',
   goal: 'Redes puede publicar borradores en tu web',
   landing: wordpress,
   agentEmail: 'redes@panaderia.ghostaff.ai',
+  previewConnectors,
   history,
 });
 
@@ -274,7 +275,7 @@ describe('done belongs to the closing step only (R21)', () => {
 describe('the show_step tool and the prompt', () => {
   it('offers only the fields the landing allows', () => {
     const blockOf = (auth: GuideLanding['auth'], type: string) => {
-      const blocks = showStepSpec({ ...wordpress, auth, ...(auth === 'header' ? { header: 'X-Key' } : {}) }).input_schema.properties.blocks as {
+      const blocks = showStepSpec({ ...wordpress, auth, ...(auth === 'header' ? { header: 'X-Key' } : {}) }, []).input_schema.properties.blocks as {
         items: { anyOf: Array<{ properties: { type: { const: string }; field?: { enum: string[] } } }> };
       };
       return blocks.items.anyOf.find((b) => b.properties.type.const === type);
@@ -283,6 +284,25 @@ describe('the show_step tool and the prompt', () => {
     expect(blockOf('basic', 'field')?.properties.field?.enum).toEqual(['base_url', 'username']);
     expect(blockOf('bearer', 'secret')?.properties.field?.enum).toEqual(['token']);
     expect(blockOf('header', 'field')?.properties.field?.enum).toEqual(['base_url']);
+  });
+
+  it('hands over only to connectors the organisation is offered: a preview one only on its allow-list', async () => {
+    const connectorsOf = (previews: string[]) => {
+      const blocks = showStepSpec(wordpress, previews).input_schema.properties.blocks as {
+        items: { anyOf: Array<{ properties: { type: { const: string }; connector?: { enum: string[] } } }> };
+      };
+      return blocks.items.anyOf.find((b) => b.properties.type.const === 'use_connector')?.properties.connector?.enum ?? [];
+    };
+    expect(connectorsOf([])).toContain('wordpress');
+    expect(connectorsOf([])).not.toContain('banco');
+    expect(connectorsOf(['banco'])).toContain('banco');
+    expect(connectorsOf(['banco'])).not.toContain('traderepublic');
+    // A step that hands over to one it is not offered is sent back, never shown.
+    const hand = { blocks: [{ type: 'title', text: 'Conecta tu banco' }, { type: 'use_connector', connector: 'banco' }] };
+    const s = scripted([{ step: hand }, { step: hand }]);
+    expect(await nextStep(deps({ 'key-1': s.write }), guide())).toEqual(FALLBACK_STEP);
+    const t = scripted([{ step: hand }]);
+    expect(await nextStep(deps({ 'key-1': t.write }), guide([], ['banco']))).toEqual(hand);
   });
 
   it('carries the text rules and the walls', () => {

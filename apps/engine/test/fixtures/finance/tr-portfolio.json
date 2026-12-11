@@ -1,0 +1,18 @@
+{
+  "categories": [
+    {
+      "categoryType": "stocksAndETFs",
+      "positions": [
+        { "isin": "XX0000000001", "name": "Ejemplo World ETF", "averageBuyIn": "80.5", "netSize": "12.5", "virtualSize": "12.5", "status": "OPEN", "instrumentType": "fund" },
+        { "isin": "XX0000000002", "averageBuyIn": "150", "netSize": "3", "virtualSize": "3", "status": "OPEN", "instrumentType": "stock" },
+        { "isin": "XX0000000003", "name": "Ficticia Holdings", "averageBuyIn": "20", "netSize": "0", "virtualSize": "0", "status": "OPEN", "instrumentType": "stock" }
+      ]
+    },
+    {
+      "categoryType": "cryptos",
+      "positions": [
+        { "isin": "XX0000000009", "name": "Moneda Inventada", "averageBuyIn": "30000", "netSize": "0.0125", "virtualSize": "0.0125", "status": "OPEN", "instrumentType": "crypto" }
+      ]
+    }
+  ]
+}

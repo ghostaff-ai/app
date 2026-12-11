@@ -61,7 +61,7 @@ export function DraftCard({ draft, startOpen = false }: { draft: AgentDraft; sta
           <Field label="Qué hace" value={draft.task} long />
           <Field
             label="Conectores"
-            value={draft.accounts === null ? (draft.task ? 'Todas las cuentas conectadas' : null) : draft.accounts.length ? draft.accounts.map(accountName).join(', ') : 'Ninguna'}
+            value={draft.accounts === null ? (draft.task ? 'Todas salvo bancos y brokers' : null) : draft.accounts.length ? draft.accounts.map(accountName).join(', ') : 'Ninguna'}
           />
           <Field
             label="Cuándo"

@@ -13,7 +13,7 @@ import type { ChatAgent, ChatDeps } from './chat';
 import { checkRunner, nonceMatches } from './runner';
 import type { JobDeps, RunRecord } from './jobs';
 import { log, nameOnly } from './log';
-import { type AgentTools, mergeTools, NO_TOOLS, restrictTo, type ToolOutcome, type ToolSpec } from './tools';
+import { type AgentTools, financeTools, mergeAll, NO_TOOLS, restrictTo, type ToolOutcome, type ToolSpec } from './tools';
 
 /** What the runner lists: each tool as the Messages API takes it, and one line per account for the prompt. */
 export interface RunToolList {
@@ -30,13 +30,17 @@ export const NO_WRITES_IN_RUN =
   'Dilo en tu último mensaje, con lo que harías, para que te lo pidan desde el chat.';
 
 /**
- * The tools of `agent`'s run: the organisation's connected accounts and mailboxes, only the ones its agent may
+ * The tools of `agent`'s run: the organisation's connected accounts, mailboxes and finance providers, only the ones its agent may
  * use, and only those that read. A guided access is left out: whether one of its calls writes depends on its
  * input, so it cannot be listed as reading.
  */
 export async function runAgentTools(chat: ChatDeps, agent: Pick<ChatAgent, 'orgId' | 'accounts'>): Promise<AgentTools> {
-  const [org, mail] = await Promise.all([chat.toolsFor(agent.orgId), chat.mailToolsFor ? chat.mailToolsFor(agent.orgId) : NO_TOOLS]);
-  return readOnly(restrictTo(mail.specs.length ? mergeTools(org, mail) : org, agent.accounts));
+  const [org, mail, finance] = await Promise.all([
+    chat.toolsFor(agent.orgId),
+    chat.mailToolsFor ? chat.mailToolsFor(agent.orgId) : NO_TOOLS,
+    financeTools(chat, agent.orgId),
+  ]);
+  return readOnly(restrictTo(mergeAll(org, mail, finance), agent.accounts));
 }
 
 /** Only the tools that read; any other call is refused, whatever the tool says of itself for that input. */

@@ -82,7 +82,8 @@ export async function deviceToken(): Promise<Device | null> {
 
 function asPushData(raw: Record<string, unknown>): PushData | null {
   const { kind, orgId, route } = raw;
-  if (kind !== 'reply' && kind !== 'daily') return null;
+  // A notice (a bank's permission about to end) opens the page it names, as a reply opens its chat.
+  if (kind !== 'reply' && kind !== 'daily' && kind !== 'notice') return null;
   // Only a path inside the app: a push never opens anything else.
   if (typeof route !== 'string' || !route.startsWith('/') || route.startsWith('//')) return null;
   return typeof orgId === 'string' && orgId ? { kind, orgId, route } : { kind, route };

@@ -13,6 +13,9 @@ import { cors } from 'hono/cors';
 import { type ClaudeSession, type ClaudeSessionDeps, claudeSession, MAX_MESSAGE } from './claudeSession';
 import { type AccountDeps, disconnectAccount, finishAccountConnect, returnFromProvider, startAccountConnect } from './accounts';
 import { connectMailbox, disconnectMailbox, lookupMailServer, type MailboxDeps } from './mailboxes';
+import { connectMailSource, disconnectMailSource, type MyInvestorDeps } from './myInvestorTools';
+import { type BankDeps, disconnectBank, finishBankConnect, listBanks, startBankConnect } from './banks';
+import { type BrokerDeps, confirmLogin, connectLogin, disconnectLogin, reloginLogin } from './brokers';
 import { type ActionDeps, approveAction, rejectAction, undoAction } from './actions';
 import { CONNECTORS } from '@ghostaff/shared';
 import { agentHello, answerWaiting, type ChatDeps, replyInThread, resumeInThread } from './chat';
@@ -111,6 +114,12 @@ export interface AppDeps extends Deps {
   recordPush?: RecordPushDeps;
   /** Mailboxes connected with an address and a password (mailboxes.ts); off when not configured. */
   mailboxes?: MailboxDeps;
+  /** Banks read over PSD2 through Enable Banking (banks.ts); off when not configured. */
+  banks?: BankDeps;
+  /** MyInvestor read from its operation mails in a connected mailbox (myInvestorTools.ts); off when not configured. */
+  myInvestor?: MyInvestorDeps;
+  /** Brokers signed in with the person's login, Trade Republic (brokers.ts); off when not configured. */
+  brokers?: BrokerDeps;
 }
 
 /** What both of Ghostaff's Meta channels have: the webhook's keys and the calls back. */
@@ -592,6 +601,80 @@ export function createApp(deps: AppDeps) {
   });
   app.delete('/connections/mailboxes/:id', async (c) => {
     await disconnectMailbox(mailboxes(), c.get('userId'), c.req.query('org'), c.req.param('id'));
+    return c.json({ ok: true });
+  });
+
+  // The finance connections' bodies are a few short fields: anything bigger is refused before it is read.
+  const FINANCE_BODY = bodyLimit({ maxSize: 16 * 1024, onError: (c) => c.json({ error: 'too_big', message: 'too big' }, 413) });
+
+  // Banks (banks.ts), owners of an organisation in the card's preview only: the banks there are, the bank's sign-in,
+  // then the code it sent back (through /connections/oauth/banco/callback) made a session. Nothing secret is echoed.
+  const banks = () => {
+    if (!deps.banks) throw new Refusal(503, 'unavailable', 'banks are off here');
+    return deps.banks;
+  };
+  app.get('/connections/banks/list', async (c) => c.json(await listBanks(banks(), c.get('userId'), c.req.query('org'))));
+  app.post('/connections/banks/start', FINANCE_BODY, async (c) => {
+    const b = banks();
+    const body = await c.req.json().catch(() => null);
+    c.header('Cache-Control', 'no-store');
+    return c.json(await startBankConnect(b, c.get('userId'), body));
+  });
+  app.post('/connections/banks/finish', FINANCE_BODY, async (c) => {
+    const b = banks();
+    const body = await c.req.json().catch(() => null);
+    c.header('Cache-Control', 'no-store');
+    return c.json(await finishBankConnect(b, c.get('userId'), body));
+  });
+  app.delete('/connections/banks/:id', async (c) => {
+    await disconnectBank(banks(), c.get('userId'), c.req.query('org'), c.req.param('id'));
+    return c.json({ ok: true });
+  });
+
+  // Providers read from the mails they send (myInvestorTools.ts), owners of an organisation in the card's preview only:
+  // the engine picks the mailbox their mails come to. Nothing of the mailbox but its id is echoed.
+  const mailSources = () => {
+    if (!deps.myInvestor) throw new Refusal(503, 'unavailable', 'mail sources are off here');
+    return deps.myInvestor;
+  };
+  app.post('/connections/mail-sources/:provider', FINANCE_BODY, async (c) => {
+    const m = mailSources();
+    const body = await c.req.json().catch(() => null);
+    c.header('Cache-Control', 'no-store');
+    return c.json(await connectMailSource(m, c.get('userId'), c.req.param('provider'), body), 201);
+  });
+  app.delete('/connections/mail-sources/:provider', async (c) => {
+    await disconnectMailSource(mailSources(), c.get('userId'), c.req.param('provider'), c.req.query('org'));
+    return c.json({ ok: true });
+  });
+
+  // Brokers signed in with the person's own login (brokers.ts), owners of an organisation in the card's preview only:
+  // the phone and PIN start a login the person approves in the broker's app, then the app confirms every few seconds.
+  // Nothing of the login but its pending id is echoed.
+  const logins = () => {
+    if (!deps.brokers) throw new Refusal(503, 'unavailable', 'logins are off here');
+    return deps.brokers;
+  };
+  app.post('/connections/logins/:provider', FINANCE_BODY, async (c) => {
+    const b = logins();
+    const body = await c.req.json().catch(() => null);
+    c.header('Cache-Control', 'no-store');
+    return c.json(await connectLogin(b, c.get('userId'), c.req.param('provider'), body));
+  });
+  app.post('/connections/logins/:provider/confirm', FINANCE_BODY, async (c) => {
+    const b = logins();
+    const body = await c.req.json().catch(() => null);
+    c.header('Cache-Control', 'no-store');
+    return c.json(await confirmLogin(b, c.get('userId'), c.req.param('provider'), body));
+  });
+  app.post('/connections/logins/:provider/relogin', FINANCE_BODY, async (c) => {
+    const b = logins();
+    const body = await c.req.json().catch(() => null);
+    c.header('Cache-Control', 'no-store');
+    return c.json(await reloginLogin(b, c.get('userId'), c.req.param('provider'), body));
+  });
+  app.delete('/connections/logins/:provider', async (c) => {
+    await disconnectLogin(logins(), c.get('userId'), c.req.param('provider'), c.req.query('org'));
     return c.json({ ok: true });
   });
 
