@@ -120,10 +120,10 @@ export function PaneHandle(props: { before: string; after: string }): JSX.Elemen
 ```
 
 - [ ] **Step 1: write the failing test** `__tests__/FoldedStrip.test.tsx`: rendering `<FoldedStrip label="Chat" icon={ChatsCircle} onOpen={onOpen} />` shows the text «Chat»; the element with role `button` and label «Abrir el chat» calls `onOpen` once on press. With `label="Mesa"` its button is «Abrir la mesa».
-- [ ] **Step 2: run it, see it fail:** `pnpm --filter mobile test FoldedStrip` → cannot find module.
+- [ ] **Step 2: run it, see it fail:** `pnpm --filter ghostaff-mobile test FoldedStrip` → cannot find module.
 - [ ] **Step 3: `FoldedStrip`.** A full-height `Pressable` in `bg-surface`, `FOLDED_PANE_WIDTH` wide: the icon on top, the label underneath written vertically. Its accessibility label comes from a map `{ Mesa: 'Abrir la mesa', Chat: 'Abrir el chat' }` keyed by `label` (typed as `'Mesa' | 'Chat'`, so a new pane adds its copy here).
 - [ ] **Step 4: run it, see it pass.**
-- [ ] **Step 5: add the dependency** from `apps/mobile`: `pnpm add react-resizable-panels@^4.27.2`. It is plain JS, so the native fingerprint doesn't move; confirm with `git diff apps/mobile/fingerprint*` showing nothing.
+- [ ] **Step 5: add the dependency** from `apps/mobile`: `pnpm add react-resizable-panels@^4.27.2`. It is plain JS, so the native fingerprint shouldn't move (an over-the-air update, not a new build): run `npx @expo/fingerprint apps/mobile` before and after the add and compare the hashes; if it moves, stop and say so.
 - [ ] **Step 6: `Panes.web.tsx`.**
   - `PaneGroup`: `useDefaultLayout({ id: storageId })` → `<Group orientation="horizontal" defaultLayout onLayoutChanged style={{ flex: 1 }}>`; a context holding a `Map<string, RefObject<PanelImperativeHandle>>` the panes register into.
   - `Pane`: `<Panel id collapsible collapsedSize={FOLDED_PANE_WIDTH} minSize maxSize defaultSize groupResizeBehavior={keepPixelSize ? 'preserve-pixel-size' : 'preserve-relative-size'} panelRef onResize>`; `onResize` sets `folded` from `panelRef.current.isCollapsed()`. Folded, it draws `<FoldedStrip onOpen={() => ref.expand()} />`; open, a `View className="flex-1"` with the children (check in the browser that it fills the panel's height; if not, give the panel `className="flex flex-col"`).
