@@ -1,0 +1,1 @@
+{"balances":[{"name":"Saldo","balance_amount":{"currency":"EUR","amount":"1234.56"},"balance_type":"CLBD","reference_date":"2026-12-10","last_change_date_time":"2026-12-10T08:00:00Z"},{"name":"Disponible","balance_amount":{"currency":"EUR","amount":"-20.00"},"balance_type":"ITAV","last_change_date_time":"2026-12-10T09:30:00Z"}]}
