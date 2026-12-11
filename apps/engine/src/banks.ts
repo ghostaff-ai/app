@@ -26,7 +26,7 @@ import { type Membership, previewAllowed, Refusal, requireOwner } from './connec
 import { type EbBalance, EbBankError, type EbBank, EbConsentGone, EbRateLimited, type EbTransaction, type EnableBanking } from './enableBanking';
 import { log, nameOnly } from './log';
 import type { NoticeOutbox } from './notify';
-import { cents, dayOf, FinanceCache, fitted, madridDay, maskIbans, MAX_MONTHS_BACK, money, monthsBack, validDay } from './finance';
+import { cents, clockOf, dayOf, FinanceCache, fitted, madridDay, maskIbans, MAX_MONTHS_BACK, money, monthsBack, validDay } from './finance';
 import { type AgentTools, NO_TOOLS, ToolError, type ToolSpec } from './tools';
 import { bankSecretName, type Vault } from './vault';
 
@@ -282,8 +282,6 @@ function secretOf(raw: string): BankSecret | null {
     return null;
   }
 }
-
-const clockOf = (deps: { now?: () => Date }) => deps.now ?? (() => new Date());
 
 // ---- The consent's expiry ----
 

@@ -21,7 +21,7 @@
 // Tokens never reach the database, the app or a log.
 
 import { createHash, randomBytes } from 'node:crypto';
-import { ACCOUNT_PROVIDERS, type AccountConnectResult, type AccountProvider, CONNECTORS, connectorFor } from '@ghostaff/shared';
+import { ACCOUNT_PROVIDERS, type AccountConnectResult, type AccountProvider, type Connector, CONNECTORS, connectorFor } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type Membership, Refusal, requireOwner } from './connections';
 import { type AgentTools, NO_TOOLS, type Tool, ToolError } from './tools';
@@ -601,6 +601,9 @@ function attemptFromRow(r: AttemptRow): Attempt {
   };
 }
 
+/** The catalogue's brokers signed in with a login: their attempts are not this store's to sweep. */
+const LOGIN_PROVIDERS = (CONNECTORS as readonly Connector[]).filter((c) => c.kind === 'login').map((c) => c.id);
+
 /** The AccountStore over Supabase with the service role. */
 export function supabaseAccountStore(admin: SupabaseClient): AccountStore {
   const check = <T>(r: { data: T; error: unknown }): T => {
@@ -615,8 +618,15 @@ export function supabaseAccountStore(admin: SupabaseClient): AccountStore {
       return r ? { role: r.role, displayName: r.display_name } : null;
     },
     async createAttempt(a) {
-      // Abandoned sign-ins go: nothing older than an hour is any use (ATTEMPT_TTL_MS is ten minutes).
-      check(await admin.from('connection_attempts').delete().lt('created_at', new Date(Date.now() - 3600_000).toISOString()));
+      // Abandoned sign-ins go: nothing older than an hour is any use (ATTEMPT_TTL_MS is ten minutes). Not a broker's
+      // login: its secret half is in the vault, and its own sweep removes both (brokers.ts, sweepPendingLogins).
+      check(
+        await admin
+          .from('connection_attempts')
+          .delete()
+          .lt('created_at', new Date(Date.now() - 3600_000).toISOString())
+          .not('provider', 'in', `(${LOGIN_PROVIDERS.join(',')})`),
+      );
       check(
         await admin.from('connection_attempts').insert({
           state: a.state,

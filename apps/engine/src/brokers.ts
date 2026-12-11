@@ -6,10 +6,14 @@
 // settings), one per organisation. Connecting it is an owner's act, only for an organisation in the card's preview:
 //
 // 1. The app sends the phone and the PIN: the engine starts Trade Republic's web login, which asks the person to
-//    approve it in the Trade Republic app, and keeps the login in this process for ten minutes, bound to the person
-//    and the organisation (PendingLogins): one per organisation, a new start replaces the one before.
-// 2. The app confirms every few seconds; each confirm checks Trade Republic once. Once approved, the phone, the PIN,
-//    the device id and the session's cookies go to the vault (vault.ts, loginSecretName) and the row is saved.
+//    approve it in the Trade Republic app. The login waits ten minutes at most, as a row of `connection_attempts`
+//    (who, which organisation, when: migration 20261211200000_login_attempts.sql) and its secret half in the vault
+//    (pendingLoginSecretName), so whichever engine instance the app's next call reaches can confirm it. One per
+//    organisation: a new start replaces the one before.
+// 2. The app confirms every few seconds; each confirm checks Trade Republic once, holding the login meanwhile so a
+//    second confirm answers «waiting» instead of asking again. Once approved, the login is taken (used once, and not
+//    at all if a disconnect or a new start took it first), the phone, the PIN, the device id and the session's
+//    cookies go to the vault (loginSecretName) and the row is saved. A login nobody confirmed is swept by the tick.
 //
 // Trade Republic's session lasts about a day from the login, and refreshing it does not extend it. When it is over
 // (TrSessionGone), the row turns `failing` and whoever connected it gets one push a day (markSessionGone); the card's
@@ -23,11 +27,11 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { type Connector, CONNECTORS } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type Membership, previewAllowed, Refusal, requireOwner } from './connections';
-import { type FinanceCache, madridDay } from './finance';
+import { clockOf, type FinanceCache, madridDay } from './finance';
 import { log, nameOnly } from './log';
 import type { NoticeOutbox } from './notify';
 import type { TradeRepublic, TrCookies } from './tradeRepublic';
-import { loginSecretName, type Vault } from './vault';
+import { loginSecretName, pendingLoginSecretName, type Vault } from './vault';
 
 export const TR_PROVIDER_ID = 'traderepublic';
 
@@ -59,6 +63,16 @@ export interface BrokerRecord {
   at: string;
 }
 
+/** A login waiting for the person's approval: what the database keeps of it. */
+export interface PendingLogin {
+  /** Its pending id, `connection_attempts.state`. */
+  id: string;
+  orgId: string;
+  userId: string;
+  /** ISO. */
+  createdAt: string;
+}
+
 /** The database as the broker needs it (service role). */
 export interface BrokerStore {
   membership(orgId: string, userId: string): Promise<Membership | null>;
@@ -72,13 +86,25 @@ export interface BrokerStore {
   removeBroker(orgId: string): Promise<void>;
   /** The organisation's owners' user ids. */
   owners(orgId: string): Promise<string[]>;
+
+  /** Keeps the login `id`, deleting the organisation's login before it, whose ids it returns. */
+  startPending(p: { id: string; orgId: string; userId: string; at: string }): Promise<string[]>;
+  pending(id: string): Promise<PendingLogin | null>;
+  /** Holds the login for a check until `until`, unless a check holds it past `now`; true when held now. */
+  holdPending(id: string, now: string, until: string): Promise<boolean>;
+  releasePending(id: string): Promise<void>;
+  /** Deletes the login; true when it was still there (a login is used once). */
+  takePending(id: string): Promise<boolean>;
+  /** Deletes the organisation's logins, returning their ids. */
+  dropPendings(orgId: string): Promise<string[]>;
+  /** The logins of every organisation started before `before` (ISO). */
+  stalePendings(before: string): Promise<{ id: string; orgId: string }[]>;
 }
 
 export interface BrokerDeps {
   store: BrokerStore;
   vault: Vault;
   tr: TrApi;
-  pending: PendingLogins;
   notices: NoticeOutbox;
   cache: FinanceCache;
   now?: () => Date;
@@ -93,49 +119,8 @@ export const PENDING_TTL_MS = 10 * MINUTE;
 /** How long one HTTP call to Trade Republic may take (the login, a check, a refresh). */
 export const TR_CALL_TIMEOUT_MS = 30_000;
 
-export const clockOf = (deps: { now?: () => Date }) => deps.now ?? (() => new Date());
-
-// ---- Logins in progress ----
-
-interface PendingLogin {
-  id: string;
-  orgId: string;
-  userId: string;
-  phone: string;
-  pin: string;
-  deviceId: string;
-  processId: string;
-  /** The login's own cookies, the device id among them: the checks go with them. */
-  cookies: TrCookies;
-  at: number;
-  /** A check is out now: a second confirm meanwhile answers `waiting` instead of asking again. */
-  checking: boolean;
-}
-
-/** The logins waiting for the person's approval, in this engine process: one per organisation, ten minutes each. */
-export class PendingLogins {
-  private readonly byId = new Map<string, PendingLogin>();
-
-  /** Keeps `p` under a new id, dropping the organisation's login before it and every one past its time. */
-  start(p: Omit<PendingLogin, 'id' | 'checking'>): string {
-    for (const [id, q] of this.byId) if (q.orgId === p.orgId || p.at - q.at > PENDING_TTL_MS) this.byId.delete(id);
-    const id = randomBytes(24).toString('base64url');
-    this.byId.set(id, { ...p, id, checking: false });
-    return id;
-  }
-
-  get(id: string): PendingLogin | undefined {
-    return this.byId.get(id);
-  }
-
-  drop(id: string): void {
-    this.byId.delete(id);
-  }
-
-  dropOrg(orgId: string): void {
-    for (const [id, q] of this.byId) if (q.orgId === orgId) this.byId.delete(id);
-  }
-}
+/** How long a confirm holds its login while it checks: past one call's limit, so only a dead instance's hold runs out. */
+const CHECK_HOLD_MS = TR_CALL_TIMEOUT_MS + 15_000;
 
 // ---- The vault ----
 
@@ -157,6 +142,31 @@ export async function readTrSecret(vault: Pick<Vault, 'get'>, orgId: string): Pr
 
 export async function writeTrSecret(vault: Pick<Vault, 'put'>, orgId: string, secret: TrSecret): Promise<void> {
   await vault.put(loginSecretName(orgId, TR_PROVIDER_ID), JSON.stringify(secret), { org_id: orgId, provider: TR_PROVIDER_ID, kind: 'login' });
+}
+
+/** A login's secret half, while it waits for the approval. */
+interface PendingSecret extends TrSecret {
+  processId: string;
+}
+
+async function readPendingSecret(vault: Pick<Vault, 'get'>, orgId: string, id: string): Promise<PendingSecret | null> {
+  const raw = await vault.get(pendingLoginSecretName(orgId, id));
+  if (!raw) return null;
+  const s = secretOf(raw) as PendingSecret | null;
+  return s && typeof s.processId === 'string' ? s : null;
+}
+
+/** The secret halves of logins whose rows are gone already; a failure is logged (nothing can find them again). */
+async function forgetPendingSecrets(vault: Pick<Vault, 'remove'>, orgId: string, ids: string[]): Promise<void> {
+  for (const id of ids) {
+    await vault.remove(pendingLoginSecretName(orgId, id)).catch((e: unknown) => log.error('engine.traderepublic.pending.remove.failed', { error: nameOnly(e) }));
+  }
+}
+
+/** A login over: its secret half, then its row (left alone if that fails, for the tick's sweep to find it again). */
+async function endPending(deps: BrokerDeps, orgId: string, id: string): Promise<void> {
+  await deps.vault.remove(pendingLoginSecretName(orgId, id));
+  await deps.store.takePending(id);
 }
 
 // ---- Connecting ----
@@ -192,7 +202,18 @@ async function startLogin(deps: BrokerDeps, orgId: string, userId: string, login
     log.warn('engine.traderepublic.login.start.failed', { error: nameOnly(e) });
     throw new Refusal(502, 'login_failed', 'Trade Republic no ha aceptado el acceso. Revisa el teléfono y el PIN y prueba otra vez.');
   }
-  const pendingId = deps.pending.start({ orgId, userId, ...login, processId: started.processId, cookies: started.cookies, at: clockOf(deps)().getTime() });
+  const pendingId = randomBytes(32).toString('base64url');
+  // The secret half first: a confirm that finds the row finds it too.
+  const secret: PendingSecret = { ...login, processId: started.processId, cookies: started.cookies };
+  await deps.vault.put(pendingLoginSecretName(orgId, pendingId), JSON.stringify(secret), { org_id: orgId, provider: TR_PROVIDER_ID, kind: 'login-pending' });
+  let replaced: string[];
+  try {
+    replaced = await deps.store.startPending({ id: pendingId, orgId, userId, at: clockOf(deps)().toISOString() });
+  } catch (e) {
+    await forgetPendingSecrets(deps.vault, orgId, [pendingId]);
+    throw e;
+  }
+  await forgetPendingSecrets(deps.vault, orgId, replaced);
   return { pendingId };
 }
 
@@ -228,58 +249,91 @@ export async function confirmLogin(deps: BrokerDeps, userId: string, provider: u
   const input = (body ?? {}) as { orgId?: unknown; pendingId?: unknown };
   const owner = await requireOwner(deps.store, input.orgId, userId);
   const orgId = input.orgId as string;
-  if (typeof input.pendingId !== 'string' || input.pendingId.length > 128) throw new Refusal(400, 'bad_request', 'pendingId is required');
-  const p = deps.pending.get(input.pendingId);
+  if (typeof input.pendingId !== 'string' || !input.pendingId || input.pendingId.length > 128) throw new Refusal(400, 'bad_request', 'pendingId is required');
+  const id = input.pendingId;
+  const p = await deps.store.pending(id);
   if (!p) throw new Refusal(404, 'not_found', 'no such login in progress');
   // Only the person who started may confirm, in the organisation it was started for.
   if (p.userId !== userId || p.orgId !== orgId) throw new Refusal(403, 'not_yours', 'this login was started by someone else');
   const now = clockOf(deps)();
-  if (now.getTime() - p.at > PENDING_TTL_MS) {
-    deps.pending.drop(p.id);
+  if (now.getTime() - Date.parse(p.createdAt) > PENDING_TTL_MS) {
+    await endPending(deps, orgId, id);
     return { result: 'expired' };
   }
   await requirePreview(deps.store, orgId);
-  if (p.checking) return { result: 'waiting' };
+  if (!(await deps.store.holdPending(id, now.toISOString(), new Date(now.getTime() + CHECK_HOLD_MS).toISOString()))) return { result: 'waiting' };
 
-  p.checking = true;
+  let ended = false;
   try {
+    const secret = await readPendingSecret(deps.vault, orgId, id);
+    if (!secret) {
+      ended = true;
+      await endPending(deps, orgId, id);
+      return { result: 'expired' };
+    }
     let polled: Awaited<ReturnType<TrApi['pollLogin']>>;
     try {
-      polled = await deps.tr.pollLogin(p.processId, p.cookies);
+      polled = await deps.tr.pollLogin(secret.processId, secret.cookies);
     } catch (e) {
       // Left waiting: the app's next confirm checks again.
       log.warn('engine.traderepublic.login.check.failed', { error: nameOnly(e) });
       throw new Refusal(502, 'provider_unavailable', 'Trade Republic did not answer');
     }
     if (polled === 'waiting') return { result: 'waiting' };
+    ended = true;
     if (polled === 'expired') {
-      deps.pending.drop(p.id);
+      await endPending(deps, orgId, id);
       return { result: 'expired' };
     }
-    await writeTrSecret(deps.vault, orgId, { phone: p.phone, pin: p.pin, deviceId: p.deviceId, cookies: polled.cookies });
-    await deps.store.saveBroker({ orgId, connectedBy: userId, connectedByName: owner.displayName, at: now.toISOString() });
-    deps.pending.drop(p.id);
+    // Taken before anything is written: a disconnect or a new start meanwhile took it first, and wins.
+    const taken = await deps.store.takePending(id);
+    try {
+      if (!taken) return { result: 'expired' };
+      await writeTrSecret(deps.vault, orgId, { phone: secret.phone, pin: secret.pin, deviceId: secret.deviceId, cookies: polled.cookies });
+      await deps.store.saveBroker({ orgId, connectedBy: userId, connectedByName: owner.displayName, at: now.toISOString() });
+    } finally {
+      await forgetPendingSecrets(deps.vault, orgId, [id]);
+    }
     deps.cache.forget(`${TR_PROVIDER_ID}/${orgId}/`);
     log.info('engine.traderepublic.connect.succeeded', {});
     return { result: 'ok' };
   } finally {
-    p.checking = false;
+    if (!ended) await deps.store.releasePending(id).catch((e: unknown) => log.error('engine.traderepublic.pending.release.failed', { error: nameOnly(e) }));
   }
 }
 
-/** DELETE /connections/logins/:provider: the secret, then the row. */
+/**
+ * The tick's step: the logins nobody confirmed in ten minutes, of every organisation, are removed, their secret
+ * half first (if that fails, the row stays for the next tick). Returns how many.
+ */
+export async function sweepPendingLogins(deps: Pick<BrokerDeps, 'store' | 'vault' | 'now'>): Promise<number> {
+  const before = new Date(clockOf(deps)().getTime() - PENDING_TTL_MS).toISOString();
+  let swept = 0;
+  for (const p of await deps.store.stalePendings(before)) {
+    await deps.vault.remove(pendingLoginSecretName(p.orgId, p.id));
+    if (await deps.store.takePending(p.id)) swept += 1;
+  }
+  return swept;
+}
+
+/** DELETE /connections/logins/:provider: the logins in progress, then the secret, then the row. */
 export async function disconnectLogin(deps: BrokerDeps, userId: string, provider: unknown, orgId: unknown): Promise<void> {
   requireLoginProvider(provider);
   // No preview check: taking it away must always be possible.
   await requireOwner(deps.store, orgId, userId);
   const org = orgId as string;
+  // First, so a login approved meanwhile cannot bring it back: its confirm finds it taken (confirmLogin).
+  const dropped = await deps.store.dropPendings(org);
+  await forgetPendingSecrets(deps.vault, org, dropped);
   const broker = await deps.store.broker(org);
   const name = loginSecretName(org, TR_PROVIDER_ID);
-  if (!broker && !(await deps.vault.get(name))) throw new Refusal(404, 'not_found', 'Trade Republic is not connected');
+  if (!broker && !(await deps.vault.get(name))) {
+    if (dropped.length) return;
+    throw new Refusal(404, 'not_found', 'Trade Republic is not connected');
+  }
   // The secret goes first: if that fails, the row stays and the owner can retry.
   await deps.vault.remove(name);
   if (broker) await deps.store.removeBroker(org);
-  deps.pending.dropOrg(org);
   deps.cache.forget(`${TR_PROVIDER_ID}/${org}/`);
 }
 
@@ -329,6 +383,15 @@ interface BrokerRow {
   organizations: { name: string } | null;
 }
 
+interface LoginAttemptRow {
+  state: string;
+  org_id: string;
+  user_id: string;
+  created_at: string;
+}
+
+const UNIQUE_VIOLATION = '23505';
+
 /** The BrokerStore over Supabase with the service role. */
 export function supabaseBrokerStore(admin: SupabaseClient): BrokerStore {
   const check = <T>(r: { data: T; error: unknown }): T => {
@@ -336,6 +399,7 @@ export function supabaseBrokerStore(admin: SupabaseClient): BrokerStore {
     return r.data;
   };
   const rows = () => admin.from('connections');
+  const attempts = () => admin.from('connection_attempts');
   return {
     async membership(orgId, userId) {
       const r = check(await admin.from('memberships').select('role, display_name').eq('org_id', orgId).eq('user_id', userId).maybeSingle());
@@ -398,6 +462,59 @@ export function supabaseBrokerStore(admin: SupabaseClient): BrokerStore {
     async owners(orgId) {
       const r = check(await admin.from('memberships').select('user_id').eq('org_id', orgId).eq('role', 'owner').returns<{ user_id: string }[]>()) ?? [];
       return r.map((x) => x.user_id);
+    },
+    async startPending(p) {
+      const replaced: string[] = [];
+      // Two starts at once: the index lets one in, and the other deletes it in turn (a new start replaces the one before).
+      for (let tries = 0; tries < 3; tries++) {
+        const gone = check(await attempts().delete().eq('org_id', p.orgId).eq('provider', TR_PROVIDER_ID).select('state').returns<{ state: string }[]>()) ?? [];
+        replaced.push(...gone.map((r) => r.state));
+        const { error } = await attempts().insert({
+          state: p.id,
+          org_id: p.orgId,
+          user_id: p.userId,
+          provider: TR_PROVIDER_ID,
+          // An OAuth attempt's columns, which a login has no use for.
+          code_verifier: randomBytes(32).toString('base64url'),
+          return_to: `/empresa/conexiones/${TR_PROVIDER_ID}`,
+          created_at: p.at,
+        });
+        if (!error) return replaced;
+        if ((error as { code?: string }).code !== UNIQUE_VIOLATION) throw error;
+      }
+      throw new Error('Trade Republic login could not be started: other starts keep replacing it');
+    },
+    async pending(id) {
+      const r = check(await attempts().select('state, org_id, user_id, created_at').eq('state', id).eq('provider', TR_PROVIDER_ID).maybeSingle<LoginAttemptRow>());
+      return r ? { id: r.state, orgId: r.org_id, userId: r.user_id, createdAt: new Date(r.created_at).toISOString() } : null;
+    },
+    async holdPending(id, now, until) {
+      const held =
+        check(
+          await attempts()
+            .update({ checking_until: until })
+            .eq('state', id)
+            .eq('provider', TR_PROVIDER_ID)
+            .or(`checking_until.is.null,checking_until.lt.${now}`)
+            .select('state')
+            .returns<{ state: string }[]>(),
+        ) ?? [];
+      return held.length > 0;
+    },
+    async releasePending(id) {
+      check(await attempts().update({ checking_until: null }).eq('state', id).eq('provider', TR_PROVIDER_ID));
+    },
+    async takePending(id) {
+      const gone = check(await attempts().delete().eq('state', id).eq('provider', TR_PROVIDER_ID).select('state').returns<{ state: string }[]>()) ?? [];
+      return gone.length > 0;
+    },
+    async dropPendings(orgId) {
+      const gone = check(await attempts().delete().eq('org_id', orgId).eq('provider', TR_PROVIDER_ID).select('state').returns<{ state: string }[]>()) ?? [];
+      return gone.map((r) => r.state);
+    },
+    async stalePendings(before) {
+      const rows = check(await attempts().select('state, org_id').eq('provider', TR_PROVIDER_ID).lt('created_at', before).returns<{ state: string; org_id: string }[]>()) ?? [];
+      return rows.map((r) => ({ id: r.state, orgId: r.org_id }));
     },
   };
 }

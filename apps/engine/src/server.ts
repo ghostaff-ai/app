@@ -67,7 +67,7 @@ import { yahooFundPrices } from './fundPrices';
 import { BANK_CALL_TIMEOUT_MS, type BankDeps, bankTools, supabaseBankStore, warnExpiringBanks } from './banks';
 import { EnableBanking } from './enableBanking';
 import { FinanceCache } from './finance';
-import { type BrokerDeps, PendingLogins, supabaseBrokerStore, TR_CALL_TIMEOUT_MS } from './brokers';
+import { type BrokerDeps, supabaseBrokerStore, sweepPendingLogins, TR_CALL_TIMEOUT_MS } from './brokers';
 import { nodeSocket, TradeRepublic } from './tradeRepublic';
 import { tradeRepublicTools } from './tradeRepublicTools';
 import { type AgentTools, mergeAll, NO_TOOLS } from './tools';
@@ -310,7 +310,6 @@ const brokers: BrokerDeps = {
   store: supabaseBrokerStore(admin),
   vault,
   tr: new TradeRepublic(timedFetch(fetch, TR_CALL_TIMEOUT_MS), nodeSocket),
-  pending: new PendingLogins(),
   notices,
   cache: new FinanceCache(),
 };
@@ -503,6 +502,8 @@ const cron = {
       digests: { run: () => digestDue({ chat: chatStore, writerFor: chatDeps.writerFor, costOf, general: generalStore }), fallback: 0 },
       // A bank's consent that ends within a week: whoever connected it is told once, by day; one over turns failing (banks.ts).
       bankConsents: { run: () => warnExpiringBanks({ store: banks.store, notices }, new Date()), fallback: null },
+      // Trade Republic logins nobody confirmed in ten minutes, and their secret half in the vault (brokers.ts).
+      loginsSwept: { run: () => sweepPendingLogins(brokers), fallback: 0 },
       // After the runs and routines, so what they just posted goes out in this tick.
       pushes: { run: () => pushTick(outbox, pushTransport), fallback: null },
       // Last: the days that ended, to BigQuery for Ghostaff's own Producto (usage-data.md).

@@ -15,7 +15,7 @@
 import { type Connector, CONNECTORS, type MailSourceConnector } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type Membership, previewAllowed, Refusal, requireOwner } from './connections';
-import { cents, dayOf, type FinanceCache, fitted, madridDay, money, validDay } from './finance';
+import { cents, clockOf, dayOf, type FinanceCache, fitted, madridDay, money, validDay } from './finance';
 import type { FundPrices } from './fundPrices';
 import { log, nameOnly } from './log';
 import { MailboxRefused } from './mail';
@@ -70,8 +70,6 @@ const HOUR = 3_600_000;
 const KEPT_MS = HOUR;
 /** Every mail: MyInvestor started in 2016. */
 const HISTORY_SINCE = '2015-01-01';
-
-const clockOf = (deps: { now?: () => Date }) => deps.now ?? (() => new Date());
 
 // ---- Connecting ----
 

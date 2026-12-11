@@ -46,6 +46,9 @@ export function fitted(head: string[], body: string[], tail: string[], leftOut: 
   return clip([...head, ...kept, leftOut(body.length - kept.length), ...tail].join('\n'));
 }
 
+/** A provider's clock: its deps' `now` (tests fix it), else the real one. */
+export const clockOf = (deps: { now?: () => Date }) => deps.now ?? (() => new Date());
+
 export const cents = (n: number) => Math.round(n * 100);
 
 /** «1234,56 EUR», «-3,00 USD»; `signed` puts a «+» before what is above zero. Never adds up two currencies. */

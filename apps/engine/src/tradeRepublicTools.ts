@@ -3,13 +3,14 @@
 // reading: nothing here can place an order or move money.
 //
 // Each read takes the stored cookies through `fresh` first and writes the jar back when it changed, `@deviceId` and
-// `@sessionAt` with it. A session that is over (TrSessionGone) turns the connection failing (markSessionGone); any
+// `@sessionAt` with it, unless someone stored another session meanwhile (a new login); reads at once share one
+// `fresh`. A session that is over (TrSessionGone) turns the connection failing (markSessionGone); any
 // other failure, Trade Republic down or its answers changed, is said as a passing one and leaves the row as it is.
 // What is read is kept in this process (FinanceCache): the portfolio and the cash 15 minutes, the movements an hour,
 // under the row's version, so a new login never reads what the old one kept.
 
-import { type Broker, type BrokerDeps, clockOf, markSessionGone, readTrSecret, TR_PROVIDER_ID, writeTrSecret } from './brokers';
-import { cents, fitted, madridDay, maskIbans, MAX_MONTHS_BACK, money, monthsBack, validDay } from './finance';
+import { type Broker, type BrokerDeps, markSessionGone, readTrSecret, type TrSecret, TR_PROVIDER_ID, writeTrSecret } from './brokers';
+import { cents, clockOf, fitted, madridDay, maskIbans, MAX_MONTHS_BACK, money, monthsBack, validDay } from './finance';
 import { log, nameOnly } from './log';
 import { type TrCookies, type TrPosition, TrSessionGone, type TrTransaction } from './tradeRepublic';
 import { type AgentTools, NO_TOOLS, ToolError, type ToolSpec } from './tools';
@@ -87,30 +88,71 @@ export async function tradeRepublicTools(deps: BrokerDeps, orgId: string): Promi
 
 // ---- Reading ----
 
-/**
- * `read` with the connection's live cookies: refreshed when they need it and written back when they changed. A
- * session that is over turns the connection failing and says so; anything else is thrown on as it is.
- */
+/** The sessions being made live in this process, per broker deps and organisation: reads at once share one. */
+const liveNow = new WeakMap<BrokerDeps, Map<string, Promise<TrCookies>>>();
+
+/** `read` with the connection's live cookies (liveCookies), shared with any read of the organisation already making them live. */
 async function withSession<T>(deps: BrokerDeps, orgId: string, broker: Broker, read: (cookies: TrCookies) => Promise<T>): Promise<T> {
+  let inFlight = liveNow.get(deps);
+  if (!inFlight) liveNow.set(deps, (inFlight = new Map()));
+  const key = `${orgId}/${broker.version}`;
+  let live = inFlight.get(key);
+  if (!live) {
+    live = liveCookies(deps, orgId, broker).finally(() => inFlight.delete(key));
+    inFlight.set(key, live);
+  }
+  const cookies = await live;
+  try {
+    return await read(cookies);
+  } catch (e) {
+    // The read itself can find the session over (no claims to name the account by).
+    if (e instanceof TrSessionGone) {
+      await markSessionGone(deps, orgId, broker);
+      throw new ToolError(SESSION_GONE);
+    }
+    throw e;
+  }
+}
+
+const sameJar = (a: TrCookies, b: TrCookies) => {
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
+};
+
+/**
+ * The stored cookies, refreshed when they need it and written back when they changed, unless the vault holds another
+ * session by then (a new login, or another instance's refresh: either is as good). A session that is over turns the
+ * connection failing and says so; anything else is thrown on as it is.
+ */
+async function liveCookies(deps: BrokerDeps, orgId: string, broker: Broker): Promise<TrCookies> {
   const secret = await readTrSecret(deps.vault, orgId);
   if (!secret) {
     // A row with nothing behind it: as good as disconnected, and «approve again» would find nothing to log in with.
     await deps.store.setBrokerStatus(orgId, broker.id, broker.version, 'failing').catch((e: unknown) => log.error('engine.traderepublic.status.failed', { error: nameOnly(e) }));
     throw new ToolError(NOT_CONNECTED);
   }
+  let cookies: TrCookies;
   try {
-    const cookies = await deps.tr.fresh(secret.cookies);
-    if (cookies !== secret.cookies) {
-      // Not written: the stored `tr_refresh` still works, so the next read refreshes again.
-      await writeTrSecret(deps.vault, orgId, { ...secret, cookies }).catch((e: unknown) => log.error('engine.traderepublic.cookies.write.failed', { error: nameOnly(e) }));
-    }
-    return await read(cookies);
+    cookies = await deps.tr.fresh(secret.cookies);
   } catch (e) {
     if (e instanceof TrSessionGone) {
       await markSessionGone(deps, orgId, broker);
       throw new ToolError(SESSION_GONE);
     }
     throw e;
+  }
+  if (cookies !== secret.cookies) await writeBack(deps, orgId, secret, cookies);
+  return cookies;
+}
+
+/** Not written when it fails: the stored `tr_refresh` still works, so the next read refreshes again. */
+async function writeBack(deps: BrokerDeps, orgId: string, read: TrSecret, cookies: TrCookies): Promise<void> {
+  try {
+    const now = await readTrSecret(deps.vault, orgId);
+    if (!now || !sameJar(now.cookies, read.cookies)) return;
+    await writeTrSecret(deps.vault, orgId, { ...read, cookies });
+  } catch (e) {
+    log.error('engine.traderepublic.cookies.write.failed', { error: nameOnly(e) });
   }
 }
 

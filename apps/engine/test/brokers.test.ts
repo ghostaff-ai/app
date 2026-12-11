@@ -1,17 +1,18 @@
 // Trade Republic as a connection (brokers.ts) and its tools (tradeRepublicTools.ts): the routes through createApp with
 // an in-memory store and vault, and Trade Republic itself faked at its client's seam (the client against a fake
-// fetch and socket is tradeRepublic.test.ts). Against Postgres: brokers.db.test.ts.
+// fetch and socket is tradeRepublic.test.ts). The fake store keeps the same conditions as the real one, which
+// brokers.db.test.ts holds against Postgres. Two app instances share the store and the vault, as Cloud Run's do.
 
 import { describe, expect, it } from 'vitest';
 import { disconnectAccount } from '../src/accounts';
 import { createApp } from '../src/app';
-import { type Broker, type BrokerDeps, type BrokerRecord, PendingLogins, type TrApi } from '../src/brokers';
+import { type Broker, type BrokerDeps, type BrokerRecord, type BrokerStore, type PendingLogin, sweepPendingLogins, type TrApi } from '../src/brokers';
 import { FinanceCache } from '../src/finance';
 import type { Notice } from '../src/notify';
 import { type TrCookies, type TrPosition, TrSessionGone, type TrTransaction } from '../src/tradeRepublic';
 import { tradeRepublicTools } from '../src/tradeRepublicTools';
 import { NO_TOOLS, restrictTo, TOOL_OUTPUT_LIMIT } from '../src/tools';
-import { loginSecretName, MemoryVault } from '../src/vault';
+import { loginSecretName, MemoryVault, pendingLoginSecretName } from '../src/vault';
 
 const ORG = '10000000-0000-0000-0000-000000000001';
 const OTHER_ORG = '10000000-0000-0000-0000-000000000002';
@@ -35,7 +36,9 @@ const TRANSACTIONS: TrTransaction[] = [
   { id: 'tx-1', date: '2026-11-15', title: 'Intereses', subtitle: null, amount: 2.5, currency: 'EUR', status: 'EXECUTED', eventType: 'CREDIT' },
 ];
 
-type Poll = 'waiting' | 'expired' | { cookies: TrCookies } | Error;
+type PollAnswer = 'waiting' | 'expired' | { cookies: TrCookies } | Error;
+/** What one check of the login answers, or a function that does something meanwhile first. */
+type Poll = PollAnswer | (() => Promise<PollAnswer>);
 
 interface Setup {
   preview?: boolean;
@@ -43,8 +46,11 @@ interface Setup {
   secret?: { phone: string; pin: string; deviceId: string; cookies: TrCookies } | null;
   polls?: Poll[];
   startFails?: boolean;
+  saveFails?: boolean;
   /** What `fresh` does: keep the cookies, refresh them, or find the session gone. */
   fresh?: 'same' | 'refreshed' | 'gone' | Error;
+  /** Runs inside `fresh`, before it answers: something else happening meanwhile. */
+  whileFresh?: () => Promise<void>;
   portfolio?: TrPosition[] | Error;
   transactions?: TrTransaction[];
   owners?: string[];
@@ -62,8 +68,10 @@ function setup(opts: Setup = {}) {
   const removed: string[] = [];
   const notices: Notice[] = [];
   const calls: string[] = [];
+  const puts: string[] = [];
   const starts: { phone: string; pin: string; deviceId: string }[] = [];
-  const polls = [...(opts.polls ?? [])];
+  const polls: Poll[] = [...(opts.polls ?? [])];
+  const pendings = new Map<string, PendingLogin & { checkingUntil: string | null }>();
   const tr: TrApi = {
     async startLogin(p) {
       calls.push('startLogin');
@@ -74,11 +82,13 @@ function setup(opts: Setup = {}) {
     async pollLogin(processId, cookies) {
       calls.push(`pollLogin ${processId} ${cookies.AWSALB ?? ''}`);
       const next = polls.shift() ?? 'waiting';
-      if (next instanceof Error) throw next;
-      return next;
+      const answer = typeof next === 'function' ? await next() : next;
+      if (answer instanceof Error) throw answer;
+      return answer;
     },
     async fresh(cookies) {
       calls.push('fresh');
+      await opts.whileFresh?.();
       const f = opts.fresh ?? 'same';
       if (f instanceof Error) throw f;
       if (f === 'gone') throw new TrSessionGone();
@@ -99,61 +109,124 @@ function setup(opts: Setup = {}) {
       return (opts.transactions ?? TRANSACTIONS).filter((t) => t.date >= since);
     },
   };
-  const deps: BrokerDeps = {
-    store: {
-      membership: async (_org, user) => (user === 'ana' || user === 'carla' ? { role: 'owner', displayName: user === 'ana' ? 'Ana' : 'Carla' } : user === 'bea' ? { role: 'member', displayName: 'Bea' } : null),
-      inPreview: async () => opts.preview ?? true,
-      broker: async (orgId) => (orgId === ORG ? broker : null),
-      saveBroker: async (r) => {
-        saved.push(r);
-        broker = { id: broker?.id ?? 'b1', status: 'ok', version: r.at, connectedBy: r.connectedBy, orgName: 'Jaime' };
-        return broker.id;
-      },
-      setBrokerStatus: async (_org, id, version, status) => {
-        statuses.push({ id, version, status });
-        if (!broker || broker.id !== id || broker.version !== version) return false;
-        broker = { ...broker, status };
-        return true;
-      },
-      removeBroker: async (orgId) => {
-        removed.push(orgId);
-        broker = null;
-      },
-      owners: async () => opts.owners ?? ['ana', 'carla'],
+  // Held to what supabaseBrokerStore does (brokers.db.test.ts).
+  const store: BrokerStore = {
+    membership: async (_org, user) => (user === 'ana' || user === 'carla' ? { role: 'owner', displayName: user === 'ana' ? 'Ana' : 'Carla' } : user === 'bea' ? { role: 'member', displayName: 'Bea' } : null),
+    inPreview: async () => opts.preview ?? true,
+    broker: async (orgId) => (orgId === ORG ? broker : null),
+    saveBroker: async (r) => {
+      if (opts.saveFails) throw new Error('the database is down');
+      saved.push(r);
+      broker = { id: broker?.id ?? 'b1', status: 'ok', version: r.at, connectedBy: r.connectedBy, orgName: 'Jaime' };
+      return broker.id;
     },
+    setBrokerStatus: async (_org, id, version, status) => {
+      statuses.push({ id, version, status });
+      if (!broker || broker.id !== id || broker.version !== version) return false;
+      broker = { ...broker, status };
+      return true;
+    },
+    removeBroker: async (orgId) => {
+      removed.push(orgId);
+      broker = null;
+    },
+    owners: async () => opts.owners ?? ['ana', 'carla'],
+    async startPending(p) {
+      const replaced = [...pendings.values()].filter((q) => q.orgId === p.orgId).map((q) => q.id);
+      for (const id of replaced) pendings.delete(id);
+      pendings.set(p.id, { id: p.id, orgId: p.orgId, userId: p.userId, createdAt: p.at, checkingUntil: null });
+      return replaced;
+    },
+    async pending(id) {
+      const p = pendings.get(id);
+      return p ? { id: p.id, orgId: p.orgId, userId: p.userId, createdAt: p.createdAt } : null;
+    },
+    async holdPending(id, now, until) {
+      const p = pendings.get(id);
+      if (!p || (p.checkingUntil !== null && p.checkingUntil >= now)) return false;
+      p.checkingUntil = until;
+      return true;
+    },
+    async releasePending(id) {
+      const p = pendings.get(id);
+      if (p) p.checkingUntil = null;
+    },
+    takePending: async (id) => pendings.delete(id),
+    async dropPendings(orgId) {
+      const ids = [...pendings.values()].filter((q) => q.orgId === orgId).map((q) => q.id);
+      for (const id of ids) pendings.delete(id);
+      return ids;
+    },
+    stalePendings: async (before) => [...pendings.values()].filter((q) => q.createdAt < before).map((q) => ({ id: q.id, orgId: q.orgId })),
+  };
+  const put = vault.put.bind(vault);
+  vault.put = async (name, value, labels) => {
+    puts.push(name);
+    return put(name, value, labels);
+  };
+  const noticeOutbox = {
+    async queueNotice(n: Notice) {
+      if (notices.some((x) => x.userId === n.userId && x.key === n.key)) return false;
+      notices.push(n);
+      return true;
+    },
+  };
+  /** One engine instance: its own cache, the shared store, vault and Trade Republic. */
+  const instance = (): BrokerDeps => ({
+    store,
     vault,
     tr,
-    pending: new PendingLogins(),
-    notices: {
-      async queueNotice(n) {
-        if (notices.some((x) => x.userId === n.userId && x.key === n.key)) return false;
-        notices.push(n);
-        return true;
-      },
-    },
+    notices: noticeOutbox,
     cache: new FinanceCache(),
     now: () => new Date(clock.now),
     newDeviceId: () => 'device-new',
-  };
-  const app = createApp({
-    store: {} as never,
-    vault,
-    checks: {} as never,
-    userFromToken: async (t) => (t.startsWith('token-') ? t.slice(6) : null),
-    chat: { chat: {} as never, writerFor: async () => async () => {}, toolsFor: async () => NO_TOOLS },
-    accounts: {} as never,
-    actions: {} as never,
-    brokers: deps,
   });
-  const call = async (user: string, method: string, path: string, body?: unknown) => {
-    const res = await app.request(path, { method, headers: { Authorization: `Bearer token-${user}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-    return { status: res.status, json: (await res.json().catch(() => ({}))) as Record<string, unknown> };
+  const callOn = (deps: BrokerDeps) => {
+    const app = createApp({
+      store: {} as never,
+      vault,
+      checks: {} as never,
+      userFromToken: async (t) => (t.startsWith('token-') ? t.slice(6) : null),
+      chat: { chat: {} as never, writerFor: async () => async () => {}, toolsFor: async () => NO_TOOLS },
+      accounts: {} as never,
+      actions: {} as never,
+      brokers: deps,
+    });
+    return async (user: string, method: string, path: string, body?: unknown) => {
+      const res = await app.request(path, { method, headers: { Authorization: `Bearer token-${user}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+      return { status: res.status, json: (await res.json().catch(() => ({}))) as Record<string, unknown> };
+    };
   };
+  const deps = instance();
+  const other = instance();
   const stored = () => {
     const raw = vault.secrets.get(loginSecretName(ORG, 'traderepublic'))?.value;
     return raw ? (JSON.parse(raw) as { phone: string; pin: string; deviceId: string; cookies: TrCookies }) : null;
   };
-  return { deps, call, vault, saved, statuses, removed, notices, calls, starts, clock, stored, broker: () => broker };
+  /** The vault's secrets of logins in progress. */
+  const pendingSecrets = () => [...vault.secrets.keys()].filter((k) => k.includes('-login-pending-'));
+  return {
+    deps,
+    other,
+    call: callOn(deps),
+    /** The same routes on a second engine instance. */
+    callOther: callOn(other),
+    store,
+    vault,
+    saved,
+    statuses,
+    removed,
+    notices,
+    calls,
+    puts,
+    starts,
+    polls,
+    pendings,
+    clock,
+    stored,
+    pendingSecrets,
+    broker: () => broker,
+  };
 }
 
 const START = '/connections/logins/traderepublic';
@@ -191,10 +264,19 @@ describe('connecting Trade Republic', () => {
     expect(pendingId).toMatch(/^[A-Za-z0-9_-]{20,}$/);
     expect(Object.keys(started.json)).toEqual(['pendingId']);
     expect(s.starts).toEqual([{ phone: PHONE, pin: PIN, deviceId: 'device-new' }]);
+    // The login in progress: who, which organisation and when in the database; its secret half in the vault.
+    expect([...s.pendings.values()]).toEqual([{ id: pendingId, orgId: ORG, userId: 'ana', createdAt: NOW.toISOString(), checkingUntil: null }]);
+    const pendingSecret = pendingLoginSecretName(ORG, pendingId);
+    expect(JSON.parse(s.vault.secrets.get(pendingSecret)!.value)).toEqual({ phone: PHONE, pin: PIN, deviceId: 'device-new', processId: 'proc-1', cookies: { AWSALB: 'lb', '@deviceId': 'device-new' } });
+    expect(s.vault.secrets.get(pendingSecret)!.labels).toEqual({ org_id: ORG, provider: 'traderepublic', kind: 'login-pending' });
 
     expect(await s.call('ana', 'POST', CONFIRM, { orgId: ORG, pendingId })).toEqual({ status: 200, json: { result: 'waiting' } });
     expect(s.stored()).toBeNull();
-    expect(await s.call('ana', 'POST', CONFIRM, { orgId: ORG, pendingId })).toEqual({ status: 200, json: { result: 'ok' } });
+    expect(s.pendings.get(pendingId)?.checkingUntil).toBeNull();
+    // Confirmed on another engine instance than the one it started on.
+    expect(await s.callOther('ana', 'POST', CONFIRM, { orgId: ORG, pendingId })).toEqual({ status: 200, json: { result: 'ok' } });
+    expect(s.pendings.size).toBe(0);
+    expect(s.pendingSecrets()).toEqual([]);
     // The cookies of the login itself are the ones polled with.
     expect(s.calls).toEqual(['startLogin', 'pollLogin proc-1 lb', 'pollLogin proc-1 lb']);
     expect(s.stored()).toEqual({ phone: PHONE, pin: PIN, deviceId: 'device-new', cookies: SESSION });
@@ -218,8 +300,9 @@ describe('connecting Trade Republic', () => {
     const s = setup({ polls: ['expired'] });
     const first = (await s.call('ana', 'POST', START, { orgId: ORG, phone: PHONE, pin: PIN })).json.pendingId;
     const second = (await s.call('carla', 'POST', START, { orgId: ORG, phone: PHONE, pin: PIN })).json.pendingId;
-    // A second start replaces the first.
+    // A second start replaces the first, its secret half too.
     expect(await s.call('ana', 'POST', CONFIRM, { orgId: ORG, pendingId: first })).toMatchObject({ status: 404 });
+    expect(s.pendingSecrets()).toEqual([pendingLoginSecretName(ORG, second as string)]);
     expect(await s.call('carla', 'POST', CONFIRM, { orgId: ORG, pendingId: second })).toEqual({ status: 200, json: { result: 'expired' } });
     expect(await s.call('carla', 'POST', CONFIRM, { orgId: ORG, pendingId: second })).toMatchObject({ status: 404 });
 
@@ -227,6 +310,8 @@ describe('connecting Trade Republic', () => {
     s.clock.now += 10 * MINUTE + 1;
     expect(await s.call('ana', 'POST', CONFIRM, { orgId: ORG, pendingId: third })).toEqual({ status: 200, json: { result: 'expired' } });
     expect(s.calls.filter((c) => c.startsWith('pollLogin'))).toHaveLength(1);
+    expect(s.pendings.size).toBe(0);
+    expect(s.pendingSecrets()).toEqual([]);
     expect(s.stored()).toBeNull();
     expect(s.saved).toEqual([]);
   });
@@ -240,7 +325,8 @@ describe('connecting Trade Republic', () => {
     const s = setup({ polls: [new Error('Trade Republic login check failed: 500'), { cookies: SESSION }] });
     const { pendingId } = (await s.call('ana', 'POST', START, { orgId: ORG, phone: PHONE, pin: PIN })).json;
     expect(await s.call('ana', 'POST', CONFIRM, { orgId: ORG, pendingId })).toMatchObject({ status: 502, json: { error: 'provider_unavailable' } });
-    // A failed check leaves the login waiting: the next one may succeed.
+    // A failed check leaves the login waiting, its hold released: the next one may succeed.
+    expect(s.pendings.get(pendingId as string)?.checkingUntil).toBeNull();
     expect(await s.call('ana', 'POST', CONFIRM, { orgId: ORG, pendingId })).toEqual({ status: 200, json: { result: 'ok' } });
   });
 
@@ -271,7 +357,82 @@ describe('connecting Trade Republic', () => {
     expect(s.removed).toEqual([ORG]);
     expect(s.stored()).toBeNull();
     expect((await s.call('ana', 'DELETE', `${START}?org=${ORG}`)).status).toBe(404);
-    await expect(disconnectAccount({} as never, 'ana', ORG, 'traderepublic')).rejects.toMatchObject({ status: 400 });
+    await expect(disconnectAccount({} as never, 'ana', ORG, 'traderepublic')).rejects.toMatchObject({
+      status: 400,
+      message: 'a login is removed with DELETE /connections/logins/:provider',
+    });
+  });
+
+  it('a disconnect takes the logins in progress with it, secret halves included', async () => {
+    const s = setup({ broker: CONNECTED, secret: STORED, polls: [{ cookies: SESSION }] });
+    const { pendingId } = (await s.call('ana', 'POST', RELOGIN, { orgId: ORG })).json;
+    expect(await s.callOther('ana', 'DELETE', `${START}?org=${ORG}`)).toEqual({ status: 200, json: { ok: true } });
+    expect(s.pendings.size).toBe(0);
+    expect(s.pendingSecrets()).toEqual([]);
+    expect(await s.call('ana', 'POST', CONFIRM, { orgId: ORG, pendingId })).toMatchObject({ status: 404 });
+  });
+
+  it('a disconnect while a confirm is checking does not bring the connection back', async () => {
+    const s = setup({ broker: CONNECTED, secret: STORED });
+    const { pendingId } = (await s.call('ana', 'POST', RELOGIN, { orgId: ORG })).json;
+    s.polls.push(async () => {
+      // Approved in the app while the owner removes Trade Republic on another instance.
+      expect(await s.callOther('ana', 'DELETE', `${START}?org=${ORG}`)).toEqual({ status: 200, json: { ok: true } });
+      return { cookies: { ...SESSION, tr_session: 'sess-new' } };
+    });
+    expect(await s.call('ana', 'POST', CONFIRM, { orgId: ORG, pendingId })).toEqual({ status: 200, json: { result: 'expired' } });
+    expect(s.stored()).toBeNull();
+    expect(s.broker()).toBeNull();
+    expect(s.saved).toEqual([]);
+    expect(s.pendingSecrets()).toEqual([]);
+  });
+
+  it('a confirm that fails after the approval leaves no login behind to confirm again', async () => {
+    const s = setup({ saveFails: true, polls: [{ cookies: SESSION }] });
+    const { pendingId } = (await s.call('ana', 'POST', START, { orgId: ORG, phone: PHONE, pin: PIN })).json;
+    expect((await s.call('ana', 'POST', CONFIRM, { orgId: ORG, pendingId })).status).toBe(500);
+    expect(s.pendings.size).toBe(0);
+    expect(s.pendingSecrets()).toEqual([]);
+    expect(await s.call('ana', 'POST', CONFIRM, { orgId: ORG, pendingId })).toMatchObject({ status: 404 });
+  });
+
+  it('one check at a time, whichever instance asks: a second confirm meanwhile waits, and a dead one’s hold runs out', async () => {
+    const s = setup();
+    const { pendingId } = (await s.call('ana', 'POST', START, { orgId: ORG, phone: PHONE, pin: PIN })).json;
+    let approve!: () => void;
+    const approved = new Promise<void>((resolve) => (approve = resolve));
+    s.polls.push(async () => {
+      await approved;
+      return { cookies: SESSION };
+    });
+    const first = s.call('ana', 'POST', CONFIRM, { orgId: ORG, pendingId });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await s.callOther('ana', 'POST', CONFIRM, { orgId: ORG, pendingId })).toEqual({ status: 200, json: { result: 'waiting' } });
+    approve();
+    expect(await first).toEqual({ status: 200, json: { result: 'ok' } });
+    expect(s.calls.filter((c) => c.startsWith('pollLogin'))).toHaveLength(1);
+
+    // An instance that died holding the login: after its hold, the next confirm checks again.
+    const t = setup({ polls: ['waiting'] });
+    const again = (await t.call('ana', 'POST', START, { orgId: ORG, phone: PHONE, pin: PIN })).json.pendingId as string;
+    expect(await t.store.holdPending(again, NOW.toISOString(), new Date(NOW.getTime() + 45_000).toISOString())).toBe(true);
+    expect(await t.call('ana', 'POST', CONFIRM, { orgId: ORG, pendingId: again })).toEqual({ status: 200, json: { result: 'waiting' } });
+    expect(t.calls.filter((c) => c.startsWith('pollLogin'))).toHaveLength(0);
+    t.clock.now += 46_000;
+    expect(await t.call('ana', 'POST', CONFIRM, { orgId: ORG, pendingId: again })).toEqual({ status: 200, json: { result: 'waiting' } });
+    expect(t.calls.filter((c) => c.startsWith('pollLogin'))).toHaveLength(1);
+  });
+
+  it('a login nobody confirmed is swept, its secret half first, by the tick or the next start', async () => {
+    const s = setup();
+    const { pendingId } = (await s.call('ana', 'POST', START, { orgId: ORG, phone: PHONE, pin: PIN })).json;
+    s.clock.now += 9 * MINUTE;
+    expect(await sweepPendingLogins(s.deps)).toBe(0);
+    s.clock.now += 2 * MINUTE;
+    expect(await sweepPendingLogins(s.deps)).toBe(1);
+    expect(s.pendings.size).toBe(0);
+    expect(s.pendingSecrets()).toEqual([]);
+    expect(await s.call('ana', 'POST', CONFIRM, { orgId: ORG, pendingId })).toMatchObject({ status: 404 });
   });
 
   it('answers 503 where it is off', async () => {
@@ -380,14 +541,34 @@ describe('the Trade Republic tools', () => {
     expect(s.calls).toEqual(['fresh', 'cash sess-2']);
 
     const same = setup({ broker: CONNECTED, secret: STORED });
-    const put: string[] = [];
-    const original = same.vault.put.bind(same.vault);
-    same.vault.put = async (name, value, labels) => {
-      put.push(name);
-      return original(name, value, labels);
-    };
     await run(same, 'tr_efectivo');
-    expect(put).toEqual([]);
+    expect(same.puts).toEqual([]);
+  });
+
+  it('three tools at once refresh the session once and write it back once', async () => {
+    const s = setup({ broker: CONNECTED, secret: STORED, fresh: 'refreshed' });
+    const tools = await tradeRepublicTools(s.deps, ORG);
+    const outs = await Promise.all([tools.run('tr_cartera', {}), tools.run('tr_efectivo', {}), tools.run('tr_movimientos', { desde: '2026-11-01' })]);
+    expect(outs.every((o) => !o.isError)).toBe(true);
+    expect(s.calls.filter((c) => c === 'fresh')).toHaveLength(1);
+    expect(s.puts).toEqual([loginSecretName(ORG, 'traderepublic')]);
+    expect(s.calls.filter((c) => c !== 'fresh')).toEqual(['portfolio sess-2', 'cash sess-2', 'transactions 2026-11-01']);
+  });
+
+  it('a refresh never writes over a session someone else stored meanwhile (a new login)', async () => {
+    const relogged = { ...STORED, cookies: { ...SESSION, tr_session: 'sess-relogin', tr_refresh: 'ref-relogin' } };
+    let vault: MemoryVault | undefined;
+    const s = setup({
+      broker: CONNECTED,
+      secret: STORED,
+      fresh: 'refreshed',
+      whileFresh: async () => {
+        await vault!.put(loginSecretName(ORG, 'traderepublic'), JSON.stringify(relogged), {});
+      },
+    });
+    vault = s.vault;
+    expect((await run(s, 'tr_efectivo')).isError).toBe(false);
+    expect(s.stored()).toEqual(relogged);
   });
 
   it('reads Trade Republic at most every 15 minutes for the portfolio and cash, every hour for movements', async () => {
@@ -423,6 +604,13 @@ describe('the Trade Republic tools', () => {
     expect(await tools.run('tr_efectivo', {})).toEqual({ content: GONE, isError: true });
     expect(s.notices).toHaveLength(1);
     expect(s.calls.filter((c) => c === 'startLogin')).toEqual([]);
+  });
+
+  it('TrSessionGone from the read itself is the session over too', async () => {
+    const s = setup({ broker: CONNECTED, secret: STORED, portfolio: new TrSessionGone() });
+    expect(await run(s, 'tr_cartera')).toEqual({ content: GONE, isError: true });
+    expect(s.broker()?.status).toBe('failing');
+    expect(s.notices).toHaveLength(1);
   });
 
   it('TrSessionGone with whoever connected it no longer an owner: every owner is told', async () => {

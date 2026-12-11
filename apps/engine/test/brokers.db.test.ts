@@ -1,6 +1,6 @@
 // Trade Republic's store (brokers.ts) against a real Postgres, skipped unless one is given; CI's database lane gives
 // one. One row per organisation (`method` `login`, migration 20261211000000_bank_connections.sql), nothing secret in
-// it. Against the local Supabase (`pnpm db:start`):
+// it; the logins in progress in connection_attempts (20261211200000_login_attempts.sql), one per organisation. Against the local Supabase (`pnpm db:start`):
 //
 //   pnpm test:db
 //
@@ -9,6 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { supabaseAccountStore } from '../src/accounts';
 import { supabaseBrokerStore } from '../src/brokers';
 
 const url = process.env.SUPABASE_TEST_URL;
@@ -77,5 +78,53 @@ describe.skipIf(!url || !key)('Trade Republic’s store, on Postgres', () => {
     expect(await store.broker(orgId)).not.toBeNull();
     await store.removeBroker(orgId);
     expect(await store.broker(orgId)).toBeNull();
+  });
+
+  it('keeps one login in progress per organisation, held by one check at a time, taken once', async () => {
+    const store = supabaseBrokerStore(admin);
+    const id = (c: string) => c.repeat(43);
+    const at = '2026-12-11T10:00:00.000Z';
+    expect(await store.startPending({ id: id('a'), orgId, userId: owner, at })).toEqual([]);
+    expect(await store.pending(id('a'))).toEqual({ id: id('a'), orgId, userId: owner, createdAt: at });
+    const row = await admin.from('connection_attempts').select('provider, return_to, checking_until').eq('state', id('a')).single();
+    expect(row.data).toEqual({ provider: 'traderepublic', return_to: '/empresa/conexiones/traderepublic', checking_until: null });
+
+    // A new start replaces it, and says which it replaced; two at once leave one.
+    expect(await store.startPending({ id: id('b'), orgId, userId: member, at })).toEqual([id('a')]);
+    expect(await store.pending(id('a'))).toBeNull();
+    const both = await Promise.all([store.startPending({ id: id('c'), orgId, userId: owner, at }), store.startPending({ id: id('d'), orgId, userId: owner, at })]);
+    expect(both.flat()).toContain(id('b'));
+    const left = await admin.from('connection_attempts').select('state').eq('org_id', orgId).eq('provider', 'traderepublic');
+    expect(left.data).toHaveLength(1);
+    const current = left.data![0]!.state as string;
+
+    // One check at a time; a hold runs out at its time; released, it can be held again.
+    const t0 = '2026-12-11T10:01:00.000Z';
+    expect(await store.holdPending(current, t0, '2026-12-11T10:01:45.000Z')).toBe(true);
+    expect(await store.holdPending(current, '2026-12-11T10:01:10.000Z', '2026-12-11T10:01:55.000Z')).toBe(false);
+    expect(await store.holdPending(current, '2026-12-11T10:01:46.000Z', '2026-12-11T10:02:31.000Z')).toBe(true);
+    await store.releasePending(current);
+    expect(await store.holdPending(current, t0, '2026-12-11T10:01:45.000Z')).toBe(true);
+    expect(await store.holdPending(id('z'), t0, '2026-12-11T10:01:45.000Z')).toBe(false);
+
+    // Taken once.
+    expect(await store.takePending(current)).toBe(true);
+    expect(await store.takePending(current)).toBe(false);
+    expect(await store.pending(current)).toBeNull();
+
+    // Dropped with the organisation's disconnect; the stale ones of every organisation for the tick.
+    await store.startPending({ id: id('e'), orgId, userId: owner, at: '2026-12-11T09:00:00.000Z' });
+    await store.startPending({ id: id('f'), orgId: otherOrg, userId: owner, at: '2026-12-11T10:00:00.000Z' });
+    const stale = await store.stalePendings('2026-12-11T09:30:00.000Z');
+    expect(stale).toContainEqual({ id: id('e'), orgId });
+    expect(stale).not.toContainEqual({ id: id('f'), orgId: otherOrg });
+    expect(await store.dropPendings(orgId)).toEqual([id('e')]);
+    expect(await store.pending(id('f'))).not.toBeNull();
+    // An OAuth sign-in's sweep leaves a login alone: its secret half is only removed by its own sweep.
+    await admin.from('connection_attempts').update({ created_at: '2026-01-01T00:00:00Z' }).eq('state', id('f'));
+    await supabaseAccountStore(admin).createAttempt({ state: id('g'), orgId: otherOrg, userId: owner, provider: 'google', codeVerifier: id('v'), returnTo: 'ghostaff://conexiones' });
+    expect(await store.pending(id('f'))).not.toBeNull();
+    expect(await store.dropPendings(otherOrg)).toEqual([id('f')]);
+    await admin.from('connection_attempts').delete().eq('state', id('g'));
   });
 });

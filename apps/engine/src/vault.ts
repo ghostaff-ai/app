@@ -66,6 +66,15 @@ export function loginSecretName(orgId: string, provider: string): string {
 }
 
 /**
+ * A login waiting for the person's approval (brokers.ts), the JSON `{ phone, pin, deviceId, processId, cookies }`,
+ * named after its pending id (`connection_attempts.state`), hashed; gone once it is confirmed, expired or replaced.
+ */
+export function pendingLoginSecretName(orgId: string, pendingId: string): string {
+  const id = createHash('sha256').update(pendingId).digest('hex').slice(0, 16);
+  return `org-${orgId}-login-pending-${id}`.replace(/[^A-Za-z0-9_-]/g, '-');
+}
+
+/**
  * A guided access's credential (guidedAccounts.ts), one per guide: the JSON
  * `{ username?, password? | token? | key? }`, from the moment its check passes.
  */
