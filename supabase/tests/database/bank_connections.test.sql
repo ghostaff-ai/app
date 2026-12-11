@@ -2,7 +2,7 @@
 -- `traderepublic` by login, `myinvestor` from its mails; and the allow-list of
 -- preview connectors an organisation may see, which only the service role writes.
 begin;
-select plan(11);
+select plan(16);
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000a', 'ana@example.com');
 insert into public.organizations (id, slug, name) values ('10000000-0000-0000-0000-000000000001', 'yo', 'Yo');
@@ -18,6 +18,11 @@ select is((select preview_connectors from public.organizations where slug = 'yo'
 update public.organizations set preview_connectors = '{banco}' where slug = 'yo';
 select is((select preview_connectors from public.organizations where slug = 'yo'), '{}'::text[], 'a member cannot change it');
 reset role;
+
+-- Positive control: the service role (the engine) does write it.
+select lives_ok($$ update public.organizations set preview_connectors = '{banco}' where slug = 'yo' $$, 'the service role can change it');
+select is((select preview_connectors from public.organizations where slug = 'yo'), '{banco}'::text[], '... and it sticks');
+update public.organizations set preview_connectors = '{}' where slug = 'yo';
 
 insert into public.connections (org_id, kind, provider, method, hint, connected_by_name) values
   ('10000000-0000-0000-0000-000000000001', 'account', 'banco', 'psd2', 'CaixaBank', 'Ana');
@@ -53,6 +58,19 @@ select lives_ok(
   $$ insert into public.connections (org_id, kind, provider, method, hint, connected_by_name)
      values ('10000000-0000-0000-0000-000000000001', 'account', 'traderepublic', 'login', 'Trade Republic', 'Ana') $$,
   'Trade Republic connects by login');
+
+select throws_ok(
+  $$ insert into public.connections (org_id, kind, provider, method, hint, connected_by_name)
+     values ('10000000-0000-0000-0000-000000000001', 'account', 'correo', 'mail', 'a@b.es', 'Ana') $$,
+  '23514', null, 'the mail method is only for MyInvestor');
+select throws_ok(
+  $$ insert into public.connections (org_id, kind, provider, method, hint, connected_by_name)
+     values ('10000000-0000-0000-0000-000000000001', 'account', 'banco', 'login', 'BBVA', 'Ana') $$,
+  '23514', null, 'the login method is only for Trade Republic');
+select throws_ok(
+  $$ insert into public.connections (org_id, kind, provider, method, hint, connected_by_name)
+     values ('10000000-0000-0000-0000-000000000001', 'account', 'traderepublic', 'mail', 'TR2', 'Ana') $$,
+  '23514', null, '... and mail only for MyInvestor, not for Trade Republic');
 
 select * from finish();
 rollback;
