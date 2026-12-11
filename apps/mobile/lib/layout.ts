@@ -36,7 +36,7 @@ export const FOLDED_PANE_WIDTH = 28;
 export const DESK_PANES = {
   storageId: 'ghostaff.layout.desk',
   desk: { id: 'desk', minSize: 320 },
-  chat: { id: 'chat', defaultSize: 460, minSize: 360, maxSize: '70%' },
+  chat: { id: 'chat', defaultSize: 460, minSize: 360 },
 } as const;
 
 /** The sidebar's entries: the three tabs, and Empresa's pages a desk uses most. */

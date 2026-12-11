@@ -40,7 +40,7 @@ Jaime chose A: the most maintainable, since its edge cases are the library's.
 ## How it fits
 
 - **Two groups of panels.** The root desktop layout (`app/(app)/_layout.tsx`) becomes one group: sidebar · Conexiones' list (when present) · the stack. The chat's screen on a desktop becomes a second, nested group: desk · chat. Each group keeps its layout under its own key (`ghostaff.layout.root`, `ghostaff.layout.desk`), with stable panel ids, so the list appearing only under Conexiones doesn't reset the others.
-- **Widths in pixels where they mean something**: the sidebar's 240 px and its rail, the list's 340 px and the chat's 460 px stay the defaults; the desk takes the rest. Limits (builder's call, to check by eye): the chat from ~360 px to ~70 % of its group, the list from ~260 to ~480 px.
+- **Widths in pixels where they mean something**: the sidebar's 240 px and its rail, the list's 340 px and the chat's 460 px stay the defaults; the desk takes the rest. Limits: the chat from 360 px, the desk from 320 px, the list from ~260 to ~480 px (builder's call, PR 2). The chat has no maximum: a maximum would stop the desk from folding (decision 3), and the desk's minimum already keeps it readable; dragging past it folds the desk.
 - **Where the controls are.** The sidebar's fold button sits at its top, beside the space switcher. The desk and the chat each have a fold button on their handle; once folded, their edge strip opens them. A keyboard shortcut is not part of this plan.
 - **One small web-only module** (`components/desktop/Panes.web.tsx`, with a native `Panes.tsx` that is never reached and says so) wraps the library: the groups, the handle in the app's look (a line in `border-line` that thickens on hover, `col-resize` cursor) and the folded strip. Screens use it, not the library, so swapping the library later touches one file.
 - **`DESK_CHAT_WIDTH` and `DESKTOP_LIST_WIDTH`** become those panels' default widths in `lib/layout.ts`; the chat header's `titleMax` already reads the screen's measured width, so it follows a wider or narrower chat.
@@ -68,7 +68,7 @@ Each PR: unit tests for what is ours (defaults, limits, what one folded column d
 ### Global constraints
 
 - Desktop only: nothing changes when `useIsDesktop()` is false.
-- Defaults: chat 460 px; desk the rest. Limits: chat 360 px to 70 %; desk from 320 px. Folded strip: 28 px.
+- Defaults: chat 460 px; desk the rest. Limits: chat from 360 px; desk from 320 px (no maximum, see «How it fits»). Folded strip: 28 px.
 - Storage key: `ghostaff.layout.desk`, panel ids `desk` and `chat`, in `localStorage` (the hook's default).
 - Copy: strips «Mesa» and «Chat»; buttons «Plegar la mesa», «Plegar el chat», «Abrir la mesa», «Abrir el chat».
 - Work in a worktree off `origin/develop` (AGENTS.md, Branches); land with `pnpm pr:land`.
@@ -77,7 +77,7 @@ Each PR: unit tests for what is ours (defaults, limits, what one folded column d
 
 The web file doesn't run under jest (jest-expo resolves the native twin), so these are checked by eye in Chrome, Task 2 step 3:
 
-1. **The narrowest desktop** (1024 px wide, sidebar 240): desk 320 + chat 460 must fit; with the chat dragged to its 70 %, the desk must not go under its minimum. Expected: the library holds both limits.
+1. **The narrowest desktop** (1024 px wide, sidebar 240): desk 320 + chat 460 must fit; dragging the chat wider stops at the desk's minimum, then folds the desk. Expected: the library holds the limits.
 2. **A fold button pressed on the handle** must fold, not start a drag. Expected: `onPointerDown` on the button stops propagation.
 3. **A saved layout that is garbage** (`localStorage.setItem('ghostaff.layout.desk', 'x')`, reload). Expected: the default layout, no crash.
 4. **Crossing 1024 px** (narrow to phone layout and back) and **switching agent**. Expected: the saved layout comes back each time.
@@ -103,7 +103,7 @@ export const FOLDED_PANE_WIDTH = 28;
 export const DESK_PANES = {
   storageId: 'ghostaff.layout.desk',
   desk: { id: 'desk', minSize: 320 },
-  chat: { id: 'chat', defaultSize: 460, minSize: 360, maxSize: '70%' },
+  chat: { id: 'chat', defaultSize: 460, minSize: 360 },
 } as const;
 
 // components/desktop/FoldedStrip.tsx

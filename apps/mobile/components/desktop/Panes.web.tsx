@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, type RefObject, useContext, useMemo, useState } from 'react';
+import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Group, Panel, type PanelImperativeHandle, Separator, useDefaultLayout, usePanelRef } from 'react-resizable-panels';
 import { FoldedStrip, type PaneLabel } from '@/components/desktop/FoldedStrip';
@@ -10,7 +10,12 @@ import { FOLDED_PANE_WIDTH } from '@/lib/layout';
 // use these three, never the library, so changing it touches this file only.
 // Panes.tsx is the native twin.
 
-type Panels = Map<string, RefObject<PanelImperativeHandle | null>>;
+/** The group's panes by id, and which of them are folded (a handle offers to fold only an open one). */
+type Panels = {
+  refs: Map<string, RefObject<PanelImperativeHandle | null>>;
+  folded: ReadonlySet<string>;
+  setFolded: (id: string, folded: boolean) => void;
+};
 
 const PanelsContext = createContext<Panels | null>(null);
 
@@ -20,10 +25,36 @@ function usePanels(): Panels {
   return panels;
 }
 
+// The library starts a drag from any press inside a handle's reach, listening
+// on the document before the press reaches the fold buttons there, and then
+// swallows the click. It leaves alone a press already marked as handled, so the
+// window, which hears it first, marks those on a fold button.
+function useFoldButtonsPressable() {
+  useEffect(() => {
+    const mark = (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest('.pane-fold')) e.preventDefault();
+    };
+    window.addEventListener('pointerdown', mark, true);
+    return () => window.removeEventListener('pointerdown', mark, true);
+  }, []);
+}
+
 /** Columns side by side; the browser remembers their widths and what is folded under `storageId`. */
 export function PaneGroup({ storageId, children }: { storageId: string; children: ReactNode }) {
   const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: storageId });
-  const panels = useMemo<Panels>(() => new Map(), []);
+  const refs = useMemo<Panels['refs']>(() => new Map(), []);
+  const [folded, setFoldedSet] = useState<ReadonlySet<string>>(new Set());
+  const setFolded = useCallback((id: string, now: boolean) => {
+    setFoldedSet((was) => {
+      if (was.has(id) === now) return was;
+      const next = new Set(was);
+      if (now) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const panels = useMemo<Panels>(() => ({ refs, folded, setFolded }), [refs, folded, setFolded]);
+  useFoldButtonsPressable();
   return (
     <PanelsContext.Provider value={panels}>
       <Group orientation="horizontal" defaultLayout={defaultLayout} onLayoutChanged={onLayoutChanged} style={{ flex: 1 }}>
@@ -33,7 +64,7 @@ export function PaneGroup({ storageId, children }: { storageId: string; children
   );
 }
 
-/** One column. Sizes in pixels unless a string says otherwise (`maxSize="70%"`). */
+/** One column. Sizes in pixels unless a string says otherwise (`maxSize="40%"`). */
 export function Pane({
   id,
   label,
@@ -58,10 +89,10 @@ export function Pane({
   className?: string;
   children: ReactNode;
 }) {
-  const panels = usePanels();
+  const { refs, folded: foldedPanes, setFolded } = usePanels();
   const ref = usePanelRef();
-  panels.set(id, ref);
-  const [folded, setFolded] = useState(false);
+  refs.set(id, ref);
+  const folded = foldedPanes.has(id);
   return (
     <Panel
       id={id}
@@ -72,7 +103,7 @@ export function Pane({
       minSize={minSize}
       maxSize={maxSize}
       groupResizeBehavior={keepPixelSize ? 'preserve-pixel-size' : 'preserve-relative-size'}
-      onResize={() => setFolded(ref.current?.isCollapsed() ?? false)}
+      onResize={() => setFolded(id, ref.current?.isCollapsed() ?? false)}
       style={{ display: 'flex' }}
     >
       {folded ? (
@@ -89,18 +120,17 @@ export function Pane({
 const FOLD: Record<string, string> = { desk: 'Plegar la mesa', chat: 'Plegar el chat' };
 
 function FoldButton({ pane, icon }: { pane: string; icon: IconComponent }) {
-  const panels = usePanels();
+  const { refs, folded } = usePanels();
   const label = FOLD[pane];
   if (!label) throw new Error(`No fold label for the pane «${pane}»`);
+  if (folded.has(pane)) return null;
   return (
     <button
       type="button"
       className="pane-fold"
       aria-label={label}
       title={label}
-      // A press on the button folds; it must not start dragging the handle under it.
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={() => panels.get(pane)?.current?.collapse()}
+      onClick={() => refs.get(pane)?.current?.collapse()}
     >
       <Icon icon={icon} size={14} />
     </button>
