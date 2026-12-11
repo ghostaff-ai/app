@@ -87,7 +87,9 @@ export function AccountAskCard({ ask, controls, writing = false }: { ask: Accoun
   const formReady = canPress && !connected && !!controls?.orgId;
   const showForm = mailbox && formReady && (formOpen || !!offered);
   const showBanks = bank && formReady && formOpen;
-  const showLogin = login && formReady && formOpen;
+  // A sign-in under way stays, whatever the card would offer now: unmounting it would abandon the wait.
+  const [loginStarted, setLoginStarted] = useState(false);
+  const showLogin = login && !connected && !!controls?.orgId && (loginStarted || (formReady && formOpen));
   const showMailSource = mailSource && formReady && formOpen;
 
   const accountIn = async () => {
@@ -171,7 +173,7 @@ export function AccountAskCard({ ask, controls, writing = false }: { ask: Accoun
         </View>
       ) : showLogin ? (
         <View className="mt-3">
-          <TradeRepublicForm orgId={controls!.orgId!} relogin={ask.need === 'reconnect'} onConnected={accountIn} />
+          <TradeRepublicForm orgId={controls!.orgId!} relogin={ask.need === 'reconnect'} onStarted={() => setLoginStarted(true)} onConnected={accountIn} />
         </View>
       ) : showMailSource ? (
         <View className="mt-3">

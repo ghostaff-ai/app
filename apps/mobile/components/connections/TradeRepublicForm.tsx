@@ -1,5 +1,5 @@
 import { connectorFor } from '@ghostaff/shared';
-import { confirmLogin, connectLogin, reloginLogin } from '@ghostaff/shared/services';
+import { confirmLogin, connectLogin, EngineError, reloginLogin } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { Button, ErrorText, Field } from '@/components/ui';
@@ -13,15 +13,20 @@ import { usePalette } from '@/lib/theme';
 // agent shows in the chat when it asks for it. The form takes the phone (+34 already there) and the 4-digit PIN in a
 // secure field and sends them to the engine once, which keeps them in its vault; the PIN never stays here. Trade
 // Republic then asks the person to approve the access in its app, and we ask the engine every 3 s, for up to
-// 2 minutes, whether they did. Signing in again (`relogin`) uses what the engine keeps: no form, only the wait.
+// 2 minutes by the clock, whether they did. A poll that fails on the way (Trade Republic or the network down) doesn't
+// end the wait; one the engine no longer knows (404) has expired. Signing in again (`relogin`) uses what the engine
+// keeps: no form, only the wait. Once approved, the connections are read again and the caller takes it over; if
+// that fails, «Volver a intentarlo» does only that again.
 
 const provider = 'traderepublic';
 const name = connectorFor(provider).name;
-/** How often we ask whether the person approved it, and how many times before we give up (2 minutes). */
+/** How often we ask whether the person approved it, and for how long, by the clock. */
 export const POLL_MS = 3000;
-const POLLS = 40;
-/** A poll that didn't reach the engine: the wait goes on, the person may be approving it right now. */
-const PASSING = new Set(['unreachable', 'timeout']);
+export const WAIT_MS = 120_000;
+/** A poll that failed on the way, at Trade Republic or on the network: the wait goes on, they may be approving it now. */
+const PASSING = new Set(['provider_unavailable', 'unreachable', 'timeout']);
+/** A poll for a sign-in the engine no longer knows: it expired. */
+const isGone = (e: unknown) => accountErrorCode(e) === 'not_found' || (e instanceof EngineError && e.status === 404);
 
 const PIN_INPUT = {
   autoCapitalize: 'none',
@@ -34,16 +39,20 @@ const PIN_INPUT = {
 } as const;
 const PHONE_INPUT = { autoComplete: 'tel', keyboardType: 'phone-pad', textContentType: 'telephoneNumber' } as const;
 
-type Step = 'form' | 'working' | 'waiting' | 'expired' | 'done';
+/** `finishing`: approved, reading it back and handing it over; `unfinished`: one of those failed. */
+type Step = 'form' | 'working' | 'waiting' | 'expired' | 'finishing' | 'unfinished' | 'done';
 
 export function TradeRepublicForm({
   orgId,
   relogin = false,
+  onStarted,
   onConnected,
 }: {
   orgId: string;
   /** Sign in again with the phone and PIN the engine keeps: it starts at once and only waits for the approval. */
   relogin?: boolean;
+  /** A sign-in is under way: whoever shows the form keeps it up until it ends. */
+  onStarted?: () => void;
   onConnected: () => Promise<void> | void;
 }) {
   const engine = useEngine();
@@ -62,44 +71,59 @@ export function TradeRepublicForm({
       if (timer.current) clearTimeout(timer.current);
     };
   }, []);
+  // The caller's latest: the card hands over a new one on every render, and a wait outlives several.
+  const connectedRef = useRef(onConnected);
+  connectedRef.current = onConnected;
+
+  /** Approved: reads the connections again and lets the caller take it over; done only once both worked. */
+  const finish = useCallback(async () => {
+    setStep('finishing');
+    setError(null);
+    try {
+      await reloadConnections();
+      if (!alive.current) return;
+      await connectedRef.current();
+      if (!alive.current) return;
+      success();
+      setStep('done');
+    } catch (e) {
+      if (!alive.current) return;
+      setError(loginErrorMessage(e, name));
+      setStep('unfinished');
+    }
+  }, []);
 
   /** Asks every few seconds whether the person approved `pendingId` in Trade Republic's app. */
   const wait = useCallback(
     (pendingId: string) => {
       if (!engine) return;
       setStep('waiting');
-      let polls = 0;
+      const deadline = Date.now() + WAIT_MS;
       const poll = async () => {
         timer.current = null;
         if (!alive.current) return;
-        polls += 1;
         let result: 'ok' | 'waiting' | 'expired';
         try {
           result = await confirmLogin(engine, { orgId, provider, pendingId });
         } catch (e) {
           if (!alive.current) return;
-          if (!PASSING.has(accountErrorCode(e)) || polls >= POLLS) {
+          if (isGone(e)) result = 'expired';
+          else if (PASSING.has(accountErrorCode(e))) result = 'waiting';
+          else {
             setError(loginErrorMessage(e, name));
             setStep(relogin ? 'expired' : 'form');
             return;
           }
-          result = 'waiting';
         }
         if (!alive.current) return;
-        if (result === 'ok') {
-          setStep('done');
-          success();
-          await reloadConnections();
-          if (alive.current) await onConnected();
-        } else if (result === 'expired' || polls >= POLLS) {
-          setStep('expired');
-        } else {
-          timer.current = setTimeout(() => void poll(), POLL_MS);
-        }
+        const left = deadline - Date.now();
+        if (result === 'ok') void finish();
+        else if (result === 'expired' || left <= 0) setStep('expired');
+        else timer.current = setTimeout(() => void poll(), Math.min(POLL_MS, left));
       };
       timer.current = setTimeout(() => void poll(), POLL_MS);
     },
-    [engine, orgId, relogin, onConnected],
+    [engine, orgId, relogin, finish],
   );
 
   /** Starts the sign-in: with the form's phone and PIN, or again with what the engine keeps. */
@@ -108,6 +132,7 @@ export function TradeRepublicForm({
       if (!engine) return;
       setStep('working');
       setError(null);
+      onStarted?.();
       try {
         const { pendingId } = login ? await connectLogin(engine, { orgId, provider, ...login }) : await reloginLogin(engine, { orgId, provider });
         if (alive.current) wait(pendingId);
@@ -117,7 +142,7 @@ export function TradeRepublicForm({
         setStep(login ? 'form' : 'expired');
       }
     },
-    [engine, orgId, wait],
+    [engine, orgId, wait, onStarted],
   );
 
   // Signing in again starts on its own: the person already asked for it.
@@ -140,7 +165,20 @@ export function TradeRepublicForm({
   // Connected: whoever showed the form says so.
   if (step === 'done') return null;
 
-  if (step === 'waiting' || (step === 'working' && relogin)) {
+  if (step === 'unfinished') {
+    return (
+      <View>
+        <Text accessibilityLiveRegion="polite" className="text-base leading-[22px] text-no">
+          {error}
+        </Text>
+        <View className="mt-3">
+          <Button label="Volver a intentarlo" variant="secondary" onPress={() => void finish()} />
+        </View>
+      </View>
+    );
+  }
+
+  if (step === 'waiting' || step === 'finishing' || (step === 'working' && relogin)) {
     return (
       <View className="flex-row items-center rounded-2xl bg-card px-4 py-3.5">
         <ActivityIndicator size="small" color={c.muted} />

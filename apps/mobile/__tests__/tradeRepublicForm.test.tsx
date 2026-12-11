@@ -166,6 +166,96 @@ describe('the Trade Republic form', () => {
     expect(screen.getByText('No se ha podido. Inténtalo otra vez.')).toBeTruthy();
   });
 
+  it('a poll that fails on the way (Trade Republic or the network down) keeps waiting', async () => {
+    const onConnected = jest.fn(async () => {});
+    await render(<TradeRepublicForm orgId="o1" onConnected={onConnected} />);
+    await signIn();
+    mockConfirm
+      .mockRejectedValueOnce(new EngineError('provider_unavailable', 502, 'down'))
+      .mockRejectedValueOnce(new EngineError('unreachable', 0, 'offline'))
+      .mockRejectedValueOnce(new EngineError('timeout', 0, 'slow'))
+      .mockResolvedValueOnce('ok');
+    for (let i = 0; i < 3; i++) await poll();
+    expect(screen.getByText(WAITING)).toBeTruthy();
+    expect(screen.queryByText('No se ha podido. Inténtalo otra vez.')).toBeNull();
+    await poll();
+    expect(onConnected).toHaveBeenCalledTimes(1);
+  });
+
+  it('failing on the way until the 2 minutes are up says it was not approved in time', async () => {
+    await render(<TradeRepublicForm orgId="o1" onConnected={jest.fn()} />);
+    await signIn();
+    mockConfirm.mockRejectedValue(new EngineError('provider_unavailable', 502, 'down'));
+    for (let i = 0; i < 39; i++) await poll();
+    expect(screen.getByText(WAITING)).toBeTruthy();
+    await poll();
+    expect(screen.getByText('No lo aprobaste a tiempo.')).toBeTruthy();
+    expect(screen.getByText('Volver a intentarlo')).toBeTruthy();
+  });
+
+  it('a sign-in the engine no longer knows (404) counts as expired', async () => {
+    await render(<TradeRepublicForm orgId="o1" onConnected={jest.fn()} />);
+    await signIn();
+    mockConfirm.mockRejectedValueOnce(new EngineError('not_found', 404, 'unknown pending login'));
+    await poll();
+    expect(screen.getByText('No lo aprobaste a tiempo.')).toBeTruthy();
+    await poll();
+    expect(mockConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('the 2 minutes are by the clock: slow answers do not stretch them', async () => {
+    await render(<TradeRepublicForm orgId="o1" onConnected={jest.fn()} />);
+    await signIn();
+    // Each answer takes 10 s: counting polls, 40 of them would wait over 8 minutes.
+    mockConfirm.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve('waiting'), 10_000)));
+    const second = async () => {
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+    };
+    for (let i = 0; i < 115; i++) await second();
+    expect(screen.getByText(WAITING)).toBeTruthy();
+    for (let i = 0; i < 20; i++) await second();
+    expect(screen.getByText('No lo aprobaste a tiempo.')).toBeTruthy();
+    expect(mockConfirm.mock.calls.length).toBeLessThanOrEqual(10);
+  });
+
+  it('approved, but reading it back fails: says so, and trying again finishes without signing in again', async () => {
+    const onConnected = jest.fn(async () => {});
+    await render(<TradeRepublicForm orgId="o1" onConnected={onConnected} />);
+    await signIn();
+    mockReload.mockRejectedValueOnce(new Error('offline'));
+    mockConfirm.mockResolvedValueOnce('ok');
+    await poll();
+    expect(screen.getByText('No se ha podido. Inténtalo otra vez.')).toBeTruthy();
+    expect(onConnected).not.toHaveBeenCalled();
+    await act(async () => {
+      await fireEvent.press(screen.getByText('Volver a intentarlo'));
+    });
+    expect(onConnected).toHaveBeenCalledTimes(1);
+    expect(mockConnect).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('No se ha podido. Inténtalo otra vez.')).toBeNull();
+  });
+
+  it('approved, but handing it over fails: says so instead of an unhandled error', async () => {
+    const onConnected = jest.fn(async () => Promise.reject(new Error('down')));
+    await render(<TradeRepublicForm orgId="o1" onConnected={onConnected} />);
+    await signIn();
+    mockConfirm.mockResolvedValueOnce('ok');
+    await poll();
+    expect(onConnected).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('No se ha podido. Inténtalo otra vez.')).toBeTruthy();
+  });
+
+  it('signing in again starts once, however often it is drawn again', async () => {
+    const { rerender } = await render(<TradeRepublicForm orgId="o1" relogin onConnected={jest.fn()} />);
+    await act(async () => {});
+    await rerender(<TradeRepublicForm orgId="o1" relogin onConnected={jest.fn()} />);
+    await rerender(<TradeRepublicForm orgId="o1" relogin onConnected={jest.fn()} />);
+    await act(async () => {});
+    expect(mockRelogin).toHaveBeenCalledTimes(1);
+  });
+
   it('signing in again only waits for the approval, with what the engine keeps', async () => {
     const onConnected = jest.fn(async () => {});
     await render(<TradeRepublicForm orgId="o1" relogin onConnected={onConnected} />);
@@ -261,6 +351,18 @@ describe('an agent asking for Trade Republic in the chat', () => {
     await poll();
     expect(c.accountIn).toHaveBeenCalledWith(ask);
     expect(c.act).not.toHaveBeenCalled();
+  });
+
+  it('a sign-in under way stays in the card even if the card stops offering it', async () => {
+    const c = controls();
+    const { rerender } = await render(<AccountAskCard ask={ask} controls={c} />);
+    await fireEvent.press(screen.getByText('Conectar Trade Republic'));
+    await signIn();
+    await rerender(<AccountAskCard ask={ask} controls={{ ...c, resuming: () => true }} />);
+    expect(screen.getByText(WAITING)).toBeTruthy();
+    mockConfirm.mockResolvedValueOnce('ok');
+    await poll();
+    expect(c.accountIn).toHaveBeenCalledWith(ask);
   });
 
   it('one that stopped answering only asks to approve it again', async () => {
