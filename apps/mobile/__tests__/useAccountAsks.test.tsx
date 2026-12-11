@@ -12,6 +12,8 @@ let mockItems: Array<{ kind: string; provider: string; status: string }> = [];
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useConnections: () => ({ items: mockItems, reload: jest.fn() }), useEngine: () => ({ url: 'http://engine', token: async () => 't' }) }));
 jest.mock('@/lib/hooks/useAccountConnect', () => ({ useAccountConnect: () => ({ connect: (...a: unknown[]) => mockConnect(...a) }) }));
+const mockBankConnect = jest.fn();
+jest.mock('@/lib/hooks/useBankConnect', () => ({ useBankConnect: () => ({ connect: (...a: unknown[]) => mockBankConnect(...a) }) }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices(
     { resumeAfterAccount: (...a: unknown[]) => mockResume(...a), setAgentAccounts: (...a: unknown[]) => mockSetAccounts(...a) },
@@ -59,7 +61,7 @@ beforeEach(() => {
 it('a mailbox connected in the card: the agent goes on, with no sign-in', async () => {
   const { result } = await hook([messageWith(ask('correo'))]);
   await act(async () => {
-    expect(await result.current.mailboxIn(ask('correo'))).toBeNull();
+    expect(await result.current.accountIn(ask('correo'))).toBeNull();
   });
   expect(mockResume).toHaveBeenCalledWith(expect.anything(), 't1', 'k1');
   expect(mockSetAccounts).not.toHaveBeenCalled();
@@ -69,11 +71,39 @@ it('a mailbox connected in the card: the agent goes on, with no sign-in', async 
 it('an agent that reads only some accounts is given the mailboxes before it goes on', async () => {
   const { result, reloadAgents } = await hook([messageWith(ask('correo'))], ['google']);
   await act(async () => {
-    await result.current.mailboxIn(ask('correo'));
+    await result.current.accountIn(ask('correo'));
   });
   expect(mockSetAccounts).toHaveBeenCalledWith(expect.anything(), 'a1', ['google', 'correo']);
   expect(reloadAgents).toHaveBeenCalled();
   expect(mockResume).toHaveBeenCalled();
+});
+
+it('a bank picked in the card signs in there, coming back to this chat', async () => {
+  const { result } = await hook([messageWith(ask('banco'))]);
+  mockBankConnect.mockResolvedValueOnce('ok');
+  await act(async () => {
+    expect(await result.current.connectBank('CaixaBank')).toEqual({ text: expect.stringMatching(/^Conectado\./), ok: true });
+  });
+  expect(mockBankConnect).toHaveBeenCalledWith('CaixaBank', '/chat/a1');
+  mockBankConnect.mockResolvedValueOnce('denied');
+  await act(async () => {
+    expect(await result.current.connectBank('CaixaBank')).toEqual({ text: 'Has cancelado la conexión con el banco.', ok: false });
+  });
+  mockBankConnect.mockRejectedValueOnce(new (jest.requireActual('@ghostaff/shared/services').EngineError)('not_in_preview', 403, 'x'));
+  await act(async () => {
+    expect(await result.current.connectBank('CaixaBank')).toEqual({ text: 'Los bancos aún no están disponibles en este espacio.', ok: false });
+  });
+});
+
+it('a bank connected in the card is given to an agent on «every account» before it goes on', async () => {
+  mockItems = [{ kind: 'account', provider: 'google', status: 'ok' }];
+  const { result, reloadAgents } = await hook([messageWith(ask('banco'))], null);
+  await act(async () => {
+    expect(await result.current.accountIn(ask('banco'))).toBeNull();
+  });
+  expect(mockSetAccounts).toHaveBeenCalledWith(expect.anything(), 'a1', ['google', 'banco']);
+  expect(reloadAgents).toHaveBeenCalled();
+  expect(mockResume).toHaveBeenCalledWith(expect.anything(), 't1', 'k1');
 });
 
 it('a pasted password goes to the newest open mailbox card, for an owner only', async () => {

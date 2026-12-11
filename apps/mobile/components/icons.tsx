@@ -11,6 +11,7 @@ export { ArrowDownIcon as ArrowDown } from 'phosphor-react-native/src/icons/Arro
 export { ArrowsClockwiseIcon as ArrowsClockwise } from 'phosphor-react-native/src/icons/ArrowsClockwise';
 export { ArrowUpIcon as ArrowUp } from 'phosphor-react-native/src/icons/ArrowUp';
 export { ArrowUUpLeftIcon as ArrowUUpLeft } from 'phosphor-react-native/src/icons/ArrowUUpLeft';
+export { BankIcon as Bank } from 'phosphor-react-native/src/icons/Bank';
 export { BellIcon as Bell } from 'phosphor-react-native/src/icons/Bell';
 export { BrainIcon as Brain } from 'phosphor-react-native/src/icons/Brain';
 export { BuildingsIcon as Buildings } from 'phosphor-react-native/src/icons/Buildings';

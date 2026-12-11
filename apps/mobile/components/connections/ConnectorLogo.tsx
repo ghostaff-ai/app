@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { EnvelopeSimple, Icon, Key } from '@/components/icons';
+import { Bank, EnvelopeSimple, Icon, Key } from '@/components/icons';
 import { BRAND_LOGOS } from '@/lib/brandLogos';
 import { keyMaker } from '@/lib/keys';
 import { usePalette } from '@/lib/theme';
@@ -21,6 +21,8 @@ export function ConnectorLogo({ id, name, size = 40 }: { id: string; name: strin
   const radius = Math.round(size * 0.24);
   // A mailbox is any provider's: an envelope, as a key is a key.
   if (id === 'correo') return <GlyphTile icon={EnvelopeSimple} size={size} />;
+  // Banks are any bank's, the way a mailbox is any provider's: a bank's front.
+  if (id === 'banco') return <GlyphTile icon={Bank} size={size} />;
   if (!logo)
     return (
       <View

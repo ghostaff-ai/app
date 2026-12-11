@@ -374,6 +374,15 @@ describe("reading a push's data", () => {
     expect(pushDataOf(r)).toEqual({ kind: 'daily', route: '/decisiones' });
   });
 
+  it('a notice opens the page it names, like a bank whose permission ends soon', () => {
+    const r = request(
+      { data: null },
+      { type: 'push', payload: { aps: {}, kind: 'notice', orgId: 'org-1', route: '/empresa/conexiones/banco' } },
+    );
+    expect(pushDataOf(r)).toEqual({ kind: 'notice', orgId: 'org-1', route: '/empresa/conexiones/banco' });
+    expect(pushDataOf(request({ data: { kind: 'notice', route: 'https://example.com' } }, { type: 'push' }))).toBeNull();
+  });
+
   it('nothing from a push that is not ours', () => {
     expect(pushDataOf(request({ data: { kind: 'other', route: '/x' } }, { type: 'push' }))).toBeNull();
     expect(pushDataOf(request({ data: { kind: 'reply', route: 'https://example.com' } }, { type: 'push' }))).toBeNull();

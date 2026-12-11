@@ -295,7 +295,8 @@ export function accountErrorMessage(e: unknown): string {
   }
 }
 
-function accountErrorCode(e: unknown): string {
+/** The engine's refusal code of an error, or what the browser said; `failed` for anything else. */
+export function accountErrorCode(e: unknown): string {
   if (e instanceof EngineError) return e.code;
   // expo-web-browser on the web, when the browser refuses the sign-in window.
   if ((e as { code?: unknown } | null)?.code === 'ERR_WEB_BROWSER_BLOCKED') return 'popup_blocked';

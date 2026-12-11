@@ -215,6 +215,15 @@ export interface OrgSecret {
   pendingAt: string | null;
 }
 
+/**
+ * A bank's connection settings, as the engine writes them (apps/engine/src/banks.ts): when the permission the bank
+ * gave ends, and its accounts. The app reads only each account's label («cuenta EUR ···1234»), never more.
+ */
+export interface BankSettings {
+  validUntil: string;
+  accounts: { label: string }[];
+}
+
 export interface Connection {
   id: string;
   orgId: string;
@@ -223,8 +232,8 @@ export interface Connection {
   method: ConnectionMethod;
   /** What the app shows to recognise it: a key's last 4 characters, the project, or the account's email. */
   hint: string;
-  /** A cloud project's project and region; an account's granted scopes; a guided access's app; a mailbox's server (mail.ts); empty for a key. */
-  settings: { project?: string; region?: string; scopes?: string[]; app?: string } & Partial<MailboxSettings>;
+  /** A cloud project's project and region; an account's granted scopes; a guided access's app; a mailbox's server (mail.ts); a bank's accounts (BankSettings); empty for a key. */
+  settings: { project?: string; region?: string; scopes?: string[]; app?: string } & Partial<MailboxSettings> & Partial<BankSettings>;
   /** The agent a guided access belongs to (it is that agent's own identity in the app); null for every other kind, or once the agent is gone. */
   agentId: string | null;
   status: 'ok' | 'failing';

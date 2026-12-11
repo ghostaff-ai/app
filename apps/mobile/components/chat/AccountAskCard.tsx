@@ -1,9 +1,10 @@
 import { type AccountAskPart, type CatalogueConnector, CONNECTORS } from '@ghostaff/shared';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { BankPicker } from '@/components/connections/BankPicker';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { MailboxForm } from '@/components/connections/MailboxForm';
-import { type AskControls, isMailboxAsk } from '@/lib/hooks/useAccountAsks';
+import { type AskControls, isBankAsk, isMailboxAsk } from '@/lib/hooks/useAccountAsks';
 
 // An agent asking for an account it lacks (docs/plans/ongoing/connector-in-
 // chat.md): what it needs and why, and one button for whoever can get it. An
@@ -12,6 +13,11 @@ import { type AskControls, isMailboxAsk } from '@/lib/hooks/useAccountAsks';
 // goes on in a new message and the card says who made it possible.
 // A mailbox connects in the card itself (mail-from-direccion.md): its form asks for the address, gives the
 // provider's steps and takes the password in a secure field; an app password pasted in the chat lands there.
+// A bank connects in the card too (personal-finance.md): its button opens the bank picker, and picking one signs in
+// there; once it's connected the agent gets it and goes on, as with a mailbox.
+
+/** The banks a card shows before a search: the usual ones and a few more, so the chat stays short. */
+const CARD_BANKS = 6;
 
 const catalogue = (id: string | undefined) => (id ? ((CONNECTORS as readonly CatalogueConnector[]).find((c) => c.id === id) ?? null) : null);
 
@@ -31,6 +37,7 @@ function titleOf(ask: AccountAskPart): string {
 
 function buttonOf(ask: AccountAskPart): string {
   if (isMailboxAsk(ask)) return ask.another ? 'Conectar otro buzón' : ask.need === 'reconnect' ? 'Volver a poner la contraseña' : 'Conectar tu correo';
+  if (isBankAsk(ask) && ask.need !== 'grant') return ask.need === 'reconnect' ? 'Volver a conectar tu banco' : 'Conectar tu banco';
   switch (ask.need) {
     case 'reconnect':
       return 'Volver a conectar';
@@ -61,32 +68,51 @@ export function AccountAskCard({ ask, controls, writing = false }: { ask: Accoun
   const canPress = !!controls && !done && !writing && !requested && !resuming && cannot === null;
   // A mailbox to connect or fix: the card's own form, opened by its button or by a password pasted in the chat.
   const mailbox = isMailboxAsk(ask) && ask.need !== 'grant';
+  // A bank to connect or fix: the bank picker, opened by its button.
+  const bank = isBankAsk(ask) && ask.need !== 'grant';
+  const inCard = mailbox || bank;
   const offered = controls?.offered(ask.askId);
   const [formOpen, setFormOpen] = useState(false);
+  const [banking, setBanking] = useState<string | null>(null);
   // Connected here, but the agent couldn't go on yet (it was answering): the button only lets it go on.
   const [connected, setConnected] = useState(false);
-  const showForm = mailbox && canPress && !connected && !!controls?.orgId && (formOpen || !!offered);
+  const formReady = canPress && !connected && !!controls?.orgId;
+  const showForm = mailbox && formReady && (formOpen || !!offered);
+  const showBanks = bank && formReady && formOpen;
 
-  const mailboxIn = async () => {
+  const accountIn = async () => {
     if (!controls) return;
     setConnected(true);
     setFormOpen(false);
-    setError(await controls.mailboxIn(ask));
+    setError(await controls.accountIn(ask));
+  };
+
+  const pickBank = async (name: string) => {
+    if (!controls) return;
+    setBanking(name);
+    setError(null);
+    try {
+      const said = await controls.connectBank(name);
+      if (said.ok) await accountIn();
+      else setError(said.text);
+    } finally {
+      setBanking(null);
+    }
   };
 
   const press = async () => {
     if (!controls) return;
-    if (mailbox && connected) {
+    if (inCard && connected) {
       setBusy(true);
       setError(null);
       try {
-        setError(await controls.mailboxIn(ask));
+        setError(await controls.accountIn(ask));
       } finally {
         setBusy(false);
       }
       return;
     }
-    if (mailbox) {
+    if (inCard) {
       setFormOpen(true);
       return;
     }
@@ -116,7 +142,7 @@ export function AccountAskCard({ ask, controls, writing = false }: { ask: Accoun
         <Text className="ml-2.5 shrink text-footnote font-semibold text-ink">{titleOf(ask)}</Text>
       </View>
       {ask.why ? <Text className="mt-1.5 text-caption text-muted">{ask.why}</Text> : null}
-      {connector?.before && ask.need === 'connect' && !done && cannot === null && !showForm ? <Text className="mt-1 text-caption text-muted">{connector.before}</Text> : null}
+      {connector?.before && ask.need === 'connect' && !done && cannot === null && !showForm && !showBanks ? <Text className="mt-1 text-caption text-muted">{connector.before}</Text> : null}
       {status ? (
         <Text accessibilityLiveRegion="polite" className={`mt-2 text-caption ${done ? 'text-ok' : 'text-muted'}`}>
           {status}
@@ -124,7 +150,11 @@ export function AccountAskCard({ ask, controls, writing = false }: { ask: Accoun
       ) : null}
       {showForm ? (
         <View className="mt-3">
-          <MailboxForm orgId={controls!.orgId!} initialAddress="" initialPassword={offered} onConnected={mailboxIn} />
+          <MailboxForm orgId={controls!.orgId!} initialAddress="" initialPassword={offered} onConnected={accountIn} />
+        </View>
+      ) : showBanks ? (
+        <View className="mt-3">
+          <BankPicker orgId={controls!.orgId!} busy={banking} limit={CARD_BANKS} onPick={(name) => void pickBank(name)} />
         </View>
       ) : canPress ? (
         <Pressable
@@ -133,7 +163,7 @@ export function AccountAskCard({ ask, controls, writing = false }: { ask: Accoun
           onPress={() => void press()}
           className="mt-3 min-h-[44px] items-center justify-center rounded-full bg-accent px-3 py-2"
         >
-          {busy ? <ActivityIndicator size="small" /> : <Text className="text-footnote font-semibold text-on-accent">{mailbox && connected ? 'Seguir' : buttonOf(ask)}</Text>}
+          {busy ? <ActivityIndicator size="small" /> : <Text className="text-footnote font-semibold text-on-accent">{inCard && connected ? 'Seguir' : buttonOf(ask)}</Text>}
         </Pressable>
       ) : null}
       {cannot && !done ? <Text className="mt-2 text-caption text-muted">{cannot}</Text> : null}

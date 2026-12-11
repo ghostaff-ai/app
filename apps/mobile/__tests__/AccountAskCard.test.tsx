@@ -9,10 +9,17 @@ jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 const mockFind = jest.fn();
 const mockConnectMailbox = jest.fn();
-jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'http://engine', token: async () => 't' }) }));
+const mockListBanks = jest.fn();
+// One engine for every render, as the real hook's memo gives: the bank picker reads the banks once per engine.
+const mockEngine = { url: 'http://engine', token: async () => 't' };
+jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => mockEngine }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices(
-    { findMailServer: (...a: unknown[]) => mockFind(...a), connectMailbox: (...a: unknown[]) => mockConnectMailbox(...a) },
+    {
+      findMailServer: (...a: unknown[]) => mockFind(...a),
+      connectMailbox: (...a: unknown[]) => mockConnectMailbox(...a),
+      listBanks: (...a: unknown[]) => mockListBanks(...a),
+    },
     { real: ['EngineError'] },
   ),
 );
@@ -34,7 +41,8 @@ const controls = (over: Partial<AskControls> = {}): AskControls => ({
   requested: () => false,
   resuming: () => false,
   act: jest.fn(async () => null),
-  mailboxIn: jest.fn(async () => null),
+  accountIn: jest.fn(async () => null),
+  connectBank: jest.fn(async () => ({ text: 'Conectado.', ok: true })),
   offered: () => undefined,
   offerPassword: () => false,
   ...over,
@@ -111,15 +119,15 @@ describe('an agent asking for a mailbox (mail-from-direccion.md)', () => {
     expect(screen.getByText('Crear la contraseña de aplicación')).toBeTruthy();
     await fireEvent.changeText(screen.getByTestId('mail-password'), 'qwrt zxcv bnmk plkj');
     await fireEvent.press(screen.getByTestId('mail-connect'));
-    await waitFor(() => expect(c.mailboxIn).toHaveBeenCalledWith(mail));
+    await waitFor(() => expect(c.accountIn).toHaveBeenCalledWith(mail));
     expect(mockConnectMailbox).toHaveBeenCalledWith(expect.anything(), { orgId: 'o1', address: 'ana@gmail.com', password: 'qwrt zxcv bnmk plkj' });
     expect(c.act).not.toHaveBeenCalled();
     expect(screen.queryByTestId('mail-address')).toBeNull();
   });
 
   it('connected but the agent was busy: the button lets it go on, without the form again', async () => {
-    const mailboxIn = jest.fn().mockResolvedValueOnce('Está contestando otra cosa. Vuelve a pulsar cuando acabe.').mockResolvedValueOnce(null);
-    await render(<AccountAskCard ask={mail} controls={controls({ mailboxIn })} />);
+    const accountIn = jest.fn().mockResolvedValueOnce('Está contestando otra cosa. Vuelve a pulsar cuando acabe.').mockResolvedValueOnce(null);
+    await render(<AccountAskCard ask={mail} controls={controls({ accountIn })} />);
     await fireEvent.press(screen.getByText('Conectar tu correo'));
     await fireEvent.changeText(screen.getByTestId('mail-address'), 'ana@gmail.com');
     await fireEvent.press(screen.getByTestId('mail-next'));
@@ -127,7 +135,7 @@ describe('an agent asking for a mailbox (mail-from-direccion.md)', () => {
     await fireEvent.press(screen.getByTestId('mail-connect'));
     expect(await screen.findByText('Está contestando otra cosa. Vuelve a pulsar cuando acabe.')).toBeTruthy();
     await fireEvent.press(screen.getByText('Seguir'));
-    await waitFor(() => expect(mailboxIn).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(accountIn).toHaveBeenCalledTimes(2));
     expect(mockConnectMailbox).toHaveBeenCalledTimes(1);
   });
 
@@ -144,6 +152,44 @@ describe('an agent asking for a mailbox (mail-from-direccion.md)', () => {
     await rerender(<AccountAskCard ask={mail} controls={controls({ canConnect: false })} />);
     expect(screen.queryByText('Conectar tu correo')).toBeNull();
     expect(screen.queryByTestId('mail-address')).toBeNull();
+  });
+});
+
+describe('an agent asking for a bank (personal-finance.md)', () => {
+  const banco: AccountAskPart = { ...ask, connector: 'banco', name: 'Banco', why: 'Para ver tus movimientos' };
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockListBanks.mockResolvedValue(['BBVA', 'Revolut', 'CaixaBank']);
+  });
+
+  it('opens the bank picker in the card, signs in at the bank picked, and the agent goes on', async () => {
+    const c = controls();
+    await render(<AccountAskCard ask={banco} controls={c} />);
+    await fireEvent.press(screen.getByText('Conectar tu banco'));
+    expect(await screen.findByTestId('bank-pick-CaixaBank')).toBeTruthy();
+    expect(screen.getByLabelText('Buscar tu banco')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('bank-pick-CaixaBank'));
+    await waitFor(() => expect(c.accountIn).toHaveBeenCalledWith(banco));
+    expect(c.connectBank).toHaveBeenCalledWith('CaixaBank');
+    expect(c.act).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('bank-pick-CaixaBank')).toBeNull();
+  });
+
+  it('a bank that did not connect says why, and the agent waits', async () => {
+    const c = controls({ connectBank: jest.fn(async () => ({ text: 'Has cancelado la conexión con el banco.', ok: false })) });
+    await render(<AccountAskCard ask={{ ...banco, need: 'reconnect' }} controls={c} />);
+    await fireEvent.press(screen.getByText('Volver a conectar tu banco'));
+    await fireEvent.press(await screen.findByTestId('bank-pick-Revolut'));
+    expect(await screen.findByText('Has cancelado la conexión con el banco.')).toBeTruthy();
+    expect(c.accountIn).not.toHaveBeenCalled();
+  });
+
+  it('a bank connected but not given to the agent is given with one press, no picker', async () => {
+    const c = controls();
+    await render(<AccountAskCard ask={{ ...banco, need: 'grant' }} controls={c} />);
+    await fireEvent.press(screen.getByText('Darle acceso'));
+    await waitFor(() => expect(c.act).toHaveBeenCalled());
+    expect(mockListBanks).not.toHaveBeenCalled();
   });
 });
 
