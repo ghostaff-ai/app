@@ -68,10 +68,12 @@ describe('a person\'s marks on their chats', () => {
         { org_id: 'o', agent_id: 'a1', kind: 'chat', until: later },
         { org_id: 'o', agent_id: null, kind: 'chat', until: ended },
       ],
+      push_follows: () => [{ org_id: 'o', agent_id: 'a1', follows: true }],
     });
     const s = await getPushSettings(client);
     expect(s.mutes).toEqual([{ orgId: 'o', agentId: 'a1', kind: 'reply' }]);
     expect(s.chatMutes).toEqual([{ orgId: 'o', agentId: 'a1', until: later }]);
+    expect(s.follows).toEqual([{ orgId: 'o', agentId: 'a1', on: true }]);
   });
 
   it('says the fourth pin in Spanish, as WhatsApp does', () => {

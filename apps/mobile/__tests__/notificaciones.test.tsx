@@ -11,7 +11,7 @@ type Settings = {
   dailyHour: number;
   mutes: Array<{ orgId: string; agentId: string | null; kind: string }>;
   follows: Array<{ orgId: string; agentId: string; on: boolean }>;
-  chatMutes?: Array<{ orgId: string; agentId: string | null; until: string | null }>;
+  chatMutes: Array<{ orgId: string; agentId: string | null; until: string | null }>;
 };
 let mockSettings: Settings;
 let mockParams: Record<string, string> = {};
@@ -46,7 +46,7 @@ const services = jest.requireMock('@ghostaff/shared/services');
 const { router } = jest.requireMock('expo-router');
 
 beforeEach(() => {
-  mockSettings = { paused: false, dailyHour: 9, mutes: [], follows: [] };
+  mockSettings = { paused: false, dailyHour: 9, mutes: [], follows: [], chatMutes: [] };
   mockParams = {};
   jest.clearAllMocks();
 });
