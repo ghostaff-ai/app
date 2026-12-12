@@ -45,6 +45,8 @@ export function WorkingFace({ ghost, working, writing, still: stillProp }: { gho
         <Animated.View
           testID="working-glow"
           pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
           style={{
             position: 'absolute',
             width: GLOW,
@@ -53,7 +55,7 @@ export function WorkingFace({ ghost, working, writing, still: stillProp }: { gho
             transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.1] }) }],
           }}
         >
-          <Svg width={GLOW} height={GLOW} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Svg width={GLOW} height={GLOW}>
             <Defs>
               <RadialGradient id="working-glow" cx="50%" cy="50%" r="50%">
                 <Stop offset="0" stopColor={c.chatAccent} stopOpacity={0.5} />

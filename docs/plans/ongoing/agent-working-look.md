@@ -28,11 +28,11 @@ Today (`StatusLine` in `components/chat/Message.tsx`): the system's grey spinner
 
 ## How it fits
 
-- **No new native module.** React Native's `Animated` (as the rest of the app) for the ghost and the caret; the running light on the step line is an SVG gradient (`react-native-svg`, already a dependency) or, on the web, a CSS gradient clipped to the text: builder's call, the same look on the three platforms. Over the air (fingerprint unchanged; checked).
-- **The pieces**, in `components/chat/working/`: `WorkingFace` (the ghost: float, glow, lean, smile), `WorkingSteps` (the line and the list that opens), `useFlowingText` (how much of the text shows now, and whether the caret does). `StatusLine` gives way to them; the finished «Hecho» line for messages from before stays as it reads today.
+- **No new native module.** React Native's `Animated` (as the rest of the app) for the ghost, the light and the dot; the light on the step line is the same text in the chat's violet seen through a window that slides along it (two transforms on the native driver), so it looks the same on the three platforms. The glow is an SVG gradient (`react-native-svg`, already a dependency). Over the air: the native fingerprint is unchanged (226e2aca…, before and after PR 1).
+- **The pieces**, in `components/chat/working/`: `WorkingFace` (the ghost: float, glow, lean, smile), `WorkingSteps` (the line and the list that opens), `useFlowingText` (how much of the text shows now, and whether the caret does). `StatusLine` gives way to them. Every finished reply, old ones too, says «✓ 4 pasos · 9 s» (or «✓ Hecho» for one step), which opens its list.
 - **Reduced motion** once, in `lib/motion.ts` (`useReducedMotion`, today copied in `DecisionDeck.tsx` and `TrayDeck.tsx`, which then use it).
 - **Live or not** is decided when the bubble first mounts: `state === 'working'` then means live (flows); a message already `done` at mount shows whole.
-- **The fade of each new word** goes where `Markdown` draws its text runs (`Mentions`), if a nested text's colour can be animated on iOS, Android and the web; if not, words appear one by one without the fade. Builder's call, said in the PR.
+- **Each new word appears without a fade** (PR 1's call): `Markdown` draws a reply as nested text runs, and a nested run's opacity can't be animated on iOS and Android; the words still come one by one at a reading pace, with the caret. A fade would need the reply drawn word by word outside `Markdown` while it writes.
 - **Steps today are strings** (`ChatMessage.steps: string[]`, a jsonb array). PR 2 lets an item be `{ text, kind, detail }` too; the app reads both, so old messages keep working.
 
 ## Tasks
