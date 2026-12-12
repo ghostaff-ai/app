@@ -1,4 +1,4 @@
--- How much an agent decides alone (20261212800000_agent_autonomy.sql, approvals-and-autonomy.md PR 2):
+-- How much an agent decides alone (20261213000000_agent_autonomy.sql, approvals-and-autonomy.md PR 2):
 -- only an owner chooses, only for a kind that agent has, never for a rule; nothing chosen is nothing
 -- stored; whoever sees the agent reads it, another organisation never does, and nobody writes the table.
 begin;

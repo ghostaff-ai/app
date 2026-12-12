@@ -47,7 +47,7 @@ Two ways out, both wrong for the long term:
    `limit`. The app: Conexiones › «Claves de lectura», for owners. pgTAP `answers.test.sql`,
    `answers.db.test.ts`.
 2. **Autonomy as a setting** (the database, the main agent's tool and what the agent is told: done; two parts left).
-   `agent_autonomy (agent_id, kind, level)` (`20261212800000_agent_autonomy.sql`): `asks`, `veto` or `alone`, per
+   `agent_autonomy (agent_id, kind, level)` (`20261213000000_agent_autonomy.sql`): `asks`, `veto` or `alone`, per
    kind: `tray:<name>` for each of the agent's trays, `decision:<tipo>` for each class of decision it has opened.
    No row: nobody chose, and nothing changes for that agent. `decision:regla` is never a kind: a person always signs
    a rule. Owners choose and take back with `set_agent_autonomy`; `list_agent_autonomy` gives the kinds and levels
