@@ -2,7 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Decision } from '@ghostaff/shared';
 import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
   type AccessibilityActionEvent,
   Animated,
   Easing,
@@ -24,6 +23,7 @@ import { selection, tap } from '@/lib/haptics';
 import type { AnswerWords, DeckMove } from '@/lib/hooks/useDecisions';
 import { askerOf, type GhostId } from '@/lib/team';
 import { DARK } from '@/lib/theme';
+import { useReducedMotion } from '@/lib/motion';
 
 // The decision deck (empresa-equipo-decision.md, decisions 6–9; it replaces three-tabs.md decision 7's
 // stacked card and card-screen.md decision 3's «Ver detalles»): the top card in focus, whole, with the
@@ -67,16 +67,6 @@ const touchWeb = !native && typeof window !== 'undefined' && !!window.matchMedia
 const gestures = native || touchWeb;
 /** Once the person has used a gesture the hint under the buttons goes, on this phone. */
 const LEARNED = 'ghostaff.deckGestures';
-
-function useReducedMotion() {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then(setReduced).catch(() => {});
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
-    return () => sub.remove();
-  }, []);
-  return reduced;
-}
 
 function useGesturesLearned(): [boolean, () => void] {
   const [learned, setLearned] = useState(true);

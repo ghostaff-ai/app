@@ -35,6 +35,7 @@ import { draftKey } from '@/lib/drafts';
 import { KeyboardColumn } from '@/lib/keyboard';
 import { DESK_PANES, useIsDesktop } from '@/lib/layout';
 import { Pane, PaneGroup, PaneHandle } from '@/components/desktop/Panes';
+import { agentAtWork } from '@/components/chat/working/steps';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePush } from '@/lib/push/PushProvider';
 import { loadAskState, saveDecline, shouldAsk, type AskState } from '@/lib/push/softAsk';
@@ -183,6 +184,8 @@ export default function Chat() {
   const myName = members.find((m) => m.userId === me)?.displayName ?? '';
   const typing = useTyping(chatId, me ? { userId: me, name: myName } : null);
   const typingNow = typingLine(typing.others);
+  // What the agent is doing now, under its name (agent-working-look.md, decision 4).
+  const atWork = useMemo(() => (agentId ? agentAtWork(messages, agentId) : null), [messages, agentId]);
   // Forwarding goes to the other agents the person may talk to.
   const forwardTo = useMemo(() => agents.filter((a) => a.id !== agentId && levels[a.id] === 'talk'), [agents, agentId, levels]);
   const ma = useMessageActions({
@@ -354,7 +357,7 @@ export default function Chat() {
         options={{
           title: agent.name,
           headerTitle: () => {
-            const subtitle = typingNow ?? interviewing ?? agentSubtitle(agent, desktop);
+            const subtitle = typingNow ?? atWork ?? interviewing ?? agentSubtitle(agent, desktop);
             const title = (
               <>
                 <Image source={g.picture} style={{ width: 28, height: 28 }} resizeMode="contain" />
@@ -363,7 +366,7 @@ export default function Chat() {
                     {agent.name}
                   </Text>
                   {subtitle ? (
-                    <Text className="text-caption text-muted" numberOfLines={1}>
+                    <Text className={`text-caption ${!typingNow && atWork ? 'text-chat-accent' : 'text-muted'}`} numberOfLines={1}>
                       {subtitle}
                     </Text>
                   ) : null}

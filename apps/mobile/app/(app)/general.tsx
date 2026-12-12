@@ -19,6 +19,7 @@ import { useEngine } from '@/lib/hooks/useConnections';
 import { useGeneralChat, useMembers, useMyLevels, useTyping } from '@/lib/hooks/useChat';
 import { useGuideCards } from '@/lib/hooks/useGuideCards';
 import { ChatError } from '@/components/chat/ChatError';
+import { teamAtWork } from '@/components/chat/working/steps';
 import { useMessageActions } from '@/lib/hooks/useMessageActions';
 import { draftKey } from '@/lib/drafts';
 import { KeyboardColumn } from '@/lib/keyboard';
@@ -50,6 +51,8 @@ export default function General() {
   const myName = members.find((m) => m.userId === me)?.displayName ?? '';
   const typing = useTyping(chatId, me ? { userId: me, name: myName } : null);
   const typingNow = typingLine(typing.others);
+  // An agent at work here says what it is doing, as in its own chat (agent-working-look.md, decision 4).
+  const atWork = useMemo(() => teamAtWork(messages), [messages]);
   const jump = useRef<((id: string) => void) | null>(null);
 
   // While General is on screen, its pushes aren't shown.
@@ -140,8 +143,8 @@ export default function General() {
                 <Text className="font-display text-base text-ink" numberOfLines={1}>
                   General
                 </Text>
-                <Text className={`text-caption ${typingNow ? 'text-chat-accent' : 'text-muted'}`} numberOfLines={1} accessibilityLiveRegion="polite">
-                  {typingNow ?? people}
+                <Text className={`text-caption ${typingNow || atWork ? 'text-chat-accent' : 'text-muted'}`} numberOfLines={1} accessibilityLiveRegion="polite">
+                  {typingNow ?? atWork ?? people}
                 </Text>
               </View>
             </View>

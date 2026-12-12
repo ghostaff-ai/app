@@ -13,7 +13,9 @@ import { GuideCard } from '@/components/chat/GuideCard';
 import { QuickReplies } from '@/components/chat/QuickReplies';
 import type { QuickPicks } from '@/lib/hooks/useQuickPicks';
 import { WayInCard, type WayInControls } from '@/components/chat/WayInCard';
-import { Markdown } from '@/components/chat/Markdown';
+import { FlowingReply } from '@/components/chat/working/FlowingReply';
+import { WorkingFace } from '@/components/chat/working/WorkingFace';
+import { WorkingSteps } from '@/components/chat/working/WorkingSteps';
 import { MessageBlocks } from '@/components/chat/MessageBlocks';
 import { VoiceNote } from '@/components/chat/VoiceNote';
 import { AgentAudio } from '@/components/chat/AgentAudio';
@@ -26,7 +28,7 @@ import { emojiOnly, firstLink, personColour, timeOf } from '@/lib/chat';
 import type { GuideControls } from '@/lib/hooks/useGuideCards';
 import { useChatAgent } from '@/lib/chatAgent';
 import { useIsDesktop } from '@/lib/layout';
-import { GHOSTS, type GhostId } from '@/lib/team';
+import type { GhostId } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
 
 // One message of a chat, as in WhatsApp (chat-like-whatsapp.md): everyone in
@@ -125,48 +127,6 @@ function Body({ text, names, className }: { text: string; names: string[]; class
         ),
       )}
     </Text>
-  );
-}
-
-/** The agent's live status line: what it is doing now, then a folded record of what it did. */
-export function StatusLine({ message }: { message: ChatMessage }) {
-  const [open, setOpen] = useState(false);
-  const steps = message.steps;
-  if (message.state === 'working') {
-    const now = steps[steps.length - 1] ?? 'Pensando';
-    return (
-      <View className="mb-1 flex-row items-center" accessibilityLiveRegion="polite" accessibilityLabel={`${message.authorName} está trabajando: ${now}`}>
-        <ActivityIndicator size="small" />
-        <Text className="ml-2 text-footnote text-muted">{now}…</Text>
-      </View>
-    );
-  }
-  if (message.state === 'failed') {
-    return <Text className="mb-1 text-footnote text-no">No ha podido terminar</Text>;
-  }
-  if (steps.length === 0) return null;
-  const last = steps[steps.length - 1] ?? '';
-  const took = /^\d+ s$/.test(last) ? last : null;
-  const done = took ? steps.slice(0, -1) : steps;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
-      accessibilityLabel={open ? 'Ocultar lo que ha hecho' : 'Ver lo que ha hecho'}
-      onPress={() => setOpen((o) => !o)}
-      className="mb-1 self-start"
-    >
-      <Text className="text-caption text-muted">
-        {open ? '▾' : '▸'} Hecho{took ? ` · ${took}` : ''}
-      </Text>
-      {open
-        ? done.map((st, i) => (
-            <Text key={i} className="ml-3 text-caption text-muted">
-              · {st}
-            </Text>
-          ))
-        : null}
-    </Pressable>
   );
 }
 
@@ -638,7 +598,11 @@ export function MessageView({
     // What it drew (sede-and-trays.md, decision 7): the bubble takes its whole width, so a chart has room.
     const drawn = messageBlocks(message.parts);
     const said = [text, ...drawn.map((b) => `${BLOCK_NOUNS[b.kind]} «${blockTitle(b)}»`), ...audio.map((a) => `audio «${a.title}»`), ...files.map((f) => f.name)].filter(Boolean).join(', ');
-    const picture = <Image source={GHOSTS[ghost ?? 'base'].picture} style={{ width: 28, height: 28 }} resizeMode="contain" />;
+    const working = message.state === 'working';
+    // Waiting for an AI account to come back: still «working», but nothing is being done meanwhile.
+    const paused = working && !!message.retryAt;
+    // Alive while it works (agent-working-look.md, decision 1).
+    const picture = <WorkingFace ghost={ghost ?? 'base'} state={message.state} paused={paused} writing={working && !paused && !!text.trim()} />;
     // Its ghost opens its desk, from any chat (as its name on top of its own chat does): from its
     // own chat on a phone it takes the chat's place, as «Su mesa» does; on a desktop the desk stands
     // beside the agent's chat (sede-and-trays.md, decision 2), so it opens that chat, and in it
@@ -674,8 +638,8 @@ export function MessageView({
         onLongPress={message.state === 'working' ? undefined : onMenu}
       >
         {message.routineId ? <RoutineLine title={routineTitle ?? null} question={routineQuestion} /> : null}
-        <StatusLine message={message} />
-        {text ? <Markdown text={text} names={names} /> : null}
+        <WorkingSteps steps={message.steps} state={message.state} hasText={!!text.trim()} paused={paused} />
+        <FlowingReply text={text} names={names} working={working} />
         <MessageBlocks blocks={drawn} />
         {audio.map((a) => (
           <AgentAudio key={a.path} part={a} />
