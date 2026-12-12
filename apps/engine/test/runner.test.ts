@@ -840,6 +840,15 @@ describe('the organisation’s secrets in a run', () => {
     expect((await specOf(u)).prompt).not.toContain('Corrígelo en esta ejecución');
   });
 
+  it('tells the run how much it decides alone, as an owner chose, and nothing when nobody did', async () => {
+    const t = setup();
+    Object.assign(t.chatDeps, { autonomy: { levels: async (id: string) => (id === LEGAL ? [{ kind: 'tray:radar', level: 'asks' }] : []) } });
+    expect((await specOf(t)).prompt).toContain('- Lo de tu bandeja `radar`: pregunta antes.');
+    const u = setup();
+    Object.assign(u.chatDeps, { autonomy: { levels: async () => [] } });
+    expect((await specOf(u)).prompt).not.toContain('Cuánto decides solo');
+  });
+
   it('a run whose row names no key notes nothing', async () => {
     const t = setup();
     await specOf(t);
@@ -1828,6 +1837,7 @@ describe('a run at its subscription’s limit pauses and carries on by itself (r
     await t.ask();
     expect(t.launched).toHaveLength(1);
 
+    Object.assign(t.chatDeps, { autonomy: { levels: async () => [{ kind: 'tray:radar', level: 'asks' }] } });
     t.setNow(new Date('2026-11-21T12:30:00Z'));
     expect(await tick(t)).toBe(0);
     t.setNow(new Date('2026-11-21T12:45:00Z'));
@@ -1836,7 +1846,9 @@ describe('a run at its subscription’s limit pauses and carries on by itself (r
     const second = t.launched[1]!.env;
     expect(second.GHOSTAFF_RUN).toBe(id);
     const s = (await (await t.fetchSpec(id, second.GHOSTAFF_NONCE!)).json()) as { resume: { prompt: string } | null; claudeToken: string };
-    expect(s.resume).toEqual({ prompt: RESUME_PROMPT });
+    // The levels now, not the ones it was told at its start: an owner chose one while it was paused.
+    expect(s.resume!.prompt.startsWith(`${RESUME_PROMPT}\n`)).toBe(true);
+    expect(s.resume!.prompt).toMatch(/vale solo lo que sigue[\s\S]*- Lo de tu bandeja `radar`: pregunta antes\./);
     expect(s.claudeToken).toBe('sk-ant-oat-org1');
     const back = await readState(t, id, second.GHOSTAFF_NONCE!);
     expect(back.status).toBe(200);

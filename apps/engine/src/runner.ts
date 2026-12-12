@@ -40,6 +40,7 @@ import { log, nameOnly } from './log';
 import { runToolsLine } from './runTools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, type MemoryPlace, OWN_MEMORY_FILES, runMemoryLines } from './memory';
 import { type NoSpare, SPARE, type SpareStore, spareOf } from './spareCredit';
+import { autonomyLines, readLevels, resumedAutonomyLines } from './autonomy';
 import { type UnreadFiles, unreadLines } from './unreadFiles';
 
 /** What an agent on our runner runs with (its row in `agents`). */
@@ -807,6 +808,8 @@ export function composePrompt(p: {
   resumed?: boolean;
   /** An extra run from the subscription's spare weekly use (spareCredit.ts), not its timetable. */
   extra?: boolean;
+  /** How much it decides alone (autonomy.ts autonomyLines); absent or empty when nobody chose. */
+  autonomy?: string[];
   /** What the sync could not read of its photo, trays and collections last time; null when unknown. */
   unread?: UnreadFiles | null;
 }): string {
@@ -833,6 +836,7 @@ export function composePrompt(p: {
     trayGuide(agent.slug),
     collectionGuide(agent.slug),
   ];
+  if (p.autonomy?.length) parts.push(p.autonomy.join('\n'));
   const unread = unreadLines(agent.slug, p.unread ?? null);
   if (unread) parts.push(unread);
   if (p.repos?.reached.length) {
@@ -1093,6 +1097,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     log.error('engine.run.unread.read.failed', { error: nameOnly(e) });
     return null;
   });
+  const levels = await readLevels(chat.autonomy, agent.id);
   return {
     run: run.id,
     slug: agent.slug,
@@ -1113,6 +1118,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       // Read only when the runner could not carry on the conversation: then it starts over, told so.
       resumed: (run.resumes ?? 0) > 0,
       extra: run.origin === 'fill',
+      autonomy: autonomyLines(levels),
       unread,
     }),
     model: agent.model,
@@ -1125,7 +1131,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     decisionsDir: DECISIONS_DIR,
     google,
     secrets: secrets.given,
-    resume: (run.resumes ?? 0) > 0 && run.resumePath ? { prompt: RESUME_PROMPT } : null,
+    resume: (run.resumes ?? 0) > 0 && run.resumePath ? { prompt: [RESUME_PROMPT, ...resumedAutonomyLines(levels)].join('\n') } : null,
     accountTools: toolsLine !== null,
   };
 }

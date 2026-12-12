@@ -19,6 +19,7 @@ import { Refusal } from './connections';
 import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, MAX_HEADLINE, NOTHING_NEW, pickSubscription, type RunnerDeps, runnerReporter } from './runner';
 import { pauseAtLimit } from './runResume';
 import { log } from './log';
+import { readAutonomy } from './autonomy';
 
 /** Where an agent's job runs and who it reports as. */
 export interface AgentJob {
@@ -181,8 +182,10 @@ export async function askJob(
       threadId: thread.id,
       messageId: replyId,
     });
+    // Its own prompt is the legacy engine's: what Ghostaff can tell it goes with the conversation, outside every <mensaje>.
+    const autonomy = await readAutonomy(chat.autonomy, agent.id);
     await deps.launch(job, {
-      AGENTE_INDICACION: indication(thread, messages),
+      AGENTE_INDICACION: [...(autonomy.length ? [...autonomy, ''] : []), indication(thread, messages)].join('\n'),
       AGENTE_INDICACION_DE: asker,
       AGENTE_CANAL: CHANNEL,
       GHOSTAFF_RUN: runId,

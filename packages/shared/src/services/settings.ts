@@ -11,6 +11,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AI_PICKS, type AiPick, aiPickFrom } from '../aiUsage';
+import { type AgentAutonomy, AUTONOMY_LEVELS, AUTONOMY_NAMES, type AutonomyLevel } from '../autonomy';
 import { ACCOUNT_PROVIDERS, type AccountProvider, connectorFor, grantedByDefault } from '../connectors';
 import {
   AGENT_DESCRIPTION_MAX,
@@ -35,6 +36,7 @@ import { ALL_WEEKDAYS, DEFAULT_TIMEZONE, describeWhen, invalidWhen, MAX_ROUTINES
 import { CHECK_IN_KEYS, CHECK_INS, checkInOf } from '../checkIns';
 import { AGENT_PUSH_KINDS, type AgentPushKind, COMPANY_PUSH_KINDS, type CompanyPushKind, followsAgent, PUSH_KIND_NAMES, type PushKind, type PushSettings, pushHourName, pushSwitchOn } from '../pushSettings';
 import { CHAT_MUTE_LENGTHS, type ChatMute, type ChatMuteLength } from '../chatMarks';
+import { listAgentAutonomy, setAgentAutonomy } from './autonomy';
 import { getPushSettings, setAgentFollow, setChatMute, setDailyPushHour, setPushPaused, setPushSwitch } from './pushSettings';
 import { cleanExternalParty, getExternalParty, invalidExternalParty, listExternalParties, removeExternalParty, saveExternalParty } from './externalParties';
 import {
@@ -220,7 +222,7 @@ export const SETTING_TOOLS: SettingTool[] = [
     writes: false,
     step: 'Mirando la configuración',
     async run(ctx) {
-      const [org, agents, setups, connections, keys, members, invitations, routines] = await Promise.all([
+      const [org, agents, setups, connections, keys, members, invitations, routines, autonomy] = await Promise.all([
         organizationOf(ctx),
         listAgents(ctx.client, ctx.orgId),
         listAgentRunnerSetup(ctx.client, ctx.orgId),
@@ -229,6 +231,7 @@ export const SETTING_TOOLS: SettingTool[] = [
         listMembers(ctx.client, ctx.orgId),
         ownerOnly(listPendingInvitations(ctx.client, ctx.orgId)),
         listRoutines(ctx.client, ctx.orgId),
+        listAgentAutonomy(ctx.client, ctx.orgId),
       ]);
       const access = await Promise.all(agents.map((a) => ownerOnly(listAgentAccess(ctx.client, a.id))));
       const connected = connections.filter((c) => c.kind === 'account').map((c) => c.provider);
@@ -249,6 +252,7 @@ export const SETTING_TOOLS: SettingTool[] = [
           keys: setups.find((x) => x.agentId === a.id)?.keys ?? [],
           repos: setups.find((x) => x.agentId === a.id)?.repos ?? [],
           member_default: a.memberDefault,
+          decides_alone: autonomy.filter((x) => x.agentId === a.id).map((x) => ({ kind: x.kind, name: x.title, level: x.level ?? 'unset', ...(x.current ? {} : { gone: true }) })),
           reports_to: a.reportsTo ? { user_id: a.reportsTo, name: members.find((m) => m.userId === a.reportsTo)?.displayName ?? null } : null,
           access: access[i]?.filter((p) => p.role !== 'owner').map((p) => ({ user_id: p.userId, name: p.displayName, level: p.level })) ?? undefined,
         })),
@@ -450,6 +454,43 @@ export const SETTING_TOOLS: SettingTool[] = [
     async current(ctx, input) {
       const agent = await agentOf(ctx, uuid(input, 'agent_id'));
       return agent.reportsTo ? { agent_id: agent.id, user_id: agent.reportsTo } : null;
+    },
+  },
+  {
+    name: 'settings_agent_autonomy',
+    description:
+      'Propose how much another agent decides alone in one kind of thing it leaves to a person: one of its trays or one class of decision it opens ' +
+      "(kind, from decides_alone in settings_read, as it is there). level: 'asks' (nothing happens without a person's OK), 'veto' (it does it unless a person says no), " +
+      "'alone' (it does it and tells afterwards), or 'unset' to take the choice back, so it goes on as its instructions say. " +
+      'It is what the agent is told from its next turn or run on; it gives it no new tool or account. ' +
+      'At any level, a decision of high importance (importancia: alta) still waits for a person. A kind marked gone takes only unset. You cannot change your own.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'From settings_read.' },
+        kind: { type: 'string', description: "From that agent's decides_alone in settings_read, e.g. tray:piezas." },
+        level: { type: 'string', enum: [...AUTONOMY_LEVELS, 'unset'] },
+      },
+      required: ['agent_id', 'kind', 'level'],
+    },
+    writes: true,
+    step: 'Preparando cuánto decide solo',
+    async describe(ctx, input) {
+      const { agent, now, level } = await agentAutonomy(ctx, input);
+      return {
+        label: `Cuánto decide solo ${agent.name}: ${autonomyThing(now)}`,
+        // Its real name, which tells two trays apart: the title in the label is whatever the agent wrote.
+        preview: `${autonomyName(now)}\nAhora: ${autonomyWords(now.level)}\nDespués: ${autonomyWords(level)}`,
+      };
+    },
+    async run(ctx, input) {
+      const { agent, now, level } = await agentAutonomy(ctx, input);
+      await setAgentAutonomy(ctx.client, agent.id, now.kind, level);
+      return `${agent.name}, ${autonomyThing(now)}: ${autonomyWords(level)}. Lo sabrá la próxima vez que trabaje.`;
+    },
+    async current(ctx, input) {
+      const { agent, now } = await agentAutonomy(ctx, input);
+      return { agent_id: agent.id, kind: now.kind, level: now.level ?? 'unset' };
     },
   },
   {
@@ -1358,6 +1399,33 @@ async function agentReportsTo(ctx: SettingsContext, input: Record<string, unknow
   return { agent, member, now };
 }
 
+/** settings_agent_autonomy's input, checked: another agent, a kind it has (or still has a level for), and the level. */
+async function agentAutonomy(ctx: SettingsContext, input: Record<string, unknown>) {
+  const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+  if (agent.id === ctx.agentId) throw new SettingError('No puedes cambiar cuánto decides tú solo: eso lo decide una persona.');
+  const level = oneOf(input, 'level', [...AUTONOMY_LEVELS, 'unset'] as const);
+  const now = (await listAgentAutonomy(ctx.client, ctx.orgId)).find((x) => x.agentId === agent.id && x.kind === input.kind);
+  if (!now) throw new SettingError(`${agent.name} no deja nada de ese tipo para una persona: usa un kind de su decides_alone en settings_read.`);
+  if (!now.current && level !== 'unset') {
+    throw new SettingError(`${agent.name} ya no tiene ${autonomyThing(now)}: solo se puede quitar lo elegido (level «unset»).`);
+  }
+  return { agent, now, level: level === 'unset' ? null : level };
+}
+
+/** The agent's own words, on one line and short enough to leave the rest of the card in sight. */
+const shortLine = (s: string, max: number) => {
+  const line = s.replace(/\s+/g, ' ').trim();
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+};
+
+const autonomyThing = (a: AgentAutonomy) => `${a.kind.startsWith('tray:') ? 'bandeja' : 'decisiones de'} «${shortLine(a.title, 60)}»`;
+
+/** What the kind names, as the agent's files do: the tray's file name, or the `tipo`. */
+const autonomyName = (a: AgentAutonomy) =>
+  `${a.kind.startsWith('tray:') ? 'Bandeja' : 'Tipo de decisión'}: ${shortLine(a.kind.slice(a.kind.indexOf(':') + 1), 200)}`;
+
+const autonomyWords = (level: AutonomyLevel | null) => (level ? AUTONOMY_NAMES[level] : 'sin elegir, como digan sus instrucciones');
+
 async function aiOrder(ctx: SettingsContext, input: Record<string, unknown>) {
   const now = await aiAccounts(ctx);
   const ids = input.connection_ids;
@@ -1436,6 +1504,10 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   set_agent_access: { reach: 'agent', tool: 'settings_agent_access' },
   set_agent_fills_spare: { reach: 'agent', tool: 'settings_agent_fills_spare' },
   set_agent_reports_to: { reach: 'agent', tool: 'settings_agent_reports_to' },
+  set_agent_autonomy: { reach: 'agent', tool: 'settings_agent_autonomy' },
+  list_agent_autonomy: { reach: 'not_a_setting' },
+  agent_kinds: { reach: 'not_a_setting' },
+  forget_tray_autonomy: { reach: 'not_a_setting' },
   agents_default_reports_to: { reach: 'not_a_setting' },
   memberships_clear_reports_to: { reach: 'not_a_setting' },
   set_ai_order: { reach: 'agent', tool: 'settings_ai_order' },

@@ -43,6 +43,7 @@ import { LIST_TOOL, READ_TOOL, type RecordReader, recordTools, SEARCH_TOOL } fro
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_FILES, ownMemoryLines } from './memory';
 import { BLOCKS_LINE, BLOCKS_TOOL, BLOCKS_TOOLS, drawBlocks } from './messageBlocks';
 import { PHOTO_WRITE, type PhotoDeps, photoLines, photoTools } from './photo';
+import { type AutonomyStore, levelOf, readAutonomy } from './autonomy';
 import { type TrayDeps, trayLines, trayTools } from './trays';
 import { type CollectionDeps, collectionLines, collectionTools } from './collections';
 import { givenByPerson, READ_LINK } from './links';
@@ -335,6 +336,8 @@ export interface ChatDeps {
   trays?: TrayDeps;
   /** Each agent's collections, in the same record (collections.ts, sede-and-trays.md); needs `memory`'s record. */
   collections?: CollectionDeps;
+  /** How much each agent decides alone, as an owner chose (autonomy.ts): told in its chat turns and its runs. */
+  autonomy?: AutonomyStore;
   /** Reading a link someone pastes (links.ts); without it agents cannot. */
   links?: AgentTools;
   /** What the people said in General, summarised by day, and its search (generalDigest.ts); without it agents don't know. */
@@ -459,11 +462,11 @@ function reachLines(accounts: string[], canAsk: boolean, canGuide: boolean, memo
 
 /** What the main agent is told about changing the organisation's settings (agent-settings.md). */
 const SETTINGS_LINES = [
-  'Eres el agente principal: puedes cambiar la configuración de la organización en Ghostaff, lo mismo que una persona propietaria cambia en la app (qué agentes hay, qué cuentas conectadas usa cada uno, quién puede ver o hablar con cada agente, el orden de las cuentas de IA, las invitaciones, las tareas programadas de cada agente). Mira antes la configuración con settings_read.',
+  'Eres el agente principal: puedes cambiar la configuración de la organización en Ghostaff, lo mismo que una persona propietaria cambia en la app (qué agentes hay, qué cuentas conectadas usa cada uno, quién puede ver o hablar con cada agente, el orden de las cuentas de IA, las invitaciones, las tareas programadas de cada agente, cuánto decide solo cada uno). Mira antes la configuración con settings_read.',
   'Cada cambio queda como propuesta hasta que alguien propietario la aprueba (una tarea programada «solo para mí» la aprueba quien la pide). Propón un cambio solo cuando te lo pidan o cuando lo expliques y lo justifiques en la conversación.',
   'Puedes proponer quitar un agente del equipo (settings_remove_agent); a ti no te puede quitar nadie.',
   'Si te piden crear un agente nuevo, di que lo preparáis juntos en «Nuevo agente» (en Equipo, «Añadir agente»): allí lo describe con sus palabras y tú vas rellenando su ficha. Usa settings_create_agent solo si insisten en crearlo aquí.',
-  'Nunca puedes: conectar o desconectar cuentas ni tocar claves, cambiar propietarios o quitar personas, borrar datos, ni darte más herramientas a ti. Si te lo piden, explica que eso se hace en la app.',
+  'Nunca puedes: conectar o desconectar cuentas ni tocar claves, cambiar propietarios o quitar personas, borrar datos, ni darte más herramientas a ti ni cambiar cuánto decides tú solo. Si te lo piden, explica que eso se hace en la app.',
 ];
 
 /** What the main agent is told about leading the team from its chat (delegation.ts, direccion-main-agent.md decision 4). */
@@ -587,6 +590,8 @@ export function systemPrompt(
     routineDeep?: boolean;
     /** An agent on our runner answering in chat, with its own deep work (deepTools). */
     ownDeep?: boolean;
+    /** How much it decides alone (autonomy.ts autonomyLines); after what it is told of asking for a decision, which it overrides. */
+    autonomy?: string[];
     /** It may put one-tap answers under its question (interview.ts). */
     quick?: boolean;
     /** It may propose a way in (waysIn.ts). */
@@ -631,6 +636,7 @@ export function systemPrompt(
     opts.canDecide
       ? `Cuando algo sea de una persona decidirlo (dinero, algo que se publica, un cliente, un cambio de plan), pídeselo con ${DECISION_TOOL} en vez de preguntarlo en el texto, y no actúes hasta que conteste. Lo que ya respondió no lo vuelvas a preguntar. Si te escriben sobre una decisión tuya sin responder y lo que dicen la deja mal planteada o innecesaria, retírala con ${WITHDRAW_TOOL} y, si aún tienen que decidir algo, pide la nueva.`
       : 'Cuando algo necesite la decisión de una persona, dilo de forma explícita.',
+    ...(opts.autonomy ?? []),
     opts.heard ?? '',
     ...(opts.memory && opts.companyMemory ? opts.companyMemory : []),
     ...(opts.ownMemory ? [...OWN_MEMORY_LINES, ...opts.ownMemory] : []),
@@ -970,6 +976,7 @@ async function writeReply(
             },
             input,
             cards.filter((c): c is DecisionPart => c.type === 'decision'),
+            (tipo) => levelOf(deps.autonomy, agent.id, `decision:${tipo}`),
           );
           if (asked.part) {
             cards.push(asked.part);
@@ -1358,7 +1365,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     if (deps.photos && record && who.slug) mine = mergeTools(mine, photoTools(deps.photos, record, { orgId, agentId: who.id, agentName: who.name, slug: who.slug, userId }));
     // Its trays, in the same record (sede-and-trays.md, PR 2).
     const trays = !!deps.trays && !!record && !!who.slug;
-    if (deps.trays && record && who.slug) mine = mergeTools(mine, trayTools(deps.trays, record, { orgId, agentId: who.id, agentName: who.name, slug: who.slug, userId }));
+    if (deps.trays && record && who.slug) mine = mergeTools(mine, trayTools(deps.trays, record, { orgId, agentId: who.id, agentName: who.name, slug: who.slug, userId }, (name) => levelOf(deps.autonomy, who.id, `tray:${name}`)));
     // Its collections, in the same record (sede-and-trays.md, PR 3).
     const collections = !!deps.collections && !!record && !!who.slug;
     if (deps.collections && record && who.slug) {
@@ -1385,6 +1392,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       photo,
       trays,
       collections,
+      autonomy: await readAutonomy(deps.autonomy, who.id),
       quick: interviewing,
       ways: proposing,
       building,

@@ -7,8 +7,9 @@
 // A chat agent keeps its trays through two tools, as its photo (photo.ts): checked with the sync's own
 // reader, committed signed with who it works for, and projected at once.
 
-import { type SkippedBlock, TRAY_LIMITS, type TrayAction, type TrayItemContent } from '@ghostaff/shared';
+import { type AutonomyLevel, type SkippedBlock, TRAY_LIMITS, type TrayAction, type TrayItemContent } from '@ghostaff/shared';
 import { agentTraysDir, readTray, TRAY_NAME, trayAnswerTime, trayFormat, trayNameOf, trayPath, writeTrayAnswer } from '@ghostaff/shared/record';
+import { dontWait } from './autonomy';
 import { log } from './log';
 import { skippedLine, viewNote } from './unreadFiles';
 import type { RecordChange, RecordRepo, RecordSyncStore } from './recordSync';
@@ -247,6 +248,8 @@ export function trayTools(
   deps: TrayDeps,
   repo: RecordRepo,
   ctx: { orgId: string; agentId: string; agentName: string; slug: string; userId: string | null },
+  /** How much the agent decides alone in one of its trays, as an owner chose (autonomy.ts). */
+  levelFor: (name: string) => Promise<AutonomyLevel | null>,
 ): AgentTools {
   const dir = agentTraysDir(ctx.slug);
 
@@ -313,7 +316,8 @@ export function trayTools(
         const synced = await projectTrays(deps.store, repo, ctx.orgId, (await repo.head()).sha);
         if (synced.notes.some((n) => n.startsWith('trays not read'))) log.warn('engine.trays.project.failed', { notes: synced.notes });
         const n = next.items.length;
-        return `Guardada: «${next.title}», ${n} elemento${n === 1 ? '' : 's'} esperando respuesta. Ya se ve en Decisiones.`;
+        const go = n ? dontWait(await levelFor(name)) : null;
+        return `Guardada: «${next.title}», ${n} elemento${n === 1 ? '' : 's'} ${go ? 'a la vista' : 'esperando respuesta'}. Ya se ve en Decisiones.${go ? ` ${go}` : ''}`;
       }
     }
     throw new TrayRefusal('El registro ha cambiado mientras guardaba; inténtalo otra vez.');

@@ -97,6 +97,7 @@ const KNOWN: readonly { match: RegExp; text: string }[] = [
   { match: /^that person is not a member of this organisation$/, text: 'Esa persona ya no está en la empresa.' },
   { match: /^that person cannot see this agent$/, text: 'Esa persona no puede ver este agente: dale acceso antes en «Quién lo ve».' },
   { match: /^this agent answers to that person: choose someone else first$/, text: 'Este agente responde ante esa persona: elige antes a otra en «Responde ante».' },
+  { match: /^this agent has nothing of that kind$/, text: 'Este agente ya no deja nada de ese tipo para una persona.' },
   { match: /^the main agent stays$/, text: 'El agente principal no se puede quitar.' },
   { match: /^(not signed in|sign in first|profile first)$/, text: TEXTS.session },
 ];

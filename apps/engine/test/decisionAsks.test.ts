@@ -4,8 +4,30 @@ import { briefOf, decisionFromInput, decisionToolSpec, decisionLine, type Decisi
 import { toTurns } from '../src/chat';
 
 const who = { propone: 'redes', area: 'Marketing', today: '2026-11-25' };
+const waits = async () => null;
 
 describe('pedir_decision', () => {
+  it('says not to wait where an owner let it decide, and to wait at «asks», with nobody choosing, or for one of high importance', async () => {
+    const opener: DecisionOpener = { open: async (a) => ({ decisionId: 'row-1', recordId: a.base }), briefs: async () => new Map(), withdraw: async () => 'withdrawn' };
+    const at = { orgId: 'o', agentId: 'a', messageId: 'm1', ...who };
+    const base = { pregunta: '¿Subo el pan?', contexto: 'c', tipo: 'precio', recomienda: 'Subirlo' };
+    const said = async (level: 'asks' | 'veto' | 'alone' | null, more: object = {}) => {
+      const asked: string[] = [];
+      const r = await proposeDecision(opener, at, { ...base, ...more }, [], async (tipo) => (asked.push(tipo), level));
+      return { text: r.outcome.content, asked };
+    };
+    const veto = await said('veto');
+    expect(veto.asked).toEqual(['precio']);
+    expect(veto.text).toContain('Aquí no esperas el OK: hazlo ya');
+    expect(veto.text).toContain('Si luego te dan el OK, no lo repitas: ya está hecho.');
+    expect(veto.text).not.toContain('no actúes hasta que la tengas');
+    expect((await said('alone')).text).toContain('Aquí decides tú: hazlo ya');
+    for (const level of ['asks', null] as const) expect((await said(level)).text).toContain('no actúes hasta que la tengas');
+    const high = await said('alone', { importancia: 'alta' });
+    expect(high.text).toContain('no actúes hasta que la tengas');
+    expect(high.text).not.toContain('hazlo ya');
+  });
+
   it('builds a file the reader takes, with options and the pick by id', () => {
     const d = decisionFromInput(
       {
@@ -57,7 +79,7 @@ describe('pedir_decision', () => {
       briefs: async () => new Map(),
       withdraw: async () => 'withdrawn',
     };
-    const r = await proposeDecision(opener, { orgId: 'o', agentId: 'a', messageId: 'm1', ...who }, { pregunta: '¿Subo el pan?', contexto: 'c', tipo: 'precio', recomienda: 'Subirlo' }, []);
+    const r = await proposeDecision(opener, { orgId: 'o', agentId: 'a', messageId: 'm1', ...who }, { pregunta: '¿Subo el pan?', contexto: 'c', tipo: 'precio', recomienda: 'Subirlo' }, [], waits);
     expect(r.part).toEqual({ type: 'decision', decisionId: 'row-1', question: '¿Subo el pan?' });
     expect(r.outcome.isError).toBe(false);
     expect(opened).toEqual(['redes-subo-el-pan@m1']);
@@ -77,13 +99,13 @@ describe('pedir_decision', () => {
       briefs: async () => new Map(),
       withdraw: async () => 'withdrawn',
     };
-    const r = await proposeDecision(opener, { orgId: 'o', agentId: 'a', messageId: 'm1', ...who }, input, []);
+    const r = await proposeDecision(opener, { orgId: 'o', agentId: 'a', messageId: 'm1', ...who }, input, [], waits);
     expect(readDecision('x', written).bloques).toEqual([bars]);
     expect(r.outcome.isError).toBe(false);
     expect(r.outcome.content).toMatch(/el bloque 2 \(tipo «embudo» no existe/);
     const notList = { pregunta: '¿X?', contexto: 'c', tipo: 't', recomienda: 'Sí', bloques: 'mucho' };
     expect(decisionFromInput(notList, who)).not.toHaveProperty('bloques');
-    expect((await proposeDecision(opener, { orgId: 'o', agentId: 'a', messageId: 'm2', ...who }, notList, [])).outcome.content).toMatch(/`bloques` debe ser una lista/);
+    expect((await proposeDecision(opener, { orgId: 'o', agentId: 'a', messageId: 'm2', ...who }, notList, [], waits)).outcome.content).toMatch(/`bloques` debe ser una lista/);
     const huge = { ...bars, nota: 'x'.repeat(5000) };
     expect(decisionFromInput({ ...input, bloques: [huge, bars] }, who).bloques).toEqual([bars]);
   });
@@ -97,7 +119,7 @@ describe('pedir_decision', () => {
 
   it('says so when the organisation has no record yet', async () => {
     const opener: DecisionOpener = { open: async () => null, briefs: async () => new Map(), withdraw: async () => 'withdrawn' };
-    const r = await proposeDecision(opener, { orgId: 'o', agentId: 'a', messageId: 'm1', ...who }, { pregunta: '¿X?', contexto: 'c', tipo: 't', recomienda: 'Sí' }, []);
+    const r = await proposeDecision(opener, { orgId: 'o', agentId: 'a', messageId: 'm1', ...who }, { pregunta: '¿X?', contexto: 'c', tipo: 't', recomienda: 'Sí' }, [], waits);
     expect(r.outcome.isError).toBe(true);
     expect(r.part).toBeUndefined();
   });
