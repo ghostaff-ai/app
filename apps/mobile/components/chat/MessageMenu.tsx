@@ -6,7 +6,7 @@ import { EmojiPicker, QUICK_REACTIONS } from '@/components/chat/EmojiPicker';
 import { ArrowUUpLeft, Copy, CursorText, Icon, PencilSimple, PushPin, ShareFat, Trash } from '@/components/icons';
 import { useColorVars, usePalette } from '@/lib/theme';
 
-// What a held message offers, as in WhatsApp (docs/plans/ready/chat-like-whatsapp.md,
+// What a held message offers, as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md,
 // phase 2): six quick reactions and any other emoji, then Responder, Copiar,
 // Seleccionar texto (to copy only a part, SelectText), Reenviar a un agente,
 // Fijar, and on your own, Editar (15 minutes, text only) and Eliminar (for

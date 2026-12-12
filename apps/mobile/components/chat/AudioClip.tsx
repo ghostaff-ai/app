@@ -101,8 +101,11 @@ export function AudioClip({
   const pending = useRef(false);
   const bars = useMemo(() => barsOf(waveform, path), [waveform, path]);
   const nextAudio = useContext(NextAudio);
-  // Where it was left in an earlier visit, until it plays or is moved: shown, and played from.
+  // Where it was left in an earlier visit: shown, and played from, until the player has got there (or it
+  // is moved by hand). Until then the player's own time (0 while it loads and seeks) is neither shown nor kept.
   const [resumeAt, setResumeAt] = useState<number | null>(null);
+  const resuming = useRef<number | null>(null);
+  resuming.current = resumeAt;
   const touched = useRef(false);
 
   useEffect(() => {
@@ -126,10 +129,16 @@ export function AudioClip({
   now.current = { at: status.currentTime, total };
   const keep = useRef(() => {});
   keep.current = () => {
-    if (!ready.current) return;
+    if (!ready.current || resuming.current !== null) return;
     const { at: here, total: length } = now.current;
     void (here > 0 && (length <= 0 || here < length - 0.5) ? savePosition(path, here) : clearPosition(path));
   };
+
+  // The seek back to where it was left has landed (or that place isn't in this audio): its own time from now on.
+  useEffect(() => {
+    if (resumeAt === null || source !== 'ready') return;
+    if (status.currentTime >= resumeAt - 0.5 || (status.duration > 0 && resumeAt >= status.duration)) setResumeAt(null);
+  }, [resumeAt, source, status.currentTime, status.duration]);
 
   // An audio that played to the end starts over on the next tap, and the next one in the chat plays.
   // Once per end: the chat's order changing as messages arrive must not start the next one again.
@@ -202,10 +211,7 @@ export function AudioClip({
     if (!(await load())) return;
     await setAudioModeAsync(LISTENING).catch(() => {});
     // Back where it was left, the first time it plays this visit.
-    if (resumeAt !== null) {
-      await player.seekTo(resumeAt);
-      setResumeAt(null);
-    }
+    if (resumeAt !== null) await player.seekTo(resumeAt);
     player.setPlaybackRate(speed);
     player.play();
     // Android stops an audio in the background after about three minutes unless

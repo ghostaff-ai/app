@@ -1,8 +1,9 @@
 import type { Agent, ChatMessage, Reaction } from '@ghostaff/shared';
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react-native';
 import * as Haptics from 'expo-haptics';
-import { AccessibilityInfo, Animated, Text } from 'react-native';
-import { ChatList, DAY_PILL_MS } from '@/components/chat/ChatList';
+import { AccessibilityInfo, Animated, Platform, StyleSheet, Text } from 'react-native';
+import { ChatList } from '@/components/chat/ChatList';
+import { DAY_PILL_MS } from '@/components/chat/FloatingDay';
 import { MessageView } from '@/components/chat/Message';
 import { actionsFor, MessageMenu } from '@/components/chat/MessageMenu';
 import { SelectText } from '@/components/chat/SelectText';
@@ -237,12 +238,14 @@ describe('the floating day', () => {
   });
 
   const props = { messages, me: 'u', openedAt: null, readByAll: null, renderMessage: (row: { message: ChatMessage }) => <Text>{row.message.id}</Text> };
-  const scroll = () => act(async () => mockListProps.onScroll({ nativeEvent: { contentOffset: { y: 0 }, contentSize: { height: 2000 }, layoutMeasurement: { height: 600 } } }));
+  // At the newest, so the button down to it stays as it is: the scroll changes nothing but the day.
+  const scroll = () => act(async () => mockListProps.onScroll({ nativeEvent: { contentOffset: { y: 1400 }, contentSize: { height: 2000 }, layoutMeasurement: { height: 600 } } }));
   const topIs = (key: string) => act(async () => mockListProps.onViewableItemsChanged({ viewableItems: [key, 'd'].map((k) => ({ index: mockListProps.data.findIndex((r: { key: string }) => r.key === k), isViewable: true })) }));
   const pill = () => screen.queryByTestId('floating-day', { includeHiddenElements: true });
+  const settle = () => act(async () => {});
 
   /** Whether the floating day is drawn, with the phone asking for less motion (shown and hidden, never faded). */
-  const shown = () => pill()?.props.style.display !== 'none';
+  const shown = () => StyleSheet.flatten(pill()?.props.style)?.display !== 'none';
   const reduceMotion = (on = true) => jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(on);
 
   it('shows the day of the topmost message while the person scrolls, and goes 1.5 s after they stop', async () => {
@@ -275,6 +278,66 @@ describe('the floating day', () => {
     expect(shown()).toBe(false);
   });
 
+  it('isn\'t there while the topmost row is a day\'s own pill', async () => {
+    reduceMotion();
+    await render(<ChatList {...props} />);
+    await act(async () => mockListProps.onScrollBeginDrag());
+    await topIs('b');
+    await scroll();
+    expect(shown()).toBe(true);
+    await topIs(rowsOf().find((r) => r.kind === 'day' && r.key !== rowsOf()[0]!.key)!.key);
+    expect(pill()).toBeNull();
+  });
+
+  it('scrolling draws only the floating day: the rows aren\'t drawn again, and the list keeps its extra data', async () => {
+    reduceMotion();
+    const renderMessage = jest.fn((row: { message: ChatMessage }) => <Text>{row.message.id}</Text>);
+    await render(<ChatList {...props} renderMessage={renderMessage} />);
+    await settle();
+    const drawn = renderMessage.mock.calls.length;
+    const extra = mockListProps.extraData;
+    await topIs('b');
+    await act(async () => mockListProps.onScrollBeginDrag());
+    await scroll();
+    await topIs('c');
+    await scroll();
+    await act(async () => jest.advanceTimersByTime(DAY_PILL_MS + 100));
+    expect(shown()).toBe(false);
+    expect(renderMessage.mock.calls.length).toBe(drawn);
+    expect(mockListProps.extraData).toBe(extra);
+  });
+
+  describe('on the web', () => {
+    const os = Platform.OS;
+    beforeEach(() => {
+      Platform.OS = 'web';
+    });
+    afterEach(() => {
+      Platform.OS = os;
+    });
+    const list = () => screen.getByTestId('floating-day-area');
+
+    it('shows only for scrolls that follow the person\'s wheel, pointer or finger on the list, not the list\'s own', async () => {
+      reduceMotion();
+      await render(<ChatList {...props} />);
+      await topIs('b');
+      // The list goes to the newest by itself, or follows a reply as it streams.
+      await scroll();
+      expect(shown()).toBe(false);
+      await act(async () => list().props.onWheel());
+      await scroll();
+      expect(shown()).toBe(true);
+      await act(async () => jest.advanceTimersByTime(DAY_PILL_MS + 100));
+      expect(shown()).toBe(false);
+      // Long after the wheel, a new message moves the list: still nothing.
+      await scroll();
+      expect(shown()).toBe(false);
+      await act(async () => list().props.onTouchStart());
+      await scroll();
+      expect(shown()).toBe(true);
+    });
+  });
+
   it('fades in and out, unless the phone asks for less motion', async () => {
     const timing = jest.spyOn(Animated, 'timing');
     reduceMotion(false);
@@ -287,8 +350,11 @@ describe('the floating day', () => {
     expect(shown()).toBe(true);
     await act(async () => jest.advanceTimersByTime(DAY_PILL_MS));
     expect(timing).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ toValue: 0 }));
+    // The phone is asked again once nothing on screen listens (lib/motion.ts shares one subscription).
+    await screen.unmount();
     reduceMotion();
     await render(<ChatList {...props} />);
+    await settle();
     // Until the phone has answered whether it wants less motion, nothing is shown to fade anyway.
     timing.mockClear();
     await act(async () => mockListProps.onScrollBeginDrag());
@@ -311,5 +377,15 @@ describe('which audio follows which', () => {
       msg({ id: '7', parts: [voice('g')] }),
     ]);
     expect(Object.fromEntries(chain)).toEqual({ a: 'b', b: 'c', c: 'd' });
+  });
+
+  it('never plays round for ever when the same audio comes back', () => {
+    const run = (...paths: string[]) => Object.fromEntries(audioChain(paths.map((p, i) => msg({ id: String(i), parts: [voice(p)] }))));
+    expect(run('a', 'a')).toEqual({});
+    expect(run('a', 'b', 'a')).toEqual({ a: 'b' });
+    expect(run('a', 'b', 'a', 'c')).toEqual({ a: 'b' });
+    // Across runs too: a text between them, then the same two the other way round.
+    const chain = audioChain([msg({ id: '1', parts: [voice('a')] }), msg({ id: '2', parts: [voice('b')] }), msg({ id: '3' }), msg({ id: '4', parts: [voice('b')] }), msg({ id: '5', parts: [voice('a')] })]);
+    expect(Object.fromEntries(chain)).toEqual({ a: 'b' });
   });
 });

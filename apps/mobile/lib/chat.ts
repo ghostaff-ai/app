@@ -100,18 +100,24 @@ export function dayOfRow(rows: ChatRow[], index: number): string | null {
 /**
  * Which audio plays after which, as in WhatsApp (lib/playback.ts): within a message its audios in order,
  * and the last one of a message hands over to the first of the very next message, if that one has any.
- * A message with none in between, or a deleted one, ends the run.
+ * A message with none in between, or a deleted one, ends the run. The same audio twice (a path that
+ * comes back) never links to one that would lead back to it, nor to itself: the run ends there instead
+ * of playing round for ever. The first link of a path is the one it keeps.
  */
 export function audioChain(messages: ChatMessage[]): Map<string, string> {
   const next = new Map<string, string>();
+  const leadsTo = (from: string, to: string) => {
+    for (let at: string | undefined = from; at !== undefined; at = next.get(at)) if (at === to) return true;
+    return false;
+  };
+  const link = (from: string | null, to: string | undefined) => {
+    if (from && to && !next.has(from) && !leadsTo(to, from)) next.set(from, to);
+  };
   let before: string | null = null;
   for (const m of messages) {
     const paths = m.deletedAt ? [] : m.parts.flatMap((p) => (isVoicePart(p) || isAudioPart(p) ? [p.path] : []));
-    if (before && paths[0]) next.set(before, paths[0]);
-    paths.forEach((p, i) => {
-      const after = paths[i + 1];
-      if (after) next.set(p, after);
-    });
+    link(before, paths[0]);
+    paths.forEach((p, i) => link(p, paths[i + 1]));
     before = paths[paths.length - 1] ?? null;
   }
   return next;

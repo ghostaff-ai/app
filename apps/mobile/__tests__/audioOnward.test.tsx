@@ -213,6 +213,42 @@ describe('an audio picks up where it was left', () => {
     expect(p.seekTo.mock.invocationCallOrder[0]!).toBeLessThan(p.play.mock.invocationCallOrder[0]!);
   });
 
+  it('until the seek back has landed, neither shows nor keeps the player\'s own 0:00', async () => {
+    await savePosition('org/a.m4a', 30);
+    await render(clip());
+    await settle();
+    // The player gets there a moment after it starts playing.
+    let land: () => void = () => {};
+    const seeking = (p: MockPlayer) => p.seekTo.mockImplementationOnce((t: number) => new Promise<void>((done) => (land = () => (p.set({ currentTime: t }), done()))));
+    for (const p of mockPlayers) seeking(p);
+    await fireEvent.press(screen.getByLabelText('Escuchar'));
+    const p = playerOf('org/a.m4a')!;
+    await waitFor(() => expect(p.seekTo).toHaveBeenCalledWith(30));
+    // Playing (as a fast player may report before its seek) at 0:00, more than KEEP_EVERY_MS since nothing.
+    await act(async () => p.set({ playing: true, currentTime: 0 }));
+    await act(async () => p.set({ playing: false }));
+    await settle();
+    expect(screen.getByText('0:30')).toBeTruthy();
+    expect(await stored()).toEqual([['org/a.m4a', 30]]);
+    await act(async () => land());
+    await waitFor(() => expect(p.play).toHaveBeenCalled());
+    expect(screen.getByText('0:30')).toBeTruthy();
+    await act(async () => p.set({ currentTime: 31 }));
+    expect(screen.getByText('0:31')).toBeTruthy();
+  });
+
+  it('leaving before the seek back lands keeps the place it had', async () => {
+    await savePosition('org/a.m4a', 30);
+    await render(clip());
+    await settle();
+    for (const p of mockPlayers) p.seekTo.mockImplementationOnce(() => new Promise<void>(() => {}));
+    await fireEvent.press(screen.getByLabelText('Escuchar'));
+    await waitFor(() => expect(playerOf('org/a.m4a')?.seekTo).toHaveBeenCalledWith(30));
+    await screen.unmount();
+    await settle();
+    expect(await stored()).toEqual([['org/a.m4a', 30]]);
+  });
+
   it('forgets its place once heard to the end, and starts over next time', async () => {
     await savePosition('org/a.m4a', 30);
     await savePosition('org/b.m4a', 12);

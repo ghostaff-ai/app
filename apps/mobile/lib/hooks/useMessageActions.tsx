@@ -15,7 +15,7 @@ import type { RecordedNote } from './useVoiceNote';
 /** The camera was refused; the chat's error line offers «Abrir ajustes» beside it (ChatError). */
 export const CAMERA_DENIED = 'Ghostaff no tiene permiso para usar la cámara.';
 
-// What you do with the messages of a chat, as in WhatsApp (docs/plans/ready/
+// What you do with the messages of a chat, as in WhatsApp (docs/plans/ongoing/
 // chat-like-whatsapp.md, phase 2), for General and every chat with an agent:
 // hold one for its menu (reactions, reply, copy, forward to an agent, pin,
 // edit, delete, select its text), swipe it to reply (the keyboard opens to write

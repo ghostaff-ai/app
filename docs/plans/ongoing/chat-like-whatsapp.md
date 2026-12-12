@@ -63,12 +63,12 @@ Phases 2 to 4 are written against that day's code when each starts.
 
 Álvaro, 2026-12-12, second round (the details of WhatsApp and Telegram that were missing), all my picks:
 
-- **The phone answers the hand** (`lib/haptics.ts`): a tick the moment a swipe crosses the point where it replies (it used to tap on letting go), a light tap as the message menu opens, and as a voice note starts and locks.
+- **The phone answers the hand** (`lib/haptics.ts`): a tick the moment a swipe crosses the point where it replies (it used to tap on letting go) and a light tap as the message menu opens. The light tap as a voice note starts and locks was already there; it now has its test.
 - **Two taps on a bubble react 👍**, as in Telegram: the same toggle as 👍 in the menu (`useMessageActions`), not on a deleted message or a reply still being written. A link, a photo, a quote or an audio's buttons keep their own taps, and a single tap waits for nothing.
 - **«Seleccionar texto»** in the menu of a message with text: its raw words on a page of their own (`SelectText`), to copy any part.
-- **The day floats at the top while scrolling** (`ChatList`): the day of the topmost message, gone 1.5 s after the scrolling stops; without the fade when the phone asks for less motion.
+- **The day floats at the top while scrolling** (`FloatingDay`): the day of the topmost message, gone 1.5 s after the scrolling stops, hidden while that day's own pill is at the top; without the fade when the phone asks for less motion. Only the person's scrolls show it (a drag on a phone; a wheel, pointer or finger on the web), never the list's own moves, and it redraws alone, not the list's rows.
 - **«Borrador: …» on Equipo's cards**: General's and each agent's, instead of the last line, «Borrador:» in the accent (`useDrafts`, read again whenever Equipo comes back into view).
-- **Voice notes play one after another**: when one ends and the very next message is an audio too (a person's note or an agent's audio), it starts (`audioChain`, `NextAudio` in `lib/playback.ts`). One that has scrolled far off the screen isn't drawn, so the run stops there.
+- **Voice notes play one after another**: when one ends and the very next message is an audio too (a person's note or an agent's audio), it starts (`audioChain`, `NextAudio` in `lib/playback.ts`); the same audio twice never loops. One that has scrolled far off the screen isn't drawn, so the run stops there.
 - **An audio picks up where it was left** (Álvaro's own ask): paused, every 2 s while it plays, when the chat is left and when the app goes to the background, its place is kept on the phone by its path (`lib/audioPositions.ts`, the last 50 audios); opened again it shows that place and plays on from it; heard to the end, it is forgotten.
 
 Not checked anywhere but a phone: recording itself (the browser pane blocks the microphone), the system's photo and document pickers, the camera, choosing a profile photo. Left for later: agents reading PDFs and other documents (business-brain.md, PR 2), a mini-player for a note while you leave the chat, «visto por» per person.

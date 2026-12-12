@@ -2,14 +2,15 @@ import type { ChatMessage } from '@ghostaff/shared';
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native';
 import { useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, Text, View } from 'react-native';
+import { type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, Text, View } from 'react-native';
 import type { Ticks } from '@/components/chat/Bubble';
+import { DAY_PILL_MS, DayPill, FloatingDay, type FloatingDayHandle } from '@/components/chat/FloatingDay';
 import { CaretDoubleDown, Icon } from '@/components/icons';
 import { audioChain, type ChatRow, chatRows, dayOfRow } from '@/lib/chat';
 import { NextAudio } from '@/lib/playback';
 import { usePalette } from '@/lib/theme';
 
-// A chat's list, as in WhatsApp (docs/plans/ready/chat-like-whatsapp.md),
+// A chat's list, as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md),
 // for General and every chat with an agent: a pill where each day starts,
 // «N mensajes sin leer» where the person left off, the messages in runs, and,
 // when they have scrolled up, a round button down to the newest with how many
@@ -21,29 +22,6 @@ import { usePalette } from '@/lib/theme';
 
 /** Further than this from the bottom, the person is reading back. */
 const AWAY = 160;
-/** The floating day stays this long after the scrolling stops. */
-export const DAY_PILL_MS = 1500;
-
-/** Whether the phone asks for less motion; the floating day then shows and hides without fading. */
-function useReducedMotion() {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then(setReduced).catch(() => {});
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
-    return () => sub.remove();
-  }, []);
-  return reduced;
-}
-
-/** The day pill: between days in the list, and floating at the top while scrolling. */
-function DayPill({ label }: { label: string }) {
-  return (
-    <View className="rounded-lg bg-chip px-3 py-1">
-      <Text className="text-footnote font-semibold text-muted">{label}</Text>
-    </View>
-  );
-}
-
 export function ChatList({
   messages,
   me,
@@ -95,37 +73,27 @@ export function ChatList({
   }, [startAt, rows]);
   const nextAudio = useMemo(() => audioChain(messages), [messages]);
 
-  // The floating day: the day of the topmost row on screen, shown while the person scrolls. Only a
-  // scroll they started counts on a phone (the list moves by itself to the newest, to a quote); the
-  // web's list has no drag to tell them apart.
-  const reduced = useReducedMotion();
-  const [topDay, setTopDay] = useState<string | null>(null);
-  const [dayShown, setDayShown] = useState(false);
-  const dayFade = useRef(new Animated.Value(0)).current;
-  const scrolling = useRef(Platform.OS === 'web');
-  const hideDay = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The floating day (FloatingDay), driven through its ref so the list doesn't render again as the
+  // person scrolls. A scroll counts as theirs within DAY_PILL_MS of their finger, wheel or pointer on the
+  // list; the list's own moves (opening at the newest, following a reply as it streams, a jump to a
+  // quote) don't show it.
+  const day = useRef<FloatingDayHandle>(null);
+  const touchedAt = useRef(-Infinity);
+  const touched = () => {
+    touchedAt.current = Date.now();
+  };
   const rowsNow = useRef(rows);
   rowsNow.current = rows;
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: Array<{ index: number | null; isViewable: boolean }> }) => {
     const top = Math.min(...viewableItems.filter((v) => v.isViewable && v.index !== null).map((v) => v.index as number));
-    if (Number.isFinite(top)) setTopDay(dayOfRow(rowsNow.current, top));
+    if (!Number.isFinite(top)) return;
+    // With a day's own pill at the top, a second one floating over it says nothing more.
+    day.current?.top(rowsNow.current[top]?.kind === 'day' ? null : dayOfRow(rowsNow.current, top));
   }).current;
-  const showDay = () => {
-    if (!scrolling.current) return;
-    setDayShown(true);
-    if (hideDay.current) clearTimeout(hideDay.current);
-    hideDay.current = setTimeout(() => {
-      setDayShown(false);
-      if (Platform.OS !== 'web') scrolling.current = false;
-    }, DAY_PILL_MS);
-  };
-  useEffect(() => {
-    if (reduced) dayFade.setValue(dayShown ? 1 : 0);
-    else Animated.timing(dayFade, { toValue: dayShown ? 1 : 0, duration: 200, useNativeDriver: Platform.OS !== 'web' }).start();
-  }, [dayShown, reduced, dayFade]);
-  useEffect(() => () => {
-    if (hideDay.current) clearTimeout(hideDay.current);
-  }, []);
+  // The web's list is a plain scrolling element, with no drag to tell its own moves from the person's.
+  const webInput = Platform.OS === 'web' ? { onWheel: touched, onPointerDown: touched, onTouchStart: touched, onTouchMove: touched } : {};
+  // A new array on every render would make the list drop every row it has drawn.
+  const listExtra = useMemo(() => [extraData, readByAll, flash], [extraData, readByAll, flash]);
 
   const [missed, setMissed] = useState(0);
   const seen = useRef(messages.length);
@@ -185,7 +153,7 @@ export function ChatList({
     const isAway = contentSize.height - (contentOffset.y + layoutMeasurement.height) > AWAY;
     left.current = { atEnd: !isAway, offset: contentOffset.y, anchor: list.current?.anchorVisibleContent({ hold: false }) };
     setAway(isAway);
-    showDay();
+    if (Date.now() - touchedAt.current < DAY_PILL_MS) day.current?.scrolled();
   };
 
   const ticksOf = (m: ChatMessage): Ticks | null => {
@@ -197,7 +165,7 @@ export function ChatList({
 
   return (
     <NextAudio.Provider value={nextAudio}>
-      <View className="flex-1">
+      <View testID="floating-day-area" className="flex-1" {...webInput}>
         <LegendList
           ref={list}
           data={rows}
@@ -218,7 +186,7 @@ export function ChatList({
             )
           }
           estimatedItemSize={64}
-          extraData={[extraData, readByAll, flash]}
+          extraData={listExtra}
           alignItemsAtEnd
           initialScrollAtEnd
           maintainScrollAtEnd
@@ -226,8 +194,10 @@ export function ChatList({
           onScroll={onScroll}
           onScrollBeginDrag={() => {
             dragged.current = true;
-            scrolling.current = true;
+            touched();
           }}
+          onScrollEndDrag={touched}
+          onMomentumScrollBegin={touched}
           onViewableItemsChanged={onViewableItemsChanged}
           scrollEventThrottle={64}
           // The web's list is a plain element that would print these as attributes.
@@ -235,19 +205,7 @@ export function ChatList({
           contentContainerStyle={{ paddingBottom: 12, paddingTop: 8 }}
           style={{ flex: 1 }}
         />
-        {topDay ? (
-          // Seen, not heard: the pills in the list say the same to a screen reader.
-          <Animated.View
-            testID="floating-day"
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            className="absolute left-0 right-0 top-2 items-center"
-            style={{ opacity: dayFade, display: reduced && !dayShown ? 'none' : 'flex' }}
-          >
-            <DayPill label={topDay} />
-          </Animated.View>
-        ) : null}
+        <FloatingDay ref={day} />
         {away ? (
           <Pressable
             testID="scroll-to-newest"
