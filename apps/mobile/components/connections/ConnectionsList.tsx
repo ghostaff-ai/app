@@ -228,6 +228,13 @@ export function ConnectionsList() {
           </ListSection>
         ) : null}
 
+        {/* Read keys for a system of the company's own (approvals-and-autonomy.md PR 1): owners only. */}
+        {owner ? (
+          <ListSection footer="Para que un sistema vuestro sepa qué ha respondido una persona antes de actuar.">
+            <ListRow testID="open-answer-keys" title="Claves de lectura" chevron onPress={() => router.push('/empresa/claves-lectura')} />
+          </ListSection>
+        ) : null}
+
         {guided.length > 0 ? (
           <ListSection header="Accesos de tus agentes" footer="Cada uno es el usuario propio de un agente en una app tuya. Solo ese agente lo usa.">
             {guidedRows({ items: guided, agents, agentsLoading, owner, engine, onRemoved: () => void reload() })}

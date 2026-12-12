@@ -47,6 +47,7 @@ const SCREEN_RULES: [RegExp, UsageScreen][] = [
   [/^\/$/, 'equipo'],
   [/^\/decisiones$/, 'decisiones'],
   [/^\/empresa\/conexiones(\/|$)/, 'empresa_conexiones'],
+  [/^\/empresa\/claves-lectura$/, 'empresa_conexiones'],
   [/^\/empresa\/memoria$/, 'empresa_memoria'],
   [/^\/empresa\/registro$/, 'empresa_registro'],
   [/^\/empresa\/externos(\/|$)/, 'empresa_externos'],

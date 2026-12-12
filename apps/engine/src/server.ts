@@ -5,6 +5,7 @@
 import { serve } from '@hono/node-server';
 import { createClient } from '@supabase/supabase-js';
 import { asPersonFactory } from './settings';
+import { supabaseAnswersStore } from './answers';
 import { GoogleAuth } from 'google-auth-library';
 import { supabaseAskStore } from './accountAsks';
 import { type AccountDeps, accessTokens, isLocalEngine, NotConfigured, supabaseAccountStore, supabaseRefreshLeases, timedFetch, toolsFor } from './accounts';
@@ -561,6 +562,7 @@ if (whatsappEnv || instagramEnv) {
 
 const app = createApp({
   store: supabaseStore(admin),
+  answers: { store: supabaseAnswersStore(admin) },
   vault,
   checks: {
     anthropic: (key) => checkAnthropicKey(key),
