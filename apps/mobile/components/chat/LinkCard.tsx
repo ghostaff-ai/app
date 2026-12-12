@@ -37,7 +37,7 @@ export function LinkCard({ url, mine }: { url: string; mine: boolean }) {
       onPress={open}
       className="mb-1 overflow-hidden rounded-lg"
       // As wide as the bubble's text, and never narrower than a readable card.
-      style={{ backgroundColor: mine ? c.mineSunk : 'rgba(0,0,0,0.05)', alignSelf: 'stretch', minWidth: 240 }}
+      style={{ backgroundColor: mine ? c.mineSunk : 'rgba(0,0,0,0.05)', alignSelf: 'stretch', minWidth: 220 }}
     >
       {preview.image ? <Image source={{ uri: preview.image }} style={{ width: '100%', height: 140 }} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
       <View className="px-2.5 py-2">

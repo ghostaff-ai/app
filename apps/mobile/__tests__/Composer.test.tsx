@@ -169,18 +169,31 @@ describe('Composer look', () => {
   it('puts the cursor in the box each time a reply starts, so the keyboard opens to write it', async () => {
     const focus = (TextInput as unknown as { prototype: { focus: jest.Mock } }).prototype.focus;
     focus.mockClear();
-    const view = (focusKey: string | null) => <Composer placeholder="Escribe aquí" names={names} onSend={onSend} focusKey={focusKey} />;
-    const { rerender } = await render(view(null));
-    expect(focus).not.toHaveBeenCalled();
-    await rerender(view('m1:1'));
-    expect(focus).toHaveBeenCalledTimes(1);
-    await rerender(view('m1:1'));
-    expect(focus).toHaveBeenCalledTimes(1);
-    // The same message replied to again: a new key, the cursor back in the box.
-    await rerender(view('m1:2'));
-    expect(focus).toHaveBeenCalledTimes(2);
-    await rerender(view(null));
-    expect(focus).toHaveBeenCalledTimes(2);
+    jest.useFakeTimers();
+    try {
+      const view = (focusKey: string | null) => <Composer placeholder="Escribe aquí" names={names} onSend={onSend} focusKey={focusKey} />;
+      const settle = () => act(async () => jest.advanceTimersByTime(100));
+      const { rerender } = await render(view(null));
+      await settle();
+      expect(focus).not.toHaveBeenCalled();
+      await rerender(view('m1:1'));
+      // Not in the same frame: the message menu «Responder» came from is still closing.
+      expect(focus).not.toHaveBeenCalled();
+      await settle();
+      expect(focus).toHaveBeenCalledTimes(1);
+      await rerender(view('m1:1'));
+      await settle();
+      expect(focus).toHaveBeenCalledTimes(1);
+      // The same message replied to again: a new key, the cursor back in the box.
+      await rerender(view('m1:2'));
+      await settle();
+      expect(focus).toHaveBeenCalledTimes(2);
+      await rerender(view(null));
+      await settle();
+      expect(focus).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('floats the read-only composer without a top line', async () => {

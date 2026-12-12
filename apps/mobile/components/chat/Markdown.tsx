@@ -172,7 +172,8 @@ const drawn = (tokens: Token[]) => tokens.filter((t) => t.type !== 'space' && t.
 /** Whether the last of these blocks ends in a line of text the stamp can sit on (not a rule). */
 function endsInText(tokens: Token[]): boolean {
   const last = drawn(tokens).at(-1);
-  if (!last || last.type === 'hr') return false;
+  // A rule or a code block's grey box: the stamp takes a row of its own under it.
+  if (!last || last.type === 'hr' || last.type === 'code') return false;
   if (last.type === 'list') {
     const item = (last as Tokens.List).items.at(-1);
     return !!item && endsInText(item.tokens.filter((t) => t.type !== 'checkbox'));
@@ -249,7 +250,6 @@ function Block({ token: t, names, tone, tail, stamp = false }: { token: Token; n
         <View className="rounded-lg bg-sunk p-3">
           <Text className="text-footnote text-ink" style={{ fontFamily: MONO }} selectable>
             {(t as Tokens.Code).text}
-            {stamp ? <StampRoom /> : null}
           </Text>
         </View>
       );

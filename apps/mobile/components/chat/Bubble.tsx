@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useState } from 'react';
-import { type LayoutChangeEvent, Platform, Pressable, Text, type TextProps, View } from 'react-native';
+import { type LayoutChangeEvent, Platform, Pressable, Text, type TextProps, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { Check, Checks, Icon } from '@/components/icons';
 import { usePalette, useScheme } from '@/lib/theme';
@@ -39,22 +39,26 @@ export function StampRoom({ inline = true }: { inline?: boolean }) {
  * A Text as wide as its longest line. Android measures wrapped text as wide as the room it
  * was offered, whatever its lines take, so a bubble of two short lines stood a hand wider
  * than its words (iOS and the web measure the lines). Once laid out, it takes the width of
- * its longest line; `hugKey` changes with the text, so a reply still being written measures
- * again.
+ * its longest line, and measures again when `hugKey` (its words) or the window's width
+ * changes. While a reply is still being written its words change on every piece; the last
+ * width stays as a floor until the new one is measured, so the bubble only grows instead of
+ * flicking wide and narrow. A narrower window drops it at once: it would run off the screen.
  */
 export function HugText({ hugKey, style, onTextLayout, ...props }: TextProps & { hugKey: string }) {
-  const [hug, setHug] = useState<{ key: string; width: number } | null>(null);
+  const room = useWindowDimensions().width;
+  const [hug, setHug] = useState<{ key: string; room: number; width: number | null } | null>(null);
   if (Platform.OS !== 'android') return <Text style={style} onTextLayout={onTextLayout} {...props} />;
-  const width = hug?.key === hugKey ? hug.width : undefined;
+  const settled = hug?.key === hugKey && hug.room === room;
+  const fit = settled ? (hug.width === null ? null : { width: hug.width }) : hug?.width && hug.room === room ? { minWidth: hug.width } : null;
   return (
     <Text
       {...props}
-      style={width === undefined ? style : [style, { width }]}
+      style={fit ? [style, fit] : style}
       onTextLayout={(e) => {
         onTextLayout?.(e);
+        if (settled) return;
         const lines = e.nativeEvent.lines;
-        if (width !== undefined || lines.length < 2) return;
-        setHug({ key: hugKey, width: Math.ceil(Math.max(...lines.map((l) => l.width))) + 1 });
+        setHug({ key: hugKey, room, width: lines.length < 2 ? null : Math.ceil(Math.max(...lines.map((l) => l.width))) + 1 });
       }}
     />
   );

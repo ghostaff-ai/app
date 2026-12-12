@@ -129,7 +129,11 @@ export function Composer({
     };
   }, [draftKey]);
   useEffect(() => {
-    if (focusKey) input.current?.focus();
+    if (!focusKey) return;
+    // After the frame: «Responder» comes from the message menu, and iOS ignores a focus
+    // asked for while that menu is still closing.
+    const t = setTimeout(() => input.current?.focus(), 50);
+    return () => clearTimeout(t);
   }, [focusKey]);
   const modeRef = useRef<Mode>('idle');
   const slide = useRef(new Animated.Value(0)).current;

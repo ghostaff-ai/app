@@ -73,6 +73,17 @@ describe('a bubble that fits its words', () => {
     expect(screen.getByTestId('stamp-room').props.style).toMatchObject({ alignSelf: 'flex-end' });
   });
 
+  it('gives the time a row of its own under a code block, not on its grey box', async () => {
+    await render(<MessageView message={agentMsg({ parts: [{ type: 'text', text: 'Así:\n\n```\nnpm test\n```' }] })} mine={false} showAuthor names={[]} />);
+    expect(screen.getByTestId('stamp-room').props.style).toMatchObject({ alignSelf: 'flex-end' });
+  });
+
+  it('leaves room as wide as the stamp measured itself, «editado» included', async () => {
+    await render(<MessageView message={msg()} mine showAuthor names={[]} />);
+    await act(async () => screen.getByTestId('stamp-float').props.onLayout({ nativeEvent: { layout: { width: 101.2, height: 14, x: 0, y: 0 } } }));
+    expect(screen.getByTestId('stamp-room').props.style).toMatchObject({ width: 102 + 6 });
+  });
+
   it('keeps the time under a card an agent drew after its words', async () => {
     const parts = [
       { type: 'text', text: '¿Lo mando?' },
@@ -102,12 +113,34 @@ describe('a bubble that fits its words', () => {
     });
 
     it('leaves one line alone, and measures again when the words change', async () => {
-      const { rerender } = await render(<MessageView message={msg()} mine showAuthor names={[]} />);
+      const say = (text: string) => <MessageView message={msg({ parts: [{ type: 'text', text }] })} mine showAuthor names={[]} />;
+      const style = (text: string) => JSON.stringify(screen.getByText(text).props.style ?? null);
+      const { rerender } = await render(say('Mañana abro yo'));
       await act(async () => screen.getByText('Mañana abro yo').props.onTextLayout(lines([120])));
-      expect(JSON.stringify(screen.getByText('Mañana abro yo').props.style ?? null)).not.toContain('width');
-      await act(async () => screen.getByText('Mañana abro yo').props.onTextLayout(lines([200, 50])));
-      await rerender(<MessageView message={msg({ parts: [{ type: 'text', text: 'Mañana abro yo, y cierro' }] })} mine showAuthor names={[]} />);
-      expect(JSON.stringify(screen.getByText('Mañana abro yo, y cierro').props.style ?? null)).not.toContain('width');
+      expect(style('Mañana abro yo')).not.toContain('idth');
+      await rerender(say('Mañana abro yo, y cierro'));
+      await act(async () => screen.getByText('Mañana abro yo, y cierro').props.onTextLayout(lines([200, 50])));
+      expect(style('Mañana abro yo, y cierro')).toContain('"width":201');
+      // Until it has measured again, the last width stays a floor: a reply being written grows, never flickers.
+      await rerender(say('Mañana abro yo, y cierro a las tres'));
+      expect(style('Mañana abro yo, y cierro a las tres')).toContain('"minWidth":201');
+      expect(style('Mañana abro yo, y cierro a las tres')).not.toContain('"width"');
+    });
+
+    it('lets go of its width at once when the window narrows', async () => {
+      const { Dimensions } = require('react-native');
+      const window = Dimensions.get('window');
+      const resize = (width: number) => act(async () => Dimensions.set({ window: { ...window, width }, screen: { ...window, width } }));
+      await resize(800);
+      try {
+        await render(<MessageView message={msg()} mine showAuthor names={[]} />);
+        await act(async () => screen.getByText('Mañana abro yo').props.onTextLayout(lines([700, 300])));
+        expect(JSON.stringify(screen.getByText('Mañana abro yo').props.style)).toContain('"width":701');
+        await resize(400);
+        expect(JSON.stringify(screen.getByText('Mañana abro yo').props.style ?? null)).not.toContain('701');
+      } finally {
+        await resize(window.width);
+      }
     });
   });
 });

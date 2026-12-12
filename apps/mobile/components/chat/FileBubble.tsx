@@ -73,7 +73,7 @@ function DocumentCard({ part, mine }: { part: DocumentPart; mine: boolean }) {
         void openFile(part.path, part.name).finally(() => setBusy(false));
       }}
       className="mb-1 flex-row items-center overflow-hidden rounded-xl px-2 py-2"
-      style={{ alignSelf: 'stretch', minWidth: 250, backgroundColor: mine ? c.mineSunk : c.sunk }}
+      style={{ alignSelf: 'stretch', minWidth: 220, backgroundColor: mine ? c.mineSunk : c.sunk }}
     >
       <View className="h-11 w-9 items-center justify-center rounded-md" style={{ backgroundColor: ext === 'PDF' ? '#E24B4A' : ext.startsWith('XLS') || ext === 'CSV' ? '#1D9E75' : ext.startsWith('DOC') ? '#378ADD' : '#888780' }}>
         <Text className="text-[9px] font-bold text-white">{ext.slice(0, 4)}</Text>
