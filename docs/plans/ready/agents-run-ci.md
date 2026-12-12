@@ -25,6 +25,8 @@ Ours has no such gap: the engine alone holds the key, and a run gets a one-hour 
 
 ## Moving the Releaser
 
+It moves with the wake-ups of [agent-wake-ups.md](agent-wake-ups.md) (a decision answered, the end of a CI run), so it no longer polls on a clock.
+
 1. Its row from `proyectos/ordago/agentes/releaser.yaml`: hourly, 2-hour timeout, large size, `ordago-apps` with `write`, `prs`, `ci` and `workflows`; its Firestore read in `ordago-prod` and `ordago-beta` through Órdago's Google Cloud account (the legacy yaml's `gcp`; Firestore was not reachable for Orgánico, see [ordago-agents-in-ghostaff.md](../ongoing/ordago-agents-in-ghostaff.md)).
 2. The reviewer of `ordago-apps` already accepts `ghostaff-registro[bot]`'s PRs (`ordago-app/ops`).
 3. One turn checked with no release open and one step of a real release, then its legacy timetable goes off.
