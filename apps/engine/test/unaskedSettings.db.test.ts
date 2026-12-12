@@ -17,6 +17,7 @@ describe.skipIf(!url || !key)('the main agent proposing on its own, on Postgres'
   const main = randomUUID();
   const redes = randomUUID();
   const cuentas = randomUUID();
+  const hiddenRoutine = randomUUID();
   const users: string[] = [];
 
   beforeAll(async () => {
@@ -38,6 +39,7 @@ describe.skipIf(!url || !key)('the main agent proposing on its own, on Postgres'
         { id: redes, org_id: orgId, name: 'Redes', ghost: 'redes', department: 'marketing', is_main: false, member_default: 'read' },
         { id: cuentas, org_id: orgId, name: 'Cuentas', ghost: 'finanzas', department: 'finanzas', is_main: false, member_default: 'none' },
       ]),
+      await admin.from('agent_routines').insert({ id: hiddenRoutine, org_id: orgId, agent_id: cuentas, created_by: ana, title: 'Cierre', instruction: 'Cierra el mes', kind: 'days', hour: 9 }),
       await admin.from('invitations').insert({ org_id: orgId, email: `carla-${orgId}@example.test`, role: 'member', invited_by: ana, invited_by_name: 'Ana' }),
     ]) {
       if (r.error) throw r.error;
@@ -60,6 +62,14 @@ describe.skipIf(!url || !key)('the main agent proposing on its own, on Postgres'
     expect(said.members).toHaveLength(2);
   });
 
+  it('leaves out the routines of an agent some member may not see', async () => {
+    const tools = unaskedSettingsTools(admin, orgId, main, true);
+    const read = JSON.parse((await tools.run('settings_read', {})).content as string) as { routines: unknown[] };
+    expect(read.routines).toEqual([]);
+    expect(JSON.parse((await tools.run('settings_read_routines', {})).content as string)).toEqual([]);
+    await expect(tools.describe!('settings_pause_routine', { routine_id: hiddenRoutine, paused: true })).rejects.toThrow(/ninguna tarea programada/);
+  });
+
   it('refuses a proposal about an agent some member may not see, and describes one about an agent all of them see', async () => {
     const tools = unaskedSettingsTools(admin, orgId, main, true);
     await expect(tools.describe!('settings_agent_reports_to', { agent_id: cuentas, user_id: users[0] })).rejects.toThrow(/ningún agente con ese id/);
@@ -69,6 +79,8 @@ describe.skipIf(!url || !key)('the main agent proposing on its own, on Postgres'
   it('sees every agent once nobody but the owners is in it', async () => {
     await admin.from('memberships').delete().eq('org_id', orgId).eq('user_id', users[1]!);
     const read = await unaskedSettingsTools(admin, orgId, main, true).run('settings_read', {});
-    expect((JSON.parse(read.content as string) as { agents: Array<{ name: string }> }).agents.map((a) => a.name).sort()).toEqual(['Cuentas', 'Dirección', 'Redes']);
+    const said = JSON.parse(read.content as string) as { agents: Array<{ name: string }>; routines: Array<{ title: string }> };
+    expect(said.agents.map((a) => a.name).sort()).toEqual(['Cuentas', 'Dirección', 'Redes']);
+    expect(said.routines.map((r) => r.title)).toEqual(['Cierre']);
   });
 });
