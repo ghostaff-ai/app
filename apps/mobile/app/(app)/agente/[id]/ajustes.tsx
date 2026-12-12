@@ -1,28 +1,35 @@
 import { describeError, followsAgent } from '@ghostaff/shared';
 import type { Agent, AgentAccess, OrgMember, Routine } from '@ghostaff/shared';
-import { deleteAgent, getAgent, listAgentAccess, listMembers, listRoutines, setAgentFillsSpare } from '@ghostaff/shared/services';
+import { agentJob, deleteAgent, getAgent, listAgentAccess, listMembers, listRoutines, setAgentFillsSpare } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, Switch, Text, View } from 'react-native';
-import { Bell, Brain, Clock, Eye, Lightning, LinkSimple, Prohibit, User } from '@/components/icons';
+import { Image, ScrollView, Switch, Text, View } from 'react-native';
+import { Avatar } from '@/components/chat/Message';
+import { Bell, Brain, Clock, Eye, FolderSimple, Lightning, LinkSimple, Prohibit, Target, User } from '@/components/icons';
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice, RowIcon } from '@/components/ui';
-import { useMyLevels } from '@/lib/hooks/useChat';
+import { useChatMembers, useMyLevels } from '@/lib/hooks/useChat';
 import { RUNS, seenLine, toolsLine, whenLine } from '@/lib/agentSheet';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { usePushSettings } from '@/lib/hooks/usePushSettings';
+import { useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
+import { GHOSTS } from '@/lib/team';
 
-// An agent's sheet, behind the gear on top of its page (agent-sheet.md, Álvaro 2026-12-12): everything
-// about how it is set, each line with its value so it reads without opening anything. Who it answers
-// to (one person, who gets everything it says), when it works (its own timetable and its scheduled
+// An agent's sheet, the one screen about it, opened by tapping its chat's header (agent-sheet.md,
+// Álvaro 2026-12-12): its ghost and job, then everything about how it is set, each line with
+// its value so it reads without opening anything. Who it answers to (one person, who gets everything it says), when it works (its own timetable and its scheduled
 // tasks), who may see it, what it works with, and how it runs. An owner opens each line to change it;
-// the main agent can propose the same changes (rule 6). Then what is the person's own (its memory,
-// whether it tells them what it says: on by default only when it answers to them, switched right here),
-// extra runs and removing it (two taps, so not by accident).
+// the main agent can propose the same changes (rule 6). Then what it keeps (its goals and lists, on
+// agente/[id].tsx; on a desktop they stand beside the chat instead; its memory, its chat's files), whether
+// it tells the person what it says (on by default only when it answers to them, switched right here), who
+// is in its chat and how each takes part, as in a WhatsApp group's info (everyone who sees the agent sees
+// them), extra runs and removing it, which deletes its chat too (two taps, so not by accident).
+// `?thread=<chat>` is its chat, for the files; without it that row isn't there.
 
 export default function AjustesDelAgente() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, thread } = useLocalSearchParams<{ id: string; thread?: string }>();
+  const desktop = useIsDesktop();
   const { active } = useActiveOrg();
   const orgId = active?.id ?? null;
   const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
@@ -35,6 +42,9 @@ export default function AjustesDelAgente() {
   const [busy, setBusy] = useState(false);
   const { levels, reload: reloadLevels } = useMyLevels(orgId);
   const { session } = useAuth();
+  const me = session?.user.id ?? null;
+  const chat = useChatMembers(id ?? null);
+  const reloadChat = chat.reload;
   const push = usePushSettings();
   const owner = active?.role === 'owner' && !!agent && active.id === agent.orgId;
   // A late answer about another agent is dropped.
@@ -63,8 +73,9 @@ export default function AjustesDelAgente() {
   useFocusEffect(
     useCallback(() => {
       void reloadLevels();
+      void reloadChat();
       void load();
-    }, [reloadLevels, load]),
+    }, [reloadLevels, reloadChat, load]),
   );
   // Who may see it is the owners' to read (list_agent_access refuses anyone else).
   useEffect(() => {
@@ -82,7 +93,7 @@ export default function AjustesDelAgente() {
   const unknown = 'No se ha podido leer';
   const canTalk = level === 'talk' && agent.runner !== 'ordago_job';
   const onRunner = agent.runner === 'ghostaff' || agent.isMain;
-  const hears = push.settings ? followsAgent(push.settings, agent, session?.user.id ?? null) : false;
+  const hears = push.settings ? followsAgent(push.settings, agent, me) : false;
 
   const toggleFills = async (on: boolean) => {
     setError(null);
@@ -110,7 +121,15 @@ export default function AjustesDelAgente() {
 
   return (
     <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-12">
-      <Stack.Screen options={{ title: `Ficha de ${agent.name}` }} />
+      <Stack.Screen options={{ title: '' }} />
+      <View testID="agent-sheet" className="items-center">
+        <Image source={GHOSTS[agent.ghost].picture} style={{ width: 96, height: 96 }} resizeMode="contain" accessibilityIgnoresInvertColors />
+        <Text accessibilityRole="header" className="mt-3 font-display text-title2 text-ink">
+          {agent.name}
+        </Text>
+        <Text className="mt-1 text-center text-base text-muted">{agentJob(agent)}</Text>
+      </View>
+
       <ListSection footer={reportsTo ? `A ${reportsTo} le llega todo lo que ${agent.name} dice en su chat, aunque no lo abra.` : undefined}>
         <ListRow
           testID="agent-reports-to"
@@ -137,8 +156,6 @@ export default function AjustesDelAgente() {
             chevron
             onPress={() => router.push(`/acceso/${agent.id}`)}
           />
-        ) : level ? (
-          <ListRow leading={<RowIcon icon={Eye} />} title="Tú" subtitle={level === 'talk' ? `Puedes hablar con ${agent.name}` : level === 'read' ? `Puedes ver a ${agent.name}` : `No ves a ${agent.name}`} />
         ) : null}
         <ListRow
           testID="agent-tools"
@@ -152,6 +169,16 @@ export default function AjustesDelAgente() {
       </ListSection>
 
       <ListSection>
+        {desktop ? null : (
+          <ListRow
+            testID="agent-desk"
+            leading={<RowIcon icon={Target} />}
+            title="Metas y datos"
+            subtitle={`Cómo va ${agent.name}, lo que te espera y lo último que ha hecho`}
+            chevron
+            onPress={() => router.push(`/agente/${agent.id}`)}
+          />
+        )}
         {agent.runner === 'chat' ? (
           // What it keeps for itself, for whoever may see it (agent-context.md PR 2, decision 7).
           <ListRow
@@ -161,6 +188,16 @@ export default function AjustesDelAgente() {
             subtitle={`Lo que ${agent.name} recuerda para hacer su trabajo`}
             chevron
             onPress={() => router.push(`/agente/${agent.id}/memoria`)}
+          />
+        ) : null}
+        {thread ? (
+          <ListRow
+            testID="agent-files"
+            leading={<RowIcon icon={FolderSimple} />}
+            title="Archivos"
+            subtitle="Fotos y documentos de su chat"
+            chevron
+            onPress={() => router.push(`/archivos?thread=${thread}`)}
           />
         ) : null}
         {/* The person's own pushes from this agent (decision-notifications.md, «Settings»), for whoever sees it:
@@ -193,6 +230,25 @@ export default function AjustesDelAgente() {
         />
       </ListSection>
 
+      {chat.error ? (
+        <ErrorText>{chat.error}</ErrorText>
+      ) : chat.members.length ? (
+        <ListSection
+          header="En su chat"
+          footer={`${agent.name} contesta a todo lo que se escribe en su chat. Si mencionas a otro agente con @, también contesta ahí, si puedes hablar con él.`}
+        >
+          {chat.members.map((m) => (
+            <ListRow
+              key={m.userId}
+              testID={`agent-member-${m.userId}`}
+              leading={<Avatar name={m.displayName} id={m.userId} size={32} />}
+              title={m.userId === me ? `${m.displayName} (tú)` : m.displayName}
+              subtitle={m.role === 'owner' ? 'Propietario · escribe' : m.level === 'talk' ? 'Escribe' : 'Solo lee'}
+            />
+          ))}
+        </ListSection>
+      ) : null}
+
       {owner && (onRunner || !agent.isMain) ? (
         <ListSection>
           {onRunner ? (
@@ -221,6 +277,7 @@ export default function AjustesDelAgente() {
       ) : null}
       {owner && !agent.isMain && confirming ? (
         <View className="mt-3">
+          <Text className="mb-3 text-center text-footnote text-muted">Se borra también su chat, para todos.</Text>
           <Button label={`Sí, quitar a ${agent.name}`} variant="danger" busy={busy} onPress={() => void remove()} />
         </View>
       ) : null}

@@ -234,7 +234,7 @@ describe('collectionTools', () => {
     const db = store();
     const { r, commits } = repo({});
     const out = await collectionTools(deps(db), r, ctx).run(COLLECTION_WRITE, { nombre: 'organizadores', yaml: NEW });
-    expect(out).toEqual({ content: 'Guardada: «Organizadores», 1 elemento. Ya se ve en tu mesa.', isError: false });
+    expect(out).toEqual({ content: 'Guardada: «Organizadores», 1 elemento. Ya se ve en tus «Metas y datos».', isError: false });
     expect(commits).toEqual([{ message: `colecciones: ${PATH} (Comercial (por Ana))`, files: [{ path: PATH, content: NEW }] }]);
     expect(db.set.map((c) => c.name)).toEqual(['organizadores']);
   });

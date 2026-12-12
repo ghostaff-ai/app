@@ -125,8 +125,8 @@ describe('a photo proposal on its screen', () => {
   it('asks in plain words, draws the block under the question with why, and says what adding it does', async () => {
     mockCard = { card: proposal, error: null };
     await render(<CardView kind="foto" id="g2" />);
-    expect(screen.getByText('¿Quieres ver «Proveedores de la pulsera» en la mesa de Dirección?')).toBeTruthy();
-    expect(screen.getByText(/Si lo añades, este bloque se queda en la mesa de Dirección/)).toBeTruthy();
+    expect(screen.getByText('¿Quieres ver «Proveedores de la pulsera» en las metas y datos de Dirección?')).toBeTruthy();
+    expect(screen.getByText(/Si lo añades, este bloque se queda en «Metas y datos» de Dirección/)).toBeTruthy();
     expect(screen.getByTestId('photo-series')).toBeTruthy();
     expect(screen.getByText('Ver de un vistazo qué proveedor ha contestado.')).toBeTruthy();
     expect(screen.getByTestId('choice-ok')).toHaveTextContent('Añadir');

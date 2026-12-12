@@ -28,7 +28,7 @@ jest.mock('expo-haptics', () => ({
 describe('a photo proposal in the deck', () => {
   it('draws the block it proposes and says why, open, in the deck', async () => {
     await render(<DecisionDeck cards={[card]} onMove={jest.fn()} top={0} onClose={jest.fn()} />);
-    expect(screen.getByText('¿Quieres ver «Alcance por semana» en la mesa de Redes?')).toBeTruthy();
+    expect(screen.getByText('¿Quieres ver «Alcance por semana» en las metas y datos de Redes?')).toBeTruthy();
     expect(screen.getByTestId('photo-series')).toBeTruthy();
     expect(screen.getByText('Para ver si los reels van a más.')).toBeTruthy();
   });

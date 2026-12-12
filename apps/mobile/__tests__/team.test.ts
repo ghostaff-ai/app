@@ -31,12 +31,12 @@ describe('agentSubtitle', () => {
   });
 
   it('gives a hint on a phone when the name already says the department, as the main agent’s does', () => {
-    expect(agentSubtitle({ name: 'Dirección', department: 'direccion' })).toBe('Toca para ver su mesa');
-    expect(agentSubtitle({ name: ' finanzas', department: 'finanzas' })).toBe('Toca para ver su mesa');
+    expect(agentSubtitle({ name: 'Dirección', department: 'direccion' })).toBe('Toca para ver su ficha');
+    expect(agentSubtitle({ name: ' finanzas', department: 'finanzas' })).toBe('Toca para ver su ficha');
   });
 
-  it('gives no hint on a desktop, where the desk stands beside the chat', () => {
-    expect(agentSubtitle({ name: 'Dirección', department: 'direccion' }, true)).toBeNull();
+  it('hints at a click on a desktop', () => {
+    expect(agentSubtitle({ name: 'Dirección', department: 'direccion' }, true)).toBe('Haz clic para ver su ficha');
     expect(agentSubtitle({ name: 'Pedidos', department: 'producto' }, true)).toBe('Producto');
   });
 });

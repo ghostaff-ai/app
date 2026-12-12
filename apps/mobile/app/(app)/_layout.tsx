@@ -87,7 +87,7 @@ export default function AppLayout() {
         <Stack.Screen name="bandeja/[id]" options={{ title: 'Bandeja', headerShown: false }} />
         <Stack.Screen name="memoria/[...path]" options={{ title: '' }} />
         <Stack.Screen name="agente/[id]" options={{ title: '' }} />
-        <Stack.Screen name="agente/[id]/ajustes" options={{ title: 'Ajustes' }} />
+        <Stack.Screen name="agente/[id]/ajustes" options={{ title: '' }} />
         <Stack.Screen name="agente/[id]/memoria" options={{ title: '' }} />
         <Stack.Screen name="agente/[id]/notificaciones" options={{ title: 'Notificaciones' }} />
         <Stack.Screen name="agente/[id]/memoria/[...path]" options={{ title: '' }} />

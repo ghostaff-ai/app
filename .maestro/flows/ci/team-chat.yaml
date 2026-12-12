@@ -47,26 +47,36 @@ name: An owner writes to Dirección and sees her answer arrive
 - extendedWaitUntil:
     visible: ${output.reply}
     timeout: 30000
-# Her ghost beside the answer opens her desk, as it does in any chat; «Chat» on top goes back.
+# Her ghost beside the answer opens her sheet, as her name on top does: how she is set and who is in her chat.
 - tapOn:
     id: "message-agent-face"
 - extendedWaitUntil:
     visible:
-      id: "agent-page"
+      id: "agent-sheet"
     timeout: 20000
-- tapOn:
-    id: "agent-write"
+- back
 - extendedWaitUntil:
     visible: ${output.reply}
     timeout: 20000
-# Her name on top opens the chat's info, as a WhatsApp group's: who is in it and how each takes part.
 - tapOn:
     id: "chat-agent"
 - extendedWaitUntil:
-    visible: "En este chat"
+    visible:
+      id: "agent-sheet"
     timeout: 20000
-- assertVisible:
-    id: "chat-info-agent"
+# What she keeps is one tap away in it.
+- scrollUntilVisible:
+    element:
+      id: "agent-desk"
+- tapOn:
+    id: "agent-desk"
+- extendedWaitUntil:
+    visible:
+      id: "agent-page"
+    timeout: 20000
+- back
+- scrollUntilVisible:
+    element: "En su chat"
 - back
 - extendedWaitUntil:
     visible: ${output.reply}
