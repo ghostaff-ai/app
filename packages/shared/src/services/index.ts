@@ -1901,6 +1901,7 @@ interface MessageRow {
   reply_to?: string | null;
   edited_at?: string | null;
   deleted_at?: string | null;
+  retry_at?: string | null;
   created_at: string;
 }
 
@@ -1919,11 +1920,12 @@ export function messageFromRow(r: MessageRow): ChatMessage {
     replyTo: r.reply_to ?? null,
     editedAt: r.edited_at ?? null,
     deletedAt: r.deleted_at ?? null,
+    retryAt: r.retry_at ?? null,
     createdAt: r.created_at,
   };
 }
 
-export const MESSAGE_COLUMNS = 'id, thread_id, author_kind, author_user, author_agent, author_name, parts, state, steps, routine_id, reply_to, edited_at, deleted_at, created_at';
+export const MESSAGE_COLUMNS = 'id, thread_id, author_kind, author_user, author_agent, author_name, parts, state, steps, routine_id, reply_to, edited_at, deleted_at, retry_at, created_at';
 
 /** A thread's latest messages, oldest first. */
 export async function listMessages(client: SupabaseClient, threadId: string, limit = 300): Promise<ChatMessage[]> {

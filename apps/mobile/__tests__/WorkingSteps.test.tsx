@@ -38,4 +38,11 @@ describe('WorkingSteps', () => {
     const { toJSON } = await render(<WorkingSteps steps={[]} state="done" hasText still />);
     expect(toJSON()).toBeNull();
   });
+
+  it('while it waits for an AI account, says so whole and does not open', async () => {
+    const said = 'Las cuentas de IA de la organización han llegado a su límite de uso. Te contesto mañana a las 9:00, sin que tengas que escribir nada';
+    await render(<WorkingSteps steps={[said]} state="working" hasText={false} paused still={false} />);
+    expect(screen.getByText(said)).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
 });

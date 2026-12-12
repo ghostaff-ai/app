@@ -68,7 +68,6 @@ const gestures = native || touchWeb;
 /** Once the person has used a gesture the hint under the buttons goes, on this phone. */
 const LEARNED = 'ghostaff.deckGestures';
 
-
 function useGesturesLearned(): [boolean, () => void] {
   const [learned, setLearned] = useState(true);
   useEffect(() => {

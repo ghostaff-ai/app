@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import type { ChatMessage } from '@ghostaff/shared';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Animated, Easing, Platform, View } from 'react-native';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { useReducedMotion } from '@/lib/motion';
@@ -8,8 +9,9 @@ import { usePalette } from '@/lib/theme';
 // The agent's ghost beside its reply, alive while it works
 // (agent-working-look.md, decision 1): it floats with a glow that beats while
 // it thinks, leans toward the text while it writes, and smiles for a moment
-// when it finishes (its `happy` picture, as in the decision deck). A reply
-// that was already finished when it showed gets the ghost as always. `still`
+// when it finishes (its `happy` picture, as in the decision deck); not when it
+// could not finish. A reply that was already finished when it showed, or one
+// waiting for an AI account to come back (`paused`), gets the ghost as always. `still`
 // (the phone asks for less motion): no float, no glow, no lean; the smile
 // still shows, without the pop.
 
@@ -19,11 +21,26 @@ const GLOW = SIZE + 20;
 /** How long the smile stays once the reply is finished. */
 export const SMILE_MS = 2600;
 
-export function WorkingFace({ ghost, working, writing, still: stillProp }: { ghost: GhostId; working: boolean; writing: boolean; still?: boolean }) {
+export function WorkingFace({
+  ghost,
+  state,
+  paused = false,
+  writing,
+  still: stillProp,
+}: {
+  ghost: GhostId;
+  state: ChatMessage['state'];
+  paused?: boolean;
+  writing: boolean;
+  still?: boolean;
+}) {
   const c = usePalette();
   const reduced = useReducedMotion();
   const still = stillProp ?? reduced;
-  const smiling = useSmileWhenDone(working);
+  const working = state === 'working' && !paused;
+  // One gradient per glow: on the web every bubble shares one page, where an id must be unique.
+  const gradient = `working-glow-${useId().replace(/[^\w-]/g, '')}`;
+  const smiling = useSmileWhenDone(state);
   const float = useLoop(working && !still, 900);
   const glow = useLoop(working && !still, 900);
   const pop = useRef(new Animated.Value(1)).current;
@@ -57,12 +74,12 @@ export function WorkingFace({ ghost, working, writing, still: stillProp }: { gho
         >
           <Svg width={GLOW} height={GLOW}>
             <Defs>
-              <RadialGradient id="working-glow" cx="50%" cy="50%" r="50%">
+              <RadialGradient id={gradient} cx="50%" cy="50%" r="50%">
                 <Stop offset="0" stopColor={c.chatAccent} stopOpacity={0.5} />
                 <Stop offset="1" stopColor={c.chatAccent} stopOpacity={0} />
               </RadialGradient>
             </Defs>
-            <Circle cx={GLOW / 2} cy={GLOW / 2} r={GLOW / 2} fill="url(#working-glow)" />
+            <Circle cx={GLOW / 2} cy={GLOW / 2} r={GLOW / 2} fill={`url(#${gradient})`} />
           </Svg>
         </Animated.View>
       ) : null}
@@ -80,18 +97,18 @@ export function WorkingFace({ ghost, working, writing, still: stillProp }: { gho
   );
 }
 
-/** True for SMILE_MS after `working` turns false, only if it was true while mounted. */
-function useSmileWhenDone(working: boolean): boolean {
+/** True for SMILE_MS once the reply goes from working to done while mounted. */
+function useSmileWhenDone(state: ChatMessage['state']): boolean {
   const [smiling, setSmiling] = useState(false);
-  const was = useRef(working);
+  const was = useRef(state);
   useEffect(() => {
-    const finished = was.current && !working;
-    was.current = working;
+    const finished = was.current === 'working' && state === 'done';
+    was.current = state;
     if (!finished) return;
     setSmiling(true);
     const t = setTimeout(() => setSmiling(false), SMILE_MS);
     return () => clearTimeout(t);
-  }, [working]);
+  }, [state]);
   return smiling;
 }
 

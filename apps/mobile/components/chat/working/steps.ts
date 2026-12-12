@@ -39,15 +39,30 @@ export function workingHeadline(now: string): string {
 
 /**
  * What the agent is doing now, as its chat's header says it under its name
- * (agent-working-look.md, decision 4): from its latest reply still working,
- * or null when none is.
+ * (agent-working-look.md, decision 4): from its latest reply at work, or null
+ * when none is. A reply waiting for an AI account to come back isn't at work.
  */
 export function agentAtWork(messages: ChatMessage[], agentId: string): string | null {
+  const m = latestAtWork(messages, (m) => m.authorAgentId === agentId);
+  return m ? headlineOf(m) : null;
+}
+
+/** The same for a chat with the whole team (General): «Dirección: buscando en el correo…». */
+export function teamAtWork(messages: ChatMessage[]): string | null {
+  const m = latestAtWork(messages, () => true);
+  const line = m ? headlineOf(m) : null;
+  return m && line ? `${m.authorName}: ${line}` : null;
+}
+
+function latestAtWork(messages: ChatMessage[], whose: (m: ChatMessage) => boolean): ChatMessage | null {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
-    if (m.authorKind !== 'agent' || m.authorAgentId !== agentId || m.state !== 'working') continue;
-    const { now } = readSteps(m.steps, m.state, !!messageText(m.parts).trim());
-    return now ? workingHeadline(now) : null;
+    if (m.authorKind === 'agent' && m.state === 'working' && !m.retryAt && whose(m)) return m;
   }
   return null;
+}
+
+function headlineOf(m: ChatMessage): string | null {
+  const { now } = readSteps(m.steps, m.state, !!messageText(m.parts).trim());
+  return now ? workingHeadline(now) : null;
 }

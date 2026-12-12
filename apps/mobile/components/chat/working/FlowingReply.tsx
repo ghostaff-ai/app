@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 import { Markdown } from '@/components/chat/Markdown';
+import { closeInline } from '@/components/chat/working/closeInline';
 import { useFlowingText } from '@/components/chat/working/useFlowingText';
 import { useReducedMotion } from '@/lib/motion';
 import { usePalette } from '@/lib/theme';
@@ -16,10 +17,11 @@ export function FlowingReply({ text, names, working, still }: { text: string; na
   const [live] = useState(working);
   const { shown, caret } = useFlowingText(text, { live, working, still: still ?? reduced });
   if (!shown.trim()) return null;
-  return <Markdown text={shown} names={names} tail={caret ? <Caret /> : undefined} />;
+  // While it flows, what the shown words leave open closes, so no «**» shows.
+  return <Markdown text={caret ? closeInline(shown) : shown} names={names} tail={caret ? <Caret /> : undefined} />;
 }
 
-/** A thin bar in the chat's violet, beating at the end of the words. */
+/** A thin bar in the chat's violet, beating at the end of the words; screen readers skip it. */
 function Caret() {
   const c = usePalette();
   const [on, setOn] = useState(true);
@@ -27,5 +29,9 @@ function Caret() {
     const t = setInterval(() => setOn((o) => !o), 530);
     return () => clearInterval(t);
   }, []);
-  return <Text style={{ color: on ? c.chatAccent : 'transparent' }}>{' ▎'}</Text>;
+  return (
+    <Text testID="flowing-caret" aria-hidden style={{ color: on ? c.chatAccent : 'transparent' }}>
+      {' ▎'}
+    </Text>
+  );
 }

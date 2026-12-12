@@ -599,8 +599,10 @@ export function MessageView({
     const drawn = messageBlocks(message.parts);
     const said = [text, ...drawn.map((b) => `${BLOCK_NOUNS[b.kind]} «${blockTitle(b)}»`), ...audio.map((a) => `audio «${a.title}»`), ...files.map((f) => f.name)].filter(Boolean).join(', ');
     const working = message.state === 'working';
+    // Waiting for an AI account to come back: still «working», but nothing is being done meanwhile.
+    const paused = working && !!message.retryAt;
     // Alive while it works (agent-working-look.md, decision 1).
-    const picture = <WorkingFace ghost={ghost ?? 'base'} working={working} writing={working && !!text.trim()} />;
+    const picture = <WorkingFace ghost={ghost ?? 'base'} state={message.state} paused={paused} writing={working && !paused && !!text.trim()} />;
     // Its ghost opens its desk, from any chat (as its name on top of its own chat does): from its
     // own chat on a phone it takes the chat's place, as «Su mesa» does; on a desktop the desk stands
     // beside the agent's chat (sede-and-trays.md, decision 2), so it opens that chat, and in it
@@ -636,7 +638,7 @@ export function MessageView({
         onLongPress={message.state === 'working' ? undefined : onMenu}
       >
         {message.routineId ? <RoutineLine title={routineTitle ?? null} question={routineQuestion} /> : null}
-        <WorkingSteps steps={message.steps} state={message.state} hasText={!!text.trim()} />
+        <WorkingSteps steps={message.steps} state={message.state} hasText={!!text.trim()} paused={paused} />
         <FlowingReply text={text} names={names} working={working} />
         <MessageBlocks blocks={drawn} />
         {audio.map((a) => (

@@ -26,7 +26,6 @@ const native = Platform.OS !== 'web';
 const touchWeb = !native && typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 const gestures = native || touchWeb;
 
-
 /** Whether a key press is someone typing (the note) or moving through a video, not a shortcut. */
 const typing = (t: EventTarget | null) => {
   const el = t as { tagName?: string; isContentEditable?: boolean } | null;

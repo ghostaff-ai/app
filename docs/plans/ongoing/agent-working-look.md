@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-12-12): «el escribiendo es una mierda porque lo miro y no me dice nada»
 **Gate:** none
-**Next:** PR 1
+**Next:** PR 2, the engine's steps
 
 Jaime, 2026-12-12, on how an agent's reply looks while it works: «la animación de ghostaff cuando el agente está pensando o escribiendo me gustaría que fuera mucho mejor», «me gustaría poder abrirlo y que se vean cosas o que por lo menos algo pase». He compared five animated mockups ([the canvas](https://claude.ai/artifact/QSg8HfwqVZ4p6zdW5hZ5fZ): today, A, B, C and A+B+C) and picked **A+B+C**.
 
@@ -39,4 +39,16 @@ Today (`StatusLine` in `components/chat/Message.tsx`): the system's grey spinner
 
 **PR 1, the app** (`feat/agent-working-look`): `lib/motion.ts`; `WorkingFace`, `WorkingSteps`, `useFlowingText`; the agent bubble in `Message.tsx` uses them; the header's subtitle in `app/(app)/chat/[agent].tsx` (and General's, if an agent works there) says the current step. Unit tests for what is ours: the step list's states (done, now, the count once finished), the flowing text's pace and catch-up, the header's line, reduced motion showing everything still. By eye on the web and a phone-sized window, light and dark.
 
-**PR 2, the engine's steps**: each tool declares a `kind` (mail, calendar, memory, web, search, social, docs, files, writing, other) and, where its input says it, a short `detail` (a path, a query, a date range); `updateReply` writes `{ text, kind, detail }` items; `packages/shared` parses both shapes; the app picks the icon by kind. Tests in the engine for the step items, and the shared parser for both shapes.
+PR 1's calls after its review:
+- **A paused reply isn't at work.** A chat reply waiting for an AI account to come back (`retry_at`, read now as `ChatMessage.retryAt`) shows its sentence whole beside a clock: no light, no floating ghost, no line in the header. A paused *job* (`runResume.ts`) writes its sentence as the only step without `retry_at`, so the app can't tell it from work yet: it shows whole, with the light; PR 2 marks it.
+- **The words shown close what they leave open** (`closeInline`): an unfinished bold, code span or link shows as its words, never as `**` or `[`.
+- **The ghost smiles only on «done»**, not when the reply could not finish.
+
+Left from PR 1's review (minor, not done):
+- A bubble that remounts while its reply still works (LegendList without `recycleItems`, or opening a chat mid-reply) flows its words again from the first; a count per message id kept outside the bubble would start it where it was.
+- Each flowing word lexes and draws the whole reply again (`Markdown`, no `memo` per block): fine for a chat reply, may stutter on a very long one on a slow Android.
+- The ghost smiles and «N pasos · 9 s» shows while the last words are still flowing in.
+- A reply that writes before it calls a tool says «Escribiendo» while the tool runs: PR 2's steps should say which one is current.
+- `GlowingGhost.tsx` hands `accessibilityElementsHidden` to an `Svg`, which React warns about on the web (from before this plan).
+
+**PR 2, the engine's steps**: a paused job's step says it is paused (the app then draws it as a paused chat reply); each tool declares a `kind` (mail, calendar, memory, web, search, social, docs, files, writing, other) and, where its input says it, a short `detail` (a path, a query, a date range); `updateReply` writes `{ text, kind, detail }` items; `packages/shared` parses both shapes; the app picks the icon by kind. Tests in the engine for the step items, and the shared parser for both shapes.

@@ -361,6 +361,11 @@ export interface ChatMessage {
   editedAt?: string | null;
   /** Deleted for everyone: «Se eliminó este mensaje» stays in its place. */
   deletedAt?: string | null;
+  /**
+   * A reply waiting for an AI account to come back (paused_replies.sql): when it tries again. Still
+   * «working», but nothing is being done meanwhile, so the app doesn't draw it at work.
+   */
+  retryAt?: string | null;
   createdAt: string;
 }
 
