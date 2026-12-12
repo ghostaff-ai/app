@@ -5,7 +5,7 @@
 // its files with git, so its next run's prompt says it (unreadLines), or it would never know: the app shows
 // nothing of a skipped proposal (docs/plans/ongoing/sede-and-trays.md, PR 5).
 
-import { agentPhotoPath, collectionPath, trayPath } from '@ghostaff/shared/record';
+import { agentPhotoPath, collectionPath, DECISIONS_DIR, trayPath } from '@ghostaff/shared/record';
 import type { SkippedBlock } from '@ghostaff/shared';
 
 /** One of the agent's files as the sync last left it: what it skipped, and why the whole file could not be read. */
@@ -18,6 +18,8 @@ export interface UnreadFiles {
   photo: UnreadFile | null;
   trays: (UnreadFile & { name: string })[];
   collections: (UnreadFile & { name: string })[];
+  /** Its open decisions nobody sees, or that break the guide (decision_problems). */
+  decisions: { recordId: string; reason: string }[];
 }
 
 /** How many problems a prompt names at most; past them, how many more there are. */
@@ -40,7 +42,8 @@ const STILL_SHOWN = 'Se sigue viendo lo último que se pudo leer de él, si lo h
 /** The section of a run's prompt that names what wasn't read, or null when every file was read whole. */
 export function unreadLines(slug: string, u: UnreadFiles | null): string | null {
   if (!u) return null;
-  const lines: string[] = [];
+  // First: a decision nobody can read waits for ever.
+  const lines = u.decisions.map((d) => `- \`${DECISIONS_DIR}/${d.recordId}.yaml\`: ${reason(d.reason)}`);
   const add = (path: string, f: UnreadFile, part: string) => {
     // A file that can't be read keeps the skipped items of its last good version, whose places no longer match
     // the file: only its error is worth fixing.
@@ -57,7 +60,7 @@ export function unreadLines(slug: string, u: UnreadFiles | null): string | null 
   const shown = lines.slice(0, UNREAD_LINES);
   if (lines.length > shown.length) shown.push(`- y ${lines.length - shown.length} más.`);
   return [
-    'La última vez que Ghostaff leyó tus ficheros no pudo enseñar esto (lo demás sí se ve; el número es su lugar en la lista, desde 1). Corrígelo en esta ejecución:',
+    'La última vez que Ghostaff leyó tus ficheros encontró esto mal, y lo que no pudo leer no lo ve nadie (el número es su lugar en la lista, desde 1). Corrígelo en esta ejecución:',
     ...shown,
   ].join('\n');
 }

@@ -14,7 +14,7 @@ describe('pedir_decision', () => {
         tipo: 'Cuándo publicar',
         recomienda: 'lunes',
         opciones: [
-          { id: 'lunes', texto: 'El lunes a las 9:00', con: 'Más visitas.' },
+          { id: 'lunes', texto: 'El lunes', con: 'Más visitas.' },
           { id: 'viernes', texto: 'El viernes' },
         ],
         importancia: 'alta',
@@ -29,6 +29,20 @@ describe('pedir_decision', () => {
   it('refuses what the reader would refuse, in words the model can fix from', () => {
     expect(() => decisionFromInput({ pregunta: '¿X?', contexto: 'c', tipo: 't', recomienda: 'martes', opciones: [{ id: 'a', texto: 'A' }, { id: 'b', texto: 'B' }] }, who)).toThrow(/recomienda/);
     expect(() => decisionFromInput({ contexto: 'c', tipo: 't', recomienda: 'Sí' }, who)).toThrow(/pregunta/);
+  });
+
+  it('keeps the first view short and free of code, and sends what is long under it', () => {
+    const base = { pregunta: '¿Subo el pan?', contexto: 'c', tipo: 'precio', recomienda: 'Subirlo' };
+    const largo = Array.from({ length: 60 }, () => 'palabra').join(' ');
+    expect(() => decisionFromInput({ ...base, contexto: largo }, who)).toThrow(/`contexto` tiene 60 palabras y el máximo es 40.*`detalle`/);
+    expect(() => decisionFromInput({ ...base, con_si: 'Ejecuto `gh run list`' }, who)).toThrow(/código/);
+    expect(decisionFromInput({ ...base, detalle: largo }, who).detalle).toBe(largo);
+  });
+
+  it('carries what to watch, and refuses what the app cannot play', () => {
+    const base = { pregunta: '¿Sale el vídeo?', contexto: 'c', tipo: 'video', recomienda: 'Sí' };
+    expect(decisionFromInput({ ...base, medios: ['gs://mi-bucket/v.mp4', 'https://www.instagram.com/reel/DfqkDKXRWe5/?igsh=x'] }, who).medios).toEqual(['gs://mi-bucket/v.mp4', 'https://www.instagram.com/reel/DfqkDKXRWe5/']);
+    expect(() => decisionFromInput({ ...base, medios: ['https://panel.example.com/v'] }, who)).toThrow(/gs:\/\//);
   });
 
   it('opens it in the record and puts a card in the message', async () => {

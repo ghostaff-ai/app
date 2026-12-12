@@ -52,6 +52,21 @@ describe('readTray', () => {
     expect(t.skipped).toEqual([]);
   });
 
+  it('reads what an item has to be seen, and skips one the app could not play, saying which', () => {
+    const t = readTray(`titulo: Piezas
+acciones: [{ id: si, etiqueta: Sí }, { id: no, etiqueta: No }]
+elementos:
+  - { id: reel, titulo: Reel, medios: ['gs://org-reels/videos/a b.mp4', 'https://www.instagram.com/p/ABCdef_1-2/'] }
+  - { id: panel, titulo: Panel, medios: ['https://panel.example.com/reel'] }
+`);
+    expect(t.items).toHaveLength(1);
+    expect(t.items[0]!.media).toEqual([
+      { kind: 'video', url: 'gs://org-reels/videos/a b.mp4' },
+      { kind: 'instagram', url: 'https://www.instagram.com/p/ABCdef_1-2/' },
+    ]);
+    expect(t.skipped).toEqual([{ index: 1, reason: expect.stringMatching(/^«panel»: medios\[0\]: .*gs:\/\//) }]);
+  });
+
   it('skips and names an item over the limits or malformed; the rest show', () => {
     const t = readTray(`titulo: R
 acciones: [{ id: si, etiqueta: Sí }, { id: no, etiqueta: No }]

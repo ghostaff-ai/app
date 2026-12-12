@@ -322,7 +322,7 @@ function setup(
       for (const name of names) if ((await vault.get(agentSecretName(orgId, name))) === null) out.push({ name, label: `Clave ${name}` });
       return out;
     },
-    unreadFiles: async (agentId) => unread.get(agentId) ?? { photo: null, trays: [], collections: [] },
+    unreadFiles: async (agentId) => unread.get(agentId) ?? { photo: null, trays: [], collections: [], decisions: [] },
   };
   // The buckets, the runs' lists and the posted messages, in memory (runOutbox.ts); a stored file's key is <bucket>:<path>.
   const bucket = new Map<string, { bytes: number; mediaType: string }>();
@@ -817,9 +817,11 @@ describe('the organisation’s secrets in a run', () => {
       photo: { skipped: [{ index: -1, reason: 'la propuesta: motivo pasa de 200 caracteres' }, { index: 2, reason: 'elementos[0].detalle\npasa de 200 caracteres' }], error: null },
       trays: [{ name: 'radar', skipped: [], error: 'no es YAML válido: línea 3' }],
       collections: [{ name: 'organizadores', skipped: [{ index: 0, reason: '«x»: falta fase' }], error: null }],
+      decisions: [{ recordId: 'legal-marca', reason: 'no se puede leer, así que nadie la ve: línea 2' }],
     });
     const { prompt } = await specOf(t);
     expect(prompt).toContain('Corrígelo en esta ejecución:');
+    expect(prompt).toContain('- `por-decidir/legal-marca.yaml`: no se puede leer, así que nadie la ve: línea 2');
     expect(prompt).toContain('- `agentes/legal/foto.yaml`: la propuesta: motivo pasa de 200 caracteres\n');
     expect(prompt).toContain('- `agentes/legal/foto.yaml`: el bloque 3: elementos[0].detalle pasa de 200 caracteres');
     expect(prompt).toContain('- `agentes/legal/bandejas/radar.yaml` no se puede leer: no es YAML válido: línea 3. Se sigue viendo lo último que se pudo leer de él, si lo hubo.');
@@ -828,7 +830,7 @@ describe('the organisation’s secrets in a run', () => {
 
   it('says nothing of its files when the sync read them whole, or when they cannot be told', async () => {
     const t = setup();
-    t.unread.set(LEGAL, { photo: { skipped: [], error: null }, trays: [{ name: 'radar', skipped: [], error: null }], collections: [] });
+    t.unread.set(LEGAL, { photo: { skipped: [], error: null }, trays: [{ name: 'radar', skipped: [], error: null }], collections: [], decisions: [] });
     expect((await specOf(t)).prompt).not.toContain('Corrígelo en esta ejecución');
     const u = setup();
     u.jobDeps.runner!.store.unreadFiles = async () => {

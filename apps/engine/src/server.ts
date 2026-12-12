@@ -577,6 +577,7 @@ const app = createApp({
   claudeSignIn: { spawn: spawnSetupToken },
   voice: supabaseVoiceNoteStore(admin),
   files: fileStore,
+  cardMedia: { asPerson, cloud },
   avatars: supabaseAvatarStore(admin),
   logos: logoStore,
   photoRecord: (orgId) => recordRepoOf(recordSync, orgId),

@@ -12,6 +12,7 @@ import { Button, ErrorText } from '@/components/ui';
 import { type BarButton, barOf, type Choice } from '@/lib/deck';
 import type { AnswerWords } from '@/lib/hooks/useDecisions';
 import { KeyboardFloat } from '@/lib/keyboard';
+import type { Room, Scroller } from '@/lib/room';
 import { askerOf } from '@/lib/team';
 import { DARK, usePalette } from '@/lib/theme';
 import { chatOf } from '@/lib/writeAboutCard';
@@ -85,6 +86,14 @@ export function FocusCard({
   const [sheet, setSheet] = useState(false);
   const [writing, setWriting] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const [room, setRoom] = useState<Room | null>(null);
+  const page = useRef<Scroller>(null);
+  // The box for words makes the footer taller while it is open: the first view keeps its height.
+  const writingRef = useRef(writing);
+  writingRef.current = writing;
+  const keepRoom = useCallback((r: Room) => {
+    if (!writingRef.current) setRoom(r);
+  }, []);
   const alive = useRef(true);
   useEffect(
     () => () => {
@@ -198,7 +207,7 @@ export function FocusCard({
           </Pressable>
         ) : null}
       </View>
-      <KeyboardFloat clear footer={footer} refreshControl={refreshControl} onScroll={onScroll}>
+      <KeyboardFloat clear footer={footer} refreshControl={refreshControl} onScroll={onScroll} onRoom={keepRoom} scrollRef={page}>
         <View style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
           <CardBody
             card={card}
@@ -211,6 +220,8 @@ export function FocusCard({
             actions={actions}
             onAction={onAction}
             ghostRef={ghostRef}
+            room={room}
+            onMore={(y) => page.current?.scrollTo({ y, animated: true })}
           />
         </View>
       </KeyboardFloat>

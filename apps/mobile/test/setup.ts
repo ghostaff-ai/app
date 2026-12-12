@@ -19,6 +19,9 @@ jest.mock('expo-audio', () => {
     AudioQuality: { MEDIUM: 64 },
   };
 });
+// Nor do the video player's and the web view's (components/card): stand-ins a test can find and drive.
+jest.mock('expo-video', () => require('./mediaPlayers').video);
+jest.mock('react-native-webview', () => require('./mediaPlayers').webview);
 // Nor does expo-keep-awake's: the voice-note tests spy on these to see the screen held on while recording.
 jest.mock('expo-keep-awake', () => ({
   activateKeepAwakeAsync: jest.fn(async () => {}),

@@ -22,7 +22,7 @@
 import { DIGESTS_READ, heardBlock } from './generalDigest';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { AGENT_SCHEDULE_TIMEZONE, agentMemoryDir, type ChatMessage, COMPANY_MEMORY_DIR, type Limits, MAIN_AGENT_NAME, MAX_MEMORY_CHARS, MAX_MEMORY_FILES } from '@ghostaff/shared';
-import { agentInstructionsPath, type AgentRepo, type AgentSecrets, isSecretEnv, isSecretName, photoGuide, repoDirs, trayGuide, collectionGuide } from '@ghostaff/shared/record';
+import { agentInstructionsPath, decisionGuide, mediaFormat, type AgentRepo, type AgentSecrets, isSecretEnv, isSecretName, photoGuide, repoDirs, trayGuide, collectionGuide } from '@ghostaff/shared/record';
 import { Cron } from 'croner';
 import type { ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { madridNow } from './chat';
@@ -817,6 +817,7 @@ export function composePrompt(p: {
       'Nunca fuerces un push ni te saltes los hooks.',
     `Si necesitas a una persona (un OK, una decisión), abre una en \`${DECISIONS_DIR}/\` (formato en su README) con \`propone: ${agent.slug}\`, ` +
       'haz commit y push, y sigue con lo que no dependa de ella: le llega sola a Hoy, en Ghostaff.',
+    `${decisionGuide()}\n- ${mediaFormat()}`,
     `Ahora es ${madridNow(p.now)}, hora de Madrid.`,
     ...runOutboxLines(),
     photoGuide(agent.slug),

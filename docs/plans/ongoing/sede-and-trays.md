@@ -45,6 +45,7 @@ elementos:
     detalle: Álava · valederos de Asesmus
     texto: Torneos valederos en bares de Amurrio y Llodio, y el Promaster provincial del 17 de octubre.
     enlace: https://www.asesmus.com/torneos
+    medios: [gs://bucket/reel.mp4]   # videos and pictures, or an Instagram post, played on the card (card-media.md)
     etiquetas: [Recurrente]
     respuesta:                # written by Ghostaff: never by the agent
       accion: embudo
@@ -122,4 +123,4 @@ Each agent writes only its own `bandejas/` and `colecciones/` (the record's hook
   - **Goals**: an agent without one proposes it through its photo's `propuesta`, by instruction (business `AGENTS.md` § Goals); Legal proposes when it next runs (15 January) or is talked to.
   - **Comercial's proposal didn't show** because its `motivo` passed 200 characters: stored in `agent_photos.skipped`, hidden by the app, and never told to the agent. Orgánico's photo had the same (a `detalle` past 200). Fixed in the record; on beta Álvaro accepted Comercial's proposal right after. Ghostaff's side, the limit in the guides and a runner told what was skipped: #228 and #241.
   - **Seen on beta**: four trays and 243 items, the collection with its 142 by stage, the three photos; nothing skipped. Not yet seen: an answer or a move made in the app coming back through the scripts (tested locally against Ghostaff's own writers).
-  - **Open**: the funnel has no Activo/Parado (the view has no tournament dates); a piece's video is watched in the panel; the agent's write to `aprobaciones.json` is not yet proven from its container; a new tray or collection whose first read fails leaves no row (`trays.ts`, `collections.ts` record a failure only on an existing one), so neither the app nor the agent hears of it.
+  - **Open**: the funnel has no Activo/Parado (the view has no tournament dates); ~~a piece's video is watched in the panel~~ (played on the card since card-media.md); the agent's write to `aprobaciones.json` is not yet proven from its container; a new tray or collection whose first read fails leaves no row (`trays.ts`, `collections.ts` record a failure only on an existing one), so neither the app nor the agent hears of it.

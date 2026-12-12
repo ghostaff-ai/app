@@ -44,6 +44,7 @@ import { INTERVIEW_STATUSES, type InterviewStatus, type SpaceInterview } from '.
 import { checkInOf, isCheckInKey, type CheckInKey } from '../checkIns';
 import { isWayKey, WAY_ANSWERS, type WayAnswer, type WayInRow, type WayKey } from '../waysIn';
 import { drawableBlock, drawableBlocks } from '../blocks';
+import { playableMedia } from '../media';
 import type { AgentPhoto, PhotoProposal, SkippedBlock } from '../photo';
 import type { Tray, TrayAction, TrayItem, TrayItemContent } from '../trays';
 import type { Collection, CollectionItem, CollectionItemContent, CollectionStage } from '../collections';
@@ -80,6 +81,8 @@ export interface DecisionRow {
   high_stakes: boolean | null;
   /** Absent from a select made before the column (an app that doesn't ask for it). */
   blocks?: unknown;
+  media?: unknown;
+  detail?: string | null;
   agent_id: string | null;
   /** Embedded from agents through agent_id. */
   agent?: DecisionAgent | null;
@@ -118,6 +121,8 @@ export function decisionFromRow(r: DecisionRow): Decision {
     recommendedOption: r.recommended_option ?? null,
     highStakes: !!r.high_stakes,
     blocks: drawableBlocks(r.blocks),
+    media: playableMedia(r.media),
+    detail: r.detail ?? null,
     agent: r.agent ?? null,
     answer:
       r.answer && r.answered_at
@@ -138,7 +143,7 @@ export function decisionFromRow(r: DecisionRow): Decision {
 }
 
 const DECISION_COLUMNS =
-  'id, org_id, record_id, source_path, area, kind, question, context, proposed_by, created_on, rule_proposal, recommendation, if_yes, if_no, quote, sources, due_on, options, recommended_option, high_stakes, blocks, agent_id, agent:agents(id, name, ghost), answer, answer_option, answered_by_name, answered_at, answer_note, answer_text, answer_source, written_back_at, closed_at, origin_message';
+  'id, org_id, record_id, source_path, area, kind, question, context, proposed_by, created_on, rule_proposal, recommendation, if_yes, if_no, quote, sources, due_on, options, recommended_option, high_stakes, blocks, media, detail, agent_id, agent:agents(id, name, ghost), answer, answer_option, answered_by_name, answered_at, answer_note, answer_text, answer_source, written_back_at, closed_at, origin_message';
 
 interface MembershipWithOrg {
   role: MembershipRole;
@@ -1484,6 +1489,18 @@ export interface LinkPreview {
   image: string | null;
 }
 
+/** A card that can carry videos and pictures (media.ts): a decision, or a tray's item. */
+export interface MediaCard {
+  kind: 'decision' | 'tray-item';
+  id: string;
+}
+
+/** The links that open a card's files for the next hour, by the file's address; the engine signs them. */
+export async function cardMediaLinks(engine: EngineAccess, card: MediaCard): Promise<Record<string, string>> {
+  const { links } = await callEngine<{ links: { url: string; link: string }[] }>(engine, 'GET', `/cards/${card.kind}/${encodeURIComponent(card.id)}/media`);
+  return Object.fromEntries(links.map((l) => [l.url, l.link]));
+}
+
 export async function linkPreview(engine: EngineAccess, url: string): Promise<LinkPreview> {
   return callEngine<LinkPreview>(engine, 'GET', `/link-preview?url=${encodeURIComponent(url)}`);
 }
@@ -2510,6 +2527,7 @@ export function trayItemFromRow(r: TrayItemRow): TrayItem {
       text: typeof c.text === 'string' ? c.text : null,
       link: typeof c.link === 'string' ? c.link : null,
       tags: Array.isArray(c.tags) ? c.tags.filter((t): t is string => typeof t === 'string') : [],
+      media: playableMedia(c.media),
     },
     answer:
       r.answer && r.answered_at

@@ -90,6 +90,7 @@ function fakeGithub(files: Record<string, string>, opts: { moved?: boolean } = {
 
 function store(rows: DecisionRow[] = [], agents: InstructedAgent[] = [], externals: ExternalSyncRow[] = []) {
   const applied: SyncPlan[] = [];
+  const problems: SyncPlan['problems'][] = [];
   const appliedExternal: ExternalSyncPlan[] = [];
   const externalWritten: ExternalWritten[] = [];
   const instructions: Array<[string, unknown]> = [];
@@ -105,6 +106,9 @@ function store(rows: DecisionRow[] = [], agents: InstructedAgent[] = [], externa
     pointDecision: async () => null,
     apply: async (p) => {
       applied.push(p);
+    },
+    setDecisionProblems: async (_o, p) => {
+      problems.push(p);
     },
     markWrittenBack: async (ids) => {
       written.push(...ids);

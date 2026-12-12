@@ -1,8 +1,9 @@
-import { type ReactElement, type ReactNode, useState } from 'react';
+import { type ReactElement, type ReactNode, type RefObject, useEffect, useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, type RefreshControlProps, ScrollView, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePalette } from './theme';
+import type { Room, Scroller } from './room';
 
 // The web's twin of keyboard.native.tsx: no on-screen keyboard to follow.
 
@@ -37,6 +38,8 @@ export function KeyboardFloat({
   refreshControl,
   onScroll,
   clear,
+  onRoom,
+  scrollRef,
 }: {
   children: ReactNode;
   footer: ReactNode;
@@ -44,14 +47,26 @@ export function KeyboardFloat({
   onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
   /** No backdrop behind the footer: the page shows around its buttons (keyboard.native.tsx). */
   clear?: boolean;
+  /** The height the page shows in, and how much of its bottom the footer covers. */
+  onRoom?: (room: Room) => void;
+  /** To scroll the page from a button in it. */
+  scrollRef?: RefObject<Scroller | null>;
 }) {
   const insets = useSafeAreaInsets();
   const c = usePalette();
   const [footerHeight, setFooterHeight] = useState(0);
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (height && footerHeight) onRoom?.({ height, footer: footerHeight });
+  }, [height, footerHeight, onRoom]);
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
+        ref={(page) => {
+          if (scrollRef) scrollRef.current = page;
+        }}
         testID="focus-scroll"
+        onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: footerHeight }}
         refreshControl={refreshControl}

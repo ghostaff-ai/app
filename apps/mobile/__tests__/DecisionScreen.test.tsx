@@ -72,7 +72,27 @@ describe('DecisionScreen', () => {
     mockWrite.mockClear();
   });
 
-  it('shows everything about it in one scroll, no fold, and takes the pick with «Sí»', async () => {
+  it('opens on what it takes to answer, with the rest under «Saber más»', async () => {
+    const long = Array.from({ length: 80 }, () => 'palabra').join(' ');
+    mockCurrent = { decision: { ...base, detail: 'La explicación entera.', media: [{ kind: 'instagram', url: 'https://www.instagram.com/reel/DfqkDKXRWe5/' }] }, streak: 6 };
+    const { rerender } = await render(<DecisionScreen />);
+    const face = within(screen.getByTestId('card-face'));
+    const more = within(screen.getByTestId('card-detail'));
+    for (const text of [base.question, 'El extracto no dice quién.', 'Lo apunto como gasto de Ghostaff.']) expect(face.getByText(text)).toBeTruthy();
+    expect(face.getByTestId('card-media')).toBeTruthy();
+    expect(face.getByTestId('card-more')).toHaveTextContent('Saber más');
+    for (const text of ['La explicación entera.', 'PORKBUN LLC · ghostaff.ai renewal · 49,00 EUR', 'Extracto bunq, 12/11', 'Cómo surgió']) {
+      expect(more.getByText(text)).toBeTruthy();
+      expect(face.queryByText(text)).toBeNull();
+    }
+    // One written before the limits: its long context waits under the fold too.
+    mockCurrent = { decision: { ...base, context: long }, streak: 6 };
+    await rerender(<DecisionScreen />);
+    expect(within(screen.getByTestId('card-face')).queryByText(long)).toBeNull();
+    expect(within(screen.getByTestId('card-detail')).getByText(long)).toBeTruthy();
+  });
+
+  it('keeps everything about it in the one page, and takes the pick with «Sí»', async () => {
     await render(<DecisionScreen />);
     const page = within(screen.getByTestId('keyboard-page'));
     expect(page.getByText(base.question)).toBeTruthy();

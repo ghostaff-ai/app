@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode, useState } from 'react';
+import { type ReactElement, type ReactNode, type RefObject, useEffect, useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, type RefreshControlProps, View } from 'react-native';
 import {
   KeyboardAvoidingView,
@@ -10,6 +10,7 @@ import {
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePalette } from './theme';
+import type { Room, Scroller } from './room';
 
 // The phone's keyboard, followed frame by frame (react-native-keyboard-controller,
 // team-chat.md decision 1). The web has no on-screen keyboard to follow:
@@ -101,22 +102,36 @@ export function KeyboardFloat({
   refreshControl,
   onScroll,
   clear,
+  onRoom,
+  scrollRef,
 }: {
   children: ReactNode;
   footer: ReactNode;
   refreshControl?: ReactElement<RefreshControlProps>;
   onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
   clear?: boolean;
+  /** The height the page shows in, and how much of its bottom the footer covers. */
+  onRoom?: (room: Room) => void;
+  /** To scroll the page from a button in it. */
+  scrollRef?: RefObject<Scroller | null>;
 }) {
   const insets = useSafeAreaInsets();
   const c = usePalette();
   const [footerHeight, setFooterHeight] = useState(0);
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (height && footerHeight) onRoom?.({ height, footer: footerHeight });
+  }, [height, footerHeight, onRoom]);
   const bottom = Math.max(insets.bottom, GAP);
   const lift = bottom - GAP;
   return (
     <View style={{ flex: 1 }}>
       <KeyboardAwareScrollView
+        ref={(page) => {
+          if (scrollRef) scrollRef.current = page;
+        }}
         testID="focus-scroll"
+        onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
         keyboardShouldPersistTaps="handled"
         bottomOffset={footerHeight - lift + GAP}
         extraKeyboardSpace={-lift}

@@ -1,6 +1,7 @@
 import type { Tray, TrayAction, TrayItem } from '@ghostaff/shared';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Linking, PanResponder, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { CardMediaView } from '@/components/card/CardMedia';
 import { Round } from '@/components/decision/FocusCard';
 import { FocusTheme } from '@/components/FocusTheme';
 import { GlowingGhost } from '@/components/ghost/GlowingGhost';
@@ -10,6 +11,7 @@ import { SWIPE_DISTANCE } from '@/lib/deck';
 import { selection, tap } from '@/lib/haptics';
 import type { TrayMove } from '@/lib/hooks/useTrays';
 import { KeyboardFloat } from '@/lib/keyboard';
+import { newTouch, onMedia } from '@/lib/mediaTouch';
 import { isGhostId } from '@/lib/team';
 import { DARK, usePalette } from '@/lib/theme';
 
@@ -33,10 +35,10 @@ function useReducedMotion() {
   return reduced;
 }
 
-/** Whether a key press is someone typing (the note), not a shortcut. */
+/** Whether a key press is someone typing (the note) or moving through a video, not a shortcut. */
 const typing = (t: EventTarget | null) => {
   const el = t as { tagName?: string; isContentEditable?: boolean } | null;
-  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || !!el.isContentEditable);
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'VIDEO' || !!el.isContentEditable);
 };
 
 export function TrayDeck({
@@ -124,7 +126,8 @@ export function TrayDeck({
   const responder = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_, g) => gestures && !busyRef.current && !composing.current && Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+        onStartShouldSetPanResponderCapture: newTouch,
+        onMoveShouldSetPanResponderCapture: (_, g) => gestures && !onMedia() && !busyRef.current && !composing.current && Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
         onPanResponderTerminationRequest: () => false,
         onPanResponderMove: (_, g) => pan.setValue(g.dx),
         onPanResponderRelease: (_, g) => {
@@ -238,6 +241,7 @@ export function TrayDeck({
                 ))}
               </View>
             ) : null}
+            {c.media?.length ? <CardMediaView card={{ kind: 'tray-item', id: item.id }} media={c.media} /> : null}
             {c.text ? (
               <Text testID="tray-text" className="mt-6 text-base leading-6 text-ink" selectable>
                 {c.text}

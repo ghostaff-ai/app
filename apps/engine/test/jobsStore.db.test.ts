@@ -8,6 +8,7 @@
 // It makes its own organisation and agents, and removes them after.
 
 import { randomUUID } from 'node:crypto';
+import { setDecisionProblems } from '@ghostaff/shared/record';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { RunBusy } from '../src/jobs';
@@ -79,7 +80,7 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
 
   it('reads what the sync left unread of an agent’s photo, trays and collections, and nothing of another’s', async () => {
     const store = supabaseRunnerStore(admin);
-    expect(await store.unreadFiles(agents.unread)).toEqual({ photo: null, trays: [], collections: [] });
+    expect(await store.unreadFiles(agents.unread)).toEqual({ photo: null, trays: [], collections: [], decisions: [] });
     const proposal = { index: -1, reason: 'la propuesta: motivo pasa de 200 caracteres' };
     check(await admin.from('agent_photos').insert({ agent_id: agents.unread, org_id: orgId, sha: 'a', skipped: [proposal] }));
     const actions = [{ id: 'si', label: 'Sí' }, { id: 'no', label: 'No' }];
@@ -91,11 +92,18 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
     );
     const stages = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
     check(await admin.from('collections').insert({ org_id: orgId, agent_id: agents.unread, name: 'organizadores', title: 'Organizadores', stages, sha: 'd', skipped: [{ index: 0, reason: 'falta fase' }] }));
+    const problem = (recordId: string, agentId: string, reason = 'no se puede leer') => ({ recordId, agentId, reason });
+    await setDecisionProblems(admin, orgId, [problem('redes-vieja', agents.unread), problem('redes-mala', agents.unread), problem('otra', agents.busy)]);
+    // The next sync's list replaces it: one fixed since is gone, one still wrong says why now.
+    await setDecisionProblems(admin, orgId, [problem('redes-mala', agents.unread, 'la pregunta es larga'), problem('otra', agents.busy)]);
     expect(await store.unreadFiles(agents.unread)).toEqual({
       photo: { skipped: [proposal], error: null },
       trays: [{ name: 'radar', skipped: [], error: 'no es YAML válido' }],
       collections: [{ name: 'organizadores', skipped: [{ index: 0, reason: 'falta fase' }], error: null }],
+      decisions: [{ recordId: 'redes-mala', reason: 'la pregunta es larga' }],
     });
+    await setDecisionProblems(admin, orgId, []);
+    expect((await store.unreadFiles(agents.unread)).decisions).toEqual([]);
   });
 
   it('an Órdago job is found by its agent and by its service account, any case', async () => {
