@@ -4,20 +4,24 @@ import { useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, Text, View } from 'react-native';
 import type { Ticks } from '@/components/chat/Bubble';
+import { DAY_PILL_MS, DayPill, FloatingDay, type FloatingDayHandle } from '@/components/chat/FloatingDay';
 import { CaretDoubleDown, Icon } from '@/components/icons';
-import { type ChatRow, chatRows } from '@/lib/chat';
+import { audioChain, type ChatRow, chatRows, dayOfRow } from '@/lib/chat';
+import { NextAudio } from '@/lib/playback';
 import { usePalette } from '@/lib/theme';
 
-// A chat's list, as in WhatsApp (docs/plans/ready/chat-like-whatsapp.md),
+// A chat's list, as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md),
 // for General and every chat with an agent: a pill where each day starts,
 // «N mensajes sin leer» where the person left off, the messages in runs, and,
 // when they have scrolled up, a round button down to the newest with how many
 // arrived meanwhile. Another screen opened over it (Archivos) and closed, it is
 // where the person left it: at the newest, or where they were reading back.
+// While the person scrolls, the day of the topmost message floats at the top,
+// and fades a moment after they stop. It says which audio follows which, so
+// voice notes play one after another (NextAudio).
 
 /** Further than this from the bottom, the person is reading back. */
 const AWAY = 160;
-
 export function ChatList({
   messages,
   me,
@@ -67,6 +71,30 @@ export function ChatList({
     // jumpTo is this render's, over these rows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startAt, rows]);
+  const nextAudio = useMemo(() => audioChain(messages), [messages]);
+
+  // The floating day (FloatingDay), driven through its ref so the list doesn't render again as the
+  // person scrolls. A scroll counts as theirs within DAY_PILL_MS of their finger, wheel or pointer on the
+  // list; the list's own moves (opening at the newest, following a reply as it streams, a jump to a
+  // quote) don't show it.
+  const day = useRef<FloatingDayHandle>(null);
+  const touchedAt = useRef(-Infinity);
+  const touched = () => {
+    touchedAt.current = Date.now();
+  };
+  const rowsNow = useRef(rows);
+  rowsNow.current = rows;
+  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: Array<{ index: number | null; isViewable: boolean }> }) => {
+    const top = Math.min(...viewableItems.filter((v) => v.isViewable && v.index !== null).map((v) => v.index as number));
+    if (!Number.isFinite(top)) return;
+    // With a day's own pill at the top, a second one floating over it says nothing more.
+    day.current?.top(rowsNow.current[top]?.kind === 'day' ? null : dayOfRow(rowsNow.current, top));
+  }).current;
+  // The web's list is a plain scrolling element, with no drag to tell its own moves from the person's.
+  const webInput = Platform.OS === 'web' ? { onWheel: touched, onPointerDown: touched, onTouchStart: touched, onTouchMove: touched } : {};
+  // A new array on every render would make the list drop every row it has drawn.
+  const listExtra = useMemo(() => [extraData, readByAll, flash], [extraData, readByAll, flash]);
+
   const [missed, setMissed] = useState(0);
   const seen = useRef(messages.length);
 
@@ -125,6 +153,7 @@ export function ChatList({
     const isAway = contentSize.height - (contentOffset.y + layoutMeasurement.height) > AWAY;
     left.current = { atEnd: !isAway, offset: contentOffset.y, anchor: list.current?.anchorVisibleContent({ hold: false }) };
     setAway(isAway);
+    if (Date.now() - touchedAt.current < DAY_PILL_MS) day.current?.scrolled();
   };
 
   const ticksOf = (m: ChatMessage): Ticks | null => {
@@ -135,63 +164,68 @@ export function ChatList({
   };
 
   return (
-    <View className="flex-1">
-      <LegendList
-        ref={list}
-        data={rows}
-        keyExtractor={(r) => r.key}
-        renderItem={({ item }) =>
-          item.kind === 'day' ? (
-            <View className="my-2 items-center" accessibilityRole="header">
-              <View className="rounded-lg bg-chip px-3 py-1">
-                <Text className="text-footnote font-semibold text-muted">{item.label}</Text>
+    <NextAudio.Provider value={nextAudio}>
+      <View testID="floating-day-area" className="flex-1" {...webInput}>
+        <LegendList
+          ref={list}
+          data={rows}
+          keyExtractor={(r) => r.key}
+          renderItem={({ item }) =>
+            item.kind === 'day' ? (
+              <View className="my-2 items-center" accessibilityRole="header">
+                <DayPill label={item.label} />
               </View>
-            </View>
-          ) : item.kind === 'unread' ? (
-            <View testID="unread-divider" className="my-2 items-center bg-chip py-1">
-              <Text className="text-footnote font-medium text-muted">
-                {item.count === 1 ? '1 mensaje sin leer' : `${item.count} mensajes sin leer`}
-              </Text>
-            </View>
-          ) : (
-            <View className={item.key === flash ? 'bg-sunk' : ''}>{renderMessage(item, ticksOf(item.message))}</View>
-          )
-        }
-        estimatedItemSize={64}
-        extraData={[extraData, readByAll, flash]}
-        alignItemsAtEnd
-        initialScrollAtEnd
-        maintainScrollAtEnd
-        maintainVisibleContentPosition
-        onScroll={onScroll}
-        onScrollBeginDrag={() => {
-          dragged.current = true;
-        }}
-        scrollEventThrottle={64}
-        // The web's list is a plain element that would print these as attributes.
-        {...(Platform.OS === 'web' ? {} : { keyboardDismissMode: 'interactive' as const, keyboardShouldPersistTaps: 'handled' as const })}
-        contentContainerStyle={{ paddingBottom: 12, paddingTop: 8 }}
-        style={{ flex: 1 }}
-      />
-      {away ? (
-        <Pressable
-          testID="scroll-to-newest"
-          accessibilityRole="button"
-          accessibilityLabel={missed > 0 ? `Ir al final, ${missed} nuevos` : 'Ir al final'}
-          onPress={() => {
-            void list.current?.scrollToEnd({ animated: true });
-            setMissed(0);
+            ) : item.kind === 'unread' ? (
+              <View testID="unread-divider" className="my-2 items-center bg-chip py-1">
+                <Text className="text-footnote font-medium text-muted">
+                  {item.count === 1 ? '1 mensaje sin leer' : `${item.count} mensajes sin leer`}
+                </Text>
+              </View>
+            ) : (
+              <View className={item.key === flash ? 'bg-sunk' : ''}>{renderMessage(item, ticksOf(item.message))}</View>
+            )
+          }
+          estimatedItemSize={64}
+          extraData={listExtra}
+          alignItemsAtEnd
+          initialScrollAtEnd
+          maintainScrollAtEnd
+          maintainVisibleContentPosition
+          onScroll={onScroll}
+          onScrollBeginDrag={() => {
+            dragged.current = true;
+            touched();
           }}
-          className="absolute bottom-3 right-3 h-10 w-10 items-center justify-center rounded-full border border-line bg-card active:opacity-70"
-        >
-          <Icon icon={CaretDoubleDown} size={18} color={c.ink} weight="bold" />
-          {missed > 0 ? (
-            <View className="absolute -top-1.5 -right-1 min-w-5 items-center rounded-full bg-chat-accent px-1">
-              <Text className="text-[11px] font-semibold" style={{ color: c.onChatAccent }}>{missed}</Text>
-            </View>
-          ) : null}
-        </Pressable>
-      ) : null}
-    </View>
+          onScrollEndDrag={touched}
+          onMomentumScrollBegin={touched}
+          onViewableItemsChanged={onViewableItemsChanged}
+          scrollEventThrottle={64}
+          // The web's list is a plain element that would print these as attributes.
+          {...(Platform.OS === 'web' ? {} : { keyboardDismissMode: 'interactive' as const, keyboardShouldPersistTaps: 'handled' as const })}
+          contentContainerStyle={{ paddingBottom: 12, paddingTop: 8 }}
+          style={{ flex: 1 }}
+        />
+        <FloatingDay ref={day} />
+        {away ? (
+          <Pressable
+            testID="scroll-to-newest"
+            accessibilityRole="button"
+            accessibilityLabel={missed > 0 ? `Ir al final, ${missed} nuevos` : 'Ir al final'}
+            onPress={() => {
+              void list.current?.scrollToEnd({ animated: true });
+              setMissed(0);
+            }}
+            className="absolute bottom-3 right-3 h-10 w-10 items-center justify-center rounded-full border border-line bg-card active:opacity-70"
+          >
+            <Icon icon={CaretDoubleDown} size={18} color={c.ink} weight="bold" />
+            {missed > 0 ? (
+              <View className="absolute -top-1.5 -right-1 min-w-5 items-center rounded-full bg-chat-accent px-1">
+                <Text className="text-[11px] font-semibold" style={{ color: c.onChatAccent }}>{missed}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+        ) : null}
+      </View>
+    </NextAudio.Provider>
   );
 }

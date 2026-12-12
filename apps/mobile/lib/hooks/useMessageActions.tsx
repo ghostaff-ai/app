@@ -6,18 +6,24 @@ import { router } from 'expo-router';
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import { AgentPicker, PinnedBar, ReplyBar } from '@/components/chat/ChatBars';
 import { actionsFor, type MenuAction, MessageMenu } from '@/components/chat/MessageMenu';
+import { SelectText } from '@/components/chat/SelectText';
 import type { OutgoingFile } from '@ghostaff/shared/services';
 import { type AttachKind, MAX_FILE_BYTES, pickToAttach } from '@/lib/attach';
+import { tap } from '@/lib/haptics';
 import type { RecordedNote } from './useVoiceNote';
 
 /** The camera was refused; the chat's error line offers «Abrir ajustes» beside it (ChatError). */
 export const CAMERA_DENIED = 'Ghostaff no tiene permiso para usar la cámara.';
 
-// What you do with the messages of a chat, as in WhatsApp (docs/plans/ready/
+// What you do with the messages of a chat, as in WhatsApp (docs/plans/ongoing/
 // chat-like-whatsapp.md, phase 2), for General and every chat with an agent:
 // hold one for its menu (reactions, reply, copy, forward to an agent, pin,
-// edit, delete), swipe it to reply (the keyboard opens to write it), tap a quote
-// to go to it. One hook, so both screens behave the same.
+// edit, delete, select its text), swipe it to reply (the keyboard opens to write
+// it), tap a quote to go to it, tap its bubble twice for 👍 (as in Telegram).
+// One hook, so both screens behave the same.
+
+/** What two quick taps on a bubble react with. */
+export const DOUBLE_TAP_REACTION = '👍';
 
 interface Actions {
   edit: (messageId: string, body: string) => Promise<void>;
@@ -56,6 +62,7 @@ export function useMessageActions(opts: {
   }, []);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
+  const [selecting, setSelecting] = useState<ChatMessage | null>(null);
 
   const byMessage = useMemo(() => {
     const map = new Map<string, Reaction[]>();
@@ -73,15 +80,24 @@ export function useMessageActions(opts: {
     [actions, me, fail],
   );
 
+  const myReactionTo = useCallback((m: ChatMessage) => (me ? (byMessage.get(m.id) ?? []).find((r) => r.userId === me)?.emoji ?? null : null), [byMessage, me]);
+
   const itemProps = useCallback(
     (m: ChatMessage) => ({
       reactions: byMessage.get(m.id) ?? [],
       onReact: canWrite ? (emoji: string | null) => react(m, emoji) : undefined,
-      onMenu: m.deletedAt ? undefined : () => setMenuFor(m),
+      onMenu: m.deletedAt
+        ? undefined
+        : () => {
+            tap();
+            setMenuFor(m);
+          },
       onReply: canWrite && !m.deletedAt && m.state !== 'working' ? () => { setEditing(null); setReplyTo(m); } : undefined,
+      // The same toggle as picking 👍 in the menu: yours goes if it was 👍, else 👍 becomes yours.
+      onDoubleTap: canWrite && !m.deletedAt && m.state !== 'working' ? () => react(m, myReactionTo(m) === DOUBLE_TAP_REACTION ? null : DOUBLE_TAP_REACTION) : undefined,
       onQuotePress: jumpTo,
     }),
-    [byMessage, canWrite, react, jumpTo, setReplyTo],
+    [byMessage, canWrite, react, jumpTo, setReplyTo, myReactionTo],
   );
 
   const onAction = (a: MenuAction) => {
@@ -91,6 +107,7 @@ export function useMessageActions(opts: {
       setEditing(null);
       setReplyTo(m);
     } else if (a === 'copy') void Clipboard.setStringAsync(messageText(m.parts));
+    else if (a === 'select') setSelecting(m);
     else if (a === 'forward') setForwarding(m);
     else if (a === 'pin') void actions.pin(m.id).catch(fail);
     else if (a === 'unpin') void actions.pin(null).catch(fail);
@@ -185,12 +202,13 @@ export function useMessageActions(opts: {
       <MessageMenu
         message={menuFor}
         actions={menuFor ? actionsFor(menuFor, { me, canWrite, pinned: pinned === menuFor.id, canForward: agents.length > 0 }) : []}
-        myReaction={menuFor && me ? (byMessage.get(menuFor.id) ?? []).find((r) => r.userId === me)?.emoji ?? null : null}
+        myReaction={menuFor ? myReactionTo(menuFor) : null}
         canReact={canWrite}
         onReact={(e) => menuFor && react(menuFor, e)}
         onAction={onAction}
         onClose={() => setMenuFor(null)}
       />
+      <SelectText text={selecting ? messageText(selecting.parts) : null} onClose={() => setSelecting(null)} />
       <AgentPicker
         visible={forwarding !== null}
         agents={agents}

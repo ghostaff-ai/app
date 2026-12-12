@@ -1,7 +1,9 @@
 import type { Agent, AgentPhoto, AgentRun, ChatThread, Decision, OrgMember } from '@ghostaff/shared';
-import { fireEvent, render, screen } from '@testing-library/react-native';
-import { router } from 'expo-router';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useEffect } from 'react';
 import { TeamBoard } from '@/components/team/TeamBoard';
+import { draftKey, saveDraft } from '@/lib/drafts';
 
 type Space = { id: string; slug: string; name: string; kind: 'company'; role: 'owner' | 'member'; displayName: string };
 
@@ -27,6 +29,7 @@ jest.mock('@/lib/layout', () => ({ ...jest.requireActual('@/lib/layout'), useIsD
 jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: jest.fn() }));
 jest.mock('@/components/chat/Message', () => ({ Avatar: () => null }));
 jest.mock('@/lib/hooks/useTeam', () => ({ useTeam: () => mockTeam }));
+jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'u1' } } }) }));
 jest.mock('@/lib/hooks/useTeamCards', () => ({ useTeamCards: () => mockCards }));
 // The drafts left half made have their own test (OpenDrafts.test.tsx).
 jest.mock('@/components/team/OpenDrafts', () => ({ OpenDrafts: () => null }));
@@ -55,6 +58,7 @@ const general: ChatThread = {
 
 beforeEach(() => {
   mockDesktop = false;
+  jest.mocked(useFocusEffect).mockReset();
   jest.mocked(router.push).mockClear();
   mockCards = { photos: new Map(), runs: new Map(), failed: false, loaded: true, reload: jest.fn(async () => {}) };
   mockTeam = {
@@ -192,5 +196,63 @@ describe('TeamBoard', () => {
     let node = screen.getByTestId('agent-secretaria').parent;
     while (node && !JSON.stringify(node.props.style ?? null).includes('33.333%')) node = node.parent;
     expect(node).toBeTruthy();
+  });
+});
+
+describe('drafts on the cards, as in WhatsApp', () => {
+  // The screen comes into view: its focus effects run.
+  beforeEach(() => {
+    jest.mocked(useFocusEffect).mockImplementation((effect) => useEffect(effect, [effect]));
+    // Drafts live for the session: each test starts with none.
+    for (const chat of ['general', 'agent:s', 'agent:c', 'agent:r']) saveDraft(draftKey('u1', 'o', chat), '');
+  });
+  const settle = () => act(async () => {});
+
+  it('says «Borrador:» and the words left in General and in an agent\'s chat instead of their last line', async () => {
+    mockTeam.threads = [general, { ...general, id: 't', kind: 'agent', agentId: 's', title: 'Secretaría', lastAuthor: 'Bea', lastText: 'Hoy la cierro yo', unread: false }];
+    saveDraft(draftKey('u1', 'o', 'general'), 'mañana\nlo hablamos');
+    saveDraft(draftKey('u1', 'o', 'agent:s'), 'Prepárame el cierre');
+    await render(<TeamBoard />);
+    await settle();
+    const drafts = screen.getAllByTestId('card-draft');
+    expect(drafts.map((d) => d.props.children[2])).toEqual(['mañana lo hablamos', 'Prepárame el cierre']);
+    expect(screen.getAllByText('Borrador:')[0]!.props.className).toContain('text-accent');
+    expect(screen.queryByText('Álvaro: hola')).toBeNull();
+    expect(screen.queryByText(/Hoy la cierro yo/)).toBeNull();
+    expect(screen.getByTestId('agent-secretaria').props.accessibilityLabel).toContain('Borrador: Prepárame el cierre');
+  });
+
+  it('keeps each chat\'s own: another organisation\'s or another person\'s draft shows nowhere, and a sent one is gone', async () => {
+    saveDraft(draftKey('u2', 'o', 'general'), 'de Álvaro');
+    saveDraft(draftKey('u1', 'otra', 'agent:c'), 'de otra empresa');
+    saveDraft(draftKey('u1', 'o', 'agent:r'), '');
+    saveDraft(draftKey('u1', 'o', 'general'), '');
+    await render(<TeamBoard />);
+    await settle();
+    expect(screen.queryByTestId('card-draft')).toBeNull();
+    expect(screen.getByText('Álvaro: hola')).toBeOnTheScreen();
+  });
+
+  it('reads them again when Equipo comes back into view, so a draft just left shows at once', async () => {
+    const effects = new Set<() => void>();
+    jest.mocked(useFocusEffect).mockImplementation((effect) => {
+      effects.add(effect);
+      useEffect(effect, [effect]);
+    });
+    await render(<TeamBoard />);
+    await settle();
+    expect(screen.queryByTestId('card-draft')).toBeNull();
+    saveDraft(draftKey('u1', 'o', 'agent:r'), 'Revisa la factura');
+    await act(async () => effects.forEach((e) => e()));
+    expect(screen.getByTestId('card-draft').props.children[2]).toBe('Revisa la factura');
+  });
+
+  it('leaves a decision waiting on the card: the question still says what is the person\'s to take', async () => {
+    // Cuentas has a decision waiting (the fixtures' d1).
+    saveDraft(draftKey('u1', 'o', 'agent:c'), 'Revisa la factura');
+    await render(<TeamBoard />);
+    await settle();
+    expect(screen.queryByTestId('card-draft')).toBeNull();
+    expect(screen.getByTestId('agent-finanzas').props.accessibilityLabel).not.toContain('Borrador');
   });
 });

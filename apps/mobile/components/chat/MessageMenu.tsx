@@ -3,15 +3,16 @@ import { messageText } from '@ghostaff/shared';
 import { useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { EmojiPicker, QUICK_REACTIONS } from '@/components/chat/EmojiPicker';
-import { ArrowUUpLeft, Copy, Icon, PencilSimple, PushPin, ShareFat, Trash } from '@/components/icons';
+import { ArrowUUpLeft, Copy, CursorText, Icon, PencilSimple, PushPin, ShareFat, Trash } from '@/components/icons';
 import { useColorVars, usePalette } from '@/lib/theme';
 
-// What a held message offers, as in WhatsApp (docs/plans/ready/chat-like-whatsapp.md,
+// What a held message offers, as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md,
 // phase 2): six quick reactions and any other emoji, then Responder, Copiar,
-// Reenviar a un agente, Fijar, and on your own, Editar (15 minutes, text only)
-// and Eliminar (for everyone, after a confirmation).
+// Seleccionar texto (to copy only a part, SelectText), Reenviar a un agente,
+// Fijar, and on your own, Editar (15 minutes, text only) and Eliminar (for
+// everyone, after a confirmation).
 
-export type MenuAction = 'reply' | 'copy' | 'forward' | 'pin' | 'unpin' | 'edit' | 'delete';
+export type MenuAction = 'reply' | 'copy' | 'select' | 'forward' | 'pin' | 'unpin' | 'edit' | 'delete';
 
 const EDIT_WINDOW_MS = 15 * 60_000;
 
@@ -22,7 +23,7 @@ export function actionsFor(m: ChatMessage, opts: { me?: string; canWrite: boolea
   const voice = m.parts.some((p) => p.type === 'voice');
   const out: MenuAction[] = [];
   if (opts.canWrite) out.push('reply');
-  if (messageText(m.parts).trim()) out.push('copy');
+  if (messageText(m.parts).trim()) out.push('copy', 'select');
   if (opts.canForward) out.push('forward');
   if (opts.canWrite) out.push(opts.pinned ? 'unpin' : 'pin');
   if (mine && !voice && (opts.now ?? Date.now()) - Date.parse(m.createdAt) < EDIT_WINDOW_MS) out.push('edit');
@@ -33,6 +34,7 @@ export function actionsFor(m: ChatMessage, opts: { me?: string; canWrite: boolea
 const LABELS: Record<MenuAction, string> = {
   reply: 'Responder',
   copy: 'Copiar',
+  select: 'Seleccionar texto',
   forward: 'Reenviar a un agente',
   pin: 'Fijar',
   unpin: 'Desfijar',
@@ -40,7 +42,7 @@ const LABELS: Record<MenuAction, string> = {
   delete: 'Eliminar',
 };
 
-const ICONS = { reply: ArrowUUpLeft, copy: Copy, forward: ShareFat, pin: PushPin, unpin: PushPin, edit: PencilSimple, delete: Trash };
+const ICONS = { reply: ArrowUUpLeft, copy: Copy, select: CursorText, forward: ShareFat, pin: PushPin, unpin: PushPin, edit: PencilSimple, delete: Trash };
 
 export function MessageMenu({
   message,

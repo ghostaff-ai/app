@@ -1,10 +1,11 @@
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, type LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, type LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { clock } from '@/components/chat/RecordingBar';
 import { Icon, Pause, Play } from '@/components/icons';
 import { voiceNoteLink } from '@/lib/hooks/useChat';
-import { claimPlayback, releasePlayback } from '@/lib/playback';
+import { clearPosition, loadPosition, savePosition } from '@/lib/audioPositions';
+import { claimPlayback, NextAudio, registerAudio, releasePlayback, startAudio } from '@/lib/playback';
 import { usePalette } from '@/lib/theme';
 
 // An audio in the chat, whoever made it (voice.md, agent-audio.md), as in
@@ -16,7 +17,13 @@ import { usePalette } from '@/lib/theme';
 // person's voice note wraps it with its transcript (VoiceNote), an agent's
 // audio with its title (AgentAudio). It goes on playing with the app in the
 // background or the phone locked, with its controls on the lock screen
-// (Jaime, 2026-12-09).
+// (Jaime, 2026-12-09). When it ends and the very next message is an audio too,
+// that one plays (NextAudio, as WhatsApp does). Left halfway, closing the chat
+// or the app, it keeps its place (lib/audioPositions.ts): opened again it shows
+// where it was and goes on from there (Álvaro, 2026-12-12).
+
+/** While it plays, its place is kept at least this often, for an app killed in the background. */
+export const KEEP_EVERY_MS = 2000;
 
 /** The speed chosen, for every audio this session, as WhatsApp keeps it. */
 let speed = 1;
@@ -93,22 +100,87 @@ export function AudioClip({
   const width = useRef(0);
   const pending = useRef(false);
   const bars = useMemo(() => barsOf(waveform, path), [waveform, path]);
+  const nextAudio = useContext(NextAudio);
+  // Where it was left in an earlier visit: shown, and played from, until the player has got there (or it
+  // is moved by hand). Until then the player's own time (0 while it loads and seeks) is neither shown nor kept.
+  const [resumeAt, setResumeAt] = useState<number | null>(null);
+  const resuming = useRef<number | null>(null);
+  resuming.current = resumeAt;
+  const touched = useRef(false);
 
-  // An audio that played to the end starts over on the next tap.
+  useEffect(() => {
+    let live = true;
+    void loadPosition(path).then((at) => {
+      if (live && at !== null && !touched.current) setResumeAt(at);
+    });
+    return () => {
+      live = false;
+    };
+  }, [path]);
+
+  const total = status.duration > 0 ? status.duration : (durationMs ?? 0) / 1000;
+  const at = resumeAt ?? Math.min(status.currentTime, total);
+  const started = status.playing || at > 0;
+  const progress = total > 0 ? Math.min(1, at / total) : 0;
+
+  // Its place, kept: once loaded, where the player is; heard to (almost) the end, forgotten.
+  const ready = useRef(false);
+  const now = useRef({ at: 0, total: 0 });
+  now.current = { at: status.currentTime, total };
+  const keep = useRef(() => {});
+  keep.current = () => {
+    if (!ready.current || resuming.current !== null) return;
+    const { at: here, total: length } = now.current;
+    void (here > 0 && (length <= 0 || here < length - 0.5) ? savePosition(path, here) : clearPosition(path));
+  };
+
+  // The seek back to where it was left has landed (or that place isn't in this audio): its own time from now on.
+  useEffect(() => {
+    if (resumeAt === null || source !== 'ready') return;
+    if (status.currentTime >= resumeAt - 0.5 || (status.duration > 0 && resumeAt >= status.duration)) setResumeAt(null);
+  }, [resumeAt, source, status.currentTime, status.duration]);
+
+  // An audio that played to the end starts over on the next tap, and the next one in the chat plays.
+  // Once per end: the chat's order changing as messages arrive must not start the next one again.
+  const after = useRef({ path, nextAudio });
+  after.current = { path, nextAudio };
   useEffect(() => {
     if (status.didJustFinish) {
       player.pause();
       void player.seekTo(0);
       player.setActiveForLockScreen(false);
+      const { path: here, nextAudio: chain } = after.current;
+      void clearPosition(here);
+      const next = chain.get(here);
+      if (next) startAudio(next);
     }
   }, [status.didJustFinish, player]);
 
-  useEffect(() => () => releasePlayback(player), [player]);
+  // Kept every couple of seconds while it plays, and whenever it stops short of the end (paused here,
+  // by another audio, by a voice note being recorded).
+  const lastKept = useRef(0);
+  const wasPlaying = useRef(false);
+  useEffect(() => {
+    if (status.playing && Date.now() - lastKept.current >= KEEP_EVERY_MS) {
+      lastKept.current = Date.now();
+      keep.current();
+    }
+    if (wasPlaying.current && !status.playing && !status.didJustFinish) keep.current();
+    wasPlaying.current = status.playing;
+  }, [status.playing, status.currentTime, status.didJustFinish]);
 
-  const total = status.duration > 0 ? status.duration : (durationMs ?? 0) / 1000;
-  const at = Math.min(status.currentTime, total);
-  const started = status.playing || at > 0;
-  const progress = total > 0 ? at / total : 0;
+  // And when the chat is left or the app goes to the background, where it may be killed.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') keep.current();
+    });
+    return () => {
+      sub.remove();
+      keep.current();
+    };
+  }, []);
+
+  useEffect(() => () => releasePlayback(player), [player]);
 
   /** Loads the audio once, through a link valid for an hour. */
   const load = async (): Promise<boolean> => {
@@ -118,6 +190,7 @@ export function AudioClip({
     setSource('loading');
     try {
       player.replace({ uri: await voiceNoteLink(path) });
+      ready.current = true;
       setSource('ready');
       return true;
     } catch {
@@ -133,9 +206,12 @@ export function AudioClip({
       player.pause();
       return;
     }
+    touched.current = true;
     claimPlayback(player);
     if (!(await load())) return;
     await setAudioModeAsync(LISTENING).catch(() => {});
+    // Back where it was left, the first time it plays this visit.
+    if (resumeAt !== null) await player.seekTo(resumeAt);
     player.setPlaybackRate(speed);
     player.play();
     // Android stops an audio in the background after about three minutes unless
@@ -146,9 +222,18 @@ export function AudioClip({
   };
 
   const seekTo = async (fraction: number) => {
+    touched.current = true;
     if (total <= 0 || !(await load())) return;
+    setResumeAt(null);
     void player.seekTo(Math.max(0, Math.min(1, fraction)) * total);
   };
+
+  // The audio before it in the chat, when it ends, starts this one (if it isn't playing already).
+  const start = useRef(() => {});
+  start.current = () => {
+    if (!status.playing) void toggle();
+  };
+  useEffect(() => registerAudio(path, () => start.current()), [path]);
 
   // Drag along the waveform to jump, as in WhatsApp.
   const drag = useMemo(

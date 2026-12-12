@@ -1,4 +1,4 @@
-import type { Agent, ChatMessage, ChatThread } from '@ghostaff/shared';
+import { type Agent, type ChatMessage, type ChatThread, isAudioPart, isVoicePart } from '@ghostaff/shared';
 import { MONTHS_LONG, shortDate, todayIso } from './format';
 
 // The team chat's small rules for the screens (docs/plans/ongoing/team-chat.md).
@@ -86,6 +86,41 @@ export function chatRows(messages: ChatMessage[], opts: { me?: string; readAt?: 
     rows.push({ kind: 'message', key: m.id, message: m, first: !prev || i === firstNew || !sameRun(prev, m), unread: firstNew >= 0 && i >= firstNew && isNew(m) });
   });
   return rows;
+}
+
+/** The day pill a row sits under: the label of the nearest day row at or above it; null above the first. */
+export function dayOfRow(rows: ChatRow[], index: number): string | null {
+  for (let i = Math.min(index, rows.length - 1); i >= 0; i--) {
+    const r = rows[i];
+    if (r?.kind === 'day') return r.label;
+  }
+  return null;
+}
+
+/**
+ * Which audio plays after which, as in WhatsApp (lib/playback.ts): within a message its audios in order,
+ * and the last one of a message hands over to the first of the very next message, if that one has any.
+ * A message with none in between, or a deleted one, ends the run. The same audio twice (a path that
+ * comes back) never links to one that would lead back to it, nor to itself: the run ends there instead
+ * of playing round for ever. The first link of a path is the one it keeps.
+ */
+export function audioChain(messages: ChatMessage[]): Map<string, string> {
+  const next = new Map<string, string>();
+  const leadsTo = (from: string, to: string) => {
+    for (let at: string | undefined = from; at !== undefined; at = next.get(at)) if (at === to) return true;
+    return false;
+  };
+  const link = (from: string | null, to: string | undefined) => {
+    if (from && to && !next.has(from) && !leadsTo(to, from)) next.set(from, to);
+  };
+  let before: string | null = null;
+  for (const m of messages) {
+    const paths = m.deletedAt ? [] : m.parts.flatMap((p) => (isVoicePart(p) || isAudioPart(p) ? [p.path] : []));
+    link(before, paths[0]);
+    paths.forEach((p, i) => link(p, paths[i + 1]));
+    before = paths[paths.length - 1] ?? null;
+  }
+  return next;
 }
 
 /** Whether each message shows its author: not when it follows the same author within five minutes. */
