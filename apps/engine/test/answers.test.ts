@@ -16,7 +16,8 @@ function setup(opts: { scope?: string[]; limiter?: NoteLimiter } = {}) {
   const touched: string[] = [];
   const answer: AnswerOut = {
     id: 'x1', source: 'tray', agent_id: REDES, decision_id: null, record_id: null, tray: 'piezas', item: 'reel-1',
-    action: 'sale', answer: null, note: null, answered_by_name: 'Ana', answered_at: '2026-12-12T10:00:00.000Z', undone_at: null,
+    action: 'sale', answer: null, note: null, answer_text: null, answered_by_name: 'Ana', answered_at: '2026-12-12T10:00:00.000Z', undone_at: null,
+    changed_at: '2026-12-12T10:00:00.000Z',
   };
   const store: AnswersStore = {
     keyByHash: async (h) => (h === keyHash(KEY) ? { id: 'k1', orgId: ORG, scope: opts.scope ?? SCOPE } : null),
@@ -41,10 +42,10 @@ function setup(opts: { scope?: string[]; limiter?: NoteLimiter } = {}) {
 describe('GET /answers', () => {
   it('reads the key\'s own organisation\'s answers within its scope, narrowed as asked', async () => {
     const { get, asked, touched, answer } = setup();
-    const res = await get('/answers?agent=redes&tray=piezas&item=reel-1&since=2026-12-12T09:00:00Z&limit=10');
+    const res = await get('/answers?agent=redes&tray=piezas&item=reel-1&since=2026-12-12T09:00:00.123456%2B00:00&limit=10');
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ answers: [answer] });
-    expect(asked).toEqual([{ orgId: ORG, scope: SCOPE, q: { agentId: REDES, tray: 'piezas', item: 'reel-1', since: '2026-12-12T09:00:00.000Z', limit: 10 } }]);
+    expect(asked).toEqual([{ orgId: ORG, scope: SCOPE, q: { agentId: REDES, tray: 'piezas', item: 'reel-1', since: '2026-12-12T09:00:00.123456+00:00', limit: 10 } }]);
     expect(touched).toEqual(['k1']);
   });
 
@@ -58,12 +59,20 @@ describe('GET /answers', () => {
     expect(asked).toEqual([]);
   });
 
-  it('refuses a bad filter, and an agent of another organisation', async () => {
+  it('refuses a bad filter', async () => {
     const { get } = setup();
     expect((await get('/answers?limit=501')).status).toBe(400);
     expect((await get('/answers?since=ayer')).status).toBe(400);
+    expect((await get('/answers?since=2026-12-12')).status).toBe(400);
     expect((await get('/answers?tray=Piezas,x')).status).toBe(400);
-    expect((await get('/answers?agent=otro')).status).toBe(404);
+  });
+
+  it('reads an agent that isn\'t there as one with no answers, so a key can\'t probe which exist', async () => {
+    const { get, asked } = setup();
+    const res = await get('/answers?agent=otro');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ answers: [] });
+    expect(asked).toEqual([]);
   });
 
   it('stops a key that calls too often', async () => {

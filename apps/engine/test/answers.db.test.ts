@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { answerDecision, answerTrayItem, createAnswerKey, revokeAnswerKey, unanswerTrayItem } from '@ghostaff/shared/services';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { keyHash, supabaseAnswersStore } from '../src/answers';
+import { keyHash, readAnswers, supabaseAnswersStore } from '../src/answers';
 import { asPersonFactory } from '../src/settings';
 
 const url = process.env.SUPABASE_TEST_URL;
@@ -88,6 +88,18 @@ describe.skipIf(!url || !key)('answers and read keys, on Postgres', () => {
     const decisionKey = await createAnswerKey(person, orgId, 'Decisiones', [{ kind: 'decisions' }]);
     const decisions = await store.answers(orgId, (await store.keyByHash(keyHash(decisionKey)))!.scope, { limit: 500 });
     expect(decisions.map((a) => [a.source, a.record_id, a.answer])).toEqual([['decision', 'viral', 'ok']]);
+
+    // Paging from a cursor: oldest change first, the limit after, the database's microseconds kept, so asking
+    // again from the last row skips nothing and repeats nothing.
+    const read = (params: Record<string, string>) => readAnswers({ store }, `Bearer ${trayKey}`, params);
+    const first = await read({ since: '2000-01-01T00:00:00Z', limit: '1' });
+    expect(first.answers.map((a) => a.action)).toEqual(['no-sale']);
+    expect(first.answers[0]!.changed_at).toBe(first.answers[0]!.undone_at);
+    const second = await read({ since: first.answers[0]!.changed_at, limit: '1' });
+    expect(second.answers.map((a) => a.action)).toEqual(['sale']);
+    // With its microseconds cut, the last row would come back here on every call.
+    expect((await read({ since: second.answers[0]!.changed_at })).answers).toEqual([]);
+    expect((await read({ agent: 'otro' })).answers).toEqual([]);
 
     await store.touch(row!.id);
     await revokeAnswerKey(person, row!.id);

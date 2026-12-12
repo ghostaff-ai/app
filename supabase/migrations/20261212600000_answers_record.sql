@@ -10,6 +10,7 @@
 --   only their sha-256 is kept; the engine's GET /answers reads with one, within its scope.
 -- - answer_tray_item, unanswer_tray_item, answer_decision, unanswer_decision: as their newest versions,
 --   writing the row in the same call.
+-- - answers_backfill: brings in the answers on rows that `answers` lacks, once, here.
 
 create table public.answers (
   id uuid primary key default gen_random_uuid(),
@@ -25,10 +26,14 @@ create table public.answers (
   -- A decision's ok or no.
   answer text check (answer in ('ok', 'no')),
   note text check (length(note) <= 2000),
+  -- A rule's text, as the person signed it.
+  answer_text text check (length(answer_text) <= 2000),
   answered_by uuid references auth.users (id) on delete set null,
   answered_by_name text,
   answered_at timestamptz not null,
   undone_at timestamptz,
+  -- When it last changed, given or taken back: what GET /answers pages by.
+  changed_at timestamptz generated always as (greatest(answered_at, coalesce(undone_at, answered_at))) stored,
   constraint answers_source_keys check (
     (source = 'decision' and decision_id is not null and tray is null and item is null)
     or (source = 'tray' and tray is not null and item is not null and decision_id is null)
@@ -36,29 +41,61 @@ create table public.answers (
 );
 
 create index answers_org_time on public.answers (org_id, answered_at desc);
+create index answers_org_changed on public.answers (org_id, changed_at, id);
 create index answers_tray_item on public.answers (org_id, agent_id, tray, item) where source = 'tray';
 create index answers_decision on public.answers (decision_id) where source = 'decision';
 
 alter table public.answers enable row level security;
 
+-- A decision without an agent is every member's, as the decision is; a tray answer whose agent was removed
+-- is nobody's in the app (it was never every member's).
 create policy "members read answers of the agents they may see"
   on public.answers for select to authenticated
-  using (public.is_member(org_id) and (agent_id is null or public.agent_level(agent_id) <> 'none'));
+  using (
+    public.is_member(org_id)
+    and ((source = 'decision' and agent_id is null) or (agent_id is not null and public.agent_level(agent_id) <> 'none'))
+  );
 
 revoke insert, update, delete on public.answers from anon, authenticated;
 grant select on public.answers to authenticated;
 
--- What there is today: answers given in the app and still on their rows.
-insert into public.answers (org_id, agent_id, source, tray, item, action, note, answered_by, answered_by_name, answered_at)
-select i.org_id, i.agent_id, 'tray', t.name, i.item_id, i.answer, i.answer_note, i.answered_by, i.answered_by_name, i.answered_at
-from public.tray_items i join public.trays t on t.id = i.tray_id
-where i.answer is not null and i.answered_at is not null;
+/** The answers given in the app and still on their rows, that `answers` lacks: run once here; safe to run again. */
+create function public.answers_backfill()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  trays_added integer;
+  decisions_added integer;
+begin
+  insert into public.answers (org_id, agent_id, source, tray, item, action, note, answered_by, answered_by_name, answered_at)
+  select i.org_id, i.agent_id, 'tray', t.name, i.item_id, i.answer, i.answer_note, i.answered_by, i.answered_by_name, i.answered_at
+  from public.tray_items i join public.trays t on t.id = i.tray_id
+  where i.answer is not null and i.answered_at is not null
+    and not exists (
+      select 1 from public.answers a
+      where a.source = 'tray' and a.org_id = i.org_id and a.agent_id = i.agent_id and a.tray = t.name and a.item = i.item_id
+        and a.answered_at = i.answered_at
+    );
+  get diagnostics trays_added = row_count;
 
-insert into public.answers (org_id, agent_id, source, decision_id, record_id, action, answer, note, answered_by, answered_by_name, answered_at)
-select d.org_id, d.agent_id, 'decision', d.id, d.record_id, coalesce(d.answer_option, d.answer), d.answer, d.answer_note,
-       d.answered_by, d.answered_by_name, d.answered_at
-from public.decisions d
-where d.answer is not null and d.answered_at is not null and d.answer_source = 'app';
+  insert into public.answers (org_id, agent_id, source, decision_id, record_id, action, answer, note, answer_text, answered_by, answered_by_name, answered_at)
+  select d.org_id, d.agent_id, 'decision', d.id, d.record_id, coalesce(d.answer_option, d.answer), d.answer, d.answer_note, d.answer_text,
+         d.answered_by, d.answered_by_name, d.answered_at
+  from public.decisions d
+  where d.answer is not null and d.answered_at is not null and d.answer_source = 'app'
+    and not exists (select 1 from public.answers a where a.source = 'decision' and a.decision_id = d.id and a.answered_at = d.answered_at);
+  get diagnostics decisions_added = row_count;
+
+  return trays_added + decisions_added;
+end;
+$$;
+
+revoke execute on function public.answers_backfill() from public, anon, authenticated;
+
+select public.answers_backfill();
 
 -- Keys ------------------------------------------------------------------------------------
 
@@ -350,8 +387,8 @@ begin
   where id = decision_id
   returning * into d;
 
-  insert into public.answers (org_id, agent_id, source, decision_id, record_id, action, answer, note, answered_by, answered_by_name, answered_at)
-  values (d.org_id, d.agent_id, 'decision', d.id, d.record_id, coalesce(d.answer_option, d.answer), d.answer, d.answer_note,
+  insert into public.answers (org_id, agent_id, source, decision_id, record_id, action, answer, note, answer_text, answered_by, answered_by_name, answered_at)
+  values (d.org_id, d.agent_id, 'decision', d.id, d.record_id, coalesce(d.answer_option, d.answer), d.answer, d.answer_note, d.answer_text,
           d.answered_by, d.answered_by_name, d.answered_at);
 
   return d;

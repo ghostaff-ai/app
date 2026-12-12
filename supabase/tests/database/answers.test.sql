@@ -4,7 +4,7 @@
 -- organisation's, of agents they may see; only an owner makes, lists or revokes a key, and nobody in the
 -- app reads a key's hash.
 begin;
-select plan(24);
+select plan(35);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -32,7 +32,9 @@ insert into public.tray_items (id, org_id, tray_id, agent_id, item_id, position,
   ('50000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000002', 'nda', 0, '{"title":"NDA"}');
 insert into public.decisions (id, org_id, agent_id, record_id, source_path, area, kind, question, context, proposed_by, created_on) values
   ('60000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001',
-   'viral', 'por-decidir/viral.yaml', 'redes', 'pieza', '¿Sale?', 'ctx', 'redes', '2026-12-12');
+   'viral', 'por-decidir/viral.yaml', 'redes', 'pieza', '¿Sale?', 'ctx', 'redes', '2026-12-12'),
+  ('60000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', null,
+   'regla-tono', 'por-decidir/regla-tono.yaml', 'redes', 'regla', '¿Firmas la regla?', 'ctx', 'redes', '2026-12-12');
 
 set local role authenticated;
 
@@ -58,6 +60,7 @@ select results_eq(
   'answering a decision keeps the answer');
 select public.unanswer_decision('60000000-0000-0000-0000-000000000001');
 select is((select undone_at is not null from public.answers where source = 'decision'), true, '... and taking it back marks it undone');
+select is((select changed_at = undone_at from public.answers where source = 'decision'), true, '... which is when it last changed');
 
 select throws_ok($$ insert into public.answers (org_id, source, tray, item, action, answered_at)
   values ('10000000-0000-0000-0000-000000000001', 'tray', 'piezas', 'x', 'sale', now()) $$,
@@ -121,8 +124,45 @@ insert into ids select id from public.answer_keys;
 set local role authenticated;
 select throws_ok($$ select public.revoke_answer_key((select id from ids)) $$, '42501', null, '... even knowing its id');
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';
+select throws_ok($$ select public.revoke_answer_key((select id from ids)) $$, '42501', null, 'a member of its own organisation cannot revoke it');
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
 select public.revoke_answer_key((select id from ids));
 select is((select revoked_at is not null from public.list_answer_keys('10000000-0000-0000-0000-000000000001')), true, 'its owner revokes it');
+
+-- A rule keeps the text its person signed.
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';
+select public.answer_decision('60000000-0000-0000-0000-000000000002', 'ok', null, 'Nunca damos la solución');
+select is((select answer_text from public.answers where record_id = 'regla-tono'), 'Nunca damos la solución', 'a signed rule keeps its text');
+select is((select count(*)::int from public.answers where record_id = 'regla-tono'), 1, '... and a decision with no agent is every member''s');
+
+set local role anon;
+select throws_ok($$ select public.create_answer_key('10000000-0000-0000-0000-000000000001', 'X', array['decisions']) $$, '42501', null, 'anon cannot make a key');
+select throws_ok($$ select public.revoke_answer_key((select id from ids)) $$, '42501', null, '... nor revoke one');
+select throws_ok($$ select * from public.list_answer_keys('10000000-0000-0000-0000-000000000001') $$, '42501', null, '... nor list them');
+
+-- Redes is removed: its tray answers are nobody's in the app, not every member's.
+reset role;
+delete from public.agents where id = '30000000-0000-0000-0000-000000000001';
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';
+select is((select count(*)::int from public.answers where source = 'tray'), 0, 'a removed agent''s tray answers are read by no member');
+
+-- What was on the rows before answers existed is brought in once.
+reset role;
+insert into public.tray_items (org_id, tray_id, agent_id, item_id, position, content, answer, answered_by, answered_by_name, answered_at) values
+  ('10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000002', 'otro', 1,
+   '{"title":"Otro"}', 'bien', '00000000-0000-0000-0000-00000000000a', 'Ana', now() - interval '1 day');
+insert into public.decisions (org_id, record_id, source_path, area, kind, question, context, proposed_by, created_on,
+  answer, answered_by, answered_by_name, answered_at, answer_source, answer_text) values
+  ('10000000-0000-0000-0000-000000000001', 'vieja', 'por-decidir/vieja.yaml', 'redes', 'regla', '¿Vieja?', 'ctx', 'redes', '2026-12-01',
+   'ok', '00000000-0000-0000-0000-00000000000a', 'Ana', now() - interval '1 day', 'app', 'La regla vieja');
+select is(public.answers_backfill(), 2, 'the backfill brings in the answers on rows that answers lacks');
+select is(public.answers_backfill(), 0, '... once');
+select results_eq(
+  $$ select source, coalesce(tray, record_id), action, answer_text from public.answers where answered_at < now() - interval '1 hour' order by source $$,
+  $$ values ('decision', 'vieja', 'ok', 'La regla vieja'), ('tray', 'contratos', 'bien', null) $$,
+  '... with what each said');
 
 select * from finish();
 rollback;

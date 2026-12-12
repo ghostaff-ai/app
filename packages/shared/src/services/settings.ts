@@ -1350,6 +1350,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   create_answer_key: { reach: 'never', why: 'a credential for a system outside Ghostaff: an owner makes it and sees it once; the agent must never hold it' },
   revoke_answer_key: { reach: 'never', why: 'a key belongs to the system an owner gave it to: only that owner takes it away, from the app' },
   list_answer_keys: { reach: 'not_a_setting' },
+  answers_backfill: { reach: 'not_a_setting' },
   follows_agent: { reach: 'not_a_setting' },
   mentions_member: { reach: 'not_a_setting' },
   set_agent_keys: { reach: 'agent', tool: 'settings_agent_keys' },

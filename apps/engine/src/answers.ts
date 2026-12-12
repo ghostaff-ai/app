@@ -9,7 +9,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { Refusal } from './connections';
 import { NoteLimiter } from './transcribe';
 
-/** At most this many answers in one reply; `since` pages through more. */
+/**
+ * At most this many answers in one reply. With `since` they come oldest change first, so a client pages
+ * through more by asking again from the last one's `changed_at`.
+ */
 export const MAX_ANSWERS = 500;
 
 export interface AnswerKeyRow {
@@ -34,6 +37,10 @@ export interface AnswerOut {
   answered_by_name: string | null;
   answered_at: string;
   undone_at: string | null;
+  /** A rule's text, as the person signed it. */
+  answer_text: string | null;
+  /** When it last changed: given, or taken back. What `since` compares, at the database's precision. */
+  changed_at: string;
 }
 
 export interface AnswerQuery {
@@ -41,7 +48,7 @@ export interface AnswerQuery {
   agentId?: string;
   tray?: string;
   item?: string;
-  /** Given or taken back after this time. */
+  /** Given or taken back after this time, as the client sent it (the database's microseconds kept). */
   since?: string;
   limit: number;
 }
@@ -98,9 +105,12 @@ export async function readAnswers(deps: AnswersDeps, authorization: string | und
     q.limit = n;
   }
   if (params.since !== undefined) {
-    const t = new Date(params.since);
-    if (Number.isNaN(t.getTime())) throw new Refusal(400, 'bad_request', 'since is an ISO time');
-    q.since = t.toISOString();
+    // Checked as a time, then passed on as sent: toISOString would cut a row's microseconds, and the
+    // last answer would come back on every call.
+    if (!/^\d{4}-\d{2}-\d{2}T[0-9:.]+(Z|[+-]\d{2}:?\d{2})$/.test(params.since) || Number.isNaN(Date.parse(params.since))) {
+      throw new Refusal(400, 'bad_request', 'since is an ISO time with its zone');
+    }
+    q.since = params.since;
   }
   for (const k of ['tray', 'item'] as const) {
     const v = params[k];
@@ -110,7 +120,11 @@ export async function readAnswers(deps: AnswersDeps, authorization: string | und
   }
   if (params.agent !== undefined) {
     const agentId = NAME.test(params.agent) || UUID.test(params.agent) ? await deps.store.agentOf(row.orgId, params.agent) : null;
-    if (!agentId) throw new Refusal(404, 'not_found', 'no such agent in this organisation');
+    // An agent that isn't there reads as one with no answers: a key learns nothing of which agents exist.
+    if (!agentId) {
+      await deps.store.touch(row.id);
+      return { answers: [] as AnswerOut[] };
+    }
     q.agentId = agentId;
   }
 
@@ -144,14 +158,18 @@ export function supabaseAnswersStore(admin: SupabaseClient): AnswersStore {
       if (!filter) return [];
       let query = admin
         .from('answers')
-        .select('id, source, agent_id, decision_id, record_id, tray, item, action, answer, note, answered_by_name, answered_at, undone_at')
+        .select('id, source, agent_id, decision_id, record_id, tray, item, action, answer, note, answer_text, answered_by_name, answered_at, undone_at, changed_at')
         .eq('org_id', orgId)
-        // One `or`: the scope, and the time it changed since, both in it (a value with dots or colons quoted).
-        .or(q.since ? `and(or(${filter}),or(answered_at.gt."${q.since}",undone_at.gt."${q.since}"))` : filter);
+        .or(filter);
       if (q.agentId) query = query.eq('agent_id', q.agentId);
       if (q.tray) query = query.eq('tray', q.tray);
       if (q.item) query = query.eq('item', q.item);
-      const { data, error } = await query.order('answered_at', { ascending: false }).limit(q.limit);
+      // With a cursor, oldest change first and the limit after, so asking again from the last row skips nothing;
+      // without one, the newest answers.
+      query = q.since
+        ? query.gt('changed_at', q.since).order('changed_at', { ascending: true }).order('id', { ascending: true })
+        : query.order('answered_at', { ascending: false });
+      const { data, error } = await query.limit(q.limit);
       if (error) throw error;
       return (data ?? []) as AnswerOut[];
     },
