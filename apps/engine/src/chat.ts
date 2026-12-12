@@ -211,7 +211,8 @@ export interface ChatStore extends ContextStore {
     tool: string;
     input: Record<string, unknown>;
     label: string;
-    requestedBy: string;
+    /** Who asked for it; null on a turn nobody asked for (agent-settings.md, decision 8). */
+    requestedBy: string | null;
     /** Who approves it: an owner, or the person who asked (a routine they make or made). */
     decider: 'owner' | 'requester';
   }): Promise<string>;
@@ -304,8 +305,9 @@ export interface ChatDeps {
   /** Companies' logos (orgLogos.ts): the main agent proposes one from a photo sent in the conversation. */
   logos?: LogoStore;
   /**
-   * The engine's own client (service role), for the one setting a turn nobody asked for may read:
-   * who the organisation works with (unaskedSettingsTools). Without it, such a turn has no settings tools.
+   * The engine's own client (service role), for the settings a turn nobody asked for may read: who the
+   * organisation works with, and for the main agent every setting as every member sees it (unaskedSettingsTools,
+   * agent-settings.md decision 8). Without it, such a turn has no settings tools.
    */
   orgReader?: SupabaseClient;
   /** Agents that run as jobs (jobs.ts); without it every agent answers with the model. */
@@ -469,6 +471,14 @@ const SETTINGS_LINES = [
   'Nunca puedes: conectar o desconectar cuentas ni tocar claves, cambiar propietarios o quitar personas, borrar datos, ni darte más herramientas a ti ni cambiar cuánto decides tú solo. Si te lo piden, explica que eso se hace en la app.',
 ];
 
+/** What the main agent is told about the settings in a routine's turn, which nobody asked for (agent-settings.md, decision 8). */
+const OWN_INITIATIVE_LINES = [
+  'En este turno no te ha escrito nadie: puedes mirar la configuración de la organización (settings_read) y proponer cambios por tu cuenta, lo mismo que una persona propietaria cambia en la app.',
+  'Ves solo lo que ve cualquier miembro: lo que digas aquí lo lee todo el equipo. Cada propuesta llega como tarjeta a quien es propietario, en Decisiones, y no se hace hasta que la aprueba.',
+  'Propón un cambio solo con un motivo que puedas mostrar (lo que pasó, con fechas y cifras), di en tu mensaje por qué, y no propongas lo que ya te rechazaron sin que haya cambiado algo.',
+  'Nunca puedes: conectar o desconectar cuentas ni tocar claves, cambiar propietarios o quitar personas, borrar datos, ni darte más herramientas a ti.',
+];
+
 /** What the main agent is told about leading the team from its chat (delegation.ts, direccion-main-agent.md decision 4). */
 const DIRECTION_LINES = [
   'Llevas el equipo de agentes de la organización y le rindes cuentas a quien es propietario: sabes lo que hace cada agente, les encargas trabajo y propones cambios en el equipo.',
@@ -562,6 +572,8 @@ export function systemPrompt(
   opts: Place & {
     accounts?: string[];
     settings?: boolean;
+    /** The main agent proposing settings changes on its own, in a routine's turn (agent-settings.md, decision 8). */
+    ownInitiative?: boolean;
     routines?: boolean;
     canAsk?: boolean;
     canGuide?: boolean;
@@ -625,6 +637,7 @@ export function systemPrompt(
     opts.routineDeep ? ROUTINE_DEEP_LINE : '',
     ...(opts.ownDeep ? OWN_DEEP_LINES : []),
     ...(opts.settings ? SETTINGS_LINES : []),
+    ...(opts.ownInitiative ? OWN_INITIATIVE_LINES : []),
     ...(opts.building ? builderLines() : []),
     ...(opts.routines ? ROUTINE_LINES : []),
     opts.quick ? QUICK_LINE : '',
@@ -852,11 +865,12 @@ async function writeReply(
   system: string,
   turns: ModelTurn[],
   given: AgentTools,
-  who: { threadId: string; userId: string },
+  /** `unasked`: a routine's turn, which nobody is in front of: what it proposes is nobody's request, for an owner. */
+  who: { threadId: string; userId: string; unasked?: boolean },
   first = 'Leyendo la conversación',
   /** A person's message waits for it (answerWaiting): every account at its limit pauses it instead of failing it. */
   opts: { pauseAtLimit?: boolean } = {},
-): Promise<{ text: string; ok: boolean; stopped?: boolean }> {
+): Promise<{ text: string; ok: boolean; stopped?: boolean; /** Proposals it made (action cards). */ cards?: number }> {
   // Every reply may search the conversation it answers in (context.ts).
   const tools = mergeTools(conversationTools(deps.chat, who.threadId, agent.id), given);
   const now = deps.now ?? Date.now;
@@ -1020,6 +1034,8 @@ async function writeReply(
       }
       const label = (described?.label ?? tools.actionFor(name)).slice(0, 200);
       const decider = described?.decider ?? 'owner';
+      // Nobody asked: what only the person who asks may approve has nobody to approve it.
+      if (who.unasked && decider === 'requester') return { content: 'Esto solo lo aprueba quien lo pide, y en este turno no te ha escrito nadie: propónselo cuando te lo pida.', isError: true };
       if (await stoppedYet()) return STOPPED_TOOL;
       // The database refuses a proposal on a reply stopped meanwhile (agent_actions_not_on_stopped).
       let actionId: string;
@@ -1032,7 +1048,7 @@ async function writeReply(
           tool: name,
           input: input as Record<string, unknown>,
           label,
-          requestedBy: who.userId,
+          requestedBy: who.unasked ? null : who.userId,
           decider,
         });
       } catch (e) {
@@ -1126,7 +1142,7 @@ async function writeReply(
     await pending;
     const seconds = Math.max(1, Math.round((now() - started) / 1000));
     await deps.chat.updateReply(replyId, { ...withCards(text.trim() || '…'), steps: [...steps, `${seconds} s`], state: 'done' });
-    return { text: text.trim(), ok: true };
+    return { text: text.trim(), ok: true, cards: cards.filter((c) => c.type === 'action').length };
   } catch (e) {
     if (stop.signal.aborted) return await stoppedNow();
     log.error('engine.chat.reply.failed', { error: nameOnly(e) });
@@ -1261,9 +1277,11 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       });
       mine = mergeTools(mine, guided);
     }
-    // Settings read as whoever asked: none in a turn nobody asked for (a routine's, agent-routines.md decision 3).
+    // Settings read as whoever asked; in a turn nobody asked for (a routine's), the members-only view below.
     const asked = !!deps.asPerson && !!accessToken;
     const settings = isMainAgent(who) && asked;
+    // The main agent's routine (not one of its questions), with nobody to read as: it proposes on its own.
+    const ownInitiative = isMainAgent(who) && !asked && !!routine && !!deps.orgReader;
     const pending: { bring: Bring | null } = { bring: null };
     // The main agent leads from the chat a person asked in: what each agent did, its own deep work, another agent brought in.
     // In a draft's conversation the main agent creates an agent with an owner (agentDrafts.ts), and does only that.
@@ -1291,8 +1309,9 @@ async function orgReach(deps: ChatDeps, orgId: string) {
         );
       }
     } else if (deps.orgReader) {
-      // A routine's turn: who the organisation works with, so an agent reading the morning's invoices can propose one.
-      mine = mergeTools(mine, unaskedSettingsTools(deps.orgReader, who.orgId, who.id));
+      // A routine's turn: who the organisation works with, so an agent reading the morning's invoices can propose one;
+      // the main agent, every setting as every member sees it, for the owners to approve (agent-settings.md, decision 8).
+      mine = mergeTools(mine, unaskedSettingsTools(deps.orgReader, who.orgId, who.id, ownInitiative));
     }
     // A routine's turn of the main agent: its own deep work, for what only its runner has (its keys, the repos).
     const routineDeep = !asked && !!routine && isMainAgent(who) && !!thread && !!deps.jobs && !!userId;
@@ -1379,6 +1398,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       ...place,
       accounts: mine.accounts,
       settings,
+      ownInitiative,
       leads,
       routineDeep,
       ownDeep,
@@ -1692,11 +1712,11 @@ export interface RoutineAsk {
 /**
  * A routine's turn for an agent that answers in chat (agent-routines.md): its
  * instruction, as if its creator wrote it now, answered in the message
- * `replyId` of their chat. Of the settings tools, only who the organisation works with
- * (unaskedSettingsTools): nobody is there to read as.
+ * `replyId` of their chat. Nobody is there to read the settings as: an agent gets only who the
+ * organisation works with, the main agent every setting as every member sees it (unaskedSettingsTools).
  * Returns what the agent said; `SIN NOVEDAD` when it had nothing to tell.
  */
-export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, replyId: string, ask: RoutineAsk): Promise<{ text: string; ok: boolean }> {
+export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, replyId: string, ask: RoutineAsk): Promise<{ text: string; ok: boolean; cards?: number }> {
   const { reachOf } = await orgReach(deps, agent.orgId);
   // One of Dirección's questions asks; only a task may be worked on in depth.
   const mine = await reachOf(agent, undefined, { userId: ask.userId }, thread, ask.checkIn ? undefined : { id: ask.id, messageId: replyId });
@@ -1717,7 +1737,7 @@ export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agen
     mine.system,
     turns,
     mine.tools,
-    { threadId: thread.id, userId: ask.userId },
+    { threadId: thread.id, userId: ask.userId, unasked: true },
     ask.checkIn ? 'Preparando la pregunta' : 'Con tu tarea programada',
   );
   await summarizeIfLong(deps, thread, agent);
