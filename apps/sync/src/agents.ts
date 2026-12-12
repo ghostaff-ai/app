@@ -259,6 +259,17 @@ function sentence(s: unknown): string | null {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
+/**
+ * What a refresh writes over an agent already in Ghostaff: an agent already on our runner keeps its
+ * timetable, which its people and Dirección now change (set_agent_schedule, agent-sheet.md slice 2),
+ * unless `--on-demand` takes it away on purpose. The yaml's timetable is only the first one.
+ */
+export function refreshRow<T extends { schedule: string | null }>(row: T, found: { runner: string } | null, onDemand: boolean): T | Omit<T, 'schedule'> {
+  if (found?.runner !== 'ghostaff' || onDemand) return row;
+  const { schedule: _kept, ...rest } = row;
+  return rest;
+}
+
 /** The agents of one project folder (`…/agents/proyectos/ordago`). */
 export function readProjectAgents(projectDir: string, opts: ImportOptions = {}): ImportedAgent[] {
   const project = basename(projectDir);

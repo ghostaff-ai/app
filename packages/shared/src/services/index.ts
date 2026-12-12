@@ -3,6 +3,7 @@ import { normalizeLink } from './links';
 import { type AiPick, aiPickFrom, type AiUsageDay, limitsFromRow } from '../aiUsage';
 import type { AccountProvider } from '../connectors';
 import type { ConnectMailboxInput, MailServerLookup } from '../mail';
+import type { ScheduleWhen } from '../schedule';
 import type { GuideAnswer, GuideCheckOutcome, GuideCheckValues, GuidePhoto, GuideStatus, GuideStep, GuideView, PendingGuide } from '../guides';
 import type {
   CardOrigin,
@@ -1767,6 +1768,26 @@ export async function setAgentFillsSpare(client: SupabaseClient, agentId: string
 export async function setAgentReportsTo(client: SupabaseClient, agentId: string, userId: string): Promise<void> {
   const { error } = await client.rpc('set_agent_reports_to', { target_agent: agentId, person: userId });
   if (error) throw error;
+}
+
+/**
+ * An agent's own timetable from fields, or null for «only when asked» (set_agent_schedule, which builds
+ * the cron line; agent-sheet.md, slice 2). Owners only, for an agent on our runner or the main agent.
+ * Returns the line stored, which counts from now.
+ */
+export async function setAgentSchedule(client: SupabaseClient, agentId: string, when: ScheduleWhen | null): Promise<string | null> {
+  const { data, error } = await client.rpc('set_agent_schedule', {
+    target_agent: agentId,
+    kind: when?.kind ?? null,
+    weekdays: when && when.kind !== 'monthly' ? when.weekdays : null,
+    month_day: when?.kind === 'monthly' ? when.monthDay : null,
+    hour: when?.hour ?? null,
+    minute: when?.minute ?? null,
+    every_hours: when?.kind === 'hours' ? when.everyHours : null,
+    until_hour: when?.kind === 'hours' ? when.untilHour : null,
+  });
+  if (error) throw error;
+  return (data as string | null) ?? null;
 }
 
 // Who may use each agent: owners set it per agent and member (set_agent_access);

@@ -10,6 +10,7 @@ let mockFailMembers = false;
 let mockChatError: string | null = null;
 let mockDesktop = false;
 let mockMain = false;
+let mockAgentChange: Record<string, unknown> = {};
 let mockParams: { id: string; thread?: string } = { id: 'a1' };
 // Signed in as Bea, whom the agent answers to, unless a test says otherwise.
 let mockMe = 'u2';
@@ -67,7 +68,7 @@ jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: 
 // agentJob lives in settings.ts, which loads after the fake is asked for: given here.
 jest.mock('@ghostaff/shared/services', () => ({
   ...require('@/test/fakeServices').fakeServices({
-    getAgent: async () => ({ ...agent, isMain: mockMain }),
+    getAgent: async () => ({ ...agent, isMain: mockMain, ...mockAgentChange }),
     listMembers: async () => {
       if (mockFailMembers) throw new Error('boom');
       return members;
@@ -228,10 +229,24 @@ describe('an agent’s sheet', () => {
     expect(await screen.findByText('Propietarios, Bea')).toBeOnTheScreen();
     expect(screen.getByText('Google · 1 clave')).toBeOnTheScreen();
     expect(screen.getByText('Quitar del equipo')).toBeOnTheScreen();
-    fireEvent.press(screen.getByText('Responde ante'));
+    await fireEvent.press(screen.getByText('Responde ante'));
     expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/responsable/a1');
-    fireEvent.press(screen.getByText('Quién lo ve'));
-    expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/acceso/a1');
+    await fireEvent.press(screen.getByText('Quién lo ve'));
+    expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/acceso/a1');    await fireEvent.press(screen.getByText('Cuándo trabaja'));
+    expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/horario/a1');
+  });
+
+  it('opens a chat agent’s scheduled tasks, which are all its timetable', async () => {
+    mockRole = 'owner';
+    mockLevel = 'talk';
+    mockAgentChange = { runner: 'chat', schedule: null };
+    try {
+      await render(<AjustesDelAgente />);
+      await fireEvent.press(await screen.findByText('Cuándo trabaja'));
+      expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/tareas-programadas/a1');
+    } finally {
+      mockAgentChange = {};
+    }
   });
 });
 
@@ -243,6 +258,7 @@ describe('the sheet’s lines', () => {
     const paused = { ...(task as object), paused: true } as never;
     expect(whenLine({ schedule: null }, [task, paused])).toBe('A: cada día, 8:00');
     expect(whenLine({ schedule: '0 10 * * *' }, [task, task])).toBe('Cada día, 10:00 · 2 tareas programadas');
+    expect(whenLine({ schedule: '0 8-20/2 * * 1,2,3,4,5' }, [])).toBe('Cada 2 horas, de 8:00 a 20:00, de lunes a viernes');
   });
 
   it('says what it works with', () => {

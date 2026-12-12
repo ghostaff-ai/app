@@ -1005,3 +1005,76 @@ describe('how much an agent decides alone, from the main agent (approvals-and-au
     expect(calls).toEqual([]);
   });
 });
+
+describe('an agent’s own timetable (agent-sheet.md, slice 2)', () => {
+  const tool = SETTING_TOOLS.find((t) => t.name === 'settings_agent_schedule')!;
+  const main = '20000000-0000-0000-0000-000000000001';
+  const desarrollo = '20000000-0000-0000-0000-000000000002';
+  const comercial = '20000000-0000-0000-0000-000000000003';
+  const rows = (schedule: string | null) => [
+    { id: main, org_id: 'o', name: 'Dirección', ghost: 'secretaria', is_main: true, department: 'direccion', member_default: 'talk', runner: 'chat', accounts: null, schedule: null, created_at: '' },
+    { id: desarrollo, org_id: 'o', name: 'Desarrollo', ghost: 'base', is_main: false, department: 'producto', member_default: 'read', runner: 'ghostaff', accounts: null, schedule, created_at: '' },
+    { id: comercial, org_id: 'o', name: 'Comercial', ghost: 'base', is_main: false, department: 'marketing', member_default: 'read', runner: 'chat', accounts: null, schedule: null, created_at: '' },
+  ];
+  const ctxWith = (schedule: string | null = '0 2-5 * * *') => {
+    const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: rows(schedule), error: null }) };
+    const calls: unknown[] = [];
+    const client = { from: () => query, rpc: async (...a: unknown[]) => (calls.push(a), { data: 'x', error: null }) } as unknown as SupabaseClient;
+    return { ctx: { client, orgId: 'o', agentId: main } as SettingsContext, calls };
+  };
+  const everyTwoHours = { agent_id: desarrollo, kind: 'hours', days: [5, 1, 2, 3, 4], hour: 8, every_hours: 2, until_hour: 20 };
+
+  it('is a setting the main agent proposes and an owner approves', () => {
+    expect(DATABASE_FUNCTIONS.set_agent_schedule).toEqual({ reach: 'agent', tool: 'settings_agent_schedule' });
+    expect(DATABASE_FUNCTIONS.schedule_cron).toEqual({ reach: 'not_a_setting' });
+    expect(tool.writes).toBe(true);
+  });
+
+  it('shows now and after in words, with what several times a day costs, and sets fields, never a cron', async () => {
+    const { ctx, calls } = ctxWith();
+    const card = await tool.describe!(ctx, everyTwoHours);
+    expect(card).toEqual({
+      label: 'Cambiar cuándo trabaja Desarrollo',
+      preview: 'Ahora: Cada hora, de 2:00 a 5:00\nDespués: Cada 2 horas, de 8:00 a 20:00, de lunes a viernes\n35 ejecuciones a la semana, cada una con la suscripción de Claude.',
+    });
+    await tool.run(ctx, everyTwoHours);
+    expect(calls).toEqual([
+      ['set_agent_schedule', { target_agent: desarrollo, kind: 'hours', weekdays: [1, 2, 3, 4, 5], month_day: null, hour: 8, minute: 0, every_hours: 2, until_hour: 20 }],
+    ]);
+  });
+
+  it('takes it away, so it works only when asked', async () => {
+    const { ctx, calls } = ctxWith();
+    expect((await tool.describe!(ctx, { agent_id: desarrollo, kind: 'none' })).preview).toBe('Ahora: Cada hora, de 2:00 a 5:00\nDespués: solo cuando se lo piden');
+    await tool.run(ctx, { agent_id: desarrollo, kind: 'none' });
+    expect(calls).toEqual([
+      ['set_agent_schedule', { target_agent: desarrollo, kind: null, weekdays: null, month_day: null, hour: null, minute: null, every_hours: null, until_hour: null }],
+    ]);
+  });
+
+  it('can put back what there was («Deshacer»), when its line has fields', async () => {
+    expect(await tool.current!(ctxWith().ctx, { agent_id: desarrollo })).toEqual({
+      agent_id: desarrollo, kind: 'hours', days: [1, 2, 3, 4, 5, 6, 7], month_day: undefined, hour: 2, minute: 0, every_hours: 1, until_hour: 5,
+    });
+    expect(await tool.current!(ctxWith(null).ctx, { agent_id: desarrollo })).toEqual({ agent_id: desarrollo, kind: 'none' });
+    expect(await tool.current!(ctxWith('*/5 * * * *').ctx, { agent_id: desarrollo })).toBeNull();
+  });
+
+  it('refuses a chat agent and a timetable that does not hold, before any card', async () => {
+    const { ctx, calls } = ctxWith();
+    await expect(tool.describe!(ctx, { ...everyTwoHours, agent_id: comercial })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.describe!(ctx, { ...everyTwoHours, until_hour: 9 })).rejects.toThrow('Entre las dos horas no cabe una segunda vez');
+    await expect(tool.run(ctx, { agent_id: desarrollo, kind: 'weekly', hour: 9 })).rejects.toBeInstanceOf(SettingError);
+    expect(calls).toEqual([]);
+  });
+
+  it('is told in settings_read, with its words', async () => {
+    const { ctx } = ctxWith('0 8-20/2 * * 1,2,3,4,5');
+    const read = SETTING_TOOLS.find((t) => t.name === 'settings_read')!;
+    const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data: rows('0 8-20/2 * * 1,2,3,4,5'), error: null }), maybeSingle: async () => ({ data: { name: 'O', kind: 'company', logo_path: null }, error: null }) };
+    const client = { from: () => q, rpc: () => ({ returns: async () => ({ data: [], error: null }) }) } as unknown as SupabaseClient;
+    const { agents } = JSON.parse(await read.run({ ...ctx, client }, {}));
+    expect(agents[1].schedule).toEqual({ cron: '0 8-20/2 * * 1,2,3,4,5', timezone: 'Europe/Madrid', words: 'Cada 2 horas, de 8:00 a 20:00, de lunes a viernes' });
+    expect(read.description).toMatch(/settings_agent_schedule/);
+  });
+});
