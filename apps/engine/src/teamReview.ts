@@ -77,6 +77,8 @@ export interface PastProposal {
  */
 export interface StrayJob {
   slug: string | null;
+  /** An agent of the organisation has its slug: moved to our runner or to chat, its old timetable still on. */
+  alreadyInGhostaff: boolean;
   account: string;
   lastSeenAt: string;
   times: number;
@@ -84,7 +86,7 @@ export interface StrayJob {
 
 export interface TeamReport {
   agents: AgentHealth[];
-  /** Legacy jobs without their row seen in the last seven days. */
+  /** Legacy jobs without their row seen in the last seven days; `times` counts attempts, retries included. */
   strays: StrayJob[];
   aiAccounts: AiAccountHealth[];
   /** What the reviews proposed in the last NO_AGAIN_DAYS, newest first. */
@@ -152,7 +154,7 @@ export async function checkProposal(store: TeamStore, orgId: string, tool: strin
 
 /** What both reviews say of a legacy job without its row (agent-sheet.md, slice 4). */
 const STRAYS_LINE =
-  'Si hay algo en old_system_without_ghostaff, nómbralo siempre: es un agente del sistema antiguo que intentó trabajar sin existir en Ghostaff, así que no arranca (o lo que hizo no lo ve nadie). Lo da de alta en Ghostaff una persona del equipo técnico (org add-agents), o se apaga su horario en el sistema antiguo.';
+  'Si hay algo en old_system_without_ghostaff, nómbralo siempre: es un agente del sistema antiguo que intentó trabajar sin existir en Ghostaff, así que no arranca (o lo que hizo no lo ve nadie). Si ya está en Ghostaff (already_in_ghostaff), se pasó a otro motor y solo queda apagar su horario en el sistema antiguo: no hay que darlo de alta. Si no, lo da de alta en Ghostaff una persona del equipo técnico (org add-agents), o se apaga su horario en el sistema antiguo. times cuenta intentos, reintentos incluidos.';
 
 const DAILY = [
   'Es tu repaso diario del equipo: te lo lanza tu horario y nadie está esperando delante.',
@@ -199,7 +201,7 @@ function reportForModel(r: TeamReport) {
       oldest_waiting_days: a.oldestWaitingDays,
     })),
     ai_accounts: r.aiAccounts,
-    old_system_without_ghostaff: r.strays.map((x) => ({ agent: x.slug, account: x.account, last_seen_at: x.lastSeenAt, times: x.times })),
+    old_system_without_ghostaff: r.strays.map((x) => ({ agent: x.slug, already_in_ghostaff: x.alreadyInGhostaff, account: x.account, last_seen_at: x.lastSeenAt, times: x.times })),
     recent_proposals: r.proposals.map((p) => ({ label: p.label, status: p.status, proposed_on: p.createdAt.slice(0, 10), decided_on: p.decidedAt?.slice(0, 10) ?? null })),
   };
 }
@@ -229,9 +231,9 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
     async report(orgId, now) {
       const weekAgo = new Date(now.getTime() - 7 * DAY_MS).toISOString();
       const dayAgo = now.getTime() - DAY_MS;
-      const [seen, agents, members, runs, decisions, accounts, proposals, strays, known] = await Promise.all([
+      const [seen, agents, members, runs, decisions, accounts, proposals, strays] = await Promise.all([
         admin.rpc('agents_every_member_sees', { target_org: orgId }).then((r) => new Set(((check(r) ?? []) as unknown[]).map(String))),
-        admin.from('agents').select('id, name, department, runner, schedule, reports_to').eq('org_id', orgId).order('created_at').then(check),
+        admin.from('agents').select('id, name, slug, department, runner, schedule, reports_to').eq('org_id', orgId).order('created_at').then(check),
         admin.from('memberships').select('user_id, display_name').eq('org_id', orgId).then(check),
         admin
           .from('agent_runs')
@@ -245,10 +247,12 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
         admin.from('connections').select('provider, hint, label, status, status_reason, limits, position').eq('org_id', orgId).eq('kind', 'ai').order('position').then(check),
         store.proposals(orgId, new Date(now.getTime() - NO_AGAIN_DAYS * DAY_MS)),
         admin.from('stray_jobs').select('identity, slug, last_seen_at, times').eq('org_id', orgId).gte('last_seen_at', weekAgo).order('last_seen_at', { ascending: false }).then(check),
-        // A stray imported since is no longer one: every account an agent row names, in any organisation.
-        admin.from('agents').select('job_identity').not('job_identity', 'is', null).then(check),
       ]);
+      const strayRows = (strays ?? []) as Array<{ identity: string; slug: string | null; last_seen_at: string; times: number }>;
+      // A stray imported since is no longer one: the accounts an agent row now names, in any organisation.
+      const known = strayRows.length ? check(await admin.from('agents').select('job_identity').in('job_identity', strayRows.map((x) => x.identity))) : [];
       const named = new Set(((known ?? []) as Array<{ job_identity: string }>).map((a) => a.job_identity.toLowerCase()));
+      const slugs = new Set(((agents ?? []) as Array<{ slug: string | null }>).map((a) => a.slug).filter(Boolean));
       const names = new Map(((members ?? []) as Array<{ user_id: string; display_name: string }>).map((m) => [m.user_id, m.display_name]));
       const allRuns = (runs ?? []) as RunRow[];
       const waiting = (decisions ?? []) as Array<{ agent_id: string | null; created_on: string }>;
@@ -288,9 +292,9 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
         });
       return {
         agents: health,
-        strays: ((strays ?? []) as Array<{ identity: string; slug: string | null; last_seen_at: string; times: number }>)
+        strays: strayRows
           .filter((x) => !named.has(x.identity))
-          .map((x) => ({ slug: x.slug, account: x.identity, lastSeenAt: x.last_seen_at, times: x.times })),
+          .map((x) => ({ slug: x.slug, alreadyInGhostaff: !!x.slug && slugs.has(x.slug), account: x.identity, lastSeenAt: x.last_seen_at, times: x.times })),
         aiAccounts: ((accounts ?? []) as Array<{ provider: string; hint: string; label: string | null; status: string; status_reason: string | null; limits: unknown }>).map((c) => ({
           name: c.label ?? `${c.provider} (${c.hint})`,
           status: c.status,

@@ -8,10 +8,11 @@ create table public.stray_jobs (
   -- The job's service account, lowercased.
   identity text primary key check (identity = lower(identity) and length(identity) between 3 and 320),
   org_id uuid not null references public.organizations (id) on delete cascade,
-  -- The agent's slug, as the job says it.
-  slug text check (slug ~ '^[a-z0-9][a-z0-9_-]{0,62}$'),
+  -- The agent's slug, as the job says it (agents.slug's form).
+  slug text check (slug ~ '^[a-z][a-z0-9_-]{0,40}$'),
   first_seen_at timestamptz not null default now(),
   last_seen_at timestamptz not null default now(),
+  -- Attempts, a job's retries included.
   times integer not null default 1 check (times > 0)
 );
 
@@ -48,7 +49,7 @@ begin
     return null;
   end if;
   insert into public.stray_jobs (identity, org_id, slug)
-  values (who, orgs[1], case when note_stray_job.slug ~ '^[a-z0-9][a-z0-9_-]{0,62}$' then note_stray_job.slug end)
+  values (who, orgs[1], case when note_stray_job.slug ~ '^[a-z][a-z0-9_-]{0,40}$' then note_stray_job.slug end)
   on conflict (identity) do update
     set org_id = excluded.org_id,
         slug = coalesce(excluded.slug, public.stray_jobs.slug),

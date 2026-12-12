@@ -129,13 +129,24 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
     await jobs.noteStray!(`ordago-releaser@${project}`, 'releaser');
     await jobs.noteStray!(`ordago-releaser@${project}`, null);
     const r = await supabaseTeamStore(admin).report(orgId, new Date());
-    expect(r.strays).toMatchObject([{ slug: 'releaser', account: `ordago-releaser@${project}`, times: 2 }]);
+    expect(r.strays).toMatchObject([{ slug: 'releaser', alreadyInGhostaff: false, account: `ordago-releaser@${project}`, times: 2 }]);
+
+    // One moved to our runner (its account no longer on its row) whose old timetable still fires is known by its slug;
+    // one last seen over a week ago is left out.
+    const moved = await admin.from('agents').insert({ org_id: orgId, name: 'SEO', slug: 'seo', ghost: 'base', department: 'marketing', is_main: false, runner: 'ghostaff', task: 'Mira el SEO.', model: 'claude-opus-5-5', tools: ['Read'], max_turns: 10 });
+    if (moved.error) throw moved.error;
+    await jobs.noteStray!(`ordago-seo@${project}`, 'seo');
+    await jobs.noteStray!(`ordago-viejo@${project}`, 'viejo');
+    const old = await admin.from('stray_jobs').update({ last_seen_at: new Date(Date.now() - 8 * 86_400_000).toISOString() }).eq('identity', `ordago-viejo@${project}`);
+    if (old.error) throw old.error;
+    const later = await supabaseTeamStore(admin).report(orgId, new Date());
+    expect(later.strays.map((x) => [x.slug, x.alreadyInGhostaff]).sort()).toEqual([['releaser', false], ['seo', true]]);
 
     const imported = await admin.from('agents').insert({
       org_id: orgId, name: 'Releaser', ghost: 'base', department: 'producto', is_main: false, runner: 'ordago_job',
       job_project: 'ordago-agentes', job_region: 'europe-west1', job_name: 'releaser', job_identity: `ordago-releaser@${project}`,
     });
     if (imported.error) throw imported.error;
-    expect((await supabaseTeamStore(admin).report(orgId, new Date())).strays).toEqual([]);
+    expect((await supabaseTeamStore(admin).report(orgId, new Date())).strays.map((x) => x.slug)).toEqual(['seo']);
   });
 });

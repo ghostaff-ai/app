@@ -333,12 +333,6 @@ async function recordRunUse(chat: ChatDeps, agent: ChatAgent, run: RunRecord, re
 const decisionLines = (ds: RunReport['decisions']) =>
   ds.length ? ['', ds.length === 1 ? 'Te he dejado una decisión en Hoy:' : `Te he dejado ${ds.length} decisiones en Hoy:`, ...ds.map((d) => `• ${d.question}`)] : [];
 
-/**
- * A job's report at the end of a run. `caller` is the service account the
- * Google ID token proved; it has to be the one registered for the run's agent.
- * Our runner's one account runs every organisation's agents, so it reports
- * only for a run it names, with that run's nonce.
- */
 /** Notes a job with no agent row; failing to costs the note, never the refusal it goes with. */
 async function noteStray(deps: JobDeps, caller: string, slug: string | null) {
   try {
@@ -349,7 +343,7 @@ async function noteStray(deps: JobDeps, caller: string, slug: string | null) {
 }
 
 /** What a legacy job sends before it starts: its agent's slug, as its definition names it. */
-const SLUG = /^[a-z0-9][a-z0-9_-]{0,62}$/;
+const SLUG = /^[a-z][a-z0-9_-]{0,40}$/;
 
 /**
  * A legacy job asking, before it starts, whether Ghostaff knows it (agent-sheet.md, slice 4): its agent row
@@ -364,6 +358,12 @@ export async function mayStart(deps: JobDeps, caller: string, body: unknown): Pr
   throw new Refusal(403, 'not_in_ghostaff', 'no agent row names this account: import it into Ghostaff before it runs');
 }
 
+/**
+ * A job's report at the end of a run. `caller` is the service account the
+ * Google ID token proved; it has to be the one registered for the run's agent.
+ * Our runner's one account runs every organisation's agents, so it reports
+ * only for a run it names, with that run's nonce.
+ */
 export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, body: unknown): Promise<{ run: string; threadId: string | null }> {
   const report = readReport(body);
   const ours = !!deps.runner && caller === deps.runner.job.identity.toLowerCase();

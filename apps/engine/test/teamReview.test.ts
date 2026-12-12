@@ -46,7 +46,7 @@ describe('the daily review (agent-sheet.md, slice 3)', () => {
   });
 
   it('looks when a job of the old system tried to work without its row in Ghostaff (slice 4)', () => {
-    expect(worthADailyTurn({ ...report([quiet]), strays: [{ slug: 'releaser', account: 'ordago-releaser@p.iam.gserviceaccount.com', lastSeenAt: '2026-12-12T06:00:00Z', times: 3 }] })).toBe(true);
+    expect(worthADailyTurn({ ...report([quiet]), strays: [{ slug: 'releaser', alreadyInGhostaff: false, account: 'ordago-releaser@p.iam.gserviceaccount.com', lastSeenAt: '2026-12-12T06:00:00Z', times: 3 }] })).toBe(true);
   });
 
   it('leaves what lasts to the weekly review, so it does not repeat it every day', () => {
@@ -116,11 +116,14 @@ describe('what Dirección is told', () => {
   });
 
   it('names a job of the old system without its row, in both reviews', () => {
-    const strays = [{ slug: 'releaser', account: 'ordago-releaser@p.iam.gserviceaccount.com', lastSeenAt: '2026-12-12T06:00:00Z', times: 3 }];
+    const strays = [{ slug: 'releaser', alreadyInGhostaff: false, account: 'ordago-releaser@p.iam.gserviceaccount.com', lastSeenAt: '2026-12-12T06:00:00Z', times: 3 }];
     for (const duty of ['team_daily', 'team_weekly'] as const) {
       const line = dutyLine(duty, 'x', { ...report([quiet]), strays }, '12/12', 'SIN NOVEDAD');
       expect(line).toContain('"old_system_without_ghostaff":[{"agent":"releaser"');
       expect(line).toContain('nómbralo siempre');
+      // One moved to another runner is not to be imported again, only switched off there.
+      expect(line).toContain('"already_in_ghostaff":false');
+      expect(line).toContain('solo queda apagar su horario en el sistema antiguo: no hay que darlo de alta');
     }
   });
 
