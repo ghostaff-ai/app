@@ -1,6 +1,7 @@
 -- Push notifications (20261126400000_notifications.sql,
 -- 20261128700000_group_chat_per_agent.sql): an agent's finished message queues
--- one row per person who sees the agent's chat, follows it and has a phone; the engine claims each row once and drops what was read since;
+-- one row per person who sees the agent's chat, asked, follows the agent or is named, and has a phone
+-- (20261212400000_agent_push_follow.sql); the engine claims each row once and drops what was read since;
 -- nobody reads the outbox from the app, and a phone is only its person's.
 begin;
 select plan(48);
@@ -80,9 +81,10 @@ select throws_ok(
 reset role;
 select is((select count(*) from public.push_outbox), 0::bigint, 'a person''s message queues nothing');
 
-insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state) values
+insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state, reply_to) values
   ('40000000-0000-0000-0000-000000000001', (select id from ids where name = 'chat'), '10000000-0000-0000-0000-000000000001',
-   'agent', '20000000-0000-0000-0000-000000000001', 'Secretaría', '[]', 'working');
+   'agent', '20000000-0000-0000-0000-000000000001', 'Secretaría', '[]', 'working',
+   (select q.id from public.messages q where q.thread_id = (select id from ids where name = 'chat') and q.author_user = '00000000-0000-0000-0000-00000000000b' order by q.created_at desc limit 1));
 select is((select count(*) from public.push_outbox), 0::bigint, 'a working agent message queues nothing');
 
 update public.messages set state = 'done', finished_at = clock_timestamp() where id = '40000000-0000-0000-0000-000000000001';
@@ -105,26 +107,27 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
 select public.chat_with('20000000-0000-0000-0000-000000000001', 'Y mañana, ¿qué?');
 reset role;
-insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state) values
+insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state, reply_to) values
   ('40000000-0000-0000-0000-000000000002', (select id from ids where name = 'chat'), '10000000-0000-0000-0000-000000000001',
-   'agent', '20000000-0000-0000-0000-000000000001', 'Secretaría', '[]', 'done');
+   'agent', '20000000-0000-0000-0000-000000000001', 'Secretaría', '[]', 'done',
+   (select q.id from public.messages q where q.thread_id = (select id from ids where name = 'chat') and q.author_user = '00000000-0000-0000-0000-00000000000a' order by q.created_at desc limit 1));
 select results_eq(
   $$ select user_id, body from public.push_outbox where message_id = '40000000-0000-0000-0000-000000000002' order by user_id $$,
-  $$ values ('00000000-0000-0000-0000-00000000000a'::uuid, 'Te ha contestado'), ('00000000-0000-0000-0000-00000000000b'::uuid, 'Te ha contestado') $$,
-  'an agent message inserted done queues everyone who wrote in the chat');
+  $$ values ('00000000-0000-0000-0000-00000000000a'::uuid, 'Te ha contestado') $$,
+  'an agent message inserted done queues who asked, not everyone who once wrote in the chat (agent_push_follow)');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000d", "role": "authenticated"}';
 select public.chat_with('20000000-0000-0000-0000-000000000001', 'Hola');
 reset role;
 
-insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state) values
+insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state, reply_to) values
   ('40000000-0000-0000-0000-000000000003', (select id from ids where name = 'chat'), '10000000-0000-0000-0000-000000000001',
-   'agent', '20000000-0000-0000-0000-000000000001', 'Secretaría', '[]', 'failed');
+   'agent', '20000000-0000-0000-0000-000000000001', 'Secretaría', '[]', 'failed',
+   (select q.id from public.messages q where q.thread_id = (select id from ids where name = 'chat') and q.author_user = '00000000-0000-0000-0000-00000000000d' order by q.created_at desc limit 1));
 select results_eq(
   $$ select user_id, body from public.push_outbox where message_id = '40000000-0000-0000-0000-000000000003' order by user_id $$,
-  $$ values ('00000000-0000-0000-0000-00000000000a'::uuid, 'No ha podido acabar'), ('00000000-0000-0000-0000-00000000000b'::uuid, 'No ha podido acabar'),
-            ('00000000-0000-0000-0000-00000000000d'::uuid, 'No ha podido acabar') $$,
+  $$ values ('00000000-0000-0000-0000-00000000000d'::uuid, 'No ha podido acabar') $$,
   'a failed one says the agent could not finish');
 
 -- Redes' chat, which every member reads: Ana writes in it mentioning Carla
@@ -137,13 +140,14 @@ set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", 
 select public.mark_thread_read((select id from ids where name = 'shared'));
 
 reset role;
-insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state, finished_at) values
+insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state, finished_at, reply_to) values
   ('40000000-0000-0000-0000-000000000004', (select id from ids where name = 'shared'), '10000000-0000-0000-0000-000000000001',
-   'agent', '20000000-0000-0000-0000-000000000002', 'Redes', '[]', 'done', clock_timestamp());
+   'agent', '20000000-0000-0000-0000-000000000002', 'Redes', '[]', 'done', clock_timestamp(),
+   (select q.id from public.messages q where q.thread_id = (select id from ids where name = 'shared') and q.author_user = '00000000-0000-0000-0000-00000000000a' order by q.created_at desc limit 1));
 select results_eq(
   $$ select user_id from public.push_outbox where message_id = '40000000-0000-0000-0000-000000000004' order by user_id $$,
-  $$ values ('00000000-0000-0000-0000-00000000000a'::uuid), ('00000000-0000-0000-0000-00000000000b'::uuid) $$,
-  'it queues who wrote in the chat and a follower who can read it');
+  $$ values ('00000000-0000-0000-0000-00000000000a'::uuid) $$,
+  'it queues who asked; a member who only read the chat no longer hears it');
 select is(
   (select count(*) from public.push_outbox where message_id = '40000000-0000-0000-0000-000000000004' and user_id = '00000000-0000-0000-0000-00000000000d'),
   0::bigint, '... not a member who never opened it');
@@ -159,9 +163,10 @@ select is(
 
 -- Bea writes again; the reply starts while she looks, she closes the app, it
 -- finishes after: that one is still unread.
-insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state) values
+insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state, reply_to) values
   ('40000000-0000-0000-0000-000000000005', (select id from ids where name = 'chat'), '10000000-0000-0000-0000-000000000001',
-   'agent', '20000000-0000-0000-0000-000000000001', 'Secretaría', '[]', 'working');
+   'agent', '20000000-0000-0000-0000-000000000001', 'Secretaría', '[]', 'working',
+   (select q.id from public.messages q where q.thread_id = (select id from ids where name = 'chat') and q.author_user = '00000000-0000-0000-0000-00000000000b' order by q.created_at desc limit 1));
 set local role authenticated;
 select public.mark_thread_read((select id from ids where name = 'chat'));
 reset role;
@@ -195,7 +200,7 @@ select is(
 select results_eq(
   $$ select outcome, sent_at is not null from public.push_outbox where message_id = '40000000-0000-0000-0000-000000000001' $$,
   $$ values ('read', true) $$, '... it is marked read');
-select is((select count(*) from claimed), 8::bigint, 'everything else unsent is claimed');
+select is((select count(*) from claimed), 4::bigint, 'everything else unsent is claimed');
 select is((select count(*) from public.claim_pushes(100)), 0::bigint, 'a second call returns nothing');
 select is((select count(*) from public.push_outbox where claimed_at is null and sent_at is null), 0::bigint, '... as every row is claimed or done');
 
@@ -215,13 +220,14 @@ select is(public.follows_thread((select id from ids where name = 'mentions'), '0
 -- In Finanzas' chat Dani reads the agent but never wrote, read or was named
 -- there, and Lu, named, has no phone: only Ana hears of a reply.
 insert into ids select 'private', id from ids where name = 'mentions';
-insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state) values
+insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state, reply_to) values
   ('40000000-0000-0000-0000-000000000006', (select id from ids where name = 'private'), '10000000-0000-0000-0000-000000000001',
-   'agent', '20000000-0000-0000-0000-000000000003', 'Finanzas', '[]', 'done');
+   'agent', '20000000-0000-0000-0000-000000000003', 'Finanzas', '[]', 'done',
+   (select q.id from public.messages q where q.thread_id = (select id from ids where name = 'private') and q.author_user = '00000000-0000-0000-0000-00000000000a' order by q.created_at desc limit 1));
 select results_eq(
   $$ select user_id from public.push_outbox where message_id = '40000000-0000-0000-0000-000000000006' $$,
   $$ values ('00000000-0000-0000-0000-00000000000a'::uuid) $$,
-  'a reply queues only who follows the chat and has a phone, not a member who merely reads the agent');
+  'a reply queues only who asked and has a phone, not a member who merely reads the agent');
 
 -- A row a drain claimed a moment ago stays its own, even once read.
 set local role authenticated;

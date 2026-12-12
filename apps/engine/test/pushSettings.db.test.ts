@@ -4,7 +4,7 @@
 // It makes its own organisation, agent and person, and removes them after.
 
 import { randomUUID } from 'node:crypto';
-import { getPushSettings, setDailyPushHour, setPushPaused, setPushSwitch } from '@ghostaff/shared/services';
+import { getPushSettings, setAgentFollow, setDailyPushHour, setPushPaused, setPushSwitch } from '@ghostaff/shared/services';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { supabaseOutboxStore } from '../src/notify';
@@ -53,7 +53,7 @@ describe.skipIf(!url || !key)('push settings, on Postgres', () => {
   const mine = async () => (await supabaseOutboxStore(admin).dailyCandidates()).filter((c) => c.userId === userId);
 
   it('starts with everything on and the summary at 9', async () => {
-    expect(await getPushSettings(person)).toEqual({ paused: false, dailyHour: 9, mutes: [] });
+    expect(await getPushSettings(person)).toEqual({ paused: false, dailyHour: 9, mutes: [], follows: [] });
     expect(await mine()).toEqual([{ userId, timeZone: 'Europe/Madrid', dailyHour: 9, orgId, orgName: 'Avisos', waiting: 1 }]);
   });
 
@@ -61,7 +61,7 @@ describe.skipIf(!url || !key)('push settings, on Postgres', () => {
     await setPushSwitch(person, { orgId, agentId, kind: 'reply', on: false });
     await setDailyPushHour(person, 7);
     await setPushPaused(person, true);
-    expect(await getPushSettings(person)).toEqual({ paused: true, dailyHour: 7, mutes: [{ orgId, agentId, kind: 'reply' }] });
+    expect(await getPushSettings(person)).toEqual({ paused: true, dailyHour: 7, mutes: [{ orgId, agentId, kind: 'reply' }], follows: [] });
     expect(await mine()).toEqual([]);
 
     await setPushPaused(person, false);
@@ -72,6 +72,14 @@ describe.skipIf(!url || !key)('push settings, on Postgres', () => {
     await setPushSwitch(person, { orgId, agentId: null, kind: 'daily', on: true });
     await setPushSwitch(person, { orgId, agentId, kind: 'reply', on: true });
     expect((await getPushSettings(person)).mutes).toEqual([]);
+  });
+
+  it('keeps whether the person hears an agent, and reads it back', async () => {
+    await setAgentFollow(person, agentId, true);
+    expect((await getPushSettings(person)).follows).toEqual([{ orgId, agentId, on: true }]);
+    await setAgentFollow(person, agentId, false);
+    expect((await getPushSettings(person)).follows).toEqual([{ orgId, agentId, on: false }]);
+    await expect(setAgentFollow(person, randomUUID(), true)).rejects.toMatchObject({ code: '42501' });
   });
 
   it('refuses an organisation the person is not in', async () => {

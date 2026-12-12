@@ -1,5 +1,6 @@
 import { agentPushSummary, pushSwitchOn, PUSH_KIND_NAMES } from '@ghostaff/shared';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useAuth } from '@/lib/auth/AuthContext';
 import { ErrorText, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
 import { PushPage, PushSwitchRow } from '@/components/push/PushPage';
 import { useAgents } from '@/lib/hooks/useAgents';
@@ -8,13 +9,15 @@ import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 
 // One space's pushes, from Notificaciones: the space as a whole, its daily summary and General (a company's
 // only: in a personal space nobody else writes there), and each agent the person sees, which opens to
-// its two switches. An agent added later starts on, under this space's switch.
+// its switches. An agent tells the person what it says only when it answers to them, unless they choose
+// otherwise (agent-sheet.md); an answer to their own question always reaches them.
 
 export default function NotificacionesDeUnEspacio() {
   const { org: orgId } = useLocalSearchParams<{ org: string }>();
   const { organizations } = useActiveOrg();
   const org = organizations.find((o) => o.id === orgId) ?? null;
   const { settings, error, setSwitch } = usePushSettings();
+  const { session } = useAuth();
   const { items: agents, loading, error: agentsError } = useAgents(org?.id ?? null);
 
   if (!org) return <Notice title="No encontramos este espacio" />;
@@ -48,13 +51,13 @@ export default function NotificacionesDeUnEspacio() {
             ) : null}
           </ListSection>
           {loading && agents.length === 0 ? null : (
-            <ListSection header="Agentes" footer={agentsError ?? undefined}>
+            <ListSection header="Agentes" footer={agentsError ?? 'Te avisan los que responden ante ti. Los demás, solo cuando te contestan, salvo que los actives.'}>
               {agents.map((a) => (
                 <ListRow
                   key={a.id}
                   testID={`push-agent-${a.name}`}
                   title={a.name}
-                  value={agentPushSummary(settings, org.id, a.id)}
+                  value={agentPushSummary(settings, a, session?.user.id ?? null)}
                   chevron
                   onPress={() => router.push(`/agente/${a.id}/notificaciones`)}
                 />

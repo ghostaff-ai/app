@@ -1,4 +1,4 @@
-import { describeError, pushSwitchOn, PUSH_KIND_NAMES } from '@ghostaff/shared';
+import { describeError, followsAgent, pushSwitchOn, PUSH_KIND_NAMES } from '@ghostaff/shared';
 import type { Agent } from '@ghostaff/shared';
 import { getAgent } from '@ghostaff/shared/services';
 import { Stack, useLocalSearchParams } from 'expo-router';
@@ -6,20 +6,23 @@ import { useEffect, useState } from 'react';
 import { ScrollView } from 'react-native';
 import { PushSwitchRow } from '@/components/push/PushPage';
 import { ErrorText, ListSection, Loading, Notice } from '@/components/ui';
+import { useAuth } from '@/lib/auth/AuthContext';
 import { usePushSettings } from '@/lib/hooks/usePushSettings';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 
-// An agent's two pushes for the signed-in person (decision-notifications.md, «Settings»): when it
-// answers and when it could not finish. From the agent's Ajustes and from Notificaciones under Tu cuenta;
-// the same switches either way.
+// An agent's pushes for the signed-in person (decision-notifications.md, «Settings»): whether what it
+// says in its chat reaches them at all (on by default only when it answers to them, agent-sheet.md), then
+// when it answers and when it could not finish. From the agent's sheet and from Notificaciones under Tu
+// cuenta; the same switches either way.
 
 export default function NotificacionesDelAgente() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { organizations } = useActiveOrg();
   const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
   const [readError, setReadError] = useState<string | null>(null);
-  const { settings, error, setSwitch } = usePushSettings();
+  const { settings, error, setSwitch, setFollow } = usePushSettings();
+  const { session } = useAuth();
 
   useEffect(() => {
     if (!id) return;
@@ -43,16 +46,25 @@ export default function NotificacionesDelAgente() {
   if (!settings) return <Notice title="No hemos podido leer tus avisos" body={error ?? undefined} />;
   const org = organizations.find((o) => o.id === agent.orgId);
   const companyOff = settings.paused || !pushSwitchOn(settings, agent.orgId, null, 'all');
+  const hears = followsAgent(settings, agent, session?.user.id ?? null);
   const footer = settings.paused
     ? 'Tienes todos los avisos apagados, en Tu cuenta.'
     : companyOff
       ? `Tienes apagados los avisos de ${org?.name ?? 'este espacio'}: no te llega nada de ${agent.name}.`
-      : 'En los chats que sigues: los que has abierto o en los que has escrito.';
+      : hears
+        ? `Te llega lo que ${agent.name} dice en su chat.`
+        : `Solo te llega lo que ${agent.name} te contesta a ti, o si te nombra.`;
 
   return (
     <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-12">
       <Stack.Screen options={{ title: `Notificaciones de ${agent.name}` }} />
       <ListSection footer={footer}>
+        <PushSwitchRow
+          testID="push-agent-follow"
+          title="Avisarme de todo lo que dice"
+          on={hears}
+          onChange={(on) => void setFollow(agent, on)}
+        />
         <PushSwitchRow
           testID="push-agent-reply"
           title={PUSH_KIND_NAMES.reply}

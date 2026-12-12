@@ -745,14 +745,19 @@ describe('a person\'s pushes as a setting (decision-notifications.md, «Settings
   const main = '20000000-0000-0000-0000-000000000001';
   const redes = '20000000-0000-0000-0000-000000000002';
   const agentRows = [
-    { id: main, org_id: 'o', name: 'Secretaría', ghost: 'secretaria', is_main: true, department: 'direccion', member_default: 'talk', runner: 'chat', accounts: null, created_at: '' },
-    { id: redes, org_id: 'o', name: 'Redes', ghost: 'redes', is_main: false, department: 'marketing', member_default: 'talk', runner: 'chat', accounts: null, created_at: '' },
+    { id: main, org_id: 'o', name: 'Secretaría', ghost: 'secretaria', is_main: true, department: 'direccion', member_default: 'talk', runner: 'chat', accounts: null, created_at: '', reports_to: 'u' },
+    { id: redes, org_id: 'o', name: 'Redes', ghost: 'redes', is_main: false, department: 'marketing', member_default: 'talk', runner: 'chat', accounts: null, created_at: '', reports_to: 'someone-else' },
   ];
-  function client(mutes: Array<{ org_id: string; agent_id: string | null; kind: string }>, calls: Array<[string, unknown]> = [], prefs: unknown = null) {
-    const rows: Record<string, unknown[]> = { agents: agentRows, push_mutes: mutes };
+  function client(
+    mutes: Array<{ org_id: string; agent_id: string | null; kind: string }>,
+    calls: Array<[string, unknown]> = [],
+    prefs: unknown = null,
+    follows: Array<{ org_id: string; agent_id: string; follows: boolean }> = [],
+  ) {
+    const rows: Record<string, unknown[]> = { agents: agentRows, push_mutes: mutes, push_follows: follows };
     const query = (t: string) => {
       const q = {
-        select: () => (t === 'push_mutes' ? Promise.resolve({ data: rows.push_mutes, error: null }) : q),
+        select: () => (t === 'push_mutes' || t === 'push_follows' ? Promise.resolve({ data: rows[t], error: null }) : q),
         eq: () => q,
         order: () => q,
         returns: async () => ({ data: rows[t] ?? [], error: null }),
@@ -778,10 +783,32 @@ describe('a person\'s pushes as a setting (decision-notifications.md, «Settings
       daily_hour: 9,
       organization: { all: true, daily: true, general: true },
       agents: [
-        { agent_id: main, name: 'Secretaría', reply: true, failed: true },
-        { agent_id: redes, name: 'Redes', reply: false, failed: true },
+        { agent_id: main, name: 'Secretaría', hears: true, reply: true, failed: true },
+        { agent_id: redes, name: 'Redes', hears: false, reply: false, failed: true },
       ],
     });
+  });
+
+  it('reads whom the asker hears: the agents that answer to them, unless they chose otherwise', async () => {
+    const follows = [
+      { org_id: 'o', agent_id: main, follows: false },
+      { org_id: 'o', agent_id: redes, follows: true },
+    ];
+    const ctx: SettingsContext = { client: client([], [], null, follows), orgId: 'o', agentId: main, userId: 'u' };
+    const agents = (JSON.parse(await read.run(ctx, {})) as { agents: Array<{ hears: boolean }> }).agents;
+    expect(agents.map((a) => a.hears)).toEqual([false, true]);
+  });
+
+  it('proposes, runs and undoes hearing an agent that is not theirs, through set_agent_follow', async () => {
+    const calls: Array<[string, unknown]> = [];
+    const ctx: SettingsContext = { client: client([], calls), orgId: 'o', agentId: main, userId: 'u' };
+    const input = { hear: [{ agent_id: redes, on: true }] };
+    expect((await tool.describe!(ctx, input)).preview).toBe('Ahora: lo que dice Redes: no\nDespués: lo que dice Redes: sí');
+    expect(await tool.current!(ctx, input)).toEqual({ hear: [{ agent_id: redes, on: false }] });
+    await tool.run(ctx, input);
+    expect(calls).toEqual([['set_agent_follow', { target_agent: redes, turn_on: true }]]);
+    await expect(tool.describe!(ctx, { hear: [{ agent_id: '20000000-0000-0000-0000-000000000099', on: true }] })).rejects.toThrow(/no está entre/);
+    await expect(tool.describe!(ctx, { hear: [{ agent_id: redes }] })).rejects.toBeInstanceOf(SettingError);
   });
 
   it('proposes a change the asker approves, saying what is and what will be', async () => {

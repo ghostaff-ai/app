@@ -1,6 +1,8 @@
 // Which pushes a person wants (decision-notifications.md, «Settings», Álvaro 2026-12-10). Everything
 // starts on; only what the person switches off is stored (push_mutes), and the database leaves a push
 // out where it is queued (wants_push). A person's own, across their organisations: never an owner's.
+// Which agents a person hears at all is apart (agent-sheet.md, Álvaro 2026-12-12): the ones that answer
+// to them, unless they switch one off, and any other they switch on (push_follows, follows_agent).
 
 /** A company's own switches: the whole company, its daily summary, its General chat. */
 export const COMPANY_PUSH_KINDS = ['all', 'daily', 'general'] as const;
@@ -29,12 +31,20 @@ export interface PushMute {
   kind: PushKind;
 }
 
+/** A person's own choice to hear one agent or not; with none, they hear it when it answers to them. */
+export interface AgentFollow {
+  orgId: string;
+  agentId: string;
+  on: boolean;
+}
+
 export interface PushSettings {
   /** Every push off, in every organisation. */
   paused: boolean;
   /** 0–23, in the phone's time zone. */
   dailyHour: number;
   mutes: PushMute[];
+  follows: AgentFollow[];
 }
 
 /** One switch, as the screen and Secretaría's tool change it. */
@@ -47,10 +57,20 @@ export function pushSwitchOn(s: PushSettings, orgId: string, agentId: string | n
   return !s.mutes.some((m) => m.orgId === orgId && m.agentId === agentId && m.kind === kind);
 }
 
-/** What an agent's two switches add up to, in a few words for its row. */
-export function agentPushSummary(s: PushSettings, orgId: string, agentId: string): string {
-  const reply = pushSwitchOn(s, orgId, agentId, 'reply');
-  const failed = pushSwitchOn(s, orgId, agentId, 'failed');
+/**
+ * Whether this person hears what this agent says in its chat: their own choice, else whether it answers to
+ * them. Either way an answer to their own question, or a message that @mentions them, still reaches them.
+ */
+export function followsAgent(s: PushSettings, agent: { id: string; reportsTo: string | null }, userId: string | null): boolean {
+  const chosen = s.follows.find((f) => f.agentId === agent.id);
+  return chosen ? chosen.on : agent.reportsTo !== null && agent.reportsTo === userId;
+}
+
+/** What an agent's switches add up to, in a few words for its row. */
+export function agentPushSummary(s: PushSettings, agent: { id: string; orgId: string; reportsTo: string | null }, userId: string | null): string {
+  if (!followsAgent(s, agent, userId)) return 'Solo si le preguntas';
+  const reply = pushSwitchOn(s, agent.orgId, agent.id, 'reply');
+  const failed = pushSwitchOn(s, agent.orgId, agent.id, 'failed');
   if (reply && failed) return 'Todo';
   if (reply) return 'Solo respuestas';
   if (failed) return 'Solo fallos';

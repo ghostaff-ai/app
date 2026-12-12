@@ -6,12 +6,18 @@ import NotificacionesDelAgente from '@/app/(app)/agente/[id]/notificaciones';
 
 // «Notificaciones» under Tu cuenta, a space's switches and an agent's (decision-notifications.md, «Settings»).
 
-type Settings = { paused: boolean; dailyHour: number; mutes: Array<{ orgId: string; agentId: string | null; kind: string }> };
+type Settings = {
+  paused: boolean;
+  dailyHour: number;
+  mutes: Array<{ orgId: string; agentId: string | null; kind: string }>;
+  follows: Array<{ orgId: string; agentId: string; on: boolean }>;
+};
 let mockSettings: Settings;
 let mockParams: Record<string, string> = {};
 const company = { id: 'o1', slug: 'panaderia', name: 'Panadería', kind: 'company', role: 'member', displayName: 'Bea' };
 const personal = { id: 'p1', slug: 'personal', name: 'Personal', kind: 'personal', role: 'owner', displayName: 'Bea' };
-const redes = { id: 'a2', orgId: 'o1', name: 'Redes', ghost: 'redes', department: 'marketing', runner: 'chat', isMain: false };
+// Redes answers to Bea, who is signed in: she hears it unless she switches it off.
+const redes = { id: 'a2', orgId: 'o1', name: 'Redes', ghost: 'redes', department: 'marketing', runner: 'chat', isMain: false, reportsTo: 'u-bea' };
 
 jest.mock('@/lib/tabs', () => ({ useTabStackScreenTop: () => 0 }));
 jest.mock('@/lib/haptics', () => ({ selection: jest.fn() }));
@@ -23,10 +29,12 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: company, organizations: [company, personal] }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'u-bea' } } }) }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices({
     getPushSettings: jest.fn(async () => mockSettings),
     setPushSwitch: jest.fn(async () => undefined),
+    setAgentFollow: jest.fn(async () => undefined),
     setPushPaused: jest.fn(async () => undefined),
     setDailyPushHour: jest.fn(async () => undefined),
     listAgents: jest.fn(async () => [redes]),
@@ -37,7 +45,7 @@ const services = jest.requireMock('@ghostaff/shared/services');
 const { router } = jest.requireMock('expo-router');
 
 beforeEach(() => {
-  mockSettings = { paused: false, dailyHour: 9, mutes: [] };
+  mockSettings = { paused: false, dailyHour: 9, mutes: [], follows: [] };
   mockParams = {};
   jest.clearAllMocks();
 });
@@ -129,6 +137,22 @@ describe('an agent\'s notifications', () => {
     expect(services.setPushSwitch).toHaveBeenCalledWith({}, { orgId: 'o1', agentId: 'a2', kind: 'failed', on: false });
     expect(screen.getByTestId('push-agent-reply').props.value).toBe(true);
     expect(screen.getByTestId('push-agent-failed').props.value).toBe(false);
+  });
+
+  it('hears an agent that answers to her by default, and switches it off', async () => {
+    mockParams = { id: 'a2' };
+    await render(<NotificacionesDelAgente />);
+    expect(await screen.findByText('Te llega lo que Redes dice en su chat.')).toBeOnTheScreen();
+    await act(async () => fireEvent(screen.getByTestId('push-agent-follow'), 'valueChange', false));
+    expect(services.setAgentFollow).toHaveBeenCalledWith({}, 'a2', false);
+    expect(screen.getByText('Solo te llega lo que Redes te contesta a ti, o si te nombra.')).toBeOnTheScreen();
+  });
+
+  it('marks an agent she chose not to hear in its space', async () => {
+    mockParams = { org: 'o1' };
+    mockSettings.follows = [{ orgId: 'o1', agentId: 'a2', on: false }];
+    await render(<NotificacionesDeUnEspacio />);
+    expect(await screen.findByText('Solo si le preguntas')).toBeOnTheScreen();
   });
 
   it('says when its space is off', async () => {
