@@ -2,6 +2,11 @@
 
 import type { ChatExport, ImportItem, ImportSender } from './types';
 
+/** The app an imported message was written in, as its bubble says it; null for one written here. */
+export function importedFrom(importKey: string | null | undefined): string | null {
+  return importKey?.startsWith('telegram:') ? 'Telegram' : null;
+}
+
 /** Whose messages they become: a member's (their user id), the sender's own under their name, or nobody's. */
 export type SenderChoice = { as: 'member'; userId: string } | { as: 'name' } | { as: 'nobody' };
 

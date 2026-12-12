@@ -2,10 +2,10 @@ import type { Agent } from '@ghostaff/shared';
 import { isMainAgent } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo } from 'react';
-import { Image, ScrollView, Text, View } from 'react-native';
+import { Image, Platform, ScrollView, Text, View } from 'react-native';
 import { GroupFace } from '@/components/chat/GroupFace';
 import { Avatar } from '@/components/chat/Message';
-import { FolderSimple } from '@/components/icons';
+import { DownloadSimple, FolderSimple } from '@/components/icons';
 import { ErrorText, ListRow, ListSection, Loading, RowIcon } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useAgents } from '@/lib/hooks/useAgents';
@@ -58,6 +58,10 @@ function GeneralInfo({ thread, agents, agentsError }: { thread: string | null; /
       {thread ? (
         <ListSection>
           <ListRow leading={<RowIcon icon={FolderSimple} />} title="Archivos" subtitle="Fotos y documentos de este chat" chevron onPress={() => router.push(`/archivos?thread=${thread}`)} />
+          {/* An export is made and read on a computer (chat-import.md). */}
+          {Platform.OS === 'web' && active?.role === 'owner' ? (
+            <ListRow leading={<RowIcon icon={DownloadSimple} />} title="Importar conversación" subtitle="Trae lo que hablasteis en Telegram" chevron onPress={() => router.push('/importar-chat')} />
+          ) : null}
         </ListSection>
       ) : null}
 

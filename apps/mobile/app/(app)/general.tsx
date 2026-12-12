@@ -45,7 +45,7 @@ export default function General() {
   const { items: agents, reload: reloadAgents } = useAgents(orgId);
   const { members } = useMembers(orgId);
   const { levels } = useMyLevels(orgId);
-  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFile, stop, loading, missing, error, send, sendVoice, retryTranscript } = useGeneralChat(orgId);
+  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFile, stop, loadOlder, loading, missing, error, send, sendVoice, retryTranscript } = useGeneralChat(orgId);
   const [actionError, setActionError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const myName = members.find((m) => m.userId === me)?.displayName ?? '';
@@ -186,6 +186,7 @@ export default function General() {
             readByAll={readByAll}
             extraData={[cardState, reactions]}
             jumpRef={jump}
+            onReachStart={loadOlder}
             renderMessage={(row, ticks) => (
               <MessageView
                 message={row.message}

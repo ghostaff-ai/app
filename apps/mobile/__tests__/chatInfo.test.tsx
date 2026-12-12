@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import ChatInfo from '@/app/(app)/info';
 
 // General's info, opened from its header as in WhatsApp: who is in it and how each takes part.
@@ -9,6 +10,7 @@ const finanzas = { id: 'a1', orgId: 'o1', name: 'Finanzas', ghost: 'finanzas', d
 const direccion = { id: 'a0', orgId: 'o1', name: 'Dirección', ghost: 'secretaria', department: 'direccion', runner: 'chat', isMain: true };
 let mockFail: { members?: string } = {};
 let mockLevelsLoading = false;
+let mockRole = 'member';
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn() },
@@ -16,7 +18,7 @@ jest.mock('expo-router', () => ({
   useFocusEffect: jest.fn(),
   useLocalSearchParams: () => mockParams,
 }));
-jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', role: 'member', name: 'Panadería' } }) }));
+jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', role: mockRole, name: 'Panadería' } }) }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'bea' } } }) }));
 jest.mock('@/lib/hooks/useAgents', () => ({ useAgents: () => ({ items: [direccion, finanzas], loading: false }) }));
 jest.mock('@/lib/hooks/useChat', () => ({
@@ -68,6 +70,29 @@ describe('General\'s info', () => {
     } finally {
       mockFail = {};
       mockLevelsLoading = false;
+    }
+  });
+
+  it('offers to import a chat to an owner on the web, and to nobody else', async () => {
+    mockParams = { thread: 'g1' };
+    const os = Platform.OS;
+    const shown = async (where: string, role: string) => {
+      Object.defineProperty(Platform, 'OS', { configurable: true, get: () => where });
+      mockRole = role;
+      const view = await render(<ChatInfo />);
+      const row = screen.queryByText('Importar conversación');
+      if (row) await fireEvent.press(row);
+      await view.unmount();
+      return !!row;
+    };
+    try {
+      expect(await shown('web', 'member')).toBe(false);
+      expect(await shown('ios', 'owner')).toBe(false);
+      expect(await shown('web', 'owner')).toBe(true);
+      expect(router().push).toHaveBeenLastCalledWith('/importar-chat');
+    } finally {
+      Object.defineProperty(Platform, 'OS', { configurable: true, get: () => os });
+      mockRole = 'member';
     }
   });
 });

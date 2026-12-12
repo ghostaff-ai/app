@@ -75,7 +75,8 @@ function sameRun(prev: ChatMessage, m: ChatMessage): boolean {
  */
 export function chatRows(messages: ChatMessage[], opts: { me?: string; readAt?: string | null; now?: Date } = {}): ChatRow[] {
   const rows: ChatRow[] = [];
-  const isNew = (m: ChatMessage) => !!opts.readAt && Date.parse(m.createdAt) > Date.parse(opts.readAt) && !(m.authorKind === 'person' && m.authorUserId === opts.me);
+  // An imported message is history, whatever its date.
+  const isNew = (m: ChatMessage) => !!opts.readAt && !m.importKey && Date.parse(m.createdAt) > Date.parse(opts.readAt) && !(m.authorKind === 'person' && m.authorUserId === opts.me);
   const firstNew = opts.readAt ? messages.findIndex(isNew) : -1;
   const unreadCount = firstNew < 0 ? 0 : messages.slice(firstNew).filter(isNew).length;
   messages.forEach((m, i) => {

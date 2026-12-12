@@ -31,6 +31,7 @@ export function ChatList({
   extraData,
   jumpRef,
   startAt,
+  onReachStart,
 }: {
   messages: ChatMessage[];
   me?: string;
@@ -45,6 +46,8 @@ export function ChatList({
   jumpRef?: { current: ((messageId: string) => void) | null };
   /** A message to go to once it is among the rows: a card's «Ver en el chat» (card-screen.md, PR 4). */
   startAt?: string;
+  /** The person scrolled up to the oldest message loaded: load the ones before. */
+  onReachStart?: () => void;
 }) {
   const c = usePalette();
   const list = useRef<LegendListRef>(null);
@@ -96,15 +99,17 @@ export function ChatList({
   const listExtra = useMemo(() => [extraData, readByAll, flash], [extraData, readByAll, flash]);
 
   const [missed, setMissed] = useState(0);
-  const seen = useRef(messages.length);
+  const newest = useRef(messages.at(-1)?.id);
 
   // While reading back, count what arrives; at the bottom, nothing is missed.
   useEffect(() => {
-    const added = messages.length - seen.current;
-    seen.current = messages.length;
+    // What came after the last one seen: older messages loaded on the way up aren't missed.
+    const last = messages.findIndex((m) => m.id === newest.current);
+    const added = last < 0 ? 0 : messages.length - 1 - last;
+    newest.current = messages.at(-1)?.id;
     if (away && added > 0) setMissed((n) => n + added);
     if (!away) setMissed(0);
-  }, [messages.length, away]);
+  }, [messages, away]);
 
   // Where the person was when another screen covered the chat (Archivos), to
   // put them back there. Hidden, the list still re-renders (read ticks, the
@@ -192,6 +197,7 @@ export function ChatList({
           maintainScrollAtEnd
           maintainVisibleContentPosition
           onScroll={onScroll}
+          onStartReached={onReachStart}
           onScrollBeginDrag={() => {
             dragged.current = true;
             touched();
