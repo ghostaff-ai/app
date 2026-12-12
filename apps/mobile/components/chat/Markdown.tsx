@@ -4,12 +4,15 @@ import { router } from 'expo-router';
 import { Lexer, type Token, type Tokens } from 'marked';
 import { Fragment, type ReactNode, useMemo } from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
+import { HugText, StampRoom } from '@/components/chat/Bubble';
 import { openFile } from '@/lib/openFile';
 
 // An agent's reply, its markdown rendered (team-chat.md, step 5). marked's lexer
 // does the parsing; this file draws the tokens as Text and View in NativeWind
 // classes. Nothing goes through marked's HTML output. A reply may still be
 // streaming, so an unclosed «**» is just text and nothing here throws.
+// With `stamp`, the reply ends in the room for its bubble's time (StampRoom): at
+// the end of its last line of text, or on a row of its own after a rule.
 
 const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
@@ -144,6 +147,7 @@ function Paragraph({
   className = BODY,
   role,
   tail,
+  stamp = false,
 }: {
   tokens: Token[];
   names: string[];
@@ -151,16 +155,33 @@ function Paragraph({
   className?: string;
   role?: 'header';
   tail?: ReactNode;
+  stamp?: boolean;
 }) {
   return (
-    <Text className={`${className} ${toneClass(tone)}`} accessibilityRole={role}>
+    <HugText hugKey={tokens.map((t) => t.raw).join('')} className={`${className} ${toneClass(tone)}`} accessibilityRole={role}>
       <Inline tokens={tokens} names={names} />
       {tail}
-    </Text>
+      {stamp ? <StampRoom /> : null}
+    </HugText>
   );
 }
 
-function List({ list, names, tone }: { list: Tokens.List; names: string[]; tone: Tone }) {
+/** The blocks that count: `space` only separates them, a reference definition draws nothing. */
+const drawn = (tokens: Token[]) => tokens.filter((t) => t.type !== 'space' && t.type !== 'def');
+
+/** Whether the last of these blocks ends in a line of text the stamp can sit on (not a rule). */
+function endsInText(tokens: Token[]): boolean {
+  const last = drawn(tokens).at(-1);
+  if (!last || last.type === 'hr') return false;
+  if (last.type === 'list') {
+    const item = (last as Tokens.List).items.at(-1);
+    return !!item && endsInText(item.tokens.filter((t) => t.type !== 'checkbox'));
+  }
+  if (last.type === 'blockquote') return endsInText((last as Tokens.Blockquote).tokens);
+  return true;
+}
+
+function List({ list, names, tone, stamp = false }: { list: Tokens.List; names: string[]; tone: Tone; stamp?: boolean }) {
   const start = typeof list.start === 'number' ? list.start : 1;
   return (
     <View>
@@ -174,7 +195,7 @@ function List({ list, names, tone }: { list: Tokens.List; names: string[]; tone:
             {/* Not flex-1: its zero basis measures as nothing in a bubble that sizes to its content, and on iOS
                 the bubble shrank to the agent's name with the item one word per line. */}
             <View className="shrink">
-              <Blocks tokens={tokens} names={names} tone={tone} tight />
+              <Blocks tokens={tokens} names={names} tone={tone} tight stamp={stamp && i === list.items.length - 1} />
             </View>
           </View>
         );
@@ -186,16 +207,17 @@ function List({ list, names, tone }: { list: Tokens.List; names: string[]; tone:
 /** The blocks that end in a line of text, where a `tail` can follow the last word. */
 const ENDS_IN_TEXT = new Set(['paragraph', 'text', 'heading', 'table', 'html']);
 
-function Blocks({ tokens, names, tone, tight = false, tail }: { tokens: Token[]; names: string[]; tone: Tone; tight?: boolean; tail?: ReactNode }) {
+function Blocks({ tokens, names, tone, tight = false, tail, stamp = false }: { tokens: Token[]; names: string[]; tone: Tone; tight?: boolean; tail?: ReactNode; stamp?: boolean }) {
   // `space` tokens only separate blocks; the gap between blocks is drawn below.
   const blocks = tokens.filter((t) => t.type !== 'space');
-  const last = blocks[blocks.length - 1];
-  const inline = !!tail && !!last && ENDS_IN_TEXT.has(last.type);
+  let last = blocks.length - 1;
+  while (last >= 0 && blocks[last]!.type === 'def') last--;
+  const inline = !!tail && last >= 0 && ENDS_IN_TEXT.has(blocks[last]!.type);
   return (
     <>
       {blocks.map((t, i) => (
         <View key={i} className={i > 0 ? (tight ? 'mt-1' : 'mt-3') : ''}>
-          <Block token={t} names={names} tone={tone} tail={inline && t === last ? tail : undefined} />
+          <Block token={t} names={names} tone={tone} tail={inline && i === last ? tail : undefined} stamp={stamp && i === last} />
         </View>
       ))}
       {tail && !inline ? <Text className={BODY}>{tail}</Text> : null}
@@ -203,23 +225,23 @@ function Blocks({ tokens, names, tone, tight = false, tail }: { tokens: Token[];
   );
 }
 
-function Block({ token: t, names, tone, tail }: { token: Token; names: string[]; tone: Tone; tail?: ReactNode }) {
+function Block({ token: t, names, tone, tail, stamp = false }: { token: Token; names: string[]; tone: Tone; tail?: ReactNode; stamp?: boolean }) {
   switch (t.type) {
     case 'paragraph':
     case 'text': {
       const p = t as Tokens.Paragraph | Tokens.Text;
-      return <Paragraph tokens={p.tokens ?? [{ type: 'text', raw: p.raw, text: p.text }]} names={names} tone={tone} tail={tail} />;
+      return <Paragraph tokens={p.tokens ?? [{ type: 'text', raw: p.raw, text: p.text }]} names={names} tone={tone} tail={tail} stamp={stamp} />;
     }
     case 'heading': {
       const h = t as Tokens.Heading;
-      return <Paragraph tokens={h.tokens} names={names} tone={tone} className={HEADING} role="header" tail={tail} />;
+      return <Paragraph tokens={h.tokens} names={names} tone={tone} className={HEADING} role="header" tail={tail} stamp={stamp} />;
     }
     case 'list':
-      return <List list={t as Tokens.List} names={names} tone={tone} />;
+      return <List list={t as Tokens.List} names={names} tone={tone} stamp={stamp} />;
     case 'blockquote':
       return (
         <View className="border-l-2 border-line pl-3">
-          <Blocks tokens={(t as Tokens.Blockquote).tokens} names={names} tone="muted" />
+          <Blocks tokens={(t as Tokens.Blockquote).tokens} names={names} tone="muted" stamp={stamp} />
         </View>
       );
     case 'code':
@@ -227,6 +249,7 @@ function Block({ token: t, names, tone, tail }: { token: Token; names: string[];
         <View className="rounded-lg bg-sunk p-3">
           <Text className="text-footnote text-ink" style={{ fontFamily: MONO }} selectable>
             {(t as Tokens.Code).text}
+            {stamp ? <StampRoom /> : null}
           </Text>
         </View>
       );
@@ -237,7 +260,7 @@ function Block({ token: t, names, tone, tail }: { token: Token; names: string[];
       return <View className="h-px bg-line" />;
     default:
       // table, html, unknown: its raw text as a paragraph, so nothing is lost.
-      return <Paragraph tokens={[{ type: 'text', raw: t.raw, text: t.raw.trim() }]} names={names} tone={tone} tail={tail} />;
+      return <Paragraph tokens={[{ type: 'text', raw: t.raw, text: t.raw.trim() }]} names={names} tone={tone} tail={tail} stamp={stamp} />;
   }
 }
 
@@ -245,13 +268,22 @@ function Block({ token: t, names, tone, tail }: { token: Token; names: string[];
  * An agent's markdown reply in ink. `names` are the @mentionable names, to
  * bold. `tail` follows its last word (the caret while it writes,
  * agent-working-look.md), or goes on a line of its own after a list or code.
+ * `stamp`: it ends its bubble, whose time floats.
  */
-export function Markdown({ text, names, tail }: { text: string; names: string[]; tail?: ReactNode }): ReactNode {
+export function Markdown({ text, names, tail, stamp = false }: { text: string; names: string[]; tail?: ReactNode; stamp?: boolean }): ReactNode {
   const tokens = useMemo(() => (text.trim() ? new Lexer().lex(text) : []), [text]);
-  if (tokens.every((t) => t.type === 'space')) return tail ? <Text className={BODY}>{tail}</Text> : null;
+  if (tokens.every((t) => t.type === 'space'))
+    return tail || stamp ? (
+      <>
+        {tail ? <Text className={BODY}>{tail}</Text> : null}
+        {stamp ? <StampRoom inline={false} /> : null}
+      </>
+    ) : null;
+  const inText = stamp && endsInText(tokens);
   return (
     <View>
-      <Blocks tokens={tokens} names={names} tone="ink" tail={tail} />
+      <Blocks tokens={tokens} names={names} tone="ink" tail={tail} stamp={inText} />
+      {stamp && !inText ? <StampRoom inline={false} /> : null}
     </View>
   );
 }

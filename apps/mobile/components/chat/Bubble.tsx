@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { createContext, type ReactNode, useContext, useState } from 'react';
+import { type LayoutChangeEvent, Platform, Pressable, Text, type TextProps, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { Check, Checks, Icon } from '@/components/icons';
 import { usePalette, useScheme } from '@/lib/theme';
@@ -10,7 +10,55 @@ import { usePalette, useScheme } from '@/lib/theme';
 // a faint shadow. The first of a run has its tail (a sharper top corner and a
 // small wedge outside it), and in a group the sender's name in their colour.
 // The time sits inside at the bottom right, with your ticks: one when sent, two
-// blue once everyone else in the chat has read it.
+// blue once everyone else in the chat has read it. On text it sits on the last
+// line when there is room, and the bubble takes the next line when there isn't:
+// the text ends in a gap as wide as the stamp (StampRoom), and the stamp floats
+// over that gap. The bubble is as wide as its longest line (HugText).
+
+/** How wide the floating stamp of the bubble around is; null outside one. */
+const StampWidth = createContext<number | null>(null);
+
+/** Before the stamp has measured itself: about «12:34» and two ticks. */
+const STAMP_GUESS = 52;
+/** Between the text's last word and the stamp. */
+const STAMP_GAP = 6;
+
+/**
+ * The room the floating stamp takes, put where the bubble's text ends: inside the last
+ * Text, an inline gap at the end of its last line (it goes onto a line of its own when the
+ * line is full, as WhatsApp's stamp does); outside a Text, a row of its own under the rest.
+ * Nothing outside a bubble whose stamp floats.
+ */
+export function StampRoom({ inline = true }: { inline?: boolean }) {
+  const width = useContext(StampWidth);
+  if (width === null) return null;
+  return <View testID="stamp-room" style={inline ? { width: width + STAMP_GAP, height: 10 } : { height: 14, width: width + STAMP_GAP, alignSelf: 'flex-end' }} />;
+}
+
+/**
+ * A Text as wide as its longest line. Android measures wrapped text as wide as the room it
+ * was offered, whatever its lines take, so a bubble of two short lines stood a hand wider
+ * than its words (iOS and the web measure the lines). Once laid out, it takes the width of
+ * its longest line; `hugKey` changes with the text, so a reply still being written measures
+ * again.
+ */
+export function HugText({ hugKey, style, onTextLayout, ...props }: TextProps & { hugKey: string }) {
+  const [hug, setHug] = useState<{ key: string; width: number } | null>(null);
+  if (Platform.OS !== 'android') return <Text style={style} onTextLayout={onTextLayout} {...props} />;
+  const width = hug?.key === hugKey ? hug.width : undefined;
+  return (
+    <Text
+      {...props}
+      style={width === undefined ? style : [style, { width }]}
+      onTextLayout={(e) => {
+        onTextLayout?.(e);
+        const lines = e.nativeEvent.lines;
+        if (width !== undefined || lines.length < 2) return;
+        setHug({ key: hugKey, width: Math.ceil(Math.max(...lines.map((l) => l.width))) + 1 });
+      }}
+    />
+  );
+}
 
 /** Yours: sent, or read by everyone else in the chat. */
 export type Ticks = 'sent' | 'read';
@@ -43,7 +91,7 @@ export function Bubble({
   wide,
   fill,
   stamp,
-  stampInline,
+  stampFloat,
   children,
   testID,
   accessibilityLabel,
@@ -65,11 +113,11 @@ export function Bubble({
   /** The time and ticks; nothing is drawn when absent (a bubble that carries its own, like a voice note's). */
   stamp?: ReactNode;
   /**
-   * Short text: the stamp sits beside it on its last line when there is room,
-   * and under it at the right when there isn't, as in WhatsApp. The text and
-   * the stamp stay apart (a reader, or a test, reads the text as written).
+   * The bubble ends in text: the stamp floats at the bottom right, over the StampRoom the
+   * children end with (on the text's last line when there is room, as in WhatsApp). Without
+   * it the stamp takes a row of its own under the children.
    */
-  stampInline?: boolean;
+  stampFloat?: boolean;
   children: ReactNode;
   testID?: string;
   accessibilityLabel?: string;
@@ -80,6 +128,11 @@ export function Bubble({
 }) {
   const c = usePalette();
   const dark = useScheme() === 'dark';
+  const [stampWidth, setStampWidth] = useState(STAMP_GUESS);
+  const measureStamp = (e: LayoutChangeEvent) => {
+    const w = Math.ceil(e.nativeEvent.layout.width);
+    if (w !== stampWidth) setStampWidth(w);
+  };
   const shape = mine ? `rounded-[18px] ${tail ? 'rounded-tr-[4px]' : ''} bg-mine` : `rounded-[18px] ${tail ? 'rounded-tl-[4px]' : ''} bg-theirs`;
   // Android's elevation draws badly under the tail, so it gets no shadow.
   const shadow = Platform.select({
@@ -116,11 +169,13 @@ export function Bubble({
           ) : null}
           {!stamp ? (
             children
-          ) : stampInline ? (
-            <View className="flex-row flex-wrap items-end justify-end">
-              <View className="shrink">{children}</View>
-              <View className="mb-[1px] ml-2">{stamp}</View>
-            </View>
+          ) : stampFloat ? (
+            <>
+              <StampWidth.Provider value={stampWidth}>{children}</StampWidth.Provider>
+              <View testID="stamp-float" pointerEvents="none" onLayout={measureStamp} className="absolute bottom-1.5 right-2.5">
+                {stamp}
+              </View>
+            </>
           ) : (
             <>
               {children}

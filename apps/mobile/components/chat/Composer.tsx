@@ -49,6 +49,7 @@ export function Composer({
   onTyping,
   draftKey,
   onPassword,
+  focusKey,
 }: {
   placeholder: string;
   /** What @ can complete to. */
@@ -75,6 +76,8 @@ export function Composer({
   draftKey?: string | null;
   /** Hands an app password taken out of the box to the chat's mail card; false when there is none to take it. */
   onPassword?: (password: string) => boolean;
+  /** Each new value puts the cursor in the box, keyboard up: a reply was just started, to be written there (as in WhatsApp). */
+  focusKey?: string | null;
 }) {
   const c = usePalette();
   const insets = useSafeAreaInsets();
@@ -125,6 +128,9 @@ export function Composer({
       alive = false;
     };
   }, [draftKey]);
+  useEffect(() => {
+    if (focusKey) input.current?.focus();
+  }, [focusKey]);
   const modeRef = useRef<Mode>('idle');
   const slide = useRef(new Animated.Value(0)).current;
   const input = useRef<TextInputInstance>(null);
