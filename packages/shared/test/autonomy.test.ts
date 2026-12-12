@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { nextLevel } from '../src/autonomy';
 import { describeError } from '../src/errors';
 import { listAgentAutonomy, setAgentAutonomy } from '../src/services/autonomy';
 
@@ -11,6 +12,10 @@ function client(data: unknown, calls: Array<[string, unknown]>, error: unknown =
 }
 
 describe('how much an agent decides alone', () => {
+  it('goes up one step at a time, and no further than alone', () => {
+    expect([null, 'asks', 'veto', 'alone'].map((l) => nextLevel(l as never))).toEqual(['veto', 'veto', 'alone', null]);
+  });
+
   it('lists each kind with its level: none when nobody chose, or when this build does not know it', async () => {
     const calls: Array<[string, unknown]> = [];
     const rows = [

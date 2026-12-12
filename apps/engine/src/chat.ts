@@ -1719,11 +1719,11 @@ async function goOn(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, wa
 }
 
 /** A routine of a chat agent, as the turn needs it (routines.ts). */
-/** A review's proposals checked against what the reviews proposed before; a store that fails refuses, saying so. */
-function teamGate(store: TeamStore, orgId: string, now: () => Date) {
+/** A review's proposals checked against what it read of the team and what the reviews proposed before; a store that fails refuses, saying so. */
+function teamGate(store: TeamStore, orgId: string, report: TeamReport, now: () => Date) {
   return async (tool: string, input: Record<string, unknown>): Promise<string | null> => {
     try {
-      return await checkProposal(store, orgId, tool, input, now());
+      return await checkProposal(store, orgId, report, tool, input, now());
     } catch (e) {
       log.error('engine.chat.review.proposals.failed', { error: nameOnly(e) });
       return 'Ahora no puedo comprobar lo que propusiste antes: cuéntalo en tu mensaje y no lo propongas en este repaso.';
@@ -1780,8 +1780,8 @@ export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agen
       threadId: thread.id,
       userId: ask.userId,
       unasked: true,
-      // A review's proposals answer to what the reviews proposed before (teamReview.ts), not to the prompt alone.
-      ...(ask.duty && deps.team ? { gate: teamGate(deps.team, agent.orgId, () => new Date(deps.now ? deps.now() : Date.now())) } : {}),
+      // A review's proposals answer to what it read and to what the reviews proposed before (teamReview.ts), not to the prompt alone.
+      ...(ask.duty && deps.team ? { gate: teamGate(deps.team, agent.orgId, ask.duty.report, () => new Date(deps.now ? deps.now() : Date.now())) } : {}),
     },
     ask.duty ? 'Repasando el equipo' : ask.checkIn ? 'Preparando la pregunta' : 'Con tu tarea programada',
   );

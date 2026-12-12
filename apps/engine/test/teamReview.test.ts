@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type AgentHealth, dutyLine, type PastProposal, proposalRefusal, reviewHeld, type TeamReport, worthADailyTurn } from '../src/teamReview';
+import { type AgentHealth, dutyLine, type PastProposal, proposalRefusal, reviewHeld, type TeamReport, unearnedRaise, worthADailyTurn } from '../src/teamReview';
 
 const quiet: AgentHealth = {
   id: 'a1',
@@ -17,6 +17,7 @@ const quiet: AgentHealth = {
   idle: false,
   decisionsWaiting: 0,
   oldestWaitingDays: null,
+  earned: [],
 };
 const report = (agents: AgentHealth[], ai: TeamReport['aiAccounts'] = [{ name: 'Claude', status: 'ok', why: null, limits: null }], proposals: PastProposal[] = []): TeamReport => ({ agents, strays: [], aiAccounts: ai, proposals });
 const now = new Date('2026-12-12T08:30:00Z');
@@ -92,6 +93,24 @@ describe('what the reviews may propose', () => {
     expect(proposalRefusal([agent], 'settings_create_agent', { name: 'Cuentas', department: 'finanzas' }, now)).toBeNull();
   });
 
+  it('takes each kind of thing an agent decides alone for a proposal of its own, whatever the level', () => {
+    const past = [proposal({ tool: 'settings_agent_autonomy', input: { agent_id: 'a1', kind: 'tray:piezas', level: 'veto' }, status: 'rejected', createdAt: '2026-11-01T08:30:00Z' })];
+    expect(proposalRefusal(past, 'settings_agent_autonomy', { agent_id: 'a1', kind: 'tray:piezas', level: 'alone' }, now)).toMatch(/rechazaron/);
+    expect(proposalRefusal(past, 'settings_agent_autonomy', { agent_id: 'a1', kind: 'decision:precio', level: 'veto' }, now)).toBeNull();
+  });
+
+  it('raises how much an agent decides alone only by the step its streak earned', () => {
+    const agents = [{ ...quiet, earned: [{ kind: 'tray:piezas', title: 'Piezas', level: null, next: 'veto' as const, yes: 'Que salga' }] }];
+    const raise = (kind: string, level: string, agent_id = 'a1') => unearnedRaise(agents, 'settings_agent_autonomy', { agent_id, kind, level });
+    expect(raise('tray:piezas', 'veto')).toBeNull();
+    expect(raise('tray:piezas', 'alone')).toMatch(/solo puedes proponer «veto»/);
+    expect(raise('decision:precio', 'veto')).toMatch(/10 OK seguidos/);
+    expect(raise('tray:piezas', 'veto', 'a2')).toMatch(/10 OK seguidos/);
+    // Less is always allowed.
+    expect(raise('decision:precio', 'asks')).toBeNull();
+    expect(unearnedRaise(agents, 'settings_remove_agent', { agent_id: 'a1' })).toBeNull();
+  });
+
   it('does not repeat one still waiting', () => {
     expect(proposalRefusal([proposal({ status: 'pending', createdAt: '2026-11-20T08:30:00Z', decidedAt: null })], 'settings_agent_reports_to', { agent_id: 'a1', user_id: 'u1' }, now)).toMatch(/esperando/);
   });
@@ -125,6 +144,15 @@ describe('what Dirección is told', () => {
       expect(line).toContain('"already_in_ghostaff":false');
       expect(line).toContain('solo queda apagar su horario en el sistema antiguo: no hay que darlo de alta');
     }
+  });
+
+  it('tells the weekly review, and only it, which steps in deciding alone were earned', () => {
+    const agent = { ...quiet, earned: [{ kind: 'tray:piezas', title: 'Piezas', level: 'asks' as const, next: 'veto' as const, yes: 'Que salga' }] };
+    const weekly = dutyLine('team_weekly', 'x', report([agent]), '12/12', 'SIN NOVEDAD');
+    expect(weekly).toContain('"earned_autonomy":[{"kind":"tray:piezas","name":"Piezas","said":"Que salga","level_now":"Me pregunta antes","next_level":"veto","next_level_means":"Lo hace y puedo vetarlo"}]');
+    expect(weekly).toContain('las últimas 10 veces');
+    expect(dutyLine('team_weekly', 'x', report([quiet]), '12/12', 'SIN NOVEDAD')).not.toContain('"earned_autonomy"');
+    expect(dutyLine('team_daily', 'x', report([agent]), '12/12', 'SIN NOVEDAD')).not.toContain('earned_autonomy');
   });
 
   it('gives the weekly review the rule for how granular agents should be', () => {
