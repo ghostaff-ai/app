@@ -68,6 +68,9 @@ name: An owner writes to Dirección and sees her answer arrive
 - scrollUntilVisible:
     element:
       id: "agent-desk"
+    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 5000
 - tapOn:
     id: "agent-desk"
 - extendedWaitUntil:
