@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-12): a veto given in Ghostaff never reached Órdago's reels publisher; «what is the clean option long term? I'm okay with developing new infrastructure… okay also giving autonomy to the agent», then «go with all»
 **Gate:** none
-**Next:** what is left of PR 2: the row on the agent's sheet and Dirección's proposal from the streak; then PR 3, Órdago's publisher asking Ghostaff with a read key
+**Next:** what is left of PR 2, Dirección's proposal from the streak; then PR 3, Órdago's publisher asking Ghostaff with a read key
 
 ## Why
 
@@ -65,9 +65,12 @@ Two ways out, both wrong for the long term:
    lock**: nothing stops an agent that ignores it. A required OK is enforced by the customer's system asking
    `GET /answers` (PR 3). A legacy agent (`ordago_job`) hears it only when a person writes to it: Cloud Scheduler
    starts its timetable runs without the engine.
+   **On the agent's sheet** (agent-sheet.md decision 7): the row «Qué decide solo», its levels in a few words
+   (`autonomyLine`), opens `autonomia/[id]`: each kind by its tray's title and real name, or its `tipo`, with its
+   level. An owner changes it there with `setAgentAutonomy`, the function the main agent's tool calls, the main
+   agent's own level included (the main agent never proposes its own); anyone else who sees the agent reads it.
+   The screen says a decision of high importance always waits for a person.
    **Left:**
-   - The row on the agent's sheet (agent-sheet.md), with `listAgentAutonomy` and `setAgentAutonomy`. Until then only
-     the main agent's proposal sets a level, and so nobody can set the main agent's own: it never proposes its own.
    - Dirección's weekly review (agent-sheet.md slice 3) proposes a step up from the streak (`AUTONOMY_STREAK`).
 3. **Órdago's publisher asks Ghostaff** (`ordago-app/ordago-reels`): before publishing a piece that needs an OK, it
    reads the answer from Ghostaff with Órdago's read key, stored in `ordago-prod`'s Secret Manager; a series «unless

@@ -1,11 +1,11 @@
-import { describeError, followsAgent } from '@ghostaff/shared';
-import type { Agent, AgentAccess, OrgMember, Routine } from '@ghostaff/shared';
-import { agentJob, deleteAgent, getAgent, listAgentAccess, listMembers, listRoutines, setAgentFillsSpare } from '@ghostaff/shared/services';
+import { autonomyLine, describeError, followsAgent } from '@ghostaff/shared';
+import type { Agent, AgentAccess, AgentAutonomy, OrgMember, Routine } from '@ghostaff/shared';
+import { agentJob, deleteAgent, getAgent, listAgentAccess, listAgentAutonomy, listMembers, listRoutines, setAgentFillsSpare } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, Switch, Text, View } from 'react-native';
 import { Avatar } from '@/components/chat/Message';
-import { Bell, Brain, Clock, Eye, FolderSimple, Lightning, LinkSimple, Prohibit, Target, User } from '@/components/icons';
+import { Bell, Brain, Clock, Eye, FolderSimple, Lightning, LinkSimple, Prohibit, SealCheck, Target, User } from '@/components/icons';
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice, RowIcon } from '@/components/ui';
 import { useChatMembers, useMyLevels } from '@/lib/hooks/useChat';
 import { RUNS, seenLine, toolsLine, whenLine } from '@/lib/agentSheet';
@@ -19,7 +19,7 @@ import { GHOSTS } from '@/lib/team';
 // An agent's sheet, the one screen about it, opened by tapping its chat's header (agent-sheet.md,
 // Álvaro 2026-12-12): its ghost and job, then everything about how it is set, each line with
 // its value so it reads without opening anything. Who it answers to (one person, who gets everything it says), when it works (its own timetable and its scheduled
-// tasks), who may see it, what it works with, and how it runs. An owner opens each line to change it;
+// tasks), who may see it, what it works with, how much it decides alone, and how it runs. An owner opens each line to change it;
 // the main agent can propose the same changes (rule 6). Then what it keeps (its goals and lists, on
 // agente/[id].tsx; on a desktop they stand beside the chat instead; its memory, its chat's files), whether
 // it tells the person what it says (on by default only when it answers to them, switched right here), who
@@ -37,6 +37,7 @@ export default function AjustesDelAgente() {
   const [members, setMembers] = useState<OrgMember[] | null>(null);
   const [access, setAccess] = useState<AgentAccess[] | 'failed' | null>(null);
   const [routines, setRoutines] = useState<Routine[] | null>(null);
+  const [autonomy, setAutonomy] = useState<AgentAutonomy[] | 'failed' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -58,6 +59,10 @@ export default function AjustesDelAgente() {
       if (current.current !== id) return;
       setAgent(a);
       if (!a) return;
+      // How much it decides alone: anyone who sees it reads it (list_agent_autonomy). Its own line, if it fails.
+      listAgentAutonomy(supabase, a.orgId)
+        .then((all) => current.current === id && setAutonomy(all.filter((k) => k.agentId === a.id)))
+        .catch(() => current.current === id && setAutonomy('failed'));
       const [people, tasks] = await Promise.all([listMembers(supabase, a.orgId), listRoutines(supabase, a.orgId, a.id)]);
       if (current.current !== id) return;
       setMembers(people);
@@ -164,6 +169,14 @@ export default function AjustesDelAgente() {
           subtitle={toolsLine(agent)}
           chevron={owner}
           onPress={owner ? () => router.push(`/herramientas/${agent.id}`) : undefined}
+        />
+        <ListRow
+          testID="agent-autonomy"
+          leading={<RowIcon icon={SealCheck} />}
+          title="Qué decide solo"
+          subtitle={autonomy === 'failed' ? unknown : autonomy ? autonomyLine(autonomy) : null}
+          chevron
+          onPress={() => router.push(`/autonomia/${agent.id}`)}
         />
         <ListRow leading={<RowIcon icon={Lightning} />} title="Cómo trabaja" subtitle={agent.isMain ? `${RUNS.chat}; para lo que pide más, en su propio ordenador` : RUNS[agent.runner]} />
       </ListSection>

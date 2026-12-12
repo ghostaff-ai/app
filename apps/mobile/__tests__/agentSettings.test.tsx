@@ -14,6 +14,11 @@ let mockParams: { id: string; thread?: string } = { id: 'a1' };
 // Signed in as Bea, whom the agent answers to, unless a test says otherwise.
 let mockMe = 'u2';
 const mockFollow: Array<[string, boolean]> = [];
+let mockAutonomy: unknown[] | 'fail' = [
+  { agentId: 'a1', kind: 'tray:pagos', title: 'Pagos', level: 'veto', current: true },
+  { agentId: 'a1', kind: 'decision:gasto', title: 'gasto', level: 'veto', current: true },
+  { agentId: 'a9', kind: 'tray:otra', title: 'Otra', level: 'alone', current: true },
+];
 const agent = {
   id: 'a1',
   orgId: 'o1',
@@ -74,6 +79,10 @@ jest.mock('@ghostaff/shared/services', () => ({
     },
     listRoutines: async () => [{ id: 'r1', title: 'Cierre', paused: false, kind: 'monthly', weekdays: [], monthDay: 2, hour: 9, minute: 0 }],
     listAgentAccess: async () => access,
+    listAgentAutonomy: async () => {
+      if (mockAutonomy === 'fail') throw new Error('boom');
+      return mockAutonomy;
+    },
     deleteAgent: jest.fn(),
     getPushSettings: async () => ({ paused: false, dailyHour: 9, mutes: [], follows: [] }),
     setAgentFollow: async (_c: unknown, agentId: string, on: boolean) => {
@@ -228,10 +237,33 @@ describe('an agent’s sheet', () => {
     expect(await screen.findByText('Propietarios, Bea')).toBeOnTheScreen();
     expect(screen.getByText('Google · 1 clave')).toBeOnTheScreen();
     expect(screen.getByText('Quitar del equipo')).toBeOnTheScreen();
-    fireEvent.press(screen.getByText('Responde ante'));
+    await fireEvent.press(screen.getByText('Responde ante'));
     expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/responsable/a1');
-    fireEvent.press(screen.getByText('Quién lo ve'));
+    await fireEvent.press(screen.getByText('Quién lo ve'));
     expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/acceso/a1');
+  });
+});
+
+describe('what an agent decides alone, on its sheet (approvals-and-autonomy.md)', () => {
+  it('says it in a line, of this agent only, and opens it for anyone who sees it', async () => {
+    mockRole = 'member';
+    mockLevel = 'read';
+    await render(<AjustesDelAgente />);
+    expect(await screen.findByText('Lo hace salvo veto en 2 cosas')).toBeOnTheScreen();
+    fireEvent.press(screen.getByText('Qué decide solo'));
+    expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/autonomia/a1');
+  });
+
+  it('says it could not be read rather than a level that may be false', async () => {
+    const before = mockAutonomy;
+    mockAutonomy = 'fail';
+    try {
+      await render(<AjustesDelAgente />);
+      expect(await screen.findByText('No se ha podido leer')).toBeOnTheScreen();
+      expect(screen.getByText('Bea')).toBeOnTheScreen();
+    } finally {
+      mockAutonomy = before;
+    }
   });
 });
 
