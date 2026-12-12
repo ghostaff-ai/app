@@ -72,8 +72,8 @@ select lives_ok($$ select public.set_chat_pinned('10000000-0000-0000-0000-000000
 select results_eq($$ select agent_id from public.chat_marks where pinned_at is not null order by pinned_at $$,
   $$ values ('20000000-0000-0000-0000-000000000002'::uuid), ('20000000-0000-0000-0000-000000000007'::uuid), ('20000000-0000-0000-0000-000000000006'::uuid) $$,
   '... and the new one goes last');
-select throws_ok($$ select public.set_chat_pinned('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', false) $$,
-  '22023', 'the main agent is always first', 'the main agent is never pinned: it is always first');
+select lives_ok($$ select public.set_chat_pinned('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', false) $$,
+  'the main agent''s chat may be pinned and unpinned like any other: Equipo''s order no longer keeps it first');
 select throws_ok($$ select public.set_chat_pinned('10000000-0000-0000-0000-000000000001', null, true) $$,
   '22023', null, 'General is never pinned: it is always first');
 select throws_ok($$ select public.set_chat_pinned('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', null) $$,

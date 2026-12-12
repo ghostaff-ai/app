@@ -126,7 +126,7 @@ create policy "a person reads their own chat marks, in their organisations"
 -- Written only through the functions below.
 revoke insert, update, delete, truncate on public.chat_marks from anon, authenticated;
 
-/** The caller pins or unpins an agent's chat; three pinned at most per organisation, never the main agent's. */
+/** The caller pins or unpins an agent's chat, the main agent's too; three pinned at most per organisation. */
 create function public.set_chat_pinned(target_org uuid, target_agent uuid, pin boolean)
 returns void
 language plpgsql
@@ -137,9 +137,6 @@ begin
   perform public.check_chat_holder(target_org, target_agent);
   if target_agent is null then
     raise exception 'General is always first' using errcode = '22023';
-  end if;
-  if exists (select 1 from public.agents a where a.id = target_agent and a.is_main) then
-    raise exception 'the main agent is always first' using errcode = '22023';
   end if;
   if pin is null then
     raise exception 'say pinned or not' using errcode = '22023';
