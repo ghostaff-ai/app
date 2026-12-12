@@ -143,16 +143,19 @@ function Paragraph({
   tone,
   className = BODY,
   role,
+  tail,
 }: {
   tokens: Token[];
   names: string[];
   tone: Tone;
   className?: string;
   role?: 'header';
+  tail?: ReactNode;
 }) {
   return (
     <Text className={`${className} ${toneClass(tone)}`} accessibilityRole={role}>
       <Inline tokens={tokens} names={names} />
+      {tail}
     </Text>
   );
 }
@@ -180,30 +183,36 @@ function List({ list, names, tone }: { list: Tokens.List; names: string[]; tone:
   );
 }
 
-function Blocks({ tokens, names, tone, tight = false }: { tokens: Token[]; names: string[]; tone: Tone; tight?: boolean }) {
+/** The blocks that end in a line of text, where a `tail` can follow the last word. */
+const ENDS_IN_TEXT = new Set(['paragraph', 'text', 'heading', 'table', 'html']);
+
+function Blocks({ tokens, names, tone, tight = false, tail }: { tokens: Token[]; names: string[]; tone: Tone; tight?: boolean; tail?: ReactNode }) {
   // `space` tokens only separate blocks; the gap between blocks is drawn below.
   const blocks = tokens.filter((t) => t.type !== 'space');
+  const last = blocks[blocks.length - 1];
+  const inline = !!tail && !!last && ENDS_IN_TEXT.has(last.type);
   return (
     <>
       {blocks.map((t, i) => (
         <View key={i} className={i > 0 ? (tight ? 'mt-1' : 'mt-3') : ''}>
-          <Block token={t} names={names} tone={tone} />
+          <Block token={t} names={names} tone={tone} tail={inline && t === last ? tail : undefined} />
         </View>
       ))}
+      {tail && !inline ? <Text className={BODY}>{tail}</Text> : null}
     </>
   );
 }
 
-function Block({ token: t, names, tone }: { token: Token; names: string[]; tone: Tone }) {
+function Block({ token: t, names, tone, tail }: { token: Token; names: string[]; tone: Tone; tail?: ReactNode }) {
   switch (t.type) {
     case 'paragraph':
     case 'text': {
       const p = t as Tokens.Paragraph | Tokens.Text;
-      return <Paragraph tokens={p.tokens ?? [{ type: 'text', raw: p.raw, text: p.text }]} names={names} tone={tone} />;
+      return <Paragraph tokens={p.tokens ?? [{ type: 'text', raw: p.raw, text: p.text }]} names={names} tone={tone} tail={tail} />;
     }
     case 'heading': {
       const h = t as Tokens.Heading;
-      return <Paragraph tokens={h.tokens} names={names} tone={tone} className={HEADING} role="header" />;
+      return <Paragraph tokens={h.tokens} names={names} tone={tone} className={HEADING} role="header" tail={tail} />;
     }
     case 'list':
       return <List list={t as Tokens.List} names={names} tone={tone} />;
@@ -228,17 +237,21 @@ function Block({ token: t, names, tone }: { token: Token; names: string[]; tone:
       return <View className="h-px bg-line" />;
     default:
       // table, html, unknown: its raw text as a paragraph, so nothing is lost.
-      return <Paragraph tokens={[{ type: 'text', raw: t.raw, text: t.raw.trim() }]} names={names} tone={tone} />;
+      return <Paragraph tokens={[{ type: 'text', raw: t.raw, text: t.raw.trim() }]} names={names} tone={tone} tail={tail} />;
   }
 }
 
-/** An agent's markdown reply in ink. `names` are the @mentionable names, to bold. */
-export function Markdown({ text, names }: { text: string; names: string[] }): ReactNode {
+/**
+ * An agent's markdown reply in ink. `names` are the @mentionable names, to
+ * bold. `tail` follows its last word (the caret while it writes,
+ * agent-working-look.md), or goes on a line of its own after a list or code.
+ */
+export function Markdown({ text, names, tail }: { text: string; names: string[]; tail?: ReactNode }): ReactNode {
   const tokens = useMemo(() => (text.trim() ? new Lexer().lex(text) : []), [text]);
-  if (tokens.every((t) => t.type === 'space')) return null;
+  if (tokens.every((t) => t.type === 'space')) return tail ? <Text className={BODY}>{tail}</Text> : null;
   return (
     <View>
-      <Blocks tokens={tokens} names={names} tone="ink" />
+      <Blocks tokens={tokens} names={names} tone="ink" tail={tail} />
     </View>
   );
 }

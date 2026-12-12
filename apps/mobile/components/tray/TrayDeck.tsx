@@ -1,6 +1,6 @@
 import type { Tray, TrayAction, TrayItem } from '@ghostaff/shared';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Linking, PanResponder, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { Animated, Linking, PanResponder, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { CardMediaView } from '@/components/card/CardMedia';
 import { Round } from '@/components/decision/FocusCard';
 import { FocusTheme } from '@/components/FocusTheme';
@@ -14,6 +14,7 @@ import { KeyboardFloat } from '@/lib/keyboard';
 import { newTouch, onMedia } from '@/lib/mediaTouch';
 import { isGhostId } from '@/lib/team';
 import { DARK, usePalette } from '@/lib/theme';
+import { useReducedMotion } from '@/lib/motion';
 
 // A tray's items one at a time (sede-and-trays.md, decision 3), drawn as the decision deck draws a card
 // (DecisionDeck, FocusCard): dark, the agent's ghost on top, the item in one scroll, the tray's own
@@ -25,15 +26,6 @@ const native = Platform.OS !== 'web';
 const touchWeb = !native && typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 const gestures = native || touchWeb;
 
-function useReducedMotion() {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then(setReduced).catch(() => {});
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
-    return () => sub.remove();
-  }, []);
-  return reduced;
-}
 
 /** Whether a key press is someone typing (the note) or moving through a video, not a shortcut. */
 const typing = (t: EventTarget | null) => {
