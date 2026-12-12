@@ -136,8 +136,7 @@ export default function AppLayout() {
     <AvatarsProvider orgId={orgId}>
       <View className="flex-1 flex-row bg-surface">
         <Sidebar />
-        <DesktopListColumn />
-        <View className="flex-1">{stack}</View>
+        <DesktopListColumn>{stack}</DesktopListColumn>
       </View>
     </AvatarsProvider>
   );

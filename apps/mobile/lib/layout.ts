@@ -22,8 +22,6 @@ export function useIsDesktop(): boolean {
 /** A page that is one thing to read and act on (a connection): a phone's measure, centred. */
 export const DESKTOP_PAGE = { maxWidth: 640, width: '100%', alignSelf: 'center' } as const;
 
-/** The list column between the sidebar and the open item (Conexiones). */
-export const DESKTOP_LIST_WIDTH = 340;
 
 /** A folded column on a desktop: a strip with its name that opens it again (resizable-panes.md). */
 export const FOLDED_PANE_WIDTH = 28;
@@ -37,6 +35,17 @@ export const DESK_PANES = {
   storageId: 'ghostaff.layout.desk',
   desk: { id: 'desk', minSize: 320 },
   chat: { id: 'chat', defaultSize: 460, minSize: 360 },
+} as const;
+
+/**
+ * Conexiones' list beside the page it opened (desktop-web.md, decision 5),
+ * which drags wider and folds (resizable-panes.md). `page` is the stack beside
+ * it, a pane even where there is no list, so it never remounts when one comes.
+ */
+export const LIST_PANES = {
+  storageId: 'ghostaff.layout.list',
+  list: { id: 'connections', defaultSize: 340, minSize: 260, maxSize: 480 },
+  page: { id: 'page', minSize: 400 },
 } as const;
 
 /** The sidebar's entries: the three tabs, and Empresa's pages a desk uses most. */

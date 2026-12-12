@@ -1,7 +1,8 @@
-import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Group, Panel, type PanelImperativeHandle, Separator, useDefaultLayout, usePanelRef } from 'react-resizable-panels';
-import { FoldedStrip, type PaneLabel } from '@/components/desktop/FoldedStrip';
+import { FoldedStrip } from '@/components/desktop/FoldedStrip';
+import { type FoldablePane, PANES } from '@/components/desktop/paneCopy';
 import { CaretLeft, CaretRight, Icon, type IconComponent } from '@/components/icons';
 import { FOLDED_PANE_WIDTH } from '@/lib/layout';
 
@@ -54,9 +55,13 @@ function useFoldButtonsPressable() {
 /** How far either side of the line a handle answers the pointer: past the fold buttons' 22 px, so they stay shown under it. */
 const HANDLE_REACH = { fine: 24, coarse: 24 };
 
-/** Columns side by side; the browser remembers their widths and what is folded under `storageId`. */
-export function PaneGroup({ storageId, children }: { storageId: string; children: ReactNode }) {
-  const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: storageId });
+/**
+ * Columns side by side; the browser remembers their widths and what is folded
+ * under `storageId`. A group whose panes come and go names the ones it has now
+ * in `panelIds`, and gets a layout remembered for each set.
+ */
+export function PaneGroup({ storageId, panelIds, children }: { storageId: string; panelIds?: string[]; children: ReactNode }) {
+  const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: storageId, panelIds });
   const refs = useMemo<Panels['refs']>(() => new Map(), []);
   const [folded, setFoldedSet] = useState<ReadonlySet<string>>(new Set());
   const setFolded = useCallback((id: string, now: boolean) => {
@@ -85,50 +90,44 @@ export function PaneGroup({ storageId, children }: { storageId: string; children
   );
 }
 
-/** One column. Sizes in pixels unless a string says otherwise (`maxSize="40%"`). */
-export function Pane({
-  id,
-  label,
-  icon,
-  defaultSize,
-  minSize,
-  maxSize,
-  keepPixelSize,
-  testID,
-  className,
-  children,
-}: {
-  id: string;
-  label: PaneLabel;
-  icon: IconComponent;
+type PaneProps = {
   defaultSize?: number;
   minSize: number;
-  maxSize?: string;
+  /** Pixels, or a string with its unit (`'40%'`). */
+  maxSize?: number | string;
   /** Keep its width in pixels when the window changes, and let the others take the difference. */
   keepPixelSize?: boolean;
   testID?: string;
   className?: string;
   children: ReactNode;
-}) {
+} & ({ id: FoldablePane; folds: true } | { id: string; folds?: false });
+
+/** One column. Sizes in pixels unless a string says otherwise. One that `folds` shrinks to its strip (paneCopy.ts). */
+export function Pane({ id, folds, defaultSize, minSize, maxSize, keepPixelSize, testID, className, children }: PaneProps) {
   const { refs, folded: foldedPanes, setFolded } = usePanels();
   const ref = usePanelRef();
-  refs.set(id, ref);
-  const folded = foldedPanes.has(id);
+  useLayoutEffect(() => {
+    refs.set(id, ref);
+    return () => {
+      refs.delete(id);
+    };
+  }, [refs, id, ref]);
+  const folded = folds && foldedPanes.has(id);
   return (
     <Panel
       id={id}
       panelRef={ref}
-      collapsible
-      collapsedSize={FOLDED_PANE_WIDTH}
+      collapsible={folds}
+      collapsedSize={folds ? FOLDED_PANE_WIDTH : undefined}
       defaultSize={defaultSize}
       minSize={minSize}
       maxSize={maxSize}
       groupResizeBehavior={keepPixelSize ? 'preserve-pixel-size' : 'preserve-relative-size'}
-      onResize={() => setFolded(id, ref.current?.isCollapsed() ?? false)}
+      onResize={folds ? () => setFolded(id, ref.current?.isCollapsed() ?? false) : undefined}
       style={{ display: 'flex' }}
     >
       {folded ? (
-        <FoldedStrip label={label} icon={icon} onOpen={() => ref.current?.expand()} />
+        <FoldedStrip pane={id as FoldablePane} onOpen={() => ref.current?.expand()} />
       ) : (
         <View testID={testID} className={`flex-1 ${className ?? ''}`}>
           {children}
@@ -138,12 +137,9 @@ export function Pane({
   );
 }
 
-const FOLD: Record<string, string> = { desk: 'Plegar la mesa', chat: 'Plegar el chat' };
-
-function FoldButton({ pane, icon }: { pane: string; icon: IconComponent }) {
+function FoldButton({ pane, icon }: { pane: FoldablePane; icon: IconComponent }) {
   const { refs, folded } = usePanels();
-  const label = FOLD[pane];
-  if (!label) throw new Error(`No fold label for the pane «${pane}»`);
+  const label = PANES[pane].fold;
   if (folded.has(pane)) return null;
   return (
     <button
@@ -158,13 +154,13 @@ function FoldButton({ pane, icon }: { pane: string; icon: IconComponent }) {
   );
 }
 
-/** The line between two panes: it drags, and on hover offers to fold either. */
-export function PaneHandle({ before, after }: { before: string; after: string }) {
+/** The line between two panes: it drags, and on hover offers to fold the foldable pane on either side it names. */
+export function PaneHandle({ before, after }: { before?: FoldablePane; after?: FoldablePane }) {
   return (
     <Separator className="pane-handle">
       <div className="pane-folds">
-        <FoldButton pane={before} icon={CaretLeft} />
-        <FoldButton pane={after} icon={CaretRight} />
+        {before ? <FoldButton pane={before} icon={CaretLeft} /> : null}
+        {after ? <FoldButton pane={after} icon={CaretRight} /> : null}
       </div>
     </Separator>
   );
