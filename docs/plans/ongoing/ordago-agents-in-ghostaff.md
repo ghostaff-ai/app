@@ -1,8 +1,8 @@
 # Órdago's agents in Ghostaff: first the face, then the body, one agent at a time
 
 **Priority:** high — Ghostaff uses Ghostaff: until Órdago's agents run through it, the platform is a chat with no work behind it
-**Gate:** blocked:ghostaff-ai/app:decision-notifications — Telegram goes off the day push works on the beta (the APNs key)
-**Next:** before that day a founder deploys Órdago's panel without «Lanzar» (ordago-apps#2012, merged 2026-11-28); meanwhile watch each agent's scheduled runs (Progress). Every agent of Órdago runs on our runner since 2026-11-28, but the Releaser, made on the legacy one on 2026-12-11: [agents-run-ci.md](../ready/agents-run-ci.md)
+**Gate:** blocked:ghostaff-ai/app:agents-run-ci — the Releaser is the last agent on the legacy runner; Telegram's agent bot went off on 2026-12-12
+**Next:** when the Releaser moves ([agents-run-ci.md](../ready/agents-run-ci.md)), delete `ordago-releaser` (job and schedule) and `ordago-claude-token` in `ordago-agents`, archive `ghostaff-ai/agents` and drop the `ordago_job` runner here. A founder deploys Órdago's panel without «Lanzar» (ordago-apps#2012), whose buttons now fail
 
 Álvaro asked (2026-11-21) how close Ghostaff is to running all of Órdago's agents, then to build what is missing. Where we stood that day: the app (sign-in, organisations, decision inbox, team chat, connectors, vault) is on the beta; the agents still run entirely in `ghostaff-ai/agents` (Claude Code in a container on Cloud Run Jobs in `ordago-agents`, on a timetable, working in `ordago-app/business`, reporting by Telegram), and the engine here only answers in chat. He took my picks with four changes («go», 2026-11-21).
 
@@ -79,6 +79,8 @@ From the YAMLs in `ghostaff-ai/agents/proyectos/ordago/agentes/` (2026-11-24). O
 Fewest needs first, each one moved with `org add-agents --runner ghostaff --only <agent>` and its Cloud Scheduler job paused in `ordago-agents` in the same sitting: Legal → Comercial → SEO, Producto, Dirección → Correo, Finanzas → La Mesa, Productor → Orgánico → Desarrollo. Before Telegram goes off, the app's notifications must be live, since Telegram is the only thing that reaches a person outside the app (Jaime, 2026-11-24: [decision-notifications.md](decision-notifications.md)). Then Telegram off: the webhook deleted, `telegram` removed from `proyecto.yaml`, the jobs in `ordago-agents` deleted, and `ghostaff-ai/agents` archived.
 
 ### Telegram off, step by step (written 2026-11-27, to run the day push works)
+
+**Done 2026-12-12** (Álvaro), after La Mesa's episodes had reached its chat on 2026-11-30 and 2026-12-07 and pushes were going out to an iPhone and an Android on the beta: the webhook, the service `ordago-telegram`, the eleven schedules and twelve jobs below, and the secrets `ordago-telegram-bot` and `ordago-telegram-webhook` are gone. Kept on purpose: `ordago-releaser` (job and schedule) and `ordago-claude-token`, which the Releaser still runs on until it moves. `gcloud secrets delete` takes one secret per call, so step 4 below ran as one line each.
 
 **Two Telegram roads, only one goes off.** (A) The agents' bot «Órdago Operativa» (`@Orago_operativa_bot`): the Cloud Run service `ordago-telegram` in `ordago-agents`, its webhook and the secrets `ordago-telegram-bot`/`ordago-telegram-webhook`; a message there starts an `ordago-<agente>` job. **This one goes off.** (B) Órdago's operations in the same group: CI, deploys, Monitoring, budgets and digests publish to `ordago-prod`'s Pub/Sub `notify`, and Álvaro's homelab `notify-gateway` posts them (`ordago-apps/docs/ops/telegram-alerts.md`), plus `business/scripts/telegram.py` on Álvaro's machine. **B stays**: it is Órdago's ops, not its agents, and nothing here touches it. That is also why the bot itself is not revoked with BotFather (the gateway may hold the same token): only its webhook goes.
 
