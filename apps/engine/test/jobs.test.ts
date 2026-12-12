@@ -37,7 +37,7 @@ const msg = (p: Partial<ChatMessage> & { text: string }): ChatMessage => {
   };
 };
 
-function setup(opts: { launchFails?: boolean; autonomy?: AutonomyStore } = {}) {
+function setup(opts: { launchFails?: boolean; strayFails?: boolean; autonomy?: AutonomyStore } = {}) {
   const messages: ChatMessage[] = [msg({ text: '¿Qué cambia en la ley del juego de Murcia?' })];
   const thread: ChatThreadHead = { id: THREAD, orgId: ORG, agentId: LEGAL, title: 'Murcia' };
   const updates: Array<{ id: string; text?: string; state?: string; steps?: string[] }> = [];
@@ -80,9 +80,14 @@ function setup(opts: { launchFails?: boolean; autonomy?: AutonomyStore } = {}) {
     recordAiUse: async () => {},
     proposeAction: async () => 'a',
   };
+  const strays: Array<{ email: string; slug: string | null }> = [];
   const jobs: JobStore = {
     job: async (id) => (id === LEGAL ? legalJob : null),
     agentByIdentity: async (email) => IDS[email] ?? null,
+    noteStray: async (email, slug) => {
+      if (opts.strayFails) throw new Error('db down');
+      strays.push({ email, slug });
+    },
     startRun: async (r) => {
       const id = `40000000-0000-0000-0000-00000000000${runs.size}`;
       runs.set(id, { id, state: 'running', ...r });
@@ -138,7 +143,13 @@ function setup(opts: { launchFails?: boolean; autonomy?: AutonomyStore } = {}) {
   const report = (as: string, body: unknown) =>
     app.request('/runs/report', { method: 'POST', headers: { Authorization: `Bearer id-${as}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const jobDeps = { jobs, launch: async () => {}, syncOrg: async () => {} };
-  return { ask, report, updates, launched, runs, notices, synced, answeredBeforeSync, messages, chat, jobDeps };
+  const mayStart = (as: string | null, body: unknown) =>
+    app.request('/runs/may-start', {
+      method: 'POST',
+      headers: { ...(as ? { Authorization: `Bearer id-${as}` } : {}), 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  return { mayStart, strays, ask, report, updates, launched, runs, notices, synced, answeredBeforeSync, messages, chat, jobDeps };
 }
 
 describe('an agent that runs as a job', () => {
@@ -278,5 +289,43 @@ describe('indication', () => {
     expect(text).toContain('mensaje 399');
     expect(text).not.toContain('mensaje 0 ');
     expect(text.indexOf('mensaje 398')).toBeLessThan(text.indexOf('mensaje 399'));
+  });
+});
+
+describe('no invisible agents (agent-sheet.md, slice 4)', () => {
+  const legal = 'ordago-legal@ordago-agents.iam.gserviceaccount.com';
+  const releaser = 'ordago-releaser@ordago-agents.iam.gserviceaccount.com';
+
+  it('lets a legacy job Ghostaff knows start', async () => {
+    const t = setup();
+    const res = await t.mayStart(legal, { agente: 'legal' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, agent: 'Legal' });
+    expect(t.strays).toEqual([]);
+  });
+
+  it('refuses one without its row, and notes it for Dirección\'s daily review', async () => {
+    const t = setup();
+    const res = await t.mayStart(releaser, { agente: 'releaser' });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: 'not_in_ghostaff' });
+    expect(t.strays).toEqual([{ email: releaser, slug: 'releaser' }]);
+  });
+
+  it('notes a report from one too, ran on an image from before it asked; a slug that is not one is left out', async () => {
+    const t = setup();
+    expect((await t.report(releaser, { ok: true })).status).toBe(403);
+    expect((await t.mayStart(releaser, { agente: 'Rm -rf /' })).status).toBe(403);
+    expect(t.strays).toEqual([
+      { email: releaser, slug: null },
+      { email: releaser, slug: null },
+    ]);
+  });
+
+  it('still refuses when the note cannot be written, and asks who is calling', async () => {
+    expect((await setup({ strayFails: true }).mayStart(releaser, {})).status).toBe(403);
+    const t = setup();
+    expect((await t.mayStart(null, {})).status).toBe(401);
+    expect(t.strays).toEqual([]);
   });
 });

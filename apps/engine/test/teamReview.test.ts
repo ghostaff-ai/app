@@ -18,7 +18,7 @@ const quiet: AgentHealth = {
   decisionsWaiting: 0,
   oldestWaitingDays: null,
 };
-const report = (agents: AgentHealth[], ai: TeamReport['aiAccounts'] = [{ name: 'Claude', status: 'ok', why: null, limits: null }], proposals: PastProposal[] = []): TeamReport => ({ agents, aiAccounts: ai, proposals });
+const report = (agents: AgentHealth[], ai: TeamReport['aiAccounts'] = [{ name: 'Claude', status: 'ok', why: null, limits: null }], proposals: PastProposal[] = []): TeamReport => ({ agents, strays: [], aiAccounts: ai, proposals });
 const now = new Date('2026-12-12T08:30:00Z');
 const proposal = (over: Partial<PastProposal>): PastProposal => ({
   tool: 'settings_agent_reports_to',
@@ -43,6 +43,10 @@ describe('the daily review (agent-sheet.md, slice 3)', () => {
 
   it('takes fires held back by design (another run going, the CI busy) as no news', () => {
     expect(worthADailyTurn(report([{ ...quiet, day: { done: 0, failed: 0, skipped: 2 }, daySkippedWhy: ['busy', 'ci_busy'] }]))).toBe(false);
+  });
+
+  it('looks when a job of the old system tried to work without its row in Ghostaff (slice 4)', () => {
+    expect(worthADailyTurn({ ...report([quiet]), strays: [{ slug: 'releaser', account: 'ordago-releaser@p.iam.gserviceaccount.com', lastSeenAt: '2026-12-12T06:00:00Z', times: 3 }] })).toBe(true);
   });
 
   it('leaves what lasts to the weekly review, so it does not repeat it every day', () => {
@@ -109,6 +113,15 @@ describe('what Dirección is told', () => {
     expect(line).toContain('"recent_proposals":[{"label":"Redes responde ante Bea","status":"rejected"');
     expect(line).toContain('exactamente SIN NOVEDAD');
     expect(line).not.toContain('Junta dos');
+  });
+
+  it('names a job of the old system without its row, in both reviews', () => {
+    const strays = [{ slug: 'releaser', account: 'ordago-releaser@p.iam.gserviceaccount.com', lastSeenAt: '2026-12-12T06:00:00Z', times: 3 }];
+    for (const duty of ['team_daily', 'team_weekly'] as const) {
+      const line = dutyLine(duty, 'x', { ...report([quiet]), strays }, '12/12', 'SIN NOVEDAD');
+      expect(line).toContain('"old_system_without_ghostaff":[{"agent":"releaser"');
+      expect(line).toContain('nómbralo siempre');
+    }
   });
 
   it('gives the weekly review the rule for how granular agents should be', () => {

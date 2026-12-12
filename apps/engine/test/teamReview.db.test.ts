@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { supabaseJobStore } from '../src/jobsStore';
 import { supabaseTeamStore } from '../src/teamReview';
 
 const url = process.env.SUPABASE_TEST_URL;
@@ -115,5 +116,26 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
   it('remembers what the reviews proposed and what became of it, not what someone asked for', async () => {
     const r = await supabaseTeamStore(admin).report(orgId, now);
     expect(r.proposals).toMatchObject([{ tool: 'settings_agent_reports_to', input: { agent_id: redes, user_id: users[1] }, status: 'rejected' }]);
+  });
+
+  it('names a legacy job of its project that tried to work without its row, until it is imported (slice 4)', async () => {
+    const project = `tr-${orgId.slice(0, 8)}.iam.gserviceaccount.com`;
+    const ins = await admin.from('agents').insert({
+      org_id: orgId, name: 'Correo', ghost: 'base', department: 'direccion', is_main: false, runner: 'ordago_job',
+      job_project: 'ordago-agentes', job_region: 'europe-west1', job_name: 'correo', job_identity: `ordago-correo@${project}`,
+    });
+    if (ins.error) throw ins.error;
+    const jobs = supabaseJobStore(admin);
+    await jobs.noteStray!(`ordago-releaser@${project}`, 'releaser');
+    await jobs.noteStray!(`ordago-releaser@${project}`, null);
+    const r = await supabaseTeamStore(admin).report(orgId, new Date());
+    expect(r.strays).toMatchObject([{ slug: 'releaser', account: `ordago-releaser@${project}`, times: 2 }]);
+
+    const imported = await admin.from('agents').insert({
+      org_id: orgId, name: 'Releaser', ghost: 'base', department: 'producto', is_main: false, runner: 'ordago_job',
+      job_project: 'ordago-agentes', job_region: 'europe-west1', job_name: 'releaser', job_identity: `ordago-releaser@${project}`,
+    });
+    if (imported.error) throw imported.error;
+    expect((await supabaseTeamStore(admin).report(orgId, new Date())).strays).toEqual([]);
   });
 });

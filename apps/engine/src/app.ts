@@ -23,7 +23,7 @@ import { agentHello, answerWaiting, type ChatDeps, replyInThread, resumeInThread
 import { offerInterview } from './interviewTurns';
 import { approveGuide, checkGuide, type GuideDeps, getGuide, guidedAccessUndo, guideStep, MAX_STEP_BODY, pendingGuides, rejectGuide, removeGuidedAccess } from './guides';
 import { PHOTO_TOO_BIG } from './guideModel';
-import { reportRun } from './jobs';
+import { mayStart, reportRun } from './jobs';
 import { runGoogleToken, runRepoToken, runRecordToken, runSpec } from './runner';
 import { callRunTool, listRunTools, MAX_TOOL_CALL_BYTES } from './runTools';
 import { MAX_TRANSCRIPT_BYTES, pastRuns, pastTranscript, runTranscript } from './transcripts';
@@ -280,6 +280,15 @@ export function createApp(deps: AppDeps) {
       if (thread) await answerWaiting(deps.chat, thread).catch(() => {});
     }
     return c.json({ ok: true, run: done.run });
+  });
+
+  // A legacy job asking, before it starts, whether Ghostaff knows it, as its own service account (jobs.ts mayStart).
+  app.post('/runs/may-start', async (c) => {
+    const reports = deps.reports;
+    const token = bearer(c.req.header('Authorization'));
+    const caller = reports && token ? await reports.callerFromToken(token, reports.audience) : null;
+    if (!reports || !caller || !deps.chat.jobs) return c.json({ error: 'unauthorized' }, 401);
+    return c.json({ ok: true, ...(await mayStart(deps.chat.jobs, caller, await c.req.json().catch(() => null))) });
   });
 
   // Our runner fetching its run's spec, once, and a fresh record token later, as its own service account and with
