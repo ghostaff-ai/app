@@ -55,6 +55,7 @@ import { supabaseOrgSecretStore } from './orgSecrets';
 import { supabaseTranscriptStore, sweepTranscripts } from './transcripts';
 import { drainSoon, pushFromEnv, pushTick, supabaseNoticeOutbox, supabaseOutboxStore } from './notify';
 import { startRoutines, supabaseRoutineStore } from './routines';
+import { supabaseAutonomyStore } from './autonomy';
 import { supabaseInterviewStore } from './interview';
 import { supabaseWaysInStore } from './waysIn';
 import { nudgeInterviews } from './interviewTurns';
@@ -395,6 +396,7 @@ const chatDeps: ChatDeps = {
   // Each agent's collections (collections.ts), the same way.
   collections: { store: recordSync.store, memberName },
   links: linkTools(),
+  autonomy: supabaseAutonomyStore(admin),
   general: generalStore,
 };
 // Voice notes' transcripts: Gemini on Vertex AI in the EU, billed to Ghostaff's own project (transcribe.ts).

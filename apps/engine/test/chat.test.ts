@@ -1,3 +1,4 @@
+import type { ChosenLevel } from '../src/autonomy';
 import { AGENT_JOBS, type ChatMessage, MAIN_AGENT_JOB } from '@ghostaff/shared';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
@@ -271,6 +272,21 @@ const untilStopped = (signal?: AbortSignal) =>
     if (signal.aborted) return reject(new Error('Request was aborted.'));
     signal.addEventListener('abort', () => reject(new Error('Request was aborted.')), { once: true });
   });
+
+describe('how much an agent decides alone, in chat (approvals-and-autonomy.md)', () => {
+  it('is told the levels an owner chose for it, and nothing when nobody did', async () => {
+    const said = async (levels: ChosenLevel[]) => {
+      const t = setup();
+      const read: string[] = [];
+      t.chatDeps.autonomy = { levels: async (id) => (read.push(id), levels) };
+      await t.call('ana', `/threads/${THREAD}/reply`);
+      expect(read).toEqual([finanzas.id]);
+      return t.asked[0]!.system;
+    };
+    expect(await said([{ kind: 'tray:gastos', level: 'veto' }])).toContain('- Lo de tu bandeja `gastos`: hazlo sin esperar el OK');
+    expect(await said([])).not.toContain('Cuánto decides solo');
+  });
+});
 
 describe('several AI accounts', () => {
   const sub1: AiAccount = { id: 'sub-1', provider: 'claude' };

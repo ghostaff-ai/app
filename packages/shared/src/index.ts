@@ -23,3 +23,4 @@ export * from './agentDrafts';
 export * from './usage';
 export * from './pushSettings';
 export * from './chatMarks';
+export * from './autonomy';

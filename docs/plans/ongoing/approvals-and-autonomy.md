@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-12): a veto given in Ghostaff never reached Órdago's reels publisher; «what is the clean option long term? I'm okay with developing new infrastructure… okay also giving autonomy to the agent», then «go with all»
 **Gate:** none
-**Next:** PR 2, autonomy as a setting; then PR 3, Órdago's publisher asking Ghostaff with a read key
+**Next:** what is left of PR 2: the row on the agent's sheet and Dirección's proposal from the streak; then PR 3, Órdago's publisher asking Ghostaff with a read key
 
 ## Why
 
@@ -46,9 +46,22 @@ Two ways out, both wrong for the long term:
    (`apps/engine/src/answers.ts`) reads with one, within its scope, by `agent`, `tray`, `item`, `since`,
    `limit`. The app: Conexiones › «Claves de lectura», for owners. pgTAP `answers.test.sql`,
    `answers.db.test.ts`.
-2. **Autonomy as a setting.** `agent_autonomy (agent_id, kind, level)`, `set_agent_autonomy` (owners), a
-   `settings_agent_autonomy` tool, a line on the sheet; the kinds an agent has come from its trays and its decision
-   kinds. Dirección's weekly review (agent-sheet.md slice 3) proposes a step up from the streak.
+2. **Autonomy as a setting** (the database, the main agent's tool and what the agent is told: done; two parts left).
+   `agent_autonomy (agent_id, kind, level)` (`20261212800000_agent_autonomy.sql`): `asks`, `veto` or `alone`, per
+   kind: `tray:<name>` for each of the agent's trays, `decision:<tipo>` for each class of decision it has opened.
+   No row: nobody chose, and nothing changes for that agent. `decision:regla` is never a kind: a person always signs
+   a rule. Owners choose and take back with `set_agent_autonomy`; `list_agent_autonomy` gives the kinds and levels
+   of the agents one may see. The main agent reads them in `settings_read` (`decides_alone`) and proposes a change with
+   `settings_agent_autonomy`, which an owner approves, never for itself.
+   The agent is told its chosen levels (`apps/engine/src/autonomy.ts`) in each chat turn and at the start of each
+   run; if they can't be read, it is told to leave for an OK what it usually does. **This is an instruction, not a
+   lock**: nothing stops an agent that ignores it. A required OK is enforced by the customer's system asking
+   `GET /answers` (PR 3). A legacy agent (`ordago_job`) hears it only when a person writes to it: Cloud Scheduler
+   starts its timetable runs without the engine.
+   **Left:**
+   - The row on the agent's sheet (agent-sheet.md), with `listAgentAutonomy` and `setAgentAutonomy`. Until then only
+     the main agent's proposal sets a level.
+   - Dirección's weekly review (agent-sheet.md slice 3) proposes a step up from the streak (`AUTONOMY_STREAK`).
 3. **Órdago's publisher asks Ghostaff** (`ordago-app/ordago-reels`): before publishing a piece that needs an OK, it
    reads the answer from Ghostaff with Órdago's read key, stored in `ordago-prod`'s Secret Manager; a series «unless
    vetoed» checks for a veto the same way. Then the IAM condition of decision 1 goes, and `organico-ghostaff.py`

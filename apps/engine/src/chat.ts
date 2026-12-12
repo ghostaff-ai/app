@@ -43,6 +43,7 @@ import { LIST_TOOL, READ_TOOL, type RecordReader, recordTools, SEARCH_TOOL } fro
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_FILES, ownMemoryLines } from './memory';
 import { BLOCKS_LINE, BLOCKS_TOOL, BLOCKS_TOOLS, drawBlocks } from './messageBlocks';
 import { PHOTO_WRITE, type PhotoDeps, photoLines, photoTools } from './photo';
+import { type AutonomyStore, readAutonomy } from './autonomy';
 import { type TrayDeps, trayLines, trayTools } from './trays';
 import { type CollectionDeps, collectionLines, collectionTools } from './collections';
 import { givenByPerson, READ_LINK } from './links';
@@ -335,6 +336,8 @@ export interface ChatDeps {
   trays?: TrayDeps;
   /** Each agent's collections, in the same record (collections.ts, sede-and-trays.md); needs `memory`'s record. */
   collections?: CollectionDeps;
+  /** How much each agent decides alone, as an owner chose (autonomy.ts): told in its chat turns and its runs. */
+  autonomy?: AutonomyStore;
   /** Reading a link someone pastes (links.ts); without it agents cannot. */
   links?: AgentTools;
   /** What the people said in General, summarised by day, and its search (generalDigest.ts); without it agents don't know. */
@@ -587,6 +590,8 @@ export function systemPrompt(
     routineDeep?: boolean;
     /** An agent on our runner answering in chat, with its own deep work (deepTools). */
     ownDeep?: boolean;
+    /** How much it decides alone (autonomy.ts autonomyLines); after what it is told of asking for a decision, which it overrides. */
+    autonomy?: string[];
     /** It may put one-tap answers under its question (interview.ts). */
     quick?: boolean;
     /** It may propose a way in (waysIn.ts). */
@@ -631,6 +636,7 @@ export function systemPrompt(
     opts.canDecide
       ? `Cuando algo sea de una persona decidirlo (dinero, algo que se publica, un cliente, un cambio de plan), pídeselo con ${DECISION_TOOL} en vez de preguntarlo en el texto, y no actúes hasta que conteste. Lo que ya respondió no lo vuelvas a preguntar. Si te escriben sobre una decisión tuya sin responder y lo que dicen la deja mal planteada o innecesaria, retírala con ${WITHDRAW_TOOL} y, si aún tienen que decidir algo, pide la nueva.`
       : 'Cuando algo necesite la decisión de una persona, dilo de forma explícita.',
+    ...(opts.autonomy ?? []),
     opts.heard ?? '',
     ...(opts.memory && opts.companyMemory ? opts.companyMemory : []),
     ...(opts.ownMemory ? [...OWN_MEMORY_LINES, ...opts.ownMemory] : []),
@@ -1385,6 +1391,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       photo,
       trays,
       collections,
+      autonomy: await readAutonomy(deps.autonomy, who.id),
       quick: interviewing,
       ways: proposing,
       building,

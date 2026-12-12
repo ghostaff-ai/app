@@ -1,6 +1,7 @@
 import type { ChatMessage } from '@ghostaff/shared';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
+import type { AutonomyStore } from '../src/autonomy';
 import type { ChatAgent, ChatStore, ChatThreadHead } from '../src/chat';
 import { type AgentJob, expireRuns, indication, type JobStore, type RunRecord } from '../src/jobs';
 import { NO_TOOLS } from '../src/tools';
@@ -36,7 +37,7 @@ const msg = (p: Partial<ChatMessage> & { text: string }): ChatMessage => {
   };
 };
 
-function setup(opts: { launchFails?: boolean } = {}) {
+function setup(opts: { launchFails?: boolean; autonomy?: AutonomyStore } = {}) {
   const messages: ChatMessage[] = [msg({ text: '¿Qué cambia en la ley del juego de Murcia?' })];
   const thread: ChatThreadHead = { id: THREAD, orgId: ORG, agentId: LEGAL, title: 'Murcia' };
   const updates: Array<{ id: string; text?: string; state?: string; steps?: string[] }> = [];
@@ -113,6 +114,7 @@ function setup(opts: { launchFails?: boolean } = {}) {
         throw new Error('a job agent never calls the model here');
       },
       toolsFor: async () => NO_TOOLS,
+      autonomy: opts.autonomy,
       jobs: {
         jobs,
         launch: async (job, env) => {
@@ -153,6 +155,15 @@ describe('an agent that runs as a job', () => {
     expect(run).toMatchObject({ origin: 'person', state: 'running', threadId: THREAD, messageId: 'reply-1' });
     expect(t.updates.at(-1)).toMatchObject({ id: 'reply-1', steps: ['Trabajando en ello: tardo unos minutos'] });
     expect(t.updates.some((u) => u.state)).toBe(false);
+  });
+
+  it('is told how much it decides alone before the conversation, when an owner chose', async () => {
+    const t = setup({ autonomy: { levels: async (id) => (id === LEGAL ? [{ kind: 'decision:registro', level: 'asks' }] : []) } });
+    await t.ask();
+    const said = t.launched[0]!.env.AGENTE_INDICACION!;
+    expect(said).toContain('- Lo que preguntas en decisiones de tipo `registro`: pregunta antes.');
+    expect(said.indexOf('Cuánto decides solo')).toBe(0);
+    expect(said.indexOf('<mensaje de="Ana"')).toBeGreaterThan(said.indexOf('registro'));
   });
 
   it('says so when its job cannot start, and closes the run', async () => {
