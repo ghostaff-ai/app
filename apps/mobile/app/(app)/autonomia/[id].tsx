@@ -1,0 +1,119 @@
+import { type AgentAutonomy, AUTONOMY_NAMES, type AutonomyLevel, describeError, HIGH_STAKES_WAITS } from '@ghostaff/shared';
+import type { Agent } from '@ghostaff/shared';
+import { getAgent, listAgentAutonomy, setAgentAutonomy } from '@ghostaff/shared/services';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ScrollView, Text } from 'react-native';
+import { ErrorText, ListRow, ListSection, Loading, Notice } from '@/components/ui';
+import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
+import { supabase } from '@/lib/supabase';
+
+// How much one agent decides alone (approvals-and-autonomy.md PR 2), from its sheet: each kind of thing it
+// leaves to a person, one of its trays or a class of decision it asks, with its level. An owner changes it
+// here with the same service function the main agent's settings_agent_autonomy calls (rule 6); everyone
+// else who sees the agent reads it. A pick shows at once and goes back if the database refuses it.
+
+const CHOICES: { level: AutonomyLevel | null; title: string; subtitle?: string }[] = [
+  { level: null, title: 'Sin elegir', subtitle: 'Como digan sus instrucciones' },
+  { level: 'asks', title: AUTONOMY_NAMES.asks },
+  { level: 'veto', title: AUTONOMY_NAMES.veto },
+  { level: 'alone', title: AUTONOMY_NAMES.alone },
+];
+
+/** What a kind is called: the agent's title, with the name in its files when it says something else. */
+function heading(k: AgentAutonomy): string {
+  const name = k.kind.slice(k.kind.indexOf(':') + 1);
+  const title = k.title.replace(/\s+/g, ' ').trim();
+  if (!k.kind.startsWith('tray:')) return `Decisiones de tipo «${name}»`;
+  return title.toLocaleLowerCase('es') === name ? `Bandeja «${title}»` : `Bandeja «${title}» (${name})`;
+}
+
+export default function Autonomia() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { active } = useActiveOrg();
+  const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
+  const [kinds, setKinds] = useState<AgentAutonomy[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // The latest pick per kind: a failed save goes back only if nobody picked it again meanwhile.
+  const latest = useRef(new Map<string, number>());
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    try {
+      const a = await getAgent(supabase, id);
+      setAgent(a);
+      if (!a) return;
+      setKinds((await listAgentAutonomy(supabase, a.orgId)).filter((k) => k.agentId === a.id));
+      setError(null);
+    } catch (e) {
+      setError(describeError(e).text);
+      setAgent((a) => a ?? null);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (agent === undefined || (agent && kinds === null && !error)) return <Loading />;
+  if (!agent || !kinds) return <Notice title="No hemos podido abrir esto" body={error ?? undefined} />;
+  // Whoever set_agent_autonomy lets choose: an owner of the agent's company.
+  const owner = active?.role === 'owner' && active.id === agent.orgId;
+
+  const pick = async (k: AgentAutonomy, level: AutonomyLevel | null) => {
+    const mine = (latest.current.get(k.kind) ?? 0) + 1;
+    latest.current.set(k.kind, mine);
+    const put = (to: AutonomyLevel | null) => setKinds((all) => (all ?? []).map((x) => (x.kind === k.kind ? { ...x, level: to } : x)));
+    put(level);
+    setError(null);
+    try {
+      await setAgentAutonomy(supabase, agent.id, k.kind, level);
+      // One taken back that the agent no longer has leaves the list.
+      if (!k.current && level === null) setKinds((all) => (all ?? []).filter((x) => x.kind !== k.kind));
+    } catch (e) {
+      if (latest.current.get(k.kind) !== mine) return;
+      put(k.level);
+      setError(`No se ha guardado. ${describeError(e).text}`);
+    }
+  };
+
+  return (
+    <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16">
+      <Stack.Screen options={{ title: 'Qué decide solo' }} />
+      {kinds.length === 0 ? (
+        <Text className="mt-6 px-1 text-center text-base text-muted">
+          {`${agent.name} aún no deja nada para una persona. Aquí aparecerán sus bandejas y los tipos de decisión que pide, para elegir cuánto decide solo en cada uno.`}
+        </Text>
+      ) : null}
+      {kinds.map((k) => (
+        <ListSection
+          key={k.kind}
+          header={heading(k)}
+          footer={k.current ? undefined : `${agent.name} ya no la tiene. Si vuelve a tenerla, empieza sin elegir.`}
+        >
+          {owner && k.current ? (
+            CHOICES.map((c) => (
+              <ListRow
+                key={c.title}
+                testID={`autonomy-${k.kind}-${c.level ?? 'unset'}`}
+                title={c.title}
+                subtitle={c.subtitle}
+                checked={k.level === c.level}
+                onPress={() => void pick(k, c.level)}
+              />
+            ))
+          ) : (
+            <ListRow testID={`autonomy-${k.kind}`} title={k.level ? AUTONOMY_NAMES[k.level] : 'Sin elegir'} subtitle={k.level ? null : 'Como digan sus instrucciones'} />
+          )}
+          {owner && !k.current && k.level ? (
+            <ListRow testID={`autonomy-${k.kind}-unset`} title="Quitar lo elegido" onPress={() => void pick(k, null)} />
+          ) : null}
+        </ListSection>
+      ))}
+      <ErrorText>{error}</ErrorText>
+      <Text className="mt-6 px-1 text-center text-footnote text-muted">
+        {`${HIGH_STAKES_WAITS} ${agent.name} lo sabe desde su próximo turno.${owner ? '' : ' Lo cambia quien es propietario de la empresa, o Dirección con su permiso.'}`}
+      </Text>
+    </ScrollView>
+  );
+}

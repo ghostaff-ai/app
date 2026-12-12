@@ -32,6 +32,7 @@ export const USAGE_SCREENS = [
   'acceso',
   'responsable',
   'horario',
+  'autonomia',
   'herramientas',
 ] as const;
 export type UsageScreen = (typeof USAGE_SCREENS)[number];
@@ -77,6 +78,7 @@ const SCREEN_RULES: [RegExp, UsageScreen][] = [
   [/^\/acceso\//, 'acceso'],
   [/^\/responsable\//, 'responsable'],
   [/^\/horario\//, 'horario'],
+  [/^\/autonomia\//, 'autonomia'],
   [/^\/herramientas\//, 'herramientas'],
 ];
 
