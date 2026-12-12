@@ -12,13 +12,13 @@ import { usePalette } from '@/lib/theme';
 // finished shows whole. Mount it with the bubble, even before any text, so a
 // reply that starts empty still counts as live.
 
-export function FlowingReply({ text, names, working, still }: { text: string; names: string[]; working: boolean; still?: boolean }) {
+export function FlowingReply({ text, names, working, still, stamp = false }: { text: string; names: string[]; working: boolean; still?: boolean; /** Its words end the bubble, whose time floats (Markdown's `stamp`). */ stamp?: boolean }) {
   const reduced = useReducedMotion();
   const [live] = useState(working);
   const { shown, caret } = useFlowingText(text, { live, working, still: still ?? reduced });
-  if (!shown.trim()) return null;
+  if (!shown.trim()) return stamp ? <Markdown text="" names={names} stamp /> : null;
   // While it flows, what the shown words leave open closes, so no «**» shows.
-  return <Markdown text={caret ? closeInline(shown) : shown} names={names} tail={caret ? <Caret /> : undefined} />;
+  return <Markdown text={caret ? closeInline(shown) : shown} names={names} tail={caret ? <Caret /> : undefined} stamp={stamp} />;
 }
 
 /** A thin bar in the chat's violet, beating at the end of the words; screen readers skip it. */

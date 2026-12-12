@@ -207,6 +207,7 @@ export default function General() {
           onVoiceNote={ma.sendVoice}
           above={ma.above}
           prefill={ma.prefill}
+          focusKey={ma.focusKey}
           onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
           attaching={ma.sendingFiles}
           onTyping={typing.say}

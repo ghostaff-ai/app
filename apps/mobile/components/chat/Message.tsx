@@ -5,7 +5,7 @@ import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, PanResponder, Platform, Pressable, Text, View } from 'react-native';
 import { AccountAskCard } from '@/components/chat/AccountAskCard';
 import { KeyAskCard } from '@/components/chat/KeyAskCard';
-import { Bubble, Stamp, type Ticks } from '@/components/chat/Bubble';
+import { Bubble, HugText, Stamp, StampRoom, type Ticks } from '@/components/chat/Bubble';
 import { FileBubble } from '@/components/chat/FileBubble';
 import { LinkCard } from '@/components/chat/LinkCard';
 import { DecisionInChat, DecisionQuote, ProposalQuote } from '@/components/chat/DecisionInChat';
@@ -113,10 +113,10 @@ function voiceOf(message: ChatMessage) {
   };
 }
 
-/** The text with @mentions in bold. */
+/** The text with @mentions in bold, as wide as its longest line, ending in the room for a floating stamp. */
 function Body({ text, names, className }: { text: string; names: string[]; className: string }) {
   return (
-    <Text className={className}>
+    <HugText hugKey={text} stamp className={className}>
       {splitMentions(text, names).map((s, i) =>
         s.mention ? (
           <Text key={i} className="font-semibold">
@@ -126,7 +126,8 @@ function Body({ text, names, className }: { text: string; names: string[]; class
           s.text
         ),
       )}
-    </Text>
+      <StampRoom />
+    </HugText>
   );
 }
 
@@ -389,7 +390,7 @@ function SwipeToReply({ children, onReply }: { children: ReactNode; onReply: () 
     [x, onReply],
   );
   return (
-    <View {...pan.panHandlers}>
+    <View testID="swipe-to-reply" {...pan.panHandlers}>
       <Animated.View className="absolute left-3 top-0 bottom-0 justify-center" style={{ opacity: x.interpolate({ inputRange: [0, 60], outputRange: [0, 1] }) }}>
         <View className="h-8 w-8 items-center justify-center rounded-full bg-sunk">
           <Icon icon={ArrowUUpLeft} size={16} color={c.ink} />
@@ -578,13 +579,14 @@ export function MessageView({
         nameColour={colour}
         avatar={<Avatar name={message.authorName} id={message.authorUserId ?? message.authorName} />}
         stamp={<Stamp time={time} mine={mineDeleted} />}
-        stampInline
+        stampFloat
       >
         <View className="flex-row items-center" accessibilityLabel="Se eliminó este mensaje">
           <Icon icon={Prohibit} size={15} color={mineDeleted ? c.mineMuted : c.muted} />
           <Text className={`ml-1.5 text-[15px] italic ${mineDeleted ? 'text-mine-muted' : 'text-muted opacity-80'}`}>
             {mineDeleted ? 'Eliminaste este mensaje' : 'Se eliminó este mensaje'}
           </Text>
+          <StampRoom beside />
         </View>
       </Bubble>
     );
@@ -601,6 +603,10 @@ export function MessageView({
     const working = message.state === 'working';
     // Waiting for an AI account to come back: still «working», but nothing is being done meanwhile.
     const paused = working && !!message.retryAt;
+    // Its words end the bubble when nothing is drawn under them: the time sits on their last line.
+    const quickShown = !!quick && !!quickPicks && message.state === 'done';
+    const textLast =
+      !!text && !drawn.length && !audio.length && !files.length && !actions.length && !accountAsks.length && !keyAsks.length && !guideParts.length && !decisions.length && !wayIns.length && !quickShown;
     // Alive while it works (agent-working-look.md, decision 1).
     const picture = <WorkingFace ghost={ghost ?? 'base'} state={message.state} paused={paused} writing={working && !paused && !!text.trim()} />;
     // Its ghost opens its desk, from any chat (as its name on top of its own chat does): from its
@@ -623,7 +629,7 @@ export function MessageView({
     ) : (
       picture
     );
-    return (
+    const agentBubble = (
       <Bubble
         mine={false}
         tail={tail}
@@ -633,13 +639,14 @@ export function MessageView({
         wide
         fill={drawn.length > 0}
         stamp={<Stamp time={time} mine={false} />}
+        stampFloat={textLast}
         accessibilityLabel={`${message.authorName}: ${said}`}
         below={below}
         onLongPress={message.state === 'working' ? undefined : onMenu}
       >
         {message.routineId ? <RoutineLine title={routineTitle ?? null} question={routineQuestion} /> : null}
         <WorkingSteps steps={message.steps} state={message.state} hasText={!!text.trim()} paused={paused} />
-        <FlowingReply text={text} names={names} working={working} />
+        <FlowingReply text={text} names={names} working={working} stamp={textLast} />
         <MessageBlocks blocks={drawn} />
         {audio.map((a) => (
           <AgentAudio key={a.path} part={a} />
@@ -672,9 +679,10 @@ export function MessageView({
         {wayIns.map((w) => (
           <WayInCard key={w.way} part={w} controls={waysIn} writing={message.state === 'working'} />
         ))}
-        {quick && quickPicks && message.state === 'done' ? <QuickReplies options={quick.options} multiple={quick.multiple === true} controls={quickPicks} /> : null}
+        {quickShown && quick && quickPicks ? <QuickReplies options={quick.options} multiple={quick.multiple === true} controls={quickPicks} /> : null}
       </Bubble>
     );
+    return onReply ? <SwipeToReply onReply={onReply}>{agentBubble}</SwipeToReply> : agentBubble;
   }
 
   const voice = voiceOf(message);
@@ -721,7 +729,7 @@ export function MessageView({
       nameColour={colour}
       avatar={<Avatar name={message.authorName} id={message.authorUserId ?? message.authorName} />}
       stamp={voice ? undefined : <Stamp time={time} ticks={mine ? ticks : null} mine={mine} edited={!!message.editedAt} />}
-      stampInline={!voice && !!text}
+      stampFloat={!voice && !!text}
       accessibilityLabel={`${mine ? 'Tú' : message.authorName}: ${voice ? 'nota de voz' : files.length ? `${files.map((f) => f.name).join(', ')}${text ? `. ${text}` : ''}` : text}`}
       below={below}
       onLongPress={onMenu}

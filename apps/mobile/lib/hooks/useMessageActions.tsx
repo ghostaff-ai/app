@@ -16,8 +16,8 @@ export const CAMERA_DENIED = 'Ghostaff no tiene permiso para usar la cámara.';
 // What you do with the messages of a chat, as in WhatsApp (docs/plans/ready/
 // chat-like-whatsapp.md, phase 2), for General and every chat with an agent:
 // hold one for its menu (reactions, reply, copy, forward to an agent, pin,
-// edit, delete), swipe it to reply, tap a quote to go to it. One hook, so both
-// screens behave the same.
+// edit, delete), swipe it to reply (the keyboard opens to write it), tap a quote
+// to go to it. One hook, so both screens behave the same.
 
 interface Actions {
   edit: (messageId: string, body: string) => Promise<void>;
@@ -47,7 +47,13 @@ export function useMessageActions(opts: {
 }) {
   const { messages, reactions, actions, me, canWrite, pinned, agents, jumpTo, onError } = opts;
   const [menuFor, setMenuFor] = useState<ChatMessage | null>(null);
-  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [replyTo, setReplyToState] = useState<ChatMessage | null>(null);
+  // Each reply started counts, so replying to the same message again puts the cursor back in the box.
+  const [replies, setReplies] = useState(0);
+  const setReplyTo = useCallback((m: ChatMessage | null) => {
+    setReplyToState(m);
+    if (m) setReplies((n) => n + 1);
+  }, []);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
 
@@ -75,7 +81,7 @@ export function useMessageActions(opts: {
       onReply: canWrite && !m.deletedAt && m.state !== 'working' ? () => { setEditing(null); setReplyTo(m); } : undefined,
       onQuotePress: jumpTo,
     }),
-    [byMessage, canWrite, react, jumpTo],
+    [byMessage, canWrite, react, jumpTo, setReplyTo],
   );
 
   const onAction = (a: MenuAction) => {
@@ -211,6 +217,8 @@ export function useMessageActions(opts: {
     answer,
     sendVoice,
     prefill: editing ? { key: editing.id, text: messageText(editing.parts) } : null,
+    /** For the Composer: a new value each time a reply starts (a swipe, or «Responder»), so the keyboard opens to write it. */
+    focusKey: replyTo ? `${replyTo.id}:${replies}` : null,
     attach,
     sendingFiles: sending,
   };
