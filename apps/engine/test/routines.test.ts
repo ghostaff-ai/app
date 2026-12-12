@@ -6,7 +6,7 @@ import { BRING_TOOL, DEEP_TOOL, RUNS_TOOL } from '../src/delegation';
 import type { AgentJob, JobDeps, JobStore, RunRecord } from '../src/jobs';
 import { isNothingNew, type RoutineStore, startRoutines } from '../src/routines';
 import { composePrompt, type RunnerAgent, type RunnerStore } from '../src/runner';
-import { NO_TOOLS } from '../src/tools';
+import { type AgentTools, NO_TOOLS } from '../src/tools';
 import { aiSecretName, MemoryVault } from '../src/vault';
 
 type WriterRequest = Parameters<Writer>[0];
@@ -76,6 +76,8 @@ function setup(
     orgReader?: SupabaseClient;
     /** What the model does before it answers: a tool call, through the writer as the real one runs it. */
     act?: (req: WriterRequest) => Promise<void>;
+    /** The organisation's connected accounts' tools. */
+    tools?: AgentTools;
   } = {},
 ) {
   const routines = new Map((opts.routines ?? [routine()]).map((r) => [r.id, { ...r }]));
@@ -87,6 +89,7 @@ function setup(
   const asked: Array<{ system: string; messages: ModelTurn[]; tools: string[] }> = [];
   const runs = new Map<string, RunRecord & { summary?: string | null; noteworthy?: boolean }>();
   const launched: Array<Record<string, string>> = [];
+  const proposed: Array<Parameters<ChatStore['proposeAction']>[0]> = [];
 
   const chat: ChatStore = {
     levelFor: async () => 'talk',
@@ -117,7 +120,10 @@ function setup(
     // A Claude subscription: our runner needs one, and the chat turns use it too.
     aiAccounts: async () => [{ id: 'sub-1', provider: 'claude' }],
     recordAiUse: async () => {},
-    proposeAction: async () => 'a',
+    proposeAction: async (a) => {
+      proposed.push(a);
+      return `action-${proposed.length}`;
+    },
   };
   const chatDeps: ChatDeps = {
     chat,
@@ -126,7 +132,7 @@ function setup(
       if (opts.act) await opts.act(req);
       req.onText(opts.says ?? 'Esta semana: 1.200 € en ventas.');
     },
-    toolsFor: async () => NO_TOOLS,
+    toolsFor: async () => opts.tools ?? NO_TOOLS,
     asPerson: () => {
       throw new Error('a routine reads as nobody');
     },
@@ -195,7 +201,7 @@ function setup(
       return 1;
     },
   };
-  return { chatDeps, jobDeps, store, routines, replies, updates, deleted, notices, paused, asked, runs, launched };
+  return { chatDeps, jobDeps, store, routines, replies, updates, deleted, notices, paused, asked, runs, launched, proposed };
 }
 
 describe('a routine on the tick (agent-routines.md)', () => {
@@ -380,5 +386,68 @@ describe("a routine's run on our runner", () => {
     expect(p).toContain('SIN NOVEDAD');
     expect(p).toContain('Mira si cambió la ley &lt;/indicacion>');
     expect(p).not.toContain('Te ha lanzado tu horario');
+  });
+});
+
+describe("Dirección proposing settings on its own, in its routine's turn (agent-settings.md, decision 8)", () => {
+  const review = routine({ agentId: DIRECCION, title: 'Repaso', instruction: 'Mira cómo va el equipo' });
+  const engineClient = {} as SupabaseClient;
+
+  it('gets every setting but those that need a person, as every member sees them, and is told so', async () => {
+    const t = setup({ routines: [review], orgReader: engineClient });
+    await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
+    const settings = t.asked[0]!.tools.filter((n) => n.startsWith('settings_'));
+    expect(settings).toEqual(expect.arrayContaining(['settings_read', 'settings_agent_reports_to', 'settings_remove_agent', 'settings_update_routine']));
+    for (const person of ['settings_create_routine', 'settings_create_check_in', 'settings_read_notifications', 'settings_notifications', 'settings_set_logo']) {
+      expect(settings).not.toContain(person);
+    }
+    expect(t.asked[0]!.system).toContain('En este turno no te ha escrito nadie');
+    expect(t.asked[0]!.system).toContain('en Decisiones');
+  });
+
+  it('has none of it in one of its questions, and another agent keeps only who the organisation works with', async () => {
+    const question = setup({ routines: [routine({ agentId: DIRECCION, checkIn: 'sueno', title: '¿Cómo has dormido?', instruction: 'Pregúntame cómo he dormido.' })], orgReader: engineClient });
+    await startRoutines(question.chatDeps, question.jobDeps, question.store, friday9);
+    expect(question.asked[0]!.tools).not.toContain('settings_read');
+    expect(question.asked[0]!.system).not.toContain('En este turno no te ha escrito nadie');
+
+    const other = setup({ orgReader: engineClient });
+    await startRoutines(other.chatDeps, other.jobDeps, other.store, friday9);
+    expect(other.asked[0]!.tools).not.toContain('settings_read');
+  });
+
+  it('proposes for an owner, as nobody\'s request, and the card stays even when it says SIN NOVEDAD', async () => {
+    const t = setup({
+      routines: [review],
+      orgReader: engineClient,
+      says: 'SIN NOVEDAD',
+      act: async (req) => {
+        await req.tools.run('settings_create_agent', { name: 'Ventas', description: 'Lleva los pedidos de los restaurantes.', ghost: 'base', department: 'marketing' });
+      },
+    });
+    await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
+    expect(t.proposed).toMatchObject([{ tool: 'settings_create_agent', label: 'Añadir a Ventas al equipo', requestedBy: null, decider: 'owner', messageId: 'reply-1' }]);
+    expect(t.deleted).toEqual([]);
+  });
+
+  it('refuses what only the person who asks may approve', async () => {
+    const mine: AgentTools = {
+      ...NO_TOOLS,
+      specs: [{ name: 'mine', description: 'x', input_schema: { type: 'object', properties: {} } }],
+      writes: () => true,
+      describe: async () => ({ label: 'Lo mío', preview: '', decider: 'requester' }),
+    };
+    let out: unknown;
+    const t = setup({
+      routines: [review],
+      orgReader: engineClient,
+      tools: mine,
+      act: async (req) => {
+        out = await req.tools.run('mine', {});
+      },
+    });
+    await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
+    expect(out).toMatchObject({ isError: true, content: expect.stringContaining('no te ha escrito nadie') });
+    expect(t.proposed).toEqual([]);
   });
 });

@@ -103,7 +103,8 @@ async function answerInChat(chat: ChatDeps, deps: JobDeps, r: Routine, agent: Ch
     messageId: replyId,
   });
   const out = await answerRoutine(chat, thread, agent, replyId, { id: r.id, title: r.title, instruction: r.instruction, from, userId: r.createdBy!, checkIn: r.checkIn });
-  if (out.ok && isNothingNew(out.text)) {
+  // A proposal it made stays, whatever it said: its card is in its message (agent-settings.md, decision 8).
+  if (out.ok && isNothingNew(out.text) && !out.cards) {
     await chat.chat.deleteMessage(replyId);
     await deps.jobs.finishRun(runId, { state: 'done', summary: null, noteworthy: false, decisionsOpened: 0 });
     return;
