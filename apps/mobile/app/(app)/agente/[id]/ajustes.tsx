@@ -5,7 +5,7 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, Switch, Text, View } from 'react-native';
 import { Bell, Brain, Clock, Eye, Lightning, LinkSimple, Prohibit, User } from '@/components/icons';
-import { Button, ErrorText, LEVEL_NAMES, ListRow, ListSection, Loading, Notice, RowIcon } from '@/components/ui';
+import { Button, ErrorText, ListRow, ListSection, Loading, Notice, RowIcon } from '@/components/ui';
 import { useMyLevels } from '@/lib/hooks/useChat';
 import { RUNS, seenLine, toolsLine, whenLine } from '@/lib/agentSheet';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
@@ -23,9 +23,10 @@ export default function AjustesDelAgente() {
   const { active } = useActiveOrg();
   const orgId = active?.id ?? null;
   const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
-  const [members, setMembers] = useState<OrgMember[]>([]);
-  const [access, setAccess] = useState<AgentAccess[] | null>(null);
-  const [routines, setRoutines] = useState<Routine[]>([]);
+  // Null until read: a line whose facts are unknown says so, never a value that may be false.
+  const [members, setMembers] = useState<OrgMember[] | null>(null);
+  const [access, setAccess] = useState<AgentAccess[] | 'failed' | null>(null);
+  const [routines, setRoutines] = useState<Routine[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,6 +47,7 @@ export default function AjustesDelAgente() {
       if (current.current !== id) return;
       setMembers(people);
       setRoutines(tasks);
+      setError(null);
     } catch (e) {
       if (current.current !== id) return;
       setError(describeError(e).text);
@@ -65,13 +67,14 @@ export default function AjustesDelAgente() {
     const agentId = agent.id;
     listAgentAccess(supabase, agentId)
       .then((list) => current.current === agentId && setAccess(list))
-      .catch(() => current.current === agentId && setAccess(null));
+      .catch(() => current.current === agentId && setAccess('failed'));
   }, [owner, agent]);
 
   if (agent === undefined) return <Loading />;
   if (!agent) return <Notice title="No encontramos este agente" body={error ?? undefined} />;
   const level = levels[agent.id];
-  const reportsTo = agent.reportsTo ? (members.find((m) => m.userId === agent.reportsTo)?.displayName ?? null) : null;
+  const reportsTo = agent.reportsTo && members ? (members.find((m) => m.userId === agent.reportsTo)?.displayName ?? null) : null;
+  const unknown = 'No se ha podido leer';
   const canTalk = level === 'talk' && agent.runner !== 'ordago_job';
   const onRunner = agent.runner === 'ghostaff' || agent.isMain;
 
@@ -107,7 +110,7 @@ export default function AjustesDelAgente() {
           testID="agent-reports-to"
           leading={<RowIcon icon={User} />}
           title="Responde ante"
-          subtitle={reportsTo ?? 'Nadie todavía'}
+          subtitle={members === null ? (error ? unknown : null) : (reportsTo ?? 'Nadie todavía')}
           chevron={owner}
           onPress={owner ? () => router.push(`/responsable/${agent.id}`) : undefined}
         />
@@ -115,7 +118,7 @@ export default function AjustesDelAgente() {
           testID="agent-routines"
           leading={<RowIcon icon={Clock} />}
           title="Cuándo trabaja"
-          subtitle={whenLine(agent, routines)}
+          subtitle={routines === null ? (error ? unknown : null) : whenLine(agent, routines)}
           chevron={canTalk}
           onPress={canTalk ? () => router.push(`/tareas-programadas/${agent.id}`) : undefined}
         />
@@ -124,12 +127,12 @@ export default function AjustesDelAgente() {
             testID="agent-access"
             leading={<RowIcon icon={Eye} />}
             title="Quién lo ve"
-            subtitle={access ? seenLine(access) : null}
+            subtitle={access === 'failed' ? unknown : access ? seenLine(access) : null}
             chevron
             onPress={() => router.push(`/acceso/${agent.id}`)}
           />
         ) : level ? (
-          <ListRow leading={<RowIcon icon={Eye} />} title="Tú" subtitle={`Puedes ${LEVEL_NAMES[level].toLowerCase()} a ${agent.name}`} />
+          <ListRow leading={<RowIcon icon={Eye} />} title="Tú" subtitle={level === 'talk' ? `Puedes hablar con ${agent.name}` : level === 'read' ? `Puedes ver a ${agent.name}` : `No ves a ${agent.name}`} />
         ) : null}
         <ListRow
           testID="agent-tools"

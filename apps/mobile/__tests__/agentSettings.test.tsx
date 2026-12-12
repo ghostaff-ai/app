@@ -6,6 +6,7 @@ import { seenLine, toolsLine, whenLine } from '@/lib/agentSheet';
 
 let mockRole: 'owner' | 'member' = 'owner';
 let mockLevel: 'talk' | 'read' = 'talk';
+let mockFailMembers = false;
 const agent = {
   id: 'a1',
   orgId: 'o1',
@@ -43,7 +44,10 @@ jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices({
     getAgent: async () => agent,
-    listMembers: async () => members,
+    listMembers: async () => {
+      if (mockFailMembers) throw new Error('boom');
+      return members;
+    },
     listRoutines: async () => [{ id: 'r1', title: 'Cierre', paused: false, kind: 'monthly', weekdays: [], monthDay: 2, hour: 9, minute: 0 }],
     listAgentAccess: async () => access,
     deleteAgent: jest.fn(),
@@ -72,6 +76,20 @@ describe('an agent’s sheet', () => {
     await render(<AjustesDelAgente />);
     fireEvent.press(await screen.findByText('Notificaciones'));
     expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/agente/a1/notificaciones');
+  });
+
+  it('says a line could not be read instead of a value that may be false', async () => {
+    mockRole = 'member';
+    mockLevel = 'read';
+    mockFailMembers = true;
+    try {
+      await render(<AjustesDelAgente />);
+      expect(await screen.findAllByText('No se ha podido leer')).toHaveLength(2);
+      expect(screen.queryByText('Nadie todavía')).toBeNull();
+      expect(screen.queryByText('Solo cuando se lo piden')).toBeNull();
+    } finally {
+      mockFailMembers = false;
+    }
   });
 
   it('shows an owner every line with its value, and opens each to change it', async () => {

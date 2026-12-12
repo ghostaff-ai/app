@@ -26,7 +26,7 @@ export function toolsLine(agent: Pick<Agent, 'accounts' | 'secrets'>): string {
   return keys ? `${accounts} · ${keys === 1 ? '1 clave' : `${keys} claves`}` : accounts;
 }
 
-/** «Ana y 2 personas más», «Solo los propietarios», from what an owner reads. */
+/** «Ana y 2 personas más», «Solo quien es propietario», from what an owner reads. */
 export function seenLine(access: readonly AgentAccess[]): string {
   const seeing = access.filter((p) => p.level !== 'none');
   const members = seeing.filter((p) => p.role !== 'owner');

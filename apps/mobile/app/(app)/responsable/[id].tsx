@@ -2,7 +2,7 @@ import { describeError } from '@ghostaff/shared';
 import type { Agent, AgentAccess } from '@ghostaff/shared';
 import { getAgent, listAgentAccess, setAgentReportsTo } from '@ghostaff/shared/services';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView } from 'react-native';
 import { ErrorText, ListRow, ListSection, Loading, Notice } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
@@ -16,6 +16,8 @@ export default function Responsable() {
   const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
   const [people, setPeople] = useState<AgentAccess[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // The latest pick: a failed save goes back only if nobody picked again meanwhile.
+  const latest = useRef(0);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -35,15 +37,17 @@ export default function Responsable() {
   }, [load]);
 
   if (agent === undefined) return <Loading />;
-  if (!agent) return <Notice title="Solo quien es propietario de la empresa puede ver esto" body={error ?? undefined} />;
+  if (!agent) return <Notice title="No hemos podido abrir esto" body={error ?? undefined} />;
 
   const pick = async (person: AgentAccess) => {
     const before = agent;
+    const mine = ++latest.current;
     setAgent({ ...agent, reportsTo: person.userId });
     setError(null);
     try {
       await setAgentReportsTo(supabase, agent.id, person.userId);
     } catch (e) {
+      if (mine !== latest.current) return;
       setAgent(before);
       setError(`No se ha guardado. ${describeError(e).text}`);
     }

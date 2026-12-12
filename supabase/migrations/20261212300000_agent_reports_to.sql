@@ -70,12 +70,13 @@ as $$
 declare
   target_org uuid;
 begin
-  select a.org_id into target_org from public.agents a where a.id = target_agent;
+  -- Locked, as set_agent_access locks it: two owners at once never leave it answering to someone hidden from it.
+  select a.org_id into target_org from public.agents a where a.id = target_agent for update;
   if not found or not public.is_owner(target_org) then
     raise exception 'only an owner chooses who an agent answers to' using errcode = '42501';
   end if;
   if person is null or not exists (select 1 from public.memberships m where m.org_id = target_org and m.user_id = person) then
-    raise exception 'not a member of this organisation' using errcode = '22023';
+    raise exception 'that person is not a member of this organisation' using errcode = '22023';
   end if;
   if public.agent_level_for(target_agent, person) = 'none' then
     raise exception 'that person cannot see this agent' using errcode = '22023';
@@ -98,7 +99,7 @@ declare
   target_org uuid;
   member_role text;
 begin
-  select a.org_id into target_org from public.agents a where a.id = target_agent;
+  select a.org_id into target_org from public.agents a where a.id = target_agent for update;
   if not found or not public.is_owner(target_org) then
     raise exception 'only an owner sets who may use an agent' using errcode = '42501';
   end if;

@@ -37,7 +37,7 @@ function daysWords(days: Weekday[]): string {
 }
 
 /**
- * «Cada día, 10:00», «Martes y viernes, 8:30», «Cada día a las 2:00, 3:00, 4:00 y 5:00», «Cada hora, a y 15»,
+ * «Cada día, 10:00», «Martes y viernes, 8:30», «Cada día a las 2:00, 3:00, 4:00 y 5:00», «Cada hora, a los 15 minutos»,
  * «Cada 15 de enero, 9:00», «El día 2 de cada mes y cada lunes, 9:30». Null when the line is not one of these.
  */
 export function describeSchedule(cron: string | null): string | null {
@@ -57,7 +57,7 @@ export function describeSchedule(cron: string | null): string | null {
 
     if (!hours) {
       if (monthDays || months || weekdays) return null;
-      return minute === 0 ? 'Cada hora, en punto' : `Cada hora, a y ${minute}`;
+      return minute === 0 ? 'Cada hora, en punto' : `Cada hora, a los ${minute} minutos`;
     }
     const at = hours.length === 1 ? `, ${clock(hours[0]!, minute)}` : ` a las ${joinEs(hours.map((h) => clock(h, minute)))}`;
 

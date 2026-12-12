@@ -61,7 +61,7 @@ select lives_ok($$ select public.set_agent_reports_to('20000000-0000-0000-0000-0
 select is((select reports_to from public.agents where id = '20000000-0000-0000-0000-000000000001'),
   '00000000-0000-0000-0000-00000000000b'::uuid, '... and it is stored');
 select throws_ok($$ select public.set_agent_reports_to('20000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000c') $$,
-  '22023', null, 'never someone of another organisation');
+  '22023', 'that person is not a member of this organisation', 'never someone of another organisation');
 select throws_ok($$ select public.set_agent_reports_to('20000000-0000-0000-0000-000000000001', null) $$,
   '22023', null, 'always someone');
 select throws_ok($$ select public.set_agent_reports_to('20000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-00000000000b') $$,

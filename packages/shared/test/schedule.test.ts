@@ -10,7 +10,7 @@ describe('an agent’s own timetable in words', () => {
     ['0 10 * * 3', 'Cada miércoles, 10:00'],
     ['0 10 * * 0', 'Cada domingo, 10:00'],
     ['0 2-5 * * *', 'Cada día a las 2:00, 3:00, 4:00 y 5:00'],
-    ['15 * * * *', 'Cada hora, a y 15'],
+    ['15 * * * *', 'Cada hora, a los 15 minutos'],
     ['0 * * * *', 'Cada hora, en punto'],
     ['0 9 15 1 *', 'Cada 15 de enero, 9:00'],
     ['30 9 2 * *', 'El día 2 de cada mes, 9:30'],
