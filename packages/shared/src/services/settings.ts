@@ -14,6 +14,7 @@ import { AI_PICKS, type AiPick, aiPickFrom } from '../aiUsage';
 import { type AgentAutonomy, AUTONOMY_LEVELS, AUTONOMY_NAMES, type AutonomyLevel } from '../autonomy';
 import { ACCOUNT_PROVIDERS, type AccountProvider, connectorFor, grantedByDefault } from '../connectors';
 import {
+  type Agent,
   AGENT_DESCRIPTION_MAX,
   AGENT_GHOSTS,
   AGENT_SCHEDULE_TIMEZONE,
@@ -40,6 +41,7 @@ import { listAgentAutonomy, setAgentAutonomy } from './autonomy';
 import { getPushSettings, setAgentFollow, setChatMute, setDailyPushHour, setPushPaused, setPushSwitch } from './pushSettings';
 import { cleanExternalParty, getExternalParty, invalidExternalParty, listExternalParties, removeExternalParty, saveExternalParty } from './externalParties';
 import {
+  agentsEveryMemberSees,
   createAgent,
   createCheckIn,
   createRoutine,
@@ -83,6 +85,12 @@ export interface SettingsContext {
    * works with outside (external-parties.md), and has no other setting.
    */
   onlySelf?: boolean;
+  /**
+   * A turn nobody asked for (agent-settings.md, decision 8): `client` is the engine's own, so the tools
+   * show only what every member of the organisation may see (agents_every_member_sees, nothing only
+   * owners read) and every change they propose is for an owner to approve.
+   */
+  membersOnly?: boolean;
   /** The company's logo, from a photo sent in the conversation the proposal comes from; the engine's (orgLogos.ts). */
   logo?: LogoAccess;
 }
@@ -176,7 +184,7 @@ function newAgent(input: Record<string, unknown>) {
 }
 
 async function agentOf(ctx: SettingsContext, id: string) {
-  const a = (await listAgents(ctx.client, ctx.orgId)).find((x) => x.id === id);
+  const a = (await agentsOf(ctx)).find((x) => x.id === id);
   if (!a) throw new SettingError('No hay ningún agente con ese id en esta organización.');
   return a;
 }
@@ -200,13 +208,33 @@ async function aiAccounts(ctx: SettingsContext) {
 
 const aiName = (c: { label: string | null; provider: string; hint: string }) => c.label ?? `${c.provider} (${c.hint})`;
 
-/** Reads that only an owner may make come back as null for anyone else. */
-async function ownerOnly<T>(read: Promise<T>): Promise<T | null> {
+/** Reads that only an owner may make come back as null for anyone else, and in a members-only view without asking. */
+async function ownerOnly<T>(ctx: SettingsContext, read: () => Promise<T>): Promise<T | null> {
+  if (ctx.membersOnly) return null;
   try {
-    return await read;
+    return await read();
   } catch {
     return null;
   }
+}
+
+/** The agents the context may see: in a members-only view, those every member sees. */
+async function agentsOf(ctx: SettingsContext) {
+  const agents = await listAgents(ctx.client, ctx.orgId);
+  if (!ctx.membersOnly) return agents;
+  const seen = await agentsEveryMemberSees(ctx.client, ctx.orgId);
+  return agents.filter((a) => seen.has(a.id));
+}
+
+/**
+ * The routines the context may see: in a members-only view, those of the agents every member sees, or of
+ * `agents` when given (agentsOf's, read in the same call, so the two never disagree).
+ */
+async function routinesOf(ctx: SettingsContext, agents?: Promise<Agent[]>) {
+  const routines = await listRoutines(ctx.client, ctx.orgId);
+  if (!ctx.membersOnly) return routines;
+  const seen = agents ? new Set((await agents).map((a) => a.id)) : await agentsEveryMemberSees(ctx.client, ctx.orgId);
+  return routines.filter((r) => seen.has(r.agentId));
 }
 
 export const SETTING_TOOLS: SettingTool[] = [
@@ -222,18 +250,19 @@ export const SETTING_TOOLS: SettingTool[] = [
     writes: false,
     step: 'Mirando la configuración',
     async run(ctx) {
+      const visible = agentsOf(ctx);
       const [org, agents, setups, connections, keys, members, invitations, routines, autonomy] = await Promise.all([
         organizationOf(ctx),
-        listAgents(ctx.client, ctx.orgId),
+        visible,
         listAgentRunnerSetup(ctx.client, ctx.orgId),
         listConnections(ctx.client, ctx.orgId),
         listOrgSecrets(ctx.client, ctx.orgId),
         listMembers(ctx.client, ctx.orgId),
-        ownerOnly(listPendingInvitations(ctx.client, ctx.orgId)),
-        listRoutines(ctx.client, ctx.orgId),
+        ownerOnly(ctx, () => listPendingInvitations(ctx.client, ctx.orgId)),
+        routinesOf(ctx, visible),
         listAgentAutonomy(ctx.client, ctx.orgId),
       ]);
-      const access = await Promise.all(agents.map((a) => ownerOnly(listAgentAccess(ctx.client, a.id))));
+      const access = await Promise.all(agents.map((a) => ownerOnly(ctx, () => listAgentAccess(ctx.client, a.id))));
       const connected = connections.filter((c) => c.kind === 'account').map((c) => c.provider);
       return JSON.stringify({
         organization: { name: org.name, kind: org.kind, has_logo: !!org.logo_path },
@@ -510,7 +539,7 @@ export const SETTING_TOOLS: SettingTool[] = [
     async describe(ctx, input) {
       const [agent, member] = await Promise.all([agentOf(ctx, uuid(input, 'agent_id')), memberOf(ctx, uuid(input, 'user_id'))]);
       const level = oneOf<AgentLevel>(input, 'level', AGENT_LEVELS);
-      const now = (await ownerOnly(listAgentAccess(ctx.client, agent.id)))?.find((p) => p.userId === member.userId)?.level;
+      const now = (await ownerOnly(ctx, () => listAgentAccess(ctx.client, agent.id)))?.find((p) => p.userId === member.userId)?.level;
       return {
         label: `Cambiar lo que ${member.displayName} puede hacer con ${agent.name}`,
         preview: `${now ? `Ahora: ${LEVEL_WORDS[now]}\n` : ''}Después: ${LEVEL_WORDS[level]}`,
@@ -699,7 +728,8 @@ export const SETTING_TOOLS: SettingTool[] = [
     writes: false,
     step: 'Mirando las tareas programadas',
     async run(ctx) {
-      const [agents, routines] = await Promise.all([listAgents(ctx.client, ctx.orgId), listRoutines(ctx.client, ctx.orgId)]);
+      const visible = agentsOf(ctx);
+      const [agents, routines] = await Promise.all([visible, routinesOf(ctx, visible)]);
       const mine = ctx.onlySelf ? routines.filter((r) => r.agentId === ctx.agentId) : routines;
       return JSON.stringify(mine.map((r) => routineForModel(r, agents.find((a) => a.id === r.agentId)?.name)));
     },
@@ -1028,6 +1058,25 @@ export const EXTERNAL_TOOL_NAMES = ['settings_read_external_parties', 'settings_
 /** The settings tools every agent has, not only the main one. */
 export const EVERY_AGENT_TOOL_NAMES = [...ROUTINE_TOOL_NAMES, ...EXTERNAL_TOOL_NAMES] as const;
 
+/**
+ * The tools that need a person who asked: their own pushes, a routine or a question they approve themselves,
+ * a logo from a photo they sent. A turn nobody asked for never has them (agent-settings.md, decision 8).
+ */
+export const PERSON_TOOL_NAMES = [
+  'settings_create_routine',
+  'settings_create_check_in',
+  'settings_read_notifications',
+  'settings_notifications',
+  'settings_set_logo',
+] as const;
+
+/** The tools that act on what only owners read (open invitations): a members-only view never has their ids. */
+export const OWNER_VIEW_TOOL_NAMES = ['settings_revoke_invitation'] as const;
+
+/** The main agent's settings tools in a turn nobody asked for: every one but those that need a person or an owner's view. */
+export const unaskedMainToolNames = (): string[] =>
+  SETTING_TOOLS.map((t) => t.name).filter((n) => !([...PERSON_TOOL_NAMES, ...OWNER_VIEW_TOOL_NAMES] as readonly string[]).includes(n));
+
 function externalForModel(p: ExternalParty) {
   return {
     id: p.id,
@@ -1139,7 +1188,7 @@ async function newRoutine(ctx: SettingsContext, input: Record<string, unknown>) 
   if (ctx.onlySelf && agent.id !== ctx.agentId) throw new SettingError(`Solo puedes proponer tareas programadas tuyas; las de otro agente se piden a ${MAIN_AGENT_NAME}.`);
   if (agent.runner === 'ordago_job') throw new SettingError(`${agent.name} todavía no admite tareas programadas.`);
   const routine = routineFields(input);
-  const mine = ctx.userId ? (await listRoutines(ctx.client, ctx.orgId)).filter((r) => r.createdBy === ctx.userId && !r.checkIn).length : 0;
+  const mine = ctx.userId ? (await routinesOf(ctx)).filter((r) => r.createdBy === ctx.userId && !r.checkIn).length : 0;
   if (mine >= MAX_ROUTINES_PER_PERSON) {
     throw new SettingError(`Ya tiene ${MAX_ROUTINES_PER_PERSON} tareas programadas, el máximo: que pause o borre alguna en la app antes.`);
   }
@@ -1148,7 +1197,7 @@ async function newRoutine(ctx: SettingsContext, input: Record<string, unknown>) 
 
 async function routineOf(ctx: SettingsContext, input: Record<string, unknown>): Promise<Routine> {
   const id = uuid(input, 'routine_id');
-  const r = (await listRoutines(ctx.client, ctx.orgId)).find((x) => x.id === id);
+  const r = (await routinesOf(ctx)).find((x) => x.id === id);
   if (!r || (ctx.onlySelf && r.agentId !== ctx.agentId)) throw new SettingError('No hay ninguna tarea programada con ese id que puedas ver.');
   return r;
 }
@@ -1159,9 +1208,9 @@ async function newCheckIn(ctx: SettingsContext, input: Record<string, unknown>) 
   const check = checkInOf(key);
   if (ctx.onlySelf) throw new SettingError(`Las preguntas son de ${MAIN_AGENT_NAME}.`);
   if ((await organizationOf(ctx)).kind !== 'personal') throw new SettingError('Las preguntas solo están en un espacio personal: en una empresa, el chat es de todo el equipo.');
-  const main = (await listAgents(ctx.client, ctx.orgId)).find((a) => isMainAgent(a));
+  const main = (await agentsOf(ctx)).find((a) => isMainAgent(a));
   if (!main) throw new SettingError(`No encuentro a ${MAIN_AGENT_NAME} en este espacio.`);
-  if (ctx.userId && (await listRoutines(ctx.client, ctx.orgId)).some((r) => r.checkIn === key && r.createdBy === ctx.userId)) {
+  if (ctx.userId && (await routinesOf(ctx)).some((r) => r.checkIn === key && r.createdBy === ctx.userId)) {
     throw new SettingError(`«${check.question}» ya está puesta: se cambia de hora en Preguntas de ${MAIN_AGENT_NAME}.`);
   }
   const custom = input.hour !== undefined || input.days !== undefined || input.minute !== undefined;
@@ -1203,7 +1252,7 @@ interface PushChange {
 async function pushContext(ctx: SettingsContext, asked: boolean) {
   if (ctx.onlySelf) throw new SettingError(`Los avisos se cambian con ${MAIN_AGENT_NAME}.`);
   if (asked && !ctx.userId) throw new SettingError('Los avisos son de cada persona: solo los cambio cuando me lo pide quien los recibe.');
-  const [settings, agents] = await Promise.all([getPushSettings(ctx.client), listAgents(ctx.client, ctx.orgId)]);
+  const [settings, agents] = await Promise.all([getPushSettings(ctx.client), agentsOf(ctx)]);
   return { settings, agents };
 }
 
@@ -1457,7 +1506,7 @@ async function invitation(ctx: SettingsContext, input: Record<string, unknown>) 
 
 async function openInvitation(ctx: SettingsContext, input: Record<string, unknown>) {
   const id = uuid(input, 'invitation_id');
-  const i = (await ownerOnly(listPendingInvitations(ctx.client, ctx.orgId)))?.find((x) => x.id === id);
+  const i = (await ownerOnly(ctx, () => listPendingInvitations(ctx.client, ctx.orgId)))?.find((x) => x.id === id);
   if (!i) throw new SettingError('No hay ninguna invitación abierta con ese id.');
   return i;
 }
@@ -1557,6 +1606,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
 
   agent_level: { reach: 'not_a_setting' },
   agent_level_for: { reach: 'not_a_setting' },
+  agents_every_member_sees: { reach: 'not_a_setting' },
   agent_chat: { reach: 'not_a_setting' },
   agent_repos_valid: { reach: 'not_a_setting' },
   agent_secret_env_valid: { reach: 'not_a_setting' },

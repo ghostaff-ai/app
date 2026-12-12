@@ -113,7 +113,7 @@ function setup(
     { id: THREAD, orgId: ORG, agentId: opts.general ? null : AGENT, title: opts.general ? 'General' : 'Cierre', ...(opts.draftId ? { draftId: opts.draftId } : {}) },
   ];
   const updates: Array<{ id: string; text?: string; steps?: string[]; state?: string; cards?: unknown[] }> = [];
-  const proposed: Array<{ tool: string; input: unknown; label: string; requestedBy: string; messageId: string }> = [];
+  const proposed: Array<{ tool: string; input: unknown; label: string; requestedBy: string | null; messageId: string }> = [];
   const used: AiUse[] = [];
   const summaries = new Map<string, ConversationSummary>(opts.summary ? [[AGENT, opts.summary]] : []);
   const searched: Array<{ threadId: string } & MessageQuery> = [];

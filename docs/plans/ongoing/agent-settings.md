@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-11-23) wants this from the start: everything an organisation can configure, its agents can configure too
 **Gate:** none
-**Next:** a founder checks «Deshacer» on the beta (ask Dirección to take Google away from one agent, approve the card, press «Deshacer», see Herramientas back as before); build the agent-initiated change as decision 8 says: an unasked routine turn reads a members-only view of the settings and its cards go to the owners' Decisiones deck. «Deshacer» landed in #221 (1b42034, 2026-12-09); Open item 4 already holds for the ghostaff runner (runTools.ts restrictTo)
+**Next:** a founder checks on the beta that a routine of Dirección («cada lunes, mira cómo va el equipo y propón lo que haga falta») brings its proposals to Decisiones; then [agent-sheet.md](agent-sheet.md) slice 3 gives Dirección its own timetables for it. Decision 8 landed 2026-12-12; «Deshacer» in #221 (1b42034, 2026-12-09); Open item 4 already holds for the ghostaff runner (runTools.ts restrictTo)
 
 ## The idea (Álvaro, 2026-11-23)
 
@@ -45,7 +45,7 @@ Anything an owner can change in the app, the organisation's main agent (Secretar
 
 ## Open
 
-- [ ] An «Deshacer» on a done settings card. The before state is already on the card.
-- [ ] A settings change proposed on the agent's own initiative (a job), as a decision in Hoy: decided, decision 8 (a members-only view; cards to the owners' Decisiones)
+- [x] An «Deshacer» on a done settings card (#221).
+- [x] A settings change proposed on the agent's own initiative, decision 8 (2026-12-12). In a routine's turn of the main agent (`answerRoutine`; not one of its questions) the engine gives it every settings tool but those that need a person (`PERSON_TOOL_NAMES`: a routine or question the person approves, their pushes, a logo from a photo they sent), with `SettingsContext.membersOnly`: read with the engine's own client, only the agents every member who is not an owner may see (`agents_every_member_sees`, `20261213100000_agents_every_member_sees.sql`, pgTAP `agents_every_member_sees`), no invitations and no access lists; a proposal about an agent outside that view is refused. Its proposals have no requester (`requested_by` null) and are an owner's to approve, so they reach the owners' Decisiones like any action card (`my_pending_actions`); one only the asker may approve is refused. A routine message with a card is never deleted for its `SIN NOVEDAD`. Decided while building: the view is the least-privileged member's, not a separate copy of the settings, because what Dirección writes in its chat is read by everyone who sees it; an organisation of owners only sees everything. Not done: the main agent's runs on our runner (its own timetable, deep work) still have no settings tools.
 - [ ] The agent's own rules as settings, once they exist in the app; its timetable is [agent-routines.md](agent-routines.md)
 - [ ] Agents on a runner (`ordago_job`, `ghostaff`) honour `agents.accounts` when they get connected accounts
