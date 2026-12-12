@@ -85,6 +85,7 @@ const KNOWN: readonly { match: RegExp; text: string }[] = [
   { match: /^not one of the collection's stages$/, text: 'Esa fase ya no está en la colección: el agente la ha cambiado.' },
   { match: /^only who may talk to the agent moves its collections$/, text: 'Solo quien puede hablar con el agente mueve sus colecciones.' },
   { match: /^too late to edit$/, text: 'Ya no se puede editar.' },
+  { match: /^a run is writing this reply$/, text: 'Está trabajando a fondo: esta respuesta no se puede detener.' },
   { match: /^note too long$/, text: 'La nota es demasiado larga.' },
   { match: /^(decision|invitation|agent|conversation|thread|message|routine) not found$/, text: TEXTS.notFound },
   { match: /^only an owner /, text: 'Solo quien es propietario puede hacerlo.' },

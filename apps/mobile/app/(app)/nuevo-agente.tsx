@@ -279,6 +279,7 @@ function Drafting({ draftId }: { draftId: string }) {
         onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
         attaching={ma.sendingFiles}
         draftKey={me && orgId ? draftKey(me, orgId, `draft:${draftId}`) : null}
+        onStop={chat.stop}
       />
     </KeyboardColumn>
   );

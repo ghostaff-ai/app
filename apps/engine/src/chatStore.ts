@@ -184,8 +184,13 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
           row.retry_at = null; // a paused reply is only ever «working» (messages_paused_working)
         }
       }
-      check(await admin.from('messages').update(row).eq('id', id));
+      // A reply someone stopped (stop_reply) keeps what it showed then: nothing the engine still had in hand overwrites it.
+      check(await admin.from('messages').update(row).eq('id', id).is('stopped_at', null));
       if (patch.state && patch.state !== 'working') opts.afterAgentWrite?.();
+    },
+    async replyStopped(id) {
+      const row = check(await admin.from('messages').select('stopped_at').eq('id', id).maybeSingle()) as { stopped_at: string | null } | null;
+      return !row || row.stopped_at !== null;
     },
     async proposeAction(a) {
       const r = check(
@@ -353,9 +358,12 @@ export const MAX_TOOL_ROUNDS = 8;
  *
  * Its text is the model's raw deltas, as every writer's: the reply separates the
  * text before and after a tool (paragraphAfterTools in chat.ts).
+ *
+ * Stopped (`signal`), the request in flight is cancelled, so the model stops
+ * generating and nothing more is billed, and no tool the model asked for runs.
  */
 export function streamWith(client: Anthropic | AnthropicVertex, model: string = CHAT_MODEL): Writer {
-  return async ({ system, messages, tools, onText, onTool, onUsage }) => {
+  return async ({ system, messages, tools, onText, onTool, onUsage, signal }) => {
     // A turn's photos, then its PDFs, then its text.
     const history: Anthropic.MessageParam[] = messages.map((m) =>
       m.images?.length || m.documents?.length
@@ -375,15 +383,19 @@ export function streamWith(client: Anthropic | AnthropicVertex, model: string = 
       onUsage?.({ model, effort: CHAT_EFFORT, tokens: used, limits: null });
     };
     for (let round = 0; ; round++) {
-      const stream = client.messages.stream({
-        model,
-        max_tokens: 8000,
-        cache_control: { type: 'ephemeral' },
-        system,
-        messages: history,
-        ...(tools.specs.length ? { tools: tools.specs as Anthropic.Tool[] } : {}),
-        output_config: { effort: CHAT_EFFORT },
-      });
+      signal?.throwIfAborted();
+      const stream = client.messages.stream(
+        {
+          model,
+          max_tokens: 8000,
+          cache_control: { type: 'ephemeral' },
+          system,
+          messages: history,
+          ...(tools.specs.length ? { tools: tools.specs as Anthropic.Tool[] } : {}),
+          output_config: { effort: CHAT_EFFORT },
+        },
+        signal ? { signal } : undefined,
+      );
       for await (const event of stream) {
         if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
           onText(event.delta.text);
@@ -400,6 +412,7 @@ export function streamWith(client: Anthropic | AnthropicVertex, model: string = 
       const results: Anthropic.ToolResultBlockParam[] = [];
       for (const block of final.content) {
         if (block.type !== 'tool_use') continue;
+        signal?.throwIfAborted();
         onTool(block.name);
         const outcome = await tools.run(block.name, block.input);
         results.push({ type: 'tool_result', tool_use_id: block.id, content: outcome.content, is_error: outcome.isError });

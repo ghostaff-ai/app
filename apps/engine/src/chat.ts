@@ -189,6 +189,11 @@ export interface ChatStore extends ContextStore {
   pauseReply?(id: string, retryAt: Date): Promise<void>;
   /** Paused replies due by `now`, oldest first. */
   pausedReplies?(now: Date): Promise<{ id: string; threadId: string }[]>;
+  /**
+   * Whether someone stopped the reply `id` (stop_reply), or it is gone: the reply writing it stops. Absent where
+   * replies are not stopped.
+   */
+  replyStopped?(id: string): Promise<boolean>;
   /** With `text`, the message's parts become that text followed by `cards` (approvals, asks for an account). */
   updateReply(id: string, patch: { text?: string; cards?: Card[]; steps?: string[]; state?: 'working' | 'done' | 'failed' }): Promise<void>;
   /** Records an action the agent proposes, for an owner to approve (actions.ts); returns its id. */
@@ -246,6 +251,8 @@ export type Writer = (req: {
   onTool: (name: string) => void;
   /** Once, at the end of a reply: the model and effort, the tokens it used and, on a subscription, its limits. */
   onUsage?: (u: ReplyUsage) => void;
+  /** Someone stopped the reply (stop_reply): the writer stops the model at once, spending nothing more, and ends. */
+  signal?: AbortSignal;
 }) => Promise<void>;
 
 /**
@@ -335,8 +342,18 @@ export interface ChatDeps {
   waysIn?: WaysInStore;
   /** How often the growing text is written to the database. */
   flushMs?: number;
+  /** How often a reply being written looks whether someone stopped it (STOP_CHECK_MS). */
+  stopCheckMs?: number;
   now?: () => number;
 }
+
+/**
+ * How often a reply being written asks the database whether someone stopped it (stop_reply). The
+ * database, not this instance's memory, says so: the person's tap may reach another instance, or
+ * none. One read by primary key per reply every second and a half; what the model writes in that
+ * time is not kept.
+ */
+export const STOP_CHECK_MS = 1_500;
 
 const isUuid = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f-]{36}$/i.test(s);
 
@@ -804,7 +821,9 @@ async function requireTalkIn(deps: ChatDeps, threadId: string, userId: string) {
 
 /**
  * Writes one reply into the message `replyId`, streaming. Returns when done;
- * never throws (a failure is written into the message).
+ * never throws (a failure is written into the message). Someone may stop it
+ * meanwhile (stop_reply): the database has already ended the message with what
+ * it showed, so the model is stopped and nothing more is written (`stopped`).
  */
 async function writeReply(
   deps: ChatDeps,
@@ -817,7 +836,7 @@ async function writeReply(
   first = 'Leyendo la conversación',
   /** A person's message waits for it (answerWaiting): every account at its limit pauses it instead of failing it. */
   opts: { pauseAtLimit?: boolean } = {},
-): Promise<{ text: string; ok: boolean }> {
+): Promise<{ text: string; ok: boolean; stopped?: boolean }> {
   // Every reply may search the conversation it answers in (context.ts).
   const tools = mergeTools(conversationTools(deps.chat, who.threadId, agent.id), given);
   const now = deps.now ?? Date.now;
@@ -977,6 +996,23 @@ async function writeReply(
       };
     },
   };
+  const stop = new AbortController();
+  const replyStopped = deps.chat.replyStopped?.bind(deps.chat);
+  const watch = replyStopped
+    ? setInterval(() => {
+        // A failed look is not a stop: the next one asks again.
+        void replyStopped(replyId)
+          .then((stopped) => {
+            if (stopped) stop.abort();
+          })
+          .catch((e: unknown) => log.warn('engine.chat.stop.check.failed', { error: nameOnly(e) }));
+      }, deps.stopCheckMs ?? STOP_CHECK_MS)
+    : null;
+  const stoppedNow = async () => {
+    log.info('engine.chat.reply.stopped', { orgId: agent.orgId, agentId: agent.id, messageId: replyId });
+    await pending;
+    return { text: text.trim(), ok: false, stopped: true };
+  };
   try {
     const accounts = await deps.chat.aiAccounts(agent.orgId);
     if (accounts.length === 0) {
@@ -997,6 +1033,7 @@ async function writeReply(
           system,
           messages: turns,
           tools: gated,
+          signal: stop.signal,
           onUsage: (u) => {
             got.usage = u;
           },
@@ -1020,6 +1057,8 @@ async function writeReply(
         void recordUse(deps.chat, deps.costOf, { orgId: agent.orgId, agentId: agent.id, messageId: replyId }, account, 'ok', got.usage);
         break;
       } catch (e) {
+        // Stopped: not the account's failure, and no other account should start over.
+        if (stop.signal.aborted) return await stoppedNow();
         const kind = failureKind(e);
         log.warn('engine.chat.aiAccount.failed', { provider: account.provider, kind, error: e });
         if (kind !== 'busy') void recordUse(deps.chat, deps.costOf, { orgId: agent.orgId, agentId: agent.id, messageId: replyId }, account, kind, got.usage, e instanceof AiFailure ? e.limits : null);
@@ -1036,16 +1075,20 @@ async function writeReply(
         }
       }
     }
+    if (stop.signal.aborted) return await stoppedNow();
     await pending;
     const seconds = Math.max(1, Math.round((now() - started) / 1000));
     await deps.chat.updateReply(replyId, { ...withCards(text.trim() || '…'), steps: [...steps, `${seconds} s`], state: 'done' });
     return { text: text.trim(), ok: true };
   } catch (e) {
+    if (stop.signal.aborted) return await stoppedNow();
     log.error('engine.chat.reply.failed', { error: nameOnly(e) });
     await pending;
     const said = text.trim() ? `${text.trim()}\n\n${FAILED}` : FAILED;
     await deps.chat.updateReply(replyId, { ...withCards(said), state: 'failed' }).catch(() => {});
     return { text: said, ok: false };
+  } finally {
+    if (watch) clearInterval(watch);
   }
 }
 
@@ -1437,13 +1480,13 @@ export async function answerWaiting(
         }
         // Read now, so a second agent reads the first one's answer too; never what was written after the message it answers.
         const mine = await reachOf(who, placeIn(thread, who, agent), { userId: run.authorId, accessToken: token }, thread);
-        await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id, { files: mine.files, note: mine.note }), mine.tools, { threadId: thread.id, userId: run.authorId }, undefined, {
+        const said = await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id, { files: mine.files, note: mine.note }), mine.tools, { threadId: thread.id, userId: run.authorId }, undefined, {
           pauseAtLimit: true,
         });
         await summarizeIfLong(deps, thread, who);
         replied = true;
-        // An agent the main agent brought in answers now, in the same chat (delegation.ts).
-        const bring = mine.pending.bring;
+        // An agent the main agent brought in answers now, in the same chat (delegation.ts); not once the person stopped the reply.
+        const bring = said.stopped ? undefined : mine.pending.bring;
         if (bring) {
           const broughtId = await deps.chat.startReply(thread, bring.agent, ['Leyendo el encargo'], { replyTo: asked.id });
           if (broughtId) {

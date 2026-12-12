@@ -1,7 +1,8 @@
 // The chat's store (chatStore.ts) against a real Postgres, skipped unless one is given. CI's
 // `Row-level security (pgTAP)` lane runs it against its local Supabase (`pnpm test:db`).
 // runner.test.ts and chat.test.ts drive this store's fake; this checks the database keeps how an AI
-// account did the way that fake assumes, and gives the accounts back in the order it assumes.
+// account did the way that fake assumes, gives the accounts back in the order it assumes, and keeps
+// a stopped reply (stop_reply) from the engine's late writes as that fake does.
 // Against the local Supabase (`pnpm db:start`): `pnpm test:db`.
 //
 // It makes its own organisation and accounts, and removes them after.
@@ -108,5 +109,29 @@ describe.skipIf(!url || !key)('the chat’s store, on Postgres', () => {
     check(await admin.from('connections').update({ limits: { seven_day: { utilization: 0.9, resets_at: inHours(-24), status: 'allowed' } } }).eq('id', first));
     check(await admin.from('connections').update({ limits: { seven_day: { utilization: 0.99, resets_at: inHours(100), status: 'allowed' } } }).eq('id', second));
     expect((await chat.aiAccounts(orgId)).map((a) => a.id)).toEqual([first, second]);
+  });
+
+  it('a reply someone stopped is seen as stopped, and nothing the engine still writes reaches it', async () => {
+    const chat = supabaseChatStore(admin);
+    const agentId = randomUUID();
+    const threadId = randomUUID();
+    check(await admin.from('agents').insert({ id: agentId, org_id: orgId, name: 'Finanzas', ghost: 'finanzas', department: 'finanzas' }));
+    check(await admin.from('threads').insert({ id: threadId, org_id: orgId, agent_id: agentId, title: 'Finanzas', kind: 'agent' }));
+    const agent = { id: agentId, orgId, name: 'Finanzas', ghost: 'finanzas', department: 'finanzas' } as const;
+    const replyId = await chat.startReply({ id: threadId, orgId, agentId, title: 'Finanzas' }, agent, ['Leyendo la conversación']);
+    expect(replyId).not.toBeNull();
+    await chat.updateReply(replyId!, { text: 'Este mes vamos' });
+    expect(await chat.replyStopped!(replyId!)).toBe(false);
+
+    // What stop_reply leaves (its own checks are supabase/tests/database/stop_reply.test.sql).
+    check(await admin.from('messages').update({ state: 'done', stopped_at: new Date().toISOString(), finished_at: new Date().toISOString() }).eq('id', replyId!));
+    expect(await chat.replyStopped!(replyId!)).toBe(true);
+    await chat.updateReply(replyId!, { text: 'Este mes vamos bien, y además', steps: ['Leyendo la conversación', '3 s'], state: 'failed' });
+    const row = check(await admin.from('messages').select('parts, state, steps').eq('id', replyId!).single()) as { parts: Array<{ text?: string }>; state: string; steps: string[] };
+    expect(row).toMatchObject({ state: 'done', steps: ['Leyendo la conversación'] });
+    expect(row.parts.map((p) => p.text)).toEqual(['Este mes vamos']);
+
+    // A message that is gone is stopped too: nobody is waiting for it.
+    expect(await chat.replyStopped!(randomUUID())).toBe(true);
   });
 });

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { clock, LiveWave } from '@/components/chat/RecordingBar';
 import { UnsentNotePlayer } from '@/components/chat/UnsentNotePlayer';
-import { ArrowUp, Camera, CaretLeft, CaretUp, Eye, FileText, Icon, ImageSquare, LockSimple, Microphone, Paperclip, Pause, PaperPlaneRight, Smiley, Trash } from '@/components/icons';
+import { ArrowUp, Camera, CaretLeft, CaretUp, Eye, FileText, Icon, ImageSquare, LockSimple, Microphone, Paperclip, Pause, PaperPlaneRight, Smiley, Stop, Trash } from '@/components/icons';
 import type { AttachKind } from '@/lib/attach';
 import { tap } from '@/lib/haptics';
 import { holdMove, holdRelease } from '@/lib/hold';
@@ -30,6 +30,9 @@ import { useColorVars, usePalette } from '@/lib/theme';
 // leaves the box and goes to the chat's mail card, if there is one to fill.
 // Its row is 52 points tall, its icons 26, as big as WhatsApp's under a thumb
 // (Álvaro, 2026-12-12: «los botones de abajo son muy pequeños»).
+// While an agent's reply is being written and the box is empty, the round
+// button stops it (a filled square, as in the ChatGPT and Claude apps); with
+// text in the box it stays send, and sending then behaves as ever.
 
 /** What the database takes in one message (post_message). */
 const MAX_LENGTH = 8000;
@@ -50,6 +53,7 @@ export function Composer({
   draftKey,
   onPassword,
   focusKey,
+  onStop,
 }: {
   placeholder: string;
   /** What @ can complete to. */
@@ -78,6 +82,8 @@ export function Composer({
   onPassword?: (password: string) => boolean;
   /** Each new value puts the cursor in the box, keyboard up: a reply was just started, to be written there (as in WhatsApp). */
   focusKey?: string | null;
+  /** Stops the agent's reply being written now (stop_reply); given only while there is one. */
+  onStop?: () => Promise<void>;
 }) {
   const c = usePalette();
   const insets = useSafeAreaInsets();
@@ -92,6 +98,8 @@ export function Composer({
   };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const [stopError, setStopError] = useState<string | null>(null);
   const [passwordNote, setPasswordNote] = useState<string | null>(null);
   const [hint, setHint] = useState(false);
   const [mode, setMode] = useState<Mode>('idle');
@@ -271,6 +279,24 @@ export function Composer({
   }, [voice.state, voice.seconds]);
   const showLocked = mode === 'locked' && (recording || voice.state === 'idle');
   const showHolding = mode === 'holding';
+  const stopMode = onStop !== undefined && !text.trim() && mode === 'idle' && voice.state === 'idle';
+  // The reply ended (stopped, or by itself): what went wrong stopping it no longer applies.
+  useEffect(() => {
+    if (!onStop) setStopError(null);
+  }, [onStop]);
+  const stop = async () => {
+    if (!onStop || stopping) return;
+    setStopError(null);
+    setStopping(true);
+    try {
+      await onStop();
+      tap();
+    } catch (e) {
+      setStopError(describeError(e).text);
+    } finally {
+      setStopping(false);
+    }
+  };
 
   return (
     <View testID="composer" className="px-2 pt-2" style={{ paddingBottom: Math.max(10, insets.bottom) }}>
@@ -294,6 +320,11 @@ export function Composer({
       ) : null}
       {above}
       {error ? <Text className="mb-1 ml-3 text-footnote text-no">No se ha enviado. {error}</Text> : null}
+      {stopError ? (
+        <Text testID="stop-error" accessibilityLiveRegion="polite" className="mb-1 ml-3 text-footnote text-no">
+          No se ha detenido. {stopError}
+        </Text>
+      ) : null}
       {passwordNote ? (
         <Text testID="password-note" accessibilityLiveRegion="polite" className="mb-1 ml-3 text-footnote text-muted">
           {passwordNote}
@@ -449,7 +480,18 @@ export function Composer({
             </View>
           )}
 
-          {micMode ? (
+          {stopMode ? (
+            <Pressable
+              testID="stop-reply"
+              accessibilityRole="button"
+              accessibilityLabel="Detener la respuesta"
+              accessibilityState={{ busy: stopping }}
+              onPress={() => void stop()}
+              className="h-[52px] w-[52px] items-center justify-center rounded-full bg-chat-accent active:opacity-80"
+            >
+              {stopping ? <ActivityIndicator color={c.onChatAccent} /> : <Icon icon={Stop} size={22} color={c.onChatAccent} weight="fill" />}
+            </Pressable>
+          ) : micMode ? (
             <View>
               {showHolding ? (
                 <View className="absolute -top-16 left-0 right-0 items-center" pointerEvents="none" accessibilityElementsHidden>

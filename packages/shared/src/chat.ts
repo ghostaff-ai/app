@@ -366,6 +366,8 @@ export interface ChatMessage {
    * «working», but nothing is being done meanwhile, so the app doesn't draw it at work.
    */
   retryAt?: string | null;
+  /** An agent's reply someone stopped while it was written (stop_reply): «done», with the words it had. */
+  stoppedAt?: string | null;
   createdAt: string;
 }
 

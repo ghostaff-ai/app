@@ -118,6 +118,20 @@ function setup(
   const searched: Array<{ threadId: string } & MessageQuery> = [];
   let working: string | null = null;
   const paused = new Map<string, Date>();
+  /** Replies someone stopped, as stop_reply leaves them: «done», marked, and never written again (chatStore.ts). */
+  const stopped = new Set<string>();
+  /** What the engine still tried to write into a stopped reply, which the store drops. */
+  const late: Array<{ id: string; text?: string; state?: string }> = [];
+  /** Someone taps «Detener la respuesta» on the reply being written now. */
+  const stopNow = () => {
+    const id = working;
+    if (!id) throw new Error('no reply is being written');
+    stopped.add(id);
+    const reply = messages.find((m) => m.id === id);
+    if (reply) reply.state = 'done';
+    working = null;
+    return id;
+  };
   const chat: ChatStore = {
     levelFor: async (a, u) => levels[a === REDES ? `${u}/redes` : u] ?? 'none',
     threadLevelFor: async (_t, u) => opts.threadLevels?.[u] ?? levels[u] ?? 'none',
@@ -151,6 +165,7 @@ function setup(
       return working;
     },
     updateReply: async (id, patch) => {
+      if (stopped.has(id)) return void late.push({ id, ...patch });
       updates.push({ id, ...patch });
       const at = messages.findIndex((m) => m.id === id);
       const reply = messages[at];
@@ -174,6 +189,7 @@ function setup(
             [...paused.entries()].filter(([, when]) => when.getTime() <= at.getTime()).map(([id]) => ({ id, threadId: THREAD })),
         }
       : {}),
+    replyStopped: async (id) => stopped.has(id) || !messages.some((m) => m.id === id),
     touchThread: async () => {},
     agentChat: async (agentId) => {
       const id = '30000000-0000-0000-0000-000000000009';
@@ -199,6 +215,7 @@ function setup(
   const chatDeps: ChatDeps = {
       chat,
       flushMs: 0,
+      stopCheckMs: 5,
       writerFor: async (_org, account, wopts) => async (req) => {
         asked.push({ ...req, account: account.id, model: wopts.model });
         await (opts.writers?.[account.id] ?? write)(req);
@@ -236,8 +253,15 @@ function setup(
       headers: { Authorization: `Bearer token-${user}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-  return { call, updates, asked, threads, proposed, used, summaries, searched, paused, chatDeps };
+  return { call, updates, asked, threads, proposed, used, summaries, searched, paused, chatDeps, stopNow, stopped, late };
 }
+
+/** A writer's wait until its reply is stopped, as the SDK's request ends when its signal aborts. */
+const untilStopped = (signal?: AbortSignal) =>
+  new Promise<never>((_, reject) => {
+    if (!signal) return reject(new Error('the reply gave the writer no signal'));
+    signal.addEventListener('abort', () => reject(new Error('Request was aborted.')), { once: true });
+  });
 
 describe('several AI accounts', () => {
   const sub1: AiAccount = { id: 'sub-1', provider: 'claude' };
@@ -1077,6 +1101,24 @@ describe('Dirección leading the team from its chat (direccion-main-agent.md)', 
       ['reply-Dirección', 'Se lo he pedido a Redes: contesta aquí.'],
       ['reply-Redes', 'Tres posts: …'],
     ]);
+  });
+
+  it('not once the person stopped its message: the agent it brought in stays quiet', async () => {
+    const t = setup({
+      agent: direccion,
+      asPerson: () => fakeSupabase({}).client,
+      jobs,
+      levels: { ana: 'talk', 'ana/redes': 'talk' },
+      write: async ({ system, tools, onText, signal }) => {
+        if (!system.includes('Llevas el equipo de agentes')) return onText('Tres posts: …');
+        await tools.run(BRING_TOOL, { agente: 'Redes', encargo: 'Propón tres posts para diciembre' });
+        onText('Se lo pido a Redes');
+        t.stopNow();
+        await untilStopped(signal);
+      },
+    });
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    expect(t.asked).toHaveLength(1);
   });
 });
 
@@ -2597,3 +2639,68 @@ describe('waking an agent when a decision it asked is answered (decision-model.m
     expect(agentMessages(holder)).toHaveLength(0);
   });
 });
+
+describe('stopping a reply while it is written (stop_reply)', () => {
+  const sub1: AiAccount = { id: 'sub-1', provider: 'claude' };
+  const key: AiAccount = { id: 'key-1', provider: 'anthropic' };
+
+  it('stops the model, keeps what the person saw, tries no other account and records no failure', async () => {
+    const errors: unknown[] = [];
+    const error = console.error;
+    console.error = (...a: unknown[]) => void errors.push(a);
+    let stoppedId = '';
+    const t = setup({
+      accounts: [sub1, key],
+      writers: {
+        'sub-1': async ({ onText, signal }) => {
+          onText('Empiezo a mirar');
+          // The update with that text reaches the database before the tap.
+          await new Promise((r) => setTimeout(r, 0));
+          stoppedId = t.stopNow();
+          onText(' y esto ya no se guarda');
+          await untilStopped(signal);
+        },
+      },
+    });
+    const res = await t.call('ana', `/threads/${THREAD}/reply`);
+    console.error = error;
+    expect(res.status).toBe(200);
+    expect(t.asked.map((a) => a.account)).toEqual(['sub-1']);
+    const mine = t.updates.filter((u) => u.id === stoppedId);
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.map((u) => u.text).filter(Boolean)).toEqual(['Empiezo a mirar']);
+    expect(t.late.filter((u) => u.state)).toEqual([]);
+    expect(t.used).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  it('stopped before a word, between accounts, the next account never starts', async () => {
+    const t = setup({
+      accounts: [sub1, key],
+      writers: {
+        'sub-1': async ({ signal }) => {
+          t.stopNow();
+          await untilStopped(signal);
+        },
+      },
+    });
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    expect(t.asked.map((a) => a.account)).toEqual(['sub-1']);
+    expect(t.used).toEqual([]);
+  });
+
+  it('a writer that ends by itself once stopped: no «done» written over the stopped reply', async () => {
+    const t = setup({
+      write: async ({ onText, signal }) => {
+        onText('Hola');
+        t.stopNow();
+        // A writer between rounds sees the stop and returns instead of throwing.
+        await new Promise((r) => setTimeout(r, 30));
+        expect(signal?.aborted).toBe(true);
+      },
+    });
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    expect(t.late.filter((u) => u.state)).toEqual([]);
+  });
+});
+

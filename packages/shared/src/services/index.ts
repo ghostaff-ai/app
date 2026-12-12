@@ -1921,6 +1921,7 @@ interface MessageRow {
   edited_at?: string | null;
   deleted_at?: string | null;
   retry_at?: string | null;
+  stopped_at?: string | null;
   created_at: string;
 }
 
@@ -1940,11 +1941,12 @@ export function messageFromRow(r: MessageRow): ChatMessage {
     editedAt: r.edited_at ?? null,
     deletedAt: r.deleted_at ?? null,
     retryAt: r.retry_at ?? null,
+    stoppedAt: r.stopped_at ?? null,
     createdAt: r.created_at,
   };
 }
 
-export const MESSAGE_COLUMNS = 'id, thread_id, author_kind, author_user, author_agent, author_name, parts, state, steps, routine_id, reply_to, edited_at, deleted_at, retry_at, created_at';
+export const MESSAGE_COLUMNS = 'id, thread_id, author_kind, author_user, author_agent, author_name, parts, state, steps, routine_id, reply_to, edited_at, deleted_at, retry_at, stopped_at, created_at';
 
 /** A thread's latest messages, oldest first. */
 export async function listMessages(client: SupabaseClient, threadId: string, limit = 300): Promise<ChatMessage[]> {
@@ -2040,6 +2042,16 @@ export async function postMessage(client: SupabaseClient, threadId: string, body
 /** Changes the words of your own text message, within 15 minutes. */
 export async function editMessage(client: SupabaseClient, messageId: string, body: string): Promise<ChatMessage> {
   const { data, error } = await client.rpc('edit_message', { target_message: messageId, body }).single<MessageRow>();
+  if (error) throw error;
+  return messageFromRow(data);
+}
+
+/**
+ * Stops an agent's reply while it is being written («Detener la respuesta»): it ends at once with the
+ * words it had, and the engine writing it stops the model. Returns the message as it is now.
+ */
+export async function stopReply(client: SupabaseClient, messageId: string): Promise<ChatMessage> {
+  const { data, error } = await client.rpc('stop_reply', { target_message: messageId }).single<MessageRow>();
   if (error) throw error;
   return messageFromRow(data);
 }

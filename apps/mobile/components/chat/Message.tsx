@@ -668,7 +668,7 @@ export function MessageView({
         onDoubleTap={message.state === 'working' ? undefined : onDoubleTap}
       >
         {message.routineId ? <RoutineLine title={routineTitle ?? null} question={routineQuestion} /> : null}
-        <WorkingSteps steps={message.steps} state={message.state} hasText={!!text.trim()} paused={paused} />
+        <WorkingSteps steps={message.steps} state={message.state} hasText={!!text.trim()} paused={paused} stopped={!!message.stoppedAt} />
         <FlowingReply text={text} names={names} working={working} stamp={textLast} />
         <MessageBlocks blocks={drawn} />
         {audio.map((a) => (

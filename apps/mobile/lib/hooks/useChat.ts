@@ -30,6 +30,7 @@ import {
   sendFileToThread,
   sendVoiceNote,
   sendVoiceNoteToThread,
+  stopReply,
   subscribeToThread,
   type ThreadHead,
   transcribeVoiceNote,
@@ -134,6 +135,15 @@ export function addMessage(list: ChatMessage[], m: ChatMessage): ChatMessage[] {
   const next = [...list, m];
   // Realtime may deliver out of order; keep them in the order they were written.
   return next.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+/** The agent's reply being written now, if any (the newest «working» one): the composer can stop it. */
+export function writingReply(list: ChatMessage[]): ChatMessage | null {
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i]!;
+    if (m.authorKind === 'agent' && m.state === 'working') return m;
+  }
+  return null;
 }
 
 /**
@@ -334,7 +344,26 @@ export function useThread(threadId: string | null, reachBack?: string) {
 
   const readByAll = useReadByAll(threadId, messages.length, onScreen);
 
-  return { head, messages, error, send, add, expectReply, openedAt, readByAll, reactions, actions, sendFile };
+  /**
+   * Stops the agent's reply being written now («Detener la respuesta»); undefined while none is. The
+   * reply comes back ended, with what it had written, at once rather than when Realtime brings it.
+   */
+  const writingId = writingReply(messages)?.id ?? null;
+  const threadNow = useRef(threadId);
+  threadNow.current = threadId;
+  const stop = useMemo(
+    () =>
+      writingId
+        ? async () => {
+            const m = await stopReply(supabase, writingId);
+            // Another chat opened meanwhile: this one's reply doesn't go in its list.
+            if (m.threadId === threadNow.current) setMessages((list) => addMessage(list, m));
+          }
+        : undefined,
+    [writingId],
+  );
+
+  return { head, messages, error, send, add, expectReply, openedAt, readByAll, reactions, actions, sendFile, stop };
 }
 
 /**
@@ -523,6 +552,7 @@ export function useAgentChat(orgId: string | null, agentId: string | null, reach
     actions: chat.actions,
     pinned: chat.head?.pinnedMessage ?? null,
     sendFile: chat.sendFile,
+    stop: chat.stop,
     error: error ?? chat.error,
     send,
     sendVoice,
@@ -574,6 +604,7 @@ export function useGeneralChat(orgId: string | null) {
     actions: chat.actions,
     pinned: chat.head?.pinnedMessage ?? null,
     sendFile: chat.sendFile,
+    stop: chat.stop,
     error: chat.error,
     send: chat.send,
     sendVoice,
@@ -616,6 +647,7 @@ export function useDraftChat(threadId: string | null) {
     actions: chat.actions,
     pinned: chat.head?.pinnedMessage ?? null,
     sendFile: chat.sendFile,
+    stop: chat.stop,
     error: chat.error,
     send: chat.send,
     expectReply: chat.expectReply,
