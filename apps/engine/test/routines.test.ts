@@ -475,14 +475,16 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
         week: { done: 0, failed, skipped: 0 },
         failures: failed ? [{ at: '2026-11-27T03:00:00Z', said: 'No había cuenta de Claude' }] : [],
         skippedWhy: {},
+        daySkippedWhy: [],
         idle: false,
         decisionsWaiting: 0,
         oldestWaitingDays: null,
       },
     ],
-    aiAccounts: [],
+    aiAccounts: [{ name: 'Claude', status: 'ok', why: null, limits: null }],
     proposals: [],
   });
+  const withDireccion = (r: TeamReport): TeamReport => ({ ...r, agents: [{ ...r.agents[0]!, id: DIRECCION, name: 'Dirección', day: { done: 0, failed: 0, skipped: 0 } }, ...r.agents] });
   const store = (report: TeamReport, past: PastProposal[] = []): TeamStore & { asked: string[] } => {
     const asked: string[] = [];
     return {
@@ -519,7 +521,7 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
   });
 
   it('looks at the team every week, even on a quiet one, and in the chat whatever Dirección runs on', async () => {
-    const t = setup({ routines: [{ ...weekly, weekdays: [5] }], team: store(health(0)), orgReader: engineClient });
+    const t = setup({ routines: [{ ...weekly, weekdays: [5] }], team: store(withDireccion(health(0))), orgReader: engineClient });
     expect(await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9)).toBe(1);
     expect(t.asked[0]!.messages.at(-1)!.content).toContain('repaso semanal');
     expect(t.launched).toEqual([]);
@@ -554,6 +556,40 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
     await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
     expect(out).toMatchObject({ isError: true, content: expect.stringContaining('2 propuestas esta semana') });
     expect(t.proposed).toEqual([]);
+  });
+
+  it('takes no turn without a working AI account, nor a weekly one for a team of Dirección alone', async () => {
+    const none = setup({ routines: [daily], team: store({ ...health(1), aiAccounts: [] }), orgReader: engineClient });
+    expect(await startRoutines(none.chatDeps, none.jobDeps, none.store, friday9)).toBe(0);
+    const alone = setup({ routines: [{ ...weekly, weekdays: [5] }], team: store({ ...health(0), agents: [] }), orgReader: engineClient });
+    expect(await startRoutines(alone.chatDeps, alone.jobDeps, alone.store, friday9)).toBe(0);
+    expect([...none.asked, ...alone.asked]).toEqual([]);
+  });
+
+  it('counts proposals made at once in the same turn: the second of two allowed in a week waits for the first', async () => {
+    const past: PastProposal[] = [
+      { tool: 'settings_remove_agent', input: { agent_id: 'a0' }, label: 'x', status: 'rejected', createdAt: new Date(friday9.getTime() - 86_400_000).toISOString(), decidedAt: null },
+    ];
+    const outs: unknown[] = [];
+    const team: TeamStore = {
+      report: async () => health(1),
+      // What the reviews proposed before, and what this turn has proposed since.
+      proposals: async () => [...past, ...t.proposed.map((p) => ({ tool: p.tool, input: p.input, label: p.label, status: 'pending' as const, createdAt: friday9.toISOString(), decidedAt: null }))],
+    };
+    const t = setup({
+      routines: [daily],
+      team,
+      orgReader: engineClient,
+      act: async (req) => {
+        const one = { name: 'Ventas', description: 'Lleva los pedidos.', ghost: 'base', department: 'marketing' };
+        const two = { name: 'Cuentas', description: 'Lleva las cuentas.', ghost: 'base', department: 'finanzas' };
+        outs.push(...(await Promise.all([req.tools.run('settings_create_agent', one), req.tools.run('settings_create_agent', two)])));
+      },
+    });
+    t.chatDeps.now = () => friday9.getTime();
+    await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
+    expect(t.proposed).toHaveLength(1);
+    expect(outs).toEqual(expect.arrayContaining([expect.objectContaining({ isError: true, content: expect.stringContaining('2 propuestas esta semana') })]));
   });
 
   it('lets a first proposal through, for an owner', async () => {

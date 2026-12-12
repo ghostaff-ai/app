@@ -893,6 +893,12 @@ async function writeReply(
     const snapshot = text;
     pending = pending.then(() => deps.chat.updateReply(replyId, withCards(snapshot))).catch(() => {});
   };
+  let proposals: Promise<unknown> = Promise.resolve();
+  const proposing = <T>(f: () => Promise<T>): Promise<T> => {
+    const run = proposals.then(f, f);
+    proposals = run.catch(() => {});
+    return run;
+  };
   const stop = new AbortController();
   const replyStopped = deps.chat.replyStopped?.bind(deps.chat);
   const watch = replyStopped
@@ -1034,55 +1040,58 @@ async function writeReply(
       if (typeof input !== 'object' || input === null || Array.isArray(input)) {
         return { content: 'La entrada de la herramienta tiene que ser un objeto.', isError: true };
       }
-      if (cards.filter((c) => c.type === 'action').length >= 5) return { content: 'Ya hay cinco propuestas en este mensaje: espera a que se decidan.', isError: true };
-      let described: { label: string; preview: string; decider?: 'owner' | 'requester' } | null = null;
-      try {
-        described = (await tools.describe?.(name, input as Record<string, unknown>)) ?? null;
-      } catch (e) {
-        return { content: e instanceof Error && e.message ? e.message : 'La propuesta no es válida.', isError: true };
-      }
-      if (who.gate) {
-        const refused = await who.gate(name, input as Record<string, unknown>);
-        if (refused) return { content: refused, isError: true };
-      }
-      const label = (described?.label ?? tools.actionFor(name)).slice(0, 200);
-      const decider = described?.decider ?? 'owner';
-      // Nobody asked: what only the person who asks may approve has nobody to approve it.
-      if (who.unasked && decider === 'requester') return { content: 'Esto solo lo aprueba quien lo pide, y en este turno no te ha escrito nadie: propónselo cuando te lo pida.', isError: true };
-      if (await stoppedYet()) return STOPPED_TOOL;
-      // The database refuses a proposal on a reply stopped meanwhile (agent_actions_not_on_stopped).
-      let actionId: string;
-      try {
-        actionId = await deps.chat.proposeAction({
-          orgId: agent.orgId,
-          threadId: who.threadId,
-          messageId: replyId,
-          agentId: agent.id,
-          tool: name,
-          input: input as Record<string, unknown>,
-          label,
-          requestedBy: who.unasked ? null : who.userId,
-          decider,
-        });
-      } catch (e) {
+      // One proposal at a time: tools may run together, and the limits below count what was proposed before.
+      return proposing(async () => {
+        if (cards.filter((c) => c.type === 'action').length >= 5) return { content: 'Ya hay cinco propuestas en este mensaje: espera a que se decidan.', isError: true };
+        let described: { label: string; preview: string; decider?: 'owner' | 'requester' } | null = null;
+        try {
+          described = (await tools.describe?.(name, input as Record<string, unknown>)) ?? null;
+        } catch (e) {
+          return { content: e instanceof Error && e.message ? e.message : 'La propuesta no es válida.', isError: true };
+        }
+        if (who.gate) {
+          const refused = await who.gate(name, input as Record<string, unknown>);
+          if (refused) return { content: refused, isError: true };
+        }
+        const label = (described?.label ?? tools.actionFor(name)).slice(0, 200);
+        const decider = described?.decider ?? 'owner';
+        // Nobody asked: what only the person who asks may approve has nobody to approve it.
+        if (who.unasked && decider === 'requester') return { content: 'Esto solo lo aprueba quien lo pide, y en este turno no te ha escrito nadie: propónselo cuando te lo pida.', isError: true };
         if (await stoppedYet()) return STOPPED_TOOL;
-        throw e;
-      }
-      cards.push({
-        type: 'action',
-        actionId,
-        label,
-        preview: described ? described.preview : previewOf(input),
-        status: 'pending',
-        ...(decider === 'requester' && who.userId ? { decider, requestedBy: who.userId } : {}),
-        ...editableCard(tools, name, input as Record<string, unknown>),
+        // The database refuses a proposal on a reply stopped meanwhile (agent_actions_not_on_stopped).
+        let actionId: string;
+        try {
+          actionId = await deps.chat.proposeAction({
+            orgId: agent.orgId,
+            threadId: who.threadId,
+            messageId: replyId,
+            agentId: agent.id,
+            tool: name,
+            input: input as Record<string, unknown>,
+            label,
+            requestedBy: who.unasked ? null : who.userId,
+            decider,
+          });
+        } catch (e) {
+          if (await stoppedYet()) return STOPPED_TOOL;
+          throw e;
+        }
+        cards.push({
+          type: 'action',
+          actionId,
+          label,
+          preview: described ? described.preview : previewOf(input),
+          status: 'pending',
+          ...(decider === 'requester' && who.userId ? { decider, requestedBy: who.userId } : {}),
+          ...editableCard(tools, name, input as Record<string, unknown>),
+        });
+        showCards();
+        const approver = decider === 'requester' ? 'la persona que la ha pedido' : 'quien es propietario';
+        return {
+          content: `Propuesta guardada, pendiente de aprobación: «${label}». No está hecha: ${approver} la aprueba o la rechaza en esta conversación. Dilo así; no digas que ya está hecho.`,
+          isError: false,
+        };
       });
-      showCards();
-      const approver = decider === 'requester' ? 'la persona que la ha pedido' : 'quien es propietario';
-      return {
-        content: `Propuesta guardada, pendiente de aprobación: «${label}». No está hecha: ${approver} la aprueba o la rechaza en esta conversación. Dilo así; no digas que ya está hecho.`,
-        isError: false,
-      };
     },
   };
   try {

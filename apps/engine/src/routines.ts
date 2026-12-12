@@ -18,7 +18,7 @@ import { answerRoutine, type ChatAgent, type ChatDeps, type ChatThreadHead, type
 import type { JobDeps } from './jobs';
 import { askRunner, NOTHING_NEW } from './runner';
 import { log } from './log';
-import { worthADailyTurn } from './teamReview';
+import { reviewHeld } from './teamReview';
 
 /** The database as routines need it (service role). */
 export interface RoutineStore {
@@ -97,14 +97,15 @@ async function fire(chat: ChatDeps, deps: JobDeps, store: RoutineStore, r: Routi
 
 /**
  * One of Dirección's reviews of the team (teamReview.ts): the organisation's, so no creator to check. It reads
- * how the team did, and a quiet day costs no turn; else it answers in Dirección's chat, whatever its runner,
+ * how the team did, and a quiet day, a team of Dirección alone or no working AI account costs no turn; else it answers in Dirección's chat, whatever its runner,
  * with the settings tools as every member sees them. True when it started an answer.
  */
 async function review(chat: ChatDeps, deps: JobDeps, store: RoutineStore, r: Routine, duty: TeamDuty, agent: ChatAgent, now: Date): Promise<boolean> {
   if (!chat.team || !isMainAgent(agent)) return false;
   const report = await chat.team.report(r.orgId, now);
-  if (duty === 'team_daily' && !worthADailyTurn(report)) {
-    log.info('engine.routine.review.quiet', { orgId: r.orgId, routineId: r.id });
+  const held = reviewHeld(duty, report);
+  if (held) {
+    log.info('engine.routine.review.held', { orgId: r.orgId, routineId: r.id, why: held });
     return false;
   }
   const threadId = await chat.chat.agentChat(agent.id);

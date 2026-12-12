@@ -26,6 +26,30 @@ as $$
   select public.is_owner(r.org_id) or coalesce(r.created_by = auth.uid() and public.is_member(r.org_id), false);
 $$;
 
+/**
+ * A routine is deleted by its creator or an owner; a review of the team is paused, never deleted: nothing
+ * gives it back, and its past proposals (what an owner said no to) go with its messages' link to it.
+ */
+create or replace function public.delete_routine(target_routine uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  r public.agent_routines;
+begin
+  select * into r from public.agent_routines x where x.id = target_routine;
+  if not found or not public.may_change_routine(r) then
+    raise exception 'you may not change this routine' using errcode = '42501';
+  end if;
+  if r.duty is not null then
+    raise exception 'a review of the team is paused, not deleted' using errcode = '22023';
+  end if;
+  delete from public.agent_routines x where x.id = target_routine;
+end;
+$$;
+
 /** Gives a main agent its two reviews of the team, once: a main agent that already has one keeps it as it is. */
 create function public.add_team_review(target_agent uuid)
 returns void

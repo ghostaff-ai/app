@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type AgentHealth, dutyLine, type PastProposal, proposalRefusal, type TeamReport, worthADailyTurn } from '../src/teamReview';
+import { type AgentHealth, dutyLine, type PastProposal, proposalRefusal, reviewHeld, type TeamReport, worthADailyTurn } from '../src/teamReview';
 
 const quiet: AgentHealth = {
   id: 'a1',
@@ -13,6 +13,7 @@ const quiet: AgentHealth = {
   week: { done: 7, failed: 0, skipped: 0 },
   failures: [],
   skippedWhy: {},
+  daySkippedWhy: [],
   idle: false,
   decisionsWaiting: 0,
   oldestWaitingDays: null,
@@ -36,12 +37,31 @@ describe('the daily review (agent-sheet.md, slice 3)', () => {
 
   it('looks when a run failed or a fire was held back in the last day, or an AI account is not working', () => {
     expect(worthADailyTurn(report([{ ...quiet, day: { done: 0, failed: 1, skipped: 0 } }]))).toBe(true);
-    expect(worthADailyTurn(report([{ ...quiet, day: { done: 0, failed: 0, skipped: 2 } }]))).toBe(true);
+    expect(worthADailyTurn(report([{ ...quiet, day: { done: 0, failed: 0, skipped: 1 }, daySkippedWhy: ['daily_cap'] }]))).toBe(true);
     expect(worthADailyTurn(report([quiet], [{ name: 'Claude', status: 'failing', why: 'refused', limits: null }]))).toBe(true);
+  });
+
+  it('takes fires held back by design (another run going, the CI busy) as no news', () => {
+    expect(worthADailyTurn(report([{ ...quiet, day: { done: 0, failed: 0, skipped: 2 }, daySkippedWhy: ['busy', 'ci_busy'] }]))).toBe(false);
   });
 
   it('leaves what lasts to the weekly review, so it does not repeat it every day', () => {
     expect(worthADailyTurn(report([{ ...quiet, idle: true, answersTo: null, decisionsWaiting: 3, oldestWaitingDays: 9 }]))).toBe(false);
+  });
+});
+
+describe('when a review takes no turn', () => {
+  const dir = { ...quiet, id: 'd', name: 'Dirección' };
+  it('with no AI account working, since the turn could not be written', () => {
+    expect(reviewHeld('team_weekly', report([dir, quiet], [{ name: 'Claude', status: 'failing', why: null, limits: null }]))).toBe('no_ai_account');
+  });
+  it('the weekly one, when the team is Dirección alone', () => {
+    expect(reviewHeld('team_weekly', report([dir]))).toBe('no_team');
+    expect(reviewHeld('team_weekly', report([dir, quiet]))).toBeNull();
+  });
+  it('the daily one, on a quiet day', () => {
+    expect(reviewHeld('team_daily', report([dir, quiet]))).toBe('quiet');
+    expect(reviewHeld('team_daily', report([dir, { ...quiet, day: { done: 0, failed: 1, skipped: 0 } }]))).toBeNull();
   });
 });
 
@@ -58,6 +78,14 @@ describe('what the reviews may propose', () => {
   it('but one that changes something else is a new proposal', () => {
     const past = [proposal({ status: 'rejected', createdAt: '2026-11-01T08:30:00Z' })];
     expect(proposalRefusal(past, 'settings_agent_reports_to', { agent_id: 'a1', user_id: 'u2' }, now)).toBeNull();
+  });
+
+  it('knows a reworded copy for the same proposal', () => {
+    const routine = proposal({ tool: 'settings_update_routine', input: { routine_id: 'r1', title: 'Ventas', instruction: 'A', hour: 9 }, status: 'rejected', createdAt: '2026-11-01T08:30:00Z' });
+    expect(proposalRefusal([routine], 'settings_update_routine', { routine_id: 'r1', title: 'Ventas del lunes', instruction: 'B', hour: 10 }, now)).toMatch(/rechazaron/);
+    const agent = proposal({ tool: 'settings_create_agent', input: { name: 'Ventas', department: 'marketing' }, status: 'rejected', createdAt: '2026-11-01T08:30:00Z' });
+    expect(proposalRefusal([agent], 'settings_create_agent', { name: 'Comercial', department: 'marketing' }, now)).toMatch(/rechazaron/);
+    expect(proposalRefusal([agent], 'settings_create_agent', { name: 'Cuentas', department: 'finanzas' }, now)).toBeNull();
   });
 
   it('does not repeat one still waiting', () => {

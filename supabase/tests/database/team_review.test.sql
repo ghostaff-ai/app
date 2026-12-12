@@ -2,7 +2,10 @@
 -- routine that are nobody's; its organisation's members see them and its owners change them, another
 -- organisation's people do neither; and what the reviews proposed is read by the engine alone.
 begin;
-select plan(16);
+select plan(17);
+
+create temp table ids (name text primary key, id uuid);
+grant select on ids to authenticated;
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -41,6 +44,8 @@ select is((select count(*)::int from public.agent_routines where agent_id = '200
 select throws_ok($$ insert into public.agent_routines (org_id, agent_id, created_by, title, instruction, kind, hour, duty)
   values ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000000a', 'x', 'y', 'days', 8, 'team_daily') $$,
   '23514', null, 'a review is nobody''s: it has no creator');
+
+insert into ids select 'daily', id from public.agent_routines where agent_id = '20000000-0000-0000-0000-000000000001' and duty = 'team_daily';
 
 -- One proposal from the daily review, one from an ordinary message, and the other organisation's.
 insert into public.threads (id, org_id, agent_id, title, kind) values
@@ -82,13 +87,14 @@ select throws_ok($$ select public.add_team_review('20000000-0000-0000-0000-00000
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000c", "role": "authenticated"}';
 select is((select count(*)::int from public.agent_routines where org_id = '10000000-0000-0000-0000-000000000001'), 0,
   'another organisation''s owner sees none of them');
-select throws_ok($$ select public.set_routine_paused((select id from public.agent_routines where duty = 'team_daily' and org_id = '10000000-0000-0000-0000-000000000001'), true) $$,
+select throws_ok($$ select public.set_routine_paused((select id from ids where name = 'daily'), true) $$,
   '42501', null, '... and may not pause one');
 
 -- Ana, owner of the bakery.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
 select lives_ok($$ select public.set_routine_paused((select id from public.agent_routines where duty = 'team_daily'), true) $$,
   'an owner pauses the daily review');
+select throws_ok($$ select public.delete_routine((select id from ids where name = 'daily')) $$, '22023', null, '... but never deletes it');
 select lives_ok($$ select public.update_routine((select id from public.agent_routines where duty = 'team_weekly'), 'Repaso semanal', 'Mira el equipo', 'days', '{5}'::smallint[], null::smallint, 17::smallint, 0::smallint) $$,
   '... and moves the weekly one to Fridays at five');
 reset role;

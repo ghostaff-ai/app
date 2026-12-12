@@ -41,6 +41,8 @@ export interface AgentHealth {
   week: { done: number; failed: number; skipped: number };
   /** Its latest failures this week, newest first, with what it said. */
   failures: Array<{ at: string; said: string }>;
+  /** Why its timetable's fires were held back in the last day, one entry per fire. */
+  daySkippedWhy: string[];
   /** Why its timetable's fires were held back this week, by reason (busy, daily_cap, ci_busy…). */
   skippedWhy: Record<string, number>;
   /** Its timetable fired this week and it did not run once. */
@@ -88,18 +90,42 @@ export interface TeamStore {
  * waiting, an agent nobody answers for) is the weekly review's, so the daily one does not repeat it every day.
  */
 export function worthADailyTurn(r: TeamReport): boolean {
-  return r.agents.some((a) => a.day.failed > 0 || a.day.skipped > 0) || r.aiAccounts.some((x) => x.status !== 'ok');
+  return r.agents.some((a) => a.day.failed > 0 || a.daySkippedWhy.some((why) => !ROUTINE_HOLDS.includes(why))) || r.aiAccounts.some((x) => x.status !== 'ok');
+}
+
+/** Fires held back by design (another run going, the CI busy): no news for the daily review. */
+const ROUTINE_HOLDS = ['busy', 'ci_busy'];
+
+/**
+ * Why a review should not take a turn now, or null when it should: with no AI account working the turn could
+ * not be written, and a team that is only Dirección has no shape to look at.
+ */
+export function reviewHeld(duty: TeamDuty, r: TeamReport): string | null {
+  if (!r.aiAccounts.some((x) => x.status === 'ok')) return 'no_ai_account';
+  if (duty === 'team_weekly' && r.agents.length <= 1) return 'no_team';
+  if (duty === 'team_daily' && !worthADailyTurn(r)) return 'quiet';
+  return null;
 }
 
 /** Why the engine refuses a review's proposal, in words the agent reads; null when it may make it. */
 export function proposalRefusal(past: PastProposal[], tool: string, input: Record<string, unknown>, now: Date): string | null {
   const week = past.filter((p) => now.getTime() - new Date(p.createdAt).getTime() < 7 * DAY_MS);
-  const same = past.filter((p) => p.tool === tool && sameState(p.input, input));
+  const same = past.filter((p) => p.tool === tool && sameState(subjectOf(tool, p.input), subjectOf(tool, input)));
   if (same.some((p) => p.status === 'pending')) return 'Esa misma propuesta ya está esperando a que la decidan: no la repitas.';
   const no = same.find((p) => p.status === 'rejected');
   if (no) return `Esa misma propuesta la rechazaron el ${no.decidedAt?.slice(0, 10) ?? no.createdAt.slice(0, 10)}: no la vuelvas a hacer así. Si algo ha cambiado, cuéntalo en tu mensaje.`;
   if (week.length >= TEAM_PROPOSALS_PER_WEEK) return `Ya has hecho ${TEAM_PROPOSALS_PER_WEEK} propuestas esta semana, el máximo: cuéntalo en tu mensaje y propónlo otra semana si sigue haciendo falta.`;
   return null;
+}
+
+/**
+ * What a proposal is about, so a reworded copy is still the same proposal: who and what it changes (the ids
+ * in it), or for a new agent the department it would work in; the whole input when it has neither.
+ */
+export function subjectOf(tool: string, input: Record<string, unknown>): Record<string, unknown> {
+  if (tool === 'settings_create_agent') return { department: input.department ?? null };
+  const ids = Object.entries(input).filter(([k]) => k.endsWith('_id'));
+  return ids.length ? Object.fromEntries(ids) : input;
 }
 
 /** Checks a review's proposal against what the reviews proposed before. */
@@ -225,6 +251,7 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
               .slice(0, 3)
               .map((r) => ({ at: r.started_at, said: (r.summary ?? '').slice(0, 300) })),
             skippedWhy,
+            daySkippedWhy: day.filter((r) => r.state === 'skipped').map((r) => r.skip_reason ?? 'unknown'),
             idle: !!a.schedule && firedBetween(a.schedule, new Date(weekAgo), now) && ran.length === 0,
             decisionsWaiting: theirs.length,
             oldestWaitingDays: oldest,

@@ -32,8 +32,10 @@ export default function Routines() {
   const me = session?.user.id;
   const owner = active?.role === 'owner';
   const canTalk = levels[agent.id] === 'talk' && agent.runner !== 'ordago_job';
-  const mine = items.filter((r) => r.createdBy === me);
-  const others = items.filter((r) => r.createdBy !== me);
+  // Dirección's reviews of the team are nobody's: their own section (agent-sheet.md, slice 3).
+  const reviews = items.filter((r) => r.duty);
+  const mine = items.filter((r) => !r.duty && r.createdBy === me);
+  const others = items.filter((r) => !r.duty && r.createdBy !== me);
   const mayChange = (r: Routine) => r.createdBy === me || owner;
   const add = () => router.push({ pathname: '/tarea-programada', params: { agent: agent.id } });
 
@@ -67,6 +69,7 @@ export default function Routines() {
           <Text className="mt-2 px-1 text-base text-muted">
             Lo que {agent.name} hace solo, a su hora. Lo que conteste queda en su chat, que lee todo el que tiene acceso.
           </Text>
+          {reviews.length > 0 ? <ListSection header="Repasos del equipo">{reviews.map(row)}</ListSection> : null}
           {mine.length > 0 ? <ListSection header="Tuyas">{mine.map(row)}</ListSection> : null}
           {others.length > 0 ? <ListSection header="Del resto del equipo">{others.map(row)}</ListSection> : null}
           {canTalk ? (
