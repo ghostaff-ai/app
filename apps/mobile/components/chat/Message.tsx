@@ -116,7 +116,7 @@ function voiceOf(message: ChatMessage) {
 /** The text with @mentions in bold, as wide as its longest line, ending in the room for a floating stamp. */
 function Body({ text, names, className }: { text: string; names: string[]; className: string }) {
   return (
-    <HugText hugKey={text} className={className}>
+    <HugText hugKey={text} stamp className={className}>
       {splitMentions(text, names).map((s, i) =>
         s.mention ? (
           <Text key={i} className="font-semibold">
@@ -586,7 +586,7 @@ export function MessageView({
           <Text className={`ml-1.5 text-[15px] italic ${mineDeleted ? 'text-mine-muted' : 'text-muted opacity-80'}`}>
             {mineDeleted ? 'Eliminaste este mensaje' : 'Se eliminó este mensaje'}
           </Text>
-          <StampRoom />
+          <StampRoom beside />
         </View>
       </Bubble>
     );

@@ -1,6 +1,7 @@
 import type { Agent, ChatMessage } from '@ghostaff/shared';
 import { act, render, renderHook, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
+import { Markdown } from '@/components/chat/Markdown';
 import { MessageView } from '@/components/chat/Message';
 import { useMessageActions } from '@/lib/hooks/useMessageActions';
 
@@ -104,27 +105,71 @@ describe('a bubble that fits its words', () => {
     });
 
     const lines = (widths: number[]) => ({ nativeEvent: { lines: widths.map((width) => ({ width, text: '', x: 0, y: 0, height: 20, ascender: 0, descender: 0, capHeight: 0, xHeight: 0 })) } });
+    /** Lays the text out as Android does: wrapped, as wide as `offered`; on one line, as wide as its line. */
+    const layOut = (text: string, widths: number[], offered = 300) =>
+      act(async () => {
+        const t = screen.getByText(text);
+        t.props.onTextLayout(lines(widths));
+        t.props.onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, height: 40, width: widths.length > 1 ? offered : widths[0] } } });
+      });
+    const style = (text: string) => JSON.stringify(screen.getByText(text).props.style ?? null);
+    const say = (text: string) => <MessageView message={msg({ parts: [{ type: 'text', text }] })} mine showAuthor names={[]} />;
 
-    it('takes the width of its longest line once it has wrapped', async () => {
-      await render(<MessageView message={msg()} mine showAuthor names={[]} />);
-      const text = () => screen.getByText('Mañana abro yo');
-      await act(async () => text().props.onTextLayout(lines([180.2, 96])));
-      expect(JSON.stringify(text().props.style)).toContain('"width":182');
+    it('takes the width of its longest line once it has wrapped, the time after the last line', async () => {
+      await render(say('Mañana abro yo'));
+      // The last line, 96, the gap and the stamp (52) fit inside the longest, 180.2.
+      await layOut('Mañana abro yo', [180.2, 96]);
+      expect(style('Mañana abro yo')).toContain('"width":182');
+      expect(style('Mañana abro yo')).not.toContain('paddingBottom');
     });
 
-    it('leaves one line alone, and measures again when the words change', async () => {
-      const say = (text: string) => <MessageView message={msg({ parts: [{ type: 'text', text }] })} mine showAuthor names={[]} />;
-      const style = (text: string) => JSON.stringify(screen.getByText(text).props.style ?? null);
+    it('never puts a character in the text for the time, which TalkBack and the tests would read', async () => {
+      await render(say('Mañana abro yo'));
+      expect(screen.queryByTestId('stamp-room')).toBeNull();
+      expect(screen.getByTestId('stamp-float')).toBeTruthy();
+    });
+
+    it('keeps the room beside «Se eliminó este mensaje», a row of views, not a text', async () => {
+      await render(<MessageView message={msg({ deletedAt: new Date().toISOString() })} mine={false} showAuthor names={[]} />);
+      expect(screen.getByTestId('stamp-room')).toBeTruthy();
+    });
+
+    it('widens past its longest line for the time when the room it was offered allows', async () => {
+      await render(say('Mañana abro yo'));
+      await layOut('Mañana abro yo', [180, 170]);
+      expect(style('Mañana abro yo')).toContain(`"width":${Math.ceil(170 + 6 + 52) + 1}`);
+    });
+
+    it('leaves a strip under its last line for the time when the line is full', async () => {
+      await render(say('Mañana abro yo'));
+      await layOut('Mañana abro yo', [290, 280], 300);
+      expect(style('Mañana abro yo')).toContain('"width":291');
+      expect(style('Mañana abro yo')).toContain('"paddingBottom":14');
+    });
+
+    it('on one line, grows by the time when the bubble allows, else takes the strip', async () => {
       const { rerender } = await render(say('Mañana abro yo'));
-      await act(async () => screen.getByText('Mañana abro yo').props.onTextLayout(lines([120])));
-      expect(style('Mañana abro yo')).not.toContain('idth');
-      await rerender(say('Mañana abro yo, y cierro'));
-      await act(async () => screen.getByText('Mañana abro yo, y cierro').props.onTextLayout(lines([200, 50])));
+      await layOut('Mañana abro yo', [120]);
+      expect(style('Mañana abro yo')).toContain(`"minWidth":${Math.ceil(120 + 6 + 52) + 1}`);
+      await rerender(say('Mañana abro yo, y cierro yo misma esta noche'));
+      await layOut('Mañana abro yo, y cierro yo misma esta noche', [2000]);
+      expect(style('Mañana abro yo, y cierro yo misma esta noche')).toContain('"paddingBottom":14');
+    });
+
+    it('measures again when the words change, the last width a floor until then', async () => {
+      const { rerender } = await render(say('Mañana abro yo, y cierro'));
+      await layOut('Mañana abro yo, y cierro', [200, 50]);
       expect(style('Mañana abro yo, y cierro')).toContain('"width":201');
       // Until it has measured again, the last width stays a floor: a reply being written grows, never flickers.
       await rerender(say('Mañana abro yo, y cierro a las tres'));
       expect(style('Mañana abro yo, y cierro a las tres')).toContain('"minWidth":201');
       expect(style('Mañana abro yo, y cierro a las tres')).not.toContain('"width"');
+    });
+
+    it('outside a bubble, only hugs: one line is left alone', async () => {
+      await render(<Markdown text="Una nota" names={[]} />);
+      await act(async () => screen.getByText('Una nota').props.onTextLayout(lines([120])));
+      expect(style('Una nota')).not.toContain('idth');
     });
 
     it('lets go of its width at once when the window narrows', async () => {
@@ -133,11 +178,11 @@ describe('a bubble that fits its words', () => {
       const resize = (width: number) => act(async () => Dimensions.set({ window: { ...window, width }, screen: { ...window, width } }));
       await resize(800);
       try {
-        await render(<MessageView message={msg()} mine showAuthor names={[]} />);
-        await act(async () => screen.getByText('Mañana abro yo').props.onTextLayout(lines([700, 300])));
-        expect(JSON.stringify(screen.getByText('Mañana abro yo').props.style)).toContain('"width":701');
+        await render(say('Mañana abro yo'));
+        await layOut('Mañana abro yo', [700, 300], 720);
+        expect(style('Mañana abro yo')).toContain('"width":701');
         await resize(400);
-        expect(JSON.stringify(screen.getByText('Mañana abro yo').props.style ?? null)).not.toContain('701');
+        expect(style('Mañana abro yo')).not.toContain('701');
       } finally {
         await resize(window.width);
       }

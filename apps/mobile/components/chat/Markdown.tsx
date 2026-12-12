@@ -158,7 +158,7 @@ function Paragraph({
   stamp?: boolean;
 }) {
   return (
-    <HugText hugKey={tokens.map((t) => t.raw).join('')} className={`${className} ${toneClass(tone)}`} accessibilityRole={role}>
+    <HugText hugKey={tokens.map((t) => t.raw).join('')} stamp={stamp} className={`${className} ${toneClass(tone)}`} accessibilityRole={role}>
       <Inline tokens={tokens} names={names} />
       {tail}
       {stamp ? <StampRoom /> : null}
