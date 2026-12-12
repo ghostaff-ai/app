@@ -2,7 +2,7 @@
 
 **Priority:** high — Ghostaff uses Ghostaff: until Órdago's agents run through it, the platform is a chat with no work behind it
 **Gate:** blocked:ghostaff-ai/app:agents-run-ci — the Releaser is the last agent on the legacy runner; Telegram's agent bot went off on 2026-12-12
-**Next:** when the Releaser moves ([agents-run-ci.md](../ready/agents-run-ci.md)), delete `ordago-releaser` (job and schedule) and `ordago-claude-token` in `ordago-agents`, archive `ghostaff-ai/agents` and drop the `ordago_job` runner here. A founder deploys Órdago's panel without «Lanzar» (ordago-apps#2012), whose buttons now fail
+**Next:** when the Releaser moves ([agents-run-ci.md](../ready/agents-run-ci.md)), delete `ordago-releaser` (job and schedule) and `ordago-claude-token` in `ordago-agents`, archive `ghostaff-ai/agents` and drop the `ordago_job` runner here: approved by Álvaro (2026-12-12, «when possible go»), so the agent that moves the Releaser does it in the same sitting. The panel without «Lanzar» (ordago-apps#2012) is live since its deploy of 2026-12-11
 
 Álvaro asked (2026-11-21) how close Ghostaff is to running all of Órdago's agents, then to build what is missing. Where we stood that day: the app (sign-in, organisations, decision inbox, team chat, connectors, vault) is on the beta; the agents still run entirely in `ghostaff-ai/agents` (Claude Code in a container on Cloud Run Jobs in `ordago-agents`, on a timetable, working in `ordago-app/business`, reporting by Telegram), and the engine here only answers in chat. He took my picks with four changes («go», 2026-11-21).
 

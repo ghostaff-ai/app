@@ -31,6 +31,7 @@ It moves with the wake-ups of [agent-wake-ups.md](agent-wake-ups.md) (a decision
 2. The reviewer of `ordago-apps` already accepts `ghostaff-registro[bot]`'s PRs (`ordago-app/ops`).
 3. One turn checked with no release open and one step of a real release, then its legacy timetable goes off.
 4. **Close the legacy gap:** set «ordago-agentes» back to «Actions: read» and no «Workflows».
+5. **Then the legacy runner goes**, approved by Álvaro on 2026-12-12 («when possible go»): the cleanup in [ordago-agents-in-ghostaff.md](../ongoing/ordago-agents-in-ghostaff.md)'s Next (the `ordago-releaser` job and schedule, `ordago-claude-token`, archiving `ghostaff-ai/agents`, the `ordago_job` runner here).
 
 ## Done when
 
