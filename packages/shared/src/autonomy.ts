@@ -30,3 +30,21 @@ export interface AgentAutonomy {
 export function autonomyLevel(v: unknown): AutonomyLevel | null {
   return AUTONOMY_LEVELS.includes(v as AutonomyLevel) ? (v as AutonomyLevel) : null;
 }
+
+/** Said wherever levels are chosen: above every level, as the agent is told (Álvaro, 2026-12-12). */
+export const HIGH_STAKES_WAITS = 'Elijas lo que elijas, una decisión de importancia alta espera siempre a una persona.';
+
+const things = (n: number) => `${n} ${n === 1 ? 'cosa' : 'cosas'}`;
+
+/** One agent's levels in a few words, for the line on its sheet. Only the kinds it still has count. */
+export function autonomyLine(kinds: AgentAutonomy[]): string {
+  const live = kinds.filter((k) => k.current);
+  if (!live.length) return 'Aún no deja nada para una persona';
+  const count = (level: AutonomyLevel) => live.filter((k) => k.level === level).length;
+  const [asks, veto, alone] = [count('asks'), count('veto'), count('alone')];
+  if (!asks && !veto && !alone) return 'Sin elegir: como digan sus instrucciones';
+  if (!veto && !alone) return asks === live.length ? 'Pregunta siempre' : `Pregunta antes en ${things(asks)}`;
+  if (!veto) return `Lo hace solo en ${things(alone)}`;
+  if (!alone) return `Lo hace salvo veto en ${things(veto)}`;
+  return `Solo en ${things(alone)}; salvo veto en ${things(veto)}`;
+}
