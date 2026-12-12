@@ -1709,6 +1709,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   add_team_review: { reach: 'not_a_setting' },
   agents_add_team_review: { reach: 'not_a_setting' },
   team_review_proposals: { reach: 'not_a_setting' },
+  note_stray_job: { reach: 'not_a_setting' },
   agent_chat: { reach: 'not_a_setting' },
   agent_repos_valid: { reach: 'not_a_setting' },
   agent_secret_env_valid: { reach: 'not_a_setting' },

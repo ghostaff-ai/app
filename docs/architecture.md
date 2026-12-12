@@ -48,7 +48,7 @@ CI deploys each from its branch: migrations, runner, engine, app ([environments.
 
 ### The legacy engine
 
-Until they move, Órdago's agents run in `ghostaff-ai/agents`: Claude Code in a container, one Cloud Run job per agent in Órdago's own project `ordago-agents`, each with its own service account, roles on `ordago-prod` and secrets, reporting by Telegram and to the engine. The engine knows them as agents with runner `ordago_job` and only starts their job and writes their report into the thread. They do **not** use the organisation's AI accounts from Conexiones: they read Órdago's Claude token from `ordago-agents`' Secret Manager. Moving them is [ordago-agents-in-ghostaff.md](plans/ongoing/ordago-agents-in-ghostaff.md).
+Until they move, Órdago's agents run in `ghostaff-ai/agents`: Claude Code in a container, one Cloud Run job per agent in Órdago's own project `ordago-agents`, each with its own service account, roles on `ordago-prod` and secrets, reporting by Telegram and to the engine. The engine knows them as agents with runner `ordago_job` and only starts their job and writes their report into the thread. They do **not** use the organisation's AI accounts from Conexiones: they read Órdago's Claude token from `ordago-agents`' Secret Manager. Before it starts, a job asks `POST /runs/may-start` with its ID token; one whose account no agent row names is refused and does not run, and it (or a report from it) is noted in `stray_jobs` for Dirección's daily review ([agent-sheet.md](plans/ongoing/agent-sheet.md) slice 4). An engine it cannot reach lets it run. Moving them is [ordago-agents-in-ghostaff.md](plans/ongoing/ordago-agents-in-ghostaff.md).
 
 ## How an agent works
 

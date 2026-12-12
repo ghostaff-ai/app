@@ -71,8 +71,23 @@ export interface PastProposal {
   decidedAt: string | null;
 }
 
+/**
+ * A job of the legacy engine that tried to run without its agent row in Ghostaff (stray_jobs, agent-sheet.md
+ * slice 4): the job refuses to start, or ran on an image from before it asked, and nobody sees its work.
+ */
+export interface StrayJob {
+  slug: string | null;
+  /** An agent of the organisation has its slug: moved to our runner or to chat, its old timetable still on. */
+  alreadyInGhostaff: boolean;
+  account: string;
+  lastSeenAt: string;
+  times: number;
+}
+
 export interface TeamReport {
   agents: AgentHealth[];
+  /** Legacy jobs without their row seen in the last seven days; `times` counts attempts, retries included. */
+  strays: StrayJob[];
   aiAccounts: AiAccountHealth[];
   /** What the reviews proposed in the last NO_AGAIN_DAYS, newest first. */
   proposals: PastProposal[];
@@ -90,7 +105,11 @@ export interface TeamStore {
  * waiting, an agent nobody answers for) is the weekly review's, so the daily one does not repeat it every day.
  */
 export function worthADailyTurn(r: TeamReport): boolean {
-  return r.agents.some((a) => a.day.failed > 0 || a.daySkippedWhy.some((why) => !ROUTINE_HOLDS.includes(why))) || r.aiAccounts.some((x) => x.status !== 'ok');
+  return (
+    r.agents.some((a) => a.day.failed > 0 || a.daySkippedWhy.some((why) => !ROUTINE_HOLDS.includes(why))) ||
+    r.aiAccounts.some((x) => x.status !== 'ok') ||
+    r.strays.length > 0
+  );
 }
 
 /** Fires held back by design (another run going, the CI busy): no news for the daily review. */
@@ -133,14 +152,21 @@ export async function checkProposal(store: TeamStore, orgId: string, tool: strin
   return proposalRefusal(await store.proposals(orgId, new Date(now.getTime() - NO_AGAIN_DAYS * DAY_MS)), tool, input, now);
 }
 
+/** What both reviews say of a legacy job without its row (agent-sheet.md, slice 4). */
+const STRAYS_LINE =
+  'Si hay algo en old_system_without_ghostaff, nómbralo siempre: es un agente del sistema antiguo que intentó trabajar sin existir en Ghostaff, así que no arranca (o lo que hizo no lo ve nadie). Si ya está en Ghostaff (already_in_ghostaff), se pasó a otro motor y solo queda apagar su horario en el sistema antiguo: no hay que darlo de alta. Si no, lo da de alta en Ghostaff una persona del equipo técnico (org add-agents), o se apaga su horario en el sistema antiguo. times cuenta intentos, reintentos incluidos.';
+
 const DAILY = [
   'Es tu repaso diario del equipo: te lo lanza tu horario y nadie está esperando delante.',
   'Cuenta, para quien es propietario y en pocas líneas, solo lo que pida que alguien haga algo: un fallo que se repite (y su motivo), un agente que no trabaja cuando le toca, una decisión que lleva días esperando, alguien a quien no responde nadie, una cuenta de IA que falla o se agota. Con la cifra o la fecha que lo muestra.',
+  STRAYS_LINE,
 ];
+
 
 const WEEKLY = [
   'Es tu repaso semanal del equipo: te lo lanza tu horario y nadie está esperando delante.',
   'Mira la forma del equipo: si conviene añadir, juntar o quitar un agente, darle más trabajo a uno, o cambiar a quién responde o cuándo trabaja.',
+  STRAYS_LINE,
   'Un encargo va a un agente que ya existe, salvo que (a) lea texto de desconocidos (correo, comentarios, la web) y el otro guarde datos privados o actúe fuera, (b) responda de otro resultado, casi siempre ante otra persona, o (c) su oficio e instrucciones estorben al otro. Junta dos cuando leen lo mismo para las mismas personas, o cuando nadie sabe decir en una frase a cuál pedirle qué.',
 ];
 
@@ -175,6 +201,7 @@ function reportForModel(r: TeamReport) {
       oldest_waiting_days: a.oldestWaitingDays,
     })),
     ai_accounts: r.aiAccounts,
+    old_system_without_ghostaff: r.strays.map((x) => ({ agent: x.slug, already_in_ghostaff: x.alreadyInGhostaff, account: x.account, last_seen_at: x.lastSeenAt, times: x.times })),
     recent_proposals: r.proposals.map((p) => ({ label: p.label, status: p.status, proposed_on: p.createdAt.slice(0, 10), decided_on: p.decidedAt?.slice(0, 10) ?? null })),
   };
 }
@@ -204,9 +231,9 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
     async report(orgId, now) {
       const weekAgo = new Date(now.getTime() - 7 * DAY_MS).toISOString();
       const dayAgo = now.getTime() - DAY_MS;
-      const [seen, agents, members, runs, decisions, accounts, proposals] = await Promise.all([
+      const [seen, agents, members, runs, decisions, accounts, proposals, strays] = await Promise.all([
         admin.rpc('agents_every_member_sees', { target_org: orgId }).then((r) => new Set(((check(r) ?? []) as unknown[]).map(String))),
-        admin.from('agents').select('id, name, department, runner, schedule, reports_to').eq('org_id', orgId).order('created_at').then(check),
+        admin.from('agents').select('id, name, slug, department, runner, schedule, reports_to').eq('org_id', orgId).order('created_at').then(check),
         admin.from('memberships').select('user_id, display_name').eq('org_id', orgId).then(check),
         admin
           .from('agent_runs')
@@ -219,7 +246,13 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
         admin.from('decisions').select('agent_id, created_on').eq('org_id', orgId).is('answer', null).is('closed_at', null).limit(2000).then(check),
         admin.from('connections').select('provider, hint, label, status, status_reason, limits, position').eq('org_id', orgId).eq('kind', 'ai').order('position').then(check),
         store.proposals(orgId, new Date(now.getTime() - NO_AGAIN_DAYS * DAY_MS)),
+        admin.from('stray_jobs').select('identity, slug, last_seen_at, times').eq('org_id', orgId).gte('last_seen_at', weekAgo).order('last_seen_at', { ascending: false }).then(check),
       ]);
+      const strayRows = (strays ?? []) as Array<{ identity: string; slug: string | null; last_seen_at: string; times: number }>;
+      // A stray imported since is no longer one: the accounts an agent row now names, in any organisation.
+      const known = strayRows.length ? check(await admin.from('agents').select('job_identity').in('job_identity', strayRows.map((x) => x.identity))) : [];
+      const named = new Set(((known ?? []) as Array<{ job_identity: string }>).map((a) => a.job_identity.toLowerCase()));
+      const slugs = new Set(((agents ?? []) as Array<{ slug: string | null }>).map((a) => a.slug).filter(Boolean));
       const names = new Map(((members ?? []) as Array<{ user_id: string; display_name: string }>).map((m) => [m.user_id, m.display_name]));
       const allRuns = (runs ?? []) as RunRow[];
       const waiting = (decisions ?? []) as Array<{ agent_id: string | null; created_on: string }>;
@@ -259,6 +292,9 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
         });
       return {
         agents: health,
+        strays: strayRows
+          .filter((x) => !named.has(x.identity))
+          .map((x) => ({ slug: x.slug, alreadyInGhostaff: !!x.slug && slugs.has(x.slug), account: x.identity, lastSeenAt: x.last_seen_at, times: x.times })),
         aiAccounts: ((accounts ?? []) as Array<{ provider: string; hint: string; label: string | null; status: string; status_reason: string | null; limits: unknown }>).map((c) => ({
           name: c.label ?? `${c.provider} (${c.hint})`,
           status: c.status,

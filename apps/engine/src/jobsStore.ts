@@ -61,6 +61,9 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
       );
       return r?.runner === 'ordago_job' ? { project: r.job_project, region: r.job_region, name: r.job_name, identity: r.job_identity } : null;
     },
+    async noteStray(email, slug) {
+      check(await admin.rpc('note_stray_job', { caller: email, slug }));
+    },
     async agentByIdentity(email) {
       const r = check(
         await admin.from('agents').select(AGENT).eq('job_identity', email.toLowerCase()).eq('runner', 'ordago_job').maybeSingle(),

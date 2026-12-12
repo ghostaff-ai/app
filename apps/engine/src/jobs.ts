@@ -88,6 +88,11 @@ export interface JobStore {
   /** The agent whose job reports as this service account. */
   agentByIdentity(email: string): Promise<ChatAgent | null>;
   /**
+   * Notes a legacy job that asked or reported as `email` with no agent row (note_stray_job), for Dirección's
+   * daily review (agent-sheet.md, slice 4). Absent where nothing notes them.
+   */
+  noteStray?(email: string, slug: string | null): Promise<void>;
+  /**
    * A new «running» run. With a nonce (our runner) it throws RunBusy while another of the agent's runs is
    * going; `deadlineAt` is when the tick stops waiting for its report.
    */
@@ -328,6 +333,31 @@ async function recordRunUse(chat: ChatDeps, agent: ChatAgent, run: RunRecord, re
 const decisionLines = (ds: RunReport['decisions']) =>
   ds.length ? ['', ds.length === 1 ? 'Te he dejado una decisión en Hoy:' : `Te he dejado ${ds.length} decisiones en Hoy:`, ...ds.map((d) => `• ${d.question}`)] : [];
 
+/** Notes a job with no agent row; failing to costs the note, never the refusal it goes with. */
+async function noteStray(deps: JobDeps, caller: string, slug: string | null) {
+  try {
+    await deps.jobs.noteStray?.(caller, slug);
+  } catch (e) {
+    log.error('engine.run.stray.note.failed', { error: e });
+  }
+}
+
+/** What a legacy job sends before it starts: its agent's slug, as its definition names it. */
+const SLUG = /^[a-z][a-z0-9_-]{0,40}$/;
+
+/**
+ * A legacy job asking, before it starts, whether Ghostaff knows it (agent-sheet.md, slice 4): its agent row
+ * names its service account. One it does not know is refused, and noted for Dirección's daily review; the job
+ * does not start (ghostaff-ai/agents, arranque/ghostaff.py). Our runner never asks: its runs start here.
+ */
+export async function mayStart(deps: JobDeps, caller: string, body: unknown): Promise<{ agent: string }> {
+  const slug = typeof (body as { agente?: unknown })?.agente === 'string' && SLUG.test((body as { agente: string }).agente) ? (body as { agente: string }).agente : null;
+  const agent = await deps.jobs.agentByIdentity(caller);
+  if (agent) return { agent: agent.name };
+  await noteStray(deps, caller, slug);
+  throw new Refusal(403, 'not_in_ghostaff', 'no agent row names this account: import it into Ghostaff before it runs');
+}
+
 /**
  * A job's report at the end of a run. `caller` is the service account the
  * Google ID token proved; it has to be the one registered for the run's agent.
@@ -339,7 +369,10 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
   const ours = !!deps.runner && caller === deps.runner.job.identity.toLowerCase();
   const reporter = ours ? await runnerReporter(chat, deps, report.run, report.nonce) : null;
   const agent = reporter?.agent ?? (await deps.jobs.agentByIdentity(caller));
-  if (!agent) throw new Refusal(403, 'not_allowed', 'no agent reports as this account');
+  if (!agent) {
+    await noteStray(deps, caller, null);
+    throw new Refusal(403, 'not_allowed', 'no agent reports as this account');
+  }
 
   let run: RunRecord;
   if (reporter) {

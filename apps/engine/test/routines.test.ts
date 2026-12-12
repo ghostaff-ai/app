@@ -481,6 +481,7 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
         oldestWaitingDays: null,
       },
     ],
+    strays: [],
     aiAccounts: [{ name: 'Claude', status: 'ok', why: null, limits: null }],
     proposals: [],
   });
