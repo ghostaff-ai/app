@@ -1433,6 +1433,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   is_member: { reach: 'not_a_setting' },
   is_owner: { reach: 'not_a_setting' },
   list_agent_access: { reach: 'not_a_setting' },
+  agent_chat_members: { reach: 'not_a_setting' },
   may_change_routine: { reach: 'not_a_setting' },
   messages_notify: { reach: 'not_a_setting' },
   notify_owners: { reach: 'not_a_setting' },

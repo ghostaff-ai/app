@@ -98,6 +98,7 @@ export default function AppLayout() {
         <Stack.Screen name="chat/[agent]" options={{ title: '' }} />
         <Stack.Screen name="general" options={{ title: 'General' }} />
         <Stack.Screen name="archivos" options={{ title: 'Archivos' }} />
+        <Stack.Screen name="info" options={{ title: 'Info. del chat' }} />
         <Stack.Screen name="tareas-programadas/[agent]" options={{ title: 'Tareas programadas' }} />
         <Stack.Screen name="tarea-programada" options={{ ...modal, title: 'Nueva tarea programada' }} />
         <Stack.Screen name="guia/[id]" options={{ title: '' }} />

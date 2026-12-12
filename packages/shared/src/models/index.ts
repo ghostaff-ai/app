@@ -399,6 +399,14 @@ export const AGENT_LEVELS = ['none', 'read', 'talk'] as const;
 export type AgentLevel = (typeof AGENT_LEVELS)[number];
 
 /** One member's level on one agent, as its owners see it. */
+/** Someone in an agent's chat: whoever may see the agent, and whether they write («talk») or only read. */
+export interface ChatMember {
+  userId: string;
+  displayName: string;
+  role: MembershipRole;
+  level: Exclude<AgentLevel, 'none'>;
+}
+
 export interface AgentAccess {
   userId: string;
   displayName: string;

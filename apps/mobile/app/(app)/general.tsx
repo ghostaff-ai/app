@@ -137,7 +137,16 @@ export default function General() {
             </View>
           ),
           headerTitle: () => (
-            <View testID="general-header" className="flex-row items-center" style={{ maxWidth: 260 }}>
+            <Pressable
+              testID="general-header"
+              accessibilityRole="button"
+              accessibilityLabel="General"
+              accessibilityHint="Abre la información del chat: quién está y cómo participa"
+              onPress={() => router.push(chatId ? `/info?thread=${chatId}` : '/info')}
+              hitSlop={8}
+              className="flex-row items-center active:opacity-60"
+              style={{ maxWidth: 260 }}
+            >
               <GroupFace person={others[0] ? { name: others[0].displayName, id: others[0].userId } : null} ghost={mainGhost} />
               <View className="ml-2 flex-shrink">
                 <Text className="font-display text-base text-ink" numberOfLines={1}>
@@ -147,7 +156,7 @@ export default function General() {
                   {typingNow ?? atWork ?? people}
                 </Text>
               </View>
-            </View>
+            </Pressable>
           ),
         }}
       />

@@ -56,6 +56,8 @@ const SCREEN_RULES: [RegExp, UsageScreen][] = [
   [/^\/decision\//, 'decision'],
   [/^\/bandeja\//, 'decision'],
   [/^\/chat\//, 'chat'],
+  // A chat's info is part of that chat.
+  [/^\/info$/, 'chat'],
   [/^\/conversacion\//, 'conversacion'],
   [/^\/general$/, 'general'],
   [/^\/agente\/[^/]+\/ajustes$/, 'agente_ajustes'],

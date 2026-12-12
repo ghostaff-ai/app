@@ -1,5 +1,5 @@
 import { describeError } from '@ghostaff/shared';
-import { type AgentLevel, type ChatMessage, type ChatThread, isVoicePart, messageText, type OrgMember, type Reaction } from '@ghostaff/shared';
+import { type AgentLevel, type ChatMember, type ChatMessage, type ChatThread, isVoicePart, messageText, type OrgMember, type Reaction } from '@ghostaff/shared';
 import type { Typing } from '@ghostaff/shared/services';
 import {
   askAgent,
@@ -15,6 +15,7 @@ import {
   type EngineAccess,
   getAgentDraftByThread,
   getThread,
+  listChatMembers,
   listMembers,
   listMessages,
   listMessagesBackTo,
@@ -88,6 +89,13 @@ export function useThreads(orgId: string | null, agentId?: string) {
 export function useMembers(orgId: string | null) {
   const fetch = useCallback(() => listMembers(supabase, orgId!), [orgId]);
   const { data, ...rest } = useLoad<OrgMember[]>(orgId ? fetch : null, []);
+  return { members: data, ...rest };
+}
+
+/** Who is in an agent's chat (its info screen): everyone who may see it, owners first. */
+export function useChatMembers(agentId: string | null) {
+  const fetch = useCallback(() => listChatMembers(supabase, agentId!), [agentId]);
+  const { data, ...rest } = useLoad<ChatMember[]>(agentId ? fetch : null, []);
   return { members: data, ...rest };
 }
 
