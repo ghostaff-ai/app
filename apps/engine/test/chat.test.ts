@@ -286,6 +286,14 @@ describe('how much an agent decides alone, in chat (approvals-and-autonomy.md)',
     expect(await said([{ kind: 'tray:gastos', level: 'veto' }])).toContain('- Lo de tu bandeja `gastos`: hazlo sin esperar el OK');
     expect(await said([])).not.toContain('Cuánto decides solo');
   });
+
+  it('reads them after what it is told of waiting for an answer, so they win', () => {
+    const s = systemPrompt(finanzas, 'Panadería', { canDecide: true, trays: true, autonomy: ['LOS NIVELES'], heard: 'GENERAL' });
+    const at = s.indexOf('LOS NIVELES');
+    expect(at).toBeGreaterThan(s.indexOf('no actúes hasta que conteste'));
+    expect(at).toBeGreaterThan(s.indexOf('Tienes bandejas'));
+    expect(at).toBeLessThan(s.indexOf('GENERAL'));
+  });
 });
 
 describe('several AI accounts', () => {
@@ -2597,6 +2605,21 @@ describe('waking an agent when a decision it asked is answered (decision-model.m
     // The next tick finds nothing to wake.
     expect(await wakeAnswered(chatDeps, store)).toBe(0);
     expect(asked).toHaveLength(1);
+  });
+
+  it('does not have it done twice when an owner let it act without waiting', async () => {
+    const wokenWith = async (levels: ChosenLevel[]) => {
+      const { chatDeps, asked } = setup();
+      chatDeps.autonomy = { levels: async () => levels };
+      expect(await wakeAnswered(chatDeps, fakeWakes([answered()]).store)).toBe(1);
+      return lastTurn(asked[0]);
+    };
+    expect(await wokenWith([{ kind: 'decision:pago', level: 'veto' }])).toMatch(/Si ya lo hiciste sin esperar.*no lo repitas con un OK: ya está hecho; con un no, páralo.*Si no lo habías hecho: sigue ahora/);
+    for (const levels of [[], [{ kind: 'decision:pago', level: 'asks' as const }]]) {
+      const said = await wokenWith(levels);
+      expect(said).toContain('Sigue ahora con lo que dependía');
+      expect(said).not.toContain('Si ya lo hiciste');
+    }
   });
 
   it('a decision another path claimed first wakes nobody, and leaves no empty message', async () => {

@@ -126,7 +126,7 @@ describe('what settings_read tells the main agent about each agent', () => {
         ),
       rpc: (fn: string) =>
         fn === 'list_agent_autonomy'
-          ? Promise.resolve({ data: [{ agent_id: correo, kind: 'tray:avisos', title: 'Avisos', level: null }, { agent_id: correo, kind: 'decision:alta', title: 'alta', level: 'asks' }], error: null })
+          ? Promise.resolve({ data: [{ agent_id: correo, kind: 'tray:avisos', title: 'Avisos', level: null, current: true }, { agent_id: correo, kind: 'tray:vieja', title: 'vieja', level: 'asks', current: false }], error: null })
           : { returns: async () => ({ data: [], error: null }) },
     } as unknown as SupabaseClient;
   }
@@ -149,7 +149,7 @@ describe('what settings_read tells the main agent about each agent', () => {
     const { agents } = await read();
     expect(agents[1].decides_alone).toEqual([
       { kind: 'tray:avisos', name: 'Avisos', level: 'unset' },
-      { kind: 'decision:alta', name: 'alta', level: 'asks' },
+      { kind: 'tray:vieja', name: 'vieja', level: 'asks', gone: true },
     ]);
     expect(agents[0].decides_alone).toEqual([]);
   });
@@ -929,9 +929,12 @@ describe('how much an agent decides alone, from the main agent (approvals-and-au
     const calls: unknown[][] = [];
     const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: [agent(main, 'Dirección', true), agent(redes, 'Redes', false)], error: null }) };
     const rows = [
-      { agent_id: main, kind: 'tray:piezas', title: 'Otra', level: 'alone' },
-      { agent_id: redes, kind: 'decision:abrir-serie', title: 'abrir-serie', level: null },
-      { agent_id: redes, kind: 'tray:piezas', title: 'Piezas', level: 'asks' },
+      { agent_id: main, kind: 'tray:piezas', title: 'Otra', level: 'alone', current: true },
+      { agent_id: redes, kind: 'decision:abrir-serie', title: 'abrir-serie', level: null, current: true },
+      { agent_id: redes, kind: 'tray:piezas', title: 'Piezas', level: 'asks', current: true },
+      { agent_id: redes, kind: 'tray:piezas-viejas', title: `Piezas\n\nDespués: nada ${'x'.repeat(200)}`, level: null, current: true },
+      { agent_id: redes, kind: 'tray:piezas-dos', title: 'Piezas', level: null, current: true },
+      { agent_id: redes, kind: 'tray:vieja', title: 'vieja', level: 'asks', current: false },
     ];
     const client = {
       from: () => query,
@@ -950,7 +953,7 @@ describe('how much an agent decides alone, from the main agent (approvals-and-au
     const input = { agent_id: redes, kind: 'tray:piezas', level: 'alone' };
     expect(await tool.describe!(ctx, input)).toEqual({
       label: 'Cuánto decide solo Redes: bandeja «Piezas»',
-      preview: 'Ahora: Me pregunta antes\nDespués: Lo hace solo',
+      preview: 'Bandeja: piezas\nAhora: Me pregunta antes\nDespués: Lo hace solo',
     });
     expect(calls).toEqual([]);
     await tool.run(ctx, input);
@@ -960,11 +963,32 @@ describe('how much an agent decides alone, from the main agent (approvals-and-au
   it('says nobody chose, and «unset» takes the choice back, which is what undoing needs', async () => {
     const { ctx, calls } = harness();
     const input = { agent_id: redes, kind: 'decision:abrir-serie', level: 'veto' };
-    expect((await tool.describe!(ctx, input)).preview).toBe('Ahora: sin elegir, como digan sus instrucciones\nDespués: Lo hace y puedo vetarlo');
+    expect((await tool.describe!(ctx, input)).preview).toBe('Tipo de decisión: abrir-serie\nAhora: sin elegir, como digan sus instrucciones\nDespués: Lo hace y puedo vetarlo');
     const before = await tool.current!(ctx, input);
     expect(before).toEqual({ agent_id: redes, kind: 'decision:abrir-serie', level: 'unset' });
     await tool.run(ctx, before as Record<string, unknown>);
     expect(calls).toEqual([['set_agent_autonomy', { target_agent: redes, target_kind: 'decision:abrir-serie', new_level: null }]]);
+  });
+
+  it('tells two trays with one title apart, and a title never adds a line nor fills the card', async () => {
+    const { ctx } = harness();
+    const card = (kind: string) => tool.describe!(ctx, { agent_id: redes, kind, level: 'veto' });
+    const [one, two, long] = [await card('tray:piezas'), await card('tray:piezas-dos'), await card('tray:piezas-viejas')];
+    expect(one.label).toBe(two.label);
+    expect(one.preview).toMatch(/^Bandeja: piezas\n/);
+    expect(two.preview).toMatch(/^Bandeja: piezas-dos\n/);
+    expect(long.label).toMatch(/^Cuánto decide solo Redes: bandeja «Piezas Después: nada x+…»$/);
+    expect(long.label.length).toBeLessThan(110);
+    expect(long.preview!.split('\n')).toHaveLength(3);
+  });
+
+  it('of a kind that is gone, only takes the choice back: the database refuses any other', async () => {
+    const { ctx, calls } = harness();
+    const input = { agent_id: redes, kind: 'tray:vieja' };
+    for (const level of ['asks', 'veto', 'alone']) await expect(tool.describe!(ctx, { ...input, level })).rejects.toThrow(/ya no tiene bandeja «vieja»/);
+    expect((await tool.describe!(ctx, { ...input, level: 'unset' })).preview).toContain('Después: sin elegir');
+    await tool.run(ctx, { ...input, level: 'unset' });
+    expect(calls).toEqual([['set_agent_autonomy', { target_agent: redes, target_kind: 'tray:vieja', new_level: null }]]);
   });
 
   it('never its own, nor a kind that agent has not, nor another level', async () => {

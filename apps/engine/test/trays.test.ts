@@ -210,14 +210,16 @@ describe('trayTools', () => {
   const deps = (db: ReturnType<typeof store>) => ({ store: db.s, memberName: async () => 'Ana' });
   const NEW = 'titulo: Radar\nacciones: [{ id: embudo, etiqueta: Al embudo }, { id: descartar, etiqueta: Descartar }]\nelementos:\n  - { id: asesmus, titulo: Asesmus }\n';
 
+  const waits = async () => null;
+
   it('tells a chat agent how to keep its trays', () => {
     expect(trayLines().join('\n')).toContain(`Míralas con ${TRAY_VIEW} y guárdalas con ${TRAY_WRITE}`);
   });
 
   it('lists the trays, or says there are none, and reads one whole', async () => {
     const db = store();
-    expect((await trayTools(deps(db), repo({}).r, ctx).run(TRAY_VIEW, {})).content).toContain('Aún no tienes bandejas');
-    const t = trayTools(deps(db), repo({ [PATH]: RADAR }).r, ctx);
+    expect((await trayTools(deps(db), repo({}).r, ctx, waits).run(TRAY_VIEW, {})).content).toContain('Aún no tienes bandejas');
+    const t = trayTools(deps(db), repo({ [PATH]: RADAR }).r, ctx, waits);
     expect((await t.run(TRAY_VIEW, {})).content).toBe('- radar: «Radar», 2 esperan, 1 con respuesta, 1 mal escritos');
     const one = (await t.run(TRAY_VIEW, { nombre: 'radar' })).content;
     expect(one).toContain('# Lo escribe Comercial');
@@ -228,16 +230,33 @@ describe('trayTools', () => {
   it('commits a good tray signed for whom it works, and projects it at once', async () => {
     const db = store();
     const { r, commits } = repo({});
-    const out = await trayTools(deps(db), r, ctx).run(TRAY_WRITE, { nombre: 'radar', yaml: NEW });
+    const out = await trayTools(deps(db), r, ctx, waits).run(TRAY_WRITE, { nombre: 'radar', yaml: NEW });
     expect(out).toEqual({ content: 'Guardada: «Radar», 1 elemento esperando respuesta. Ya se ve en Decisiones.', isError: false });
     expect(commits).toEqual([{ message: `bandejas: ${PATH} (Comercial (por Ana))`, files: [{ path: PATH, content: NEW }] }]);
     expect(db.set.map((t) => [t.name, t.items.map((i) => i.itemId)])).toEqual([['radar', ['asesmus']]]);
   });
 
+  it('says not to wait for a tray an owner left it to decide, and to wait in any other', async () => {
+    const save = async (level: 'asks' | 'veto' | 'alone') => {
+      const asked: string[] = [];
+      const t = trayTools(deps(store()), repo({}).r, ctx, async (name) => (asked.push(name), level));
+      const out = await t.run(TRAY_WRITE, { nombre: 'radar', yaml: NEW });
+      expect(asked).toEqual(['radar']);
+      return out.content;
+    };
+    expect(await save('asks')).toBe('Guardada: «Radar», 1 elemento esperando respuesta. Ya se ve en Decisiones.');
+    for (const level of ['veto', 'alone'] as const) {
+      const said = await save(level);
+      expect(said).not.toContain('esperando respuesta');
+      expect(said).toContain('hazlo ya');
+      expect(said).toContain('Si luego te dan el OK, no lo repitas: ya está hecho.');
+    }
+  });
+
   it('saves nothing with an item wrong, an answer the agent wrote, or an answer it would drop', async () => {
     const db = store();
     const { r, commits } = repo({ [PATH]: RADAR });
-    const t = trayTools(deps(db), r, ctx);
+    const t = trayTools(deps(db), r, ctx, waits);
     const bad = await t.run(TRAY_WRITE, { nombre: 'radar', yaml: `${NEW}  - { id: roto }\n` });
     expect(bad).toEqual({ content: 'No la guardo, el elemento 2: «roto»: falta titulo. Corrígelo y vuelve a guardarla entera.', isError: true });
     const forged = await t.run(TRAY_WRITE, { nombre: 'radar', yaml: `${NEW}  - { id: otro, titulo: O, respuesta: { accion: embudo } }\n` });

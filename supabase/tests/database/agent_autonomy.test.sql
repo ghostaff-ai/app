@@ -2,7 +2,7 @@
 -- only an owner chooses, only for a kind that agent has, never for a rule; nothing chosen is nothing
 -- stored; whoever sees the agent reads it, another organisation never does, and nobody writes the table.
 begin;
-select plan(22);
+select plan(25);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -71,16 +71,26 @@ select throws_ok($$ select public.set_agent_autonomy('30000000-0000-0000-0000-00
 set local role anon;
 select throws_ok($$ select public.set_agent_autonomy('30000000-0000-0000-0000-000000000001', 'tray:piezas', 'alone') $$, '42501', null, 'anon is refused');
 
--- The tray leaves the record: its level still shows, and can be taken back.
+-- A tray leaves the record: a 'veto' goes with it, and nobody has chosen when one of that name comes back.
 reset role;
-delete from public.trays where name = 'piezas';
+delete from public.trays where name in ('piezas', 'contratos');
+select results_eq($$ select kind, level from public.agent_autonomy $$, $$ values ('tray:contratos', 'asks') $$,
+  'a level that lets an agent act goes with its tray; an «asks» stays');
+insert into public.trays (org_id, agent_id, name, title, actions, sha) values
+  ('10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'piezas', 'Piezas',
+   '[{"id":"si","label":"Sí"},{"id":"no","label":"No"}]', 's3');
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
 select results_eq(
-  $$ select title, level from public.list_agent_autonomy('10000000-0000-0000-0000-000000000001') where kind = 'tray:piezas' $$,
-  $$ values ('piezas', 'veto') $$, 'a level outlives its tray, in sight');
-select lives_ok($$ select public.set_agent_autonomy('30000000-0000-0000-0000-000000000001', 'tray:piezas', null) $$, 'an owner takes the choice back');
-select is((select count(*)::int from public.agent_autonomy where agent_id = '30000000-0000-0000-0000-000000000001'), 0, '... and nothing is stored');
+  $$ select kind, title, level, current from public.list_agent_autonomy('10000000-0000-0000-0000-000000000001') where kind like 'tray:%' order by kind $$,
+  $$ values ('tray:contratos', 'contratos', 'asks', false), ('tray:piezas', 'Piezas', null, true) $$,
+  'a tray that comes back starts with nobody''s choice, and an «asks» without its tray shows as gone');
+select throws_ok($$ select public.set_agent_autonomy('30000000-0000-0000-0000-000000000002', 'tray:contratos', 'veto') $$,
+  '22023', 'this agent has nothing of that kind', 'a kind that is gone takes no new level');
+select lives_ok($$ select public.set_agent_autonomy('30000000-0000-0000-0000-000000000002', 'tray:contratos', null) $$, 'an owner takes the choice back');
+select is((select count(*)::int from public.agent_autonomy), 0, '... and nothing is stored');
+
+select throws_ok($$ truncate public.agent_autonomy $$, '42501', null, 'nobody empties the table');
 
 select * from finish();
 rollback;

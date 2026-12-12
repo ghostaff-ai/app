@@ -14,14 +14,14 @@ describe('how much an agent decides alone', () => {
   it('lists each kind with its level: none when nobody chose, or when this build does not know it', async () => {
     const calls: Array<[string, unknown]> = [];
     const rows = [
-      { agent_id: agent, kind: 'tray:piezas', title: 'Piezas', level: 'veto' },
-      { agent_id: agent, kind: 'decision:abrir-serie', title: 'abrir-serie', level: null },
-      { agent_id: agent, kind: 'tray:radar', title: 'Radar', level: 'someday' },
+      { agent_id: agent, kind: 'tray:piezas', title: 'Piezas', level: 'veto', current: true },
+      { agent_id: agent, kind: 'decision:abrir-serie', title: 'abrir-serie', level: null, current: true },
+      { agent_id: agent, kind: 'tray:radar', title: 'Radar', level: 'someday', current: false },
     ];
-    expect((await listAgentAutonomy(client(rows, calls), 'o1')).map((a) => [a.agentId, a.kind, a.title, a.level])).toEqual([
-      [agent, 'tray:piezas', 'Piezas', 'veto'],
-      [agent, 'decision:abrir-serie', 'abrir-serie', null],
-      [agent, 'tray:radar', 'Radar', null],
+    expect((await listAgentAutonomy(client(rows, calls), 'o1')).map((a) => [a.agentId, a.kind, a.title, a.level, a.current])).toEqual([
+      [agent, 'tray:piezas', 'Piezas', 'veto', true],
+      [agent, 'decision:abrir-serie', 'abrir-serie', null, true],
+      [agent, 'tray:radar', 'Radar', null, false],
     ]);
     expect(calls).toEqual([['list_agent_autonomy', { target_org: 'o1' }]]);
   });

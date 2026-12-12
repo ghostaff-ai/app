@@ -252,7 +252,7 @@ export const SETTING_TOOLS: SettingTool[] = [
           keys: setups.find((x) => x.agentId === a.id)?.keys ?? [],
           repos: setups.find((x) => x.agentId === a.id)?.repos ?? [],
           member_default: a.memberDefault,
-          decides_alone: autonomy.filter((x) => x.agentId === a.id).map((x) => ({ kind: x.kind, name: x.title, level: x.level ?? 'unset' })),
+          decides_alone: autonomy.filter((x) => x.agentId === a.id).map((x) => ({ kind: x.kind, name: x.title, level: x.level ?? 'unset', ...(x.current ? {} : { gone: true }) })),
           reports_to: a.reportsTo ? { user_id: a.reportsTo, name: members.find((m) => m.userId === a.reportsTo)?.displayName ?? null } : null,
           access: access[i]?.filter((p) => p.role !== 'owner').map((p) => ({ user_id: p.userId, name: p.displayName, level: p.level })) ?? undefined,
         })),
@@ -462,7 +462,8 @@ export const SETTING_TOOLS: SettingTool[] = [
       'Propose how much another agent decides alone in one kind of thing it leaves to a person: one of its trays or one class of decision it opens ' +
       "(kind, from decides_alone in settings_read, as it is there). level: 'asks' (nothing happens without a person's OK), 'veto' (it does it unless a person says no), " +
       "'alone' (it does it and tells afterwards), or 'unset' to take the choice back, so it goes on as its instructions say. " +
-      'It is what the agent is told from its next turn or run on; it gives it no new tool or account. You cannot change your own.',
+      'It is what the agent is told from its next turn or run on; it gives it no new tool or account. ' +
+      'At any level, a decision of high importance (importancia: alta) still waits for a person. A kind marked gone takes only unset. You cannot change your own.',
     input_schema: {
       type: 'object',
       properties: {
@@ -478,7 +479,8 @@ export const SETTING_TOOLS: SettingTool[] = [
       const { agent, now, level } = await agentAutonomy(ctx, input);
       return {
         label: `Cuánto decide solo ${agent.name}: ${autonomyThing(now)}`,
-        preview: `Ahora: ${autonomyWords(now.level)}\nDespués: ${autonomyWords(level)}`,
+        // Its real name, which tells two trays apart: the title in the label is whatever the agent wrote.
+        preview: `${autonomyName(now)}\nAhora: ${autonomyWords(now.level)}\nDespués: ${autonomyWords(level)}`,
       };
     },
     async run(ctx, input) {
@@ -1404,10 +1406,23 @@ async function agentAutonomy(ctx: SettingsContext, input: Record<string, unknown
   const level = oneOf(input, 'level', [...AUTONOMY_LEVELS, 'unset'] as const);
   const now = (await listAgentAutonomy(ctx.client, ctx.orgId)).find((x) => x.agentId === agent.id && x.kind === input.kind);
   if (!now) throw new SettingError(`${agent.name} no deja nada de ese tipo para una persona: usa un kind de su decides_alone en settings_read.`);
+  if (!now.current && level !== 'unset') {
+    throw new SettingError(`${agent.name} ya no tiene ${autonomyThing(now)}: solo se puede quitar lo elegido (level «unset»).`);
+  }
   return { agent, now, level: level === 'unset' ? null : level };
 }
 
-const autonomyThing = (a: AgentAutonomy) => (a.kind.startsWith('tray:') ? `bandeja «${a.title}»` : `decisiones de «${a.title}»`);
+/** The agent's own words, on one line and short enough to leave the rest of the card in sight. */
+const shortLine = (s: string, max: number) => {
+  const line = s.replace(/\s+/g, ' ').trim();
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+};
+
+const autonomyThing = (a: AgentAutonomy) => `${a.kind.startsWith('tray:') ? 'bandeja' : 'decisiones de'} «${shortLine(a.title, 60)}»`;
+
+/** What the kind names, as the agent's files do: the tray's file name, or the `tipo`. */
+const autonomyName = (a: AgentAutonomy) =>
+  `${a.kind.startsWith('tray:') ? 'Bandeja' : 'Tipo de decisión'}: ${shortLine(a.kind.slice(a.kind.indexOf(':') + 1), 200)}`;
 
 const autonomyWords = (level: AutonomyLevel | null) => (level ? AUTONOMY_NAMES[level] : 'sin elegir, como digan sus instrucciones');
 
@@ -1492,6 +1507,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   set_agent_autonomy: { reach: 'agent', tool: 'settings_agent_autonomy' },
   list_agent_autonomy: { reach: 'not_a_setting' },
   agent_kinds: { reach: 'not_a_setting' },
+  forget_tray_autonomy: { reach: 'not_a_setting' },
   agents_default_reports_to: { reach: 'not_a_setting' },
   memberships_clear_reports_to: { reach: 'not_a_setting' },
   set_ai_order: { reach: 'agent', tool: 'settings_ai_order' },

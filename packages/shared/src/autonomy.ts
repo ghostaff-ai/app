@@ -22,6 +22,8 @@ export interface AgentAutonomy {
   title: string;
   /** Null while nobody chose. */
   level: AutonomyLevel | null;
+  /** The agent still has it; false for an `asks` whose tray is gone, which can only be taken back. */
+  current: boolean;
 }
 
 /** A level this build knows; null for nobody's choice or one it doesn't know. */

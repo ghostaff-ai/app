@@ -8,11 +8,12 @@ import { type AgentAutonomy, autonomyLevel, type AutonomyLevel } from '../autono
 export async function listAgentAutonomy(client: SupabaseClient, orgId: string): Promise<AgentAutonomy[]> {
   const { data, error } = await client.rpc('list_agent_autonomy', { target_org: orgId });
   if (error) throw error;
-  return ((data ?? []) as Array<{ agent_id: string; kind: string; title: string; level: string | null }>).map((r) => ({
+  return ((data ?? []) as Array<{ agent_id: string; kind: string; title: string; level: string | null; current: boolean }>).map((r) => ({
     agentId: r.agent_id,
     kind: r.kind,
     title: r.title,
     level: autonomyLevel(r.level),
+    current: r.current,
   }));
 }
 

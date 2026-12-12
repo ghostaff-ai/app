@@ -53,14 +53,21 @@ Two ways out, both wrong for the long term:
    a rule. Owners choose and take back with `set_agent_autonomy`; `list_agent_autonomy` gives the kinds and levels
    of the agents one may see. The main agent reads them in `settings_read` (`decides_alone`) and proposes a change with
    `settings_agent_autonomy`, which an owner approves, never for itself.
-   The agent is told its chosen levels (`apps/engine/src/autonomy.ts`) in each chat turn and at the start of each
-   run; if they can't be read, it is told to leave for an OK what it usually does. **This is an instruction, not a
+   The agent is told its chosen levels (`apps/engine/src/autonomy.ts`) in each chat turn, at the start of each run
+   and again when a paused run carries on (the levels then, which replace the ones it started with). The section
+   wins over what its tools say of waiting: `pedir_decision`'s result and a saved tray's say not to wait for a kind
+   at `veto` or `alone`, and the turn that wakes it with an answer says not to do again what it already did. Nobody
+   choosing says nothing; the one exception is levels that can't be read, when every agent is told to leave for an OK
+   what it usually does. **At any level, a decision of high importance (`importancia: alta`) waits for a person**
+   (Álvaro, 2026-12-12): also only an instruction, since the agent marks the importance itself.
+   A tray that goes takes its `veto` or `alone` with it (trigger `forget_tray_autonomy`), so one that comes back by
+   that name starts unset; an `asks` stays, shown as gone, and only takes `unset`. **This is an instruction, not a
    lock**: nothing stops an agent that ignores it. A required OK is enforced by the customer's system asking
    `GET /answers` (PR 3). A legacy agent (`ordago_job`) hears it only when a person writes to it: Cloud Scheduler
    starts its timetable runs without the engine.
    **Left:**
    - The row on the agent's sheet (agent-sheet.md), with `listAgentAutonomy` and `setAgentAutonomy`. Until then only
-     the main agent's proposal sets a level.
+     the main agent's proposal sets a level, and so nobody can set the main agent's own: it never proposes its own.
    - Dirección's weekly review (agent-sheet.md slice 3) proposes a step up from the streak (`AUTONOMY_STREAK`).
 3. **Órdago's publisher asks Ghostaff** (`ordago-app/ordago-reels`): before publishing a piece that needs an OK, it
    reads the answer from Ghostaff with Órdago's read key, stored in `ordago-prod`'s Secret Manager; a series «unless

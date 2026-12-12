@@ -40,7 +40,7 @@ import { log, nameOnly } from './log';
 import { runToolsLine } from './runTools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, type MemoryPlace, OWN_MEMORY_FILES, runMemoryLines } from './memory';
 import { type NoSpare, SPARE, type SpareStore, spareOf } from './spareCredit';
-import { readAutonomy } from './autonomy';
+import { autonomyLines, readLevels, resumedAutonomyLines } from './autonomy';
 import { type UnreadFiles, unreadLines } from './unreadFiles';
 
 /** What an agent on our runner runs with (its row in `agents`). */
@@ -1097,6 +1097,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     log.error('engine.run.unread.read.failed', { error: nameOnly(e) });
     return null;
   });
+  const levels = await readLevels(chat.autonomy, agent.id);
   return {
     run: run.id,
     slug: agent.slug,
@@ -1117,7 +1118,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       // Read only when the runner could not carry on the conversation: then it starts over, told so.
       resumed: (run.resumes ?? 0) > 0,
       extra: run.origin === 'fill',
-      autonomy: await readAutonomy(chat.autonomy, agent.id),
+      autonomy: autonomyLines(levels),
       unread,
     }),
     model: agent.model,
@@ -1130,7 +1131,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     decisionsDir: DECISIONS_DIR,
     google,
     secrets: secrets.given,
-    resume: (run.resumes ?? 0) > 0 && run.resumePath ? { prompt: RESUME_PROMPT } : null,
+    resume: (run.resumes ?? 0) > 0 && run.resumePath ? { prompt: [RESUME_PROMPT, ...resumedAutonomyLines(levels)].join('\n') } : null,
     accountTools: toolsLine !== null,
   };
 }

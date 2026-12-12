@@ -5,7 +5,7 @@
 // the agent's message. The card and the deck are one decision: answering either
 // answers both. The record wins, as for every decision.
 
-import { type DecisionPart, isDecisionPart, isDecisionQuotePart, type MessagePart } from '@ghostaff/shared';
+import { type AutonomyLevel, type DecisionPart, isDecisionPart, isDecisionQuotePart, type MessagePart } from '@ghostaff/shared';
 import {
   BLOCK_TYPES,
   decisionBlocksFormat,
@@ -22,6 +22,7 @@ import {
   writeDecision,
 } from '@ghostaff/shared/record';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { dontWait } from './autonomy';
 import type { AgentTools, ToolOutcome, ToolSpec } from './tools';
 
 export const DECISION_TOOL = 'pedir_decision';
@@ -69,7 +70,7 @@ export function decisionToolSpec(): ToolSpec {
       `or 2 to ${MAX_OPTIONS} \`opciones\` with \`recomienda\` set to the id of the one you would pick. ` +
       'Mark `importancia: alta` only when getting it wrong is costly to undo. All text in Spanish. ' +
       'When a picture decides it faster than words, draw it in `bloques`: prices or amounts compared as `barras`, a trend as `serie`, two or three numbers as `cifra`, a comparison of several columns as `tabla`; never a figure you do not have. ' +
-      'After it, say in one line that it waits for their answer, and do not act on it until they answer.\n' +
+      'After it, say in one line that it waits for their answer, and do not act on it until they answer, unless what you are told of how much you decide alone says otherwise for that `tipo`.\n' +
       decisionGuide(),
     input_schema: {
       type: 'object',
@@ -229,6 +230,8 @@ export async function proposeDecision(
   at: { orgId: string; agentId: string; messageId: string; propone: string; area: string; today: string },
   input: unknown,
   already: readonly DecisionPart[],
+  /** How much the agent decides alone in this class of decision, as an owner chose (autonomy.ts). */
+  levelFor: (tipo: string) => Promise<AutonomyLevel | null>,
 ): Promise<{ part?: DecisionPart; outcome: ToolOutcome }> {
   if (already.length >= MAX_DECISIONS) return fail(`Ya hay ${MAX_DECISIONS} decisiones en este mensaje: espera a que las contesten.`);
   let d: Omit<RecordDecision, 'id'>;
@@ -246,11 +249,13 @@ export async function proposeDecision(
     decision: (id) => writeDecision({ id, ...d }),
   });
   if (!opened) return fail('Esta organización todavía no tiene registro donde guardar decisiones: pregunta en el texto de tu mensaje.');
+  // One of high importance waits for a person at any level.
+  const go = d.importancia === 'alta' ? null : dontWait(await levelFor(d.tipo));
   const part: DecisionPart = { type: 'decision', decisionId: opened.decisionId, question: d.pregunta };
   return {
     part,
     outcome: {
-      content: `Decisión abierta: «${d.pregunta}». Está en tu mensaje y en Decisiones. Di en una línea que espera su respuesta; no actúes hasta que la tengas.${skippedBlocksNote((input as { bloques?: unknown } | null)?.bloques)}`,
+      content: `Decisión abierta: «${d.pregunta}». Está en tu mensaje y en Decisiones. ${go ?? 'Di en una línea que espera su respuesta; no actúes hasta que la tengas.'}${skippedBlocksNote((input as { bloques?: unknown } | null)?.bloques)}`,
       isError: false,
     },
   };

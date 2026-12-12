@@ -7,6 +7,7 @@
 // decision is claimed once (`agent_woken_at`, set in one statement), so each answer wakes its agent at most once.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { readLevels } from './autonomy';
 import { type ChatDeps, speakUnasked } from './chat';
 import { briefOf, type DecisionBrief, decisionLine } from './decisionAsks';
 import { log, nameOnly } from './log';
@@ -37,12 +38,16 @@ export interface DecisionWakeStore {
 const BATCH = 50;
 const STEP = 'Retomando';
 
-/** The engine's words to the agent: what was answered, and to go on with it. */
-export function wakeLine(briefs: DecisionBrief[]): string {
+/**
+ * The engine's words to the agent: what was answered, and to go on with it. `mayBeDone`: an owner chose how much it
+ * decides alone in something (autonomy.ts), so it may have acted without waiting, whatever the level is by now.
+ */
+export function wakeLine(briefs: DecisionBrief[], mayBeDone: boolean): string {
   const answered = briefs.map((b) => decisionLine(b, 'mine', b.question)).join(' ');
   return (
     `[Ghostaff: acaban de responder a lo que pediste decidir. ${answered} ` +
-    'Sigue ahora con lo que dependía de esa respuesta, sin repetirla: hazlo si puedes, o di en una o dos frases qué vas a hacer y cuándo. ' +
+    (mayBeDone ? 'Si ya lo hiciste sin esperar, porque ahí decides tú, no lo repitas con un OK: ya está hecho; con un no, páralo o deshaz lo que aún puedas. Si no lo habías hecho: ' : '') +
+    `${mayBeDone ? 'sigue' : 'Sigue'} ahora con lo que dependía de esa respuesta, sin repetirla: hazlo si puedes, o di en una o dos frases qué vas a hacer y cuándo. ` +
     `Si no queda nada que hacer ni que decir, contesta exactamente ${NOTHING_NEW}.]`
   );
 }
@@ -102,7 +107,8 @@ async function wake(deps: ChatDeps, store: DecisionWakeStore, group: AnsweredDec
     await deps.chat.deleteMessage(replyId);
     return false;
   }
-  const line = wakeLine(group.filter((d) => claimed.has(d.id)).map((d) => d.brief));
+  const levels = await readLevels(deps.autonomy, agent.id);
+  const line = wakeLine(group.filter((d) => claimed.has(d.id)).map((d) => d.brief), levels === null || levels.some((l) => l.level !== 'asks'));
   const said = await speakUnasked(deps, thread, agent, replyId, line, who, STEP);
   if (said.ok && isNothingNew(said.text)) {
     await deps.chat.deleteMessage(replyId);
