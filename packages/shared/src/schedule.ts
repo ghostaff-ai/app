@@ -1,7 +1,7 @@
 // An agent's own timetable (agents.schedule): a cron line, Madrid time (AGENT_SCHEDULE_TIMEZONE). Its
 // definition gives the first one; then a person or Dirección changes it with set_agent_schedule, from
 // fields (ScheduleWhen), never a typed cron (agent-sheet.md, slice 2). The database builds the line from
-// the fields (public.schedule_cron, 20261212900000_agent_schedule.sql) exactly as scheduleCron does here;
+// the fields (public.schedule_cron, 20261212950000_agent_schedule.sql) exactly as scheduleCron does here;
 // scheduleWhen reads a line back into fields for the editor, and describeSchedule turns a line into the
 // words its sheet shows («Martes y viernes, 8:30»). A line it cannot say plainly is null, and the screen
 // says only that it has its own timetable. Routines, which people make, are fields and have describeWhen.
