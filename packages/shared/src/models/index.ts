@@ -364,6 +364,8 @@ export interface Agent {
   secrets: Record<string, string>;
   /** On our runner: whether it gets extra runs while the organisation's subscription has spare weekly use (agents.fills_spare). */
   fillsSpare: boolean;
+  /** The one member it answers to (agents.reports_to): they get everything it says in its chat. Null when that person left. */
+  reportsTo: string | null;
   createdAt: string;
 }
 

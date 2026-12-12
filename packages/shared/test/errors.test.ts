@@ -92,3 +92,15 @@ describe('withTimeout', () => {
     vi.useRealTimers();
   });
 });
+
+describe('who an agent answers to (agent-sheet.md)', () => {
+  it.each([
+    ['this agent answers to that person: choose someone else first', /responde ante esa persona/],
+    ['that person cannot see this agent', /no puede ver este agente/],
+    ['that person is not a member of this organisation', /ya no está en la empresa/],
+  ])('%s says what to do, not to retry', (message, text) => {
+    const said = describeError({ message, code: '22023' });
+    expect(said.text).toMatch(text);
+    expect(said.retry).toBe(false);
+  });
+});

@@ -620,6 +620,54 @@ describe('extra runs from spare weekly use (spareCredit.ts)', () => {
   });
 });
 
+describe('who an agent answers to (agent-sheet.md)', () => {
+  const tool = SETTING_TOOLS.find((t) => t.name === 'settings_agent_reports_to')!;
+  const main = '20000000-0000-0000-0000-000000000001';
+  const finanzas = '20000000-0000-0000-0000-000000000002';
+  const ana = '00000000-0000-0000-0000-00000000000a';
+  const bea = '00000000-0000-0000-0000-00000000000b';
+  const agents = [
+    { id: main, org_id: 'o', name: 'Dirección', ghost: 'secretaria', is_main: true, department: 'direccion', member_default: 'talk', runner: 'chat', accounts: null, reports_to: ana, created_at: '' },
+    { id: finanzas, org_id: 'o', name: 'Finanzas', ghost: 'finanzas', is_main: false, department: 'finanzas', member_default: 'read', runner: 'ghostaff', accounts: null, reports_to: ana, created_at: '' },
+  ];
+  const members = [
+    { user_id: ana, display_name: 'Ana', role: 'owner' },
+    { user_id: bea, display_name: 'Bea', role: 'member' },
+  ];
+  const ctxWith = () => {
+    const query = (rows: unknown[]) => {
+      const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data: rows, error: null }) };
+      return q;
+    };
+    const calls: unknown[] = [];
+    const client = {
+      from: (table: string) => query(table === 'memberships' ? members : agents),
+      rpc: async (...a: unknown[]) => (calls.push(a), { data: null, error: null }),
+    } as unknown as SupabaseClient;
+    return { ctx: { client, orgId: 'o', agentId: main } as SettingsContext, calls };
+  };
+
+  it('is a setting the main agent proposes and an owner approves', () => {
+    expect(DATABASE_FUNCTIONS.set_agent_reports_to).toEqual({ reach: 'agent', tool: 'settings_agent_reports_to' });
+    expect(tool.writes).toBe(true);
+  });
+
+  it('shows who now and who after, and sets it through the function the screen calls', async () => {
+    const { ctx, calls } = ctxWith();
+    const card = await tool.describe!(ctx, { agent_id: finanzas, user_id: bea });
+    expect(card).toEqual({ label: 'Finanzas responde ante Bea', preview: 'Ahora: Ana\nDespués: Bea' });
+    await tool.run(ctx, { agent_id: finanzas, user_id: bea });
+    expect(calls).toEqual([['set_agent_reports_to', { target_agent: finanzas, person: bea }]]);
+  });
+
+  it('refuses someone who is not a member, and an agent of another organisation', async () => {
+    const { ctx, calls } = ctxWith();
+    await expect(tool.describe!(ctx, { agent_id: finanzas, user_id: '00000000-0000-0000-0000-00000000000c' })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.run(ctx, { agent_id: '20000000-0000-0000-0000-000000000009', user_id: bea })).rejects.toBeInstanceOf(SettingError);
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('keys an agent gets (secrets-from-the-app.md, slice 2)', () => {
   const tool = SETTING_TOOLS.find((t) => t.name === 'settings_agent_keys')!;
   const main = '20000000-0000-0000-0000-000000000001';

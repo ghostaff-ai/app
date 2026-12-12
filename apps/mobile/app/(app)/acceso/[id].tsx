@@ -53,7 +53,7 @@ export default function Acceso() {
 
   return (
     <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16">
-      <Stack.Screen options={{ title: 'Quién puede' }} />
+      <Stack.Screen options={{ title: 'Quién lo ve' }} />
       <ListSection
         footer={
           others.length === 0

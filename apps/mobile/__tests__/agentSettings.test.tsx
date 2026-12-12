@@ -1,43 +1,73 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import AjustesDelAgente from '@/app/(app)/agente/[id]/ajustes';
+import { seenLine, toolsLine, whenLine } from '@/lib/agentSheet';
 
-// An agent's settings, behind the gear on top of its page.
+// An agent's sheet, behind the gear on top of its page (agent-sheet.md).
 
 let mockRole: 'owner' | 'member' = 'owner';
 let mockLevel: 'talk' | 'read' = 'talk';
-const agent = { id: 'a1', orgId: 'o1', name: 'Cuentas', ghost: 'finanzas', department: 'finanzas', runner: 'chat', isMain: false };
+let mockFailMembers = false;
+const agent = {
+  id: 'a1',
+  orgId: 'o1',
+  name: 'Cuentas',
+  ghost: 'finanzas',
+  department: 'finanzas',
+  runner: 'ghostaff',
+  isMain: false,
+  schedule: '30 9 * * 1',
+  accounts: ['google'],
+  secrets: { BUNQ: 'bunq' },
+  reportsTo: 'u2',
+  fillsSpare: false,
+};
+const members = [
+  { userId: 'u1', displayName: 'Ana', role: 'owner' },
+  { userId: 'u2', displayName: 'Bea', role: 'member' },
+];
+const access = [
+  { userId: 'u1', displayName: 'Ana', role: 'owner', level: 'talk', isDefault: false },
+  { userId: 'u2', displayName: 'Bea', role: 'member', level: 'read', isDefault: true },
+];
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), dismissTo: jest.fn() },
   Stack: { Screen: () => null },
-  useFocusEffect: jest.fn(),
+  // Once, as on arriving at the screen.
+  useFocusEffect: (f: () => void) => require('react').useEffect(() => f(), []),
   useLocalSearchParams: () => ({ id: 'a1' }),
 }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', role: mockRole } }) }));
-jest.mock('@/lib/hooks/useChat', () => ({ useMyLevels: () => ({ levels: { a1: mockLevel }, reload: jest.fn() }) }));
+const mockReload = jest.fn();
+jest.mock('@/lib/hooks/useChat', () => ({ useMyLevels: () => ({ levels: { a1: mockLevel }, reload: mockReload }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
-jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({ getAgent: jest.fn(async () => agent), deleteAgent: jest.fn() }));
+jest.mock('@ghostaff/shared/services', () =>
+  require('@/test/fakeServices').fakeServices({
+    getAgent: async () => agent,
+    listMembers: async () => {
+      if (mockFailMembers) throw new Error('boom');
+      return members;
+    },
+    listRoutines: async () => [{ id: 'r1', title: 'Cierre', paused: false, kind: 'monthly', weekdays: [], monthDay: 2, hour: 9, minute: 0 }],
+    listAgentAccess: async () => access,
+    deleteAgent: jest.fn(),
+  }),
+);
 
-describe('an agent’s settings', () => {
-  it('gives an owner everything: routines, memory, who may, tools and removing it', async () => {
-    mockRole = 'owner';
-    mockLevel = 'talk';
-    await render(<AjustesDelAgente />);
-    expect(await screen.findByText('Tareas programadas')).toBeOnTheScreen();
-    expect(screen.getByText('Memoria')).toBeOnTheScreen();
-    expect(screen.getByText('Quién puede')).toBeOnTheScreen();
-    expect(screen.getByText('Herramientas')).toBeOnTheScreen();
-    expect(screen.getByText('Quitar del equipo')).toBeOnTheScreen();
-  });
+describe('an agent’s sheet', () => {
+  beforeEach(() => jest.requireMock('expo-router').router.push.mockClear());
 
-  it('gives someone who may only read it its memory, and says what they may do', async () => {
+  it('shows someone who may only read it the same facts, without changing them', async () => {
     mockRole = 'member';
     mockLevel = 'read';
     await render(<AjustesDelAgente />);
-    expect(await screen.findByText('Memoria')).toBeOnTheScreen();
-    expect(screen.queryByText('Tareas programadas')).toBeNull();
-    expect(screen.queryByText('Quién puede')).toBeNull();
-    expect(screen.getByText('Puedes ver a Cuentas.')).toBeOnTheScreen();
+    expect(await screen.findByText('Bea')).toBeOnTheScreen();
+    expect(screen.getByText('Puedes ver a Cuentas')).toBeOnTheScreen();
+    expect(screen.queryByText('Quién lo ve')).toBeNull();
+    expect(screen.queryByText('Quitar del equipo')).toBeNull();
+    fireEvent.press(screen.getByText('Responde ante'));
+    fireEvent.press(screen.getByText('Cuándo trabaja'));
+    expect(jest.requireMock('expo-router').router.push).not.toHaveBeenCalled();
   });
 
   it('gives anyone who sees it their own notifications from it', async () => {
@@ -46,5 +76,58 @@ describe('an agent’s settings', () => {
     await render(<AjustesDelAgente />);
     fireEvent.press(await screen.findByText('Notificaciones'));
     expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/agente/a1/notificaciones');
+  });
+
+  it('says a line could not be read instead of a value that may be false', async () => {
+    mockRole = 'member';
+    mockLevel = 'read';
+    mockFailMembers = true;
+    try {
+      await render(<AjustesDelAgente />);
+      expect(await screen.findAllByText('No se ha podido leer')).toHaveLength(2);
+      expect(screen.queryByText('Nadie todavía')).toBeNull();
+      expect(screen.queryByText('Solo cuando se lo piden')).toBeNull();
+    } finally {
+      mockFailMembers = false;
+    }
+  });
+
+  it('shows an owner every line with its value, and opens each to change it', async () => {
+    mockRole = 'owner';
+    mockLevel = 'talk';
+    await render(<AjustesDelAgente />);
+    expect(await screen.findByText('Bea')).toBeOnTheScreen();
+    expect(screen.getByText('Cada lunes, 9:30 · Cierre: el día 2 de cada mes, 9:00')).toBeOnTheScreen();
+    expect(await screen.findByText('Propietarios, Bea')).toBeOnTheScreen();
+    expect(screen.getByText('Google · 1 clave')).toBeOnTheScreen();
+    expect(screen.getByText('Quitar del equipo')).toBeOnTheScreen();
+    fireEvent.press(screen.getByText('Responde ante'));
+    expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/responsable/a1');
+    fireEvent.press(screen.getByText('Quién lo ve'));
+    expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/acceso/a1');
+  });
+});
+
+describe('the sheet’s lines', () => {
+  it('says when it works, from its own timetable and its live tasks', () => {
+    expect(whenLine({ schedule: null }, [])).toBe('Solo cuando se lo piden');
+    expect(whenLine({ schedule: '*/5 * * * *' }, [])).toBe('Con su propio horario');
+    const task = { title: 'A', paused: false, kind: 'days', weekdays: [1, 2, 3, 4, 5, 6, 7], monthDay: null, hour: 8, minute: 0 } as never;
+    const paused = { ...(task as object), paused: true } as never;
+    expect(whenLine({ schedule: null }, [task, paused])).toBe('A: cada día, 8:00');
+    expect(whenLine({ schedule: '0 10 * * *' }, [task, task])).toBe('Cada día, 10:00 · 2 tareas programadas');
+  });
+
+  it('says what it works with', () => {
+    expect(toolsLine({ accounts: null, secrets: {} })).toBe('Todas salvo bancos y brokers');
+    expect(toolsLine({ accounts: [], secrets: { A: 'x', B: 'x', C: 'y' } })).toBe('Ninguna cuenta · 2 claves');
+  });
+
+  it('says who sees it', () => {
+    const owner = { userId: 'u1', displayName: 'Ana', role: 'owner', level: 'talk', isDefault: false } as const;
+    const p = (n: string, level: 'none' | 'read') => ({ userId: n, displayName: n, role: 'member' as const, level, isDefault: false });
+    expect(seenLine([owner, p('Bea', 'none')])).toBe('Solo quien es propietario');
+    expect(seenLine([owner, p('Bea', 'read'), p('Carla', 'read')])).toBe('Propietarios, Bea y Carla');
+    expect(seenLine([owner, p('Bea', 'read'), p('Carla', 'read'), p('Dani', 'read')])).toBe('Propietarios, Bea y 2 personas más');
   });
 });

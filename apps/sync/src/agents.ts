@@ -29,6 +29,7 @@ const PLACES: Record<string, { name: string; ghost: string; department: string }
   legal: { name: 'Legal', ghost: 'base', department: 'legal' },
   producto: { name: 'Producto', ghost: 'base', department: 'producto' },
   desarrollo: { name: 'Desarrollo', ghost: 'base', department: 'producto' },
+  releaser: { name: 'Releaser', ghost: 'base', department: 'producto' },
   comercial: { name: 'Comercial', ghost: 'base', department: 'marketing' },
   organico: { name: 'Orgánico', ghost: 'redes', department: 'marketing' },
   seo: { name: 'SEO', ghost: 'redes', department: 'marketing' },

@@ -1598,6 +1598,7 @@ interface AgentRow {
   accounts: string[] | null;
   secrets?: Record<string, string> | null;
   fills_spare?: boolean | null;
+  reports_to?: string | null;
   created_at: string;
 }
 
@@ -1616,11 +1617,12 @@ export function agentFromRow(r: AgentRow): Agent {
     accounts: r.accounts ?? null,
     secrets: r.secrets ?? {},
     fillsSpare: r.fills_spare ?? false,
+    reportsTo: r.reports_to ?? null,
     createdAt: r.created_at,
   };
 }
 
-const AGENT_COLUMNS = 'id, org_id, name, ghost, is_main, department, member_default, runner, description, schedule, accounts, secrets, fills_spare, created_at';
+const AGENT_COLUMNS = 'id, org_id, name, ghost, is_main, department, member_default, runner, description, schedule, accounts, secrets, fills_spare, reports_to, created_at';
 
 /** The organisation's agents, oldest first. */
 export async function listAgents(client: SupabaseClient, orgId: string): Promise<Agent[]> {
@@ -1751,6 +1753,12 @@ export async function setAgentKeys(client: SupabaseClient, agentId: string, name
  */
 export async function setAgentFillsSpare(client: SupabaseClient, agentId: string, fills: boolean): Promise<void> {
   const { error } = await client.rpc('set_agent_fills_spare', { target_agent: agentId, fills });
+  if (error) throw error;
+}
+
+/** Who an agent answers to: one member who may see it, who then gets everything it says in its chat. Owners only. */
+export async function setAgentReportsTo(client: SupabaseClient, agentId: string, userId: string): Promise<void> {
+  const { error } = await client.rpc('set_agent_reports_to', { target_agent: agentId, person: userId });
   if (error) throw error;
 }
 
