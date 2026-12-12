@@ -24,12 +24,10 @@ let mockTeam: {
 let mockDesktop = false;
 jest.mock('@/lib/tabs', () => ({ useTabScreenTop: () => 0 }));
 jest.mock('@/lib/layout', () => ({ ...jest.requireActual('@/lib/layout'), useIsDesktop: () => mockDesktop }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() }, useFocusEffect: jest.fn() }));
+jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: jest.fn() }));
 jest.mock('@/components/chat/Message', () => ({ Avatar: () => null }));
 jest.mock('@/lib/hooks/useTeam', () => ({ useTeam: () => mockTeam }));
 jest.mock('@/lib/hooks/useTeamCards', () => ({ useTeamCards: () => mockCards }));
-let mockTrayCount = 0;
-jest.mock('@/lib/hooks/useTrays', () => ({ useTrayCount: () => ({ count: mockTrayCount, reload: async () => {} }) }));
 // The drafts left half made have their own test (OpenDrafts.test.tsx).
 jest.mock('@/components/team/OpenDrafts', () => ({ OpenDrafts: () => null }));
 
@@ -58,7 +56,6 @@ const general: ChatThread = {
 beforeEach(() => {
   mockDesktop = false;
   jest.mocked(router.push).mockClear();
-  jest.mocked(router.navigate).mockClear();
   mockCards = { photos: new Map(), runs: new Map(), failed: false, reload: jest.fn(async () => {}) };
   mockTeam = {
     active: space,
@@ -166,33 +163,14 @@ describe('TeamBoard', () => {
     expect(screen.queryByTestId('general')).toBeNull();
   });
 
-  it('says on top how many decisions wait for you, all agents together, and opens Decisiones', async () => {
+  it('says what waits only on the agents’ cards, with no banner on top', async () => {
     mockTeam.decisions = [
       { id: 'd1', answer: null, agent: { id: 'c', name: 'Cuentas', ghost: 'finanzas' } } as Decision,
       { id: 'd2', answer: null, agent: null } as Decision,
-      { id: 'd3', answer: 'yes', agent: { id: 's', name: 'Secretaría', ghost: 'secretaria' } } as unknown as Decision,
     ];
     await render(<TeamBoard />);
-    expect(screen.getByText('Te esperan 2 decisiones')).toBeOnTheScreen();
-    await fireEvent.press(screen.getByTestId('team-waiting'));
-    expect(router.navigate).toHaveBeenCalledWith('/decisiones');
-  });
-
-  it('counts the items waiting in the agents’ trays in the banner too', async () => {
-    mockTeam.decisions = [{ id: 'd1', answer: null, agent: null } as Decision];
-    mockTrayCount = 40;
-    await render(<TeamBoard />);
-    expect(screen.getByText('Te esperan 1 decisión y 40 por revisar')).toBeOnTheScreen();
-    mockTeam.decisions = [];
-    mockTrayCount = 1;
-    await render(<TeamBoard />);
-    expect(screen.getByText('Te espera 1 por revisar')).toBeOnTheScreen();
-    mockTrayCount = 0;
-  });
-
-  it('has no banner when nothing waits', async () => {
-    mockTeam.decisions = [];
-    await render(<TeamBoard />);
+    expect(screen.getAllByText(/^Te espera/)).toHaveLength(1);
+    expect(screen.queryByText(/Te esperan/)).toBeNull();
     expect(screen.queryByTestId('team-waiting')).toBeNull();
   });
 
