@@ -62,7 +62,8 @@ const SCREEN_RULES: [RegExp, UsageScreen][] = [
   // A chat's info is part of that chat.
   [/^\/info$/, 'chat'],
   [/^\/conversacion\//, 'conversacion'],
-  [/^\/general$/, 'general'],
+  // Bringing another app's chat into General is part of it.
+  [/^\/(general|importar-chat)$/, 'general'],
   [/^\/agente\/[^/]+\/ajustes$/, 'agente_ajustes'],
   [/^\/agente\/[^/]+\/memoria(\/|$)/, 'agente_memoria'],
   [/^\/agente\/[^/]+\/notificaciones$/, 'notificaciones'],
