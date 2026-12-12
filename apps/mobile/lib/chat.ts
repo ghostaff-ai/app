@@ -133,6 +133,14 @@ export function showAuthors(messages: ChatMessage[]): boolean[] {
   });
 }
 
+/** How long a silenced chat stays quiet, said short: «para siempre», «hasta las 18:30», «hasta el 19 dic». */
+export function silencedFor(until: string | null, now = new Date()): string {
+  if (until === null) return 'para siempre';
+  const t = new Date(until);
+  if (todayIso(t) === todayIso(now)) return `hasta las ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`;
+  return `hasta el ${shortDate(todayIso(t))}`;
+}
+
 /**
  * General's chat for Equipo (general-chat.md): the people's chat, pinned
  * first, once the organisation has someone to talk to (two people or more).

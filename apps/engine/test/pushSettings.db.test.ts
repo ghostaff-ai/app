@@ -4,7 +4,7 @@
 // It makes its own organisation, agent and person, and removes them after.
 
 import { randomUUID } from 'node:crypto';
-import { getPushSettings, setAgentFollow, setDailyPushHour, setPushPaused, setPushSwitch } from '@ghostaff/shared/services';
+import { getPushSettings, listChatMarks, setAgentFollow, setChatMute, setChatPinned, setChatUnread, setDailyPushHour, setPushPaused, setPushSwitch } from '@ghostaff/shared/services';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { supabaseOutboxStore } from '../src/notify';
@@ -53,7 +53,7 @@ describe.skipIf(!url || !key)('push settings, on Postgres', () => {
   const mine = async () => (await supabaseOutboxStore(admin).dailyCandidates()).filter((c) => c.userId === userId);
 
   it('starts with everything on and the summary at 9', async () => {
-    expect(await getPushSettings(person)).toEqual({ paused: false, dailyHour: 9, mutes: [], follows: [] });
+    expect(await getPushSettings(person)).toEqual({ paused: false, dailyHour: 9, mutes: [], follows: [], chatMutes: [] });
     expect(await mine()).toEqual([{ userId, timeZone: 'Europe/Madrid', dailyHour: 9, orgId, orgName: 'Avisos', waiting: 1 }]);
   });
 
@@ -61,7 +61,7 @@ describe.skipIf(!url || !key)('push settings, on Postgres', () => {
     await setPushSwitch(person, { orgId, agentId, kind: 'reply', on: false });
     await setDailyPushHour(person, 7);
     await setPushPaused(person, true);
-    expect(await getPushSettings(person)).toEqual({ paused: true, dailyHour: 7, mutes: [{ orgId, agentId, kind: 'reply' }], follows: [] });
+    expect(await getPushSettings(person)).toEqual({ paused: true, dailyHour: 7, mutes: [{ orgId, agentId, kind: 'reply' }], follows: [], chatMutes: [] });
     expect(await mine()).toEqual([]);
 
     await setPushPaused(person, false);
@@ -84,5 +84,59 @@ describe.skipIf(!url || !key)('push settings, on Postgres', () => {
 
   it('refuses an organisation the person is not in', async () => {
     await expect(setPushSwitch(person, { orgId: randomUUID(), agentId: null, kind: 'all', on: false })).rejects.toMatchObject({ code: '42501' });
+    await expect(setChatMute(person, { orgId: randomUUID(), agentId: null, length: 'always' })).rejects.toMatchObject({ code: '42501' });
+    await expect(setChatPinned(person, { orgId: randomUUID(), agentId, pinned: true })).rejects.toMatchObject({ code: '42501' });
+  });
+
+  // Equipo's «Silenciar» (chat-like-whatsapp.md, 2026-12-12): the push the engine drains is never queued while
+  // the chat is silenced, and is again once its end has passed.
+  it('queues no push from a silenced chat until its end passes', async () => {
+    const chat = await person.rpc('chat_with', { target_agent: agentId, body: 'Hola' });
+    if (chat.error) throw chat.error;
+    const threadId = (chat.data as { thread_id: string }).thread_id;
+    const reply = async () => {
+      const id = randomUUID();
+      const r = await admin.from('messages').insert({ id, thread_id: threadId, org_id: orgId, author_kind: 'agent', author_agent: agentId, author_name: 'Redes', parts: [], state: 'done' });
+      if (r.error) throw r.error;
+      const queued = await admin.from('push_outbox').select('id').eq('message_id', id).eq('user_id', userId);
+      if (queued.error) throw queued.error;
+      return queued.data.length;
+    };
+
+    expect(await reply()).toBe(1);
+    await setChatMute(person, { orgId, agentId, length: 'eight_hours' });
+    const { chatMutes } = await getPushSettings(person);
+    expect(chatMutes).toHaveLength(1);
+    expect(Date.parse(chatMutes[0]!.until!) - Date.now()).toBeGreaterThan(7.9 * 3_600_000);
+    expect(await reply()).toBe(0);
+
+    // Its end passes (the service role stands in for the clock).
+    const ended = await admin.from('push_mutes').update({ until: new Date(Date.now() - 60_000).toISOString() }).eq('user_id', userId).eq('kind', 'chat');
+    if (ended.error) throw ended.error;
+    expect((await getPushSettings(person)).chatMutes).toEqual([]);
+    expect(await reply()).toBe(1);
+
+    await setChatMute(person, { orgId, agentId, length: 'always' });
+    expect(await reply()).toBe(0);
+    await setChatMute(person, { orgId, agentId, length: null });
+    expect(await reply()).toBe(1);
+  });
+
+  it('pins, marks unread and reads the person\'s chats, theirs alone', async () => {
+    await setChatPinned(person, { orgId, agentId, pinned: true });
+    await setChatUnread(person, { orgId, agentId: null, unread: true });
+    await setChatMute(person, { orgId, agentId: null, length: 'week' });
+    const marks = await listChatMarks(person, orgId);
+    expect(marks).toEqual(
+      expect.arrayContaining([
+        { agentId, pinnedAt: expect.any(String), unread: false, muted: null },
+        { agentId: null, pinnedAt: null, unread: true, muted: expect.any(String) },
+      ]),
+    );
+    expect(marks).toHaveLength(2);
+    await setChatUnread(person, { orgId, agentId: null, unread: false });
+    await setChatPinned(person, { orgId, agentId, pinned: false });
+    await setChatMute(person, { orgId, agentId: null, length: null });
+    expect(await listChatMarks(person, orgId)).toEqual([]);
   });
 });

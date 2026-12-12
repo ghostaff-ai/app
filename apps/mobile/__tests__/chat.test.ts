@@ -1,5 +1,5 @@
 import type { Agent, ChatMessage, ChatThread } from '@ghostaff/shared';
-import { chatRows, plainLine, dayLabel, emojiOnly, firstSentence, generalChat, generalLastLine, groupSubtitle, noteLength, personColour, shortTime, showAuthors, timeOf } from '@/lib/chat';
+import { chatRows, plainLine, dayLabel, emojiOnly, firstSentence, generalChat, generalLastLine, groupSubtitle, noteLength, personColour, shortTime, showAuthors, silencedFor, timeOf } from '@/lib/chat';
 import { addMessage } from '@/lib/hooks/useChat';
 
 const agent = (id: string, ghost: Agent['ghost'], isMain = ghost === 'secretaria'): Agent => ({
@@ -181,5 +181,14 @@ describe('firstSentence', () => {
     const long = firstSentence(`${'palabra '.repeat(60)}fin.`);
     expect(long.length).toBeLessThanOrEqual(221);
     expect(long).toMatch(/palabra…$/);
+  });
+});
+
+describe('silencedFor', () => {
+  it('says how long a silenced chat stays quiet', () => {
+    const now = new Date(2026, 11, 12, 10, 0);
+    expect(silencedFor(null, now)).toBe('para siempre');
+    expect(silencedFor(new Date(2026, 11, 12, 18, 5).toISOString(), now)).toBe('hasta las 18:05');
+    expect(silencedFor(new Date(2026, 11, 19, 10, 0).toISOString(), now)).toMatch(/^hasta el 19 /);
   });
 });

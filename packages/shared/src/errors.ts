@@ -69,6 +69,7 @@ const KNOWN: readonly { match: RegExp; text: string }[] = [
   { match: /^too many organisations$/, text: 'Ya tienes demasiados espacios.' },
   { match: /^too many agents$/, text: 'Ya tienes demasiados agentes.' },
   { match: /^ten routines per person at most$/, text: 'Puedes tener diez rutinas como mucho.' },
+  { match: /^three pinned chats at most$/, text: 'Solo puedes fijar 3 chats.' },
   { match: /^already a member$/, text: 'Esa persona ya está en la empresa.' },
   { match: /^not an email$/, text: 'Eso no parece un correo.' },
   { match: /^decision already answered$/, text: 'Esta decisión ya está respondida.' },

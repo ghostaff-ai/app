@@ -93,4 +93,16 @@ describe('teamCards', () => {
     expect(cards.map((c) => c.agent.id)).toEqual(['hoy', 'viejo', 'ayer', 'main', 'callado']);
     expect(cards.map((c) => c.unread)).toEqual([true, false, false, false, false]);
   });
+
+  it('puts the chats the person pinned on top, in the order pinned, even before whoever is at work (chat-like-whatsapp.md)', () => {
+    const marks = [
+      { agentId: 'callado', pinnedAt: '2026-12-12T09:00:00Z', unread: true, muted: null },
+      { agentId: 'viejo', pinnedAt: '2026-12-12T08:00:00Z', unread: false, muted: 'always' as const },
+    ];
+    const cards = teamCards({ ...team, working: new Set(['ayer']), marks });
+    expect(cards.map((c) => c.agent.id)).toEqual(['viejo', 'callado', 'ayer', 'hoy', 'main']);
+    expect(cards.find((c) => c.agent.id === 'viejo')).toMatchObject({ pinned: true, muted: true, unread: false, hasThread: true });
+    // Marked «no leído», with no thread to open: unread all the same, but nothing to clear it with.
+    expect(cards.find((c) => c.agent.id === 'callado')).toMatchObject({ pinned: true, muted: false, unread: true, hasThread: false });
+  });
 });

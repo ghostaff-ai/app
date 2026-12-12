@@ -13,6 +13,7 @@ export { ArrowUpIcon as ArrowUp } from 'phosphor-react-native/src/icons/ArrowUp'
 export { ArrowUUpLeftIcon as ArrowUUpLeft } from 'phosphor-react-native/src/icons/ArrowUUpLeft';
 export { BankIcon as Bank } from 'phosphor-react-native/src/icons/Bank';
 export { BellIcon as Bell } from 'phosphor-react-native/src/icons/Bell';
+export { BellSlashIcon as BellSlash } from 'phosphor-react-native/src/icons/BellSlash';
 export { BrainIcon as Brain } from 'phosphor-react-native/src/icons/Brain';
 export { BuildingsIcon as Buildings } from 'phosphor-react-native/src/icons/Buildings';
 export { CameraIcon as Camera } from 'phosphor-react-native/src/icons/Camera';

@@ -1,4 +1,4 @@
-import { type Agent, type AgentPhoto, type AgentRun, type ChatThread, type Decision, type GoalBlock, goalPathAt } from '@ghostaff/shared';
+import { type Agent, type AgentPhoto, type AgentRun, type ChatMark, type ChatThread, type Decision, type GoalBlock, goalPathAt, markOf } from '@ghostaff/shared';
 import { isMainAgent, tellsNothing } from '@ghostaff/shared/services';
 import { firstSentence, plainLine } from '@/lib/chat';
 import { shortDate, todayIso } from '@/lib/format';
@@ -62,8 +62,14 @@ export function lastNews(agentName: string, run: AgentRun | undefined, chat: Cha
 export interface TeamCard {
   agent: Agent;
   tag: AgentTag;
-  /** Something in its chat the person hasn't read. */
+  /** Something in its chat the person hasn't read, or they marked it «no leído». */
   unread: boolean;
+  /** Pinned by the person: on top, in the order pinned (chat-like-whatsapp.md, 2026-12-12). */
+  pinned: boolean;
+  /** Silenced by the person, still holding. */
+  muted: boolean;
+  /** Its chat has a thread: only then can opening it clear a «no leído». */
+  hasThread: boolean;
   /** What it asks, while a decision of its waits: said instead of its news. */
   question: string | null;
   news: { text: string; at: string } | null;
@@ -71,9 +77,10 @@ export interface TeamCard {
 }
 
 /**
- * Equipo's cards, the latest thing that happened on top (Álvaro, 2026-12-12): whoever is at work now,
- * then by when each one's last news came, or its open question if that is later, and last those with
- * nothing to tell. Equal ones: the main agent, then by their ghost and name.
+ * Equipo's cards, the latest thing that happened on top (Álvaro, 2026-12-12): first the chats the person
+ * pinned, in the order pinned (`marks`, chat-like-whatsapp.md), then whoever is at work now, then by when
+ * each one's last news came, or its open question if that is later, and last those with nothing to tell.
+ * Equal ones: the main agent, then by their ghost and name.
  */
 export function teamCards(team: {
   agents: readonly Agent[];
@@ -82,26 +89,37 @@ export function teamCards(team: {
   working: ReadonlySet<string>;
   photos: ReadonlyMap<string, AgentPhoto>;
   runs: ReadonlyMap<string, AgentRun>;
+  /** The person's own pins, unread marks and silences. */
+  marks?: readonly ChatMark[];
 }): TeamCard[] {
+  const marks = team.marks ?? [];
   const waiting = waitingByAgent(team.decisions);
   const cards = team.agents.map((agent) => {
     const chat = team.threads.find((t) => t.agentId === agent.id && t.lastText !== null) ?? null;
     const asked = team.decisions.find((d) => !d.answer && d.agent?.id === agent.id);
     const news = lastNews(agent.name, team.runs.get(agent.id), chat);
     const working = team.working.has(agent.id);
+    const mark = markOf(marks, agent.id);
     const card: TeamCard = {
       agent,
       tag: agentTag({ waiting: waiting[agent.id] ?? 0, working }),
-      unread: chat?.unread ?? false,
+      unread: (chat?.unread ?? false) || mark.unread,
+      pinned: mark.pinnedAt !== null,
+      muted: mark.muted !== null,
+      hasThread: team.threads.some((t) => t.agentId === agent.id),
       question: asked ? plainLine(asked.question) : null,
       news,
       goal: cardGoal(team.photos.get(agent.id)),
     };
     const at = Math.max(news ? Date.parse(news.at) : 0, asked ? Date.parse(asked.createdOn) || 0 : 0);
-    return { card, at: working ? Infinity : at };
+    return { card, at: working ? Infinity : at, pinnedAt: mark.pinnedAt };
   });
   return cards
     .sort((a, b) => {
+      if (a.pinnedAt || b.pinnedAt) {
+        if (!a.pinnedAt || !b.pinnedAt) return a.pinnedAt ? -1 : 1;
+        if (a.pinnedAt !== b.pinnedAt) return a.pinnedAt.localeCompare(b.pinnedAt);
+      }
       if (a.at !== b.at) return b.at - a.at;
       const [x, y] = [a.card.agent, b.card.agent];
       return Number(isMainAgent(y)) - Number(isMainAgent(x)) || GHOST_ORDER.indexOf(x.ghost) - GHOST_ORDER.indexOf(y.ghost) || x.name.localeCompare(y.name);
