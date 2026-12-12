@@ -74,6 +74,8 @@ const KNOWN: readonly { match: RegExp; text: string }[] = [
   { match: /^decision already answered$/, text: 'Esta decisión ya está respondida.' },
   { match: /^decision is closed$/, text: 'Esta decisión ya está cerrada.' },
   { match: /^tray item already answered$/, text: 'Ya se respondió desde otro sitio.' },
+  { match: /^at most 20 live keys$/, text: 'Ya hay 20 claves activas: revoca una que no se use antes de crear otra.' },
+  { match: /^a key reads decisions or a tray of this organisation's agents$/, text: 'Una clave solo puede leer las decisiones o una bandeja de los agentes de esta empresa.' },
   { match: /^this answer needs a note$/, text: 'Esta respuesta lleva una nota: escribe qué habrías puesto.' },
   { match: /^tray item not found$/, text: 'Ya no está en la bandeja: el agente la ha cambiado.' },
   { match: /^not one of the tray's actions$/, text: 'Esa respuesta ya no está en la bandeja: el agente la ha cambiado.' },

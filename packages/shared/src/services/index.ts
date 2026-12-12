@@ -2989,6 +2989,7 @@ export async function forgetDevice(client: SupabaseClient, token: string): Promi
 }
 
 // Before settings: settings.ts imports this module back, and a test's fake of it reads what is defined by then.
+export * from './answerKeys';
 export * from './channels';
 export * from './pushSettings';
 export * from './settings';

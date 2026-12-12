@@ -102,7 +102,7 @@ function ChoiceBlock({ block, onAnswer, off }: { block: Extract<GuideBlock, { ty
   );
 }
 
-function CopyValueBlock({ label, value }: { label: string; value: string }) {
+export function CopyValueBlock({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {

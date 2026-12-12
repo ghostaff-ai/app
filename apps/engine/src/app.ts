@@ -17,6 +17,7 @@ import { connectMailSource, disconnectMailSource, type MyInvestorDeps } from './
 import { type BankDeps, disconnectBank, finishBankConnect, listBanks, startBankConnect } from './banks';
 import { type BrokerDeps, confirmLogin, connectLogin, disconnectLogin, reloginLogin } from './brokers';
 import { type ActionDeps, approveAction, rejectAction, undoAction } from './actions';
+import { type AnswersDeps, readAnswers } from './answers';
 import { CONNECTORS } from '@ghostaff/shared';
 import { agentHello, answerWaiting, type ChatDeps, replyInThread, resumeInThread } from './chat';
 import { offerInterview } from './interviewTurns';
@@ -104,6 +105,8 @@ export interface AppDeps extends Deps {
   transcriber?: Transcriber;
   /** Voice notes' per-person limit (30 an hour by default); injectable for tests. */
   transcribeLimiter?: NoteLimiter;
+  /** People's answers for a system outside Ghostaff, read with an owner's read key (answers.ts). */
+  answers?: AnswersDeps;
   /** Guides an agent starts to get an access (guides.ts); off when not configured. */
   guides?: GuideDeps;
   /** The drain of pushes the engine's own writes queued (notify.ts); off when push is. */
@@ -533,6 +536,13 @@ export function createApp(deps: AppDeps) {
         clearInterval(beat);
       }
     });
+  });
+
+  // People's answers, for a customer's own system with a read key, not a person's token (answers.ts).
+  const answerReads = deps.answers ? { ...deps.answers, limiter: deps.answers.limiter ?? new NoteLimiter({ max: 600 }) } : null;
+  app.get('/answers', async (c) => {
+    if (!answerReads) return c.json({ error: 'not_found' }, 404);
+    return c.json(await readAnswers(answerReads, c.req.header('Authorization'), c.req.query()));
   });
 
   app.use('*', async (c, next) => {

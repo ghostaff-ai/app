@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-12): a veto given in Ghostaff never reached Órdago's reels publisher; «what is the clean option long term? I'm okay with developing new infrastructure… okay also giving autonomy to the agent», then «go with all»
 **Gate:** none
-**Next:** PR 1, the durable record of answers and the endpoint a customer's system reads
+**Next:** PR 2, autonomy as a setting; then PR 3, Órdago's publisher asking Ghostaff with a read key
 
 ## Why
 
@@ -36,11 +36,16 @@ Two ways out, both wrong for the long term:
 
 ## PRs
 
-1. **The record of answers, and the key to read it.** A table of answers (`org_id`, the agent, the source: a
-   decision or a tray item with its tray and item id, the action, the note, who, when), written by
-   `answer_decision` and `answer_tray_item` in the same statement, kept when the item leaves; an undo is a row of its
-   own. Read keys per organisation (made by an owner, hashed, shown once, revocable), and an engine route
-   `GET /answers?tray=…&item=…` (or since a time) that a key reads. pgTAP: another organisation's key sees nothing.
+1. **The record of answers, and the key to read it** (done). `answers` (`20261212600000_answers_record.sql`):
+   a row per answer given in the app, to a decision (its id and record id) or a tray item (the tray's name and
+   the item's id in its file), with who, when, the action or option and the note; written by `answer_decision`
+   and `answer_tray_item` in the same call, marked `undone_at` by their undo, never touched by the sync;
+   backfilled from the answers on their rows that day. Members read their organisation's, of agents they may see.
+   `answer_keys` holds an owner's read keys by sha-256 only (`create_answer_key` returns the plain key once,
+   `revoke_answer_key`, `list_answer_keys`; never the agent's, rule 6). The engine's `GET /answers`
+   (`apps/engine/src/answers.ts`) reads with one, within its scope, by `agent`, `tray`, `item`, `since`,
+   `limit`. The app: Conexiones › «Claves de lectura», for owners. pgTAP `answers.test.sql`,
+   `answers.db.test.ts`.
 2. **Autonomy as a setting.** `agent_autonomy (agent_id, kind, level)`, `set_agent_autonomy` (owners), a
    `settings_agent_autonomy` tool, a line on the sheet; the kinds an agent has come from its trays and its decision
    kinds. Dirección's weekly review (agent-sheet.md slice 3) proposes a step up from the streak.
