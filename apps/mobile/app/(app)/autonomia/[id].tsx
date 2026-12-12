@@ -3,7 +3,7 @@ import type { Agent } from '@ghostaff/shared';
 import { getAgent, listAgentAutonomy, setAgentAutonomy } from '@ghostaff/shared/services';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { ErrorText, ListRow, ListSection, Loading, Notice } from '@/components/ui';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
@@ -12,6 +12,8 @@ import { supabase } from '@/lib/supabase';
 // leaves to a person, one of its trays or a class of decision it asks, with its level. An owner changes it
 // here with the same service function the main agent's settings_agent_autonomy calls (rule 6); everyone
 // else who sees the agent reads it. A pick shows at once and goes back if the database refuses it.
+// The picks of one kind are saved one after another, so the database keeps the last one picked; a refused one
+// goes back to what was last saved, and says why under its own kind.
 
 const CHOICES: { level: AutonomyLevel | null; title: string; subtitle?: string }[] = [
   { level: null, title: 'Sin elegir', subtitle: 'Como digan sus instrucciones' },
@@ -34,8 +36,12 @@ export default function Autonomia() {
   const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
   const [kinds, setKinds] = useState<AgentAutonomy[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The latest pick per kind: a failed save goes back only if nobody picked it again meanwhile.
+  const [refused, setRefused] = useState<{ kind: string; text: string } | null>(null);
+  // Per kind: the latest pick (a refused save goes back only if nobody picked it again meanwhile), the level
+  // the database last took, and the save in flight, which the next one waits for.
   const latest = useRef(new Map<string, number>());
+  const saved = useRef(new Map<string, AutonomyLevel | null>());
+  const saving = useRef(new Map<string, Promise<void>>());
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -43,7 +49,9 @@ export default function Autonomia() {
       const a = await getAgent(supabase, id);
       setAgent(a);
       if (!a) return;
-      setKinds((await listAgentAutonomy(supabase, a.orgId)).filter((k) => k.agentId === a.id));
+      const mine = (await listAgentAutonomy(supabase, a.orgId)).filter((k) => k.agentId === a.id);
+      saved.current = new Map(mine.map((k) => [k.kind, k.level]));
+      setKinds(mine);
       setError(null);
     } catch (e) {
       setError(describeError(e).text);
@@ -60,21 +68,26 @@ export default function Autonomia() {
   // Whoever set_agent_autonomy lets choose: an owner of the agent's company.
   const owner = active?.role === 'owner' && active.id === agent.orgId;
 
-  const pick = async (k: AgentAutonomy, level: AutonomyLevel | null) => {
+  const pick = (k: AgentAutonomy, level: AutonomyLevel | null) => {
     const mine = (latest.current.get(k.kind) ?? 0) + 1;
     latest.current.set(k.kind, mine);
     const put = (to: AutonomyLevel | null) => setKinds((all) => (all ?? []).map((x) => (x.kind === k.kind ? { ...x, level: to } : x)));
     put(level);
-    setError(null);
-    try {
-      await setAgentAutonomy(supabase, agent.id, k.kind, level);
-      // One taken back that the agent no longer has leaves the list.
-      if (!k.current && level === null) setKinds((all) => (all ?? []).filter((x) => x.kind !== k.kind));
-    } catch (e) {
-      if (latest.current.get(k.kind) !== mine) return;
-      put(k.level);
-      setError(`No se ha guardado. ${describeError(e).text}`);
-    }
+    setRefused(null);
+    const save = (saving.current.get(k.kind) ?? Promise.resolve()).then(async () => {
+      try {
+        await setAgentAutonomy(supabase, agent.id, k.kind, level);
+        saved.current.set(k.kind, level);
+        // One taken back that the agent no longer has leaves the list.
+        if (!k.current && level === null) setKinds((all) => (all ?? []).filter((x) => x.kind !== k.kind));
+      } catch (e) {
+        if (latest.current.get(k.kind) !== mine) return;
+        put(saved.current.get(k.kind) ?? null);
+        setRefused({ kind: k.kind, text: `No se ha guardado. ${describeError(e).text}` });
+      }
+    });
+    saving.current.set(k.kind, save);
+    return save;
   };
 
   return (
@@ -86,31 +99,33 @@ export default function Autonomia() {
         </Text>
       ) : null}
       {kinds.map((k) => (
-        <ListSection
-          key={k.kind}
-          header={heading(k)}
-          footer={k.current ? undefined : `${agent.name} ya no la tiene. Si vuelve a tenerla, empieza sin elegir.`}
-        >
-          {owner && k.current ? (
-            CHOICES.map((c) => (
+        <View key={k.kind} testID={`autonomy-section-${k.kind}`}>
+          <ListSection header={heading(k)} footer={k.current ? undefined : `${agent.name} ya no la tiene. Si vuelve a tenerla, empieza sin elegir.`}>
+            {owner && k.current ? (
+              CHOICES.map((c) => (
+                <ListRow
+                  key={c.title}
+                  testID={`autonomy-${k.kind}-${c.level ?? 'unset'}`}
+                  title={c.title}
+                  subtitle={c.subtitle}
+                  checked={k.level === c.level}
+                  onPress={() => void pick(k, c.level)}
+                />
+              ))
+            ) : (
               <ListRow
-                key={c.title}
-                testID={`autonomy-${k.kind}-${c.level ?? 'unset'}`}
-                title={c.title}
-                subtitle={c.subtitle}
-                checked={k.level === c.level}
-                onPress={() => void pick(k, c.level)}
+                testID={`autonomy-${k.kind}`}
+                title={k.level ? AUTONOMY_NAMES[k.level] : 'Sin elegir'}
+                subtitle={k.level ? null : 'Como digan sus instrucciones'}
               />
-            ))
-          ) : (
-            <ListRow testID={`autonomy-${k.kind}`} title={k.level ? AUTONOMY_NAMES[k.level] : 'Sin elegir'} subtitle={k.level ? null : 'Como digan sus instrucciones'} />
-          )}
-          {owner && !k.current && k.level ? (
-            <ListRow testID={`autonomy-${k.kind}-unset`} title="Quitar lo elegido" onPress={() => void pick(k, null)} />
-          ) : null}
-        </ListSection>
+            )}
+            {owner && !k.current && k.level ? (
+              <ListRow testID={`autonomy-${k.kind}-unset`} title="Quitar lo elegido" onPress={() => void pick(k, null)} />
+            ) : null}
+          </ListSection>
+          <ErrorText>{refused?.kind === k.kind ? refused.text : null}</ErrorText>
+        </View>
       ))}
-      <ErrorText>{error}</ErrorText>
       <Text className="mt-6 px-1 text-center text-footnote text-muted">
         {`${HIGH_STAKES_WAITS} ${agent.name} lo sabe desde su próximo turno.${owner ? '' : ' Lo cambia quien es propietario de la empresa, o Dirección con su permiso.'}`}
       </Text>

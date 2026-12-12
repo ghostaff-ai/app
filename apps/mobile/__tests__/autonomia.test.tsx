@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import Autonomia from '@/app/(app)/autonomia/[id]';
 
 // How much one agent decides alone, opened from its sheet (approvals-and-autonomy.md PR 2).
@@ -6,6 +6,9 @@ import Autonomia from '@/app/(app)/autonomia/[id]';
 let mockRole: 'owner' | 'member' = 'owner';
 let mockKinds: unknown[] = [];
 let mockRefuse = false;
+// When set, each save waits here until the test settles it.
+let mockHeld: { resolve: () => void; reject: (e: unknown) => void }[] | null = null;
+const refusal = () => Object.assign(new Error('only an owner chooses how much an agent decides alone'), { code: '42501' });
 const mockSet: unknown[][] = [];
 const agent = { id: 'a1', orgId: 'o1', name: 'Redes', ghost: 'redes', department: 'marketing', runner: 'ghostaff', isMain: false };
 const kinds = () => [
@@ -25,7 +28,8 @@ jest.mock('@ghostaff/shared/services', () =>
     listAgentAutonomy: async () => mockKinds,
     setAgentAutonomy: async (...args: unknown[]) => {
       mockSet.push(args.slice(1));
-      if (mockRefuse) throw Object.assign(new Error('only an owner chooses how much an agent decides alone'), { code: '42501' });
+      if (mockHeld) return new Promise<void>((resolve, reject) => mockHeld?.push({ resolve, reject }));
+      if (mockRefuse) throw refusal();
     },
   }),
 );
@@ -34,6 +38,7 @@ beforeEach(() => {
   mockRole = 'owner';
   mockKinds = kinds();
   mockRefuse = false;
+  mockHeld = null;
   mockSet.length = 0;
 });
 
@@ -63,6 +68,35 @@ describe('what an agent decides alone', () => {
     await act(async () => fireEvent.press(await screen.findByTestId('autonomy-tray:piezas-veto')));
     expect(screen.getByTestId('autonomy-tray:piezas-asks').props.accessibilityState).toMatchObject({ checked: true });
     expect(screen.getByText(/^No se ha guardado\./)).toBeOnTheScreen();
+  });
+
+  it('saves two quick picks of one kind one after the other, so the last one picked is what stays', async () => {
+    const held: NonNullable<typeof mockHeld> = [];
+    mockHeld = held;
+    await render(<Autonomia />);
+    await act(async () => fireEvent.press(await screen.findByTestId('autonomy-tray:piezas-alone')));
+    await act(async () => fireEvent.press(screen.getByTestId('autonomy-tray:piezas-veto')));
+    expect(mockSet).toEqual([['a1', 'tray:piezas', 'alone']]);
+    await act(async () => held[0]?.resolve());
+    expect(mockSet).toEqual([
+      ['a1', 'tray:piezas', 'alone'],
+      ['a1', 'tray:piezas', 'veto'],
+    ]);
+    await act(async () => held[1]?.resolve());
+    expect(screen.getByTestId('autonomy-tray:piezas-veto').props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  it('when quick picks are all refused, goes back to what was saved and says why under that kind', async () => {
+    const held: NonNullable<typeof mockHeld> = [];
+    mockHeld = held;
+    await render(<Autonomia />);
+    await act(async () => fireEvent.press(await screen.findByTestId('autonomy-tray:piezas-alone')));
+    await act(async () => fireEvent.press(screen.getByTestId('autonomy-tray:piezas-veto')));
+    await act(async () => held[0]?.reject(refusal()));
+    await act(async () => held[1]?.reject(refusal()));
+    expect(screen.getByTestId('autonomy-tray:piezas-asks').props.accessibilityState).toMatchObject({ checked: true });
+    expect(within(screen.getByTestId('autonomy-section-tray:piezas')).getByText(/^No se ha guardado\./)).toBeOnTheScreen();
+    expect(within(screen.getByTestId('autonomy-section-decision:abrir-serie')).queryByText(/No se ha guardado/)).toBeNull();
   });
 
   it('of a tray it no longer has, only takes the choice back', async () => {
