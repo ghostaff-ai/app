@@ -235,7 +235,7 @@ async function memberName(orgId: string, userId: string): Promise<string | null>
   return data?.display_name ?? null;
 }
 const caller = googleCaller();
-// Push notifications (docs/plans/ongoing/decision-notifications.md): straight to APNs and FCM, off until
+// Push notifications (docs/decisions/decision-notifications.md): straight to APNs and FCM, off until
 // configured. A database trigger fills the outbox; the engine drains it after its own writes of agent
 // messages, and the tick drains whatever those missed.
 const pushTransport = pushFromEnv(process.env);

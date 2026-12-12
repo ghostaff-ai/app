@@ -14,7 +14,7 @@ every organisation, not just Órdago's. He took this design as proposed («Sí, 
   the chat's `systemPrompt` (chat.ts) for «breve y concreto… Usa listas solo si ayudan». Nothing says what short
   looks like, so a run's report comes back as five headed paragraphs.
 - **An agent has no way to put anything visual in the chat.** `~/outbox/` takes only mp3 and m4a
-  ([agent-audio.md](agent-audio.md)). An agent asked for an HTML writes it to the record and gives a path, which
+  ([agent-audio.md](../../decisions/agent-audio.md)). An agent asked for an HTML writes it to the record and gives a path, which
   nobody can open from a phone.
 - **What's missing is small.** The runner's image already has headless chromium (a page to PNG or PDF), and the app
   already draws a photo in its bubble and opens a PDF (`FileBubble`, chat-like-whatsapp.md phase 3). It only draws
@@ -66,7 +66,7 @@ from the old engine (said in the report). Accepted: no run of La Mesa or Product
 3. **Runner:** `outbox.ts` takes `.png`, `.jpg`, `.jpeg` and `.pdf`; `main.ts` posts to `/runs/:id/outbox` with the
    file's name. Vitest.
 4. **App:** `FileBubble` in the agent's bubble. Jest.
-5. **Docs:** [architecture.md](../../architecture.md), [agent-audio.md](agent-audio.md) (its endpoint and column).
+5. **Docs:** [architecture.md](../../architecture.md), [agent-audio.md](../../decisions/agent-audio.md) (its endpoint and column).
 6. **Check:** `pnpm check`, `pnpm db:test`, `pnpm pr:land`; then on the beta, a run that leaves a PNG and a PDF
    in `~/outbox/`, seen in the app on a phone.
 

@@ -1,0 +1,60 @@
+# Notifications: an agent's reply and the decisions that wait reach a person without opening the app
+
+**Context.** Until Órdago's agents moved to our runner, Telegram was the only thing that told its founders an agent had answered, reported, opened a decision or failed. The day it went off, nothing would. The worst case is a runner agent, which takes minutes: you write, close the app and never learn it replied. Jaime asked for this on 2026-11-24, replacing [app-design.md](../plans/ongoing/app-design.md) decision 14 («one a day, plus a push only for a decision due today or money leaving»). Built in November 2026 (`20261126400000_notifications.sql`, `apps/engine/src/notify.ts`, `apps/engine/src/push/`, `apps/mobile/lib/push/`); settings added on 2026-12-10. Verified on the beta (Álvaro, 2026-12-12): `push_outbox` shows `reply` pushes sent to an iPhone and an Android on 2026-12-12 and the `daily` one sent to both on 2026-12-11 and 12, and they appeared on the phones. How it works today: [architecture.md](../architecture.md#how-a-push-reaches-a-phone).
+
+**Decision (Jaime, 2026-11-24; settings Álvaro, 2026-12-10).** Two kinds of push: `reply`, when an agent message a person can see becomes `done` («Legal» · «Te ha contestado») or `failed` («No ha podido acabar»), and `daily`, once a day at the person's hour when decisions wait («3 decisiones te esperan»). A tap opens the chat or Decisiones, switching organisation.
+
+## What a person gets
+
+- **Only names leave**: the agent's and the organisation's. Never the message, the question or a card's label, neither on Apple's or Google's servers nor on a lock screen.
+- **One push per thread on the screen**: pushes for the same thread replace each other (`apns-collapse-id` and FCM `collapse_key` set to the thread id), so five messages are one line, the latest.
+- **Not while you look**: the app's foreground handler hides a `reply` for the chat on screen.
+- **Not when already read**: the sender compares `thread_reads.read_at` with the message's `finished_at` (its `created_at` when it was inserted finished), never `created_at` alone. An agent reply is inserted `working` and filled in later, so `created_at` would count a reply that came after you closed the app as read. `my_threads`' unread dot uses the same rule, so the dot and the push agree.
+- **No quiet hours for replies**: a reply follows something the person asked, Telegram had none, and every phone has Do Not Disturb ([notification-quiet-hours.md](../plans/ideas/notification-quiet-hours.md)). The daily one fires only at the person's hour, once per person and local day, and is skipped when nothing waits.
+- **Followers only, in a shared thread**: those who can read it and follow it, not everyone with access to the agent, or every reply in every shared thread buzzes every member. (Who follows an agent's chat was refined later: [agent-sheet.md](../plans/ongoing/agent-sheet.md).)
+- **No push per decision**: a run that opens one says so in its report in the chat, which is a `reply` like any other. A decision with no run behind it waits for the daily one.
+- **OK cards count for owners only** in the daily one, since only an owner can approve them.
+- **Default time zone Europe/Madrid**, for a phone that names none or one the database doesn't know.
+- **The web gets no pushes**: `pushClient.web.ts` answers «unsupported».
+
+## Asking permission (part 2)
+
+Once, after the person sends their **first message to an agent**: a line of ours under it («¿Te aviso cuando te conteste?» · «Sí, avísame» / «Ahora no»), and only on «Sí» the phone's dialog. **Never at launch**: a prompt with no reason is declined, and iOS asks only once. «Ahora no» asks again after a week, at most three times (cultuvilla's `softAskPolicy`). Someone who already allowed notifications is never asked.
+
+## How it is sent
+
+- **Approach A: a database trigger fills an outbox; the engine drains it.** When an agent message becomes `done` or `failed`, `messages_notify` writes one `push_outbox` row per person to tell. The engine drains right after it writes a message, and the five-minute tick drains as the safety net and queues the daily one. Every path that writes agent messages, today's (about ten) and tomorrow's, is covered without remembering to call anything, and who is told is one SQL rule.
+- **Straight to APNs and FCM from our engine**, not Expo's push service, which would add a third company with no stated region (invariant 2). Expo documents this route.
+
+## Settings (Álvaro, 2026-12-10)
+
+Álvaro asked for notifications he can switch exactly, «for every agent, every company». His six picks:
+
+1. **Where:** Empresa → Tu cuenta → «Notificaciones» (everything off, the summary's hour, then each space, opening to its switches and its agents), and a «Notificaciones» row in each agent's Ajustes that changes the same switches.
+2. **How fine:** everything off (`push_preferences.paused`); per space: the whole space (`all`), its daily summary (`daily`), its General (`general`, a company's only); per agent: «Cuando te contesta» (`reply`) and «Cuando no puede acabar» (`failed`) apart. A future kind joins the same list.
+3. **Defaults:** everything starts on; only what is off is stored (`push_mutes`), so an agent added later follows its space's switch.
+4. **The summary's hour** is the person's (`push_preferences.daily_hour`, 9 by default, 6:00 to 23:00 offered), one for every space since the summary is one push summing them; it may go out up to three hours late, never past midnight.
+5. **No quiet hours** for now.
+6. **Secretaría changes them too** (AGENTS.md rule 6): `settings_read_notifications` reads the asker's switches, `settings_notifications` proposes a change the asker approves themselves (`decider: 'requester'`), with «Deshacer». Never without a person who asked: they are that person's.
+
+**The check sits where a push is queued**, in `wants_push` (called by `messages_notify` and `daily_push_candidates`), so a push switched off is never written and every later kind passes the same check. A row queued before a switch went off still goes out (at most one, within seconds).
+
+## Rejected
+
+- **(B) Calling `notify()` from each place that closes a message**: ten places, and every new one must remember; a missed path is a reply nobody hears about.
+- **(C) Only the tick**, scanning unread agent messages: up to five minutes late, too slow for «te ha contestado».
+- **Expo's push service**: a third company holding tokens, no stated region.
+- **Asking at launch**, and **quiet hours** (see above).
+
+## What this binds
+
+- No text of a message, decision or card in any push payload.
+- Every new push kind goes through `push_outbox` and `wants_push`, and gets a switch in «Notificaciones» that Secretaría can change too.
+- `pushClient.ts` is the only file that imports `expo-notifications`.
+- A token is deleted only on APNs' or FCM's «dead» answers, never on a transient failure.
+
+## Revisit when
+
+- People ask for quiet hours, or a push wakes someone at night (the idea above).
+- A new kind is wanted («vence hoy», money leaving, an @person): same sender, same check.
+- The web app needs notifications (Web Push), or a store's privacy review asks about the device token.

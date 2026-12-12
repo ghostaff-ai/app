@@ -246,7 +246,7 @@ export function isVoicePart(p: MessagePart): p is VoicePart & MessagePart {
 }
 
 /**
- * An audio an agent made in its run on our runner (docs/plans/ongoing/agent-audio.md):
+ * An audio an agent made in its run on our runner (docs/decisions/agent-audio.md):
  * La Mesa's episode, a Productor draft. Kept in the «voice-notes» bucket beside
  * the voice notes and played with the same player; unlike a voice note it has
  * a title and no transcript.
