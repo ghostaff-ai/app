@@ -2,7 +2,7 @@
 -- its organisation's owners change it; only for an agent the tick starts on its own; and it counts
 -- from now. The lines are the ones packages/shared/test/schedule.test.ts expects from scheduleCron.
 begin;
-select plan(20);
+select plan(24);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -43,6 +43,14 @@ select throws_ok($$ select public.schedule_cron('monthly', null, 31::smallint, 9
   '22023', null, 'never a day some month lacks');
 select throws_ok($$ select public.schedule_cron('days', '{}', null, 9::smallint, 0::smallint, null, null) $$,
   '22023', null, 'never no day');
+select throws_ok($$ select public.schedule_cron('weekly', '{1}', null, 9::smallint, 0::smallint, null, null) $$,
+  '22023', null, 'never a shape it does not know');
+select throws_ok($$ select public.schedule_cron('days', '{0,1}', null, 9::smallint, 0::smallint, null, null) $$,
+  '22023', null, 'weekdays are 1 to 7, never cron''s 0');
+select throws_ok($$ select public.schedule_cron('hours', '{1}', null, 0::smallint, 0::smallint, 13::smallint, 23::smallint) $$,
+  '22023', null, 'every 12 hours at most');
+select throws_ok($$ select public.schedule_cron('hours', '{1}', null, 9::smallint, 0::smallint, 2::smallint, 24::smallint) $$,
+  '22023', null, 'never an hour past 23');
 
 set local role authenticated;
 

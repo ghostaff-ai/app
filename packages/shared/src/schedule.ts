@@ -54,6 +54,12 @@ function hoursOf(w: ScheduleWhen): number[] {
   return out;
 }
 
+/** How many times a week a timetable starts (a monthly one: 0), for the warning that each run spends the subscription. */
+export function startsPerWeek(w: ScheduleWhen): number {
+  if (w.kind === 'monthly') return 0;
+  return (w.kind === 'hours' ? hoursOf(w).length : 1) * new Set(w.weekdays).size;
+}
+
 const sortedDays = (days: readonly Weekday[]): Weekday[] => [...new Set(days)].sort((a, b) => a - b) as Weekday[];
 
 /**

@@ -1,4 +1,4 @@
-import { describeError, describeSchedule, describeScheduleWhen, invalidSchedule, type ScheduleKind, type ScheduleWhen, scheduleWhen, type Weekday } from '@ghostaff/shared';
+import { describeError, describeSchedule, describeScheduleWhen, invalidSchedule, type ScheduleKind, type ScheduleWhen, scheduleWhen, startsPerWeek, type Weekday } from '@ghostaff/shared';
 import type { Agent } from '@ghostaff/shared';
 import { getAgent, setAgentSchedule } from '@ghostaff/shared/services';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -15,12 +15,6 @@ import { supabase } from '@/lib/supabase';
 // or once a month, at an hour) plus several times a day (every N hours between two hours). The database
 // builds the line from these fields (set_agent_schedule); owners only, and Dirección proposes the same
 // change with settings_agent_schedule. Its scheduled tasks, which people ask for, are one row below.
-
-/** How many times a week a timetable starts, for the warning that each run spends the subscription. */
-function perWeek(w: ScheduleWhen): number {
-  const perDay = w.kind === 'hours' ? Math.floor(((w.untilHour ?? w.hour) - w.hour) / (w.everyHours ?? 24)) + 1 : 1;
-  return w.kind === 'monthly' ? 0 : perDay * w.weekdays.length;
-}
 
 export default function Horario() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -84,7 +78,7 @@ export default function Horario() {
       }
     : null;
   const problem = !clock ? 'Escribe la hora así: 9:00.' : kind === 'hours' && !last ? 'Escribe la hora de acabar así: 20:00.' : when ? invalidSchedule(when) : null;
-  const times = when && !problem ? perWeek(when) : 0;
+  const times = when && !problem ? startsPerWeek(when) : 0;
   // A line the editor does not offer (from its definition): saving replaces it, and the screen says so.
   const unreadable = agent.schedule && !scheduleWhen(agent.schedule) ? (describeSchedule(agent.schedule) ?? 'un horario propio') : null;
 
@@ -106,7 +100,12 @@ export default function Horario() {
       <Text className="mt-4 text-base text-muted">
         {agent.name} se pone solo con su trabajo a estas horas, sin que nadie se lo pida. Hora de Madrid.
       </Text>
-      {unreadable ? (
+      {/* What it has now, when the fields below are not it: none (they are a suggestion), or a line they cannot show. */}
+      {!agent.schedule ? (
+        <Text testID="schedule-none" className="mt-2 text-footnote text-muted">
+          Ahora no tiene horario: trabaja solo cuando se lo piden. Si guardas uno, cada vez que empiece gasta suscripción de Claude.
+        </Text>
+      ) : unreadable ? (
         <Text testID="schedule-unreadable" className="mt-2 text-footnote text-muted">
           Ahora: {unreadable}. Al guardar, lo cambias por este.
         </Text>
@@ -151,7 +150,7 @@ export default function Horario() {
           <Field
             testID="schedule-until"
             label="Hasta"
-            hint="La última vez que empieza es como mucho a esta hora."
+            hint="La última hora a la que empieza, como mucho; los minutos son siempre los de «Desde»."
             placeholder="20:00"
             value={until}
             onChangeText={setUntil}

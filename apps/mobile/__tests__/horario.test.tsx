@@ -79,6 +79,13 @@ describe('when an agent works on its own', () => {
     expect(await screen.findByTestId('schedule-unreadable')).toBeOnTheScreen();
   });
 
+  it('says an agent without a timetable works only when asked, so the fields read as a suggestion', async () => {
+    mockAgent = { ...mockAgent, schedule: null };
+    await render(<Horario />);
+    expect(await screen.findByTestId('schedule-none')).toBeOnTheScreen();
+    expect(screen.queryByTestId('schedule-clear')).toBeNull();
+  });
+
   it('lets only an owner change it', async () => {
     mockRole = 'member';
     await render(<Horario />);

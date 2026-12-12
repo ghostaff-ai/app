@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeSchedule, describeScheduleWhen, invalidSchedule, scheduleCron, scheduleWhen, type ScheduleWhen } from '../src/schedule';
+import { describeSchedule, describeScheduleWhen, invalidSchedule, scheduleCron, scheduleWhen, type ScheduleWhen, startsPerWeek } from '../src/schedule';
 
 describe('an agent’s own timetable in words', () => {
   it.each([
@@ -87,5 +87,13 @@ describe('an agent’s own timetable from fields, never a typed cron (agent-shee
     const w = when({ kind: 'hours', weekdays: [1, 2, 3, 4, 5], hour: 8, everyHours: 2, untilHour: 21 });
     expect(describeScheduleWhen(w)).toBe('Cada 2 horas, de 8:00 a 20:00, de lunes a viernes');
     expect(describeSchedule(scheduleCron(w))).toBe(describeScheduleWhen(w));
+  });
+});
+
+describe('how often a timetable starts, for what it costs', () => {
+  it('counts each start in a week', () => {
+    expect(startsPerWeek(when({ kind: 'hours', weekdays: [1, 2, 3, 4, 5], hour: 8, everyHours: 2, untilHour: 21 }))).toBe(35);
+    expect(startsPerWeek(when({ weekdays: [1, 1, 5] }))).toBe(2);
+    expect(startsPerWeek(when({ kind: 'monthly', monthDay: 3 }))).toBe(0);
   });
 });

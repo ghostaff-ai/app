@@ -232,8 +232,17 @@ describe('an agent’s sheet', () => {
     await fireEvent.press(screen.getByText('Responde ante'));
     expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/responsable/a1');
     await fireEvent.press(screen.getByText('Quién lo ve'));
-    expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/acceso/a1');    await fireEvent.press(screen.getByText('Cuándo trabaja'));
+    expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/acceso/a1');
+    await fireEvent.press(screen.getByText('Cuándo trabaja'));
     expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/horario/a1');
+  });
+
+  it('opens its scheduled tasks for someone who talks to it but cannot change its timetable', async () => {
+    mockRole = 'member';
+    mockLevel = 'talk';
+    await render(<AjustesDelAgente />);
+    await fireEvent.press(await screen.findByText('Cuándo trabaja'));
+    expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/tareas-programadas/a1');
   });
 
   it('opens a chat agent’s scheduled tasks, which are all its timetable', async () => {

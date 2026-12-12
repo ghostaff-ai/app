@@ -34,7 +34,7 @@ import {
 } from '../models';
 import { ALL_WEEKDAYS, DEFAULT_TIMEZONE, describeWhen, invalidWhen, MAX_ROUTINES_PER_PERSON, type Routine, type Weekday } from '../routines';
 import { CHECK_IN_KEYS, CHECK_INS, checkInOf } from '../checkIns';
-import { describeSchedule, describeScheduleWhen, invalidSchedule, SCHEDULE_KINDS, type ScheduleKind, type ScheduleWhen, scheduleWhen } from '../schedule';
+import { describeSchedule, describeScheduleWhen, invalidSchedule, SCHEDULE_KINDS, type ScheduleKind, type ScheduleWhen, scheduleWhen, startsPerWeek } from '../schedule';
 import { AGENT_PUSH_KINDS, type AgentPushKind, COMPANY_PUSH_KINDS, type CompanyPushKind, followsAgent, PUSH_KIND_NAMES, type PushKind, type PushSettings, pushHourName, pushSwitchOn } from '../pushSettings';
 import { CHAT_MUTE_LENGTHS, type ChatMute, type ChatMuteLength } from '../chatMarks';
 import { listAgentAutonomy, setAgentAutonomy } from './autonomy';
@@ -1442,12 +1442,6 @@ async function agentFillsSpare(ctx: SettingsContext, input: Record<string, unkno
 
 /** An agent's own timetable in words: its line's, or that it has one it cannot say plainly. */
 const scheduleWords = (cron: string | null) => (cron ? (describeSchedule(cron) ?? `su propio horario (${cron})`) : 'solo cuando se lo piden');
-
-/** How many times a week a timetable of several times a day starts. */
-function startsPerWeek(w: ScheduleWhen): number {
-  const perDay = Math.floor(((w.untilHour ?? w.hour) - w.hour) / (w.everyHours ?? 24)) + 1;
-  return perDay * new Set(w.weekdays).size;
-}
 
 /** settings_agent_schedule's input for a timetable: what «Deshacer» puts back. */
 function scheduleInput(agentId: string, w: ScheduleWhen): Record<string, unknown> {
