@@ -1476,6 +1476,8 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   pin_message: { reach: 'not_a_setting' },
   quote_part: { reach: 'not_a_setting' },
   react: { reach: 'not_a_setting' },
+  stop_reply: { reach: 'not_a_setting' },
+  agent_actions_not_on_stopped: { reach: 'not_a_setting' },
   agent_photos_keep_drawn: { reach: 'not_a_setting' },
 };
 

@@ -105,14 +105,18 @@ export interface SubscriptionOptions {
   busyFails?: boolean;
 }
 
-/** A Writer that runs Claude Code on the organisation's subscription. */
+/**
+ * A Writer that runs Claude Code on the organisation's subscription. Stopped (`signal`), Claude Code
+ * is killed at once, so the subscription spends nothing more on it.
+ */
 export function subscriptionWriter(token: string, run: PrintRunner, model: string, opts: SubscriptionOptions = {}): Writer {
   const slots = opts.slots ?? CLAUDE_SLOTS;
-  return async ({ system, messages, tools, onText, onTool, onUsage }) => {
-    const release = opts.busyFails ? slots.tryTake() : await slots.take(SLOT_WAIT_MS);
+  return async ({ system, messages, tools, onText, onTool, onUsage, signal }) => {
+    const release = opts.busyFails ? slots.tryTake() : await slots.take(SLOT_WAIT_MS, signal);
     if (!release) throw new AiFailure('busy', 'every claude code slot is busy');
     try {
-      await runOnce(token, run, model, opts.timeoutMs, { system, messages, tools, onText, onTool, onUsage });
+      signal?.throwIfAborted();
+      await runOnce(token, run, model, opts.timeoutMs, { system, messages, tools, onText, onTool, onUsage, signal });
     } finally {
       release();
     }
@@ -124,7 +128,7 @@ async function runOnce(
   run: PrintRunner,
   model: string,
   timeoutMs: number | undefined,
-  { system, messages, tools, onText, onTool, onUsage }: Pick<Parameters<Writer>[0], 'system' | 'messages' | 'tools' | 'onText' | 'onTool' | 'onUsage'>,
+  { system, messages, tools, onText, onTool, onUsage, signal }: Pick<Parameters<Writer>[0], 'system' | 'messages' | 'tools' | 'onText' | 'onTool' | 'onUsage' | 'signal'>,
 ): Promise<void> {
   const home = await makeHome();
   let server: ToolServer | null = null;
@@ -146,6 +150,9 @@ async function runOnce(
       timedOut = true;
       void child.kill();
     }, timeoutMs ?? RUN_TIMEOUT_MS);
+    const stop = () => void child.kill();
+    signal?.addEventListener('abort', stop, { once: true });
+    if (signal?.aborted) stop();
     let result: { is_error?: boolean; subtype?: string; api_error_status?: number; usage?: unknown } | null = null;
     let limits: Limits | null = null;
     try {
@@ -173,6 +180,11 @@ async function runOnce(
         }
       }
       const code = await child.done;
+      if (signal?.aborted) {
+        // Killed: no result to read the tokens from, but the limits it reported still go to the account's card.
+        if (limits) onUsage?.({ model, effort: CHAT_EFFORT, tokens: NO_TOKENS, limits });
+        signal.throwIfAborted();
+      }
       if (timedOut) throw new AiFailure('failed', 'claude code took too long', limits);
       // Never the result's text in the error: only its status.
       if (!result) throw new AiFailure('failed', `claude code ended without an answer (exit ${code})`, limits);
@@ -185,6 +197,7 @@ async function runOnce(
       onUsage?.({ model, effort: CHAT_EFFORT, tokens: result.usage ? tokensFromUsage(result.usage) : NO_TOKENS, limits });
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
       await child.kill();
     }
   } finally {

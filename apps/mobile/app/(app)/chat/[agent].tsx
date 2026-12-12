@@ -104,7 +104,7 @@ export default function Chat() {
   const { items: agents, loading: agentsLoading, reload: reloadAgents } = useAgents(orgId);
   const { members } = useMembers(orgId);
   const { levels, loading: levelsLoading } = useMyLevels(orgId);
-  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFile, loading, error, send, sendVoice, retryTranscript } = useAgentChat(orgId, agentId ?? null, openAt);
+  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFile, stop, loading, error, send, sendVoice, retryTranscript } = useAgentChat(orgId, agentId ?? null, openAt);
   const [actionError, setActionError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const jump = useRef<((id: string) => void) | null>(null);
@@ -344,6 +344,7 @@ export default function Chat() {
             onTyping={typing.say}
             draftKey={me && orgId && agentId ? draftKey(me, orgId, `agent:${agentId}`) : null}
             onPassword={asks.offerPassword}
+            onStop={stop}
           />
         ) : (
           <ReadOnlyComposer note={owner ? `Pide acceso a ${owner}` : null} />

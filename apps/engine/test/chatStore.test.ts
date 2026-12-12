@@ -119,4 +119,75 @@ describe('a reply through the Messages API', () => {
     });
     vi.restoreAllMocks();
   });
+
+  it('stopped (stop_reply), cancels the request in flight and runs no tool the model asked for', async () => {
+    const stop = new AbortController();
+    const asked: Array<{ signal?: AbortSignal }> = [];
+    let ran = 0;
+    const client = {
+      messages: {
+        stream(_req: Record<string, unknown>, opts?: { signal?: AbortSignal }) {
+          asked.push(opts ?? {});
+          return {
+            async *[Symbol.asyncIterator]() {
+              yield { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Miro ' } };
+            },
+            finalMessage: async () => ({ content: [{ type: 'tool_use', id: 't1', name: 'memory_view', input: {} }], stop_reason: 'tool_use', usage: { input_tokens: 1, output_tokens: 1 } }),
+          };
+        },
+      },
+    };
+    const tools = {
+      ...NO_TOOLS,
+      specs: [{ name: 'memory_view', description: 'd', input_schema: { type: 'object' as const, properties: {} } }],
+      run: async () => {
+        ran++;
+        return { content: 'ok', isError: false };
+      },
+    };
+    await expect(
+      streamWith(client as never)({
+        system: 'sys',
+        messages: [{ role: 'user', content: 'hola' }],
+        tools,
+        onText: () => stop.abort(),
+        onTool: () => {},
+        signal: stop.signal,
+      }),
+    ).rejects.toThrow();
+    // The SDK cancels the HTTP request with this signal.
+    expect(asked[0]?.signal).toBe(stop.signal);
+    expect(asked).toHaveLength(1);
+    expect(ran).toBe(0);
+  });
+
+  it('stopped, still reports what the request had used by then: its input, and its output so far', async () => {
+    const stop = new AbortController();
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const client = {
+      messages: {
+        stream() {
+          return {
+            async *[Symbol.asyncIterator]() {
+              yield { type: 'message_start', message: { usage: { input_tokens: 900, output_tokens: 1, cache_read_input_tokens: 4000 } } };
+              yield { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Miro ' } };
+              yield { type: 'message_delta', usage: { output_tokens: 12 } };
+              stop.abort();
+              throw new Error('Request was aborted.');
+            },
+            finalMessage: async () => {
+              throw new Error('never reached');
+            },
+          };
+        },
+      },
+    };
+    let tokens: unknown;
+    await expect(
+      streamWith(client as never)({ system: 's', messages: [{ role: 'user', content: 'hola' }], tools: NO_TOOLS, onText: () => {}, onTool: () => {}, onUsage: (u) => (tokens = u.tokens), signal: stop.signal }),
+    ).rejects.toThrow();
+    expect(tokens).toEqual({ input: 900, output: 12, cacheRead: 4000, cacheWrite: 0 });
+    vi.restoreAllMocks();
+  });
 });
+

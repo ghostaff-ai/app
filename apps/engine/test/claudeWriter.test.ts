@@ -167,6 +167,64 @@ describe('an agent answering on the Claude subscription', () => {
     await expect(ask(subscriptionWriter(TOKEN, r.run, 'm'))).rejects.toThrow(/without an answer/);
   });
 
+  it('stopped mid-answer (stop_reply), kills Claude Code at once and ends without its usage', async () => {
+    const stop = new AbortController();
+    let killed = 0;
+    let release: () => void = () => {};
+    const run: PrintRunner = () => ({
+      lines: (async function* () {
+        yield delta('Empiezo');
+        // Claude Code goes on until it is killed: then its output ends.
+        if (!killed) await new Promise<void>((r) => (release = r));
+      })(),
+      done: Promise.resolve(143),
+      kill: async () => {
+        killed++;
+        release();
+      },
+    });
+    let text = '';
+    let used = false;
+    const writing = subscriptionWriter(TOKEN, run, 'm')({
+      system: 's',
+      messages: [{ role: 'user', content: 'Ana: hola' }],
+      tools: NO_TOOLS,
+      onText: (t) => {
+        text += t;
+        stop.abort();
+      },
+      onTool: () => {},
+      onUsage: () => (used = true),
+      signal: stop.signal,
+    });
+    await expect(writing).rejects.toThrow();
+    expect(text).toBe('Empiezo');
+    expect(killed).toBeGreaterThanOrEqual(1);
+    expect(used).toBe(false);
+  });
+
+  it('already stopped before it starts: Claude Code never runs', async () => {
+    const r = fakeRunner([delta('Hola'), result()]);
+    const stop = new AbortController();
+    stop.abort();
+    await expect(
+      subscriptionWriter(TOKEN, r.run, 'm')({ system: 's', messages: [{ role: 'user', content: 'hola' }], tools: NO_TOOLS, onText: () => {}, onTool: () => {}, signal: stop.signal }),
+    ).rejects.toThrow();
+    expect(r.calls).toHaveLength(0);
+  });
+
+  it('stopped while waiting for a Claude Code slot: gives up the wait at once and leaves the queue', async () => {
+    const slots = new Slots(1);
+    const held = slots.tryTake()!;
+    const stop = new AbortController();
+    const waiting = slots.take(60_000, stop.signal);
+    stop.abort();
+    await expect(waiting).rejects.toBeTruthy();
+    held();
+    // The slot is free for the next, not handed to the reply that gave up.
+    expect(slots.tryTake()).not.toBeNull();
+  });
+
   it('claudeArgs with a photo allows Read and nothing else', () => {
     const photo = '/tmp/claude-x/photo-1.jpg';
     const args = claudeArgs('m', 'Eres la guía.', '/tmp/claude-x/mcp.json', [photo]);

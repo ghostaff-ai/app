@@ -189,6 +189,16 @@ export interface ChatStore extends ContextStore {
   pauseReply?(id: string, retryAt: Date): Promise<void>;
   /** Paused replies due by `now`, oldest first. */
   pausedReplies?(now: Date): Promise<{ id: string; threadId: string }[]>;
+  /**
+   * Removes a paused reply so it can be written again: only while it is still «working» and nobody
+   * stopped it. False when it was not (stopped since it was listed, or already answered).
+   */
+  dropPausedReply?(id: string): Promise<boolean>;
+  /**
+   * Whether someone stopped the reply `id` (stop_reply), or it is gone: the reply writing it stops. Absent where
+   * replies are not stopped.
+   */
+  replyStopped?(id: string): Promise<boolean>;
   /** With `text`, the message's parts become that text followed by `cards` (approvals, asks for an account). */
   updateReply(id: string, patch: { text?: string; cards?: Card[]; steps?: string[]; state?: 'working' | 'done' | 'failed' }): Promise<void>;
   /** Records an action the agent proposes, for an owner to approve (actions.ts); returns its id. */
@@ -246,6 +256,8 @@ export type Writer = (req: {
   onTool: (name: string) => void;
   /** Once, at the end of a reply: the model and effort, the tokens it used and, on a subscription, its limits. */
   onUsage?: (u: ReplyUsage) => void;
+  /** Someone stopped the reply (stop_reply): the writer stops the model at once, spending nothing more, and ends. */
+  signal?: AbortSignal;
 }) => Promise<void>;
 
 /**
@@ -335,8 +347,24 @@ export interface ChatDeps {
   waysIn?: WaysInStore;
   /** How often the growing text is written to the database. */
   flushMs?: number;
+  /** How often a reply being written looks whether someone stopped it (STOP_CHECK_MS). */
+  stopCheckMs?: number;
   now?: () => number;
 }
+
+/**
+ * How often a reply being written asks the database whether someone stopped it (stop_reply). The
+ * database, not this instance's memory, says so: the person's tap may reach another instance, or
+ * none. One read by primary key per reply every second and a half; what the model writes in that
+ * time is not kept.
+ */
+export const STOP_CHECK_MS = 1_500;
+
+/** What a tool answers once the person stopped the reply: nothing runs, nothing is proposed. */
+const STOPPED_TOOL: { content: string; isError: boolean } = { content: 'La persona ha detenido esta respuesta: no sigas.', isError: true };
+
+/** How a stopped reply reads to the agent in the turns after it (toTurns): it was cut off there. */
+export const STOPPED_MARK = '[La persona detuvo esta respuesta aquí]';
 
 const isUuid = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f-]{36}$/i.test(s);
 
@@ -368,13 +396,14 @@ export function pausedReplyText(free: { at: Date; weekly: boolean }, from: Date)
  * answers what waits in it as after any reply, each person's message with its author's rights. Never throws.
  */
 export async function retryPausedReplies(deps: ChatDeps, now: Date = new Date()): Promise<number> {
-  if (!deps.chat.pausedReplies) return 0;
+  if (!deps.chat.pausedReplies || !deps.chat.dropPausedReply) return 0;
   let answered = 0;
   try {
     for (const r of await deps.chat.pausedReplies(now)) {
       try {
         const thread = await deps.chat.thread(r.threadId);
-        await deps.chat.deleteMessage(r.id);
+        // Stopped between the list and now: the person said no more, so it is not answered again.
+        if (!(await deps.chat.dropPausedReply(r.id))) continue;
         if (thread && (await answerWaiting(deps, thread)).replied) answered += 1;
       } catch (e) {
         log.error('engine.chat.pausedReply.answer.failed', { replyId: r.id, error: e });
@@ -656,7 +685,9 @@ export function toTurns(
   for (const m of messages) {
     // An agent's cards asking for an account, a guide or a decision read as a line, so it knows where it
     // stopped and what was answered; a decision a person asks about goes before their words.
-    const text = bodyOf(m, briefs);
+    const said = bodyOf(m, briefs);
+    // A reply someone stopped says where it was cut off, so the next turn doesn't go on as if it had finished.
+    const text = m.stoppedAt ? [said, STOPPED_MARK].filter(Boolean).join('\n\n') : said;
     if (!text || (m.authorKind === 'agent' && m.state !== 'done')) continue;
     const mine = m.authorKind === 'agent' && m.authorAgentId === agentId;
     const role = mine ? 'assistant' : 'user';
@@ -804,7 +835,9 @@ async function requireTalkIn(deps: ChatDeps, threadId: string, userId: string) {
 
 /**
  * Writes one reply into the message `replyId`, streaming. Returns when done;
- * never throws (a failure is written into the message).
+ * never throws (a failure is written into the message). Someone may stop it
+ * meanwhile (stop_reply): the database has already ended the message with what
+ * it showed, so the model is stopped and nothing more is written (`stopped`).
  */
 async function writeReply(
   deps: ChatDeps,
@@ -817,7 +850,7 @@ async function writeReply(
   first = 'Leyendo la conversación',
   /** A person's message waits for it (answerWaiting): every account at its limit pauses it instead of failing it. */
   opts: { pauseAtLimit?: boolean } = {},
-): Promise<{ text: string; ok: boolean }> {
+): Promise<{ text: string; ok: boolean; stopped?: boolean }> {
   // Every reply may search the conversation it answers in (context.ts).
   const tools = mergeTools(conversationTools(deps.chat, who.threadId, agent.id), given);
   const now = deps.now ?? Date.now;
@@ -833,11 +866,39 @@ async function writeReply(
     const snapshot = text;
     pending = pending.then(() => deps.chat.updateReply(replyId, withCards(snapshot))).catch(() => {});
   };
+  const stop = new AbortController();
+  const replyStopped = deps.chat.replyStopped?.bind(deps.chat);
+  const watch = replyStopped
+    ? setInterval(() => {
+        // A failed look is not a stop: the next one asks again.
+        void replyStopped(replyId)
+          .then((stopped) => {
+            if (stopped) stop.abort();
+          })
+          .catch((e: unknown) => log.warn('engine.chat.stop.check.failed', { error: nameOnly(e) }));
+      }, deps.stopCheckMs ?? STOP_CHECK_MS)
+    : null;
+  const stoppedNow = async () => {
+    log.info('engine.chat.reply.stopped', { orgId: agent.orgId, agentId: agent.id, messageId: replyId });
+    await pending;
+    return { text: text.trim(), ok: false, stopped: true };
+  };
+  /**
+   * Whether the reply was stopped, asked of the database now: before a tool opens something a person
+   * would have to answer (a proposal, a decision, an ask, a guide), whose card a stopped reply never shows.
+   */
+  const stoppedYet = async (): Promise<boolean> => {
+    if (stop.signal.aborted) return true;
+    if (!replyStopped || !(await replyStopped(replyId).catch(() => false))) return false;
+    stop.abort();
+    return true;
+  };
   // A writing tool never runs here: it becomes a card for an owner to approve (actions.ts).
   // Asking for an account becomes a card too, for an owner to connect it (accountAsks.ts), and so does a guide (guides.ts).
   const gated: AgentTools = {
     ...tools,
     async run(name, input) {
+      if (stop.signal.aborted) return STOPPED_TOOL;
       // Only a link a person gave: never one a page or a tool's output put in the agent's mouth (links.ts).
       if (name === READ_LINK) {
         const url = typeof input === 'object' && input !== null ? (input as { url?: unknown }).url : undefined;
@@ -867,6 +928,7 @@ async function writeReply(
         return drawn.outcome;
       }
       if (name === GUIDE_TOOL && deps.guides) {
+        if (await stoppedYet()) return STOPPED_TOOL;
         const started = await proposeGuide(
           deps.guides,
           { orgId: agent.orgId, threadId: who.threadId, messageId: replyId, agentId: agent.id, userId: who.userId },
@@ -880,6 +942,7 @@ async function writeReply(
         return started.outcome;
       }
       if (name === ASK_TOOL && deps.asks) {
+        if (await stoppedYet()) return STOPPED_TOOL;
         const asked = await proposeAsk(
           deps.asks,
           { orgId: agent.orgId, threadId: who.threadId, messageId: replyId, agentId: agent.id, agentAccounts: agent.accounts, userId: who.userId },
@@ -893,6 +956,7 @@ async function writeReply(
         return asked.outcome;
       }
       if (name === DECISION_TOOL && deps.decisions) {
+        if (await stoppedYet()) return STOPPED_TOOL;
         try {
           const asked = await proposeDecision(
             deps.decisions,
@@ -949,17 +1013,25 @@ async function writeReply(
       }
       const label = (described?.label ?? tools.actionFor(name)).slice(0, 200);
       const decider = described?.decider ?? 'owner';
-      const actionId = await deps.chat.proposeAction({
-        orgId: agent.orgId,
-        threadId: who.threadId,
-        messageId: replyId,
-        agentId: agent.id,
-        tool: name,
-        input: input as Record<string, unknown>,
-        label,
-        requestedBy: who.userId,
-        decider,
-      });
+      if (await stoppedYet()) return STOPPED_TOOL;
+      // The database refuses a proposal on a reply stopped meanwhile (agent_actions_not_on_stopped).
+      let actionId: string;
+      try {
+        actionId = await deps.chat.proposeAction({
+          orgId: agent.orgId,
+          threadId: who.threadId,
+          messageId: replyId,
+          agentId: agent.id,
+          tool: name,
+          input: input as Record<string, unknown>,
+          label,
+          requestedBy: who.userId,
+          decider,
+        });
+      } catch (e) {
+        if (await stoppedYet()) return STOPPED_TOOL;
+        throw e;
+      }
       cards.push({
         type: 'action',
         actionId,
@@ -997,6 +1069,7 @@ async function writeReply(
           system,
           messages: turns,
           tools: gated,
+          signal: stop.signal,
           onUsage: (u) => {
             got.usage = u;
           },
@@ -1020,6 +1093,12 @@ async function writeReply(
         void recordUse(deps.chat, deps.costOf, { orgId: agent.orgId, agentId: agent.id, messageId: replyId }, account, 'ok', got.usage);
         break;
       } catch (e) {
+        // Stopped: not the account's failure, and no other account should start over. What it spent
+        // until then is recorded as a use (the writer reports it before it throws), so costs don't under-report.
+        if (stop.signal.aborted) {
+          if (got.usage) void recordUse(deps.chat, deps.costOf, { orgId: agent.orgId, agentId: agent.id, messageId: replyId }, account, 'ok', got.usage);
+          return await stoppedNow();
+        }
         const kind = failureKind(e);
         log.warn('engine.chat.aiAccount.failed', { provider: account.provider, kind, error: e });
         if (kind !== 'busy') void recordUse(deps.chat, deps.costOf, { orgId: agent.orgId, agentId: agent.id, messageId: replyId }, account, kind, got.usage, e instanceof AiFailure ? e.limits : null);
@@ -1036,16 +1115,20 @@ async function writeReply(
         }
       }
     }
+    if (stop.signal.aborted) return await stoppedNow();
     await pending;
     const seconds = Math.max(1, Math.round((now() - started) / 1000));
     await deps.chat.updateReply(replyId, { ...withCards(text.trim() || '…'), steps: [...steps, `${seconds} s`], state: 'done' });
     return { text: text.trim(), ok: true };
   } catch (e) {
+    if (stop.signal.aborted) return await stoppedNow();
     log.error('engine.chat.reply.failed', { error: nameOnly(e) });
     await pending;
     const said = text.trim() ? `${text.trim()}\n\n${FAILED}` : FAILED;
     await deps.chat.updateReply(replyId, { ...withCards(said), state: 'failed' }).catch(() => {});
     return { text: said, ok: false };
+  } finally {
+    if (watch) clearInterval(watch);
   }
 }
 
@@ -1437,13 +1520,13 @@ export async function answerWaiting(
         }
         // Read now, so a second agent reads the first one's answer too; never what was written after the message it answers.
         const mine = await reachOf(who, placeIn(thread, who, agent), { userId: run.authorId, accessToken: token }, thread);
-        await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id, { files: mine.files, note: mine.note }), mine.tools, { threadId: thread.id, userId: run.authorId }, undefined, {
+        const said = await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id, { files: mine.files, note: mine.note }), mine.tools, { threadId: thread.id, userId: run.authorId }, undefined, {
           pauseAtLimit: true,
         });
         await summarizeIfLong(deps, thread, who);
         replied = true;
-        // An agent the main agent brought in answers now, in the same chat (delegation.ts).
-        const bring = mine.pending.bring;
+        // An agent the main agent brought in answers now, in the same chat (delegation.ts); not once the person stopped the reply.
+        const bring = said.stopped ? undefined : mine.pending.bring;
         if (bring) {
           const broughtId = await deps.chat.startReply(thread, bring.agent, ['Leyendo el encargo'], { replyTo: asked.id });
           if (broughtId) {

@@ -260,7 +260,7 @@ function writes(opts: { row?: unknown; rpc?: unknown; error?: unknown } = {}) {
   const updates: Record<string, unknown>[] = [];
   const answer = (data: unknown) => Promise.resolve({ data, error: opts.error ?? null });
   const chain: Record<string, unknown> = {};
-  for (const m of ['select', 'eq']) chain[m] = () => chain;
+  for (const m of ['select', 'eq', 'is']) chain[m] = () => chain;
   chain.update = (values: Record<string, unknown>) => {
     updates.push(values);
     return chain;

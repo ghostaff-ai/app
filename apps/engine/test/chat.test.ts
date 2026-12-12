@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import type { DecisionOpener } from '../src/decisionAsks';
 import type { GeneralStore } from '../src/generalDigest';
-import { type AiAccount, AiFailure, type AiUse, type ChatAgent, type ChatDeps, type ChatStore, filingNote, retryPausedReplies, type ChatThreadHead, type Level, type ModelTurn, paragraphAfterTools, systemPrompt, toTurns, waitingRuns, whoAnswers, type Writer } from '../src/chat';
+import { type AiAccount, AiFailure, type AiUse, type ChatAgent, type ChatDeps, type ChatStore, filingNote, retryPausedReplies, STOPPED_MARK, type ChatThreadHead, type Level, type ModelTurn, paragraphAfterTools, systemPrompt, toTurns, waitingRuns, whoAnswers, type Writer } from '../src/chat';
 import { CONVERSATION_TOOL, type ConversationSummary, type MessageQuery, stampOf } from '../src/context';
 import type { AskRecord, AskStore } from '../src/accountAsks';
 import type { AsPerson } from '../src/settings';
@@ -118,6 +118,20 @@ function setup(
   const searched: Array<{ threadId: string } & MessageQuery> = [];
   let working: string | null = null;
   const paused = new Map<string, Date>();
+  /** Replies someone stopped, as stop_reply leaves them: «done», marked, and never written again (chatStore.ts). */
+  const stopped = new Set<string>();
+  /** What the engine still tried to write into a stopped reply, which the store drops. */
+  const late: Array<{ id: string; text?: string; state?: string }> = [];
+  /** Someone taps «Detener la respuesta» on the reply being written now. */
+  const stopNow = () => {
+    const id = working;
+    if (!id) throw new Error('no reply is being written');
+    stopped.add(id);
+    const reply = messages.find((m) => m.id === id);
+    if (reply) reply.state = 'done';
+    working = null;
+    return id;
+  };
   const chat: ChatStore = {
     levelFor: async (a, u) => levels[a === REDES ? `${u}/redes` : u] ?? 'none',
     threadLevelFor: async (_t, u) => opts.threadLevels?.[u] ?? levels[u] ?? 'none',
@@ -151,6 +165,7 @@ function setup(
       return working;
     },
     updateReply: async (id, patch) => {
+      if (stopped.has(id)) return void late.push({ id, ...patch });
       updates.push({ id, ...patch });
       const at = messages.findIndex((m) => m.id === id);
       const reply = messages[at];
@@ -170,10 +185,19 @@ function setup(
           pauseReply: async (id: string, at: Date) => {
             paused.set(id, at);
           },
+          dropPausedReply: async (id: string) => {
+            const at = messages.findIndex((m) => m.id === id);
+            if (at < 0 || messages[at]!.state !== 'working' || stopped.has(id)) return false;
+            messages.splice(at, 1);
+            if (id === working) working = null;
+            paused.delete(id);
+            return true;
+          },
           pausedReplies: async (at: Date) =>
             [...paused.entries()].filter(([, when]) => when.getTime() <= at.getTime()).map(([id]) => ({ id, threadId: THREAD })),
         }
       : {}),
+    replyStopped: async (id) => stopped.has(id) || !messages.some((m) => m.id === id),
     touchThread: async () => {},
     agentChat: async (agentId) => {
       const id = '30000000-0000-0000-0000-000000000009';
@@ -199,6 +223,7 @@ function setup(
   const chatDeps: ChatDeps = {
       chat,
       flushMs: 0,
+      stopCheckMs: 5,
       writerFor: async (_org, account, wopts) => async (req) => {
         asked.push({ ...req, account: account.id, model: wopts.model });
         await (opts.writers?.[account.id] ?? write)(req);
@@ -236,8 +261,16 @@ function setup(
       headers: { Authorization: `Bearer token-${user}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-  return { call, updates, asked, threads, proposed, used, summaries, searched, paused, chatDeps };
+  return { call, updates, asked, threads, proposed, used, summaries, searched, paused, chatDeps, stopNow, stopped, late };
 }
+
+/** A writer's wait until its reply is stopped, as the SDK's request ends when its signal aborts. */
+const untilStopped = (signal?: AbortSignal) =>
+  new Promise<never>((_, reject) => {
+    if (!signal) return reject(new Error('the reply gave the writer no signal'));
+    if (signal.aborted) return reject(new Error('Request was aborted.'));
+    signal.addEventListener('abort', () => reject(new Error('Request was aborted.')), { once: true });
+  });
 
 describe('several AI accounts', () => {
   const sub1: AiAccount = { id: 'sub-1', provider: 'claude' };
@@ -1077,6 +1110,24 @@ describe('Dirección leading the team from its chat (direccion-main-agent.md)', 
       ['reply-Dirección', 'Se lo he pedido a Redes: contesta aquí.'],
       ['reply-Redes', 'Tres posts: …'],
     ]);
+  });
+
+  it('not once the person stopped its message: the agent it brought in stays quiet', async () => {
+    const t = setup({
+      agent: direccion,
+      asPerson: () => fakeSupabase({}).client,
+      jobs,
+      levels: { ana: 'talk', 'ana/redes': 'talk' },
+      write: async ({ system, tools, onText, signal }) => {
+        if (!system.includes('Llevas el equipo de agentes')) return onText('Tres posts: …');
+        await tools.run(BRING_TOOL, { agente: 'Redes', encargo: 'Propón tres posts para diciembre' });
+        onText('Se lo pido a Redes');
+        t.stopNow();
+        await untilStopped(signal);
+      },
+    });
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    expect(t.asked).toHaveLength(1);
   });
 });
 
@@ -2597,3 +2648,168 @@ describe('waking an agent when a decision it asked is answered (decision-model.m
     expect(agentMessages(holder)).toHaveLength(0);
   });
 });
+
+describe('stopping a reply while it is written (stop_reply)', () => {
+  const sub1: AiAccount = { id: 'sub-1', provider: 'claude' };
+  const key: AiAccount = { id: 'key-1', provider: 'anthropic' };
+
+  it('stops the model, keeps what the person saw, tries no other account and records no failure', async () => {
+    const errors: unknown[] = [];
+    const error = console.error;
+    console.error = (...a: unknown[]) => void errors.push(a);
+    let stoppedId = '';
+    const t = setup({
+      accounts: [sub1, key],
+      writers: {
+        'sub-1': async ({ onText, signal }) => {
+          onText('Empiezo a mirar');
+          // The update with that text reaches the database before the tap.
+          await new Promise((r) => setTimeout(r, 0));
+          stoppedId = t.stopNow();
+          onText(' y esto ya no se guarda');
+          await untilStopped(signal);
+        },
+      },
+    });
+    const res = await t.call('ana', `/threads/${THREAD}/reply`);
+    console.error = error;
+    expect(res.status).toBe(200);
+    expect(t.asked.map((a) => a.account)).toEqual(['sub-1']);
+    const mine = t.updates.filter((u) => u.id === stoppedId);
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.map((u) => u.text).filter(Boolean)).toEqual(['Empiezo a mirar']);
+    expect(t.late.filter((u) => u.state)).toEqual([]);
+    expect(t.used).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  it('stopped before a word, between accounts, the next account never starts', async () => {
+    const t = setup({
+      accounts: [sub1, key],
+      writers: {
+        'sub-1': async ({ signal }) => {
+          t.stopNow();
+          await untilStopped(signal);
+        },
+      },
+    });
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    expect(t.asked.map((a) => a.account)).toEqual(['sub-1']);
+    expect(t.used).toEqual([]);
+  });
+
+  it('a writer that ends by itself once stopped: no «done» written over the stopped reply', async () => {
+    const t = setup({
+      write: async ({ onText, signal }) => {
+        onText('Hola');
+        t.stopNow();
+        // A writer between rounds sees the stop and returns instead of throwing.
+        await new Promise((r) => setTimeout(r, 30));
+        expect(signal?.aborted).toBe(true);
+      },
+    });
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    expect(t.late.filter((u) => u.state)).toEqual([]);
+  });
+
+  const publishing: AgentTools = {
+    ...NO_TOOLS,
+    specs: [{ name: 'instagram_publish', description: 'Publica', input_schema: { type: 'object', properties: {} } }],
+    stepFor: () => 'Trabajando',
+    writes: (name) => name === 'instagram_publish',
+    actionFor: () => 'Publicar en Instagram',
+    run: async (name) => {
+      throw new Error(`${name} must never run here`);
+    },
+  };
+
+  it('a proposal the model asks for after the stop is never made: no pending card nobody would see', async () => {
+    let out: unknown;
+    const t = setup({
+      tools: publishing,
+      write: async ({ tools, signal }) => {
+        t.stopNow();
+        // Before the engine's next look: the tool asks the database itself.
+        out = await tools.run('instagram_publish', { caption: 'Pan' });
+        await untilStopped(signal);
+      },
+    });
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    expect(t.proposed).toEqual([]);
+    expect(out).toMatchObject({ isError: true });
+  });
+
+  it('once stopped, no tool runs at all', async () => {
+    let ran = 0;
+    let out: unknown;
+    const t = setup({
+      tools: { ...publishing, writes: () => false, run: async () => (ran++, { content: 'ok', isError: false }) },
+      write: async ({ tools, signal }) => {
+        t.stopNow();
+        await new Promise((r) => setTimeout(r, 30));
+        expect(signal?.aborted).toBe(true);
+        out = await tools.run('instagram_publish', {});
+      },
+    });
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    expect(ran).toBe(0);
+    expect(out).toMatchObject({ isError: true });
+  });
+
+  it('what the model spent before the stop is recorded, as a use of the account', async () => {
+    const t = setup({
+      accounts: [key],
+      write: async ({ onText, onUsage, signal }) => {
+        onText('Empiezo');
+        t.stopNow();
+        await untilStopped(signal).catch((e) => {
+          onUsage?.({ model: 'claude-opus-5-5', tokens: { input: 900, output: 12, cacheRead: 0, cacheWrite: 0 }, limits: null });
+          throw e;
+        });
+      },
+    });
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(t.used).toEqual([expect.objectContaining({ connectionId: 'key-1', outcome: 'ok', tokens: { input: 900, output: 12, cacheRead: 0, cacheWrite: 0 } })]);
+  });
+
+  it('the next turn reads the stopped reply as cut off there', () => {
+    const turns = toTurns(
+      [
+        msg({ text: '¿Cómo vamos?' }),
+        msg({ text: 'Este mes vamos', authorKind: 'agent', authorAgentId: AGENT, authorUserId: null, authorName: 'Finanzas', stoppedAt: '2026-12-12T10:00:05Z' }),
+        msg({ text: 'Para, solo marzo' }),
+      ],
+      AGENT,
+    );
+    expect(turns[1]).toEqual({ role: 'assistant', content: `Este mes vamos\n\n${STOPPED_MARK}` });
+  });
+
+  it('a paused reply stopped after the tick listed it is not answered again', async () => {
+    const restore = (() => {
+      const warn = console.warn;
+      console.warn = () => {};
+      return () => (console.warn = warn);
+    })();
+    let free = false;
+    const t = setup({
+      pausing: true,
+      accounts: [key],
+      write: async ({ onText }) => {
+        if (!free) throw Object.assign(new Error('429'), { status: 429 });
+        onText('Ya estoy.');
+      },
+    });
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    restore();
+    expect(t.paused.size).toBe(1);
+    const due = new Date(Date.now() + 10 * 60_000);
+    const listed = await t.chatDeps.chat.pausedReplies!(due);
+    t.chatDeps.chat.pausedReplies = async () => listed;
+    t.stopNow();
+    free = true;
+    expect(await retryPausedReplies(t.chatDeps, due)).toBe(0);
+    expect(t.asked).toHaveLength(1);
+  });
+});
+

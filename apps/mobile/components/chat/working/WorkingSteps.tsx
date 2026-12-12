@@ -11,6 +11,8 @@ import { usePalette } from '@/lib/theme';
 // opens the list of its steps, the done ones ticked and the current one
 // beating. Once finished: «3 pasos · 9 s», which opens the same list. A reply
 // waiting for an AI account to come back (`paused`) says when, whole and still.
+// One a person stopped while it was written (`stopped`, stop_reply) says
+// «Detenida», quietly, where a finished one gives its steps.
 // `still` (the phone asks for less motion) shows the same, without the motion.
 
 const native = Platform.OS !== 'web';
@@ -23,6 +25,7 @@ export function WorkingSteps({
   state,
   hasText,
   paused = false,
+  stopped = false,
   still: stillProp,
 }: {
   steps: string[];
@@ -30,6 +33,8 @@ export function WorkingSteps({
   hasText: boolean;
   /** Waiting for an AI account to come back: its one step says until when. */
   paused?: boolean;
+  /** Someone stopped it while it was written: what it had written stays. */
+  stopped?: boolean;
   /** No motion; by default, when the phone asks for less. */
   still?: boolean;
 }) {
@@ -38,6 +43,13 @@ export function WorkingSteps({
   const still = stillProp ?? reduced;
   const [open, setOpen] = useState(false);
   if (state === 'failed') return <Text className="mb-1 text-footnote text-no">No ha podido terminar</Text>;
+  if (stopped && state !== 'working') {
+    return (
+      <Text testID="reply-stopped" className="mb-1 text-footnote text-muted">
+        Detenida
+      </Text>
+    );
+  }
   if (paused && state === 'working') {
     return (
       <View className="mb-1 flex-row items-start">
