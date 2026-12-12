@@ -77,6 +77,20 @@ export function keyHash(key: string): string {
   return createHash('sha256').update(key, 'utf8').digest('hex');
 }
 
+const outOfScope = () => new Refusal(403, 'out_of_scope', 'this key does not read that agent or tray');
+
+/**
+ * Whether the scope can read anything of what an `agent` and `tray` narrowed to: a tray needs its own
+ * `tray:` entry (of that agent when one is named); an agent alone, one of its trays or `decisions`.
+ */
+export function covers(scope: string[], agentId: string | null, tray: string | null): boolean {
+  return scope.some((s) => {
+    if (s === 'decisions') return tray === null;
+    const m = /^tray:([0-9a-f-]{36})\/([a-z0-9][a-z0-9-]{0,59})$/.exec(s);
+    return !!m && (agentId === null || m[1] === agentId) && (tray === null || m[2] === tray);
+  });
+}
+
 /** The scope as PostgREST's `or` filter: each entry a trusted shape, checked again here before it goes in. */
 export function scopeFilter(scope: string[]): string | null {
   const parts: string[] = [];
@@ -90,7 +104,8 @@ export function scopeFilter(scope: string[]): string | null {
 
 /**
  * GET /answers with `Authorization: Bearer <key>`: `agent` (id or slug), `tray`, `item`, `since` (ISO time)
- * and `limit` narrow it. A key that doesn't exist or was revoked is 401, the same either way.
+ * and `limit` narrow it. A key that doesn't exist or was revoked is 401, the same either way. An `agent` or
+ * `tray` the key's scope doesn't reach, or an agent that isn't there, is 403 `out_of_scope`, the same either way.
  */
 export async function readAnswers(deps: AnswersDeps, authorization: string | undefined, params: Record<string, string | undefined>) {
   const key = authorization?.match(/^Bearer (gak_[0-9a-f]{64})$/)?.[1];
@@ -120,13 +135,14 @@ export async function readAnswers(deps: AnswersDeps, authorization: string | und
   }
   if (params.agent !== undefined) {
     const agentId = NAME.test(params.agent) || UUID.test(params.agent) ? await deps.store.agentOf(row.orgId, params.agent) : null;
-    // An agent that isn't there reads as one with no answers: a key learns nothing of which agents exist.
-    if (!agentId) {
-      await deps.store.touch(row.id);
-      return { answers: [] as AnswerOut[] };
-    }
+    // An agent that isn't there is refused exactly like one the key may not read: a key learns nothing of which
+    // agents exist.
+    if (!agentId) throw outOfScope();
     q.agentId = agentId;
   }
+  // A client asking for one agent's tray must be able to tell «nobody answered» from «this key can't read it»: an
+  // empty list for both would let a key made for another tray pass for one that sees no veto.
+  if ((q.agentId || q.tray) && !covers(row.scope, q.agentId ?? null, q.tray ?? null)) throw outOfScope();
 
   const filter = scopeFilter(row.scope);
   const answers = filter ? await deps.store.answers(row.orgId, row.scope, q) : [];

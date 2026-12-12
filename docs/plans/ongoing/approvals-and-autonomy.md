@@ -44,7 +44,8 @@ Two ways out, both wrong for the long term:
    `answer_keys` holds an owner's read keys by sha-256 only (`create_answer_key` returns the plain key once,
    `revoke_answer_key`, `list_answer_keys`; never the agent's, rule 6). The engine's `GET /answers`
    (`apps/engine/src/answers.ts`) reads with one, within its scope, by `agent`, `tray`, `item`, `since`,
-   `limit`. The app: Conexiones › «Claves de lectura», for owners. pgTAP `answers.test.sql`,
+   `limit`; an `agent` or `tray` the key doesn't reach, or an agent that isn't there, is 403 `out_of_scope`, the same
+   either way, so a client can tell «nobody answered» from «this key can't read that». The app: Conexiones › «Claves de lectura», for owners. pgTAP `answers.test.sql`,
    `answers.db.test.ts`.
 2. **Autonomy as a setting** (the database, the main agent's tool and what the agent is told: done; two parts left).
    `agent_autonomy (agent_id, kind, level)` (`20261213000000_agent_autonomy.sql`): `asks`, `veto` or `alone`, per
