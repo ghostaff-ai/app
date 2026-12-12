@@ -179,9 +179,9 @@ export function AudioClip({
         accessibilityLabel={status.playing ? labels.pause : labels.play}
         onPress={() => void toggle()}
         hitSlop={8}
-        className="h-[34px] w-[34px] items-center justify-center rounded-full bg-chat-accent active:opacity-70"
+        className="h-10 w-10 items-center justify-center rounded-full bg-chat-accent active:opacity-70"
       >
-        {source === 'loading' ? <ActivityIndicator color={c.onChatAccent} /> : <Icon icon={status.playing ? Pause : Play} size={15} color={c.onChatAccent} weight="fill" />}
+        {source === 'loading' ? <ActivityIndicator color={c.onChatAccent} /> : <Icon icon={status.playing ? Pause : Play} size={18} color={c.onChatAccent} weight="fill" />}
       </Pressable>
       <View className="flex-1">
         <View
