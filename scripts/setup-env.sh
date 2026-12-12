@@ -44,7 +44,7 @@ grant "$(sa engine)" roles/secretmanager.admin
 # Dictation: the engine calls Gemini on Vertex AI in the EU, billed to this project (docs/plans/ongoing/voice.md).
 grant "$(sa engine)" roles/aiplatform.user
 # Android pushes: the engine sends through FCM v1 as itself (cloudmessaging.messages.create), to the
-# Firebase app on this same project (FIREBASE_PROJECT, scripts/env.sh; docs/plans/ongoing/decision-notifications.md).
+# Firebase app on this same project (FIREBASE_PROJECT, scripts/env.sh; docs/decisions/decision-notifications.md).
 grant "$(sa engine)" roles/firebasecloudmessaging.admin
 # A push to a record (apps/engine/src/recordPush.ts): the engine queues the sync on Cloud Tasks, whose task calls
 # the engine back with the engine's own ID token, so the engine acts as itself on its tasks.

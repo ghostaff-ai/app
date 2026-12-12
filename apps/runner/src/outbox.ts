@@ -1,4 +1,4 @@
-// What an agent leaves for the people who work with it (docs/plans/ongoing/agent-audio.md,
+// What an agent leaves for the people who work with it (docs/decisions/agent-audio.md,
 // phone-first-replies.md): an audio it made in its run (La Mesa's episode, a
 // Productor draft), or a report as an image or a PDF, dropped in ~/outbox/ and
 // named for its title. When Claude Code ends, root reads the folder here and

@@ -1,7 +1,7 @@
 appId: ${APP_ID}
 name: A person chooses which notifications reach them, space by space and agent by agent
 ---
-# «Notificaciones» under Tu cuenta (docs/plans/ongoing/decision-notifications.md, «Settings»).
+# «Notificaciones» under Tu cuenta (docs/decisions/decision-notifications.md, «Settings»).
 # A new owner opens it, finds everything on, switches the company's General off,
 # opens Dirección and switches its answers off, and on coming back sees that
 # Dirección now sends only its failures: read again from the database.

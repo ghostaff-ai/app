@@ -6,7 +6,7 @@
 
 ## Why it waits (Álvaro, 2026-12-10)
 
-When Álvaro asked for notifications he can switch per space and per agent ([decision-notifications.md](../ongoing/decision-notifications.md#settings-álvaro-2026-12-10)), quiet hours were offered and left for later: a reply follows something the person asked, the daily summary already comes at their chosen hour, and every phone has Do Not Disturb.
+When Álvaro asked for notifications he can switch per space and per agent ([decision-notifications.md](../../decisions/decision-notifications.md#settings-álvaro-2026-12-10)), quiet hours were offered and left for later: a reply follows something the person asked, the daily summary already comes at their chosen hour, and every phone has Do Not Disturb.
 
 ## What it would take
 
