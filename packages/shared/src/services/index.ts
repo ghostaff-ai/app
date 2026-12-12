@@ -1576,6 +1576,7 @@ export async function importVoiceNote(engine: EngineAccess, orgId: string, note:
   form.set('at', note.at);
   form.set('author', note.author ?? '');
   form.set('name', note.name);
+  if (note.forwarded) form.set('forwarded', note.forwarded);
   form.set('durationMs', String(note.durationMs));
   form.set('audio', audio, 'note.ogg');
   await sendToEngine(engine, 'POST', `/orgs/${encodeURIComponent(orgId)}/imported-notes`, { data: form }, ENGINE_TIMEOUT_MS.importNote);
@@ -2000,10 +2001,13 @@ export const MESSAGE_COLUMNS = 'id, thread_id, author_kind, author_user, author_
 /** How many messages a chat opens with, and how many more it loads each time the person scrolls to its top. */
 export const CHAT_PAGE = 300;
 
-/** A thread's latest messages, or the latest written before `before`, oldest first. */
+/**
+ * A thread's latest messages, oldest first; with `before`, the latest up to that moment. Those of that very moment
+ * come again: a page may have ended between two of them.
+ */
 export async function listMessages(client: SupabaseClient, threadId: string, limit = CHAT_PAGE, before: string | null = null): Promise<ChatMessage[]> {
   let q = client.from('messages').select(MESSAGE_COLUMNS).eq('thread_id', threadId);
-  if (before) q = q.lt('created_at', before);
+  if (before) q = q.lte('created_at', before);
   const { data, error } = await q
     .order('created_at', { ascending: false })
     .limit(limit)

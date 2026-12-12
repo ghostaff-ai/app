@@ -64,6 +64,25 @@ describe.skipIf(!url || !key)('an imported chat, on Postgres', () => {
     await expect(imports.write(users[0]!, orgId, { ...note(2), author: randomUUID() }, randomUUID(), part('x'))).rejects.toMatchObject({ code: 'bad_request' });
   });
 
+  it('keeps a transcript over a later failure, and nothing on a deleted note', async () => {
+    const imports = supabaseImportStore(admin);
+    const voice = supabaseVoiceNoteStore(admin);
+    const id = randomUUID();
+    await imports.write(users[0]!, orgId, { ...note(3), forwarded: 'Reenviado de Molinos:' }, id, part(id));
+    const before = { type: 'text' as const, text: 'Reenviado de Molinos:' };
+    expect((await voice.message(id))!.parts).toEqual([before, part(id)]);
+    expect((await voice.message(id))!.importKey).toBe(note(3).key);
+    await voice.setParts(id, [before, { ...part(id), transcription: 'failed' }]);
+    expect((await voice.message(id))!.parts[1]).toMatchObject({ transcription: 'failed' });
+    const done = [before, { ...part(id), transcription: 'done' as const }, { type: 'text' as const, text: 'trigo' }];
+    await voice.setParts(id, done);
+    await voice.setParts(id, [before, { ...part(id), transcription: 'failed' }]);
+    expect((await voice.message(id))!.parts).toEqual(done);
+    check(await admin.from('messages').update({ parts: [], deleted_at: new Date().toISOString() }).eq('id', id));
+    await voice.setParts(id, done);
+    expect((await voice.message(id))!.parts).toEqual([]);
+  });
+
   it('is found by the search, and by nothing that would answer or summarise it', async () => {
     const imports = supabaseImportStore(admin);
     const id = (await imports.imported(orgId, note(1).key))!;

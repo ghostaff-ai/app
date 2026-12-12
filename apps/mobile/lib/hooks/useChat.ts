@@ -121,6 +121,14 @@ function isNewer(prev: ChatMessage, next: ChatMessage): boolean {
 }
 
 /**
+ * In the order they were written. Not localeCompare: the database writes a whole second without its fraction, and
+ * the alphabet has «10:00:00.001+00:00» before «10:00:00+00:00».
+ */
+function byTime(a: ChatMessage, b: ChatMessage): number {
+  return Date.parse(a.createdAt) - Date.parse(b.createdAt) || (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0);
+}
+
+/**
  * Adds a message, or its later version (it arrives from post_message, from the
  * history and from Realtime, and an agent's reply arrives many times as it grows).
  */
@@ -135,7 +143,7 @@ export function addMessage(list: ChatMessage[], m: ChatMessage): ChatMessage[] {
   }
   const next = [...list, m];
   // Realtime may deliver out of order; keep them in the order they were written.
-  return next.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return next.sort(byTime);
 }
 
 /** The agent's reply being written now, if any (the newest «working» one): the composer can stop it. */
@@ -157,10 +165,14 @@ const CATCH_UP_MS = [2_000, 5_000, 10_000, 20_000, 40_000, 80_000];
 /** How long an import (chat-import.md) is quiet before the chat reads again what it brought: it writes hundreds a second. */
 const IMPORT_SETTLES_MS = 2_000;
 
-/** Two stretches of a chat as one, each message once, in the order they were written. */
+/** Two stretches of a chat as one, each message once, in its later version, in the order they were written. */
 function merge(more: ChatMessage[], live: ChatMessage[]): ChatMessage[] {
-  const known = new Set(live.map((m) => m.id));
-  return [...more.filter((m) => !known.has(m.id)), ...live].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const all = new Map(live.map((m) => [m.id, m]));
+  for (const m of more) {
+    const shown = all.get(m.id);
+    if (!shown || isNewer(shown, m)) all.set(m.id, m);
+  }
+  return [...all.values()].sort(byTime);
 }
 
 /**

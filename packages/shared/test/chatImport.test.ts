@@ -85,6 +85,22 @@ describe('Telegram’s export', () => {
       ['telegram:channel77:4', 'voice'],
       ['telegram:channel77:4_text', 'text'],
     ]);
+    // Its own instant: a page of the chat can end between the two.
+    expect(new Set(chat.items.map((i) => i.at)).size).toBe(2);
+  });
+
+  it('says whose words were forwarded, in a voice note too, or that the account is gone', () => {
+    const voice = { media_type: 'voice_message', file: 'voice_messages/audio_1.ogg', duration_seconds: 2 };
+    const chat = readTelegramExport({ ...EXPORT, messages: [t(1, { ...voice, forwarded_from: 'Molinos' }), t(2, { ...voice, forwarded_from: null }), t(3, { text: 'x', forwarded_from: null })] }, has);
+    expect(chat.items.map((i) => (i.kind === 'voice' ? i.forwarded : i.text))).toEqual(['Reenviado de Molinos:', 'Reenviado de una cuenta eliminada:', 'Reenviado de una cuenta eliminada:\nx']);
+    const plan = importPlan(chat, { user1: { as: 'name' } }, []);
+    expect(plan.voices.map((v) => v.forwarded)).toEqual(['Reenviado de Molinos:', 'Reenviado de una cuenta eliminada:']);
+  });
+
+  it('writes nothing the database refuses: half an emoji, a NUL, a blank name, a sender given as a number', () => {
+    const chat = readTelegramExport({ ...EXPORT, messages: [t(1, { text: `${'a'.repeat(7999)}😀` }), t(2, { text: 'h\u0000ola' }), t(3, { text: ' \u0000 ' }), t(4, { from: '   ', from_id: 99, text: 'x' })] }, has);
+    expect(chat.items.map((i) => (i.kind === 'text' ? i.text : ''))).toEqual(['a'.repeat(7999), 'hola', 'x']);
+    expect(chat.senders.find((s) => s.id === '99')?.name).toBe('Cuenta eliminada');
   });
 
   it('keeps the order of messages of the same second, and never two at the same instant', () => {

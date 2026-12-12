@@ -17,7 +17,7 @@ export type ImportItem = {
   /** When it was written. */
   at: string;
   senderId: string;
-} & ({ kind: 'text'; text: string } | { kind: 'voice'; file: string; durationMs: number });
+} & ({ kind: 'text'; text: string } | { kind: 'voice'; file: string; durationMs: number; /** «Reenviado de Molinos:», when the words aren't the sender's. */ forwarded?: string });
 
 export interface ChatExport {
   /** The chat's name in the app it comes from. */

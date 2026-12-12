@@ -12,7 +12,7 @@ interface TelegramMessage {
   date?: string;
   date_unixtime?: string;
   from?: string | null;
-  from_id?: string;
+  from_id?: string | number;
   text?: unknown;
   forwarded_from?: string | null;
   via_bot?: string;
@@ -46,6 +46,9 @@ function plainText(text: unknown): string {
 
 /** «(File not included. Change data exporting settings to download.)»: in the export by name only. */
 const isThere = (path: string | undefined): path is string => !!path && !path.startsWith('(');
+
+/** What the database can keep: no NUL, and no half of an emoji, which a cut leaves. */
+const clean = (s: string, max = MAX_TEXT) => s.replace(/\0/g, '').slice(0, max).replace(/\p{Cs}/gu, '').trim();
 
 /** What stands for what isn't text: «Foto», a file's name; null for a message of words alone. */
 function mediaLine(m: TelegramMessage): string | null {
@@ -99,28 +102,34 @@ export function readTelegramExport(json: unknown, has: (path: string) => boolean
     // Telegram's dates have no milliseconds: those of one second keep their order.
     inSecond = at === second ? inSecond + 1 : 0;
     second = at;
+    const instant = () => new Date(at * 1000 + Math.min(inSecond, 999)).toISOString();
 
-    const senderId = m.from_id ?? 'unknown';
+    const senderId = String(m.from_id ?? 'unknown');
     const sender = senders.get(senderId) ?? { id: senderId, name: 'Cuenta eliminada', messages: 0, notAPerson: senderId.startsWith('channel') };
-    if (m.from) sender.name = m.from; // the latest they went by
+    const name = clean(m.from ?? '');
+    if (name) sender.name = name; // the latest they went by
     if (m.inline_bot_buttons && !m.via_bot) sender.notAPerson = true;
     senders.set(senderId, sender);
 
-    const base = { key: `${prefix}${m.id}`, at: new Date(at * 1000 + Math.min(inSecond, 999)).toISOString(), senderId };
-    const said = plainText(m.text).trim();
+    const base = { key: `${prefix}${m.id}`, at: instant(), senderId };
+    const said = clean(plainText(m.text));
+    // Null when the account it came from is gone.
+    const forwarded = m.forwarded_from === undefined ? null : `Reenviado de ${clean(m.forwarded_from ?? '', 80) || 'una cuenta eliminada'}:`;
     if (m.media_type === 'voice_message') {
       if (isThere(m.file) && has(m.file)) {
-        items.push({ ...base, kind: 'voice', file: m.file, durationMs: Math.max(0, Math.round((m.duration_seconds ?? 0) * 1000)) });
+        items.push({ ...base, kind: 'voice', file: m.file, durationMs: Math.max(0, Math.round((m.duration_seconds ?? 0) * 1000)), ...(forwarded ? { forwarded } : {}) });
         sender.messages += 1;
       } else voiceLeftOut += 1;
       // The words written under a voice note are a message of their own.
-      if (said) items.push({ ...base, key: `${base.key}_text`, kind: 'text', text: said.slice(0, MAX_TEXT) });
+      if (said) {
+        inSecond += 1;
+        items.push({ ...base, key: `${base.key}_text`, at: instant(), kind: 'text', text: clean([forwarded, said].filter(Boolean).join('\n')) });
+      }
       continue;
     }
-    const forwarded = m.forwarded_from ? `Reenviado de ${m.forwarded_from}:` : null;
     const body = [mediaLine(m), said].filter(Boolean).join('\n');
     if (!body) continue;
-    items.push({ ...base, kind: 'text', text: [forwarded, body].filter(Boolean).join('\n').slice(0, MAX_TEXT) });
+    items.push({ ...base, kind: 'text', text: clean([forwarded, body].filter(Boolean).join('\n')) });
     sender.messages += 1;
   }
 

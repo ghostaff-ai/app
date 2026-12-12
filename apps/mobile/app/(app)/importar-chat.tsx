@@ -14,7 +14,7 @@ import {
   transcriptionCost,
   zipFiles,
 } from '@ghostaff/shared';
-import { importChatMessages, importVoiceNote, listImportedMessages } from '@ghostaff/shared/services';
+import { EngineError, importChatMessages, importVoiceNote, listImportedMessages } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, ScrollView, Text, View } from 'react-native';
@@ -40,7 +40,11 @@ const PROBLEMS: Record<ChatImportProblem, string> = {
   bad_zip: 'No se puede abrir este .zip. Descomprímelo y elige la carpeta.',
 };
 
-const problemText = (e: unknown) => (e instanceof ChatImportError ? PROBLEMS[e.problem] : describeError(e).text);
+function problemText(e: unknown): string {
+  if (e instanceof ChatImportError) return PROBLEMS[e.problem];
+  if (e instanceof EngineError && e.status === 429) return 'Son muchas notas de voz para una hora. Espera una hora y pulsa otra vez: sigue por donde iba.';
+  return describeError(e).text;
+}
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('es-ES')} ${n === 1 ? one : many}`;
 const texts = (n: number) => count(n, 'mensaje', 'mensajes');
 const voices = (n: number) => count(n, 'nota de voz', 'notas de voz');

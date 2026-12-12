@@ -20,6 +20,8 @@ export interface ImportedNote {
   /** A member's id, or null for a sender who is none, signed with `name`. */
   author: string | null;
   name: string;
+  /** «Reenviado de Molinos:», when the words aren't the sender's. */
+  forwarded?: string;
 }
 
 export interface ImportStore {
@@ -39,7 +41,7 @@ export interface ImportNoteDeps extends Omit<VoiceNoteDeps, 'limiter'> {
   limiter: NoteLimiter;
 }
 
-/** A guard against a runaway client: three at a time never get near it. */
+/** A guard against a runaway client. Short notes, three at a time, can reach it: the screen then says to go on later. */
 export const IMPORTED_NOTES_PER_HOUR = 2000;
 /** The audio and the few fields beside it. */
 export const MAX_NOTE_BODY = MAX_AUDIO_BYTES + 64 * 1024;
@@ -57,7 +59,7 @@ export async function importVoiceNote(deps: ImportNoteDeps, userId: string, orgI
     const v = form.get(name);
     return typeof v === 'string' ? v : '';
   };
-  const note: ImportedNote = { key: field('key'), at: field('at'), author: field('author') || null, name: field('name') };
+  const note: ImportedNote = { key: field('key'), at: field('at'), author: field('author') || null, name: field('name'), ...(field('forwarded') ? { forwarded: field('forwarded') } : {}) };
   const audio = form.get('audio');
   if (!note.key || Number.isNaN(Date.parse(note.at)) || (note.author && !isUuid(note.author)) || !(audio instanceof Blob) || audio.size === 0) {
     throw new Refusal(400, 'bad_request', 'key, at, author or name, and audio are required');
@@ -99,13 +101,18 @@ async function keep(
   const id = randomUUID();
   const path = `${orgId}/${await imports.general(orgId)}/${id}.m4a`;
   await voice.putAudio(path, m4a, 'audio/mp4');
-  let written: string | null = null;
+  const drop = () => voice.removeAudio(path).catch((e: unknown) => log.warn('engine.import.audio.remove.failed', { orgId, error: e }));
+  let written: string;
   try {
     written = await imports.write(userId, orgId, note, id, { type: 'voice', path, mediaType: 'audio/mp4', durationMs, transcription: 'pending' });
-    return written;
-  } finally {
-    if (written !== id) await voice.removeAudio(path).catch((e: unknown) => log.warn('engine.import.audio.remove.failed', { orgId, error: e }));
+  } catch (e) {
+    // The answer may be all that was lost: the audio of a message that was written stays.
+    if ((await imports.imported(orgId, note.key)) === id) return id;
+    await drop();
+    throw e;
   }
+  if (written !== id) await drop();
+  return written;
 }
 
 export function supabaseImportStore(admin: SupabaseClient): ImportStore {

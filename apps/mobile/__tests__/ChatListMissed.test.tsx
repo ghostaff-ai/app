@@ -33,4 +33,6 @@ it('counts what arrives while reading back, and not what loads above', async () 
   expect(screen.getByLabelText('Ir al final')).toBeOnTheScreen();
   await view.rerender(<ChatList {...props} messages={[msg(1), msg(2), msg(3), msg(10), msg(11), msg(12)]} />);
   expect(screen.getByLabelText('Ir al final, 1 nuevos')).toBeOnTheScreen();
+  await view.rerender(<ChatList {...props} messages={[msg(1), msg(2), msg(3), msg(10), msg(11), msg(12), { ...msg(13), importKey: 'telegram:user1:1' }]} />);
+  expect(screen.getByLabelText('Ir al final, 1 nuevos')).toBeOnTheScreen();
 });

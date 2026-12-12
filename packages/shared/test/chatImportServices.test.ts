@@ -24,13 +24,13 @@ describe('importing a chat', () => {
   it('sends a voice note as a form, whose type the browser writes with its boundary', async () => {
     const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify({ transcription: 'done' }), { status: 200 }));
     vi.stubGlobal('fetch', fetch);
-    const voice = { key: 'telegram:user1:4', at: '2026-03-01T10:00:00.000Z', author: null, name: 'Bea', file: 'voice_messages/1.ogg', durationMs: 4000 };
+    const voice = { key: 'telegram:user1:4', at: '2026-03-01T10:00:00.000Z', author: null, name: 'Bea', file: 'voice_messages/1.ogg', durationMs: 4000, forwarded: 'Reenviado de Molinos:' };
     await importVoiceNote({ url: 'https://engine.test', token: async () => 't' }, 'o1', voice, new Blob(['OggS']));
     const [url, init] = fetch.mock.calls[0]!;
     expect(url).toBe('https://engine.test/orgs/o1/imported-notes');
     expect(init.headers).toEqual({ Authorization: 'Bearer t' });
     const form = init.body as FormData;
-    expect(Object.fromEntries([...form].filter(([k]) => k !== 'audio'))).toEqual({ key: voice.key, at: voice.at, author: '', name: 'Bea', durationMs: '4000' });
+    expect(Object.fromEntries([...form].filter(([k]) => k !== 'audio'))).toEqual({ key: voice.key, at: voice.at, author: '', name: 'Bea', durationMs: '4000', forwarded: 'Reenviado de Molinos:' });
     expect(await (form.get('audio') as Blob).text()).toBe('OggS');
   });
 

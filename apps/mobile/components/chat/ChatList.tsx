@@ -103,9 +103,9 @@ export function ChatList({
 
   // While reading back, count what arrives; at the bottom, nothing is missed.
   useEffect(() => {
-    // What came after the last one seen: older messages loaded on the way up aren't missed.
+    // What came after the last one seen: neither older messages loaded on the way up nor an import is missed.
     const last = messages.findIndex((m) => m.id === newest.current);
-    const added = last < 0 ? 0 : messages.length - 1 - last;
+    const added = last < 0 ? 0 : messages.slice(last + 1).filter((m) => !m.importKey).length;
     newest.current = messages.at(-1)?.id;
     if (away && added > 0) setMissed((n) => n + added);
     if (!away) setMissed(0);

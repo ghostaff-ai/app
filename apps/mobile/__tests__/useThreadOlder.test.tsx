@@ -2,7 +2,7 @@
 // (chat-import.md) writes thousands behind them: the chat reads them once it settles, with no gap.
 import type { ChatMessage } from '@ghostaff/shared';
 import { act, renderHook } from '@testing-library/react-native';
-import { useThread } from '@/lib/hooks/useChat';
+import { addMessage, useThread } from '@/lib/hooks/useChat';
 
 const start = Date.parse('2026-12-01T00:00:00Z');
 /** The nth message of the chat, a minute after the one before; `importKey` when it was imported. */
@@ -14,7 +14,7 @@ const range = (from: number, to: number) => Array.from({ length: to - from }, (_
 
 let mockAll: ChatMessage[] = [];
 let mockArrives: (m: ChatMessage) => void = () => {};
-const mockList = jest.fn(async (_c: unknown, _t: string, limit = 300, before: string | null = null) => mockAll.filter((m) => !before || m.createdAt < before).slice(-limit));
+const mockList = jest.fn(async (_c: unknown, _t: string, limit = 300, before: string | null = null) => mockAll.filter((m) => !before || m.createdAt <= before).slice(-limit));
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
@@ -55,6 +55,22 @@ describe('useThread and a long history', () => {
     expect(result.current.loadOlder).toBeUndefined();
   });
 
+  it('loads one written at the same instant as the oldest, when the page ended between the two', async () => {
+    mockAll = [{ ...msg(1), id: 'twin' }, ...range(1, 301)];
+    const { result } = await renderHook(() => useThread('t1'));
+    await settle();
+    expect(ids(result.current.messages)).not.toContain('twin');
+    await act(async () => result.current.loadOlder!());
+    expect(result.current.messages).toHaveLength(301);
+    expect(ids(result.current.messages)).toContain('twin');
+  });
+
+  it('keeps the order of one second, as the database writes its instants', () => {
+    const at = (id: string, createdAt: string) => ({ ...msg(0), id, createdAt });
+    const list = [at('b', '2026-03-01T10:00:00.001+00:00'), at('c', '2026-03-01T10:00:00.002+00:00'), at('a', '2026-03-01T10:00:00+00:00')].reduce(addMessage, [] as ChatMessage[]);
+    expect(ids(list)).toEqual(['a', 'b', 'c']);
+  });
+
   it('has nothing older in a short chat', async () => {
     mockAll = range(0, 5);
     const { result } = await renderHook(() => useThread('t1'));
@@ -88,6 +104,18 @@ describe('useThread and a long history', () => {
     expect(result.current.messages).toHaveLength(300);
     expect(result.current.loadOlder).toBeDefined();
     expect(mockList).not.toHaveBeenCalled();
+  });
+
+  it('takes the transcript an import’s second reading brings for a note it shows as pending', async () => {
+    jest.useFakeTimers();
+    const voice = (transcription: 'pending' | 'done'): ChatMessage => ({ ...msg(1, 'telegram:user1:1'), parts: [{ type: 'voice', path: 'p', mediaType: 'audio/mp4', durationMs: 1, transcription }] });
+    mockAll = [msg(0), voice('pending')];
+    const { result } = await renderHook(() => useThread('t1'));
+    await settle();
+    mockAll = [msg(0), voice('done'), msg(2, 'telegram:user1:2')];
+    await act(async () => mockArrives(msg(2, 'telegram:user1:2')));
+    await act(async () => void jest.advanceTimersByTime(2_000));
+    expect(result.current.messages[1]!.parts[0]).toMatchObject({ transcription: 'done' });
   });
 
   it('takes a later version of an imported message it shows, its transcript', async () => {

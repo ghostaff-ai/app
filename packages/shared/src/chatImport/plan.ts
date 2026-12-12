@@ -78,7 +78,7 @@ export interface ImportPlan {
   /** To write, or to sign as someone else. */
   texts: Array<OutgoingItem & { text: string }>;
   /** To bring, or to transcribe again. */
-  voices: Array<OutgoingItem & { file: string; durationMs: number }>;
+  voices: Array<OutgoingItem & { file: string; durationMs: number; forwarded?: string }>;
 }
 
 /** What is left to bring, given who is who and what is already in. */
@@ -93,7 +93,7 @@ export function importPlan(chat: ChatExport, choices: Record<string, SenderChoic
     const out: OutgoingItem = { key: item.key, at: item.at, author, name: names.get(item.senderId) ?? 'Telegram' };
     const was = before.get(item.key);
     if (item.kind === 'voice' && (!was || was.transcription === 'pending' || was.transcription === 'failed')) {
-      plan.voices.push({ ...out, file: item.file, durationMs: item.durationMs });
+      plan.voices.push({ ...out, file: item.file, durationMs: item.durationMs, ...(item.forwarded ? { forwarded: item.forwarded } : {}) });
     } else if (item.kind === 'text' && !was) {
       plan.texts.push({ ...out, text: item.text });
     }

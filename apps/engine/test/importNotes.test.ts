@@ -15,7 +15,7 @@ const GENERAL = '30000000-0000-0000-0000-000000000001';
 const BEA = '00000000-0000-0000-0000-00000000000b';
 const KEY = 'telegram:channel77:4';
 
-function setup(o: { limiter?: NoteLimiter; off?: boolean; transcribe?: () => Promise<string>; raced?: boolean; convert?: (ogg: Uint8Array) => Promise<Uint8Array> } = {}) {
+function setup(o: { limiter?: NoteLimiter; off?: boolean; transcribe?: () => Promise<string>; raced?: boolean; lost?: 'answer' | 'write'; convert?: (ogg: Uint8Array) => Promise<Uint8Array> } = {}) {
   const messages = new Map<string, ChatMessage>();
   const byKey = new Map<string, string>();
   const stored = new Map<string, Uint8Array>();
@@ -23,7 +23,7 @@ function setup(o: { limiter?: NoteLimiter; off?: boolean; transcribe?: () => Pro
   let converted = 0;
   let heard = 0;
   const put = (id: string, key: string, part: VoicePart) => {
-    messages.set(id, { id, threadId: GENERAL, authorKind: 'person', authorUserId: BEA, authorAgentId: null, authorName: 'Bea', parts: [part], state: 'done', steps: [], createdAt: '2026-03-01T10:00:00Z' });
+    messages.set(id, { id, threadId: GENERAL, authorKind: 'person', authorUserId: BEA, authorAgentId: null, authorName: 'Bea', parts: [part], state: 'done', steps: [], createdAt: '2026-03-01T10:00:00Z', importKey: key });
     byKey.set(key, id);
   };
   const voice = {
@@ -31,7 +31,11 @@ function setup(o: { limiter?: NoteLimiter; off?: boolean; transcribe?: () => Pro
     getAudio: async (path) => stored.get(path)!,
     removeAudio: async (path) => void stored.delete(path),
     message: async (id) => messages.get(id) ?? null,
-    setParts: async (id, parts) => void (messages.get(id)!.parts = parts),
+    // As the database: what is transcribed stays (chatImport.db.test.ts).
+    setParts: async (id, parts) => {
+      const m = messages.get(id)!;
+      if (!m.parts.some((p) => p.type === 'voice' && p.transcription === 'done')) m.parts = parts;
+    },
   } as Partial<VoiceNoteStore> as VoiceNoteStore;
   const imports: ImportStore = {
     general: async () => GENERAL,
@@ -43,7 +47,9 @@ function setup(o: { limiter?: NoteLimiter; off?: boolean; transcribe?: () => Pro
         put('other', note.key, { ...part, path: 'other' });
         return 'other';
       }
+      if (o.lost === 'write') throw new Error('gone');
       put(id, note.key, part);
+      if (o.lost === 'answer') throw new Error('gone');
       return id;
     },
   };
@@ -119,6 +125,36 @@ describe('POST /orgs/:orgId/imported-notes', () => {
     const s = setup({ raced: true });
     expect((await s.send()).status).toBe(200);
     expect([...s.stored.keys()]).toEqual(['other']);
+  });
+
+  it('keeps the audio of a message that was written though its answer was lost, and not of one that wasn’t', async () => {
+    const answer = setup({ lost: 'answer' });
+    expect(await (await answer.send()).json()).toEqual({ transcription: 'done' });
+    expect(answer.stored.size).toBe(1);
+    const write = setup({ lost: 'write' });
+    expect((await write.send()).status).toBe(500);
+    expect(write.stored.size + write.messages.size).toBe(0);
+  });
+
+  it('keeps the transcript when another call for the same note fails after it', async () => {
+    const hear: Array<{ say: (t: string) => void; fail: (e: Error) => void }> = [];
+    const s = setup({ transcribe: () => new Promise((say, fail) => hear.push({ say, fail })) });
+    const until = async (n: number) => { while (hear.length < n) await new Promise((r) => setTimeout(r, 1)); };
+    const one = s.send();
+    await until(1);
+    const two = s.send();
+    await until(2);
+    hear[0]!.say('Pide harina.');
+    await one;
+    hear[1]!.fail(new Error('no'));
+    expect((await two).status).toBe(502);
+    expect([...s.messages.values()][0]!.parts).toMatchObject([{ transcription: 'done' }, { text: 'Pide harina.' }]);
+  });
+
+  it('says whose words a forwarded note has', async () => {
+    const s = setup();
+    await s.send({ forwarded: 'Reenviado de Molinos:' });
+    expect(s.written).toMatchObject([{ note: { forwarded: 'Reenviado de Molinos:' } }]);
   });
 
   it('signs a sender who is no member with their name', async () => {

@@ -20,6 +20,7 @@
 Taken while building:
 
 - **A sender who is no member** keeps their Telegram name, or is left out («No importar»). The export doesn't say who is a bot, so a sender named like one, or whose messages carry a bot's buttons, starts as «No importar», and so does a channel.
+- **Forwarded words say whose they are** («Reenviado de Molinos:»), before a voice note too: they aren't the sender's.
 - **An imported message says «Telegram»** beside its time: an owner could edit the file before bringing it.
 - **Importing again repairs**: it brings what is missing, retries failed transcriptions and, if a sender is matched to someone else, changes who signs. The screen starts from the last matching. One deleted in General stays deleted.
 - **An agent @mentioned in General doesn't carry the import in its window** or in its summary of the conversation: folding thousands of old messages would run on the organisation's own AI account. It searches them.
@@ -28,7 +29,7 @@ Taken while building:
 
 ## Design
 
-**The mark.** `messages.import_key`: `telegram:<chat>:<message>`, unique per organisation, null for what is written in Ghostaff. Everything that must ignore an import asks for `import_key is null`: the push trigger, `my_threads.unread`, `general_digests_due`, and the engine's `recentMessages`, `conversation` and `messagesBetween`. `search_thread_messages` doesn't ask, so it is found.
+**The mark.** `messages.import_key`: `telegram:<chat>:<message>`, unique per organisation, null for what is written in Ghostaff. Everything that must ignore an import asks for `import_key is null`: the push trigger, `my_threads.unread`, `general_digests_due`, `usage_day`, and the engine's `recentMessages`, `conversation` and `messagesBetween`. `search_thread_messages` doesn't ask, so it is found.
 
 **The write.** `import_chat_messages(org, batch)` for texts, called by the app as the owner, up to 500 at a time. `import_voice_note(importer, org, note, …)` for the engine, with the same checks for `importer`. Both go through `put_imported_message`. `imported_messages(org, prefix)` tells the screen what is already in.
 

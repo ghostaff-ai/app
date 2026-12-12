@@ -713,7 +713,9 @@ export function MessageView({
         messageId={message.id}
         transcript={transcript === 'none' ? null : voice.transcript}
         createdAt={message.createdAt}
-        onRetry={mine && onRetryTranscript && (transcript === 'tap' || voice.tags) ? () => onRetryTranscript(message.id) : undefined}
+        imported={!!message.importKey}
+        // An imported note is retried by importing again.
+        onRetry={mine && !message.importKey && onRetryTranscript && (transcript === 'tap' || voice.tags) ? () => onRetryTranscript(message.id) : undefined}
         tone={mine ? 'mine' : 'theirs'}
         unplayed={unplayed}
         stamp={<Stamp time={time} ticks={mine ? ticks : null} mine={mine} edited={!!message.editedAt} from={importedFrom(message.importKey)} />}

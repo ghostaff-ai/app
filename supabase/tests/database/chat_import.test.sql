@@ -1,7 +1,7 @@
 -- Importing a chat into General (20261213400000_chat_import.sql): only an owner of the organisation, each
 -- message once, and as history: no push, no unread mark, no daily summary.
 begin;
-select plan(34);
+select plan(39);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -112,6 +112,8 @@ reset role;
 -- History, not news --------------------------------------------------------------------------
 select is((select count(*) from public.push_outbox), 0::bigint, 'nobody''s phone rang');
 select is((select count(*) from public.general_digests_due('2026-01-01', now())), 0::bigint, 'and no past day is summarised');
+select is((select count(*) from jsonb_array_elements(public.usage_day('2026-03-01')->'counts') c where c->>'metric' in ('messages_person', 'people_writing')),
+  0::bigint, 'nor counted as written in Ghostaff');
 
 insert into public.messages (thread_id, org_id, author_kind, author_user, author_name, parts, created_at)
 select t.id, t.org_id, 'person', '00000000-0000-0000-0000-00000000000a', 'Ana', '[{"type": "text", "text": "hoy"}]', now() - interval '3 days'
@@ -120,6 +122,15 @@ select is((select count(*) from public.push_outbox where user_id = '00000000-000
 set local role authenticated;
 select is((select unread from public.my_threads('10000000-0000-0000-0000-000000000001') where kind = 'general'), true,
   'and is unread, even under a later imported one');
+reset role;
+select is((select c->>'value' from jsonb_array_elements(public.usage_day(((now() - interval '3 days') at time zone 'Europe/Madrid')::date)->'counts') c
+           where c->>'metric' = 'messages_person'), '1', 'which counts what was written here');
+
+-- Looking for a person's @name in all that was imported took a second and a half per 20,000 messages.
+update public.messages set parts = '[{"type": "text", "text": "nada"}]', author_user = null where import_key is not null;
+set local role authenticated;
+select is((select following from public.my_threads('10000000-0000-0000-0000-000000000001') where kind = 'general'), true,
+  'General is everyone''s to follow, without reading it');
 reset role;
 
 -- The engine's voice notes ---------------------------------------------------------------------
@@ -139,6 +150,13 @@ select throws_ok(
   $$ select public.import_voice_note('00000000-0000-0000-0000-00000000000c', '10000000-0000-0000-0000-000000000001',
        pg_temp.item('telegram:77:7', ''), gen_random_uuid(), '{"type": "voice"}') $$,
   '42501', null, '... nor for another organisation''s');
+
+select is(
+  public.import_voice_note('00000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-000000000001',
+    pg_temp.item('telegram:77:8', '') || '{"forwarded": "Reenviado de Molinos:"}', '20000000-0000-0000-0000-000000000008', '{"type": "voice", "path": "p"}'),
+  '20000000-0000-0000-0000-000000000008'::uuid, 'a forwarded voice note comes in');
+select is((select parts from public.messages where id = '20000000-0000-0000-0000-000000000008'),
+  '[{"type": "text", "text": "Reenviado de Molinos:"}, {"type": "voice", "path": "p"}]'::jsonb, '... saying whose words it has');
 
 select * from finish();
 rollback;
