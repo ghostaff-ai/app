@@ -6,6 +6,7 @@ import { CaretLeft, CaretUp, Icon, LockSimple, Microphone, PaperPlaneRight, Tras
 import { tap } from '@/lib/haptics';
 import { holdMove, holdRelease } from '@/lib/hold';
 import { useEngine } from '@/lib/hooks/useConnections';
+import { claimTouch } from '@/lib/mediaTouch';
 import { useVoiceNote } from '@/lib/hooks/useVoiceNote';
 import { DARK, usePalette } from '@/lib/theme';
 
@@ -130,7 +131,8 @@ export function useCardMic({
   const holding = mode === 'holding';
 
   const mic = (
-    <View>
+    // Its slides cancel and lock: they never swipe the card (mediaTouch.ts).
+    <View testID="card-mic-area" onStartShouldSetResponderCapture={claimTouch}>
       {holding ? (
         <View className="absolute -top-16 left-0 right-0 items-center" pointerEvents="none" accessibilityElementsHidden>
           <View className="items-center rounded-full bg-card px-2 py-2">

@@ -1,5 +1,5 @@
-// A finger on a video or a picture belongs to it: dragging its timeline sideways must never answer the card
-// it is on. The deck (the ancestor, asked first) starts each touch with `newTouch`; the media under the finger,
+// A finger on a video, a picture or the mic belongs to it: dragging a timeline sideways, or sliding the mic to
+// cancel, must never answer the card it is on. The deck (the ancestor, asked first) starts each touch with `newTouch`; the media under the finger,
 // asked after it, claims it; the deck then takes no swipe from it. One finger at a time, so one flag.
 
 let claimed = false;

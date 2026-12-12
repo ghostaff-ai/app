@@ -62,3 +62,11 @@ it('says so when nothing was heard, and leaves the note as it was', async () => 
   expect(screen.getByText('No se ha oído nada. Prueba otra vez.')).toBeTruthy();
   expect(screen.getByTestId('note')).toHaveTextContent('cerrada: Ojo:');
 });
+
+it('keeps a slide on the mic from swiping the card', async () => {
+  const { newTouch, onMedia } = jest.requireActual('@/lib/mediaTouch') as typeof import('@/lib/mediaTouch');
+  await render(<Card />);
+  newTouch();
+  screen.getByTestId('card-mic-area').props.onStartShouldSetResponderCapture();
+  expect(onMedia()).toBe(true);
+});
