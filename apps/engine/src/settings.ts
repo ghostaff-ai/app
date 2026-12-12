@@ -7,7 +7,7 @@
 // app; a change only once an owner approves it (actions.ts), as that owner, so
 // the database checks it exactly as if they had made it on the screen.
 
-import { EVERY_AGENT_TOOL_NAMES, EXTERNAL_TOOL_NAMES, SETTING_TOOLS, SettingError, type SettingsContext } from '@ghostaff/shared/services';
+import { EVERY_AGENT_TOOL_NAMES, EXTERNAL_TOOL_NAMES, SETTING_TOOLS, SettingError, type SettingsContext, unaskedMainToolNames } from '@ghostaff/shared/services';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { AgentTools } from './tools';
 import { log } from './log';
@@ -126,12 +126,14 @@ export function settingsTools(ctx: SettingsContext, only?: readonly string[]): A
 export { SettingError };
 
 /**
- * The settings tools of a turn nobody asked for (a routine's, agent-routines.md decision 3): only
- * who the organisation works with (external-parties.md). With no person to read as, the list is read
- * with the engine's own client, scoped to the organisation: every member may read it, so it shows
- * nothing a person in the organisation could not see. A proposal still waits for an owner's approval
- * and then runs as that owner (actions.ts).
+ * The settings tools of a turn nobody asked for (a routine's, agent-routines.md decision 3). With no person
+ * to read as, they read with the engine's own client, scoped to the organisation. Any agent gets only who
+ * the organisation works with (external-parties.md), which every member may read. The main agent gets every
+ * tool but those that need a person (PERSON_TOOL_NAMES), in a members-only view: what every member may
+ * see, nothing only owners read (agent-settings.md, decision 8). A proposal still waits for an owner's
+ * approval, in the owners' Decisiones, and then runs as that owner (actions.ts).
  */
-export function unaskedSettingsTools(engineClient: SupabaseClient, orgId: string, agentId: string): AgentTools {
+export function unaskedSettingsTools(engineClient: SupabaseClient, orgId: string, agentId: string, main = false): AgentTools {
+  if (main) return settingsTools({ client: engineClient, orgId, agentId, membersOnly: true }, unaskedMainToolNames());
   return settingsTools({ client: engineClient, orgId, agentId, onlySelf: true }, EXTERNAL_TOOL_NAMES);
 }

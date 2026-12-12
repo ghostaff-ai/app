@@ -1644,6 +1644,16 @@ export async function listAgents(client: SupabaseClient, orgId: string): Promise
 }
 
 /**
+ * The agents every member of the organisation may see (agents_every_member_sees): what a turn nobody asked
+ * for reads (settings.ts, membersOnly). The engine's alone: a person is refused.
+ */
+export async function agentsEveryMemberSees(client: SupabaseClient, orgId: string): Promise<Set<string>> {
+  const { data, error } = await client.rpc('agents_every_member_sees', { target_org: orgId });
+  if (error) throw error;
+  return new Set(((data ?? []) as unknown[]).map(String));
+}
+
+/**
  * What each agent on a runner is given beyond connected accounts: the repos it clones (agents.repos) and the
  * names of the organisation's keys it gets (agents.secrets, `{VARIABLE: name}`). Names only: a key's value is
  * in the vault and never read here.
