@@ -2,7 +2,7 @@
 
 **Priority:** high — Ghostaff uses Ghostaff: until Órdago's agents run through it, the platform is a chat with no work behind it
 **Gate:** blocked:ghostaff-ai/app:decision-notifications — Telegram goes off the day push works on the beta (the APNs key)
-**Next:** before that day a founder deploys Órdago's panel without «Lanzar» (ordago-apps#2012, merged 2026-11-28); meanwhile watch each agent's scheduled runs (Progress). Every agent of Órdago runs on our runner since 2026-11-28
+**Next:** before that day a founder deploys Órdago's panel without «Lanzar» (ordago-apps#2012, merged 2026-11-28); meanwhile watch each agent's scheduled runs (Progress). Every agent of Órdago runs on our runner since 2026-11-28, but the Releaser, made on the legacy one on 2026-12-11: [agents-run-ci.md](../ready/agents-run-ci.md)
 
 Álvaro asked (2026-11-21) how close Ghostaff is to running all of Órdago's agents, then to build what is missing. Where we stood that day: the app (sign-in, organisations, decision inbox, team chat, connectors, vault) is on the beta; the agents still run entirely in `ghostaff-ai/agents` (Claude Code in a container on Cloud Run Jobs in `ordago-agents`, on a timetable, working in `ordago-app/business`, reporting by Telegram), and the engine here only answers in chat. He took my picks with four changes («go», 2026-11-21).
 

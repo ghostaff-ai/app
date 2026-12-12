@@ -1,0 +1,35 @@
+# An agent may start CI, and the Releaser moves onto our runner
+
+**Priority:** high — Órdago's Releaser needs it to own a release, and it is the last agent kept on the legacy runner by a permission we lack
+**Gate:** blocked:Órdago's 0.50.0 reaching beta (the Releaser is driving it from `ghostaff-ai/agents`; moving it mid-release would stop it)
+**Next:** add `ci` and `workflows` to `agents.repos` (migration, `repoPermissions`, the guard), with their tests
+
+Decided by Álvaro, 2026-12-12 («ok, go ahead with all of ur recommendations»), after asking how the Releaser's new permissions would scale to other developer agents and other customers' apps.
+
+## Why here
+
+Órdago's Releaser (2026-12-11) re-runs failed jobs, starts the phone tests on a fix, and lands fixes that touch `.github/workflows/`. It runs in `ghostaff-ai/agents`, whose GitHub App «ordago-agentes» got «Actions» and «Workflows» write on 2026-12-12. There each agent's service account can read the App's key, so the per-agent limits (`github_escribe`, `workflows`; ghostaff-ai/agents#39) hold in normal use but are not a wall.
+
+Ours has no such gap: the engine alone holds the key, and a run gets a one-hour token for one repo with what its row says. One App per agent was rejected: it means a key and an installation per agent and per customer, for what a token already narrows.
+
+## What to build
+
+1. **Two more fields per repo in `agents.repos`**, both off by default and both needing `prs`:
+   - `ci`: the list of workflows it may start, each with the inputs that are fixed, e.g. `{"run-backfill.yml": {"env": "beta"}}`. Adds «Actions: write» to the token.
+   - `workflows`: may change files under `.github/workflows/`. Adds «Workflows: write».
+   Today: `agent_repos_valid` (`supabase/migrations/20261128970000_agent_repos_prs.sql`) and `repoPermissions` (`apps/engine/src/githubApp.ts`).
+2. **What it may start is enforced, not only prompted.** GitHub cannot limit «Actions: write» to some workflows, and some reach production or the stores with no one else approving. Prefer the engine starting them for the run (a `ghostaff` command checked against the row, so the run's token keeps «Actions: read»). The alternative is the guard (`apps/runner/src/guard.ts`), porting `_motivo_actions` and its tests from `ghostaff-ai/agents` `arranque/guardia.py`: only the listed workflows with their fixed inputs; a re-run only of a pull request's run whose head is not `main` or `beta`; no `gh api` around it.
+   With `workflows` on, an agent can edit a listed workflow on its own branch and start that version: never give both to an agent that reads the web.
+3. **The App's permissions.** «Ghostaff Registro» asks for «Actions: write» and «Workflows: write», and each organisation must accept them. Until it does, a token that asks for them is refused, so only agents with the new fields may ask: check that every other token still works on an installation that has not accepted.
+4. **Who may turn it on.** An owner, through the same path as the other repo access; classify it in `settings.ts` (AGENTS.md rule 6).
+
+## Moving the Releaser
+
+1. Its row from `proyectos/ordago/agentes/releaser.yaml`: hourly, 2-hour timeout, large size, `ordago-apps` with `write`, `prs`, `ci` and `workflows`; its Firestore read in `ordago-prod` and `ordago-beta` through Órdago's Google Cloud account (the legacy yaml's `gcp`; Firestore was not reachable for Orgánico, see [ordago-agents-in-ghostaff.md](../ongoing/ordago-agents-in-ghostaff.md)).
+2. The reviewer of `ordago-apps` already accepts `ghostaff-registro[bot]`'s PRs (`ordago-app/ops`).
+3. One turn checked with no release open and one step of a real release, then its legacy timetable goes off.
+4. **Close the legacy gap:** set «ordago-agentes» back to «Actions: read» and no «Workflows».
+
+## Done when
+
+The Releaser takes an Órdago release to beta from our runner, an agent without `ci` is refused when it tries to start a workflow, and the legacy App is read-only on Actions.
