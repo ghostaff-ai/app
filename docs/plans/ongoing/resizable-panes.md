@@ -2,7 +2,7 @@
 
 **Priority:** medium — Jaime (2026-12-11): on the web the chat can't be made wider, and no column can be put away
 **Gate:** none
-**Next:** PR 1
+**Next:** PR 2 (PR 1 landed, #244)
 
 Jaime's request (2026-12-11), looking at an agent's desk on the web: «quiero poder deslizar el chat hacia la izquierda o la derecha haciéndolo más ancho y a su vez poder cerrar y abrir las dos secciones», and then «todas las secciones estaría bien poder plegarlas».
 
@@ -22,7 +22,7 @@ It builds on [desktop-web.md](desktop-web.md) (decision 5, the list beside its i
 1. **Every column folds.** The sidebar, Conexiones' list, the desk and the chat.
 2. **The sidebar folds to a rail of its icons**, not to nothing: folded away entirely, the desktop would have no navigation. The rail keeps the badge on Decisiones, and each icon has its label as a tooltip.
 3. **The desk and the chat fold all the way**, leaving a slim strip on the edge with the column's icon and name that opens it again. One of the two always stays open: folding one gives the other the whole width.
-4. **The columns beside each other drag**: desk ↔ chat, and Conexiones' list ↔ the connection open beside it. Each has a minimum and a maximum width, so no column becomes unreadable. (PR 1: the chat has no maximum, or the desk couldn't fold, decision 3; the desk's minimum bounds the drag instead. Pending Jaime's OK.) A double click on a handle puts it back to its default width.
+4. **The columns beside each other drag**: desk ↔ chat, and Conexiones' list ↔ the connection open beside it. Each has a minimum and a maximum width, so no column becomes unreadable. (The chat has no maximum, or the desk couldn't fold, decision 3; the desk's minimum bounds the drag instead: Jaime's OK, 2026-12-12.) A double click on a handle puts it back to its default width.
 5. **The browser remembers** widths and what is folded, across agents and reloads. It is one person's layout on one browser: not stored in the account.
 6. **Built on `react-resizable-panels`** (v4), web-only (Approaches).
 7. **Nothing changes below 1024 px or on a phone.**
@@ -47,7 +47,7 @@ Jaime chose A: the most maintainable, since its edge cases are the library's.
 
 ## Tasks
 
-**PR 1, the desk and the chat** (`feat/resizable-desk`): the dependency, `Panes.web.tsx`, desk ↔ chat dragging and folding, remembered. What Jaime asked first.
+**PR 1, the desk and the chat** (`feat/resizable-desk`, landed in #244): the dependency, `Panes.web.tsx`, desk ↔ chat dragging and folding, remembered. What Jaime asked first.
 
 **PR 2, the sidebar and Conexiones' list**: the root group, the sidebar's rail, the list's handle and fold.
 
@@ -153,3 +153,72 @@ export function PaneHandle(props: { before: string; after: string }): JSX.Elemen
 - [ ] **Step 2: `pnpm check`** → green.
 - [ ] **Step 3: by eye** (`pnpm app:web`, Chrome, signed in on the local stack, memory: ghostaff-local-testing): drag both ways; fold each from the handle and reopen from its strip; drag the chat past its minimum (it folds); double-click the handle (back to 460); reload (layout kept); then the five Review focus cases. Screenshot the folded and widened states for the PR.
 - [ ] **Step 4: commit** `feat(chat): the desk and the chat drag wider and fold, on a desktop`, then `pnpm pr:land` until it exits `0`, and reap the worktree with what it prints.
+
+## PR 2, step by step
+
+> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans. Same tech stack and checks as PR 1.
+
+**Goal:** on a desktop, the sidebar folds to a rail of its icons, and Conexiones' list drags wider or narrower and folds to a strip; the browser remembers both.
+
+**Rulings on «How it fits»** (2026-12-12, builder's calls):
+- **The sidebar is not a panel of the library.** It doesn't drag (decision 4), so it is a plain column, 240 px or a 64-px rail, and whether it is folded is a flag of its own in `localStorage` (`ghostaff.layout.sidebar`), read synchronously so a reload draws it folded from the first frame. The library's group is only Conexiones' list and the page beside it.
+- **That group always wraps the stack**, with or without the list, so the stack never remounts when Conexiones opens or closes; `useDefaultLayout`'s `panelIds` keeps one layout per set of panes, under `ghostaff.layout.list`.
+- **Two of PR 1's minors go in passing**, since this PR adds a pane: one table keyed by pane id holds each foldable pane's name, icon and fold/open copy (`components/desktop/paneCopy.ts`), and a pane registers its handle in a layout effect that removes it on unmount. The other minors stay listed above.
+- **The rail's tooltips** are CSS (`[data-tip]`, the label in the app's look beside the icon): react-native-web doesn't forward `title`.
+
+### Global constraints
+
+- Desktop only; nothing changes when `useIsDesktop()` is false.
+- Sidebar: 240 px open, 64 px folded. List: 340 px by default, from 260 to 480 px; the page beside it from 400 px. Folded strip: 28 px.
+- Storage: `ghostaff.layout.sidebar` (`'1'` folded), `ghostaff.layout.list` (the library's, with `panelIds`).
+- Copy: «Plegar la barra lateral», «Abrir la barra lateral»; the list's strip «Conexiones», «Plegar la lista», «Abrir la lista».
+
+### Review focus
+
+1. **Opening and leaving Conexiones** with the list dragged or folded: the stack keeps its history (back arrow still there), the list comes back as it was.
+2. **The narrowest desktop**: 1024 px, sidebar open, list at 480: the page keeps 400 px, the list stops short.
+3. **The rail's badge** on Decisiones still counts, and each icon's tooltip shows on hover and on keyboard focus.
+4. **A reload with the sidebar folded**: the rail from the first frame, no flash of the open sidebar.
+5. **Garbage in storage** (`ghostaff.layout.sidebar` = `x`): the sidebar open, no crash.
+
+### Task 1: the pane table and the list's panes
+
+**Files:** create `components/desktop/paneCopy.ts`; modify `FoldedStrip.tsx`, `Panes.web.tsx`, `Panes.tsx`, `lib/layout.ts`, `components/DesktopListColumn.tsx`, `app/(app)/_layout.tsx`, `app/(app)/chat/[agent].tsx`; test `__tests__/FoldedStrip.test.tsx`.
+
+**Interfaces (produces):**
+
+```ts
+// components/desktop/paneCopy.ts
+export const PANES = {
+  desk: { name: 'Mesa', icon: UsersThree, fold: 'Plegar la mesa', open: 'Abrir la mesa' },
+  chat: { name: 'Chat', icon: ChatsCircle, fold: 'Plegar el chat', open: 'Abrir el chat' },
+  connections: { name: 'Conexiones', icon: LinkSimple, fold: 'Plegar la lista', open: 'Abrir la lista' },
+} as const;
+export type FoldablePane = keyof typeof PANES;
+
+// FoldedStrip({ pane: FoldablePane, onOpen })
+// Pane: { id: FoldablePane; folds: true } | { id: string; folds?: false }, plus sizes as in PR 1 (maxSize: number | string)
+// PaneGroup({ storageId, panelIds?, children }); PaneHandle({ before, after? }) — a fold button for each side given
+
+// lib/layout.ts
+export const LIST_PANES = {
+  storageId: 'ghostaff.layout.list',
+  list: { id: 'connections', defaultSize: 340, minSize: 260, maxSize: 480 },
+  page: { id: 'page', minSize: 400 },
+} as const; // replaces DESKTOP_LIST_WIDTH
+```
+
+- [ ] RED: `FoldedStrip` takes `pane`; a test that `pane="connections"` shows «Conexiones» and its button «Abrir la lista»; the existing two cases rewritten to `pane`. Run, see it fail.
+- [ ] GREEN: `paneCopy.ts`, `FoldedStrip` reads it; `Pane` and `FoldButton` read it too (the two maps of PR 1 go); refs registered in `useLayoutEffect` with cleanup. `[agent].tsx` passes `folds` and drops `label`/`icon`.
+- [ ] `DesktopListColumn` becomes the list's `Pane` and its handle (or nothing off Conexiones); `_layout.tsx` wraps it and the stack in `<PaneGroup storageId panelIds>`, the stack in `<Pane {...LIST_PANES.page}>`, in a stable position.
+- [ ] `pnpm check` green; commit `feat(desktop): Conexiones' list drags wider and folds`.
+
+### Task 2: the sidebar's rail
+
+**Files:** create `lib/desktopPrefs.ts`; modify `components/Sidebar.tsx`, `components/icons.tsx` (`SidebarSimple`), `global.css` (`[data-tip]`); test `__tests__/desktopPrefs.test.ts`, `__tests__/Sidebar.test.tsx`.
+
+**Interfaces (produces):** `useSidebarFolded(): [boolean, (folded: boolean) => void]` in `lib/desktopPrefs.ts`, over `localStorage` when there is one (absent: open, and not remembered).
+
+- [ ] RED: `desktopPrefs` — no storage → open; `'1'` → folded; `'x'` → open; setting it writes `'1'`/removes the key. `Sidebar` — pressing «Plegar la barra lateral» hides the labels (each item still reachable by its label) and shows «Abrir la barra lateral»; the Decisiones badge's «N te esperan» stays in the rail. Run, see them fail.
+- [ ] GREEN: the hook; the sidebar draws the rail when folded: the space's avatar (the switcher), the open button, each item as a 44-px icon with `dataSet={{ tip: label }}`, the badge over the icon's corner, the initials at the foot.
+- [ ] `pnpm check` green; by eye in Chrome (as PR 1), the five Review focus cases at 1024 px and wide, light and dark; commit `feat(desktop): the sidebar folds to a rail of its icons`; `pnpm pr:land`.
