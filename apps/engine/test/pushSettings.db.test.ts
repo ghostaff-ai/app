@@ -93,10 +93,10 @@ describe.skipIf(!url || !key)('push settings, on Postgres', () => {
   it('queues no push from a silenced chat until its end passes', async () => {
     const chat = await person.rpc('chat_with', { target_agent: agentId, body: 'Hola' });
     if (chat.error) throw chat.error;
-    const threadId = (chat.data as { thread_id: string }).thread_id;
+    const { thread_id: threadId, id: asked } = chat.data as { thread_id: string; id: string };
     const reply = async () => {
       const id = randomUUID();
-      const r = await admin.from('messages').insert({ id, thread_id: threadId, org_id: orgId, author_kind: 'agent', author_agent: agentId, author_name: 'Redes', parts: [], state: 'done' });
+      const r = await admin.from('messages').insert({ id, thread_id: threadId, org_id: orgId, author_kind: 'agent', author_agent: agentId, author_name: 'Redes', parts: [], state: 'done', reply_to: asked });
       if (r.error) throw r.error;
       const queued = await admin.from('push_outbox').select('id').eq('message_id', id).eq('user_id', userId);
       if (queued.error) throw queued.error;

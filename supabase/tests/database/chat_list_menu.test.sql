@@ -2,7 +2,7 @@
 -- own, in their own organisations. Three pins at most; a silenced chat queues no push until its end; the unread
 -- mark lasts until the chat is opened or read.
 begin;
-select plan(42);
+select plan(47);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -18,8 +18,10 @@ insert into public.memberships (org_id, user_id, role, display_name) values
   ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000b', 'member', 'Bea'),
   ('10000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000000c', 'owner', 'Ola');
 
+insert into public.agents (id, org_id, name, ghost, department, member_default, is_main) values
+  ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Secretaría', 'secretaria', 'direccion', 'talk', true);
 insert into public.agents (id, org_id, name, ghost, department, member_default) values
-  ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Secretaría', 'secretaria', 'direccion', 'talk'),
+  ('20000000-0000-0000-0000-000000000007', '10000000-0000-0000-0000-000000000001', 'Ventas', 'base', 'marketing', 'talk'),
   ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'Redes', 'redes', 'marketing', 'talk'),
   ('20000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', 'Cuentas', 'finanzas', 'finanzas', 'none'),
   ('20000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000002', 'Taller', 'secretaria', 'direccion', 'talk'),
@@ -34,13 +36,15 @@ create temporary table ids (name text primary key, id uuid) on commit drop;
 grant all on ids to authenticated, service_role;
 insert into ids select 'general', id from public.threads where org_id = '10000000-0000-0000-0000-000000000001' and kind = 'general';
 
--- An agent's finished reply in a thread; returns how many pushes it queued for Bea.
+-- An agent's finished answer to Bea's first message in a thread; returns how many pushes it queued for her.
+-- An answer to her, so it reaches her whichever rule says who else hears an agent.
 create function pg_temp.reply(thread uuid, agent uuid) returns bigint language plpgsql as $$
 declare
   mid uuid := gen_random_uuid();
 begin
-  insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state)
-  values (mid, thread, '10000000-0000-0000-0000-000000000001', 'agent', agent, 'Agente', '[]', 'done');
+  insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state, reply_to)
+  values (mid, thread, '10000000-0000-0000-0000-000000000001', 'agent', agent, 'Agente', '[]', 'done',
+          (select q.id from public.messages q where q.thread_id = thread and q.author_kind = 'person' order by q.created_at limit 1));
   return (select count(*) from public.push_outbox o where o.message_id = mid and o.user_id = '00000000-0000-0000-0000-00000000000b');
 end;
 $$;
@@ -56,9 +60,9 @@ select lives_ok($$ select public.set_chat_pinned('10000000-0000-0000-0000-000000
 select lives_ok($$ select public.set_chat_pinned('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', true) $$,
   '... twice, harmlessly');
 select public.set_chat_pinned('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000005', true);
-select public.set_chat_pinned('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', true);
+select public.set_chat_pinned('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000007', true);
 select results_eq($$ select agent_id from public.chat_marks where pinned_at is not null order by pinned_at $$,
-  $$ values ('20000000-0000-0000-0000-000000000002'::uuid), ('20000000-0000-0000-0000-000000000005'::uuid), ('20000000-0000-0000-0000-000000000001'::uuid) $$,
+  $$ values ('20000000-0000-0000-0000-000000000002'::uuid), ('20000000-0000-0000-0000-000000000005'::uuid), ('20000000-0000-0000-0000-000000000007'::uuid) $$,
   '... three, kept in the order pinned (pinning again kept the first time)');
 select throws_ok($$ select public.set_chat_pinned('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000006', true) $$,
   '54000', 'three pinned chats at most', 'a fourth is refused');
@@ -66,8 +70,10 @@ select public.set_chat_pinned('10000000-0000-0000-0000-000000000001', '20000000-
 select lives_ok($$ select public.set_chat_pinned('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000006', true) $$,
   '... until one is unpinned');
 select results_eq($$ select agent_id from public.chat_marks where pinned_at is not null order by pinned_at $$,
-  $$ values ('20000000-0000-0000-0000-000000000002'::uuid), ('20000000-0000-0000-0000-000000000001'::uuid), ('20000000-0000-0000-0000-000000000006'::uuid) $$,
+  $$ values ('20000000-0000-0000-0000-000000000002'::uuid), ('20000000-0000-0000-0000-000000000007'::uuid), ('20000000-0000-0000-0000-000000000006'::uuid) $$,
   '... and the new one goes last');
+select throws_ok($$ select public.set_chat_pinned('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', false) $$,
+  '22023', 'the main agent is always first', 'the main agent is never pinned: it is always first');
 select throws_ok($$ select public.set_chat_pinned('10000000-0000-0000-0000-000000000001', null, true) $$,
   '22023', null, 'General is never pinned: it is always first');
 select throws_ok($$ select public.set_chat_pinned('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', null) $$,
@@ -168,6 +174,14 @@ select public.set_chat_unread('10000000-0000-0000-0000-000000000001', null, true
 select results_eq($$ select agent_id from public.chat_marks where unread order by agent_id nulls first $$,
   $$ values (null::uuid), ('20000000-0000-0000-0000-000000000002'::uuid) $$,
   'she marks Redes and General unread');
+select lives_ok($$ select public.set_chat_unread('10000000-0000-0000-0000-000000000001', null, true) $$, 'General again, harmlessly');
+select is((select count(*) from public.chat_marks where agent_id is null), 1::bigint, '... still one row for General: nulls are not distinct');
+select throws_ok($$ select public.set_chat_unread('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000005', true) $$,
+  'P0002', null, 'a chat nobody has written in has no thread to open, so it can''t be marked unread');
+-- Ana marks General unread for herself too.
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
+select public.set_chat_unread('10000000-0000-0000-0000-000000000001', null, true);
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';
 select public.mark_thread_read((select id from ids where name = 'redes'));
 select results_eq($$ select agent_id from public.chat_marks where unread $$,
   $$ values (null::uuid) $$, 'opening Redes clears its mark, and only its');
@@ -175,6 +189,11 @@ select public.set_chat_unread('10000000-0000-0000-0000-000000000001', null, fals
 select is((select count(*) from public.chat_marks where unread), 0::bigint, '«Marcar como leído» clears General''s');
 select ok((select read_at > now() - interval '1 minute' from public.thread_reads where thread_id = (select id from ids where name = 'general')),
   '... and reads it up to now, as opening it does');
+select public.mark_thread_read((select id from ids where name = 'general'));
+reset role;
+select is((select count(*) from public.chat_marks where agent_id is null and unread and user_id = '00000000-0000-0000-0000-00000000000a'), 1::bigint,
+  'Ana''s own «no leído» on General survives Bea reading it');
+set local role authenticated;
 select is((select count(*) from public.chat_marks where pinned_at is not null), 3::bigint, 'her pins stayed through it all');
 
 -- An agent removed takes its marks.

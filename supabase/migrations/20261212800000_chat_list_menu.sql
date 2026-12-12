@@ -126,7 +126,7 @@ create policy "a person reads their own chat marks, in their organisations"
 -- Written only through the functions below.
 revoke insert, update, delete, truncate on public.chat_marks from anon, authenticated;
 
-/** The caller pins or unpins an agent's chat; three pinned at most per organisation. */
+/** The caller pins or unpins an agent's chat; three pinned at most per organisation, never the main agent's. */
 create function public.set_chat_pinned(target_org uuid, target_agent uuid, pin boolean)
 returns void
 language plpgsql
@@ -137,6 +137,9 @@ begin
   perform public.check_chat_holder(target_org, target_agent);
   if target_agent is null then
     raise exception 'General is always first' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.agents a where a.id = target_agent and a.is_main) then
+    raise exception 'the main agent is always first' using errcode = '22023';
   end if;
   if pin is null then
     raise exception 'say pinned or not' using errcode = '22023';
@@ -171,7 +174,10 @@ $$;
 revoke execute on function public.set_chat_pinned(uuid, uuid, boolean) from public, anon;
 grant execute on function public.set_chat_pinned(uuid, uuid, boolean) to authenticated;
 
-/** The caller marks a chat unread, or read: read clears the mark and reads the chat up to now, as opening it does. */
+/**
+ * The caller marks a chat unread, or read: read clears the mark and reads the chat up to now, as opening it does.
+ * Only a chat that has a thread is marked unread: opening one without it reads nothing, so the mark would never clear.
+ */
 create function public.set_chat_unread(target_org uuid, target_agent uuid, mark boolean)
 returns void
 language plpgsql
@@ -186,7 +192,16 @@ begin
     raise exception 'say unread or not' using errcode = '22023';
   end if;
 
+  select t.id into chat from public.threads t
+  where t.org_id = target_org
+    and ((target_agent is null and t.kind = 'general') or (t.kind = 'agent' and t.agent_id = target_agent))
+  order by t.created_at
+  limit 1;
+
   if mark then
+    if chat is null then
+      raise exception 'thread not found' using errcode = 'P0002';
+    end if;
     insert into public.chat_marks (user_id, org_id, agent_id, unread)
     values (auth.uid(), target_org, target_agent, true)
     on conflict on constraint chat_marks_once
@@ -196,11 +211,6 @@ begin
 
   update public.chat_marks c set unread = false, updated_at = now()
   where c.user_id = auth.uid() and c.org_id = target_org and c.agent_id is not distinct from target_agent and c.unread;
-  select t.id into chat from public.threads t
-  where t.org_id = target_org
-    and ((target_agent is null and t.kind = 'general') or (t.kind = 'agent' and t.agent_id = target_agent))
-  order by t.created_at
-  limit 1;
   if chat is not null then
     perform public.mark_thread_read(chat);
   end if;
