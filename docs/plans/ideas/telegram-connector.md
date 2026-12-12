@@ -1,7 +1,7 @@
 # Telegram as a connection: agents read a person's chats and leave drafts
 
 **Priority:** low — wait until `agent-telegram` has been used for a while
-**Gate:** blocked:alvaro-francisco-gil/agent-telegram — the personal version is used and its rules are proven first (recheck 2026-02-15)
+**Gate:** blocked:alvaro-francisco-gil/agent-telegram — the personal version is used and its rules are proven first (recheck 2027-02-15)
 **Next:** read what `agent-telegram` learned (its README and decisions), then decide whether customers get this and how they sign in
 
 **Goal:** A person connects their own Telegram in Conexiones, the way they connect a mailbox in «Correo», and their agents can read their chats and leave drafts that the person sends themselves.
