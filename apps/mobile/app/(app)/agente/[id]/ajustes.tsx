@@ -145,7 +145,8 @@ export default function AjustesDelAgente() {
           title="Cuándo trabaja"
           subtitle={routines === null ? (error ? unknown : null) : whenLine(agent, routines)}
           chevron={canTalk}
-          onPress={canTalk ? () => router.push(`/tareas-programadas/${agent.id}`) : undefined}
+          // An owner of an agent with its own timetable changes it first; its scheduled tasks are a row there.
+          onPress={canTalk ? () => router.push(owner && onRunner ? `/horario/${agent.id}` : `/tareas-programadas/${agent.id}`) : undefined}
         />
         {owner ? (
           <ListRow

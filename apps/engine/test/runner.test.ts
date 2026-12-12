@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { atLimit, type ChatMessage, type Limits, mergeLimits } from '@ghostaff/shared';
+import { atLimit, type ChatMessage, type Limits, mergeLimits, scheduleCron } from '@ghostaff/shared';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import type { AiUse, ChatAgent, ChatStore, ChatThreadHead, Writer } from '../src/chat';
@@ -1091,6 +1091,20 @@ describe('the timetable', () => {
     expect(firedBetween('0 9 15 1 *', new Date('2027-01-15T08:00:00Z'), new Date('2027-01-15T08:05:00Z'))).toBe(false);
     expect(firedBetween('0 9 15 1 *', new Date('2027-01-15T07:00:00Z'), new Date('2027-01-15T07:59:00Z'))).toBe(false);
     expect(firedBetween('no es un horario', new Date(0), new Date())).toBe(false);
+  });
+
+  it('fires every line set_agent_schedule builds, several times a day too (agent-sheet.md, slice 2)', () => {
+    // Every 2 hours from 8 to 20 on weekdays: Friday 15 January 2027 at 10:00 and 20:00 in Madrid, never 21:00 or Saturday.
+    const line = scheduleCron({ kind: 'hours', weekdays: [1, 2, 3, 4, 5], monthDay: null, hour: 8, minute: 0, everyHours: 2, untilHour: 21 });
+    expect(line).toBe('0 8-20/2 * * 1,2,3,4,5');
+    expect(firedBetween(line, new Date('2027-01-15T08:30:00Z'), new Date('2027-01-15T09:00:00Z'))).toBe(true);
+    expect(firedBetween(line, new Date('2027-01-15T09:01:00Z'), new Date('2027-01-15T09:59:00Z'))).toBe(false);
+    expect(firedBetween(line, new Date('2027-01-15T18:59:00Z'), new Date('2027-01-15T19:00:00Z'))).toBe(true);
+    expect(firedBetween(line, new Date('2027-01-15T19:01:00Z'), new Date('2027-01-16T06:59:00Z'))).toBe(false);
+    expect(firedBetween(line, new Date('2027-01-16T00:00:00Z'), new Date('2027-01-17T22:00:00Z'))).toBe(false);
+    // Sunday as cron's 0.
+    const sunday = scheduleCron({ kind: 'days', weekdays: [7], monthDay: null, hour: 9, minute: 0, everyHours: null, untilHour: null });
+    expect(firedBetween(sunday, new Date('2027-01-17T07:00:00Z'), new Date('2027-01-17T08:00:00Z'))).toBe(true);
   });
 
   it('starts a run once per fire time, even with two ticks at once', async () => {

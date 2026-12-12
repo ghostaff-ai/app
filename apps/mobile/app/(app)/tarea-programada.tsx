@@ -1,8 +1,6 @@
 import {
   ALL_WEEKDAYS,
   checkInOf,
-  DAY_LETTER,
-  DAY_NAMES,
   describeWhen,
   invalidWhen,
   MAIN_AGENT_NAME,
@@ -14,10 +12,10 @@ import {
 import { createRoutine, deleteRoutine, listRoutines, setRoutinePaused, updateRoutine } from '@ghostaff/shared/services';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
+import { DayPicker } from '@/components/DayPicker';
 import { Button, ErrorText, Field, Loading, Notice, Segmented } from '@/components/ui';
 import { useAgents } from '@/lib/hooks/useAgents';
-import { selection } from '@/lib/haptics';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { parseClock, routineRefusal, titleFrom } from '@/lib/routines';
 import { supabase } from '@/lib/supabase';
@@ -76,11 +74,6 @@ export default function Routine() {
     : null;
   const whenProblem = !clock ? 'Escribe la hora así: 9:00.' : when ? invalidWhen(when) : null;
   const ready = !!instruction.trim() && !whenProblem && !busy;
-
-  const toggleDay = (d: Weekday) => {
-    selection();
-    setWeekdays((ds) => (ds.includes(d) ? ds.filter((x) => x !== d) : [...ds, d].sort((a, b) => a - b)));
-  };
 
   const save = async () => {
     if (!when || whenProblem) return;
@@ -170,26 +163,7 @@ export default function Routine() {
         </View>
       )}
       {kind === 'days' ? (
-        // The seven always on one row: 44 px each where they fit (a 375 px phone), a little smaller only on narrower ones.
-        <View accessibilityLabel="Días de la semana" className="mt-3 max-w-[356px] flex-row justify-between gap-1">
-          {ALL_WEEKDAYS.map((d) => {
-            const on = weekdays.includes(d);
-            return (
-              <Pressable
-                key={d}
-                testID={`routine-day-${d}`}
-                accessibilityRole="checkbox"
-                accessibilityLabel={DAY_NAMES[d]}
-                accessibilityState={{ checked: on }}
-                onPress={() => toggleDay(d)}
-                hitSlop={2}
-                className={`aspect-square max-w-11 flex-1 items-center justify-center rounded-full ${on ? 'bg-accent' : 'bg-sunk active:opacity-70'}`}
-              >
-                <Text className={`text-[15px] ${on ? 'font-semibold text-on-accent' : 'text-ink'}`}>{DAY_LETTER[d]}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <DayPicker value={weekdays} onChange={setWeekdays} testIDPrefix="routine-day" />
       ) : (
         <Field
           testID="routine-month-day"
