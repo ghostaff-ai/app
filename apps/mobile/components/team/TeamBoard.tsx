@@ -5,7 +5,10 @@ import { Icon, UsersThree, WarningCircle } from '@/components/icons';
 import { OpenDrafts } from '@/components/team/OpenDrafts';
 import { AgentCard, GeneralCard, HireCard } from '@/components/team/TeamCards';
 import { EmptyState, ErrorText, Loading, ScreenTitle } from '@/components/ui';
+import { useAuth } from '@/lib/auth/AuthContext';
 import { generalChat } from '@/lib/chat';
+import { draftKey } from '@/lib/drafts';
+import { useDrafts } from '@/lib/hooks/useDrafts';
 import { useTeam } from '@/lib/hooks/useTeam';
 import { useTeamCards } from '@/lib/hooks/useTeamCards';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
@@ -19,7 +22,8 @@ import { usePalette } from '@/lib/theme';
 // each card's tag and Decisiones' badge, never a banner here (sede-and-trays.md,
 // decision 1). The organisation's name is only in Empresa. On a desktop the same
 // cards stand in a grid, the Sede: every area's goal at a glance
-// (sede-and-trays.md, decision 1).
+// (sede-and-trays.md, decision 1). A chat with something typed and not sent
+// says «Borrador: …» on its card instead of its last line, as WhatsApp does.
 
 export function TeamBoard() {
   const top = useTabScreenTop();
@@ -28,6 +32,10 @@ export function TeamBoard() {
   const team = useTeam({ withStatus: true });
   const { active, agents, threads, members, decisions, working, noAi, owner } = team;
   const cards = useTeamCards(active?.id ?? null);
+  const me = useAuth().session?.user.id;
+  // The same keys the chats keep their drafts under (general.tsx, chat/[agent].tsx).
+  const keyOf = (chat: string) => (me && active ? draftKey(me, active.id, chat) : '');
+  const drafts = useDrafts(me && active ? ['general', ...agents.items.map((a) => `agent:${a.id}`)].map(keyOf) : []);
   const { reload: reloadTeam } = team;
   const { reload: reloadCards } = cards;
   const reload = useCallback(() => {
@@ -81,12 +89,12 @@ export function TeamBoard() {
       <View className={desktop ? 'mt-3 flex-row flex-wrap' : 'mt-4 gap-3'} style={desktop ? { marginHorizontal: -6 } : undefined}>
         {general ? (
           <View style={cell}>
-            <GeneralCard thread={general} members={members} />
+            <GeneralCard thread={general} members={members} draft={drafts.get(keyOf('general'))} />
           </View>
         ) : null}
         {rows.map((r) => (
           <View key={r.agent.id} style={cell}>
-            <AgentCard card={r} quiet={quiet} />
+            <AgentCard card={r} quiet={quiet} draft={drafts.get(keyOf(`agent:${r.agent.id}`))} />
           </View>
         ))}
         {/* The agents left half made: rows, so on a desktop they go under the grid. */}

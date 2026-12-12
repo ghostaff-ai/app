@@ -29,6 +29,7 @@ export { CheckCircleIcon as CheckCircle } from 'phosphor-react-native/src/icons/
 export { ChecksIcon as Checks } from 'phosphor-react-native/src/icons/Checks';
 export { ClockIcon as Clock } from 'phosphor-react-native/src/icons/Clock';
 export { CopyIcon as Copy } from 'phosphor-react-native/src/icons/Copy';
+export { CursorTextIcon as CursorText } from 'phosphor-react-native/src/icons/CursorText';
 export { EnvelopeSimpleIcon as EnvelopeSimple } from 'phosphor-react-native/src/icons/EnvelopeSimple';
 export { EyeIcon as Eye } from 'phosphor-react-native/src/icons/Eye';
 export { FileTextIcon as FileText } from 'phosphor-react-native/src/icons/FileText';

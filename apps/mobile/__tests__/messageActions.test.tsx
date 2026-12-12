@@ -27,15 +27,15 @@ const msg = (p: Partial<ChatMessage> = {}): ChatMessage => ({
 describe('the message menu', () => {
   it('offers to edit and delete only your own, editing text within 15 minutes', () => {
     const base = { canWrite: true, pinned: false, canForward: true };
-    expect(actionsFor(msg(), { ...base, me: 'ana' })).toEqual(['reply', 'copy', 'forward', 'pin', 'edit', 'delete']);
-    expect(actionsFor(msg(), { ...base, me: 'bea' })).toEqual(['reply', 'copy', 'forward', 'pin']);
+    expect(actionsFor(msg(), { ...base, me: 'ana' })).toEqual(['reply', 'copy', 'select', 'forward', 'pin', 'edit', 'delete']);
+    expect(actionsFor(msg(), { ...base, me: 'bea' })).toEqual(['reply', 'copy', 'select', 'forward', 'pin']);
     const old = msg({ createdAt: new Date(Date.now() - 20 * 60_000).toISOString() });
     expect(actionsFor(old, { ...base, me: 'ana' })).not.toContain('edit');
     const voice = msg({ parts: [{ type: 'voice', path: 'p', mediaType: 'audio/mp4', durationMs: 1000, transcription: 'done' }] });
     expect(actionsFor(voice, { ...base, me: 'ana' })).toEqual(['reply', 'forward', 'pin', 'delete']);
     expect(actionsFor(msg(), { ...base, me: 'ana', pinned: true })).toContain('unpin');
     expect(actionsFor(msg({ deletedAt: new Date().toISOString() }), { ...base, me: 'ana' })).toEqual([]);
-    expect(actionsFor(msg(), { canWrite: false, pinned: false, canForward: false, me: 'bea' })).toEqual(['copy']);
+    expect(actionsFor(msg(), { canWrite: false, pinned: false, canForward: false, me: 'bea' })).toEqual(['copy', 'select']);
   });
 
   it('reacts, takes your reaction away when picked again, and asks before deleting', async () => {

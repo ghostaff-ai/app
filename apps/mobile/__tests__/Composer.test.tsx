@@ -6,6 +6,10 @@ import { barsThatFit } from '@/components/chat/RecordingBar';
 import { saveDraft } from '@/lib/drafts';
 import { claimPlayback, releasePlayback } from '@/lib/playback';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import * as Haptics from 'expo-haptics';
+import { finger } from '../test/touches';
+
+jest.mock('expo-haptics', () => ({ impactAsync: jest.fn(() => Promise.resolve()), selectionAsync: jest.fn(() => Promise.resolve()), ImpactFeedbackStyle: { Light: 'light' } }));
 
 // expo-audio is a native module: a recorder that records nothing and a permission we can flip.
 let mockRecording = false;
@@ -478,6 +482,24 @@ describe('Composer voice notes', () => {
     expect(onVoiceNote).not.toHaveBeenCalled();
     expect(screen.getByText('La nota es demasiado corta.')).toBeTruthy();
     expect(mockDelete).toHaveBeenCalled();
+  });
+
+  it('taps the phone lightly when a held note starts recording, and again when it slides up and locks', async () => {
+    await setup(jest.fn(async () => {}));
+    jest.mocked(Haptics.impactAsync).mockClear();
+    const f = await finger(screen.getByLabelText('Grabar nota de voz'));
+    await settle();
+    expect(screen.getByTestId('recording-holding')).toBeTruthy();
+    expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
+    expect(Haptics.impactAsync).toHaveBeenLastCalledWith('light');
+    await f.to(0, -30);
+    expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
+    await f.to(0, -80);
+    await settle();
+    expect(screen.getByTestId('recording-locked')).toBeTruthy();
+    expect(Haptics.impactAsync).toHaveBeenCalledTimes(2);
+    await press('Descartar la grabación');
+    await settle();
   });
 
   it('pauses the audio playing when the mic is pressed, as in WhatsApp', async () => {

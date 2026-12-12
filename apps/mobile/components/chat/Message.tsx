@@ -5,7 +5,7 @@ import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, PanResponder, Platform, Pressable, Text, View } from 'react-native';
 import { AccountAskCard } from '@/components/chat/AccountAskCard';
 import { KeyAskCard } from '@/components/chat/KeyAskCard';
-import { Bubble, HugText, Stamp, StampRoom, type Ticks } from '@/components/chat/Bubble';
+import { Bubble, HugText, Stamp, StampRoom, type Ticks, useDoubleTap } from '@/components/chat/Bubble';
 import { FileBubble } from '@/components/chat/FileBubble';
 import { LinkCard } from '@/components/chat/LinkCard';
 import { DecisionInChat, DecisionQuote, ProposalQuote } from '@/components/chat/DecisionInChat';
@@ -20,7 +20,7 @@ import { MessageBlocks } from '@/components/chat/MessageBlocks';
 import { VoiceNote } from '@/components/chat/VoiceNote';
 import { AgentAudio } from '@/components/chat/AgentAudio';
 import { ArrowUUpLeft, ChatCircleDots, Clock, Icon, Microphone, Prohibit, ShareFat } from '@/components/icons';
-import { tap } from '@/lib/haptics';
+import { selection } from '@/lib/haptics';
 import { Field } from '@/components/ui';
 import type { AskControls } from '@/lib/hooks/useAccountAsks';
 import { useAvatars, usePhotoUrl } from '@/lib/avatars';
@@ -369,29 +369,44 @@ function ReactionChips({ chips, onPress }: { chips: Array<{ emoji: string; count
   );
 }
 
-/** Swipe a message right to reply to it, as in WhatsApp: it follows the finger, an arrow shows, and past a point it replies. */
+/** How far a message is swiped before letting go replies to it. */
+const REPLY_AT = 60;
+
+/**
+ * Swipe a message right to reply to it, as in WhatsApp: it follows the finger, an arrow shows, and past a
+ * point it replies. The phone ticks the moment the swipe crosses that point (and again if it comes back
+ * and crosses once more), so the hand knows before letting go.
+ */
 function SwipeToReply({ children, onReply }: { children: ReactNode; onReply: () => void }) {
   const c = usePalette();
   const x = useRef(new Animated.Value(0)).current;
+  const armed = useRef(false);
   const pan = useMemo(
-    () =>
-      PanResponder.create({
+    () => {
+      const back = () => {
+        armed.current = false;
+        Animated.spring(x, { toValue: 0, useNativeDriver: Platform.OS !== 'web' }).start();
+      };
+      return PanResponder.create({
         onMoveShouldSetPanResponder: (_, g) => g.dx > 12 && Math.abs(g.dy) < 10,
-        onPanResponderMove: (_, g) => x.setValue(Math.max(0, Math.min(80, g.dx))),
-        onPanResponderRelease: (_, g) => {
-          if (g.dx > 60) {
-            tap();
-            onReply();
-          }
-          Animated.spring(x, { toValue: 0, useNativeDriver: Platform.OS !== 'web' }).start();
+        onPanResponderMove: (_, g) => {
+          x.setValue(Math.max(0, Math.min(80, g.dx)));
+          const past = g.dx > REPLY_AT;
+          if (past && !armed.current) selection();
+          armed.current = past;
         },
-        onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: Platform.OS !== 'web' }).start(),
-      }),
+        onPanResponderRelease: (_, g) => {
+          if (g.dx > REPLY_AT) onReply();
+          back();
+        },
+        onPanResponderTerminate: back,
+      });
+    },
     [x, onReply],
   );
   return (
     <View testID="swipe-to-reply" {...pan.panHandlers}>
-      <Animated.View className="absolute left-3 top-0 bottom-0 justify-center" style={{ opacity: x.interpolate({ inputRange: [0, 60], outputRange: [0, 1] }) }}>
+      <Animated.View className="absolute left-3 top-0 bottom-0 justify-center" style={{ opacity: x.interpolate({ inputRange: [0, REPLY_AT], outputRange: [0, 1] }) }}>
         <View className="h-8 w-8 items-center justify-center rounded-full bg-sunk">
           <Icon icon={ArrowUUpLeft} size={16} color={c.ink} />
         </View>
@@ -414,6 +429,7 @@ function EmojiMessage({
   below,
   onLongPress,
   onReply,
+  onDoubleTap,
 }: {
   text: string;
   mine: boolean;
@@ -427,7 +443,9 @@ function EmojiMessage({
   below: ReactNode;
   onLongPress?: () => void;
   onReply?: () => void;
+  onDoubleTap?: () => void;
 }) {
+  const onPress = useDoubleTap(onDoubleTap);
   const body = (
     <View className={`flex-row px-3 ${mine ? 'justify-end' : 'justify-start'} ${tail ? 'mt-2' : 'mt-0.5'}`}>
       {mine ? null : <View style={{ width: 30 }}>{tail ? avatar : null}</View>}
@@ -439,6 +457,7 @@ function EmojiMessage({
         ) : null}
         <Pressable
           testID="emoji-message"
+          onPress={onPress}
           onLongPress={onLongPress}
           delayLongPress={350}
           accessibilityLabel={`${label}: ${text}`}
@@ -480,6 +499,7 @@ export function MessageView({
   onReact,
   onMenu,
   onReply,
+  onDoubleTap,
   onQuotePress,
   quickPicks,
   waysIn,
@@ -525,6 +545,8 @@ export function MessageView({
   onMenu?: () => void;
   /** Swiping it right: reply to it. */
   onReply?: () => void;
+  /** Two quick taps on its bubble: 👍 as yours, or taken away if it was (as in Telegram). */
+  onDoubleTap?: () => void;
   /** Tapping what it quotes: go to that message. */
   onQuotePress?: (messageId: string) => void;
   /** What its quick answers can do; given only for the chat's newest message, to someone who may write. */
@@ -643,6 +665,7 @@ export function MessageView({
         accessibilityLabel={`${message.authorName}: ${said}`}
         below={below}
         onLongPress={message.state === 'working' ? undefined : onMenu}
+        onDoubleTap={message.state === 'working' ? undefined : onDoubleTap}
       >
         {message.routineId ? <RoutineLine title={routineTitle ?? null} question={routineQuestion} /> : null}
         <WorkingSteps steps={message.steps} state={message.state} hasText={!!text.trim()} paused={paused} />
@@ -718,6 +741,7 @@ export function MessageView({
         below={below}
         onLongPress={onMenu}
         onReply={onReply}
+        onDoubleTap={onDoubleTap}
       />
     );
   }
@@ -733,6 +757,7 @@ export function MessageView({
       accessibilityLabel={`${mine ? 'Tú' : message.authorName}: ${voice ? 'nota de voz' : files.length ? `${files.map((f) => f.name).join(', ')}${text ? `. ${text}` : ''}` : text}`}
       below={below}
       onLongPress={onMenu}
+      onDoubleTap={onDoubleTap}
     >
       {quote ? <DecisionQuote part={quote} mine={mine} /> : null}
       {proposalQuote ? <ProposalQuote part={proposalQuote} mine={mine} /> : null}

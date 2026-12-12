@@ -111,6 +111,26 @@ export function HugText({ hugKey, stamp = false, style, onTextLayout, onLayout, 
   );
 }
 
+/** Two taps closer than this are a double tap (Telegram's quick reaction). */
+export const DOUBLE_TAP_MS = 300;
+
+/**
+ * A press handler that runs `action` on the second of two taps within DOUBLE_TAP_MS, for the bubble
+ * itself: a link, a photo, a quote or an audio's buttons inside it take their own taps first, and a
+ * single tap on the bubble does nothing, so nothing waits to see whether a second one comes.
+ */
+export function useDoubleTap(action?: () => void): (() => void) | undefined {
+  const last = useRef(0);
+  if (!action) return undefined;
+  return () => {
+    const now = Date.now();
+    if (now - last.current < DOUBLE_TAP_MS) {
+      last.current = 0;
+      action();
+    } else last.current = now;
+  };
+}
+
 /** Yours: sent, or read by everyone else in the chat. */
 export type Ticks = 'sent' | 'read';
 
@@ -148,6 +168,7 @@ export function Bubble({
   accessibilityLabel,
   below,
   onLongPress,
+  onDoubleTap,
 }: {
   mine: boolean;
   /** The first of a run: the sharper corner, the name and the avatar. */
@@ -176,8 +197,11 @@ export function Bubble({
   below?: ReactNode;
   /** Holding it: the message menu (MessageMenu). */
   onLongPress?: () => void;
+  /** Two quick taps on it: 👍 (useMessageActions). */
+  onDoubleTap?: () => void;
 }) {
   const c = usePalette();
+  const onPress = useDoubleTap(onDoubleTap);
   const dark = useScheme() === 'dark';
   const [stampWidth, setStampWidth] = useState(STAMP_GUESS);
   const windowWidth = useWindowDimensions().width;
@@ -199,6 +223,8 @@ export function Bubble({
       {mine ? null : <View style={{ width: 30 }}>{tail ? avatar : null}</View>}
       <View className={`${mine ? 'items-end' : 'items-start ml-1'}`} style={fill ? { width: wide ? '88%' : '78%', maxWidth: 560 } : { maxWidth: wide ? '88%' : '78%' }}>
         <Pressable
+          testID="bubble"
+          onPress={onPress}
           onLongPress={onLongPress}
           delayLongPress={350}
           accessibilityLabel={accessibilityLabel}

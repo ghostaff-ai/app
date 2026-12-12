@@ -17,8 +17,17 @@ import { usePalette } from '@/lib/theme';
 // General, one wide card per agent and «Contratar». Their test IDs are the
 // ones the list had, which the end-to-end flows tap.
 
-/** General: the people's chat, with their faces and the last thing said. */
-export function GeneralCard({ thread, members }: { thread: ChatThread; members: OrgMember[] }) {
+/** A draft left in a chat, as a chat list says it in WhatsApp: «Borrador:» in the accent, then its words on one line. */
+function DraftLine({ text, lines, className = 'text-footnote' }: { text: string; lines?: number; className?: string }) {
+  return (
+    <Text testID="card-draft" className={`${className} text-muted`} numberOfLines={lines}>
+      <Text className="font-semibold text-accent">Borrador:</Text> {text.replace(/\s+/g, ' ').trim()}
+    </Text>
+  );
+}
+
+/** General: the people's chat, with their faces and the last thing said, or what you left typed there. */
+export function GeneralCard({ thread, members, draft }: { thread: ChatThread; members: OrgMember[]; draft?: string }) {
   const line = generalLastLine(thread);
   const faces = members.slice(0, 3);
   return (
@@ -38,9 +47,13 @@ export function GeneralCard({ thread, members }: { thread: ChatThread; members: 
       </View>
       <View className="ml-3 flex-1">
         <Text className="font-display-medium text-title3 text-ink">General</Text>
-        <Text className={`text-footnote ${thread.unread ? 'text-ink' : 'text-muted'}`} numberOfLines={1}>
-          {line ?? 'Habla con tu equipo, por audios'}
-        </Text>
+        {draft ? (
+          <DraftLine text={draft} lines={1} />
+        ) : (
+          <Text className={`text-footnote ${thread.unread ? 'text-ink' : 'text-muted'}`} numberOfLines={1}>
+            {line ?? 'Habla con tu equipo, por audios'}
+          </Text>
+        )}
       </View>
       {line ? (
         <View className="ml-2 items-end">
@@ -121,18 +134,30 @@ const UnreadDot = ({ testID }: { testID: string }) => <View testID={testID} clas
 
 /**
  * One agent (empresa-equipo-decision.md, decision 12): its ghost, its name, the one thing it has for the
- * person, whole, and its goal. While a decision of its waits that is the question; else its last news; else
- * that it has none, in the same card as the rest. A tap opens its chat (team-board.md, decision 4).
+ * person, whole, and its goal. While a decision of its waits that is the question; else what the person left
+ * typed in its chat, «Borrador: …», as WhatsApp's list says it; else its last news; else that it has none, in
+ * the same card as the rest. A tap opens its chat (team-board.md, decision 4).
  */
-export function AgentCard({ card, quiet }: { card: TeamCard; /** What a card with no news says; null until the news are read. */ quiet: string | null }) {
+export function AgentCard({
+  card,
+  quiet,
+  draft,
+}: {
+  card: TeamCard;
+  /** What a card with no news says; null until the news are read. */
+  quiet: string | null;
+  /** What the person left typed in its chat (drafts.ts): said instead of its news. */
+  draft?: string;
+}) {
   const { agent, tag, unread, question, news, goal } = card;
+  const drafted = !question && !!draft;
   const words = question ?? news?.text ?? quiet;
   const verdict = goal ? goalVerdict(goal) : null;
   const label = [
     agent.name,
     tag ? tagLabel(tag) : null,
     unread ? 'mensajes sin leer' : null,
-    words,
+    drafted ? `Borrador: ${draft}` : words,
     !tag && news ? agoLabel(news.at) : null,
     goal ? `${goal.title}: ${goalWords(goal)}${verdict ? `, ${VERDICTS[verdict].toLowerCase()}` : ''}` : null,
   ];
@@ -154,7 +179,9 @@ export function AgentCard({ card, quiet }: { card: TeamCard; /** What a card wit
             {tag ? <StageTag tag={tag} /> : news ? <Text className="text-footnote text-muted">{agoLabel(news.at)}</Text> : null}
             {unread ? <UnreadDot testID={`agent-${agent.ghost}-unread`} /> : null}
           </View>
-          {words ? (
+          {drafted ? (
+            <DraftLine text={draft} lines={2} className="mt-1 text-[15px] leading-[21px]" />
+          ) : words ? (
             <Text testID="card-words" className={`mt-1 text-[15px] leading-[21px] ${question || (unread && news) ? 'text-ink' : 'text-muted'}`}>
               {words}
             </Text>
