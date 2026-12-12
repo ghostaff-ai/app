@@ -2,7 +2,7 @@
 
 **Priority:** medium — Jaime (2026-12-11): on the web the chat can't be made wider, and no column can be put away
 **Gate:** none
-**Next:** PR 2 (PR 1 landed, #244)
+**Next:** both PRs built (PR 1 #244, PR 2 this one); what is left are the review minors below, for Jaime to pick or retire
 
 Jaime's request (2026-12-11), looking at an agent's desk on the web: «quiero poder deslizar el chat hacia la izquierda o la derecha haciéndolo más ancho y a su vez poder cerrar y abrir las dos secciones», and then «todas las secciones estaría bien poder plegarlas».
 
