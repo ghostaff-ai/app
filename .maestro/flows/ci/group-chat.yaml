@@ -72,9 +72,9 @@ name: An owner and a teammate write in the same chat with an agent
 - assertVisible: "Bea E2E"
 - assertVisible: "¿Quién cierra hoy la caja?"
 # Equipo, after a cold start (no back: on Android it may close the keyboard or leave the app),
-# shows Bea's word as the last thing on Dirección's card.
+# shows Bea's word, whole, as the news on Dirección's card.
 - stopApp
 - launchApp
 - extendedWaitUntil:
-    visible: "Lo último: Bea E2E: Hoy la cierro yo.*"
+    visible: "Bea E2E: Hoy la cierro yo"
     timeout: 60000
