@@ -50,3 +50,18 @@ name: A new person wants Ghostaff for themselves, gets their personal space and 
 - extendedWaitUntil:
     visible: "Dirección"
     timeout: 20000
+# A hold on the space's tab opens «Tus espacios» where you are (hold-space-tab.md):
+# Equipo stays under it, and picking the space closes it without moving.
+- longPressOn: "Perfil"
+- extendedWaitUntil:
+    visible:
+      id: "spaces-sheet"
+    timeout: 10000
+- assertVisible: "Tus espacios"
+- tapOn: "Personal"
+- extendedWaitUntil:
+    notVisible:
+      id: "spaces-sheet"
+    timeout: 10000
+- assertVisible:
+    id: "team-board"
