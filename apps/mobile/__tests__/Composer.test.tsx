@@ -113,6 +113,23 @@ const backgroundOnDemand = () => {
   return (s: string) => act(async () => onChange(s));
 };
 
+type Node = { props: Record<string, unknown>; children?: (Node | string)[] | null };
+/** The width of the first drawing (an icon's svg) inside the element with this label. */
+const iconWidthIn = (label: string): unknown => {
+  const find = (n: Node | string | null | undefined, pred: (x: Node) => boolean): Node | null => {
+    if (!n || typeof n === 'string') return null;
+    if (pred(n)) return n;
+    for (const ch of n.children ?? []) {
+      const hit = find(ch, pred);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const roots = ([] as (Node | null)[]).concat(screen.toJSON() as Node | Node[] | null);
+  const button = roots.map((r) => find(r, (x) => x.props.accessibilityLabel === label)).find(Boolean);
+  return find(button, (x) => x !== button && x.props.width !== undefined)?.props.width;
+};
+
 describe('Composer look', () => {
   it('starts the box at one row on the web, where a textarea defaults to two', async () => {
     const original = Platform.OS;
@@ -136,6 +153,17 @@ describe('Composer look', () => {
     const chip = screen.getByLabelText('Mencionar a Ana');
     expect(chip.props.className).toContain('bg-theirs');
     expect(chip.props.className).not.toContain('bg-sunk');
+  });
+
+  it('draws its buttons as big as WhatsApp\'s: a 52-point round button and 26-point icons', async () => {
+    await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onVoiceNote={jest.fn()} onAttach={jest.fn()} />);
+    expect(screen.getByLabelText('Grabar nota de voz').props.className).toMatch(/\bh-\[52px\] w-\[52px\]/);
+    for (const label of ['Emojis', 'Adjuntar', 'Hacer una foto']) {
+      expect(screen.getByLabelText(label).props.className).toMatch(/\bh-\[52px\]/);
+      expect(iconWidthIn(label)).toBe(26);
+    }
+    await fireEvent.changeText(screen.getByLabelText('Escribe aquí'), 'Hola');
+    expect(screen.getByLabelText('Enviar').props.className).toMatch(/\bh-\[52px\] w-\[52px\]/);
   });
 
   it('floats the read-only composer without a top line', async () => {

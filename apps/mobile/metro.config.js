@@ -27,4 +27,7 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return (resolveRequest ?? context.resolveRequest)(context, moduleName, platform);
 };
 
-module.exports = withNativeWind(config, { input: './global.css' });
+// A rem is 16 points on a phone, as in the browser. NativeWind's default is 14, which drew
+// every rem-based size about an eighth smaller than designed on iPhone and Android (and only
+// there): a 44-point tap target (h-11) came out at 38.5, the body's 16-point text at 14.
+module.exports = withNativeWind(config, { input: './global.css', inlineRem: 16 });

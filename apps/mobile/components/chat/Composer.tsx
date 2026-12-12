@@ -28,6 +28,8 @@ import { useColorVars, usePalette } from '@/lib/theme';
 // come back, even after closing the app, and it is still in the box.
 // An app password pasted in the box is never sent (mail-from-direccion.md): it
 // leaves the box and goes to the chat's mail card, if there is one to fill.
+// Its row is 52 points tall, its icons 26, as big as WhatsApp's under a thumb
+// (Álvaro, 2026-12-12: «los botones de abajo son muy pequeños»).
 
 /** What the database takes in one message (post_message). */
 const MAX_LENGTH = 8000;
@@ -332,18 +334,18 @@ export function Composer({
                 end();
               }}
               hitSlop={8}
-              className="h-11 w-11 items-center justify-center active:opacity-60"
+              className="h-12 w-12 items-center justify-center active:opacity-60"
             >
-              <Icon icon={Trash} size={22} color={c.muted} />
+              <Icon icon={Trash} size={26} color={c.muted} />
             </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={voice.state === 'paused' ? 'Seguir grabando' : 'Pausar la grabación'}
               onPress={() => (voice.state === 'paused' ? voice.resume() : voice.pause())}
               hitSlop={8}
-              className="h-11 w-11 items-center justify-center active:opacity-60"
+              className="h-12 w-12 items-center justify-center active:opacity-60"
             >
-              <Icon icon={voice.state === 'paused' ? Microphone : Pause} size={24} color={c.no} weight="fill" />
+              <Icon icon={voice.state === 'paused' ? Microphone : Pause} size={28} color={c.no} weight="fill" />
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -352,16 +354,16 @@ export function Composer({
                 void voice.finish();
                 end();
               }}
-              className="h-11 w-11 items-center justify-center rounded-full bg-chat-accent active:opacity-80"
+              className="h-12 w-12 items-center justify-center rounded-full bg-chat-accent active:opacity-80"
             >
-              <Icon icon={PaperPlaneRight} size={20} color={c.onChatAccent} weight="fill" />
+              <Icon icon={PaperPlaneRight} size={24} color={c.onChatAccent} weight="fill" />
             </Pressable>
           </View>
         </View>
       ) : (
         <View className="flex-row items-end gap-2">
           {showHolding ? (
-            <View testID="recording-holding" className="min-h-11 flex-1 flex-row items-center rounded-3xl bg-theirs px-4">
+            <View testID="recording-holding" className="min-h-[52px] flex-1 flex-row items-center rounded-[26px] bg-theirs px-4">
               <View className="h-2.5 w-2.5 rounded-full bg-no" />
               <Text className="ml-2 text-base text-ink" style={{ fontVariant: ['tabular-nums'] }} accessibilityLabel={`Grabando, ${clock(voice.seconds)}`}>
                 {clock(voice.seconds)}
@@ -372,19 +374,19 @@ export function Composer({
               </Animated.View>
             </View>
           ) : sending ? (
-            <View className="min-h-11 flex-1 flex-row items-center rounded-3xl bg-theirs px-4">
+            <View className="min-h-[52px] flex-1 flex-row items-center rounded-[26px] bg-theirs px-4">
               <Text className="text-footnote text-muted">Enviando la nota…</Text>
             </View>
           ) : (
-            <View className="min-h-11 flex-1 flex-row items-end rounded-3xl bg-theirs">
+            <View className="min-h-[52px] flex-1 flex-row items-end rounded-[26px] bg-theirs">
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={emoji ? 'Cerrar emojis' : 'Emojis'}
               onPress={() => setEmoji((e) => !e)}
               hitSlop={6}
-              className="h-11 w-10 items-center justify-center active:opacity-60"
+              className="h-[52px] w-11 items-center justify-center active:opacity-60"
             >
-              <Icon icon={Smiley} size={22} color={c.muted} />
+              <Icon icon={Smiley} size={26} color={c.muted} />
             </Pressable>
             <TextInput
               ref={input}
@@ -413,23 +415,23 @@ export function Composer({
                 }
               }}
               onFocus={() => setEmoji(false)}
-              className={`max-h-36 min-h-11 flex-1 py-2.5 text-base text-ink ${onAttach ? 'pr-1' : 'pr-4'}`}
+              className={`max-h-36 min-h-[52px] flex-1 py-3.5 text-base text-ink ${onAttach ? 'pr-1' : 'pr-4'}`}
               textAlignVertical="center"
             />
             {onAttach ? (
               <View className="flex-row">
                 {attaching ? (
-                  <View className="h-11 w-10 items-center justify-center">
+                  <View className="h-[52px] w-11 items-center justify-center">
                     <ActivityIndicator color={c.muted} />
                   </View>
                 ) : (
-                  <Pressable accessibilityRole="button" accessibilityLabel="Adjuntar" onPress={() => setSheet(true)} hitSlop={4} className="h-11 w-10 items-center justify-center active:opacity-60">
-                    <Icon icon={Paperclip} size={22} color={c.muted} />
+                  <Pressable accessibilityRole="button" accessibilityLabel="Adjuntar" onPress={() => setSheet(true)} hitSlop={4} className="h-[52px] w-11 items-center justify-center active:opacity-60">
+                    <Icon icon={Paperclip} size={26} color={c.muted} />
                   </Pressable>
                 )}
                 {text.trim() ? null : (
-                  <Pressable accessibilityRole="button" accessibilityLabel="Hacer una foto" onPress={() => onAttach('camera')} hitSlop={4} className="mr-1 h-11 w-10 items-center justify-center active:opacity-60">
-                    <Icon icon={Camera} size={22} color={c.muted} />
+                  <Pressable accessibilityRole="button" accessibilityLabel="Hacer una foto" onPress={() => onAttach('camera')} hitSlop={4} className="mr-1 h-[52px] w-11 items-center justify-center active:opacity-60">
+                    <Icon icon={Camera} size={26} color={c.muted} />
                   </Pressable>
                 )}
               </View>
@@ -455,10 +457,10 @@ export function Composer({
                 accessibilityHint="Mantén pulsado para grabar y suelta para enviar"
                 accessibilityActions={[{ name: 'activate' }]}
                 onAccessibilityAction={() => begin(true)}
-                className={`items-center justify-center rounded-full bg-chat-accent ${showHolding ? 'h-14 w-14' : 'h-11 w-11'}`}
+                className={`items-center justify-center rounded-full bg-chat-accent ${showHolding ? 'h-16 w-16' : 'h-[52px] w-[52px]'}`}
                 style={Platform.OS === 'web' ? ({ cursor: 'pointer', userSelect: 'none', touchAction: 'none' } as object) : undefined}
               >
-                {sending ? <ActivityIndicator color={c.onChatAccent} /> : <Icon icon={Microphone} size={showHolding ? 26 : 20} color={c.onChatAccent} weight="fill" />}
+                {sending ? <ActivityIndicator color={c.onChatAccent} /> : <Icon icon={Microphone} size={showHolding ? 30 : 24} color={c.onChatAccent} weight="fill" />}
               </View>
             </View>
           ) : (
@@ -467,9 +469,9 @@ export function Composer({
               accessibilityLabel="Enviar"
               accessibilityState={{ disabled: !ready, busy }}
               onPress={ready ? () => void send() : undefined}
-              className={`h-11 w-11 items-center justify-center rounded-full bg-chat-accent ${ready ? '' : 'opacity-30'}`}
+              className={`h-[52px] w-[52px] items-center justify-center rounded-full bg-chat-accent ${ready ? '' : 'opacity-30'}`}
             >
-              {busy ? <ActivityIndicator color={c.onChatAccent} /> : <Icon icon={ArrowUp} size={20} color={c.onChatAccent} weight="bold" />}
+              {busy ? <ActivityIndicator color={c.onChatAccent} /> : <Icon icon={ArrowUp} size={24} color={c.onChatAccent} weight="bold" />}
             </Pressable>
           )}
         </View>
