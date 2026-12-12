@@ -2,6 +2,7 @@ import type { Tray, TrayAction, TrayItem } from '@ghostaff/shared';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Linking, PanResponder, Platform, Pressable, Text, TextInput, type TextInputInstance, View } from 'react-native';
 import { CardMediaView } from '@/components/card/CardMedia';
+import { useCardMic } from '@/components/card/CardMic';
 import { Round } from '@/components/decision/FocusCard';
 import { FocusTheme } from '@/components/FocusTheme';
 import { GlowingGhost } from '@/components/ghost/GlowingGhost';
@@ -168,6 +169,21 @@ export function TrayDeck({
     return () => window.removeEventListener('keydown', onKey);
   }, [keys, tray.actions, yes, second]);
 
+  const { mic, bar: micBar } = useCardMic({
+    orgId: tray.orgId,
+    open: writing,
+    hasWords: !!note.trim(),
+    label: `Hablar a ${tray.agent?.name ?? 'el agente'}`,
+    onTap: () => {
+      setWriting((w) => !w);
+      setAsking(null);
+    },
+    onText: (t) => {
+      setNote((n) => (n.trim() ? `${n.trim()} ${t}` : t));
+      setWriting(true);
+    },
+  });
+
   if (!item) return null;
   const rotate = pan.interpolate({ inputRange: [-300, 0, 300], outputRange: ['-6deg', '0deg', '6deg'] });
   const yesHint = pan.interpolate({ inputRange: [0, SWIPE_DISTANCE], outputRange: [0, 1], extrapolate: 'clamp' });
@@ -197,31 +213,15 @@ export function TrayDeck({
         />
       ) : null}
       <ErrorText>{error}</ErrorText>
+      {micBar}
       <View className="mt-2 flex-row items-center justify-center gap-4">
-        {/* The yes on the right, under the thumb and where a swipe right sends it; the second on the left. */}
-        {[second, ...tray.actions.slice(2), yes].map((a) => (
-          <Round
-            key={a.id}
-            button={{ key: a.id, label: a.label, accessibilityLabel: a.label, primary: a.id === yes.id }}
-            busy={false}
-            disabled={busy}
-            onPress={() => go(a)}
-          />
+        {/* The yes on the right, under the thumb and where a swipe right sends it; the second on the left; the mic before the yes. */}
+        {[second, ...tray.actions.slice(2)].map((a) => (
+          <Round key={a.id} button={{ key: a.id, label: a.label, accessibilityLabel: a.label, primary: false }} busy={false} disabled={busy} onPress={() => go(a)} />
         ))}
+        {mic}
+        <Round button={{ key: yes.id, label: yes.label, accessibilityLabel: yes.label, primary: true }} busy={false} disabled={busy} onPress={() => go(yes)} />
       </View>
-      <Pressable
-        testID="tray-note-open"
-        accessibilityRole="button"
-        accessibilityState={{ expanded: writing }}
-        onPress={() => {
-          setWriting((w) => !w);
-          setAsking(null);
-        }}
-        hitSlop={6}
-        className="mt-2 min-h-11 items-center justify-center active:opacity-60"
-      >
-        <Text className="text-[15px] font-semibold text-muted">{writing ? 'Sin nota' : 'Añadir una nota'}</Text>
-      </Pressable>
       {toast ?? (hint && !last ? <Text className="mt-1 text-center text-caption text-muted">{hint}</Text> : null)}
     </View>
   );

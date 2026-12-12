@@ -6,13 +6,14 @@ import { type AccessibilityActionEvent, type AccessibilityActionInfo, ActivityIn
 import { AskBox } from '@/components/card/AskBox';
 import { CardBody } from '@/components/decision/CardBody';
 import { FocusTheme } from '@/components/FocusTheme';
-import { ChatCircleDots, Icon, X } from '@/components/icons';
+import { Icon, X } from '@/components/icons';
 import { StakesReveal } from '@/components/StakesReveal';
 import { Button, ErrorText } from '@/components/ui';
 import { type BarButton, barOf, type Choice } from '@/lib/deck';
 import type { AnswerWords } from '@/lib/hooks/useDecisions';
 import { KeyboardFloat } from '@/lib/keyboard';
 import type { Room, Scroller } from '@/lib/room';
+import { useCardMic } from '@/components/card/CardMic';
 import { askerOf } from '@/lib/team';
 import { DARK, usePalette } from '@/lib/theme';
 import { chatOf } from '@/lib/writeAboutCard';
@@ -145,6 +146,17 @@ export function FocusCard({
   };
   const press = (b: BarButton) => (b.choice ? choose(b.choice) : setSheet(true));
   const off = !!busy || sending;
+  const { mic, bar: micBar } = useCardMic({
+    orgId: card.orgId,
+    open: writing,
+    hasWords: !!note.trim(),
+    label: `Hablar a ${name}`,
+    onTap: () => setWriting((w) => !w),
+    onText: (t) => {
+      setNote((n) => (n.trim() ? `${n.trim()} ${t}` : t));
+      setWriting(true);
+    },
+  });
 
   const footer = (
     <View pointerEvents="box-none" className="px-5" style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
@@ -170,12 +182,11 @@ export function FocusCard({
           <ErrorText>{failed ?? error}</ErrorText>
         </Backed>
       ) : null}
+      {held || !canWrite ? null : micBar}
       {held ? null : (
         <View pointerEvents="box-none" className="mt-2 flex-row items-center justify-center gap-6">
           {canAnswer && bar.left ? <Round button={bar.left} busy={busy === bar.left.key} disabled={off} onPress={() => press(bar.left!)} /> : null}
-          {canWrite ? (
-            <WriteButton name={name} open={writing} hasWords={!!note.trim()} onPress={() => setWriting((w) => !w)} />
-          ) : null}
+          {canWrite ? mic : null}
           {canAnswer ? (
             <Round
               button={bar.right}
@@ -273,20 +284,3 @@ export function Round({ button, busy, disabled, onPress }: { button: BarButton; 
   );
 }
 
-/** Between the answers: write to the agent. A dot says there are words waiting in the box. */
-function WriteButton({ name, open, hasWords, onPress }: { name: string; open: boolean; hasWords: boolean; onPress: () => void }) {
-  const c = usePalette();
-  return (
-    <Pressable
-      testID="ask-open"
-      accessibilityRole="button"
-      accessibilityLabel={`Escribir a ${name}`}
-      accessibilityState={{ expanded: open }}
-      onPress={onPress}
-      className={`h-14 w-14 items-center justify-center rounded-full ${open ? 'bg-raised' : 'bg-sunk'} active:opacity-70`}
-    >
-      <Icon icon={ChatCircleDots} size={24} color={c.ink} weight="regular" />
-      {hasWords && !open ? <View className="absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-chat-accent" /> : null}
-    </Pressable>
-  );
-}

@@ -1413,6 +1413,12 @@ async function postNote(engine: EngineAccess, path: string, note: OutgoingNote):
   return message;
 }
 
+/** A note spoken on a card, as text for its note box (the engine's dictation.ts); '' when nobody spoke. */
+export async function dictateNote(engine: EngineAccess, orgId: string, audio: Blob, mimeType: string): Promise<string> {
+  const { text } = await sendToEngine<{ text: string }>(engine, 'POST', `/orgs/${encodeURIComponent(orgId)}/dictation`, { type: mimeType, data: audio }, ENGINE_TIMEOUT_MS.upload);
+  return text;
+}
+
 export async function sendVoiceNote(engine: EngineAccess, agentId: string, note: OutgoingNote): Promise<ChatMessage> {
   return postNote(engine, `/agents/${encodeURIComponent(agentId)}/voice-notes`, note);
 }

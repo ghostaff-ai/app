@@ -10,6 +10,7 @@
 2. **Only that shows when it opens.** The rest waits under «Saber más», for who scrolls: the explanation (`detalle`), the drawings, the quote and its sources, «Cómo surgió». A context past its limit (an older decision) is under it too (`decisionFace.ts`).
 3. **What has to be seen is on the card**: videos, pictures, carousels and Instagram posts, in any agent's decisions and trays (`medios`), on the phone and the web. Never a link to a panel. A video starts when tapped, with sound.
 4. **Nothing is stored for it.** The organisation's files stay in its own bucket, opened by a link that ends in an hour, signed as its Google Cloud account for a person who sees the card (`apps/engine/src/cardMedia.ts`). An Instagram post plays in Instagram's own player.
+5. **A note is spoken** (Álvaro, 2026-12-12): on a tray's item and a decision card the mic sits between the answers and works as the chat's: hold to record, slide up to lock, slide left to cancel; a tap opens the box to type. What was said comes back as text into the box, seen before answering, and goes with the answer as any note (`apps/mobile/components/card/CardMic.tsx`, the engine's `dictation.ts`). The audio is not kept.
 
 ## How it holds
 

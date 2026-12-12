@@ -1,5 +1,6 @@
 import type { Tray } from '@ghostaff/shared';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { tapCardMic } from '@/test/cardMic';
 import TrayScreen from '@/app/(app)/bandeja/[id]';
 
 // A tray's items one at a time (sede-and-trays.md, PR 2): the tray's own buttons, the first its yes, a
@@ -76,7 +77,7 @@ describe('a tray in focus', () => {
   it('answers with an action and the note, shows the next one, and takes the answer back with «Deshacer»', async () => {
     await render(<TrayScreen />);
     await screen.findByText('Asesmus en Araba');
-    await act(async () => fireEvent.press(screen.getByTestId('tray-note-open')));
+    await act(async () => tapCardMic(screen.getByTestId('card-mic')));
     await act(async () => fireEvent.changeText(await screen.findByTestId('tray-note'), ' Habla con el delegado '));
     await act(async () => fireEvent.press(screen.getByTestId('choice-embudo')));
     await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({}, 'row-asesmus', 'embudo', 'Habla con el delegado'), { timeout: 3000 });
@@ -93,7 +94,7 @@ describe('a tray in focus', () => {
     mockAnswer.mockRejectedValueOnce(new TypeError('Network request failed'));
     await render(<TrayScreen />);
     await screen.findByText('Asesmus en Araba');
-    await act(async () => fireEvent.press(screen.getByTestId('tray-note-open')));
+    await act(async () => tapCardMic(screen.getByTestId('card-mic')));
     await act(async () => fireEvent.changeText(await screen.findByTestId('tray-note'), 'Llámale'));
     await act(async () => fireEvent.press(screen.getByTestId('choice-descartar')));
     await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({}, 'row-asesmus', 'descartar', 'Llámale'), { timeout: 3000 });
@@ -115,7 +116,7 @@ describe('a tray in focus', () => {
   it('starts the next item with an empty note', async () => {
     await render(<TrayScreen />);
     await screen.findByText('Asesmus en Araba');
-    await act(async () => fireEvent.press(screen.getByTestId('tray-note-open')));
+    await act(async () => tapCardMic(screen.getByTestId('card-mic')));
     await act(async () => fireEvent.changeText(await screen.findByTestId('tray-note'), 'Solo para Asesmus'));
     await act(async () => fireEvent.press(screen.getByTestId('choice-embudo')));
     expect(await screen.findByText('Club Norte', {}, { timeout: 3000 })).toBeTruthy();
