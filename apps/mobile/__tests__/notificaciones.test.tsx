@@ -11,6 +11,7 @@ type Settings = {
   dailyHour: number;
   mutes: Array<{ orgId: string; agentId: string | null; kind: string }>;
   follows: Array<{ orgId: string; agentId: string; on: boolean }>;
+  chatMutes: Array<{ orgId: string; agentId: string | null; until: string | null }>;
 };
 let mockSettings: Settings;
 let mockParams: Record<string, string> = {};
@@ -45,7 +46,7 @@ const services = jest.requireMock('@ghostaff/shared/services');
 const { router } = jest.requireMock('expo-router');
 
 beforeEach(() => {
-  mockSettings = { paused: false, dailyHour: 9, mutes: [], follows: [] };
+  mockSettings = { paused: false, dailyHour: 9, mutes: [], follows: [], chatMutes: [] };
   mockParams = {};
   jest.clearAllMocks();
 });
@@ -129,6 +130,24 @@ describe('a space\'s notifications', () => {
   });
 });
 
+describe('General silenced from Equipo', () => {
+  it('says so under General\'s switch, which stays on', async () => {
+    mockParams = { org: 'o1' };
+    mockSettings.chatMutes = [{ orgId: 'o1', agentId: null, until: null }];
+    await render(<NotificacionesDeUnEspacio />);
+    expect(await screen.findByText('Has silenciado el chat General para siempre: no te llega nada de él. Mantén pulsada su tarjeta en Equipo para quitarlo.')).toBeOnTheScreen();
+    expect(screen.getByTestId('push-org-general').props.value).toBe(true);
+  });
+
+  it('says nothing when another space\'s General is silenced', async () => {
+    mockParams = { org: 'o1' };
+    mockSettings.chatMutes = [{ orgId: 'p1', agentId: null, until: null }];
+    await render(<NotificacionesDeUnEspacio />);
+    expect(await screen.findByTestId('push-org-general')).toBeOnTheScreen();
+    expect(screen.queryByText(/Has silenciado/)).toBeNull();
+  });
+});
+
 describe('an agent\'s notifications', () => {
   it('switches its answers and its failures apart', async () => {
     mockParams = { id: 'a2' };
@@ -160,5 +179,12 @@ describe('an agent\'s notifications', () => {
     mockSettings.mutes = [{ orgId: 'o1', agentId: null, kind: 'all' }];
     await render(<NotificacionesDelAgente />);
     expect(await screen.findByText('Tienes apagados los avisos de Panadería: no te llega nada de Redes.')).toBeOnTheScreen();
+  });
+
+  it('says when its chat is silenced from Equipo', async () => {
+    mockParams = { id: 'a2' };
+    mockSettings.chatMutes = [{ orgId: 'o1', agentId: 'a2', until: null }];
+    await render(<NotificacionesDelAgente />);
+    expect(await screen.findByText('Has silenciado este chat para siempre: no te llega nada de Redes. Mantén pulsada su tarjeta en Equipo para quitarlo.')).toBeOnTheScreen();
   });
 });

@@ -1,10 +1,10 @@
 import { type Agent, type ChatThread, type GoalBlock, goalVerdict, type GoalVerdict, type OrgMember } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { useId } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { type GestureResponderEvent, Image, Platform, Pressable, Text, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Avatar } from '@/components/chat/Message';
-import { Icon, Plus } from '@/components/icons';
+import { BellSlash, Icon, Plus, PushPin } from '@/components/icons';
 import { formatNumber } from '@/components/photo/PhotoView';
 import { StageTag } from '@/components/team/StageTag';
 import { generalLastLine, shortTime } from '@/lib/chat';
@@ -15,7 +15,57 @@ import { usePalette } from '@/lib/theme';
 
 // The cards of Equipo (empresa-equipo-decision.md, decision 12):
 // General, one wide card per agent and «Contratar». Their test IDs are the
-// ones the list had, which the end-to-end flows tap.
+// ones the list had, which the end-to-end flows tap. Holding a chat's card (a
+// right click on the web, or the screen reader's action) opens its menu:
+// «Fijar», «Silenciar», «Marcar como no leído» (components/team/ChatMenu.tsx).
+
+/** What a chat's card needs to open its menu when held: a long press, a right click on the web. */
+function holdProps(onMenu: (() => void) | undefined) {
+  if (!onMenu) return {};
+  return {
+    onLongPress: onMenu,
+    // A right click on the web: React Native Web's Pressable passes it on; the native types don't know it.
+    ...(Platform.OS === 'web'
+      ? {
+          onContextMenu: (e: GestureResponderEvent) => {
+            e.preventDefault();
+            onMenu();
+          },
+        }
+      : {}),
+  } as { onLongPress: () => void };
+}
+
+/** The menu as the screen reader's action on a chat's card. */
+function a11yMenu(onMenu: (() => void) | undefined) {
+  return onMenu
+    ? {
+        accessibilityHint: 'Mantén pulsado para fijar, silenciar o marcar como no leído',
+        accessibilityActions: [{ name: 'longpress', label: 'Opciones del chat' }],
+        onAccessibilityAction: () => onMenu(),
+      }
+    : {};
+}
+
+/** The small muted bell and pin beside a chat's name. */
+function ChatMarks({ pinned, muted }: { pinned?: boolean; muted?: boolean }) {
+  const c = usePalette();
+  if (!pinned && !muted) return null;
+  return (
+    <View className="flex-row items-center gap-1" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {muted ? (
+        <View testID="chat-muted">
+          <Icon icon={BellSlash} size={15} color={c.muted} />
+        </View>
+      ) : null}
+      {pinned ? (
+        <View testID="chat-pinned">
+          <Icon icon={PushPin} size={15} color={c.muted} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
 
 /** A draft left in a chat, as a chat list says it in WhatsApp: «Borrador:» in the accent, then its words on one line. */
 function DraftLine({ text, lines, className = 'text-footnote' }: { text: string; lines?: number; className?: string }) {
@@ -27,15 +77,32 @@ function DraftLine({ text, lines, className = 'text-footnote' }: { text: string;
 }
 
 /** General: the people's chat, with their faces and the last thing said, or what you left typed there. */
-export function GeneralCard({ thread, members, draft }: { thread: ChatThread; members: OrgMember[]; draft?: string }) {
+export function GeneralCard({
+  thread,
+  members,
+  draft,
+  unread = thread.unread,
+  muted,
+  onMenu,
+}: {
+  thread: ChatThread;
+  members: OrgMember[];
+  draft?: string;
+  /** Someone wrote since the person read it, or they marked it «no leído». */
+  unread?: boolean;
+  muted?: boolean;
+  onMenu?: () => void;
+}) {
   const line = generalLastLine(thread);
   const faces = members.slice(0, 3);
   return (
     <Pressable
       testID="general"
       accessibilityRole="button"
-      accessibilityLabel={`General${thread.unread ? ', mensajes sin leer' : ''}`}
+      accessibilityLabel={`General${muted ? ', silenciado' : ''}${unread ? ', mensajes sin leer' : ''}`}
+      {...a11yMenu(onMenu)}
       onPress={() => router.push('/general')}
+      {...holdProps(onMenu)}
       className="flex-row items-center rounded-3xl bg-card px-4 py-3.5 active:opacity-80"
     >
       <View className="flex-row">
@@ -46,19 +113,22 @@ export function GeneralCard({ thread, members, draft }: { thread: ChatThread; me
         ))}
       </View>
       <View className="ml-3 flex-1">
-        <Text className="font-display-medium text-title3 text-ink">General</Text>
+        <View className="flex-row items-center gap-1.5">
+          <Text className="font-display-medium text-title3 text-ink">General</Text>
+          <ChatMarks muted={muted} />
+        </View>
         {draft ? (
           <DraftLine text={draft} lines={1} />
         ) : (
-          <Text className={`text-footnote ${thread.unread ? 'text-ink' : 'text-muted'}`} numberOfLines={1}>
+          <Text className={`text-footnote ${unread ? 'text-ink' : 'text-muted'}`} numberOfLines={1}>
             {line ?? 'Habla con tu equipo, por audios'}
           </Text>
         )}
       </View>
-      {line ? (
+      {line || unread ? (
         <View className="ml-2 items-end">
-          <Text className="text-caption text-muted">{shortTime(thread.lastMessageAt)}</Text>
-          {thread.unread ? (
+          {line ? <Text className="text-caption text-muted">{shortTime(thread.lastMessageAt)}</Text> : null}
+          {unread ? (
             <View className="mt-1.5">
               <UnreadDot testID="general-unread" />
             </View>
@@ -136,25 +206,29 @@ const UnreadDot = ({ testID }: { testID: string }) => <View testID={testID} clas
  * One agent (empresa-equipo-decision.md, decision 12): its ghost, its name, the one thing it has for the
  * person, whole, and its goal. While a decision of its waits that is the question; else what the person left
  * typed in its chat, «Borrador: …», as WhatsApp's list says it; else its last news; else that it has none, in
- * the same card as the rest. A tap opens its chat (team-board.md, decision 4).
+ * the same card as the rest. A tap opens its chat (team-board.md, decision 4); held, its menu (`onMenu`).
  */
 export function AgentCard({
   card,
   quiet,
   draft,
+  onMenu,
 }: {
   card: TeamCard;
   /** What a card with no news says; null until the news are read. */
   quiet: string | null;
   /** What the person left typed in its chat (drafts.ts): said instead of its news. */
   draft?: string;
+  onMenu?: () => void;
 }) {
-  const { agent, tag, unread, question, news, goal } = card;
+  const { agent, tag, unread, question, news, goal, pinned, muted } = card;
   const drafted = !question && !!draft;
   const words = question ?? news?.text ?? quiet;
   const verdict = goal ? goalVerdict(goal) : null;
   const label = [
     agent.name,
+    pinned ? 'fijado' : null,
+    muted ? 'silenciado' : null,
     tag ? tagLabel(tag) : null,
     unread ? 'mensajes sin leer' : null,
     drafted ? `Borrador: ${draft}` : words,
@@ -166,16 +240,20 @@ export function AgentCard({
       testID={`agent-${agent.ghost}`}
       accessibilityRole="button"
       accessibilityLabel={label.filter(Boolean).join('. ')}
+      {...a11yMenu(onMenu)}
       onPress={() => router.push(`/chat/${agent.id}`)}
+      {...holdProps(onMenu)}
       className="gap-3 rounded-3xl bg-card p-4 active:opacity-80"
     >
       <View className="flex-row gap-3">
         <GhostBadge agent={agent} />
         <View className="flex-1 justify-center">
           <View className="min-h-6 flex-row items-center gap-2">
-            <Text className="flex-1 font-display-medium text-title3 text-ink" numberOfLines={1}>
+            <Text className="shrink font-display-medium text-title3 text-ink" numberOfLines={1}>
               {agent.name}
             </Text>
+            <ChatMarks pinned={pinned} muted={muted} />
+            <View className="flex-1" />
             {tag ? <StageTag tag={tag} /> : news ? <Text className="text-footnote text-muted">{agoLabel(news.at)}</Text> : null}
             {unread ? <UnreadDot testID={`agent-${agent.ghost}-unread`} /> : null}
           </View>

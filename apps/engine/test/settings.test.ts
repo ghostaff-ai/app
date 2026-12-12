@@ -749,7 +749,7 @@ describe('a person\'s pushes as a setting (decision-notifications.md, «Settings
     { id: redes, org_id: 'o', name: 'Redes', ghost: 'redes', is_main: false, department: 'marketing', member_default: 'talk', runner: 'chat', accounts: null, created_at: '', reports_to: 'someone-else' },
   ];
   function client(
-    mutes: Array<{ org_id: string; agent_id: string | null; kind: string }>,
+    mutes: Array<{ org_id: string; agent_id: string | null; kind: string; until?: string | null }>,
     calls: Array<[string, unknown]> = [],
     prefs: unknown = null,
     follows: Array<{ org_id: string; agent_id: string; follows: boolean }> = [],
@@ -786,6 +786,7 @@ describe('a person\'s pushes as a setting (decision-notifications.md, «Settings
         { agent_id: main, name: 'Secretaría', hears: true, reply: true, failed: true },
         { agent_id: redes, name: 'Redes', hears: false, reply: false, failed: true },
       ],
+      silenced_chats: [],
     });
   });
 
@@ -840,6 +841,57 @@ describe('a person\'s pushes as a setting (decision-notifications.md, «Settings
       daily_hour: 10,
       switches: [{ kind: 'reply', agent_id: redes, on: false }],
     });
+  });
+
+  it('reads which chats the asker silenced apart from the switches, and until when; an ended silence is gone', async () => {
+    const later = new Date(Date.now() + 3_600_000).toISOString();
+    const ended = new Date(Date.now() - 60_000).toISOString();
+    const ctx: SettingsContext = {
+      client: client([
+        { org_id: 'o', agent_id: null, kind: 'chat', until: null },
+        { org_id: 'o', agent_id: redes, kind: 'chat', until: later },
+        { org_id: 'o', agent_id: main, kind: 'chat', until: ended },
+        { org_id: 'other', agent_id: null, kind: 'chat', until: null },
+      ]),
+      orgId: 'o',
+      agentId: main,
+      userId: 'u',
+    };
+    const out = JSON.parse(await read.run(ctx, {}));
+    // General's switch is still on: what silences it is said apart, not mixed into the switch.
+    expect(out.organization).toEqual({ all: true, daily: true, general: true });
+    expect(out.silenced_chats).toEqual([
+      { chat: 'General', until: 'always' },
+      { chat: 'Redes', agent_id: redes, until: later },
+    ]);
+  });
+
+  it('silences a chat as Equipo\'s «Silenciar» does, naming the real end, through the same function, and can undo it', async () => {
+    const calls: Array<[string, unknown]> = [];
+    const soon = new Date(Date.now() + 2 * 3_600_000).toISOString();
+    const asked: SettingsContext = {
+      client: client([{ org_id: 'o', agent_id: null, kind: 'chat', until: soon }], calls),
+      orgId: 'o',
+      agentId: main,
+      userId: 'u',
+    };
+    const input = { mute_chats: [{ agent_id: redes, for: 'always' }, { for: 'off' }] };
+    const end = new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(soon));
+    expect((await tool.describe!(asked, input)).preview).toBe(
+      `Ahora: Redes, silenciado: no; General, silenciado: hasta el ${end}\nDespués: Redes, silenciado: siempre; General, silenciado: no\n` +
+        '«Deshacer» volvería a silenciarlo 8 horas o 1 semana, lo más cercano a como estaba.',
+    );
+    const week = (await tool.describe!(asked, { mute_chats: [{ agent_id: redes, for: 'week' }] })).preview;
+    expect(week).toMatch(/Después: Redes, silenciado: hasta el \d+ \w+/);
+    expect(week).not.toMatch(/Deshacer/);
+    await tool.run({ ...asked, userId: undefined }, input);
+    expect(calls).toEqual([
+      ['set_chat_muted', { target_org: 'o', target_agent: redes, mute_for: 'always' }],
+      ['set_chat_muted', { target_org: 'o', target_agent: null, mute_for: null }],
+    ]);
+    expect(await tool.current!(asked, input)).toEqual({ mute_chats: [{ agent_id: redes, for: 'off' }, { for: 'eight_hours' }] });
+    await expect(tool.describe!(asked, { mute_chats: [{ for: 'month' }] })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.describe!(asked, { mute_chats: [{ agent_id: '20000000-0000-0000-0000-000000000099', for: 'week' }] })).rejects.toThrow(/no está entre/);
   });
 
   it('refuses without a person who asked, for another agent, an agent it can\'t see, a mixed-up switch and nothing to change', async () => {

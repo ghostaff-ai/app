@@ -31,10 +31,11 @@ import {
   MAIN_AGENT_JOB,
   MAIN_AGENT_NAME,
 } from '../models';
-import { ALL_WEEKDAYS, describeWhen, invalidWhen, MAX_ROUTINES_PER_PERSON, type Routine, type Weekday } from '../routines';
+import { ALL_WEEKDAYS, DEFAULT_TIMEZONE, describeWhen, invalidWhen, MAX_ROUTINES_PER_PERSON, type Routine, type Weekday } from '../routines';
 import { CHECK_IN_KEYS, CHECK_INS, checkInOf } from '../checkIns';
 import { AGENT_PUSH_KINDS, type AgentPushKind, COMPANY_PUSH_KINDS, type CompanyPushKind, followsAgent, PUSH_KIND_NAMES, type PushKind, type PushSettings, pushHourName, pushSwitchOn } from '../pushSettings';
-import { getPushSettings, setAgentFollow, setDailyPushHour, setPushPaused, setPushSwitch } from './pushSettings';
+import { CHAT_MUTE_LENGTHS, type ChatMute, type ChatMuteLength } from '../chatMarks';
+import { getPushSettings, setAgentFollow, setChatMute, setDailyPushHour, setPushPaused, setPushSwitch } from './pushSettings';
 import { cleanExternalParty, getExternalParty, invalidExternalParty, listExternalParties, removeExternalParty, saveExternalParty } from './externalParties';
 import {
   createAgent,
@@ -862,7 +863,7 @@ export const SETTING_TOOLS: SettingTool[] = [
   {
     name: 'settings_read_notifications',
     description:
-      "Read which pushes reach the person who asked, in this organisation: everything paused or not, the hour of their daily summary of decisions, this organisation's switches (all of it, the daily summary, General) and each agent's: hears (whether what it says in its chat reaches them at all; by default only the agents that answer to them, though an answer to their own question or an @mention always does), then when it answers and when it could not finish. Read it before proposing a change with settings_notifications.",
+      "Read which pushes reach the person who asked, in this organisation: everything paused or not, the hour of their daily summary of decisions, this organisation's switches (all of it, the daily summary, General) and each agent's: hears (whether what it says in its chat reaches them at all; by default only the agents that answer to them, though an answer to their own question or an @mention always does), then when it answers and when it could not finish. The switches are only switches: silenced_chats lists the chats the person silenced from Equipo (General, or an agent's, with until: a time or 'always'), and a silenced chat sends nothing until then whatever its switches say. Read it before proposing a change with settings_notifications.",
     input_schema: { type: 'object', properties: {} },
     writes: false,
     step: 'Mirando tus avisos',
@@ -878,13 +879,20 @@ export const SETTING_TOOLS: SettingTool[] = [
           hears: followsAgent(settings, a, ctx.userId ?? null),
           ...Object.fromEntries(AGENT_PUSH_KINDS.map((k) => [k, pushSwitchOn(settings, ctx.orgId, a.id, k)])),
         })),
+        silenced_chats: settings.chatMutes
+          .filter((m) => m.orgId === ctx.orgId && (m.agentId === null || agents.some((a) => a.id === m.agentId)))
+          .map((m) => ({
+            chat: m.agentId === null ? 'General' : agents.find((a) => a.id === m.agentId)!.name,
+            ...(m.agentId ? { agent_id: m.agentId } : {}),
+            until: m.until ?? 'always',
+          })),
       });
     },
   },
   {
     name: 'settings_notifications',
     description:
-      "Propose changing which pushes reach the person who asked; they approve it themselves. paused turns every push off (or back on) in every organisation; daily_hour (0–23, their phone's time) moves their daily summary of decisions. Each switch is one of this organisation's: kind 'all' (everything from it), 'daily' (its daily summary) or 'general' (its General chat), with no agent_id; or one agent's: 'reply' (when it answers) or 'failed' (when it could not finish), with its agent_id from settings_read_notifications. hear switches on or off hearing an agent at all, for an agent that does not answer to them (avísame de lo que diga Marketing) or one that does. Only when the person asks («deja de avisarme de Marketing»).",
+      "Propose changing which pushes reach the person who asked; they approve it themselves. paused turns every push off (or back on) in every organisation; daily_hour (0–23, their phone's time) moves their daily summary of decisions. Each switch is one of this organisation's: kind 'all' (everything from it), 'daily' (its daily summary) or 'general' (its General chat), with no agent_id; or one agent's: 'reply' (when it answers) or 'failed' (when it could not finish), with its agent_id from settings_read_notifications. hear switches on or off hearing an agent at all, for an agent that does not answer to them (avísame de lo que diga Marketing) or one that does. mute_chats silences a chat as Equipo's «Silenciar» does: one agent's (agent_id) or General (no agent_id), for 'eight_hours', 'week' or 'always', or 'off' to lift it. Only when the person asks («deja de avisarme de Marketing», «silencia General hasta mañana»).",
     input_schema: {
       type: 'object',
       properties: {
@@ -910,15 +918,30 @@ export const SETTING_TOOLS: SettingTool[] = [
             required: ['agent_id', 'on'],
           },
         },
+        mute_chats: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              agent_id: { type: 'string' },
+              for: { type: 'string', enum: [...CHAT_MUTE_LENGTHS, 'off'] },
+            },
+            required: ['for'],
+          },
+        },
       },
     },
     writes: true,
     step: 'Preparando el cambio de tus avisos',
     async describe(ctx, input) {
       const change = await pushChange(ctx, input, true);
+      // A silence's end can't be set again exactly: «Deshacer» brings back the nearest length.
+      const nearest = change.chats.some((c) => c.before && c.before.until !== null)
+        ? '\n«Deshacer» volvería a silenciarlo 8 horas o 1 semana, lo más cercano a como estaba.'
+        : '';
       return {
         label: 'Cambiar tus avisos',
-        preview: `Ahora: ${pushWords(change, change.before, ctx.orgId, ctx.userId ?? null)}\nDespués: ${pushWords(change, change.after, ctx.orgId, ctx.userId ?? null)}`,
+        preview: `Ahora: ${pushWords(change, change.before, ctx.orgId, ctx.userId ?? null)}\nDespués: ${pushWords(change, change.after, ctx.orgId, ctx.userId ?? null)}${nearest}`,
         decider: 'requester',
       };
     },
@@ -932,6 +955,9 @@ export const SETTING_TOOLS: SettingTool[] = [
       for (const h of change.hear) {
         await setAgentFollow(ctx.client, h.agent.id, h.on);
       }
+      for (const c of change.chats) {
+        await setChatMute(ctx.client, { orgId: ctx.orgId, agentId: c.agentId, length: c.length });
+      }
       return `Avisos cambiados: ${pushWords(change, change.after, ctx.orgId, ctx.userId ?? null)}.`;
     },
     async current(ctx, input) {
@@ -944,6 +970,9 @@ export const SETTING_TOOLS: SettingTool[] = [
           ? {}
           : { switches: change.switches.map((s) => ({ kind: s.kind, ...(s.agentId ? { agent_id: s.agentId } : {}), on: pushSwitchOn(now, ctx.orgId, s.agentId, s.kind) })) }),
         ...(change.hear.length === 0 ? {} : { hear: change.hear.map((h) => ({ agent_id: h.agent.id, on: followsAgent(now, h.agent, ctx.userId ?? null) })) }),
+        ...(change.chats.length === 0
+          ? {}
+          : { mute_chats: change.chats.map((c) => ({ ...(c.agentId ? { agent_id: c.agentId } : {}), for: muteToRestore(c.before) })) }),
       };
     },
   },
@@ -1120,6 +1149,8 @@ interface PushChange {
     target: { agentId: null; kind: CompanyPushKind } | { agentId: string; kind: AgentPushKind };
   }>;
   hear: Array<{ agent: { id: string; name: string; reportsTo: string | null }; on: boolean }>;
+  /** Chats to silence (`length`) or to hear again (null): an agent's, or General (agentId null). */
+  chats: Array<{ agentId: string | null; agentName: string | null; length: ChatMuteLength | null; before: ChatMute | null }>;
   before: PushSettings;
   after: PushSettings;
 }
@@ -1170,7 +1201,23 @@ async function pushChange(ctx: SettingsContext, input: Record<string, unknown>, 
     if (!agent) throw new SettingError('Ese agente no está entre los que ves aquí: usa los ids de settings_read_notifications.');
     return { agent, on: item.on };
   });
-  if (paused === undefined && hour === undefined && switches.length === 0 && hear.length === 0) throw new SettingError('No hay nada que cambiar.');
+  const rawChats = input.mute_chats ?? [];
+  if (!Array.isArray(rawChats) || rawChats.length > 50) throw new SettingError('mute_chats tiene que ser una lista de hasta 50.');
+  const chats = rawChats.map((x: unknown) => {
+    if (typeof x !== 'object' || x === null) throw new SettingError('Cada chat es un objeto con for y, si es de un agente, agent_id.');
+    const item = x as Record<string, unknown>;
+    const length = oneOf(item, 'for', [...CHAT_MUTE_LENGTHS, 'off'] as const);
+    let agentId: string | null = null;
+    let agentName: string | null = null;
+    if (item.agent_id !== undefined) {
+      agentId = uuid(item, 'agent_id');
+      const agent = agents.find((a) => a.id === agentId);
+      if (!agent) throw new SettingError('Ese agente no está entre los que ves aquí: usa los ids de settings_read_notifications.');
+      agentName = agent.name;
+    }
+    return { agentId, agentName, length: length === 'off' ? null : length, before: chatMuteOf(settings, ctx.orgId, agentId) };
+  });
+  if (paused === undefined && hour === undefined && switches.length === 0 && hear.length === 0 && chats.length === 0) throw new SettingError('No hay nada que cambiar.');
   const others = (m: { agentId: string | null; kind: PushKind; orgId: string }) =>
     !(m.orgId === ctx.orgId && switches.some((s) => s.agentId === m.agentId && s.kind === m.kind));
   const after: PushSettings = {
@@ -1184,11 +1231,37 @@ async function pushChange(ctx: SettingsContext, input: Record<string, unknown>, 
       ...settings.follows.filter((f) => !hear.some((h) => h.agent.id === f.agentId)),
       ...hear.map((h) => ({ orgId: ctx.orgId, agentId: h.agent.id, on: h.on })),
     ],
+    chatMutes: [
+      ...settings.chatMutes.filter((m) => !(m.orgId === ctx.orgId && chats.some((c) => c.agentId === m.agentId))),
+      ...chats.filter((c) => c.length).map((c) => ({ orgId: ctx.orgId, agentId: c.agentId, until: c.length === 'always' ? null : muteEnd(c.length!) })),
+    ],
   };
-  return { paused, dailyHour: hour as number | undefined, switches, hear, before: settings, after };
+  return { paused, dailyHour: hour as number | undefined, switches, hear, chats, before: settings, after };
 }
 
-/** What the change touches, as it is in `s`: «Chat General: sí; Redes, cuando te contesta: no». */
+/** The chat's silence that still holds, if any. */
+function chatMuteOf(s: PushSettings, orgId: string, agentId: string | null): ChatMute | null {
+  return s.chatMutes.find((m) => m.orgId === orgId && m.agentId === agentId) ?? null;
+}
+
+/** «19 dic, 10:00», Madrid time: when a silence ends, on the card the person approves. */
+function endWords(iso: string): string {
+  return new Intl.DateTimeFormat('es-ES', { timeZone: DEFAULT_TIMEZONE, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+}
+
+/** When a silence of this length would end, as the database counts it. */
+function muteEnd(length: Exclude<ChatMuteLength, 'always'>): string {
+  return new Date(Date.now() + (length === 'eight_hours' ? 8 * 3_600_000 : 7 * 86_400_000)).toISOString();
+}
+
+/** The length that brings a silence back for «Deshacer»: the same end can't be set, so the nearest length. */
+function muteToRestore(m: ChatMute | null): ChatMuteLength | 'off' {
+  if (!m) return 'off';
+  if (m.until === null) return 'always';
+  return Date.parse(m.until) - Date.now() <= 8 * 3_600_000 ? 'eight_hours' : 'week';
+}
+
+/** What the change touches, as it is in `s`: «Chat General: sí; Redes, cuando te contesta: no; General, silenciado hasta el 19 dic, 10:00». */
 function pushWords(change: PushChange, s: PushSettings, orgId: string, userId: string | null): string {
   const yes = (on: boolean) => (on ? 'sí' : 'no');
   const parts: string[] = [];
@@ -1200,6 +1273,10 @@ function pushWords(change: PushChange, s: PushSettings, orgId: string, userId: s
   }
   for (const h of change.hear) {
     parts.push(`lo que dice ${h.agent.name}: ${yes(followsAgent(s, h.agent, userId))}`);
+  }
+  for (const c of change.chats) {
+    const m = chatMuteOf(s, orgId, c.agentId);
+    parts.push(`${c.agentName ?? 'General'}, silenciado: ${!m ? 'no' : m.until === null ? 'siempre' : `hasta el ${endWords(m.until)}`}`);
   }
   return parts.join('; ');
 }
@@ -1345,6 +1422,8 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   set_push_switch: { reach: 'agent', tool: 'settings_notifications' },
   set_push_paused: { reach: 'agent', tool: 'settings_notifications' },
   set_daily_push_hour: { reach: 'agent', tool: 'settings_notifications' },
+  set_chat_muted: { reach: 'agent', tool: 'settings_notifications' },
+  check_chat_holder: { reach: 'not_a_setting' },
   wants_push: { reach: 'not_a_setting' },
   set_agent_follow: { reach: 'agent', tool: 'settings_notifications' },
   create_answer_key: { reach: 'never', why: 'a credential for a system outside Ghostaff: an owner makes it and sees it once; the agent must never hold it' },
@@ -1474,6 +1553,9 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   edit_message: { reach: 'not_a_setting' },
   forward_to_agent: { reach: 'not_a_setting' },
   pin_message: { reach: 'not_a_setting' },
+  // A person's own arrangement of their chats in Equipo, as snoozing a card or pinning a message: not configuration.
+  set_chat_pinned: { reach: 'not_a_setting' },
+  set_chat_unread: { reach: 'not_a_setting' },
   quote_part: { reach: 'not_a_setting' },
   react: { reach: 'not_a_setting' },
   stop_reply: { reach: 'not_a_setting' },

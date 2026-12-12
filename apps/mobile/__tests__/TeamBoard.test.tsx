@@ -1,4 +1,4 @@
-import type { Agent, AgentPhoto, AgentRun, ChatThread, Decision, OrgMember } from '@ghostaff/shared';
+import type { Agent, AgentPhoto, AgentRun, ChatMark, ChatThread, Decision, OrgMember } from '@ghostaff/shared';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useEffect } from 'react';
@@ -33,6 +33,21 @@ jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: 
 jest.mock('@/lib/hooks/useTeamCards', () => ({ useTeamCards: () => mockCards }));
 // The drafts left half made have their own test (OpenDrafts.test.tsx).
 jest.mock('@/components/team/OpenDrafts', () => ({ OpenDrafts: () => null }));
+jest.mock('@/lib/supabase', () => ({ supabase: { the: 'client' } }));
+jest.mock('@/lib/haptics', () => ({ tap: jest.fn() }));
+jest.mock('@/lib/hooks/useChatMarks', () => ({ useChatMarks: () => mockMarks }));
+const mockPin = jest.fn(async (..._a: unknown[]) => {});
+const mockMute = jest.fn(async (..._a: unknown[]) => {});
+const mockUnread = jest.fn(async (..._a: unknown[]) => {});
+jest.mock('@ghostaff/shared/services', () =>
+  require('@/test/fakeServices').fakeServices(
+    { setChatPinned: (...a: unknown[]) => mockPin(...a), setChatMute: (...a: unknown[]) => mockMute(...a), setChatUnread: (...a: unknown[]) => mockUnread(...a) },
+    { real: 'all' },
+  ),
+);
+
+let mockMarks: { marks: ChatMark[]; failed: boolean; reload: jest.Mock };
+const mark = (agentId: string | null, m: Partial<ChatMark>): ChatMark => ({ agentId, pinnedAt: null, unread: false, muted: null, ...m });
 
 let mockCards: { photos: Map<string, AgentPhoto>; runs: Map<string, AgentRun>; failed: boolean; loaded: boolean; reload: () => Promise<void> };
 
@@ -61,6 +76,11 @@ beforeEach(() => {
   jest.mocked(useFocusEffect).mockReset();
   jest.mocked(router.push).mockClear();
   mockCards = { photos: new Map(), runs: new Map(), failed: false, loaded: true, reload: jest.fn(async () => {}) };
+  mockMarks = { marks: [], failed: false, reload: jest.fn(async () => {}) };
+  mockPin.mockClear();
+  mockMute.mockClear();
+  mockUnread.mockClear();
+  jest.mocked(require('@/lib/haptics').tap).mockClear();
   mockTeam = {
     active: space,
     agents: { items: [secretaria, cuentas, redes], loading: false, error: null },
@@ -197,6 +217,148 @@ describe('TeamBoard', () => {
     while (node && !JSON.stringify(node.props.style ?? null).includes('33.333%')) node = node.parent;
     expect(node).toBeTruthy();
   });
+
+  describe('holding a chat (chat-like-whatsapp.md, 2026-12-12)', () => {
+    const agentOrder = () => screen.getAllByTestId(/^agent-(secretaria|finanzas|redes|productor)$/).map((n) => n.props.testID);
+    const productor = agent('p', 'Producto', 'productor', 'marketing');
+    const chatOf = (agentId: string): ChatThread => ({ ...general, id: `t-${agentId}`, kind: 'agent', agentId, title: agentId, unread: false });
+
+    it('puts pinned chats on top, in the order pinned, before whoever is at work', async () => {
+      mockTeam.agents.items = [secretaria, cuentas, redes, productor];
+      mockMarks.marks = [mark('p', { pinnedAt: '2026-12-12T08:00:00Z' }), mark('s', { pinnedAt: '2026-12-12T09:00:00Z' })];
+      await render(<TeamBoard />);
+      expect(agentOrder()).toEqual(['agent-productor', 'agent-secretaria', 'agent-redes', 'agent-finanzas']);
+      expect(screen.getAllByTestId('chat-pinned', { includeHiddenElements: true })).toHaveLength(2);
+    });
+
+    it('marks a silenced chat with a muted bell, General included', async () => {
+      mockMarks.marks = [mark('c', { muted: 'always' }), mark(null, { muted: '2026-12-13T08:00:00Z' })];
+      await render(<TeamBoard />);
+      expect(screen.getAllByTestId('chat-muted', { includeHiddenElements: true })).toHaveLength(2);
+      expect(screen.getByTestId('general').props.accessibilityLabel).toBe('General, silenciado, mensajes sin leer');
+    });
+
+    it('shows a chat marked «no leído» as unread', async () => {
+      mockTeam.threads = [{ ...general, unread: false }];
+      await render(<TeamBoard />);
+      expect(screen.queryByTestId('general-unread')).toBeNull();
+      expect(screen.queryByTestId('agent-redes-unread')).toBeNull();
+      mockMarks.marks = [mark(null, { unread: true }), mark('r', { unread: true })];
+      await render(<TeamBoard />);
+      expect(screen.getByTestId('general-unread')).toBeOnTheScreen();
+      expect(screen.getByTestId('agent-redes-unread')).toBeOnTheScreen();
+    });
+
+    it('opens the menu on a long press, with a light tap, and pins the chat', async () => {
+      mockTeam.threads = [general, chatOf('c')];
+      await render(<TeamBoard />);
+      await fireEvent(screen.getByTestId('agent-finanzas'), 'longPress');
+      expect(require('@/lib/haptics').tap).toHaveBeenCalled();
+      expect(screen.getByText('Fijar')).toBeOnTheScreen();
+      expect(screen.getByText('Silenciar')).toBeOnTheScreen();
+      expect(screen.getByText('Marcar como no leído')).toBeOnTheScreen();
+      await fireEvent.press(screen.getByTestId('chat-menu-pin'));
+      expect(mockPin).toHaveBeenCalledWith({ the: 'client' }, { orgId: 'o', agentId: 'c', pinned: true });
+      expect(mockMarks.reload).toHaveBeenCalled();
+      expect(screen.queryByTestId('chat-menu')).toBeNull();
+    });
+
+    it('offers «Dejar de fijar», «Quitar silencio» and «Marcar como leído» on a chat that has them', async () => {
+      mockMarks.marks = [mark('c', { pinnedAt: '2026-12-12T09:00:00Z', muted: 'always', unread: true })];
+      await render(<TeamBoard />);
+      await fireEvent(screen.getByTestId('agent-finanzas'), 'longPress');
+      await fireEvent.press(screen.getByText('Dejar de fijar'));
+      expect(mockPin).toHaveBeenCalledWith({ the: 'client' }, { orgId: 'o', agentId: 'c', pinned: false });
+      await fireEvent(screen.getByTestId('agent-finanzas'), 'longPress');
+      await fireEvent.press(screen.getByText('Quitar silencio'));
+      expect(mockMute).toHaveBeenCalledWith({ the: 'client' }, { orgId: 'o', agentId: 'c', length: null });
+      await fireEvent(screen.getByTestId('agent-finanzas'), 'longPress');
+      await fireEvent.press(screen.getByText('Marcar como leído'));
+      expect(mockUnread).toHaveBeenCalledWith({ the: 'client' }, { orgId: 'o', agentId: 'c', unread: false });
+      expect(mockTeam.reloadThreads).toHaveBeenCalled();
+    });
+
+    it('silences for 8 hours, a week or always', async () => {
+      await render(<TeamBoard />);
+      await fireEvent(screen.getByTestId('agent-redes'), 'longPress');
+      await fireEvent.press(screen.getByText('Silenciar'));
+      expect(screen.getByText('8 horas')).toBeOnTheScreen();
+      expect(screen.getByText('Siempre')).toBeOnTheScreen();
+      await fireEvent.press(screen.getByText('1 semana'));
+      expect(mockMute).toHaveBeenCalledWith({ the: 'client' }, { orgId: 'o', agentId: 'r', length: 'week' });
+    });
+
+    it('never offers to pin General, which is always on top; the main agent may be pinned', async () => {
+      await render(<TeamBoard />);
+      await fireEvent(screen.getByTestId('general'), 'longPress');
+      expect(screen.queryByText('Fijar')).toBeNull();
+      // General is unread: its menu offers to read it.
+      await fireEvent.press(screen.getByText('Marcar como leído'));
+      expect(mockUnread).toHaveBeenCalledWith({ the: 'client' }, { orgId: 'o', agentId: null, unread: false });
+      await fireEvent(screen.getByTestId('agent-secretaria'), 'longPress');
+      await fireEvent.press(screen.getByText('Fijar'));
+      expect(mockPin).toHaveBeenCalledWith({ the: 'client' }, { orgId: 'o', agentId: 's', pinned: true });
+    });
+
+    it('says a fourth pin can\'t be, without asking the database', async () => {
+      const more = [agent('a1', 'Uno', 'base', 'legal'), agent('a2', 'Dos', 'base', 'legal'), agent('a3', 'Tres', 'base', 'legal')];
+      mockTeam.agents.items = [secretaria, cuentas, ...more];
+      mockMarks.marks = more.map((a, i) => mark(a.id, { pinnedAt: `2026-12-12T0${i}:00:00Z` }));
+      await render(<TeamBoard />);
+      await fireEvent(screen.getByTestId('agent-finanzas'), 'longPress');
+      await fireEvent.press(screen.getByText('Fijar'));
+      expect(screen.getByTestId('chat-menu-error')).toHaveTextContent('Solo puedes fijar 3 chats.');
+      expect(mockPin).not.toHaveBeenCalled();
+    });
+
+    it('says next to the menu what went wrong, and keeps it open', async () => {
+      mockUnread.mockRejectedValueOnce({ code: '42501', message: 'agent not found' });
+      mockTeam.threads = [general, chatOf('r')];
+      await render(<TeamBoard />);
+      await fireEvent(screen.getByTestId('agent-redes'), 'longPress');
+      await fireEvent.press(screen.getByText('Marcar como no leído'));
+      expect(screen.getByTestId('chat-menu-error')).toHaveTextContent('Esto ya no existe. Vuelve atrás y actualiza.');
+      expect(screen.getByTestId('chat-menu')).toBeOnTheScreen();
+    });
+
+    it('opens the menu from the screen reader\'s action, which says the chat\'s state', async () => {
+      mockMarks.marks = [mark('c', { pinnedAt: '2026-12-12T09:00:00Z' })];
+      await render(<TeamBoard />);
+      const row = screen.getByTestId('agent-finanzas');
+      expect(row.props.accessibilityLabel).toMatch(/^Cuentas\. fijado\. /);
+      expect(row.props.accessibilityActions).toEqual([{ name: 'longpress', label: 'Opciones del chat' }]);
+      await fireEvent(row, 'accessibilityAction', { nativeEvent: { actionName: 'longpress' } });
+      expect(screen.getByText('Dejar de fijar')).toBeOnTheScreen();
+    });
+
+    it('doesn\'t offer «Marcar como no leído» on a chat nobody has written in: opening it could never clear it', async () => {
+      await render(<TeamBoard />);
+      await fireEvent(screen.getByTestId('agent-finanzas'), 'longPress');
+      expect(screen.getByText('Silenciar')).toBeOnTheScreen();
+      expect(screen.queryByText('Marcar como no leído')).toBeNull();
+    });
+
+    it('waits while a choice is saved, with a spinner, and ignores a second tap', async () => {
+      let finish: () => void = () => {};
+      mockPin.mockImplementationOnce(() => new Promise<void>((r) => (finish = r)));
+      await render(<TeamBoard />);
+      await fireEvent(screen.getByTestId('agent-finanzas'), 'longPress');
+      await fireEvent.press(screen.getByTestId('chat-menu-pin'));
+      expect(screen.getByTestId('chat-menu-busy')).toBeOnTheScreen();
+      expect(screen.getByTestId('chat-menu-pin').props.accessibilityState).toMatchObject({ disabled: true });
+      await fireEvent.press(screen.getByTestId('chat-menu-pin'));
+      expect(mockPin).toHaveBeenCalledTimes(1);
+      await act(async () => finish());
+      expect(screen.queryByTestId('chat-menu')).toBeNull();
+    });
+
+    it('says when the marks could not be read, and keeps the usual order', async () => {
+      mockMarks.failed = true;
+      await render(<TeamBoard />);
+      expect(screen.getByTestId('marks-failed')).toBeOnTheScreen();
+      expect(agentOrder()).toEqual(['agent-redes', 'agent-finanzas', 'agent-secretaria']);
+    });
+  });
 });
 
 describe('drafts on the cards, as in WhatsApp', () => {
@@ -207,6 +369,17 @@ describe('drafts on the cards, as in WhatsApp', () => {
     for (const chat of ['general', 'agent:s', 'agent:c', 'agent:r']) saveDraft(draftKey('u1', 'o', chat), '');
   });
   const settle = () => act(async () => {});
+
+  it('keeps the draft on a pinned, silenced card, and its menu', async () => {
+    saveDraft(draftKey('u1', 'o', 'agent:c'), 'Revisa la factura');
+    mockMarks.marks = [mark('c', { pinnedAt: '2026-12-12T09:00:00Z', muted: 'always' })];
+    mockTeam.decisions = [];
+    await render(<TeamBoard />);
+    await settle();
+    expect(screen.getByTestId('agent-finanzas').props.accessibilityLabel).toMatch(/fijado.*silenciado.*Borrador: Revisa la factura/);
+    await fireEvent(screen.getByTestId('agent-finanzas'), 'longPress');
+    expect(screen.getByText('Dejar de fijar')).toBeOnTheScreen();
+  });
 
   it('says «Borrador:» and the words left in General and in an agent\'s chat instead of their last line', async () => {
     mockTeam.threads = [general, { ...general, id: 't', kind: 'agent', agentId: 's', title: 'Secretaría', lastAuthor: 'Bea', lastText: 'Hoy la cierro yo', unread: false }];

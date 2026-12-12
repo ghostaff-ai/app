@@ -7,6 +7,7 @@ import { ScrollView } from 'react-native';
 import { PushSwitchRow } from '@/components/push/PushPage';
 import { ErrorText, ListSection, Loading, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { silencedFor } from '@/lib/chat';
 import { usePushSettings } from '@/lib/hooks/usePushSettings';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
@@ -47,13 +48,17 @@ export default function NotificacionesDelAgente() {
   const org = organizations.find((o) => o.id === agent.orgId);
   const companyOff = settings.paused || !pushSwitchOn(settings, agent.orgId, null, 'all');
   const hears = followsAgent(settings, agent, session?.user.id ?? null);
+  // Silenced from Equipo, by holding its card.
+  const silenced = settings.chatMutes.find((m) => m.orgId === agent.orgId && m.agentId === agent.id);
   const footer = settings.paused
     ? 'Tienes todos los avisos apagados, en Tu cuenta.'
     : companyOff
       ? `Tienes apagados los avisos de ${org?.name ?? 'este espacio'}: no te llega nada de ${agent.name}.`
-      : hears
-        ? `Te llega lo que ${agent.name} dice en su chat.`
-        : `Solo te llega lo que ${agent.name} te contesta a ti, o si te nombra.`;
+      : silenced
+        ? `Has silenciado este chat ${silencedFor(silenced.until)}: no te llega nada de ${agent.name}. Mantén pulsada su tarjeta en Equipo para quitarlo.`
+        : hears
+          ? `Te llega lo que ${agent.name} dice en su chat.`
+          : `Solo te llega lo que ${agent.name} te contesta a ti, o si te nombra.`;
 
   return (
     <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-12">

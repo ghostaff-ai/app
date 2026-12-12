@@ -3004,6 +3004,7 @@ export async function forgetDevice(client: SupabaseClient, token: string): Promi
 export * from './answerKeys';
 export * from './channels';
 export * from './pushSettings';
+export * from './chatMarks';
 export * from './settings';
 export * from './externalParties';
 export * from './links';

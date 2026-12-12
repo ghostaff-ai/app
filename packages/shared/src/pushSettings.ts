@@ -3,6 +3,9 @@
 // out where it is queued (wants_push). A person's own, across their organisations: never an owner's.
 // Which agents a person hears at all is apart (agent-sheet.md, Álvaro 2026-12-12): the ones that answer
 // to them, unless they switch one off, and any other they switch on (push_follows, follows_agent).
+// A silenced chat (chatMarks.ts) is a switch too, with an end: `chatMutes`.
+
+import type { ChatMute } from './chatMarks';
 
 /** A company's own switches: the whole company, its daily summary, its General chat. */
 export const COMPANY_PUSH_KINDS = ['all', 'daily', 'general'] as const;
@@ -45,6 +48,8 @@ export interface PushSettings {
   dailyHour: number;
   mutes: PushMute[];
   follows: AgentFollow[];
+  /** The chats silenced from Equipo's menu, still holding: an agent's, or General (agentId null). */
+  chatMutes: ChatMute[];
 }
 
 /** One switch, as the screen and Secretaría's tool change it. */

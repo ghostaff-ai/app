@@ -4,6 +4,7 @@ import { useAuth } from '@/lib/auth/AuthContext';
 import { ErrorText, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
 import { PushPage, PushSwitchRow } from '@/components/push/PushPage';
 import { useAgents } from '@/lib/hooks/useAgents';
+import { silencedFor } from '@/lib/chat';
 import { usePushSettings } from '@/lib/hooks/usePushSettings';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 
@@ -23,6 +24,8 @@ export default function NotificacionesDeUnEspacio() {
   if (!org) return <Notice title="No encontramos este espacio" />;
   if (!settings) return <Loading />;
   const on = (kind: 'all' | 'daily' | 'general') => pushSwitchOn(settings, org.id, null, kind);
+  // General silenced from Equipo, by holding its card: its switch stays on, but nothing comes until then.
+  const generalSilenced = org.kind === 'company' ? (settings.chatMutes ?? []).find((m) => m.orgId === org.id && m.agentId === null) : undefined;
 
   return (
     <PushPage>
@@ -32,7 +35,13 @@ export default function NotificacionesDeUnEspacio() {
       </ListSection>
       {on('all') ? (
         <>
-          <ListSection>
+          <ListSection
+            footer={
+              generalSilenced
+                ? `Has silenciado el chat General ${silencedFor(generalSilenced.until)}: no te llega nada de él. Mantén pulsada su tarjeta en Equipo para quitarlo.`
+                : undefined
+            }
+          >
             <PushSwitchRow
               testID="push-org-daily"
               title={PUSH_KIND_NAMES.daily}
