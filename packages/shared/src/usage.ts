@@ -30,6 +30,7 @@ export const USAGE_SCREENS = [
   'conectar_ia',
   'guia',
   'acceso',
+  'responsable',
   'herramientas',
 ] as const;
 export type UsageScreen = (typeof USAGE_SCREENS)[number];
@@ -70,6 +71,7 @@ const SCREEN_RULES: [RegExp, UsageScreen][] = [
   [/^\/conectar-ia(\/|$)/, 'conectar_ia'],
   [/^\/guia\//, 'guia'],
   [/^\/acceso\//, 'acceso'],
+  [/^\/responsable\//, 'responsable'],
   [/^\/herramientas\//, 'herramientas'],
 ];
 

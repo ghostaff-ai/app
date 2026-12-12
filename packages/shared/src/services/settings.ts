@@ -58,6 +58,7 @@ import {
   setAgentAccess,
   setAgentAccounts,
   setAgentFillsSpare,
+  setAgentReportsTo,
   setAgentKeys,
   listOrgSecrets,
   setAiOrder,
@@ -247,6 +248,7 @@ export const SETTING_TOOLS: SettingTool[] = [
           keys: setups.find((x) => x.agentId === a.id)?.keys ?? [],
           repos: setups.find((x) => x.agentId === a.id)?.repos ?? [],
           member_default: a.memberDefault,
+          reports_to: a.reportsTo ? { user_id: a.reportsTo, name: members.find((m) => m.userId === a.reportsTo)?.displayName ?? null } : null,
           access: access[i]?.filter((p) => p.role !== 'owner').map((p) => ({ user_id: p.userId, name: p.displayName, level: p.level })) ?? undefined,
         })),
         connected_accounts: connections
@@ -420,6 +422,33 @@ export const SETTING_TOOLS: SettingTool[] = [
     async current(ctx, input) {
       const agent = await agentOf(ctx, uuid(input, 'agent_id'));
       return { agent_id: agent.id, fills: agent.fillsSpare === true };
+    },
+  },
+  {
+    name: 'settings_agent_reports_to',
+    description:
+      'Propose who one agent answers to: exactly one member of the organisation, who gets everything it says in its chat (its reports, its questions, what failed) ' +
+      'even if they never open it. Pick whoever looks after that part of the work; a member who cannot see the agent is refused. ' +
+      'reports_to in settings_read says who it is now (null when nobody: that person left).',
+    input_schema: {
+      type: 'object',
+      properties: { agent_id: { type: 'string', description: 'From settings_read.' }, user_id: { type: 'string', description: 'A member, from settings_read.' } },
+      required: ['agent_id', 'user_id'],
+    },
+    writes: true,
+    step: 'Preparando a quién responde',
+    async describe(ctx, input) {
+      const { agent, member, now } = await agentReportsTo(ctx, input);
+      return { label: `${agent.name} responde ante ${member.displayName}`, preview: `Ahora: ${now ?? 'nadie'}\nDespués: ${member.displayName}` };
+    },
+    async run(ctx, input) {
+      const { agent, member } = await agentReportsTo(ctx, input);
+      await setAgentReportsTo(ctx.client, agent.id, member.userId);
+      return `${agent.name} responde ahora ante ${member.displayName}: le llega todo lo que dice en su chat.`;
+    },
+    async current(ctx, input) {
+      const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+      return agent.reportsTo ? { agent_id: agent.id, user_id: agent.reportsTo } : null;
     },
   },
   {
@@ -1214,6 +1243,12 @@ async function agentFillsSpare(ctx: SettingsContext, input: Record<string, unkno
   return { agent, fills: input.fills };
 }
 
+async function agentReportsTo(ctx: SettingsContext, input: Record<string, unknown>) {
+  const [agent, member] = await Promise.all([agentOf(ctx, uuid(input, 'agent_id')), memberOf(ctx, uuid(input, 'user_id'))]);
+  const now = agent.reportsTo ? ((await listMembers(ctx.client, ctx.orgId)).find((m) => m.userId === agent.reportsTo)?.displayName ?? null) : null;
+  return { agent, member, now };
+}
+
 async function aiOrder(ctx: SettingsContext, input: Record<string, unknown>) {
   const now = await aiAccounts(ctx);
   const ids = input.connection_ids;
@@ -1282,6 +1317,9 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   set_agent_keys: { reach: 'agent', tool: 'settings_agent_keys' },
   set_agent_access: { reach: 'agent', tool: 'settings_agent_access' },
   set_agent_fills_spare: { reach: 'agent', tool: 'settings_agent_fills_spare' },
+  set_agent_reports_to: { reach: 'agent', tool: 'settings_agent_reports_to' },
+  agents_default_reports_to: { reach: 'not_a_setting' },
+  memberships_clear_reports_to: { reach: 'not_a_setting' },
   set_ai_order: { reach: 'agent', tool: 'settings_ai_order' },
   set_ai_pick: { reach: 'agent', tool: 'settings_ai_pick' },
   rename_ai_connection: { reach: 'agent', tool: 'settings_rename_ai_account' },

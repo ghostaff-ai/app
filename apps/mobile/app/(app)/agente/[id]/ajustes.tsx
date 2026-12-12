@@ -1,53 +1,79 @@
 import { describeError } from '@ghostaff/shared';
-import type { Agent } from '@ghostaff/shared';
-import { deleteAgent, getAgent, setAgentFillsSpare } from '@ghostaff/shared/services';
+import type { Agent, AgentAccess, OrgMember, Routine } from '@ghostaff/shared';
+import { deleteAgent, getAgent, listAgentAccess, listMembers, listRoutines, setAgentFillsSpare } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, Switch, Text, View } from 'react-native';
-import { Bell, Brain, Clock, Eye, Lightning, LinkSimple, Prohibit } from '@/components/icons';
+import { Bell, Brain, Clock, Eye, Lightning, LinkSimple, Prohibit, User } from '@/components/icons';
 import { Button, ErrorText, LEVEL_NAMES, ListRow, ListSection, Loading, Notice, RowIcon } from '@/components/ui';
 import { useMyLevels } from '@/lib/hooks/useChat';
+import { RUNS, seenLine, toolsLine, whenLine } from '@/lib/agentSheet';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 
-// An agent's settings, behind the gear on top of its page (Jaime, 2026-11-27:
-// what is set once shouldn't sit under what it does every day). «Tareas programadas» for
-// whoever may talk to it and its «Memoria» for whoever may see it. Its chat is
-// the one everyone with access shares (group-chat-per-agent.md): who reads and
-// who writes there is «Quién puede». An owner sets that and which connected
-// accounts it uses, and can remove it (two taps, so not by accident). On an
-// agent with its own runner, an owner also chooses whether it takes extra runs
-// while the subscription has weekly use to spare (the engine's spareCredit.ts).
-// Anyone who sees it chooses its «Notificaciones», their own.
+// An agent's sheet, behind the gear on top of its page (agent-sheet.md, Álvaro 2026-12-12): everything
+// about how it is set, each line with its value so it reads without opening anything. Who it answers
+// to (one person, who gets everything it says), when it works (its own timetable and its scheduled
+// tasks), who may see it, what it works with, and how it runs. An owner opens each line to change it;
+// the main agent can propose the same changes (rule 6). Then what is the person's own (its memory,
+// their notifications), extra runs and removing it (two taps, so not by accident).
 
 export default function AjustesDelAgente() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { active } = useActiveOrg();
   const orgId = active?.id ?? null;
   const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
+  const [members, setMembers] = useState<OrgMember[]>([]);
+  const [access, setAccess] = useState<AgentAccess[] | null>(null);
+  const [routines, setRoutines] = useState<Routine[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const { levels, reload: reloadLevels } = useMyLevels(orgId);
+  const owner = active?.role === 'owner' && !!agent && active.id === agent.orgId;
+  // A late answer about another agent is dropped.
+  const current = useRef(id);
+  current.current = id;
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    try {
+      const a = await getAgent(supabase, id);
+      if (current.current !== id) return;
+      setAgent(a);
+      if (!a) return;
+      const [people, tasks] = await Promise.all([listMembers(supabase, a.orgId), listRoutines(supabase, a.orgId, a.id)]);
+      if (current.current !== id) return;
+      setMembers(people);
+      setRoutines(tasks);
+    } catch (e) {
+      if (current.current !== id) return;
+      setError(describeError(e).text);
+      setAgent((x) => x ?? null);
+    }
+  }, [id]);
+
   useFocusEffect(
     useCallback(() => {
       void reloadLevels();
-    }, [reloadLevels]),
+      void load();
+    }, [reloadLevels, load]),
   );
+  // Who may see it is the owners' to read (list_agent_access refuses anyone else).
   useEffect(() => {
-    if (!id) return;
-    getAgent(supabase, id)
-      .then(setAgent)
-      .catch((e: unknown) => {
-        setError(describeError(e).text);
-        setAgent(null);
-      });
-  }, [id]);
+    if (!owner || !agent) return;
+    const agentId = agent.id;
+    listAgentAccess(supabase, agentId)
+      .then((list) => current.current === agentId && setAccess(list))
+      .catch(() => current.current === agentId && setAccess(null));
+  }, [owner, agent]);
 
   if (agent === undefined) return <Loading />;
   if (!agent) return <Notice title="No encontramos este agente" body={error ?? undefined} />;
-  const owner = active?.role === 'owner' && active.id === agent.orgId;
   const level = levels[agent.id];
+  const reportsTo = agent.reportsTo ? (members.find((m) => m.userId === agent.reportsTo)?.displayName ?? null) : null;
+  const canTalk = level === 'talk' && agent.runner !== 'ordago_job';
+  const onRunner = agent.runner === 'ghostaff' || agent.isMain;
 
   const toggleFills = async (on: boolean) => {
     setError(null);
@@ -75,22 +101,50 @@ export default function AjustesDelAgente() {
 
   return (
     <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-12">
-      <Stack.Screen options={{ title: `Ajustes de ${agent.name}` }} />
-      {level === 'talk' && agent.runner !== 'ordago_job' ? (
-        <ListSection>
+      <Stack.Screen options={{ title: `Ficha de ${agent.name}` }} />
+      <ListSection footer={reportsTo ? `A ${reportsTo} le llega todo lo que ${agent.name} dice en su chat, aunque no lo abra.` : undefined}>
+        <ListRow
+          testID="agent-reports-to"
+          leading={<RowIcon icon={User} />}
+          title="Responde ante"
+          subtitle={reportsTo ?? 'Nadie todavía'}
+          chevron={owner}
+          onPress={owner ? () => router.push(`/responsable/${agent.id}`) : undefined}
+        />
+        <ListRow
+          testID="agent-routines"
+          leading={<RowIcon icon={Clock} />}
+          title="Cuándo trabaja"
+          subtitle={whenLine(agent, routines)}
+          chevron={canTalk}
+          onPress={canTalk ? () => router.push(`/tareas-programadas/${agent.id}`) : undefined}
+        />
+        {owner ? (
           <ListRow
-            testID="agent-routines"
-            leading={<RowIcon icon={Clock} />}
-            title="Tareas programadas"
-            subtitle={`Lo que ${agent.name} hace solo, a su hora`}
+            testID="agent-access"
+            leading={<RowIcon icon={Eye} />}
+            title="Quién lo ve"
+            subtitle={access ? seenLine(access) : null}
             chevron
-            onPress={() => router.push(`/tareas-programadas/${agent.id}`)}
+            onPress={() => router.push(`/acceso/${agent.id}`)}
           />
-        </ListSection>
-      ) : null}
-      {agent.runner === 'chat' ? (
-        <ListSection>
-          {/* What it keeps for itself, for whoever may see it (agent-context.md PR 2, decision 7). */}
+        ) : level ? (
+          <ListRow leading={<RowIcon icon={Eye} />} title="Tú" subtitle={`Puedes ${LEVEL_NAMES[level].toLowerCase()} a ${agent.name}`} />
+        ) : null}
+        <ListRow
+          testID="agent-tools"
+          leading={<RowIcon icon={LinkSimple} />}
+          title="Herramientas"
+          subtitle={toolsLine(agent)}
+          chevron={owner}
+          onPress={owner ? () => router.push(`/herramientas/${agent.id}`) : undefined}
+        />
+        <ListRow leading={<RowIcon icon={Lightning} />} title="Cómo trabaja" subtitle={agent.isMain ? `${RUNS.chat}; para lo que pide más, en su propio ordenador` : RUNS[agent.runner]} />
+      </ListSection>
+
+      <ListSection>
+        {agent.runner === 'chat' ? (
+          // What it keeps for itself, for whoever may see it (agent-context.md PR 2, decision 7).
           <ListRow
             testID="agent-memory"
             leading={<RowIcon icon={Brain} />}
@@ -99,9 +153,7 @@ export default function AjustesDelAgente() {
             chevron
             onPress={() => router.push(`/agente/${agent.id}/memoria`)}
           />
-        </ListSection>
-      ) : null}
-      <ListSection>
+        ) : null}
         {/* The person's own pushes from this agent (decision-notifications.md, «Settings»), for whoever sees it. */}
         <ListRow
           testID="agent-notifications"
@@ -112,27 +164,11 @@ export default function AjustesDelAgente() {
           onPress={() => router.push(`/agente/${agent.id}/notificaciones`)}
         />
       </ListSection>
-      {level && level !== 'talk' ? <Text className="mt-6 text-center text-footnote text-muted">Puedes {LEVEL_NAMES[level].toLowerCase()} a {agent.name}.</Text> : null}
 
-      {owner ? (
+      {owner && (onRunner || !agent.isMain) ? (
         <ListSection>
-          <ListRow
-            leading={<RowIcon icon={Eye} />}
-            title="Quién puede"
-            subtitle={`Ver o hablar con ${agent.name}, persona a persona`}
-            chevron
-            onPress={() => router.push(`/acceso/${agent.id}`)}
-          />
-          <ListRow
-            leading={<RowIcon icon={LinkSimple} />}
-            title="Herramientas"
-            subtitle={agent.runner === 'ghostaff' || agent.isMain ? `Qué cuentas y claves usa ${agent.name}` : `Qué cuentas conectadas usa ${agent.name}`}
-            chevron
-            onPress={() => router.push(`/herramientas/${agent.id}`)}
-          />
-          {agent.runner === 'ghostaff' || agent.isMain ? (
+          {onRunner ? (
             <ListRow
-              leading={<RowIcon icon={Lightning} />}
               title="Aprovechar el crédito que sobra"
               subtitle="Turnos extra cuando la suscripción va por debajo de lo que toca esta semana"
               trailing={
@@ -160,6 +196,7 @@ export default function AjustesDelAgente() {
           <Button label={`Sí, quitar a ${agent.name}`} variant="danger" busy={busy} onPress={() => void remove()} />
         </View>
       ) : null}
+      {!owner ? <Text className="mt-6 px-1 text-center text-footnote text-muted">Lo cambia quien es propietario de la empresa, o Dirección con su permiso.</Text> : null}
       <ErrorText>{error}</ErrorText>
     </ScrollView>
   );

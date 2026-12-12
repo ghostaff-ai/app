@@ -57,7 +57,7 @@ export default function Agente() {
             <Pressable
               testID="agent-settings"
               accessibilityRole="button"
-              accessibilityLabel={`Ajustes de ${agent.name}`}
+              accessibilityLabel={`Ficha de ${agent.name}`}
               onPress={() => router.push(`/agente/${agent.id}/ajustes`)}
               hitSlop={6}
               className="min-h-11 min-w-11 items-center justify-center active:opacity-60"
