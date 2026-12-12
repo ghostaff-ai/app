@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-12): a veto given in Ghostaff never reached Órdago's reels publisher; «what is the clean option long term? I'm okay with developing new infrastructure… okay also giving autonomy to the agent», then «go with all»
 **Gate:** none
-**Next:** what is left of PR 2, Dirección's proposal from the streak; then PR 3, Órdago's publisher asking Ghostaff with a read key
+**Next:** what is left of PR 2, Dirección's proposal from the streak; then retire this plan (PR 3 is live since 2026-12-13)
 
 ## Why
 
@@ -20,10 +20,10 @@ Two ways out, both wrong for the long term:
 
 ## Decisions (Álvaro, 2026-12-12)
 
-1. **Until PR 3 lands, the agent carries the OK** (the stopgap, done 2026-12-12): Órdago's Ghostaff account
-   (`org-77026864c2194c55a7d71986@ghostaff-tenants-beta`) holds `roles/storage.objectAdmin` on
+1. **Until PR 3 lands, the agent carries the OK** (the stopgap of 2026-12-12, removed 2026-12-13): Órdago's Ghostaff account
+   (`org-77026864c2194c55a7d71986@ghostaff-tenants-beta`) held `roles/storage.objectAdmin` on
    `gs://ordago-prod-reels-publicacion/aprobaciones.json` alone, by an IAM condition titled
-   `aprobaciones-desde-ghostaff`. PR 3 removes it.
+   `aprobaciones-desde-ghostaff`. PR 3 removed it.
 2. **The proof of a person's answer lives in Ghostaff, and a customer's system asks for it.** Every answer a person
    gives (a decision, a tray item) is kept for good with who, when and what, never rewritten by the sync. A
    customer's system reads it with a key of its own, read-only, scoped to one organisation and to the trays or
@@ -73,7 +73,9 @@ Two ways out, both wrong for the long term:
    The screen says a decision of high importance always waits for a person.
    **Left:**
    - Dirección's weekly review (agent-sheet.md slice 3) proposes a step up from the streak (`AUTONOMY_STREAK`).
-3. **Órdago's publisher asks Ghostaff** (`ordago-app/ordago-reels`): before publishing a piece that needs an OK, it
-   reads the answer from Ghostaff with Órdago's read key, stored in `ordago-prod`'s Secret Manager; a series «unless
-   vetoed» checks for a veto the same way. Then the IAM condition of decision 1 goes, and `organico-ghostaff.py`
-   stops writing `aprobaciones.json`.
+3. **Órdago's publisher asks Ghostaff** (`ordago-app/ordago-reels` #7; done, live in `ordago-prod` since 2026-12-13):
+   before publishing or announcing a piece it reads the answers of Orgánico's tray `piezas` with the read key
+   «Publicador de reels», kept as `GHOSTAFF_ANSWERS_KEY` in `ordago-prod`'s Secret Manager. An OK counts for the
+   version of the piece the person saw (its hash is in the item's id), a veto for every version; when it can't know,
+   the piece waits. `organico-ghostaff.py` no longer writes `aprobaciones.json`, and the stopgap of decision 1 is gone.
+   An OK given in Órdago's panel or by Telegram carries no version, so it still counts for any.
