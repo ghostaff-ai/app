@@ -1,4 +1,4 @@
--- What the main agent reads when it proposes on its own (20261213100000_agents_every_member_sees.sql):
+-- What the main agent reads when it proposes on its own (20261213150000_agents_every_member_sees.sql):
 -- only the agents every member who is not an owner may see, and only the engine asks.
 begin;
 select plan(6);
