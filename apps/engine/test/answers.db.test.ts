@@ -99,7 +99,9 @@ describe.skipIf(!url || !key)('answers and read keys, on Postgres', () => {
     expect(second.answers.map((a) => a.action)).toEqual(['sale']);
     // With its microseconds cut, the last row would come back here on every call.
     expect((await read({ since: second.answers[0]!.changed_at })).answers).toEqual([]);
-    expect((await read({ agent: 'otro' })).answers).toEqual([]);
+    await expect(read({ agent: 'otro' })).rejects.toMatchObject({ status: 403, code: 'out_of_scope' });
+    await expect(read({ agent: 'redes', tray: 'otra' })).rejects.toMatchObject({ status: 403, code: 'out_of_scope' });
+    expect((await read({ agent: 'redes', tray: 'piezas', item: 'nadie' })).answers).toEqual([]);
 
     await store.touch(row!.id);
     await revokeAnswerKey(person, row!.id);
