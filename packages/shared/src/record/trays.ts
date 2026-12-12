@@ -59,7 +59,12 @@ function actions(v: unknown): TrayAction[] {
   if (!Array.isArray(v) || v.length < 2 || v.length > TRAY_LIMITS.actions) throw new Error(`acciones debe ser una lista de 2 o ${TRAY_LIMITS.actions}`);
   const out = v.map((a, i) => {
     if (!isMap(a)) throw new Error(`acciones[${i}] debe ser { id, etiqueta }`);
-    return { id: id(a.id, `acciones[${i}].id`), label: text(a.etiqueta, `acciones[${i}].etiqueta`) };
+    const action: TrayAction = { id: id(a.id, `acciones[${i}].id`), label: text(a.etiqueta, `acciones[${i}].etiqueta`) };
+    if (a.pide_nota !== undefined && a.pide_nota !== null) {
+      if (typeof a.pide_nota !== 'boolean') throw new Error(`acciones[${i}].pide_nota debe ser true o false`);
+      if (a.pide_nota) action.needsNote = true;
+    }
+    return action;
   });
   if (new Set(out.map((a) => a.id)).size !== out.length) throw new Error('acciones tiene ids repetidos');
   return out;
@@ -160,7 +165,7 @@ export function writeTrayAnswer(raw: string, itemId: string, answer: TrayFileAns
 /** How a tray is written, for any agent: its format, its limits and what to do with the answers. Spanish, as every prompt the agents read. */
 export function trayFormat(): string[] {
   return [
-    'Formato (YAML): `titulo`, `explica` (una frase: qué hay en ella), `acciones` (2 o 3, cada una `{ id, etiqueta }`, en el orden de los botones: la primera es el sí, y deslizar a la izquierda da la segunda) y `elementos`, cada uno con `id` (minúsculas, números y guiones, único en el fichero y el mismo en cada ejecución), `titulo` y, si hacen falta, `detalle` (una línea), `texto`, `enlace` (https://…) y `etiquetas` (una lista de palabras).',
+    'Formato (YAML): `titulo`, `explica` (una frase: qué hay en ella), `acciones` (2 o 3, cada una `{ id, etiqueta }`, en el orden de los botones: la primera es el sí, y deslizar a la izquierda da la segunda; con `pide_nota: true` la que pide unas palabras, como «Yo hubiera puesto…», que no se envía sin nota) y `elementos`, cada uno con `id` (minúsculas, números y guiones, único en el fichero y el mismo en cada ejecución), `titulo` y, si hacen falta, `detalle` (una línea), `texto`, `enlace` (https://…) y `etiquetas` (una lista de palabras).',
     mediaFormat(),
     `Hasta ${TRAY_LIMITS.trays} bandejas, ${TRAY_LIMITS.items} elementos por bandeja, ${TRAY_LIMITS.text} caracteres por texto y ${TRAY_LIMITS.fileBytes / 1000} KB por fichero. Un elemento mal escrito o que los pase no se ve; el resto sí.`,
     'Cuando alguien responde, Ghostaff escribe en el elemento `respuesta` (`accion`, `nota` si la dejó, `por` y `fecha`); nunca la escribas tú. Un elemento con respuesta ya no se le enseña a nadie.',
