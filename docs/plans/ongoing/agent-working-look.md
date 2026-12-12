@@ -1,0 +1,42 @@
+# The agent at work: a live ghost, what it does, words that flow
+
+**Priority:** high — Jaime (2026-12-12): «el escribiendo es una mierda porque lo miro y no me dice nada»
+**Gate:** none
+**Next:** PR 1
+
+Jaime, 2026-12-12, on how an agent's reply looks while it works: «la animación de ghostaff cuando el agente está pensando o escribiendo me gustaría que fuera mucho mejor», «me gustaría poder abrirlo y que se vean cosas o que por lo menos algo pase». He compared five animated mockups ([the canvas](https://claude.ai/artifact/QSg8HfwqVZ4p6zdW5hZ5fZ): today, A, B, C and A+B+C) and picked **A+B+C**.
+
+Today (`StatusLine` in `components/chat/Message.tsx`): the system's grey spinner and the step in small grey («Pensando…», «Buscando en el correo…»); the text arrives every 400 ms (`flushMs` in `apps/engine/src/chat.ts`) and shows in jumps; at the end «▸ Hecho · 12 s». It says nothing of who is working or what.
+
+## Decisions (Jaime, 2026-12-12)
+
+1. **The ghost is alive** beside the working bubble: it floats with a glow that beats while the agent thinks, leans toward the text while it writes, and smiles when it finishes (the ghost's `happy` picture, as in the decision deck).
+2. **What it does, live, and it opens.** The step line has a light running across it and the icon of what it is doing. A tap opens the list of steps: the ones done with a ✓ in grey, the current one beating, and under each what it looked at. Once done, «✓ 3 pasos · 10 s» opens the same list.
+3. **The words flow**: the text shows word by word at a reading pace, with a caret beating at its end; when much arrives at once it speeds up so it never falls behind. A reply already finished when the chat opens shows whole, with no animation.
+4. **The header says it**: under the agent's name, «mirando tu Gmail…» while it works, as «está escribiendo…» for a person.
+5. **Done steps keep their line** with a ✓ in grey, not rewritten in the past tense (sixty lines to rewrite). The detail under a step is **what it looked at** («proveedores/gestoria.md», «“factura gestoría” en tu correo»), not what it found (that would be tool by tool).
+6. **Reduced motion**: when the phone asks for less motion, nothing moves; the same information shows still.
+7. Everywhere an agent replies (its chat, General), phone and web.
+
+## Approaches
+
+| | What | Trade-off |
+|---|---|---|
+| **All in the app first, then the engine's steps** (chosen) | PR 1 draws everything from what the engine sends today; PR 2 makes each step say its kind (for the icon) and what it looked at | The list in PR 1 shows the step lines with a generic icon until PR 2 lands |
+| Engine first | Structured steps before any look | Jaime waits for the look he asked for behind plumbing he can't see |
+| A new native animation library (Skia, masked views) | Richer effects | A new build instead of an over-the-air update; nothing here needs it |
+
+## How it fits
+
+- **No new native module.** React Native's `Animated` (as the rest of the app) for the ghost and the caret; the running light on the step line is an SVG gradient (`react-native-svg`, already a dependency) or, on the web, a CSS gradient clipped to the text: builder's call, the same look on the three platforms. Over the air (fingerprint unchanged; checked).
+- **The pieces**, in `components/chat/working/`: `WorkingFace` (the ghost: float, glow, lean, smile), `WorkingSteps` (the line and the list that opens), `useFlowingText` (how much of the text shows now, and whether the caret does). `StatusLine` gives way to them; the finished «Hecho» line for messages from before stays as it reads today.
+- **Reduced motion** once, in `lib/motion.ts` (`useReducedMotion`, today copied in `DecisionDeck.tsx` and `TrayDeck.tsx`, which then use it).
+- **Live or not** is decided when the bubble first mounts: `state === 'working'` then means live (flows); a message already `done` at mount shows whole.
+- **The fade of each new word** goes where `Markdown` draws its text runs (`Mentions`), if a nested text's colour can be animated on iOS, Android and the web; if not, words appear one by one without the fade. Builder's call, said in the PR.
+- **Steps today are strings** (`ChatMessage.steps: string[]`, a jsonb array). PR 2 lets an item be `{ text, kind, detail }` too; the app reads both, so old messages keep working.
+
+## Tasks
+
+**PR 1, the app** (`feat/agent-working-look`): `lib/motion.ts`; `WorkingFace`, `WorkingSteps`, `useFlowingText`; the agent bubble in `Message.tsx` uses them; the header's subtitle in `app/(app)/chat/[agent].tsx` (and General's, if an agent works there) says the current step. Unit tests for what is ours: the step list's states (done, now, the count once finished), the flowing text's pace and catch-up, the header's line, reduced motion showing everything still. By eye on the web and a phone-sized window, light and dark.
+
+**PR 2, the engine's steps**: each tool declares a `kind` (mail, calendar, memory, web, search, social, docs, files, writing, other) and, where its input says it, a short `detail` (a path, a query, a date range); `updateReply` writes `{ text, kind, detail }` items; `packages/shared` parses both shapes; the app picks the icon by kind. Tests in the engine for the step items, and the shared parser for both shapes.
