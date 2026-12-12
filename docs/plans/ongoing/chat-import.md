@@ -1,6 +1,6 @@
 # Bring a Telegram chat into General
 
-**Priority:** high — Órdago's founders have a year of voice notes about the business in Telegram, and the agents can't read any of it
+**Priority:** high — Órdago's founders have talked about the business in Telegram, and the agents can't read any of it
 **Gate:** none
 **Next:** Álvaro exports the Órdago chat from Telegram Desktop and imports it himself from `ghostaff.ai/app`; then retire this plan
 
@@ -22,7 +22,7 @@ Taken while building:
 - **A sender who is no member** keeps their Telegram name, or is left out («No importar»). The export doesn't say who is a bot, so a sender named like one, or whose messages carry a bot's buttons, starts as «No importar», and so does a channel.
 - **An imported message says «Telegram»** beside its time: an owner could edit the file before bringing it.
 - **Importing again repairs**: it brings what is missing, retries failed transcriptions and, if a sender is matched to someone else, changes who signs. The screen starts from the last matching. One deleted in General stays deleted.
-- **An agent @mentioned in General doesn't carry the import in its window** or in its summary of the conversation: a year of chat would cost the organisation a fortune in its first answer. It searches it.
+- **An agent @mentioned in General doesn't carry the import in its window** or in its summary of the conversation: folding thousands of old messages would run on the organisation's own AI account. It searches them.
 - **General loads older messages as you scroll up.** It only ever showed the latest 300, so an import would have been invisible to people.
 - A voice note the export left out («voice messages» not ticked) is counted and said, not written as text: exporting again with them brings them.
 
