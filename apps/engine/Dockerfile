@@ -6,7 +6,8 @@ FROM node:22-slim
 # The unmodified Claude Code, pinned: the engine runs its own sign-in for an
 # owner connecting a Claude subscription, and `claude -p` for agents answering
 # on it (src/claudeCode.ts). `script` (bsdutils) gives the sign-in a terminal.
-RUN apt-get update && apt-get install -y --no-install-recommends bsdutils ca-certificates \
+# ffmpeg turns an imported chat's voice notes into audio an iPhone plays (src/audioConvert.ts).
+RUN apt-get update && apt-get install -y --no-install-recommends bsdutils ca-certificates ffmpeg \
   && rm -rf /var/lib/apt/lists/* \
   && npm install -g @anthropic-ai/claude-code@2.1.330 \
   && npm cache clean --force

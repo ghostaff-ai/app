@@ -52,6 +52,8 @@ import { stream } from 'hono/streaming';
 import { linkPreview } from './linkPreview';
 import { type CardMediaDeps, cardMediaLinks } from './cardMedia';
 import { dictate } from './dictation';
+import { oggToM4a } from './audioConvert';
+import { IMPORTED_NOTES_PER_HOUR, type ImportStore, importVoiceNote, MAX_NOTE_BODY } from './importNotes';
 import { deleteMessage, type IncomingNote, sendVoiceNote, sendVoiceNoteToThread, transcribeVoiceNote, type VoiceNoteStore } from './voiceNotes';
 import { receiveOutboxFile } from './runOutbox';
 import type { KeyCheck } from './keyCheck';
@@ -90,6 +92,11 @@ export interface AppDeps extends Deps {
   claudeSignIn?: Omit<ClaudeSessionDeps, 'store' | 'vault' | 'userFromToken' | 'now'>;
   /** Voice notes: the bucket and the person's messages (voiceNotes.ts). */
   voice?: VoiceNoteStore;
+  /** Voice notes of an imported chat (importNotes.ts); off when not configured. */
+  imports?: ImportStore;
+  /** Their audio as one every phone plays (audioConvert.ts); injectable for tests. */
+  toM4a?: (ogg: Uint8Array) => Promise<Uint8Array>;
+  importLimiter?: NoteLimiter;
   /** Files sent in the chat: the bucket and the person's messages (files.ts). */
   files?: FileStore;
   /** Profile photos (avatars.ts). */
@@ -201,6 +208,13 @@ export function createApp(deps: AppDeps) {
 
   // Voice notes (voiceNotes.ts) and files (files.ts), from the app or from WhatsApp: one limit per person for both.
   const voice = { chat: deps.chat, voice: deps.voice, transcriber: deps.transcriber, limiter: deps.transcribeLimiter ?? new NoteLimiter(), files: deps.files };
+  const importDeps = {
+    ...voice,
+    store: deps.store,
+    imports: deps.imports,
+    toM4a: deps.toM4a ?? oggToM4a,
+    limiter: deps.importLimiter ?? new NoteLimiter({ max: IMPORTED_NOTES_PER_HOUR }),
+  };
   const fileDeps = { chat: deps.chat, files: deps.files, limiter: deps.filesLimiter ?? new NoteLimiter({ max: 60 }) };
 
   app.get('/health', (c) => c.json({ ok: true }));
@@ -854,6 +868,13 @@ export function createApp(deps: AppDeps) {
   app.post('/threads/:id/voice-notes', async (c) =>
     c.json({ message: await sendVoiceNoteToThread(voice, c.get('userId'), c.req.param('id'), incoming(c)) }, 201),
   );
+
+  // A voice note of an imported chat (importNotes.ts): the audio and whose it is, one per request. Answers once it is transcribed.
+  app.post('/orgs/:orgId/imported-notes', bodyLimit({ maxSize: MAX_NOTE_BODY, onError: (c) => c.json({ error: 'too_large', message: 'too big' }, 413) }), async (c) => {
+    const form = await c.req.formData().catch(() => null);
+    if (!form) throw new Refusal(400, 'bad_request', 'a form is required');
+    return c.json(await importVoiceNote(importDeps, c.get('userId'), c.req.param('orgId'), form));
+  });
 
   // Your profile photo (avatars.ts): the bytes in, its path out; or none again.
   app.post('/me/avatar', async (c) =>

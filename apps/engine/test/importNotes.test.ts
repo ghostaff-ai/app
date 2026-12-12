@@ -1,0 +1,163 @@
+import type { ChatMessage, VoicePart } from '@ghostaff/shared';
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app';
+import { Refusal } from '../src/connections';
+import type { ImportStore } from '../src/importNotes';
+import { NoteLimiter } from '../src/transcribe';
+import { MemoryVault } from '../src/vault';
+import type { VoiceNoteStore } from '../src/voiceNotes';
+
+// Importing a voice note (importNotes.ts, chat-import.md). Its SQL, and that only an owner may, is
+// chat_import.test.sql's and chatImport.db.test.ts's; the conversion, audioConvert.test.ts's.
+
+const ORG = '10000000-0000-0000-0000-000000000001';
+const GENERAL = '30000000-0000-0000-0000-000000000001';
+const BEA = '00000000-0000-0000-0000-00000000000b';
+const KEY = 'telegram:channel77:4';
+
+function setup(o: { limiter?: NoteLimiter; off?: boolean; transcribe?: () => Promise<string>; raced?: boolean; convert?: (ogg: Uint8Array) => Promise<Uint8Array> } = {}) {
+  const messages = new Map<string, ChatMessage>();
+  const byKey = new Map<string, string>();
+  const stored = new Map<string, Uint8Array>();
+  const written: unknown[] = [];
+  let converted = 0;
+  let heard = 0;
+  const put = (id: string, key: string, part: VoicePart) => {
+    messages.set(id, { id, threadId: GENERAL, authorKind: 'person', authorUserId: BEA, authorAgentId: null, authorName: 'Bea', parts: [part], state: 'done', steps: [], createdAt: '2026-03-01T10:00:00Z' });
+    byKey.set(key, id);
+  };
+  const voice = {
+    putAudio: async (path, audio) => void stored.set(path, audio),
+    getAudio: async (path) => stored.get(path)!,
+    removeAudio: async (path) => void stored.delete(path),
+    message: async (id) => messages.get(id) ?? null,
+    setParts: async (id, parts) => void (messages.get(id)!.parts = parts),
+  } as Partial<VoiceNoteStore> as VoiceNoteStore;
+  const imports: ImportStore = {
+    general: async () => GENERAL,
+    imported: async (_org, key) => byKey.get(key) ?? null,
+    write: async (importer, orgId, note, id, part) => {
+      written.push({ importer, orgId, note });
+      if (o.raced) {
+        stored.set('other', new Uint8Array([9]));
+        put('other', note.key, { ...part, path: 'other' });
+        return 'other';
+      }
+      put(id, note.key, part);
+      return id;
+    },
+  };
+  const app = createApp({
+    store: { membership: async (_org: string, user: string) => (user === 'ana' ? { role: 'owner' } : user === 'bea' ? { role: 'member' } : null) } as never,
+    vault: new MemoryVault(),
+    checks: {} as never,
+    userFromToken: async (t) => t.slice(6),
+    // Answering a chat would need all of this: an import never does.
+    chat: {} as never,
+    accounts: {} as never,
+    actions: {} as never,
+    voice,
+    imports: o.off ? undefined : imports,
+    transcriber: {
+      transcribe: async () => {
+        heard += 1;
+        return o.transcribe ? o.transcribe() : 'Pide harina.';
+      },
+    },
+    toM4a: async (ogg) => {
+      converted += 1;
+      return o.convert ? o.convert(ogg) : new Uint8Array([...ogg, 0]);
+    },
+    importLimiter: o.limiter,
+  });
+  const send = (over: Record<string, string | Blob | null> = {}, user = 'ana') => {
+    const form = new FormData();
+    const fields = { key: KEY, at: '2026-03-01T10:00:00.000Z', author: BEA, name: 'Bea', durationMs: '90000', audio: new Blob([new Uint8Array([1, 2])]), ...over };
+    for (const [k, v] of Object.entries(fields)) if (v !== null) form.set(k, v);
+    return app.request(`/orgs/${ORG}/imported-notes`, { method: 'POST', headers: { Authorization: `Bearer token-${user}` }, body: form });
+  };
+  return { send, messages, stored, written, counts: () => ({ converted, heard }), partOf: (id: string) => messages.get(id)!.parts[0] as VoicePart };
+}
+
+describe('POST /orgs/:orgId/imported-notes', () => {
+  it('keeps the note as m4a in General, as it was sent, with its transcript', async () => {
+    const s = setup();
+    const res = await s.send();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ transcription: 'done' });
+    expect(s.written).toEqual([{ importer: 'ana', orgId: ORG, note: { key: KEY, at: '2026-03-01T10:00:00.000Z', author: BEA, name: 'Bea' } }]);
+    const [id, message] = [...s.messages][0]!;
+    expect(message.parts).toEqual([
+      { type: 'voice', path: `${ORG}/${GENERAL}/${id}.m4a`, mediaType: 'audio/mp4', durationMs: 90_000, transcription: 'done' },
+      { type: 'text', text: 'Pide harina.' },
+    ]);
+    expect([...s.stored]).toEqual([[`${ORG}/${GENERAL}/${id}.m4a`, new Uint8Array([1, 2, 0])]]);
+  });
+
+  it('does nothing more for one already transcribed, or deleted since', async () => {
+    const s = setup();
+    await s.send();
+    expect(await (await s.send()).json()).toEqual({ transcription: 'done' });
+    [...s.messages.values()][0]!.parts = [];
+    expect(await (await s.send()).json()).toEqual({ transcription: null });
+    expect(s.counts()).toEqual({ converted: 1, heard: 1 });
+    expect(s.messages.size).toBe(1);
+  });
+
+  it('only transcribes again one whose transcription failed', async () => {
+    let fail = true;
+    const s = setup({ transcribe: async () => { if (fail) throw new Refusal(502, 'provider_unavailable', 'no'); return 'Ahora sí.'; } });
+    expect((await s.send()).status).toBe(502);
+    expect(s.partOf([...s.messages.keys()][0]!).transcription).toBe('failed');
+    fail = false;
+    expect(await (await s.send()).json()).toEqual({ transcription: 'done' });
+    expect(s.counts()).toEqual({ converted: 1, heard: 2 });
+    expect(s.stored.size).toBe(1);
+  });
+
+  it('drops its copy of the audio when the same note came in meanwhile', async () => {
+    const s = setup({ raced: true });
+    expect((await s.send()).status).toBe(200);
+    expect([...s.stored.keys()]).toEqual(['other']);
+  });
+
+  it('signs a sender who is no member with their name', async () => {
+    const s = setup();
+    await s.send({ author: '', name: 'Proveedor' });
+    expect(s.written).toMatchObject([{ note: { author: null, name: 'Proveedor' } }]);
+  });
+
+  it('is an owner’s', async () => {
+    const s = setup();
+    expect((await s.send({}, 'bea')).status).toBe(403);
+    expect((await s.send({}, 'zoe')).status).toBe(403);
+    expect(s.counts()).toEqual({ converted: 0, heard: 0 });
+  });
+
+  it('says what is wrong with a note, and keeps nothing of it', async () => {
+    const s = setup();
+    for (const over of [{ key: '' }, { at: 'ayer' }, { author: 'Bea' }, { audio: null }, { audio: new Blob([]) }] as Array<Record<string, string | Blob | null>>) expect((await s.send(over)).status).toBe(400);
+    expect((await s.send({ audio: new Blob([new Uint8Array(10 * 1024 * 1024 + 1)]) })).status).toBe(413);
+    expect((await s.send({ audio: new Blob([new Uint8Array(12 * 1024 * 1024)]) })).status).toBe(413);
+    const bad = setup({ convert: async () => { throw new Refusal(422, 'bad_audio', 'no'); } });
+    expect((await bad.send()).status).toBe(422);
+    expect(s.stored.size + bad.stored.size + bad.messages.size).toBe(0);
+  });
+
+  it('drops a length that makes no sense', async () => {
+    const s = setup();
+    await s.send({ durationMs: '-4' });
+    expect(s.partOf([...s.messages.keys()][0]!).durationMs).toBeNull();
+  });
+
+  it('stops a runaway client, counting only the notes there was something to do for', async () => {
+    const s = setup({ limiter: new NoteLimiter({ max: 1, now: () => 0 }) });
+    expect((await s.send()).status).toBe(200);
+    expect((await s.send()).status).toBe(200);
+    expect((await s.send({ key: 'telegram:channel77:5' })).status).toBe(429);
+  });
+
+  it('answers 503 when voice notes are off', async () => {
+    expect((await setup({ off: true }).send()).status).toBe(503);
+  });
+});

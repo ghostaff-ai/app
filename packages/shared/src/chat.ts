@@ -368,6 +368,8 @@ export interface ChatMessage {
   retryAt?: string | null;
   /** An agent's reply someone stopped while it was written (stop_reply): «done», with the words it had. */
   stoppedAt?: string | null;
+  /** It came with another app's chat, not written here (chat-import.md): «telegram:<chat>:<message>». */
+  importKey?: string | null;
   createdAt: string;
 }
 

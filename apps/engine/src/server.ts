@@ -63,6 +63,7 @@ import { nudgeInterviews } from './interviewTurns';
 import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startFills, startScheduled } from './runner';
 import { bigQueryWarehouse, exportUsageDue, supabaseUsageStore } from './usageExport';
 import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, vertexTranscriber } from './transcribe';
+import { supabaseImportStore } from './importNotes';
 import { supabaseVoiceNoteStore } from './voiceNotes';
 import { supabaseRunOutboxStore } from './runOutbox';
 import { imapSenderMail, type MailboxDeps, mailboxTools, supabaseMailboxStore } from './mailboxes';
@@ -582,6 +583,7 @@ const app = createApp({
   reports: { callerFromToken: caller, audience: publicUrl },
   claudeSignIn: { spawn: spawnSetupToken },
   voice: supabaseVoiceNoteStore(admin),
+  imports: supabaseImportStore(admin),
   files: fileStore,
   cardMedia: { asPerson, cloud },
   avatars: supabaseAvatarStore(admin),

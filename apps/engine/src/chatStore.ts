@@ -104,6 +104,7 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
           .from('messages')
           .select(MESSAGE_COLUMNS)
           .eq('thread_id', threadId)
+          .is('import_key', null)
           .order('created_at', { ascending: false })
           .limit(limit),
       );
@@ -118,7 +119,8 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
           .eq('agent_id', agentId)
           .maybeSingle(),
       );
-      let q = admin.from('messages').select(MESSAGE_COLUMNS).eq('thread_id', threadId);
+      // An imported chat (chat-import.md) is searched, never carried or summarised: thousands of messages.
+      let q = admin.from('messages').select(MESSAGE_COLUMNS).eq('thread_id', threadId).is('import_key', null);
       if (row) q = q.gt('created_at', row.through_at);
       const rows = check(await q.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(CONVERSATION_ROWS));
       return {

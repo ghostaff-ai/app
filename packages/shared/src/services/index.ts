@@ -50,6 +50,7 @@ import { playableMedia } from '../media';
 import type { AgentPhoto, PhotoProposal, SkippedBlock } from '../photo';
 import type { Tray, TrayAction, TrayItem, TrayItemContent } from '../trays';
 import type { Collection, CollectionItem, CollectionItemContent, CollectionStage } from '../collections';
+import type { ImportPlan } from '../chatImport';
 import { agentMemoryDir, COMPANY_MEMORY_DIR, memoryPath } from '../memory';
 import type { UsageScreen } from '../usage';
 
@@ -893,7 +894,7 @@ export class EngineError extends Error {
  * only while the request is open) gets the engine's own request limit
  * (`--timeout 900`, scripts/deploy-engine.sh).
  */
-export const ENGINE_TIMEOUT_MS = { call: 30_000, upload: 120_000, slow: 120_000, agentRun: 900_000 } as const;
+export const ENGINE_TIMEOUT_MS = { call: 30_000, upload: 120_000, slow: 120_000, importNote: 300_000, agentRun: 900_000 } as const;
 
 async function callEngine<T>(engine: EngineAccess, method: string, path: string, body?: unknown, timeoutMs: number = ENGINE_TIMEOUT_MS.call): Promise<T> {
   return sendToEngine(engine, method, path, body ? { type: 'application/json', data: JSON.stringify(body) } : undefined, timeoutMs);
@@ -904,7 +905,7 @@ async function sendToEngine<T>(
   engine: EngineAccess,
   method: string,
   path: string,
-  body?: { type: string; data: BodyInit; headers?: Record<string, string> },
+  body?: { /** None for a form, which names its own boundary. */ type?: string; data: BodyInit; headers?: Record<string, string> },
   timeoutMs: number = ENGINE_TIMEOUT_MS.call,
 ): Promise<T> {
   if (!engine.url) throw new EngineError('not_configured', 0, 'engine URL not configured');
@@ -918,7 +919,7 @@ async function sendToEngine<T>(
     try {
       res = await fetch(`${engine.url.replace(/\/$/, '')}${path}`, {
         method,
-        headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': body.type, ...body.headers } : {}) },
+        headers: { Authorization: `Bearer ${token}`, ...(body?.type ? { 'Content-Type': body.type } : {}), ...body?.headers },
         body: body?.data,
         signal: abort.signal,
       });
@@ -1566,6 +1567,21 @@ export async function sendVoiceNoteToThread(engine: EngineAccess, threadId: stri
 }
 
 /**
+ * Brings one voice note of an imported chat into General (chat-import.md), owners only: answers once it is
+ * transcribed. Safe to repeat: it takes up wherever it stopped.
+ */
+export async function importVoiceNote(engine: EngineAccess, orgId: string, note: ImportPlan['voices'][number], audio: Blob): Promise<void> {
+  const form = new FormData();
+  form.set('key', note.key);
+  form.set('at', note.at);
+  form.set('author', note.author ?? '');
+  form.set('name', note.name);
+  form.set('durationMs', String(note.durationMs));
+  form.set('audio', audio, 'note.ogg');
+  await sendToEngine(engine, 'POST', `/orgs/${encodeURIComponent(orgId)}/imported-notes`, { data: form }, ENGINE_TIMEOUT_MS.importNote);
+}
+
+/**
  * Transcribes a voice note the person sent, then lets the agent answer. Answers
  * once both are done; the transcript and the reply arrive in the chat live.
  * Also the retry after a failed transcription.
@@ -1953,6 +1969,7 @@ interface MessageRow {
   deleted_at?: string | null;
   retry_at?: string | null;
   stopped_at?: string | null;
+  import_key?: string | null;
   created_at: string;
 }
 
@@ -1973,18 +1990,21 @@ export function messageFromRow(r: MessageRow): ChatMessage {
     deletedAt: r.deleted_at ?? null,
     retryAt: r.retry_at ?? null,
     stoppedAt: r.stopped_at ?? null,
+    importKey: r.import_key ?? null,
     createdAt: r.created_at,
   };
 }
 
-export const MESSAGE_COLUMNS = 'id, thread_id, author_kind, author_user, author_agent, author_name, parts, state, steps, routine_id, reply_to, edited_at, deleted_at, retry_at, stopped_at, created_at';
+export const MESSAGE_COLUMNS = 'id, thread_id, author_kind, author_user, author_agent, author_name, parts, state, steps, routine_id, reply_to, edited_at, deleted_at, retry_at, stopped_at, import_key, created_at';
 
-/** A thread's latest messages, oldest first. */
-export async function listMessages(client: SupabaseClient, threadId: string, limit = 300): Promise<ChatMessage[]> {
-  const { data, error } = await client
-    .from('messages')
-    .select(MESSAGE_COLUMNS)
-    .eq('thread_id', threadId)
+/** How many messages a chat opens with, and how many more it loads each time the person scrolls to its top. */
+export const CHAT_PAGE = 300;
+
+/** A thread's latest messages, or the latest written before `before`, oldest first. */
+export async function listMessages(client: SupabaseClient, threadId: string, limit = CHAT_PAGE, before: string | null = null): Promise<ChatMessage[]> {
+  let q = client.from('messages').select(MESSAGE_COLUMNS).eq('thread_id', threadId);
+  if (before) q = q.lt('created_at', before);
+  const { data, error } = await q
     .order('created_at', { ascending: false })
     .limit(limit)
     .returns<MessageRow[]>();
@@ -3039,6 +3059,7 @@ export * from './autonomy';
 export * from './channels';
 export * from './pushSettings';
 export * from './chatMarks';
+export * from './chatImport';
 export * from './settings';
 export * from './externalParties';
 export * from './links';

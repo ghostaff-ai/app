@@ -175,6 +175,7 @@ export interface ChatStore extends ContextStore {
   /** Display names of the organisation's members. */
   memberNames(orgId: string): Promise<string[]>;
   /** The thread's latest messages, oldest first: who answers, and what a job agent reads. A chat agent reads `conversation`. */
+  /** The newest messages written here, oldest first; never an imported one, whose old @mentions call nobody (chat-import.md). */
   recentMessages(threadId: string, limit: number): Promise<ChatMessage[]>;
   /**
    * Inserts the agent's «working» message; null when a reply is already being

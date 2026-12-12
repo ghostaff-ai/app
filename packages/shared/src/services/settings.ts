@@ -1785,6 +1785,10 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   quote_part: { reach: 'not_a_setting' },
   react: { reach: 'not_a_setting' },
   stop_reply: { reach: 'not_a_setting' },
+  import_chat_messages: { reach: 'never', why: 'an owner brings their own chat\'s export, from their computer, once' },
+  import_voice_note: { reach: 'never', why: 'the engine keeps each voice note of an import, as the owner who started it' },
+  put_imported_message: { reach: 'not_a_setting' },
+  imported_messages: { reach: 'not_a_setting' },
   agent_actions_not_on_stopped: { reach: 'not_a_setting' },
   agent_photos_keep_drawn: { reach: 'not_a_setting' },
 };
