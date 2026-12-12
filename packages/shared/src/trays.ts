@@ -10,6 +10,8 @@ import type { CardMedia } from './media';
 export interface TrayAction {
   id: string;
   label: string;
+  /** It asks the person for words («Yo hubiera puesto…»): tapping it opens the note box; it isn't sent without one. */
+  needsNote?: boolean;
 }
 
 /** What an item shows, in the app's words. */

@@ -124,6 +124,25 @@ describe('a tray in focus', () => {
     await waitFor(() => expect(mockAnswer).toHaveBeenLastCalledWith({}, 'row-club-norte', 'embudo', undefined), { timeout: 3000 });
   });
 
+  it('asks for words before an action that needs them, and sends it once they are written', async () => {
+    mockList.mockResolvedValueOnce([{ ...RADAR, actions: [...RADAR.actions, { id: 'yo', label: 'Yo hubiera puesto…', needsNote: true }] }]);
+    await render(<TrayScreen />);
+    await screen.findByText('Asesmus en Araba');
+    await act(async () => fireEvent.press(screen.getByTestId('choice-yo')));
+    expect(mockAnswer).not.toHaveBeenCalled();
+    const box = await screen.findByTestId('tray-note');
+    expect(box).toHaveProp('placeholder', 'Escribe tu nota y vuelve a tocar «Yo hubiera puesto…»');
+    expect(screen.getByText('Asesmus en Araba')).toBeTruthy();
+
+    await act(async () => fireEvent.changeText(box, '   '));
+    await act(async () => fireEvent.press(screen.getByTestId('choice-yo')));
+    expect(mockAnswer).not.toHaveBeenCalled();
+
+    await act(async () => fireEvent.changeText(screen.getByTestId('tray-note'), 'Paciencia, que la siguiente es tuya'));
+    await act(async () => fireEvent.press(screen.getByTestId('choice-yo')));
+    await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({}, 'row-asesmus', 'yo', 'Paciencia, que la siguiente es tuya'), { timeout: 3000 });
+  });
+
   it('says the tray is done once every item is answered', async () => {
     mockList.mockResolvedValueOnce([{ ...RADAR, items: [RADAR.items[0]!] }]);
     await render(<TrayScreen />);

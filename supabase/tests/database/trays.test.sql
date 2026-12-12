@@ -3,7 +3,7 @@
 -- with one of its tray's actions, once; only who answered takes it back, while the agent doesn't have
 -- it; and only the engine writes the rows.
 begin;
-select plan(22);
+select plan(25);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -30,7 +30,7 @@ insert into public.agent_access (org_id, agent_id, user_id, level) values
 
 insert into public.trays (id, org_id, agent_id, name, title, actions, sha) values
   ('40000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'radar', 'Radar',
-   '[{"id":"embudo","label":"Al embudo"},{"id":"descartar","label":"Descartar"}]', 's1'),
+   '[{"id":"embudo","label":"Al embudo"},{"id":"descartar","label":"Descartar"},{"id":"otra","label":"Otra cosa…","needsNote":true}]', 's1'),
   ('40000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002', 'contratos', 'Contratos',
    '[{"id":"bien","label":"Bien así"},{"id":"corregir","label":"Corregir"}]', 's2'),
   ('40000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003', 'piezas', 'Piezas',
@@ -38,6 +38,7 @@ insert into public.trays (id, org_id, agent_id, name, title, actions, sha) value
 insert into public.tray_items (id, org_id, tray_id, agent_id, item_id, position, content) values
   ('50000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'asesmus', 0, '{"title":"Asesmus"}'),
   ('50000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'club-norte', 1, '{"title":"Club Norte"}'),
+  ('50000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'club-sur', 2, '{"title":"Club Sur"}'),
   ('50000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000002', 'nda', 0, '{"title":"NDA"}'),
   ('50000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000002', '40000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000003', 'reel', 0, '{"title":"Reel"}');
 
@@ -56,7 +57,7 @@ set local role authenticated;
 -- Beto reads Comercial's tray, not Legal's nor another organisation's, and can't answer.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';
 select is((select array_agg(name order by name) from public.trays), array['radar'], 'a member reads the trays of each agent they may see, not of one they may not, nor another organisation''s');
-select is((select count(*)::int from public.tray_items), 2, '... and their items');
+select is((select count(*)::int from public.tray_items), 3, '... and their items');
 select throws_ok(
   $$ select public.answer_tray_item('50000000-0000-0000-0000-000000000001', 'embudo') $$,
   '42501', null, 'a member who may only read the agent does not answer its tray');
@@ -91,6 +92,17 @@ select throws_ok(
 select throws_ok(
   $$ select public.answer_tray_item(gen_random_uuid(), 'embudo') $$,
   'P0002', null, '... and one gone from the tray too');
+
+-- An action that asks for words (20261212500000_tray_note_action.sql) is refused bare.
+select throws_ok(
+  $$ select public.answer_tray_item('50000000-0000-0000-0000-000000000005', 'otra') $$,
+  '22023', 'this answer needs a note', 'an action that asks for words is refused without a note');
+select throws_ok(
+  $$ select public.answer_tray_item('50000000-0000-0000-0000-000000000005', 'otra', '   ') $$,
+  '22023', 'this answer needs a note', '... or with only spaces');
+select is(
+  (select row(answer, answer_note)::text from public.answer_tray_item('50000000-0000-0000-0000-000000000005', 'otra', 'Ya juegan con nosotros')),
+  '(otra,"Ya juegan con nosotros")', '... and taken with one');
 
 -- Only who answered takes it back, while the agent doesn't have it.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';

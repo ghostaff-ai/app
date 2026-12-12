@@ -39,6 +39,8 @@ explica: Organizadores que encontré y aún no están en el embudo.
 acciones:                     # 2 or 3, in the order the buttons show; the first is the yes
   - { id: embudo, etiqueta: Al embudo }
   - { id: descartar, etiqueta: Descartar }
+  # pide_nota: true on an action that asks for words («Yo hubiera puesto…»): the app opens the note box
+  # and doesn't send it without one.
 elementos:
   - id: asesmus-araba         # unique in the file, [a-z0-9-], stable across runs
     titulo: Delegación de Asesmus en Araba

@@ -110,6 +110,16 @@ elementos:
     expect(t.answered).toEqual([]);
   });
 
+  it('reads an action that asks for words, and refuses anything but true or false there', () => {
+    const t = readTray('titulo: R\nacciones: [{ id: bien, etiqueta: Bien así }, { id: yo, etiqueta: Yo hubiera puesto…, pide_nota: true }, { id: no, etiqueta: No, pide_nota: false }]\n');
+    expect(t.actions).toEqual([
+      { id: 'bien', label: 'Bien así' },
+      { id: 'yo', label: 'Yo hubiera puesto…', needsNote: true },
+      { id: 'no', label: 'No' },
+    ]);
+    expect(() => readTray('titulo: R\nacciones: [{ id: a, etiqueta: A, pide_nota: sí }, { id: b, etiqueta: B }]')).toThrow(/pide_nota/);
+  });
+
   it('takes a tray with no items yet', () => {
     expect(readTray('titulo: R\nacciones: [{ id: a, etiqueta: A }, { id: b, etiqueta: B }, { id: c, etiqueta: C }]\n').items).toEqual([]);
   });
@@ -160,5 +170,6 @@ describe('the rest', () => {
     expect(g).toContain('`agentes/comercial/bandejas/<nombre>.yaml`');
     expect(g).toContain('nunca la escribas tú');
     expect(g).toContain('quita del fichero los elementos respondidos');
+    expect(g).toContain('`pide_nota: true`');
   });
 });

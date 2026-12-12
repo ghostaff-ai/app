@@ -1,6 +1,6 @@
 import type { Tray, TrayAction, TrayItem } from '@ghostaff/shared';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Linking, PanResponder, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { Animated, Linking, PanResponder, Platform, Pressable, Text, TextInput, type TextInputInstance, View } from 'react-native';
 import { CardMediaView } from '@/components/card/CardMedia';
 import { Round } from '@/components/decision/FocusCard';
 import { FocusTheme } from '@/components/FocusTheme';
@@ -19,8 +19,10 @@ import { useReducedMotion } from '@/lib/motion';
 // A tray's items one at a time (sede-and-trays.md, decision 3), drawn as the decision deck draws a card
 // (DecisionDeck, FocusCard): dark, the agent's ghost on top, the item in one scroll, the tray's own
 // buttons floating under it, the first its yes. Swipe right gives the first action, left the second;
-// an optional note goes with the answer. «Deshacer» while the agent doesn't have it. On a computer the
-// keys 1, 2 and 3 give the actions in order, the arrows the first two, and Z undoes.
+// an optional note goes with the answer. An action that asks for words («Yo hubiera puesto…», `needsNote`)
+// is never sent bare: a tap, a swipe or a key opens the note box instead, saying what to do, and the same
+// action sends once there is a note. «Deshacer» while the agent doesn't have it. On a computer the keys 1,
+// 2 and 3 give the actions in order, the arrows the first two, and Z undoes.
 
 const native = Platform.OS !== 'web';
 const touchWeb = !native && typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
@@ -67,10 +69,15 @@ export function TrayDeck({
   const pan = useRef(new Animated.Value(0)).current;
   const [note, setNote] = useState('');
   const [writing, setWriting] = useState(false);
+  // The action that asked for words and is waiting for them.
+  const [asking, setAsking] = useState<TrayAction | null>(null);
+  const noteBox = useRef<TextInputInstance>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const topRef = useRef(item);
   topRef.current = item;
+  const noteRef = useRef(note);
+  noteRef.current = note;
   const composing = useRef(false);
   composing.current = writing || !!note.trim();
   const ghost = tray.agent && isGhostId(tray.agent.ghost) ? tray.agent.ghost : 'base';
@@ -81,17 +88,27 @@ export function TrayDeck({
     pan.setValue(0);
     busyRef.current = false;
     setBusy(false);
+    setAsking(null);
   }, [item?.id, pan]);
 
   const go = (action: TrayAction) => {
     const it = topRef.current;
     if (!it || busyRef.current) return;
+    // Words first: back to the middle, the box open and its cursor in it.
+    if (action.needsNote && !noteRef.current.trim()) {
+      Animated.spring(pan, { toValue: 0, useNativeDriver: native }).start();
+      setAsking(action);
+      setWriting(true);
+      noteBox.current?.focus();
+      return;
+    }
     busyRef.current = true;
     setBusy(true);
     // The note goes with this item and leaves the box at once: the next one starts with none.
-    const words = note.trim() || undefined;
+    const words = noteRef.current.trim() || undefined;
     setNote('');
     setWriting(false);
+    setAsking(null);
     const send = () =>
       void onAnswer(it, action, words).then((ok) => {
         if (ok) return;
@@ -166,10 +183,11 @@ export function TrayDeck({
     <View className="px-5" style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
       {writing ? (
         <TextInput
+          ref={noteBox}
           testID="tray-note"
           value={note}
           onChangeText={setNote}
-          placeholder={`Una nota para ${tray.agent?.name ?? 'el agente'}…`}
+          placeholder={asking ? `Escribe tu nota y vuelve a tocar «${asking.label}»` : `Una nota para ${tray.agent?.name ?? 'el agente'}…`}
           placeholderTextColor={DARK.muted}
           maxLength={2000}
           multiline
@@ -195,7 +213,10 @@ export function TrayDeck({
         testID="tray-note-open"
         accessibilityRole="button"
         accessibilityState={{ expanded: writing }}
-        onPress={() => setWriting((w) => !w)}
+        onPress={() => {
+          setWriting((w) => !w);
+          setAsking(null);
+        }}
         hitSlop={6}
         className="mt-2 min-h-11 items-center justify-center active:opacity-60"
       >
