@@ -1,4 +1,4 @@
--- An agent's own timetable (20261212950000_agent_schedule.sql): built from fields, never typed; only
+-- An agent's own timetable (20261213100000_agent_schedule.sql): built from fields, never typed; only
 -- its organisation's owners change it; only for an agent the tick starts on its own; and it counts
 -- from now. The lines are the ones packages/shared/test/schedule.test.ts expects from scheduleCron.
 begin;
