@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import AjustesDelAgente from '@/app/(app)/agente/[id]/ajustes';
 import { seenLine, toolsLine, whenLine } from '@/lib/agentSheet';
 
@@ -7,6 +7,9 @@ import { seenLine, toolsLine, whenLine } from '@/lib/agentSheet';
 let mockRole: 'owner' | 'member' = 'owner';
 let mockLevel: 'talk' | 'read' = 'talk';
 let mockFailMembers = false;
+// Signed in as Bea, whom the agent answers to, unless a test says otherwise.
+let mockMe = 'u2';
+const mockFollow: Array<[string, boolean]> = [];
 const agent = {
   id: 'a1',
   orgId: 'o1',
@@ -41,6 +44,7 @@ jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: 
 const mockReload = jest.fn();
 jest.mock('@/lib/hooks/useChat', () => ({ useMyLevels: () => ({ levels: { a1: mockLevel }, reload: mockReload }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: mockMe } } }) }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices({
     getAgent: async () => agent,
@@ -51,6 +55,10 @@ jest.mock('@ghostaff/shared/services', () =>
     listRoutines: async () => [{ id: 'r1', title: 'Cierre', paused: false, kind: 'monthly', weekdays: [], monthDay: 2, hour: 9, minute: 0 }],
     listAgentAccess: async () => access,
     deleteAgent: jest.fn(),
+    getPushSettings: async () => ({ paused: false, dailyHour: 9, mutes: [], follows: [] }),
+    setAgentFollow: async (_c: unknown, agentId: string, on: boolean) => {
+      mockFollow.push([agentId, on]);
+    },
   }),
 );
 
@@ -74,8 +82,32 @@ describe('an agent’s sheet', () => {
     mockRole = 'member';
     mockLevel = 'read';
     await render(<AjustesDelAgente />);
-    fireEvent.press(await screen.findByText('Notificaciones'));
+    fireEvent.press(await screen.findByText('Avisarme'));
     expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/agente/a1/notificaciones');
+  });
+
+  it('tells its own person everything it says, by default', async () => {
+    mockRole = 'member';
+    mockLevel = 'read';
+    await render(<AjustesDelAgente />);
+    expect(await screen.findByText('De todo lo que Cuentas dice en su chat')).toBeOnTheScreen();
+    expect(screen.getByTestId('agent-follow').props.value).toBe(true);
+  });
+
+  it('tells someone else only its answers to them, until they switch it on right there', async () => {
+    mockRole = 'member';
+    mockLevel = 'read';
+    mockMe = 'u3';
+    mockFollow.length = 0;
+    try {
+      await render(<AjustesDelAgente />);
+      expect(await screen.findByText('Solo de lo que Cuentas te contesta a ti')).toBeOnTheScreen();
+      await act(async () => fireEvent(screen.getByTestId('agent-follow'), 'valueChange', true));
+      expect(mockFollow).toEqual([['a1', true]]);
+      expect(screen.getByText('De todo lo que Cuentas dice en su chat')).toBeOnTheScreen();
+    } finally {
+      mockMe = 'u2';
+    }
   });
 
   it('says a line could not be read instead of a value that may be false', async () => {

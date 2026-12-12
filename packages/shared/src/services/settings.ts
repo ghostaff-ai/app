@@ -33,8 +33,8 @@ import {
 } from '../models';
 import { ALL_WEEKDAYS, describeWhen, invalidWhen, MAX_ROUTINES_PER_PERSON, type Routine, type Weekday } from '../routines';
 import { CHECK_IN_KEYS, CHECK_INS, checkInOf } from '../checkIns';
-import { AGENT_PUSH_KINDS, type AgentPushKind, COMPANY_PUSH_KINDS, type CompanyPushKind, PUSH_KIND_NAMES, type PushKind, type PushSettings, pushHourName, pushSwitchOn } from '../pushSettings';
-import { getPushSettings, setDailyPushHour, setPushPaused, setPushSwitch } from './pushSettings';
+import { AGENT_PUSH_KINDS, type AgentPushKind, COMPANY_PUSH_KINDS, type CompanyPushKind, followsAgent, PUSH_KIND_NAMES, type PushKind, type PushSettings, pushHourName, pushSwitchOn } from '../pushSettings';
+import { getPushSettings, setAgentFollow, setDailyPushHour, setPushPaused, setPushSwitch } from './pushSettings';
 import { cleanExternalParty, getExternalParty, invalidExternalParty, listExternalParties, removeExternalParty, saveExternalParty } from './externalParties';
 import {
   createAgent,
@@ -862,7 +862,7 @@ export const SETTING_TOOLS: SettingTool[] = [
   {
     name: 'settings_read_notifications',
     description:
-      "Read which pushes reach the person who asked, in this organisation: everything paused or not, the hour of their daily summary of decisions, this organisation's switches (all of it, the daily summary, General) and each agent's (when it answers, when it could not finish). Read it before proposing a change with settings_notifications.",
+      "Read which pushes reach the person who asked, in this organisation: everything paused or not, the hour of their daily summary of decisions, this organisation's switches (all of it, the daily summary, General) and each agent's: hears (whether what it says in its chat reaches them at all; by default only the agents that answer to them, though an answer to their own question or an @mention always does), then when it answers and when it could not finish. Read it before proposing a change with settings_notifications.",
     input_schema: { type: 'object', properties: {} },
     writes: false,
     step: 'Mirando tus avisos',
@@ -875,6 +875,7 @@ export const SETTING_TOOLS: SettingTool[] = [
         agents: agents.map((a) => ({
           agent_id: a.id,
           name: a.name,
+          hears: followsAgent(settings, a, ctx.userId ?? null),
           ...Object.fromEntries(AGENT_PUSH_KINDS.map((k) => [k, pushSwitchOn(settings, ctx.orgId, a.id, k)])),
         })),
       });
@@ -883,7 +884,7 @@ export const SETTING_TOOLS: SettingTool[] = [
   {
     name: 'settings_notifications',
     description:
-      "Propose changing which pushes reach the person who asked; they approve it themselves. paused turns every push off (or back on) in every organisation; daily_hour (0–23, their phone's time) moves their daily summary of decisions. Each switch is one of this organisation's: kind 'all' (everything from it), 'daily' (its daily summary) or 'general' (its General chat), with no agent_id; or one agent's: 'reply' (when it answers) or 'failed' (when it could not finish), with its agent_id from settings_read_notifications. Only when the person asks («deja de avisarme de Marketing»).",
+      "Propose changing which pushes reach the person who asked; they approve it themselves. paused turns every push off (or back on) in every organisation; daily_hour (0–23, their phone's time) moves their daily summary of decisions. Each switch is one of this organisation's: kind 'all' (everything from it), 'daily' (its daily summary) or 'general' (its General chat), with no agent_id; or one agent's: 'reply' (when it answers) or 'failed' (when it could not finish), with its agent_id from settings_read_notifications. hear switches on or off hearing an agent at all, for an agent that does not answer to them (avísame de lo que diga Marketing) or one that does. Only when the person asks («deja de avisarme de Marketing»).",
     input_schema: {
       type: 'object',
       properties: {
@@ -901,6 +902,14 @@ export const SETTING_TOOLS: SettingTool[] = [
             required: ['kind', 'on'],
           },
         },
+        hear: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { agent_id: { type: 'string' }, on: { type: 'boolean' } },
+            required: ['agent_id', 'on'],
+          },
+        },
       },
     },
     writes: true,
@@ -909,7 +918,7 @@ export const SETTING_TOOLS: SettingTool[] = [
       const change = await pushChange(ctx, input, true);
       return {
         label: 'Cambiar tus avisos',
-        preview: `Ahora: ${pushWords(change, change.before, ctx.orgId)}\nDespués: ${pushWords(change, change.after, ctx.orgId)}`,
+        preview: `Ahora: ${pushWords(change, change.before, ctx.orgId, ctx.userId ?? null)}\nDespués: ${pushWords(change, change.after, ctx.orgId, ctx.userId ?? null)}`,
         decider: 'requester',
       };
     },
@@ -920,7 +929,10 @@ export const SETTING_TOOLS: SettingTool[] = [
       for (const s of change.switches) {
         await setPushSwitch(ctx.client, { orgId: ctx.orgId, ...s.target, on: s.on });
       }
-      return `Avisos cambiados: ${pushWords(change, change.after, ctx.orgId)}.`;
+      for (const h of change.hear) {
+        await setAgentFollow(ctx.client, h.agent.id, h.on);
+      }
+      return `Avisos cambiados: ${pushWords(change, change.after, ctx.orgId, ctx.userId ?? null)}.`;
     },
     async current(ctx, input) {
       const change = await pushChange(ctx, input);
@@ -931,6 +943,7 @@ export const SETTING_TOOLS: SettingTool[] = [
         ...(change.switches.length === 0
           ? {}
           : { switches: change.switches.map((s) => ({ kind: s.kind, ...(s.agentId ? { agent_id: s.agentId } : {}), on: pushSwitchOn(now, ctx.orgId, s.agentId, s.kind) })) }),
+        ...(change.hear.length === 0 ? {} : { hear: change.hear.map((h) => ({ agent_id: h.agent.id, on: followsAgent(now, h.agent, ctx.userId ?? null) })) }),
       };
     },
   },
@@ -1106,6 +1119,7 @@ interface PushChange {
     on: boolean;
     target: { agentId: null; kind: CompanyPushKind } | { agentId: string; kind: AgentPushKind };
   }>;
+  hear: Array<{ agent: { id: string; name: string; reportsTo: string | null }; on: boolean }>;
   before: PushSettings;
   after: PushSettings;
 }
@@ -1145,7 +1159,18 @@ async function pushChange(ctx: SettingsContext, input: Record<string, unknown>, 
     if (item.agent_id !== undefined) throw new SettingError(`${kind} es de toda la organización: sin agent_id.`);
     return { kind, agentId: null, agentName: null, on: item.on, target: { agentId: null, kind: kind as CompanyPushKind } };
   });
-  if (paused === undefined && hour === undefined && switches.length === 0) throw new SettingError('No hay nada que cambiar.');
+  const rawHear = input.hear ?? [];
+  if (!Array.isArray(rawHear) || rawHear.length > 50) throw new SettingError('hear tiene que ser una lista de hasta 50.');
+  const hear = rawHear.map((x: unknown) => {
+    if (typeof x !== 'object' || x === null) throw new SettingError('Cada hear es un objeto con agent_id y on.');
+    const item = x as Record<string, unknown>;
+    if (typeof item.on !== 'boolean') throw new SettingError('on tiene que ser true o false.');
+    const agentId = uuid(item, 'agent_id');
+    const agent = agents.find((a) => a.id === agentId);
+    if (!agent) throw new SettingError('Ese agente no está entre los que ves aquí: usa los ids de settings_read_notifications.');
+    return { agent, on: item.on };
+  });
+  if (paused === undefined && hour === undefined && switches.length === 0 && hear.length === 0) throw new SettingError('No hay nada que cambiar.');
   const others = (m: { agentId: string | null; kind: PushKind; orgId: string }) =>
     !(m.orgId === ctx.orgId && switches.some((s) => s.agentId === m.agentId && s.kind === m.kind));
   const after: PushSettings = {
@@ -1155,12 +1180,16 @@ async function pushChange(ctx: SettingsContext, input: Record<string, unknown>, 
       ...settings.mutes.filter(others),
       ...switches.filter((s) => !s.on).map((s) => ({ orgId: ctx.orgId, agentId: s.agentId, kind: s.kind })),
     ],
+    follows: [
+      ...settings.follows.filter((f) => !hear.some((h) => h.agent.id === f.agentId)),
+      ...hear.map((h) => ({ orgId: ctx.orgId, agentId: h.agent.id, on: h.on })),
+    ],
   };
-  return { paused, dailyHour: hour as number | undefined, switches, before: settings, after };
+  return { paused, dailyHour: hour as number | undefined, switches, hear, before: settings, after };
 }
 
 /** What the change touches, as it is in `s`: «Chat General: sí; Redes, cuando te contesta: no». */
-function pushWords(change: PushChange, s: PushSettings, orgId: string): string {
+function pushWords(change: PushChange, s: PushSettings, orgId: string, userId: string | null): string {
   const yes = (on: boolean) => (on ? 'sí' : 'no');
   const parts: string[] = [];
   if (change.paused !== undefined) parts.push(`todos los avisos en pausa: ${yes(s.paused)}`);
@@ -1168,6 +1197,9 @@ function pushWords(change: PushChange, s: PushSettings, orgId: string): string {
   for (const w of change.switches) {
     const name = PUSH_KIND_NAMES[w.kind];
     parts.push(`${w.agentName ? `${w.agentName}, ${name.toLowerCase()}` : name}: ${yes(pushSwitchOn(s, orgId, w.agentId, w.kind))}`);
+  }
+  for (const h of change.hear) {
+    parts.push(`lo que dice ${h.agent.name}: ${yes(followsAgent(s, h.agent, userId))}`);
   }
   return parts.join('; ');
 }
@@ -1314,6 +1346,9 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   set_push_paused: { reach: 'agent', tool: 'settings_notifications' },
   set_daily_push_hour: { reach: 'agent', tool: 'settings_notifications' },
   wants_push: { reach: 'not_a_setting' },
+  set_agent_follow: { reach: 'agent', tool: 'settings_notifications' },
+  follows_agent: { reach: 'not_a_setting' },
+  mentions_member: { reach: 'not_a_setting' },
   set_agent_keys: { reach: 'agent', tool: 'settings_agent_keys' },
   set_agent_access: { reach: 'agent', tool: 'settings_agent_access' },
   set_agent_fills_spare: { reach: 'agent', tool: 'settings_agent_fills_spare' },

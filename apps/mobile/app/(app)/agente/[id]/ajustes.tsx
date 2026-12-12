@@ -1,4 +1,4 @@
-import { describeError } from '@ghostaff/shared';
+import { describeError, followsAgent } from '@ghostaff/shared';
 import type { Agent, AgentAccess, OrgMember, Routine } from '@ghostaff/shared';
 import { deleteAgent, getAgent, listAgentAccess, listMembers, listRoutines, setAgentFillsSpare } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -8,6 +8,8 @@ import { Bell, Brain, Clock, Eye, Lightning, LinkSimple, Prohibit, User } from '
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice, RowIcon } from '@/components/ui';
 import { useMyLevels } from '@/lib/hooks/useChat';
 import { RUNS, seenLine, toolsLine, whenLine } from '@/lib/agentSheet';
+import { useAuth } from '@/lib/auth/AuthContext';
+import { usePushSettings } from '@/lib/hooks/usePushSettings';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 
@@ -16,7 +18,8 @@ import { supabase } from '@/lib/supabase';
 // to (one person, who gets everything it says), when it works (its own timetable and its scheduled
 // tasks), who may see it, what it works with, and how it runs. An owner opens each line to change it;
 // the main agent can propose the same changes (rule 6). Then what is the person's own (its memory,
-// their notifications), extra runs and removing it (two taps, so not by accident).
+// whether it tells them what it says: on by default only when it answers to them, switched right here),
+// extra runs and removing it (two taps, so not by accident).
 
 export default function AjustesDelAgente() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -31,6 +34,8 @@ export default function AjustesDelAgente() {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const { levels, reload: reloadLevels } = useMyLevels(orgId);
+  const { session } = useAuth();
+  const push = usePushSettings();
   const owner = active?.role === 'owner' && !!agent && active.id === agent.orgId;
   // A late answer about another agent is dropped.
   const current = useRef(id);
@@ -77,6 +82,7 @@ export default function AjustesDelAgente() {
   const unknown = 'No se ha podido leer';
   const canTalk = level === 'talk' && agent.runner !== 'ordago_job';
   const onRunner = agent.runner === 'ghostaff' || agent.isMain;
+  const hears = push.settings ? followsAgent(push.settings, agent, session?.user.id ?? null) : false;
 
   const toggleFills = async (on: boolean) => {
     setError(null);
@@ -157,14 +163,33 @@ export default function AjustesDelAgente() {
             onPress={() => router.push(`/agente/${agent.id}/memoria`)}
           />
         ) : null}
-        {/* The person's own pushes from this agent (decision-notifications.md, «Settings»), for whoever sees it. */}
+        {/* The person's own pushes from this agent (decision-notifications.md, «Settings»), for whoever sees it:
+            the switch says whether it tells them what it says; the row opens the finer switches. */}
         <ListRow
           testID="agent-notifications"
           leading={<RowIcon icon={Bell} />}
-          title="Notificaciones"
-          subtitle={`Cuándo te avisa ${agent.name}`}
-          chevron
+          title="Avisarme"
+          subtitle={
+            push.settings === null
+              ? push.error
+                ? unknown
+                : null
+              : hears
+                ? `De todo lo que ${agent.name} dice en su chat`
+                : `Solo de lo que ${agent.name} te contesta a ti`
+          }
           onPress={() => router.push(`/agente/${agent.id}/notificaciones`)}
+          accessibilityHint="Abre qué avisos te llegan de este agente"
+          controls={
+            push.settings ? (
+              <Switch
+                testID="agent-follow"
+                accessibilityLabel={`Avisarme de todo lo que dice ${agent.name}`}
+                value={hears}
+                onValueChange={(on) => void push.setFollow(agent, on)}
+              />
+            ) : null
+          }
         />
       </ListSection>
 
@@ -200,7 +225,7 @@ export default function AjustesDelAgente() {
         </View>
       ) : null}
       {!owner ? <Text className="mt-6 px-1 text-center text-footnote text-muted">Lo cambia quien es propietario de la empresa, o Dirección con su permiso.</Text> : null}
-      <ErrorText>{error}</ErrorText>
+      <ErrorText>{error ?? (push.settings ? push.error : null)}</ErrorText>
     </ScrollView>
   );
 }

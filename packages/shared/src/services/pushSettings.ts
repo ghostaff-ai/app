@@ -6,12 +6,14 @@ import { DEFAULT_DAILY_PUSH_HOUR, type PushKind, type PushSettings, type PushSwi
 
 /** The signed-in person's switches, in every organisation they belong to. */
 export async function getPushSettings(client: SupabaseClient): Promise<PushSettings> {
-  const [prefs, mutes] = await Promise.all([
+  const [prefs, mutes, follows] = await Promise.all([
     client.from('push_preferences').select('paused, daily_hour').maybeSingle(),
     client.from('push_mutes').select('org_id, agent_id, kind'),
+    client.from('push_follows').select('org_id, agent_id, follows'),
   ]);
   if (prefs.error) throw prefs.error;
   if (mutes.error) throw mutes.error;
+  if (follows.error) throw follows.error;
   const p = prefs.data as { paused: boolean; daily_hour: number } | null;
   return {
     paused: p?.paused ?? false,
@@ -21,7 +23,18 @@ export async function getPushSettings(client: SupabaseClient): Promise<PushSetti
       agentId: m.agent_id,
       kind: m.kind,
     })),
+    follows: ((follows.data ?? []) as Array<{ org_id: string; agent_id: string; follows: boolean }>).map((f) => ({
+      orgId: f.org_id,
+      agentId: f.agent_id,
+      on: f.follows,
+    })),
   };
+}
+
+/** The signed-in person hears what an agent says in its chat, or stops hearing it. */
+export async function setAgentFollow(client: SupabaseClient, agentId: string, on: boolean): Promise<void> {
+  const { error } = await client.rpc('set_agent_follow', { target_agent: agentId, turn_on: on });
+  if (error) throw error;
 }
 
 /** Switches one of the signed-in person's pushes on or off, in one organisation. */

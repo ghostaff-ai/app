@@ -33,20 +33,23 @@ create temporary table ids (name text primary key, id uuid) on commit drop;
 grant all on ids to authenticated, service_role;
 insert into ids select 'general', id from public.threads where org_id = '10000000-0000-0000-0000-000000000001' and kind = 'general';
 
--- An agent's finished message in a thread, with a fresh id; returns how many pushes it queued.
+-- An agent's finished answer to Bea's last message in a thread, with a fresh id; returns how many pushes
+-- it queued for her.
 create function pg_temp.reply(thread uuid, agent uuid, st text) returns bigint language plpgsql as $$
 declare
   mid uuid := gen_random_uuid();
 begin
-  insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state)
-  values (mid, thread, '10000000-0000-0000-0000-000000000001', 'agent', agent, 'Agente', '[]', st);
+  insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state, reply_to)
+  values (mid, thread, '10000000-0000-0000-0000-000000000001', 'agent', agent, 'Agente', '[]', st,
+          (select q.id from public.messages q where q.thread_id = thread and q.author_user = '00000000-0000-0000-0000-00000000000b'
+           order by q.created_at desc limit 1));
   return (select count(*) from public.push_outbox o where o.message_id = mid and o.user_id = '00000000-0000-0000-0000-00000000000b');
 end;
 $$;
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';
--- Bea writes to Secretaría and Redes: she follows both chats.
+-- Bea writes to Secretaría and Redes: their answers are hers.
 insert into ids select 'secretaria', thread_id from public.chat_with('20000000-0000-0000-0000-000000000001', 'Hola');
 insert into ids select 'redes', thread_id from public.chat_with('20000000-0000-0000-0000-000000000002', 'Hola');
 
