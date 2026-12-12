@@ -2,6 +2,7 @@
 // (see .env.example); on Cloud Run the service-role key comes from Secret
 // Manager and Google credentials from the service's own identity.
 
+import { supabaseTeamStore } from './teamReview';
 import { serve } from '@hono/node-server';
 import { createClient } from '@supabase/supabase-js';
 import { asPersonFactory } from './settings';
@@ -370,6 +371,7 @@ const chatDeps: ChatDeps = {
   toolsFor: (orgId) => toolsFor(accounts, tokenFor, orgId),
   asPerson,
   orgReader: admin,
+  team: supabaseTeamStore(admin),
   jobs,
   asks: supabaseAskStore(admin),
   guidedToolsFor: guidedTools,

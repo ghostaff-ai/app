@@ -44,11 +44,18 @@ export interface Routine extends RoutineWhen {
   pausedReason: 'creator_gone' | null;
   /** Set when it is one of Dirección's questions (checkIns.ts): the chat reads «Pregunta de Dirección». */
   checkIn: CheckInKey | null;
+  /** Set when it is one of Dirección's reviews of the team (agent-sheet.md, slice 3): the organisation's, with no creator. */
+  duty: TeamDuty | null;
   lastFiredAt: string;
   createdAt: string;
 }
 
 export const DEFAULT_TIMEZONE = 'Europe/Madrid';
+
+/** Dirección's reviews of the team, routines every main agent has (20261213200000_team_review.sql). */
+export const TEAM_DUTIES = ['team_daily', 'team_weekly'] as const;
+export type TeamDuty = (typeof TEAM_DUTIES)[number];
+export const isTeamDuty = (v: unknown): v is TeamDuty => typeof v === 'string' && (TEAM_DUTIES as readonly string[]).includes(v);
 
 /** Why a timetable is not valid, in words a person reads; null when it is. */
 export function invalidWhen(w: RoutineWhen): string | null {

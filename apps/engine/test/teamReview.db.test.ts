@@ -1,0 +1,119 @@
+// What Dirección's reviews read (teamReview.ts), against a real Postgres, skipped unless one is given; CI's
+// database lane gives one (`pnpm test:db`). It makes its own organisation, people, agents, runs, decisions and
+// proposals, and removes them after.
+
+import { randomUUID } from 'node:crypto';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { supabaseTeamStore } from '../src/teamReview';
+
+const url = process.env.SUPABASE_TEST_URL;
+const key = process.env.SUPABASE_TEST_SERVICE_KEY;
+
+describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', () => {
+  let admin: SupabaseClient;
+  const orgId = randomUUID();
+  const main = randomUUID();
+  const redes = randomUUID();
+  const cuentas = randomUUID();
+  const thread = randomUUID();
+  const users: string[] = [];
+  const now = new Date();
+  const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000).toISOString();
+
+  beforeAll(async () => {
+    admin = createClient(url!, key!, { auth: { persistSession: false } });
+    for (const who of ['ana', 'bea']) {
+      const { data, error } = await admin.auth.admin.createUser({ email: `${who}-${orgId}@example.test`, password: `pw-${randomUUID()}`, email_confirm: true });
+      if (error) throw error;
+      users.push(data.user.id);
+    }
+    const [ana, bea] = users as [string, string];
+    const steps = [
+      () => admin.from('organizations').insert({ id: orgId, slug: `tr-${orgId.slice(0, 8)}`, name: 'Panadería' }),
+      () =>
+        admin.from('memberships').insert([
+          { org_id: orgId, user_id: ana, role: 'owner', display_name: 'Ana' },
+          { org_id: orgId, user_id: bea, role: 'member', display_name: 'Bea' },
+        ]),
+      () =>
+        admin.from('agents').insert([
+          { id: main, org_id: orgId, name: 'Dirección', ghost: 'secretaria', department: 'direccion', is_main: true, member_default: 'talk', schedule: null, reports_to: ana },
+          { id: redes, org_id: orgId, name: 'Redes', ghost: 'redes', department: 'marketing', is_main: false, member_default: 'read', schedule: '0 8 * * *', reports_to: null },
+          { id: cuentas, org_id: orgId, name: 'Cuentas', ghost: 'finanzas', department: 'finanzas', is_main: false, member_default: 'none', schedule: null, reports_to: ana },
+        ]),
+      () =>
+        admin.from('agent_runs').insert([
+          { org_id: orgId, agent_id: redes, origin: 'schedule', state: 'failed', summary: 'No había cuenta de Claude', started_at: hoursAgo(5), finished_at: hoursAgo(5) },
+          { org_id: orgId, agent_id: redes, origin: 'schedule', state: 'skipped', skip_reason: 'busy', started_at: hoursAgo(30), finished_at: hoursAgo(30) },
+          { org_id: orgId, agent_id: redes, origin: 'schedule', state: 'done', summary: 'ok', started_at: hoursAgo(50), finished_at: hoursAgo(50) },
+          { org_id: orgId, agent_id: cuentas, origin: 'schedule', state: 'failed', summary: 'Secreto de Cuentas', started_at: hoursAgo(2), finished_at: hoursAgo(2) },
+        ]),
+      () =>
+        admin.from('decisions').insert({
+          org_id: orgId, record_id: 'a', source_path: 'por-decidir/a.yaml', area: 'marketing', kind: 'precio', question: '¿A?', context: 'ctx',
+          proposed_by: 'redes', created_on: new Date(now.getTime() - 4 * 86_400_000).toISOString().slice(0, 10), agent_id: redes,
+        }),
+      () => admin.from('connections').insert({ org_id: orgId, kind: 'ai', provider: 'claude', method: 'subscription', hint: 'ana@x', status: 'failing', status_reason: 'refused', position: 0, connected_by: users[0], connected_by_name: 'Ana' }),
+      () => admin.from('threads').insert({ id: thread, org_id: orgId, agent_id: main, title: 'Dirección', kind: 'agent' }),
+    ];
+    for (const step of steps) {
+      const r = await step();
+      if (r.error) throw r.error;
+    }
+    const { data: daily } = await admin.from('agent_routines').select('id').eq('agent_id', main).eq('duty', 'team_daily').single();
+    const msg = randomUUID();
+    const other = randomUUID();
+    for (const r of [
+      await admin.from('messages').insert([
+        { id: msg, thread_id: thread, org_id: orgId, author_kind: 'agent', author_agent: main, author_name: 'Dirección', parts: [], state: 'done', routine_id: daily!.id },
+        { id: other, thread_id: thread, org_id: orgId, author_kind: 'agent', author_agent: main, author_name: 'Dirección', parts: [], state: 'done', routine_id: null },
+      ]),
+      await admin.from('agent_actions').insert([
+        { org_id: orgId, thread_id: thread, message_id: msg, agent_id: main, tool: 'settings_agent_reports_to', input: { agent_id: redes, user_id: bea }, label: 'Redes responde ante Bea', status: 'rejected', decided_at: hoursAgo(1) },
+        { org_id: orgId, thread_id: thread, message_id: other, agent_id: main, tool: 'settings_create_agent', input: {}, label: 'Añadir a Ventas', status: 'pending' },
+      ]),
+    ]) {
+      if (r.error) throw r.error;
+    }
+  });
+
+  afterAll(async () => {
+    if (admin) await admin.from('organizations').delete().eq('id', orgId);
+    for (const id of users) await admin.auth.admin.deleteUser(id);
+  });
+
+  it('every main agent has its two reviews, nobody\'s', async () => {
+    const { data } = await admin.from('agent_routines').select('duty, created_by').eq('agent_id', main).order('duty');
+    expect(data).toEqual([
+      { duty: 'team_daily', created_by: null },
+      { duty: 'team_weekly', created_by: null },
+    ]);
+  });
+
+  it('reads how each agent every member sees did, its decisions waiting and the AI accounts', async () => {
+    const r = await supabaseTeamStore(admin).report(orgId, now);
+    expect(r.agents.map((a) => a.name)).toEqual(['Dirección', 'Redes']);
+    const red = r.agents.find((a) => a.name === 'Redes')!;
+    expect(red).toMatchObject({
+      runs: 'chat_only',
+      answersTo: null,
+      day: { done: 0, failed: 1, skipped: 0 },
+      week: { done: 1, failed: 1, skipped: 1 },
+      failures: [{ said: 'No había cuenta de Claude' }],
+      skippedWhy: { busy: 1 },
+      idle: false,
+      decisionsWaiting: 1,
+      oldestWaitingDays: 4,
+    });
+    expect(red.timetable).toMatch(/8:00/);
+    expect(r.agents.find((a) => a.name === 'Dirección')).toMatchObject({ answersTo: 'Ana', idle: false });
+    expect(JSON.stringify(r)).not.toContain('Secreto de Cuentas');
+    expect(r.aiAccounts).toEqual([{ name: 'claude (ana@x)', status: 'failing', why: 'refused', limits: {} }]);
+  });
+
+  it('remembers what the reviews proposed and what became of it, not what someone asked for', async () => {
+    const r = await supabaseTeamStore(admin).report(orgId, now);
+    expect(r.proposals).toMatchObject([{ tool: 'settings_agent_reports_to', input: { agent_id: redes, user_id: users[1] }, status: 'rejected' }]);
+  });
+});

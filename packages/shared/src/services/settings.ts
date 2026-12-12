@@ -1185,6 +1185,8 @@ function routineForModel(r: Routine, agentName: string | undefined) {
     when: describeWhen(r),
     paused: r.paused,
     check_in: r.checkIn,
+    // One of your reviews of the team: the organisation's, nobody's; owners change it.
+    team_review: r.duty,
   };
 }
 
@@ -1704,6 +1706,9 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   agent_level: { reach: 'not_a_setting' },
   agent_level_for: { reach: 'not_a_setting' },
   agents_every_member_sees: { reach: 'not_a_setting' },
+  add_team_review: { reach: 'not_a_setting' },
+  agents_add_team_review: { reach: 'not_a_setting' },
+  team_review_proposals: { reach: 'not_a_setting' },
   agent_chat: { reach: 'not_a_setting' },
   agent_repos_valid: { reach: 'not_a_setting' },
   agent_secret_env_valid: { reach: 'not_a_setting' },
