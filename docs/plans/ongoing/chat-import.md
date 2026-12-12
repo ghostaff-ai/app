@@ -44,11 +44,11 @@ pgTAP `chat_import.test.sql` (who may, twice is once, no push, no unread, no dig
 
 ## Tasks
 
-1. [ ] Migration and pgTAP.
-2. [ ] Parser, matching and cost in `packages/shared`.
-3. [ ] The engine's route, ffmpeg in its image.
-4. [ ] The screen, and General loading older messages.
-5. [ ] Landed.
+1. [x] Migration and pgTAP.
+2. [x] Parser, matching and cost in `packages/shared`.
+3. [x] The engine's route, ffmpeg in its image.
+4. [x] The screen, and General loading older messages.
+5. [x] Landed.
 
 ## Known limits
 
