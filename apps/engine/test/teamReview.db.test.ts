@@ -153,9 +153,18 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
     expect(await earned()).toEqual([]);
     await insert('decisions', Array.from({ length: 10 }, (_, i) => ok(20 + i, { answered_at: hoursAgo(40 - i) })));
     expect(await earned()).toEqual([{ ...step, level: 'veto', next: 'alone' }]);
-    const no = await admin.from('agent_actions').update({ status: 'rejected' }).eq('id', action);
-    if (no.error) throw no.error;
-    expect(await earned()).toEqual([]);
+    // Waiting, however old, or said no to lately, though it was made long ago: not offered. Said no to long ago: offered.
+    const daysAgo = (d: number) => hoursAgo(24 * d);
+    const left: Array<[object, number]> = [
+      [{ status: 'pending', created_at: daysAgo(61), decided_at: null }, 0],
+      [{ status: 'rejected', decided_at: daysAgo(1) }, 0],
+      [{ status: 'rejected', decided_at: daysAgo(61) }, 1],
+    ];
+    for (const [change, offered] of left) {
+      const r = await admin.from('agent_actions').update(change).eq('id', action);
+      if (r.error) throw r.error;
+      expect(await earned()).toHaveLength(offered);
+    }
     await admin.from('agent_actions').delete().eq('id', action);
   });
 

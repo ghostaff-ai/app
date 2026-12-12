@@ -2,7 +2,7 @@
 -- streaks of 2: only plain OKs, only since the level was chosen, never the main agent's, a rule nor a kind at
 -- 'alone', and only the engine asks.
 begin;
-select plan(16);
+select plan(18);
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000a', 'ana@example.com');
 insert into public.organizations (id, slug, name) values
@@ -14,9 +14,9 @@ insert into public.agents (id, org_id, name, ghost, department, member_default, 
   ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Redes', 'redes', 'marketing', 'read', false),
   ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'Dirección', 'secretaria', 'direccion', 'talk', true),
   ('30000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000002', 'Taller', 'base', 'direccion', 'talk', false);
-insert into public.trays (org_id, agent_id, name, title, actions, sha) values
+insert into public.trays (org_id, agent_id, name, title, actions, sha, created_at) values
   ('10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'piezas', 'Piezas',
-   '[{"id":"sale","label":"Que salga"},{"id":"no-sale","label":"Que no salga"}]', 's1');
+   '[{"id":"sale","label":"Que salga"},{"id":"no-sale","label":"Que no salga"}]', 's1', null);
 
 create function pg_temp.asked(agent uuid, kind text, answer text, note text, at timestamptz) returns void language sql as $$
   insert into public.decisions (org_id, agent_id, record_id, source_path, area, kind, question, context, proposed_by, created_on, answer, answer_note, answered_at, answered_by_name, answer_source)
@@ -67,6 +67,12 @@ select is(pg_temp.ready(), 'tray:piezas asks Que salga', '... those since do');
 update public.agent_autonomy set level = 'alone';
 select is(pg_temp.ready(), '', 'nothing is above «alone»');
 update public.agent_autonomy set level = 'veto';
+
+-- A tray gone and back by the same name is another one.
+update public.trays set created_at = '2026-12-08T10:00Z' where name = 'piezas';
+select is(pg_temp.ready(), '', 'a tray''s answers from before it was there are another''s');
+select pg_temp.trayed('sale', null, '2026-12-09T10:00Z') from generate_series(1, 2);
+select is(pg_temp.ready(), 'tray:piezas veto Que salga', '... its own count');
 
 -- Who asks.
 set local role authenticated;

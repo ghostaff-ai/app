@@ -4,6 +4,13 @@
 -- - autonomy_streaks: the kinds of an organisation's agents that earned a step, for the engine.
 -- - list_agent_autonomy: as 20261213000000_agent_autonomy.sql's, also answering the engine (service role), or
 --   the main agent could not propose a level in a turn nobody asked for, which reads as no person.
+-- - trays.created_at: so a tray that comes back by an old name earns its own streak. Null for those from before
+--   this, whose answers all count.
+-- - team_review_proposals: as 20261213200000_team_review.sql's, but a proposal still waiting is always remembered,
+--   and one decided from when it was decided, not from when it was made.
+
+alter table public.trays add column created_at timestamptz;
+alter table public.trays alter column created_at set default now();
 
 /**
  * The kinds whose last `streak` answers are all a plain OK, with the level each has now and the words of the
@@ -37,6 +44,7 @@ as $$
         select w.answered_at, w.action = t.actions -> 0 ->> 'id' and nullif(trim(w.note), '') is null
         from public.answers w
         where w.org_id = a.org_id and w.agent_id = a.id and w.source = 'tray' and w.tray = t.name and w.undone_at is null
+          and (t.created_at is null or w.answered_at > t.created_at)
       ) x
       where s.updated_at is null or x.answered_at > s.updated_at
       -- The record keeps minutes: of two answers in the same one, the one that breaks the streak goes first.
@@ -76,3 +84,20 @@ as $$
 $$;
 
 grant execute on function public.list_agent_autonomy(uuid) to service_role;
+
+create or replace function public.team_review_proposals(target_org uuid, since timestamptz)
+returns table (tool text, input jsonb, label text, status text, created_at timestamptz, decided_at timestamptz)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select a.tool, a.input, a.label, a.status, a.created_at, a.decided_at
+  from public.agent_actions a
+  join public.messages m on m.id = a.message_id
+  join public.agent_routines r on r.id = m.routine_id
+  where a.org_id = target_org
+    and r.duty is not null
+    and (a.status = 'pending' or coalesce(a.decided_at, a.created_at) >= since)
+  order by a.created_at desc;
+$$;

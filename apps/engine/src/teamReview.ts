@@ -165,19 +165,22 @@ export function subjectOf(tool: string, input: Record<string, unknown>): Record<
   return ids.length ? Object.fromEntries(ids) : input;
 }
 
-/** Why a review may not raise how much an agent decides alone, or null: only by the step its streak earned. */
+/**
+ * Why a turn nobody asked for may not raise how much an agent decides alone, or null: only the weekly review may,
+ * by the step a streak earned. `agents` is what that review read; none in any other turn.
+ */
 export function unearnedRaise(agents: AgentHealth[], tool: string, input: Record<string, unknown>): string | null {
   if (tool !== AUTONOMY_TOOL || (input.level !== 'veto' && input.level !== 'alone')) return null;
   const step = agents.find((a) => a.id === input.agent_id)?.earned.find((e) => e.kind === input.kind);
   if (step?.next === input.level) return null;
   return step
     ? `Se sube de un paso en un paso: aquí solo puedes proponer «${step.next}».`
-    : `En un repaso solo propones que un agente decida más solo donde lo dice earned_autonomy: ahí no lleva ${AUTONOMY_STREAK} OK seguidos. Si crees que conviene otro cambio, cuéntalo en tu mensaje.`;
+    : `Sin que nadie te lo pida, solo en el repaso semanal propones que un agente decida más solo, y solo donde lo dice earned_autonomy, con ${AUTONOMY_STREAK} OK seguidos: aquí no. Si crees que conviene otro cambio, cuéntalo en tu mensaje.`;
 }
 
-/** Checks a review's proposal against what it read of the team and what the reviews proposed before. */
-export async function checkProposal(store: TeamStore, orgId: string, report: TeamReport, tool: string, input: Record<string, unknown>, now: Date): Promise<string | null> {
-  const unearned = unearnedRaise(report.agents, tool, input);
+/** Checks a review's proposal against the steps `agents` earned and what the reviews proposed before. */
+export async function checkProposal(store: TeamStore, orgId: string, agents: AgentHealth[], tool: string, input: Record<string, unknown>, now: Date): Promise<string | null> {
+  const unearned = unearnedRaise(agents, tool, input);
   if (unearned) return unearned;
   return proposalRefusal(await store.proposals(orgId, new Date(now.getTime() - NO_AGAIN_DAYS * DAY_MS)), tool, input, now);
 }

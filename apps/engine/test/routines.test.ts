@@ -579,6 +579,23 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
       },
     });
     await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
+    // Neither the daily review nor a person's scheduled task raises it, streak or not.
+    for (const other of [daily, routine({ agentId: DIRECCION })]) {
+      let out: unknown;
+      const failed = health(1);
+      failed.agents[0]!.earned = report.agents[0]!.earned;
+      const o = setup({
+        routines: [other],
+        team: store(withDireccion(failed)),
+        orgReader: reader,
+        act: async (req) => {
+          out = await req.tools.run('settings_agent_autonomy', { agent_id: FINANZAS, kind: 'tray:piezas', level: 'veto' });
+        },
+      });
+      await startRoutines(o.chatDeps, o.jobDeps, o.store, friday9);
+      expect(out).toMatchObject({ isError: true, content: expect.stringContaining('solo en el repaso semanal') });
+      expect(o.proposed).toEqual([]);
+    }
     expect(outs).toMatchObject([{ isError: true, content: expect.stringContaining('solo puedes proponer «veto»') }, { isError: false }]);
     expect(t.proposed).toMatchObject([{ input: { kind: 'tray:piezas', level: 'veto' }, decider: 'owner' }]);
   });
