@@ -10,13 +10,15 @@
 // leaves nothing behind. One whose creator left, or can no longer talk to the
 // agent, is paused, and the main agent says so in its chat (decision 5).
 
-import { firedBetween, type Routine } from '@ghostaff/shared';
+import { firedBetween, type Routine, type TeamDuty } from '@ghostaff/shared';
+import { isMainAgent } from '@ghostaff/shared/services';
 import { ROUTINE_COLUMNS, routineFromRow, type RoutineRow } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { answerRoutine, type ChatAgent, type ChatDeps, type ChatThreadHead } from './chat';
+import { answerRoutine, type ChatAgent, type ChatDeps, type ChatThreadHead, type RoutineAsk } from './chat';
 import type { JobDeps } from './jobs';
 import { askRunner, NOTHING_NEW } from './runner';
 import { log } from './log';
+import { reviewHeld } from './teamReview';
 
 /** The database as routines need it (service role). */
 export interface RoutineStore {
@@ -64,6 +66,7 @@ export async function startRoutines(chat: ChatDeps, deps: JobDeps, store: Routin
 async function fire(chat: ChatDeps, deps: JobDeps, store: RoutineStore, r: Routine, now: Date): Promise<boolean> {
   const agent = await chat.chat.agent(r.agentId);
   if (!agent || agent.runner === 'ordago_job') return false;
+  if (r.duty) return review(chat, deps, store, r, r.duty, agent, now);
   const creator = r.createdBy ? await store.creator(r) : null;
   if (!r.createdBy || !creator) {
     await store.pause(r.id, 'creator_gone');
@@ -92,7 +95,31 @@ async function fire(chat: ChatDeps, deps: JobDeps, store: RoutineStore, r: Routi
   return true;
 }
 
-async function answerInChat(chat: ChatDeps, deps: JobDeps, r: Routine, agent: ChatAgent, thread: ChatThreadHead, replyId: string, from: string) {
+/**
+ * One of Dirección's reviews of the team (teamReview.ts): the organisation's, so no creator to check. It reads
+ * how the team did, and a quiet day, a team of Dirección alone or no working AI account costs no turn; else it answers in Dirección's chat, whatever its runner,
+ * with the settings tools as every member sees them. True when it started an answer.
+ */
+async function review(chat: ChatDeps, deps: JobDeps, store: RoutineStore, r: Routine, duty: TeamDuty, agent: ChatAgent, now: Date): Promise<boolean> {
+  if (!chat.team || !isMainAgent(agent)) return false;
+  const report = await chat.team.report(r.orgId, now);
+  const held = reviewHeld(duty, report);
+  if (held) {
+    log.info('engine.routine.review.held', { orgId: r.orgId, routineId: r.id, why: held });
+    return false;
+  }
+  const threadId = await chat.chat.agentChat(agent.id);
+  const thread: ChatThreadHead = { id: threadId, orgId: agent.orgId, agentId: agent.id, title: agent.name };
+  const replyId = await chat.chat.startReply(thread, agent, ['Repasando el equipo'], { routineId: r.id });
+  if (!replyId) {
+    await store.claim(r.id, now.toISOString(), new Date(r.lastFiredAt));
+    return false;
+  }
+  await answerInChat(chat, deps, r, agent, thread, replyId, 'Ghostaff', { kind: duty, report });
+  return true;
+}
+
+async function answerInChat(chat: ChatDeps, deps: JobDeps, r: Routine, agent: ChatAgent, thread: ChatThreadHead, replyId: string, from: string, duty?: RoutineAsk['duty']) {
   const runId = await deps.jobs.startRun({
     orgId: agent.orgId,
     agentId: agent.id,
@@ -102,7 +129,7 @@ async function answerInChat(chat: ChatDeps, deps: JobDeps, r: Routine, agent: Ch
     threadId: thread.id,
     messageId: replyId,
   });
-  const out = await answerRoutine(chat, thread, agent, replyId, { id: r.id, title: r.title, instruction: r.instruction, from, userId: r.createdBy!, checkIn: r.checkIn });
+  const out = await answerRoutine(chat, thread, agent, replyId, { id: r.id, title: r.title, instruction: r.instruction, from, userId: r.createdBy, checkIn: r.checkIn, duty });
   // A proposal it made stays, whatever it said: its card is in its message (agent-settings.md, decision 8).
   if (out.ok && isNothingNew(out.text) && !out.cards) {
     await chat.chat.deleteMessage(replyId);

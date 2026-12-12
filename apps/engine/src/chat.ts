@@ -18,8 +18,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type AgentGhost, atLimit, type ChatMessage, interviewProgress, isDocumentPart, isForwardPart, isVoicePart, type Limits, MAIN_AGENT_NAME, messageText, type OrganizationKind, splitMentions, type TokenUsage } from '@ghostaff/shared';
 import type { AccountAskPart, ActionPart, BlocksPart, DecisionPart, EditableField, GuidePart, KeyAskPart, QuickRepliesPart, WayInPart } from '@ghostaff/shared';
-import type { CheckInKey } from '@ghostaff/shared';
+import type { CheckInKey, TeamDuty } from '@ghostaff/shared';
 import { checkInLine } from './checkIns';
+import { checkProposal, dutyLine, type TeamReport, type TeamStore } from './teamReview';
 import { wayTools, type WaysInStore, WAYS_LINE } from './waysIn';
 import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, proposeDecision, WITHDRAW_TOOL, withdrawDecision } from './decisionAsks';
 import { ASK_TOOL, askResumable, type AskStore, askTools, proposeAsk } from './accountAsks';
@@ -328,6 +329,8 @@ export interface ChatDeps {
   guides?: GuideStore;
   /** An agent asking a person to decide (decisionAsks.ts); without it agents ask in their text. */
   decisions?: DecisionOpener;
+  /** Dirección's reviews of the team (teamReview.ts): how the team did, and what the reviews proposed before. */
+  team?: TeamStore;
   /** The organisation's memory in the record (memory.ts); without it, or without a record in our store, agents have none. */
   memory?: MemoryDeps;
   /** The record's copy, read from chat (recordTools.ts); without it, or without a record (`memory.repoFor`), no record tools. */
@@ -865,8 +868,12 @@ async function writeReply(
   system: string,
   turns: ModelTurn[],
   given: AgentTools,
-  /** `unasked`: a routine's turn, which nobody is in front of: what it proposes is nobody's request, for an owner. */
-  who: { threadId: string; userId: string; unasked?: boolean },
+  /**
+   * `userId`: whoever it answers, null for nobody (one of Dirección's reviews). `unasked`: a routine's turn, which
+   * nobody is in front of: what it proposes is nobody's request, for an owner. `gate`: why a proposal is refused
+   * before it becomes a card, or null.
+   */
+  who: { threadId: string; userId: string | null; unasked?: boolean; gate?: (tool: string, input: Record<string, unknown>) => Promise<string | null> },
   first = 'Leyendo la conversación',
   /** A person's message waits for it (answerWaiting): every account at its limit pauses it instead of failing it. */
   opts: { pauseAtLimit?: boolean } = {},
@@ -885,6 +892,12 @@ async function writeReply(
   const showCards = () => {
     const snapshot = text;
     pending = pending.then(() => deps.chat.updateReply(replyId, withCards(snapshot))).catch(() => {});
+  };
+  let proposals: Promise<unknown> = Promise.resolve();
+  const proposing = <T>(f: () => Promise<T>): Promise<T> => {
+    const run = proposals.then(f, f);
+    proposals = run.catch(() => {});
+    return run;
   };
   const stop = new AbortController();
   const replyStopped = deps.chat.replyStopped?.bind(deps.chat);
@@ -947,7 +960,9 @@ async function writeReply(
         }
         return drawn.outcome;
       }
-      if (name === GUIDE_TOOL && deps.guides) {
+      // A guide or an ask is for the person the reply answers: a review answers nobody.
+      if ((name === GUIDE_TOOL || name === ASK_TOOL) && !who.userId) return { content: 'Eso se le pide a una persona, y en este turno no te ha escrito nadie: cuéntalo en tu mensaje.', isError: true };
+      if (name === GUIDE_TOOL && deps.guides && who.userId) {
         if (await stoppedYet()) return STOPPED_TOOL;
         const started = await proposeGuide(
           deps.guides,
@@ -961,7 +976,7 @@ async function writeReply(
         }
         return started.outcome;
       }
-      if (name === ASK_TOOL && deps.asks) {
+      if (name === ASK_TOOL && deps.asks && who.userId) {
         if (await stoppedYet()) return STOPPED_TOOL;
         const asked = await proposeAsk(
           deps.asks,
@@ -1025,51 +1040,58 @@ async function writeReply(
       if (typeof input !== 'object' || input === null || Array.isArray(input)) {
         return { content: 'La entrada de la herramienta tiene que ser un objeto.', isError: true };
       }
-      if (cards.filter((c) => c.type === 'action').length >= 5) return { content: 'Ya hay cinco propuestas en este mensaje: espera a que se decidan.', isError: true };
-      let described: { label: string; preview: string; decider?: 'owner' | 'requester' } | null = null;
-      try {
-        described = (await tools.describe?.(name, input as Record<string, unknown>)) ?? null;
-      } catch (e) {
-        return { content: e instanceof Error && e.message ? e.message : 'La propuesta no es válida.', isError: true };
-      }
-      const label = (described?.label ?? tools.actionFor(name)).slice(0, 200);
-      const decider = described?.decider ?? 'owner';
-      // Nobody asked: what only the person who asks may approve has nobody to approve it.
-      if (who.unasked && decider === 'requester') return { content: 'Esto solo lo aprueba quien lo pide, y en este turno no te ha escrito nadie: propónselo cuando te lo pida.', isError: true };
-      if (await stoppedYet()) return STOPPED_TOOL;
-      // The database refuses a proposal on a reply stopped meanwhile (agent_actions_not_on_stopped).
-      let actionId: string;
-      try {
-        actionId = await deps.chat.proposeAction({
-          orgId: agent.orgId,
-          threadId: who.threadId,
-          messageId: replyId,
-          agentId: agent.id,
-          tool: name,
-          input: input as Record<string, unknown>,
-          label,
-          requestedBy: who.unasked ? null : who.userId,
-          decider,
-        });
-      } catch (e) {
+      // One proposal at a time: tools may run together, and the limits below count what was proposed before.
+      return proposing(async () => {
+        if (cards.filter((c) => c.type === 'action').length >= 5) return { content: 'Ya hay cinco propuestas en este mensaje: espera a que se decidan.', isError: true };
+        let described: { label: string; preview: string; decider?: 'owner' | 'requester' } | null = null;
+        try {
+          described = (await tools.describe?.(name, input as Record<string, unknown>)) ?? null;
+        } catch (e) {
+          return { content: e instanceof Error && e.message ? e.message : 'La propuesta no es válida.', isError: true };
+        }
+        if (who.gate) {
+          const refused = await who.gate(name, input as Record<string, unknown>);
+          if (refused) return { content: refused, isError: true };
+        }
+        const label = (described?.label ?? tools.actionFor(name)).slice(0, 200);
+        const decider = described?.decider ?? 'owner';
+        // Nobody asked: what only the person who asks may approve has nobody to approve it.
+        if (who.unasked && decider === 'requester') return { content: 'Esto solo lo aprueba quien lo pide, y en este turno no te ha escrito nadie: propónselo cuando te lo pida.', isError: true };
         if (await stoppedYet()) return STOPPED_TOOL;
-        throw e;
-      }
-      cards.push({
-        type: 'action',
-        actionId,
-        label,
-        preview: described ? described.preview : previewOf(input),
-        status: 'pending',
-        ...(decider === 'requester' ? { decider, requestedBy: who.userId } : {}),
-        ...editableCard(tools, name, input as Record<string, unknown>),
+        // The database refuses a proposal on a reply stopped meanwhile (agent_actions_not_on_stopped).
+        let actionId: string;
+        try {
+          actionId = await deps.chat.proposeAction({
+            orgId: agent.orgId,
+            threadId: who.threadId,
+            messageId: replyId,
+            agentId: agent.id,
+            tool: name,
+            input: input as Record<string, unknown>,
+            label,
+            requestedBy: who.unasked ? null : who.userId,
+            decider,
+          });
+        } catch (e) {
+          if (await stoppedYet()) return STOPPED_TOOL;
+          throw e;
+        }
+        cards.push({
+          type: 'action',
+          actionId,
+          label,
+          preview: described ? described.preview : previewOf(input),
+          status: 'pending',
+          ...(decider === 'requester' && who.userId ? { decider, requestedBy: who.userId } : {}),
+          ...editableCard(tools, name, input as Record<string, unknown>),
+        });
+        showCards();
+        const approver = decider === 'requester' ? 'la persona que la ha pedido' : 'quien es propietario';
+        return {
+          content: `Propuesta guardada, pendiente de aprobación: «${label}». No está hecha: ${approver} la aprueba o la rechaza en esta conversación. Dilo así; no digas que ya está hecho.`,
+          isError: false,
+        };
       });
-      showCards();
-      const approver = decider === 'requester' ? 'la persona que la ha pedido' : 'quien es propietario';
-      return {
-        content: `Propuesta guardada, pendiente de aprobación: «${label}». No está hecha: ${approver} la aprueba o la rechaza en esta conversación. Dilo así; no digas que ya está hecho.`,
-        isError: false,
-      };
     },
   };
   try {
@@ -1326,8 +1348,9 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       const jobs = deps.jobs;
       mine = mergeTools(mine, deepTools(who, (agent, brief) => delegateRun(deps, jobs, thread, agent, userId, brief)));
     }
-    if (deps.asks) mine = mergeTools(mine, askTools(org.previewConnectors));
-    if (deps.guides) mine = mergeTools(mine, GUIDE_TOOLS);
+    // Asking for an account or starting a guide is for the person the reply answers: none when it answers nobody.
+    if (deps.asks && userId) mine = mergeTools(mine, askTools(org.previewConnectors));
+    if (deps.guides && userId) mine = mergeTools(mine, GUIDE_TOOLS);
     if (deps.decisions) mine = mergeTools(mine, DECISION_TOOLS);
     if (deps.links) mine = mergeTools(mine, deps.links);
     // The main agent's interview of its space, in its own chat (interview.ts): its tools, and where it stands.
@@ -1403,8 +1426,8 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       routineDeep,
       ownDeep,
       routines: asked,
-      canAsk: !!deps.asks,
-      canGuide: !!deps.guides,
+      canAsk: !!deps.asks && !!userId,
+      canGuide: !!deps.guides && !!userId,
       canDecide: !!deps.decisions,
       memory,
       record: reads,
@@ -1696,6 +1719,18 @@ async function goOn(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, wa
 }
 
 /** A routine of a chat agent, as the turn needs it (routines.ts). */
+/** A review's proposals checked against what the reviews proposed before; a store that fails refuses, saying so. */
+function teamGate(store: TeamStore, orgId: string, now: () => Date) {
+  return async (tool: string, input: Record<string, unknown>): Promise<string | null> => {
+    try {
+      return await checkProposal(store, orgId, tool, input, now());
+    } catch (e) {
+      log.error('engine.chat.review.proposals.failed', { error: nameOnly(e) });
+      return 'Ahora no puedo comprobar lo que propusiste antes: cuéntalo en tu mensaje y no lo propongas en este repaso.';
+    }
+  };
+}
+
 export interface RoutineAsk {
   /** The routine: a run it launches is its own (runner.ts delegateRun). */
   id: string;
@@ -1703,10 +1738,12 @@ export interface RoutineAsk {
   instruction: string;
   /** Who made it, as they sign in the chat. */
   from: string;
-  /** Who made it: their routine's cards are theirs to decide. */
-  userId: string;
+  /** Who made it: their routine's cards are theirs to decide. Null for one of Dirección's reviews, which is nobody's. */
+  userId: string | null;
   /** Set when it is one of Dirección's questions (checkIns.ts): it asks instead of doing a task. */
   checkIn?: CheckInKey | null;
+  /** Set when it is one of Dirección's reviews of the team (teamReview.ts), with how the team did. */
+  duty?: { kind: TeamDuty; report: TeamReport };
 }
 
 /**
@@ -1719,10 +1756,12 @@ export interface RoutineAsk {
 export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, replyId: string, ask: RoutineAsk): Promise<{ text: string; ok: boolean; cards?: number }> {
   const { reachOf } = await orgReach(deps, agent.orgId);
   // One of Dirección's questions asks; only a task may be worked on in depth.
-  const mine = await reachOf(agent, undefined, { userId: ask.userId }, thread, ask.checkIn ? undefined : { id: ask.id, messageId: replyId });
+  const mine = await reachOf(agent, undefined, ask.userId ? { userId: ask.userId } : undefined, thread, ask.checkIn ? undefined : { id: ask.id, messageId: replyId });
   const turns = await turnsOf(deps, thread.id, agent.id);
   const now = new Date(deps.now ? deps.now() : Date.now());
-  const line = ask.checkIn
+  const line = ask.duty
+    ? dutyLine(ask.duty.kind, ask.instruction, ask.duty.report, stampOf(now.toISOString()), NOTHING_NEW)
+    : ask.checkIn
     ? checkInLine(ask.checkIn, ask.from, stampOf(now.toISOString()))
     : `${ask.from} (${stampOf(now.toISOString())}): ${ask.instruction}\n\n` +
       `(Es su tarea programada «${ask.title}»: te la ha lanzado su horario y nadie está esperando delante. ` +
@@ -1737,8 +1776,14 @@ export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agen
     mine.system,
     turns,
     mine.tools,
-    { threadId: thread.id, userId: ask.userId, unasked: true },
-    ask.checkIn ? 'Preparando la pregunta' : 'Con tu tarea programada',
+    {
+      threadId: thread.id,
+      userId: ask.userId,
+      unasked: true,
+      // A review's proposals answer to what the reviews proposed before (teamReview.ts), not to the prompt alone.
+      ...(ask.duty && deps.team ? { gate: teamGate(deps.team, agent.orgId, () => new Date(deps.now ? deps.now() : Date.now())) } : {}),
+    },
+    ask.duty ? 'Repasando el equipo' : ask.checkIn ? 'Preparando la pregunta' : 'Con tu tarea programada',
   );
   await summarizeIfLong(deps, thread, agent);
   return said;

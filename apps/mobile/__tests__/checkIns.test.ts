@@ -17,6 +17,7 @@ const routine = (over: Partial<Routine>): Routine => ({
   paused: false,
   pausedReason: null,
   checkIn: 'sueno',
+  duty: null,
   lastFiredAt: '',
   createdAt: '',
   ...over,

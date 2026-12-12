@@ -192,7 +192,7 @@ export default function Routine() {
       {existing && !question ? (
         <View className="mt-3 gap-3">
           <Button label={existing.paused ? 'Reanudar' : 'Pausar'} variant="secondary" onPress={() => void pause()} disabled={busy} />
-          {confirming ? (
+          {existing.duty ? null : confirming ? (
             <>
               <Button testID="routine-delete-confirm" label="Sí, borrar la tarea programada" variant="danger" onPress={() => void remove()} busy={busy} />
               <Button label="Cancelar" variant="plain" onPress={() => setConfirming(false)} />

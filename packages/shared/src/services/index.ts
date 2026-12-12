@@ -40,7 +40,7 @@ import type {
 } from '../models';
 import { ACTION_KIND, PROPOSAL_KIND } from '../models';
 import { type ChatMessage, type ChatThread, type DocumentPart, isDecisionQuotePart, type MessagePart, type OrgMember, type Reaction, waveformToDigits } from '../chat';
-import type { Routine, RoutineWhen, Weekday } from '../routines';
+import { isTeamDuty, type Routine, type RoutineWhen, type Weekday } from '../routines';
 import type { AgentDraft, RoutineDraft } from '../agentDrafts';
 import { INTERVIEW_STATUSES, type InterviewStatus, type SpaceInterview } from '../interview';
 import { checkInOf, isCheckInKey, type CheckInKey } from '../checkIns';
@@ -2905,6 +2905,7 @@ export interface RoutineRow {
   paused: boolean;
   paused_reason: Routine['pausedReason'];
   check_in?: string | null;
+  duty?: string | null;
   last_fired_at: string;
   created_at: string;
 }
@@ -2926,13 +2927,14 @@ export function routineFromRow(r: RoutineRow): Routine {
     paused: r.paused,
     pausedReason: r.paused_reason ?? null,
     checkIn: isCheckInKey(r.check_in) ? r.check_in : null,
+    duty: isTeamDuty(r.duty) ? r.duty : null,
     lastFiredAt: r.last_fired_at,
     createdAt: r.created_at,
   };
 }
 
 export const ROUTINE_COLUMNS =
-  'id, org_id, agent_id, created_by, title, instruction, kind, weekdays, month_day, hour, minute, timezone, paused, paused_reason, check_in, last_fired_at, created_at';
+  'id, org_id, agent_id, created_by, title, instruction, kind, weekdays, month_day, hour, minute, timezone, paused, paused_reason, check_in, duty, last_fired_at, created_at';
 
 /** The routines the person sees in an organisation (or with one agent), oldest first. */
 export async function listRoutines(client: SupabaseClient, orgId: string, agentId?: string): Promise<Routine[]> {

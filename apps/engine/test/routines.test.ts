@@ -1,11 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Routine } from '@ghostaff/shared';
 import { describe, expect, it } from 'vitest';
+import { ASK_TOOL, type AskStore } from '../src/accountAsks';
 import type { ChatAgent, ChatDeps, ChatStore, ChatThreadHead, ModelTurn, Writer } from '../src/chat';
 import { BRING_TOOL, DEEP_TOOL, RUNS_TOOL } from '../src/delegation';
 import type { AgentJob, JobDeps, JobStore, RunRecord } from '../src/jobs';
 import { isNothingNew, type RoutineStore, startRoutines } from '../src/routines';
 import { composePrompt, type RunnerAgent, type RunnerStore } from '../src/runner';
+import { type PastProposal, type TeamReport, type TeamStore } from '../src/teamReview';
 import { type AgentTools, NO_TOOLS } from '../src/tools';
 import { aiSecretName, MemoryVault } from '../src/vault';
 
@@ -62,6 +64,7 @@ const routine = (over: Partial<Routine> = {}): Routine => ({
   paused: false,
   pausedReason: null,
   checkIn: null,
+  duty: null,
   lastFiredAt: lastWeek,
   createdAt: lastWeek,
   ...over,
@@ -78,6 +81,8 @@ function setup(
     act?: (req: WriterRequest) => Promise<void>;
     /** The organisation's connected accounts' tools. */
     tools?: AgentTools;
+    /** Dirección's reviews' store. */
+    team?: TeamStore;
   } = {},
 ) {
   const routines = new Map((opts.routines ?? [routine()]).map((r) => [r.id, { ...r }]));
@@ -137,6 +142,7 @@ function setup(
       throw new Error('a routine reads as nobody');
     },
     orgReader: opts.orgReader,
+    team: opts.team,
   };
   const jobs: JobStore = {
     job: async () => null,
@@ -449,5 +455,153 @@ describe("Dirección proposing settings on its own, in its routine's turn (agent
     await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
     expect(out).toMatchObject({ isError: true, content: expect.stringContaining('no te ha escrito nadie') });
     expect(t.proposed).toEqual([]);
+  });
+});
+
+describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
+  const daily = routine({ id: '50000000-0000-0000-0000-0000000000d1', agentId: DIRECCION, createdBy: null, duty: 'team_daily', title: 'Repaso diario del equipo', instruction: 'Mira lo que falló.' });
+  const weekly = routine({ id: '50000000-0000-0000-0000-0000000000w1', agentId: DIRECCION, createdBy: null, duty: 'team_weekly', title: 'Repaso semanal del equipo', instruction: 'Mira la forma del equipo.' });
+  const health = (failed: number): TeamReport => ({
+    agents: [
+      {
+        id: FINANZAS,
+        name: 'Finanzas',
+        department: 'finanzas',
+        runs: 'chat_only',
+        timetable: null,
+        answersTo: 'Bea',
+        lastRunAt: null,
+        day: { done: 0, failed, skipped: 0 },
+        week: { done: 0, failed, skipped: 0 },
+        failures: failed ? [{ at: '2026-11-27T03:00:00Z', said: 'No había cuenta de Claude' }] : [],
+        skippedWhy: {},
+        daySkippedWhy: [],
+        idle: false,
+        decisionsWaiting: 0,
+        oldestWaitingDays: null,
+      },
+    ],
+    aiAccounts: [{ name: 'Claude', status: 'ok', why: null, limits: null }],
+    proposals: [],
+  });
+  const withDireccion = (r: TeamReport): TeamReport => ({ ...r, agents: [{ ...r.agents[0]!, id: DIRECCION, name: 'Dirección', day: { done: 0, failed: 0, skipped: 0 } }, ...r.agents] });
+  const store = (report: TeamReport, past: PastProposal[] = []): TeamStore & { asked: string[] } => {
+    const asked: string[] = [];
+    return {
+      asked,
+      report: async (orgId) => (asked.push(orgId), report),
+      proposals: async () => past,
+    };
+  };
+  const engineClient = {} as SupabaseClient;
+
+  it('costs no turn on a quiet day, and is nobody\'s: nobody leaving pauses it', async () => {
+    const team = store(health(0));
+    const t = setup({ routines: [daily], team, orgReader: engineClient, creator: null });
+    expect(await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9)).toBe(0);
+    expect(team.asked).toEqual([ORG]);
+    expect(t.replies).toEqual([]);
+    expect(t.asked).toEqual([]);
+    expect(t.paused).toEqual([]);
+  });
+
+  it('answers in Dirección\'s chat with how the team did, proposing for the owners, as nobody', async () => {
+    const t = setup({ routines: [daily], team: store(health(1)), orgReader: engineClient, creator: null, says: 'Finanzas falló anoche: no había cuenta de Claude.' });
+    t.chatDeps.asks = {} as AskStore;
+    expect(await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9)).toBe(1);
+    expect(t.replies).toEqual([{ id: 'reply-1', routineId: daily.id, thread: `chat-${DIRECCION}` }]);
+    const turn = t.asked[0]!.messages.at(-1)!.content as string;
+    expect(turn).toContain('repaso diario');
+    expect(turn).toContain('No había cuenta de Claude');
+    expect(turn).toContain('Mira lo que falló.');
+    expect(t.asked[0]!.tools).toEqual(expect.arrayContaining(['settings_read', 'settings_agent_reports_to']));
+    expect(t.asked[0]!.tools).not.toContain(ASK_TOOL);
+    expect(t.asked[0]!.system).toContain('En este turno no te ha escrito nadie');
+    expect([...t.runs.values()]).toMatchObject([{ origin: 'routine', routineId: daily.id, requestedBy: null, state: 'done' }]);
+  });
+
+  it('looks at the team every week, even on a quiet one, and in the chat whatever Dirección runs on', async () => {
+    const t = setup({ routines: [{ ...weekly, weekdays: [5] }], team: store(withDireccion(health(0))), orgReader: engineClient });
+    expect(await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9)).toBe(1);
+    expect(t.asked[0]!.messages.at(-1)!.content).toContain('repaso semanal');
+    expect(t.launched).toEqual([]);
+  });
+
+  it('is only the main agent\'s', async () => {
+    const team = store(health(1));
+    const t = setup({ routines: [{ ...daily, agentId: FINANZAS }], team, orgReader: engineClient });
+    expect(await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9)).toBe(0);
+    expect(team.asked).toEqual([]);
+  });
+
+  it('is held to what the reviews proposed before: a third proposal in a week is refused before it is a card', async () => {
+    const past: PastProposal[] = [0, 1].map((i) => ({
+      tool: 'settings_remove_agent',
+      input: { agent_id: `a${i}` },
+      label: 'x',
+      status: 'rejected',
+      createdAt: new Date(friday9.getTime() - (i + 1) * 86_400_000).toISOString(),
+      decidedAt: null,
+    }));
+    let out: unknown;
+    const t = setup({
+      routines: [daily],
+      team: store(health(1), past),
+      orgReader: engineClient,
+      act: async (req) => {
+        out = await req.tools.run('settings_create_agent', { name: 'Ventas', description: 'Lleva los pedidos.', ghost: 'base', department: 'marketing' });
+      },
+    });
+    t.chatDeps.now = () => friday9.getTime();
+    await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
+    expect(out).toMatchObject({ isError: true, content: expect.stringContaining('2 propuestas esta semana') });
+    expect(t.proposed).toEqual([]);
+  });
+
+  it('takes no turn without a working AI account, nor a weekly one for a team of Dirección alone', async () => {
+    const none = setup({ routines: [daily], team: store({ ...health(1), aiAccounts: [] }), orgReader: engineClient });
+    expect(await startRoutines(none.chatDeps, none.jobDeps, none.store, friday9)).toBe(0);
+    const alone = setup({ routines: [{ ...weekly, weekdays: [5] }], team: store({ ...health(0), agents: [] }), orgReader: engineClient });
+    expect(await startRoutines(alone.chatDeps, alone.jobDeps, alone.store, friday9)).toBe(0);
+    expect([...none.asked, ...alone.asked]).toEqual([]);
+  });
+
+  it('counts proposals made at once in the same turn: the second of two allowed in a week waits for the first', async () => {
+    const past: PastProposal[] = [
+      { tool: 'settings_remove_agent', input: { agent_id: 'a0' }, label: 'x', status: 'rejected', createdAt: new Date(friday9.getTime() - 86_400_000).toISOString(), decidedAt: null },
+    ];
+    const outs: unknown[] = [];
+    const team: TeamStore = {
+      report: async () => health(1),
+      // What the reviews proposed before, and what this turn has proposed since.
+      proposals: async () => [...past, ...t.proposed.map((p) => ({ tool: p.tool, input: p.input, label: p.label, status: 'pending' as const, createdAt: friday9.toISOString(), decidedAt: null }))],
+    };
+    const t = setup({
+      routines: [daily],
+      team,
+      orgReader: engineClient,
+      act: async (req) => {
+        const one = { name: 'Ventas', description: 'Lleva los pedidos.', ghost: 'base', department: 'marketing' };
+        const two = { name: 'Cuentas', description: 'Lleva las cuentas.', ghost: 'base', department: 'finanzas' };
+        outs.push(...(await Promise.all([req.tools.run('settings_create_agent', one), req.tools.run('settings_create_agent', two)])));
+      },
+    });
+    t.chatDeps.now = () => friday9.getTime();
+    await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
+    expect(t.proposed).toHaveLength(1);
+    expect(outs).toEqual(expect.arrayContaining([expect.objectContaining({ isError: true, content: expect.stringContaining('2 propuestas esta semana') })]));
+  });
+
+  it('lets a first proposal through, for an owner', async () => {
+    const t = setup({
+      routines: [daily],
+      team: store(health(1)),
+      orgReader: engineClient,
+      act: async (req) => {
+        await req.tools.run('settings_create_agent', { name: 'Ventas', description: 'Lleva los pedidos.', ghost: 'base', department: 'marketing' });
+      },
+    });
+    await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
+    expect(t.proposed).toMatchObject([{ tool: 'settings_create_agent', requestedBy: null, decider: 'owner' }]);
   });
 });

@@ -93,7 +93,7 @@ select throws_ok($$ select public.update_routine((select id from ids where name 
 
 -- Ana, an owner.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
-select is((select count(*) from public.agent_routines), 10::bigint, 'an owner sees every routine');
+select is((select count(*) from public.agent_routines where duty is null), 10::bigint, 'an owner sees every routine (besides the main agent''s reviews of the team)');
 select lives_ok($$ select public.set_routine_paused((select id from ids where name = 'bea'), true) $$, '... pauses a member''s');
 select lives_ok($$ select public.set_routine_paused((select id from ids where name = 'bea'), false) $$, '... and resumes it');
 

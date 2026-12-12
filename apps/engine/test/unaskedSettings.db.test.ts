@@ -64,9 +64,11 @@ describe.skipIf(!url || !key)('the main agent proposing on its own, on Postgres'
 
   it('leaves out the routines of an agent some member may not see', async () => {
     const tools = unaskedSettingsTools(admin, orgId, main, true);
-    const read = JSON.parse((await tools.run('settings_read', {})).content as string) as { routines: unknown[] };
-    expect(read.routines).toEqual([]);
-    expect(JSON.parse((await tools.run('settings_read_routines', {})).content as string)).toEqual([]);
+    // Besides Dirección's reviews of the team, which every member sees.
+    const titles = (rs: Array<{ title: string }>) => rs.map((r) => r.title).filter((t) => !t.startsWith('Repaso'));
+    const read = JSON.parse((await tools.run('settings_read', {})).content as string) as { routines: Array<{ title: string }> };
+    expect(titles(read.routines)).toEqual([]);
+    expect(titles(JSON.parse((await tools.run('settings_read_routines', {})).content as string))).toEqual([]);
     await expect(tools.describe!('settings_pause_routine', { routine_id: hiddenRoutine, paused: true })).rejects.toThrow(/ninguna tarea programada/);
   });
 
@@ -81,6 +83,6 @@ describe.skipIf(!url || !key)('the main agent proposing on its own, on Postgres'
     const read = await unaskedSettingsTools(admin, orgId, main, true).run('settings_read', {});
     const said = JSON.parse(read.content as string) as { agents: Array<{ name: string }>; routines: Array<{ title: string }> };
     expect(said.agents.map((a) => a.name).sort()).toEqual(['Cuentas', 'Dirección', 'Redes']);
-    expect(said.routines.map((r) => r.title)).toEqual(['Cierre']);
+    expect(said.routines.map((r) => r.title).filter((t) => !t.startsWith('Repaso'))).toEqual(['Cierre']);
   });
 });
