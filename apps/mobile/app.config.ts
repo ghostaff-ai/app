@@ -166,6 +166,8 @@ const config: ExpoConfig = {
           extraProguardRules: [
             '-keep class expo.modules.gl.** { *; }',
             '-keepclassmembers class * { <init>(android.content.Context, expo.modules.kotlin.AppContext); }',
+            // The tab-hold module finds the bottom bar's tabs by this class's name (modules/tab-hold).
+            '-keepnames class com.google.android.material.navigation.NavigationBarMenuView',
           ].join('\n'),
         },
       },
