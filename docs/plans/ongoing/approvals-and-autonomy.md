@@ -36,7 +36,7 @@ Two ways out, both wrong for the long term:
 
 ## PRs
 
-1. **The record of answers, and the key to read it** (done). `answers` (`20261212600000_answers_record.sql`):
+1. **The record of answers, and the key to read it** (done). `answers` (`20261212700000_answers_record.sql`):
    a row per answer given in the app, to a decision (its id and record id) or a tray item (the tray's name and
    the item's id in its file), with who, when, the action or option and the note; written by `answer_decision`
    and `answer_tray_item` in the same call, marked `undone_at` by their undo, never touched by the sync;

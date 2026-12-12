@@ -1,5 +1,5 @@
 -- A person's answers kept for good, and the keys a customer's own system reads them with
--- (20261212600000_answers_record.sql, approvals-and-autonomy.md PR 1): answering a tray item or a decision
+-- (20261212700000_answers_record.sql, approvals-and-autonomy.md PR 1): answering a tray item or a decision
 -- writes a row, taking it back marks it undone, the sync dropping the item keeps it; members read their own
 -- organisation's, of agents they may see; only an owner makes, lists or revokes a key, and nobody in the
 -- app reads a key's hash.
