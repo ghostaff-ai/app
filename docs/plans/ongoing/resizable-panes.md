@@ -41,7 +41,7 @@ Jaime chose A: the most maintainable, since its edge cases are the library's.
 
 - **Two groups of panels.** The root desktop layout (`app/(app)/_layout.tsx`) becomes one group: sidebar · Conexiones' list (when present) · the stack. The chat's screen on a desktop becomes a second, nested group: desk · chat. Each group keeps its layout under its own key (`ghostaff.layout.root`, `ghostaff.layout.desk`), with stable panel ids, so the list appearing only under Conexiones doesn't reset the others.
 - **Widths in pixels where they mean something**: the sidebar's 240 px and its rail, the list's 340 px and the chat's 460 px stay the defaults; the desk takes the rest. Limits: the chat from 360 px, the desk from 320 px, the list from ~260 to ~480 px (builder's call, PR 2). The chat has no maximum: a maximum would stop the desk from folding (decision 3), and the desk's minimum already keeps it readable; dragging past it folds the desk.
-- **Where the controls are.** The sidebar's fold button sits at its top, beside the space switcher. The desk and the chat each have a fold button on their handle; once folded, their edge strip opens them. A keyboard shortcut is not part of this plan.
+- **Where the controls are.** The sidebar's fold button sits at its foot, beside the person's name (PR 2: beside the space switcher it cut the space's name short). The desk and the chat each have a fold button on their handle; once folded, their edge strip opens them. A keyboard shortcut is not part of this plan.
 - **One small web-only module** (`components/desktop/Panes.web.tsx`, with a native `Panes.tsx` that is never reached and says so) wraps the library: the groups, the handle in the app's look (a line in `border-line` that thickens on hover, `col-resize` cursor) and the folded strip. Screens use it, not the library, so swapping the library later touches one file.
 - **`DESK_CHAT_WIDTH` and `DESKTOP_LIST_WIDTH`** become those panels' default widths in `lib/layout.ts`; the chat header's `titleMax` already reads the screen's measured width, so it follows a wider or narrower chat.
 
@@ -54,8 +54,8 @@ Jaime chose A: the most maintainable, since its edge cases are the library's.
 **Left from PR 1's review** (2026-12-11), for PR 2 or a fix of their own:
 - **Folding unmounts the pane.** Reopening the chat loses its scroll and anything open in it (a recording, a sheet); reopening the desk loads it again; crossing 1024 px now remounts the chat too. Hiding a folded pane's content instead of unmounting it keeps all of that.
 - **A reload with a pane folded shows it open for a frame**: which panes are folded is known only from the library's first resize callback, so the content mounts in 28 px and starts loading. Reading the saved layout first would avoid it.
-- **`Pane` registers its panel's handle during render** and never removes it; a layout effect with a cleanup is the right place.
-- **The fold and open copy live in two places** (by pane id in `Panes.web.tsx`, by label in `FoldedStrip`): one map keyed by the pane's label would do.
+- ~~**`Pane` registers its panel's handle during render**~~: done in PR 2, a layout effect with a cleanup.
+- ~~**The fold and open copy live in two places**~~: done in PR 2, one table by pane id (`components/desktop/paneCopy.ts`).
 - **The fold buttons are 22 px**, under AGENTS.md's 44-px tap target: fine for a mouse, small for a touch screen.
 - The library saves the layout under `react-resizable-panels:<storageId>`, not `<storageId>` alone.
 
@@ -220,5 +220,5 @@ export const LIST_PANES = {
 **Interfaces (produces):** `useSidebarFolded(): [boolean, (folded: boolean) => void]` in `lib/desktopPrefs.ts`, over `localStorage` when there is one (absent: open, and not remembered).
 
 - [ ] RED: `desktopPrefs` — no storage → open; `'1'` → folded; `'x'` → open; setting it writes `'1'`/removes the key. `Sidebar` — pressing «Plegar la barra lateral» hides the labels (each item still reachable by its label) and shows «Abrir la barra lateral»; the Decisiones badge's «N te esperan» stays in the rail. Run, see them fail.
-- [ ] GREEN: the hook; the sidebar draws the rail when folded: the space's avatar (the switcher), the open button, each item as a 44-px icon with `dataSet={{ tip: label }}`, the badge over the icon's corner, the initials at the foot.
+- [ ] GREEN: the hook; the sidebar draws the rail when folded: the space's avatar (the switcher), each item as a 44-px icon with `dataSet={{ tip: label }}`, the badge over the icon's corner, the fold button and the initials at the foot (the open sidebar has the fold button at its foot too, beside the name).
 - [ ] `pnpm check` green; by eye in Chrome (as PR 1), the five Review focus cases at 1024 px and wide, light and dark; commit `feat(desktop): the sidebar folds to a rail of its icons`; `pnpm pr:land`.

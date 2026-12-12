@@ -54,6 +54,7 @@ export { ProhibitIcon as Prohibit } from 'phosphor-react-native/src/icons/Prohib
 export { PushPinIcon as PushPin } from 'phosphor-react-native/src/icons/PushPin';
 export { SealCheckIcon as SealCheck } from 'phosphor-react-native/src/icons/SealCheck';
 export { ShareFatIcon as ShareFat } from 'phosphor-react-native/src/icons/ShareFat';
+export { SidebarSimpleIcon as SidebarSimple } from 'phosphor-react-native/src/icons/SidebarSimple';
 export { SignOutIcon as SignOut } from 'phosphor-react-native/src/icons/SignOut';
 export { SmileyIcon as Smiley } from 'phosphor-react-native/src/icons/Smiley';
 export { SparkleIcon as Sparkle } from 'phosphor-react-native/src/icons/Sparkle';
