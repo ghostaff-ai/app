@@ -1,4 +1,4 @@
--- Stopping an agent mid-answer (20261212700000_stop_reply.sql): whoever may write in the chat ends
+-- Stopping an agent mid-answer (20261212800000_stop_reply.sql): whoever may write in the chat ends
 -- the reply at once, with the words it had, and frees the chat; nobody who only reads, nobody of
 -- another organisation; a reply a run writes is left to the run, but not a routine the chat answers;
 -- a proposal waiting in a stopped reply is rejected, and none can be added; a stopped reply tells nobody.
