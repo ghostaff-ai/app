@@ -305,8 +305,9 @@ export interface ChatDeps {
   /** Companies' logos (orgLogos.ts): the main agent proposes one from a photo sent in the conversation. */
   logos?: LogoStore;
   /**
-   * The engine's own client (service role), for the one setting a turn nobody asked for may read:
-   * who the organisation works with (unaskedSettingsTools). Without it, such a turn has no settings tools.
+   * The engine's own client (service role), for the settings a turn nobody asked for may read: who the
+   * organisation works with, and for the main agent every setting as every member sees it (unaskedSettingsTools,
+   * agent-settings.md decision 8). Without it, such a turn has no settings tools.
    */
   orgReader?: SupabaseClient;
   /** Agents that run as jobs (jobs.ts); without it every agent answers with the model. */
@@ -869,7 +870,7 @@ async function writeReply(
   first = 'Leyendo la conversación',
   /** A person's message waits for it (answerWaiting): every account at its limit pauses it instead of failing it. */
   opts: { pauseAtLimit?: boolean } = {},
-): Promise<{ text: string; ok: boolean; stopped?: boolean; cards?: number }> {
+): Promise<{ text: string; ok: boolean; stopped?: boolean; /** Proposals it made (action cards). */ cards?: number }> {
   // Every reply may search the conversation it answers in (context.ts).
   const tools = mergeTools(conversationTools(deps.chat, who.threadId, agent.id), given);
   const now = deps.now ?? Date.now;
@@ -1141,7 +1142,7 @@ async function writeReply(
     await pending;
     const seconds = Math.max(1, Math.round((now() - started) / 1000));
     await deps.chat.updateReply(replyId, { ...withCards(text.trim() || '…'), steps: [...steps, `${seconds} s`], state: 'done' });
-    return { text: text.trim(), ok: true, cards: cards.length };
+    return { text: text.trim(), ok: true, cards: cards.filter((c) => c.type === 'action').length };
   } catch (e) {
     if (stop.signal.aborted) return await stoppedNow();
     log.error('engine.chat.reply.failed', { error: nameOnly(e) });
@@ -1276,7 +1277,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       });
       mine = mergeTools(mine, guided);
     }
-    // Settings read as whoever asked: none in a turn nobody asked for (a routine's, agent-routines.md decision 3).
+    // Settings read as whoever asked; in a turn nobody asked for (a routine's), the members-only view below.
     const asked = !!deps.asPerson && !!accessToken;
     const settings = isMainAgent(who) && asked;
     // The main agent's routine (not one of its questions), with nobody to read as: it proposes on its own.
@@ -1711,8 +1712,8 @@ export interface RoutineAsk {
 /**
  * A routine's turn for an agent that answers in chat (agent-routines.md): its
  * instruction, as if its creator wrote it now, answered in the message
- * `replyId` of their chat. Of the settings tools, only who the organisation works with
- * (unaskedSettingsTools): nobody is there to read as.
+ * `replyId` of their chat. Nobody is there to read the settings as: an agent gets only who the
+ * organisation works with, the main agent every setting as every member sees it (unaskedSettingsTools).
  * Returns what the agent said; `SIN NOVEDAD` when it had nothing to tell.
  */
 export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, replyId: string, ask: RoutineAsk): Promise<{ text: string; ok: boolean; cards?: number }> {

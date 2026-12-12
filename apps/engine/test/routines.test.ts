@@ -398,7 +398,7 @@ describe("Dirección proposing settings on its own, in its routine's turn (agent
     await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
     const settings = t.asked[0]!.tools.filter((n) => n.startsWith('settings_'));
     expect(settings).toEqual(expect.arrayContaining(['settings_read', 'settings_agent_reports_to', 'settings_remove_agent', 'settings_update_routine']));
-    for (const person of ['settings_create_routine', 'settings_create_check_in', 'settings_read_notifications', 'settings_notifications', 'settings_set_logo']) {
+    for (const person of ['settings_revoke_invitation', 'settings_create_routine', 'settings_create_check_in', 'settings_read_notifications', 'settings_notifications', 'settings_set_logo']) {
       expect(settings).not.toContain(person);
     }
     expect(t.asked[0]!.system).toContain('En este turno no te ha escrito nadie');

@@ -14,6 +14,7 @@ import { AI_PICKS, type AiPick, aiPickFrom } from '../aiUsage';
 import { type AgentAutonomy, AUTONOMY_LEVELS, AUTONOMY_NAMES, type AutonomyLevel } from '../autonomy';
 import { ACCOUNT_PROVIDERS, type AccountProvider, connectorFor, grantedByDefault } from '../connectors';
 import {
+  type Agent,
   AGENT_DESCRIPTION_MAX,
   AGENT_GHOSTS,
   AGENT_SCHEDULE_TIMEZONE,
@@ -225,11 +226,14 @@ async function agentsOf(ctx: SettingsContext) {
   return agents.filter((a) => seen.has(a.id));
 }
 
-/** The routines the context may see: in a members-only view, those of the agents every member sees. */
-async function routinesOf(ctx: SettingsContext) {
+/**
+ * The routines the context may see: in a members-only view, those of the agents every member sees, or of
+ * `agents` when given (agentsOf's, read in the same call, so the two never disagree).
+ */
+async function routinesOf(ctx: SettingsContext, agents?: Promise<Agent[]>) {
   const routines = await listRoutines(ctx.client, ctx.orgId);
   if (!ctx.membersOnly) return routines;
-  const seen = await agentsEveryMemberSees(ctx.client, ctx.orgId);
+  const seen = agents ? new Set((await agents).map((a) => a.id)) : await agentsEveryMemberSees(ctx.client, ctx.orgId);
   return routines.filter((r) => seen.has(r.agentId));
 }
 
@@ -246,15 +250,16 @@ export const SETTING_TOOLS: SettingTool[] = [
     writes: false,
     step: 'Mirando la configuración',
     async run(ctx) {
+      const visible = agentsOf(ctx);
       const [org, agents, setups, connections, keys, members, invitations, routines, autonomy] = await Promise.all([
         organizationOf(ctx),
-        agentsOf(ctx),
+        visible,
         listAgentRunnerSetup(ctx.client, ctx.orgId),
         listConnections(ctx.client, ctx.orgId),
         listOrgSecrets(ctx.client, ctx.orgId),
         listMembers(ctx.client, ctx.orgId),
         ownerOnly(ctx, () => listPendingInvitations(ctx.client, ctx.orgId)),
-        routinesOf(ctx),
+        routinesOf(ctx, visible),
         listAgentAutonomy(ctx.client, ctx.orgId),
       ]);
       const access = await Promise.all(agents.map((a) => ownerOnly(ctx, () => listAgentAccess(ctx.client, a.id))));
@@ -723,7 +728,8 @@ export const SETTING_TOOLS: SettingTool[] = [
     writes: false,
     step: 'Mirando las tareas programadas',
     async run(ctx) {
-      const [agents, routines] = await Promise.all([agentsOf(ctx), routinesOf(ctx)]);
+      const visible = agentsOf(ctx);
+      const [agents, routines] = await Promise.all([visible, routinesOf(ctx, visible)]);
       const mine = ctx.onlySelf ? routines.filter((r) => r.agentId === ctx.agentId) : routines;
       return JSON.stringify(mine.map((r) => routineForModel(r, agents.find((a) => a.id === r.agentId)?.name)));
     },
@@ -1064,9 +1070,12 @@ export const PERSON_TOOL_NAMES = [
   'settings_set_logo',
 ] as const;
 
-/** The main agent's settings tools in a turn nobody asked for: every one but those that need a person. */
+/** The tools that act on what only owners read (open invitations): a members-only view never has their ids. */
+export const OWNER_VIEW_TOOL_NAMES = ['settings_revoke_invitation'] as const;
+
+/** The main agent's settings tools in a turn nobody asked for: every one but those that need a person or an owner's view. */
 export const unaskedMainToolNames = (): string[] =>
-  SETTING_TOOLS.map((t) => t.name).filter((n) => !(PERSON_TOOL_NAMES as readonly string[]).includes(n));
+  SETTING_TOOLS.map((t) => t.name).filter((n) => !([...PERSON_TOOL_NAMES, ...OWNER_VIEW_TOOL_NAMES] as readonly string[]).includes(n));
 
 function externalForModel(p: ExternalParty) {
   return {
