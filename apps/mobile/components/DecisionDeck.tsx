@@ -19,6 +19,7 @@ import { FocusCard } from '@/components/decision/FocusCard';
 import { FocusTheme } from '@/components/FocusTheme';
 import { GHOST_BOX, GlowingGhost } from '@/components/ghost/GlowingGhost';
 import { answeredLabel, barOf, canSwipe, type Choice, SWIPE_DISTANCE, swipeRight } from '@/lib/deck';
+import { newTouch, onMedia } from '@/lib/mediaTouch';
 import { selection, tap } from '@/lib/haptics';
 import type { AnswerWords, DeckMove } from '@/lib/hooks/useDecisions';
 import { askerOf, type GhostId } from '@/lib/team';
@@ -198,10 +199,11 @@ export function DecisionDeck({
     const back = () => Animated.spring(pan, { toValue: { x: 0, y: 0 }, useNativeDriver: native }).start();
     let axis: 'x' | 'y' = 'x';
     return PanResponder.create({
+      onStartShouldSetPanResponderCapture: newTouch,
       // Taken from the scroll only for a clear sideways drag, or (on the web) a clear pull down from its top.
       onMoveShouldSetPanResponderCapture: (_, g) => {
         const d = topRef.current;
-        if (!d || busy.current || composing.current || !gestures) return false;
+        if (!d || busy.current || composing.current || !gestures || onMedia()) return false;
         if (canSwipe(d) && Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5) {
           axis = 'x';
           return true;

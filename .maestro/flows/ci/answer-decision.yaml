@@ -4,7 +4,7 @@ name: An owner answers the decisions her agent left in the record, and changes o
 # What the first version is for. The company was seeded before Maestro from
 # .maestro/fixtures/record by the real sync (scripts/e2e/seed.sh): two
 # decisions Dirección asks, a rich one on top and a plain one. The deck shows
-# the rich one in focus, whole (empresa-equipo-decision.md, decision 6). The
+# the rich one in focus (card-media.md, decision 2). The
 # owner pulls it down to the end of the queue, answers the plain one with «Sí»,
 # then the rich one, finds both in Registro and changes the first to No. After
 # the whole suite, seed.sh verify writes the answers back into a copy of the record.
@@ -24,7 +24,7 @@ name: An owner answers the decisions her agent left in the record, and changes o
       id: "agent-secretaria"
     timeout: 60000
 - tapOn: "Decisiones"
-# The card in focus: everything about it open, no «Ver detalles».
+# The card in focus: what it takes to answer; the rest is under «Saber más» (card-media.md).
 - extendedWaitUntil:
     visible: ".*te pregunta · 1 de 2"
     timeout: 20000

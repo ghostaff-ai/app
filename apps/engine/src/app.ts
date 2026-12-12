@@ -49,6 +49,7 @@ import { signedByMeta, verifyChallenge } from './channels/meta';
 import { parseWebhook } from './channels/whatsapp';
 import { stream } from 'hono/streaming';
 import { linkPreview } from './linkPreview';
+import { type CardMediaDeps, cardMediaLinks } from './cardMedia';
 import { deleteMessage, type IncomingNote, sendVoiceNote, sendVoiceNoteToThread, transcribeVoiceNote, type VoiceNoteStore } from './voiceNotes';
 import { receiveOutboxFile } from './runOutbox';
 import type { KeyCheck } from './keyCheck';
@@ -96,6 +97,8 @@ export interface AppDeps extends Deps {
   /** The organisation's record, our record store or GitHub, where an answer to a photo's proposal goes (photo.ts). */
   photoRecord?: (orgId: string) => Promise<RecordRepo | null>;
   filesLimiter?: NoteLimiter;
+  /** The videos and pictures on a card, signed from the organisation's own bucket (cardMedia.ts); off when not configured. */
+  cardMedia?: CardMediaDeps;
   /** A voice note into text (transcribe.ts); off when not configured, and voice notes with it. */
   transcriber?: Transcriber;
   /** Voice notes' per-person limit (30 an hour by default); injectable for tests. */
@@ -927,6 +930,12 @@ export function createApp(deps: AppDeps) {
 
   // A link's preview (chat-like-whatsapp.md, phase 4): any signed-in person; only public pages.
   app.get('/link-preview', async (c) => c.json(await linkPreview(c.req.query('url'))));
+
+  // The videos and pictures on a card, for whoever sees the card (card-media.md).
+  app.get('/cards/:kind/:id/media', async (c) => {
+    if (!deps.cardMedia) return c.json({ error: 'media_off' }, 503);
+    return c.json(await cardMediaLinks(deps.cardMedia, c.get('accessToken'), c.req.param('kind'), c.req.param('id')));
+  });
 
   // Deleting your own message for everyone, its audio too (chat-like-whatsapp.md, phase 2).
   app.delete('/messages/:id', async (c) => c.json(await deleteMessage(voice, c.get('userId'), c.req.param('id'))));

@@ -1,7 +1,7 @@
 // The record sync's database side, with the service role (apps/engine only).
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { applySync, type ExternalSyncRow, markWrittenBack, type SyncAgent } from '@ghostaff/shared/record';
+import { applySync, type ExternalSyncRow, markWrittenBack, setDecisionProblems, type SyncAgent } from '@ghostaff/shared/record';
 import type { DecisionRow } from '@ghostaff/shared/services';
 import { memoryPath, photoForOlderApps } from '@ghostaff/shared';
 import { type MemoryPlace, type MemoryStore, placeDir } from './memory';
@@ -89,6 +89,7 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
       return data ?? [];
     },
     apply: (plan) => applySync(db, plan),
+    setDecisionProblems: (orgId, problems) => setDecisionProblems(db, orgId, problems),
     markWrittenBack: (ids) => markWrittenBack(db, ids),
     async pointDecision(orgId, recordId, agentId, messageId) {
       const { data, error } = await db

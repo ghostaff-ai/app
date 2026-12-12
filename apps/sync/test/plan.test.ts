@@ -80,6 +80,31 @@ describe('planSync', () => {
     expect(plan.invalid).toHaveLength(1);
   });
 
+  describe('what the agent has to fix', () => {
+    const agents = [{ id: 'agent-seo', name: 'SEO', slug: 'seo', department: 'marketing' }] as unknown as NonNullable<Parameters<typeof planSync>[0]['agents']>;
+    const problems = (file: string, existing: DecisionRow[] = []) => planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: file }], existing, agents, commit: null, now }).problems;
+
+    it('tells the agent of a file nobody can see, for want of valid YAML', () => {
+      // The one that went unseen for five days: a colon in the question (2026-12-07).
+      const broken = yaml().replace('¿Cambio el título?', '¿Cambio esto: el título?');
+      expect(problems(broken)).toEqual([{ recordId: 'seo-titulo', agentId: 'agent-seo', reason: expect.stringMatching(/^no se puede leer, así que nadie la ve: .+/) }]);
+      expect(problems('area: [')).toEqual([]);
+    });
+
+    it('tells it of one that breaks the guide, while it waits for an answer', () => {
+      const long = yaml(`con_si: ${'palabra '.repeat(30)}\nmedios: ['https://panel.example.com/x']\n`);
+      expect(problems(long)[0]!.reason).toMatch(/`con_si` tiene 30 palabras y el máximo es 15.*no se ve uno de sus `medios`/);
+      expect(problems(long + 'respuesta:\n  decision: no\n  por: Jaime\n  fecha: 2026-11-09 09:57\n')).toEqual([]);
+      expect(problems(yaml())).toEqual([]);
+    });
+  });
+
+  it('carries what to watch and the longer explanation', () => {
+    const extra = "detalle: |\n  Primero.\n\n  Segundo.\nmedios: ['gs://org-reels/v.mp4', 'no es nada']\n";
+    const [up] = planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: yaml(extra) }], existing: [], commit: null, now }).upserts;
+    expect(up).toMatchObject({ media: [{ kind: 'video', url: 'gs://org-reels/v.mp4' }], detail: expect.stringMatching(/Primero\.\n\nSegundo\./) });
+  });
+
   it('takes an answer from the record', () => {
     const file = yaml('respuesta:\n  decision: no\n  por: Jaime\n  fecha: 2026-11-09 09:57\n');
     const [up] = planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: file }], existing: [row()], commit: null, now }).upserts;

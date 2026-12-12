@@ -7,5 +7,7 @@ export * from './photo';
 export * from './decisionBlocks';
 export * from './trays';
 export * from './blocks';
+export * from './decisionGuide';
+export * from './media';
 export * from './collections';
 export { madridInstant } from './fields';

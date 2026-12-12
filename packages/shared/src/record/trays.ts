@@ -1,6 +1,7 @@
 import { isMap as isYamlMap, isSeq, parse, parseDocument } from 'yaml';
 import type { SkippedBlock } from '../photo';
 import { TRAY_LIMITS, type TrayAction, type TrayItemContent } from '../trays';
+import { mediaFormat, readMedia } from './media';
 import { bytes, isMap, itemId, link, madridInstant, message, optText as optTextOf, tags, text as textOf, type YamlMap as Map } from './fields';
 
 // An agent's tray as a file of its record, `agentes/<slug>/bandejas/<nombre>.yaml`
@@ -68,6 +69,7 @@ function actions(v: unknown): TrayAction[] {
 const answered = (e: Map) => (isMap(e.respuesta) ? Object.keys(e.respuesta).length > 0 : e.respuesta !== undefined && e.respuesta !== null && e.respuesta !== '');
 
 function item(e: Map): ReadTrayItem {
+  const media = readMedia(e.medios);
   return {
     id: id(e.id, 'id'),
     title: text(e.titulo, 'titulo'),
@@ -75,6 +77,7 @@ function item(e: Map): ReadTrayItem {
     text: optText(e.texto, 'texto'),
     link: link(e.enlace, TRAY_LIMITS.text),
     tags: tags(e.etiquetas, { count: TRAY_LIMITS.tags, length: TRAY_LIMITS.tag }),
+    ...(media.length ? { media } : {}),
   };
 }
 
@@ -158,6 +161,7 @@ export function writeTrayAnswer(raw: string, itemId: string, answer: TrayFileAns
 export function trayFormat(): string[] {
   return [
     'Formato (YAML): `titulo`, `explica` (una frase: qué hay en ella), `acciones` (2 o 3, cada una `{ id, etiqueta }`, en el orden de los botones: la primera es el sí, y deslizar a la izquierda da la segunda) y `elementos`, cada uno con `id` (minúsculas, números y guiones, único en el fichero y el mismo en cada ejecución), `titulo` y, si hacen falta, `detalle` (una línea), `texto`, `enlace` (https://…) y `etiquetas` (una lista de palabras).',
+    mediaFormat(),
     `Hasta ${TRAY_LIMITS.trays} bandejas, ${TRAY_LIMITS.items} elementos por bandeja, ${TRAY_LIMITS.text} caracteres por texto y ${TRAY_LIMITS.fileBytes / 1000} KB por fichero. Un elemento mal escrito o que los pase no se ve; el resto sí.`,
     'Cuando alguien responde, Ghostaff escribe en el elemento `respuesta` (`accion`, `nota` si la dejó, `por` y `fecha`); nunca la escribas tú. Un elemento con respuesta ya no se le enseña a nadie.',
     'En cada ejecución lee las respuestas, haz lo que piden (la nota también cuenta: es una corrección o un matiz) y quita del fichero los elementos respondidos.',

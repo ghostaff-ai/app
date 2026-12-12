@@ -78,6 +78,10 @@ export interface RecordDecision {
    * `readDecisionBlocks`, which skips what it can't draw. Never a reason to refuse the file.
    */
   bloques?: unknown[];
+  /** What to watch or look at before answering, as written: read by `readDecisionMedia`. Never a reason to refuse the file. */
+  medios?: unknown[];
+  /** The whole explanation, for who scrolls past the first view (decisionGuide.ts). */
+  detalle?: string;
 }
 
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -138,7 +142,7 @@ export function readDecision(id: string, yaml: string): RecordDecision {
     return v.trim() || undefined;
   };
   const extras: Partial<RecordDecision> = {};
-  for (const f of ['recomienda', 'con_si', 'con_no', 'cita'] as const) {
+  for (const f of ['recomienda', 'con_si', 'con_no', 'cita', 'detalle'] as const) {
     const v = optional(f);
     if (v) extras[f] = v;
   }
@@ -159,6 +163,7 @@ export function readDecision(id: string, yaml: string): RecordDecision {
   }
   // Kept as written: a bad block is the drawing's problem, never the decision's (decisionBlocks.ts).
   if (Array.isArray(d.bloques) && d.bloques.length) extras.bloques = d.bloques;
+  if (Array.isArray(d.medios) && d.medios.length) extras.medios = d.medios;
   const importancia = optional('importancia');
   if (importancia) {
     if (importancia !== 'alta') throw new Error(`${DECISIONS_DIR}/${id}.yaml: \`importancia\` is alta, or left out («${importancia}»)`);
@@ -223,6 +228,7 @@ export function writeDecision(d: RecordDecision): string {
     tipo: d.tipo,
     pregunta: d.pregunta,
     contexto: d.contexto,
+    ...(d.detalle ? { detalle: d.detalle } : {}),
     propone: d.propone,
     creada: d.creada,
   };
@@ -234,6 +240,7 @@ export function writeDecision(d: RecordDecision): string {
   if (d.fuentes?.length) o.fuentes = d.fuentes.map((f) => (f.enlace ? { texto: f.texto, enlace: f.enlace } : { texto: f.texto }));
   if (d.vence) o.vence = d.vence;
   if (d.importancia) o.importancia = d.importancia;
+  if (d.medios?.length) o.medios = d.medios;
   if (d.bloques?.length) o.bloques = d.bloques;
   const yaml = stringify(o, { lineWidth: 0 });
   readDecision(d.id, yaml);

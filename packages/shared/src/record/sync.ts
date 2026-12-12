@@ -7,7 +7,10 @@ import {
   type RecordDecision,
 } from './porDecidir';
 import { readDecisionBlocks } from './decisionBlocks';
+import { decisionProblems } from './decisionGuide';
+import { readDecisionMedia } from './media';
 import type { Block } from '../blocks';
+import type { CardMedia } from '../media';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DecisionRow } from '../services';
 
@@ -44,6 +47,10 @@ export interface DecisionUpsert {
   high_stakes: boolean;
   /** What the agent drew (`bloques`), as the app draws it; null when none can be drawn. */
   blocks: Block[] | null;
+  /** What to watch or look at (`medios`), as the app plays it; null when none can be. */
+  media: CardMedia[] | null;
+  /** The explanation under the first view (`detalle`). */
+  detail: string | null;
   agent_id: string | null;
   source_commit: string | null;
   synced_at: string;
@@ -63,6 +70,12 @@ export interface DecisionUpsert {
 function drawn(bloques: unknown[] | undefined): Block[] | null {
   const { blocks } = readDecisionBlocks(bloques);
   return blocks.length ? blocks : null;
+}
+
+/** A file's `medios` as the row keeps them: what can be played, or null. */
+function played(medios: unknown[] | undefined): CardMedia[] | null {
+  const { media } = readDecisionMedia(medios);
+  return media.length ? media : null;
 }
 
 /** An organisation's agent, as the sync matches a file's `propone` to it. */
@@ -100,6 +113,16 @@ export interface WriteBack {
   answer: RecordAnswer;
 }
 
+/** What an agent has to fix in a decision it wrote. */
+export interface DecisionProblem {
+  recordId: string;
+  agentId: string;
+  reason: string;
+}
+
+/** Who wrote a file that isn't valid YAML, as far as its `propone` line says. */
+const proponeOf = (yaml: string): string | null => /^propone:[ \t]*["']?([^"'#\n]+?)["']?[ \t]*(?:#.*)?$/m.exec(yaml)?.[1] ?? null;
+
 export interface SyncPlan {
   upserts: DecisionUpsert[];
   /** Row ids whose file is gone: the agent acted and deleted it. */
@@ -108,6 +131,11 @@ export interface SyncPlan {
   writeBacks: WriteBack[];
   /** Files that could not be read; skipped, the rest still syncs. */
   invalid: { id: string; error: string }[];
+  /**
+   * What is wrong with an agent's own open decisions: a file that can't be read, which nobody sees, or one that breaks
+   * the guide (decisionGuide.ts). Its next run is told (the engine's unreadFiles.ts).
+   */
+  problems: DecisionProblem[];
   /** An app answer and a different record answer for the same decision; the record's is kept. */
   conflicts: { recordId: string; app: string; record: string }[];
 }
@@ -124,7 +152,11 @@ export function planSync(args: {
   const { orgId, files, existing, commit, now, agents = [] } = args;
   const syncedAt = now.toISOString();
   const byRecordId = new Map(existing.map((r) => [r.record_id, r]));
-  const plan: SyncPlan = { upserts: [], close: [], writeBacks: [], invalid: [], conflicts: [] };
+  const plan: SyncPlan = { upserts: [], close: [], writeBacks: [], invalid: [], problems: [], conflicts: [] };
+  const problem = (recordId: string, propone: string | null, reason: string) => {
+    const agentId = propone && matchAgent(propone, agents);
+    if (agentId) plan.problems.push({ recordId, agentId, reason: reason.split('\n')[0]!.slice(0, 500) });
+  };
   const seen = new Set<string>();
 
   for (const f of files) {
@@ -132,13 +164,20 @@ export function planSync(args: {
     try {
       d = readDecision(f.id, f.yaml);
     } catch (e) {
-      plan.invalid.push({ id: f.id, error: e instanceof Error ? e.message : String(e) });
+      const error = e instanceof Error ? e.message : String(e);
+      plan.invalid.push({ id: f.id, error });
+      problem(f.id, proponeOf(f.yaml), `no se puede leer, así que nadie la ve: ${error}`);
       // Do not close a row just because its file is malformed for a moment.
       seen.add(f.id);
       continue;
     }
     seen.add(d.id);
     const row = byRecordId.get(d.id);
+    // Only while it waits: an answered one is the agent's to act on and delete.
+    if (!d.respuesta && !row?.answer) {
+      const broken = [...decisionProblems(d), ...readDecisionMedia(d.medios).skipped.map((s) => `no se ve uno de sus \`medios\`: ${s.reason}`)];
+      if (broken.length) problem(d.id, d.propone, broken.join('; '));
+    }
 
     const pick = d.opciones?.find((o) => o.id === d.recomienda);
     const up: DecisionUpsert = {
@@ -163,6 +202,8 @@ export function planSync(args: {
       recommended_option: pick ? pick.id : null,
       high_stakes: d.importancia === 'alta',
       blocks: drawn(d.bloques),
+      media: played(d.medios),
+      detail: d.detalle ?? null,
       // A decision asked from the chat is pointed at its agent when opened; keep that when the name does not match.
       agent_id: matchAgent(d.propone, agents) ?? row?.agent_id ?? null,
       source_commit: commit,
@@ -228,6 +269,20 @@ export async function applySync(db: SupabaseClient, plan: SyncPlan, now: Date = 
     const { error } = await db.from('decisions').update({ closed_at: now.toISOString() }).in('id', plan.close);
     if (error) throw error;
   }
+}
+
+/** What each agent has to fix in its decisions, replacing what the last sync said (`decision_problems`). */
+export async function setDecisionProblems(db: SupabaseClient, orgId: string, problems: DecisionProblem[]): Promise<void> {
+  if (problems.length) {
+    const rows = problems.map((p) => ({ org_id: orgId, record_id: p.recordId, agent_id: p.agentId, reason: p.reason }));
+    const { error } = await db.from('decision_problems').upsert(rows, { onConflict: 'org_id,record_id' });
+    if (error) throw error;
+  }
+  let gone = db.from('decision_problems').delete().eq('org_id', orgId);
+  // Record ids are lower case, digits and hyphens (validateRecordId), so they need no quoting.
+  if (problems.length) gone = gone.not('record_id', 'in', `(${problems.map((p) => p.recordId).join(',')})`);
+  const { error } = await gone;
+  if (error) throw error;
 }
 
 export async function markWrittenBack(db: SupabaseClient, rowIds: string[], now: Date = new Date()): Promise<void> {

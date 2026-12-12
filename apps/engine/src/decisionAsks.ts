@@ -9,10 +9,14 @@ import { type DecisionPart, isDecisionPart, isDecisionQuotePart, type MessagePar
 import {
   BLOCK_TYPES,
   decisionBlocksFormat,
+  decisionGuide,
+  decisionProblems,
   kebab,
   MAX_OPTIONS,
+  mediaFormat,
   readDecision,
   readDecisionBlocks,
+  readDecisionMedia,
   type RecordDecision,
   type RecordOption,
   writeDecision,
@@ -65,12 +69,15 @@ export function decisionToolSpec(): ToolSpec {
       `or 2 to ${MAX_OPTIONS} \`opciones\` with \`recomienda\` set to the id of the one you would pick. ` +
       'Mark `importancia: alta` only when getting it wrong is costly to undo. All text in Spanish. ' +
       'When a picture decides it faster than words, draw it in `bloques`: prices or amounts compared as `barras`, a trend as `serie`, two or three numbers as `cifra`, a comparison of several columns as `tabla`; never a figure you do not have. ' +
-      'After it, say in one line that it waits for their answer, and do not act on it until they answer.',
+      'After it, say in one line that it waits for their answer, and do not act on it until they answer.\n' +
+      decisionGuide(),
     input_schema: {
       type: 'object',
       properties: {
-        pregunta: { type: 'string', description: 'The question, short, ending in «?».' },
-        contexto: { type: 'string', description: 'What they need to decide in a minute: the figure, where it comes from, what happens with each answer.' },
+        pregunta: { type: 'string', description: 'The question, 12 words at most, ending in «?».' },
+        contexto: { type: 'string', description: 'What shows when it opens, 40 words at most: what is going on and why it matters.' },
+        detalle: { type: 'string', description: 'The whole explanation, read only by who scrolls down: the figures, where they come from, the risk and whether it can be undone.' },
+        medios: { type: 'array', items: { type: 'string' }, description: mediaFormat() },
         tipo: { type: 'string', description: 'The class of decision in kebab-case (precio, publicar-post, cambiar-proveedor…). Reuse one you used before.' },
         recomienda: { type: 'string', description: 'Yes-or-no: your pick as a short verb phrase («Subir a 4,20 €»). With options: the id of your pick.' },
         con_si: { type: 'string', description: 'Yes-or-no only: what you do with the OK, one sentence.' },
@@ -165,6 +172,11 @@ export function decisionFromInput(input: unknown, who: { propone: string; area: 
     if (con_si) d.con_si = con_si;
     if (con_no) d.con_no = con_no;
   }
+  const detalle = typeof i.detalle === 'string' ? i.detalle.trim().slice(0, 4000) : '';
+  if (detalle) d.detalle = detalle;
+  const { media, skipped } = readDecisionMedia(i.medios);
+  if (skipped.length) throw new Error(skipped.map((s) => s.reason).join('; '));
+  if (media.length) d.medios = media.map((m) => m.url);
   const cita = str(i.cita, 300);
   if (cita) d.cita = cita;
   if (Array.isArray(i.fuentes)) {
@@ -177,6 +189,8 @@ export function decisionFromInput(input: unknown, who: { propone: string; area: 
   // Only the blocks the app can draw are written; the others are named back to the agent (proposeDecision).
   const { keep } = sortBlocks(i.bloques);
   if (keep.length) d.bloques = keep;
+  const problems = decisionProblems(d);
+  if (problems.length) throw new Error(`${problems.join('; ')}. Lo largo va en \`detalle\`.`);
   // The reader is the judge: a decision it refuses is never committed.
   readDecision('comprobando', writeDecision({ id: 'comprobando', ...d }));
   return d;

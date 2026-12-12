@@ -232,10 +232,11 @@ export function supabaseRunnerStore(admin: SupabaseClient): RunnerStore {
     async unreadFiles(agentId) {
       type Row = { skipped: SkippedBlock[] | null; error: string | null };
       type Named = Row & { name: string };
-      const [photo, trays, collections] = await Promise.all([
+      const [photo, trays, collections, decisions] = await Promise.all([
         admin.from('agent_photos').select('skipped, error').eq('agent_id', agentId).maybeSingle<Row>(),
         admin.from('trays').select('name, skipped, error').eq('agent_id', agentId).order('name').returns<Named[]>(),
         admin.from('collections').select('name, skipped, error').eq('agent_id', agentId).order('name').returns<Named[]>(),
+        admin.from('decision_problems').select('record_id, reason').eq('agent_id', agentId).order('record_id').returns<{ record_id: string; reason: string }[]>(),
       ]);
       const file = <T extends Row>(r: T) => ({ ...r, skipped: r.skipped ?? [] });
       const p = check(photo);
@@ -243,6 +244,7 @@ export function supabaseRunnerStore(admin: SupabaseClient): RunnerStore {
         photo: p ? file(p) : null,
         trays: (check(trays) ?? []).map(file),
         collections: (check(collections) ?? []).map(file),
+        decisions: (check(decisions) ?? []).map((d) => ({ recordId: d.record_id, reason: d.reason })),
       };
     },
     async runnerAgent(agentId) {

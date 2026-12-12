@@ -35,6 +35,7 @@ jest.mock('@ghostaff/shared/services', () =>
 );
 const mockBack = jest.fn();
 jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({ id: 't1' }), useFocusEffect: () => {}, router: { canGoBack: () => true, back: () => mockBack(), navigate: jest.fn() } }));
+jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o' } }) }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('expo-status-bar', () => ({ setStatusBarStyle: jest.fn() }));
@@ -61,6 +62,15 @@ describe('a tray in focus', () => {
     expect(screen.getByText('Organizadores que encontré.')).toBeTruthy();
     const buttons = screen.getAllByTestId(/^choice-/).map((b) => b.props.testID);
     expect(buttons).toEqual(['choice-descartar', 'choice-embudo']);
+  });
+
+  it('shows what there is to watch on the item, before its text', async () => {
+    const reel = item('reel', 'El reel del lunes');
+    mockList.mockResolvedValueOnce([{ ...RADAR, items: [{ ...reel, content: { ...reel.content, text: 'El copy', media: [{ kind: 'instagram', url: 'https://www.instagram.com/reel/DfqkDKXRWe5/' }] } }] } as Tray]);
+    await render(<TrayScreen />);
+    await screen.findByText('El reel del lunes');
+    const order = screen.getAllByTestId(/^(card-media|tray-text)$/).map((v) => v.props.testID);
+    expect(order).toEqual(['card-media', 'tray-text']);
   });
 
   it('answers with an action and the note, shows the next one, and takes the answer back with «Deshacer»', async () => {

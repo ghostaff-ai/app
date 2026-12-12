@@ -1,4 +1,5 @@
 import type { Block } from '../blocks';
+import type { CardMedia } from '../media';
 import type { AccountProvider } from '../connectors';
 import type { MailboxSettings } from '../mail';
 import type { Limits } from '../aiUsage';
@@ -139,6 +140,10 @@ export interface Decision {
   closedAt: string | null;
   /** What the agent drew to explain it (por-decidir `bloques`): drawn under the question. Absent or empty when none. */
   blocks?: Block[];
+  /** What to watch or look at before answering (por-decidir `medios`). Absent or empty when none. */
+  media?: CardMedia[];
+  /** The whole explanation (`detalle`), under the first view. */
+  detail?: string | null;
   /**
    * Set when the card is not a decision but an action an agent wants to do outside
    * Ghostaff (agent_actions), waiting for this person's OK: «Aprobar» runs it through

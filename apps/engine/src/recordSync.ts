@@ -18,6 +18,7 @@ import {
   describeExternalSync,
   describeSync,
   EXTERNAL_DIR,
+  type DecisionProblem,
   type ExternalSyncPlan,
   type ExternalSyncRow,
   isExternalFile,
@@ -92,6 +93,8 @@ export interface RecordSyncStore extends TrayStore, CollectionStore {
   /** Every agent of the organisation, to point each decision at the one that asked. */
   agents(orgId: string): Promise<SyncAgent[]>;
   apply(plan: SyncPlan): Promise<void>;
+  /** What each agent has to fix in its open decisions, replacing the last sync's. */
+  setDecisionProblems(orgId: string, problems: DecisionProblem[]): Promise<void>;
   markWrittenBack(rowIds: string[]): Promise<void>;
   /** Points the decision with this record id at the agent that asked; its row id, or null when it is not there. */
   /** Points the row at the agent that asked it and the chat message it asked in (card-screen.md, PR 4). */
@@ -408,6 +411,11 @@ export async function syncOrg(deps: RecordSyncDeps, org: RecordOrg): Promise<Org
     const plan = planSync({ orgId: org.id, files, existing: await deps.store.decisions(org.id), agents, commit: head.sha, now });
     await deps.store.apply(plan);
     const instructions = await projectInstructions(deps.store, gh, org.id, head.sha);
+    // What the agents have to fix: a failure costs the telling, never the decisions' write-back below it.
+    await deps.store.setDecisionProblems(org.id, plan.problems).catch((e: unknown) => {
+      log.error('engine.sync.decision_problems.failed', { org: org.slug, error: e });
+      instructions.push(`decision problems: not kept (${e instanceof Error ? e.message : String(e)})`);
+    });
     // The record's copy, the memory the chat reads among it (recordFiles.ts), on whichever host keeps the record.
     // A failure costs the copy, never the decisions' write-back below it, as with the photos.
     if (deps.files) {

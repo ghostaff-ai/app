@@ -4,6 +4,8 @@
 // hold what the app shows; a person's answer is stored at once and written back into the file by the
 // sync, as a decision's is. Pure, no I/O.
 
+import type { CardMedia } from './media';
+
 /** One of a tray's buttons, in the order the agent wrote them: the first is the yes. */
 export interface TrayAction {
   id: string;
@@ -17,6 +19,8 @@ export interface TrayItemContent {
   text: string | null;
   link: string | null;
   tags: string[];
+  /** What to watch or look at before answering (media.ts); absent when none. */
+  media?: CardMedia[];
 }
 
 /** A person's answer to an item, while the agent doesn't have it yet. */
