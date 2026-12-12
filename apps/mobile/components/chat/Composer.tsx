@@ -30,9 +30,10 @@ import { useColorVars, usePalette } from '@/lib/theme';
 // leaves the box and goes to the chat's mail card, if there is one to fill.
 // Its row is 52 points tall, its icons 26, as big as WhatsApp's under a thumb
 // (Álvaro, 2026-12-12: «los botones de abajo son muy pequeños»).
-// While an agent's reply is being written and the box is empty, the round
-// button stops it (a filled square, as in the ChatGPT and Claude apps); with
-// text in the box it stays send, and sending then behaves as ever.
+// While an agent's reply is being written, a second round button to the left
+// of the mic or send stops it (a filled square, as in the ChatGPT and Claude
+// apps), in the box's quiet colour so the accent stays on sending; the mic and
+// send stay where they are and work as ever.
 
 /** What the database takes in one message (post_message). */
 const MAX_LENGTH = 8000;
@@ -279,7 +280,7 @@ export function Composer({
   }, [voice.state, voice.seconds]);
   const showLocked = mode === 'locked' && (recording || voice.state === 'idle');
   const showHolding = mode === 'holding';
-  const stopMode = onStop !== undefined && !text.trim() && mode === 'idle' && voice.state === 'idle';
+  const stopMode = onStop !== undefined && mode === 'idle' && voice.state === 'idle';
   // The reply ended (stopped, or by itself): what went wrong stopping it no longer applies.
   useEffect(() => {
     if (!onStop) setStopError(null);
@@ -487,11 +488,12 @@ export function Composer({
               accessibilityLabel="Detener la respuesta"
               accessibilityState={{ busy: stopping }}
               onPress={() => void stop()}
-              className="h-[52px] w-[52px] items-center justify-center rounded-full bg-chat-accent active:opacity-80"
+              className="h-[52px] w-[52px] items-center justify-center rounded-full bg-theirs active:opacity-70"
             >
-              {stopping ? <ActivityIndicator color={c.onChatAccent} /> : <Icon icon={Stop} size={22} color={c.onChatAccent} weight="fill" />}
+              {stopping ? <ActivityIndicator color={c.ink} /> : <Icon icon={Stop} size={22} color={c.ink} weight="fill" />}
             </Pressable>
-          ) : micMode ? (
+          ) : null}
+          {micMode ? (
             <View>
               {showHolding ? (
                 <View className="absolute -top-16 left-0 right-0 items-center" pointerEvents="none" accessibilityElementsHidden>

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import type { DecisionOpener } from '../src/decisionAsks';
 import type { GeneralStore } from '../src/generalDigest';
-import { type AiAccount, AiFailure, type AiUse, type ChatAgent, type ChatDeps, type ChatStore, filingNote, retryPausedReplies, type ChatThreadHead, type Level, type ModelTurn, paragraphAfterTools, systemPrompt, toTurns, waitingRuns, whoAnswers, type Writer } from '../src/chat';
+import { type AiAccount, AiFailure, type AiUse, type ChatAgent, type ChatDeps, type ChatStore, filingNote, retryPausedReplies, STOPPED_MARK, type ChatThreadHead, type Level, type ModelTurn, paragraphAfterTools, systemPrompt, toTurns, waitingRuns, whoAnswers, type Writer } from '../src/chat';
 import { CONVERSATION_TOOL, type ConversationSummary, type MessageQuery, stampOf } from '../src/context';
 import type { AskRecord, AskStore } from '../src/accountAsks';
 import type { AsPerson } from '../src/settings';
@@ -185,6 +185,14 @@ function setup(
           pauseReply: async (id: string, at: Date) => {
             paused.set(id, at);
           },
+          dropPausedReply: async (id: string) => {
+            const at = messages.findIndex((m) => m.id === id);
+            if (at < 0 || messages[at]!.state !== 'working' || stopped.has(id)) return false;
+            messages.splice(at, 1);
+            if (id === working) working = null;
+            paused.delete(id);
+            return true;
+          },
           pausedReplies: async (at: Date) =>
             [...paused.entries()].filter(([, when]) => when.getTime() <= at.getTime()).map(([id]) => ({ id, threadId: THREAD })),
         }
@@ -260,6 +268,7 @@ function setup(
 const untilStopped = (signal?: AbortSignal) =>
   new Promise<never>((_, reject) => {
     if (!signal) return reject(new Error('the reply gave the writer no signal'));
+    if (signal.aborted) return reject(new Error('Request was aborted.'));
     signal.addEventListener('abort', () => reject(new Error('Request was aborted.')), { once: true });
   });
 
@@ -2701,6 +2710,106 @@ describe('stopping a reply while it is written (stop_reply)', () => {
     });
     await t.call('ana', `/threads/${THREAD}/reply`);
     expect(t.late.filter((u) => u.state)).toEqual([]);
+  });
+
+  const publishing: AgentTools = {
+    ...NO_TOOLS,
+    specs: [{ name: 'instagram_publish', description: 'Publica', input_schema: { type: 'object', properties: {} } }],
+    stepFor: () => 'Trabajando',
+    writes: (name) => name === 'instagram_publish',
+    actionFor: () => 'Publicar en Instagram',
+    run: async (name) => {
+      throw new Error(`${name} must never run here`);
+    },
+  };
+
+  it('a proposal the model asks for after the stop is never made: no pending card nobody would see', async () => {
+    let out: unknown;
+    const t = setup({
+      tools: publishing,
+      write: async ({ tools, signal }) => {
+        t.stopNow();
+        // Before the engine's next look: the tool asks the database itself.
+        out = await tools.run('instagram_publish', { caption: 'Pan' });
+        await untilStopped(signal);
+      },
+    });
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    expect(t.proposed).toEqual([]);
+    expect(out).toMatchObject({ isError: true });
+  });
+
+  it('once stopped, no tool runs at all', async () => {
+    let ran = 0;
+    let out: unknown;
+    const t = setup({
+      tools: { ...publishing, writes: () => false, run: async () => (ran++, { content: 'ok', isError: false }) },
+      write: async ({ tools, signal }) => {
+        t.stopNow();
+        await new Promise((r) => setTimeout(r, 30));
+        expect(signal?.aborted).toBe(true);
+        out = await tools.run('instagram_publish', {});
+      },
+    });
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    expect(ran).toBe(0);
+    expect(out).toMatchObject({ isError: true });
+  });
+
+  it('what the model spent before the stop is recorded, as a use of the account', async () => {
+    const t = setup({
+      accounts: [key],
+      write: async ({ onText, onUsage, signal }) => {
+        onText('Empiezo');
+        t.stopNow();
+        await untilStopped(signal).catch((e) => {
+          onUsage?.({ model: 'claude-opus-5-5', tokens: { input: 900, output: 12, cacheRead: 0, cacheWrite: 0 }, limits: null });
+          throw e;
+        });
+      },
+    });
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(t.used).toEqual([expect.objectContaining({ connectionId: 'key-1', outcome: 'ok', tokens: { input: 900, output: 12, cacheRead: 0, cacheWrite: 0 } })]);
+  });
+
+  it('the next turn reads the stopped reply as cut off there', () => {
+    const turns = toTurns(
+      [
+        msg({ text: '¿Cómo vamos?' }),
+        msg({ text: 'Este mes vamos', authorKind: 'agent', authorAgentId: AGENT, authorUserId: null, authorName: 'Finanzas', stoppedAt: '2026-12-12T10:00:05Z' }),
+        msg({ text: 'Para, solo marzo' }),
+      ],
+      AGENT,
+    );
+    expect(turns[1]).toEqual({ role: 'assistant', content: `Este mes vamos\n\n${STOPPED_MARK}` });
+  });
+
+  it('a paused reply stopped after the tick listed it is not answered again', async () => {
+    const restore = (() => {
+      const warn = console.warn;
+      console.warn = () => {};
+      return () => (console.warn = warn);
+    })();
+    let free = false;
+    const t = setup({
+      pausing: true,
+      accounts: [key],
+      write: async ({ onText }) => {
+        if (!free) throw Object.assign(new Error('429'), { status: 429 });
+        onText('Ya estoy.');
+      },
+    });
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    restore();
+    expect(t.paused.size).toBe(1);
+    const due = new Date(Date.now() + 10 * 60_000);
+    const listed = await t.chatDeps.chat.pausedReplies!(due);
+    t.chatDeps.chat.pausedReplies = async () => listed;
+    t.stopNow();
+    free = true;
+    expect(await retryPausedReplies(t.chatDeps, due)).toBe(0);
+    expect(t.asked).toHaveLength(1);
   });
 });
 

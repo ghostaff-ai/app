@@ -19,8 +19,12 @@ alter table public.messages add column stopped_at timestamptz;
  * Stops the agent's reply `target_message` while it is being written: anyone who may write in
  * its chat may (`thread_level`: «Hablar» on the agent, a member in General, an owner in a
  * draft's). Returns the message as it is now; one that already ended is returned unchanged.
- * A reply a run writes (an agent on a runner, a routine's run) is not stopped here: the run
- * would go on spending without anywhere to write.
+ * A proposal still waiting in it is rejected: its card would never be seen.
+ *
+ * A reply a run writes is not stopped here (an agent on our runner, which launched with a nonce;
+ * an Órdago job, started for a person): the run would go on spending with nowhere to write. A
+ * routine answered as a chat turn also keeps a run row on its message (routines.ts, answerInChat:
+ * origin `routine`, no nonce), but the engine's chat writes it, so it stops like any reply.
  */
 create function public.stop_reply(target_message uuid)
 returns public.messages
@@ -44,7 +48,10 @@ begin
   if m.state <> 'working' then
     return m;
   end if;
-  if exists (select 1 from public.agent_runs r where r.message_id = m.id and r.state = 'running') then
+  if exists (
+    select 1 from public.agent_runs r
+    where r.message_id = m.id and r.state = 'running' and (r.nonce_hash is not null or r.origin <> 'routine')
+  ) then
     raise exception 'a run is writing this reply' using errcode = '55000';
   end if;
   update public.messages x
@@ -54,7 +61,11 @@ begin
   if not found then
     -- It ended between the read and the write: as it is now.
     select * into m from public.messages x where x.id = target_message;
+    return m;
   end if;
+  update public.agent_actions a
+  set status = 'rejected', result = 'La respuesta se detuvo antes de enseñar esta propuesta.', decided_at = now()
+  where a.message_id = m.id and a.status = 'pending';
   return m;
 end;
 $$;
@@ -69,3 +80,27 @@ create trigger messages_notify
   for each row
   when (new.stopped_at is null)
   execute function public.messages_notify();
+
+/**
+ * A stopped reply takes no new proposal: one the engine had in hand when the person stopped it would
+ * wait for an approval on a card nobody sees. The engine also checks before proposing (chat.ts).
+ */
+create function public.agent_actions_not_on_stopped()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if exists (select 1 from public.messages m where m.id = new.message_id and m.stopped_at is not null) then
+    raise exception 'that reply was stopped' using errcode = '55000';
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function public.agent_actions_not_on_stopped() from public, anon, authenticated;
+
+create trigger agent_actions_not_on_stopped
+  before insert on public.agent_actions
+  for each row execute function public.agent_actions_not_on_stopped();

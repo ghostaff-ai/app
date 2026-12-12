@@ -1,8 +1,9 @@
 -- Stopping an agent mid-answer (20261212700000_stop_reply.sql): whoever may write in the chat ends
 -- the reply at once, with the words it had, and frees the chat; nobody who only reads, nobody of
--- another organisation; a reply a run writes is left to the run; a stopped reply tells nobody.
+-- another organisation; a reply a run writes is left to the run, but not a routine the chat answers;
+-- a proposal waiting in a stopped reply is rejected, and none can be added; a stopped reply tells nobody.
 begin;
-select plan(17);
+select plan(21);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -39,6 +40,10 @@ grant execute on function pg_temp.writing(uuid) to authenticated;
 create temporary table ids (name text primary key, id uuid) on commit drop;
 grant all on ids to authenticated;
 insert into ids values ('reply', pg_temp.writing());
+-- The agent had proposed something in it, waiting for an owner.
+insert into public.agent_actions (org_id, thread_id, message_id, agent_id, tool, input, label) values
+  ('10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', (select id from ids where name = 'reply'),
+   '20000000-0000-0000-0000-000000000001', 'instagram_publish', '{}', 'Publicar en Instagram');
 insert into ids select 'general', id from public.threads where org_id = '10000000-0000-0000-0000-000000000001' and kind = 'general';
 
 set local role authenticated;
@@ -67,6 +72,12 @@ select is(
   'stopping it again changes nothing');
 reset role;
 select is((select count(*) from public.push_outbox where message_id = (select id from ids where name = 'reply')), 0::bigint, 'a stopped reply tells nobody «te ha contestado»');
+select is((select status from public.agent_actions where message_id = (select id from ids where name = 'reply')), 'rejected', 'a proposal waiting in it is rejected: its card would never be seen');
+select throws_ok(
+  $$ insert into public.agent_actions (org_id, thread_id, message_id, agent_id, tool, input, label) values
+     ('10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', (select id from ids where name = 'reply'),
+      '20000000-0000-0000-0000-000000000001', 'instagram_publish', '{}', 'Publicar otra vez') $$,
+  '55000', 'that reply was stopped', '... and the engine cannot add one to it afterwards');
 select lives_ok($$ select pg_temp.writing() $$, 'the chat is free: the next reply can start');
 select is(
   (select count(*) from public.messages where thread_id = '30000000-0000-0000-0000-000000000001' and state = 'working' and stopped_at is null),
@@ -87,7 +98,16 @@ insert into ids values ('run', pg_temp.writing());
 insert into public.agent_runs (org_id, agent_id, origin, message_id) values
   ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'person', (select id from ids where name = 'run'));
 set local role authenticated;
-select throws_ok($$ select public.stop_reply((select id from ids where name = 'run')) $$, '55000', 'a run is writing this reply', 'a reply a run writes is not stopped here');
+select throws_ok($$ select public.stop_reply((select id from ids where name = 'run')) $$, '55000', 'a run is writing this reply', 'a reply an Órdago job writes is not stopped here');
+reset role;
+update public.agent_runs set origin = 'routine', nonce_hash = repeat('a', 64) where message_id = (select id from ids where name = 'run');
+set local role authenticated;
+select throws_ok($$ select public.stop_reply((select id from ids where name = 'run')) $$, '55000', 'a run is writing this reply', '... nor a routine our runner writes (launched with a nonce)');
+-- A routine the engine answers as a chat turn keeps a run row on its message, with no nonce: it stops.
+reset role;
+update public.agent_runs set nonce_hash = null where message_id = (select id from ids where name = 'run');
+set local role authenticated;
+select is((select stopped_at is not null from public.stop_reply((select id from ids where name = 'run'))), true, 'a routine answered as a chat turn stops like any reply');
 insert into ids select 'person', id from public.post_message('30000000-0000-0000-0000-000000000001', 'Para');
 select throws_ok($$ select public.stop_reply((select id from ids where name = 'person')) $$, '22023', null, 'a person''s message is not a reply to stop');
 

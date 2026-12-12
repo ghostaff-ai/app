@@ -213,6 +213,18 @@ describe('an agent answering on the Claude subscription', () => {
     expect(r.calls).toHaveLength(0);
   });
 
+  it('stopped while waiting for a Claude Code slot: gives up the wait at once and leaves the queue', async () => {
+    const slots = new Slots(1);
+    const held = slots.tryTake()!;
+    const stop = new AbortController();
+    const waiting = slots.take(60_000, stop.signal);
+    stop.abort();
+    await expect(waiting).rejects.toBeTruthy();
+    held();
+    // The slot is free for the next, not handed to the reply that gave up.
+    expect(slots.tryTake()).not.toBeNull();
+  });
+
   it('claudeArgs with a photo allows Read and nothing else', () => {
     const photo = '/tmp/claude-x/photo-1.jpg';
     const args = claudeArgs('m', 'Eres la guía.', '/tmp/claude-x/mcp.json', [photo]);

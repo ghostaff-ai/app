@@ -757,29 +757,34 @@ describe('an app password pasted in the box (mail-from-direccion.md)', () => {
 });
 
 describe('stopping the agent mid-answer', () => {
-  it('while an agent writes and the box is empty, the round button stops it', async () => {
+  it('while an agent writes, a stop button beside the mic stops it, and the mic stays', async () => {
     const onStop = jest.fn(async () => {});
     await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onVoiceNote={async () => {}} onStop={onStop} />);
-    expect(screen.queryByLabelText('Grabar nota de voz')).toBeNull();
+    expect(screen.getByLabelText('Grabar nota de voz')).toBeTruthy();
     await press('Detener la respuesta');
     await settle();
     expect(onStop).toHaveBeenCalledTimes(1);
   });
 
-  it('with words in the box it stays send, and sending behaves as ever', async () => {
+  it('with words in the box, send is there beside it and sends as ever', async () => {
     const onStop = jest.fn(async () => {});
     await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onVoiceNote={async () => {}} onStop={onStop} />);
     await fireEvent.changeText(screen.getByLabelText('Escribe aquí'), 'y mira también abril');
-    expect(screen.queryByLabelText('Detener la respuesta')).toBeNull();
+    expect(screen.getByLabelText('Detener la respuesta')).toBeTruthy();
     await press('Enviar');
     await settle();
     expect(onSend).toHaveBeenCalledWith('y mira también abril');
     expect(onStop).not.toHaveBeenCalled();
-    // The box empty again, and the agent still writing: the stop comes back.
-    expect(screen.getByLabelText('Detener la respuesta')).toBeTruthy();
   });
 
-  it('with no reply being written, the mic as ever', async () => {
+  it('a voice note can still be recorded while it writes: the stop steps aside meanwhile', async () => {
+    await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onVoiceNote={async () => {}} onStop={jest.fn(async () => {})} />);
+    await record();
+    expect(screen.getByTestId('recording-locked')).toBeTruthy();
+    expect(screen.queryByLabelText('Detener la respuesta')).toBeNull();
+  });
+
+  it('with no reply being written, no stop', async () => {
     await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onVoiceNote={async () => {}} />);
     expect(screen.queryByLabelText('Detener la respuesta')).toBeNull();
     expect(screen.getByLabelText('Grabar nota de voz')).toBeTruthy();
@@ -795,4 +800,3 @@ describe('stopping the agent mid-answer', () => {
     expect(screen.getByTestId('stop-error').props.children).toEqual(['No se ha detenido. ', 'Está trabajando a fondo: esta respuesta no se puede detener.']);
   });
 });
-

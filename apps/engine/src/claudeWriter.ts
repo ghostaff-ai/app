@@ -112,7 +112,7 @@ export interface SubscriptionOptions {
 export function subscriptionWriter(token: string, run: PrintRunner, model: string, opts: SubscriptionOptions = {}): Writer {
   const slots = opts.slots ?? CLAUDE_SLOTS;
   return async ({ system, messages, tools, onText, onTool, onUsage, signal }) => {
-    const release = opts.busyFails ? slots.tryTake() : await slots.take(SLOT_WAIT_MS);
+    const release = opts.busyFails ? slots.tryTake() : await slots.take(SLOT_WAIT_MS, signal);
     if (!release) throw new AiFailure('busy', 'every claude code slot is busy');
     try {
       signal?.throwIfAborted();
@@ -180,7 +180,11 @@ async function runOnce(
         }
       }
       const code = await child.done;
-      signal?.throwIfAborted();
+      if (signal?.aborted) {
+        // Killed: no result to read the tokens from, but the limits it reported still go to the account's card.
+        if (limits) onUsage?.({ model, effort: CHAT_EFFORT, tokens: NO_TOKENS, limits });
+        signal.throwIfAborted();
+      }
       if (timedOut) throw new AiFailure('failed', 'claude code took too long', limits);
       // Never the result's text in the error: only its status.
       if (!result) throw new AiFailure('failed', `claude code ended without an answer (exit ${code})`, limits);

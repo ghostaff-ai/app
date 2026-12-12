@@ -219,6 +219,10 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
     async pauseReply(id, retryAt) {
       check(await admin.from('messages').update({ retry_at: retryAt.toISOString() }).eq('id', id).eq('state', 'working'));
     },
+    async dropPausedReply(id) {
+      const rows = check(await admin.from('messages').delete().eq('id', id).eq('state', 'working').is('stopped_at', null).select('id')) as { id: string }[] | null;
+      return (rows ?? []).length > 0;
+    },
     async pausedReplies(now) {
       const rows = check(
         await admin
@@ -361,6 +365,8 @@ export const MAX_TOOL_ROUNDS = 8;
  *
  * Stopped (`signal`), the request in flight is cancelled, so the model stops
  * generating and nothing more is billed, and no tool the model asked for runs.
+ * What it had used by then (the input the request opened with, the output so
+ * far) still goes to `onUsage` before the writer throws, so costs don't under-report.
  */
 export function streamWith(client: Anthropic | AnthropicVertex, model: string = CHAT_MODEL): Writer {
   return async ({ system, messages, tools, onText, onTool, onUsage, signal }) => {
@@ -378,46 +384,64 @@ export function streamWith(client: Anthropic | AnthropicVertex, model: string = 
         : { role: m.role, content: m.content },
     );
     let used = NO_TOKENS;
+    /** The request in flight's usage as its events give it: its input at message_start, its output as it grows. */
+    let inFlight = NO_TOKENS;
     const done = () => {
       log.info('engine.chat.usage.recorded', { model, ...used });
       onUsage?.({ model, effort: CHAT_EFFORT, tokens: used, limits: null });
     };
-    for (let round = 0; ; round++) {
-      signal?.throwIfAborted();
-      const stream = client.messages.stream(
-        {
-          model,
-          max_tokens: 8000,
-          cache_control: { type: 'ephemeral' },
-          system,
-          messages: history,
-          ...(tools.specs.length ? { tools: tools.specs as Anthropic.Tool[] } : {}),
-          output_config: { effort: CHAT_EFFORT },
-        },
-        signal ? { signal } : undefined,
-      );
-      for await (const event of stream) {
-        if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-          onText(event.delta.text);
-        }
+    try {
+      await rounds();
+    } catch (e) {
+      if (signal?.aborted) {
+        used = addTokens(used, inFlight);
+        done();
       }
-      const final = await stream.finalMessage();
-      used = addTokens(used, tokensFromUsage(final.usage));
-      if (final.stop_reason === 'refusal') onText('\n\nEsto no puedo hacerlo.');
-      if (final.stop_reason !== 'tool_use') return done();
-      if (round >= MAX_TOOL_ROUNDS) {
-        onText('\n\nHe llegado al límite de pasos para una respuesta. Dime si sigo.');
-        return done();
-      }
-      const results: Anthropic.ToolResultBlockParam[] = [];
-      for (const block of final.content) {
-        if (block.type !== 'tool_use') continue;
+      throw e;
+    }
+
+    async function rounds(): Promise<void> {
+      for (let round = 0; ; round++) {
         signal?.throwIfAborted();
-        onTool(block.name);
-        const outcome = await tools.run(block.name, block.input);
-        results.push({ type: 'tool_result', tool_use_id: block.id, content: outcome.content, is_error: outcome.isError });
+        const stream = client.messages.stream(
+          {
+            model,
+            max_tokens: 8000,
+            cache_control: { type: 'ephemeral' },
+            system,
+            messages: history,
+            ...(tools.specs.length ? { tools: tools.specs as Anthropic.Tool[] } : {}),
+            output_config: { effort: CHAT_EFFORT },
+          },
+          signal ? { signal } : undefined,
+        );
+        inFlight = NO_TOKENS;
+        for await (const event of stream) {
+          if (event.type === 'message_start') inFlight = tokensFromUsage(event.message.usage);
+          else if (event.type === 'message_delta') inFlight = { ...inFlight, output: event.usage.output_tokens ?? inFlight.output };
+          else if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
+            onText(event.delta.text);
+          }
+        }
+        const final = await stream.finalMessage();
+        inFlight = NO_TOKENS;
+        used = addTokens(used, tokensFromUsage(final.usage));
+        if (final.stop_reason === 'refusal') onText('\n\nEsto no puedo hacerlo.');
+        if (final.stop_reason !== 'tool_use') return done();
+        if (round >= MAX_TOOL_ROUNDS) {
+          onText('\n\nHe llegado al límite de pasos para una respuesta. Dime si sigo.');
+          return done();
+        }
+        const results: Anthropic.ToolResultBlockParam[] = [];
+        for (const block of final.content) {
+          if (block.type !== 'tool_use') continue;
+          signal?.throwIfAborted();
+          onTool(block.name);
+          const outcome = await tools.run(block.name, block.input);
+          results.push({ type: 'tool_result', tool_use_id: block.id, content: outcome.content, is_error: outcome.isError });
+        }
+        history.push({ role: 'assistant', content: final.content }, { role: 'user', content: results });
       }
-      history.push({ role: 'assistant', content: final.content }, { role: 'user', content: results });
     }
   };
 }

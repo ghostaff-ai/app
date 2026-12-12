@@ -223,21 +223,34 @@ export class Slots {
     };
   }
 
-  /** Waits up to `ms` for a slot; rejects with `busy` after that. */
-  take(ms: number): Promise<() => void> {
+  /** Waits up to `ms` for a slot; rejects with `busy` after that, or with the signal's reason once it aborts (a reply stopped). */
+  take(ms: number, signal?: AbortSignal): Promise<() => void> {
+    if (signal?.aborted) return Promise.reject(signal.reason);
     const now = this.tryTake();
     if (now) return Promise.resolve(now);
     return new Promise((resolve, reject) => {
+      const leave = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', abort);
+        this.queue = this.queue.filter((t) => t !== turn);
+      };
       const turn = () => {
         clearTimeout(timer);
         const slot = this.tryTake();
-        if (slot) resolve(slot);
-        else this.queue.unshift(turn);
+        if (slot) {
+          signal?.removeEventListener('abort', abort);
+          resolve(slot);
+        } else this.queue.unshift(turn);
+      };
+      const abort = () => {
+        leave();
+        reject(signal!.reason);
       };
       const timer = setTimeout(() => {
-        this.queue = this.queue.filter((t) => t !== turn);
+        leave();
         reject(new Error('busy'));
       }, ms);
+      signal?.addEventListener('abort', abort, { once: true });
       this.queue.push(turn);
     });
   }

@@ -133,5 +133,12 @@ describe.skipIf(!url || !key)('the chat’s store, on Postgres', () => {
 
     // A message that is gone is stopped too: nobody is waiting for it.
     expect(await chat.replyStopped!(randomUUID())).toBe(true);
+
+    // The tick's retry of a paused reply removes it only while it still waits: never a stopped one.
+    expect(await chat.dropPausedReply!(replyId!)).toBe(false);
+    expect(check(await admin.from('messages').select('id').eq('id', replyId!))).toHaveLength(1);
+    const paused = await chat.startReply({ id: threadId, orgId, agentId, title: 'Finanzas' }, agent, ['Leyendo la conversación']);
+    expect(await chat.dropPausedReply!(paused!)).toBe(true);
+    expect(check(await admin.from('messages').select('id').eq('id', paused!))).toHaveLength(0);
   });
 });
