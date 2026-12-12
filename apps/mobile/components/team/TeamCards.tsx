@@ -144,8 +144,7 @@ function Figures({ figures }: { figures: FigureBlock[] }) {
  * One agent, wide (empresa-equipo-decision.md, decision 4): its ghost, its name, what it is doing, the
  * headline of its photo, the last thing it did or said and «Hablar». A tap anywhere on it opens its chat too
  * (team-board.md, decision 4); the card itself stays out of the screen reader's way so its buttons
- * can be reached, and «Hablar» says the same. What waits for you is above the cards, all agents
- * together (TeamBoard's banner).
+ * can be reached, and «Hablar» says the same. What waits for you shows only in its tag.
  */
 export function AgentCard({
   agent,
