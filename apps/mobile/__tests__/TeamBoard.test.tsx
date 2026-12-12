@@ -370,6 +370,17 @@ describe('drafts on the cards, as in WhatsApp', () => {
   });
   const settle = () => act(async () => {});
 
+  it('keeps the draft on a pinned, silenced card, and its menu', async () => {
+    saveDraft(draftKey('u1', 'o', 'agent:c'), 'Revisa la factura');
+    mockMarks.marks = [mark('c', { pinnedAt: '2026-12-12T09:00:00Z', muted: 'always' })];
+    mockTeam.decisions = [];
+    await render(<TeamBoard />);
+    await settle();
+    expect(screen.getByTestId('agent-finanzas').props.accessibilityLabel).toMatch(/fijado.*silenciado.*Borrador: Revisa la factura/);
+    await fireEvent(screen.getByTestId('agent-finanzas'), 'longPress');
+    expect(screen.getByText('Dejar de fijar')).toBeOnTheScreen();
+  });
+
   it('says «Borrador:» and the words left in General and in an agent\'s chat instead of their last line', async () => {
     mockTeam.threads = [general, { ...general, id: 't', kind: 'agent', agentId: 's', title: 'Secretaría', lastAuthor: 'Bea', lastText: 'Hoy la cierro yo', unread: false }];
     saveDraft(draftKey('u1', 'o', 'general'), 'mañana\nlo hablamos');
