@@ -1,4 +1,4 @@
--- Holding a chat in Equipo (20261212800000_chat_list_menu.sql): pin, silence and mark unread, each one person's
+-- Holding a chat in Equipo (20261212900000_chat_list_menu.sql): pin, silence and mark unread, each one person's
 -- own, in their own organisations. Three pins at most; a silenced chat queues no push until its end; the unread
 -- mark lasts until the chat is opened or read.
 begin;

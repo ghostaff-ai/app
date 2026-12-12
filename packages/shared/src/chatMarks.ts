@@ -1,6 +1,6 @@
 // Holding a chat in Equipo, as in WhatsApp (chat-like-whatsapp.md, 2026-12-12): pin it, silence it, mark it
 // unread. Each is one person's own view of one chat (an agent's, or General with no agent), private to them
-// (migration 20261212800000_chat_list_menu.sql). Silencing is a push switch with an end (push_mutes, kind
+// (migration 20261212900000_chat_list_menu.sql). Silencing is a push switch with an end (push_mutes, kind
 // 'chat'); pins and the unread mark are chat_marks.
 
 /** How many chats a person may pin in one organisation, as in WhatsApp. */
