@@ -101,6 +101,7 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
           .update({
             state: p.state,
             summary: p.summary?.slice(0, 20_000) ?? null,
+            ...(p.headline ? { headline: p.headline } : {}),
             noteworthy: p.noteworthy,
             decisions_opened: p.decisionsOpened,
             finished_at: new Date().toISOString(),

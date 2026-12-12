@@ -49,7 +49,7 @@ name: After her first message the chat offers to tell her when the agent answers
     timeout: 60000
 # Dirección's chat.
 - tapOn:
-    id: "agent-secretaria-talk"
+    id: "agent-secretaria"
 - extendedWaitUntil:
     visible: "Escribe a Dirección"
     timeout: 20000

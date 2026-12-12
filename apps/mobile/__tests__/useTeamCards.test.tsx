@@ -19,7 +19,9 @@ describe('useTeamCards', () => {
     jest.mocked(listAgentPhotos).mockResolvedValue([photo]);
     jest.mocked(listLatestRuns).mockResolvedValue([run]);
     const { result } = await renderHook(() => useTeamCards('o'));
+    expect(result.current.loaded).toBe(false);
     await act(() => result.current.reload());
+    expect(result.current.loaded).toBe(true);
     expect(listAgentPhotos).toHaveBeenCalledWith({}, 'o');
     expect(result.current.photos.get('a')).toBe(photo);
     expect(result.current.runs.get('a')).toBe(run);

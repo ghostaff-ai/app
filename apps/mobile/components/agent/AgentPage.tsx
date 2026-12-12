@@ -80,7 +80,7 @@ export function AgentPage({
   }, [refreshKey, reloadOverview, reloadCollections]);
 
   const department = departmentUnlessNamed(agent);
-  const tag = agentTag({ waiting: overview.waiting.length, working: overview.working, unread: false });
+  const tag = agentTag({ waiting: overview.waiting.length, working: overview.working });
   const photo = overview.photo;
   const proposal = photo?.proposal ?? null;
   const answer = async (a: 'add' | 'decline') => {

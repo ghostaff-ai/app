@@ -1,14 +1,14 @@
 import type { Decision, Department } from '@ghostaff/shared';
 
-// What each agent's card on Equipo shows beside its name (team-board.md, decision 3):
-// one tag, the most pressing first. Only «Te espera» takes the signal colour.
+// What an agent is doing, beside its name on Equipo's cards and on its page (team-board.md, decision 3):
+// one tag, the most pressing first. Only «Te espera» takes the signal colour. Something unread is a dot
+// on the card, not a tag (empresa-equipo-decision.md, decision 12).
 
-export type AgentTag = { kind: 'waiting'; count: number } | { kind: 'working' } | { kind: 'unread' } | null;
+export type AgentTag = { kind: 'waiting'; count: number } | { kind: 'working' } | null;
 
-export function agentTag({ waiting, working, unread }: { waiting: number; working: boolean; unread: boolean }): AgentTag {
+export function agentTag({ waiting, working }: { waiting: number; working: boolean }): AgentTag {
   if (waiting > 0) return { kind: 'waiting', count: waiting };
   if (working) return { kind: 'working' };
-  if (unread) return { kind: 'unread' };
   return null;
 }
 
@@ -18,8 +18,6 @@ export function tagLabel(tag: NonNullable<AgentTag>): string {
       return tag.count === 1 ? 'Te espera' : `Te espera · ${tag.count}`;
     case 'working':
       return 'Trabajando…';
-    case 'unread':
-      return 'Nuevo';
   }
 }
 

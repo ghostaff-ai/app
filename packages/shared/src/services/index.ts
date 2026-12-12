@@ -2360,6 +2360,8 @@ export async function listConnectorRequests(client: SupabaseClient, orgId: strin
 // Agent runs: what the agents did, on their own or when asked
 // (supabase/migrations/20261121100000_agent_runners.sql). Read only: the engine records them.
 
+const RUN_COLUMNS = 'id, org_id, agent_id, origin, state, summary, headline, noteworthy, decisions_opened, started_at, finished_at';
+
 interface AgentRunRow {
   id: string;
   org_id: string;
@@ -2367,6 +2369,7 @@ interface AgentRunRow {
   origin: 'person' | 'schedule' | 'routine' | 'fill';
   state: 'running' | 'done' | 'failed' | 'skipped';
   summary: string | null;
+  headline: string | null;
   noteworthy: boolean;
   decisions_opened: number;
   started_at: string;
@@ -2381,6 +2384,7 @@ export function agentRunFromRow(r: AgentRunRow): AgentRun {
     origin: r.origin,
     state: r.state,
     summary: r.summary,
+    headline: r.headline,
     noteworthy: r.noteworthy,
     decisionsOpened: r.decisions_opened,
     startedAt: r.started_at,
@@ -2725,7 +2729,7 @@ export async function moveCollectionItem(client: SupabaseClient, itemId: string,
 export async function listAgentRuns(client: SupabaseClient, agentId: string, since: Date, limit = 5): Promise<AgentRun[]> {
   const { data, error } = await client
     .from('agent_runs')
-    .select('id, org_id, agent_id, origin, state, summary, noteworthy, decisions_opened, started_at, finished_at')
+    .select(RUN_COLUMNS)
     .eq('agent_id', agentId)
     .eq('state', 'done')
     .not('summary', 'is', null)
@@ -2740,17 +2744,21 @@ export async function listAgentRuns(client: SupabaseClient, agentId: string, sin
 /** How many of the organisation's newest runs `listLatestRuns` reads to find each agent's last. */
 export const LATEST_RUNS_SCAN = 300;
 
+/** Whether an agent's words end by saying it had nothing to tell, `SIN NOVEDAD` (in backticks or bold, too). */
+export const tellsNothing = (text: string): boolean => /(^|\n)[`*\s]*SIN NOVEDAD[`*.\s]*$/.test(text);
+
 /**
- * Each agent's last finished run that says what it did, since `since`, newest first: «Lo último» on
- * Equipo's cards (empresa-equipo-decision.md, decision 4). One query for the whole organisation, not one
+ * Each agent's last finished run that had something to tell, since `since`, newest first: the news on
+ * Equipo's cards (empresa-equipo-decision.md, decision 12). One query for the whole organisation, not one
  * per agent; an agent whose last run is older than the `LATEST_RUNS_SCAN` newest has none.
  */
 export async function listLatestRuns(client: SupabaseClient, orgId: string, since: Date): Promise<AgentRun[]> {
   const { data, error } = await client
     .from('agent_runs')
-    .select('id, org_id, agent_id, origin, state, summary, noteworthy, decisions_opened, started_at, finished_at')
+    .select(RUN_COLUMNS)
     .eq('org_id', orgId)
     .eq('state', 'done')
+    .eq('noteworthy', true)
     .not('summary', 'is', null)
     .gte('started_at', since.toISOString())
     .order('started_at', { ascending: false })
@@ -2760,7 +2768,7 @@ export async function listLatestRuns(client: SupabaseClient, orgId: string, sinc
   const seen = new Set<string>();
   const latest: AgentRun[] = [];
   for (const row of data ?? []) {
-    if (seen.has(row.agent_id)) continue;
+    if (seen.has(row.agent_id) || tellsNothing(row.summary ?? '')) continue;
     seen.add(row.agent_id);
     latest.push(agentRunFromRow(row));
   }
@@ -2800,7 +2808,7 @@ export async function listWorkingAgents(client: SupabaseClient, orgId: string, n
 export async function listDoneWithoutYou(client: SupabaseClient, orgId: string, since: Date): Promise<AgentRun[]> {
   const { data, error } = await client
     .from('agent_runs')
-    .select('id, org_id, agent_id, origin, state, summary, noteworthy, decisions_opened, started_at, finished_at')
+    .select(RUN_COLUMNS)
     .eq('org_id', orgId)
     .in('origin', ['schedule', 'routine', 'fill'])
     .eq('state', 'done')

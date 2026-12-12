@@ -1,22 +1,19 @@
-import { type Agent, type ChatThread, type FigureBlock, type GoalBlock, goalVerdict, type GoalVerdict, type OrgMember } from '@ghostaff/shared';
-import { agentJob } from '@ghostaff/shared/services';
+import { type Agent, type ChatThread, type GoalBlock, goalVerdict, type GoalVerdict, type OrgMember } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { useId } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Avatar } from '@/components/chat/Message';
 import { Icon, Plus } from '@/components/icons';
-import { GoalSpark } from '@/components/photo/GoalSpark';
 import { formatNumber } from '@/components/photo/PhotoView';
 import { StageTag } from '@/components/team/StageTag';
-import { Button } from '@/components/ui';
 import { generalLastLine, shortTime } from '@/lib/chat';
 import { GHOSTS } from '@/lib/team';
-import { agoLabel, type CardHeadline, goalProgress } from '@/lib/team/card';
-import { type AgentTag, departmentLight } from '@/lib/team/status';
+import { agoLabel, goalProgress, type TeamCard } from '@/lib/team/card';
+import { departmentLight, tagLabel } from '@/lib/team/status';
 import { usePalette } from '@/lib/theme';
 
-// The cards of Equipo on a phone (empresa-equipo-decision.md, decision 4):
+// The cards of Equipo (empresa-equipo-decision.md, decision 12):
 // General, one wide card per agent and «Contratar». Their test IDs are the
 // ones the list had, which the end-to-end flows tap.
 
@@ -48,7 +45,11 @@ export function GeneralCard({ thread, members }: { thread: ChatThread; members: 
       {line ? (
         <View className="ml-2 items-end">
           <Text className="text-caption text-muted">{shortTime(thread.lastMessageAt)}</Text>
-          {thread.unread ? <View testID="general-unread" className="mt-1.5 h-2.5 w-2.5 rounded-full bg-waiting" /> : null}
+          {thread.unread ? (
+            <View className="mt-1.5">
+              <UnreadDot testID="general-unread" />
+            </View>
+          ) : null}
         </View>
       ) : null}
     </Pressable>
@@ -81,25 +82,29 @@ function GhostBadge({ agent }: { agent: Agent }) {
   );
 }
 
-const withUnit = (n: number, unit: string | null) => (unit ? `${formatNumber(n)} ${unit}` : formatNumber(n));
-
 const VERDICTS: Record<GoalVerdict, string> = { ahead: 'Por encima', on: 'En la línea', behind: 'Por debajo' };
 
-const SPARK = { width: 72, height: 22 };
+/** «2377 de 3000 seguidores»: where the goal is and where it has to get. */
+function goalWords(goal: GoalBlock): string {
+  const now = goal.points[goal.points.length - 1]?.[1] ?? goal.base;
+  return `${formatNumber(now)} de ${formatNumber(goal.target)}${goal.unit ? ` ${goal.unit}` : ''}`;
+}
 
-/** The agent's goal: how far it got against where its path says it should be, and how it got there. */
+/** The agent's goal: how far it got against where its path says it should be today. */
 function GoalLine({ goal }: { goal: GoalBlock }) {
   const c = usePalette();
   const verdict = goalVerdict(goal);
   const colour = verdict === 'ahead' ? c.ok : verdict === 'behind' ? c.waiting : c.ink;
   const { done, due } = goalProgress(goal);
-  const now = goal.points[goal.points.length - 1]?.[1] ?? goal.base;
-  const words = `${withUnit(now, goal.unit)} de ${withUnit(goal.target, goal.unit)}`;
   return (
-    <View testID="card-goal" accessible accessibilityLabel={`${goal.title}: ${words}${verdict ? `, ${VERDICTS[verdict].toLowerCase()}` : ''}`}>
-      <View className="flex-row justify-between">
-        <Text className="mr-2 flex-1 text-footnote text-ink" numberOfLines={1}>
-          {goal.title}
+    <View testID="card-goal">
+      <View className="h-1.5 rounded-full bg-sunk">
+        <View className="h-full rounded-full" style={{ width: `${done * 100}%`, backgroundColor: colour }} />
+        <View style={{ position: 'absolute', left: `${due * 100}%`, top: -3, width: 2, height: 12, marginLeft: -1, backgroundColor: c.ink }} />
+      </View>
+      <View className="mt-2 flex-row justify-between">
+        <Text className="mr-3 flex-1 text-footnote text-muted">
+          {goal.title}: {goalWords(goal)}
         </Text>
         {verdict ? (
           <Text className="text-footnote font-medium" style={{ color: verdict === 'on' ? c.muted : colour }}>
@@ -107,80 +112,56 @@ function GoalLine({ goal }: { goal: GoalBlock }) {
           </Text>
         ) : null}
       </View>
-      <View className="mt-1.5 h-1.5 rounded-full bg-sunk">
-        <View className="h-full rounded-full" style={{ width: `${done * 100}%`, backgroundColor: colour }} />
-        <View style={{ position: 'absolute', left: `${due * 100}%`, top: -3, width: 2, height: 12, marginLeft: -1, backgroundColor: c.ink }} />
-      </View>
-      <View className="mt-1.5 flex-row items-center justify-between">
-        <Text className="text-caption text-muted">{words}</Text>
-        {goal.points.length > 1 ? (
-          // Inside the goal's own label, which says it in words: the line is only for the eye.
-          <GoalSpark testID="card-goal-spark" goal={goal} colour={colour} width={SPARK.width} height={SPARK.height} />
-        ) : null}
-      </View>
     </View>
   );
 }
 
-/** The agent's first figures, side by side. */
-function Figures({ figures }: { figures: FigureBlock[] }) {
-  return (
-    <View testID="card-figures" className="flex-row gap-2">
-      {figures.map((f, i) => (
-        <View key={i} accessible accessibilityLabel={`${f.title}: ${withUnit(f.value, f.unit)}`} className="flex-1 rounded-xl bg-surface px-2.5 py-2">
-          <Text className="text-caption text-muted" numberOfLines={1}>
-            {f.title}
-          </Text>
-          <Text className="font-display-medium text-[15px] text-ink" numberOfLines={1}>
-            {withUnit(f.value, f.unit)}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
-}
+/** Something unread, as in General. */
+const UnreadDot = ({ testID }: { testID: string }) => <View testID={testID} className="h-2.5 w-2.5 rounded-full bg-chat-accent" />;
 
 /**
- * One agent, wide (empresa-equipo-decision.md, decision 4): its ghost, its name, what it is doing, the
- * headline of its photo, the last thing it did or said and «Hablar». A tap anywhere on it opens its chat too
- * (team-board.md, decision 4); the card itself stays out of the screen reader's way so its buttons
- * can be reached, and «Hablar» says the same. What waits for you shows only in its tag.
+ * One agent (empresa-equipo-decision.md, decision 12): its ghost, its name, the one thing it has for the
+ * person, whole, and its goal. While a decision of its waits that is the question; else its last news; else
+ * that it has none, in the same card as the rest. A tap opens its chat (team-board.md, decision 4).
  */
-export function AgentCard({
-  agent,
-  tag,
-  headline,
-  last,
-}: {
-  agent: Agent;
-  tag: AgentTag;
-  headline: CardHeadline;
-  /** What it did or said last (`lastWord`). */
-  last: { text: string; at: string } | null;
-}) {
-  const chat = () => router.push(`/chat/${agent.id}`);
+export function AgentCard({ card, quiet }: { card: TeamCard; /** What a card with no news says; null until the news are read. */ quiet: string | null }) {
+  const { agent, tag, unread, question, news, goal } = card;
+  const words = question ?? news?.text ?? quiet;
+  const verdict = goal ? goalVerdict(goal) : null;
+  const label = [
+    agent.name,
+    tag ? tagLabel(tag) : null,
+    unread ? 'mensajes sin leer' : null,
+    words,
+    !tag && news ? agoLabel(news.at) : null,
+    goal ? `${goal.title}: ${goalWords(goal)}${verdict ? `, ${VERDICTS[verdict].toLowerCase()}` : ''}` : null,
+  ];
   return (
-    <Pressable testID={`agent-${agent.ghost}`} accessible={false} onPress={chat} className="gap-3 rounded-3xl bg-card p-4 active:opacity-90">
-      <View className="flex-row items-center gap-3">
+    <Pressable
+      testID={`agent-${agent.ghost}`}
+      accessibilityRole="button"
+      accessibilityLabel={label.filter(Boolean).join('. ')}
+      onPress={() => router.push(`/chat/${agent.id}`)}
+      className="gap-3 rounded-3xl bg-card p-4 active:opacity-80"
+    >
+      <View className="flex-row gap-3">
         <GhostBadge agent={agent} />
-        <View className="flex-1">
-          <Text className="font-display-medium text-title3 text-ink" numberOfLines={1}>
-            {agent.name}
-          </Text>
-          <Text className="text-footnote text-muted" numberOfLines={2}>
-            {agentJob(agent)}
-          </Text>
+        <View className="flex-1 justify-center">
+          <View className="min-h-6 flex-row items-center gap-2">
+            <Text className="flex-1 font-display-medium text-title3 text-ink" numberOfLines={1}>
+              {agent.name}
+            </Text>
+            {tag ? <StageTag tag={tag} /> : news ? <Text className="text-footnote text-muted">{agoLabel(news.at)}</Text> : null}
+            {unread ? <UnreadDot testID={`agent-${agent.ghost}-unread`} /> : null}
+          </View>
+          {words ? (
+            <Text testID="card-words" className={`mt-1 text-[15px] leading-[21px] ${question || (unread && news) ? 'text-ink' : 'text-muted'}`}>
+              {words}
+            </Text>
+          ) : null}
         </View>
-        {tag ? <StageTag tag={tag} /> : null}
       </View>
-      {headline?.kind === 'goal' ? <GoalLine goal={headline.goal} /> : null}
-      {headline?.kind === 'figures' ? <Figures figures={headline.figures} /> : null}
-      {last ? (
-        <Text testID="card-last" className="text-footnote text-muted" numberOfLines={2}>
-          Lo último: {last.text} · {agoLabel(last.at)}
-        </Text>
-      ) : null}
-      <Button testID={`agent-${agent.ghost}-talk`} label="Hablar" variant="secondary" onPress={chat} />
+      {goal ? <GoalLine goal={goal} /> : null}
     </Pressable>
   );
 }

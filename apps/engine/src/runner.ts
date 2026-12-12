@@ -392,6 +392,14 @@ export const DECISIONS_DIR = 'por-decidir';
 /** What a scheduled run's last message is when there is nothing to tell. */
 export const NOTHING_NEW = 'SIN NOVEDAD';
 
+/** The longest headline a run keeps (agent_runs.headline); what it is asked for is shorter. */
+export const MAX_HEADLINE = 200;
+/** What ends a run's last message: the sentence its card in Equipo shows whole. jobs.ts takes it out of the message. */
+const HEADLINE_LINE =
+  'Si tu último mensaje cuenta algo, acábalo con una línea aparte, `<titular>…</titular>`: lo que ha pasado en una sola frase completa, ' +
+  'de 140 caracteres como mucho, sin Markdown ni emojis, que se entienda sin leer lo demás («Encontré 12 organizadores nuevos; 7 de ellos organizan cada año.»). ' +
+  `Es lo que se lee de ti en Equipo, y no sale en el mensaje. Con \`${NOTHING_NEW}\` no lleva titular.`;
+
 export const NO_SUBSCRIPTION =
   'No puedo ponerme a trabajar: esta organización no tiene conectada una suscripción de Claude. ' +
   'Quien sea propietario puede conectarla en Conexiones, en «Claude · tu suscripción».';
@@ -928,6 +936,7 @@ export function composePrompt(p: {
         `Si no hay nada que contarles, tu último mensaje es exactamente \`${NOTHING_NEW}\`, sin nada más, y no les llega nada.`,
     );
   }
+  parts.push(HEADLINE_LINE);
   if (p.heard) parts.push(p.heard);
   if (p.memory?.length) parts.push(p.memory.join('\n'));
   if (p.resumed) parts.push(RESUMED_AFRESH);

@@ -1,5 +1,5 @@
 import type { Agent, ChatMessage, ChatThread } from '@ghostaff/shared';
-import { agentLastLine, chatRows, plainLine, dayLabel, emojiOnly, generalChat, generalLastLine, groupSubtitle, noteLength, personColour, shortTime, showAuthors, teamRows, timeOf } from '@/lib/chat';
+import { chatRows, plainLine, dayLabel, emojiOnly, firstSentence, generalChat, generalLastLine, groupSubtitle, noteLength, personColour, shortTime, showAuthors, timeOf } from '@/lib/chat';
 import { addMessage } from '@/lib/hooks/useChat';
 
 const agent = (id: string, ghost: Agent['ghost'], isMain = ghost === 'secretaria'): Agent => ({
@@ -75,38 +75,6 @@ describe('the chat rules', () => {
     expect(list[0]?.state).toBe('done');
   });
 
-  it('lists one row per agent, its chat: the main one first, then who spoke last', () => {
-    const team = [agent('fin', 'finanzas'), agent('red', 'redes'), agent('sec', 'secretaria'), agent('inc', 'incorporacion')];
-    const t = (id: string, agentId: string, at: string, more: Partial<ChatThread> = {}): ChatThread => ({
-      id, kind: 'agent', agentId, title: id, createdAt: at, lastMessageAt: at, lastAuthor: 'Ana', lastText: 'hola', lastVoiceMs: null, unread: false, following: true, ...more,
-    });
-    const rows = teamRows(team, [
-      t('fin-chat', 'fin', '2026-11-20T10:00:00Z'),
-      t('red-chat', 'red', '2026-11-22T10:00:00Z', { unread: true }),
-      // A chat the person doesn't follow is still the agent's row: everyone who sees the agent reads it.
-      t('inc-chat', 'inc', '2026-11-23T10:00:00Z', { following: false, unread: true }),
-    ]);
-    expect(rows.map((r) => r.agent.id)).toEqual(['sec', 'inc', 'red', 'fin']);
-    expect(rows[2]?.last?.id).toBe('red-chat');
-    expect(rows.map((r) => r.unread)).toEqual([false, true, true, false]);
-  });
-
-  it('puts the agents at work right after the main agent, even when their chat is quiet', () => {
-    const team = [agent('fin', 'finanzas'), agent('red', 'redes'), agent('sec', 'secretaria'), agent('inc', 'incorporacion')];
-    const t = (id: string, agentId: string, at: string): ChatThread => ({
-      id, kind: 'agent', agentId, title: id, createdAt: at, lastMessageAt: at, lastAuthor: 'Ana', lastText: 'hola', lastVoiceMs: null, unread: false, following: true,
-    });
-    const threads = [t('fin-chat', 'fin', '2026-11-20T10:00:00Z'), t('red-chat', 'red', '2026-11-22T10:00:00Z')];
-    // A scheduled run writes nothing in the chat: Incorporación has none, Finanzas an old one.
-    expect(teamRows(team, threads, new Set(['inc', 'fin', 'sec'])).map((r) => r.agent.id)).toEqual(['sec', 'fin', 'inc', 'red']);
-    expect(teamRows(team, threads).map((r) => r.agent.id)).toEqual(['sec', 'red', 'fin', 'inc']);
-  });
-
-  it('puts the main agent first by its role, even when it is not drawn as secretaria', () => {
-    const team = [agent('fin', 'finanzas'), agent('main', 'base', true), agent('sec', 'secretaria', false)];
-    expect(teamRows(team, []).map((r) => r.agent.id)).toEqual(['main', 'sec', 'fin']);
-  });
-
   it('shows General once there are two people, with a voice note as its length, not its transcript', () => {
     const general: ChatThread = {
       id: 'g', kind: 'general', agentId: null, title: 'General', createdAt: '2026-11-26T10:00:00Z', lastMessageAt: '2026-11-26T10:42:00Z',
@@ -169,22 +137,6 @@ describe('plainLine', () => {
   });
 });
 
-describe('agentLastLine', () => {
-  const t = { lastText: 'Hoy la cierro yo', lastAuthor: 'Bea' } as ChatThread;
-  it('signs what someone else said, and leaves the agent’s own words unsigned', () => {
-    expect(agentLastLine('Secretaría', t)).toBe('Bea: Hoy la cierro yo');
-    expect(agentLastLine('Secretaría', { ...t, lastAuthor: 'Secretaría' })).toBe('Hoy la cierro yo');
-  });
-  it('shows an agent’s Markdown as plain words', () => {
-    const md = 'Lo archivo en memoria.\n\nApuntado en [como-trabajamos/horario.md](/memoria/como-trabajamos/horario.md): **martes a domingo**.';
-    expect(agentLastLine('Dirección', { ...t, lastText: md, lastAuthor: 'Dirección' })).toBe('Lo archivo en memoria. Apuntado en como-trabajamos/horario.md: martes a domingo.');
-  });
-  it('has no line for a chat with nothing said', () => {
-    expect(agentLastLine('Secretaría', null)).toBeNull();
-    expect(agentLastLine('Secretaría', { ...t, lastText: null })).toBeNull();
-  });
-});
-
 describe('emojiOnly', () => {
   const cases = () => {
     it.each(['😆😁', '🫢', '👍🏽', '👨‍👩‍👧', '❤️', ' 🎉 ', '🇪🇸', '😂 😂'])('%s is only emoji', (t) => expect(emojiOnly(t)).toBe(true));
@@ -210,4 +162,24 @@ describe('groupSubtitle', () => {
   it('only you', () => expect(groupSubtitle([], 0)).toBe('Tú'));
   it('only you and agents', () => expect(groupSubtitle([], 2)).toBe('Tú y 2 agentes'));
   it('keeps two people with the same name', () => expect(groupSubtitle(['Álvaro', 'Álvaro'], 0)).toBe('Álvaro, Álvaro y tú'));
+});
+
+describe('firstSentence', () => {
+  it('takes the first sentence whole, without Markdown or the rest of the message', () => {
+    expect(firstSentence('Órdago tiene **3.298 cuentas** registradas. Ayer abrieron la app 160.\n\n- **Detalle**')).toBe('Órdago tiene 3.298 cuentas registradas.');
+    expect(firstSentence('He mergeado [#2118](https://x.y/2118). Ahora la CI cae.')).toBe('He mergeado #2118. Ahora la CI cae.');
+  });
+
+  it('passes over a line that is only a title', () => {
+    expect(firstSentence('📧 Correo importante\n\n• Google: el presupuesto de 10 € se gastó entero. Hay que mirarlo.')).toBe('Google: el presupuesto de 10 € se gastó entero.');
+    expect(firstSentence('Hecho')).toBe('Hecho');
+    expect(firstSentence('  ')).toBe('');
+  });
+
+  it('takes the next one too when the first says little, and never cuts a word', () => {
+    expect(firstSentence('Hecho. El libro está al día. Falta una factura.')).toBe('Hecho. El libro está al día.');
+    const long = firstSentence(`${'palabra '.repeat(60)}fin.`);
+    expect(long.length).toBeLessThanOrEqual(221);
+    expect(long).toMatch(/palabra…$/);
+  });
 });

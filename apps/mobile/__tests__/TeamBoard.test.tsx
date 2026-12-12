@@ -31,7 +31,7 @@ jest.mock('@/lib/hooks/useTeamCards', () => ({ useTeamCards: () => mockCards }))
 // The drafts left half made have their own test (OpenDrafts.test.tsx).
 jest.mock('@/components/team/OpenDrafts', () => ({ OpenDrafts: () => null }));
 
-let mockCards: { photos: Map<string, AgentPhoto>; runs: Map<string, AgentRun>; failed: boolean; reload: () => Promise<void> };
+let mockCards: { photos: Map<string, AgentPhoto>; runs: Map<string, AgentRun>; failed: boolean; loaded: boolean; reload: () => Promise<void> };
 
 const photo = (agentId: string, blocks: AgentPhoto['blocks']): AgentPhoto => ({ agentId, blocks, proposal: null, skipped: [], updatedAt: '2026-12-09T00:00:00Z', error: null }) as AgentPhoto;
 
@@ -56,7 +56,7 @@ const general: ChatThread = {
 beforeEach(() => {
   mockDesktop = false;
   jest.mocked(router.push).mockClear();
-  mockCards = { photos: new Map(), runs: new Map(), failed: false, reload: jest.fn(async () => {}) };
+  mockCards = { photos: new Map(), runs: new Map(), failed: false, loaded: true, reload: jest.fn(async () => {}) };
   mockTeam = {
     active: space,
     agents: { items: [secretaria, cuentas, redes], loading: false, error: null },
@@ -65,7 +65,7 @@ beforeEach(() => {
       { userId: 'u1', displayName: 'Jaime', role: 'owner' },
       { userId: 'u2', displayName: 'Álvaro', role: 'owner' },
     ],
-    decisions: [{ id: 'd1', answer: null, agent: { id: 'c', name: 'Cuentas', ghost: 'finanzas' } } as Decision],
+    decisions: [{ id: 'd1', answer: null, question: '¿Pago la factura de bunq?', createdOn: '2026-12-09', agent: { id: 'c', name: 'Cuentas', ghost: 'finanzas' } } as unknown as Decision],
     working: new Set(['r']),
     noAi: false,
     owner: true,
@@ -91,44 +91,53 @@ describe('TeamBoard', () => {
     expect(screen.getByText('Trabajando…')).toBeOnTheScreen();
   });
 
-  it('puts the main agent first, then whoever is at work, then the rest', async () => {
+  it('puts whoever is at work first, then what happened last, then the quiet ones', async () => {
     await render(<TeamBoard />);
     const ids = screen.getAllByTestId(/^agent-(secretaria|finanzas|redes)$/).map((n) => n.props.testID);
-    expect(ids).toEqual(['agent-secretaria', 'agent-redes', 'agent-finanzas']);
+    expect(ids).toEqual(['agent-redes', 'agent-finanzas', 'agent-secretaria']);
   });
 
-  it('opens each agent’s chat from the card and from «Hablar»', async () => {
+  it('opens each agent’s chat from its card, with no button nor job on it', async () => {
+    mockTeam.agents.items = [secretaria, { ...cuentas, description: 'Lleva el libro al día' }, redes];
     await render(<TeamBoard />);
-    await fireEvent.press(screen.getByTestId('agent-secretaria'));
-    expect(router.push).toHaveBeenCalledWith('/chat/s');
-    await fireEvent.press(screen.getByTestId('agent-finanzas-talk'));
+    await fireEvent.press(screen.getByTestId('agent-finanzas'));
     expect(router.push).toHaveBeenCalledWith('/chat/c');
+    expect(screen.queryByText('Hablar')).toBeNull();
+    expect(screen.queryByText('Lleva el libro al día')).toBeNull();
   });
 
-  it('shows an agent’s goal, else its first figures, and what it did last', async () => {
+  it('says each agent’s one thing whole: its question, else its news, else that it has none', async () => {
     jest.useFakeTimers({ now: new Date('2026-12-09T15:00:00'), doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
-    mockCards.photos = new Map([
-      ['c', photo('c', [{ kind: 'figure', title: 'Caja', value: 8420, unit: '€', change: null, period: null }])],
-      ['r', photo('r', [{ kind: 'goal', title: 'Seguidores', unit: null, base: 0, from: '2026-12-01', target: 2000, by: '2026-12-31', points: [['2026-12-09', 1284]] }])],
-    ]);
-    mockCards.runs = new Map([
-      ['c', { id: 'run', agentId: 'c', summary: 'Mandó 3 recordatorios de pago.\n\nDetalles…', startedAt: '2026-12-09T12:00:00', finishedAt: new Date('2026-12-09T12:50:00').toISOString() } as AgentRun],
-    ]);
+    mockTeam.working = new Set();
+    mockTeam.threads = [general, { ...general, id: 't', kind: 'agent', agentId: 'r', title: 'Redes', lastAuthor: 'Bea', lastText: 'La reunión con la feria es el jueves.', lastMessageAt: new Date('2026-12-09T12:50:00').toISOString(), unread: true }];
     await render(<TeamBoard />);
-    expect(screen.getByText('Caja')).toBeOnTheScreen();
-    expect(screen.getByText('8420 €')).toBeOnTheScreen();
-    expect(screen.getByText('Seguidores')).toBeOnTheScreen();
-    expect(screen.getByText('Por encima')).toBeOnTheScreen();
-    expect(screen.getByText('1284 de 2000')).toBeOnTheScreen();
-    expect(screen.getByText('Lo último: Mandó 3 recordatorios de pago. · hace 2 h')).toBeOnTheScreen();
-    expect(screen.queryAllByTestId('card-last')).toHaveLength(1);
+    expect(screen.getByText('¿Pago la factura de bunq?')).toBeOnTheScreen();
+    expect(screen.getByText('Bea: La reunión con la feria es el jueves.')).toBeOnTheScreen();
+    expect(screen.getByText('hace 2 h')).toBeOnTheScreen();
+    expect(screen.getByText('Nada nuevo esta semana')).toBeOnTheScreen();
+    for (const words of screen.getAllByTestId('card-words')) expect(words.props.numberOfLines).toBeUndefined();
+    // Unread is a dot, read out to who can't see it; the word «Nuevo» is gone.
+    expect(screen.getByTestId('agent-redes-unread')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Redes. mensajes sin leer. Bea: La reunión con la feria es el jueves.. hace 2 h')).toBeOnTheScreen();
+    expect(screen.queryByText('Nuevo')).toBeNull();
     jest.useRealTimers();
   });
 
-  it('says on a card the last thing said in its chat, signed, when no run is newer', async () => {
-    mockTeam.threads = [general, { ...general, id: 't', kind: 'agent', agentId: 's', title: 'Secretaría', lastAuthor: 'Bea', lastText: 'Hoy la cierro yo', unread: false }];
+  it('shows an agent’s goal, and where it is today', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-09T15:00:00'), doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+    mockCards.photos = new Map([
+      ['r', photo('r', [{ kind: 'goal', title: 'Comunidad', unit: 'seguidores', base: 0, from: '2026-12-01', target: 2000, by: '2026-12-31', points: [['2026-12-09', 1284]] }])],
+    ]);
     await render(<TeamBoard />);
-    expect(screen.getByText(/^Lo último: Bea: Hoy la cierro yo · /)).toBeOnTheScreen();
+    expect(screen.getByText('Comunidad: 1284 de 2000 seguidores')).toBeOnTheScreen();
+    expect(screen.getByText('Por encima')).toBeOnTheScreen();
+    jest.useRealTimers();
+  });
+
+  it('doesn’t say there is nothing new before it has read it', async () => {
+    mockCards.loaded = false;
+    await render(<TeamBoard />);
+    expect(screen.queryByText('Nada nuevo esta semana')).toBeNull();
   });
 
   it('still shows the cards when their figures can’t be read, and says so', async () => {
@@ -136,6 +145,7 @@ describe('TeamBoard', () => {
     await render(<TeamBoard />);
     expect(screen.getByTestId('agent-secretaria')).toBeOnTheScreen();
     expect(screen.getByTestId('cards-failed')).toBeOnTheScreen();
+    expect(screen.queryByText('Nada nuevo esta semana')).toBeNull();
   });
 
   it('reads the cards’ figures again on a pull', async () => {
@@ -165,8 +175,8 @@ describe('TeamBoard', () => {
 
   it('says what waits only on the agents’ cards, with no banner on top', async () => {
     mockTeam.decisions = [
-      { id: 'd1', answer: null, agent: { id: 'c', name: 'Cuentas', ghost: 'finanzas' } } as Decision,
-      { id: 'd2', answer: null, agent: null } as Decision,
+      { id: 'd1', answer: null, question: '¿Pago la factura de bunq?', createdOn: '2026-12-09', agent: { id: 'c', name: 'Cuentas', ghost: 'finanzas' } } as unknown as Decision,
+      { id: 'd2', answer: null, question: '¿Otra?', createdOn: '2026-12-09', agent: null } as unknown as Decision,
     ];
     await render(<TeamBoard />);
     expect(screen.getAllByText(/^Te espera/)).toHaveLength(1);
@@ -182,13 +192,5 @@ describe('TeamBoard', () => {
     let node = screen.getByTestId('agent-secretaria').parent;
     while (node && !JSON.stringify(node.props.style ?? null).includes('33.333%')) node = node.parent;
     expect(node).toBeTruthy();
-  });
-
-  it('draws how a goal got where it is when it has more than one point', async () => {
-    mockCards.photos = new Map([
-      ['r', photo('r', [{ kind: 'goal', title: 'Seguidores', unit: null, base: 0, from: '2026-12-01', target: 2000, by: '2026-12-31', points: [['2026-12-02', 400], ['2026-12-09', 1284]] }])],
-    ]);
-    await render(<TeamBoard />);
-    expect(screen.getByTestId('card-goal-spark', { includeHiddenElements: true })).toBeTruthy();
   });
 });

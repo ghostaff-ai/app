@@ -46,7 +46,7 @@ name: An owner and a teammate write in the same chat with an agent
     timeout: 60000
 # Olga writes to Dirección, in the chat everyone with access to her reads.
 - tapOn:
-    id: "agent-secretaria-talk"
+    id: "agent-secretaria"
 - extendedWaitUntil:
     visible: "Escribe a Dirección"
     timeout: 20000

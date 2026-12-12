@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { LATEST_RUNS_SCAN, listLatestRuns } from '../src/services';
 
-// «Lo último» on Equipo's cards (empresa-equipo-decision.md, decision 4): each agent's last run, in one query.
+// The news on Equipo's cards (empresa-equipo-decision.md, decision 12): each agent's last run with something to tell, in one query.
 
 /** A real supabase-js client answering `agent_runs` with `rows`, recording the URL it was sent. */
 function fakeClient(rows: unknown[]) {
@@ -14,14 +14,15 @@ function fakeClient(rows: unknown[]) {
   return { client: createClient('http://supabase.test', 'anon-key', { global: { fetch }, auth: { persistSession: false } }), sent };
 }
 
-const run = (id: string, agent: string, startedAt: string) => ({
+const run = (id: string, agent: string, startedAt: string, summary = `Hizo ${id}`) => ({
   id,
   org_id: 'o',
   agent_id: agent,
   origin: 'routine',
   state: 'done',
-  summary: `Hizo ${id}`,
-  noteworthy: false,
+  summary,
+  headline: `Titular ${id}`,
+  noteworthy: true,
   decisions_opened: 0,
   started_at: startedAt,
   finished_at: startedAt,
@@ -31,10 +32,19 @@ describe('listLatestRuns', () => {
   it('keeps each agent’s newest run, in the order the database returns them', async () => {
     const { client } = fakeClient([run('r3', 'b', '2026-12-09T10:00:00Z'), run('r2', 'a', '2026-12-09T09:00:00Z'), run('r1', 'b', '2026-12-08T09:00:00Z')]);
     const latest = await listLatestRuns(client, 'o', new Date('2026-12-02T00:00:00Z'));
-    expect(latest.map((r) => [r.agentId, r.id, r.summary])).toEqual([
-      ['b', 'r3', 'Hizo r3'],
-      ['a', 'r2', 'Hizo r2'],
+    expect(latest.map((r) => [r.agentId, r.id, r.summary, r.headline])).toEqual([
+      ['b', 'r3', 'Hizo r3', 'Titular r3'],
+      ['a', 'r2', 'Hizo r2', 'Titular r2'],
     ]);
+  });
+
+  it('passes over a run that ended with nothing to tell, for the one before it', async () => {
+    const { client } = fakeClient([
+      run('r3', 'a', '2026-12-09T10:00:00Z', 'Ya estaba hecho.\n\n**SIN NOVEDAD**'),
+      run('r2', 'a', '2026-12-09T09:00:00Z', 'SIN NOVEDAD'),
+      run('r1', 'a', '2026-12-08T09:00:00Z', 'Esta semana, sin novedad en bunq.'),
+    ]);
+    expect((await listLatestRuns(client, 'o', new Date('2026-12-02T00:00:00Z'))).map((r) => r.id)).toEqual(['r1']);
   });
 
   it('asks once for the organisation’s finished runs that say something, newest first, since the day given', async () => {
@@ -45,6 +55,7 @@ describe('listLatestRuns', () => {
     expect(sent[0]!.pathname).toBe('/rest/v1/agent_runs');
     expect(q.get('org_id')).toBe('eq.o');
     expect(q.get('state')).toBe('eq.done');
+    expect(q.get('noteworthy')).toBe('eq.true');
     expect(q.get('summary')).toBe('not.is.null');
     expect(q.get('started_at')).toBe('gte.2026-12-02T00:00:00.000Z');
     expect(q.get('order')).toBe('started_at.desc');

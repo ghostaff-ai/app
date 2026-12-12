@@ -7,16 +7,18 @@ import { supabase } from '@/lib/supabase';
 // agent's photo and its last run. One query of each for the whole organisation. They are extras: on
 // an error the cards still show, without them, and `failed` says so.
 
-/** How far back «Lo último» looks, the same week the agent's page calls «Últimamente». */
+/** How far back a card's news from runs looks, the same week the agent's page calls «Últimamente». */
 const RECENT_DAYS = 7;
 
 export type TeamCardsData = {
   photos: ReadonlyMap<string, AgentPhoto>;
   runs: ReadonlyMap<string, AgentRun>;
   failed: boolean;
+  /** Read at least once for this organisation: before it, a card without news says nothing. */
+  loaded: boolean;
 };
 
-const EMPTY: TeamCardsData = { photos: new Map(), runs: new Map(), failed: false };
+const EMPTY: TeamCardsData = { photos: new Map(), runs: new Map(), failed: false, loaded: false };
 
 export function useTeamCards(orgId: string | null) {
   const [data, setData] = useState<TeamCardsData>(EMPTY);
@@ -39,6 +41,7 @@ export function useTeamCards(orgId: string | null) {
       photos: new Map(photos.status === 'fulfilled' ? photos.value.map((p) => [p.agentId, p]) : []),
       runs: new Map(runs.status === 'fulfilled' ? runs.value.map((r) => [r.agentId, r]) : []),
       failed: photos.status === 'rejected' || runs.status === 'rejected',
+      loaded: true,
     });
   }, [orgId]);
 

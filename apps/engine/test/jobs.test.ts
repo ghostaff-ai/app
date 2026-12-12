@@ -203,6 +203,22 @@ describe('an agent that runs as a job', () => {
     expect(scheduled.map((r) => r.state)).toEqual(['done', 'done']);
   });
 
+  it('keeps the titular a run ends with, and leaves it out of what people read', async () => {
+    const t = setup();
+    const seo = 'ordago-seo@ordago-agents.iam.gserviceaccount.com';
+    const headline = () => [...t.runs.values()].at(-1) as { summary?: string; headline?: string | null; noteworthy?: boolean };
+    await t.report(seo, { ok: true, text: 'El título sube.\n\n- Detalle\n\n<titular>El título nuevo\n sube un 8 %.</titular>', noteworthy: true });
+    expect(t.notices).toEqual(['SEO: El título sube.\n\n- Detalle']);
+    expect(headline()).toMatchObject({ summary: 'El título sube.\n\n- Detalle', headline: 'El título nuevo sube un 8 %.' });
+    // Too long to show whole: the card falls back on the message.
+    await t.report(seo, { ok: true, text: `Va bien.\n<titular>${'a'.repeat(201)}</titular>`, noteworthy: true });
+    expect(headline()).toMatchObject({ summary: 'Va bien.', headline: null });
+    // Nothing to tell stays so, though our runner took the titular for news.
+    await t.report(seo, { ok: true, text: 'SIN NOVEDAD\n<titular>Sin novedad.</titular>', noteworthy: true });
+    expect(headline()).toMatchObject({ headline: null, noteworthy: false });
+    expect(t.notices).toHaveLength(2);
+  });
+
   it('refuses a report from an account no agent reports as, or for another agent’s run', async () => {
     const t = setup();
     expect((await t.report('intruso@x.iam.gserviceaccount.com', { ok: true })).status).toBe(403);

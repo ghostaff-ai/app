@@ -384,6 +384,8 @@ export interface AgentRun {
   origin: 'person' | 'schedule' | 'routine' | 'fill';
   state: 'running' | 'done' | 'failed' | 'skipped';
   summary: string | null;
+  /** What happened, in one short sentence the agent wrote for Equipo's card; null when it wrote none. */
+  headline: string | null;
   noteworthy: boolean;
   decisionsOpened: number;
   startedAt: string;

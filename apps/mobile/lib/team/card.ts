@@ -1,22 +1,16 @@
-import { type AgentPhoto, type AgentRun, type ChatThread, type FigureBlock, type GoalBlock, goalPathAt } from '@ghostaff/shared';
-import { agentLastLine, firstLine } from '@/lib/chat';
+import { type Agent, type AgentPhoto, type AgentRun, type ChatThread, type Decision, type GoalBlock, goalPathAt } from '@ghostaff/shared';
+import { isMainAgent, tellsNothing } from '@ghostaff/shared/services';
+import { firstSentence, plainLine } from '@/lib/chat';
 import { shortDate, todayIso } from '@/lib/format';
+import { GHOST_ORDER } from '@/lib/team';
+import { type AgentTag, agentTag, waitingByAgent } from '@/lib/team/status';
 
-// What each agent's card on Equipo says besides its name (empresa-equipo-decision.md, decision 4):
-// the headline of its photo and the last thing it did or said. Pure, so the tests read it.
+// What each agent's card on Equipo says besides its name (empresa-equipo-decision.md, decision 12): the
+// one thing it has for the person, its goal, and the order of the cards. Pure, so the tests read it.
 
-/** How many figures a card shows when the photo has no goal. */
-export const CARD_FIGURES = 3;
-
-export type CardHeadline = { kind: 'goal'; goal: GoalBlock } | { kind: 'figures'; figures: FigureBlock[] } | null;
-
-/** The photo's first goal, else its first figures, else nothing: an agent without a photo shows no block. */
-export function cardHeadline(photo: AgentPhoto | undefined): CardHeadline {
-  if (!photo) return null;
-  const goal = photo.blocks.find((b): b is GoalBlock => b.kind === 'goal');
-  if (goal) return { kind: 'goal', goal };
-  const figures = photo.blocks.filter((b): b is FigureBlock => b.kind === 'figure').slice(0, CARD_FIGURES);
-  return figures.length ? { kind: 'figures', figures } : null;
+/** The photo's first goal; null for an agent without one. */
+export function cardGoal(photo: AgentPhoto | undefined): GoalBlock | null {
+  return photo?.blocks.find((b): b is GoalBlock => b.kind === 'goal') ?? null;
 }
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
@@ -46,15 +40,71 @@ export function agoLabel(iso: string, now = new Date()): string {
 }
 
 /**
- * «Lo último» on an agent's card: what its last run says it did, or the last thing said in its chat
- * («Bea: hoy la cierro yo»), whichever is newer. Null when there is neither.
+ * An agent's last news, in whole sentences: what its last run says happened (the headline it wrote, else
+ * its first sentence), or the last thing said in its chat («Bea: Hoy la cierro yo»), whichever is newer.
+ * A run's words are posted in the chat too: that message is the run's news, not newer ones. Null when
+ * there is neither.
  */
-export function lastWord(agentName: string, run: AgentRun | undefined, chat: ChatThread | null): { text: string; at: string } | null {
-  const said = agentLastLine(agentName, chat);
-  const fromChat = chat && said ? { text: said, at: chat.lastMessageAt } : null;
-  const done = run ? firstLine(run.summary ?? '') : '';
-  const fromRun = run && done ? { text: done, at: run.finishedAt ?? run.startedAt } : null;
+export function lastNews(agentName: string, run: AgentRun | undefined, chat: ChatThread | null): { text: string; at: string } | null {
+  const ran = run?.headline ?? firstSentence(run?.summary ?? '');
+  const fromRun = run && ran ? { text: ran, at: run.finishedAt ?? run.startedAt } : null;
+  const words = chat?.lastText && !tellsNothing(chat.lastText) ? chat.lastText : '';
+  const said = firstSentence(words);
+  if (!chat || !said) return fromRun;
+  const byPerson = !!chat.lastAuthor && chat.lastAuthor !== agentName;
+  const fromChat = { text: byPerson ? `${chat.lastAuthor}: ${said}` : said, at: chat.lastMessageAt };
   if (!fromRun) return fromChat;
-  if (!fromChat) return fromRun;
+  if (!byPerson && plainLine(words).startsWith(plainLine(run?.summary ?? ''))) return fromRun;
   return Date.parse(fromChat.at) > Date.parse(fromRun.at) ? fromChat : fromRun;
+}
+
+/** One agent's card on Equipo. */
+export interface TeamCard {
+  agent: Agent;
+  tag: AgentTag;
+  /** Something in its chat the person hasn't read. */
+  unread: boolean;
+  /** What it asks, while a decision of its waits: said instead of its news. */
+  question: string | null;
+  news: { text: string; at: string } | null;
+  goal: GoalBlock | null;
+}
+
+/**
+ * Equipo's cards, the latest thing that happened on top (Álvaro, 2026-12-12): whoever is at work now,
+ * then by when each one's last news came, or its open question if that is later, and last those with
+ * nothing to tell. Equal ones: the main agent, then by their ghost and name.
+ */
+export function teamCards(team: {
+  agents: readonly Agent[];
+  threads: readonly ChatThread[];
+  decisions: readonly Decision[];
+  working: ReadonlySet<string>;
+  photos: ReadonlyMap<string, AgentPhoto>;
+  runs: ReadonlyMap<string, AgentRun>;
+}): TeamCard[] {
+  const waiting = waitingByAgent(team.decisions);
+  const cards = team.agents.map((agent) => {
+    const chat = team.threads.find((t) => t.agentId === agent.id && t.lastText !== null) ?? null;
+    const asked = team.decisions.find((d) => !d.answer && d.agent?.id === agent.id);
+    const news = lastNews(agent.name, team.runs.get(agent.id), chat);
+    const working = team.working.has(agent.id);
+    const card: TeamCard = {
+      agent,
+      tag: agentTag({ waiting: waiting[agent.id] ?? 0, working }),
+      unread: chat?.unread ?? false,
+      question: asked ? plainLine(asked.question) : null,
+      news,
+      goal: cardGoal(team.photos.get(agent.id)),
+    };
+    const at = Math.max(news ? Date.parse(news.at) : 0, asked ? Date.parse(asked.createdOn) || 0 : 0);
+    return { card, at: working ? Infinity : at };
+  });
+  return cards
+    .sort((a, b) => {
+      if (a.at !== b.at) return b.at - a.at;
+      const [x, y] = [a.card.agent, b.card.agent];
+      return Number(isMainAgent(y)) - Number(isMainAgent(x)) || GHOST_ORDER.indexOf(x.ghost) - GHOST_ORDER.indexOf(y.ghost) || x.name.localeCompare(y.name);
+    })
+    .map((c) => c.card);
 }
