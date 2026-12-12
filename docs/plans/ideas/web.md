@@ -1,8 +1,8 @@
 # The website: ghostaff.ai, what it is, and the pages the platforms ask for
 
-**Priority:** medium, with one urgent part — Google's OAuth verification and Meta's and TikTok's app reviews need a home page, a privacy policy and terms on our own domain ([connectors.md](../ongoing/connectors.md), phases 2 and 3), and none exists yet
-**Gate:** Álvaro — a paid Higgsfield account connected to Claude Code; who the data controller is before the legal pages go up
-**Next:** the page is built (ghostaff-ai/web #1) with a placeholder film; with Higgsfield connected, two or three takes of the opening shot for him to judge
+**Priority:** medium — the site is live at ghostaff.ai (legal pages, Firebase, deploy on every green develop: ghostaff-ai/web #2–#7); what is left is the look
+**Gate:** Álvaro — Higgsfield connected to Claude Code (not yet on 2026-12-13); the founders' photos and one line each; Tripo signed in in Claude's Chrome
+**Next:** spend Tripo's credits before they lapse on 2026-12-14; then the opening film's takes in Higgsfield before its paid month ends
 
 Jaime's request (2026-11-19), with foundable.com/es as a loose visual reference («salvando las distancias»). Research of the same night below. Álvaro's decisions of 2026-11-21 are in «Decisions».
 
