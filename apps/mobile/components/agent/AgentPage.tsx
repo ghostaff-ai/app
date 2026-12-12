@@ -3,11 +3,10 @@ import type { Agent } from '@ghostaff/shared';
 import { agentJob, answerPhotoProposal } from '@ghostaff/shared/services';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { AgentCollections } from '@/components/collection/CollectionView';
 import { DecisionCard } from '@/components/DecisionCard';
 import { GhostViewer } from '@/components/ghost/GhostViewer';
-import { GearSix, Icon } from '@/components/icons';
 import { PhotoView } from '@/components/photo/PhotoView';
 import { ProposalView } from '@/components/photo/ProposalView';
 import { StageTag } from '@/components/team/StageTag';
@@ -22,31 +21,23 @@ import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useIsDesktop } from '@/lib/layout';
 import { departmentUnlessNamed } from '@/lib/team';
 import { agentTag } from '@/lib/team/status';
-import { usePalette } from '@/lib/theme';
 
 // An agent's desk (sede-and-trays.md, decision 2): live in 3D on top (drag to
 // spin it, tap to make it hop) with what it is doing, then what it keeps
 // (its photo, agent-photo.md), what waits for you from it (tap one to answer
 // it), its collections (a board by stage, sede-and-trays.md) and what its runs
-// of the last week say they did. On a phone it is the
-// «Su mesa» side of the agent (agente/[id].tsx); on a desktop it stands beside
-// the agent's chat (chat/[agent].tsx), with its settings' gear on top, since
-// the header there is the chat's.
+// of the last week say they did. On a phone it is
+// «Metas y datos» in the agent's sheet (agente/[id].tsx); on a desktop it stands
+// beside the agent's chat (chat/[agent].tsx), whose header opens the sheet.
 
 export function AgentPage({
   agent,
   level,
-  beside = false,
-  header,
   refreshKey,
 }: {
   agent: Agent;
   /** What the person may do with the agent: talk answers its photo's proposal. */
   level: 'none' | 'read' | 'talk' | undefined;
-  /** Beside the chat on a desktop: the gear sits on the page. */
-  beside?: boolean;
-  /** Drawn above everything, inside the scroll (the phone's switch). */
-  header?: React.ReactNode;
   /**
    * Changes when something moves in the chat beside it on a desktop (that screen stays in focus the
    * whole time): the page reads again what waits, what it did and its photo.
@@ -57,7 +48,6 @@ export function AgentPage({
   const orgId = active?.id ?? null;
   const [focused, setFocused] = useState(true);
   const overview = useAgentOverview(orgId, agent.id);
-  const c = usePalette();
   const engine = useEngine();
   const [answering, setAnswering] = useState(false);
   const [answerError, setAnswerError] = useState<string | null>(null);
@@ -100,24 +90,9 @@ export function AgentPage({
 
   return (
     <ScrollView testID="agent-page" className="flex-1 bg-surface" contentContainerClassName="px-5 pb-12">
-      {header}
-      {beside ? (
-        <View className="flex-row justify-end pt-2">
-          <Pressable
-            testID="agent-settings"
-            accessibilityRole="button"
-            accessibilityLabel={`Ficha de ${agent.name}`}
-            onPress={() => router.push(`/agente/${agent.id}/ajustes`)}
-            hitSlop={6}
-            className="min-h-11 min-w-11 items-center justify-center active:opacity-60"
-          >
-            <Icon icon={GearSix} size={22} color={c.ink} />
-          </Pressable>
-        </View>
-      ) : null}
       {/* The ghost scrolls away with the page, so a long page isn't half ghost (Jaime, 2026-11-27).
           Its viewer tells the drags apart: sideways spins it, up and down scrolls the page. */}
-      <View className="-mx-5" style={{ height: beside ? 180 : 190 }}>
+      <View className="-mx-5" style={{ height: 190 }}>
         <GhostViewer ghost={agent.ghost} active={focused} halo />
         {tag ? (
           <View pointerEvents="none" className="absolute left-0 right-0 top-2 items-center">

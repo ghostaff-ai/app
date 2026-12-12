@@ -37,10 +37,10 @@ export function departmentUnlessNamed(agent: { name: string; department: Departm
 
 /**
  * The line under an agent's name in its chat's header: its department; when the name says it, a
- * hint on a phone that the name opens its desk, and nothing on a desktop, where the desk is beside.
+ * hint that the name opens its sheet.
  */
 export function agentSubtitle(agent: { name: string; department: Department }, desktop = false): string | null {
-  return departmentUnlessNamed(agent) ?? (desktop ? null : 'Toca para ver su mesa');
+  return departmentUnlessNamed(agent) ?? (desktop ? 'Haz clic para ver su ficha' : 'Toca para ver su ficha');
 }
 
 /** Departments every team shows, even empty (a vacancy); the others only once they have someone. */

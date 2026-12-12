@@ -2,11 +2,15 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import AjustesDelAgente from '@/app/(app)/agente/[id]/ajustes';
 import { seenLine, toolsLine, whenLine } from '@/lib/agentSheet';
 
-// An agent's sheet, behind the gear on top of its page (agent-sheet.md).
+// An agent's sheet, opened from its chat's header (agent-sheet.md).
 
 let mockRole: 'owner' | 'member' = 'owner';
 let mockLevel: 'talk' | 'read' = 'talk';
 let mockFailMembers = false;
+let mockChatError: string | null = null;
+let mockDesktop = false;
+let mockMain = false;
+let mockParams: { id: string; thread?: string } = { id: 'a1' };
 // Signed in as Bea, whom the agent answers to, unless a test says otherwise.
 let mockMe = 'u2';
 const mockFollow: Array<[string, boolean]> = [];
@@ -38,16 +42,32 @@ jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   // Once, as on arriving at the screen.
   useFocusEffect: (f: () => void) => require('react').useEffect(() => f(), []),
-  useLocalSearchParams: () => ({ id: 'a1' }),
+  useLocalSearchParams: () => mockParams,
 }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', role: mockRole } }) }));
 const mockReload = jest.fn();
-jest.mock('@/lib/hooks/useChat', () => ({ useMyLevels: () => ({ levels: { a1: mockLevel }, reload: mockReload }) }));
+jest.mock('@/lib/hooks/useChat', () => ({
+  useMyLevels: () => ({ levels: { a1: mockLevel }, reload: mockReload }),
+  useChatMembers: () => ({
+    members: mockChatError
+      ? []
+      : [
+          { userId: 'u1', displayName: 'Ana', role: 'owner', level: 'talk' },
+          { userId: 'u2', displayName: 'Bea', role: 'member', level: 'read' },
+        ],
+    loading: false,
+    error: mockChatError,
+    reload: mockReload,
+  }),
+}));
+jest.mock('@/lib/layout', () => ({ ...jest.requireActual('@/lib/layout'), useIsDesktop: () => mockDesktop }));
+jest.mock('@/lib/avatars', () => ({ useAvatars: () => ({ pathOf: () => null }), usePhotoUrl: () => null }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: mockMe } } }) }));
-jest.mock('@ghostaff/shared/services', () =>
-  require('@/test/fakeServices').fakeServices({
-    getAgent: async () => agent,
+// agentJob lives in settings.ts, which loads after the fake is asked for: given here.
+jest.mock('@ghostaff/shared/services', () => ({
+  ...require('@/test/fakeServices').fakeServices({
+    getAgent: async () => ({ ...agent, isMain: mockMain }),
     listMembers: async () => {
       if (mockFailMembers) throw new Error('boom');
       return members;
@@ -60,7 +80,8 @@ jest.mock('@ghostaff/shared/services', () =>
       mockFollow.push([agentId, on]);
     },
   }),
-);
+  agentJob: () => 'Lleva las cuentas',
+}));
 
 describe('an agent’s sheet', () => {
   beforeEach(() => jest.requireMock('expo-router').router.push.mockClear());
@@ -70,7 +91,6 @@ describe('an agent’s sheet', () => {
     mockLevel = 'read';
     await render(<AjustesDelAgente />);
     expect(await screen.findByText('Bea')).toBeOnTheScreen();
-    expect(screen.getByText('Puedes ver a Cuentas')).toBeOnTheScreen();
     expect(screen.queryByText('Quién lo ve')).toBeNull();
     expect(screen.queryByText('Quitar del equipo')).toBeNull();
     fireEvent.press(screen.getByText('Responde ante'));
@@ -121,6 +141,81 @@ describe('an agent’s sheet', () => {
       expect(screen.queryByText('Solo cuando se lo piden')).toBeNull();
     } finally {
       mockFailMembers = false;
+    }
+  });
+
+  it('opens what it keeps, with no files of a chat it doesn’t know', async () => {
+    const push = jest.requireMock('expo-router').router.push;
+    await render(<AjustesDelAgente />);
+    await fireEvent.press(await screen.findByText('Metas y datos'));
+    expect(push).toHaveBeenLastCalledWith('/agente/a1');
+    expect(screen.queryByText('Archivos')).toBeNull();
+  });
+
+  it('opens its chat’s files when it knows the chat', async () => {
+    const push = jest.requireMock('expo-router').router.push;
+    mockParams = { id: 'a1', thread: 't1' };
+    try {
+      await render(<AjustesDelAgente />);
+      await fireEvent.press(await screen.findByText('Archivos'));
+      expect(push).toHaveBeenLastCalledWith('/archivos?thread=t1');
+    } finally {
+      mockParams = { id: 'a1' };
+    }
+  });
+
+  it('has no «Metas y datos» on a desktop, where they stand beside the chat', async () => {
+    mockDesktop = true;
+    try {
+      await render(<AjustesDelAgente />);
+      expect(await screen.findByText('Responde ante')).toBeOnTheScreen();
+      expect(screen.queryByText('Metas y datos')).toBeNull();
+    } finally {
+      mockDesktop = false;
+    }
+  });
+
+  it('shows anyone who is in its chat and how each takes part', async () => {
+    mockRole = 'member';
+    mockLevel = 'read';
+    await render(<AjustesDelAgente />);
+    expect(await screen.findByText('Propietario · escribe')).toBeOnTheScreen();
+    expect(screen.getByText('Bea (tú)')).toBeOnTheScreen();
+    expect(screen.getByText('Solo lee')).toBeOnTheScreen();
+    expect(screen.getByText(/Si mencionas a otro agente con @, también contesta ahí/)).toBeOnTheScreen();
+  });
+
+  it('says so when who is in its chat could not be read', async () => {
+    mockChatError = 'No hay conexión';
+    try {
+      await render(<AjustesDelAgente />);
+      expect(await screen.findByText('No hay conexión')).toBeOnTheScreen();
+      expect(screen.queryByText('En su chat')).toBeNull();
+    } finally {
+      mockChatError = null;
+    }
+  });
+
+  it('removes the agent only after saying its chat goes too', async () => {
+    mockRole = 'owner';
+    const { deleteAgent } = jest.requireMock('@ghostaff/shared/services');
+    await render(<AjustesDelAgente />);
+    await fireEvent.press(await screen.findByText('Quitar del equipo'));
+    expect(deleteAgent).not.toHaveBeenCalled();
+    expect(screen.getByText('Se borra también su chat, para todos.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Sí, quitar a Cuentas'));
+    expect(deleteAgent).toHaveBeenCalledWith({}, 'a1');
+  });
+
+  it('never offers to remove the main agent', async () => {
+    mockRole = 'owner';
+    mockMain = true;
+    try {
+      await render(<AjustesDelAgente />);
+      expect(await screen.findByText('Responde ante')).toBeOnTheScreen();
+      expect(screen.queryByText('Quitar del equipo')).toBeNull();
+    } finally {
+      mockMain = false;
     }
   });
 

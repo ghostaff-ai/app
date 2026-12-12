@@ -15,7 +15,7 @@ describe('FoldedStrip', () => {
 
   it('names the desk as the desk', async () => {
     await render(<FoldedStrip pane="desk" onOpen={() => {}} />);
-    expect(screen.getByRole('button', { name: 'Abrir la mesa' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Abrir metas y datos' })).toBeTruthy();
   });
 
   it('names Conexiones\' list as the list', async () => {

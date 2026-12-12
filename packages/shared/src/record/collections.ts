@@ -244,7 +244,7 @@ export function collectionFormat(): string[] {
 /** What an agent on our runner is told about its collections: where they are, how they are written, and the moves. */
 export function collectionGuide(slug: string): string {
   return [
-    `Tus colecciones: \`${agentCollectionsDir(slug)}/<nombre>.yaml\` en el registro, una por cada cosa que sigues por fases. Ghostaff las enseña en tu mesa, como un tablero por fases. Solo tú las escribes.`,
+    `Tus colecciones: \`${agentCollectionsDir(slug)}/<nombre>.yaml\` en el registro, una por cada cosa que sigues por fases. Ghostaff las enseña en tu página de «Metas y datos», como un tablero por fases. Solo tú las escribes.`,
     ...collectionFormat(),
   ].join('\n');
 }

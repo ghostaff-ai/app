@@ -24,17 +24,17 @@ const reply: ChatMessage = {
 };
 
 describe("an agent's ghost beside its message", () => {
-  it('opens its page', async () => {
+  it.each([false, true])('opens its chat, from any other chat (on a desktop: %s)', async (desktop) => {
+    mockDesktop = desktop;
     await render(<MessageView message={reply} mine={false} ghost="base" showAuthor names={[]} />);
-    expect(screen.getByText('Lo preparo esta tarde')).toBeTruthy();
-    fireEvent.press(screen.getByLabelText('Ver la mesa de Secretaría'));
-    expect(router.push).toHaveBeenCalledWith('/agente/agent-1');
+    await fireEvent.press(screen.getByLabelText('Abrir el chat de Secretaría'));
+    expect(router.push).toHaveBeenCalledWith('/chat/agent-1');
   });
 
   it('is only a picture when the agent is unknown', async () => {
     await render(<MessageView message={{ ...reply, authorAgentId: null }} mine={false} showAuthor names={[]} />);
     expect(screen.getByText('Lo preparo esta tarde')).toBeTruthy();
-    expect(screen.queryByLabelText('Ver la mesa de Secretaría')).toBeNull();
+    expect(screen.queryByTestId('message-agent-face')).toBeNull();
   });
 
   beforeEach(() => {
@@ -43,27 +43,13 @@ describe("an agent's ghost beside its message", () => {
     jest.mocked(router.replace).mockClear();
   });
 
-  it('takes its own chat’s place on a phone, as «Su mesa» does, so chats don’t pile up', async () => {
+  it('opens its sheet in its own chat, as the header does', async () => {
     await render(
       <ChatAgentContext.Provider value="agent-1">
         <MessageView message={reply} mine={false} ghost="base" showAuthor names={[]} />
       </ChatAgentContext.Provider>,
     );
-    fireEvent.press(screen.getByLabelText('Ver la mesa de Secretaría'));
-    expect(router.replace).toHaveBeenCalledWith('/agente/agent-1');
-    expect(router.push).not.toHaveBeenCalled();
-  });
-
-  it('opens the agent’s chat, its desk beside, on a desktop; and in that chat it is only a picture', async () => {
-    mockDesktop = true;
-    await render(<MessageView message={reply} mine={false} ghost="base" showAuthor names={[]} />);
-    fireEvent.press(screen.getByLabelText('Ver la mesa de Secretaría'));
-    expect(router.push).toHaveBeenCalledWith('/chat/agent-1');
-    await render(
-      <ChatAgentContext.Provider value="agent-1">
-        <MessageView message={reply} mine={false} ghost="base" showAuthor names={[]} />
-      </ChatAgentContext.Provider>,
-    );
-    expect(screen.queryByLabelText('Ver la mesa de Secretaría')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Ver la ficha de Secretaría'));
+    expect(router.push).toHaveBeenCalledWith('/agente/agent-1/ajustes?thread=t1');
   });
 });

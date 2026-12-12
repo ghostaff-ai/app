@@ -5,7 +5,6 @@ import { Image, Pressable, Text, useWindowDimensions, View } from 'react-native'
 import { interviewLine, isWayKey, shortNext, soonest } from '@ghostaff/shared';
 import { agentJob, decideAction, offerInterview, undoSettingChange } from '@ghostaff/shared/services';
 import { AgentPage } from '@/components/agent/AgentPage';
-import { AgentSwitch, GoalStrip } from '@/components/agent/AgentSwitch';
 import { Wallpaper } from '@/components/chat/Wallpaper';
 import { ChatList } from '@/components/chat/ChatList';
 import { Composer, ReadOnlyComposer } from '@/components/chat/Composer';
@@ -17,7 +16,6 @@ import { ChatSearch } from '@/components/chat/ChatSearch';
 import { agentIdsNamed, typingLine } from '@/lib/chat';
 import { useAccountAsks } from '@/lib/hooks/useAccountAsks';
 import { ChatAgentContext } from '@/lib/chatAgent';
-import { useAgentPhoto } from '@/lib/hooks/useAgentPhoto';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { useGuideCards } from '@/lib/hooks/useGuideCards';
 import { ChatError } from '@/components/chat/ChatError';
@@ -45,12 +43,11 @@ import { usePalette } from '@/lib/theme';
 // An agent's one chat (group-chat-per-agent.md), opened straight from its card
 // in Equipo: one long conversation, as in a WhatsApp group, with what the agent
 // did on its own in it too. Everyone who may see the agent reads it, and
-// whoever may talk to it writes, each message signed. On a phone «Su mesa |
-// Chat» on top switches to its desk, and its goal stays in a strip under it;
-// on a desktop the desk stands beside the chat (sede-and-trays.md, decision 2),
+// whoever may talk to it writes, each message signed. On a
+// desktop its desk stands beside the chat (sede-and-trays.md, decision 2),
 // and either drags wider or folds away (resizable-panes.md).
-// The agent's name on top opens the chat's info (app/(app)/info.tsx), as a
-// WhatsApp group's does; its desk stays one tap away in «Su mesa | Chat». The mic sends voice notes (voice.md), here only: no engine, no mic.
+// The agent's name on top opens its sheet (agente/[id]/ajustes.tsx), as a
+// WhatsApp group's does its info: its settings, its desk, who is in the chat. The mic sends voice notes (voice.md), here only: no engine, no mic.
 // The clock on the right is the agent's routines (agent-routines.md): an
 // outline when the person has none with it, the next one's day and hour
 // when they do; it opens them.
@@ -117,7 +114,6 @@ export default function Chat() {
   // title gets the screen's width (the chat's pane on a desktop) less the back
   // arrow and what the icons really take.
   const desktop = useIsDesktop();
-  const photo = useAgentPhoto(desktop ? null : (agentId ?? null));
   const { width: windowWidth } = useWindowDimensions();
   const [screenWidth, setScreenWidth] = useState<number | null>(null);
   const [rightWidth, setRightWidth] = useState(88);
@@ -268,12 +264,6 @@ export default function Chat() {
   const chatBody = (
     <ChatAgentContext.Provider value={agent.id}>
       <Wallpaper />
-      {desktop ? null : (
-        <View className="bg-surface px-4 pb-1">
-          <AgentSwitch agentId={agent.id} at="chat" />
-          <GoalStrip agentId={agent.id} photo={photo} />
-        </View>
-      )}
       {ma.pinnedBar}
       <KeyboardColumn offset={headerHeight}>
         {searching ? (
@@ -376,14 +366,14 @@ export default function Chat() {
                 </View>
               </>
             );
-            // Its name opens the chat's info, as a WhatsApp group's does: who is in it and how.
+            // Its name opens the agent's sheet, as a WhatsApp group's does its info: how it is set and who is in its chat.
             return (
               <Pressable
                 testID="chat-agent"
                 accessibilityRole="button"
                 accessibilityLabel={agent.name}
-                accessibilityHint="Abre la información del chat: quién está y cómo participa"
-                onPress={() => router.push(`/info?agent=${agent.id}${chatId ? `&thread=${chatId}` : ''}`)}
+                accessibilityHint="Abre su ficha: ante quién responde, quién lo ve, sus herramientas y cuándo trabaja"
+                onPress={() => router.push(`/agente/${agent.id}/ajustes${chatId ? `?thread=${chatId}` : ''}`)}
                 hitSlop={8}
                 className="flex-row items-center active:opacity-60"
                 style={{ maxWidth: titleMax }}
@@ -418,7 +408,7 @@ export default function Chat() {
       {desktop ? (
         <PaneGroup storageId={DESK_PANES.storageId}>
           <Pane {...DESK_PANES.desk} folds>
-            <AgentPage agent={agent} level={levels[agent.id]} beside refreshKey={lastKey} />
+            <AgentPage agent={agent} level={levels[agent.id]} refreshKey={lastKey} />
           </Pane>
           <PaneHandle before={DESK_PANES.desk.id} after={DESK_PANES.chat.id} />
           <Pane {...DESK_PANES.chat} folds keepPixelSize testID="chat-column" className="bg-chat">

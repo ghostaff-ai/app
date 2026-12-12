@@ -280,7 +280,7 @@ class CollectionRefusal extends Error {}
 /** What a chat agent with collections reads in its system prompt. */
 export function collectionLines(): string[] {
   return [
-    `Tienes colecciones: lo que sigues por fases (organizadores, clientes), que Ghostaff enseña en tu mesa como un tablero y donde una persona puede mover un elemento de fase. Míralas con ${COLLECTION_VIEW} y guárdalas con ${COLLECTION_WRITE}.`,
+    `Tienes colecciones: lo que sigues por fases (organizadores, clientes), que Ghostaff enseña en tu página de «Metas y datos» como un tablero y donde una persona puede mover un elemento de fase. Míralas con ${COLLECTION_VIEW} y guárdalas con ${COLLECTION_WRITE}.`,
     ...collectionFormat(),
   ];
 }
@@ -352,7 +352,7 @@ export function collectionTools(
         const synced = await projectCollections(deps.store, repo, ctx.orgId, (await repo.head()).sha);
         if (synced.notes.some((n) => n.startsWith('collections not read'))) log.warn('engine.collections.project.failed', { notes: synced.notes });
         const n = next.items.length;
-        return `Guardada: «${next.title}», ${n} elemento${n === 1 ? '' : 's'}. Ya se ve en tu mesa.`;
+        return `Guardada: «${next.title}», ${n} elemento${n === 1 ? '' : 's'}. Ya se ve en tus «Metas y datos».`;
       }
     }
     throw new CollectionRefusal('El registro ha cambiado mientras guardaba; inténtalo otra vez.');
