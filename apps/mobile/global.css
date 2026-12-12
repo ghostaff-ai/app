@@ -66,3 +66,23 @@ textarea:focus {
 .pane-fold:hover {
   background: var(--c-sunk);
 }
+
+/* Web only: a tooltip beside what carries `dataSet={{ tip }}`, on hover and on
+   keyboard focus: the folded sidebar's icons (components/Sidebar.tsx,
+   resizable-panes.md, decision 2). react-native-web drops `title`. */
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 8px);
+  z-index: 10;
+  transform: translateY(-50%);
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--c-ink);
+  color: var(--c-surface);
+  font: 500 12px/16px system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}

@@ -10,7 +10,7 @@ import { Wallpaper } from '@/components/chat/Wallpaper';
 import { ChatList } from '@/components/chat/ChatList';
 import { Composer, ReadOnlyComposer } from '@/components/chat/Composer';
 import { MessageView } from '@/components/chat/Message';
-import { ChatsCircle, Clock, Icon, MagnifyingGlass, UsersThree } from '@/components/icons';
+import { Clock, Icon, MagnifyingGlass } from '@/components/icons';
 import { Button, Loading, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { ChatSearch } from '@/components/chat/ChatSearch';
@@ -415,11 +415,11 @@ export default function Chat() {
       />
       {desktop ? (
         <PaneGroup storageId={DESK_PANES.storageId}>
-          <Pane {...DESK_PANES.desk} label="Mesa" icon={UsersThree}>
+          <Pane {...DESK_PANES.desk} folds>
             <AgentPage agent={agent} level={levels[agent.id]} beside refreshKey={lastKey} />
           </Pane>
           <PaneHandle before={DESK_PANES.desk.id} after={DESK_PANES.chat.id} />
-          <Pane {...DESK_PANES.chat} label="Chat" icon={ChatsCircle} keepPixelSize testID="chat-column" className="bg-chat">
+          <Pane {...DESK_PANES.chat} folds keepPixelSize testID="chat-column" className="bg-chat">
             {chatBody}
           </Pane>
         </PaneGroup>
