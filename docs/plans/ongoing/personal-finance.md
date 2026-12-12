@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-12-10): «tenemos que conseguir que los agentes de Ghostaff tengamos uno de finanzas SI O SI»; «NO QUIERO HACER MANUALIDADES»
 **Gate:** none
-**Next:** Task 12 Steps 3–6 with Jaime on beta (create Finanzas, connect from the chat cards; MyInvestor needs a `correo` mailbox, the space has Gmail only through Google today); then follow-ups: generation-scoped secret names so a reconnect during the orphan sweep can never lose its new secret (today: rare, asks to reconnect, nothing leaks); IMAP folders other than INBOX for non-Gmail mailboxes before this leaves preview
+**Next:** Task 12 Steps 3–6 with Jaime on beta (create Finanzas, connect from the chat cards; MyInvestor is connected (2026-12-12) to the space's `correo` mailbox, 118 operation mails; reading Gmail through the Google connector was ruled out: restricted scope with a yearly CASA, and Google connections last seven days while the app is in Testing); then follow-ups: generation-scoped secret names so a reconnect during the orphan sweep can never lose its new secret (today: rare, asks to reconnect, nothing leaks); IMAP folders other than INBOX for non-Gmail mailboxes before this leaves preview
 **Landed:** beta 2026-12-11 (PR #245: engine, migrations 20261211000000–300000, app by EAS Update); `engine-app-banco` in beta's vault; preview on for the space «Jaime» only
 
 ## Intent
