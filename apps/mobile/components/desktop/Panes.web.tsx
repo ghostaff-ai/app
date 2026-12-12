@@ -4,6 +4,7 @@ import { Group, Panel, type PanelImperativeHandle, Separator, useDefaultLayout, 
 import { FoldedStrip } from '@/components/desktop/FoldedStrip';
 import { type FoldablePane, PANES } from '@/components/desktop/paneCopy';
 import { CaretLeft, CaretRight, Icon, type IconComponent } from '@/components/icons';
+import { layoutStorage } from '@/lib/desktopPrefs';
 import { FOLDED_PANE_WIDTH } from '@/lib/layout';
 
 // A desktop's columns side by side, which drag wider and fold to a strip
@@ -61,7 +62,7 @@ const HANDLE_REACH = { fine: 24, coarse: 24 };
  * in `panelIds`, and gets a layout remembered for each set.
  */
 export function PaneGroup({ storageId, panelIds, children }: { storageId: string; panelIds?: string[]; children: ReactNode }) {
-  const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: storageId, panelIds });
+  const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: storageId, panelIds, storage: layoutStorage });
   const refs = useMemo<Panels['refs']>(() => new Map(), []);
   const [folded, setFoldedSet] = useState<ReadonlySet<string>>(new Set());
   const setFolded = useCallback((id: string, now: boolean) => {

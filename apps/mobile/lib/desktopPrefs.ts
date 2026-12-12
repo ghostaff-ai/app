@@ -32,6 +32,34 @@ function writeFolded(folded: boolean) {
   }
 }
 
+/**
+ * Where the panes' layouts live (components/desktop/Panes.web.tsx): this
+ * browser's storage, or, where it refuses (storage blocked for the site), a
+ * memory that lasts the visit. react-resizable-panels reads it while drawing,
+ * so a storage that throws would otherwise take the whole desktop down.
+ */
+const memory = new Map<string, string>();
+export const layoutStorage = {
+  getItem(key: string): string | null {
+    try {
+      const s = storage();
+      if (s) return s.getItem(key);
+    } catch {
+      // Refused: the visit's memory instead.
+    }
+    return memory.get(key) ?? null;
+  },
+  setItem(key: string, value: string) {
+    try {
+      const s = storage();
+      if (s) return s.setItem(key, value);
+    } catch {
+      // Refused: the visit's memory instead.
+    }
+    memory.set(key, value);
+  },
+};
+
 export function useSidebarFolded(): [boolean, (folded: boolean) => void] {
   const [folded, setFolded] = useState(readFolded);
   const set = useCallback((next: boolean) => {

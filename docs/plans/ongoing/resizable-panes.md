@@ -39,11 +39,11 @@ Jaime chose A: the most maintainable, since its edge cases are the library's.
 
 ## How it fits
 
-- **Two groups of panels.** The root desktop layout (`app/(app)/_layout.tsx`) becomes one group: sidebar · Conexiones' list (when present) · the stack. The chat's screen on a desktop becomes a second, nested group: desk · chat. Each group keeps its layout under its own key (`ghostaff.layout.root`, `ghostaff.layout.desk`), with stable panel ids, so the list appearing only under Conexiones doesn't reset the others.
+- **Two groups of panels, and the sidebar beside them.** The root desktop layout (`app/(app)/_layout.tsx`) has the sidebar, a plain column that folds to its rail and remembers it under `ghostaff.layout.sidebar` (it doesn't drag), then one group: Conexiones' list (when present) · the stack, under `ghostaff.layout.list`, one layout per set of panes. The chat's screen on a desktop is a second, nested group: desk · chat, under `ghostaff.layout.desk`. Panel ids are stable, so the list appearing only under Conexiones doesn't reset the others, and the stack is a pane of the outer group with or without the list, so it never remounts.
 - **Widths in pixels where they mean something**: the sidebar's 240 px and its rail, the list's 340 px and the chat's 460 px stay the defaults; the desk takes the rest. Limits: the chat from 360 px, the desk from 320 px, the list from ~260 to ~480 px (builder's call, PR 2). The chat has no maximum: a maximum would stop the desk from folding (decision 3), and the desk's minimum already keeps it readable; dragging past it folds the desk.
 - **Where the controls are.** The sidebar's fold button sits at its foot, beside the person's name (PR 2: beside the space switcher it cut the space's name short). The desk and the chat each have a fold button on their handle; once folded, their edge strip opens them. A keyboard shortcut is not part of this plan.
 - **One small web-only module** (`components/desktop/Panes.web.tsx`, with a native `Panes.tsx` that is never reached and says so) wraps the library: the groups, the handle in the app's look (a line in `border-line` that thickens on hover, `col-resize` cursor) and the folded strip. Screens use it, not the library, so swapping the library later touches one file.
-- **`DESK_CHAT_WIDTH` and `DESKTOP_LIST_WIDTH`** become those panels' default widths in `lib/layout.ts`; the chat header's `titleMax` already reads the screen's measured width, so it follows a wider or narrower chat.
+- **The default widths** live in `lib/layout.ts` as `DESK_PANES` and `LIST_PANES` (they replaced `DESK_CHAT_WIDTH` and `DESKTOP_LIST_WIDTH`); the chat header's `titleMax` already reads the screen's measured width, so it follows a wider or narrower chat.
 
 ## Tasks
 
@@ -58,6 +58,13 @@ Jaime chose A: the most maintainable, since its edge cases are the library's.
 - ~~**The fold and open copy live in two places**~~: done in PR 2, one table by pane id (`components/desktop/paneCopy.ts`).
 - **The fold buttons are 22 px**, under AGENTS.md's 44-px tap target: fine for a mouse, small for a touch screen.
 - The library saves the layout under `react-resizable-panels:<storageId>`, not `<storageId>` alone.
+
+**Left from PR 2's review** (2026-12-12):
+- **Widths are saved as shares of the group, not pixels.** Within a visit the library keeps a pane's pixels, but a reload after the space around the group changed (the sidebar folded elsewhere, another window size) brings the list and the chat back at the same share, so a little wider or narrower. Rescaling `keepPixelSize` panes' saved layout to pixels would fix it.
+- **Folding or opening the sidebar from the keyboard loses the focus**: the open sidebar and the rail are two trees, so the button remounts and the focus falls to the page.
+- **A tooltip with nothing to say still shows** (`data-tip=""`, the switcher while the space loads): `[data-tip]:not([data-tip=''])` in `global.css`.
+- **`webTip(...) as object`** hides the `Pressable`'s props from the typechecker, and `Pane`'s union lets a foldable id through without `folds`, so its handle would show a fold button that does nothing.
+- **Untried in a browser**: the handle's 24-px reach over the list's scrollbar (where scrollbars always show), and the stack now inside the panel's scrolling `div` (a stray pixel could add a scrollbar; `touch-action` on a 1024-px touch screen).
 
 Each PR: unit tests for what is ours (defaults, limits, what one folded column does to the other); checked by eye in Chrome on `localhost` at 1024 px and at a wide screen, dragging, folding, reloading.
 

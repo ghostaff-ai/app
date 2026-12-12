@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react-native';
-import { useSidebarFolded } from '@/lib/desktopPrefs';
+import { layoutStorage, useSidebarFolded } from '@/lib/desktopPrefs';
 
 // Whether the desktop's sidebar is folded to its rail (resizable-panes.md,
 // decisions 2 and 5): this browser's choice, kept across reloads.
@@ -73,5 +73,29 @@ describe('useSidebarFolded', () => {
     expect(result.current[0]).toBe(false);
     await act(async () => result.current[1](true));
     expect(result.current[0]).toBe(true);
+  });
+});
+
+// The panes' layouts (react-resizable-panels reads them while drawing): a
+// browser that blocks storage must not take the desktop down with it.
+describe('layoutStorage', () => {
+  it('reads and writes the browser\'s storage', () => {
+    const storage = fakeStorage({ a: '1' });
+    g.localStorage = storage;
+    expect(layoutStorage.getItem('a')).toBe('1');
+    layoutStorage.setItem('b', '2');
+    expect(storage.items.get('b')).toBe('2');
+  });
+
+  it('keeps the layout for the visit where the storage refuses', () => {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new Error('SecurityError');
+      },
+    });
+    expect(layoutStorage.getItem('c')).toBeNull();
+    expect(() => layoutStorage.setItem('c', '3')).not.toThrow();
+    expect(layoutStorage.getItem('c')).toBe('3');
   });
 });

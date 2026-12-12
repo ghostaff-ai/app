@@ -22,7 +22,6 @@ export function useIsDesktop(): boolean {
 /** A page that is one thing to read and act on (a connection): a phone's measure, centred. */
 export const DESKTOP_PAGE = { maxWidth: 640, width: '100%', alignSelf: 'center' } as const;
 
-
 /** A folded column on a desktop: a strip with its name that opens it again (resizable-panes.md). */
 export const FOLDED_PANE_WIDTH = 28;
 

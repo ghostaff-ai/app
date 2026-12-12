@@ -26,9 +26,10 @@ describe('Sidebar', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Plegar la barra lateral' }));
 
     expect(screen.queryByText('Equipo')).toBeNull();
-    for (const name of ['Equipo', 'Decisiones', 'Empresa', 'Conexiones', 'Memoria', 'Registro'])
+    for (const name of ['Equipo', 'Empresa', 'Conexiones', 'Memoria', 'Registro'])
       expect(screen.getByRole('link', { name })).toBeTruthy();
-    expect(screen.getByLabelText('3 te esperan')).toBeTruthy();
+    // The link's own label is all a screen reader hears of it, so the count goes in it.
+    expect(screen.getByRole('link', { name: 'Decisiones, 3 te esperan' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Órdago. Cambiar de espacio' })).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Abrir la barra lateral' }));

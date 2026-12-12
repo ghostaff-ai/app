@@ -36,6 +36,10 @@ const initials = (name: string | null | undefined) =>
 /** A tooltip in the app's look (global.css, `[data-tip]`): react-native-web drops `title`, but draws `dataSet` as `data-*`. */
 const webTip = (label: string) => ({ dataSet: { tip: label } }) as object;
 
+// Above the columns beside it, so its tooltips aren't drawn under them (every
+// react-native-web view stacks at z-index 0, and the columns come later).
+const ABOVE_COLUMNS = { zIndex: 1 };
+
 const FOLD = { open: 'Abrir la barra lateral', fold: 'Plegar la barra lateral' };
 
 export function Sidebar() {
@@ -81,8 +85,7 @@ export function Sidebar() {
 
   if (folded)
     return (
-      // Above the columns beside it, so the tooltips aren't drawn under them.
-      <View accessibilityRole="navigation" className="w-16 items-center border-r border-line bg-surface py-5" style={{ zIndex: 1 }}>
+      <View accessibilityRole="navigation" className="w-16 items-center border-r border-line bg-surface py-5" style={ABOVE_COLUMNS}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${active?.name ?? ''}. Cambiar de espacio`}
@@ -102,7 +105,8 @@ export function Sidebar() {
               <Pressable
                 testID={`sidebar-${item.nav}`}
                 accessibilityRole="link"
-                accessibilityLabel={item.label}
+                // A label replaces what it holds for a screen reader, so the count goes in it.
+                accessibilityLabel={badge > 0 ? `${item.label}, ${badge} te esperan` : item.label}
                 aria-current={on ? 'page' : undefined}
                 className={`mb-1 h-11 w-11 items-center justify-center rounded-xl ${on ? 'bg-sunk' : 'hover:bg-sunk'}`}
                 {...webTip(item.label)}
@@ -110,7 +114,8 @@ export function Sidebar() {
                 <Icon icon={item.icon} size={18} color={on ? c.ink : c.muted} weight={on ? 'regular' : 'light'} />
                 {badge > 0 ? (
                   <View
-                    accessibilityLabel={`${badge} te esperan`}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
                     className="absolute -right-0.5 -top-0.5 min-w-4 items-center rounded-full bg-waiting px-1"
                   >
                     <Text className="text-[10px] font-semibold leading-4 text-white">{badge}</Text>
@@ -133,7 +138,7 @@ export function Sidebar() {
     );
 
   return (
-    <View accessibilityRole="navigation" className="w-60 border-r border-line bg-surface px-4 py-5">
+    <View accessibilityRole="navigation" className="w-60 border-r border-line bg-surface px-4 py-5" style={ABOVE_COLUMNS}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${active?.name ?? ''}. Cambiar de espacio`}
