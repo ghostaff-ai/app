@@ -1,4 +1,4 @@
-// What an agent is told of how much it decides alone (docs/plans/ongoing/approvals-and-autonomy.md PR 2):
+// What an agent is told of how much it decides alone (docs/decisions/approvals-and-autonomy.md PR 2):
 // the levels an owner chose, at the start of each turn in chat and each run. An instruction, not a lock:
 // where a person's OK is required, the system that acts asks for it (answers.ts, GET /answers). With no
 // level chosen the agent is told nothing, and goes on as its instructions say; only when the levels cannot be

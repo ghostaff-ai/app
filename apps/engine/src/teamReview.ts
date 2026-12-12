@@ -9,9 +9,11 @@
 // The engine keeps the promises, not the prompt: a quiet day costs no turn at all (worthADailyTurn); at most
 // TEAM_PROPOSALS_PER_WEEK proposals a week between both reviews; and a proposal an owner said no to is never
 // made again as it was within NO_AGAIN_DAYS (proposalRefusal). The memory is the reviews' own action cards
-// (team_review_proposals): what each proposed and what became of it, kept where approving writes it.
+// (team_review_proposals): what each proposed and what became of it, kept where approving writes it. It may
+// raise how much an agent decides alone only by the one step a streak of OKs earned (unearnedRaise).
 
-import { describeSchedule, type TeamDuty } from '@ghostaff/shared';
+import { AUTONOMY_NAMES, autonomyLevel, type AutonomyLevel, describeSchedule, nextLevel, type TeamDuty } from '@ghostaff/shared';
+import { AUTONOMY_STREAK } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { firedBetween } from './runner';
 import { sameState } from './settings';
@@ -23,6 +25,8 @@ export const TEAM_PROPOSALS_PER_WEEK = 2;
 export const NO_AGAIN_DAYS = 60;
 
 const DAY_MS = 86_400_000;
+
+const AUTONOMY_TOOL = 'settings_agent_autonomy';
 
 /** How one agent did, as the review reads it. Only agents every member may see. */
 export interface AgentHealth {
@@ -50,6 +54,19 @@ export interface AgentHealth {
   /** Decisions of its waiting for a person, and how many days the oldest has waited. */
   decisionsWaiting: number;
   oldestWaitingDays: number | null;
+  /** Kinds of thing whose last AUTONOMY_STREAK answers were all a plain OK: the weekly review may propose the next level. */
+  earned: EarnedStep[];
+}
+
+/** One step up in how much an agent decides alone, earned by a streak of OKs (autonomy_streaks). */
+export interface EarnedStep {
+  /** `tray:<name>` or `decision:<tipo>`. */
+  kind: string;
+  title: string;
+  level: AutonomyLevel | null;
+  next: AutonomyLevel;
+  /** What people answered every time: the tray's first action, or OK. */
+  yes: string;
 }
 
 /** One of the organisation's AI accounts, for a subscription running out or failing. */
@@ -143,12 +160,28 @@ export function proposalRefusal(past: PastProposal[], tool: string, input: Recor
  */
 export function subjectOf(tool: string, input: Record<string, unknown>): Record<string, unknown> {
   if (tool === 'settings_create_agent') return { department: input.department ?? null };
+  if (tool === AUTONOMY_TOOL) return { agent_id: input.agent_id ?? null, kind: input.kind ?? null };
   const ids = Object.entries(input).filter(([k]) => k.endsWith('_id'));
   return ids.length ? Object.fromEntries(ids) : input;
 }
 
-/** Checks a review's proposal against what the reviews proposed before. */
-export async function checkProposal(store: TeamStore, orgId: string, tool: string, input: Record<string, unknown>, now: Date): Promise<string | null> {
+/**
+ * Why a turn nobody asked for may not raise how much an agent decides alone, or null: only the weekly review may,
+ * by the step a streak earned. `agents` is what that review read; none in any other turn.
+ */
+export function unearnedRaise(agents: AgentHealth[], tool: string, input: Record<string, unknown>): string | null {
+  if (tool !== AUTONOMY_TOOL || (input.level !== 'veto' && input.level !== 'alone')) return null;
+  const step = agents.find((a) => a.id === input.agent_id)?.earned.find((e) => e.kind === input.kind);
+  if (step?.next === input.level) return null;
+  return step
+    ? `Se sube de un paso en un paso: aquí solo puedes proponer «${step.next}».`
+    : `Sin que nadie te lo pida, solo en el repaso semanal propones que un agente decida más solo, y solo donde lo dice earned_autonomy, con ${AUTONOMY_STREAK} OK seguidos: aquí no. Si crees que conviene otro cambio, cuéntalo en tu mensaje.`;
+}
+
+/** Checks a review's proposal against the steps `agents` earned and what the reviews proposed before. */
+export async function checkProposal(store: TeamStore, orgId: string, agents: AgentHealth[], tool: string, input: Record<string, unknown>, now: Date): Promise<string | null> {
+  const unearned = unearnedRaise(agents, tool, input);
+  if (unearned) return unearned;
   return proposalRefusal(await store.proposals(orgId, new Date(now.getTime() - NO_AGAIN_DAYS * DAY_MS)), tool, input, now);
 }
 
@@ -162,12 +195,12 @@ const DAILY = [
   STRAYS_LINE,
 ];
 
-
 const WEEKLY = [
   'Es tu repaso semanal del equipo: te lo lanza tu horario y nadie está esperando delante.',
   'Mira la forma del equipo: si conviene añadir, juntar o quitar un agente, darle más trabajo a uno, o cambiar a quién responde o cuándo trabaja.',
   STRAYS_LINE,
   'Un encargo va a un agente que ya existe, salvo que (a) lea texto de desconocidos (correo, comentarios, la web) y el otro guarde datos privados o actúe fuera, (b) responda de otro resultado, casi siempre ante otra persona, o (c) su oficio e instrucciones estorben al otro. Junta dos cuando leen lo mismo para las mismas personas, o cuando nadie sabe decir en una frase a cuál pedirle qué.',
+  `Si un agente tiene algo en earned_autonomy, las últimas ${AUTONOMY_STREAK} veces que una persona le contestó en eso dijo que sí (said) sin corregirle nada: propón con settings_agent_autonomy que decida un paso más solo, con su kind y el level de next_level, y da esa cifra como motivo. Solo ese paso, y no si esta semana ha fallado en algo que lo desaconseje. Una decisión de importancia alta sigue esperando a una persona.`,
 ];
 
 /** What the engine tells Dirección when one of its reviews fires, after the conversation. */
@@ -176,13 +209,13 @@ export function dutyLine(duty: TeamDuty, instruction: string, report: TeamReport
     `(Ghostaff, ${stamp}:`,
     ...(duty === 'team_daily' ? DAILY : WEEKLY),
     `Lo que te pidieron para este repaso: ${instruction}`,
-    `Cómo va el equipo, leído ahora de Ghostaff (solo los agentes que ve todo el equipo; semana = últimos 7 días): ${JSON.stringify(reportForModel(report))}`,
+    `Cómo va el equipo, leído ahora de Ghostaff (solo los agentes que ve todo el equipo; semana = últimos 7 días): ${JSON.stringify(reportForModel(report, duty))}`,
     `Si hace falta cambiar algo, propónlo con las herramientas settings_ (mira antes settings_read): cada propuesta con su motivo en tu mensaje, como mucho ${TEAM_PROPOSALS_PER_WEEK} a la semana entre los dos repasos, y nunca una que ya rechazaron (en recent_proposals ves qué pasó con las tuyas). Lo que no sea configuración, dilo en el mensaje.`,
     `Si no hay nada que merezca la atención de una persona, contesta exactamente ${nothingNew}, sin nada más.)`,
   ].join(' ');
 }
 
-function reportForModel(r: TeamReport) {
+function reportForModel(r: TeamReport, duty: TeamDuty) {
   return {
     agents: r.agents.map((a) => ({
       id: a.id,
@@ -199,6 +232,9 @@ function reportForModel(r: TeamReport) {
       idle: a.idle,
       decisions_waiting: a.decisionsWaiting,
       oldest_waiting_days: a.oldestWaitingDays,
+      ...(duty === 'team_weekly' && a.earned.length
+        ? { earned_autonomy: a.earned.map((e) => ({ kind: e.kind, name: e.title, said: e.yes, level_now: e.level ? AUTONOMY_NAMES[e.level] : 'sin elegir', next_level: e.next, next_level_means: AUTONOMY_NAMES[e.next] })) }
+        : {}),
     })),
     ai_accounts: r.aiAccounts,
     old_system_without_ghostaff: r.strays.map((x) => ({ agent: x.slug, already_in_ghostaff: x.alreadyInGhostaff, account: x.account, last_seen_at: x.lastSeenAt, times: x.times })),
@@ -225,13 +261,37 @@ const tally = (runs: RunRow[]) => ({
   skipped: runs.filter((r) => r.state === 'skipped').length,
 });
 
+interface StreakRow {
+  agent_id: string;
+  kind: string;
+  title: string;
+  level: string | null;
+  yes: string;
+}
+
+/**
+ * The steps an agent's streaks earned, but those a review already proposed and nobody took: one waiting or said
+ * no to, and one an owner approved and took back since (its kind has no level again).
+ */
+function earnedSteps(rows: StreakRow[], agentId: string, proposals: PastProposal[]): EarnedStep[] {
+  return rows.flatMap((s) => {
+    const level = s.level === null ? null : autonomyLevel(s.level);
+    const next = nextLevel(level);
+    if (s.agent_id !== agentId || !next) return [];
+    const subject = subjectOf(AUTONOMY_TOOL, { agent_id: agentId, kind: s.kind });
+    const past = proposals.filter((p) => p.tool === AUTONOMY_TOOL && sameState(subjectOf(p.tool, p.input), subject));
+    if (past.some((p) => p.status === 'pending' || p.status === 'rejected' || (p.status === 'done' && level === null))) return [];
+    return [{ kind: s.kind, title: s.title, level, next, yes: s.yes }];
+  });
+}
+
 /** The TeamStore over Supabase with the service role. */
 export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
   const store: TeamStore = {
     async report(orgId, now) {
       const weekAgo = new Date(now.getTime() - 7 * DAY_MS).toISOString();
       const dayAgo = now.getTime() - DAY_MS;
-      const [seen, agents, members, runs, decisions, accounts, proposals, strays] = await Promise.all([
+      const [seen, agents, members, runs, decisions, accounts, proposals, strays, streaks] = await Promise.all([
         admin.rpc('agents_every_member_sees', { target_org: orgId }).then((r) => new Set(((check(r) ?? []) as unknown[]).map(String))),
         admin.from('agents').select('id, name, slug, department, runner, schedule, reports_to').eq('org_id', orgId).order('created_at').then(check),
         admin.from('memberships').select('user_id, display_name').eq('org_id', orgId).then(check),
@@ -247,6 +307,7 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
         admin.from('connections').select('provider, hint, label, status, status_reason, limits, position').eq('org_id', orgId).eq('kind', 'ai').order('position').then(check),
         store.proposals(orgId, new Date(now.getTime() - NO_AGAIN_DAYS * DAY_MS)),
         admin.from('stray_jobs').select('identity, slug, last_seen_at, times').eq('org_id', orgId).gte('last_seen_at', weekAgo).order('last_seen_at', { ascending: false }).then(check),
+        admin.rpc('autonomy_streaks', { target_org: orgId, streak: AUTONOMY_STREAK }).then((r) => (check(r) ?? []) as StreakRow[]),
       ]);
       const strayRows = (strays ?? []) as Array<{ identity: string; slug: string | null; last_seen_at: string; times: number }>;
       // A stray imported since is no longer one: the accounts an agent row now names, in any organisation.
@@ -288,6 +349,7 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
             idle: !!a.schedule && firedBetween(a.schedule, new Date(weekAgo), now) && ran.length === 0,
             decisionsWaiting: theirs.length,
             oldestWaitingDays: oldest,
+            earned: earnedSteps(streaks, a.id, proposals),
           };
         });
       return {

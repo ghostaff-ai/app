@@ -1,4 +1,4 @@
-// How much an agent decides alone (docs/plans/ongoing/approvals-and-autonomy.md PR 2): a level per agent
+// How much an agent decides alone (docs/decisions/approvals-and-autonomy.md PR 2): a level per agent
 // and per kind of thing it leaves to a person, chosen by an owner. No level is nobody's choice: the agent
 // goes on as its instructions say. The agent is told its levels (the engine's autonomy.ts); where a
 // person's OK is required, the system that acts checks it with GET /answers, never the agent. Pure, no I/O.
@@ -12,6 +12,12 @@ export const AUTONOMY_NAMES: Record<AutonomyLevel, string> = {
   veto: 'Lo hace y puedo vetarlo',
   alone: 'Lo hace solo',
 };
+
+/** The step above a level: what an agent asks about or nobody chose, it next does unless vetoed; null at the top. */
+export function nextLevel(level: AutonomyLevel | null): AutonomyLevel | null {
+  if (level === 'alone') return null;
+  return level === 'veto' ? 'alone' : 'veto';
+}
 
 /** One kind of thing an agent leaves to a person, and how much of it it decides alone. */
 export interface AgentAutonomy {

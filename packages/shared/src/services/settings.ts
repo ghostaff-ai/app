@@ -1653,6 +1653,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   set_agent_autonomy: { reach: 'agent', tool: 'settings_agent_autonomy' },
   list_agent_autonomy: { reach: 'not_a_setting' },
   agent_kinds: { reach: 'not_a_setting' },
+  autonomy_streaks: { reach: 'not_a_setting' },
   forget_tray_autonomy: { reach: 'not_a_setting' },
   set_agent_schedule: { reach: 'agent', tool: 'settings_agent_schedule' },
   schedule_cron: { reach: 'not_a_setting' },

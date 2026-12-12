@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { supabaseJobStore } from '../src/jobsStore';
+import { unaskedSettingsTools } from '../src/settings';
 import { supabaseTeamStore } from '../src/teamReview';
 
 const url = process.env.SUPABASE_TEST_URL;
@@ -116,6 +117,55 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
   it('remembers what the reviews proposed and what became of it, not what someone asked for', async () => {
     const r = await supabaseTeamStore(admin).report(orgId, now);
     expect(r.proposals).toMatchObject([{ tool: 'settings_agent_reports_to', input: { agent_id: redes, user_id: users[1] }, status: 'rejected' }]);
+  });
+
+  it('offers the step a streak of OKs earned, which Dirección can propose with nobody there, once (slice 3)', async () => {
+    const ok = (i: number, over: Record<string, unknown> = {}) => ({
+      org_id: orgId, record_id: `serie-${i}`, source_path: `por-decidir/serie-${i}.yaml`, area: 'marketing', kind: 'abrir-serie', question: '¿A?', context: 'ctx',
+      proposed_by: 'redes', created_on: '2026-12-01', agent_id: redes, answer: 'ok', answer_note: null, answered_at: hoursAgo(100 - i), answered_by_name: 'Ana', answer_source: 'record', ...over,
+    });
+    const store = supabaseTeamStore(admin);
+    const earned = async () => (await store.report(orgId, now)).agents.find((a) => a.id === redes)!.earned;
+    const insert = async (table: string, rows: object | object[]) => {
+      const { error } = await admin.from(table).insert(rows as never);
+      if (error) throw error;
+    };
+    await insert('decisions', Array.from({ length: 9 }, (_, i) => ok(i)));
+    expect(await earned()).toEqual([]);
+    await insert('decisions', ok(9));
+    const step = { kind: 'decision:abrir-serie', title: 'abrir-serie', level: null, next: 'veto', yes: 'OK' };
+    expect(await earned()).toEqual([step]);
+
+    // The turn is nobody's: the engine reads the levels and prepares the card an owner approves.
+    const tools = unaskedSettingsTools(admin, orgId, main, true);
+    const read = JSON.parse((await tools.run('settings_read', {})).content as string) as { agents: Array<{ id: string; decides_alone: unknown[] }> };
+    expect(read.agents.find((a) => a.id === redes)!.decides_alone).toContainEqual({ kind: step.kind, name: 'abrir-serie', level: 'unset' });
+    const input = { agent_id: redes, kind: step.kind, level: 'veto' };
+    expect(await tools.describe!('settings_agent_autonomy', input)).toMatchObject({ preview: expect.stringContaining('Después: Lo hace y puedo vetarlo') });
+
+    // Once approved and taken back by an owner, or said no to, it is not offered again.
+    const { data: msg } = await admin.from('messages').select('id').eq('org_id', orgId).not('routine_id', 'is', null).single();
+    const action = randomUUID();
+    await insert('agent_actions', { id: action, org_id: orgId, thread_id: thread, message_id: msg!.id, agent_id: main, tool: 'settings_agent_autonomy', input, label: 'x', status: 'done', decided_at: hoursAgo(1) });
+    expect(await earned()).toEqual([]);
+    // While the level it gave stands, the next step is earned with answers of its own.
+    await insert('agent_autonomy', { org_id: orgId, agent_id: redes, kind: step.kind, level: 'veto', updated_at: hoursAgo(80) });
+    expect(await earned()).toEqual([]);
+    await insert('decisions', Array.from({ length: 10 }, (_, i) => ok(20 + i, { answered_at: hoursAgo(40 - i) })));
+    expect(await earned()).toEqual([{ ...step, level: 'veto', next: 'alone' }]);
+    // Waiting, however old, or said no to lately, though it was made long ago: not offered. Said no to long ago: offered.
+    const daysAgo = (d: number) => hoursAgo(24 * d);
+    const left: Array<[object, number]> = [
+      [{ status: 'pending', created_at: daysAgo(61), decided_at: null }, 0],
+      [{ status: 'rejected', decided_at: daysAgo(1) }, 0],
+      [{ status: 'rejected', decided_at: daysAgo(61) }, 1],
+    ];
+    for (const [change, offered] of left) {
+      const r = await admin.from('agent_actions').update(change).eq('id', action);
+      if (r.error) throw r.error;
+      expect(await earned()).toHaveLength(offered);
+    }
+    await admin.from('agent_actions').delete().eq('id', action);
   });
 
   it('names a legacy job of its project that tried to work without its row, until it is imported (slice 4)', async () => {

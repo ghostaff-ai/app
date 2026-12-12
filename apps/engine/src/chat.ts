@@ -20,7 +20,7 @@ import { type AgentGhost, atLimit, type ChatMessage, interviewProgress, isDocume
 import type { AccountAskPart, ActionPart, BlocksPart, DecisionPart, EditableField, GuidePart, KeyAskPart, QuickRepliesPart, WayInPart } from '@ghostaff/shared';
 import type { CheckInKey, TeamDuty } from '@ghostaff/shared';
 import { checkInLine } from './checkIns';
-import { checkProposal, dutyLine, type TeamReport, type TeamStore } from './teamReview';
+import { type AgentHealth, checkProposal, dutyLine, type TeamReport, type TeamStore, unearnedRaise } from './teamReview';
 import { wayTools, type WaysInStore, WAYS_LINE } from './waysIn';
 import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, proposeDecision, WITHDRAW_TOOL, withdrawDecision } from './decisionAsks';
 import { ASK_TOOL, askResumable, type AskStore, askTools, proposeAsk } from './accountAsks';
@@ -1719,11 +1719,11 @@ async function goOn(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, wa
 }
 
 /** A routine of a chat agent, as the turn needs it (routines.ts). */
-/** A review's proposals checked against what the reviews proposed before; a store that fails refuses, saying so. */
-function teamGate(store: TeamStore, orgId: string, now: () => Date) {
+/** A review's proposals checked against what it read of the team and what the reviews proposed before; a store that fails refuses, saying so. */
+function teamGate(store: TeamStore, orgId: string, agents: AgentHealth[], now: () => Date) {
   return async (tool: string, input: Record<string, unknown>): Promise<string | null> => {
     try {
-      return await checkProposal(store, orgId, tool, input, now());
+      return await checkProposal(store, orgId, agents, tool, input, now());
     } catch (e) {
       log.error('engine.chat.review.proposals.failed', { error: nameOnly(e) });
       return 'Ahora no puedo comprobar lo que propusiste antes: cuéntalo en tu mensaje y no lo propongas en este repaso.';
@@ -1780,8 +1780,12 @@ export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agen
       threadId: thread.id,
       userId: ask.userId,
       unasked: true,
-      // A review's proposals answer to what the reviews proposed before (teamReview.ts), not to the prompt alone.
-      ...(ask.duty && deps.team ? { gate: teamGate(deps.team, agent.orgId, () => new Date(deps.now ? deps.now() : Date.now())) } : {}),
+      // A review's proposals answer to what it read and to what the reviews proposed before (teamReview.ts), not to the prompt alone.
+      // Any other routine only may not raise how much an agent decides alone.
+      gate:
+        ask.duty && deps.team
+          ? teamGate(deps.team, agent.orgId, ask.duty.kind === 'team_weekly' ? ask.duty.report.agents : [], () => new Date(deps.now ? deps.now() : Date.now()))
+          : async (tool, input) => unearnedRaise([], tool, input),
     },
     ask.duty ? 'Repasando el equipo' : ask.checkIn ? 'Preparando la pregunta' : 'Con tu tarea programada',
   );
