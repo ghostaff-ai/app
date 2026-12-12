@@ -3,12 +3,13 @@
 
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
-import { type AnswerOut, type AnswerQuery, type AnswersStore, keyHash, scopeFilter } from '../src/answers';
+import { type AnswerOut, type AnswerQuery, type AnswersStore, covers, keyHash, scopeFilter } from '../src/answers';
 import { NoteLimiter } from '../src/transcribe';
 
 const KEY = `gak_${'a'.repeat(64)}`;
 const ORG = '10000000-0000-0000-0000-000000000001';
 const REDES = '30000000-0000-0000-0000-000000000001';
+const OTRO = '30000000-0000-0000-0000-000000000002';
 const SCOPE = [`tray:${REDES}/piezas`];
 
 function setup(opts: { scope?: string[]; limiter?: NoteLimiter } = {}) {
@@ -67,12 +68,31 @@ describe('GET /answers', () => {
     expect((await get('/answers?tray=Piezas,x')).status).toBe(400);
   });
 
-  it('reads an agent that isn\'t there as one with no answers, so a key can\'t probe which exist', async () => {
-    const { get, asked } = setup();
-    const res = await get('/answers?agent=otro');
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ answers: [] });
+  it('refuses an agent that isn\'t there exactly like one out of scope, so a key can\'t probe which exist', async () => {
+    const { get, asked } = setup({ scope: [`tray:${OTRO}/piezas`] });
+    const missing = await get('/answers?agent=otro');
+    const hidden = await get('/answers?agent=redes');
+    expect([missing.status, hidden.status]).toEqual([403, 403]);
+    expect(await missing.json()).toEqual(await hidden.json());
     expect(asked).toEqual([]);
+  });
+
+  it('refuses a tray the key does not read, so «nobody answered» never stands in for «can\'t read»', async () => {
+    const { get, asked } = setup();
+    for (const path of ['/answers?agent=redes&tray=otra', '/answers?tray=otra']) {
+      const res = await get(path);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ error: 'out_of_scope' });
+    }
+    expect(asked).toEqual([]);
+    expect((await get('/answers?tray=piezas')).status).toBe(200);
+    expect((await get('/answers?agent=redes')).status).toBe(200);
+  });
+
+  it('reads an agent\'s decisions with a decisions key, never its trays', async () => {
+    const { get } = setup({ scope: ['decisions'] });
+    expect((await get('/answers?agent=redes')).status).toBe(200);
+    expect((await get('/answers?agent=redes&tray=piezas')).status).toBe(403);
   });
 
   it('stops a key that calls too often', async () => {
@@ -85,6 +105,18 @@ describe('GET /answers', () => {
     const { get, asked } = setup({ scope: ['future:x'] });
     expect(await (await get('/answers')).json()).toEqual({ answers: [] });
     expect(asked).toEqual([]);
+  });
+
+  it('says which narrowing a scope reaches', () => {
+    const scope = ['decisions', `tray:${REDES}/piezas`];
+    expect(covers(scope, null, null)).toBe(true);
+    expect(covers(scope, OTRO, null)).toBe(true); // its decisions
+    expect(covers([`tray:${REDES}/piezas`], OTRO, null)).toBe(false);
+    expect(covers(scope, REDES, 'piezas')).toBe(true);
+    expect(covers(scope, OTRO, 'piezas')).toBe(false);
+    expect(covers(scope, null, 'piezas')).toBe(true);
+    expect(covers(scope, REDES, 'otra')).toBe(false);
+    expect(covers(['future:x'], REDES, null)).toBe(false);
   });
 
   it('turns a scope into the filter, never letting a value through that isn\'t one', () => {
