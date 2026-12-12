@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readProjectAgents } from '../src/agents';
+import { readProjectAgents, refreshRow } from '../src/agents';
 
 function project() {
   const dir = join(mkdtempSync(join(tmpdir(), 'agents-')), 'ordago');
@@ -212,5 +212,19 @@ describe('readProjectAgents', () => {
     expect(withRitmo('  max_ejecuciones_por_dia: 0\n')).toThrow(/max_ejecuciones_por_dia/);
     expect(withRitmo('  max_ejecuciones_por_dia: 2\n  repo_ci: ordago-app/ordago-apps\n')).toThrow(/repo_ci/);
     expect(withRitmo('  max_ejecuciones_por_dia: 2\n')()[0]).toMatchObject({ max_runs_per_day: 2, ci_repo: null, max_ci_queued: null });
+  });
+});
+
+describe('refreshing an agent already in Ghostaff (agent-sheet.md, slice 2)', () => {
+  const row = { slug: 'desarrollo', schedule: '0 2-5 * * *' };
+
+  it('keeps the timetable its people set once it is on our runner', () => {
+    expect(refreshRow(row, { runner: 'ghostaff' }, false)).toEqual({ slug: 'desarrollo' });
+  });
+
+  it('writes the yaml’s timetable on a new agent, one still on its old job, and when --on-demand takes it away', () => {
+    expect(refreshRow(row, null, false)).toEqual(row);
+    expect(refreshRow(row, { runner: 'ordago_job' }, false)).toEqual(row);
+    expect(refreshRow({ ...row, schedule: null }, { runner: 'ghostaff' }, true)).toEqual({ ...row, schedule: null });
   });
 });

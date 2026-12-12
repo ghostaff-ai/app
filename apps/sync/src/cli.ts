@@ -16,7 +16,7 @@ import {
 } from '@ghostaff/shared/record';
 import type { DecisionRow } from '@ghostaff/shared/services';
 import { agentSecretName, type AgentSecrets, isSecretName } from '@ghostaff/shared/record';
-import { readProjectAgents } from './agents';
+import { readProjectAgents, refreshRow } from './agents';
 import { importHealth } from './healthImport';
 import { planSync, type RecordFile } from './plan';
 import { projectUrlFromKey } from './projectUrl';
@@ -34,7 +34,8 @@ import { type ExistingKeyRow, gcloud, putSecret, readSecretValue, registeredRow,
 //   pnpm --filter @ghostaff/sync org add-agents --org ordago --from ~/githubs/ghostaff-ai/agents/proyectos/ordago
 //     (Órdago's agents in Equipo, each running as its job; again to refresh them)
 //   pnpm --filter @ghostaff/sync org add-agents --org ordago --from … --runner ghostaff --only legal
-//     (those agents move to Ghostaff's own runner: task, model, tools, turns and timetable from their yaml)
+//     (those agents move to Ghostaff's own runner: task, model, tools, turns and timetable from their yaml;
+//     run again, one already there keeps the timetable its people set in the app)
 //   … --runner ghostaff --only seo,producto --writes ordago-app/ordago-apps
 //     (they may push to those repos, never to main or beta; push_a_main in a yaml lets main through)
 //   … --runner ghostaff --only desarrollo --writes ordago-app/ordago-apps --prs ordago-app/ordago-apps
@@ -210,7 +211,8 @@ async function addAgents(opts: { org: string; from: string; runner?: 'ghostaff';
       continue;
     }
     // Moving onto our runner, its timetable counts from now: the tick starts it at its next fire time, never a missed one.
-    const moved = a.runner === 'ghostaff' ? { ...a, last_scheduled_at: new Date().toISOString() } : a;
+    // One already there keeps the timetable its people set (refreshRow).
+    const moved = refreshRow(a.runner === 'ghostaff' ? { ...a, last_scheduled_at: new Date().toISOString() } : a, found ?? null, !!opts.onDemand);
     // Its instructions in the record (agentes/<slug>/AGENTS.md) are the master: the yaml's prompt never replaces them.
     const row = found?.task_in_record && 'task' in moved ? (({ task: _yaml, ...rest }) => rest)(moved) : moved;
     const { error } = found

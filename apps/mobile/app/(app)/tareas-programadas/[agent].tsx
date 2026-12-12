@@ -1,4 +1,4 @@
-import { describeWhen, type Routine } from '@ghostaff/shared';
+import { describeSchedule, describeWhen, type Routine } from '@ghostaff/shared';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { ScrollView, Text, View } from 'react-native';
 import { Clock } from '@/components/icons';
@@ -77,7 +77,11 @@ export default function Routines() {
         </>
       )}
       {agent.schedule ? (
-        <Text className="mt-6 px-1 text-footnote text-muted">Además, {agent.name} trabaja solo según su propio horario, que viene de su definición.</Text>
+        <Text testID="routines-own-schedule" className="mt-6 px-1 text-footnote text-muted">
+          Además, {agent.name} trabaja solo con su propio horario
+          {describeSchedule(agent.schedule) ? `: ${describeSchedule(agent.schedule)!.toLowerCase()}` : ''}.
+          {owner ? ' Lo cambias desde «Cuándo trabaja».' : ''}
+        </Text>
       ) : null}
       <ErrorText>{error}</ErrorText>
     </ScrollView>

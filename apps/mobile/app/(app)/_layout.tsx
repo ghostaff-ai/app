@@ -93,6 +93,7 @@ export default function AppLayout() {
         <Stack.Screen name="agente/[id]/memoria/[...path]" options={{ title: '' }} />
         <Stack.Screen name="acceso/[id]" options={{ title: 'Quién lo ve' }} />
         <Stack.Screen name="responsable/[id]" options={{ title: 'Responde ante' }} />
+        <Stack.Screen name="horario/[id]" options={{ title: 'Cuándo trabaja' }} />
         <Stack.Screen name="herramientas/[id]" options={{ title: 'Herramientas' }} />
         <Stack.Screen name="conversacion/[id]" options={{ title: '' }} />
         <Stack.Screen name="chat/[agent]" options={{ title: '' }} />

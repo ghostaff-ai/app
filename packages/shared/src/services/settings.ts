@@ -34,6 +34,7 @@ import {
 } from '../models';
 import { ALL_WEEKDAYS, DEFAULT_TIMEZONE, describeWhen, invalidWhen, MAX_ROUTINES_PER_PERSON, type Routine, type Weekday } from '../routines';
 import { CHECK_IN_KEYS, CHECK_INS, checkInOf } from '../checkIns';
+import { describeSchedule, describeScheduleWhen, invalidSchedule, SCHEDULE_KINDS, type ScheduleKind, type ScheduleWhen, scheduleWhen, startsPerWeek } from '../schedule';
 import { AGENT_PUSH_KINDS, type AgentPushKind, COMPANY_PUSH_KINDS, type CompanyPushKind, followsAgent, PUSH_KIND_NAMES, type PushKind, type PushSettings, pushHourName, pushSwitchOn } from '../pushSettings';
 import { CHAT_MUTE_LENGTHS, type ChatMute, type ChatMuteLength } from '../chatMarks';
 import { listAgentAutonomy, setAgentAutonomy } from './autonomy';
@@ -62,6 +63,7 @@ import {
   setAgentAccounts,
   setAgentFillsSpare,
   setAgentReportsTo,
+  setAgentSchedule,
   setAgentKeys,
   listOrgSecrets,
   setAiOrder,
@@ -215,7 +217,7 @@ export const SETTING_TOOLS: SettingTool[] = [
     description:
       "Read the organisation's current settings in Ghostaff: its agents (with the connected accounts each one reaches now), the connected accounts (banks and brokers marked given_one_by_one: an agent gets them only when they are listed in its accounts), the AI accounts in the owner's order and how they are picked (ai_accounts_pick), the members, who may see or talk to each agent, open invitations and routines. Read this before proposing any settings change, and use the ids it returns. " +
       "For each agent: its job (what it does; a ghost is only how it is drawn, so two agents drawn alike may do different work), " +
-      "whether it only answers in chat or runs on its own runner, and its schedule (cron, Madrid time: it works on its own then, besides any routines). " +
+      "whether it only answers in chat or runs on its own runner, and its schedule (cron, Madrid time, with its words: it works on its own then, besides any routines; change it with settings_agent_schedule). " +
       "An agent reaches outside accounts not only through connected_accounts: an agent on a runner may also get keys (names of the organisation's stored keys or passwords, such as a mailbox's: stored_keys) and repos. " +
       "So never say an agent cannot reach something because connected_accounts is empty.",
     input_schema: { type: 'object', properties: {} },
@@ -245,7 +247,7 @@ export const SETTING_TOOLS: SettingTool[] = [
           job: a.description,
           you: a.id === ctx.agentId,
           runs: a.runner === 'chat' ? 'chat_only' : 'own_runner',
-          schedule: a.schedule ? { cron: a.schedule, timezone: AGENT_SCHEDULE_TIMEZONE } : null,
+          schedule: a.schedule ? { cron: a.schedule, timezone: AGENT_SCHEDULE_TIMEZONE, words: describeSchedule(a.schedule) } : null,
           accounts: a.accounts ?? 'all except those given one by one',
           reaches: reaches(a.accounts, connected),
           fills_spare: a.fillsSpare,
@@ -491,6 +493,51 @@ export const SETTING_TOOLS: SettingTool[] = [
     async current(ctx, input) {
       const { agent, now } = await agentAutonomy(ctx, input);
       return { agent_id: agent.id, kind: now.kind, level: now.level ?? 'unset' };
+    },
+  },
+  {
+    name: 'settings_agent_schedule',
+    description:
+      "Propose when an agent that runs on its own runner (runs: own_runner in settings_read, or you) works on its own: its own timetable, the work its job says, with nobody asking (not a routine, which is a person's message at an hour). " +
+      "kind 'days': on some days (1 Monday … 7 Sunday; all seven for every day) at hour:minute; 'monthly': on month_day (1–28) at hour:minute; " +
+      "'hours': several times a day, every every_hours hours (1–12) from hour to until_hour, on some days; 'none': only when asked. Madrid time. " +
+      'Each run spends the Claude subscription: when one works many times a day, say what it costs and propose fewer if the work does not need them.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'From settings_read.' },
+        kind: { type: 'string', enum: [...SCHEDULE_KINDS, 'none'] },
+        days: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 7 } },
+        month_day: { type: 'integer', minimum: 1, maximum: 28 },
+        hour: { type: 'integer', minimum: 0, maximum: 23, description: 'Its time; for hours, the first one.' },
+        minute: { type: 'integer', minimum: 0, maximum: 59 },
+        every_hours: { type: 'integer', minimum: 1, maximum: 12 },
+        until_hour: { type: 'integer', minimum: 1, maximum: 23, description: 'For hours: the last hour it may start.' },
+      },
+      required: ['agent_id', 'kind'],
+    },
+    writes: true,
+    step: 'Preparando el cambio de horario',
+    async describe(ctx, input) {
+      const { agent, next } = await agentSchedule(ctx, input);
+      const often = next?.kind === 'hours' ? `\n${startsPerWeek(next)} ejecuciones a la semana, cada una con la suscripción de Claude.` : '';
+      return {
+        label: `Cambiar cuándo trabaja ${agent.name}`,
+        preview: `Ahora: ${scheduleWords(agent.schedule)}\nDespués: ${next ? describeScheduleWhen(next) : 'solo cuando se lo piden'}${often}`,
+      };
+    },
+    async run(ctx, input) {
+      const { agent, next } = await agentSchedule(ctx, input);
+      await setAgentSchedule(ctx.client, agent.id, next);
+      return next
+        ? `${agent.name} trabaja ahora solo ${describeScheduleWhen(next).toLowerCase()}, desde ahora.`
+        : `${agent.name} ya no trabaja solo: solo cuando se lo piden.`;
+    },
+    async current(ctx, input) {
+      const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+      if (!agent.schedule) return { agent_id: agent.id, kind: 'none' };
+      const w = scheduleWhen(agent.schedule);
+      return w ? scheduleInput(agent.id, w) : null;
     },
   },
   {
@@ -1393,6 +1440,54 @@ async function agentFillsSpare(ctx: SettingsContext, input: Record<string, unkno
   return { agent, fills: input.fills };
 }
 
+/** An agent's own timetable in words: its line's, or that it has one it cannot say plainly. */
+const scheduleWords = (cron: string | null) => (cron ? (describeSchedule(cron) ?? `su propio horario (${cron})`) : 'solo cuando se lo piden');
+
+/** settings_agent_schedule's input for a timetable: what «Deshacer» puts back. */
+function scheduleInput(agentId: string, w: ScheduleWhen): Record<string, unknown> {
+  return {
+    agent_id: agentId,
+    kind: w.kind,
+    days: w.kind === 'monthly' ? undefined : w.weekdays,
+    month_day: w.kind === 'monthly' ? w.monthDay : undefined,
+    hour: w.hour,
+    minute: w.minute,
+    every_hours: w.kind === 'hours' ? w.everyHours : undefined,
+    until_hour: w.kind === 'hours' ? w.untilHour : undefined,
+  };
+}
+
+/** The agent and its new timetable (null: only when asked), from the model's fields. */
+async function agentSchedule(ctx: SettingsContext, input: Record<string, unknown>) {
+  const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+  if (agent.runner !== 'ghostaff' && !agent.isMain) {
+    throw new SettingError(`${agent.name} no tiene horario propio: trabaja solo con las tareas programadas que le pidan.`);
+  }
+  const kind = oneOf<ScheduleKind | 'none'>(input, 'kind', [...SCHEDULE_KINDS, 'none']);
+  if (kind === 'none') return { agent, next: null as ScheduleWhen | null };
+  const int = (k: string, fallback?: number): number => {
+    const v = input[k] ?? fallback;
+    if (typeof v !== 'number' || !Number.isInteger(v)) throw new SettingError(`${k} tiene que ser un número entero.`);
+    return v;
+  };
+  const days = input.days ?? [...ALL_WEEKDAYS];
+  if (kind !== 'monthly' && (!Array.isArray(days) || days.some((d) => typeof d !== 'number'))) {
+    throw new SettingError('days tiene que ser una lista de días, del 1 (lunes) al 7 (domingo).');
+  }
+  const next: ScheduleWhen = {
+    kind,
+    weekdays: kind === 'monthly' ? [...ALL_WEEKDAYS] : ([...new Set(days as number[])].sort((a, b) => a - b) as Weekday[]),
+    monthDay: kind === 'monthly' ? int('month_day') : null,
+    hour: int('hour'),
+    minute: int('minute', 0),
+    everyHours: kind === 'hours' ? int('every_hours') : null,
+    untilHour: kind === 'hours' ? int('until_hour') : null,
+  };
+  const wrong = invalidSchedule(next);
+  if (wrong) throw new SettingError(wrong);
+  return { agent, next };
+}
+
 async function agentReportsTo(ctx: SettingsContext, input: Record<string, unknown>) {
   const [agent, member] = await Promise.all([agentOf(ctx, uuid(input, 'agent_id')), memberOf(ctx, uuid(input, 'user_id'))]);
   const now = agent.reportsTo ? ((await listMembers(ctx.client, ctx.orgId)).find((m) => m.userId === agent.reportsTo)?.displayName ?? null) : null;
@@ -1508,6 +1603,8 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   list_agent_autonomy: { reach: 'not_a_setting' },
   agent_kinds: { reach: 'not_a_setting' },
   forget_tray_autonomy: { reach: 'not_a_setting' },
+  set_agent_schedule: { reach: 'agent', tool: 'settings_agent_schedule' },
+  schedule_cron: { reach: 'not_a_setting' },
   agents_default_reports_to: { reach: 'not_a_setting' },
   memberships_clear_reports_to: { reach: 'not_a_setting' },
   set_ai_order: { reach: 'agent', tool: 'settings_ai_order' },

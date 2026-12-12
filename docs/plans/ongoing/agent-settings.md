@@ -47,5 +47,5 @@ Anything an owner can change in the app, the organisation's main agent (Secretar
 
 - [ ] An «Deshacer» on a done settings card. The before state is already on the card.
 - [ ] A settings change proposed on the agent's own initiative (a job), as a decision in Hoy: decided, decision 8 (a members-only view; cards to the owners' Decisiones)
-- [ ] The agent's own rules as settings, once they exist in the app; its timetable is [agent-routines.md](agent-routines.md)
+- [ ] The agent's own rules as settings, once they exist in the app. Its timetable is one already: `settings_agent_schedule` ([agent-sheet.md](agent-sheet.md), slice 2); its routines are [agent-routines.md](agent-routines.md)
 - [ ] Agents on a runner (`ordago_job`, `ghostaff`) honour `agents.accounts` when they get connected accounts
