@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { formatNumber } from '@/components/photo/PhotoView';
 import { Segmented } from '@/components/ui';
-import { cardHeadline } from '@/lib/team/card';
+import { cardGoal } from '@/lib/team/card';
 import { usePalette } from '@/lib/theme';
 
 // On a phone an agent is two sides of one place (sede-and-trays.md, decision 2):
@@ -36,9 +36,8 @@ const VERDICT_WORDS = { ahead: 'Por encima', on: 'En la línea', behind: 'Por de
  */
 export function GoalStrip({ agentId, photo }: { agentId: string; photo: AgentPhoto | null }) {
   const c = usePalette();
-  const headline = cardHeadline(photo ?? undefined);
-  if (headline?.kind !== 'goal') return null;
-  const { goal } = headline;
+  const goal = cardGoal(photo ?? undefined);
+  if (!goal) return null;
   const now = goal.points[goal.points.length - 1]?.[1] ?? goal.base;
   const unit = goal.unit ? ` ${goal.unit}` : '';
   const verdict = goalVerdict(goal);

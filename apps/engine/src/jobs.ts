@@ -16,7 +16,7 @@ import { atLimit, audioLines, blocksLines, type KeyAskPart, type ChatMessage, fi
 import { dropOutbox, type OutboxItem, postOutbox, type RunOutboxStore } from './runOutbox';
 import type { Card, ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { Refusal } from './connections';
-import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, pickSubscription, type RunnerDeps, runnerReporter } from './runner';
+import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, MAX_HEADLINE, NOTHING_NEW, pickSubscription, type RunnerDeps, runnerReporter } from './runner';
 import { pauseAtLimit } from './runResume';
 import { log } from './log';
 
@@ -95,7 +95,7 @@ export interface JobStore {
   ): Promise<string>;
   run(id: string): Promise<RunRecord | null>;
   /** Closes a run still «running»; false when it was already closed (a report sent twice, or expired). */
-  finishRun(id: string, patch: { state: 'done' | 'failed'; summary: string | null; noteworthy: boolean; decisionsOpened: number } & RunEnding): Promise<boolean>;
+  finishRun(id: string, patch: { state: 'done' | 'failed'; summary: string | null; headline?: string | null; noteworthy: boolean; decisionsOpened: number } & RunEnding): Promise<boolean>;
   /** A finished message from the agent in its chat, once for everyone who sees it (group-chat-per-agent.md), with its cards under the text. */
   postToAgentChat(agent: ChatAgent, text: string, cards?: Card[]): Promise<void>;
   /** A finished message from the agent in the chat a run was launched from without holding a message (delegation.ts). */
@@ -203,6 +203,8 @@ export interface RunReport {
   nonce: string | null;
   ok: boolean;
   text: string | null;
+  /** The sentence for its card in Equipo, taken out of `text`. */
+  headline: string | null;
   noteworthy: boolean;
   decisions: { id: string; question: string }[];
   /** Our runner only: what Claude Code used, and the subscription's limits it last reported. */
@@ -218,6 +220,18 @@ export interface RunReport {
 
 const isUuid = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f-]{36}$/i.test(s);
 
+/**
+ * A run's last message without its `<titular>` (runner.ts HEADLINE_LINE), and the titular apart. One
+ * that is empty or too long to show whole is left out: the card then takes the message's first sentence.
+ */
+export function takeHeadline(said: string): { text: string; headline: string | null } {
+  const found = [...said.matchAll(/<titular>([\s\S]*?)<\/titular>/gi)].pop();
+  if (!found) return { text: said.trim(), headline: null };
+  const line = found[1]!.replace(/\s+/g, ' ').trim();
+  const text = said.replace(/[`*]*<titular>[\s\S]*?<\/titular>[`*]*/gi, '').trim();
+  return { text: text || line, headline: line && line.length <= MAX_HEADLINE ? line : null };
+}
+
 /** The report's body, checked; a Refusal when it is not one. */
 export function readReport(body: unknown): RunReport {
   const b = (body ?? {}) as Record<string, unknown>;
@@ -226,12 +240,16 @@ export function readReport(body: unknown): RunReport {
   if (b.text != null && (typeof b.text !== 'string' || b.text.length > 20_000)) throw new Refusal(400, 'bad_request', 'text up to 20000 characters');
   const decisions = Array.isArray(b.decisions) ? b.decisions : [];
   if (decisions.length > 50) throw new Refusal(400, 'bad_request', 'up to 50 decisions');
+  const said = takeHeadline(typeof b.text === 'string' ? b.text : '');
+  // Our runner takes «SIN NOVEDAD» for news when a titular came with it; it still has nothing to tell.
+  const nothing = said.headline !== null && said.text.replace(/^[`*\s]+|[`*\s]+$/g, '') === NOTHING_NEW;
   return {
     run: (b.run as string | undefined) ?? null,
     nonce: typeof b.nonce === 'string' ? b.nonce.slice(0, 200) : null,
     ok: b.ok,
-    text: typeof b.text === 'string' && b.text.trim() ? b.text.trim() : null,
-    noteworthy: b.noteworthy === true,
+    text: said.text || null,
+    headline: nothing ? null : said.headline,
+    noteworthy: b.noteworthy === true && !nothing,
     pushedWork: b.pushedWork === true,
     decisions: decisions.flatMap((d) => {
       const x = d as Record<string, unknown>;
@@ -361,6 +379,7 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
   const took = await deps.jobs.finishRun(run.id, {
     state: report.ok ? 'done' : 'failed',
     summary: report.ok ? report.text : why,
+    headline: report.ok ? report.headline : null,
     noteworthy,
     decisionsOpened: report.decisions.length,
     turns: report.turns,

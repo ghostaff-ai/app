@@ -1,4 +1,3 @@
-import type { Agent } from '@ghostaff/shared';
 import { useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { RefreshControl, ScrollView, Text, View } from 'react-native';
@@ -6,18 +5,17 @@ import { Icon, UsersThree, WarningCircle } from '@/components/icons';
 import { OpenDrafts } from '@/components/team/OpenDrafts';
 import { AgentCard, GeneralCard, HireCard } from '@/components/team/TeamCards';
 import { EmptyState, ErrorText, Loading, ScreenTitle } from '@/components/ui';
-import { generalChat, teamRows } from '@/lib/chat';
+import { generalChat } from '@/lib/chat';
 import { useTeam } from '@/lib/hooks/useTeam';
 import { useTeamCards } from '@/lib/hooks/useTeamCards';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useTabScreenTop } from '@/lib/tabs';
-import { cardHeadline, lastWord } from '@/lib/team/card';
-import { agentTag, waitingByAgent } from '@/lib/team/status';
+import { teamCards } from '@/lib/team/card';
 import { usePalette } from '@/lib/theme';
 
-// Equipo (empresa-equipo-decision.md, decisions 4 and 5): General once there are
-// two people, then one wide card per agent (the main agent, then whoever is at
-// work, then the rest), and «Contratar» last for an owner. What waits for you is
+// Equipo (empresa-equipo-decision.md, decisions 5 and 12): General once there are
+// two people, then one wide card per agent (whoever is at work, then the latest
+// news first, the quiet ones last), and «Contratar» last for an owner. What waits for you is
 // each card's tag and Decisiones' badge, never a banner here (sede-and-trays.md,
 // decision 1). The organisation's name is only in Empresa. On a desktop the same
 // cards stand in a grid, the Sede: every area's goal at a glance
@@ -44,10 +42,9 @@ export function TeamBoard() {
   if (!active) return null;
   if (agents.loading && agents.items.length === 0) return <Loading />;
 
-  const rows = teamRows(agents.items, threads, working);
+  const rows = teamCards({ agents: agents.items, threads, decisions, working, photos: cards.photos, runs: cards.runs });
+  const quiet = cards.loaded && !cards.failed ? 'Nada nuevo esta semana' : null;
   const general = generalChat(threads, members.length);
-  const waiting = waitingByAgent(decisions);
-  const tagOf = (a: Agent, unread: boolean) => agentTag({ waiting: waiting[a.id] ?? 0, working: working.has(a.id), unread });
   // On a desktop, three cards to a row; on a phone, one under another.
   const cell = desktop ? { width: '33.333%' as const, padding: 6 } : undefined;
 
@@ -89,12 +86,7 @@ export function TeamBoard() {
         ) : null}
         {rows.map((r) => (
           <View key={r.agent.id} style={cell}>
-            <AgentCard
-              agent={r.agent}
-              tag={tagOf(r.agent, r.unread)}
-              headline={cardHeadline(cards.photos.get(r.agent.id))}
-              last={lastWord(r.agent.name, cards.runs.get(r.agent.id), r.last)}
-            />
+            <AgentCard card={r} quiet={quiet} />
           </View>
         ))}
         {/* The agents left half made: rows, so on a desktop they go under the grid. */}
@@ -112,7 +104,7 @@ export function TeamBoard() {
       ) : null}
       {cards.failed ? (
         <Text testID="cards-failed" className="mt-3 px-1 text-footnote text-muted">
-          No se han podido cargar las cifras ni lo último de cada agente. Desliza hacia abajo para reintentar.
+          No se han podido cargar las metas ni lo último de cada agente. Desliza hacia abajo para reintentar.
         </Text>
       ) : null}
       <ErrorText>{agents.error}</ErrorText>

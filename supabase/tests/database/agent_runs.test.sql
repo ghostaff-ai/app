@@ -3,7 +3,7 @@
 -- the engine records it (invariant 1). An agent's runner and the account that
 -- reports for it are set only by the service role.
 begin;
-select plan(10);
+select plan(13);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -25,9 +25,9 @@ insert into public.agents (id, org_id, name, ghost, department, member_default, 
   ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'Finanzas', 'finanzas', 'finanzas', 'none',
    'finanzas', 'chat', null, null, null, null);
 
-insert into public.agent_runs (org_id, agent_id, origin, state, summary, noteworthy) values
-  ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'schedule', 'done', 'Revisé la ley de Murcia.', true),
-  ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', 'schedule', 'done', 'Cuadré octubre.', false);
+insert into public.agent_runs (org_id, agent_id, origin, state, summary, noteworthy, headline) values
+  ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'schedule', 'done', 'Revisé la ley de Murcia.', true, 'Murcia no cambia nada.'),
+  ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', 'schedule', 'done', 'Cuadré octubre.', false, 'Octubre cuadra.');
 
 select throws_ok(
   $$ insert into public.agents (org_id, name, ghost, department, runner) values
@@ -38,6 +38,8 @@ select throws_ok(
      ('10000000-0000-0000-0000-000000000002', 'Copia', 'base', 'legal', 'ordago-legal@ordago-agents.iam.gserviceaccount.com') $$,
   '23505', null, 'one account reports for one agent only');
 
+select throws_ok($$ update public.agent_runs set headline = repeat('a', 201) $$, '23514', null, 'a headline is one short sentence');
+
 set local role authenticated;
 
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
@@ -46,12 +48,15 @@ select is((select count(*) from public.agent_runs), 2::bigint, 'an owner sees ev
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';
 select results_eq($$ select summary from public.agent_runs $$, $$ values ('Revisé la ley de Murcia.') $$,
   'a member sees the runs of the agents she may see, not the others');
+select results_eq($$ select headline from public.agent_runs $$, $$ values ('Murcia no cambia nada.') $$,
+  '... and their headlines, not the others''');
 select is((select runner from public.agents where slug = 'legal'), 'ordago_job', 'she reads how the agent runs');
 select throws_ok(
   $$ insert into public.agent_runs (org_id, agent_id, origin) values
      ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'person') $$,
   '42501', null, 'nobody records a run from the app');
 select throws_ok($$ update public.agent_runs set summary = 'otra cosa' $$, '42501', null, '... nor changes one');
+select throws_ok($$ update public.agent_runs set headline = 'otra cosa' $$, '42501', null, '... nor its headline');
 select throws_ok($$ update public.agents set job_identity = 'x@y-z.iam.gserviceaccount.com' $$, '42501', null,
   'nobody changes who reports for an agent from the app');
 

@@ -1,7 +1,5 @@
 import type { Agent, ChatMessage, ChatThread } from '@ghostaff/shared';
-import { isMainAgent } from '@ghostaff/shared/services';
 import { MONTHS_LONG, shortDate, todayIso } from './format';
-import { GHOST_ORDER } from './team';
 
 // The team chat's small rules for the screens (docs/plans/ongoing/team-chat.md).
 
@@ -100,38 +98,6 @@ export function showAuthors(messages: ChatMessage[]): boolean[] {
   });
 }
 
-/** A row in Equipo: an agent, opening its chat (`last` is that chat, with its newest word). */
-export interface TeamRow {
-  agent: Agent;
-  last: ChatThread | null;
-  unread: boolean;
-}
-
-/**
- * Equipo's agents in order (three-tabs.md, decision 4; the cards of TeamBoard): one per agent, as in WhatsApp,
- * each its one chat, shared by everyone who may see the agent
- * (group-chat-per-agent.md). The main agent first, then the agents at work
- * right now (`working`: a run or a reply under way, which a scheduled run never
- * writes into the chat), then whatever moved last, then the quiet agents in
- * the team's order.
- */
-export function teamRows(agents: Agent[], threads: ChatThread[], working: ReadonlySet<string> = new Set()): TeamRow[] {
-  const rows: TeamRow[] = agents.map((agent) => {
-    const last = threads.find((t) => t.agentId === agent.id && t.lastText !== null) ?? null;
-    return { agent, last, unread: last?.unread ?? false };
-  });
-  const order = (r: TeamRow) => GHOST_ORDER.indexOf(r.agent.ghost);
-  return rows.sort((a, b) => {
-    const main = Number(isMainAgent(b.agent)) - Number(isMainAgent(a.agent));
-    if (main) return main;
-    const busy = Number(working.has(b.agent.id)) - Number(working.has(a.agent.id));
-    if (busy) return busy;
-    if (a.last && b.last) return b.last.lastMessageAt.localeCompare(a.last.lastMessageAt);
-    if (a.last || b.last) return a.last ? -1 : 1;
-    return order(a) - order(b) || a.agent.name.localeCompare(b.agent.name);
-  });
-}
-
 /**
  * General's chat for Equipo (general-chat.md): the people's chat, pinned
  * first, once the organisation has someone to talk to (two people or more).
@@ -163,13 +129,6 @@ export function plainLine(text: string): string {
     .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-/** An agent's chat's last line for Equipo: «Bea: hoy la cierro yo», or the agent's own words unsigned. */
-export function agentLastLine(agentName: string, t: ChatThread | null): string | null {
-  const text = t?.lastText ? plainLine(t.lastText) : '';
-  if (!t || !text) return null;
-  return t.lastAuthor && t.lastAuthor !== agentName ? `${t.lastAuthor}: ${text}` : text;
 }
 
 /** General's last line: «Ana: Nota de voz · 0:38» for a voice note (its transcript stays folded), else «Ana: hola». */
@@ -231,4 +190,26 @@ export function groupSubtitle(others: string[], agents: number): string {
 export function firstLine(text: string): string {
   const para = text.trim().split(/\n\s*\n/)[0] ?? '';
   return para.replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/** The longest sentence a card shows: it is never cut short on screen, so a longer one is cut here, between words. */
+const MAX_SENTENCE = 220;
+/** A first sentence shorter than this («Hecho.») says little alone: the next one comes with it. */
+const MIN_SENTENCE = 25;
+
+/**
+ * What a message says first, as whole sentences without Markdown: its first paragraph's first
+ * sentence, passing over a line that is only a title («📧 Correo importante»).
+ */
+export function firstSentence(text: string): string {
+  const lines = text.split('\n').map(plainLine).map((l) => l.replace(/^[•·–—]\s*/, '')).filter(Boolean);
+  const line = lines.find((l, i) => i === lines.length - 1 || l.length > 40 || /[.!?…]$/.test(l)) ?? '';
+  let said = '';
+  // A full stop ends a sentence only before a new one: not in «3.298» nor in «p. ej. esto».
+  for (const s of line.split(/(?<=[.!?…])\s+(?=[A-ZÁÉÍÓÚÑÜ¿¡«"(\d])/)) {
+    if (said.length >= MIN_SENTENCE) break;
+    said = said ? `${said} ${s}` : s;
+  }
+  if (said.length <= MAX_SENTENCE) return said;
+  return `${said.slice(0, MAX_SENTENCE).replace(/\s+\S*$/, '')}…`;
 }

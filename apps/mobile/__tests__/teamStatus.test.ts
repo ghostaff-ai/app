@@ -6,16 +6,15 @@ const decision = (over: Partial<Decision>): Decision => ({ id: 'd', answer: null
 
 describe('agentTag', () => {
   it('puts what waits for you before anything else', () => {
-    expect(agentTag({ waiting: 2, working: true, unread: true })).toEqual({ kind: 'waiting', count: 2 });
+    expect(agentTag({ waiting: 2, working: true })).toEqual({ kind: 'waiting', count: 2 });
   });
 
-  it('then work under way, then something unread', () => {
-    expect(agentTag({ waiting: 0, working: true, unread: true })).toEqual({ kind: 'working' });
-    expect(agentTag({ waiting: 0, working: false, unread: true })).toEqual({ kind: 'unread' });
+  it('then work under way', () => {
+    expect(agentTag({ waiting: 0, working: true })).toEqual({ kind: 'working' });
   });
 
-  it('shows nothing for an agent that is up to date', () => {
-    expect(agentTag({ waiting: 0, working: false, unread: false })).toBeNull();
+  it('shows nothing for an agent at rest', () => {
+    expect(agentTag({ waiting: 0, working: false })).toBeNull();
   });
 });
 
@@ -24,7 +23,6 @@ describe('tagLabel', () => {
     expect(tagLabel({ kind: 'waiting', count: 1 })).toBe('Te espera');
     expect(tagLabel({ kind: 'waiting', count: 3 })).toBe('Te espera · 3');
     expect(tagLabel({ kind: 'working' })).toBe('Trabajando…');
-    expect(tagLabel({ kind: 'unread' })).toBe('Nuevo');
   });
 });
 

@@ -537,6 +537,7 @@ describe('POST /runs/:id/spec', () => {
     const theirs = await (await t.fetchSpec(other.run, other.nonce)).json();
     expect(theirs).toMatchObject({ claudeToken: 'sk-ant-oat-org2', record: { repo: 'taller/registro' } });
     expect(theirs.prompt).toContain('Te ha lanzado tu horario');
+    expect(theirs.prompt).toContain('<titular>…</titular>');
   });
 
   it('a subscription disconnected after the launch fails the run, with why, in its thread', async () => {

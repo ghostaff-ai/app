@@ -128,7 +128,9 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
     expect(await jobs.run(first)).toMatchObject({ state: 'done' });
     // Once it is closed the agent takes the next.
     const next = await jobs.startRun(run(orgId, agents.busy, { nonceHash: hashNonce('c') }));
-    expect(await jobs.finishRun(next, finished)).toBe(true);
+    expect(await jobs.finishRun(next, { ...finished, headline: 'Cuadró noviembre.' })).toBe(true);
+    const kept = await admin.from('agent_runs').select('id, headline').in('id', [first, next]).order('started_at');
+    expect(kept.data?.map((r) => r.headline)).toEqual([null, 'Cuadró noviembre.']);
     expect(await jobs.finishRun(legacy, finished)).toBe(true);
   });
 
