@@ -30,7 +30,7 @@ export default function ChatInfo() {
   const { active } = useActiveOrg();
   const orgId = active?.id ?? null;
   const { items: agents, loading: agentsLoading } = useAgents(orgId);
-  const { levels, reload: reloadLevels } = useMyLevels(orgId);
+  const { levels, loading: levelsLoading, error: levelsError, reload: reloadLevels } = useMyLevels(orgId);
   // Back from «Quién puede», what changed shows.
   const chat = useChatMembers(agentId ?? null);
   const reloadChat = chat.reload;
@@ -40,7 +40,10 @@ export default function ChatInfo() {
       void reloadChat();
     }, [reloadLevels, reloadChat]),
   );
-  if (!agentId) return <GeneralInfo thread={thread ?? null} agents={agents.filter((a) => levels[a.id] === 'talk')} />;
+  if (!agentId) {
+    const known = !agentsLoading && !levelsLoading;
+    return <GeneralInfo thread={thread ?? null} agents={known ? agents.filter((a) => levels[a.id] === 'talk') : null} agentsError={levelsError} />;
+  }
   const agent = agents.find((a) => a.id === agentId);
   if (!agent) return agentsLoading ? <Loading /> : <Notice title="No encontramos este agente" body="Puede que ya no esté en el equipo, o que no tengas acceso." />;
   return <AgentInfo agent={agent} thread={thread ?? null} members={chat.members} loading={chat.loading} error={chat.error} isOwner={active?.role === 'owner'} />;
@@ -91,7 +94,7 @@ function AgentInfo({
           {agent.name}
         </Text>
         <Text className="mt-1 text-center text-base text-muted">{agentJob(agent)}</Text>
-        {loading && !members.length ? null : (
+        {(loading && !members.length) || error ? null : (
           <Text testID="chat-info-count" className="mt-1 text-footnote text-muted">
             Chat de {count} y {agent.name}
           </Text>
@@ -152,12 +155,12 @@ function AgentInfo({
 }
 
 /** General's info: every person writes, and the agents come in only when @mentioned. */
-function GeneralInfo({ thread, agents }: { thread: string | null; agents: Agent[] }) {
+function GeneralInfo({ thread, agents, agentsError }: { thread: string | null; /** Null while they load. */ agents: Agent[] | null; agentsError: string | null }) {
   const { session } = useAuth();
   const me = session?.user.id;
   const { active } = useActiveOrg();
-  const { members, loading } = useMembers(active?.id ?? null);
-  const mainGhost = useMemo(() => agents.find(isMainAgent)?.ghost ?? 'base', [agents]);
+  const { members, loading, error } = useMembers(active?.id ?? null);
+  const mainGhost = useMemo(() => agents?.find(isMainAgent)?.ghost ?? 'base', [agents]);
   const first = members.find((m) => m.userId !== me);
   if (loading && !members.length) return <Loading />;
   return (
@@ -179,23 +182,27 @@ function GeneralInfo({ thread, agents }: { thread: string | null; agents: Agent[
         </ListSection>
       ) : null}
 
-      <ListSection header={members.length === 1 ? '1 persona' : `${members.length} personas`} footer="Todas las personas de la empresa están aquí y escriben.">
-        {members.map((m) => (
-          <ListRow
-            key={m.userId}
-            testID={`chat-info-member-${m.userId}`}
-            leading={<Avatar name={m.displayName} id={m.userId} size={32} />}
-            title={m.userId === me ? `${m.displayName} (tú)` : m.displayName}
-            subtitle={m.role === 'owner' ? 'Propietario' : null}
-          />
-        ))}
-      </ListSection>
+      {error ? (
+        <ErrorText>{error}</ErrorText>
+      ) : (
+        <ListSection header={members.length === 1 ? '1 persona' : `${members.length} personas`} footer="Todas las personas de la empresa están aquí y escriben.">
+          {members.map((m) => (
+            <ListRow
+              key={m.userId}
+              testID={`chat-info-member-${m.userId}`}
+              leading={<Avatar name={m.displayName} id={m.userId} size={32} />}
+              title={m.userId === me ? `${m.displayName} (tú)` : m.displayName}
+              subtitle={m.role === 'owner' ? 'Propietario' : null}
+            />
+          ))}
+        </ListSection>
+      )}
 
       <ListSection
         header="Agentes"
         footer="Aquí los agentes no contestan, salvo al que menciones con @. Cada día leen un resumen de lo que habláis."
       >
-        {agents.length ? (
+        {agents === null ? null : agents.length ? (
           agents.map((a) => (
             <ListRow
               key={a.id}
@@ -209,6 +216,7 @@ function GeneralInfo({ thread, agents }: { thread: string | null; agents: Agent[
           <ListRow title="Ninguno al que puedas mencionar" />
         )}
       </ListSection>
+      <ErrorText>{agentsError}</ErrorText>
     </ScrollView>
   );
 }

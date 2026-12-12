@@ -8,6 +8,8 @@ let mockParams: { agent?: string; thread?: string } = {};
 const finanzas = { id: 'a1', orgId: 'o1', name: 'Finanzas', ghost: 'finanzas', department: 'finanzas', runner: 'chat', isMain: false };
 const direccion = { id: 'a0', orgId: 'o1', name: 'Dirección', ghost: 'secretaria', department: 'direccion', runner: 'chat', isMain: true };
 const mockDelete = jest.fn(async () => {});
+let mockFail: { chat?: string; members?: string } = {};
+let mockLevelsLoading = false;
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), dismissTo: jest.fn() },
@@ -19,14 +21,14 @@ jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: 
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'bea' } } }) }));
 jest.mock('@/lib/hooks/useAgents', () => ({ useAgents: () => ({ items: [direccion, finanzas], loading: false }) }));
 jest.mock('@/lib/hooks/useChat', () => ({
-  useMyLevels: () => ({ levels: { a0: 'talk', a1: 'read' }, reload: jest.fn() }),
+  useMyLevels: () => ({ levels: mockLevelsLoading ? {} : { a0: 'talk', a1: 'read' }, loading: mockLevelsLoading, error: null, reload: jest.fn() }),
   useChatMembers: () => ({
     members: [
       { userId: 'ana', displayName: 'Ana', role: 'owner', level: 'talk' },
       { userId: 'bea', displayName: 'Bea', role: 'member', level: 'read' },
     ],
     loading: false,
-    error: null,
+    error: mockFail.chat ?? null,
     reload: jest.fn(),
   }),
   useMembers: () => ({
@@ -35,6 +37,7 @@ jest.mock('@/lib/hooks/useChat', () => ({
       { userId: 'bea', displayName: 'Bea', role: 'member' },
     ],
     loading: false,
+    error: mockFail.members ?? null,
   }),
 }));
 jest.mock('@/lib/avatars', () => ({ useAvatars: () => ({ pathOf: () => null }), usePhotoUrl: () => null }));
@@ -52,6 +55,14 @@ describe('an agent chat\'s info', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockParams = { agent: 'a1', thread: 't1' };
+    mockFail = {};
+  });
+
+  it('says so when who is in it could not be read, with no count', async () => {
+    mockFail = { chat: 'No hay conexión' };
+    await render(<ChatInfo />);
+    expect(screen.getByText('No hay conexión')).toBeOnTheScreen();
+    expect(screen.queryByTestId('chat-info-count')).toBeNull();
   });
 
   it('shows who is in it and how: the agent answers, an owner writes, who may only see it reads', async () => {
@@ -113,5 +124,20 @@ describe('General\'s info', () => {
     expect(screen.getByText(/salvo al que menciones con @/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByText('Archivos'));
     expect(router().push).toHaveBeenLastCalledWith('/archivos?thread=g1');
+  });
+
+  it('says the people could not be read instead of «0 personas», and shows no «Ninguno» while the agents load', async () => {
+    mockParams = { thread: 'g1' };
+    mockFail = { members: 'No hay conexión' };
+    mockLevelsLoading = true;
+    try {
+      await render(<ChatInfo />);
+      expect(screen.getByText('No hay conexión')).toBeOnTheScreen();
+      expect(screen.queryByText('2 personas')).toBeNull();
+      expect(screen.queryByText('Ninguno al que puedas mencionar')).toBeNull();
+    } finally {
+      mockFail = {};
+      mockLevelsLoading = false;
+    }
   });
 });
