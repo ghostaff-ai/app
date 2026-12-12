@@ -1,5 +1,6 @@
 import type { Decision } from '@ghostaff/shared';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { tapCardMic } from '@/test/cardMic';
 import DecisionScreen from '@/app/(app)/decision/[id]';
 
 const base: Decision = {
@@ -146,12 +147,12 @@ describe('DecisionScreen', () => {
     await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({ answer: 'no' }));
   });
 
-  it('opens the box from the write button, and writes to the agent there, opening its chat', async () => {
+  it('opens the box from a tap on the mic, and writes to the agent there, opening its chat', async () => {
     const decision = { ...base, agent: { id: 'g1', name: 'Finanzas', ghost: 'finanzas' } };
     mockCurrent = { decision, streak: 0 };
     await render(<DecisionScreen />);
     expect(screen.queryByTestId('ask-agent')).toBeNull();
-    await fireEvent.press(screen.getByLabelText('Escribir a Finanzas'));
+    await tapCardMic(screen.getByLabelText('Hablar a Finanzas'));
     await fireEvent.changeText(screen.getByLabelText('Escríbele a Finanzas'), '¿De qué tarjeta salió?');
     expect(screen.getByTestId('note-hint')).toHaveTextContent('Envíaselo, o responde abajo y se lo lleva con tu respuesta.');
     await fireEvent.press(screen.getByLabelText('Enviar a Finanzas'));
@@ -164,7 +165,7 @@ describe('DecisionScreen', () => {
     mockWrite.mockRejectedValueOnce(new Error('sin red'));
     mockCurrent = { decision: { ...base, agent: { id: 'g1', name: 'Finanzas', ghost: 'finanzas' } }, streak: 0 };
     await render(<DecisionScreen />);
-    await fireEvent.press(screen.getByTestId('ask-open'));
+    await tapCardMic(screen.getByTestId('card-mic'));
     await fireEvent.changeText(screen.getByLabelText('Escríbele a Finanzas'), 'Hola');
     await fireEvent.press(screen.getByLabelText('Enviar a Finanzas'));
     await waitFor(() => expect(screen.getByText('Algo ha fallado. Prueba otra vez.')).toBeTruthy());
@@ -174,14 +175,14 @@ describe('DecisionScreen', () => {
 
   it('has nowhere to send when no agent row asked: the words only go with the answer', async () => {
     await render(<DecisionScreen />);
-    await fireEvent.press(screen.getByTestId('ask-open'));
+    await tapCardMic(screen.getByTestId('card-mic'));
     expect(screen.getByTestId('ask-agent')).toBeTruthy();
     expect(screen.queryByTestId('ask-send')).toBeNull();
   });
 
   it('lets you tell the agent something with the answer, and shows it once answered', async () => {
     await render(<DecisionScreen />);
-    await fireEvent.press(screen.getByTestId('ask-open'));
+    await tapCardMic(screen.getByTestId('card-mic'));
     await fireEvent.changeText(screen.getByLabelText('Escríbele a Finanzas'), 'Apúntalo a marketing');
     expect(screen.getByTestId('note-hint')).toHaveTextContent('Se lo lleva con tu respuesta.');
     await fireEvent.press(screen.getByTestId('choice-ok'));
@@ -196,7 +197,7 @@ describe('DecisionScreen', () => {
     expect(screen.getByText('OK de Álvaro · Finanzas aún no lo ha recogido')).toBeTruthy();
     // Answered: no answer buttons, and with no agent row no box either.
     expect(screen.queryByTestId('choice-ok')).toBeNull();
-    expect(screen.queryByTestId('ask-open')).toBeNull();
+    expect(screen.queryByTestId('card-mic')).toBeNull();
   });
 
   it('keeps three buttons with three options: the pick, «Otra» opening the rest, and write', async () => {

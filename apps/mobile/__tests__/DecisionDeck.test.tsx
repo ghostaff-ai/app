@@ -1,5 +1,6 @@
 import type { Decision } from '@ghostaff/shared';
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react-native';
+import { tapCardMic } from '@/test/cardMic';
 import { AccessibilityInfo } from 'react-native';
 import { DecisionDeck, DeckToast } from '@/components/DecisionDeck';
 import { useDeck } from '@/lib/hooks/useDecisions';
@@ -115,7 +116,7 @@ describe('the deck in focus', () => {
     const onMove = jest.fn();
     const card = d('a');
     await render(<DecisionDeck cards={[card]} onMove={onMove} top={0} onClose={jest.fn()} />);
-    await fireEvent.press(screen.getByTestId('ask-open'));
+    await tapCardMic(screen.getByTestId('card-mic'));
     await fireEvent.changeText(screen.getByTestId('ask-agent'), 'Mejor en enero');
     await fireEvent.press(screen.getByTestId('choice-no'));
     await waitFor(() => expect(onMove).toHaveBeenCalledWith(card, 'no', undefined, { note: 'Mejor en enero' }));

@@ -1,6 +1,7 @@
 import type { Decision } from '@ghostaff/shared';
 import { actionCardFromRow, proposalCardFromRow } from '@ghostaff/shared/services';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { tapCardMic } from '@/test/cardMic';
 import { CardView } from '@/components/card/CardView';
 
 // An agent's action and a photo's proposal on a screen of their own, laid out like a decision's
@@ -72,7 +73,7 @@ describe('an action on its screen', () => {
     expect(screen.getByText('texto: Hola a todos')).toBeTruthy();
     expect(screen.getByText('Al aprobarlo se hace enseguida y no se puede deshacer.')).toBeTruthy();
     const footer = within(screen.getByTestId('keyboard-footer'));
-    await fireEvent.press(footer.getByTestId('ask-open'));
+    await tapCardMic(footer.getByTestId('card-mic'));
     await fireEvent.changeText(footer.getByLabelText('Escríbele a Redes'), 'Mejor mañana');
     await fireEvent.press(footer.getByLabelText('Enviar a Redes'));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/conversacion/t1'));
@@ -82,7 +83,7 @@ describe('an action on its screen', () => {
 
   it('gives the words in the box with the answer', async () => {
     await render(<CardView kind="accion" id="a1" />);
-    await fireEvent.press(screen.getByTestId('ask-open'));
+    await tapCardMic(screen.getByTestId('card-mic'));
     await fireEvent.changeText(screen.getByLabelText('Escríbele a Redes'), 'Hazlo ya');
     await fireEvent.press(screen.getByTestId('choice-ok'));
     await waitFor(() => expect(mockBack).toHaveBeenCalled());
@@ -130,7 +131,7 @@ describe('a photo proposal on its screen', () => {
     expect(screen.getByText('Ver de un vistazo qué proveedor ha contestado.')).toBeTruthy();
     expect(screen.getByTestId('choice-ok')).toHaveTextContent('Añadir');
     expect(screen.getByTestId('choice-no')).toHaveTextContent('Ahora no');
-    await fireEvent.press(screen.getByTestId('ask-open'));
+    await tapCardMic(screen.getByTestId('card-mic'));
     await fireEvent.changeText(screen.getByLabelText('Escríbele a Dirección'), '¿Qué es esto?');
     await fireEvent.press(screen.getByLabelText('Enviar a Dirección'));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/chat/g2'));

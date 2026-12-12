@@ -50,6 +50,7 @@ import { parseWebhook } from './channels/whatsapp';
 import { stream } from 'hono/streaming';
 import { linkPreview } from './linkPreview';
 import { type CardMediaDeps, cardMediaLinks } from './cardMedia';
+import { dictate } from './dictation';
 import { deleteMessage, type IncomingNote, sendVoiceNote, sendVoiceNoteToThread, transcribeVoiceNote, type VoiceNoteStore } from './voiceNotes';
 import { receiveOutboxFile } from './runOutbox';
 import type { KeyCheck } from './keyCheck';
@@ -823,6 +824,13 @@ export function createApp(deps: AppDeps) {
   app.post('/agents/:id/voice-notes', async (c) =>
     c.json({ message: await sendVoiceNote(voice, c.get('userId'), c.req.param('id'), incoming(c)) }, 201),
   );
+  // A note spoken on a card, back as text for its note box; nothing is kept (dictation.ts).
+  app.post('/orgs/:id/dictation', async (c) => {
+    const asPerson = deps.chat.asPerson;
+    if (!asPerson) return c.json({ error: 'dictation_off' }, 503);
+    const note = { contentType: c.req.header('Content-Type'), contentLength: c.req.header('Content-Length'), body: c.req.raw.body };
+    return c.json(await dictate({ ...voice, asPerson }, c.get('userId'), c.get('accessToken'), c.req.param('id'), note));
+  });
   // A note in a chat by its id: General, the people's chat (general-chat.md).
   app.post('/threads/:id/voice-notes', async (c) =>
     c.json({ message: await sendVoiceNoteToThread(voice, c.get('userId'), c.req.param('id'), incoming(c)) }, 201),
