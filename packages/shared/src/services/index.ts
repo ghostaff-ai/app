@@ -10,6 +10,7 @@ import type {
   LoginConfirmResult,
   Agent,
   AgentAccess,
+  ChatMember,
   AgentGhost,
   AgentLevel,
   AgentRun,
@@ -1790,6 +1791,18 @@ export async function listAgentAccess(client: SupabaseClient, agentId: string): 
 export async function setAgentAccess(client: SupabaseClient, agentId: string, userId: string, level: AgentLevel): Promise<void> {
   const { error } = await client.rpc('set_agent_access', { target_agent: agentId, member: userId, new_level: level });
   if (error) throw error;
+}
+
+/** Who is in an agent's chat, owners first: everyone who may see it, with whether they write. For anyone in that chat. */
+export async function listChatMembers(client: SupabaseClient, agentId: string): Promise<ChatMember[]> {
+  const { data, error } = await client.rpc('agent_chat_members', { target_agent: agentId });
+  if (error) throw error;
+  return ((data ?? []) as { user_id: string; display_name: string; role: MembershipRole; level: ChatMember['level'] }[]).map((r) => ({
+    userId: r.user_id,
+    displayName: r.display_name,
+    role: r.role,
+    level: r.level,
+  }));
 }
 
 /** The signed-in person's level on each agent of the organisation they may see, by agent id. */

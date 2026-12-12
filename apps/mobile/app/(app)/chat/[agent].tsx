@@ -49,7 +49,8 @@ import { usePalette } from '@/lib/theme';
 // Chat» on top switches to its desk, and its goal stays in a strip under it;
 // on a desktop the desk stands beside the chat (sede-and-trays.md, decision 2),
 // and either drags wider or folds away (resizable-panes.md).
-// The agent's name on top opens its desk on a phone (three-tabs.md, decision 6). The mic sends voice notes (voice.md), here only: no engine, no mic.
+// The agent's name on top opens the chat's info (app/(app)/info.tsx), as a
+// WhatsApp group's does; its desk stays one tap away in «Su mesa | Chat». The mic sends voice notes (voice.md), here only: no engine, no mic.
 // The clock on the right is the agent's routines (agent-routines.md): an
 // outline when the person has none with it, the next one's day and hour
 // when they do; it opens them.
@@ -374,18 +375,14 @@ export default function Chat() {
                 </View>
               </>
             );
-            // On a desktop its desk is already beside the chat: the name is only a name.
-            return desktop ? (
-              <View testID="chat-agent" className="flex-row items-center" style={{ maxWidth: titleMax }}>
-                {title}
-              </View>
-            ) : (
+            // Its name opens the chat's info, as a WhatsApp group's does: who is in it and how.
+            return (
               <Pressable
                 testID="chat-agent"
                 accessibilityRole="button"
                 accessibilityLabel={agent.name}
-                accessibilityHint={`Abre la mesa de ${agent.name}`}
-                onPress={() => router.replace(`/agente/${agent.id}`)}
+                accessibilityHint="Abre la información del chat: quién está y cómo participa"
+                onPress={() => router.push(`/info?agent=${agent.id}${chatId ? `&thread=${chatId}` : ''}`)}
                 hitSlop={8}
                 className="flex-row items-center active:opacity-60"
                 style={{ maxWidth: titleMax }}

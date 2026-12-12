@@ -59,3 +59,15 @@ name: An owner writes to Dirección and sees her answer arrive
 - extendedWaitUntil:
     visible: ${output.reply}
     timeout: 20000
+# Her name on top opens the chat's info, as a WhatsApp group's: who is in it and how each takes part.
+- tapOn:
+    id: "chat-agent"
+- extendedWaitUntil:
+    visible: "En este chat"
+    timeout: 20000
+- assertVisible:
+    id: "chat-info-agent"
+- back
+- extendedWaitUntil:
+    visible: ${output.reply}
+    timeout: 20000
