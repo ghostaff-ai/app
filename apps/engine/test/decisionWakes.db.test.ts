@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { supabaseWakeStore } from '../src/decisionWakes';
+import { supabaseRunWakeStore, supabaseWakeStore } from '../src/decisionWakes';
 
 const url = process.env.SUPABASE_TEST_URL;
 const key = process.env.SUPABASE_TEST_SERVICE_KEY;
@@ -94,5 +94,94 @@ describe.skipIf(!url || !key)('decisions to wake their agent, on Postgres', () =
     expect(await mine()).toEqual([]);
     const { data } = await admin.from('decisions').select('agent_woken_at').eq('id', ids.ready).single<{ agent_woken_at: string | null }>();
     expect(data?.agent_woken_at).not.toBeNull();
+  });
+});
+
+describe.skipIf(!url || !key)('decisions opened in the record that wake a run of their agent, on Postgres', () => {
+  let admin: SupabaseClient;
+  const run = randomUUID().slice(0, 8);
+  const org = randomUUID();
+  const agent = randomUUID();
+  let ana = '';
+  const ids = { ready: randomUUID(), resynced: randomUUID(), notWritten: randomUUID(), inFile: randomUUID(), fromChat: randomUUID(), open: randomUUID() };
+  const now = new Date().toISOString();
+  const later = new Date(Date.now() + 60_000).toISOString();
+  const row = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    org_id: org,
+    agent_id: agent,
+    record_id: `d-${id.slice(0, 8)}`,
+    source_path: `por-decidir/d-${id.slice(0, 8)}.yaml`,
+    area: 'desarrollo',
+    kind: 'publicar',
+    question: '¿Publico la versión?',
+    context: 'c',
+    proposed_by: 'releaser',
+    created_on: '2026-12-13',
+    recommendation: 'Publicarla',
+    ...extra,
+  });
+
+  beforeAll(async () => {
+    admin = createClient(url!, key!, { auth: { persistSession: false } });
+    const u = await admin.auth.admin.createUser({ email: `ana-run-${run}@example.test`, email_confirm: true });
+    if (u.error) throw u.error;
+    ana = u.data.user.id;
+    const answered = { answer: 'no', answered_by: ana, answered_by_name: 'Ana', answered_at: now, answer_source: 'app', answer_note: 'Mañana' };
+    const thread = randomUUID();
+    const origin = randomUUID();
+    const steps = [
+      () => admin.from('organizations').insert({ id: org, slug: `o-${run}`, name: 'Acme', kind: 'company', created_by: ana }),
+      () => admin.from('agents').insert({ id: agent, org_id: org, name: 'Releaser', ghost: 'finanzas', department: 'finanzas' }),
+      () => admin.from('threads').insert({ id: thread, org_id: org, agent_id: agent, title: 'Releaser' }),
+      () => admin.from('messages').insert({ id: origin, thread_id: thread, org_id: org, author_kind: 'agent', author_agent: agent, author_name: 'Releaser', parts: [] }),
+      () =>
+        admin.from('decisions').insert([
+          row(ids.ready, { ...answered, written_back_at: now }),
+          // The sync after the write-back reads the answer from the file as the record's, and keeps who gave it.
+          row(ids.resynced, { ...answered, answered_at: later, answer_source: 'record', written_back_at: later }),
+          // Still the person's to take back: not yet.
+          row(ids.notWritten, answered),
+          // A `respuesta` already in the file: nobody answered it in the app.
+          row(ids.inFile, { answer: 'ok', answered_by_name: 'Ana', answered_at: now, answer_source: 'record', written_back_at: now }),
+          // Asked in a chat: the chat's wake has it.
+          row(ids.fromChat, { ...answered, written_back_at: now, origin_message: origin }),
+          row(ids.open),
+        ]),
+    ];
+    for (const step of steps) {
+      const { error } = await step();
+      if (error) throw error;
+    }
+  });
+
+  afterAll(async () => {
+    await admin.from('organizations').delete().eq('id', org);
+    if (ana) await admin.auth.admin.deleteUser(ana);
+  });
+
+  const mine = async () => (await supabaseRunWakeStore(admin).due(500)).filter((d) => (Object.values(ids) as string[]).includes(d.id));
+
+  it('finds only an answer given in the app, already in the record (synced again or not), to a decision not asked in a chat', async () => {
+    const brief = (id: string) => ({ id, question: '¿Publico la versión?', choices: ['Publicarla', 'No'], answer: { what: 'no', by: 'Ana', note: 'Mañana' }, closed: false });
+    expect(await mine()).toEqual([
+      { id: ids.ready, agentId: agent, brief: brief(ids.ready) },
+      { id: ids.resynced, agentId: agent, brief: brief(ids.resynced) },
+    ]);
+  });
+
+  it('claims once, and a released claim is due again', async () => {
+    const store = supabaseRunWakeStore(admin);
+    expect(await store.claim([ids.ready, ids.resynced])).toEqual(expect.arrayContaining([ids.ready, ids.resynced]));
+    expect(await store.claim([ids.ready])).toEqual([]);
+    expect(await mine()).toEqual([]);
+    await store.release([ids.ready]);
+    expect((await mine()).map((d) => d.id)).toEqual([ids.ready]);
+    expect(await store.claim([ids.ready])).toEqual([ids.ready]);
+  });
+
+  it('keeps the run it starts under its own origin', async () => {
+    const { error } = await admin.from('agent_runs').insert({ org_id: org, agent_id: agent, origin: 'answer', brief: '[Pedí decidir: «¿Publico la versión?»; respondida: no, por Ana.]' });
+    expect(error).toBeNull();
   });
 });

@@ -2,7 +2,7 @@
 
 **Priority:** high — every step of Órdago's 0.50.0 ended in a wait the Releaser slept through for up to an hour (2026-12-12); any agent that waits on the outside world pays the same
 **Gate:** none
-**Next:** wake an agent when a person answers one of its decisions: on the answer's write, queue a run with origin `answer` for the agent that asked, with the decision in its prompt
+**Next:** step 2, `esperar` with a time (step 1 is built: see Order)
 
 Decided by Álvaro, 2026-12-12: «I like it. Just make sure that we don't forget the long-term vision and we implement it as soon as we think it's convenient», after asking which way of waking agents suits every use case, not only the Releaser's.
 
@@ -36,13 +36,16 @@ The agent only says what it waits for; it never learns how GitHub or Apple deliv
 
 ## Order
 
-1. Decision answers wake the agent (small: the answer is already written by the engine).
+1. Decision answers wake the agent (small: the answer is already written by the engine). **Built** (agente desarrollo, 2026-12-13): once an answer given in the app is in the record, the tick (`startAnswered` in `apps/engine/src/runner.ts`) starts one run of the agent on our runner with every answer it had (`agent_runs.origin = 'answer'`, the answers in its `brief` and its prompt), claimed once with the chat wake's `decisions.agent_woken_at`. While another of its runs is going, or its CI holds it, the answers wait for a later tick; an agent not on our runner, or an organisation without a subscription or record, has them passed over (its next run reads them in the record). A `respuesta` already in a file wakes nobody (only the app's answer sets `answered_by`), so a record's first sync starts no runs; answers from before it woke nobody.
 2. `esperar` with a time.
 3. `esperar` on GitHub runs, through the App's webhook (`workflow_run` completed); the first event, because the Releaser needs it.
 4. The Releaser moves to our runner (`agents-run-ci.md`) using 1–3, with its timetable every few hours as the net. Until then it runs on `ghostaff-ai/agents` every 15 minutes (ghostaff-ai/agents, `releaser.yaml`, 2026-12-12).
 5. Other events as agents need them: mail, Apple, a tray item answered.
 
 ## Open
+
+- The tick looks at the 50 oldest answers waiting: an agent held for long (its CI) with more than that waiting would hold back every other agent's. Page past held agents if it ever happens.
+- Whether an answer run shows in «Hecho sin ti» (`listDoneWithoutYou`): today it does not, as a person's own runs do not; its last message reaches the chats as a timetable run's does.
 
 - Whether `esperar` is a tool of every agent or granted like the others.
 - Whether several waits at once are allowed (first that fires wakes it, the rest stay).

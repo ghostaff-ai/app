@@ -33,8 +33,11 @@ export interface RunRecord {
   id: string;
   orgId: string;
   agentId: string;
-  /** `routine`: one of the agent's routines started it (agent-routines.md). */
-  origin: 'person' | 'schedule' | 'routine' | 'fill';
+  /**
+   * `routine`: one of the agent's routines started it (agent-routines.md); `fill`: spare weekly use (spareCredit.ts);
+   * `answer`: a person answered decisions it opened (runner.ts startAnswered).
+   */
+  origin: 'person' | 'schedule' | 'routine' | 'fill' | 'answer';
   state: 'running' | 'done' | 'failed';
   threadId: string | null;
   messageId: string | null;

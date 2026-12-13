@@ -12,14 +12,14 @@ import { readableTranscript } from './lib';
 interface Listed {
   id: string;
   agent: string;
-  origin: 'person' | 'schedule' | 'routine';
+  origin: 'person' | 'schedule' | 'routine' | 'fill' | 'answer';
   state: 'running' | 'done' | 'failed';
   startedAt: string;
   summary: string | null;
   transcript: boolean;
 }
 
-const ORIGIN: Record<Listed['origin'], string> = { person: 'pedida', schedule: 'horario', routine: 'tarea programada' };
+const ORIGIN: Record<Listed['origin'], string> = { person: 'pedida', schedule: 'horario', routine: 'tarea programada', fill: 'extra', answer: 'respuesta' };
 const STATE: Record<Listed['state'], string> = { running: 'en curso', done: 'acabada', failed: 'falló' };
 const RUN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

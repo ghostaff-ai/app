@@ -41,6 +41,8 @@ import { runToolsLine } from './runTools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, type MemoryPlace, OWN_MEMORY_FILES, runMemoryLines } from './memory';
 import { type NoSpare, SPARE, type SpareStore, spareOf } from './spareCredit';
 import { autonomyLines, readLevels, resumedAutonomyLines } from './autonomy';
+import { decisionLine } from './decisionAsks';
+import type { AnsweredInRecord, RunWakeStore } from './decisionWakes';
 import { type UnreadFiles, unreadLines } from './unreadFiles';
 
 /** What an agent on our runner runs with (its row in `agents`). */
@@ -497,7 +499,7 @@ async function launch(
   deps: JobDeps & { runner: RunnerDeps },
   agent: RunnerAgent,
   r: {
-    origin: 'person' | 'schedule' | 'routine' | 'fill';
+    origin: 'person' | 'schedule' | 'routine' | 'fill' | 'answer';
     requestedBy: string | null;
     threadId: string | null;
     messageId: string | null;
@@ -780,6 +782,85 @@ export async function startFills(chat: ChatDeps, deps: JobDeps, spare: SpareStor
   return started;
 }
 
+/** Decisions one tick looks at for answer runs. */
+const ANSWERS_BATCH = 50;
+
+/** As much of it as `agent_runs.brief` holds (20261129100000_direccion_main_agent.sql). */
+const BRIEF_MAX = 8000;
+
+/** What an answer run is told was answered (composePrompt `answered`): one line per decision, as a chat wake says it. */
+export function answeredText(decisions: AnsweredInRecord[]): string {
+  return decisions
+    .map((d) => decisionLine(d.brief, 'mine', d.brief.question))
+    .join('\n')
+    .slice(0, BRIEF_MAX);
+}
+
+/**
+ * On the tick, after the sync wrote this tick's answers into the record (agent-wake-ups.md, step 1): a run of each
+ * agent on our runner that a person answered one or more of its decisions for, in the app, with what they answered.
+ * Its timetable stays, and its `ritmo` caps only the timetable. While another of its runs is going, or the CI its
+ * pull requests share holds it back, its answers wait for a later tick; an agent not on our runner (a chat agent, a
+ * legacy job) or an organisation that cannot run it now has them passed over: its next run reads them in the record.
+ */
+export async function startAnswered(chat: ChatDeps, deps: JobDeps, store: RunWakeStore): Promise<number> {
+  const runner = deps.runner;
+  if (!runner) return 0;
+  const byAgent = new Map<string, AnsweredInRecord[]>();
+  for (const d of await store.due(ANSWERS_BATCH)) byAgent.set(d.agentId, [...(byAgent.get(d.agentId) ?? []), d]);
+  let started = 0;
+  for (const [agentId, group] of byAgent) {
+    const ids = group.map((d) => d.id);
+    const pass = async (reason: string) => {
+      await store.claim(ids);
+      log.info('engine.run.answer.skipped', { agentId, decisionIds: ids, reason });
+    };
+    let claimed: string[] = [];
+    try {
+      const a = await runner.store.runnerAgent(agentId);
+      const agent = a ? await chat.chat.agent(a.id) : null;
+      if (!a || !agent) {
+        await pass('not an agent on our runner');
+        continue;
+      }
+      if (await runner.store.runningSince(a.id)) continue;
+      const ci = await ciHold(runner, a);
+      if (ci) {
+        log.info('engine.run.answer.held', { agentId, reason: ci });
+        continue;
+      }
+      const why = await preflight(chat, runner, a.orgId);
+      if (why) {
+        await pass('the organisation cannot run it now');
+        continue;
+      }
+      claimed = await store.claim(ids);
+      if (!claimed.length) continue;
+      const answered = group.filter((d) => claimed.includes(d.id));
+      await launch({ ...deps, runner }, a, { origin: 'answer', requestedBy: null, threadId: null, messageId: null, brief: answeredText(answered) });
+      log.info('engine.run.answer.started', { agentId, decisionIds: claimed });
+      started += 1;
+    } catch (e) {
+      // A person's or the timetable's run got there between the check and the launch: the answers wait for it to end.
+      if (e instanceof RunBusy) {
+        await store.release(claimed).catch((err: unknown) => log.error('engine.run.answer.release.failed', { agentId, decisionIds: claimed, error: err }));
+        continue;
+      }
+      log.error('engine.run.answer.start.failed', { agentId, decisionIds: ids, error: e });
+      const runId = (e as { runId?: string }).runId;
+      // No run row: nobody was told, so the answers wait for a later tick. A job that would not start is said in the
+      // chats, as a timetable's is, and not tried again every minute.
+      if (!runId) {
+        await store.release(claimed).catch((err: unknown) => log.error('engine.run.answer.release.failed', { agentId, decisionIds: claimed, error: err }));
+        continue;
+      }
+      const agent = await chat.chat.agent(agentId).catch(() => null);
+      if (agent) await failRun(chat, deps, { id: runId, messageId: null, threadId: null }, agent, NOT_STARTED);
+    }
+  }
+  return started;
+}
+
 /** The run's prompt, in the spirit of ghostaff-ai/agents' componer_prompt. */
 export function composePrompt(p: {
   agent: RunnerAgent;
@@ -808,6 +889,8 @@ export function composePrompt(p: {
   resumed?: boolean;
   /** An extra run from the subscription's spare weekly use (spareCredit.ts), not its timetable. */
   extra?: boolean;
+  /** A person answered decisions it opened (startAnswered): what they answered, one line each. */
+  answered?: { text: string } | null;
   /** How much it decides alone (autonomy.ts autonomyLines); absent or empty when nobody chose. */
   autonomy?: string[];
   /** What the sync could not read of its photo, trays and collections last time; null when unknown. */
@@ -925,6 +1008,15 @@ export function composePrompt(p: {
         'Si no sale nada duradero, no escribas nada.\n' +
         'Tu último mensaje es lo que le llega en su hilo de Ghostaff: escríbelo para esa persona, con la forma de arriba.\n' +
         `<indicacion>\n${p.request.text}\n</indicacion>`,
+    );
+  } else if (p.answered) {
+    parts.push(
+      'Te ha lanzado una respuesta: acaban de responder en Ghostaff a lo que pediste decidir, en <respuesta>. ' +
+        'Sigue ahora con lo que dependía de ella, sin volver a preguntarlo: haz lo que dice la respuesta (la nota también cuenta: es una corrección o un matiz), ' +
+        `o deja escrito qué harás y cuándo. Tu tarea habitual (${usual}) es tu contexto; no la hagas entera salvo que la respuesta lo pida.\n` +
+        'Tu último mensaje llega a cada persona que trabaja contigo, en su chat contigo en Ghostaff: escríbelo para ellas, con la forma de arriba. ' +
+        `Si ya lo habías hecho, o no queda nada que hacer ni que contar, tu último mensaje es exactamente \`${NOTHING_NEW}\`, sin nada más, y no les llega nada.\n` +
+        `<respuesta>\n${p.answered.text.replace(/</g, '&lt;')}\n</respuesta>`,
     );
   } else if (p.extra) {
     parts.push(
@@ -1118,6 +1210,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       // Read only when the runner could not carry on the conversation: then it starts over, told so.
       resumed: (run.resumes ?? 0) > 0,
       extra: run.origin === 'fill',
+      answered: run.origin === 'answer' && run.brief ? { text: run.brief } : null,
       autonomy: autonomyLines(levels),
       unread,
     }),
