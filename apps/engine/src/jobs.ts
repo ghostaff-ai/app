@@ -110,8 +110,10 @@ export interface JobStore {
   finishRun(id: string, patch: { state: 'done' | 'failed'; summary: string | null; headline?: string | null; noteworthy: boolean; decisionsOpened: number } & RunEnding): Promise<boolean>;
   /** A finished message from the agent in its chat, once for everyone who sees it (group-chat-per-agent.md), with its cards under the text. */
   postToAgentChat(agent: ChatAgent, text: string, cards?: Card[]): Promise<void>;
-  /** A finished message from the agent in the chat a run was launched from without holding a message (delegation.ts). */
-  /** With `asker`, as the answer to their latest message there (post_in_thread_answering): it tells them. */
+  /**
+   * A finished message from the agent in the chat a run was launched from without holding a message (delegation.ts);
+   * with `asker`, as the answer to their latest message there (post_in_thread_answering), so it tells them.
+   */
   postInThread(threadId: string, agent: ChatAgent, text: string, cards?: Card[], asker?: string | null): Promise<void>;
   /**
    * Runs still «running» whose job died without reporting: past their own deadline at `now`, or, without
