@@ -30,9 +30,15 @@ import { useColorVars, usePalette } from '@/lib/theme';
 // leaves the box and goes to the chat's mail card, if there is one to fill.
 // Its row is 52 points tall, its icons 26, as big as WhatsApp's under a thumb
 // (Álvaro, 2026-12-12: «los botones de abajo son muy pequeños»).
+// Held, the mic grows by a scale, which takes no room, so the chat above stays
+// exactly where it is; slid up to lock, it stays under the finger until it
+// lets go, and only then the locked panel takes its place (Álvaro, 2026-12-13).
 // The box stays still while an agent writes: stopping a reply is on the reply,
 // beside the agent (Message.tsx), not here (Álvaro, 2026-12-13). The camera is
 // in the clip's sheet, not a button of its own.
+
+/** How much the mic grows while held: 52 points to about 64, drawn bigger without taking more room. */
+const HELD_SCALE = 64 / 52;
 
 /** What the database takes in one message (post_message). */
 const MAX_LENGTH = 8000;
@@ -98,6 +104,9 @@ export function Composer({
   const [passwordNote, setPasswordNote] = useState<string | null>(null);
   const [hint, setHint] = useState(false);
   const [mode, setMode] = useState<Mode>('idle');
+  // The finger is still on the mic. Locked by sliding up, the mic stays where it is until it lets go: taken away
+  // under the finger, it left the touch system holding a view that was gone, and the first tap on «Enviar» was lost.
+  const [fingerDown, setFingerDown] = useState(false);
   const [emoji, setEmoji] = useState(false);
   const [sheet, setSheet] = useState(false);
   const themed = useColorVars();
@@ -219,6 +228,7 @@ export function Composer({
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
           pressedAt.current = Date.now();
+          setFingerDown(true);
           begin(false);
         },
         onPanResponderMove: (_, g) => {
@@ -235,6 +245,7 @@ export function Composer({
           }
         },
         onPanResponderRelease: () => {
+          setFingerDown(false);
           if (modeRef.current !== 'holding') return;
           if (holdRelease(Date.now() - pressedAt.current) === 'tap') {
             void voice.cancel();
@@ -245,6 +256,7 @@ export function Composer({
           end();
         },
         onPanResponderTerminate: () => {
+          setFingerDown(false);
           if (modeRef.current !== 'holding') return;
           void voice.finish();
           end();
@@ -272,8 +284,9 @@ export function Composer({
     if (voice.state === 'recording') onTyping?.('recording');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voice.state, voice.seconds]);
-  const showLocked = mode === 'locked' && (recording || voice.state === 'idle');
-  const showHolding = mode === 'holding';
+  const showLocked = mode === 'locked' && !fingerDown && (recording || voice.state === 'idle');
+  const lockedUnderFinger = mode === 'locked' && fingerDown;
+  const showHolding = mode === 'holding' || lockedUnderFinger;
   return (
     <View testID="composer" className="px-2 pt-2" style={{ paddingBottom: Math.max(10, insets.bottom) }}>
       {suggestions.length > 0 ? (
@@ -380,10 +393,17 @@ export function Composer({
               <Text className="ml-2 text-base text-ink" style={{ fontVariant: ['tabular-nums'] }} accessibilityLabel={`Grabando, ${clock(voice.seconds)}`}>
                 {clock(voice.seconds)}
               </Text>
-              <Animated.View className="flex-1 flex-row items-center justify-center" style={{ transform: [{ translateX: slide }] }}>
-                <Icon icon={CaretLeft} size={14} color={c.muted} />
-                <Text className="ml-1 text-footnote text-muted">Desliza para cancelar</Text>
-              </Animated.View>
+              {lockedUnderFinger ? (
+                <View className="flex-1 flex-row items-center justify-center">
+                  <Icon icon={LockSimple} size={14} color={c.muted} />
+                  <Text className="ml-1 text-footnote text-muted">Suelta y sigue grabando</Text>
+                </View>
+              ) : (
+                <Animated.View className="flex-1 flex-row items-center justify-center" style={{ transform: [{ translateX: slide }] }}>
+                  <Icon icon={CaretLeft} size={14} color={c.muted} />
+                  <Text className="ml-1 text-footnote text-muted">Desliza para cancelar</Text>
+                </Animated.View>
+              )}
             </View>
           ) : sending ? (
             <View className="min-h-[52px] flex-1 flex-row items-center rounded-[26px] bg-theirs px-4">
@@ -448,7 +468,7 @@ export function Composer({
 
           {micMode ? (
             <View>
-              {showHolding ? (
+              {mode === 'holding' ? (
                 <View className="absolute -top-16 left-0 right-0 items-center" pointerEvents="none" accessibilityElementsHidden>
                   <View className="items-center rounded-full border border-line bg-card px-2 py-2">
                     <Icon icon={LockSimple} size={16} color={c.muted} />
@@ -464,10 +484,11 @@ export function Composer({
                 accessibilityHint="Mantén pulsado para grabar y suelta para enviar"
                 accessibilityActions={[{ name: 'activate' }]}
                 onAccessibilityAction={() => begin(true)}
-                className={`items-center justify-center rounded-full bg-chat-accent ${showHolding ? 'h-16 w-16' : 'h-[52px] w-[52px]'}`}
-                style={Platform.OS === 'web' ? ({ cursor: 'pointer', userSelect: 'none', touchAction: 'none' } as object) : undefined}
+                // Held, it grows over what is around it, never pushing the chat (a scale takes no room).
+                className="h-[52px] w-[52px] items-center justify-center rounded-full bg-chat-accent"
+                style={[{ transform: [{ scale: showHolding ? HELD_SCALE : 1 }] }, Platform.OS === 'web' ? ({ cursor: 'pointer', userSelect: 'none', touchAction: 'none' } as object) : null]}
               >
-                {sending ? <ActivityIndicator color={c.onChatAccent} /> : <Icon icon={Microphone} size={showHolding ? 30 : 24} color={c.onChatAccent} weight="fill" />}
+                {sending ? <ActivityIndicator color={c.onChatAccent} /> : <Icon icon={Microphone} size={24} color={c.onChatAccent} weight="fill" />}
               </View>
             </View>
           ) : (

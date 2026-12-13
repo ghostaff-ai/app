@@ -496,10 +496,39 @@ describe('Composer voice notes', () => {
     expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
     await f.to(0, -80);
     await settle();
-    expect(screen.getByTestId('recording-locked')).toBeTruthy();
     expect(Haptics.impactAsync).toHaveBeenCalledTimes(2);
+    // Locked under the finger, the mic stays until it lets go: the panel comes after.
+    expect(screen.getByText('Suelta y sigue grabando')).toBeTruthy();
+    expect(screen.getByLabelText('Grabar nota de voz')).toBeTruthy();
+    await f.up();
+    await settle();
+    expect(screen.getByTestId('recording-locked')).toBeTruthy();
     await press('Descartar la grabación');
     await settle();
+  });
+
+  it('slid up to lock and let go, sends with the first tap on «Enviar»', async () => {
+    const onVoiceNote = jest.fn(async () => {});
+    await setup(onVoiceNote);
+    const f = await finger(screen.getByLabelText('Grabar nota de voz'));
+    await settle();
+    await f.to(0, -80);
+    await f.up();
+    await settle();
+    expect(onVoiceNote).not.toHaveBeenCalled();
+    await press('Enviar nota de voz');
+    await settle();
+    expect(onVoiceNote).toHaveBeenCalledTimes(1);
+  });
+
+  it('grows while held without taking more room, so nothing around it moves', async () => {
+    await setup(jest.fn(async () => {}));
+    const mic = () => screen.getByLabelText('Grabar nota de voz');
+    expect(mic().props.className).toMatch(/\bh-\[52px\] w-\[52px\]/);
+    await finger(mic());
+    await settle();
+    expect(mic().props.className).toMatch(/\bh-\[52px\] w-\[52px\]/);
+    expect(JSON.stringify(mic().props.style)).toContain('"scale"');
   });
 
   it('pauses the audio playing when the mic is pressed, as in WhatsApp', async () => {
