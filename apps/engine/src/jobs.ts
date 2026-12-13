@@ -20,6 +20,7 @@ import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, MAX_HEADLINE, NOTHI
 import { pauseAtLimit } from './runResume';
 import { log } from './log';
 import { readAutonomy } from './autonomy';
+import { step } from './tools';
 
 /** Where an agent's job runs and who it reports as. */
 export interface AgentJob {
@@ -131,6 +132,9 @@ export interface JobDeps {
 }
 
 /** What a job's runner reads as `AGENTE_CANAL`: the answer goes back through the engine, not Telegram. */
+/** A job's reply while it runs: it takes minutes. */
+export const JOB_STARTED = step('Trabajando en ello: tardo unos minutos');
+
 export const CHANNEL = 'ghostaff';
 
 const MAX_INDICATION = 12_000;
@@ -198,7 +202,7 @@ export async function askJob(
       AGENTE_CANAL: CHANNEL,
       GHOSTAFF_RUN: runId,
     });
-    await chat.chat.updateReply(replyId, { steps: ['Trabajando en ello: tardo unos minutos'] });
+    await chat.chat.updateReply(replyId, { steps: [JOB_STARTED] });
   } catch (e) {
     log.error('engine.job.start.failed', { error: e });
     if (runId) await deps.jobs.finishRun(runId, { state: 'failed', summary: null, noteworthy: false, decisionsOpened: 0 }).catch(() => false);
@@ -474,7 +478,7 @@ async function postReport(
       await postFiles();
       return null;
     }
-    await chat.chat.updateReply(run.messageId, { text, cards, state: r.ok ? 'done' : 'failed', steps: ['Trabajando en ello', 'Hecho'] });
+    await chat.chat.updateReply(run.messageId, { text, cards, state: r.ok ? 'done' : 'failed', steps: [step('Trabajando en ello'), step('Hecho', 'done')] });
     await postFiles();
     await chat.chat.touchThread(run.threadId).catch(() => {});
     return run.threadId;

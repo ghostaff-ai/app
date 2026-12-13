@@ -5,7 +5,7 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import { AnthropicVertex } from '@anthropic-ai/vertex-sdk';
-import { addTokens, type AiPick, aiPickFrom, atLimit, type ChatMessage, estimateCostUsd, limitsFromRow, limitsToRow, mergeLimits, NO_TOKENS, type TokenUsage, tokensFromUsage, weeklyUseScore } from '@ghostaff/shared';
+import { addTokens, type AiPick, aiPickFrom, atLimit, type ChatMessage, estimateCostUsd, limitsFromRow, limitsToRow, mergeLimits, NO_TOKENS, type TokenUsage, tokensFromUsage, type StepItem, weeklyUseScore } from '@ghostaff/shared';
 import { MESSAGE_COLUMNS, messageFromRow } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CloudAccountNotReady } from './cloudAccounts';
@@ -164,7 +164,7 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
           author_name: agent.name,
           parts: [],
           state: 'working',
-          steps,
+          ...stepColumns(steps),
           routine_id: opts?.routineId ?? null,
           reply_to: opts?.replyTo ?? null,
         })
@@ -178,7 +178,7 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
     async updateReply(id, patch) {
       const row: Record<string, unknown> = {};
       if (patch.text !== undefined) row.parts = [...text(patch.text), ...(patch.cards ?? [])];
-      if (patch.steps) row.steps = patch.steps;
+      if (patch.steps) Object.assign(row, stepColumns(patch.steps));
       if (patch.state) {
         row.state = patch.state;
         if (patch.state !== 'working') {
@@ -438,7 +438,7 @@ export function streamWith(client: Anthropic | AnthropicVertex, model: string = 
         for (const block of final.content) {
           if (block.type !== 'tool_use') continue;
           signal?.throwIfAborted();
-          onTool(block.name);
+          onTool(block.name, block.input);
           const outcome = await tools.run(block.name, block.input);
           results.push({ type: 'tool_result', tool_use_id: block.id, content: outcome.content, is_error: outcome.isError });
         }
@@ -472,4 +472,9 @@ export function writerFactory(vault: Vault, cloudToken: (orgId: string) => Promi
     if (account.provider === 'claude') return subscriptionWriter(secret, runClaude, model, { busyFails: opts.busyFails });
     return streamWith(new Anthropic({ apiKey: secret }), model);
   };
+}
+
+/** A reply's steps as stored: with their kind and detail, and their words alone for app builds from before (steps.ts). */
+function stepColumns(steps: StepItem[]): { steps: string[]; step_items: StepItem[] } {
+  return { steps: steps.map((s) => s.text), step_items: steps };
 }

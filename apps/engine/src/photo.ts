@@ -9,7 +9,7 @@ import { agentPhotoPath, answerProposal, photoFormat, type ProposalAnswer, readP
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { gitBlobSha } from './memory';
 import type { PhotoRow, RecordRepo } from './recordSync';
-import type { AgentTools, ToolSpec } from './tools';
+import { type AgentTools, step, type ToolSpec, WORKING } from './tools';
 import { log } from './log';
 import { skippedLine, viewNote } from './unreadFiles';
 
@@ -169,7 +169,7 @@ export function photoTools(
   return {
     specs: SPECS,
     accounts: [],
-    stepFor: (name) => STEPS[name] ?? 'Trabajando',
+    stepFor: (name) => step(STEPS[name] ?? WORKING.text, 'files'),
     // Only Ghostaff changes: no approval card (as the memory, agent-memory.md).
     writes: (name) => !(name in STEPS),
     actionFor: (name) => STEPS[name] ?? name,

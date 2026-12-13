@@ -19,7 +19,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ChatAgent } from './chat';
-import { type AgentTools, clip, type ToolOutcome, type ToolSpec } from './tools';
+import { type AgentTools, clip, step, type ToolOutcome, type ToolSpec, WORKING } from './tools';
 
 export const RUNS_TOOL = 'ver_ejecuciones';
 export const DEEP_TOOL = 'trabajar_a_fondo';
@@ -139,7 +139,7 @@ export function delegationTools(ctx: DelegationContext): AgentTools {
     specs: SPECS,
     accounts: [],
     accountProviders: [],
-    stepFor: (name) => STEPS[name] ?? 'Trabajando',
+    stepFor: (name) => step(STEPS[name] ?? WORKING.text, 'team'),
     // Nothing here changes anything outside Ghostaff: an agent works with its own permissions, as when a person asks it.
     writes: () => false,
     actionFor: (name) => name,
@@ -221,7 +221,7 @@ export function deepTools(lead: ChatAgent, launch: DelegationContext['launch']):
     specs: SPECS.filter((s) => s.name === DEEP_TOOL),
     accounts: [],
     accountProviders: [],
-    stepFor: (name) => STEPS[name] ?? 'Trabajando',
+    stepFor: (name) => step(STEPS[name] ?? WORKING.text, 'team'),
     writes: () => false,
     actionFor: (name) => name,
     async run(name, input) {

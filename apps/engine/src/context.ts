@@ -18,7 +18,7 @@ import { askLines } from './accountAsks';
 import { AiFailure, type AiAccount, type AiUse, type ChatAgent, type ChatDeps, type ChatThreadHead, failureKind, recordUse } from './chat';
 import { type DecisionBrief, decisionLine } from './decisionAsks';
 import { guideLines } from './guides';
-import { type AgentTools, clip, NO_TOOLS, type ToolOutcome } from './tools';
+import { type AgentTools, clip, NO_TOOLS, step, type ToolOutcome } from './tools';
 import { log } from './log';
 
 /** Past this, after a reply, the summary is rewritten. Jaime, 2026-11-26 (decision 2). */
@@ -328,7 +328,7 @@ export function searchTools(store: Pick<ContextStore, 'searchMessages'>, threadI
       },
     ],
     accounts: [],
-    stepFor: () => face.step,
+    stepFor: () => step(face.step, 'conversation'),
     writes: () => false,
     actionFor: (name) => name,
     run: async (name, input): Promise<ToolOutcome> => {

@@ -26,7 +26,7 @@ import { isIP } from 'node:net';
 import { TOOL_CALL_TIMEOUT_MS, timedFetch } from './accounts';
 import { previewOf } from './actions';
 import { fetchPublic, isPublicAddress } from './publicFetch';
-import { type AgentTools, clip, NO_TOOLS, ToolError, type ToolSpec } from './tools';
+import { type AgentTools, clip, NO_TOOLS, step, stepKindOf, ToolError, type ToolSpec, WORKING } from './tools';
 import { guidedSecretName, type Vault } from './vault';
 
 /** How long the check may take before the address counts as unreachable. */
@@ -416,7 +416,7 @@ export async function guidedToolsFor(store: Pick<GuidedStore, 'accesses'>, vault
     providerOf: (name) => byName.get(name)?.provider,
     stepFor: (name) => {
       const a = byName.get(name);
-      return a ? `Usando ${a.settings.app}` : 'Trabajando';
+      return a ? step(`Usando ${a.settings.app}`, stepKindOf(a.provider)) : WORKING;
     },
     // Only a GET reads; anything else, or a call without its input, counts as writing.
     writes: (name, input) => !byName.has(name) || methodOf(input) !== 'GET',

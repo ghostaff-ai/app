@@ -18,7 +18,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type AgentGhost, atLimit, type ChatMessage, interviewProgress, isDocumentPart, isForwardPart, isVoicePart, type Limits, MAIN_AGENT_NAME, messageText, type OrganizationKind, splitMentions, type TokenUsage } from '@ghostaff/shared';
 import type { AccountAskPart, ActionPart, BlocksPart, DecisionPart, EditableField, GuidePart, KeyAskPart, QuickRepliesPart, WayInPart } from '@ghostaff/shared';
-import type { CheckInKey, TeamDuty } from '@ghostaff/shared';
+import { type CheckInKey, type StepItem, stepDetail, type TeamDuty, tookStep, WRITING_STEP } from '@ghostaff/shared';
 import { checkInLine } from './checkIns';
 import { type AgentHealth, checkProposal, dutyLine, type TeamReport, type TeamStore, unearnedRaise } from './teamReview';
 import { wayTools, type WaysInStore, WAYS_LINE } from './waysIn';
@@ -39,7 +39,7 @@ import { NOTHING_NEW } from './runner';
 import { CHAT_REPLY_SHAPE } from './replyShape';
 import { type LogoStore, logoAccess } from './orgLogos';
 import { type AsPerson, settingsTools, unaskedSettingsTools } from './settings';
-import { type AgentTools, financeTools, mergeAll, mergeTools, NO_TOOLS, readOnly, restrictTo } from './tools';
+import { type AgentTools, financeTools, mergeAll, mergeTools, NO_TOOLS, readOnly, restrictTo, step } from './tools';
 import { LIST_TOOL, READ_TOOL, type RecordReader, recordTools, SEARCH_TOOL } from './recordTools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_FILES, ownMemoryLines } from './memory';
 import { BLOCKS_LINE, BLOCKS_TOOL, BLOCKS_TOOLS, drawBlocks } from './messageBlocks';
@@ -184,7 +184,7 @@ export interface ChatStore extends ContextStore {
    * written. `routineId` marks it as a routine's answer (agent-routines.md);
    * `replyTo`, the person's message it answers (the queue: waitingRuns).
    */
-  startReply(thread: ChatThreadHead, agent: ChatAgent, steps: string[], opts?: { routineId?: string; replyTo?: string }): Promise<string | null>;
+  startReply(thread: ChatThreadHead, agent: ChatAgent, steps: StepItem[], opts?: { routineId?: string; replyTo?: string }): Promise<string | null>;
   /** Removes a message: a routine's answer that had nothing to tell. */
   deleteMessage(id: string): Promise<void>;
   /**
@@ -205,7 +205,7 @@ export interface ChatStore extends ContextStore {
    */
   replyStopped?(id: string): Promise<boolean>;
   /** With `text`, the message's parts become that text followed by `cards` (approvals, asks for an account). */
-  updateReply(id: string, patch: { text?: string; cards?: Card[]; steps?: string[]; state?: 'working' | 'done' | 'failed' }): Promise<void>;
+  updateReply(id: string, patch: { text?: string; cards?: Card[]; steps?: StepItem[]; state?: 'working' | 'done' | 'failed' }): Promise<void>;
   /** Records an action the agent proposes, for an owner to approve (actions.ts); returns its id. */
   proposeAction(a: {
     orgId: string;
@@ -259,7 +259,8 @@ export type Writer = (req: {
   messages: ModelTurn[];
   tools: AgentTools;
   onText: (t: string) => void;
-  onTool: (name: string) => void;
+  /** A tool is about to run, with the input it was called with. */
+  onTool: (name: string, input: unknown) => void;
   /** Once, at the end of a reply: the model and effort, the tokens it used and, on a subscription, its limits. */
   onUsage?: (u: ReplyUsage) => void;
   /** Someone stopped the reply (stop_reply): the writer stops the model at once, spending nothing more, and ends. */
@@ -278,9 +279,9 @@ export function paragraphAfterTools(write: Writer): Writer {
     let afterTool = false;
     return write({
       ...req,
-      onTool: (name) => {
+      onTool: (name, input) => {
         afterTool = true;
-        req.onTool(name);
+        req.onTool(name, input);
       },
       onText: (t) => {
         if (!t) return;
@@ -381,6 +382,13 @@ const isUuid = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f-]
 
 const NO_ACCOUNT =
   'Para contestarte necesito una cuenta de IA conectada. Quien es propietario de la empresa puede conectarla en Conexiones.';
+/** A reply's first step, before any tool (steps.ts). */
+export const READING = step('Leyendo la conversación', 'conversation');
+const READING_BRIEF = step('Leyendo el encargo', 'team');
+const INTRODUCING = step('Presentándome');
+export const RESUMING = step('Retomando');
+export const TRYING_OUT = step('Haciendo la prueba');
+
 const FAILED = 'No he podido contestar ahora. Vuelve a escribirme en un momento.';
 
 /** An account at its limit that did not say until when (an API key's 429): tried again after this. */
@@ -877,7 +885,7 @@ async function writeReply(
    * before it becomes a card, or null.
    */
   who: { threadId: string; userId: string | null; unasked?: boolean; gate?: (tool: string, input: Record<string, unknown>) => Promise<string | null> },
-  first = 'Leyendo la conversación',
+  first: StepItem = READING,
   /** A person's message waits for it (answerWaiting): every account at its limit pauses it instead of failing it. */
   opts: { pauseAtLimit?: boolean } = {},
 ): Promise<{ text: string; ok: boolean; stopped?: boolean; /** Proposals it made (action cards). */ cards?: number }> {
@@ -889,7 +897,12 @@ async function writeReply(
   let text = '';
   let flushed = 0;
   let pending: Promise<void> = Promise.resolve();
-  const steps = [first, 'Escribiendo'];
+  // While it works the last step is what it does now: a tool's, or «Escribiendo» once words come (steps.ts).
+  const steps: StepItem[] = [first];
+  const showSteps = () => {
+    const snapshot = [...steps];
+    pending = pending.then(() => deps.chat.updateReply(replyId, { steps: snapshot })).catch(() => {});
+  };
   const cards: Card[] = [];
   const withCards = (t: string) => (cards.length ? { text: t, cards: [...cards] } : { text: t });
   const showCards = () => {
@@ -1100,7 +1113,7 @@ async function writeReply(
   try {
     const accounts = await deps.chat.aiAccounts(agent.orgId);
     if (accounts.length === 0) {
-      await deps.chat.updateReply(replyId, { text: NO_ACCOUNT, steps: ['Buscando una cuenta de IA'], state: 'done' });
+      await deps.chat.updateReply(replyId, { text: NO_ACCOUNT, steps: [step('Buscando una cuenta de IA', 'settings')], state: 'done' });
       return { text: NO_ACCOUNT, ok: false };
     }
     await deps.chat.updateReply(replyId, { steps });
@@ -1121,16 +1134,20 @@ async function writeReply(
           onUsage: (u) => {
             got.usage = u;
           },
-          onTool: (name) => {
+          onTool: (name, input) => {
             started = true;
-            // The tool's line goes before «Escribiendo»: it is what the agent is doing now.
-            steps.splice(steps.length - 1, 0, tools.stepFor(name));
-            const snapshot = [...steps];
-            pending = pending.then(() => deps.chat.updateReply(replyId, { steps: snapshot })).catch(() => {});
+            const doing = tools.stepFor(name);
+            const detail = doing.detail ?? stepDetail(input);
+            steps.push(detail ? { ...doing, detail } : doing);
+            showSteps();
           },
           onText: (t) => {
             started = true;
             text += t;
+            if (t.trim() && steps.at(-1)?.kind !== 'writing') {
+              steps.push(WRITING_STEP);
+              showSteps();
+            }
             if (now() - flushed >= flushMs) {
               flushed = now();
               const snapshot = text;
@@ -1156,7 +1173,7 @@ async function writeReply(
           if (!started && limitsMet.length === accounts.length && opts.pauseAtLimit && deps.chat.pauseReply && !text.trim() && cards.length === 0) {
             const free = freeAt(limitsMet, new Date(now())) ?? { at: new Date(now() + SOON_MS), weekly: false };
             await deps.chat.pauseReply(replyId, free.at);
-            await deps.chat.updateReply(replyId, { steps: [pausedReplyText(free, new Date(now()))] });
+            await deps.chat.updateReply(replyId, { steps: [step(pausedReplyText(free, new Date(now())), 'paused')] });
             return { text: '', ok: false };
           }
           throw e;
@@ -1166,7 +1183,7 @@ async function writeReply(
     if (stop.signal.aborted) return await stoppedNow();
     await pending;
     const seconds = Math.max(1, Math.round((now() - started) / 1000));
-    await deps.chat.updateReply(replyId, { ...withCards(text.trim() || '…'), steps: [...steps, `${seconds} s`], state: 'done' });
+    await deps.chat.updateReply(replyId, { ...withCards(text.trim() || '…'), steps: [...steps, tookStep(seconds)], state: 'done' });
     return { text: text.trim(), ok: true, cards: cards.filter((c) => c.type === 'action').length };
   } catch (e) {
     if (stop.signal.aborted) return await stoppedNow();
@@ -1542,11 +1559,11 @@ export async function answerWaiting(
       // The main agent opens a new space with its interview (direccion-goes-after-you.md). Begun before its
       // first message exists: by the time the app sees one, the space has its interview and is not offered one.
       const opens = isMainAgent(agent) && !!deps.interviews && (await beginInterview(deps.interviews, thread.orgId, caller.userId));
-      const replyId = await deps.chat.startReply(thread, agent, ['Presentándome']);
+      const replyId = await deps.chat.startReply(thread, agent, [INTRODUCING]);
       if (!replyId) break;
       const mine = await reachOf(agent, undefined, caller);
       const first: ModelTurn = opens ? { role: 'user', content: openingTurn(orgName, kind) } : introTurn(orgName);
-      await writeReply(deps, replyId, agent, mine.system, [first], mine.tools, { threadId: thread.id, userId: caller.userId }, 'Presentándome');
+      await writeReply(deps, replyId, agent, mine.system, [first], mine.tools, { threadId: thread.id, userId: caller.userId }, INTRODUCING);
       replied = true;
       continue;
     }
@@ -1564,7 +1581,7 @@ export async function answerWaiting(
       for (const who of responders) {
         // An agent the asker may not talk to stays out of it.
         if (who.id !== agent?.id && (await deps.chat.levelFor(who.id, run.authorId)) !== 'talk') continue;
-        const replyId = await deps.chat.startReply(thread, who, ['Leyendo la conversación'], { replyTo: asked.id });
+        const replyId = await deps.chat.startReply(thread, who, [READING], { replyTo: asked.id });
         if (!replyId) break rounds; // a reply is being written; what waits is answered once it ends
         if (who.runner === 'ordago_job' && deps.jobs) {
           // Its job answers when it ends (POST /runs/report); the message stays «working» until then.
@@ -1582,7 +1599,7 @@ export async function answerWaiting(
         // An agent the main agent brought in answers now, in the same chat (delegation.ts); not once the person stopped the reply.
         const bring = said.stopped ? undefined : mine.pending.bring;
         if (bring) {
-          const broughtId = await deps.chat.startReply(thread, bring.agent, ['Leyendo el encargo'], { replyTo: asked.id });
+          const broughtId = await deps.chat.startReply(thread, bring.agent, [READING_BRIEF], { replyTo: asked.id });
           if (broughtId) {
             // With the chat, so one on our runner can go deep from there.
             const theirs = await reachOf(bring.agent, placeIn(thread, bring.agent, agent) ?? { broughtInto: who.name }, { userId: run.authorId, accessToken: token }, thread);
@@ -1594,7 +1611,7 @@ export async function answerWaiting(
               await turnsOf(deps, thread.id, bring.agent.id, asked.id),
               theirs.tools,
               { threadId: thread.id, userId: run.authorId },
-              'Leyendo el encargo',
+              READING_BRIEF,
             );
           }
         }
@@ -1695,7 +1712,7 @@ async function goOn(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, wa
   if (!(await waited.claim(actorId))) throw new Refusal(409, 'already_done', 'the agent already went on');
   let replyId: string | null;
   try {
-    replyId = await deps.chat.startReply(thread, agent, ['Retomando']);
+    replyId = await deps.chat.startReply(thread, agent, [RESUMING]);
   } catch (e) {
     // No reply was started: hand the claim back, or the agent could never go on.
     await waited.release().catch((err) => log.error('engine.chat.resume.release.failed', { error: nameOnly(err) }));
@@ -1716,7 +1733,7 @@ async function goOn(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, wa
   const lastTurn = turns[turns.length - 1];
   if (lastTurn?.role === 'user') lastTurn.content += `\n\n${line}`;
   else turns.push({ role: 'user', content: line });
-  await writeReply(deps, replyId, agent, mine.system, turns, mine.tools, { threadId: thread.id, userId: actorId }, 'Retomando');
+  await writeReply(deps, replyId, agent, mine.system, turns, mine.tools, { threadId: thread.id, userId: actorId }, RESUMING);
   await summarizeIfLong(deps, thread, agent);
   await deps.chat.touchThread(thread.id).catch(() => {});
 }
@@ -1732,6 +1749,12 @@ function teamGate(store: TeamStore, orgId: string, agents: AgentHealth[], now: (
       return 'Ahora no puedo comprobar lo que propusiste antes: cuéntalo en tu mensaje y no lo propongas en este repaso.';
     }
   };
+}
+
+/** A routine's reply, before any tool: a team review, a check-in's question or a scheduled task. */
+export function routineStep(r: { duty?: unknown; checkIn?: unknown }): StepItem {
+  if (r.duty) return step('Repasando el equipo', 'team');
+  return r.checkIn ? step('Preparando la pregunta') : step('Con tu tarea programada', 'calendar');
 }
 
 export interface RoutineAsk {
@@ -1790,7 +1813,7 @@ export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agen
           ? teamGate(deps.team, agent.orgId, ask.duty.kind === 'team_weekly' ? ask.duty.report.agents : [], () => new Date(deps.now ? deps.now() : Date.now()))
           : async (tool, input) => unearnedRaise([], tool, input),
     },
-    ask.duty ? 'Repasando el equipo' : ask.checkIn ? 'Preparando la pregunta' : 'Con tu tarea programada',
+    routineStep(ask),
   );
   await summarizeIfLong(deps, thread, agent);
   return said;
@@ -1808,7 +1831,7 @@ export async function speakUnasked(
   replyId: string,
   line: string,
   userId: string,
-  step: string,
+  first: StepItem,
 ): Promise<{ text: string; ok: boolean }> {
   const { reachOf } = await orgReach(deps, agent.orgId);
   const mine = await reachOf(agent, undefined, { userId });
@@ -1816,7 +1839,7 @@ export async function speakUnasked(
   const last = turns[turns.length - 1];
   if (last?.role === 'user') last.content += `\n\n${line}`;
   else turns.push({ role: 'user', content: line });
-  const said = await writeReply(deps, replyId, agent, mine.system, turns, mine.tools, { threadId: thread.id, userId }, step);
+  const said = await writeReply(deps, replyId, agent, mine.system, turns, mine.tools, { threadId: thread.id, userId }, first);
   await summarizeIfLong(deps, thread, agent);
   return said;
 }
@@ -1848,7 +1871,7 @@ export async function answerTrial(deps: ChatDeps, thread: ChatThreadHead, agent:
   ]);
   const mine = readOnly(restrictTo(mergeAll(tools, mail, finance), agent.accounts));
   const system = [systemPrompt(agent, org.name, { accounts: mine.accounts, space: org.kind }), ...TRIAL_LINES].join('\n\n');
-  return writeReply(deps, replyId, agent, system, [{ role: 'user', content: TRIAL_ASK }], mine, { threadId: thread.id, userId }, 'Haciendo la prueba');
+  return writeReply(deps, replyId, agent, system, [{ role: 'user', content: TRIAL_ASK }], mine, { threadId: thread.id, userId }, TRYING_OUT);
 }
 
 /** Starts a new space's interview; false when it can't (it had one, or the store failed, which is logged). */

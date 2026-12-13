@@ -39,8 +39,8 @@ export interface ToolServer {
   close(): Promise<void>;
 }
 
-/** Serves `tools` until closed; `onTool` hears each call's name before it runs. */
-export async function startToolServer(tools: AgentTools, onTool: (name: string) => void): Promise<ToolServer> {
+/** Serves `tools` until closed; `onTool` hears each call's name and input before it runs. */
+export async function startToolServer(tools: AgentTools, onTool: (name: string, input: unknown) => void): Promise<ToolServer> {
   const byExposed = new Map(tools.specs.map((s) => [exposedName(s.name), s] as const));
 
   /** Calls still running: closing waits for them, so none touches the reply after it has ended. */
@@ -52,7 +52,7 @@ export async function startToolServer(tools: AgentTools, onTool: (name: string) 
   mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
     const spec = byExposed.get(req.params.name);
     if (!spec) return { content: [{ type: 'text', text: `No existe la herramienta ${req.params.name}.` }], isError: true };
-    onTool(spec.name);
+    onTool(spec.name, req.params.arguments ?? {});
     const call = Promise.resolve()
       .then(() => tools.run(spec.name, req.params.arguments ?? {}))
       .catch((e: unknown) => {

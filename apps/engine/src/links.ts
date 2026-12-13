@@ -5,7 +5,7 @@
 // the system prompt already says so of every tool's output.
 
 import { fetchPublic } from './publicFetch';
-import { type AgentTools, clip } from './tools';
+import { type AgentTools, clip, step } from './tools';
 import { log, nameOnly } from './log';
 
 export const READ_LINK = 'read_link';
@@ -80,7 +80,7 @@ export function linkTools(fetcher: typeof fetch = fetchPublic): AgentTools {
   return {
     specs: [spec],
     accounts: [],
-    stepFor: () => 'Leyendo el enlace',
+    stepFor: () => step('Leyendo el enlace', 'web'),
     writes: (name) => name !== READ_LINK,
     actionFor: () => 'Leer un enlace',
     async run(name, input) {

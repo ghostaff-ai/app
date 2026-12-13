@@ -176,6 +176,7 @@ export function googleTools(now: () => Date = () => new Date()): Tool[] {
       scope: GOOGLE_SCOPES.calendar,
       writes: false,
       step: 'Mirando el calendario',
+      kind: 'calendar',
       async run(ctx, input) {
         const from = timeBound(input.from, 'from', now());
         const to = timeBound(input.to, 'to', new Date(Date.parse(from) + 7 * DAY));
@@ -216,6 +217,7 @@ export function googleTools(now: () => Date = () => new Date()): Tool[] {
       scope: GOOGLE_SCOPES.calendar,
       writes: true,
       step: 'Creando el evento en el calendario',
+      kind: 'calendar',
       action: 'Crear un evento en el calendario de Google',
       editable: [
         { field: 'title', label: 'Título', max: 300 },

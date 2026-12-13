@@ -20,7 +20,7 @@ import {
 } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { log, nameOnly } from './log';
-import type { AgentTools, ToolOutcome, ToolSpec } from './tools';
+import { type AgentTools, step, type ToolOutcome, type ToolSpec } from './tools';
 
 export const WAY_TOOL = 'proponer_entrada';
 
@@ -116,7 +116,7 @@ export function wayTools(store: WaysInStore, ctx: Omit<WayContext, 'now'> & { no
     specs: [WAY_SPEC],
     accounts: [],
     accountProviders: [],
-    stepFor: () => 'Preparando una propuesta',
+    stepFor: () => step('Preparando una propuesta', 'decision'),
     writes: () => false,
     actionFor: (name) => name,
     async run(name, input) {

@@ -8,9 +8,10 @@
 // there and two trials of one draft never run at once (startReply refuses a second «working» message).
 
 import type { AgentGhost } from '@ghostaff/shared';
-import { answerTrial, type ChatAgent, type ChatDeps } from './chat';
+import { answerTrial, type ChatAgent, type ChatDeps, TRYING_OUT } from './chat';
 import { Refusal } from './connections';
 import { log } from './log';
+import {  } from './tools';
 
 interface TrialDraft {
   id: string;
@@ -66,7 +67,7 @@ export async function trialDraft(deps: ChatDeps, userId: string, accessToken: st
     task: draft.task,
     accounts: draft.accounts,
   };
-  const replyId = await deps.chat.startReply(thread, main, ['Haciendo la prueba']);
+  const replyId = await deps.chat.startReply(thread, main, [TRYING_OUT]);
   if (!replyId) throw new Refusal(409, 'busy', 'the conversation is answering; try again when it ends');
   let said: { text: string; ok: boolean };
   try {

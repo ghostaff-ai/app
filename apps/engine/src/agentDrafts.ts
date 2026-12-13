@@ -16,7 +16,7 @@ import { Refusal } from './connections';
 import { log, nameOnly } from './log';
 import type { RecordRepo } from './recordSync';
 import type { AsPerson } from './settings';
-import type { AgentTools, ToolOutcome, ToolSpec } from './tools';
+import { type AgentTools, step, type ToolOutcome, type ToolSpec } from './tools';
 
 export const AGENT_DRAFT_TOOL = 'agent_draft_update';
 
@@ -118,7 +118,7 @@ export function draftTools(client: SupabaseClient, draftId: string): AgentTools 
     specs: [SPEC],
     accounts: [],
     accountProviders: [],
-    stepFor: () => 'Rellenando la ficha',
+    stepFor: () => step('Rellenando la ficha', 'team'),
     writes: () => false,
     actionFor: (name) => name,
     async run(name, input) {

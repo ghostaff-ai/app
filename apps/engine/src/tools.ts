@@ -6,7 +6,7 @@
 // hands it a fresh access token for the organisation of the run, taken from the
 // run and never from the model.
 
-import { grantedByDefault, type AccountProvider, type EditableField, type WayInPart } from '@ghostaff/shared';
+import { type ConnectorArea, CONNECTORS, grantedByDefault, type AccountProvider, type EditableField, type StepItem, type StepKind, type WayInPart } from '@ghostaff/shared';
 import { log, nameOnly } from './log';
 
 /** The JSON Schema of a tool's input, as the model sees it. */
@@ -35,6 +35,8 @@ export interface Tool {
   writes: boolean;
   /** The line the person sees while it runs, in Spanish («Mirando tu calendario»). */
   step: string;
+  /** What the step is about, for the app's icon; by default, what its account's area says (stepKindOf). */
+  kind?: StepKind;
   /** For a tool that writes: what the approval card says it will do («Publicar en Instagram»). */
   action?: string;
   /** For a tool that writes: the text fields a person may change before approving it («Editar»). */
@@ -79,8 +81,8 @@ export interface AgentTools {
   specs: ToolSpec[];
   /** For the system prompt: one line per connected account, in Spanish. */
   accounts: string[];
-  /** The step line to show while `name` runs. */
-  stepFor(name: string): string;
+  /** The step to show while `name` runs: its line and its kind, for the app's icon (steps.ts). */
+  stepFor(name: string): StepItem;
   /**
    * Whether `name` creates or changes something outside Ghostaff (unknown tools count as writing).
    * `input`, when given, is the call's: a tool whose input decides it (a guided access's request: GET reads) looks at it.
@@ -99,10 +101,42 @@ export interface AgentTools {
   run(name: string, input: unknown): Promise<ToolOutcome>;
 }
 
+/** A step's line and kind (steps.ts); «other» when nothing more fits. */
+export function step(text: string, kind: StepKind = 'other'): StepItem {
+  return { text, kind };
+}
+
+/** What a connected account's steps are about, by its area in Conexiones (connectors.ts). */
+const AREA_KINDS: Record<ConnectorArea, StepKind> = {
+  Google: 'files',
+  'Microsoft 365': 'files',
+  'Redes sociales': 'social',
+  'Facturas, cobros y banco': 'money',
+  'Correo y marketing': 'mail',
+  'Citas y formularios': 'calendar',
+  'Ventas y clientes': 'people',
+  'Equipo y tareas': 'tasks',
+  'Web y tienda': 'web',
+  'Documentos y reuniones': 'files',
+  Automatizaciones: 'other',
+};
+
+/** Where an account's area says too little: Google's own apps that aren't documents. */
+const PROVIDER_KINDS: Partial<Record<string, StepKind>> = { googlebusiness: 'social', youtube: 'social', searchconsole: 'web', analytics: 'web' };
+
+/** The kind of a connected account's step, for a tool that doesn't say its own. */
+export function stepKindOf(provider: string): StepKind {
+  const area = CONNECTORS.find((c) => c.id === provider)?.area;
+  return PROVIDER_KINDS[provider] ?? (area ? AREA_KINDS[area] : 'other');
+}
+
+/** The step of a tool nobody described. */
+export const WORKING = step('Trabajando');
+
 export const NO_TOOLS: AgentTools = {
   specs: [],
   accounts: [],
-  stepFor: () => 'Trabajando',
+  stepFor: () => WORKING,
   writes: () => true,
   actionFor: (name) => name,
   run: async (name) => ({ content: `No existe la herramienta ${name}.`, isError: true }),

@@ -309,12 +309,12 @@ describe('guidedToolsFor', () => {
     const tools = await guidedToolsFor(store, vault, ORG, FINANZAS, f);
     const out = await tools.run('xwordpress_request', { method: 'GET', path: '/echo' });
     const step = tools.stepFor('xwordpress_request');
-    for (const text of [out.content, step]) {
+    for (const text of [out.content, step.text]) {
       expect(text).not.toContain(APP_PASSWORD);
       expect(text).not.toContain(APP_PASSWORD.replace(/ /g, ''));
       expect(text).not.toContain(basic);
     }
-    expect(step).toBe('Usando WordPress');
+    expect(step.text).toBe('Usando WordPress');
   });
 
   it('a non-2xx answer is an error the model reads, and a redirect is not followed', async () => {

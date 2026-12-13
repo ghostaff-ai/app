@@ -23,7 +23,7 @@ import {
 } from '@ghostaff/shared/record';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { dontWait } from './autonomy';
-import type { AgentTools, ToolOutcome, ToolSpec } from './tools';
+import { type AgentTools, step, type ToolOutcome, type ToolSpec } from './tools';
 
 export const DECISION_TOOL = 'pedir_decision';
 /** Withdraws a decision the agent asked that a person's words made wrong or unneeded (card-screen.md, PR 3). */
@@ -134,7 +134,7 @@ export const DECISION_TOOLS: AgentTools = {
   specs: [decisionToolSpec(), withdrawToolSpec()],
   accounts: [],
   accountProviders: [],
-  stepFor: (name) => (name === WITHDRAW_TOOL ? 'Retirando una decisión' : 'Preparando una decisión'),
+  stepFor: (name) => step(name === WITHDRAW_TOOL ? 'Retirando una decisión' : 'Preparando una decisión', 'decision'),
   writes: () => false,
   actionFor: (name) => name,
   run: async () => ({ content: 'Solo se puede pedir una decisión en una conversación.', isError: true }),

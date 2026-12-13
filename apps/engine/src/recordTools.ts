@@ -8,7 +8,7 @@
 // without text (a binary, or over 1 MB), is deep work (`trabajar_a_fondo`, delegation.ts).
 
 import { madridDay } from './memory';
-import type { AgentTools, ToolSpec } from './tools';
+import { type AgentTools, step, type ToolSpec, WORKING } from './tools';
 import { log } from './log';
 
 /** A direct entry of a folder of the copy: a file, or a subfolder with what it holds however deep. */
@@ -217,7 +217,7 @@ export function recordTools(reader: RecordReader, ctx: { orgId: string; deep: bo
   return {
     specs: SPECS,
     accounts: [],
-    stepFor: (name) => STEPS[name] ?? 'Trabajando',
+    stepFor: (name) => step(STEPS[name] ?? WORKING.text, 'files'),
     // Read only: nothing changes, so no approval card.
     writes: (name) => !names.has(name),
     actionFor: (name) => STEPS[name] ?? name,

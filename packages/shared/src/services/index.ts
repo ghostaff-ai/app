@@ -39,6 +39,7 @@ import type {
   Profile,
 } from '../models';
 import { ACTION_KIND, PROPOSAL_KIND } from '../models';
+import { parseStepItems } from '../steps';
 import { type ChatMessage, type ChatThread, type DocumentPart, isDecisionQuotePart, type MessagePart, type OrgMember, type Reaction, waveformToDigits } from '../chat';
 import { isTeamDuty, type Routine, type RoutineWhen, type Weekday } from '../routines';
 import type { AgentDraft, RoutineDraft } from '../agentDrafts';
@@ -1969,6 +1970,7 @@ interface MessageRow {
   edited_at?: string | null;
   deleted_at?: string | null;
   retry_at?: string | null;
+  step_items?: unknown;
   stopped_at?: string | null;
   import_key?: string | null;
   created_at: string;
@@ -1985,6 +1987,7 @@ export function messageFromRow(r: MessageRow): ChatMessage {
     parts: Array.isArray(r.parts) ? r.parts : [],
     state: r.state ?? 'done',
     steps: Array.isArray(r.steps) ? r.steps : [],
+    stepItems: parseStepItems(r.step_items),
     routineId: r.routine_id ?? null,
     replyTo: r.reply_to ?? null,
     editedAt: r.edited_at ?? null,
@@ -1996,7 +1999,7 @@ export function messageFromRow(r: MessageRow): ChatMessage {
   };
 }
 
-export const MESSAGE_COLUMNS = 'id, thread_id, author_kind, author_user, author_agent, author_name, parts, state, steps, routine_id, reply_to, edited_at, deleted_at, retry_at, stopped_at, import_key, created_at';
+export const MESSAGE_COLUMNS = 'id, thread_id, author_kind, author_user, author_agent, author_name, parts, state, steps, step_items, routine_id, reply_to, edited_at, deleted_at, retry_at, stopped_at, import_key, created_at';
 
 /** How many messages a chat opens with, and how many more it loads each time the person scrolls to its top. */
 export const CHAT_PAGE = 300;

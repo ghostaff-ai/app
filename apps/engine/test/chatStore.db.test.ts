@@ -111,6 +111,25 @@ describe.skipIf(!url || !key)('the chat’s store, on Postgres', () => {
     expect((await chat.aiAccounts(orgId)).map((a) => a.id)).toEqual([first, second]);
   });
 
+  it('keeps a reply\'s steps with their kind and detail, and their words for app builds from before', async () => {
+    const chat = supabaseChatStore(admin);
+    const agentId = randomUUID();
+    const threadId = randomUUID();
+    check(await admin.from('agents').insert({ id: agentId, org_id: orgId, name: 'Contable', ghost: 'finanzas', department: 'finanzas' }));
+    check(await admin.from('threads').insert({ id: threadId, org_id: orgId, agent_id: agentId, title: 'Contable', kind: 'agent' }));
+    const agent = { id: agentId, orgId, name: 'Contable', ghost: 'finanzas', department: 'finanzas' } as const;
+    const replyId = await chat.startReply({ id: threadId, orgId, agentId, title: 'Contable' }, agent, [{ text: 'Leyendo la conversación', kind: 'conversation' }]);
+    const read = async () => check(await admin.from('messages').select('steps, step_items').eq('id', replyId!).single()) as { steps: string[]; step_items: unknown };
+    expect(await read()).toEqual({ steps: ['Leyendo la conversación'], step_items: [{ text: 'Leyendo la conversación', kind: 'conversation' }] });
+
+    const mail = { text: 'Buscando en el correo', kind: 'mail', detail: 'facturas de la gestoría' } as const;
+    await chat.updateReply(replyId!, { steps: [{ text: 'Leyendo la conversación', kind: 'conversation' }, mail, { text: '4 s', kind: 'took' }], state: 'done' });
+    expect(await read()).toEqual({
+      steps: ['Leyendo la conversación', 'Buscando en el correo', '4 s'],
+      step_items: [{ text: 'Leyendo la conversación', kind: 'conversation' }, mail, { text: '4 s', kind: 'took' }],
+    });
+  });
+
   it('a reply someone stopped is seen as stopped, and nothing the engine still writes reaches it', async () => {
     const chat = supabaseChatStore(admin);
     const agentId = randomUUID();
@@ -118,7 +137,7 @@ describe.skipIf(!url || !key)('the chat’s store, on Postgres', () => {
     check(await admin.from('agents').insert({ id: agentId, org_id: orgId, name: 'Finanzas', ghost: 'finanzas', department: 'finanzas' }));
     check(await admin.from('threads').insert({ id: threadId, org_id: orgId, agent_id: agentId, title: 'Finanzas', kind: 'agent' }));
     const agent = { id: agentId, orgId, name: 'Finanzas', ghost: 'finanzas', department: 'finanzas' } as const;
-    const replyId = await chat.startReply({ id: threadId, orgId, agentId, title: 'Finanzas' }, agent, ['Leyendo la conversación']);
+    const replyId = await chat.startReply({ id: threadId, orgId, agentId, title: 'Finanzas' }, agent, [{ text: 'Leyendo la conversación', kind: 'conversation' }]);
     expect(replyId).not.toBeNull();
     await chat.updateReply(replyId!, { text: 'Este mes vamos' });
     expect(await chat.replyStopped!(replyId!)).toBe(false);
@@ -126,7 +145,7 @@ describe.skipIf(!url || !key)('the chat’s store, on Postgres', () => {
     // What stop_reply leaves (its own checks are supabase/tests/database/stop_reply.test.sql).
     check(await admin.from('messages').update({ state: 'done', stopped_at: new Date().toISOString(), finished_at: new Date().toISOString() }).eq('id', replyId!));
     expect(await chat.replyStopped!(replyId!)).toBe(true);
-    await chat.updateReply(replyId!, { text: 'Este mes vamos bien, y además', steps: ['Leyendo la conversación', '3 s'], state: 'failed' });
+    await chat.updateReply(replyId!, { text: 'Este mes vamos bien, y además', steps: [{ text: 'Leyendo la conversación', kind: 'conversation' }, { text: '3 s', kind: 'took' }], state: 'failed' });
     const row = check(await admin.from('messages').select('parts, state, steps').eq('id', replyId!).single()) as { parts: Array<{ text?: string }>; state: string; steps: string[] };
     expect(row).toMatchObject({ state: 'done', steps: ['Leyendo la conversación'] });
     expect(row.parts.map((p) => p.text)).toEqual(['Este mes vamos']);
@@ -137,7 +156,7 @@ describe.skipIf(!url || !key)('the chat’s store, on Postgres', () => {
     // The tick's retry of a paused reply removes it only while it still waits: never a stopped one.
     expect(await chat.dropPausedReply!(replyId!)).toBe(false);
     expect(check(await admin.from('messages').select('id').eq('id', replyId!))).toHaveLength(1);
-    const paused = await chat.startReply({ id: threadId, orgId, agentId, title: 'Finanzas' }, agent, ['Leyendo la conversación']);
+    const paused = await chat.startReply({ id: threadId, orgId, agentId, title: 'Finanzas' }, agent, [{ text: 'Leyendo la conversación', kind: 'conversation' }]);
     expect(await chat.dropPausedReply!(paused!)).toBe(true);
     expect(check(await admin.from('messages').select('id').eq('id', paused!))).toHaveLength(0);
   });

@@ -9,7 +9,7 @@
 
 import { EVERY_AGENT_TOOL_NAMES, EXTERNAL_TOOL_NAMES, SETTING_TOOLS, SettingError, type SettingsContext, unaskedMainToolNames } from '@ghostaff/shared/services';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { AgentTools } from './tools';
+import { type AgentTools, step, WORKING } from './tools';
 import { log } from './log';
 
 /** A Supabase client acting as the person whose access token this is. */
@@ -111,7 +111,7 @@ export function settingsTools(ctx: SettingsContext, only?: readonly string[]): A
   return {
     specs: tools.map(({ name, description, input_schema }) => ({ name, description, input_schema })),
     accounts: [],
-    stepFor: (name) => byName.get(name)?.step ?? 'Trabajando',
+    stepFor: (name) => step(byName.get(name)?.step ?? WORKING.text, 'settings'),
     writes: (name) => byName.get(name)?.writes ?? true,
     actionFor: (name) => byName.get(name)?.step ?? name,
     async describe(name, input) {

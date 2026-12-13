@@ -13,7 +13,7 @@ import { type Broker, type BrokerDeps, markSessionGone, readTrSecret, type TrSec
 import { cents, clockOf, fitted, madridDay, maskIbans, MAX_MONTHS_BACK, money, monthsBack, validDay } from './finance';
 import { log, nameOnly } from './log';
 import { type TrCookies, type TrPosition, TrSessionGone, type TrTransaction } from './tradeRepublic';
-import { type AgentTools, NO_TOOLS, ToolError, type ToolSpec } from './tools';
+import { type AgentTools, NO_TOOLS, step, ToolError, type ToolSpec, WORKING } from './tools';
 
 const MINUTE = 60_000;
 const PORTFOLIO_MS = 15 * MINUTE;
@@ -74,7 +74,7 @@ export async function tradeRepublicTools(deps: BrokerDeps, orgId: string): Promi
     ],
     accountProviders: [TR_PROVIDER_ID],
     providerOf: (name) => (known.has(name) ? TR_PROVIDER_ID : undefined),
-    stepFor: (name) => STEPS[name] ?? 'Trabajando',
+    stepFor: (name) => step(STEPS[name] ?? WORKING.text, 'money'),
     writes: (name) => !known.has(name),
     actionFor: (name) => STEPS[name] ?? name,
     editableFor: () => [],
