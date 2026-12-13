@@ -12,7 +12,7 @@ This repo is the product code: the app (iPhone, Android and web from one codebas
 
 **The product decisions live outside this repo**, in the private Órdago business repo: [`ghostaff-producto.md`](https://github.com/ordago-app/business/blob/main/docs/plans/ideas/ghostaff-producto.md) (what we build and why) and [`ghostaff.md`](https://github.com/ordago-app/business/blob/main/docs/plans/ideas/ghostaff.md) (the company). Until Ghostaff is a company of its own, that stays the source of truth for the *why*; this repo holds the *how*. Read it before planning anything here.
 
-**Álvaro and Jaime each decide on their own what gets built here and when** (Álvaro, 2026-11-22; it replaces «decide together» of 2026-11-21). Either founder's word is enough: what one of them asks for gets built, and an agent never waits for, asks about or notes the other's agreement. They talk to each other directly. Building waits for no one's review: land the PR with `pnpm pr:land`, which merges it when its checks are green (Branches).
+**Álvaro and Jaime each decide on their own what gets built here and when** (Álvaro, 2026-11-22; it replaces «decide together» of 2026-11-21). Either founder's word is enough: what one of them asks for gets built, and an agent never waits for, asks about or notes the other's agreement. They talk to each other directly. Building waits for no one's review: a UI-only change is pushed straight to `develop` after its local gates, and anything else lands with `pnpm pr:land`, which merges the PR when its checks are green (Branches).
 
 ## Repo health
 
@@ -80,8 +80,10 @@ administrator, through Supabase's APIs with the service-role key from Secret Man
 
 ## Branches
 
-- `develop` is the default branch and where work lands, through pull requests. `main` is what is released.
-- Markdown-only changes (plans, this file) may be committed straight to `develop`.
+- `develop` is the default branch and where work lands. `main` is what is released. How a change reaches `develop` depends on what its diff touches; classify it from the diff, never ask:
+  - **Direct**: only Markdown (plans, `docs/**`, this file). Commit and push straight to `develop`.
+  - **Visual**: only app UI files, plus any Direct paths. That is the screens (`apps/mobile/app/**`), the components (`apps/mobile/components/**`), the theme (`apps/mobile/lib/palette.ts`, `apps/mobile/lib/theme.ts`, `apps/mobile/tailwind.config.ts`, `apps/mobile/global.css`), their tests (`apps/mobile/__tests__/**`, `apps/mobile/test/**`) and the Maestro flows of those screens (`.maestro/flows/**`). **Commit and push straight to `develop`, at any size: no PR, no `pr:land`** (Álvaro, 2026-12-13: «if they are UI changes they can go directly to develop after local test, that is for all apps normally»). First run the local gates on the committed state: `pnpm app:typecheck` and `pnpm app:test`, plus `pnpm e2e` when the change touches a screen on a flow in `.maestro/flows/ci/`. Still work in a worktree (below), then `git push origin HEAD:develop`; Álvaro sees it on the beta app once `develop`'s CI passes. A red gate you push reddens `develop` and stops the beta for everyone: run them first, every time.
+  - **Pull request**: everything else, landed with `pnpm pr:land` (below). **Never Visual for anything only CI verifies, at any size:** `packages/shared/**` (services, models, the record formats), the rest of `apps/mobile/lib/**` (auth, `supabase.ts`, push, data hooks), `apps/engine`, `apps/runner`, `apps/sync`, `supabase/**` (migrations, row-level security), native code and config (`apps/mobile/{android,modules,plugins,targets}`, `app.config.ts`, `fingerprint.config.js`, `eas.json`, `apps/mobile/assets/**`), any `package.json` or the lockfile, `.github/**` and `scripts/**`. A diff that reaches into any of them is no longer Visual and takes a PR, even at one line.
 - **The main checkout (`~/githubs/ghostaff-ai/app`) stays on `develop`, pulled** (Álvaro, 2026-11-17). Every session works on its own branch in its own worktree and never switches the main checkout's branch: Metro serves whatever branch that folder is on, and Álvaro runs it from there. Keep branches short-lived: a draft that lives for hours hides its work and everyone else's from what he sees.
 
   ```bash
@@ -92,7 +94,7 @@ administrator, through Supabase's APIs with the service-role key from Secret Man
 
 ### Landing a pull request: `pnpm pr:land`
 
-**`pnpm pr:land` is the only way a pull request merges** (Jaime, 2026-11-22; it replaces the `automerge` label and its workflow). Run it from the branch's worktree once the work is committed: it pushes, opens the PR, waits for CI, handles a moving `develop` and merges. It is a resumable loop, not a merge command, so run it, act on its exit code and run it again until it exits `0`. Kill it anywhere and re-run it; it resumes from what it observes.
+**`pnpm pr:land` is the only way a pull request merges** (Direct and Visual changes take no pull request) (Jaime, 2026-11-22; it replaces the `automerge` label and its workflow). Run it from the branch's worktree once the work is committed: it pushes, opens the PR, waits for CI, handles a moving `develop` and merges. It is a resumable loop, not a merge command, so run it, act on its exit code and run it again until it exits `0`. Kill it anywhere and re-run it; it resumes from what it observes.
 
 | Exit | Means | Do |
 |---|---|---|
@@ -109,7 +111,7 @@ administrator, through Supabase's APIs with the service-role key from Secret Man
 - **A PR made only of Markdown waits for a CI run that never starts** (`ci.yml` ignores `**/*.md` and `docs/**`) until `pr:land` exits `30`. Commit those straight to `develop` instead. This goes away when `.agents/_shared` is bumped past [agent-skills#20](https://github.com/ghostaff-ai/agent-skills/pull/20) and the `ci.yml` gate in `.agents/land.config.json` gets `"pathsIgnore": ["**/*.md", "docs/"]`.
 - **`pr:land` is shared code; this repo's values are data.** `scripts/pr-land.js` is a symlink into the `.agents/_shared` submodule ([ghostaff-ai/agent-skills](https://github.com/ghostaff-ai/agent-skills), also used by Órdago and Cultuvilla). Fix the procedure upstream there, through a PR Álvaro reviews, then bump the submodule here in a PR of its own. Everything specific to this repo goes in `.agents/land.config.json` (base branch, the CI gate mirroring `ci.yml`, the blast and rebase radii, the integration check). When `ci.yml`'s jobs or filters change, change that file in the same PR. The `landing-prs` skill has the details.
 - **What Álvaro looks at is the beta app on his phone, not Metro.** Every push to `develop` reaches it on its own once CI passes, end-to-end tests included: GitHub publishes the change over the air, or starts a new beta build when the native side changed (`.github/workflows/beta.yml`).
-- **A main flow has an end-to-end test** in `.maestro/flows/ci/` (Maestro on an Android emulator, a release build against the local Supabase; [.maestro/README.md](.maestro/README.md)). A screen that changes one updates its flow in the same PR; run `pnpm e2e` before opening it. Metro and the dev build are for agents while they build.
+- **A main flow has an end-to-end test** in `.maestro/flows/ci/` (Maestro on an Android emulator, a release build against the local Supabase; [.maestro/README.md](.maestro/README.md)). A screen that changes one updates its flow in the same change; run `pnpm e2e` before pushing it or opening its PR. Metro and the dev build are for agents while they build.
 
 ### Breaking changes between the app and the backend
 
