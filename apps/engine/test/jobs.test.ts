@@ -225,6 +225,23 @@ describe('an agent that runs as a job', () => {
     expect(scheduled.map((r) => r.state)).toEqual(['done', 'done']);
   });
 
+  it('stays silent when the run ends with SIN NOVEDAD after other words, though our runner called it news', async () => {
+    const t = setup();
+    const producto = 'ordago-seo@ordago-agents.iam.gserviceaccount.com';
+    // Beta, 2026-12-12 00:30: posted and pushed though the agent said it had nothing to tell.
+    await t.report(producto, { ok: true, text: "Already dated today. Done; the finding doesn't change any pending decision.\n\nSIN NOVEDAD", noteworthy: true });
+    expect(t.notices).toEqual([]);
+    expect([...t.runs.values()].at(-1)).toMatchObject({ state: 'done', noteworthy: false });
+  });
+
+  it('a failed run that said SIN NOVEDAD says only that it could not finish', async () => {
+    const t = setup();
+    await t.ask();
+    // Beta, 2026-12-09 23:43: «No he podido acabar.\n\nSIN NOVEDAD».
+    await t.report('ordago-legal@ordago-agents.iam.gserviceaccount.com', { run: t.launched[0]!.env.GHOSTAFF_RUN, ok: false, text: '**SIN NOVEDAD**' });
+    expect(t.updates.at(-1)).toMatchObject({ state: 'failed', text: 'No he podido acabar.' });
+  });
+
   it('keeps the titular a run ends with, and leaves it out of what people read', async () => {
     const t = setup();
     const seo = 'ordago-seo@ordago-agents.iam.gserviceaccount.com';

@@ -12,11 +12,12 @@
 // 12). Every report syncs the
 // organisation's record, so a decision the agent opened is in the inbox at once.
 
+import { tellsNothing } from '@ghostaff/shared/services';
 import { atLimit, audioLines, blocksLines, type KeyAskPart, type ChatMessage, fileLine, isDocumentPart, type Limits, limitsFromEvent, messageText, type TokenUsage, tokensFromUsage } from '@ghostaff/shared';
 import { dropOutbox, type OutboxItem, postOutbox, type RunOutboxStore } from './runOutbox';
 import type { Card, ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { Refusal } from './connections';
-import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, MAX_HEADLINE, NOTHING_NEW, pickSubscription, type RunnerDeps, runnerReporter } from './runner';
+import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, MAX_HEADLINE, pickSubscription, type RunnerDeps, runnerReporter } from './runner';
 import { pauseAtLimit } from './runResume';
 import { log } from './log';
 import { readAutonomy } from './autonomy';
@@ -256,8 +257,9 @@ export function readReport(body: unknown): RunReport {
   const decisions = Array.isArray(b.decisions) ? b.decisions : [];
   if (decisions.length > 50) throw new Refusal(400, 'bad_request', 'up to 50 decisions');
   const said = takeHeadline(typeof b.text === 'string' ? b.text : '');
-  // Our runner takes «SIN NOVEDAD» for news when a titular came with it; it still has nothing to tell.
-  const nothing = said.headline !== null && said.text.replace(/^[`*\s]+|[`*\s]+$/g, '') === NOTHING_NEW;
+  // Our runner calls a run news unless its words are exactly «SIN NOVEDAD»; ending with it, after a titular or its own
+  // narration, is still nothing to tell.
+  const nothing = tellsNothing(said.text);
   return {
     run: (b.run as string | undefined) ?? null,
     nonce: typeof b.nonce === 'string' ? b.nonce.slice(0, 200) : null,
@@ -411,7 +413,9 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
   }
 
   // Refused and not started again: what it means here, then what Anthropic said.
-  const why = report.refused && !report.ok ? [await refusedText(chat, deps, run), report.text].filter(Boolean).join('\n\n') : report.text;
+  // A failed run's «SIN NOVEDAD» explains nothing: it says only that it could not finish.
+  const words = report.ok || !report.text || !tellsNothing(report.text) ? report.text : null;
+  const why = report.refused && !report.ok ? [await refusedText(chat, deps, run), words].filter(Boolean).join('\n\n') : words;
   const said = report.ok ? (report.text ?? 'He acabado sin nada que contar.') : `No he podido acabar.${why ? `\n\n${why}` : ''}`;
   const text = [said, ...decisionLines(report.decisions)].join('\n');
   // Whether its words are news; what it left in its outbox always is (phone-first-replies.md), posted after them.

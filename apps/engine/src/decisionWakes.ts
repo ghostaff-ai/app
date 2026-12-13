@@ -7,12 +7,12 @@
 // decision is claimed once (`agent_woken_at`, set in one statement), so each answer wakes its agent at most once.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { tellsNothing } from '@ghostaff/shared/services';
 import { readLevels } from './autonomy';
 import { type ChatDeps, speakUnasked } from './chat';
 import { briefOf, type DecisionBrief, decisionLine } from './decisionAsks';
 import { log, nameOnly } from './log';
 import { NOTHING_NEW } from './runner';
-import { isNothingNew } from './routines';
 import { step } from './tools';
 
 /** A decision answered in the record whose agent has not been told yet. */
@@ -111,7 +111,7 @@ async function wake(deps: ChatDeps, store: DecisionWakeStore, group: AnsweredDec
   const levels = await readLevels(deps.autonomy, agent.id);
   const line = wakeLine(group.filter((d) => claimed.has(d.id)).map((d) => d.brief), levels === null || levels.some((l) => l.level !== 'asks'));
   const said = await speakUnasked(deps, thread, agent, replyId, line, who, STEP);
-  if (said.ok && isNothingNew(said.text)) {
+  if (said.ok && tellsNothing(said.text)) {
     await deps.chat.deleteMessage(replyId);
     return false;
   }

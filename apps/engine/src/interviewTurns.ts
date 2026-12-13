@@ -11,13 +11,12 @@
 // A new space needs neither: Dirección's first words there are the interview's (chat.ts, answerWaiting).
 
 import { INTERVIEW_TOPICS, interviewProgress } from '@ghostaff/shared';
-import { isMainAgent } from '@ghostaff/shared/services';
+import { isMainAgent, tellsNothing } from '@ghostaff/shared/services';
 import { type ChatDeps, type ChatThreadHead, RESUMING, speakUnasked } from './chat';
 import { Refusal } from './connections';
 import { INTERVIEW_TOOL, type Interview, type InterviewStore, MAX_NUDGES, QUICK_TOOL } from './interview';
 import { log, nameOnly } from './log';
 import { NOTHING_NEW } from './runner';
-import { isNothingNew } from './routines';
 import { step } from './tools';
 
 /** The step of its turn offering the interview. */
@@ -144,7 +143,7 @@ async function nudge(deps: ChatDeps, store: InterviewStore, iv: Interview, now: 
     `en una o dos frases, cercana y sin reproches, con respuestas rápidas (${QUICK_TOOL}) si encajan. Si te dicen que lo dejan, termina con ${INTERVIEW_TOOL}. ` +
     `Si ves que ya no hace falta preguntar nada, contesta exactamente ${NOTHING_NEW}.]`;
   const said = await speakUnasked(deps, thread, agent, replyId, line, iv.startedBy, RESUMING);
-  if (said.ok && isNothingNew(said.text)) {
+  if (said.ok && tellsNothing(said.text)) {
     await deps.chat.deleteMessage(replyId);
     return false;
   }

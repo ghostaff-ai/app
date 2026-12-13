@@ -5,7 +5,7 @@ import { ASK_TOOL, type AskStore } from '../src/accountAsks';
 import type { ChatAgent, ChatDeps, ChatStore, ChatThreadHead, ModelTurn, Writer } from '../src/chat';
 import { BRING_TOOL, DEEP_TOOL, RUNS_TOOL } from '../src/delegation';
 import type { AgentJob, JobDeps, JobStore, RunRecord } from '../src/jobs';
-import { isNothingNew, type RoutineStore, startRoutines } from '../src/routines';
+import { type RoutineStore, startRoutines } from '../src/routines';
 import { composePrompt, type RunnerAgent, type RunnerStore } from '../src/runner';
 import { type PastProposal, type TeamReport, type TeamStore } from '../src/teamReview';
 import { type AgentTools, NO_TOOLS } from '../src/tools';
@@ -270,8 +270,6 @@ describe('a routine on the tick (agent-routines.md)', () => {
     await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
     expect(t.deleted).toEqual(['reply-1']);
     expect([...t.runs.values()]).toMatchObject([{ state: 'done', noteworthy: false }]);
-    expect(isNothingNew('**SIN NOVEDAD**')).toBe(true);
-    expect(isNothingNew('Sin novedad en ventas, pero…')).toBe(false);
   });
 
   it('tries its hour again on the next tick when the agent is busy in that chat', async () => {
