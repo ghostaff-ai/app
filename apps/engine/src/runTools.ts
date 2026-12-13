@@ -7,6 +7,10 @@
 // accounts are the ones its agent may use (agents.accounts, restrictTo), and only tools that read are given.
 // A tool that writes needs an owner's approval card, and a run has no message for one to sit under, so a run
 // gets none of them and a call to one is refused.
+//
+// Beside them, the engine's own `esperar` (waits.ts, agent-wake-ups.md step 2), served the same way: it changes
+// nothing outside Ghostaff. Only a run whose last message goes to everyone has it (no thread: its timetable's,
+// an answer's, a wait's, a spare one's), so what it goes on with later is said where it was going to be said.
 
 import { Refusal } from './connections';
 import type { ChatAgent, ChatDeps } from './chat';
@@ -14,7 +18,7 @@ import { checkRunner, madridDayStart, nonceMatches } from './runner';
 import type { JobDeps, RunRecord } from './jobs';
 import { log, nameOnly } from './log';
 import { type AgentTools, financeTools, mergeAll, NO_TOOLS, restrictTo, type ToolOutcome, type ToolSpec } from './tools';
-import { WAIT_TOOL, waitTools } from './waits';
+import { WAIT_TOOL, type WaitStore, waitTools } from './waits';
 
 /** What the runner lists: each tool as the Messages API takes it, and one line per account for the prompt. */
 export interface RunToolList {
@@ -70,11 +74,18 @@ async function toolsOfRun(chat: ChatDeps, deps: JobDeps, run: RunRecord, agent: 
   const key = `${run.id}:${run.nonceHash}`;
   const hit = kept.get(key);
   if (hit) return hit.tools;
-  // Its own `esperar` (waits.ts) besides its accounts': it changes nothing outside Ghostaff.
-  const waits = deps.runner?.waits;
+  // Its accounts' failing to be read leaves it `esperar`, which its prompt names, and are read again next call.
+  let accountsRead = true;
+  const accounts = await runAgentTools(chat, agent).catch((e: unknown) => {
+    log.error('engine.run.tools.read.failed', { run: run.id, error: nameOnly(e) });
+    accountsRead = false;
+    return NO_TOOLS;
+  });
+  const waits = waitsFor(deps, run);
   const nowOf = () => (deps.runner?.now ? deps.runner.now() : new Date());
-  const tools = mergeAll(await runAgentTools(chat, agent), waits ? waitTools(waits, agent.id, nowOf, madridDayStart) : NO_TOOLS);
-  kept.set(key, { tools, at: now });
+  const tools = mergeAll(accounts, waits ? waitTools(waits, agent.id, nowOf, madridDayStart) : NO_TOOLS);
+  if (!accountsRead && !waits) throw new Error('the run’s tools could not be read');
+  if (accountsRead) kept.set(key, { tools, at: now });
   return tools;
 }
 
@@ -109,6 +120,11 @@ export async function callRunTool(chat: ChatDeps, deps: JobDeps, caller: string 
     log.error('engine.run.tool.failed', { run: run.id, tool: name, error: nameOnly(e) });
     return { content: 'La herramienta ha fallado. Prueba otra vez en un momento.', isError: true };
   }
+}
+
+/** The agents' waits, when `run` may set one: kept in this environment, and a run with no thread (see the top). */
+export function waitsFor(deps: JobDeps, run: Pick<RunRecord, 'threadId'>): WaitStore | null {
+  return deps.runner?.waits && !run.threadId ? deps.runner.waits : null;
 }
 
 /** What a run with `esperar` (waits.ts) is told of it. */

@@ -37,7 +37,7 @@ import type { PastRun, TranscriptStore } from './transcripts';
 import type { RecordOrg } from './recordSync';
 import { agentSecretName, readAiSecret, type Vault } from './vault';
 import { log, nameOnly } from './log';
-import { runToolsLine } from './runTools';
+import { runToolsLine, waitsFor } from './runTools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, type MemoryPlace, OWN_MEMORY_FILES, runMemoryLines } from './memory';
 import { type NoSpare, SPARE, type SpareStore, spareOf } from './spareCredit';
 import { autonomyLines, readLevels, resumedAutonomyLines } from './autonomy';
@@ -1265,9 +1265,9 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
   const secrets = await secretsAccess(runner, run.orgId, agent.secrets);
   await noteSecrets(runner, run.orgId, agent.secrets, secrets.missed);
   const { name: orgName } = await chat.chat.org(run.orgId);
-  // Its connected accounts' tools, only those that read (runTools.ts); reading them failing leaves it without.
-  const toolsLine = await runToolsLine(chat, chatAgent, !!runner.waits);
-  // No search tool in a run (its engine tools are the accounts' only): the summaries are what it gets of General.
+  // Its connected accounts' tools, only those that read, and `esperar` (runTools.ts); reading the accounts' failing leaves it without them.
+  const toolsLine = await runToolsLine(chat, chatAgent, !!waitsFor(deps, run));
+  // No search tool in a run (its engine tools are the accounts' and `esperar`): the summaries are what it gets of General.
   const heard = chat.general ? heardBlock(orgName, await chat.general.digests(run.orgId, DIGESTS_READ).catch(() => []), false) : '';
   // Reading it failing costs the run only this section, and is logged.
   const unread = await runner.store.unreadFiles(agent.id).catch((e: unknown) => {

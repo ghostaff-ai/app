@@ -113,8 +113,8 @@ export function wakeTime(input: unknown, now: Date): { at: Date; note: string } 
     at = new Date(hora);
   }
   const minutes = (at.getTime() - now.getTime()) / 60_000;
-  if (minutes < WAIT.minMinutes || minutes > WAIT.maxMinutes)
-    return { refused: `Puedo despertarte entre ${WAIT.minMinutes} minutos y 7 días desde ahora; ${whenText(at)} queda fuera.` };
+  if (!Number.isFinite(minutes) || minutes < WAIT.minMinutes || minutes > WAIT.maxMinutes)
+    return { refused: `Puedo despertarte entre ${WAIT.minMinutes} minutos y 7 días desde ahora.` };
   return { at, note: nota.trim() };
 }
 

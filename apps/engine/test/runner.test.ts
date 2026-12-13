@@ -2578,28 +2578,55 @@ describe('every agent answers in chat (every-agent-answers-in-chat.md PR 4)', ()
 });
 
 describe('an agent asks to be woken at a time (agent-wake-ups.md, step 2)', () => {
-  /** Legal's run, its spec fetched, with the agents' waits kept. */
-  async function running(over: Parameters<typeof setup>[0] = {}) {
+  /** A run of Legal its timetable started (no thread: what it says goes to everyone), with the agents' waits kept. */
+  async function scheduled(over: Parameters<typeof setup>[0] = {}) {
     const t = setup({ waits: true, ...over });
-    await t.ask();
+    t.agents.get(LEGAL)!.schedule = '0 * * * *';
+    expect(await startScheduled(t.chatDeps, t.jobDeps)).toBe(1);
     const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
-    await t.fetchSpec(run!, nonce!);
+    return { t, run: run!, nonce: nonce! };
+  }
+
+  /** That run, its spec fetched. */
+  async function running(over: Parameters<typeof setup>[0] = {}) {
+    const { t, run, nonce } = await scheduled(over);
+    await t.fetchSpec(run, nonce);
     const call = async (input: unknown) => (await t.post(`/runs/${run}/tools/call`, RUNNER, { nonce, name: 'esperar', input })).json() as Promise<{ content: string; isError: boolean }>;
     const finish = () => t.report({ run, nonce, ok: true, text: 'Esperando a la CI.' });
-    return { t, run: run!, nonce: nonce!, call, finish };
+    return { t, run, nonce, call, finish };
   }
 
   it('the run has `esperar`, even without connected accounts, and its prompt says when to use it', async () => {
-    const t = setup({ waits: true });
-    await t.ask();
-    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
-    const s = await (await t.fetchSpec(run!, nonce!)).json();
+    const { t, run, nonce } = await scheduled();
+    const s = await (await t.fetchSpec(run, nonce)).json();
     expect(s.accountTools).toBe(true);
     expect(s.prompt).toContain('`mcp__ghostaff__esperar`');
     expect(s.prompt).not.toContain('cuentas conectadas de la organización');
     const list = await (await t.post(`/runs/${run}/tools`, RUNNER, { nonce })).json();
     expect(list.tools.map((x: { name: string }) => x.name)).toEqual(['esperar']);
     expect(list.accounts).toEqual([]);
+  });
+
+  it('a run in a person’s thread has none: what it went on with later would reach every chat', async () => {
+    const t = setup({ waits: true });
+    await t.ask();
+    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+    const s = await (await t.fetchSpec(run!, nonce!)).json();
+    expect(s.accountTools).toBe(false);
+    expect(s.prompt).not.toContain('esperar');
+    const out = await (await t.post(`/runs/${run}/tools/call`, RUNNER, { nonce, name: 'esperar', input: { minutos: 30, nota: 'n' } })).json();
+    expect(out).toMatchObject({ isError: true });
+    expect(t.waitRows.size).toBe(0);
+  });
+
+  it('accounts that cannot be read leave the run its `esperar`', async () => {
+    const { t, run, nonce } = await scheduled();
+    t.chatDeps.toolsFor = async () => Promise.reject(new Error('Notion is down'));
+    const s = await (await t.fetchSpec(run, nonce)).json();
+    expect(s.accountTools).toBe(true);
+    expect(s.prompt).toContain('`mcp__ghostaff__esperar`');
+    const list = await (await t.post(`/runs/${run}/tools`, RUNNER, { nonce })).json();
+    expect(list.tools.map((x: { name: string }) => x.name)).toEqual(['esperar']);
   });
 
   it('keeps the wait with its note, a new one replacing it, and tells the agent when in Madrid', async () => {
@@ -2624,6 +2651,7 @@ describe('an agent asks to be woken at a time (agent-wake-ups.md, step 2)', () =
       { minutos: 30, hora: '2026-11-22T09:00:00+01:00', nota: 'n' },
       { minutos: 4, nota: 'n' },
       { minutos: 2.5, nota: 'n' },
+      { minutos: 1e300, nota: 'n' },
       { minutos: WAIT.maxMinutes + 1, nota: 'n' },
       { hora: '2026-11-22T09:00:00', nota: 'n' },
       { hora: 'mañana', nota: 'n' },

@@ -45,8 +45,8 @@ export interface RunSpec {
    */
   resume?: { prompt: string } | null;
   /**
-   * The run has tools of the organisation's connected accounts (accountTools.ts): list them at POST
-   * /runs/:id/tools and serve them to Claude Code. Absent from an engine older than them: none.
+   * The run has tools of the engine's (accountTools.ts): its organisation's connected accounts' and `esperar`. List
+   * them at POST /runs/:id/tools and serve them to Claude Code. Absent from an engine older than them: none.
    */
   accountTools?: boolean;
 }

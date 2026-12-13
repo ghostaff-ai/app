@@ -48,5 +48,7 @@ The agent only says what it waits for; it never learns how GitHub or Apple deliv
 - Whether an answer run shows in «Hecho sin ti» (`listDoneWithoutYou`): today it does not, as a person's own runs do not; its last message reaches the chats as a timetable run's does.
 
 - Whether `esperar` is a tool of every agent or granted like the others. Today every agent on our runner has it (step 2): it changes nothing outside Ghostaff and has its own day's cap.
+- A run in a person's thread (theirs, a routine's, a delegated one) has no `esperar` today: a wake run reports to every chat with the agent, and the thread may be private. To give it one, the wait would keep its thread and the wake would answer there.
+- The tick looks at the 50 soonest waits due, as with answers: more than that held by running agents or their CI would hold back the rest.
 - Whether several waits at once are allowed (first that fires wakes it, the rest stay).
 - How a wait shows in the app: probably in the agent's tag in Equipo («esperando: la CI»), which `team-board.md` already has a place for.
