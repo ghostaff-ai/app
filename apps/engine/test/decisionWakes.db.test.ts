@@ -132,7 +132,7 @@ describe.skipIf(!url || !key)('decisions opened in the record that wake a run of
     const origin = randomUUID();
     const steps = [
       () => admin.from('organizations').insert({ id: org, slug: `o-${run}`, name: 'Acme', kind: 'company', created_by: ana }),
-      () => admin.from('agents').insert({ id: agent, org_id: org, name: 'Releaser', ghost: 'releaser', department: 'direccion' }),
+      () => admin.from('agents').insert({ id: agent, org_id: org, name: 'Releaser', ghost: 'finanzas', department: 'finanzas' }),
       () => admin.from('threads').insert({ id: thread, org_id: org, agent_id: agent, title: 'Releaser' }),
       () => admin.from('messages').insert({ id: origin, thread_id: thread, org_id: org, author_kind: 'agent', author_agent: agent, author_name: 'Releaser', parts: [] }),
       () =>
