@@ -139,3 +139,18 @@ export function setForegroundFilter(hide: (data: PushData) => boolean): void {
     },
   });
 }
+
+/**
+ * Takes every push that opens `route` off the phone's notification centre:
+ * called when that screen is on view, so a chat once opened leaves no push
+ * behind. Never throws: a push left there is only clutter.
+ */
+export async function dismissRoute(route: string): Promise<void> {
+  try {
+    const presented = await Notifications.getPresentedNotificationsAsync();
+    const ours = presented.filter((n) => pushDataOf(n.request)?.route === route);
+    await Promise.all(ours.map((n) => Notifications.dismissNotificationAsync(n.request.identifier)));
+  } catch {
+    // Nothing to repair: the next visit to the screen tries again.
+  }
+}

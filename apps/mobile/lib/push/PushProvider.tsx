@@ -2,24 +2,29 @@ import type { PushData } from '@ghostaff/shared';
 import { registerDevice } from '@ghostaff/shared/services';
 import { router, type Href } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 import { useAuth } from '../auth/AuthContext';
 import { useActiveOrg } from '../org/ActiveOrgContext';
 import { supabase } from '../supabase';
-import { deviceToken, onTap, permission as readPermission, requestPermission, setForegroundFilter, type Device, type Permission } from './pushClient';
+import { deviceToken, dismissRoute, onTap, permission as readPermission, requestPermission, setForegroundFilter, type Device, type Permission } from './pushClient';
 import { rememberRegisteredToken } from './registeredToken';
 
 // Receiving pushes: registers this phone once the person is signed in and has
 // allowed notifications, holds a tapped push until the (app) layout can open it
 // (useOpenPushTap), and hides a reply for the chat already on screen. Asking is
 // the chat's job (`ask`), never at launch (decision-notifications.md, part 2).
+// The screen on view clears its own pushes from the notification centre, on
+// coming on screen and each time the app comes back to the foreground on it.
 
 interface PushValue {
   /** The phone's permission; `unsupported` on the web. */
   permission: Permission;
   /** The phone's own dialog. Registers the device when the answer is yes. */
   ask: () => Promise<Permission>;
-  /** The route of the chat on screen (`/chat/<agentId>`), or null on leaving it. */
+  /** The route of the screen on view (`/chat/<agentId>`, `/decisiones`), or null on leaving it; clears its pushes. */
   setOnScreen: (route: string | null) => void;
+  /** Leaving `route`: forgets it only if it is still the one on view, so a screen opened over it keeps its own. */
+  leaveScreen: (route: string) => void;
 }
 
 interface PendingTap {
@@ -105,10 +110,23 @@ export function PushProvider({ children }: { children: ReactNode }) {
 
   const setOnScreen = useCallback((route: string | null) => {
     onScreen.current = route;
+    if (route) void dismissRoute(route);
+  }, []);
+
+  const leaveScreen = useCallback((route: string) => {
+    if (onScreen.current === route) onScreen.current = null;
+  }, []);
+
+  // Pushes that came while the app was in the background, for the screen it comes back on.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && onScreen.current) void dismissRoute(onScreen.current);
+    });
+    return () => sub.remove();
   }, []);
 
   const clear = useCallback(() => setTap(null), []);
-  const value = useMemo<PushValue>(() => ({ permission, ask, setOnScreen }), [permission, ask, setOnScreen]);
+  const value = useMemo<PushValue>(() => ({ permission, ask, setOnScreen, leaveScreen }), [permission, ask, setOnScreen, leaveScreen]);
   const pending = useMemo<PendingTap>(() => ({ tap, clear }), [tap, clear]);
   return (
     <PushContext.Provider value={value}>
