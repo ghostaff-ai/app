@@ -1,5 +1,8 @@
 # Audio from an agent: an mp3 a run made, played in the agent's chat
 
+**Summary:** An agent's files reach people only through ~/outbox/, which the runner (root) uploads after the run without following links; audio posts in the agent's chat.
+**Binds:** apps/runner/src/outbox.ts, apps/engine/src/runOutbox.ts, apps/mobile/components/chat/AudioClip.tsx
+
 **Context.** On Telegram, La Mesa sent its weekly episode (English and Spanish) and Productor its drafts as signed links to buckets, which Telegram played. Neither could leave Telegram without a way to make an audio in a run and have the people who work with the agent hear it in Ghostaff ([ordago-agents-in-ghostaff.md](../plans/ongoing/ordago-agents-in-ghostaff.md), item 5). Jaime took the design as proposed on 2026-11-26 («Sí, ambas»); it landed in PR 92 on 2026-11-27. On 2026-11-30 the same folder began taking images and PDFs ([phone-first-replies.md](../plans/ongoing/phone-first-replies.md)), so the code's names are `runOutbox.ts`, `POST /runs/:id/outbox` and `agent_runs.outbox`. Verified on the beta: La Mesa posted its EN and ES episodes into its chat on 2026-11-30 and 2026-12-07, heard on the phone. How it works today: [architecture.md](../architecture.md), the runner's step 5.
 
 **Decision (Jaime, 2026-11-26).**

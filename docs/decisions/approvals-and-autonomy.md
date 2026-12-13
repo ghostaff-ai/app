@@ -1,5 +1,8 @@
 # A person's OK that a customer's system can trust, and how much each agent decides alone
 
+**Summary:** Every answer is kept in Ghostaff and a customer's system reads it with its own key; each agent's autonomy is an owner-set instruction per kind, not a lock.
+**Binds:** apps/engine/src/answers.ts, apps/engine/src/autonomy.ts
+
 **Decision (Álvaro, 2026-12-12, «go with all»; built and live by 2026-12-13).** The proof of a person's answer lives in Ghostaff and a customer's system asks for it; how much an agent decides alone is a setting an owner chooses. How both work today is in [architecture.md](../architecture.md) («People's answers, read from outside» and «How much an agent decides alone»).
 
 ## Context

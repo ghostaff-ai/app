@@ -1,5 +1,7 @@
 # Decision deck: what three rounds of decision cards found, and why the experiment stopped
 
+**Summary:** The decision-deck experiment is retired after three rounds; swipe against tap, if it still matters, is measured later from the beta app's real answers.
+
 **Decision (Álvaro, 2026-12-09, /advance decision 16, option A).** The experiment is retired, here, with what rounds 1–3 found; the plan (`docs/plans/ongoing/decision-deck.md`) is gone. Round 3 on the phone is not run. The product question it served is settled in the shipped deck (three-tabs.md, empresa-equipo-decision.md), and the bench it used, `/decide` decks, was paused the same day (decisions now come as text plus one artifact each). If swipe against tap still matters, it is measured later from the beta app's real answers, as a new idea.
 
 **What rounds 1–3 found.**

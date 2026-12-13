@@ -1,5 +1,8 @@
 # End-to-end tests: a seeded record and a scripted agent reply
 
+**Summary:** E2E seeds its company through the real sync from a fixture record and fakes the agent's reply with a host-side Maestro script.
+**Binds:** scripts/e2e/seed.sh, .maestro/fixtures/record/**, .maestro/scripts/agent-reply.js
+
 Jaime, 2026-11-26. Landed in #82 (`29e19b4`); first green on `develop` in run 45899435640.
 
 ## Context

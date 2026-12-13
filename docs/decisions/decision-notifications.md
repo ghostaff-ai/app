@@ -1,5 +1,8 @@
 # Notifications: an agent's reply and the decisions that wait reach a person without opening the app
 
+**Summary:** Pushes carry only names, never message text; they queue through push_outbox via a database trigger, go straight to APNs/FCM and pass wants_push.
+**Binds:** apps/engine/src/notify.ts, apps/engine/src/push/**, apps/mobile/lib/push/**, supabase/migrations/20261126400000_notifications.sql
+
 **Context.** Until Órdago's agents moved to our runner, Telegram was the only thing that told its founders an agent had answered, reported, opened a decision or failed. The day it went off, nothing would. The worst case is a runner agent, which takes minutes: you write, close the app and never learn it replied. Jaime asked for this on 2026-11-24, replacing [app-design.md](../plans/ongoing/app-design.md) decision 14 («one a day, plus a push only for a decision due today or money leaving»). Built in November 2026 (`20261126400000_notifications.sql`, `apps/engine/src/notify.ts`, `apps/engine/src/push/`, `apps/mobile/lib/push/`); settings added on 2026-12-10. Verified on the beta (Álvaro, 2026-12-12): `push_outbox` shows `reply` pushes sent to an iPhone and an Android on 2026-12-12 and the `daily` one sent to both on 2026-12-11 and 12, and they appeared on the phones. How it works today: [architecture.md](../architecture.md#how-a-push-reaches-a-phone).
 
 **Decision (Jaime, 2026-11-24; settings Álvaro, 2026-12-10).** Two kinds of push: `reply`, when an agent message a person can see becomes `done` («Legal» · «Te ha contestado») or `failed` («No ha podido acabar»), and `daily`, once a day at the person's hour when decisions wait («3 decisiones te esperan»). A tap opens the chat or Decisiones, switching organisation.
