@@ -112,6 +112,19 @@ describe('the deck in focus', () => {
     await waitFor(() => expect(onMove).toHaveBeenCalledWith(rule, 'ok', undefined, { signedText: 'Nunca más de 40 €' }));
   });
 
+  it('asks a person to do something with one button, «Hecho», and no «No»', async () => {
+    const onMove = jest.fn();
+    const todo = d('t', { toDo: true, recommendation: 'Hecho', ifYes: 'Subo la versión a beta.', ifNo: null, question: '¿Pruebas la beta en tu móvil?' });
+    await render(<DecisionDeck cards={[todo]} onMove={onMove} top={0} onClose={jest.fn()} />);
+    expect(screen.getByTestId('asker-line')).toHaveTextContent('Finanzas te pide · 1 de 1');
+    expect(screen.queryByTestId('pick-line')).toBeNull();
+    expect(screen.queryByTestId('choice-no')).toBeNull();
+    expect(screen.getByText('Cuando esté hecho')).toBeTruthy();
+    expect(screen.queryByText('Con el no')).toBeNull();
+    await fireEvent.press(screen.getByTestId('choice-ok'));
+    await waitFor(() => expect(onMove).toHaveBeenCalledWith(todo, 'ok', undefined, {}));
+  });
+
   it('takes the words in the box with an answer from the bar', async () => {
     const onMove = jest.fn();
     const card = d('a');

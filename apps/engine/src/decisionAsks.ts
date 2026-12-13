@@ -19,6 +19,7 @@ import {
   readDecisionMedia,
   type RecordDecision,
   type RecordOption,
+  DONE_LABEL,
   writeDecision,
 } from '@ghostaff/shared/record';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -59,6 +60,8 @@ export interface DecisionBrief {
   /** `inWords`: answered with the person's own words (`nota`), which are `note`. */
   answer: { what: string; by: string; note: string | null; inWords?: true } | null;
   closed: boolean;
+  /** «Pendiente de ti»: something asked of a person, not a choice. */
+  toDo?: true;
 }
 
 export function decisionToolSpec(): ToolSpec {
@@ -70,6 +73,7 @@ export function decisionToolSpec(): ToolSpec {
       'Give a yes-or-no question with `recomienda` (what you would do, as a short verb phrase: the OK button), `con_si` and `con_no`; ' +
       `or 2 to ${MAX_OPTIONS} \`opciones\` with \`recomienda\` set to the id of the one you would pick. ` +
       'Mark `importancia: alta` only when getting it wrong is costly to undo. All text in Spanish. ' +
+      'When there is nothing to choose but something only a person can do (test on their phone, rebuild a release, sign something) or an open question only they can answer, set `pendiente: true` instead: one button, «Hecho» unless `recomienda` names another; they mark it done or answer in their own words. ' +
       'When a picture decides it faster than words, draw it in `bloques`: prices or amounts compared as `barras`, a trend as `serie`, two or three numbers as `cifra`, a comparison of several columns as `tabla`; never a figure you do not have. ' +
       'After it, say in one line that it waits for their answer, and do not act on it until they answer, unless what you are told of how much you decide alone says otherwise for that `tipo`.\n' +
       decisionGuide(),
@@ -101,13 +105,14 @@ export function decisionToolSpec(): ToolSpec {
         fuentes: { type: 'array', items: { type: 'string' }, description: 'Where what you say comes from, one per item.' },
         vence: { type: 'string', description: 'YYYY-MM-DD: the last day the answer is useful.' },
         importancia: { type: 'string', enum: ['alta'], description: 'Only when a wrong answer is costly to undo.' },
+        pendiente: { type: 'boolean', description: 'Not a choice: something only a person can do, or an open question. One button; no `opciones`, `con_no` or `importancia`.' },
         bloques: {
           type: 'array',
           description: decisionBlocksFormat(),
           items: { type: 'object', properties: { tipo: { type: 'string', enum: [...BLOCK_TYPES] } }, required: ['tipo'] },
         },
       },
-      required: ['pregunta', 'contexto', 'tipo', 'recomienda'],
+      required: ['pregunta', 'contexto', 'tipo'],
     },
   };
 }
@@ -152,13 +157,20 @@ export function decisionFromInput(input: unknown, who: { propone: string; area: 
   const pregunta = str(i.pregunta, 300);
   const contexto = typeof i.contexto === 'string' ? i.contexto.trim().slice(0, 4000) : '';
   const tipo = kebab(str(i.tipo, 60), 40);
-  const recomienda = str(i.recomienda, 120);
+  const pendiente = i.pendiente === true;
+  const recomienda = str(i.recomienda, 120) || (pendiente ? DONE_LABEL : '');
   if (!pregunta) throw new Error('Falta `pregunta`.');
   if (!contexto) throw new Error('Falta `contexto`: lo que hace falta para decidir en un minuto.');
   if (!tipo) throw new Error('Falta `tipo`, en kebab-case.');
   if (!recomienda) throw new Error('Falta `recomienda`.');
   const d: Omit<RecordDecision, 'id'> = { area: kebab(who.area, 40) || 'general', tipo, pregunta, contexto, propone: who.propone, creada: who.today, recomienda };
-  if (Array.isArray(i.opciones) && i.opciones.length) {
+  if (pendiente) {
+    const clash = (['opciones', 'con_no', 'importancia'] as const).find((f) => i[f] !== undefined && i[f] !== null && !(Array.isArray(i[f]) && !(i[f] as unknown[]).length));
+    if (clash) throw new Error(`Un pendiente tiene un solo botón: quita \`${clash}\`.`);
+    d.pendiente = true;
+    const con_si = str(i.con_si, 300);
+    if (con_si) d.con_si = con_si;
+  } else if (Array.isArray(i.opciones) && i.opciones.length) {
     d.opciones = i.opciones.slice(0, MAX_OPTIONS + 1).map((o): RecordOption => {
       const x = (typeof o === 'object' && o !== null ? o : {}) as Record<string, unknown>;
       const texto = str(x.texto, 120);
@@ -286,6 +298,16 @@ export async function withdrawDecision(opener: DecisionOpener, at: { orgId: stri
 export function decisionLine(b: DecisionBrief | undefined, kind: 'mine' | 'quoted', question: string): string {
   if (!b) return kind === 'mine' ? `[Pedí decidir: «${question}».]` : `[Pregunta sobre la decisión «${question}».]`;
   const id = b.answer || b.closed ? '' : `id ${b.id}; `;
+  if (b.toDo) {
+    const state = b.answer
+      ? b.answer.inWords
+        ? `contestado por ${b.answer.by}: «${b.answer.note ?? ''}»`
+        : `${b.answer.what === 'no' ? 'no lo hará' : 'hecho'}, según ${b.answer.by}${b.answer.note ? ` («${b.answer.note}»)` : ''}`
+      : b.closed
+        ? 'cerrado sin respuesta'
+        : 'todavía pendiente';
+    return kind === 'mine' ? `[Pedí a una persona: «${b.question}»; ${id}${state}.]` : `[Pregunta sobre lo que pediste: «${b.question}» (${id}${state}).]`;
+  }
   const state = b.answer
     ? `respondida: ${b.answer.what}, por ${b.answer.by}${b.answer.note ? ` («${b.answer.note}»)` : ''}`
     : b.closed
@@ -313,6 +335,7 @@ interface BriefRow {
   answered_by_name: string | null;
   answer_note: string | null;
   closed_at: string | null;
+  to_do?: boolean | null;
 }
 
 /** A decision row as the agent reads it. Pure. */
@@ -329,6 +352,7 @@ export function briefOf(r: BriefRow): DecisionBrief {
     choices,
     answer: r.answer ? { what, by: r.answered_by_name ?? 'alguien', note: r.answer_note, ...(r.answer === 'nota' ? { inWords: true as const } : {}) } : null,
     closed: !!r.closed_at,
+    ...(r.to_do ? { toDo: true as const, choices: [r.recommendation || DONE_LABEL] } : {}),
   };
 }
 
@@ -336,7 +360,7 @@ export function briefOf(r: BriefRow): DecisionBrief {
 export async function decisionBriefs(admin: SupabaseClient, ids: string[]): Promise<Map<string, DecisionBrief>> {
   const { data, error } = await admin
     .from('decisions')
-    .select('id, question, recommendation, options, recommended_option, answer, answer_option, answered_by_name, answer_note, closed_at')
+    .select('id, question, recommendation, options, recommended_option, answer, answer_option, answered_by_name, answer_note, closed_at, to_do')
     .in('id', ids.slice(0, 50))
     .returns<BriefRow[]>();
   if (error) throw error;

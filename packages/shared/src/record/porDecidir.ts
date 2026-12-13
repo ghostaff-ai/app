@@ -83,7 +83,16 @@ export interface RecordDecision {
   medios?: unknown[];
   /** The whole explanation, for who scrolls past the first view (decisionGuide.ts). */
   detalle?: string;
+  /**
+   * Not a choice but something only a person can do, or an open question (agent-pings.md, slice 2): one button,
+   * `recomienda` its words («Hecho» when left out), answered `ok` (done) or `nota` (in words). Never with
+   * `opciones`, `con_no`, `importancia` or a rule.
+   */
+  pendiente?: true;
 }
+
+/** The button of a `pendiente` that names none. */
+export const DONE_LABEL = 'Hecho';
 
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -172,6 +181,12 @@ export function readDecision(id: string, yaml: string): RecordDecision {
     if (importancia !== 'alta') throw new Error(`${DECISIONS_DIR}/${id}.yaml: \`importancia\` is alta, or left out («${importancia}»)`);
     extras.importancia = 'alta';
   }
+  if (d.pendiente != null) {
+    if (d.pendiente !== true) throw new Error(`${DECISIONS_DIR}/${id}.yaml: \`pendiente\` is true, or left out`);
+    const clash = (['opciones', 'con_no', 'importancia'] as const).find((f) => extras[f] !== undefined) ?? (regla ? 'propuesta' : undefined);
+    if (clash) throw new Error(`${DECISIONS_DIR}/${id}.yaml: a \`pendiente\` has one button, so no \`${clash}\``);
+    extras.pendiente = true;
+  }
 
   return {
     id,
@@ -245,6 +260,7 @@ export function writeDecision(d: RecordDecision): string {
   if (d.importancia) o.importancia = d.importancia;
   if (d.medios?.length) o.medios = d.medios;
   if (d.bloques?.length) o.bloques = d.bloques;
+  if (d.pendiente) o.pendiente = true;
   const yaml = stringify(o, { lineWidth: 0 });
   readDecision(d.id, yaml);
   return yaml;

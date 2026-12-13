@@ -1,5 +1,6 @@
 import {
   DECISIONS_DIR,
+  DONE_LABEL,
   fromMadridMinute,
   madridMinute,
   readDecision,
@@ -46,6 +47,8 @@ export interface DecisionUpsert {
   options: { id: string; text: string; if?: string }[];
   recommended_option: string | null;
   high_stakes: boolean;
+  /** `pendiente`: something only a person can do, one button (agent-pings.md, slice 2). */
+  to_do: boolean;
   /** What the agent drew (`bloques`), as the app draws it; null when none can be drawn. */
   blocks: Block[] | null;
   /** What to watch or look at (`medios`), as the app plays it; null when none can be. */
@@ -193,7 +196,7 @@ export function planSync(args: {
       created_on: d.creada.slice(0, 10),
       rule_proposal: d.regla?.propuesta ?? null,
       // With options, the pick's words: what an app from before options puts on its OK button.
-      recommendation: pick ? pick.texto : (d.recomienda ?? null),
+      recommendation: pick ? pick.texto : (d.recomienda ?? (d.pendiente ? DONE_LABEL : null)),
       if_yes: d.con_si ?? null,
       if_no: d.con_no ?? null,
       quote: d.cita ?? null,
@@ -202,6 +205,7 @@ export function planSync(args: {
       options: (d.opciones ?? []).map((o) => (o.con ? { id: o.id, text: o.texto, if: o.con } : { id: o.id, text: o.texto })),
       recommended_option: pick ? pick.id : null,
       high_stakes: d.importancia === 'alta',
+      to_do: d.pendiente === true,
       blocks: drawn(d.bloques),
       media: played(d.medios),
       detail: d.detalle ?? null,

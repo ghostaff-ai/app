@@ -46,7 +46,7 @@ const STEP = step('Retomando', 'decision');
 export function wakeLine(briefs: DecisionBrief[], mayBeDone: boolean): string {
   const answered = briefs.map((b) => decisionLine(b, 'mine', b.question)).join(' ');
   return (
-    `[Ghostaff: acaban de responder a lo que pediste decidir. ${answered} ` +
+    `[Ghostaff: acaban de responder a lo que pediste${briefs.every((b) => b.toDo) ? '' : ' decidir'}. ${answered} ` +
     (mayBeDone ? 'Si ya lo hiciste sin esperar, porque ahí decides tú, no lo repitas con un OK: ya está hecho; con un no, páralo o deshaz lo que aún puedas. Si no lo habías hecho: ' : '') +
     `${mayBeDone ? 'sigue' : 'Sigue'} ahora con lo que dependía de esa respuesta, sin repetirla: hazlo si puedes, o di en una o dos frases qué vas a hacer y cuándo. ` +
     (briefs.some((b) => b.answer?.inWords)
@@ -135,6 +135,7 @@ interface DueRow {
   answered_by_name: string | null;
   answer_note: string | null;
   closed_at: string | null;
+  to_do: boolean | null;
   origin: { thread_id: string; reply_to: string | null } | null;
 }
 
@@ -159,7 +160,7 @@ export function supabaseWakeStore(admin: SupabaseClient): DecisionWakeStore {
       const { data, error } = await admin
         .from('decisions')
         .select(
-          'id, agent_id, question, recommendation, options, recommended_option, answer, answer_option, answered_by, answered_by_name, answer_note, closed_at, origin:messages!origin_message(thread_id, reply_to)',
+          'id, agent_id, question, recommendation, options, recommended_option, answer, answer_option, answered_by, answered_by_name, answer_note, closed_at, to_do, origin:messages!origin_message(thread_id, reply_to)',
         )
         .not('answer', 'is', null)
         .not('written_back_at', 'is', null)
@@ -219,7 +220,7 @@ export function supabaseRunWakeStore(admin: SupabaseClient): RunWakeStore {
     async due(limit) {
       const { data, error } = await admin
         .from('decisions')
-        .select('id, agent_id, question, recommendation, options, recommended_option, answer, answer_option, answered_by_name, answer_note, closed_at')
+        .select('id, agent_id, question, recommendation, options, recommended_option, answer, answer_option, answered_by_name, answer_note, closed_at, to_do')
         .not('answer', 'is', null)
         .not('answered_by', 'is', null)
         .not('written_back_at', 'is', null)

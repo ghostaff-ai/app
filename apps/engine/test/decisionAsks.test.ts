@@ -1,4 +1,4 @@
-import { readDecision } from '@ghostaff/shared/record';
+import { readDecision, writeDecision } from '@ghostaff/shared/record';
 import { describe, expect, it } from 'vitest';
 import { briefOf, decisionFromInput, decisionToolSpec, decisionLine, type DecisionOpener, proposeDecision, withdrawDecision } from '../src/decisionAsks';
 import { toTurns } from '../src/chat';
@@ -47,6 +47,28 @@ describe('pedir_decision', () => {
     );
     expect(d).toMatchObject({ area: 'marketing', tipo: 'cuando-publicar', propone: 'redes', creada: '2026-11-25', recomienda: 'lunes', importancia: 'alta' });
     expect(d.opciones).toHaveLength(2);
+  });
+
+  it('builds a «Pendiente de ti»: one button, «Hecho» by default, read back by the record', () => {
+    const d = decisionFromInput({ pregunta: '¿Pruebas la beta en tu móvil?', contexto: 'Faltan tres pruebas a mano.', tipo: 'prueba-a-mano', pendiente: true }, who);
+    expect(d).toMatchObject({ pendiente: true, recomienda: 'Hecho' });
+    expect(readDecision('x', writeDecision({ id: 'x', ...d }))).toMatchObject({ pendiente: true, recomienda: 'Hecho' });
+    expect(() => decisionFromInput({ pregunta: '¿X?', contexto: 'c', tipo: 't', pendiente: true, con_no: 'Nada.' }, who)).toThrow(/un solo botón.*con_no/);
+    expect(() => decisionFromInput({ pregunta: '¿X?', contexto: 'c', tipo: 't', pendiente: true, importancia: 'alta' }, who)).toThrow(/importancia/);
+    expect(() => decisionFromInput({ pregunta: '¿X?', contexto: 'c', tipo: 't' }, who)).toThrow(/recomienda/);
+    expect(decisionToolSpec().input_schema.required).not.toContain('recomienda');
+  });
+
+  it('tells the agent what came of what it asked a person to do', () => {
+    const row = { id: 'd9', question: '¿Pruebas la beta?', recommendation: 'Hecho', options: [], recommended_option: null, answer_option: null, closed_at: null, to_do: true };
+    const done = briefOf({ ...row, answer: 'ok', answered_by_name: 'Álvaro', answer_note: null });
+    expect(done.choices).toEqual(['Hecho']);
+    expect(decisionLine(done, 'mine', '')).toBe('[Pedí a una persona: «¿Pruebas la beta?»; hecho, según Álvaro.]');
+    expect(wakeLine([done], false)).toContain('acaban de responder a lo que pediste. [Pedí a una persona');
+    const words = briefOf({ ...row, answer: 'nota', answered_by_name: 'Álvaro', answer_note: 'Falla el login' });
+    expect(decisionLine(words, 'mine', '')).toBe('[Pedí a una persona: «¿Pruebas la beta?»; contestado por Álvaro: «Falla el login».]');
+    const waiting = briefOf({ ...row, answer: null, answered_by_name: null, answer_note: null });
+    expect(decisionLine(waiting, 'mine', '')).toBe('[Pedí a una persona: «¿Pruebas la beta?»; id d9; todavía pendiente.]');
   });
 
   it('refuses what the reader would refuse, in words the model can fix from', () => {

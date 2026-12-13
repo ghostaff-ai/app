@@ -64,6 +64,12 @@ describe('planSync', () => {
     });
   });
 
+  it('carries a «Pendiente de ti», «Hecho» on its button when the file names none', () => {
+    const plan = planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: yaml('pendiente: true\n') }], existing: [], commit: 'abc', now });
+    expect(plan.upserts[0]).toMatchObject({ to_do: true, recommendation: 'Hecho' });
+    expect(planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: yaml() }], existing: [], commit: 'abc', now }).upserts[0]).toMatchObject({ to_do: false });
+  });
+
   it('writes empty parts when the file has none', () => {
     const plan = planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: yaml() }], existing: [], commit: 'abc', now });
     expect(plan.upserts[0]).toMatchObject({ recommendation: null, sources: [], due_on: null });
