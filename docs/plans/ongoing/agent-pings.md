@@ -1,8 +1,8 @@
 # When an agent pings a person, and named avisos it fires
 
 **Priority:** high — Álvaro (2026-12-13) finds «Te ha contestado» on every agent turn too noisy; the Releaser alone sent him 12 pushes in five hours on 2026-12-12
-**Gate:** the «when it pings» picks below wait for a founder's `go`; avisos are decided, and their first one (the Releaser's release) waits for [agents-run-ci.md](../ready/agents-run-ci.md)
-**Next:** a founder's answer to the open picks below, then a design of the per-message level in the engine's tools and `messages_notify`
+**Gate:** none; the first aviso (the Releaser's release) waits for [agents-run-ci.md](../ready/agents-run-ci.md)
+**Next:** slice 1 (the levels, the night hold, failures, a decision due within a day) and the SIN NOVEDAD leak, in parallel; then slice 2 (the «Pendiente de ti» card) and slice 3 (avisos)
 
 ## Why
 
@@ -28,7 +28,7 @@ An aviso is a named notification that belongs to an agent, e.g. the Releaser's �
 
 Built on `push_outbox` (a new kind or `notice` with the aviso's key) and `wants_push`, as every push kind must be.
 
-## When an agent pings (proposed, waiting for a founder's `go`)
+## When an agent pings (decided, Álvaro 2026-12-13: «go to ur decisions»)
 
 Each agent message carries one level, which the agent picks and the platform enforces:
 
@@ -37,7 +37,7 @@ Each agent message carries one level, which the agent picks and the platform enf
 - **Informa:** status, a report, progress. No push: the chat's unread dot, and a count in the daily summary («Releaser: 12 novedades»).
 - **Aviso:** one of its avisos, above.
 
-Open picks (the proposed answer first; rewrite this section with what a founder takes):
+Decided, every pick as proposed:
 
 1. **The rule:** the four levels above. Rejected: today's push on every message (the noise), and pushing only decisions (misses a question in the chat or a step only a person can take, like the Releaser's hand test on a phone).
 2. **«Te necesita» is also a card in Decisiones:** a decision when there are options, else a «Pendiente de ti» card with «Hecho». Decisiones becomes «what is yours to do», not only «what is yours to choose». Build the push first, the card second.
@@ -45,3 +45,11 @@ Open picks (the proposed answer first; rewrite this section with what a founder 
 4. **Night:** «Te necesita» sent between 23:00 and the person's summary hour is held until then (the «hold» of [notification-quiet-hours.md](notification-quiet-hours.md)); «Contesta» always goes, since the person is waiting for it.
 5. **Failures:** «No ha podido acabar» pushes only when a person was waiting; an unattended run's failure goes into the summary, and pushes owners when it fails three times in a row.
 6. **Default when the agent picks nothing:** «Contesta» for a turn a person started, «Informa» for one the clock or an event started. The agents' instructions (`composePrompt` and the chat's system prompt) explain the levels, with the Releaser's day as the example of what not to do.
+7. **The SIN NOVEDAD leak** is fixed on its own, as a bug, before the levels.
+
+## Order
+
+1. **Slice 1, the levels.** Each agent message stores its level; `messages_notify` pushes only Contesta (to the person waiting) and Te necesita; Informa pushes nobody and is counted in the daily summary; the wording follows the level; Te necesita between 23:00 and the person's summary hour is held; failures as decision 5; a decision due within a day pushes at once; the defaults and the agents' instructions as decision 6. The previous app keeps working: an unknown level reads as today's behaviour.
+2. **The SIN NOVEDAD leak**, alongside slice 1: a message whose text ends in or carries the marker with other text must not post or push.
+3. **Slice 2, «Pendiente de ti».** Te necesita without options opens a card in Decisiones with «Hecho», which wakes the agent like an answered decision.
+4. **Slice 3, avisos.** Their table, the tool that proposes one and the one that fires it, the rows in Notificaciones, and `wants_push` for them; the Releaser's «Release publicada» once it runs on our runner.
