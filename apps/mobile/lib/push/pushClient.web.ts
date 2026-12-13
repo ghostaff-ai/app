@@ -27,3 +27,5 @@ export function onTap(_cb: (data: PushData) => void): () => void {
 }
 
 export function setForegroundFilter(_hide: (data: PushData) => boolean): void {}
+
+export async function dismissRoute(_route: string): Promise<void> {}

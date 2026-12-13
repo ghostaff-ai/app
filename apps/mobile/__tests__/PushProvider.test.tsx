@@ -19,6 +19,7 @@ const mockClient = {
   deviceToken: jest.fn(async (): Promise<Device | null> => ({ token: 'tok-1', platform: 'ios', apnsEnvironment: 'sandbox', bundleId: 'ai.ghostaff.app.dev' })),
   tap: null as ((d: PushData) => void) | null,
   hide: null as ((d: PushData) => boolean) | null,
+  dismissRoute: jest.fn(async (_route: string) => {}),
 };
 
 jest.mock('@/lib/push/pushClient', () => ({
@@ -34,6 +35,7 @@ jest.mock('@/lib/push/pushClient', () => ({
   setForegroundFilter: (hide: (d: PushData) => boolean) => {
     mockClient.hide = hide;
   },
+  dismissRoute: (route: string) => mockClient.dismissRoute(route),
 }));
 
 const mockServices = {
@@ -84,8 +86,21 @@ jest.mock('expo-router', () => ({
   },
 }));
 
-// Loaded for real only by the block that reads a push's data, which uses none of it.
-jest.mock('expo-notifications', () => ({}));
+// Loaded for real only by the blocks that read a push's data and clear presented ones.
+const mockPresented = {
+  list: [] as unknown[],
+  dismissed: [] as string[],
+  failList: false,
+};
+jest.mock('expo-notifications', () => ({
+  getPresentedNotificationsAsync: async () => {
+    if (mockPresented.failList) throw new Error('no notification centre');
+    return mockPresented.list;
+  },
+  dismissNotificationAsync: async (id: string) => {
+    mockPresented.dismissed.push(id);
+  },
+}));
 
 jest.mock('@react-native-google-signin/google-signin', () => ({
   GoogleSignin: { configure: () => {}, signOut: async () => {} },
@@ -280,6 +295,95 @@ describe('the foreground filter', () => {
 
     await act(async () => push?.setOnScreen(null));
     expect(mockClient.hide?.({ kind: 'reply', orgId: 'org-1', route: '/chat/agent-1' })).toBe(false);
+  });
+});
+
+describe('opening a chat clears its pushes', () => {
+  // Opening the chat a push points at takes that push, and every other for the
+  // same chat, off the phone's notification centre; returning to the app on
+  // that chat does it again, for those that came while it was in the background.
+  it('clears the pushes of the chat that comes on screen', async () => {
+    mockSession = signedIn;
+    await render(tree());
+    await waitFor(() => expect(mockClient.hide).not.toBeNull());
+    mockClient.dismissRoute.mockClear();
+
+    await act(async () => push?.setOnScreen('/chat/agent-1'));
+    expect(mockClient.dismissRoute).toHaveBeenCalledWith('/chat/agent-1');
+
+    mockClient.dismissRoute.mockClear();
+    await act(async () => push?.setOnScreen(null));
+    expect(mockClient.dismissRoute).not.toHaveBeenCalled();
+  });
+
+  it('leaving a screen keeps the route of one opened over it', async () => {
+    mockSession = signedIn;
+    await render(tree());
+    await waitFor(() => expect(mockClient.hide).not.toBeNull());
+    await act(async () => push?.setOnScreen('/decisiones'));
+    await act(async () => push?.setOnScreen('/chat/agent-1'));
+    await act(async () => push?.leaveScreen('/decisiones'));
+    expect(mockClient.hide?.({ kind: 'reply', orgId: 'org-1', route: '/chat/agent-1' })).toBe(true);
+
+    await act(async () => push?.leaveScreen('/chat/agent-1'));
+    expect(mockClient.hide?.({ kind: 'reply', orgId: 'org-1', route: '/chat/agent-1' })).toBe(false);
+  });
+
+  it('clears them again when the app comes back on that chat', async () => {
+    const { AppState } = jest.requireActual<typeof import('react-native')>('react-native');
+    const listeners: ((s: string) => void)[] = [];
+    const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, l: (s: string) => void) => {
+      listeners.push(l);
+      return { remove: () => {} };
+    }) as never);
+    try {
+      mockSession = signedIn;
+      await render(tree());
+      await waitFor(() => expect(mockClient.hide).not.toBeNull());
+      await act(async () => push?.setOnScreen('/chat/agent-1'));
+      mockClient.dismissRoute.mockClear();
+
+      await act(async () => listeners.forEach((l) => l('active')));
+      expect(mockClient.dismissRoute).toHaveBeenCalledWith('/chat/agent-1');
+
+      mockClient.dismissRoute.mockClear();
+      await act(async () => push?.setOnScreen(null));
+      await act(async () => listeners.forEach((l) => l('active')));
+      expect(mockClient.dismissRoute).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe('dismissing the presented pushes of a route', () => {
+  const { dismissRoute } = jest.requireActual<typeof import('@/lib/push/pushClient')>('@/lib/push/pushClient');
+  const presented = (identifier: string, data: object) => ({
+    request: { identifier, content: { data }, trigger: { type: 'push' } },
+  });
+
+  beforeEach(() => {
+    mockPresented.list = [];
+    mockPresented.dismissed = [];
+    mockPresented.failList = false;
+  });
+
+  it("removes every push of that chat and leaves the others", async () => {
+    mockPresented.list = [
+      presented('a', { kind: 'reply', orgId: 'org-1', route: '/chat/agent-1' }),
+      presented('b', { kind: 'reply', orgId: 'org-1', route: '/chat/agent-2' }),
+      presented('c', { kind: 'reply', orgId: 'org-1', route: '/chat/agent-1' }),
+      presented('d', { kind: 'daily', route: '/decisiones' }),
+      presented('e', { kind: 'other' }),
+    ];
+    await dismissRoute('/chat/agent-1');
+    expect(mockPresented.dismissed).toEqual(['a', 'c']);
+  });
+
+  it('never throws when the phone cannot list them', async () => {
+    mockPresented.failList = true;
+    await expect(dismissRoute('/decisiones')).resolves.toBeUndefined();
+    expect(mockPresented.dismissed).toEqual([]);
   });
 });
 

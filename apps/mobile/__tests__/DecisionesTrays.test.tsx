@@ -43,6 +43,8 @@ jest.mock('expo-router', () => {
   const { useEffect } = require('react');
   return { useFocusEffect: (f: () => void | (() => void)) => useEffect(f, [f]), router: { push: jest.fn(), navigate: jest.fn() }, Link: ({ children }: { children: unknown }) => children };
 });
+const mockSetOnScreen = jest.fn();
+jest.mock('@/lib/push/PushProvider', () => ({ usePush: () => ({ setOnScreen: mockSetOnScreen, leaveScreen: () => {} }) }));
 jest.mock('@/lib/tabs', () => ({ useTabScreenTop: () => 0, useTabBarSpace: () => 0, setTabBarHidden: jest.fn() }));
 jest.mock('@/lib/layout', () => ({ ...jest.requireActual('@/lib/layout'), useIsDesktop: () => false }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o' } }) }));
@@ -80,5 +82,14 @@ describe('Decisiones with trays', () => {
     await render(<Decisiones />);
     expect(await screen.findByTestId('deck')).toHaveTextContent('1 en el mazo');
     expect(screen.queryByTestId('tray-row-radar')).toBeNull();
+  });
+
+  it('clears the daily push from the phone while it is on view', async () => {
+    mockSetOnScreen.mockClear();
+    mockDecisions = [];
+    mockTrays = [];
+    await render(<Decisiones />);
+    await screen.findByText('Nada que decidir');
+    expect(mockSetOnScreen).toHaveBeenCalledWith('/decisiones');
   });
 });

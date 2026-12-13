@@ -10,6 +10,7 @@ import { useDeck } from '@/lib/hooks/useDecisions';
 import { useTrays } from '@/lib/hooks/useTrays';
 import { useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
+import { usePush } from '@/lib/push/PushProvider';
 import { setTabBarHidden, useTabBarSpace, useTabScreenTop } from '@/lib/tabs';
 import { GHOSTS, isGhostId } from '@/lib/team';
 
@@ -41,6 +42,14 @@ export default function Decisiones() {
       void reload();
       void reloadTrays();
     }, [reload, reloadTrays]),
+  );
+  // On view, Decisiones clears the daily push that points at it.
+  const { setOnScreen, leaveScreen } = usePush();
+  useFocusEffect(
+    useCallback(() => {
+      setOnScreen('/decisiones');
+      return () => leaveScreen('/decisiones');
+    }, [setOnScreen, leaveScreen]),
   );
   // While a card is in focus the tab bar steps aside; leaving the tab brings it back.
   useFocusEffect(
