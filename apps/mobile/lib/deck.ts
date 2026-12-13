@@ -71,7 +71,7 @@ export function pickLabel(d: Decision): string {
   if (d.kind === RULE_KIND) return 'Firmar la regla';
   const pick = d.options.find((o) => o.id === d.recommendedOption);
   if (pick) return pick.text;
-  return d.recommendation?.trim() || 'OK';
+  return d.recommendation?.trim() || (d.toDo ? 'Hecho' : 'OK');
 }
 
 /** One way to answer a card: its button's words, what it sends, and whether it is the agent's pick. */
@@ -91,6 +91,8 @@ export interface Choice {
  * give the pick away.
  */
 export function choicesOf(d: Decision): Choice[] {
+  // «Pendiente de ti» (agent-pings.md, slice 2): one button, done; anything else is said in words.
+  if (d.toDo) return [{ label: pickLabel(d), answer: 'ok', pick: true, ...(d.ifYes ? { if: d.ifYes } : {}) }];
   if (d.options.length) {
     return d.options.map((o) => ({
       label: o.text,
@@ -141,6 +143,7 @@ export function barOf(d: Decision): { left: BarButton | null; right: BarButton; 
     return { left: button(no, false), right: button(ok, true), sheet: [] };
   }
   const choices = choicesOf(d);
+  if (d.toDo) return { left: null, right: button(choices[0]!, true), sheet: [] };
   if (d.kind === RULE_KIND) {
     const [no, ok] = choices as [Choice, Choice];
     return { left: button(no, false), right: { ...button(ok, true, 'Firmar'), accessibilityLabel: 'Firmar la regla' }, sheet: [] };

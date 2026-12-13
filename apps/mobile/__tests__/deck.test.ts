@@ -31,6 +31,19 @@ const d = (id: string, more: Partial<Decision> = {}): Decision => ({
 
 const answered: NonNullable<Decision['answer']> = { answer: 'ok', byName: 'Ana', at: '2026-11-21T10:00:00Z', note: null, signedText: null, source: 'app', option: null, writtenBackAt: null };
 
+describe('a «Pendiente de ti»', () => {
+  it('offers one answer, done, on the main button, and reads it back as «Hecho»', () => {
+    const todo = d('t', { toDo: true });
+    expect(pickLabel(todo)).toBe('Hecho');
+    expect(choicesOf(todo)).toEqual([{ label: 'Hecho', answer: 'ok', pick: true }]);
+    const bar = barOf(todo);
+    expect(bar.left).toBeNull();
+    expect(bar.right).toMatchObject({ key: 'ok', label: 'Hecho', primary: true });
+    expect(swipeRight(todo)).toMatchObject({ answer: 'ok' });
+    expect(answeredLabel(todo, { answer: 'ok' })).toBe('Hecho');
+  });
+});
+
 describe('the decision deck', () => {
   it('brings a card back tomorrow at 8:00', () => {
     const t = tomorrowMorning(new Date(2026, 10, 30, 22, 15));

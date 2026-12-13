@@ -25,6 +25,7 @@ import { DARK } from '@/lib/theme';
 function asksLine(card: Decision): string {
   if (card.proposal) return 'propone para su foto';
   if (card.action) return 'pide tu OK';
+  if (card.toDo) return 'te pide';
   return card.kind === RULE_KIND ? 'propone una regla' : 'te pregunta';
 }
 
@@ -108,7 +109,7 @@ export function CardBody({
           <Text testID="pick-line" className="mt-3 text-center text-[15px] leading-[22px] text-ink">
             Importante: elige tú primero, y luego verás qué recomendaba {asker.name}.
           </Text>
-        ) : plainDecision && (card.recommendation || card.recommendedOption) ? (
+        ) : plainDecision && !card.toDo && (card.recommendation || card.recommendedOption) ? (
           <Text testID="pick-line" className="mt-3 text-center text-[15px] leading-[22px] text-muted">
             Te recomiendo <Text className="font-semibold text-ink">{pickLabel(card)}</Text>
           </Text>
@@ -123,7 +124,11 @@ export function CardBody({
 
         {card.media?.length && plainDecision ? <CardMediaView card={{ kind: 'decision', id: card.id }} media={card.media} height={mediaHeight(room)} /> : null}
 
-        {!hasOptions && (card.ifYes || card.ifNo) ? (
+        {card.toDo && card.ifYes ? (
+          <View className="mt-6 flex-row gap-2.5">
+            <Outcome title="Cuando esté hecho" body={card.ifYes} />
+          </View>
+        ) : !card.toDo && !hasOptions && (card.ifYes || card.ifNo) ? (
           <View className="mt-6 flex-row gap-2.5">
             <Outcome title={isRule ? 'Si la firmas' : 'Con el sí'} body={card.ifYes} />
             <Outcome title="Con el no" body={card.ifNo} />

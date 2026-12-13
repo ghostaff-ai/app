@@ -69,6 +69,16 @@ describe('readDecision', () => {
   });
 });
 
+describe('a «Pendiente de ti» (pendiente)', () => {
+  it('reads one button, and refuses what would give it a second', () => {
+    expect(readDecision('rel', `${FILE}pendiente: true\nrecomienda: Hecho\n`)).toMatchObject({ pendiente: true, recomienda: 'Hecho' });
+    expect(() => readDecision('rel', `${FILE}pendiente: si\n`)).toThrow(/pendiente/);
+    expect(() => readDecision('rel', `${FILE}pendiente: true\ncon_no: Nada.\n`)).toThrow(/one button.*con_no/);
+    expect(() => readDecision('rel', `${FILE}pendiente: true\nimportancia: alta\n`)).toThrow(/importancia/);
+    expect(() => readDecision('rel', `${RULE}pendiente: true\n`)).toThrow(/propuesta/);
+  });
+});
+
 describe('writeAnswer', () => {
   it('adds the answer and keeps comments', () => {
     const out = writeAnswer(FILE, 'seo-glosario', { decision: 'no', por: 'Álvaro', fecha: '2026-11-12 10:00', nota: ' mejor no ' });

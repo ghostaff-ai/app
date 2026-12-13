@@ -139,6 +139,11 @@ export interface Decision {
   recommendedOption: string | null;
   /** `importancia: alta`: no swipe, and the pick hidden until the person chooses. */
   highStakes: boolean;
+  /**
+   * «Pendiente de ti» (agent-pings.md, slice 2): not a choice but something only a person can do, or an open
+   * question. One button, `recommendation` its words; answered OK (done) or in words.
+   */
+  toDo?: boolean;
   agent: DecisionAgent | null;
   answer: DecisionAnswer | null;
   closedAt: string | null;
