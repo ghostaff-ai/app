@@ -37,6 +37,7 @@ import { PUSH_RULES, recordDir } from './guard';
 import { outboxDir, outboxNote, readOutbox } from './outbox';
 import { servePastRuns } from './pastRuns';
 import { hitLimit, notRestoredNote, restoreState, saveState, sessionIdOf } from './resume';
+import { pushAsRoot, type RootPush, sealArgs, sparseCloneArgs, sparseSetArgs } from './sparse';
 import { type RepoCredential, serveTokens } from './tokens';
 import {
   accountRefused,
@@ -358,6 +359,26 @@ async function main(): Promise<number> {
     ]),
   ]);
   const tokens = await serveTokens(credentials, (token) => secrets.push(token), (e) => console.error('repo token not renewed', crashText(e, secrets)));
+  /**
+   * Root's push of a record cloned in part (sparse.ts): a fresh token, given to git in its environment (root's
+   * /proc/<pid>/environ, which the agent cannot read; an argument it could), never through the agent's helper.
+   */
+  const pushRecord = async (dir: string): Promise<RootPush> => {
+    let token = spec.record.token;
+    const fresh = await callEngine(`/runs/${run}/record-token`, { nonce }).catch(() => null);
+    if (fresh?.ok) {
+      token = ((await fresh.json()) as { token: string }).token;
+      secrets.push(token);
+    }
+    const env = {
+      HOME: '/root', PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8', GIT_TERMINAL_PROMPT: '0',
+      GIT_CONFIG_COUNT: '3',
+      GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: dir,
+      GIT_CONFIG_KEY_1: 'credential.helper', GIT_CONFIG_VALUE_1: '',
+      GIT_CONFIG_KEY_2: 'http.extraHeader', GIT_CONFIG_VALUE_2: `Authorization: Basic ${Buffer.from(`${spec.record.username}:${token}`).toString('base64')}`,
+    };
+    return pushAsRoot((args) => output('git', args, { cwd: dir, env }), spec.author);
+  };
   const google = spec.google ? serveGoogleToken(spec.google, ids.gid) : null;
   // Earlier runs for the agent's `ghostaff` command, asked of the engine with this run's nonce.
   const past = await servePastRuns(
@@ -401,7 +422,18 @@ async function main(): Promise<number> {
     await git(['config', '--global', 'credential.useHttpPath', 'true']);
     await git(['config', '--global', 'push.default', 'current']);
     const record = recordDir(ids.home);
-    await git(['clone', '--quiet', spec.record.cloneUrl, record]);
+    const sparse = spec.record.paths ?? null;
+    if (sparse) {
+      // Only the agent's paths, sealed, and then the record's credential is withdrawn (sparse.ts).
+      await git(sparseCloneArgs(spec.record.cloneUrl, record));
+      const inRecord = asAgent(ids, env, record);
+      await inRecord(sparseSetArgs(sparse));
+      await inRecord(['checkout', '--quiet', await output('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { uid: ids.uid, gid: ids.gid, env, cwd: record })]);
+      for (const args of sealArgs()) await inRecord(args);
+      credentials.delete(credentialKeyOf(spec.record.cloneUrl));
+    } else {
+      await git(['clone', '--quiet', spec.record.cloneUrl, record]);
+    }
     if (existsSync(join(record, '.githooks'))) await asAgent(ids, env, record)(['config', 'core.hooksPath', '.githooks']);
     // The other repos: one that does not clone leaves the run going without it.
     const cloned = new Set<string>();
@@ -481,7 +513,8 @@ async function main(): Promise<number> {
     const said = ok ? result.text : failureText(code, result.text);
     const missed = await sendOutbox(ids.home, ids.uid).catch((e) => `No he podido leer ~/outbox/ (${crashText(e, secrets)}).`);
     // Stopped at the subscription's limit: what it had goes to the engine, which pauses the run (resume.ts).
-    if (!ok && hitLimit(rateLimit, last)) {
+    const paused = !ok && hitLimit(rateLimit, last);
+    if (paused) {
       const stage = mkdtempSync('/tmp/ghostaff-state-');
       try {
         const gz = await saveState({ agent, repos: stateRepos, sessionId: ran.sessionId, secrets, stage });
@@ -492,16 +525,25 @@ async function main(): Promise<number> {
         rmSync(stage, { recursive: true, force: true });
       }
     }
+    // A record in part: the agent could not push, so root does, unless the run pauses with its commits saved.
+    const rootPush: RootPush | null = sparse && !paused ? await pushRecord(record).catch((e) => {
+      console.error('record not pushed', crashText(e, secrets));
+      return 'failed' as const;
+    }) : null;
+    const pushNote = rootPush === 'conflict'
+      ? 'No he podido subir mis cambios al registro: alguien cambió lo mismo mientras trabajaba. Siguen en mi clon, sin subir.'
+      : rootPush === 'failed' ? 'No he podido subir mis cambios al registro.' : null;
     const pushedWork = await workLeft(ids, env, spec.author, startedAt, stateRepos).catch((e) => {
       console.error('pushed work not read', crashText(e, secrets));
       return false;
     });
+    const notes = [missed, pushNote].filter(Boolean);
     await report({
-      ok,
+      ok: ok && !pushNote,
       pushedWork,
-      // Said only when an audio didn't go out; a «SIN NOVEDAD» with it stops being one.
-      text: missed ? [said && said.trim() !== NOTHING_NEW ? said : null, missed].filter(Boolean).join('\n\n') : said,
-      noteworthy: !ok || noteworthy(result.text) || opened.length > 0 || !!missed,
+      // Said only when an audio didn't go out or the record wasn't pushed; a «SIN NOVEDAD» with it stops being one.
+      text: notes.length ? [said && said.trim() !== NOTHING_NEW ? said : null, ...notes].filter(Boolean).join('\n\n') : said,
+      noteworthy: !ok || noteworthy(result.text) || opened.length > 0 || notes.length > 0,
       decisions: opened,
       usage,
       rateLimit,
@@ -509,7 +551,7 @@ async function main(): Promise<number> {
       model: spec.model,
       ...endingOf(last),
     });
-    return ok ? 0 : 1;
+    return ok && !pushNote ? 0 : 1;
   } finally {
     anthropic.close();
     tokens.close();
