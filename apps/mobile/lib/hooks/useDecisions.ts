@@ -1,5 +1,5 @@
 import { describeError, withTimeout } from '@ghostaff/shared';
-import type { Decision } from '@ghostaff/shared';
+import type { Answer, Decision } from '@ghostaff/shared';
 import { RULE_KIND } from '@ghostaff/shared';
 import {
   answerDecision,
@@ -211,7 +211,7 @@ export function useCard(orgId: string | null, kind: CardKind, id: string | undef
  * What the person did to the last card, so it can be undone (an OK card's «Aprobar» or «No» cannot: it has run).
  * `next` passed it over to the end of today's queue (empresa-equipo-decision.md, decision 7).
  */
-export type DeckMove = { decision: Decision; kind: 'ok' | 'no' | 'later' | 'next'; option?: string };
+export type DeckMove = { decision: Decision; kind: Answer | 'later' | 'next'; option?: string };
 
 /** The person's words to the agent and a rule's text as signed, given with an answer. */
 export type AnswerWords = { note?: string; signedText?: string };

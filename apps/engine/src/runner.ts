@@ -1114,7 +1114,9 @@ export function composePrompt(p: {
   } else if (p.answered) {
     parts.push(
       'Te ha lanzado una respuesta: acaban de responder en Ghostaff a lo que pediste decidir, en <respuesta>. ' +
-        'Sigue ahora con lo que dependía de ella, sin volver a preguntarlo: haz lo que dice la respuesta (la nota también cuenta: es una corrección o un matiz), ' +
+        'Sigue ahora con lo que dependía de ella, sin volver a preguntarlo: haz lo que dice la respuesta (la nota también cuenta: es una corrección o un matiz; ' +
+        'si la respondieron con sus palabras, ni sí ni no, esas palabras son la respuesta: léelas enteras y haz lo que dicen, ' +
+        'y solo si aún falta algo que esa persona decide pide otra decisión, más concreta), ' +
         `o deja escrito qué harás y cuándo. Tu tarea habitual (${usual}) es tu contexto; no la hagas entera salvo que la respuesta lo pida.\n` +
         'Tu último mensaje llega a cada persona que trabaja contigo, en su chat contigo en Ghostaff: escríbelo para ellas, con la forma de arriba. ' +
         `Si ya lo habías hecho, o no queda nada que hacer ni que contar, tu último mensaje es exactamente \`${NOTHING_NEW}\`, sin nada más, y no les llega nada.\n` +

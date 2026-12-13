@@ -1,3 +1,4 @@
+import type { Answer } from '../models';
 import type { RecordAnswer, RecordDecision } from './porDecidir';
 
 // The history of answers to agents' decisions, `agentes/historial-decisiones.csv`
@@ -11,7 +12,8 @@ export interface HistoryRow {
   fecha: string;
   agente: string;
   tipo: string;
-  decision: 'ok' | 'no';
+  /** `nota`, answered with words: never an OK toward autonomy. */
+  decision: Answer;
   conNota: boolean;
   dias: number;
   id: string;

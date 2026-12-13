@@ -1,4 +1,4 @@
-import { type Decision, RULE_KIND } from '@ghostaff/shared';
+import { type Answer, type Decision, RULE_KIND } from '@ghostaff/shared';
 import type { Href } from 'expo-router';
 
 // The decision deck's small rules (docs/plans/ongoing/three-tabs.md, decision
@@ -77,7 +77,7 @@ export function pickLabel(d: Decision): string {
 /** One way to answer a card: its button's words, what it sends, and whether it is the agent's pick. */
 export interface Choice {
   label: string;
-  answer: 'ok' | 'no';
+  answer: Answer;
   option?: string;
   pick: boolean;
   /** What happens with it, in one sentence, when the agent said. */
@@ -169,8 +169,15 @@ export function barOf(d: Decision): { left: BarButton | null; right: BarButton; 
   return { left: button(no, false), right: button(yes, !d.highStakes, 'Sí'), sheet: [] };
 }
 
-/** The words for an answer once given: the option, or «no», or the pick. */
+/**
+ * A decision answered with the person's own words, sent from the box (Álvaro, 2026-12-13): neither yes nor no, the
+ * words are the answer. Only a decision takes it; an action or a photo's proposal is yes or no.
+ */
+export const IN_WORDS: Choice = { label: 'Con tus palabras', answer: 'nota', pick: false };
+
+/** The words for an answer once given: the option, or «no», or the pick, or that it was in words. */
 export function answeredLabel(d: Decision, c: Pick<Choice, 'answer' | 'option'>): string {
+  if (c.answer === 'nota') return 'con tus palabras';
   if (c.option) return d.options.find((o) => o.id === c.option)?.text ?? c.option;
   return c.answer === 'no' ? 'no' : pickLabel(d);
 }

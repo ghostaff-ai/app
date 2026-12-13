@@ -1,5 +1,5 @@
 import { isMap, parse, parseDocument, stringify } from 'yaml';
-import { RULE_KIND } from '../models';
+import { type Answer, RULE_KIND } from '../models';
 
 // The decision files an agent leaves for a person: one YAML file per decision
 // in the record's `por-decidir/`. The format is Órdago's
@@ -11,7 +11,8 @@ import { RULE_KIND } from '../models';
 export const DECISIONS_DIR = 'por-decidir';
 
 export interface RecordAnswer {
-  decision: 'ok' | 'no';
+  /** `nota`: answered with words, neither yes nor no; `nota` holds them (por-decidir/README.md, «Responder con palabras»). */
+  decision: Answer;
   /** Who answered, as they sign (`Álvaro`). */
   por: string;
   /** `YYYY-MM-DD HH:mm`, Madrid time, as the panel writes it. */
@@ -121,7 +122,9 @@ export function readDecision(id: string, yaml: string): RecordDecision {
   const r = d.respuesta as Record<string, unknown> | null | undefined;
   let respuesta: RecordAnswer | undefined;
   if (r) {
-    if (r.decision !== 'ok' && r.decision !== 'no') throw new Error(`${DECISIONS_DIR}/${id}.yaml: \`respuesta.decision\` must be ok or no`);
+    if (r.decision !== 'ok' && r.decision !== 'no' && r.decision !== 'nota') {
+      throw new Error(`${DECISIONS_DIR}/${id}.yaml: \`respuesta.decision\` must be ok, no or nota`);
+    }
     respuesta = { decision: r.decision, por: text(r.por, 'respuesta.por', id), fecha: text(r.fecha, 'respuesta.fecha', id) };
     if (typeof r.nota === 'string' && r.nota.trim()) respuesta.nota = r.nota.trim();
     if (typeof r.texto === 'string' && r.texto.trim()) respuesta.texto = r.texto.trim();
@@ -266,6 +269,10 @@ export function writeAnswer(yaml: string, id: string, answer: RecordAnswer): str
   if (current.respuesta) throw new Error(`${DECISIONS_DIR}/${id}.yaml already has an answer`);
   if (answer.texto != null && !current.regla) throw new Error('Only a rule carries signed text.');
   if (current.regla && answer.decision === 'ok' && !answer.texto?.trim()) throw new Error('A rule is signed with its text.');
+  if (answer.decision === 'nota') {
+    if (!answer.nota?.trim()) throw new Error('An answer in words carries them.');
+    if (answer.opcion != null) throw new Error('An answer in words chooses no option.');
+  }
   if (answer.opcion != null) {
     if (!current.opciones?.some((o) => o.id === answer.opcion)) throw new Error(`Not one of the options: ${answer.opcion}`);
     // `decision` stays what the panel and the history read: ok is the agent's pick.

@@ -1,4 +1,4 @@
-import type { Decision } from '@ghostaff/shared';
+import type { Answer, Decision } from '@ghostaff/shared';
 import { answerDecision, answerPhotoProposal, decideAction, type EngineAccess } from '@ghostaff/shared/services';
 import { supabase } from './supabase';
 
@@ -7,15 +7,17 @@ import { supabase } from './supabase';
  * answered: the deck, or the card's own screen (card-screen.md, PR 1). An agent's action and a
  * photo's proposal go through the engine, as the person, and run at once; a decision is written
  * in the database, and the sync hands it to the agent. «Más tarde» is the deck's, not an answer.
+ * A decision also takes `nota`: the person's words as the answer, given as its note.
  */
 export async function answerCard(
   engine: EngineAccess | null,
   card: Decision,
-  kind: 'ok' | 'no',
+  kind: Answer,
   option?: string,
   /** A decision's: the person's words to the agent, and a rule's text as signed. */
   words: { note?: string; signedText?: string } = {},
 ): Promise<void> {
+  if (kind === 'nota' && (card.proposal || card.action)) throw new Error('Esto se responde con sí o no.');
   if (card.proposal) {
     await answerPhotoProposal(signedIn(engine), card.proposal.agentId, card.proposal.title, kind === 'ok' ? 'add' : 'decline');
   } else if (card.action) {

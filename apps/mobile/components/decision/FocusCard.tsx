@@ -9,7 +9,7 @@ import { FocusTheme } from '@/components/FocusTheme';
 import { Icon, X } from '@/components/icons';
 import { StakesReveal } from '@/components/StakesReveal';
 import { Button, ErrorText } from '@/components/ui';
-import { type BarButton, barOf, type Choice } from '@/lib/deck';
+import { type BarButton, barOf, type Choice, IN_WORDS } from '@/lib/deck';
 import type { AnswerWords } from '@/lib/hooks/useDecisions';
 import { KeyboardFloat } from '@/lib/keyboard';
 import type { Room, Scroller } from '@/lib/room';
@@ -120,6 +120,8 @@ export function FocusCard({
   const keyOf = (c: Choice) => c.option ?? c.answer;
   const canAnswer = !answered && !closed;
   const canWrite = canAnswer || !!chatOf(card);
+  // A decision's words, sent, are its answer (Álvaro, 2026-12-13); an action or a photo's proposal is yes or no.
+  const inWords = canAnswer && !card.action && !card.proposal;
 
   const send = async (c: Choice) => {
     setBusy(keyOf(c));
@@ -166,11 +168,23 @@ export function FocusCard({
       {live && !held && canWrite ? micBar : null}
       {writing && canWrite ? (
         <View className="mb-3" style={live && !held ? { display: 'none' } : undefined}>
-          <AskBox card={card} text={note} onText={setNote} disabled={!!busy} onBusy={setSending} autoFocus />
+          <AskBox
+            card={card}
+            text={note}
+            onText={setNote}
+            disabled={!!busy}
+            onBusy={setSending}
+            autoFocus
+            {...(inWords ? { onSend: () => send(IN_WORDS) } : {})}
+          />
           {note.trim() && canAnswer ? (
             <Backed>
               <Text testID="note-hint" className="text-footnote text-muted">
-                {chatOf(card) ? 'Envíaselo, o responde abajo y se lo lleva con tu respuesta.' : 'Se lo lleva con tu respuesta.'}
+                {inWords
+                  ? 'Envíalo y esa es tu respuesta, o elige abajo y se lo lleva con ella.'
+                  : chatOf(card)
+                    ? 'Envíaselo, o responde abajo y se lo lleva con tu respuesta.'
+                    : 'Se lo lleva con tu respuesta.'}
               </Text>
             </Backed>
           ) : null}

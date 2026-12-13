@@ -122,6 +122,24 @@ describe('the deck in focus', () => {
     await waitFor(() => expect(onMove).toHaveBeenCalledWith(card, 'no', undefined, { note: 'Mejor en enero' }));
   });
 
+  it('answers with the words alone when they are sent from the box', async () => {
+    const onMove = jest.fn();
+    const card = d('a');
+    await render(<DecisionDeck cards={[card]} onMove={onMove} top={0} onClose={jest.fn()} />);
+    await tapCardMic(screen.getByTestId('card-mic'));
+    await fireEvent.changeText(screen.getByTestId('ask-agent'), 'Sí, pero solo un 5 %');
+    await fireEvent.press(screen.getByTestId('ask-send'));
+    await waitFor(() => expect(onMove).toHaveBeenCalledWith(card, 'nota', undefined, { note: 'Sí, pero solo un 5 %' }), { timeout: 3000 });
+  });
+
+  it('says a card was answered in words, and lets it be undone', async () => {
+    const onUndo = jest.fn();
+    await render(<DeckToast move={{ decision: d('a'), kind: 'nota' }} onUndo={onUndo} onClose={jest.fn()} />);
+    expect(screen.getByText('Respondida: con tus palabras')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('deck-undo'));
+    expect(onUndo).toHaveBeenCalled();
+  });
+
   it('passes a card to the end of the queue with a pull from the top, only when another waits', async () => {
     const onMove = jest.fn();
     const card = d('a');

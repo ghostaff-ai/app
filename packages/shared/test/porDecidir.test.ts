@@ -89,6 +89,27 @@ describe('writeAnswer', () => {
   });
 });
 
+describe('an answer in words (nota)', () => {
+  it('writes and reads the words as the answer, neither yes nor no', () => {
+    const out = writeAnswer(FILE, 'x', { decision: 'nota', por: 'Álvaro', fecha: '2026-12-13 10:00', nota: ' Sí, pero solo los lunes ' });
+    expect(out).toContain('decision: nota');
+    expect(readDecision('x', out).respuesta).toEqual({ decision: 'nota', por: 'Álvaro', fecha: '2026-12-13 10:00', nota: 'Sí, pero solo los lunes' });
+  });
+
+  it('is written only with the words and no option; nothing else is an answer', () => {
+    expect(() => writeAnswer(FILE, 'x', { decision: 'nota', por: 'A', fecha: '2026-12-13 10:00', nota: '  ' })).toThrow(/carries them/);
+    expect(() => writeAnswer(`${FILE}opciones:\n  - { id: lunes, texto: El lunes }\n  - { id: viernes, texto: El viernes }\nrecomienda: lunes\n`, 'x', { decision: 'nota', por: 'A', fecha: '2026-12-13 10:00', nota: 'El martes', opcion: 'lunes' })).toThrow(/no option/);
+    expect(() => readDecision('x', `${FILE}respuesta: {decision: quizá, por: A, fecha: 2026-12-13 10:00}\n`)).toThrow(/ok, no or nota/);
+  });
+
+  it('goes into the history as nota, and breaks a streak of OKs', () => {
+    const row = historyRow(readDecision('seo-glosario', FILE), { decision: 'nota', por: 'A', fecha: '2026-11-09 09:57', nota: 'Así no' });
+    expect(appendHistoryRow(null, row)).toContain('2026-11-09 09:57,seo,titulo-web,nota,si,2,seo-glosario');
+    const ok = { answer: 'ok' as const, answer_note: null };
+    expect(countStreak([ok, { answer: 'nota', answer_note: 'Así no' }, ok])).toBe(1);
+  });
+});
+
 describe('history', () => {
   it('appends a row with the days the decision waited', () => {
     const d = readDecision('seo-glosario', FILE);

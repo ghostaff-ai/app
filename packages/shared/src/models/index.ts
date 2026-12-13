@@ -65,7 +65,11 @@ export interface PendingInvitation {
   createdAt: string;
 }
 
-export type Answer = 'ok' | 'no';
+/**
+ * A decision's answer: yes (the agent's pick), no, or `nota`: the person's own words, neither yes nor no (they are its
+ * `note`; Álvaro, 2026-12-13). The words are read whole; they never count toward an agent's autonomy.
+ */
+export type Answer = 'ok' | 'no' | 'nota';
 
 export interface DecisionAnswer {
   answer: Answer;

@@ -1,4 +1,4 @@
-import type { Decision } from '@ghostaff/shared';
+import type { Answer, Decision } from '@ghostaff/shared';
 import { askAboutDecision, askAboutProposal, type EngineAccess, postMessage } from '@ghostaff/shared/services';
 import type { Href } from 'expo-router';
 import { answerCard } from './answerCard';
@@ -60,7 +60,7 @@ export function askToReply(engine: EngineAccess | null, threadId: string): void 
 export async function answerWithWords(
   engine: EngineAccess | null,
   card: Decision,
-  kind: 'ok' | 'no',
+  kind: Answer,
   option?: string,
   words: { note?: string; signedText?: string } = {},
 ): Promise<void> {

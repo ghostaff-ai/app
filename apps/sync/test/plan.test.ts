@@ -120,6 +120,17 @@ describe('planSync', () => {
     ]);
   });
 
+  it('writes back an answer in words, and reads it back from the record', () => {
+    const existing = [row({ answer: 'nota', answered_by_name: 'Álvaro', answered_at: '2026-12-13T09:15:00Z', answer_note: 'Sí, pero solo los lunes', answer_source: 'app' })];
+    const plan = planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: yaml() }], existing, commit: null, now });
+    expect(plan.writeBacks).toEqual([
+      { recordId: 'seo-titulo', rowId: 'row-1', answer: { decision: 'nota', por: 'Álvaro', fecha: '2026-12-13 10:15', nota: 'Sí, pero solo los lunes' } },
+    ]);
+    const file = yaml('respuesta:\n  decision: nota\n  por: Álvaro\n  fecha: 2026-12-13 10:15\n  nota: Sí, pero solo los lunes\n');
+    const [up] = planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: file }], existing, commit: null, now }).upserts;
+    expect(up).toMatchObject({ answer: 'nota', answer_note: 'Sí, pero solo los lunes', answer_option: null, answer_source: 'record' });
+  });
+
   it('lets the record win a conflict, and says so', () => {
     const existing = [row({ answer: 'ok', answered_by_name: 'Álvaro', answered_at: '2026-11-12T09:15:00Z', answer_source: 'app' })];
     const file = yaml('respuesta:\n  decision: no\n  por: Jaime\n  fecha: 2026-11-12 10:20\n');

@@ -10,10 +10,11 @@ import { usePalette } from '@/lib/theme';
 import { chatOf, writeAboutCard } from '@/lib/writeAboutCard';
 
 /**
- * What you write to the agent about a card, in your own words, above its answer (card-screen.md, PR 3):
- * sent, it goes to the agent's chat with the card quoted, and the chat opens for the reply. The words are
- * the parent's, so an answer given with them takes them along. When no agent row asked there is no chat
- * to send to: the words only go with the answer.
+ * What you write to the agent about a card, in your own words, above its answer (card-screen.md, PR 3).
+ * With `onSend` (a decision that still waits), sending them is the answer: the parent answers with them
+ * (Álvaro, 2026-12-13). Without it, they go to the agent's chat with the card quoted, and the chat opens
+ * for the reply. The words are the parent's, so an answer given with them takes them along. When no
+ * agent row asked and nothing answers with them, there is nowhere to send: they only go with the answer.
  */
 export function AskBox({
   card,
@@ -22,6 +23,7 @@ export function AskBox({
   disabled,
   onBusy,
   autoFocus,
+  onSend,
 }: {
   card: Pick<Decision, 'id' | 'question' | 'agent' | 'action' | 'proposal' | 'proposedBy'>;
   text: string;
@@ -32,12 +34,14 @@ export function AskBox({
   onBusy?: (busy: boolean) => void;
   /** Opened on purpose (the write button): the keyboard comes up with it. */
   autoFocus?: boolean;
+  /** Sending answers with the words: the parent's to do, and to clear them once it is done. */
+  onSend?: (text: string) => Promise<void>;
 }) {
   const c = usePalette();
   const engine = useEngine();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canSend = !!chatOf(card);
+  const canSend = !!onSend || !!chatOf(card);
   const name = askerOf(card).name;
   const ready = !!text.trim() && !busy && !disabled;
 
@@ -46,6 +50,10 @@ export function AskBox({
     onBusy?.(true);
     setError(null);
     try {
+      if (onSend) {
+        await onSend(text.trim());
+        return;
+      }
       const { to } = await writeAboutCard(engine, card, text.trim());
       onText('');
       router.push(to);
