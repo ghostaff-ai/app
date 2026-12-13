@@ -2,7 +2,7 @@
 // stop only while an agent's reply is being written, stops that reply by its id, shows it ended at
 // once, and the bubble says quietly that it was stopped.
 import type { ChatMessage } from '@ghostaff/shared';
-import { act, render, renderHook, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import { MessageView } from '@/components/chat/Message';
 import { useThread, writingReply } from '@/lib/hooks/useChat';
 
@@ -106,5 +106,30 @@ describe('stopping a reply while it is written', () => {
     expect(screen.queryByText(/Hecho/)).toBeNull();
     await render(<MessageView message={message({ steps: ['Escribiendo', '3 s'] })} mine={false} showAuthor names={[]} />);
     expect(screen.queryByText('Detenida')).toBeNull();
+  });
+
+  it('«Detener» sits on the reply being written, beside its agent, and stops it', async () => {
+    const onStop = jest.fn(async () => {});
+    await render(<MessageView message={message({ state: 'working' })} mine={false} showAuthor names={[]} onStop={onStop} />);
+    await fireEvent.press(screen.getByLabelText('Detener la respuesta'));
+    await settle();
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('no «Detener» on a reply that is done, nor on one the chat gave no stop', async () => {
+    await render(<MessageView message={message()} mine={false} showAuthor names={[]} onStop={jest.fn(async () => {})} />);
+    expect(screen.queryByLabelText('Detener la respuesta')).toBeNull();
+    await render(<MessageView message={message({ state: 'working' })} mine={false} showAuthor names={[]} />);
+    expect(screen.queryByLabelText('Detener la respuesta')).toBeNull();
+  });
+
+  it('says on the reply when it could not stop it', async () => {
+    const onStop = jest.fn(async () => {
+      throw Object.assign(new Error('a run is writing this reply'), { code: '55000' });
+    });
+    await render(<MessageView message={message({ state: 'working' })} mine={false} showAuthor names={[]} onStop={onStop} />);
+    await fireEvent.press(screen.getByLabelText('Detener la respuesta'));
+    await settle();
+    expect(screen.getByTestId('stop-error').props.children).toEqual(['No se ha detenido. ', 'Está trabajando a fondo: esta respuesta no se puede detener.']);
   });
 });

@@ -16,7 +16,7 @@ import { agentIdsNamed, groupSubtitle, typingLine } from '@/lib/chat';
 import { useAccountAsks } from '@/lib/hooks/useAccountAsks';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { useEngine } from '@/lib/hooks/useConnections';
-import { useGeneralChat, useMembers, useMyLevels, useTyping } from '@/lib/hooks/useChat';
+import { useGeneralChat, useMembers, useMyLevels, useTyping, writingReply } from '@/lib/hooks/useChat';
 import { useGuideCards } from '@/lib/hooks/useGuideCards';
 import { ChatError } from '@/components/chat/ChatError';
 import { teamAtWork } from '@/components/chat/working/steps';
@@ -184,7 +184,7 @@ export default function General() {
             me={me}
             openedAt={openedAt}
             readByAll={readByAll}
-            extraData={[cardState, reactions]}
+            extraData={[cardState, reactions, stop]}
             jumpRef={jump}
             onReachStart={loadOlder}
             renderMessage={(row, ticks) => (
@@ -204,6 +204,7 @@ export default function General() {
                 onRetryTranscript={retryTranscript}
                 me={me}
                 transcript="none"
+                onStop={row.message.id === writingReply(messages)?.id ? stop : undefined}
                 {...ma.itemProps(row.message)}
               />
             )}
@@ -223,7 +224,6 @@ export default function General() {
           onTyping={typing.say}
           draftKey={me && orgId ? draftKey(me, orgId, 'general') : null}
           onPassword={asks.offerPassword}
-          onStop={stop}
         />
       </KeyboardColumn>
       {ma.overlays}

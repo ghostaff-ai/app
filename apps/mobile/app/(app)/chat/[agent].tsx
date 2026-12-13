@@ -22,7 +22,7 @@ import { ChatError } from '@/components/chat/ChatError';
 import { useMessageActions } from '@/lib/hooks/useMessageActions';
 import { useQuickPicks } from '@/lib/hooks/useQuickPicks';
 import { useEngine } from '@/lib/hooks/useConnections';
-import { useAgentChat, useMembers, useMyLevels, useTyping } from '@/lib/hooks/useChat';
+import { useAgentChat, useMembers, useMyLevels, useTyping, writingReply } from '@/lib/hooks/useChat';
 import { useRoutines } from '@/lib/hooks/useRoutines';
 import { useInterview } from '@/lib/hooks/useInterview';
 import { useWaysIn } from '@/lib/hooks/useWaysIn';
@@ -290,7 +290,7 @@ export default function Chat() {
             me={me}
             openedAt={openedAt}
             readByAll={readByAll}
-            extraData={[cardState, reactions, lastId, canTalk, waysIn, quick.controls]}
+            extraData={[cardState, reactions, lastId, canTalk, waysIn, quick.controls, stop]}
             jumpRef={jump}
             startAt={openAt}
             renderMessage={(row, ticks) => (
@@ -313,6 +313,7 @@ export default function Chat() {
                 routineQuestion={!!row.message.routineId && questions.has(row.message.routineId)}
                 me={me}
                 quickPicks={canTalk && row.message.id === lastId ? quick.controls : undefined}
+                onStop={canTalk && row.message.id === writingReply(messages)?.id ? stop : undefined}
                 {...ma.itemProps(row.message)}
               />
             )}
@@ -334,7 +335,6 @@ export default function Chat() {
             onTyping={typing.say}
             draftKey={me && orgId && agentId ? draftKey(me, orgId, `agent:${agentId}`) : null}
             onPassword={asks.offerPassword}
-            onStop={stop}
           />
         ) : (
           <ReadOnlyComposer note={owner ? `Pide acceso a ${owner}` : null} />

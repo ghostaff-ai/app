@@ -162,7 +162,7 @@ describe('Composer look', () => {
   it('draws its buttons as big as WhatsApp\'s: a 52-point round button and 26-point icons', async () => {
     await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onVoiceNote={jest.fn()} onAttach={jest.fn()} />);
     expect(screen.getByLabelText('Grabar nota de voz').props.className).toMatch(/\bh-\[52px\] w-\[52px\]/);
-    for (const label of ['Emojis', 'Adjuntar', 'Hacer una foto']) {
+    for (const label of ['Emojis', 'Adjuntar']) {
       expect(screen.getByLabelText(label).props.className).toMatch(/\bh-\[52px\]/);
       expect(iconWidthIn(label)).toBe(26);
     }
@@ -756,47 +756,12 @@ describe('an app password pasted in the box (mail-from-direccion.md)', () => {
   });
 });
 
-describe('stopping the agent mid-answer', () => {
-  it('while an agent writes, a stop button beside the mic stops it, and the mic stays', async () => {
-    const onStop = jest.fn(async () => {});
-    await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onVoiceNote={async () => {}} onStop={onStop} />);
-    expect(screen.getByLabelText('Grabar nota de voz')).toBeTruthy();
-    await press('Detener la respuesta');
-    await settle();
-    expect(onStop).toHaveBeenCalledTimes(1);
-  });
-
-  it('with words in the box, send is there beside it and sends as ever', async () => {
-    const onStop = jest.fn(async () => {});
-    await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onVoiceNote={async () => {}} onStop={onStop} />);
-    await fireEvent.changeText(screen.getByLabelText('Escribe aquí'), 'y mira también abril');
-    expect(screen.getByLabelText('Detener la respuesta')).toBeTruthy();
-    await press('Enviar');
-    await settle();
-    expect(onSend).toHaveBeenCalledWith('y mira también abril');
-    expect(onStop).not.toHaveBeenCalled();
-  });
-
-  it('a voice note can still be recorded while it writes: the stop steps aside meanwhile', async () => {
-    await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onVoiceNote={async () => {}} onStop={jest.fn(async () => {})} />);
-    await record();
-    expect(screen.getByTestId('recording-locked')).toBeTruthy();
+describe('while an agent writes', () => {
+  it('the box stays as it is: no camera beside the clip, and stopping the reply is on the reply (Message)', async () => {
+    await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onVoiceNote={async () => {}} onAttach={jest.fn()} />);
+    expect(screen.queryByLabelText('Hacer una foto')).toBeNull();
     expect(screen.queryByLabelText('Detener la respuesta')).toBeNull();
-  });
-
-  it('with no reply being written, no stop', async () => {
-    await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onVoiceNote={async () => {}} />);
-    expect(screen.queryByLabelText('Detener la respuesta')).toBeNull();
+    expect(screen.getByLabelText('Adjuntar')).toBeTruthy();
     expect(screen.getByLabelText('Grabar nota de voz')).toBeTruthy();
-  });
-
-  it('says next to the button when it could not stop it', async () => {
-    const onStop = jest.fn(async () => {
-      throw Object.assign(new Error('a run is writing this reply'), { code: '55000' });
-    });
-    await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onStop={onStop} />);
-    await press('Detener la respuesta');
-    await settle();
-    expect(screen.getByTestId('stop-error').props.children).toEqual(['No se ha detenido. ', 'Está trabajando a fondo: esta respuesta no se puede detener.']);
   });
 });

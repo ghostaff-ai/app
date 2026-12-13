@@ -16,7 +16,7 @@ import { draftKey } from '@/lib/drafts';
 import { useAccountAsks } from '@/lib/hooks/useAccountAsks';
 import { useAgentDraft } from '@/lib/hooks/useAgentDraft';
 import { useAgents } from '@/lib/hooks/useAgents';
-import { letAgentAnswer, useDraftChat, useMembers } from '@/lib/hooks/useChat';
+import { letAgentAnswer, useDraftChat, useMembers, writingReply } from '@/lib/hooks/useChat';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { useGuideCards } from '@/lib/hooks/useGuideCards';
 import { useMessageActions } from '@/lib/hooks/useMessageActions';
@@ -235,7 +235,7 @@ function Drafting({ draftId }: { draftId: string }) {
           me={me}
           openedAt={chat.openedAt}
           readByAll={chat.readByAll}
-          extraData={[cardState, chat.reactions]}
+          extraData={[cardState, chat.reactions, chat.stop]}
           jumpRef={jump}
           renderMessage={(row, ticks) => (
             <MessageView
@@ -252,6 +252,7 @@ function Drafting({ draftId }: { draftId: string }) {
               guides={guides}
               onRetryTranscript={chat.retryTranscript}
               me={me}
+              onStop={row.message.id === writingReply(chat.messages)?.id ? chat.stop : undefined}
               {...ma.itemProps(row.message)}
             />
           )}
@@ -279,7 +280,6 @@ function Drafting({ draftId }: { draftId: string }) {
         onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
         attaching={ma.sendingFiles}
         draftKey={me && orgId ? draftKey(me, orgId, `draft:${draftId}`) : null}
-        onStop={chat.stop}
       />
     </KeyboardColumn>
   );

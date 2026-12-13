@@ -39,10 +39,11 @@ describe('a file in the chat', () => {
     expect(screen.getByLabelText('Foto foto.jpg, ver en grande')).toBeTruthy();
   });
 
-  it('the clip offers a document, photos or the camera; the camera is one tap away too', async () => {
+  it('the clip offers a document, photos or the camera', async () => {
     const onAttach = jest.fn();
     await render(<Composer placeholder="Mensaje" names={[]} onSend={jest.fn()} onAttach={onAttach} />);
-    await fireEvent.press(screen.getByLabelText('Hacer una foto'));
+    await fireEvent.press(screen.getByLabelText('Adjuntar'));
+    await fireEvent.press(screen.getByLabelText('Cámara'));
     expect(onAttach).toHaveBeenLastCalledWith('camera');
     await fireEvent.press(screen.getByLabelText('Adjuntar'));
     await fireEvent.press(screen.getByLabelText('Documento'));

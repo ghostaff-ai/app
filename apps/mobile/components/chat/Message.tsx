@@ -1,4 +1,5 @@
 import { type ActionPart, type BlockKind, blockTitle, type ChatMessage, type EditableField, type ForwardPart, importedFrom, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isProposalQuotePart, isForwardPart, isGuidePart, isKeyAskPart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageBlocks, messageText, type QuotePart, type Reaction, reactionChips, splitMentions } from '@ghostaff/shared';
+import { describeError } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
@@ -19,8 +20,8 @@ import { WorkingSteps } from '@/components/chat/working/WorkingSteps';
 import { MessageBlocks } from '@/components/chat/MessageBlocks';
 import { VoiceNote } from '@/components/chat/VoiceNote';
 import { AgentAudio } from '@/components/chat/AgentAudio';
-import { ArrowUUpLeft, ChatCircleDots, Clock, Icon, Microphone, Prohibit, ShareFat } from '@/components/icons';
-import { selection } from '@/lib/haptics';
+import { ArrowUUpLeft, ChatCircleDots, Clock, Icon, Microphone, Prohibit, ShareFat, Stop } from '@/components/icons';
+import { selection, tap } from '@/lib/haptics';
 import { Field } from '@/components/ui';
 import type { AskControls } from '@/lib/hooks/useAccountAsks';
 import { useAvatars, usePhotoUrl } from '@/lib/avatars';
@@ -502,6 +503,7 @@ export function MessageView({
   onQuotePress,
   quickPicks,
   waysIn,
+  onStop,
 }: {
   message: ChatMessage;
   mine: boolean;
@@ -552,6 +554,8 @@ export function MessageView({
   quickPicks?: QuickPicks;
   /** What Dirección's proposals of a way in can do here (WayInCard). */
   waysIn?: WayInControls;
+  /** Stops this reply while it is written (stop_reply); given only to the one being written now. */
+  onStop?: () => Promise<void>;
 }) {
   const inChatOf = useChatAgent();
   const c = usePalette();
@@ -665,6 +669,7 @@ export function MessageView({
         {message.routineId ? <RoutineLine title={routineTitle ?? null} question={routineQuestion} /> : null}
         <WorkingSteps steps={message.steps} state={message.state} hasText={!!text.trim()} paused={paused} stopped={!!message.stoppedAt} />
         <FlowingReply text={text} names={names} working={working} stamp={textLast} />
+        {working && onStop ? <StopReply onStop={onStop} /> : null}
         <MessageBlocks blocks={drawn} />
         {audio.map((a) => (
           <AgentAudio key={a.path} part={a} />
@@ -767,4 +772,48 @@ export function MessageView({
     </Bubble>
   );
   return onReply ? <SwipeToReply onReply={onReply}>{bubble}</SwipeToReply> : bubble;
+}
+
+/**
+ * «Detener» on the reply being written, beside the agent writing it, so the box below stays still (Álvaro,
+ * 2026-12-13). What went wrong stopping it is said right there.
+ */
+function StopReply({ onStop }: { onStop: () => Promise<void> }) {
+  const c = usePalette();
+  const [stopping, setStopping] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const stop = async () => {
+    if (stopping) return;
+    setError(null);
+    setStopping(true);
+    try {
+      await onStop();
+      tap();
+    } catch (e) {
+      setError(describeError(e).text);
+    } finally {
+      setStopping(false);
+    }
+  };
+  return (
+    <View className="mt-1">
+      <Pressable
+        testID="stop-reply"
+        accessibilityRole="button"
+        accessibilityLabel="Detener la respuesta"
+        accessibilityState={{ busy: stopping }}
+        onPress={() => void stop()}
+        hitSlop={6}
+        className="min-h-11 flex-row items-center self-start active:opacity-60"
+      >
+        {stopping ? <ActivityIndicator size="small" color={c.muted} /> : <Icon icon={Stop} size={14} color={c.muted} weight="fill" />}
+        <Text className="ml-1.5 text-footnote font-semibold text-muted">Detener</Text>
+      </Pressable>
+      {error ? (
+        <Text testID="stop-error" accessibilityLiveRegion="polite" className="text-footnote text-no">
+          No se ha detenido. {error}
+        </Text>
+      ) : null}
+    </View>
+  );
 }
