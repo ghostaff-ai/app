@@ -1,7 +1,8 @@
 // When an agent pings a person (docs/plans/ongoing/agent-pings.md): the agent names its message's level in its
 // text, `<nivel>…</nivel>`, and the database takes it out on every write of the message, whichever path wrote it
 // (messages_take_ping, migration 20261213950000_agent_ping_levels.sql). Only `contesta` and `te_necesita` push.
-// Written once here; the chat's system prompt and every run's prompt use it.
+// Written once here; the chat's system prompt and every run's prompt use it. An agent's avisos (named notifications
+// a person asked for, «Release publicada») fire the same way, `<aviso>key</aviso>` (migration 20261214200000_agent_avisos.sql).
 
 /** What every agent is told about its levels, with the day that taught us why. */
 export const PING_LINE =
@@ -11,7 +12,28 @@ export const PING_LINE =
   '`informa` si solo cuentas cómo va algo o un informe (no avisa a nadie: lo verán al abrir tu chat y en el resumen del día; es lo que vale si no pones nada y nadie te ha preguntado). ' +
   'Usa `te_necesita` solo cuando de verdad hace falta alguien: el día que el Releaser mandó 12 avisos en cinco horas, solo 3 necesitaban a una persona; los otros 9 eran «sigue parada» y debieron ser `informa`. Un mensaje que es solo `SIN NOVEDAD` no lleva nivel.';
 
-/** A text without its `<nivel>` line, for where the database does not take it out (a run's summary in Equipo). */
+/** An aviso as an agent's prompt needs it. */
+export interface PromptAviso {
+  key: string;
+  label: string;
+}
+
+/** An agent's avisos as the database embeds them in its row (`agent_avisos(key, label, created_at)`), oldest first. */
+export function avisosFromRows(rows: ReadonlyArray<{ key: string; label: string; created_at: string }> | null | undefined): PromptAviso[] {
+  return [...(rows ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at)).map((r) => ({ key: r.key, label: r.label }));
+}
+
+/** What an agent is told of its avisos: how to fire each one, and when; nothing when it has none. */
+export function avisosLine(avisos: readonly PromptAviso[] | null | undefined): string {
+  if (!avisos?.length) return '';
+  const list = avisos.map((a) => `\`<aviso>${a.key}</aviso>\` («${a.label}»)`).join(', ');
+  return (
+    `Tienes avisos que te han pedido las personas: ${list}. Cuando pase justo lo que dice uno, acaba ese mensaje con su línea \`<aviso>…</aviso>\` (no sale en el mensaje): ` +
+    'a quienes lo quieren les llega al móvil tu nombre y su texto, al momento, en lugar del nivel. Solo cuando pasa de verdad, una vez; si no, no lo pongas.'
+  );
+}
+
+/** A text without its `<nivel>` or `<aviso>` lines, for where the database does not take them out (a run's summary in Equipo). */
 export function withoutPing(text: string): string {
-  return text.replace(/[`*]*<nivel>[^<]*(<\/nivel>)?[`*]*/gi, '').trim();
+  return text.replace(/[`*]*<(nivel|aviso)>[^<]*(<\/(nivel|aviso)>)?[`*]*/gi, '').trim();
 }

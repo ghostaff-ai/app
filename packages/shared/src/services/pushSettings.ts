@@ -3,25 +3,25 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type ChatMuteLength, muteHolds } from '../chatMarks';
-import { DEFAULT_DAILY_PUSH_HOUR, type PushKind, type PushSettings, type PushSwitch } from '../pushSettings';
+import { type AgentAviso, DEFAULT_DAILY_PUSH_HOUR, type PushKind, type PushSettings, type PushSwitch } from '../pushSettings';
 
 /** The signed-in person's switches, in every organisation they belong to. */
 export async function getPushSettings(client: SupabaseClient): Promise<PushSettings> {
   const [prefs, mutes, follows] = await Promise.all([
     client.from('push_preferences').select('paused, daily_hour').maybeSingle(),
-    client.from('push_mutes').select('org_id, agent_id, kind, until'),
+    client.from('push_mutes').select('org_id, agent_id, kind, until, aviso_id'),
     client.from('push_follows').select('org_id, agent_id, follows'),
   ]);
   if (prefs.error) throw prefs.error;
   if (mutes.error) throw mutes.error;
   if (follows.error) throw follows.error;
   const p = prefs.data as { paused: boolean; daily_hour: number } | null;
-  const rows = (mutes.data ?? []) as Array<{ org_id: string; agent_id: string | null; kind: PushKind | 'chat'; until: string | null }>;
+  const rows = (mutes.data ?? []) as Array<{ org_id: string; agent_id: string | null; kind: PushKind | 'chat' | 'aviso'; until: string | null; aviso_id: string | null }>;
   return {
     paused: p?.paused ?? false,
     dailyHour: p?.daily_hour ?? DEFAULT_DAILY_PUSH_HOUR,
     mutes: rows
-      .filter((m): m is typeof m & { kind: PushKind } => m.kind !== 'chat')
+      .filter((m): m is typeof m & { kind: PushKind } => m.kind !== 'chat' && m.kind !== 'aviso')
       .map((m) => ({ orgId: m.org_id, agentId: m.agent_id, kind: m.kind })),
     follows: ((follows.data ?? []) as Array<{ org_id: string; agent_id: string; follows: boolean }>).map((f) => ({
       orgId: f.org_id,
@@ -31,6 +31,7 @@ export async function getPushSettings(client: SupabaseClient): Promise<PushSetti
     chatMutes: rows
       .filter((m) => m.kind === 'chat' && muteHolds(m))
       .map((m) => ({ orgId: m.org_id, agentId: m.agent_id, until: m.until })),
+    avisoMutes: rows.filter((m) => m.kind === 'aviso' && m.aviso_id).map((m) => m.aviso_id!),
   };
 }
 
@@ -69,5 +70,39 @@ export async function setPushPaused(client: SupabaseClient, paused: boolean): Pr
 /** The hour (0–23, the phone's time zone) the signed-in person's daily summary arrives at. */
 export async function setDailyPushHour(client: SupabaseClient, hour: number): Promise<void> {
   const { error } = await client.rpc('set_daily_push_hour', { hour });
+  if (error) throw error;
+}
+
+// Avisos ---------------------------------------------------------------------------------------------------------
+
+const AVISO_COLUMNS = 'id, org_id, agent_id, key, label, created_by';
+type AvisoRow = { id: string; org_id: string; agent_id: string; key: string; label: string; created_by: string | null };
+const avisoFromRow = (r: AvisoRow): AgentAviso => ({ id: r.id, orgId: r.org_id, agentId: r.agent_id, key: r.key, label: r.label, createdBy: r.created_by });
+
+/** The avisos of one agent, or of every agent of an organisation the person may see, oldest first. */
+export async function listAgentAvisos(client: SupabaseClient, scope: { agentId: string } | { orgId: string }): Promise<AgentAviso[]> {
+  let q = client.from('agent_avisos').select(AVISO_COLUMNS);
+  q = 'agentId' in scope ? q.eq('agent_id', scope.agentId) : q.eq('org_id', scope.orgId);
+  const { data, error } = await q.order('created_at');
+  if (error) throw error;
+  return ((data ?? []) as AvisoRow[]).map(avisoFromRow);
+}
+
+/** Makes an aviso for an agent the signed-in person may talk to, as its creator; its id. */
+export async function createAgentAviso(client: SupabaseClient, a: { agentId: string; key: string; label: string }): Promise<string> {
+  const { data, error } = await client.rpc('create_agent_aviso', { target_agent: a.agentId, aviso_key: a.key, aviso_label: a.label });
+  if (error) throw error;
+  return data as string;
+}
+
+/** Deletes an aviso: its creator or an owner. */
+export async function deleteAgentAviso(client: SupabaseClient, avisoId: string): Promise<void> {
+  const { error } = await client.rpc('delete_agent_aviso', { target_aviso: avisoId });
+  if (error) throw error;
+}
+
+/** Switches one aviso on or off for the signed-in person. */
+export async function setAvisoSwitch(client: SupabaseClient, avisoId: string, on: boolean): Promise<void> {
+  const { error } = await client.rpc('set_aviso_switch', { target_aviso: avisoId, turn_on: on });
   if (error) throw error;
 }

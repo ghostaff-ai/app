@@ -4,9 +4,10 @@
 // It makes its own organisation, agent and person, and removes them after.
 
 import { randomUUID } from 'node:crypto';
-import { getPushSettings, listChatMarks, setAgentFollow, setChatMute, setChatPinned, setChatUnread, setDailyPushHour, setPushPaused, setPushSwitch } from '@ghostaff/shared/services';
+import { createAgentAviso, deleteAgentAviso, getPushSettings, listAgentAvisos, listChatMarks, setAvisoSwitch, setAgentFollow, setChatMute, setChatPinned, setChatUnread, setDailyPushHour, setPushPaused, setPushSwitch } from '@ghostaff/shared/services';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { supabaseChatStore } from '../src/chatStore';
 import { supabaseOutboxStore } from '../src/notify';
 import { asPersonFactory } from '../src/settings';
 
@@ -53,7 +54,7 @@ describe.skipIf(!url || !key)('push settings, on Postgres', () => {
   const mine = async () => (await supabaseOutboxStore(admin).dailyCandidates()).filter((c) => c.userId === userId);
 
   it('starts with everything on and the summary at 9', async () => {
-    expect(await getPushSettings(person)).toEqual({ paused: false, dailyHour: 9, mutes: [], follows: [], chatMutes: [] });
+    expect(await getPushSettings(person)).toEqual({ paused: false, dailyHour: 9, mutes: [], follows: [], chatMutes: [], avisoMutes: [] });
     expect(await mine()).toEqual([{ userId, timeZone: 'Europe/Madrid', dailyHour: 9, orgId, orgName: 'Avisos', waiting: 1, news: 0, newsAgent: null, newsAgentId: null }]);
   });
 
@@ -61,7 +62,7 @@ describe.skipIf(!url || !key)('push settings, on Postgres', () => {
     await setPushSwitch(person, { orgId, agentId, kind: 'reply', on: false });
     await setDailyPushHour(person, 7);
     await setPushPaused(person, true);
-    expect(await getPushSettings(person)).toEqual({ paused: true, dailyHour: 7, mutes: [{ orgId, agentId, kind: 'reply' }], follows: [], chatMutes: [] });
+    expect(await getPushSettings(person)).toEqual({ paused: true, dailyHour: 7, mutes: [{ orgId, agentId, kind: 'reply' }], follows: [], chatMutes: [], avisoMutes: [] });
     expect(await mine()).toEqual([]);
 
     await setPushPaused(person, false);
@@ -169,5 +170,23 @@ describe.skipIf(!url || !key)('push settings, on Postgres', () => {
     expect(await told()).toEqual([{ title: 'Redes', body: 'Te necesita', data: { kind: 'notice', orgId, route: '/decisiones' } }]);
     await store.queueDue();
     expect(await told()).toHaveLength(1);
+  });
+
+  it('makes an aviso as the person, switches it for them alone, gives it to the agent\'s prompt and deletes it (agent-pings.md)', async () => {
+    const id = await createAgentAviso(person, { agentId, key: 'reel-publicado', label: 'Reel publicado' });
+    expect(await listAgentAvisos(person, { agentId })).toEqual([{ id, orgId, agentId, key: 'reel-publicado', label: 'Reel publicado', createdBy: userId }]);
+    expect(await listAgentAvisos(person, { orgId })).toHaveLength(1);
+    expect((await supabaseChatStore(admin).agent(agentId))?.avisos).toEqual([{ key: 'reel-publicado', label: 'Reel publicado' }]);
+
+    await setAvisoSwitch(person, id, false);
+    expect(await getPushSettings(person)).toMatchObject({ mutes: [], avisoMutes: [id] });
+    await setAvisoSwitch(person, id, true);
+    expect((await getPushSettings(person)).avisoMutes).toEqual([]);
+
+    await expect(createAgentAviso(person, { agentId, key: 'reel-publicado', label: 'Otro' })).rejects.toMatchObject({ code: '23505' });
+    await setAvisoSwitch(person, id, false);
+    await deleteAgentAviso(person, id);
+    expect(await listAgentAvisos(person, { agentId })).toEqual([]);
+    expect((await getPushSettings(person)).avisoMutes).toEqual([]);
   });
 });

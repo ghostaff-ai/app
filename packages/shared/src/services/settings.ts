@@ -36,10 +36,10 @@ import {
 import { ALL_WEEKDAYS, DEFAULT_TIMEZONE, describeWhen, invalidWhen, MAX_ROUTINES_PER_PERSON, type Routine, type Weekday } from '../routines';
 import { CHECK_IN_KEYS, CHECK_INS, checkInOf } from '../checkIns';
 import { describeSchedule, describeScheduleWhen, invalidSchedule, SCHEDULE_KINDS, type ScheduleKind, type ScheduleWhen, scheduleWhen, startsPerWeek } from '../schedule';
-import { AGENT_PUSH_KINDS, type AgentPushKind, COMPANY_PUSH_KINDS, type CompanyPushKind, followsAgent, PUSH_KIND_NAMES, type PushKind, type PushSettings, pushHourName, pushSwitchOn } from '../pushSettings';
+import { AGENT_PUSH_KINDS, type AgentAviso, type AgentPushKind, AVISO_KEY, AVISO_KEY_MAX, AVISO_LABEL_MAX, avisoOn, COMPANY_PUSH_KINDS, type CompanyPushKind, followsAgent, MAX_AVISOS_PER_AGENT, PUSH_KIND_NAMES, type PushKind, type PushSettings, pushHourName, pushSwitchOn } from '../pushSettings';
 import { CHAT_MUTE_LENGTHS, type ChatMute, type ChatMuteLength } from '../chatMarks';
 import { listAgentAutonomy, setAgentAutonomy } from './autonomy';
-import { getPushSettings, setAgentFollow, setChatMute, setDailyPushHour, setPushPaused, setPushSwitch } from './pushSettings';
+import { createAgentAviso, deleteAgentAviso, getPushSettings, listAgentAvisos, setAgentFollow, setAvisoSwitch, setChatMute, setDailyPushHour, setPushPaused, setPushSwitch } from './pushSettings';
 import { cleanExternalParty, getExternalParty, invalidExternalParty, listExternalParties, removeExternalParty, saveExternalParty } from './externalParties';
 import {
   agentsEveryMemberSees,
@@ -981,12 +981,12 @@ export const SETTING_TOOLS: SettingTool[] = [
   {
     name: 'settings_read_notifications',
     description:
-      "Read which pushes reach the person who asked, in this organisation: everything paused or not, the hour of their daily summary of decisions, this organisation's switches (all of it, the daily summary, General) and each agent's: hears (whether what it says in its chat reaches them at all; by default only the agents that answer to them, though an answer to their own question or an @mention always does), then when it answers and when it could not finish. The switches are only switches: silenced_chats lists the chats the person silenced from Equipo (General, or an agent's, with until: a time or 'always'), and a silenced chat sends nothing until then whatever its switches say. Read it before proposing a change with settings_notifications.",
+      "Read which pushes reach the person who asked, in this organisation: everything paused or not, the hour of their daily summary of decisions, this organisation's switches (all of it, the daily summary, General) and each agent's: hears (whether what it says in its chat reaches them at all; by default only the agents that answer to them, though an answer to their own question or an @mention always does), then when it answers, when it could not finish, and each of its avisos (named notifications, «Release publicada»). The switches are only switches: silenced_chats lists the chats the person silenced from Equipo (General, or an agent's, with until: a time or 'always'), and a silenced chat sends nothing until then whatever its switches say. Read it before proposing a change with settings_notifications.",
     input_schema: { type: 'object', properties: {} },
     writes: false,
     step: 'Mirando tus avisos',
     async run(ctx) {
-      const { settings, agents } = await pushContext(ctx, true);
+      const { settings, agents, avisos } = await pushContext(ctx, true);
       return JSON.stringify({
         paused: settings.paused,
         daily_hour: settings.dailyHour,
@@ -996,6 +996,7 @@ export const SETTING_TOOLS: SettingTool[] = [
           name: a.name,
           hears: followsAgent(settings, a, ctx.userId ?? null),
           ...Object.fromEntries(AGENT_PUSH_KINDS.map((k) => [k, pushSwitchOn(settings, ctx.orgId, a.id, k)])),
+          avisos: avisos.filter((v) => v.agentId === a.id).map((v) => ({ aviso_id: v.id, label: v.label, on: avisoOn(settings, v.id) })),
         })),
         silenced_chats: settings.chatMutes
           .filter((m) => m.orgId === ctx.orgId && (m.agentId === null || agents.some((a) => a.id === m.agentId)))
@@ -1010,7 +1011,7 @@ export const SETTING_TOOLS: SettingTool[] = [
   {
     name: 'settings_notifications',
     description:
-      "Propose changing which pushes reach the person who asked; they approve it themselves. paused turns every push off (or back on) in every organisation; daily_hour (0–23, their phone's time) moves their daily summary of decisions. Each switch is one of this organisation's: kind 'all' (everything from it), 'daily' (its daily summary) or 'general' (its General chat), with no agent_id; or one agent's: 'reply' (when it answers) or 'failed' (when it could not finish), with its agent_id from settings_read_notifications. hear switches on or off hearing an agent at all, for an agent that does not answer to them (avísame de lo que diga Marketing) or one that does. mute_chats silences a chat as Equipo's «Silenciar» does: one agent's (agent_id) or General (no agent_id), for 'eight_hours', 'week' or 'always', or 'off' to lift it. Only when the person asks («deja de avisarme de Marketing», «silencia General hasta mañana»).",
+      "Propose changing which pushes reach the person who asked; they approve it themselves. paused turns every push off (or back on) in every organisation; daily_hour (0–23, their phone's time) moves their daily summary of decisions. Each switch is one of this organisation's: kind 'all' (everything from it), 'daily' (its daily summary) or 'general' (its General chat), with no agent_id; or one agent's: 'reply' (when it answers) or 'failed' (when it could not finish), with its agent_id from settings_read_notifications. hear switches on or off hearing an agent at all, for an agent that does not answer to them (avísame de lo que diga Marketing) or one that does. mute_chats silences a chat as Equipo's «Silenciar» does: one agent's (agent_id) or General (no agent_id), for 'eight_hours', 'week' or 'always', or 'off' to lift it. avisos switches one of an agent's avisos on or off for them (its aviso_id from settings_read_notifications). Only when the person asks («deja de avisarme de Marketing», «silencia General hasta mañana»).",
     input_schema: {
       type: 'object',
       properties: {
@@ -1047,6 +1048,14 @@ export const SETTING_TOOLS: SettingTool[] = [
             required: ['for'],
           },
         },
+        avisos: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { aviso_id: { type: 'string' }, on: { type: 'boolean' } },
+            required: ['aviso_id', 'on'],
+          },
+        },
       },
     },
     writes: true,
@@ -1076,6 +1085,9 @@ export const SETTING_TOOLS: SettingTool[] = [
       for (const c of change.chats) {
         await setChatMute(ctx.client, { orgId: ctx.orgId, agentId: c.agentId, length: c.length });
       }
+      for (const v of change.avisos) {
+        await setAvisoSwitch(ctx.client, v.aviso.id, v.on);
+      }
       return `Avisos cambiados: ${pushWords(change, change.after, ctx.orgId, ctx.userId ?? null)}.`;
     },
     async current(ctx, input) {
@@ -1091,7 +1103,71 @@ export const SETTING_TOOLS: SettingTool[] = [
         ...(change.chats.length === 0
           ? {}
           : { mute_chats: change.chats.map((c) => ({ ...(c.agentId ? { agent_id: c.agentId } : {}), for: muteToRestore(c.before) })) }),
+        ...(change.avisos.length === 0 ? {} : { avisos: change.avisos.map((v) => ({ aviso_id: v.aviso.id, on: avisoOn(now, v.aviso.id) })) }),
       };
+    },
+  },
+  {
+    name: 'settings_create_aviso',
+    description:
+      "Propose an aviso: a named notification of an agent's that always reaches the phone of whoever wants it, with its label and the agent's name («Releaser · Release publicada»), never your words. Propose it when a person asks to be told when something happens («avísame cuando publiques una release»). The person who asked approves it. Once it exists, the agent fires it by ending a message with `<aviso>key</aviso>`. key: up to 40 lowercase letters, digits and hyphens («release-publicada»); label: what the phone shows, up to 60 characters («Release publicada»).",
+    input_schema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: "The agent whose aviso it is; you, unless they ask for another agent's." },
+        key: { type: 'string' },
+        label: { type: 'string' },
+      },
+      required: ['agent_id', 'key', 'label'],
+    },
+    writes: true,
+    step: 'Preparando el aviso',
+    async describe(ctx, input) {
+      const { agent, key, label } = await newAviso(ctx, input);
+      return {
+        label: `Aviso de ${agent.name}: «${label}»`,
+        preview: `Te llegará al móvil «${agent.name} · ${label}» cuando ${agent.name} lo lance, también a quienes le siguen. Cada uno lo apaga para sí en Notificaciones.\nClave: ${key}`,
+        decider: 'requester',
+      };
+    },
+    async run(ctx, input) {
+      const { agent, key, label } = await newAviso(ctx, input);
+      await createAgentAviso(ctx.client, { agentId: agent.id, key, label });
+      return `Aviso guardado: ${agent.name}, «${label}». Lánzalo acabando un mensaje con <aviso>${key}</aviso>.`;
+    },
+  },
+  {
+    name: 'settings_delete_aviso',
+    description:
+      "Propose deleting one of an agent's avisos (its id from settings_read_avisos, or the one in your instructions), for everyone; whoever made it approves it, else an owner. To stop getting one only yourself, switch it off instead (Notificaciones).",
+    input_schema: { type: 'object', properties: { aviso_id: { type: 'string' } }, required: ['aviso_id'] },
+    writes: true,
+    step: 'Preparando el cambio de avisos',
+    async describe(ctx, input) {
+      const { aviso, agent } = await avisoOf(ctx, input);
+      return {
+        label: `Borrar el aviso «${aviso.label}» de ${agent.name}`,
+        preview: 'Nadie lo recibirá más.',
+        decider: ctx.userId && aviso.createdBy === ctx.userId ? 'requester' : 'owner',
+      };
+    },
+    async run(ctx, input) {
+      const { aviso, agent } = await avisoOf(ctx, input);
+      await deleteAgentAviso(ctx.client, aviso.id);
+      return `Aviso borrado: ${agent.name}, «${aviso.label}».`;
+    },
+  },
+  {
+    name: 'settings_read_avisos',
+    description: "Read an agent's avisos (yours, unless they ask about another's): each one's id, key and label.",
+    input_schema: { type: 'object', properties: { agent_id: { type: 'string' } }, required: ['agent_id'] },
+    writes: false,
+    step: 'Mirando los avisos',
+    async run(ctx, input) {
+      const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+      if (ctx.onlySelf && agent.id !== ctx.agentId) throw new SettingError(`Solo ves tus avisos; los de otro agente, ${MAIN_AGENT_NAME}.`);
+      const avisos = await listAgentAvisos(ctx.client, { agentId: agent.id });
+      return JSON.stringify(avisos.map((v) => ({ aviso_id: v.id, key: v.key, label: v.label })));
     },
   },
 ];
@@ -1099,11 +1175,14 @@ export const SETTING_TOOLS: SettingTool[] = [
 /** The tools every agent has, for its own routines only (SettingsContext.onlySelf). */
 export const ROUTINE_TOOL_NAMES = ['settings_read_routines', 'settings_create_routine', 'settings_update_routine', 'settings_pause_routine'] as const;
 
+/** The tools every agent has for its own avisos (agent-pings.md, «Avisos»). */
+export const AVISO_TOOL_NAMES = ['settings_read_avisos', 'settings_create_aviso', 'settings_delete_aviso'] as const;
+
 /** Who the organisation works with outside: every agent reads the list and proposes changes to it (external-parties.md). */
 export const EXTERNAL_TOOL_NAMES = ['settings_read_external_parties', 'settings_save_external_party', 'settings_remove_external_party'] as const;
 
 /** The settings tools every agent has, not only the main one. */
-export const EVERY_AGENT_TOOL_NAMES = [...ROUTINE_TOOL_NAMES, ...EXTERNAL_TOOL_NAMES] as const;
+export const EVERY_AGENT_TOOL_NAMES = [...ROUTINE_TOOL_NAMES, ...AVISO_TOOL_NAMES, ...EXTERNAL_TOOL_NAMES] as const;
 
 /**
  * The tools that need a person who asked: their own pushes, a routine or a question they approve themselves,
@@ -1115,6 +1194,8 @@ export const PERSON_TOOL_NAMES = [
   'settings_read_notifications',
   'settings_notifications',
   'settings_set_logo',
+  'settings_create_aviso',
+  'settings_delete_aviso',
 ] as const;
 
 /** The tools that act on what only owners read (open invitations): a members-only view never has their ids. */
@@ -1275,6 +1356,32 @@ function pausedOf(input: Record<string, unknown>): boolean {
 }
 
 
+// Avisos ----------------------------------------------------------------------------
+
+/** A new aviso's agent, key and label: the agent's own for any but the main agent, under the limits the database checks. */
+async function newAviso(ctx: SettingsContext, input: Record<string, unknown>) {
+  if (!ctx.userId) throw new SettingError('Un aviso lo pide una persona: solo lo propongo cuando me lo pide quien lo va a recibir.');
+  const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+  if (ctx.onlySelf && agent.id !== ctx.agentId) throw new SettingError(`Solo puedes proponer avisos tuyos; los de otro agente se piden a ${MAIN_AGENT_NAME}.`);
+  const key = text(input, 'key', AVISO_KEY_MAX).toLowerCase();
+  if (!AVISO_KEY.test(key)) throw new SettingError('key son letras minúsculas, números y guiones: «release-publicada».');
+  const label = text(input, 'label', AVISO_LABEL_MAX);
+  const avisos = await listAgentAvisos(ctx.client, { agentId: agent.id });
+  if (avisos.some((v) => v.key === key)) throw new SettingError(`${agent.name} ya tiene un aviso con esa clave: «${avisos.find((v) => v.key === key)!.label}».`);
+  if (avisos.length >= MAX_AVISOS_PER_AGENT) throw new SettingError(`${agent.name} ya tiene ${MAX_AVISOS_PER_AGENT} avisos, el máximo: que borre alguno antes.`);
+  return { agent, key, label };
+}
+
+/** An aviso the context may see, with its agent: the agent's own for any but the main agent. */
+async function avisoOf(ctx: SettingsContext, input: Record<string, unknown>) {
+  const id = uuid(input, 'aviso_id');
+  const aviso = (await listAgentAvisos(ctx.client, { orgId: ctx.orgId })).find((v) => v.id === id);
+  const agent = aviso ? (await agentsOf(ctx)).find((a) => a.id === aviso.agentId) : undefined;
+  if (!aviso || !agent || (ctx.onlySelf && agent.id !== ctx.agentId)) throw new SettingError('No hay ningún aviso con ese id que puedas ver.');
+  return { aviso, agent };
+}
+
+
 // Pushes ----------------------------------------------------------------------------
 
 interface PushChange {
@@ -1290,6 +1397,8 @@ interface PushChange {
   hear: Array<{ agent: { id: string; name: string; reportsTo: string | null }; on: boolean }>;
   /** Chats to silence (`length`) or to hear again (null): an agent's, or General (agentId null). */
   chats: Array<{ agentId: string | null; agentName: string | null; length: ChatMuteLength | null; before: ChatMute | null }>;
+  /** One of an agent's avisos, switched on or off. */
+  avisos: Array<{ aviso: AgentAviso; agentName: string; on: boolean }>;
   before: PushSettings;
   after: PushSettings;
 }
@@ -1301,12 +1410,12 @@ interface PushChange {
 async function pushContext(ctx: SettingsContext, asked: boolean) {
   if (ctx.onlySelf) throw new SettingError(`Los avisos se cambian con ${MAIN_AGENT_NAME}.`);
   if (asked && !ctx.userId) throw new SettingError('Los avisos son de cada persona: solo los cambio cuando me lo pide quien los recibe.');
-  const [settings, agents] = await Promise.all([getPushSettings(ctx.client), agentsOf(ctx)]);
-  return { settings, agents };
+  const [settings, agents, avisos] = await Promise.all([getPushSettings(ctx.client), agentsOf(ctx), listAgentAvisos(ctx.client, { orgId: ctx.orgId })]);
+  return { settings, agents, avisos: avisos.filter((v) => agents.some((a) => a.id === v.agentId)) };
 }
 
 async function pushChange(ctx: SettingsContext, input: Record<string, unknown>, asked = false): Promise<PushChange> {
-  const { settings, agents } = await pushContext(ctx, asked);
+  const { settings, agents, avisos: theAvisos } = await pushContext(ctx, asked);
   const paused = input.paused === undefined ? undefined : input.paused;
   if (paused !== undefined && typeof paused !== 'boolean') throw new SettingError('paused tiene que ser true o false.');
   const hour = input.daily_hour;
@@ -1356,7 +1465,20 @@ async function pushChange(ctx: SettingsContext, input: Record<string, unknown>, 
     }
     return { agentId, agentName, length: length === 'off' ? null : length, before: chatMuteOf(settings, ctx.orgId, agentId) };
   });
-  if (paused === undefined && hour === undefined && switches.length === 0 && hear.length === 0 && chats.length === 0) throw new SettingError('No hay nada que cambiar.');
+  const rawAvisos = input.avisos ?? [];
+  if (!Array.isArray(rawAvisos) || rawAvisos.length > 50) throw new SettingError('avisos tiene que ser una lista de hasta 50.');
+  const avisos = rawAvisos.map((x: unknown) => {
+    if (typeof x !== 'object' || x === null) throw new SettingError('Cada aviso es un objeto con aviso_id y on.');
+    const item = x as Record<string, unknown>;
+    if (typeof item.on !== 'boolean') throw new SettingError('on tiene que ser true o false.');
+    const avisoId = uuid(item, 'aviso_id');
+    const aviso = theAvisos.find((v) => v.id === avisoId);
+    if (!aviso) throw new SettingError('Ese aviso no está entre los que ves aquí: usa los ids de settings_read_notifications.');
+    return { aviso, agentName: agents.find((a) => a.id === aviso.agentId)!.name, on: item.on };
+  });
+  if (paused === undefined && hour === undefined && switches.length === 0 && hear.length === 0 && chats.length === 0 && avisos.length === 0) {
+    throw new SettingError('No hay nada que cambiar.');
+  }
   const others = (m: { agentId: string | null; kind: PushKind; orgId: string }) =>
     !(m.orgId === ctx.orgId && switches.some((s) => s.agentId === m.agentId && s.kind === m.kind));
   const after: PushSettings = {
@@ -1374,8 +1496,12 @@ async function pushChange(ctx: SettingsContext, input: Record<string, unknown>, 
       ...settings.chatMutes.filter((m) => !(m.orgId === ctx.orgId && chats.some((c) => c.agentId === m.agentId))),
       ...chats.filter((c) => c.length).map((c) => ({ orgId: ctx.orgId, agentId: c.agentId, until: c.length === 'always' ? null : muteEnd(c.length!) })),
     ],
+    avisoMutes: [
+      ...settings.avisoMutes.filter((id) => !avisos.some((v) => v.aviso.id === id)),
+      ...avisos.filter((v) => !v.on).map((v) => v.aviso.id),
+    ],
   };
-  return { paused, dailyHour: hour as number | undefined, switches, hear, chats, before: settings, after };
+  return { paused, dailyHour: hour as number | undefined, switches, hear, chats, avisos, before: settings, after };
 }
 
 /** The chat's silence that still holds, if any. */
@@ -1416,6 +1542,9 @@ function pushWords(change: PushChange, s: PushSettings, orgId: string, userId: s
   for (const c of change.chats) {
     const m = chatMuteOf(s, orgId, c.agentId);
     parts.push(`${c.agentName ?? 'General'}, silenciado: ${!m ? 'no' : m.until === null ? 'siempre' : `hasta el ${endWords(m.until)}`}`);
+  }
+  for (const v of change.avisos) {
+    parts.push(`${v.agentName}, «${v.aviso.label}»: ${yes(avisoOn(s, v.aviso.id))}`);
   }
   return parts.join('; ');
 }
@@ -1640,6 +1769,10 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   check_chat_holder: { reach: 'not_a_setting' },
   wants_push: { reach: 'not_a_setting' },
   set_agent_follow: { reach: 'agent', tool: 'settings_notifications' },
+  set_aviso_switch: { reach: 'agent', tool: 'settings_notifications' },
+  create_agent_aviso: { reach: 'agent', tool: 'settings_create_aviso' },
+  delete_agent_aviso: { reach: 'agent', tool: 'settings_delete_aviso' },
+  wants_aviso: { reach: 'not_a_setting' },
   create_answer_key: { reach: 'never', why: 'a credential for a system outside Ghostaff: an owner makes it and sees it once; the agent must never hold it' },
   revoke_answer_key: { reach: 'never', why: 'a key belongs to the system an owner gave it to: only that owner takes it away, from the app' },
   list_answer_keys: { reach: 'not_a_setting' },

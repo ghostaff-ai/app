@@ -43,7 +43,7 @@ describe('what the main agent may change (agent-settings.md)', () => {
   });
 
   it('only reads without an approval', () => {
-    expect(SETTING_TOOLS.filter((t) => !t.writes).map((t) => t.name)).toEqual(['settings_read', 'settings_read_routines', 'settings_read_external_parties', 'settings_read_notifications']);
+    expect(SETTING_TOOLS.filter((t) => !t.writes).map((t) => t.name)).toEqual(['settings_read', 'settings_read_routines', 'settings_read_external_parties', 'settings_read_notifications', 'settings_read_avisos']);
   });
 
   it('never lets an agent change its own accounts', async () => {
@@ -795,8 +795,8 @@ describe('a person\'s pushes as a setting (decision-notifications.md, «Settings
       daily_hour: 9,
       organization: { all: true, daily: true, general: true },
       agents: [
-        { agent_id: main, name: 'Secretaría', hears: true, reply: true, failed: true },
-        { agent_id: redes, name: 'Redes', hears: false, reply: false, failed: true },
+        { agent_id: main, name: 'Secretaría', hears: true, reply: true, failed: true, avisos: [] },
+        { agent_id: redes, name: 'Redes', hears: false, reply: false, failed: true, avisos: [] },
       ],
       silenced_chats: [],
     });
@@ -1076,5 +1076,106 @@ describe('an agent’s own timetable (agent-sheet.md, slice 2)', () => {
     const { agents } = JSON.parse(await read.run({ ...ctx, client }, {}));
     expect(agents[1].schedule).toEqual({ cron: '0 8-20/2 * * 1,2,3,4,5', timezone: 'Europe/Madrid', words: 'Cada 2 horas, de 8:00 a 20:00, de lunes a viernes' });
     expect(read.description).toMatch(/settings_agent_schedule/);
+  });
+});
+
+describe('an agent\'s avisos (agent-pings.md, «Avisos»)', () => {
+  const main = '20000000-0000-0000-0000-000000000001';
+  const redes = '20000000-0000-0000-0000-000000000002';
+  const aviso = '50000000-0000-0000-0000-000000000001';
+  const agentRows = [
+    { id: main, org_id: 'o', name: 'Secretaría', ghost: 'secretaria', is_main: true, department: 'direccion', member_default: 'talk', runner: 'chat', accounts: null, created_at: '', reports_to: 'u' },
+    { id: redes, org_id: 'o', name: 'Redes', ghost: 'redes', is_main: false, department: 'marketing', member_default: 'talk', runner: 'chat', accounts: null, created_at: '', reports_to: 'u' },
+  ];
+  const avisoRows = [{ id: aviso, org_id: 'o', agent_id: redes, key: 'reel-publicado', label: 'Reel publicado', created_by: 'u' }];
+  function client(calls: Array<[string, unknown]>, mutes: unknown[] = []) {
+    const rows: Record<string, unknown[]> = { agents: agentRows, push_mutes: mutes, push_follows: [], agent_avisos: avisoRows };
+    const query = (t: string) => {
+      const filters: Array<[string, unknown]> = [];
+      const result = () => ({ data: (rows[t] ?? []).filter((r) => filters.every(([k, v]) => (r as Record<string, unknown>)[k] === v)), error: null });
+      const q = {
+        select: () => (t === 'push_mutes' || t === 'push_follows' ? Promise.resolve(result()) : q),
+        eq: (k: string, v: unknown) => (filters.push([k, v]), q),
+        order: () => (t === 'agent_avisos' ? Promise.resolve(result()) : q),
+        returns: async () => result(),
+        maybeSingle: async () => ({ data: null, error: null }),
+      };
+      return q;
+    };
+    return {
+      from: (t: string) => query(t),
+      rpc: async (fn: string, args: Record<string, unknown>) => (calls.push([fn, args]), { data: null, error: null }),
+    } as unknown as SupabaseClient;
+  }
+  const create = SETTING_TOOLS.find((t) => t.name === 'settings_create_aviso')!;
+  const remove = SETTING_TOOLS.find((t) => t.name === 'settings_delete_aviso')!;
+  const readAvisos = SETTING_TOOLS.find((t) => t.name === 'settings_read_avisos')!;
+  const notifications = SETTING_TOOLS.find((t) => t.name === 'settings_notifications')!;
+  const readNotifications = SETTING_TOOLS.find((t) => t.name === 'settings_read_notifications')!;
+
+  it('is a setting every agent proposes for itself, through the functions the screen calls', () => {
+    expect(DATABASE_FUNCTIONS.create_agent_aviso).toEqual({ reach: 'agent', tool: 'settings_create_aviso' });
+    expect(DATABASE_FUNCTIONS.delete_agent_aviso).toEqual({ reach: 'agent', tool: 'settings_delete_aviso' });
+    expect(DATABASE_FUNCTIONS.set_aviso_switch).toEqual({ reach: 'agent', tool: 'settings_notifications' });
+  });
+
+  it('proposes an aviso the asker approves, and makes it as them', async () => {
+    const calls: Array<[string, unknown]> = [];
+    const ctx: SettingsContext = { client: client(calls), orgId: 'o', agentId: redes, userId: 'u', onlySelf: true };
+    const input = { agent_id: redes, key: 'Historia-subida', label: 'Historia subida' };
+    expect(await create.describe!(ctx, input)).toMatchObject({ label: 'Aviso de Redes: «Historia subida»', decider: 'requester' });
+    expect(calls).toEqual([]);
+    expect(await create.run(ctx, input)).toMatch(/<aviso>historia-subida<\/aviso>/);
+    expect(calls).toEqual([['create_agent_aviso', { target_agent: redes, aviso_key: 'historia-subida', aviso_label: 'Historia subida' }]]);
+  });
+
+  it('refuses an aviso nobody asked for, another agent\'s, a key it has, or a key that is not one', async () => {
+    const calls: Array<[string, unknown]> = [];
+    const self: SettingsContext = { client: client(calls), orgId: 'o', agentId: redes, userId: 'u', onlySelf: true };
+    await expect(create.describe!({ ...self, userId: undefined }, { agent_id: redes, key: 'x', label: 'X' })).rejects.toThrow(/lo pide una persona/);
+    await expect(create.describe!(self, { agent_id: main, key: 'x', label: 'X' })).rejects.toThrow(/avisos tuyos/);
+    await expect(create.describe!(self, { agent_id: redes, key: 'reel-publicado', label: 'Otro' })).rejects.toThrow(/ya tiene un aviso con esa clave/);
+    await expect(create.describe!(self, { agent_id: redes, key: 'reel publicado', label: 'X' })).rejects.toBeInstanceOf(SettingError);
+    await expect(create.describe!(self, { agent_id: redes, key: 'x', label: 'y'.repeat(61) })).rejects.toBeInstanceOf(SettingError);
+    expect(calls).toEqual([]);
+  });
+
+  it('lets the main agent propose one for another agent', async () => {
+    const calls: Array<[string, unknown]> = [];
+    await create.run({ client: client(calls), orgId: 'o', agentId: main, userId: 'u' }, { agent_id: redes, key: 'historia', label: 'Historia' });
+    expect(calls).toEqual([['create_agent_aviso', { target_agent: redes, aviso_key: 'historia', aviso_label: 'Historia' }]]);
+  });
+
+  it('deletes one: its creator approves, anyone else asks an owner', async () => {
+    const calls: Array<[string, unknown]> = [];
+    const ctx: SettingsContext = { client: client(calls), orgId: 'o', agentId: redes, userId: 'u', onlySelf: true };
+    expect((await remove.describe!(ctx, { aviso_id: aviso })).decider).toBe('requester');
+    expect((await remove.describe!({ ...ctx, userId: 'other' }, { aviso_id: aviso })).decider).toBe('owner');
+    await expect(remove.describe!({ ...ctx, agentId: main }, { aviso_id: aviso })).rejects.toThrow(/ningún aviso/);
+    await remove.run(ctx, { aviso_id: aviso });
+    expect(calls).toEqual([['delete_agent_aviso', { target_aviso: aviso }]]);
+  });
+
+  it('reads an agent\'s avisos with their ids and keys', async () => {
+    const ctx: SettingsContext = { client: client([]), orgId: 'o', agentId: redes, userId: 'u', onlySelf: true };
+    expect(JSON.parse(await readAvisos.run(ctx, { agent_id: redes }))).toEqual([{ aviso_id: aviso, key: 'reel-publicado', label: 'Reel publicado' }]);
+  });
+
+  it('switches one off for the asker, who approves it, and reads it back off', async () => {
+    const calls: Array<[string, unknown]> = [];
+    const ctx: SettingsContext = { client: client(calls), orgId: 'o', agentId: main, userId: 'u' };
+    const input = { avisos: [{ aviso_id: aviso, on: false }] };
+    expect(await notifications.describe!(ctx, input)).toMatchObject({
+      preview: 'Ahora: Redes, «Reel publicado»: sí\nDespués: Redes, «Reel publicado»: no',
+      decider: 'requester',
+    });
+    expect(await notifications.current!(ctx, input)).toEqual({ avisos: [{ aviso_id: aviso, on: true }] });
+    await notifications.run(ctx, input);
+    expect(calls).toEqual([['set_aviso_switch', { target_aviso: aviso, turn_on: false }]]);
+    await expect(notifications.describe!(ctx, { avisos: [{ aviso_id: '50000000-0000-0000-0000-000000000099', on: false }] })).rejects.toThrow(/no está entre/);
+
+    const off: SettingsContext = { ...ctx, client: client([], [{ org_id: 'o', agent_id: redes, kind: 'aviso', until: null, aviso_id: aviso }]) };
+    const agents = (JSON.parse(await readNotifications.run(off, {})) as { agents: Array<{ avisos: unknown[]; reply: boolean }> }).agents;
+    expect(agents[1]).toMatchObject({ reply: true, avisos: [{ aviso_id: aviso, label: 'Reel publicado', on: false }] });
   });
 });

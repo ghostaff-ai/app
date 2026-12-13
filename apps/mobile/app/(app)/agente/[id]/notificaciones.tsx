@@ -1,11 +1,11 @@
-import { describeError, followsAgent, pushSwitchOn, PUSH_KIND_NAMES } from '@ghostaff/shared';
-import type { Agent } from '@ghostaff/shared';
-import { getAgent } from '@ghostaff/shared/services';
+import { avisoOn, describeError, followsAgent, pushSwitchOn, PUSH_KIND_NAMES } from '@ghostaff/shared';
+import type { Agent, AgentAviso } from '@ghostaff/shared';
+import { deleteAgentAviso, getAgent, listAgentAvisos } from '@ghostaff/shared/services';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView } from 'react-native';
 import { PushSwitchRow } from '@/components/push/PushPage';
-import { ErrorText, ListSection, Loading, Notice } from '@/components/ui';
+import { ErrorText, ListRow, ListSection, Loading, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { silencedFor } from '@/lib/chat';
 import { usePushSettings } from '@/lib/hooks/usePushSettings';
@@ -14,16 +14,50 @@ import { supabase } from '@/lib/supabase';
 
 // An agent's pushes for the signed-in person (decision-notifications.md, «Settings»): whether what it
 // says in its chat reaches them at all (on by default only when it answers to them, agent-sheet.md), then
-// when it answers and when it could not finish. From the agent's sheet and from Notificaciones under Tu
-// cuenta; the same switches either way.
+// when it answers and when it could not finish, then each of its avisos (agent-pings.md: named notifications a
+// person asked it for), which its creator or an owner may delete. From the agent's sheet and from Notificaciones
+// under Tu cuenta; the same switches either way.
 
 export default function NotificacionesDelAgente() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { organizations } = useActiveOrg();
   const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
   const [readError, setReadError] = useState<string | null>(null);
-  const { settings, error, setSwitch, setFollow } = usePushSettings();
+  const { settings, error, setSwitch, setFollow, setAviso } = usePushSettings();
   const { session } = useAuth();
+  const [avisos, setAvisos] = useState<AgentAviso[]>([]);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [avisoError, setAvisoError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    let current = true;
+    listAgentAvisos(supabase, { agentId: id })
+      .then((list) => {
+        if (current) setAvisos(list);
+      })
+      .catch((e: unknown) => {
+        if (current) setAvisoError(describeError(e).text);
+      });
+    return () => {
+      current = false;
+    };
+  }, [id]);
+
+  const remove = async (aviso: AgentAviso) => {
+    setDeleting(true);
+    setAvisoError(null);
+    try {
+      await deleteAgentAviso(supabase, aviso.id);
+      setAvisos((list) => list.filter((v) => v.id !== aviso.id));
+      setConfirming(null);
+    } catch (e) {
+      setAvisoError(describeError(e).text);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   useEffect(() => {
     if (!id) return;
@@ -46,6 +80,8 @@ export default function NotificacionesDelAgente() {
   if (!agent) return <Notice title="No encontramos este agente" body={readError ?? undefined} />;
   if (!settings) return <Notice title="No hemos podido leer tus avisos" body={error ?? undefined} />;
   const org = organizations.find((o) => o.id === agent.orgId);
+  const me = session?.user.id ?? null;
+  const deletable = avisos.filter((v) => org?.role === 'owner' || (me !== null && v.createdBy === me));
   const companyOff = settings.paused || !pushSwitchOn(settings, agent.orgId, null, 'all');
   const hears = followsAgent(settings, agent, session?.user.id ?? null);
   // Silenced from Equipo, by holding its card.
@@ -83,6 +119,31 @@ export default function NotificacionesDelAgente() {
           onChange={(on) => void setSwitch({ orgId: agent.orgId, agentId: agent.id, kind: 'failed', on })}
         />
       </ListSection>
+      <ListSection
+        header="Avisos"
+        footer={
+          avisos.length === 0
+            ? `Pídele a ${agent.name} en su chat que te avise de algo («avísame cuando…») y aparecerá aquí.`
+            : `Te llegan al momento con su nombre, cuando ${agent.name} los lanza.`
+        }
+      >
+        {avisos.map((v) => (
+          <PushSwitchRow key={v.id} testID={`push-aviso-${v.key}`} title={v.label} on={avisoOn(settings, v.id)} onChange={(on) => void setAviso(v.id, on)} />
+        ))}
+      </ListSection>
+      {deletable.length > 0 ? (
+        <ListSection footer="Al borrarlo, no le llega a nadie más.">
+          {deletable.flatMap((v) =>
+            confirming === v.id
+              ? [
+                  <ListRow key={`${v.id}-yes`} testID={`aviso-delete-confirm-${v.key}`} title={`Sí, borrar «${v.label}»`} tone="danger" onPress={deleting ? undefined : () => void remove(v)} />,
+                  <ListRow key={`${v.id}-no`} title="Cancelar" onPress={() => setConfirming(null)} />,
+                ]
+              : [<ListRow key={v.id} testID={`aviso-delete-${v.key}`} title={`Borrar «${v.label}»`} tone="danger" onPress={() => setConfirming(v.id)} />],
+          )}
+        </ListSection>
+      ) : null}
+      <ErrorText>{avisoError}</ErrorText>
       <ErrorText>{error}</ErrorText>
     </ScrollView>
   );

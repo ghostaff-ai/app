@@ -26,7 +26,7 @@ import { agentInstructionsPath, decisionGuide, mediaFormat, type AgentRepo, type
 import { Cron } from 'croner';
 import type { ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { madridNow } from './chat';
-import { PING_LINE } from './ping';
+import { avisosLine, PING_LINE, type PromptAviso } from './ping';
 import { runOutboxLines } from './replyShape';
 import { Refusal } from './connections';
 import { agentUsername, type ForgejoAdmin } from './forgejo';
@@ -73,6 +73,8 @@ export interface RunnerAgent {
   isMain: boolean;
   /** How long one run may take: the execution's timeout in Cloud Run. */
   timeoutSeconds: number;
+  /** Its avisos (agent_avisos), which its report fires (ping.ts avisosLine); absent for none. */
+  avisos?: PromptAviso[];
   /** Which job it runs on (jobFor): Cloud Run cannot change CPU or memory per execution. */
   size: RunnerSize;
   /** Its `ritmo`: at most this many runs of its timetable a Madrid day; null for no cap. */
@@ -1147,6 +1149,8 @@ export function composePrompt(p: {
     );
   }
   parts.push(HEADLINE_LINE, PING_LINE);
+  const avisos = avisosLine(agent.avisos);
+  if (avisos) parts.push(avisos);
   if (p.heard) parts.push(p.heard);
   if (p.memory?.length) parts.push(p.memory.join('\n'));
   if (p.resumed) parts.push(RESUMED_AFRESH);

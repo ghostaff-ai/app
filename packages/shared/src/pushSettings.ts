@@ -4,6 +4,7 @@
 // Which agents a person hears at all is apart (agent-sheet.md, Álvaro 2026-12-12): the ones that answer
 // to them, unless they switch one off, and any other they switch on (push_follows, follows_agent).
 // A silenced chat (chatMarks.ts) is a switch too, with an end: `chatMutes`.
+// An agent's avisos (agent-pings.md) are switches too, one each: `avisoMutes`.
 
 import type { ChatMute } from './chatMarks';
 
@@ -50,6 +51,34 @@ export interface PushSettings {
   follows: AgentFollow[];
   /** The chats silenced from Equipo's menu, still holding: an agent's, or General (agentId null). */
   chatMutes: ChatMute[];
+  /** The avisos the person switched off, by id. */
+  avisoMutes: string[];
+}
+
+/**
+ * A named notification of an agent's (agent-pings.md, «Avisos»): the agent fires it by ending a message with
+ * `<aviso>key</aviso>`, and whoever wants it gets «<agent> · <label>», the label fixed when it was made.
+ */
+export interface AgentAviso {
+  id: string;
+  orgId: string;
+  agentId: string;
+  key: string;
+  label: string;
+  /** Who asked for it; with an owner, the only one who deletes it. Null once they left. */
+  createdBy: string | null;
+}
+
+/** An aviso's key: lowercase letters, digits and hyphens, up to 40, as the database checks. */
+export const AVISO_KEY = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const AVISO_KEY_MAX = 40;
+export const AVISO_LABEL_MAX = 60;
+/** How many avisos one agent keeps at most, as the database checks. */
+export const MAX_AVISOS_PER_AGENT = 10;
+
+/** Whether this aviso's own switch is on (it says nothing of the agent, the company or the pause above it). */
+export function avisoOn(s: PushSettings, avisoId: string): boolean {
+  return !s.avisoMutes.includes(avisoId);
 }
 
 /** One switch, as the screen and Secretaría's tool change it. */
