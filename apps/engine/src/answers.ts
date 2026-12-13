@@ -32,7 +32,7 @@ export interface AnswerOut {
   tray: string | null;
   item: string | null;
   action: string;
-  answer: 'ok' | 'no' | null;
+  answer: 'ok' | 'no' | 'nota' | null;
   note: string | null;
   answered_by_name: string | null;
   answered_at: string;

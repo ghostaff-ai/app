@@ -49,6 +49,9 @@ export function wakeLine(briefs: DecisionBrief[], mayBeDone: boolean): string {
     `[Ghostaff: acaban de responder a lo que pediste decidir. ${answered} ` +
     (mayBeDone ? 'Si ya lo hiciste sin esperar, porque ahí decides tú, no lo repitas con un OK: ya está hecho; con un no, páralo o deshaz lo que aún puedas. Si no lo habías hecho: ' : '') +
     `${mayBeDone ? 'sigue' : 'Sigue'} ahora con lo que dependía de esa respuesta, sin repetirla: hazlo si puedes, o di en una o dos frases qué vas a hacer y cuándo. ` +
+    (briefs.some((b) => b.answer?.inWords)
+      ? 'Si te respondieron con sus palabras, esas palabras son la respuesta: haz lo que dicen; solo si aún falta algo que esa persona decide, pide otra decisión, más concreta. '
+      : '') +
     `Si no queda nada que hacer ni que decir, contesta exactamente ${NOTHING_NEW}.]`
   );
 }
@@ -126,7 +129,7 @@ interface DueRow {
   recommendation: string | null;
   options: { id: string; text: string }[] | null;
   recommended_option: string | null;
-  answer: 'ok' | 'no' | null;
+  answer: 'ok' | 'no' | 'nota' | null;
   answer_option: string | null;
   answered_by: string | null;
   answered_by_name: string | null;

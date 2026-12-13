@@ -2304,6 +2304,7 @@ describe('a person’s answer wakes the agent that asked (agent-wake-ups.md, ste
     expect(t.skipped).toEqual([]);
     const spec = (await (await t.fetchSpec(run.id, t.launched[0]!.env.GHOSTAFF_NONCE!)).json()) as { prompt: string };
     expect(spec.prompt).toContain('Te ha lanzado una respuesta');
+    expect(spec.prompt).toContain('si la respondieron con sus palabras, ni sí ni no, esas palabras son la respuesta');
     expect(spec.prompt).toContain('<respuesta>\n[Pedí decidir: «¿Publico la 0.50.0?»; respondida: no, por Ana («Mañana, que hoy hay partido»).]');
     expect(spec.prompt).toContain('`SIN NOVEDAD`');
     expect(spec.prompt).not.toContain('Te ha lanzado tu horario');

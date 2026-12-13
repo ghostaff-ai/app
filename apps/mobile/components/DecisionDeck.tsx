@@ -161,7 +161,7 @@ export function DecisionDeck({
     if (!d || busy.current) return;
     if (kind === 'next' && countRef.current < 2) return;
     busy.current = true;
-    const answer = kind === 'ok' || kind === 'no';
+    const answer = kind === 'ok' || kind === 'no' || kind === 'nota';
     const moved = () => onMove(d, kind, option, words);
     if (answer && reduced) {
       tap();

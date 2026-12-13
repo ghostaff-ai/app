@@ -10,6 +10,7 @@ import { readDecisionBlocks } from './decisionBlocks';
 import { decisionProblems } from './decisionGuide';
 import { readDecisionMedia } from './media';
 import type { Block } from '../blocks';
+import type { Answer } from '../models';
 import type { CardMedia } from '../media';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DecisionRow } from '../services';
@@ -56,7 +57,7 @@ export interface DecisionUpsert {
   synced_at: string;
   closed_at: null;
   // Present only when the file carries an answer.
-  answer?: 'ok' | 'no';
+  answer?: Answer;
   answer_option?: string | null;
   answered_by_name?: string;
   answered_at?: string;

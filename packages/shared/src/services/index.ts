@@ -403,7 +403,7 @@ export interface AnswerInput {
   signedText?: string;
 }
 
-/** OK or no, or one of the options. The database checks membership and signs with the person's display name. */
+/** OK or no, one of the options, or `nota` with the words as `note`. The database checks membership and signs with the person's display name. */
 export async function answerDecision(client: SupabaseClient, input: AnswerInput): Promise<Decision> {
   const { data, error } = await client
     .rpc('answer_decision', {

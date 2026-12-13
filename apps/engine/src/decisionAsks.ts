@@ -56,7 +56,8 @@ export interface DecisionBrief {
   /** The words of each choice, the pick first. */
   choices: string[];
   /** The answer in words («El viernes», «no», «OK»), by whom; null while it waits. */
-  answer: { what: string; by: string; note: string | null } | null;
+  /** `inWords`: answered with the person's own words (`nota`), which are `note`. */
+  answer: { what: string; by: string; note: string | null; inWords?: true } | null;
   closed: boolean;
 }
 
@@ -307,7 +308,7 @@ interface BriefRow {
   recommendation: string | null;
   options: { id: string; text: string }[] | null;
   recommended_option: string | null;
-  answer: 'ok' | 'no' | null;
+  answer: 'ok' | 'no' | 'nota' | null;
   answer_option: string | null;
   answered_by_name: string | null;
   answer_note: string | null;
@@ -320,12 +321,13 @@ export function briefOf(r: BriefRow): DecisionBrief {
   const pick = options.find((o) => o.id === r.recommended_option);
   const choices = options.length ? [...(pick ? [pick.text] : []), ...options.filter((o) => o !== pick).map((o) => o.text)] : [r.recommendation || 'OK', 'No'];
   const chosen = r.answer_option ? options.find((o) => o.id === r.answer_option)?.text : null;
-  const what = chosen ?? (r.answer === 'ok' ? (pick?.text ?? r.recommendation ?? 'OK') : 'no');
+  // `nota`: the person answered with words, neither yes nor no; the words are the note, read whole.
+  const what = r.answer === 'nota' ? 'con sus palabras, ni sí ni no' : (chosen ?? (r.answer === 'ok' ? (pick?.text ?? r.recommendation ?? 'OK') : 'no'));
   return {
     id: r.id,
     question: r.question,
     choices,
-    answer: r.answer ? { what, by: r.answered_by_name ?? 'alguien', note: r.answer_note } : null,
+    answer: r.answer ? { what, by: r.answered_by_name ?? 'alguien', note: r.answer_note, ...(r.answer === 'nota' ? { inWords: true as const } : {}) } : null,
     closed: !!r.closed_at,
   };
 }

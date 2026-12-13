@@ -2,6 +2,7 @@ import { readDecision } from '@ghostaff/shared/record';
 import { describe, expect, it } from 'vitest';
 import { briefOf, decisionFromInput, decisionToolSpec, decisionLine, type DecisionOpener, proposeDecision, withdrawDecision } from '../src/decisionAsks';
 import { toTurns } from '../src/chat';
+import { wakeLine } from '../src/decisionWakes';
 
 const who = { propone: 'redes', area: 'Marketing', today: '2026-11-25' };
 const waits = async () => null;
@@ -175,6 +176,24 @@ describe('what the agent reads back', () => {
     expect(decisionLine(brief, 'mine', '')).toBe('[Pedí decidir: «¿Cuándo publico?»; respondida: El viernes, por Ana («mejor antes»).]');
   });
 
+  it('reads an answer in words as the words, neither yes nor no', () => {
+    const inWords = briefOf({
+      id: 'd3',
+      question: '¿Subo el precio?',
+      recommendation: 'Subirlo',
+      options: null,
+      recommended_option: null,
+      answer: 'nota',
+      answer_option: null,
+      answered_by_name: 'Ana',
+      answer_note: 'Sí, pero solo un 5 %',
+      closed_at: null,
+    });
+    expect(inWords.answer).toEqual({ what: 'con sus palabras, ni sí ni no', by: 'Ana', note: 'Sí, pero solo un 5 %', inWords: true });
+    expect(decisionLine(inWords, 'mine', '')).toBe('[Pedí decidir: «¿Subo el precio?»; respondida: con sus palabras, ni sí ni no, por Ana («Sí, pero solo un 5 %»).]');
+    expect(brief.answer).not.toHaveProperty('inWords');
+  });
+
   it('gives the id of a decision still waiting, so the agent can withdraw it', () => {
     const waiting = briefOf({ id: 'd2', question: '¿Publico?', recommendation: 'Sí', options: null, recommended_option: null, answer: null, answer_option: null, answered_by_name: null, answer_note: null, closed_at: null });
     expect(decisionLine(waiting, 'mine', '')).toBe('[Pedí decidir: «¿Publico?»; id d2; todavía sin responder.]');
@@ -207,5 +226,20 @@ describe('what the agent reads back', () => {
       'a',
     );
     expect(turns[0]!.content).toBe('Ana: [Pregunta sobre el bloque «Proveedores de la pulsera» que propusiste para tu foto.]\n\n¿Qué es esto?');
+  });
+});
+
+describe('the wake after an answer in words', () => {
+  const b = (inWords: boolean) => ({
+    id: 'd1',
+    question: '¿Subo el precio?',
+    choices: ['Subirlo', 'No'],
+    answer: { what: inWords ? 'con sus palabras, ni sí ni no' : 'Subirlo', by: 'Ana', note: inWords ? 'Solo un 5 %' : null, ...(inWords ? { inWords: true as const } : {}) },
+    closed: false,
+  });
+
+  it('tells the agent the words are the answer, and to ask again only for what is still the person’s', () => {
+    expect(wakeLine([b(true)], false)).toContain('esas palabras son la respuesta: haz lo que dicen; solo si aún falta algo que esa persona decide, pide otra decisión');
+    expect(wakeLine([b(false)], false)).not.toContain('esas palabras son la respuesta');
   });
 });
