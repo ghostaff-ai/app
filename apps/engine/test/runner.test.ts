@@ -2830,9 +2830,21 @@ describe('an agent waits on a GitHub Actions run (agent-wake-ups.md, step 3)', (
       { minutos: 60, nota: 'n', repo: APPS, ejecucion: 1.5 },
       { minutos: 60, nota: 'n', repo: APPS, ejecucion: 2 ** 60 },
       { nota: 'n', repo: APPS, ejecucion: 1 },
+      { minutos: 60, nota: 'n', repo: null, ejecucion: 1 },
     ])
       expect(await call(input), JSON.stringify(input)).toMatchObject({ isError: true });
     expect(t.waitRows.size).toBe(0);
+    // Both left null, as a model may send optional fields: a wait on time alone.
+    expect((await call({ minutos: 60, nota: 'n', repo: null, ejecucion: null })).isError).toBe(false);
+    expect(t.waitRows.get(LEGAL)).toEqual({ at: '2026-11-21T11:00:00.000Z', note: 'n' });
+  });
+
+  it('a failing read of its repos leaves the run a wait on time alone', async () => {
+    const { t, call } = await running();
+    const runnerAgent = t.jobDeps.runner!.store.runnerAgent;
+    t.jobDeps.runner!.store.runnerAgent = async (id) => (id === LEGAL ? Promise.reject(new Error('database down')) : runnerAgent(id));
+    expect(await call({ minutos: 60, nota: 'n', repo: APPS, ejecucion: 1 })).toMatchObject({ isError: true, content: expect.stringContaining('solo puedo despertarte a una hora') });
+    expect((await call({ minutos: 60, nota: 'n' })).isError).toBe(false);
   });
 
   it('an agent with no repos can only wait on time', async () => {
@@ -2878,6 +2890,7 @@ describe('an agent waits on a GitHub Actions run (agent-wake-ups.md, step 3)', (
     expect(t.waitRows.has(LEGAL)).toBe(true);
     t.setNow(new Date('2026-11-21T11:00:00Z'));
     expect(await startWaited(t.chatDeps, t.jobDeps)).toBe(1);
+    expect(t.runsAsked).toEqual([`7:${APPS}#77`, `7:${APPS}#77`]);
     expect(await wokenPrompt(t)).toContain(`[Ghostaff: ha llegado la hora que pusiste sin que viera terminar la ejecución 77 de ${APPS}.]`);
   });
 
@@ -2889,6 +2902,17 @@ describe('an agent waits on a GitHub Actions run (agent-wake-ups.md, step 3)', (
     expect(await startWaited(t.chatDeps, t.jobDeps)).toBe(0);
     t.setNow(new Date('2026-11-21T11:00:00Z'));
     expect(await startWaited(t.chatDeps, t.jobDeps)).toBe(1);
+  });
+
+  it('an organisation with no GitHub installation has its run unread, and the wait starts at its time', async () => {
+    const { t, call, finish } = await running({ ciRun: { [`${APPS}#77`]: 'success' } });
+    await call({ minutos: 60, nota: 'n', repo: APPS, ejecucion: 77 });
+    await finish();
+    t.jobDeps.runner!.record = async (orgId) => ({ id: orgId, slug: 'ordago', repo: 'ordago/registro', host: 'ghostaff' });
+    t.setNow(new Date('2026-11-21T10:30:00Z'));
+    expect(await startWaited(t.chatDeps, t.jobDeps)).toBe(0);
+    expect(t.runsAsked).toEqual([]);
+    expect(t.waitRows.has(LEGAL)).toBe(true);
   });
 
   it('a finished run held by the CI its pull requests share keeps the wait, run and all', async () => {

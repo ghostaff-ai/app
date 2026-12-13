@@ -84,7 +84,15 @@ async function toolsOfRun(chat: ChatDeps, deps: JobDeps, run: RunRecord, agent: 
   const waits = waitsFor(deps, run);
   const nowOf = () => (deps.runner?.now ? deps.runner.now() : new Date());
   // The repos a wait may name are the agent's own (agents.repos), read as the run's spec reads them.
-  const repos = waits ? ((await deps.runner?.store.runnerAgent(agent.id))?.repos ?? []).map((r) => r.repo) : [];
+  // Failing to read them leaves a wait on time alone, as failing accounts leave `esperar`.
+  const repos = waits
+    ? ((
+        await deps.runner?.store.runnerAgent(agent.id).catch((e: unknown) => {
+          log.error('engine.run.tools.repos.failed', { run: run.id, error: nameOnly(e) });
+          return null;
+        })
+      )?.repos ?? []).map((r) => r.repo)
+    : [];
   const tools = mergeAll(accounts, waits ? waitTools(waits, agent.id, repos, nowOf, madridDayStart) : NO_TOOLS);
   if (!accountsRead && !waits) throw new Error('the run’s tools could not be read');
   if (accountsRead) kept.set(key, { tools, at: now });

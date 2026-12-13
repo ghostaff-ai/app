@@ -49,7 +49,8 @@ The agent only says what it waits for; it never learns how GitHub or Apple deliv
 
 - Whether `esperar` is a tool of every agent or granted like the others. Today every agent on our runner has it (step 2): it changes nothing outside Ghostaff and has its own day's cap.
 - A run in a person's thread (theirs, a routine's, a delegated one) has no `esperar` today: a wake run reports to every chat with the agent, and the thread may be private. To give it one, the wait would keep its thread and the wake would answer there.
-- The tick looks at the 50 soonest waits due, as with answers: more than that held by running agents or their CI would hold back the rest.
+- The tick looks at the 50 soonest waits due, as with answers: more than that held by running agents or their CI would hold back the rest. Likewise at the 50 watched runs whose waits end soonest: past that, a later one's run is seen only once it moves up, or at its time.
+- A watched run that can never be read (the repo left the installation) is asked for and logged every minute until its time, two GitHub calls each (a token, the run). Drop the run from the wait on a lasting 404 if that ever shows in the logs.
 - Whether several waits at once are allowed (first that fires wakes it, the rest stay). Today a run and a time share one wait: the run, with the time as its latest.
 - The App's `workflow_run` webhook instead of the poll (step 3): fewer calls to GitHub and no minute's delay. Needs the App to subscribe to the event (a founder, in GitHub's App settings) and an engine route verifying its signature; worth it when watched waits are many.
 - How a wait shows in the app: probably in the agent's tag in Equipo («esperando: la CI»), which `team-board.md` already has a place for.

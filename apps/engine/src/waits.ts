@@ -155,7 +155,7 @@ export function wakeTime(input: unknown, now: Date, repos: readonly string[] = [
   const minutes = (at.getTime() - now.getTime()) / 60_000;
   if (!Number.isFinite(minutes) || minutes < WAIT.minMinutes || minutes > WAIT.maxMinutes)
     return { refused: `Puedo despertarte entre ${WAIT.minMinutes} minutos y 7 días desde ahora.` };
-  if (repo === undefined && ejecucion === undefined) return { at, note: nota.trim(), run: null };
+  if (repo == null && ejecucion == null) return { at, note: nota.trim(), run: null };
   if (typeof ejecucion !== 'number' || !Number.isSafeInteger(ejecucion) || ejecucion <= 0)
     return { refused: '`ejecucion` es el número de la ejecución de GitHub Actions, el que va tras /actions/runs/ en su dirección.' };
   const own = typeof repo === 'string' ? repos.find((r) => r.toLowerCase() === repo.trim().toLowerCase()) : undefined;
