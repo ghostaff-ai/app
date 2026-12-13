@@ -14,6 +14,8 @@ export interface RecordAgent {
   slug: string;
   /** The organisation's main agent keeps the company's memory (agents.is_main). */
   isMain: boolean;
+  /** What of memoria/empresa/ it writes anyway (agents.company_paths). */
+  companyPaths?: string[];
 }
 
 export interface ProvisionDeps {
@@ -26,7 +28,7 @@ export interface ProvisionDeps {
 
 /** Who may push what to the record (recordHook.ts): each agent on our runner, the main agent also the company's memory. */
 export const hookAgents = (agents: RecordAgent[]): HookAgent[] =>
-  agents.map((a) => ({ username: agentUsername(a.id), slug: a.slug, writesCompany: a.isMain }));
+  agents.map((a) => ({ username: agentUsername(a.id), slug: a.slug, writesCompany: a.isMain, companyPaths: a.companyPaths }));
 
 /** The record's first commit: how it is laid out, for the people and agents who read it. */
 export function recordSeed(orgName: string): { path: string; content: string }[] {

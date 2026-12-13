@@ -15,7 +15,12 @@
 //   (external-parties.md, decision 1); an agent proposes one with a settings tool;
 // - only `main`, never deleted.
 //
+// - an agent given company paths (agents.company_paths, browser-on-the-runner.md) writes those of
+//   memoria/empresa/ too: a folder (ending in `/`) and everything under it, or that one file;
+//
 // POSIX sh: Forgejo's image is Alpine (busybox). Forgejo gives the pusher as GITEA_PUSHER_NAME.
+
+import { parseCompanyPaths } from '@ghostaff/shared/record';
 
 export interface HookAgent {
   /** Its Forgejo user (forgejo.ts agentUsername). */
@@ -24,6 +29,8 @@ export interface HookAgent {
   slug: string;
   /** Keeps the company's memory (memoria/empresa/). */
   writesCompany: boolean;
+  /** What of memoria/empresa/ it writes when it does not keep it all (agents.company_paths). */
+  companyPaths?: string[];
 }
 
 const SAFE_USER = /^[a-z0-9][a-z0-9._-]{0,39}$/;
@@ -33,12 +40,23 @@ export function preReceiveHook(adminUser: string, agents: HookAgent[]): string {
   if (!SAFE_USER.test(adminUser)) throw new Error(`unsafe admin username: ${adminUser}`);
   const cases = agents.map((a) => {
     if (!SAFE_USER.test(a.username) || !SAFE_SLUG.test(a.slug)) throw new Error(`unsafe agent in the record's hook: ${a.username} ${a.slug}`);
-    return `  ${a.username}) own=${a.slug}; company=${a.writesCompany ? 'yes' : 'no'} ;;`;
+    // Validated paths hold no space, quote or glob: safe inside single quotes and split on spaces.
+    const paths = parseCompanyPaths(a.companyPaths);
+    return `  ${a.username}) own=${a.slug}; company=${a.writesCompany ? 'yes' : 'no'}; cpaths='${paths.join(' ')}' ;;`;
   });
   return `#!/bin/sh
 # Written by the Ghostaff engine (apps/engine/src/recordHook.ts); it rewrites this file whole.
 zero=0000000000000000000000000000000000000000
 deny() { echo "Registro: $1" >&2; exit 1; }
+company_ok() {
+  for p in $cpaths; do
+    case "$p" in
+      */) case "$1" in "memoria/empresa/$p"*) return 0 ;; esac ;;
+      *) [ "$1" = "memoria/empresa/$p" ] && return 0 ;;
+    esac
+  done
+  return 1
+}
 case "$GITEA_PUSHER_NAME" in
   ${adminUser}) exit 0 ;;
 ${cases.join('\n')}
@@ -56,7 +74,7 @@ while read -r old new ref; do
     case "$f" in
       '') ;;
       AGENTS.md|*/AGENTS.md) deny "las instrucciones ($f) solo las cambia una persona desde Ghostaff. Propón el cambio en tu respuesta." ;;
-      memoria/empresa/*) [ "$company" = yes ] || deny "la memoria de la empresa ($f) la cambian las personas desde Ghostaff." ;;
+      memoria/empresa/*) [ "$company" = yes ] || company_ok "$f" || deny "la memoria de la empresa ($f) la cambian las personas desde Ghostaff." ;;
       agentes/"$own"/foto.yaml) ;;
       agentes/*/foto.yaml) deny "esa foto ($f) es de otro agente." ;;
       agentes/"$own"/bandejas/*) ;;
