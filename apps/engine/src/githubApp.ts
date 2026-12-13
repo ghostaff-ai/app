@@ -82,6 +82,17 @@ export function freshRepoToken(loadConfig: () => Promise<GithubAppConfig | null>
   };
 }
 
+/** A token that may only read one repo's Actions, minted for one call and never cached. */
+async function actionsToken(cfg: GithubAppConfig, installation: number, repo: string, f: Fetch, at: number): Promise<string> {
+  const minted = await f(`${GITHUB_API}/app/installations/${installation}/access_tokens`, {
+    method: 'POST',
+    headers: { ...githubHeaders(appJwt(cfg, at)), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ repositories: [repo.split('/')[1]], permissions: { actions: 'read', metadata: 'read' } }),
+  });
+  if (!minted.ok) throw new Error(`GitHub refused a token to read ${repo}'s Actions: ${minted.status}`);
+  return ((await minted.json()) as { token: string }).token;
+}
+
 /**
  * How many GitHub Actions runs wait queued in a repo, for a `ritmo` with a CI rule (runner.ts): read with a token
  * that may only read that repo's Actions, minted for this call. Throws when it cannot tell, which skips the fire.
@@ -92,18 +103,33 @@ export function queuedRuns(loadConfig: () => Promise<GithubAppConfig | null>, f:
     const cfg = await loadConfig();
     if (!cfg) throw new Error('the GitHub record connector is not configured (GITHUB_APP_ID and its key)');
     if (!isRepo(repo)) throw new Error(`not a repo: ${repo}`);
-    const minted = await f(`${GITHUB_API}/app/installations/${installation}/access_tokens`, {
-      method: 'POST',
-      headers: { ...githubHeaders(appJwt(cfg, now())), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ repositories: [repo.split('/')[1]], permissions: { actions: 'read', metadata: 'read' } }),
-    });
-    if (!minted.ok) throw new Error(`GitHub refused a token to read ${repo}'s Actions: ${minted.status}`);
-    const { token } = (await minted.json()) as { token: string };
+    const token = await actionsToken(cfg, installation, repo, f, now());
     const res = await f(`${GITHUB_API}/repos/${repo}/actions/runs?status=queued&per_page=1`, { headers: githubHeaders(token) });
     if (!res.ok) throw new Error(`GitHub refused ${repo}'s Actions runs: ${res.status}`);
     const body = (await res.json()) as { total_count?: unknown };
     if (!Number.isInteger(body.total_count)) throw new Error(`no count of ${repo}'s queued runs`);
     return body.total_count as number;
+  };
+}
+
+/**
+ * How a GitHub Actions run ended, for a wait on it (waits.ts, agent-wake-ups.md step 3): its conclusion
+ * (`success`, `failure`, `cancelled`…) once completed, null while it is queued or running. Read with a token that
+ * may only read that repo's Actions, minted for this call, as queuedRuns. Throws when it cannot tell.
+ */
+export function runConclusion(loadConfig: () => Promise<GithubAppConfig | null>, f: Fetch = fetch, now = () => Date.now()) {
+  return async (installation: number, repo: string, runId: number): Promise<string | null> => {
+    const cfg = await loadConfig();
+    if (!cfg) throw new Error('the GitHub record connector is not configured (GITHUB_APP_ID and its key)');
+    if (!isRepo(repo)) throw new Error(`not a repo: ${repo}`);
+    if (!Number.isSafeInteger(runId) || runId <= 0) throw new Error(`not a run id: ${runId}`);
+    const token = await actionsToken(cfg, installation, repo, f, now());
+    const res = await f(`${GITHUB_API}/repos/${repo}/actions/runs/${runId}`, { headers: githubHeaders(token) });
+    if (!res.ok) throw new Error(`GitHub refused ${repo}'s run ${runId}: ${res.status}`);
+    const body = (await res.json()) as { status?: unknown; conclusion?: unknown };
+    if (typeof body.status !== 'string') throw new Error(`no status of ${repo}'s run ${runId}`);
+    if (body.status !== 'completed') return null;
+    return typeof body.conclusion === 'string' && /^[a-z_]{1,40}$/.test(body.conclusion) ? body.conclusion : 'unknown';
   };
 }
 

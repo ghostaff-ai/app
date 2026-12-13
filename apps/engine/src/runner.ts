@@ -43,7 +43,7 @@ import { type NoSpare, SPARE, type SpareStore, spareOf } from './spareCredit';
 import { autonomyLines, readLevels, resumedAutonomyLines } from './autonomy';
 import { decisionLine } from './decisionAsks';
 import type { AnsweredInRecord, RunWakeStore } from './decisionWakes';
-import { type DueWait, WAIT, type WaitStore } from './waits';
+import { type DueWait, WAIT, type WaitStore, wakeBrief } from './waits';
 import { type UnreadFiles, unreadLines } from './unreadFiles';
 
 /** What an agent on our runner runs with (its row in `agents`). */
@@ -196,6 +196,11 @@ export interface RunnerDeps {
   transcripts?: TranscriptStore;
   /** The agents' waits (waits.ts): with them, a run has the `esperar` tool and the tick starts the ones due. */
   waits?: WaitStore;
+  /**
+   * How a GitHub Actions run ended (githubApp.ts runConclusion): its conclusion, or null while it goes; throws when
+   * it cannot tell. Absent: a wait on a run is started only at its time.
+   */
+  ciRun?: (installation: number, repo: string, runId: number) => Promise<string | null>;
   now?: () => Date;
 }
 
@@ -869,7 +874,9 @@ const WAITS_BATCH = 50;
 
 /**
  * On the tick: a run of each agent on our runner whose wait is due (waits.ts, agent-wake-ups.md step 2), with the
- * note it left itself. Its timetable stays, and its `ritmo` caps only the timetable; wake runs have their own day's
+ * note it left itself; or whose wait names a GitHub Actions run that has finished (step 3), said before the note.
+ * A run that cannot be read (GitHub down, the repo gone from the installation) is looked at again next tick, and
+ * the wait's time is the net. Its timetable stays, and its `ritmo` caps only the timetable; wake runs have their own day's
  * cap (WAIT.maxPerDay). While another of its runs is going (the one that asked, often), or its CI holds it back,
  * the wait stays for a later tick; an agent no longer on our runner, an organisation that cannot run it now, or
  * one at its day's cap has it dropped: its timetable is the net.
@@ -880,7 +887,10 @@ export async function startWaited(chat: ChatDeps, deps: JobDeps): Promise<number
   if (!runner || !waits) return 0;
   const now = runner.now ? runner.now() : new Date();
   let started = 0;
-  for (const w of await waits.due(now, WAITS_BATCH)) {
+  const due = await waits.due(now, WAITS_BATCH);
+  const watched = runner.ciRun ? await waits.watched(now, WAITS_BATCH) : [];
+  for (const w of [...due, ...watched]) {
+    const timeCame = Date.parse(w.at) <= now.getTime();
     const drop = async (reason: string) => {
       if (await waits.claim(w.agentId, w.at)) log.info('engine.run.wake.dropped', { agentId: w.agentId, reason });
     };
@@ -893,6 +903,9 @@ export async function startWaited(chat: ChatDeps, deps: JobDeps): Promise<number
         continue;
       }
       if (await runner.store.runningSince(a.id)) continue;
+      // Before its time, only a finished run starts it.
+      const conclusion = w.run ? await finishedRun(runner, a.orgId, w.run) : null;
+      if (!timeCame && conclusion === null) continue;
       const ci = await ciHold(runner, a);
       if (ci) {
         log.info('engine.run.wake.held', { agentId: a.id, reason: ci });
@@ -908,8 +921,8 @@ export async function startWaited(chat: ChatDeps, deps: JobDeps): Promise<number
       }
       if (!(await waits.claim(a.id, w.at))) continue;
       claimed = w;
-      await launch({ ...deps, runner }, a, { origin: 'wake', requestedBy: null, threadId: null, messageId: null, brief: w.note.slice(0, BRIEF_MAX) });
-      log.info('engine.run.wake.started', { agentId: a.id });
+      await launch({ ...deps, runner }, a, { origin: 'wake', requestedBy: null, threadId: null, messageId: null, brief: wakeBrief(w, conclusion).slice(0, BRIEF_MAX) });
+      log.info('engine.run.wake.started', { agentId: a.id, on: conclusion === null ? 'time' : 'run' });
       started += 1;
     } catch (e) {
       const giveBack = async () => {
@@ -933,6 +946,19 @@ export async function startWaited(chat: ChatDeps, deps: JobDeps): Promise<number
     }
   }
   return started;
+}
+
+/** How the run a wait names ended, or null while it goes or when it cannot be read (logged; the wait stays). */
+async function finishedRun(runner: RunnerDeps, orgId: string, run: { repo: string; id: number }): Promise<string | null> {
+  if (!runner.ciRun) return null;
+  try {
+    const org = await runner.record(orgId);
+    if (!org?.installation) throw new Error('the organisation has no GitHub installation');
+    return await runner.ciRun(org.installation, run.repo, run.id);
+  } catch (e) {
+    log.warn('engine.run.wake.runRead.failed', { orgId, repo: run.repo, runId: run.id, error: e });
+    return null;
+  }
 }
 
 /** The run's prompt, in the spirit of ghostaff-ai/agents' componer_prompt. */
@@ -1096,7 +1122,7 @@ export function composePrompt(p: {
     );
   } else if (p.woken) {
     parts.push(
-      'Te ha lanzado tu espera: pediste que te volviera a lanzar a esta hora, y te dejaste esta nota, en <nota>. ' +
+      'Te ha lanzado tu espera: pediste que te volviera a lanzar a esta hora o al acabar una ejecución, y te dejaste esta nota, en <nota>. ' +
         'Mira si ya pasó lo que esperabas y sigue con lo que dependía de ello; si aún no, puedes volver a esperar con la herramienta `esperar`. ' +
         `Tu tarea habitual (${usual}) es tu contexto; no la hagas entera salvo que la nota lo pida.\n` +
         'Tu último mensaje llega a cada persona que trabaja contigo, en su chat contigo en Ghostaff: escríbelo para ellas, con la forma de arriba. ' +
