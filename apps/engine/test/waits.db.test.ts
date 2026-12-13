@@ -78,8 +78,8 @@ describe.skipIf(!url || !key)('an agent’s wait, on Postgres', () => {
 
   it('counts the runs a wait started since a time, and only those', async () => {
     const { error } = await admin.from('agent_runs').insert([
-      { org_id: org, agent_id: agent, origin: 'wake', state: 'done', nonce_hash: 'h1', brief: 'Mira la CI' },
-      { org_id: org, agent_id: agent, origin: 'schedule', state: 'done', nonce_hash: 'h2' },
+      { org_id: org, agent_id: agent, origin: 'wake', state: 'done', nonce_hash: '1'.repeat(64), brief: 'Mira la CI' },
+      { org_id: org, agent_id: agent, origin: 'schedule', state: 'done', nonce_hash: '2'.repeat(64) },
     ]);
     expect(error).toBeNull();
     const store = supabaseWaitStore(admin);
