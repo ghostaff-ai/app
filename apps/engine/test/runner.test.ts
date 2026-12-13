@@ -81,6 +81,9 @@ const spec = (a: ChatAgent, over: Partial<RunnerAgent> = {}): RunnerAgent => ({
   size: 'standard',
   maxRunsPerDay: null,
   ci: null,
+  browser: false,
+  recordPaths: null,
+  companyPaths: [],
   ...over,
 });
 
@@ -2948,5 +2951,37 @@ describe('an agent waits on a GitHub Actions run (agent-wake-ups.md, step 3)', (
     expect(await startWaited(t.chatDeps, t.jobDeps)).toBe(0);
     expect(t.launched).toHaveLength(1);
     expect(t.waitRows.get(LEGAL)).toEqual({ at: '2026-11-21T14:00:00.000Z', note: 'n', run: { repo: APPS, id: 77 } });
+  });
+});
+
+describe('a browser, a record in part and company paths (browser-on-the-runner.md)', () => {
+  const specOf = async (over: Partial<RunnerAgent>) => {
+    const t = setup();
+    Object.assign(t.agents.get(LEGAL)!, over);
+    await t.ask();
+    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+    return (await t.fetchSpec(run!, nonce!)).json();
+  };
+
+  it('an agent without them gets no browser, the whole record, and the old memory rule', async () => {
+    const s = await specOf({});
+    expect(s.browser).toBe(false);
+    expect(s.record.paths).toBeNull();
+    expect(s.prompt).toContain('No la cambias');
+    expect(s.prompt).not.toContain('El push lo hace el runner');
+  });
+
+  it('gives the browser and the record paths to an agent that has them, and tells it the runner pushes', async () => {
+    const s = await specOf({ browser: true, recordPaths: ['cv/', '!cv/recibidos/'] });
+    expect(s.browser).toBe(true);
+    expect(s.record.paths).toEqual(['cv/', '!cv/recibidos/']);
+    expect(s.prompt).toContain('El push lo hace el runner al acabar: no hagas push.');
+  });
+
+  it('tells a non-main agent with company paths what of memoria/empresa/ it may write, and that the rest it does not', async () => {
+    const s = await specOf({ companyPaths: ['trabajo/', 'respuestas.md'] });
+    expect(s.prompt).toContain('Puedes escribir en `memoria/empresa/trabajo/` y `memoria/empresa/respuestas.md`');
+    expect(s.prompt).toContain('el resto de `memoria/empresa/` no lo cambias');
+    expect(s.prompt).not.toContain(`No escribas en memoria/empresa/:`);
   });
 });
