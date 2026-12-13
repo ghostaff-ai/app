@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-12-13) wants an agent that finds jobs for him every day and applies to the ones he accepts; applying is the one step no agent on the runner can do today
 **Gate:** none
-**Next:** slice 1: the Playwright MCP server in the runner's image, served to a run whose agent has `browser`, and the record cloned only in the paths the agent may see (migration, spec, runner, Dockerfile), with their tests. The two platform changes (browser, partial clone) and the new write permission are to be shared with Álvaro before building (product decided by both since 2026-11-21)
+**Next:** slice 2: Empleo searches (its definition in Jaime's space with `navegador`, `rutas_registro` and `escribe_empresa`, `agentes/empleo/AGENTS.md`, `perfil-busqueda.md` and the `buscar-ofertas` skill), after slice 1's first real run on beta. Slice 1 (browser, partial clone, `company_paths`) is built on `feat/browser-on-runner`; Álvaro to see it before it lands (product decided by both since 2026-11-21)
 
 ## Why (Jaime, 2026-12-13)
 
