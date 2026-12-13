@@ -2,7 +2,7 @@
 
 **Priority:** low — the phone's own Do Not Disturb covers it today
 **Gate:** none; either founder picks it up when someone asks for it
-**Next:** decide whether a quiet push is dropped or held until the hours end, then add it to «Notificaciones»
+**Next:** let a person choose their own quiet hours in «Notificaciones»; until then the hold is fixed. *Done (2026-12-13, [agent-pings.md](../ongoing/agent-pings.md)):* a «Te necesita», a decision due within a day and three failures in a row are **held** between 23:00 and the person's summary hour (`push_outbox.send_after`, `push_hold_until`); a reply to what the person asked still goes at once
 
 ## Why it waits (Álvaro, 2026-12-10)
 

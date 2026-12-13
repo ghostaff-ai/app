@@ -54,7 +54,7 @@ describe.skipIf(!url || !key)('push settings, on Postgres', () => {
 
   it('starts with everything on and the summary at 9', async () => {
     expect(await getPushSettings(person)).toEqual({ paused: false, dailyHour: 9, mutes: [], follows: [], chatMutes: [] });
-    expect(await mine()).toEqual([{ userId, timeZone: 'Europe/Madrid', dailyHour: 9, orgId, orgName: 'Avisos', waiting: 1 }]);
+    expect(await mine()).toEqual([{ userId, timeZone: 'Europe/Madrid', dailyHour: 9, orgId, orgName: 'Avisos', waiting: 1, news: 0, newsAgent: null, newsAgentId: null }]);
   });
 
   it('keeps what the person switches, and the engine reads it', async () => {
@@ -138,5 +138,36 @@ describe.skipIf(!url || !key)('push settings, on Postgres', () => {
     await setChatPinned(person, { orgId, agentId, pinned: false });
     await setChatMute(person, { orgId, agentId: null, length: null });
     expect(await listChatMarks(person, orgId)).toEqual([]);
+  });
+  // When an agent pings a person (agent-pings.md): what told nobody is counted in the summary, and a decision due
+  // within a day tells at once, once.
+  it('reads the news of a followed agent into the summary, and tells once of a decision due tomorrow', async () => {
+    await setAgentFollow(person, agentId, true);
+    const thread = await admin.from('threads').select('id').eq('agent_id', agentId).eq('kind', 'agent').single();
+    if (thread.error) throw thread.error;
+    const news = await admin.from('messages').insert({
+      thread_id: thread.data.id, org_id: orgId, author_kind: 'agent', author_agent: agentId, author_name: 'Redes',
+      parts: [{ type: 'text', text: 'La 0.50.0 sigue parada.\n<nivel>informa</nivel>' }], state: 'done',
+    }).select('parts, ping').single();
+    if (news.error) throw news.error;
+    expect(news.data).toEqual({ parts: [{ type: 'text', text: 'La 0.50.0 sigue parada.' }], ping: 'informa' });
+    expect(await mine()).toEqual([expect.objectContaining({ news: 1, newsAgent: 'Redes', newsAgentId: agentId })]);
+
+    const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
+    const decision = await admin.from('decisions').insert({
+      org_id: orgId, agent_id: agentId, record_id: 'b', source_path: 'por-decidir/b.yaml', area: 'redes', kind: 'viral',
+      question: '¿B?', context: 'ctx', proposed_by: 'redes', created_on: '2026-12-10', due_on: tomorrow,
+    }).select('id').single();
+    if (decision.error) throw decision.error;
+    const store = supabaseOutboxStore(admin);
+    const told = async () => {
+      const r = await admin.from('push_outbox').select('title, body, data').eq('user_id', userId).eq('collapse_id', `due:${decision.data.id}`);
+      if (r.error) throw r.error;
+      return r.data;
+    };
+    expect(await store.queueDue()).toBeGreaterThanOrEqual(1);
+    expect(await told()).toEqual([{ title: 'Redes', body: 'Te necesita', data: { kind: 'notice', orgId, route: '/decisiones' } }]);
+    await store.queueDue();
+    expect(await told()).toHaveLength(1);
   });
 });

@@ -32,14 +32,14 @@ insert into public.device_tokens (user_id, token, platform, bundle_id, time_zone
 insert into public.threads (id, org_id, agent_id, title, kind) values
   ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'Redes', 'agent');
 
--- Redes says something in its chat, unasked; returns who it queued a push for.
+-- Redes says, unasked, that it needs someone (agent_ping_levels: what follows an agent hears); returns who it queued a push for.
 create function pg_temp.told(said text default '') returns uuid[] language plpgsql security definer as $$
 declare
   mid uuid := gen_random_uuid();
 begin
-  insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state)
+  insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state, ping)
   values (mid, '30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'agent',
-          '20000000-0000-0000-0000-000000000001', 'Redes', jsonb_build_array(jsonb_build_object('type', 'text', 'text', said)), 'done');
+          '20000000-0000-0000-0000-000000000001', 'Redes', jsonb_build_array(jsonb_build_object('type', 'text', 'text', said)), 'done', 'te_necesita');
   return (select coalesce(array_agg(o.user_id order by o.user_id), '{}') from public.push_outbox o where o.message_id = mid);
 end;
 $$;

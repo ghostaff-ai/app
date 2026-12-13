@@ -145,8 +145,12 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
       await withCards(id, text, cards);
       opts.afterAgentWrite?.();
     },
-    async postInThread(threadId, agent, text, cards = []) {
-      const id = check(await admin.rpc('post_in_thread', { target_thread: threadId, target_agent: agent.id, body: text })) as string;
+    async postInThread(threadId, agent, text, cards = [], asker = null) {
+      const id = check(
+        asker
+          ? await admin.rpc('post_in_thread_answering', { target_thread: threadId, target_agent: agent.id, body: text, asker })
+          : await admin.rpc('post_in_thread', { target_thread: threadId, target_agent: agent.id, body: text }),
+      ) as string;
       await withCards(id, text, cards);
       opts.afterAgentWrite?.();
     },

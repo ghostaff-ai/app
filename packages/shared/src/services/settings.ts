@@ -1724,6 +1724,13 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   connections_place_last: { reach: 'not_a_setting' },
   daily_push_candidates: { reach: 'not_a_setting' },
   queue_notice: { reach: 'not_a_setting' },
+  // When an agent pings a person (agent-pings.md): the engine's and the database's own, never a person's switch.
+  ping_named: { reach: 'not_a_setting' },
+  messages_take_ping: { reach: 'not_a_setting' },
+  push_hold_until: { reach: 'not_a_setting' },
+  agent_runs_fail_streak: { reach: 'not_a_setting' },
+  queue_due_decisions: { reach: 'not_a_setting' },
+  post_in_thread_answering: { reach: 'not_a_setting' },
   guided_secret_orphans_due: { reach: 'not_a_setting' },
   queue_guided_secret_of_connection: { reach: 'not_a_setting' },
   queue_guided_secret_of_guide: { reach: 'not_a_setting' },

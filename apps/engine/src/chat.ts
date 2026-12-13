@@ -36,6 +36,7 @@ import { freeAt, whenText } from './runResume';
 import { BRING_TOOL, type Bring, broughtWithBrief, DEEP_TOOL, deepTools, delegationTools, RUNS_TOOL } from './delegation';
 import { agentJob, isMainAgent } from '@ghostaff/shared/services';
 import { NOTHING_NEW } from './runner';
+import { PING_LINE } from './ping';
 import { CHAT_REPLY_SHAPE } from './replyShape';
 import { type LogoStore, logoAccess } from './orgLogos';
 import { type AsPerson, settingsTools, unaskedSettingsTools } from './settings';
@@ -642,6 +643,7 @@ export function systemPrompt(
     `De la conversación ves un resumen de lo antiguo y los últimos mensajes; si necesitas el detalle exacto de algo anterior, búscalo con ${CONVERSATION_TOOL} antes de suponerlo.`,
     'Contesta en español, en primera persona y de tú, concreto y sin fórmulas de cortesía.',
     CHAT_REPLY_SHAPE,
+    PING_LINE,
     BLOCKS_LINE,
     ...reachLines(opts.accounts ?? [], opts.canAsk ?? false, opts.canGuide ?? false, !!opts.memory),
     ...(opts.memory ? memoryLines(opts.space ?? 'company') : []),
@@ -1709,10 +1711,12 @@ export async function resumeAs(deps: ChatDeps, threadId: string, waited: Resumab
  */
 async function goOn(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, waited: Resumable, actorId: string, accessToken?: string): Promise<void> {
   await waited.ready(agent);
+  // It answers whoever let it go on, as to their latest message here, so they hear it went on (agent-pings.md).
+  const asked = (await deps.chat.recentMessages(thread.id, 30)).filter((m) => m.authorKind === 'person' && m.authorUserId === actorId).at(-1);
   if (!(await waited.claim(actorId))) throw new Refusal(409, 'already_done', 'the agent already went on');
   let replyId: string | null;
   try {
-    replyId = await deps.chat.startReply(thread, agent, [RESUMING]);
+    replyId = await deps.chat.startReply(thread, agent, [RESUMING], asked ? { replyTo: asked.id } : undefined);
   } catch (e) {
     // No reply was started: hand the claim back, or the agent could never go on.
     await waited.release().catch((err) => log.error('engine.chat.resume.release.failed', { error: nameOnly(err) }));

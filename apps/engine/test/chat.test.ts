@@ -7,6 +7,7 @@ import type { GeneralStore } from '../src/generalDigest';
 import { type AiAccount, AiFailure, type AiUse, type ChatAgent, type ChatDeps, type ChatStore, filingNote, retryPausedReplies, STOPPED_MARK, type ChatThreadHead, type Level, type ModelTurn, paragraphAfterTools, systemPrompt, toTurns, waitingRuns, whoAnswers, type Writer } from '../src/chat';
 import { CONVERSATION_TOOL, type ConversationSummary, type MessageQuery, stampOf } from '../src/context';
 import type { AskRecord, AskStore } from '../src/accountAsks';
+import { PING_LINE } from '../src/ping';
 import type { AsPerson } from '../src/settings';
 import { type GuidedStore, guidedToolsFor } from '../src/guidedAccounts';
 import { type AgentTools, NO_TOOLS } from '../src/tools';
@@ -812,6 +813,10 @@ describe('the chat as the model reads it', () => {
     expect(who('@Redes ¿lo publicas?')).toEqual(['Redes']);
     expect(who('@Redes y @Finanzas, mirad')).toEqual(['Redes', 'Finanzas']);
     expect(who('yo', 'agent')).toEqual([]);
+  });
+
+  it('tells the agent how to pick the level of its message (agent-pings.md)', () => {
+    expect(systemPrompt(finanzas, 'Panadería')).toContain(PING_LINE);
   });
 
   it('tells the agent who it is, in Spanish', () => {
@@ -1631,6 +1636,11 @@ describe('an agent asking for an account it lacks (connector-in-chat.md)', () =>
     expect(t.cards).toEqual([{ messageId: expect.any(String), askId: ASK, patch: { status: 'done', doneBy: 'Ana' } }]);
     expect(said[0]).toContain('Ana: Ya tienes acceso a Notion. Sigue con lo que se te pidió.');
     expect(t.updates[t.updates.length - 1]).toMatchObject({ state: 'done', text: 'Ya veo tus notas.' });
+    // It answers Ana's latest message, so she is the one told it went on (agent-pings.md).
+    const all = t.expose.messages!;
+    const anas = all.filter((m) => m.authorKind === 'person' && m.authorUserId === 'ana').at(-1);
+    expect(anas).toBeDefined();
+    expect(all.at(-1)).toMatchObject({ authorKind: 'agent', replyTo: anas!.id });
     const again = await t.call('ana', `/threads/${THREAD}/resume`, { askId: ASK });
     expect(again.status).toBe(409);
     expect(await again.json()).toMatchObject({ error: 'already_done' });

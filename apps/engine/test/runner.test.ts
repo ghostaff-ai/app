@@ -6,6 +6,7 @@ import { createApp } from '../src/app';
 import type { AiUse, ChatAgent, ChatStore, ChatThreadHead, Writer } from '../src/chat';
 import { DEEP_TOOL } from '../src/delegation';
 import type { MemoryDeps, MemoryFile, MemoryPlace } from '../src/memory';
+import { PING_LINE } from '../src/ping';
 import type { RecordRepo } from '../src/recordSync';
 import { imageSize, looksLike, type OutboxItem, outboxName, type RunOutboxStore } from '../src/runOutbox';
 import { toTurns } from '../src/chat';
@@ -250,8 +251,8 @@ function setup(
       notices.push(`${a.name}: ${text}`);
       if (cards.length) noticeCards.push(cards);
     },
-    postInThread: async (threadId, a, text, cards = []) => {
-      notices.push(`${threadId} ${a.name}: ${text}`);
+    postInThread: async (threadId, a, text, cards = [], asker = null) => {
+      notices.push(`${threadId} ${a.name}${asker ? ` (para ${asker})` : ''}: ${text}`);
       if (cards.length) noticeCards.push(cards);
     },
   };
@@ -1207,6 +1208,11 @@ describe('composePrompt', () => {
     expect(p).toContain('quita del fichero los elementos respondidos');
   });
 
+  it('every run is told how to pick the level of its message (agent-pings.md)', () => {
+    const p = composePrompt({ agent: spec(legal), orgName: 'Órdago', repo: 'ordago-app/business', now: new Date('2027-01-15T08:00:00Z'), request: null });
+    expect(p).toContain(PING_LINE);
+  });
+
   it('a scheduled run is told what its last message is for, and SIN NOVEDAD', () => {
     const p = composePrompt({ agent: spec(legal), orgName: 'Órdago', repo: 'ordago-app/business', now: new Date('2027-01-15T08:00:00Z'), request: null });
     expect(p).toContain('en su chat contigo');
@@ -1781,7 +1787,7 @@ describe('the main agent on our runner (direccion-main-agent.md)', () => {
     await t.fetchSpec(run!, nonce!);
     const res = await t.report({ run, nonce, ok: true, text: 'Bajó un 4 % por los nuevos de octubre.', noteworthy: true, decisions: [] });
     expect(res.status).toBe(200);
-    expect(t.notices).toEqual([`${THREAD} Direccion: Bajó un 4 % por los nuevos de octubre.`]);
+    expect(t.notices).toEqual([`${THREAD} Direccion (para ana): Bajó un 4 % por los nuevos de octubre.`]);
     // No message was held for it, so none is rewritten (what still waits in the chat is answered as after any report).
     expect(t.updates.filter((u) => u.text?.includes('Bajó'))).toEqual([]);
     expect(t.runs.get(run!)!.state).toBe('done');
@@ -2571,7 +2577,8 @@ describe('every agent answers in chat (every-agent-answers-in-chat.md PR 4)', ()
     expect(s.prompt).toContain('te la has encargado tú desde un chat de Ghostaff, hablando con Ana');
     expect(s.prompt).toContain('<encargo>\nLee los correos nuevos con leer_correo.py nuevos\n</encargo>');
     await t.report({ run, nonce, ok: true, text: 'Tienes 3 correos nuevos.', noteworthy: true, decisions: [] });
-    expect(t.notices).toEqual([`${THREAD} Legal: Tienes 3 correos nuevos.`]);
+    // As the answer to whoever asked for it there, so it tells them (agent-pings.md).
+    expect(t.notices).toEqual([`${THREAD} Legal (para ana): Tienes 3 correos nuevos.`]);
     expect(t.runs.get(run!)!.state).toBe('done');
   });
 

@@ -41,6 +41,7 @@ interface Memory {
   retried: Record<string, string>;
   forgotten: string[];
   queued: DailyRow[];
+  dueAsked: number;
 }
 
 function memory(rows: OutboxRow[], devices: Record<string, Device[]>): Memory {
@@ -49,6 +50,7 @@ function memory(rows: OutboxRow[], devices: Record<string, Device[]>): Memory {
     retried: {},
     forgotten: [],
     queued: [],
+    dueAsked: 0,
     store: {
       claim: async (max) => rows.slice(0, max),
       devicesOf: async (userId) => devices[userId] ?? [],
@@ -64,6 +66,10 @@ function memory(rows: OutboxRow[], devices: Record<string, Device[]>): Memory {
       dailyCandidates: async () => [],
       queueDaily: async (r) => {
         m.queued.push(...r);
+      },
+      queueDue: async () => {
+        m.dueAsked += 1;
+        return 0;
       },
     },
   };
@@ -162,6 +168,9 @@ describe('planDaily', () => {
     orgId: 'o1',
     orgName: 'Órdago',
     waiting: 3,
+    news: 0,
+    newsAgent: null,
+    newsAgentId: null,
     ...p,
   });
   // November: Madrid is UTC+1, New York UTC-5.
@@ -230,6 +239,35 @@ describe('planDaily', () => {
         data: { kind: 'daily', route: '/decisiones' },
       },
     ]);
+  });
+
+  it('adds the news nobody was told of, by count', () => {
+    expect(planDaily(at('2026-11-25T08:00:00Z'), [cand({ waiting: 2, news: 12, newsAgent: 'Releaser', newsAgentId: 'a1' })])[0]!.body).toBe(
+      '2 decisiones te esperan · 12 novedades',
+    );
+  });
+
+  it('names the one agent of news alone, and a tap opens its chat', () => {
+    const [r] = planDaily(at('2026-11-25T08:00:00Z'), [cand({ waiting: 0, news: 12, newsAgent: 'Releaser', newsAgentId: 'a1' })]);
+    expect(r).toMatchObject({ body: 'Releaser: 12 novedades', data: { kind: 'daily', orgId: 'o1', route: '/chat/a1' } });
+    expect(planDaily(at('2026-11-25T08:00:00Z'), [cand({ waiting: 0, news: 1, newsAgent: 'Releaser', newsAgentId: 'a1' })])[0]!.body).toBe(
+      'Releaser: 1 novedad',
+    );
+  });
+
+  it('counts news of several agents without names, and a tap opens Equipo', () => {
+    const [r] = planDaily(at('2026-11-25T08:00:00Z'), [cand({ waiting: 0, news: 5 })]);
+    expect(r).toMatchObject({ body: '5 novedades', data: { route: '/' } });
+  });
+
+  it('sums news across organisations', () => {
+    const both = planDaily(at('2026-11-25T08:00:00Z'), [
+      cand({ orgId: 'o1', waiting: 2, news: 1 }),
+      cand({ orgId: 'o2', orgName: 'Zoo', waiting: 0, news: 3, newsAgent: 'Redes', newsAgentId: 'a2' }),
+    ]);
+    expect(both[0]).toMatchObject({ body: '2 decisiones te esperan en 2 organizaciones · 4 novedades', data: { route: '/decisiones' } });
+    const newsOnly = planDaily(at('2026-11-25T08:00:00Z'), [cand({ orgId: 'o1', waiting: 0, news: 1 }), cand({ orgId: 'o2', waiting: 0, news: 3 })]);
+    expect(newsOnly[0]).toMatchObject({ body: '4 novedades en 2 organizaciones', data: { kind: 'daily', route: '/' } });
   });
 
   it('plans per person, each by their own clock', () => {
@@ -387,7 +425,7 @@ describe('pushFromEnv', () => {
 });
 
 describe('pushTick', () => {
-  const due: Candidate = { userId: 'u1', timeZone: 'Europe/Madrid', dailyHour: 9, orgId: 'o1', orgName: 'Órdago', waiting: 2 };
+  const due: Candidate = { userId: 'u1', timeZone: 'Europe/Madrid', dailyHour: 9, orgId: 'o1', orgName: 'Órdago', waiting: 2, news: 0, newsAgent: null, newsAgentId: null };
   const nineInMadrid = new Date('2026-11-25T08:00:00Z');
 
   it('is off without a transport, and leaves the outbox alone', async () => {
@@ -416,6 +454,32 @@ describe('pushTick', () => {
     expect(await pushTick(m.store, scripted({ a: 'delivered' }), nineInMadrid)).toEqual({ sent: 1, skipped: 0, retried: 0 });
     expect(order).toEqual(['queue', 'claim']);
     expect(m.queued.map((r) => [r.userId, r.localDay])).toEqual([['u1', '2026-11-25']]);
+  });
+
+  it('queues the decisions due within a day before it drains', async () => {
+    const m = memory([row()], { u1: [phone('a')] });
+    const order: string[] = [];
+    m.store.queueDue = async () => {
+      order.push('due');
+      return 1;
+    };
+    const claim = m.store.claim;
+    m.store.claim = async (max) => {
+      order.push('claim');
+      return claim(max);
+    };
+    await pushTick(m.store, scripted({ a: 'delivered' }), nineInMadrid);
+    expect(order).toEqual(['due', 'claim']);
+  });
+
+  it('logs a failing due query and still drains', async () => {
+    const error = quiet('error');
+    const m = memory([row()], { u1: [phone('a')] });
+    m.store.queueDue = async () => {
+      throw new Error('due timeout');
+    };
+    expect(await pushTick(m.store, scripted({ a: 'delivered' }), nineInMadrid)).toEqual({ sent: 1, skipped: 0, retried: 0 });
+    expect(logged(error)).toContain('due timeout');
   });
 
   it('logs a failing daily query and still drains', async () => {
