@@ -15,6 +15,7 @@ import { type PrintRunner, runClaudePrint } from './claudeCode';
 import { subscriptionWriter } from './claudeWriter';
 import { readAiSecret, type Vault } from './vault';
 import { log } from './log';
+import { avisosFromRows } from './ping';
 
 function check<T>(r: { data: T; error: unknown }): T {
   if (r.error) throw r.error;
@@ -24,7 +25,7 @@ function check<T>(r: { data: T; error: unknown }): T {
 const text = (t: string) => [{ type: 'text', text: t }];
 
 /** An agent as a reply needs it; `description` is its own job, which its prompt says instead of its ghost's (agentJob). */
-const CHAT_AGENT_COLUMNS = 'id, org_id, name, slug, ghost, is_main, department, runner, accounts, description, task, model';
+const CHAT_AGENT_COLUMNS = 'id, org_id, name, slug, ghost, is_main, department, runner, accounts, description, task, model, agent_avisos(key, label, created_at)';
 
 interface ChatAgentRow {
   id: string;
@@ -39,6 +40,7 @@ interface ChatAgentRow {
   description: string | null;
   task: string | null;
   model: string | null;
+  agent_avisos: Array<{ key: string; label: string; created_at: string }> | null;
 }
 
 const chatAgentFromRow = (r: ChatAgentRow): ChatAgent => ({
@@ -54,6 +56,7 @@ const chatAgentFromRow = (r: ChatAgentRow): ChatAgent => ({
   description: r.description,
   task: r.task,
   model: r.model,
+  avisos: avisosFromRows(r.agent_avisos),
 });
 
 /** The most messages after a summary the engine reads at once: far past what a turn carries (context.ts). */

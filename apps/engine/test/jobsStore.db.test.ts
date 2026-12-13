@@ -316,7 +316,9 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
 
   it('only our runner’s agents are given to it', async () => {
     const runner = supabaseRunnerStore(admin);
-    expect(await runner.runnerAgent(agents.busy)).toMatchObject({ id: agents.busy, slug: 'uno', task: 'Revisa el correo.', isMain: false });
+    expect(await runner.runnerAgent(agents.busy)).toMatchObject({ id: agents.busy, slug: 'uno', task: 'Revisa el correo.', isMain: false, avisos: [] });
+    check(await admin.from('agent_avisos').insert({ org_id: orgId, agent_id: agents.busy, key: 'correo-urgente', label: 'Correo urgente' }));
+    expect((await runner.runnerAgent(agents.busy))?.avisos).toEqual([{ key: 'correo-urgente', label: 'Correo urgente' }]);
     expect(await runner.runnerAgent(agents.chat)).toBeNull();
     expect(await runner.runnerAgent(agents.job)).toBeNull();
     expect(await runner.agentBySlug(orgId, 'dos')).toEqual({ id: agents.spec, slug: 'dos' });

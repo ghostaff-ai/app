@@ -36,7 +36,7 @@ import { freeAt, whenText } from './runResume';
 import { BRING_TOOL, type Bring, broughtWithBrief, DEEP_TOOL, deepTools, delegationTools, RUNS_TOOL } from './delegation';
 import { agentJob, isMainAgent } from '@ghostaff/shared/services';
 import { NOTHING_NEW } from './runner';
-import { PING_LINE } from './ping';
+import { avisosLine, PING_LINE, type PromptAviso } from './ping';
 import { CHAT_REPLY_SHAPE } from './replyShape';
 import { type LogoStore, logoAccess } from './orgLogos';
 import { type AsPerson, settingsTools, unaskedSettingsTools } from './settings';
@@ -75,6 +75,8 @@ export interface ChatAgent {
   task?: string | null;
   /** The model its runs use (agents.model): its chat answers with it too; without one, the engine's chat model. */
   model?: string | null;
+  /** Its avisos (agent_avisos), which it fires in its own chat (ping.ts avisosLine). */
+  avisos?: PromptAviso[];
 }
 
 export interface ChatThreadHead {
@@ -644,6 +646,8 @@ export function systemPrompt(
     'Contesta en español, en primera persona y de tú, concreto y sin fórmulas de cortesía.',
     CHAT_REPLY_SHAPE,
     PING_LINE,
+    // An aviso fires only in its own chat (messages_take_ping), not where it was brought in or in General.
+    broughtInto || opts.general ? '' : avisosLine(agent.avisos),
     BLOCKS_LINE,
     ...reachLines(opts.accounts ?? [], opts.canAsk ?? false, opts.canGuide ?? false, !!opts.memory),
     ...(opts.memory ? memoryLines(opts.space ?? 'company') : []),

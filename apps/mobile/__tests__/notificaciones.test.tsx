@@ -12,7 +12,10 @@ type Settings = {
   mutes: Array<{ orgId: string; agentId: string | null; kind: string }>;
   follows: Array<{ orgId: string; agentId: string; on: boolean }>;
   chatMutes: Array<{ orgId: string; agentId: string | null; until: string | null }>;
+  avisoMutes: string[];
 };
+type Aviso = { id: string; orgId: string; agentId: string; key: string; label: string; createdBy: string | null };
+let mockAvisos: Aviso[];
 let mockSettings: Settings;
 let mockParams: Record<string, string> = {};
 const company = { id: 'o1', slug: 'panaderia', name: 'Panadería', kind: 'company', role: 'member', displayName: 'Bea' };
@@ -40,13 +43,17 @@ jest.mock('@ghostaff/shared/services', () =>
     setDailyPushHour: jest.fn(async () => undefined),
     listAgents: jest.fn(async () => [redes]),
     getAgent: jest.fn(async () => redes),
+    listAgentAvisos: jest.fn(async () => mockAvisos),
+    setAvisoSwitch: jest.fn(async () => undefined),
+    deleteAgentAviso: jest.fn(async () => undefined),
   }),
 );
 const services = jest.requireMock('@ghostaff/shared/services');
 const { router } = jest.requireMock('expo-router');
 
 beforeEach(() => {
-  mockSettings = { paused: false, dailyHour: 9, mutes: [], follows: [], chatMutes: [] };
+  mockSettings = { paused: false, dailyHour: 9, mutes: [], follows: [], chatMutes: [], avisoMutes: [] };
+  mockAvisos = [];
   mockParams = {};
   jest.clearAllMocks();
 });
@@ -186,5 +193,40 @@ describe('an agent\'s notifications', () => {
     mockSettings.chatMutes = [{ orgId: 'o1', agentId: 'a2', until: null }];
     await render(<NotificacionesDelAgente />);
     expect(await screen.findByText('Has silenciado este chat para siempre: no te llega nada de Redes. Mantén pulsada su tarjeta en Equipo para quitarlo.')).toBeOnTheScreen();
+  });
+});
+
+describe('an agent\'s avisos (agent-pings.md)', () => {
+  const release = { id: 'v1', orgId: 'o1', agentId: 'a2', key: 'release-publicada', label: 'Release publicada', createdBy: 'u-bea' };
+  const reel = { id: 'v2', orgId: 'o1', agentId: 'a2', key: 'reel-publicado', label: 'Reel publicado', createdBy: 'u-ana' };
+
+  it('says how to get one when the agent has none', async () => {
+    mockParams = { id: 'a2' };
+    await render(<NotificacionesDelAgente />);
+    expect(await screen.findByText('Pídele a Redes en su chat que te avise de algo («avísame cuando…») y aparecerá aquí.')).toBeOnTheScreen();
+  });
+
+  it('switches one off for her, and keeps the other on', async () => {
+    mockParams = { id: 'a2' };
+    mockAvisos = [release, reel];
+    mockSettings.avisoMutes = ['v2'];
+    await render(<NotificacionesDelAgente />);
+    expect((await screen.findByTestId('push-aviso-reel-publicado')).props.value).toBe(false);
+    await act(async () => fireEvent(screen.getByTestId('push-aviso-release-publicada'), 'valueChange', false));
+    expect(services.setAvisoSwitch).toHaveBeenCalledWith({}, 'v1', false);
+    expect(screen.getByTestId('push-aviso-release-publicada').props.value).toBe(false);
+  });
+
+  it('deletes the one she made, after she confirms, and offers no delete for another member\'s', async () => {
+    mockParams = { id: 'a2' };
+    mockAvisos = [release, reel];
+    await render(<NotificacionesDelAgente />);
+    const del = await screen.findByTestId('aviso-delete-release-publicada');
+    await act(async () => fireEvent.press(del));
+    expect(services.deleteAgentAviso).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('aviso-delete-reel-publicado')).toBeNull();
+    await act(async () => fireEvent.press(await screen.findByTestId('aviso-delete-confirm-release-publicada')));
+    expect(services.deleteAgentAviso).toHaveBeenCalledWith({}, 'v1');
+    await waitFor(() => expect(screen.queryByTestId('push-aviso-release-publicada')).toBeNull());
   });
 });

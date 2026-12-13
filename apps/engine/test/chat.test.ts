@@ -1279,8 +1279,11 @@ describe("the main agent changing the organisation's settings (agent-settings.md
     await call('ana', `/threads/${THREAD}/reply`);
     const names = (asked[0] as unknown as { tools: AgentTools }).tools.specs.map((x) => x.name);
     expect(names.filter((n) => n.startsWith('settings_')).sort()).toEqual([
+      'settings_create_aviso',
       'settings_create_routine',
+      'settings_delete_aviso',
       'settings_pause_routine',
+      'settings_read_avisos',
       'settings_read_external_parties',
       'settings_read_routines',
       'settings_remove_external_party',
@@ -1291,14 +1294,27 @@ describe("the main agent changing the organisation's settings (agent-settings.md
     expect(asked[0]?.system).toContain('tareas programadas tuyas');
   });
 
+  it('tells an agent how to fire its avisos in its own chat, and none that has none (agent-pings.md, «Avisos»)', async () => {
+    const releaser: ChatAgent = { ...secretaria, name: 'Releaser', isMain: false, avisos: [{ key: 'release-publicada', label: 'Release publicada' }] };
+    const { call, asked } = setup({ agent: releaser });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(asked[0]?.system).toContain('`<aviso>release-publicada</aviso>` («Release publicada»)');
+    const plain = setup({ agent: { ...releaser, avisos: [] } });
+    await plain.call('ana', `/threads/${THREAD}/reply`);
+    expect(plain.asked[0]?.system).not.toContain('<aviso>');
+  });
+
   it('gives an agent drawn as the secretaria ghost that is not the main agent only its own routines', async () => {
     const correo: ChatAgent = { ...secretaria, name: 'Correo', isMain: false };
     const { call, asked } = setup({ agent: correo, tools: google, asPerson: () => fakeSupabase({}).client });
     await call('ana', `/threads/${THREAD}/reply`);
     const names = (asked[0] as unknown as { tools: AgentTools }).tools.specs.map((x) => x.name);
     expect(names.filter((n) => n.startsWith('settings_')).sort()).toEqual([
+      'settings_create_aviso',
       'settings_create_routine',
+      'settings_delete_aviso',
       'settings_pause_routine',
+      'settings_read_avisos',
       'settings_read_external_parties',
       'settings_read_routines',
       'settings_remove_external_party',

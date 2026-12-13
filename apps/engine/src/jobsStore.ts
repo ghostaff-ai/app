@@ -8,6 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { GoogleAuth } from 'google-auth-library';
 import type { Card, ChatAgent } from './chat';
 import { type JobStore, type LaunchJob, RunBusy, type RunRecord } from './jobs';
+import { avisosFromRows } from './ping';
 import { MAIN_AGENT_RUN, type RunnerAgent, type RunnerStore } from './runner';
 import type { SpareStore } from './spareCredit';
 
@@ -159,7 +160,7 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
 
 const RUNNER_AGENT =
   'id, org_id, slug, name, description, task, task_in_record, repos, secrets, model, tools, max_turns, schedule, last_scheduled_at, reads_org_runs, ' +
-  'timeout_seconds, size, max_runs_per_day, ci_repo, max_ci_queued, is_main';
+  'timeout_seconds, size, max_runs_per_day, ci_repo, max_ci_queued, is_main, agent_avisos(key, label, created_at)';
 /** Who runs on our runner: its own agents, and the organisation's main agent whatever its runner (direccion-main-agent.md). */
 const ON_RUNNER = 'runner.eq.ghostaff,is_main.eq.true';
 type RunnerAgentRow = {
@@ -184,6 +185,7 @@ type RunnerAgentRow = {
   ci_repo: string | null;
   max_ci_queued: number | null;
   is_main: boolean | null;
+  agent_avisos?: Array<{ key: string; label: string; created_at: string }> | null;
 };
 // A main agent that only answered in chat has no runner fields: it runs with MAIN_AGENT_RUN's.
 const toRunnerAgent = (r: RunnerAgentRow): RunnerAgent => ({
@@ -208,6 +210,7 @@ const toRunnerAgent = (r: RunnerAgentRow): RunnerAgent => ({
   size: r.size,
   maxRunsPerDay: r.max_runs_per_day,
   ci: r.ci_repo && r.max_ci_queued != null ? { repo: r.ci_repo, maxQueued: r.max_ci_queued } : null,
+  avisos: avisosFromRows(r.agent_avisos),
 });
 
 /** Our runner's database side (runner.ts), with the service role. */

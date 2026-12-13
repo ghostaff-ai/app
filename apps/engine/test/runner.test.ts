@@ -1213,6 +1213,13 @@ describe('composePrompt', () => {
     expect(p).toContain(PING_LINE);
   });
 
+  it('a run is told how to fire its agent\'s avisos, and none that has none (agent-pings.md, «Avisos»)', () => {
+    const base = { orgName: 'Órdago', repo: 'ordago-app/business', now: new Date('2027-01-15T08:00:00Z'), request: null };
+    const p = composePrompt({ ...base, agent: { ...spec(legal), avisos: [{ key: 'release-publicada', label: 'Release publicada' }] } });
+    expect(p).toContain('`<aviso>release-publicada</aviso>` («Release publicada»)');
+    expect(composePrompt({ ...base, agent: spec(legal) })).not.toContain('<aviso>');
+  });
+
   it('a scheduled run is told what its last message is for, and SIN NOVEDAD', () => {
     const p = composePrompt({ agent: spec(legal), orgName: 'Órdago', repo: 'ordago-app/business', now: new Date('2027-01-15T08:00:00Z'), request: null });
     expect(p).toContain('en su chat contigo');
