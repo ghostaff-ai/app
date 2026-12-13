@@ -29,7 +29,8 @@ import { chmodSync, chownSync, closeSync, existsSync, mkdirSync, mkdtempSync, op
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { gzipSync } from 'node:zlib';
-import { mcpConfig, serveAccountTools } from './accountTools';
+import { MCP_SERVER_NAME, serveAccountTools } from './accountTools';
+import { BROWSER_SERVER_NAME, mcpServersConfig } from './browser';
 import { type ClaudeProxy, serveClaudeProxy } from './claudeProxy';
 import { output, run as runCommand } from './exec';
 import { PUSH_RULES, recordDir } from './guard';
@@ -371,13 +372,20 @@ async function main(): Promise<number> {
         (e) => console.error('account tools', crashText(e, secrets)),
       )
     : null;
+  // The browser (browser.ts): Claude Code starts its server as the agent; what it saves goes to ~/navegador/.
+  const browserDir = spec.browser ? join(ids.home, 'navegador') : null;
+  if (browserDir) {
+    mkdirSync(browserDir, { recursive: true });
+    chownSync(browserDir, ids.uid, ids.gid);
+  }
+  const mcpServers = [...(accountTools ? [MCP_SERVER_NAME] : []), ...(browserDir ? [BROWSER_SERVER_NAME] : [])];
   let mcpConfigPath: string | null = null;
-  const mcpDir = accountTools ? mkdtempSync('/tmp/ghostaff-mcp-') : null;
-  if (accountTools && mcpDir) {
-    secrets.push(accountTools.token);
+  const mcpDir = mcpServers.length ? mkdtempSync('/tmp/ghostaff-mcp-') : null;
+  if (mcpDir) {
+    if (accountTools) secrets.push(accountTools.token);
     chmodSync(mcpDir, 0o711);
     mcpConfigPath = join(mcpDir, 'mcp.json');
-    writeFileSync(mcpConfigPath, mcpConfig(accountTools), { mode: 0o640 });
+    writeFileSync(mcpConfigPath, mcpServersConfig(accountTools, browserDir), { mode: 0o640 });
     chownSync(mcpConfigPath, 0, ids.gid);
     chmodSync(mcpConfigPath, 0o640);
   }
@@ -459,12 +467,12 @@ async function main(): Promise<number> {
       );
     let ran =
       resumeSession && spec.resume
-        ? await claude([...claudeArgs(spec, mcpConfigPath), '--resume', resumeSession], spec.resume.prompt + resumeNote)
-        : await claude(claudeArgs(spec, mcpConfigPath), spec.prompt);
+        ? await claude([...claudeArgs(spec, mcpConfigPath, mcpServers), '--resume', resumeSession], spec.resume.prompt + resumeNote)
+        : await claude(claudeArgs(spec, mcpConfigPath, mcpServers), spec.prompt);
     // Claude Code could not carry on the session (it never started it): start over, as the prompt says.
     if (resumeSession && !ran.sessionId) {
       console.error('the session did not resume; starting over');
-      ran = await claude(claudeArgs(spec, mcpConfigPath), spec.prompt);
+      ran = await claude(claudeArgs(spec, mcpConfigPath, mcpServers), spec.prompt);
     }
     const { code, last, usage, rateLimit } = ran;
     const result = resultOf(last);

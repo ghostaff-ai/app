@@ -1,7 +1,8 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { describe, expect, it } from 'vitest';
-import { exposedName, mcpConfig, readToolList, serveAccountTools } from '../src/accountTools';
+import { exposedName, readToolList, serveAccountTools } from '../src/accountTools';
+import { mcpServersConfig } from '../src/browser';
 
 const LIST = {
   tools: [
@@ -99,7 +100,7 @@ describe('the run’s connected accounts’ tools (accountTools.ts)', () => {
   it('leaves out what is not a tool, and the config carries the bearer in a header', () => {
     expect(readToolList({ tools: [{ name: 'a', description: 'b', input_schema: { type: 'string' } }, null, ...LIST.tools] })).toHaveLength(2);
     expect(() => readToolList({})).toThrow();
-    expect(JSON.parse(mcpConfig({ url: 'http://127.0.0.1:1/mcp', token: 't' }))).toEqual({
+    expect(JSON.parse(mcpServersConfig({ url: 'http://127.0.0.1:1/mcp', token: 't' }, null))).toEqual({
       mcpServers: { ghostaff: { type: 'http', url: 'http://127.0.0.1:1/mcp', headers: { Authorization: 'Bearer t' } } },
     });
   });
