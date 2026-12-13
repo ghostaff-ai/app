@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-13) finds «Te ha contestado» on every agent turn too noisy; the Releaser alone sent him 12 pushes in five hours on 2026-12-12
 **Gate:** none; the first aviso (the Releaser's release) waits for [agents-run-ci.md](../ready/agents-run-ci.md)
-**Next:** see on the beta the first `te_necesita`, the first summary with news, the first «Pendiente de ti» marked done and the first aviso made from a card; the Releaser's «Release publicada» once it runs on our runner
+**Next:** see slices 1 to 3 work on the beta (#284, #285, #286, deployed 2026-12-13): the first `te_necesita`, the first summary with news, a «Pendiente de ti» answered with «Hecho», an aviso made from its card and fired. Open for a founder: whether a scheduled task's answer pushes its creator like a reply (proposed: yes; today it counts as `informa`, so Jaime's «Vigilar Nvidia» no longer pings). No fresh-eyes review of the three PRs has been done. Then the Releaser's «Release publicada», and avisos fired by an outside event
 
 ## Why
 
