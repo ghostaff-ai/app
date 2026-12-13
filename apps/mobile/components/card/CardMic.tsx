@@ -145,13 +145,14 @@ export function useCardMic({
         accessibilityState={{ expanded: open, busy: sending }}
         accessibilityActions={[{ name: 'activate' }, { name: 'longpress' }]}
         onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'longpress' ? begin(true) : tapRef.current())}
-        className={`items-center justify-center rounded-full ${holding ? 'h-16 w-16 bg-accent' : `h-14 w-14 ${open ? 'bg-raised' : 'bg-sunk'}`}`}
-        style={Platform.OS === 'web' ? ({ cursor: 'pointer', userSelect: 'none', touchAction: 'none' } as object) : undefined}
+        // Held, it grows by a scale, which takes no room: nothing around it moves.
+        className={`h-14 w-14 items-center justify-center rounded-full ${holding ? 'bg-accent' : open ? 'bg-raised' : 'bg-sunk'}`}
+        style={[{ transform: [{ scale: holding ? 64 / 56 : 1 }] }, Platform.OS === 'web' ? ({ cursor: 'pointer', userSelect: 'none', touchAction: 'none' } as object) : null]}
       >
         {sending ? (
           <ActivityIndicator color={c.ink} />
         ) : (
-          <Icon icon={Microphone} size={holding ? 30 : 24} color={holding ? c.onAccent : c.ink} weight={holding ? 'fill' : 'regular'} />
+          <Icon icon={Microphone} size={24} color={holding ? c.onAccent : c.ink} weight={holding ? 'fill' : 'regular'} />
         )}
         {hasWords && !open && !holding ? <View className="absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-chat-accent" /> : null}
       </View>
