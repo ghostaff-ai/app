@@ -1,4 +1,4 @@
--- When an agent pings a person (20261213900000_agent_ping_levels.sql): the level an agent names in its text is
+-- When an agent pings a person (20261213950000_agent_ping_levels.sql): the level an agent names in its text is
 -- taken out and kept, a finished message without one gets its default, and only `contesta` (whoever asked) and
 -- `te_necesita` (whoever follows the agent too, held at night) push. A failure tells only who was waiting; three
 -- unasked failures in a row tell the owners once; a decision due within a day tells at once, once; the daily

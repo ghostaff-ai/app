@@ -1,6 +1,6 @@
 // When an agent pings a person (docs/plans/ongoing/agent-pings.md): the agent names its message's level in its
 // text, `<nivel>…</nivel>`, and the database takes it out on every write of the message, whichever path wrote it
-// (messages_take_ping, migration 20261213900000_agent_ping_levels.sql). Only `contesta` and `te_necesita` push.
+// (messages_take_ping, migration 20261213950000_agent_ping_levels.sql). Only `contesta` and `te_necesita` push.
 // Written once here; the chat's system prompt and every run's prompt use it.
 
 /** What every agent is told about its levels, with the day that taught us why. */
