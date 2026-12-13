@@ -60,7 +60,8 @@ import { supabaseAutonomyStore } from './autonomy';
 import { supabaseInterviewStore } from './interview';
 import { supabaseWaysInStore } from './waysIn';
 import { nudgeInterviews } from './interviewTurns';
-import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startAnswered, startFills, startScheduled } from './runner';
+import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startAnswered, startFills, startScheduled, startWaited } from './runner';
+import { supabaseWaitStore } from './waits';
 import { bigQueryWarehouse, exportUsageDue, supabaseUsageStore } from './usageExport';
 import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, vertexTranscriber } from './transcribe';
 import { supabaseImportStore } from './importNotes';
@@ -269,6 +270,7 @@ const runner: RunnerDeps | undefined = runnerIdentity
       ciQueued: queuedRuns(async () => (githubAppId && githubAppKey ? { appId: githubAppId, privateKey: githubAppKey } : null)),
       commitEmail: process.env.RECORD_COMMIT_EMAIL ?? 'ghostaff-registro[bot]@users.noreply.github.com',
       transcripts: supabaseTranscriptStore(admin),
+      waits: supabaseWaitStore(admin),
       // A run gets its own token as the organisation's account, never the chat's cached one.
       ...(cloud ? { cloudToken: (orgId: string) => mintCloudToken(cloud, orgId) } : {}),
     }
@@ -503,6 +505,8 @@ const cron = {
       decisionsWoken: { run: () => wakeAnswered(chatDeps, wakeStore), fallback: 0 },
       // The same for agents on our runner that opened theirs in the record: a run with the answers (agent-wake-ups.md).
       answerRuns: { run: () => startAnswered(chatDeps, jobs, runWakeStore), fallback: 0 },
+      // Agents on our runner whose own wait is due (`esperar`, waits.ts): a run with the note they left.
+      wakeRuns: { run: () => startWaited(chatDeps, jobs), fallback: 0 },
       // Yesterday's General, summarised for the agents once the day is over (general-chat.md).
       digests: { run: () => digestDue({ chat: chatStore, writerFor: chatDeps.writerFor, costOf, general: generalStore }), fallback: 0 },
       // A bank's consent that ends within a week: whoever connected it is told once, by day; one over turns failing (banks.ts).
