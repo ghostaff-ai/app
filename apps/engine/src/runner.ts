@@ -43,6 +43,7 @@ import { type NoSpare, SPARE, type SpareStore, spareOf } from './spareCredit';
 import { autonomyLines, readLevels, resumedAutonomyLines } from './autonomy';
 import { decisionLine } from './decisionAsks';
 import type { AnsweredInRecord, RunWakeStore } from './decisionWakes';
+import { type DueWait, WAIT, type WaitStore } from './waits';
 import { type UnreadFiles, unreadLines } from './unreadFiles';
 
 /** What an agent on our runner runs with (its row in `agents`). */
@@ -193,6 +194,8 @@ export interface RunnerDeps {
   cloudToken?: (orgId: string) => Promise<{ account: string; token: string; expiresAt: string } | null>;
   /** Where runs' transcripts are kept (transcripts.ts); absent where none are. */
   transcripts?: TranscriptStore;
+  /** The agents' waits (waits.ts): with them, a run has the `esperar` tool and the tick starts the ones due. */
+  waits?: WaitStore;
   now?: () => Date;
 }
 
@@ -499,7 +502,7 @@ async function launch(
   deps: JobDeps & { runner: RunnerDeps },
   agent: RunnerAgent,
   r: {
-    origin: 'person' | 'schedule' | 'routine' | 'fill' | 'answer';
+    origin: 'person' | 'schedule' | 'routine' | 'fill' | 'answer' | 'wake';
     requestedBy: string | null;
     threadId: string | null;
     messageId: string | null;
@@ -861,6 +864,77 @@ export async function startAnswered(chat: ChatDeps, deps: JobDeps, store: RunWak
   return started;
 }
 
+/** Waits one tick looks at. */
+const WAITS_BATCH = 50;
+
+/**
+ * On the tick: a run of each agent on our runner whose wait is due (waits.ts, agent-wake-ups.md step 2), with the
+ * note it left itself. Its timetable stays, and its `ritmo` caps only the timetable; wake runs have their own day's
+ * cap (WAIT.maxPerDay). While another of its runs is going (the one that asked, often), or its CI holds it back,
+ * the wait stays for a later tick; an agent no longer on our runner, an organisation that cannot run it now, or
+ * one at its day's cap has it dropped: its timetable is the net.
+ */
+export async function startWaited(chat: ChatDeps, deps: JobDeps): Promise<number> {
+  const runner = deps.runner;
+  const waits = runner?.waits;
+  if (!runner || !waits) return 0;
+  const now = runner.now ? runner.now() : new Date();
+  let started = 0;
+  for (const w of await waits.due(now, WAITS_BATCH)) {
+    const drop = async (reason: string) => {
+      if (await waits.claim(w.agentId, w.at)) log.info('engine.run.wake.dropped', { agentId: w.agentId, reason });
+    };
+    let claimed: DueWait | null = null;
+    try {
+      const a = await runner.store.runnerAgent(w.agentId);
+      const agent = a ? await chat.chat.agent(a.id) : null;
+      if (!a || !agent) {
+        await drop('not an agent on our runner');
+        continue;
+      }
+      if (await runner.store.runningSince(a.id)) continue;
+      const ci = await ciHold(runner, a);
+      if (ci) {
+        log.info('engine.run.wake.held', { agentId: a.id, reason: ci });
+        continue;
+      }
+      if ((await waits.wakeRunsSince(a.id, madridDayStart(now))) >= WAIT.maxPerDay) {
+        await drop('daily_cap');
+        continue;
+      }
+      if (await preflight(chat, runner, a.orgId)) {
+        await drop('the organisation cannot run it now');
+        continue;
+      }
+      if (!(await waits.claim(a.id, w.at))) continue;
+      claimed = w;
+      await launch({ ...deps, runner }, a, { origin: 'wake', requestedBy: null, threadId: null, messageId: null, brief: w.note.slice(0, BRIEF_MAX) });
+      log.info('engine.run.wake.started', { agentId: a.id });
+      started += 1;
+    } catch (e) {
+      const giveBack = async () => {
+        if (claimed) await waits.restore(claimed).catch((err: unknown) => log.error('engine.run.wake.restore.failed', { agentId: w.agentId, error: err }));
+      };
+      // A person's or the timetable's run got there between the check and the launch: the wait is for after it.
+      if (e instanceof RunBusy) {
+        await giveBack();
+        continue;
+      }
+      log.error('engine.run.wake.start.failed', { agentId: w.agentId, error: e });
+      const runId = (e as { runId?: string }).runId;
+      // No run row: nobody was told, so the wait stays for a later tick. A job that would not start is said in the
+      // chats, as a timetable's is, and not tried again every minute.
+      if (!runId) {
+        await giveBack();
+        continue;
+      }
+      const agent = await chat.chat.agent(w.agentId).catch(() => null);
+      if (agent) await failRun(chat, deps, { id: runId, messageId: null, threadId: null }, agent, NOT_STARTED);
+    }
+  }
+  return started;
+}
+
 /** The run's prompt, in the spirit of ghostaff-ai/agents' componer_prompt. */
 export function composePrompt(p: {
   agent: RunnerAgent;
@@ -891,6 +965,8 @@ export function composePrompt(p: {
   extra?: boolean;
   /** A person answered decisions it opened (startAnswered): what they answered, one line each. */
   answered?: { text: string } | null;
+  /** Its own wait came due (startWaited): the note it left itself. */
+  woken?: { note: string } | null;
   /** How much it decides alone (autonomy.ts autonomyLines); absent or empty when nobody chose. */
   autonomy?: string[];
   /** What the sync could not read of its photo, trays and collections last time; null when unknown. */
@@ -1017,6 +1093,15 @@ export function composePrompt(p: {
         'Tu último mensaje llega a cada persona que trabaja contigo, en su chat contigo en Ghostaff: escríbelo para ellas, con la forma de arriba. ' +
         `Si ya lo habías hecho, o no queda nada que hacer ni que contar, tu último mensaje es exactamente \`${NOTHING_NEW}\`, sin nada más, y no les llega nada.\n` +
         `<respuesta>\n${p.answered.text.replace(/</g, '&lt;')}\n</respuesta>`,
+    );
+  } else if (p.woken) {
+    parts.push(
+      'Te ha lanzado tu espera: pediste que te volviera a lanzar a esta hora, y te dejaste esta nota, en <nota>. ' +
+        'Mira si ya pasó lo que esperabas y sigue con lo que dependía de ello; si aún no, puedes volver a esperar con la herramienta `esperar`. ' +
+        `Tu tarea habitual (${usual}) es tu contexto; no la hagas entera salvo que la nota lo pida.\n` +
+        'Tu último mensaje llega a cada persona que trabaja contigo, en su chat contigo en Ghostaff: escríbelo para ellas, con la forma de arriba. ' +
+        `Si no hay nada nuevo que contarles, tu último mensaje es exactamente \`${NOTHING_NEW}\`, sin nada más, y no les llega nada.\n` +
+        `<nota>\n${p.woken.note.replace(/</g, '&lt;')}\n</nota>`,
     );
   } else if (p.extra) {
     parts.push(
@@ -1181,7 +1266,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
   await noteSecrets(runner, run.orgId, agent.secrets, secrets.missed);
   const { name: orgName } = await chat.chat.org(run.orgId);
   // Its connected accounts' tools, only those that read (runTools.ts); reading them failing leaves it without.
-  const toolsLine = await runToolsLine(chat, chatAgent);
+  const toolsLine = await runToolsLine(chat, chatAgent, !!runner.waits);
   // No search tool in a run (its engine tools are the accounts' only): the summaries are what it gets of General.
   const heard = chat.general ? heardBlock(orgName, await chat.general.digests(run.orgId, DIGESTS_READ).catch(() => []), false) : '';
   // Reading it failing costs the run only this section, and is logged.
@@ -1211,6 +1296,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       resumed: (run.resumes ?? 0) > 0,
       extra: run.origin === 'fill',
       answered: run.origin === 'answer' && run.brief ? { text: run.brief } : null,
+      woken: run.origin === 'wake' && run.brief ? { note: run.brief } : null,
       autonomy: autonomyLines(levels),
       unread,
     }),
