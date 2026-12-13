@@ -127,7 +127,7 @@ function briefOf(input: unknown): string | null {
 
 type RunRow = { agent_id: string; origin: string; state: string; summary: string | null; brief: string | null; started_at: string; finished_at: string | null };
 
-const ORIGIN_WORDS: Record<string, string> = { person: 'se lo pidió alguien', schedule: 'su horario', routine: 'una tarea programada', fill: 'un turno extra, con el crédito que sobraba' };
+const ORIGIN_WORDS: Record<string, string> = { person: 'se lo pidió alguien', schedule: 'su horario', routine: 'una tarea programada', fill: 'un turno extra, con el crédito que sobraba', answer: 'una respuesta a lo que pidió decidir' };
 
 /** The main agent's tools in a turn a person asked for. */
 export function delegationTools(ctx: DelegationContext): AgentTools {
@@ -163,7 +163,7 @@ export function delegationTools(ctx: DelegationContext): AgentTools {
         const names = new Map(ctx.agents.map((a) => [a.id, a.name]));
         const lines = data.map((r) => {
           const said = r.summary ? r.summary.replace(/\s+/g, ' ').trim().slice(0, SUMMARY_CHARS) : r.state === 'running' ? '(sigue trabajando)' : '(no dijo nada)';
-          const why = r.brief ? `encargo: ${r.brief.replace(/\s+/g, ' ').slice(0, 200)}` : (ORIGIN_WORDS[r.origin] ?? r.origin);
+          const why = r.brief && r.origin !== 'answer' ? `encargo: ${r.brief.replace(/\s+/g, ' ').slice(0, 200)}` : (ORIGIN_WORDS[r.origin] ?? r.origin);
           return `- ${names.get(r.agent_id) ?? 'Un agente'} · ${r.started_at} · ${why} · ${r.state}\n  ${said}`;
         });
         return ok(clip(lines.join('\n')));

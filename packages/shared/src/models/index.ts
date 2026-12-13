@@ -380,8 +380,11 @@ export interface AgentRun {
   id: string;
   orgId: string;
   agentId: string;
-  /** `routine`: one of the agent's routines started it (agent-routines.md); `fill`: an extra run from spare subscription use. */
-  origin: 'person' | 'schedule' | 'routine' | 'fill';
+  /**
+   * `routine`: one of the agent's routines started it (agent-routines.md); `fill`: an extra run from spare subscription use;
+   * `answer`: a person answered decisions it opened (agent-wake-ups.md).
+   */
+  origin: 'person' | 'schedule' | 'routine' | 'fill' | 'answer';
   state: 'running' | 'done' | 'failed' | 'skipped';
   summary: string | null;
   /** What happened, in one short sentence the agent wrote for Equipo's card; null when it wrote none. */

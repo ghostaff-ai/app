@@ -43,7 +43,7 @@ import { recordAgentsOf, supabaseMemoryStore, supabaseRecordFiles, supabaseRecor
 import { canReach, chatMemory, openDecision, recordRepoOf, removeDecisionFile, type RecordSyncDeps, syncAll, syncOrg } from './recordSync';
 import { cloudTasksQueue, ensurePushHooks, inlineQueue, type RecordPushDeps } from './recordPush';
 import { decisionBriefs, decisionWithdrawer } from './decisionAsks';
-import { supabaseWakeStore, wakeAnswered } from './decisionWakes';
+import { supabaseRunWakeStore, supabaseWakeStore, wakeAnswered } from './decisionWakes';
 import { markProposalOrigin } from './photo';
 import { expireRuns } from './jobs';
 import { resumeDue } from './runResume';
@@ -60,7 +60,7 @@ import { supabaseAutonomyStore } from './autonomy';
 import { supabaseInterviewStore } from './interview';
 import { supabaseWaysInStore } from './waysIn';
 import { nudgeInterviews } from './interviewTurns';
-import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startFills, startScheduled } from './runner';
+import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startAnswered, startFills, startScheduled } from './runner';
 import { bigQueryWarehouse, exportUsageDue, supabaseUsageStore } from './usageExport';
 import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, vertexTranscriber } from './transcribe';
 import { supabaseImportStore } from './importNotes';
@@ -436,6 +436,7 @@ const recordPush: RecordPushDeps = {
 const githubRecordToken = githubAppId && githubAppKey ? freshRepoToken(async () => ({ appId: githubAppId, privateKey: githubAppKey })) : null;
 const routineStore = supabaseRoutineStore(admin);
 const wakeStore = supabaseWakeStore(admin);
+const runWakeStore = supabaseRunWakeStore(admin);
 const spareStore = supabaseSpareStore(admin);
 const usageStore = supabaseUsageStore(admin);
 const cronCallers = (process.env.CRON_CALLERS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
@@ -500,6 +501,8 @@ const cron = {
       interviews: { run: () => nudgeInterviews(chatDeps, interviewStore), fallback: 0 },
       // After the sync wrote this tick's answers into the record: the agents that asked them go on (decisionWakes.ts).
       decisionsWoken: { run: () => wakeAnswered(chatDeps, wakeStore), fallback: 0 },
+      // The same for agents on our runner that opened theirs in the record: a run with the answers (agent-wake-ups.md).
+      answerRuns: { run: () => startAnswered(chatDeps, jobs, runWakeStore), fallback: 0 },
       // Yesterday's General, summarised for the agents once the day is over (general-chat.md).
       digests: { run: () => digestDue({ chat: chatStore, writerFor: chatDeps.writerFor, costOf, general: generalStore }), fallback: 0 },
       // A bank's consent that ends within a week: whoever connected it is told once, by day; one over turns failing (banks.ts).

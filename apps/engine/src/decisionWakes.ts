@@ -134,6 +134,20 @@ interface DueRow {
   origin: { thread_id: string; reply_to: string | null } | null;
 }
 
+/** Claims decisions in one statement: the ids this call claimed (none when another got there first). */
+async function claimDecisions(admin: SupabaseClient, ids: string[]): Promise<string[]> {
+  if (!ids.length) return [];
+  const { data, error } = await admin
+    .from('decisions')
+    .update({ agent_woken_at: new Date().toISOString() })
+    .in('id', ids)
+    .is('agent_woken_at', null)
+    .select('id')
+    .returns<{ id: string }[]>();
+  if (error) throw error;
+  return (data ?? []).map((r) => r.id);
+}
+
 /** The store over Supabase with the service role. */
 export function supabaseWakeStore(admin: SupabaseClient): DecisionWakeStore {
   return {
@@ -169,17 +183,56 @@ export function supabaseWakeStore(admin: SupabaseClient): DecisionWakeStore {
         askedBy: r.origin!.reply_to ? (askers.get(r.origin!.reply_to) ?? null) : null,
       }));
     },
-    async claim(ids) {
-      if (!ids.length) return [];
+    claim: (ids) => claimDecisions(admin, ids),
+  };
+}
+
+// Waking an agent's run when a person answers a decision it opened in the record (agent-wake-ups.md, step 1;
+// runner.ts startAnswered). Only an answer given in the app counts: a `respuesta` already in a file (an old
+// decision on a record's first sync, or one an agent closed itself) was nobody's answer to wait for. It is told
+// by `answered_by`, which only the app's answer sets: once written back, the next sync reads the answer from the
+// file and marks it `answer_source = 'record'`, but keeps who gave it.
+
+/** A decision a person answered in the app, opened in the record (not from a chat), whose agent was not woken yet. */
+export interface AnsweredInRecord {
+  id: string;
+  agentId: string;
+  brief: DecisionBrief;
+}
+
+export interface RunWakeStore {
+  /** Those answers once written into the record, oldest answer first. */
+  due(limit: number): Promise<AnsweredInRecord[]>;
+  /** Claims them in one statement; returns the ids this call claimed (none when another got there first). */
+  claim(ids: string[]): Promise<string[]>;
+  /** Gives back a claim that started nothing (another run of the agent got there first), for the next tick. */
+  release(ids: string[]): Promise<void>;
+}
+
+/** The store over Supabase with the service role. */
+export function supabaseRunWakeStore(admin: SupabaseClient): RunWakeStore {
+  return {
+    async due(limit) {
       const { data, error } = await admin
         .from('decisions')
-        .update({ agent_woken_at: new Date().toISOString() })
-        .in('id', ids)
+        .select('id, agent_id, question, recommendation, options, recommended_option, answer, answer_option, answered_by_name, answer_note, closed_at')
+        .not('answer', 'is', null)
+        .not('answered_by', 'is', null)
+        .not('written_back_at', 'is', null)
+        .is('origin_message', null)
+        .not('agent_id', 'is', null)
         .is('agent_woken_at', null)
-        .select('id')
-        .returns<{ id: string }[]>();
+        .order('answered_at', { ascending: true })
+        .limit(limit)
+        .returns<Omit<DueRow, 'origin' | 'answered_by'>[]>();
       if (error) throw error;
-      return (data ?? []).map((r) => r.id);
+      return (data ?? []).map((r) => ({ id: r.id, agentId: r.agent_id, brief: briefOf(r) }));
+    },
+    claim: (ids) => claimDecisions(admin, ids),
+    async release(ids) {
+      if (!ids.length) return;
+      const { error } = await admin.from('decisions').update({ agent_woken_at: null }).in('id', ids);
+      if (error) throw error;
     },
   };
 }
