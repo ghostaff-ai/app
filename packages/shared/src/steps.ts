@@ -65,7 +65,7 @@ export function parseStepItems(raw: unknown): StepItem[] | null {
     items.push({
       text,
       kind: typeof kind === 'string' && KINDS.has(kind) ? (kind as StepKind) : 'other',
-      ...(typeof detail === 'string' && detail.trim() ? { detail: detail.slice(0, STEP_DETAIL_MAX) } : {}),
+      ...(typeof detail === 'string' && detail.trim() ? { detail: Array.from(detail).slice(0, STEP_DETAIL_MAX).join('') } : {}),
     });
   }
   return items;
@@ -87,8 +87,10 @@ export function stepsOf(m: { steps: string[]; stepItems?: StepItem[] | null }): 
 
 /**
  * What a tool call looked at, from its input: the first short text among the
- * fields tools name it by (a search's query, a file's path, a link's address,
- * an event's title). Undefined when none says it.
+ * fields tools name it by (a search's query, a file's path, a link's site, an
+ * event's title). A link says only its site: its path or query may carry a
+ * token, and the step is stored before the call is allowed. Undefined when
+ * none says it.
  */
 export function stepDetail(input: unknown): string | undefined {
   if (!input || typeof input !== 'object') return undefined;
@@ -96,10 +98,22 @@ export function stepDetail(input: unknown): string | undefined {
   for (const key of DETAIL_FIELDS) {
     const v = fields[key];
     if (typeof v !== 'string') continue;
-    const one = v.replace(/\s+/g, ' ').trim();
-    if (one) return one.length > STEP_DETAIL_MAX ? `${one.slice(0, STEP_DETAIL_MAX - 1)}…` : one;
+    const one = key === 'url' ? siteOf(v) : v.replace(/\s+/g, ' ').trim();
+    if (!one) continue;
+    // By characters, never UTF-16 units: half an emoji is JSON the database refuses.
+    const chars = Array.from(one);
+    return chars.length > STEP_DETAIL_MAX ? `${chars.slice(0, STEP_DETAIL_MAX - 1).join('')}…` : one;
   }
   return undefined;
 }
 
 const DETAIL_FIELDS = ['query', 'q', 'search', 'path', 'file', 'url', 'title', 'subject', 'name'];
+
+/** A link's site («app.ejemplo.com»), or '' when it isn't one. */
+function siteOf(url: string): string {
+  try {
+    return new URL(url.trim()).hostname;
+  } catch {
+    return '';
+  }
+}

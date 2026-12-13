@@ -126,6 +126,11 @@ describe('readSteps, with each step\'s kind', () => {
     expect(r.done).toEqual([reading, writing]);
   });
 
+  it('counts writing once, however often the words came between tools', () => {
+    const r = readSteps([reading, writing, mail, writing, { text: '9 s', kind: 'took' }], 'done', true);
+    expect(r.done).toEqual([reading, mail, writing]);
+  });
+
   it('keeps how long it took and what each step looked at once done', () => {
     expect(readSteps([reading, mail, writing, { text: '9 s', kind: 'took' }], 'done', true)).toEqual({ now: null, done: [reading, mail, writing], took: '9 s' });
   });

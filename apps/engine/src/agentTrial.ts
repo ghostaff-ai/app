@@ -11,7 +11,6 @@ import type { AgentGhost } from '@ghostaff/shared';
 import { answerTrial, type ChatAgent, type ChatDeps, TRYING_OUT } from './chat';
 import { Refusal } from './connections';
 import { log } from './log';
-import {  } from './tools';
 
 interface TrialDraft {
   id: string;

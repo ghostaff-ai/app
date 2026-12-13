@@ -20,9 +20,9 @@ import { NOTHING_NEW } from './runner';
 import { isNothingNew } from './routines';
 import { step } from './tools';
 
-/** Nobody answered Dirección's last word for this long before a nudge. */
 /** The step of its turn offering the interview. */
 const GREETING = step('Saludando');
+/** Nobody answered Dirección's last word for this long before a nudge. */
 const QUIET_MS = 20 * 3_600_000;
 /** An offer nobody answers in this long is a no. */
 const OFFER_MS = 24 * 3_600_000;

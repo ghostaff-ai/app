@@ -131,10 +131,10 @@ export interface JobDeps {
   outbox?: RunOutboxStore;
 }
 
-/** What a job's runner reads as `AGENTE_CANAL`: the answer goes back through the engine, not Telegram. */
 /** A job's reply while it runs: it takes minutes. */
 export const JOB_STARTED = step('Trabajando en ello: tardo unos minutos');
 
+/** What a job's runner reads as `AGENTE_CANAL`: the answer goes back through the engine, not Telegram. */
 export const CHANNEL = 'ghostaff';
 
 const MAX_INDICATION = 12_000;

@@ -21,7 +21,9 @@ export type ReadSteps = {
 export function readSteps(steps: StepItem[], state: ChatMessage['state'], hasText: boolean): ReadSteps {
   const last = steps[steps.length - 1];
   const took = last?.kind === 'took' ? last.text : null;
-  let list = took ? steps.slice(0, -1) : steps;
+  // Words may come between tools, each time a writing step: it counts once, the last.
+  const lastWriting = steps.findLastIndex((st) => st.kind === 'writing');
+  let list = (took ? steps.slice(0, -1) : steps).filter((st, i) => st.kind !== 'writing' || i === lastWriting);
   if (state !== 'working') {
     // A job's reply ends on «Hecho», which the finished line already says.
     if (list[list.length - 1]?.kind === 'done') list = list.slice(0, -1);

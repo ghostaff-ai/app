@@ -57,4 +57,12 @@ Left from PR 1's review (minor, not done):
 - **A paused job's step is of kind «paused»**, like a chat reply's; the app rests on either (`isPausedReply`).
 - The list draws each step with its kind's icon and its detail below; the line while it works carries the current step's icon.
 
+After PR 2's review: a detail is clipped by characters (half an emoji is JSON Postgres refuses, which failed the reply); a link's detail is its site only (its path or query may carry a token, and the step is stored before the call is allowed); writing counts once in the list, the last time.
+
+Left from PR 2's review (minor, not done):
+- Done steps show their kind's icon, not the grey ✓ decisions 2 and 5 describe: the kind says more; Jaime may prefer the ✓.
+- `stepsOf` trusts `step_items` over `steps`: an engine rolled back to before PR 2 would write only `steps`, and a reply would show stale items. Using the items only when their words match `steps` would cover it.
+- The mail search's detail rarely shows: `correo_buscar` names its fields `text` and `from`, not in `stepDetail`'s list (`text` is a message's body in other tools, so not added there).
+- No test that an account's tool takes its own kind before its area's (`accounts.ts`, `guidedAccounts.ts`).
+
 Its first sketch, kept for the record: a paused job's step says it is paused (the app then draws it as a paused chat reply); each tool declares a `kind` (mail, calendar, memory, web, search, social, docs, files, writing, other) and, where its input says it, a short `detail` (a path, a query, a date range); `updateReply` writes `{ text, kind, detail }` items; `packages/shared` parses both shapes; the app picks the icon by kind. Tests in the engine for the step items, and the shared parser for both shapes.

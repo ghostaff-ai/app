@@ -25,8 +25,9 @@ describe('parseStepItems', () => {
     expect(parseStepItems({})).toBeNull();
   });
 
-  it('clips a detail too long to glance at', () => {
+  it('clips a detail too long to glance at, without cutting a character in two', () => {
     expect(parseStepItems([{ text: 'Leyendo', kind: 'files', detail: 'x'.repeat(200) }])?.[0]?.detail).toHaveLength(STEP_DETAIL_MAX);
+    expect(Array.from(parseStepItems([{ text: 'Leyendo', kind: 'files', detail: '😀'.repeat(100) }])?.[0]?.detail ?? '')).toHaveLength(STEP_DETAIL_MAX);
   });
 });
 
@@ -51,7 +52,6 @@ describe('stepDetail', () => {
   it('says what a call looked at, from the field tools name it by', () => {
     expect(stepDetail({ query: 'facturas de la gestoría', max: 10 })).toBe('facturas de la gestoría');
     expect(stepDetail({ path: 'clientes/acme.md' })).toBe('clientes/acme.md');
-    expect(stepDetail({ url: 'https://ejemplo.es/precios' })).toBe('https://ejemplo.es/precios');
   });
 
   it('keeps it to one short line', () => {
@@ -59,6 +59,19 @@ describe('stepDetail', () => {
     const long = stepDetail({ title: 'y'.repeat(300) });
     expect(long).toHaveLength(80);
     expect(long?.endsWith('…')).toBe(true);
+  });
+
+  it('never cuts a character in two, which the database would refuse', () => {
+    const long = stepDetail({ title: `${'a'.repeat(78)}😀😀 y más` });
+    expect(long).toBe(`${'a'.repeat(78)}😀…`);
+    expect(() => JSON.parse(JSON.stringify(long))).not.toThrow();
+    expect(/[\uD800-\uDBFF]$/.test(long!.slice(0, -1))).toBe(false);
+  });
+
+  it('says only the site of a link, never its path or query, which may carry a token', () => {
+    expect(stepDetail({ url: 'https://app.ejemplo.com/reset?token=abc123' })).toBe('app.ejemplo.com');
+    expect(stepDetail({ url: 'https://hooks.zapier.com/hooks/catch/123/s3cr3t' })).toBe('hooks.zapier.com');
+    expect(stepDetail({ url: 'no es un enlace' })).toBeUndefined();
   });
 
   it('says nothing when no field says it', () => {
