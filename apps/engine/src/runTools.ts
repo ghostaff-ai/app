@@ -83,7 +83,17 @@ async function toolsOfRun(chat: ChatDeps, deps: JobDeps, run: RunRecord, agent: 
   });
   const waits = waitsFor(deps, run);
   const nowOf = () => (deps.runner?.now ? deps.runner.now() : new Date());
-  const tools = mergeAll(accounts, waits ? waitTools(waits, agent.id, nowOf, madridDayStart) : NO_TOOLS);
+  // The repos a wait may name are the agent's own (agents.repos), read as the run's spec reads them.
+  // Failing to read them leaves a wait on time alone, as failing accounts leave `esperar`.
+  const repos = waits
+    ? ((
+        await deps.runner?.store.runnerAgent(agent.id).catch((e: unknown) => {
+          log.error('engine.run.tools.repos.failed', { run: run.id, error: nameOnly(e) });
+          return null;
+        })
+      )?.repos ?? []).map((r) => r.repo)
+    : [];
+  const tools = mergeAll(accounts, waits ? waitTools(waits, agent.id, repos, nowOf, madridDayStart) : NO_TOOLS);
   if (!accountsRead && !waits) throw new Error('the run’s tools could not be read');
   if (accountsRead) kept.set(key, { tools, at: now });
   return tools;
@@ -130,7 +140,7 @@ export function waitsFor(deps: JobDeps, run: Pick<RunRecord, 'threadId'>): WaitS
 /** What a run with `esperar` (waits.ts) is told of it. */
 export const WAIT_LINE =
   `Si lo siguiente de tu trabajo depende de algo que acaba fuera de tu turno (una CI, unas pruebas, una respuesta de fuera), no lo esperes dentro del turno: ` +
-  `pide con \`mcp__ghostaff__${WAIT_TOOL}\` que te vuelva a lanzar a una hora, con una nota de qué mirar entonces, y acaba.`;
+  `pide con \`mcp__ghostaff__${WAIT_TOOL}\` que te vuelva a lanzar a una hora (o al acabar una ejecución de GitHub Actions de uno de tus repos), con una nota de qué mirar entonces, y acaba.`;
 
 /**
  * For the spec: whether the run has any tool, and the prompt's line about them; null with none. Never stops the spec.

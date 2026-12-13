@@ -34,7 +34,7 @@ import { supabaseAvatarStore } from './avatars';
 import { supabaseLogoStore } from './orgLogos';
 import { supabaseFileStore } from './files';
 import { digestDue, supabaseGeneralStore } from './generalDigest';
-import { freshRepoToken, queuedRuns, repoTokens } from './githubApp';
+import { freshRepoToken, queuedRuns, repoTokens, runConclusion } from './githubApp';
 import { googleCaller } from './googleCaller';
 import { type ForgejoConfig, forgejoAdmin } from './forgejo';
 import { localCronSeconds, startLocalCron } from './localCron';
@@ -268,6 +268,7 @@ const runner: RunnerDeps | undefined = runnerIdentity
         forgejo && forgejoAdminClient ? { admin: forgejoAdminClient, adminUser: forgejo.adminUser, agentsOf: (orgId) => recordAgentsOf(admin, orgId) } : null,
       freshToken: freshRepoToken(async () => (githubAppId && githubAppKey ? { appId: githubAppId, privateKey: githubAppKey } : null)),
       ciQueued: queuedRuns(async () => (githubAppId && githubAppKey ? { appId: githubAppId, privateKey: githubAppKey } : null)),
+      ciRun: runConclusion(async () => (githubAppId && githubAppKey ? { appId: githubAppId, privateKey: githubAppKey } : null)),
       commitEmail: process.env.RECORD_COMMIT_EMAIL ?? 'ghostaff-registro[bot]@users.noreply.github.com',
       transcripts: supabaseTranscriptStore(admin),
       waits: supabaseWaitStore(admin),
