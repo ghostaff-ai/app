@@ -290,6 +290,14 @@ describe('POST /voice-notes/:id/transcribe', () => {
     expect(asked).toHaveLength(0);
   });
 
+  it('transcribes an imported note without anyone answering it: it is history', async () => {
+    const h = setup();
+    const note = await h.sent();
+    h.messages[0]!.importKey = 'telegram:user1:1';
+    expect(await (await h.transcribe(note.id)).json()).toEqual({ transcription: 'done', replied: false });
+    expect(h.asked).toHaveLength(0);
+  });
+
   it('marks a failed transcription «failed» and answers 502; a retry shows «pending» and then the text', async () => {
     let fail = true;
     const seen: string[] = [];

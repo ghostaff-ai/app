@@ -115,7 +115,7 @@ Not seen yet: the first real night's summary on beta (it needs a day of real not
 ## Later
 
 - **Into the record**: once Secretaría files into the company memory ([business-brain.md](../ongoing/business-brain.md)), she reads each day's summary and files what was decided, with a link back to General. The daily summary then also reaches agents through the record.
-- **Telegram's history**: importing the Órdago Telegram chat into General (an export's audios and texts, transcribed and dated). A task of its own, if Jaime wants it.
+- **Telegram's history** has its own plan: [chat-import.md](chat-import.md), an import any organisation's owner makes from a chat's export.
 - Agents answering in audio; a General per department; reactions and replies to one message, as in WhatsApp.
 
 ## Testing strategy

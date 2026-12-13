@@ -72,6 +72,13 @@ describe('a message with what happened to it', () => {
     expect(screen.getAllByText(/editado/).length).toBeGreaterThan(0);
   });
 
+  it('says which app an imported message comes from, beside its time', async () => {
+    await render(<MessageView message={msg({ importKey: 'telegram:user1:4' })} mine={false} showAuthor names={[]} />);
+    expect(screen.getByText('Telegram')).toBeTruthy();
+    await screen.rerender(<MessageView message={msg()} mine={false} showAuthor names={[]} />);
+    expect(screen.queryByText('Telegram')).toBeNull();
+  });
+
   it('draws its reactions with how many, yours toggling away', async () => {
     const onReact = jest.fn();
     const reactions = [

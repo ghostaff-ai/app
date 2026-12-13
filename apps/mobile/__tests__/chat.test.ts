@@ -118,6 +118,8 @@ describe('a chat drawn as WhatsApp does (chat-like-whatsapp.md)', () => {
     expect(rows.map((r) => (r.kind === 'message' ? r.message.id : r.kind === 'unread' ? `unread ${r.count}` : r.label))).toEqual(['Hoy', 'a', 'b', 'unread 2', 'c', 'd']);
     expect(rows.filter((r) => r.kind === 'message' && r.unread).map((r) => (r as { message: ChatMessage }).message.id)).toEqual(['c', 'd']);
     expect(chatRows([say('a', 'alvaro', at(26, 8))], { me: 'jaime', readAt: null, now }).some((r) => r.kind === 'unread')).toBe(false);
+    // One imported from another app (chat-import.md) is history, whatever its date.
+    expect(chatRows([{ ...say('a', 'alvaro', at(26, 9)), importKey: 'telegram:user1:1' }], { me: 'jaime', readAt: at(26, 8), now }).some((r) => r.kind === 'unread' || (r.kind === 'message' && r.unread))).toBe(false);
   });
 
   it('gives each person one colour', () => {

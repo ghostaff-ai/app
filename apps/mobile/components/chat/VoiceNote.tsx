@@ -20,6 +20,7 @@ export function VoiceNote({
   messageId: _messageId,
   transcript,
   createdAt,
+  imported = false,
   onRetry,
   tone = 'mine',
   unplayed = false,
@@ -30,6 +31,8 @@ export function VoiceNote({
   /** The text part after the audio; null keeps the transcript out of sight (General). */
   transcript: string | null;
   createdAt: string;
+  /** Brought from another app: its date says nothing of when its transcription began. */
+  imported?: boolean;
   /** Asks for the transcript again; without it there is no «Reintentar». */
   onRetry?: () => Promise<void>;
   tone?: keyof typeof TONES;
@@ -42,6 +45,7 @@ export function VoiceNote({
   const muted = tone === 'mine' ? 'text-mine-muted' : 'text-muted';
   const [retrying, setRetrying] = useState(false);
   const [open, setOpen] = useState(false);
+  const [shownAt] = useState(Date.now);
 
   // Once the transcript arrives, «Reintentar» is done.
   useEffect(() => {
@@ -54,7 +58,7 @@ export function VoiceNote({
     await onRetry().catch(() => setRetrying(false));
   };
 
-  const stale = part.transcription === 'pending' && Date.now() - new Date(createdAt).getTime() > STALE_MS;
+  const stale = part.transcription === 'pending' && Date.now() - (imported ? shownAt : new Date(createdAt).getTime()) > STALE_MS;
   const failed = (part.transcription === 'failed' || stale) && !retrying;
 
   return (

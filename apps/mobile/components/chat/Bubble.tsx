@@ -135,11 +135,12 @@ export function useDoubleTap(action?: () => void): (() => void) | undefined {
 export type Ticks = 'sent' | 'read';
 
 /** The time and your ticks, as they sit in the bubble's corner. */
-export function Stamp({ time, ticks, mine, edited }: { time: string; ticks?: Ticks | null; mine: boolean; edited?: boolean }) {
+export function Stamp({ time, ticks, mine, edited, from }: { time: string; ticks?: Ticks | null; mine: boolean; edited?: boolean; /** The app it was imported from (importedFrom). */ from?: string | null }) {
   const c = usePalette();
   const tone = mine ? 'text-mine-muted' : 'text-muted opacity-70';
   return (
-    <View className="flex-row items-center" accessibilityLabel={`${edited ? 'Editado, ' : ''}${time}${ticks === 'read' ? ', leído' : ticks === 'sent' ? ', enviado' : ''}`}>
+    <View className="flex-row items-center" accessibilityLabel={`${from ? `De ${from}, ` : ''}${edited ? 'Editado, ' : ''}${time}${ticks === 'read' ? ', leído' : ticks === 'sent' ? ', enviado' : ''}`}>
+      {from ? <Text className={`mr-1 text-[11px] ${tone}`}>{from}</Text> : null}
       {edited ? <Text className={`mr-1 text-[11px] ${tone}`}>editado</Text> : null}
       <Text className={`text-[11px] ${tone}`} style={{ fontVariant: ['tabular-nums'] }}>
         {time}

@@ -39,6 +39,7 @@ export interface VoiceNoteStore {
   /** Deletes the member's own message for everyone; its voice note's path, if it had one. */
   deleteMessageOf(messageId: string, userId: string): Promise<string | null>;
   message(id: string): Promise<ChatMessage | null>;
+  /** Keeps how a transcription goes; nothing on a note already transcribed (two may run at once) or deleted. */
   setParts(id: string, parts: ChatMessage['parts']): Promise<void>;
 }
 
@@ -210,7 +211,8 @@ export async function transcribeVoiceNote(
   const before = message.parts.find(isVoicePart)?.transcription;
   if (before === 'done' || before === 'empty') return { transcription: before, replied: false };
   const transcription = await transcribeMessage(deps, message);
-  if (transcription !== 'done') return { transcription, replied: false };
+  // An imported note is history: nobody answers it (chat-import.md).
+  if (transcription !== 'done' || message.importKey) return { transcription, replied: false };
   const { replied } = await replyInThread(deps.chat, userId, message.threadId, accessToken);
   return { transcription, replied };
 }
@@ -248,7 +250,7 @@ export async function transcribeMessage(deps: VoiceNoteDeps, message: ChatMessag
   return 'done';
 }
 
-const MESSAGE_COLUMNS = 'id, thread_id, author_kind, author_user, author_agent, author_name, parts, state, steps, created_at';
+const MESSAGE_COLUMNS = 'id, thread_id, author_kind, author_user, author_agent, author_name, parts, state, steps, import_key, created_at';
 
 export function supabaseVoiceNoteStore(admin: SupabaseClient): VoiceNoteStore {
   const bucket = () => admin.storage.from(BUCKET);
@@ -309,7 +311,12 @@ export function supabaseVoiceNoteStore(admin: SupabaseClient): VoiceNoteStore {
       return (data as string | null) ?? null;
     },
     async setParts(id, parts) {
-      const { error } = await admin.from('messages').update({ parts }).eq('id', id);
+      const { error } = await admin
+        .from('messages')
+        .update({ parts })
+        .eq('id', id)
+        .is('deleted_at', null)
+        .not('parts', 'cs', JSON.stringify([{ type: 'voice', transcription: 'done' }]));
       if (error) throw error;
     },
   };

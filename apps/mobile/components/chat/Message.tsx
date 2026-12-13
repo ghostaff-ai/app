@@ -1,4 +1,4 @@
-import { type ActionPart, type BlockKind, blockTitle, type ChatMessage, type EditableField, type ForwardPart, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isProposalQuotePart, isForwardPart, isGuidePart, isKeyAskPart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageBlocks, messageText, type QuotePart, type Reaction, reactionChips, splitMentions } from '@ghostaff/shared';
+import { type ActionPart, type BlockKind, blockTitle, type ChatMessage, type EditableField, type ForwardPart, importedFrom, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isProposalQuotePart, isForwardPart, isGuidePart, isKeyAskPart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageBlocks, messageText, type QuotePart, type Reaction, reactionChips, splitMentions } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
@@ -713,10 +713,12 @@ export function MessageView({
         messageId={message.id}
         transcript={transcript === 'none' ? null : voice.transcript}
         createdAt={message.createdAt}
-        onRetry={mine && onRetryTranscript && (transcript === 'tap' || voice.tags) ? () => onRetryTranscript(message.id) : undefined}
+        imported={!!message.importKey}
+        // An imported note is retried by importing again.
+        onRetry={mine && !message.importKey && onRetryTranscript && (transcript === 'tap' || voice.tags) ? () => onRetryTranscript(message.id) : undefined}
         tone={mine ? 'mine' : 'theirs'}
         unplayed={unplayed}
-        stamp={<Stamp time={time} ticks={mine ? ticks : null} mine={mine} edited={!!message.editedAt} />}
+        stamp={<Stamp time={time} ticks={mine ? ticks : null} mine={mine} edited={!!message.editedAt} from={importedFrom(message.importKey)} />}
       />
     </>
   ) : (
@@ -732,7 +734,7 @@ export function MessageView({
         label={mine ? 'Tú' : message.authorName}
         nameColour={colour}
         avatar={<Avatar name={message.authorName} id={message.authorUserId ?? message.authorName} />}
-        stamp={<Stamp time={time} ticks={mine ? ticks : null} mine={mine} edited={!!message.editedAt} />}
+        stamp={<Stamp time={time} ticks={mine ? ticks : null} mine={mine} edited={!!message.editedAt} from={importedFrom(message.importKey)} />}
         below={below}
         onLongPress={onMenu}
         onReply={onReply}
@@ -747,7 +749,7 @@ export function MessageView({
       name={group && !mine ? message.authorName : null}
       nameColour={colour}
       avatar={<Avatar name={message.authorName} id={message.authorUserId ?? message.authorName} />}
-      stamp={voice ? undefined : <Stamp time={time} ticks={mine ? ticks : null} mine={mine} edited={!!message.editedAt} />}
+      stamp={voice ? undefined : <Stamp time={time} ticks={mine ? ticks : null} mine={mine} edited={!!message.editedAt} from={importedFrom(message.importKey)} />}
       stampFloat={!voice && !!text}
       accessibilityLabel={`${mine ? 'Tú' : message.authorName}: ${voice ? 'nota de voz' : files.length ? `${files.map((f) => f.name).join(', ')}${text ? `. ${text}` : ''}` : text}`}
       below={below}

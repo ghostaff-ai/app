@@ -31,7 +31,7 @@ export interface GeneralStore extends Pick<ContextStore, 'searchMessages'> {
   digests(orgId: string, limit: number): Promise<GeneralDigest[]>;
   /** Each organisation's General with messages on a Madrid day in [since, until) and no summary yet, oldest first. */
   due(since: string, until: string): Promise<Array<{ orgId: string; threadId: string; day: string }>>;
-  /** General's messages in [from, to), oldest first. */
+  /** General's messages in [from, to), oldest first; less the imported ones (chat-import.md), as `due`. */
   messagesBetween(threadId: string, from: string, to: string): Promise<ChatMessage[]>;
   /** Keeps it unless the day already has one. */
   saveDigest(d: { orgId: string; day: string; summary: string; throughMessage: string }): Promise<void>;
@@ -169,7 +169,7 @@ export function supabaseGeneralStore(admin: SupabaseClient, search: ContextStore
     },
     async messagesBetween(threadId, from, to) {
       const rows = check(
-        await admin.from('messages').select(MESSAGE_COLUMNS).eq('thread_id', threadId).gte('created_at', from).lt('created_at', to).order('created_at').limit(2000),
+        await admin.from('messages').select(MESSAGE_COLUMNS).eq('thread_id', threadId).is('import_key', null).gte('created_at', from).lt('created_at', to).order('created_at').limit(2000),
       );
       return ((rows ?? []) as Parameters<typeof messageFromRow>[0][]).map(messageFromRow);
     },

@@ -49,6 +49,11 @@ describe('a voice note', () => {
     <VoiceNote part={part()} messageId="m1" transcript="Llama mañana al proveedor." createdAt={now()} {...p} />
   );
 
+  it('doesn’t take an imported note being transcribed for a failed one, however old', async () => {
+    await render(note({ part: part({ transcription: 'pending' }), createdAt: '2026-01-01T10:00:00Z', imported: true }));
+    expect(screen.queryByText('No se ha podido transcribir.')).toBeNull();
+  });
+
   it('shows its length, with the transcript one tap away', async () => {
     await render(note());
     expect(screen.getByText('1:24')).toBeTruthy();

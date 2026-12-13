@@ -64,7 +64,8 @@ export const LIST_HOME: Record<DesktopList, string> = { connections: '/empresa/c
 // people's chat.
 const TEAM_DETAILS = new Set(['chat', 'conversacion', 'agente', 'acceso', 'herramientas', 'tareas-programadas', 'tarea-programada']);
 // Equipo's, but a wide page of its own: creating an agent with the main agent (agent-builder.md).
-const TEAM_PAGES = new Set(['nuevo-agente']);
+// And bringing another app's chat into General (chat-import.md).
+const TEAM_PAGES = new Set(['nuevo-agente', 'importar-chat']);
 
 /**
  * Which sidebar entry a path is under, and which list (if any) stands beside

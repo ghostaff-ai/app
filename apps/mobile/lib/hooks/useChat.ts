@@ -3,6 +3,7 @@ import { type AgentLevel, type ChatMember, type ChatMessage, type ChatThread, is
 import type { Typing } from '@ghostaff/shared/services';
 import {
   askAgent,
+  CHAT_PAGE,
   chatWith,
   deleteMessage,
   editMessage,
@@ -120,6 +121,14 @@ function isNewer(prev: ChatMessage, next: ChatMessage): boolean {
 }
 
 /**
+ * In the order they were written. Not localeCompare: the database writes a whole second without its fraction, and
+ * the alphabet has «10:00:00.001+00:00» before «10:00:00+00:00».
+ */
+function byTime(a: ChatMessage, b: ChatMessage): number {
+  return Date.parse(a.createdAt) - Date.parse(b.createdAt) || (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0);
+}
+
+/**
  * Adds a message, or its later version (it arrives from post_message, from the
  * history and from Realtime, and an agent's reply arrives many times as it grows).
  */
@@ -134,7 +143,7 @@ export function addMessage(list: ChatMessage[], m: ChatMessage): ChatMessage[] {
   }
   const next = [...list, m];
   // Realtime may deliver out of order; keep them in the order they were written.
-  return next.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return next.sort(byTime);
 }
 
 /** The agent's reply being written now, if any (the newest «working» one): the composer can stop it. */
@@ -153,13 +162,27 @@ export function writingReply(list: ChatMessage[]): ChatMessage | null {
  */
 const CATCH_UP_MS = [2_000, 5_000, 10_000, 20_000, 40_000, 80_000];
 
+/** How long an import (chat-import.md) is quiet before the chat reads again what it brought: it writes hundreds a second. */
+const IMPORT_SETTLES_MS = 2_000;
+
+/** Two stretches of a chat as one, each message once, in its later version, in the order they were written. */
+function merge(more: ChatMessage[], live: ChatMessage[]): ChatMessage[] {
+  const all = new Map(live.map((m) => [m.id, m]));
+  for (const m of more) {
+    const shown = all.get(m.id);
+    if (!shown || isNewer(shown, m)) all.set(m.id, m);
+  }
+  return [...all.values()].sort(byTime);
+}
+
 /**
  * One thread, live: its messages, new ones as anyone writes them, marked read
  * while the person can see it. `send` writes as the signed-in person.
  * `expectReply` reads the messages again a few times (CATCH_UP_MS); for a thread
  * that isn't open yet, once it is. With `reachBack`, a message older than the
  * latest ones it loads (a card's «Ver en el chat», card-screen.md), it loads
- * back to that message too.
+ * back to that message too. `loadOlder` loads the page before the oldest one
+ * loaded; undefined while there is none.
  */
 export function useThread(threadId: string | null, reachBack?: string) {
   const [head, setHead] = useState<ThreadHead | null | undefined>(undefined);
@@ -170,11 +193,17 @@ export function useThread(threadId: string | null, reachBack?: string) {
   const [markRead, onScreen] = useMarkReadWhileSeen(threadId);
   const catchUp = useRef<(() => void) | null>(null);
   const catchUpPending = useRef(false);
+  const messagesNow = useRef(messages);
+  messagesNow.current = messages;
+  const [hasOlder, setHasOlder] = useState(false);
 
   useEffect(() => {
     if (!threadId) return;
     let alive = true;
     let timers: ReturnType<typeof setTimeout>[] = [];
+    let importing: ReturnType<typeof setTimeout> | undefined;
+    let first = true;
+    setHasOlder(false);
     setOpenedAt(undefined);
     // Read once, before the chat is marked read (the first load's markRead.found()).
     let mark: Promise<string | null> | null = myReadMark(supabase, threadId).catch(() => null);
@@ -188,6 +217,8 @@ export function useThread(threadId: string | null, reachBack?: string) {
           }
           setHead(h);
           setMessages((live) => ms.reduce(addMessage, live));
+          if (first) setHasOlder(ms.length >= CHAT_PAGE);
+          first = false;
           if (h) markRead.found();
         })
         .catch((e: unknown) => {
@@ -195,6 +226,23 @@ export function useThread(threadId: string | null, reachBack?: string) {
           setError(describeError(e).text);
           setHead((h) => h ?? null);
         });
+    // An import in progress: not one message at a time, but what it brought to the stretch on screen, once it settles.
+    const readImported = async () => {
+      const oldest = messagesNow.current[0];
+      const short = !oldest || messagesNow.current.length < CHAT_PAGE;
+      const ms = short ? await listMessages(supabase, threadId) : ((await listMessagesBackTo(supabase, threadId, oldest.id, null)) ?? []);
+      if (!alive) return;
+      const gap = short && ms.length >= CHAT_PAGE;
+      // A short chat may now have more than a page between its old messages and its new ones: from the page on, no gap.
+      setMessages((live) => merge(ms, gap ? live.filter((m) => m.createdAt >= ms[0]!.createdAt) : live));
+      if (gap) setHasOlder(true);
+    };
+    const imported = (m: ChatMessage) => {
+      const now = messagesNow.current;
+      if (now.length >= CHAT_PAGE && Date.parse(m.createdAt) < Date.parse(now[0]!.createdAt)) return setHasOlder(true);
+      clearTimeout(importing);
+      importing = setTimeout(() => void readImported().catch((e: unknown) => alive && setError(describeError(e).text)), IMPORT_SETTLES_MS);
+    };
     // Live changes from the moment the subscription delivers; the history is
     // loaded now, for a quick first paint, and again then, for anything
     // written in between (an agent's reply can finish in that gap).
@@ -203,6 +251,7 @@ export function useThread(threadId: string | null, reachBack?: string) {
       threadId,
       (m) => {
         if (!alive) return;
+        if (m.importKey && !messagesNow.current.some((x) => x.id === m.id)) return imported(m);
         setMessages((list) => addMessage(list, m));
         markRead.now();
       },
@@ -221,6 +270,7 @@ export function useThread(threadId: string | null, reachBack?: string) {
     return () => {
       alive = false;
       timers.forEach(clearTimeout);
+      clearTimeout(importing);
       catchUp.current = null;
       stop();
     };
@@ -229,8 +279,6 @@ export function useThread(threadId: string | null, reachBack?: string) {
   // Back to `reachBack` once the latest messages are in, if it isn't among them: everything from it to the oldest
   // loaded, so the chat has no gap. Later loads of the latest merge in and keep these.
   const loaded = head !== undefined;
-  const messagesNow = useRef(messages);
-  messagesNow.current = messages;
   useEffect(() => {
     if (!threadId || !reachBack || !loaded) return;
     const have = messagesNow.current;
@@ -239,16 +287,31 @@ export function useThread(threadId: string | null, reachBack?: string) {
     listMessagesBackTo(supabase, threadId, reachBack, have[0]?.createdAt ?? null)
       .then((older) => {
         if (!alive || !older) return;
-        setMessages((live) => {
-          const known = new Set(live.map((m) => m.id));
-          return [...older.filter((m) => !known.has(m.id)), ...live].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-        });
+        setMessages((live) => merge(older, live));
       })
       .catch((e: unknown) => alive && setError(describeError(e).text));
     return () => {
       alive = false;
     };
   }, [threadId, reachBack, loaded]);
+
+  const loadingOlder = useRef(false);
+  const loadOlder = useCallback(() => {
+    const oldest = messagesNow.current[0];
+    if (!threadId || !oldest || loadingOlder.current) return;
+    loadingOlder.current = true;
+    listMessages(supabase, threadId, CHAT_PAGE, oldest.createdAt)
+      .then((older) => {
+        // Another chat opened meanwhile: these aren't its messages.
+        if (messagesNow.current[0]?.threadId !== threadId) return;
+        setMessages((live) => merge(older, live));
+        setHasOlder(older.length >= CHAT_PAGE);
+      })
+      .catch((e: unknown) => setError(describeError(e).text))
+      .finally(() => {
+        loadingOlder.current = false;
+      });
+  }, [threadId]);
 
   // A reply asked for from a card's screen that never started (writeAboutCard.ts) shows here, where it was awaited.
   useEffect(() => (threadId ? onReplyFailed(threadId, setError) : undefined), [threadId]);
@@ -363,7 +426,7 @@ export function useThread(threadId: string | null, reachBack?: string) {
     [writingId],
   );
 
-  return { head, messages, error, send, add, expectReply, openedAt, readByAll, reactions, actions, sendFile, stop };
+  return { head, messages, error, send, add, expectReply, openedAt, readByAll, reactions, actions, sendFile, stop, loadOlder: hasOlder ? loadOlder : undefined };
 }
 
 /**
@@ -605,6 +668,7 @@ export function useGeneralChat(orgId: string | null) {
     pinned: chat.head?.pinnedMessage ?? null,
     sendFile: chat.sendFile,
     stop: chat.stop,
+    loadOlder: chat.loadOlder,
     error: chat.error,
     send: chat.send,
     sendVoice,
