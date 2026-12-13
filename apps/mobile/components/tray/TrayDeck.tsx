@@ -169,7 +169,7 @@ export function TrayDeck({
     return () => window.removeEventListener('keydown', onKey);
   }, [keys, tray.actions, yes, second]);
 
-  const { mic, bar: micBar } = useCardMic({
+  const { mic, bar: micBar, live } = useCardMic({
     orgId: tray.orgId,
     open: writing,
     hasWords: !!note.trim(),
@@ -197,6 +197,8 @@ export function TrayDeck({
 
   const footer = (
     <View className="px-5" style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
+      {/* While the mic records, its bar takes the note's place; the note stays mounted. */}
+      {live ? micBar : null}
       {writing ? (
         <TextInput
           ref={noteBox}
@@ -209,11 +211,12 @@ export function TrayDeck({
           multiline
           autoFocus
           accessibilityLabel="Nota"
+          style={live ? { display: 'none' } : undefined}
           className="mb-3 max-h-32 min-h-11 rounded-2xl bg-card px-4 py-3 text-base text-ink"
         />
       ) : null}
       <ErrorText>{error}</ErrorText>
-      {micBar}
+      {live ? null : micBar}
       <View className="mt-2 flex-row items-center justify-center gap-4">
         {/* The yes on the right, under the thumb and where a swipe right sends it; the second on the left; the mic before the yes. */}
         {[second, ...tray.actions.slice(2)].map((a) => (

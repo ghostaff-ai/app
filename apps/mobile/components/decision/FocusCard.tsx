@@ -146,7 +146,9 @@ export function FocusCard({
   };
   const press = (b: BarButton) => (b.choice ? choose(b.choice) : setSheet(true));
   const off = !!busy || sending;
-  const { mic, bar: micBar } = useCardMic({
+  // Both answers are circles when both words are short («No», «Sí»), else both pills as wide as their half.
+  const wide = [bar.left?.label, bar.right.label].some((l) => (l ?? '').length > 3);
+  const { mic, bar: micBar, live } = useCardMic({
     orgId: card.orgId,
     open: writing,
     hasWords: !!note.trim(),
@@ -160,8 +162,10 @@ export function FocusCard({
 
   const footer = (
     <View pointerEvents="box-none" className="px-5" style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
+      {/* While the mic records, its bar takes the box's place; the box stays mounted, words and all. */}
+      {live && !held && canWrite ? micBar : null}
       {writing && canWrite ? (
-        <View className="mb-3">
+        <View className="mb-3" style={live && !held ? { display: 'none' } : undefined}>
           <AskBox card={card} text={note} onText={setNote} disabled={!!busy} onBusy={setSending} autoFocus />
           {note.trim() && canAnswer ? (
             <Backed>
@@ -182,19 +186,25 @@ export function FocusCard({
           <ErrorText>{failed ?? error}</ErrorText>
         </Backed>
       ) : null}
-      {held || !canWrite ? null : micBar}
+      {held || !canWrite || live ? null : micBar}
       {held ? null : (
-        <View pointerEvents="box-none" className="mt-2 flex-row items-center justify-center gap-6">
-          {canAnswer && bar.left ? <Round button={bar.left} busy={busy === bar.left.key} disabled={off} onPress={() => press(bar.left!)} /> : null}
+        // The mic in the middle of the screen, and the answers either side of it the same size (Álvaro, 2026-12-13).
+        <View pointerEvents="box-none" className="mt-2 flex-row items-center gap-5">
+          <View pointerEvents="box-none" className="flex-1 items-end">
+            {canAnswer && bar.left ? <Round button={bar.left} busy={busy === bar.left.key} disabled={off} wide={wide} onPress={() => press(bar.left!)} /> : null}
+          </View>
           {canWrite ? mic : null}
-          {canAnswer ? (
-            <Round
-              button={bar.right}
-              busy={busy === bar.right.key}
-              disabled={off || (isRule && bar.right.key === 'ok' && !signed.trim())}
-              onPress={() => press(bar.right)}
-            />
-          ) : null}
+          <View pointerEvents="box-none" className="flex-1 items-start">
+            {canAnswer ? (
+              <Round
+                button={bar.right}
+                busy={busy === bar.right.key}
+                disabled={off || (isRule && bar.right.key === 'ok' && !signed.trim())}
+                wide={wide}
+                onPress={() => press(bar.right)}
+              />
+            ) : null}
+          </View>
         </View>
       )}
       {/* The toast brings its own backdrop, and its row needs the footer's whole width. */}
@@ -261,8 +271,11 @@ function Backed({ children, wide }: { children: ReactNode; wide?: boolean }) {
   );
 }
 
-/** A round answer button for the thumb: a circle for a short word, a wider pill for an option's words. Also a tray's (TrayDeck). */
-export function Round({ button, busy, disabled, onPress }: { button: BarButton; busy: boolean; disabled: boolean; onPress: () => void }) {
+/**
+ * A round answer button for the thumb: a circle for a short word, a wider pill for an option's words. `wide` fills
+ * its slot instead, so two of them side by side are the same size. Also a tray's (TrayDeck).
+ */
+export function Round({ button, busy, disabled, wide, onPress }: { button: BarButton; busy: boolean; disabled: boolean; wide?: boolean; onPress: () => void }) {
   const c = usePalette();
   return (
     <Pressable
@@ -271,7 +284,7 @@ export function Round({ button, busy, disabled, onPress }: { button: BarButton; 
       accessibilityLabel={button.accessibilityLabel}
       accessibilityState={{ disabled, busy }}
       onPress={disabled ? undefined : onPress}
-      className={`h-[72px] min-w-[72px] max-w-[150px] items-center justify-center rounded-full px-4 ${button.primary ? 'bg-accent' : 'border-[1.5px] border-raised bg-card'} ${disabled ? 'opacity-40' : 'active:opacity-70'}`}
+      className={`h-[72px] items-center justify-center rounded-full px-4 ${wide ? 'w-full max-w-[150px]' : 'min-w-[72px] max-w-[150px]'} ${button.primary ? 'bg-accent' : 'border-[1.5px] border-raised bg-card'} ${disabled ? 'opacity-40' : 'active:opacity-70'}`}
     >
       {busy ? (
         <ActivityIndicator color={button.primary ? c.onAccent : c.ink} />

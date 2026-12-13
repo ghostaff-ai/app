@@ -23,9 +23,10 @@ jest.mock('@/lib/hooks/useVoiceNote', () => ({
 function Card() {
   const [note, setNote] = useState('Ojo:');
   const [open, setOpen] = useState(false);
-  const { mic, bar } = useCardMic({ orgId: 'o1', open, hasWords: !!note, label: 'Hablar a Orgánico', onTap: () => setOpen((o) => !o), onText: (t) => setNote((n) => `${n} ${t}`) });
+  const { mic, bar, live } = useCardMic({ orgId: 'o1', open, hasWords: !!note, label: 'Hablar a Orgánico', onTap: () => setOpen((o) => !o), onText: (t) => setNote((n) => `${n} ${t}`) });
   return (
     <>
+      {live ? null : <Text testID="box">caja</Text>}
       {bar}
       {mic}
       <Text testID="note">{open ? 'abierta' : 'cerrada'}: {note}</Text>
@@ -69,4 +70,15 @@ it('keeps a slide on the mic from swiping the card', async () => {
   newTouch();
   screen.getByTestId('card-mic-area').props.onStartShouldSetResponderCapture();
   expect(onMedia()).toBe(true);
+});
+
+it('takes the box\'s place while it records, and gives it back when done', async () => {
+  await render(<Card />);
+  expect(screen.getByTestId('box')).toBeTruthy();
+  await act(async () => fireEvent(screen.getByLabelText('Hablar a Orgánico'), 'accessibilityAction', { nativeEvent: { actionName: 'longpress' } }));
+  expect(screen.getByTestId('card-mic-locked')).toBeTruthy();
+  expect(screen.queryByTestId('box')).toBeNull();
+  await act(async () => fireEvent.press(screen.getByTestId('card-mic-done')));
+  expect(screen.queryByTestId('card-mic-locked')).toBeNull();
+  expect(screen.getByTestId('box')).toBeTruthy();
 });
