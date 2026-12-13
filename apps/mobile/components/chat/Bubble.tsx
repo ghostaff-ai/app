@@ -40,9 +40,27 @@ export function StampRoom({ inline = true, beside = false }: { inline?: boolean;
   return <View testID="stamp-room" style={inline ? { width: width + STAMP_GAP, height: 10 } : { height: 14, width: width + STAMP_GAP, alignSelf: 'flex-end' }} />;
 }
 
-/** What the text measured of itself, for the words, window and stamp it was laid out with. */
+/** What the text measured of itself, for the words and window it was laid out with. */
 type Line = Parameters<NonNullable<TextProps['onTextLayout']>>[0]['nativeEvent']['lines'][number];
 type Seen = { key: string; lines?: Line[]; width?: number; x?: number };
+type Measured = Required<Seen>;
+
+/**
+ * The width a text takes from its measured lines: its longest line once wrapped and, with `stampWidth`, the room
+ * for the floating stamp after its last line when the room it was offered allows, otherwise a strip under it.
+ */
+function fitOf(m: Measured, stampWidth: number | null, inner: number | null): TextStyle | null {
+  const widest = m.lines.length < 2 ? null : Math.ceil(Math.max(...m.lines.map((l) => l.width))) + 1;
+  const next: TextStyle | null = widest === null ? null : { width: widest };
+  if (stampWidth === null) return next;
+  const last = m.lines[m.lines.length - 1];
+  const need = Math.ceil((last ? last.x + last.width : 0) + STAMP_GAP + stampWidth) + 1;
+  // Wrapped, Android laid it out as wide as it may be; one line took only its own width,
+  // and may grow as far as the bubble's text may go, less where it starts (a list's marker).
+  const may = widest !== null ? m.width : inner !== null ? inner - m.x - 2 : Infinity;
+  if (need <= may) return widest !== null ? { width: Math.max(widest, need) } : { minWidth: need };
+  return { ...(next ?? {}), paddingBottom: 14 };
+}
 
 /**
  * A Text as wide as its longest line. Android measures wrapped text as wide as the room it
@@ -54,40 +72,35 @@ type Seen = { key: string; lines?: Line[]; width?: number; x?: number };
  * flicking wide and narrow. A narrower window drops it at once: it would run off the screen.
  *
  * With `stamp`, in a bubble whose stamp floats, it is the text the stamp ends on, and on
- * Android it makes the stamp's room from its lines: wide enough for the stamp after its last
- * line when the room it was offered allows, otherwise a strip under it.
+ * Android it makes the stamp's room from its lines (fitOf). The lines are measured once per
+ * words and window, and the room is worked out from them on every render: the stamp measures
+ * itself after the text, and Android doesn't lay the same words out again for it, so a room
+ * that waited for a new measurement never came and the time covered the last word.
  */
 export function HugText({ hugKey, stamp = false, style, onTextLayout, onLayout, ...props }: TextProps & { hugKey: string; stamp?: boolean }) {
   const room = useWindowDimensions().width;
   const stampWidth = useContext(StampWidth);
   const inner = useContext(BubbleInner);
-  const [hug, setHug] = useState<{ key: string; room: number; fit: TextStyle | null; floor: number | null } | null>(null);
+  const [measured, setMeasured] = useState<Measured | null>(null);
+  const floor = useRef<{ room: number; width: number } | null>(null);
   const seen = useRef<Seen>({ key: '' });
   if (Platform.OS !== 'android') return <Text style={style} onTextLayout={onTextLayout} onLayout={onLayout} {...props} />;
-  const floated = stamp && stampWidth !== null;
-  const passKey = `${hugKey}|${room}|${floated ? stampWidth : '-'}`;
-  const settled = hug?.key === passKey;
-  const fit = settled ? hug.fit : hug?.floor && hug.room === room ? { minWidth: hug.floor } : null;
-  const decide = () => {
-    const at = seen.current;
-    if (at.key !== passKey || !at.lines || (floated && at.width === undefined)) return;
-    const lines = at.lines;
-    const widest = lines.length < 2 ? null : Math.ceil(Math.max(...lines.map((l) => l.width))) + 1;
-    let next: TextStyle | null = widest === null ? null : { width: widest };
-    if (floated) {
-      const last = lines[lines.length - 1];
-      const need = Math.ceil((last ? last.x + last.width : 0) + STAMP_GAP + stampWidth) + 1;
-      // Wrapped, Android laid it out as wide as it may be; one line took only its own width,
-      // and may grow as far as the bubble's text may go, less where it starts (a list's marker).
-      const may = widest !== null ? (at.width ?? 0) : inner !== null ? inner - (at.x ?? 0) - 2 : Infinity;
-      if (need <= may) next = widest !== null ? { width: Math.max(widest, need) } : { minWidth: need };
-      else next = { ...(next ?? {}), paddingBottom: 14 };
-    }
-    setHug({ key: passKey, room, fit: next, floor: typeof next?.width === 'number' ? next.width : null });
-  };
+  const textKey = `${hugKey}|${room}`;
+  const settled = measured?.key === textKey;
+  const fit = settled
+    ? fitOf(measured, stamp ? stampWidth : null, inner)
+    : floor.current && floor.current.room === room
+      ? { minWidth: floor.current.width }
+      : null;
+  if (settled) floor.current = typeof fit?.width === 'number' ? { room, width: fit.width } : null;
+  // Only the layout it was given before it settled is its own: after, it is the width set here.
   const fresh = () => {
-    if (seen.current.key !== passKey) seen.current = { key: passKey };
+    if (seen.current.key !== textKey) seen.current = { key: textKey };
     return seen.current;
+  };
+  const keep = () => {
+    const at = seen.current;
+    if (at.key === textKey && at.lines && at.width !== undefined && at.x !== undefined) setMeasured({ key: at.key, lines: at.lines, width: at.width, x: at.x });
   };
   return (
     <Text
@@ -99,13 +112,13 @@ export function HugText({ hugKey, stamp = false, style, onTextLayout, onLayout, 
         const at = fresh();
         at.width = e.nativeEvent.layout.width;
         at.x = e.nativeEvent.layout.x;
-        decide();
+        keep();
       }}
       onTextLayout={(e) => {
         onTextLayout?.(e);
         if (settled) return;
         fresh().lines = e.nativeEvent.lines;
-        decide();
+        keep();
       }}
     />
   );

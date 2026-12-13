@@ -156,6 +156,17 @@ describe('a bubble that fits its words', () => {
       expect(style('Mañana abro yo, y cierro yo misma esta noche')).toContain('"paddingBottom":14');
     });
 
+    it('makes room again when the time measures itself after the text did, ticks and all', async () => {
+      // The words lay out once; the stamp measures itself after, wider than the guess. Android doesn't lay the same
+      // words out again, so the room comes from what was measured: the time never covers the last word.
+      await render(say('Mañana abro yo'));
+      await layOut('Mañana abro yo', [120]);
+      await act(async () => screen.getByTestId('stamp-float').props.onLayout({ nativeEvent: { layout: { width: 70, height: 14, x: 0, y: 0 } } }));
+      expect(style('Mañana abro yo')).toContain(`"minWidth":${Math.ceil(120 + 6 + 70) + 1}`);
+      await act(async () => screen.getByTestId('stamp-float').props.onLayout({ nativeEvent: { layout: { width: 58, height: 14, x: 0, y: 0 } } }));
+      expect(style('Mañana abro yo')).toContain(`"minWidth":${Math.ceil(120 + 6 + 58) + 1}`);
+    });
+
     it('measures again when the words change, the last width a floor until then', async () => {
       const { rerender } = await render(say('Mañana abro yo, y cierro'));
       await layOut('Mañana abro yo, y cierro', [200, 50]);
