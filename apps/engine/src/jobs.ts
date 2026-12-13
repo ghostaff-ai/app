@@ -19,6 +19,7 @@ import type { Card, ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { Refusal } from './connections';
 import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, MAX_HEADLINE, pickSubscription, type RunnerDeps, runnerReporter } from './runner';
 import { pauseAtLimit } from './runResume';
+import { withoutPing } from './ping';
 import { log } from './log';
 import { readAutonomy } from './autonomy';
 import { step } from './tools';
@@ -110,7 +111,8 @@ export interface JobStore {
   /** A finished message from the agent in its chat, once for everyone who sees it (group-chat-per-agent.md), with its cards under the text. */
   postToAgentChat(agent: ChatAgent, text: string, cards?: Card[]): Promise<void>;
   /** A finished message from the agent in the chat a run was launched from without holding a message (delegation.ts). */
-  postInThread(threadId: string, agent: ChatAgent, text: string, cards?: Card[]): Promise<void>;
+  /** With `asker`, as the answer to their latest message there (post_in_thread_answering): it tells them. */
+  postInThread(threadId: string, agent: ChatAgent, text: string, cards?: Card[], asker?: string | null): Promise<void>;
   /**
    * Runs still «running» whose job died without reporting: past their own deadline at `now`, or, without
    * one (the legacy jobs), started before `before`.
@@ -425,7 +427,8 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
 
   const took = await deps.jobs.finishRun(run.id, {
     state: report.ok ? 'done' : 'failed',
-    summary: report.ok ? report.text : why,
+    // Its card in Equipo shows it: the level is the chat's, taken out of the message by the database.
+    summary: report.ok && report.text ? withoutPing(report.text) : report.ok ? report.text : why,
     headline: report.ok ? report.headline : null,
     noteworthy,
     decisionsOpened: report.decisions.length,
@@ -489,7 +492,8 @@ async function postReport(
   }
   if (run.brief && run.threadId) {
     // Launched by the main agent from a chat it left free (delegation.ts): the answer is a new message there.
-    await deps.jobs.postInThread(run.threadId, agent, text, cards);
+    // It answers whoever asked for it there: they are told it is done (agent-pings.md).
+    await deps.jobs.postInThread(run.threadId, agent, text, cards, run.requestedBy ?? null);
     await postFiles();
     return run.threadId;
   }

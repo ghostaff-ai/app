@@ -29,9 +29,10 @@ create function pg_temp.writing(thread uuid default '30000000-0000-0000-0000-000
 declare
   mid uuid := gen_random_uuid();
 begin
-  insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state, steps)
+  -- It needs whoever follows Finanzas (agent_ping_levels): a reply that tells someone when it ends.
+  insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts, state, steps, ping)
   values (mid, thread, '10000000-0000-0000-0000-000000000001', 'agent', '20000000-0000-0000-0000-000000000001', 'Finanzas',
-          '[{"type": "text", "text": "Este mes vamos"}]', 'working', '["Leyendo la conversación", "Escribiendo"]');
+          '[{"type": "text", "text": "Este mes vamos"}]', 'working', '["Leyendo la conversación", "Escribiendo"]', 'te_necesita');
   return mid;
 end;
 $$;

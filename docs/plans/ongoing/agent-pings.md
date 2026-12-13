@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-13) finds «Te ha contestado» on every agent turn too noisy; the Releaser alone sent him 12 pushes in five hours on 2026-12-12
 **Gate:** none; the first aviso (the Releaser's release) waits for [agents-run-ci.md](../ready/agents-run-ci.md)
-**Next:** slice 1 (the levels, the night hold, failures, a decision due within a day) and the SIN NOVEDAD leak, in parallel; then slice 2 (the «Pendiente de ti» card) and slice 3 (avisos)
+**Next:** see the first `te_necesita` and the first summary with news on the beta; then slice 2 (the «Pendiente de ti» card) and slice 3 (avisos)
 
 ## Why
 
@@ -49,7 +49,7 @@ Decided, every pick as proposed:
 
 ## Order
 
-1. **Slice 1, the levels.** Each agent message stores its level; `messages_notify` pushes only Contesta (to the person waiting) and Te necesita; Informa pushes nobody and is counted in the daily summary; the wording follows the level; Te necesita between 23:00 and the person's summary hour is held; failures as decision 5; a decision due within a day pushes at once; the defaults and the agents' instructions as decision 6. The previous app keeps working: an unknown level reads as today's behaviour.
+1. **Slice 1, the levels.** *Built (2026-12-13, migration `20261213900000_agent_ping_levels.sql`, `apps/engine/src/ping.ts`):* the agent ends its message with `<nivel>…</nivel>`, which `messages_take_ping` takes out on every write and keeps in `messages.ping`, with the defaults of decision 6; `messages_notify` by level; `push_outbox.send_after` and `push_hold_until` for the night; `agent_runs_fail_streak`; `queue_due_decisions` from the tick; the summary's news in `daily_push_candidates` and `planDaily`. `te_necesita` sits under the agent's «Cuando te contesta» switch (no new switch); a chat turn's failure nobody asked for has no run, so it never counts toward three in a row. What was asked: `messages_notify` pushes only Contesta (to the person waiting) and Te necesita; Informa pushes nobody and is counted in the daily summary; the wording follows the level; Te necesita between 23:00 and the person's summary hour is held; failures as decision 5; a decision due within a day pushes at once; the defaults and the agents' instructions as decision 6. The previous app keeps working: an unknown level reads as today's behaviour.
 2. **The SIN NOVEDAD leak**, alongside slice 1: a message whose text ends in or carries the marker with other text must not post or push.
 3. **Slice 2, «Pendiente de ti».** Te necesita without options opens a card in Decisiones with «Hecho», which wakes the agent like an answered decision.
 4. **Slice 3, avisos.** Their table, the tool that proposes one and the one that fires it, the rows in Notificaciones, and `wants_push` for them; the Releaser's «Release publicada» once it runs on our runner.

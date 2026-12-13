@@ -1,6 +1,7 @@
 // Push notifications, the engine's side: drain the outbox to the phones, once a
-// day queue the one that says what waits, and queue the engine's notices (something
-// an owner has to do: a bank's consent to renew). Only names leave in a payload
+// day queue the one that says what waits and what was news, tell at once of a
+// decision due within a day, and queue the engine's notices (something an owner
+// has to do: a bank's consent to renew). Only names and counts leave in a payload
 // (the agent's, the organisation's, a bank's), never message or card text.
 
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -30,6 +31,11 @@ export interface Candidate {
   orgId: string;
   orgName: string;
   waiting: number;
+  /** Messages of the agents the person follows that told nobody (`informa`) and they haven't read since their last summary. */
+  news: number;
+  /** The agent of all of them, when they are one's (agent-pings.md: «Releaser: 12 novedades»). */
+  newsAgent: string | null;
+  newsAgentId: string | null;
 }
 
 export interface DailyRow {
@@ -54,6 +60,8 @@ export interface OutboxStore {
   dailyCandidates(): Promise<Candidate[]>;
   /** Insert, skipping a person's day that already has its row. */
   queueDaily(rows: DailyRow[]): Promise<void>;
+  /** Queues «Te necesita» for each open decision due within a day, once (queue_due_decisions); how many. */
+  queueDue(): Promise<number>;
 }
 
 /**
@@ -263,9 +271,9 @@ export function drainSoon(
 }
 
 /**
- * The tick's part: queue the daily pushes that are due, then drain. `off`
- * without a transport, the outbox untouched. Never throws: a failure is
- * logged, and a failing daily query does not hold back the drain.
+ * The tick's part: queue the daily pushes that are due and the decisions due within a day, then drain. `off`
+ * without a transport, the outbox untouched. Never throws: a failure is logged, and a failing query does not
+ * hold back the drain.
  */
 export async function pushTick(store: OutboxStore, transport: PushTransport | null, now: Date = new Date()): Promise<DrainResult | 'off'> {
   if (!transport) return 'off';
@@ -273,6 +281,12 @@ export async function pushTick(store: OutboxStore, transport: PushTransport | nu
     await store.queueDaily(planDaily(now, await store.dailyCandidates()));
   } catch (e) {
     log.error('engine.push.daily.queue.failed', { error: e });
+  }
+  try {
+    const due = await store.queueDue();
+    if (due > 0) log.info('engine.push.due.queue.ok', { decisions: due });
+  } catch (e) {
+    log.error('engine.push.due.queue.failed', { error: e });
   }
   try {
     return await drainOutbox(store, transport);
@@ -307,7 +321,7 @@ function localClock(now: Date, timeZone: string): { day: string; hour: number } 
 
 /**
  * One row per person at their summary's hour (three hours to go out, never past midnight: the next local
- * day would be a second summary), summing what waits across their organisations.
+ * day would be a second summary), summing what waits across their organisations and the news nobody was told of.
  */
 export function planDaily(now: Date, candidates: Candidate[]): DailyRow[] {
   const byPerson = new Map<string, Candidate[]>();
@@ -320,25 +334,34 @@ export function planDaily(now: Date, candidates: Candidate[]): DailyRow[] {
     if (hour < dailyHour || hour >= Math.min(dailyHour + DAILY_WINDOW_HOURS, 24)) continue;
 
     const waiting = orgs.reduce((sum, o) => sum + o.waiting, 0);
-    const route = '/decisiones';
+    const news = orgs.reduce((sum, o) => sum + o.news, 0);
+    const newsFrom = orgs.filter((o) => o.news > 0);
+    const oneAgent = newsFrom.length === 1 && newsFrom[0]!.newsAgent ? newsFrom[0]! : null;
+    // Where a tap goes: what waits first; news alone, the chat of its one agent, else Equipo.
+    const route = waiting > 0 ? '/decisiones' : oneAgent?.newsAgentId ? `/chat/${oneAgent.newsAgentId}` : '/';
+    const waitingText = waiting === 1 ? '1 decisión te espera' : `${waiting} decisiones te esperan`;
+    const newsText = news === 1 ? '1 novedad' : `${news} novedades`;
     if (orgs.length === 1) {
       const org = orgs[0]!;
+      const newsPart = oneAgent && waiting === 0 ? `${oneAgent.newsAgent}: ${newsText}` : newsText;
       rows.push({
         userId,
         localDay: day,
         orgId: org.orgId,
         title: org.orgName,
-        body: waiting === 1 ? '1 decisión te espera' : `${waiting} decisiones te esperan`,
+        body: [waiting > 0 ? waitingText : null, news > 0 ? newsPart : null].filter(Boolean).join(' · '),
         data: { kind: 'daily', orgId: org.orgId, route },
       });
     } else {
+      const where = ` en ${orgs.length} organizaciones`;
       rows.push({
         userId,
         localDay: day,
         orgId: null,
         title: 'Ghostaff',
-        body: `${waiting} decisiones te esperan en ${orgs.length} organizaciones`,
-        data: { kind: 'daily', route },
+        body: waiting > 0 ? `${waitingText}${where}${news > 0 ? ` · ${newsText}` : ''}` : `${newsText}${where}`,
+        // No organisation to switch to: what waits, or Equipo.
+        data: { kind: 'daily', route: waiting > 0 ? '/decisiones' : '/' },
       });
     }
   }
@@ -433,6 +456,10 @@ export function supabaseOutboxStore(admin: SupabaseClient): OutboxStore {
         orgId: r.org_id as string,
         orgName: r.org_name as string,
         waiting: r.waiting as number,
+        // An engine newer than its database reads no news, never a crash.
+        news: typeof r.news === 'number' ? r.news : 0,
+        newsAgent: typeof r.news_agent === 'string' ? r.news_agent : null,
+        newsAgentId: typeof r.news_agent_id === 'string' ? r.news_agent_id : null,
       }));
     },
     async queueDaily(rows) {
@@ -451,6 +478,9 @@ export function supabaseOutboxStore(admin: SupabaseClient): OutboxStore {
         });
         if (error && error.code !== UNIQUE_VIOLATION) throw error;
       }
+    },
+    async queueDue() {
+      return (check(await admin.rpc('queue_due_decisions')) as number | null) ?? 0;
     },
   };
 }

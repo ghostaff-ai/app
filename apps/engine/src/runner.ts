@@ -26,6 +26,7 @@ import { agentInstructionsPath, decisionGuide, mediaFormat, type AgentRepo, type
 import { Cron } from 'croner';
 import type { ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { madridNow } from './chat';
+import { PING_LINE } from './ping';
 import { runOutboxLines } from './replyShape';
 import { Refusal } from './connections';
 import { agentUsername, type ForgejoAdmin } from './forgejo';
@@ -1145,7 +1146,7 @@ export function composePrompt(p: {
         `Si no hay nada que contarles, tu último mensaje es exactamente \`${NOTHING_NEW}\`, sin nada más, y no les llega nada.`,
     );
   }
-  parts.push(HEADLINE_LINE);
+  parts.push(HEADLINE_LINE, PING_LINE);
   if (p.heard) parts.push(p.heard);
   if (p.memory?.length) parts.push(p.memory.join('\n'));
   if (p.resumed) parts.push(RESUMED_AFRESH);
