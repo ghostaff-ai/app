@@ -11,12 +11,12 @@
 // agent, is paused, and the main agent says so in its chat (decision 5).
 
 import { firedBetween, type Routine, type TeamDuty } from '@ghostaff/shared';
-import { isMainAgent } from '@ghostaff/shared/services';
+import { isMainAgent, tellsNothing } from '@ghostaff/shared/services';
 import { ROUTINE_COLUMNS, routineFromRow, type RoutineRow } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { answerRoutine, type ChatAgent, type ChatDeps, type ChatThreadHead, type RoutineAsk, routineStep } from './chat';
 import type { JobDeps } from './jobs';
-import { askRunner, NOTHING_NEW } from './runner';
+import { askRunner } from './runner';
 import { log } from './log';
 import { reviewHeld } from './teamReview';
 
@@ -33,9 +33,6 @@ export interface RoutineStore {
   /** A word from the main agent in its chat. */
   notifyOwners(orgId: string, text: string): Promise<number>;
 }
-
-/** Whether an agent's last words were «nothing to tell». */
-export const isNothingNew = (text: string) => text.replace(/^[`*\s]+|[`*\s]+$/g, '') === NOTHING_NEW;
 
 /** How many routines answer at once on one tick: each chat turn holds the request open. */
 const AT_ONCE = 4;
@@ -131,7 +128,7 @@ async function answerInChat(chat: ChatDeps, deps: JobDeps, r: Routine, agent: Ch
   });
   const out = await answerRoutine(chat, thread, agent, replyId, { id: r.id, title: r.title, instruction: r.instruction, from, userId: r.createdBy, checkIn: r.checkIn, duty });
   // A proposal it made stays, whatever it said: its card is in its message (agent-settings.md, decision 8).
-  if (out.ok && isNothingNew(out.text) && !out.cards) {
+  if (out.ok && tellsNothing(out.text) && !out.cards) {
     await chat.chat.deleteMessage(replyId);
     await deps.jobs.finishRun(runId, { state: 'done', summary: null, noteworthy: false, decisionsOpened: 0 });
     return;
