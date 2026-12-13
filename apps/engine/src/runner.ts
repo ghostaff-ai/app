@@ -30,7 +30,7 @@ import { runOutboxLines } from './replyShape';
 import { Refusal } from './connections';
 import { agentUsername, type ForgejoAdmin } from './forgejo';
 import type { FreshRepoToken } from './githubApp';
-import { type AgentJob, indication, type JobDeps, RunBusy, type RunRecord } from './jobs';
+import { type AgentJob, indication, JOB_STARTED, type JobDeps, RunBusy, type RunRecord } from './jobs';
 import { hookAgents, type RecordAgent } from './recordProvision';
 import { preReceiveHook } from './recordHook';
 import type { PastRun, TranscriptStore } from './transcripts';
@@ -564,7 +564,7 @@ export async function askRunner(
       ...(routineId ? { routineId } : {}),
       ...(brief ? { brief } : {}),
     });
-    await chat.chat.updateReply(replyId, { steps: ['Trabajando en ello: tardo unos minutos'] });
+    await chat.chat.updateReply(replyId, { steps: [JOB_STARTED] });
   } catch (e) {
     runId = runId ?? (e as { runId?: string }).runId ?? null;
     const said =

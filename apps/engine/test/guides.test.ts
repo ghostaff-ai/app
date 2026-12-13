@@ -287,7 +287,7 @@ function setup(
 const stepping =
   (step: unknown): Writer =>
   async ({ tools, onTool }) => {
-    onTool(SHOW_STEP);
+    onTool(SHOW_STEP, {});
     await tools.run(SHOW_STEP, step);
   };
 

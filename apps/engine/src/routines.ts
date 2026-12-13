@@ -14,7 +14,7 @@ import { firedBetween, type Routine, type TeamDuty } from '@ghostaff/shared';
 import { isMainAgent } from '@ghostaff/shared/services';
 import { ROUTINE_COLUMNS, routineFromRow, type RoutineRow } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { answerRoutine, type ChatAgent, type ChatDeps, type ChatThreadHead, type RoutineAsk } from './chat';
+import { answerRoutine, type ChatAgent, type ChatDeps, type ChatThreadHead, type RoutineAsk, routineStep } from './chat';
 import type { JobDeps } from './jobs';
 import { askRunner, NOTHING_NEW } from './runner';
 import { log } from './log';
@@ -79,7 +79,7 @@ async function fire(chat: ChatDeps, deps: JobDeps, store: RoutineStore, r: Routi
   }
   const threadId = await chat.chat.agentChat(agent.id);
   const thread: ChatThreadHead = { id: threadId, orgId: agent.orgId, agentId: agent.id, title: agent.name };
-  const replyId = await chat.chat.startReply(thread, agent, [r.checkIn ? 'Preparando la pregunta' : 'Con tu tarea programada'], { routineId: r.id });
+  const replyId = await chat.chat.startReply(thread, agent, [routineStep({ checkIn: r.checkIn })], { routineId: r.id });
   if (!replyId) {
     // The agent is answering in its chat right now: the next tick tries this hour again.
     await store.claim(r.id, now.toISOString(), new Date(r.lastFiredAt));
@@ -110,7 +110,7 @@ async function review(chat: ChatDeps, deps: JobDeps, store: RoutineStore, r: Rou
   }
   const threadId = await chat.chat.agentChat(agent.id);
   const thread: ChatThreadHead = { id: threadId, orgId: agent.orgId, agentId: agent.id, title: agent.name };
-  const replyId = await chat.chat.startReply(thread, agent, ['Repasando el equipo'], { routineId: r.id });
+  const replyId = await chat.chat.startReply(thread, agent, [routineStep({ duty: true })], { routineId: r.id });
   if (!replyId) {
     await store.claim(r.id, now.toISOString(), new Date(r.lastFiredAt));
     return false;

@@ -196,6 +196,7 @@ export function microsoftTools(now: () => Date = () => new Date()): Tool[] {
       scope: MICROSOFT_SCOPES.calendar,
       writes: false,
       step: 'Mirando el calendario de Outlook',
+      kind: 'calendar',
       async run(ctx, input) {
         const from = moment(input.from, 'from', now());
         const to = moment(input.to, 'to', new Date(from.getTime() + 7 * DAY));
@@ -243,6 +244,7 @@ export function microsoftTools(now: () => Date = () => new Date()): Tool[] {
       scope: MICROSOFT_SCOPES.calendar,
       writes: true,
       step: 'Creando el evento en Outlook',
+      kind: 'calendar',
       action: 'Crear un evento en el calendario de Outlook',
       editable: [
         { field: 'title', label: 'Título', max: 300 },
@@ -296,6 +298,7 @@ export function microsoftTools(now: () => Date = () => new Date()): Tool[] {
       scope: MICROSOFT_SCOPES.mail,
       writes: false,
       step: 'Buscando en el correo',
+      kind: 'mail',
       async run(ctx, input) {
         const q = new URLSearchParams({
           $top: String(max(input.max, 15, 50)),
@@ -335,6 +338,7 @@ export function microsoftTools(now: () => Date = () => new Date()): Tool[] {
       scope: MICROSOFT_SCOPES.mail,
       writes: false,
       step: 'Leyendo el correo',
+      kind: 'mail',
       async run(ctx, input) {
         const m = (await graph(
           ctx,
@@ -375,6 +379,7 @@ export function microsoftTools(now: () => Date = () => new Date()): Tool[] {
       scope: MICROSOFT_SCOPES.mail,
       writes: true,
       step: 'Dejando el borrador en Outlook',
+      kind: 'mail',
       action: 'Dejar un borrador en Outlook, sin enviarlo',
       // The tool takes up to 100,000 characters; a card edits a mail of a normal length.
       editable: [

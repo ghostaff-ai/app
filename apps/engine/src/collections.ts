@@ -22,7 +22,7 @@ import {
 import { log } from './log';
 import { skippedLine, viewNote } from './unreadFiles';
 import type { RecordChange, RecordRepo, RecordSyncStore } from './recordSync';
-import { type AgentTools, TOOL_OUTPUT_LIMIT, type ToolSpec } from './tools';
+import { type AgentTools, step, TOOL_OUTPUT_LIMIT, type ToolSpec, WORKING } from './tools';
 
 /** A move an item holds in the database, as the sync needs it. */
 export interface StoredCollectionMove {
@@ -369,7 +369,7 @@ export function collectionTools(
   return {
     specs: SPECS,
     accounts: [],
-    stepFor: (name) => STEPS[name] ?? 'Trabajando',
+    stepFor: (name) => step(STEPS[name] ?? WORKING.text, 'files'),
     // Only Ghostaff changes: no approval card (as its trays).
     writes: (name) => !(name in STEPS),
     actionFor: (name) => STEPS[name] ?? name,

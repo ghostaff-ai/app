@@ -5,6 +5,7 @@ import { createApp } from '../src/app';
 import type { Membership } from '../src/connections';
 import { type AgentTools, NO_TOOLS } from '../src/tools';
 import { fakeSupabase } from './fixtures/fakeSupabase';
+import { step } from '../src/tools';
 
 const ORG = '10000000-0000-0000-0000-000000000001';
 const ACTION = '50000000-0000-0000-0000-000000000001';
@@ -56,7 +57,7 @@ function setup(opts: { state?: 'working' | 'done'; fails?: boolean } = {}) {
   const tools: AgentTools = {
     specs: [],
     accounts: [],
-    stepFor: () => '',
+    stepFor: () => step(''),
     writes: () => true,
     actionFor: () => '',
     editableFor: (name) => (name === 'instagram_publish' ? [{ field: 'caption', label: 'Texto', max: 20, multiline: true }] : []),

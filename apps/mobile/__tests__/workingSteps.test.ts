@@ -1,14 +1,19 @@
-import type { ChatMessage } from '@ghostaff/shared';
-import { agentAtWork, readSteps, teamAtWork, workingHeadline } from '@/components/chat/working/steps';
+import { type ChatMessage, legacyStep, type StepItem } from '@ghostaff/shared';
+import { agentAtWork, isPausedReply, readSteps, teamAtWork, workingHeadline } from '@/components/chat/working/steps';
 
 // What an agent's reply says it is doing (agent-working-look.md, decision 2).
-// While it works the engine keeps «Escribiendo» last as a placeholder
-// (apps/engine/src/chat.ts), so the step it is on is the one before it until
-// a word is written; once done, the last item may be how long it took.
+// While it works the last step is what it does now. A message from before
+// step_items kept «Escribiendo» last as a placeholder until a word was written,
+// so read from its words the step it is on is the one before it; once done,
+// the last item may be how long it took.
+
+const words = (xs: string[]) => xs.map(legacyStep);
+/** What readSteps says, in words. */
+const said = (r: ReturnType<typeof readSteps>) => ({ now: r.now?.text ?? null, done: r.done.map((d) => d.text), took: r.took });
 
 describe('readSteps', () => {
   it('is on its first step before any tool or word', () => {
-    expect(readSteps(['Leyendo la conversación', 'Escribiendo'], 'working', false)).toEqual({
+    expect(said(readSteps(words(['Leyendo la conversación', 'Escribiendo']), 'working', false))).toEqual({
       now: 'Leyendo la conversación',
       done: [],
       took: null,
@@ -16,7 +21,7 @@ describe('readSteps', () => {
   });
 
   it('is on the tool it ran last, with the steps before it done', () => {
-    expect(readSteps(['Leyendo la conversación', 'Buscando en el correo', 'Escribiendo'], 'working', false)).toEqual({
+    expect(said(readSteps(words(['Leyendo la conversación', 'Buscando en el correo', 'Escribiendo']), 'working', false))).toEqual({
       now: 'Buscando en el correo',
       done: ['Leyendo la conversación'],
       took: null,
@@ -24,7 +29,7 @@ describe('readSteps', () => {
   });
 
   it('is writing once a word is there', () => {
-    expect(readSteps(['Leyendo la conversación', 'Buscando en el correo', 'Escribiendo'], 'working', true)).toEqual({
+    expect(said(readSteps(words(['Leyendo la conversación', 'Buscando en el correo', 'Escribiendo']), 'working', true))).toEqual({
       now: 'Escribiendo',
       done: ['Leyendo la conversación', 'Buscando en el correo'],
       took: null,
@@ -32,15 +37,15 @@ describe('readSteps', () => {
   });
 
   it('takes a step that is not the engine\'s placeholder as it comes', () => {
-    expect(readSteps(['Trabajando en ello: tardo unos minutos'], 'working', false).now).toBe('Trabajando en ello: tardo unos minutos');
+    expect(readSteps(words(['Trabajando en ello: tardo unos minutos']), 'working', false).now?.text).toBe('Trabajando en ello: tardo unos minutos');
   });
 
   it('is thinking when nothing has been said yet', () => {
-    expect(readSteps([], 'working', false)).toEqual({ now: 'Pensando', done: [], took: null });
+    expect(said(readSteps(words([]), 'working', false))).toEqual({ now: 'Pensando', done: [], took: null });
   });
 
   it('has every step done and how long it took once finished', () => {
-    expect(readSteps(['Leyendo la conversación', 'Buscando en el correo', 'Escribiendo', '9 s'], 'done', true)).toEqual({
+    expect(said(readSteps(words(['Leyendo la conversación', 'Buscando en el correo', 'Escribiendo', '9 s']), 'done', true))).toEqual({
       now: null,
       done: ['Leyendo la conversación', 'Buscando en el correo', 'Escribiendo'],
       took: '9 s',
@@ -48,7 +53,7 @@ describe('readSteps', () => {
   });
 
   it('leaves out a closing «Hecho», which the finished line already says', () => {
-    expect(readSteps(['Trabajando en ello', 'Hecho'], 'done', true).done).toEqual(['Trabajando en ello']);
+    expect(said(readSteps(words(['Trabajando en ello', 'Hecho']), 'done', true)).done).toEqual(['Trabajando en ello']);
   });
 });
 
@@ -81,6 +86,11 @@ describe('agentAtWork', () => {
     expect(agentAtWork(messages, 'a1')).toBe('escribiendo…');
   });
 
+  it('says nothing while its job is paused at its limit', () => {
+    const paused = msg({ state: 'working', stepItems: [{ text: 'En pausa: sigo a las 13:41', kind: 'paused' }] });
+    expect(agentAtWork([paused], 'a1')).toBeNull();
+  });
+
   it('says nothing while its reply waits for an AI account to come back', () => {
     const paused = msg({ state: 'working', retryAt: '2026-12-13T08:00:00Z', steps: ['Las cuentas de IA han llegado a su límite. Te contesto mañana'] });
     expect(agentAtWork([paused], 'a1')).toBeNull();
@@ -102,5 +112,40 @@ describe('teamAtWork', () => {
   it('says nothing when no agent works, or one waits for an AI account', () => {
     expect(teamAtWork([msg({ state: 'done' }), { ...msg({}), authorKind: 'person', state: 'working' } as ChatMessage])).toBeNull();
     expect(teamAtWork([msg({ state: 'working', retryAt: '2026-12-13T08:00:00Z', steps: ['Te contesto mañana'] })])).toBeNull();
+  });
+});
+
+describe('readSteps, with each step\'s kind', () => {
+  const reading: StepItem = { text: 'Leyendo la conversación', kind: 'conversation' };
+  const writing: StepItem = { text: 'Escribiendo', kind: 'writing' };
+  const mail: StepItem = { text: 'Buscando en el correo', kind: 'mail', detail: 'facturas' };
+
+  it('is on the tool it runs after writing a few words, not on writing', () => {
+    const r = readSteps([reading, writing, mail], 'working', true);
+    expect(r.now).toBe(mail);
+    expect(r.done).toEqual([reading, writing]);
+  });
+
+  it('counts writing once, however often the words came between tools', () => {
+    const r = readSteps([reading, writing, mail, writing, { text: '9 s', kind: 'took' }], 'done', true);
+    expect(r.done).toEqual([reading, mail, writing]);
+  });
+
+  it('keeps how long it took and what each step looked at once done', () => {
+    expect(readSteps([reading, mail, writing, { text: '9 s', kind: 'took' }], 'done', true)).toEqual({ now: null, done: [reading, mail, writing], took: '9 s' });
+  });
+});
+
+describe('isPausedReply', () => {
+  const msg = (over: Partial<ChatMessage>) => ({ state: 'working', steps: [], ...over }) as ChatMessage;
+
+  it('is a reply waiting for an AI account, or a job paused at its limit', () => {
+    expect(isPausedReply(msg({ retryAt: '2026-12-14T08:00:00Z' }))).toBe(true);
+    expect(isPausedReply(msg({ steps: ['En pausa'], stepItems: [{ text: 'En pausa: sigo a las 13:41', kind: 'paused' }] }))).toBe(true);
+  });
+
+  it('is not one at work, nor one finished', () => {
+    expect(isPausedReply(msg({ stepItems: [{ text: 'Buscando en el correo', kind: 'mail' }] }))).toBe(false);
+    expect(isPausedReply(msg({ state: 'done', retryAt: '2026-12-14T08:00:00Z' }))).toBe(false);
   });
 });

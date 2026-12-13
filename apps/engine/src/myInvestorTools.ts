@@ -21,7 +21,7 @@ import { log, nameOnly } from './log';
 import { MailboxRefused } from './mail';
 import type { Mailbox, MailboxStore, SenderMail } from './mailboxes';
 import { incompleteFunds, isOperationSubject, type MiOperation, parseMiSubject, positionsFrom } from './myInvestorMail';
-import { type AgentTools, NO_TOOLS, ToolError, type ToolSpec } from './tools';
+import { type AgentTools, NO_TOOLS, step, ToolError, type ToolSpec, WORKING } from './tools';
 
 export const MYINVESTOR_PROVIDER_ID = 'myinvestor';
 
@@ -178,7 +178,7 @@ export async function myInvestorTools(deps: MyInvestorDeps, orgId: string): Prom
     accounts: ['MyInvestor: fondos y movimientos sacados de sus correos de operaciones, solo leer (herramientas myinvestor_*)'],
     accountProviders: [MYINVESTOR_PROVIDER_ID],
     providerOf: (name) => (known.has(name) ? MYINVESTOR_PROVIDER_ID : undefined),
-    stepFor: (name) => STEPS[name] ?? 'Trabajando',
+    stepFor: (name) => step(STEPS[name] ?? WORKING.text, 'money'),
     writes: (name) => !known.has(name),
     actionFor: (name) => STEPS[name] ?? name,
     editableFor: () => [],

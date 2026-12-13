@@ -7,7 +7,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AGENT_SCHEDULE_TIMEZONE } from '@ghostaff/shared';
-import type { AgentTools, ToolOutcome } from './tools';
+import { type AgentTools, step, type ToolOutcome } from './tools';
 
 /** The limits of a wait: not sooner than the tick can tell apart from now, not past a week, and a day's cap. */
 export const WAIT = {
@@ -196,7 +196,7 @@ export function waitTools(store: WaitStore, agentId: string, repos: readonly str
       },
     ],
     accounts: [],
-    stepFor: () => 'Programando cuándo seguir',
+    stepFor: () => step('Programando cuándo seguir', 'calendar'),
     writes: () => false,
     actionFor: (name) => name,
     run: async (name, input): Promise<ToolOutcome> => {

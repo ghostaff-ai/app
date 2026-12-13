@@ -40,7 +40,7 @@ import {
 } from './mail';
 import { findMailServer, type LookupDeps, providerOfTyped, typedServer } from './mailServers';
 import { imageSize, type RunOutboxStore } from './runOutbox';
-import { type AgentTools, clip, type EditableSpec, NO_TOOLS, ToolError, type ToolSpec } from './tools';
+import { type AgentTools, clip, type EditableSpec, NO_TOOLS, step, ToolError, type ToolSpec, WORKING } from './tools';
 import { mailboxSecretName, type Vault } from './vault';
 
 export const MAIL_PROVIDER_ID = 'correo';
@@ -373,7 +373,7 @@ export async function mailboxTools(deps: MailboxDeps, orgId: string, place?: Mai
     accounts: mailboxes.map((m) => `Correo, con el buzón ${m.address} (herramientas correo_*)`),
     accountProviders: mailboxes.map(() => MAIL_PROVIDER_ID),
     providerOf: (name) => (byName.has(name) ? MAIL_PROVIDER_ID : undefined),
-    stepFor: (name) => byName.get(name)?.step ?? 'Trabajando',
+    stepFor: (name) => step(byName.get(name)?.step ?? WORKING.text, 'mail'),
     writes: (name) => byName.get(name)?.writes ?? true,
     actionFor: (name) => byName.get(name)?.action ?? byName.get(name)?.step ?? name,
     editableFor: (name) => byName.get(name)?.editable ?? [],

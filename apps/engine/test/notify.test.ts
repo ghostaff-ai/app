@@ -18,6 +18,7 @@ import {
   supabaseOutboxStore,
 } from '../src/notify';
 import type { Device, Outcome, Push, PushTransport } from '../src/push/transport';
+import { step } from '../src/tools';
 
 const phone = (token: string): Device => ({ token, platform: 'android', apnsEnvironment: null, bundleId: 'club.ordago.ghostaff' });
 
@@ -626,7 +627,7 @@ describe('the stores call afterAgentWrite', () => {
     const after = vi.fn();
     const store = supabaseChatStore(writes().client, { afterAgentWrite: after });
     await store.updateReply('m1', { text: 'Hola', state: 'working' });
-    await store.updateReply('m1', { steps: ['Leyendo'] });
+    await store.updateReply('m1', { steps: [step('Leyendo')] });
     expect(after).not.toHaveBeenCalled();
     await store.updateReply('m1', { text: 'Hola', state: 'done' });
     await store.updateReply('m2', { text: 'No he podido', state: 'failed' });

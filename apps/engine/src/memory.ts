@@ -33,7 +33,7 @@ import {
   memoryPath,
 } from '@ghostaff/shared';
 import type { RecordRepo } from './recordSync';
-import type { AgentTools, ToolSpec } from './tools';
+import { type AgentTools, step, type ToolSpec, WORKING } from './tools';
 import { clip } from './tools';
 import { log } from './log';
 
@@ -465,7 +465,7 @@ export function memoryTools(
   return {
     specs,
     accounts: [],
-    stepFor: (name) => STEPS[name] ?? 'Trabajando',
+    stepFor: (name) => step(STEPS[name] ?? WORKING.text, 'memory'),
     // Nothing outside Ghostaff changes: no approval card (agent-memory.md, «How agents use it»).
     writes: (name) => !names.has(name),
     actionFor: (name) => STEPS[name] ?? name,

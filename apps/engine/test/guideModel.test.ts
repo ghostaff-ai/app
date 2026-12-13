@@ -57,7 +57,7 @@ function scripted(moves: Array<{ step: unknown } | { text: string } | { fail: Er
       req.onText(move.text);
       return;
     }
-    req.onTool(SHOW_STEP);
+    req.onTool(SHOW_STEP, {});
     const out = await req.tools.run(SHOW_STEP, move.step);
     expect(out.isError).toBe(false);
     if ('thenFail' in move) throw move.thenFail;

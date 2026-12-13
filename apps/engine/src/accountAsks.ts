@@ -13,7 +13,7 @@ import { type AccountAskPart, type AccountStates, accountNeed, accountStatesFrom
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ChatAgent, Resumable } from './chat';
 import { previewConnectors, Refusal } from './connections';
-import type { AgentTools, ToolOutcome, ToolSpec } from './tools';
+import { type AgentTools, step, type ToolOutcome, type ToolSpec } from './tools';
 
 export const ASK_TOOL = 'ask_for_account';
 
@@ -125,7 +125,7 @@ export function askTools(previews: readonly string[]): AgentTools {
     specs: [askToolSpec(previews)],
     accounts: [],
     accountProviders: [],
-    stepFor: () => 'Pidiendo acceso',
+    stepFor: () => step('Pidiendo acceso', 'settings'),
     writes: () => false,
     actionFor: (name) => name,
     run: async () => ({ content: 'Solo se puede pedir una cuenta en una conversación.', isError: true }),

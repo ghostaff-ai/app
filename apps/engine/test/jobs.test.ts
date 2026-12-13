@@ -1,4 +1,4 @@
-import type { ChatMessage } from '@ghostaff/shared';
+import type { ChatMessage, StepItem } from '@ghostaff/shared';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import type { AutonomyStore } from '../src/autonomy';
@@ -40,7 +40,7 @@ const msg = (p: Partial<ChatMessage> & { text: string }): ChatMessage => {
 function setup(opts: { launchFails?: boolean; strayFails?: boolean; autonomy?: AutonomyStore } = {}) {
   const messages: ChatMessage[] = [msg({ text: '¿Qué cambia en la ley del juego de Murcia?' })];
   const thread: ChatThreadHead = { id: THREAD, orgId: ORG, agentId: LEGAL, title: 'Murcia' };
-  const updates: Array<{ id: string; text?: string; state?: string; steps?: string[] }> = [];
+  const updates: Array<{ id: string; text?: string; state?: string; steps?: StepItem[] }> = [];
   const launched: Array<{ job: AgentJob; env: Record<string, string> }> = [];
   const runs = new Map<string, RunRecord & { summary?: string | null; noteworthy?: boolean; decisionsOpened?: number }>();
   runs.set(RUN_OTHER, { id: RUN_OTHER, orgId: ORG, agentId: SEO, origin: 'person', state: 'running', threadId: null, messageId: null });
@@ -164,7 +164,7 @@ describe('an agent that runs as a job', () => {
     expect(env.AGENTE_INDICACION).toContain('<mensaje de="Ana" tipo="persona">¿Qué cambia en la ley del juego de Murcia?</mensaje>');
     const run = t.runs.get(env.GHOSTAFF_RUN!)!;
     expect(run).toMatchObject({ origin: 'person', state: 'running', threadId: THREAD, messageId: 'reply-1' });
-    expect(t.updates.at(-1)).toMatchObject({ id: 'reply-1', steps: ['Trabajando en ello: tardo unos minutos'] });
+    expect(t.updates.at(-1)).toMatchObject({ id: 'reply-1', steps: [{ text: 'Trabajando en ello: tardo unos minutos', kind: 'other' }] });
     expect(t.updates.some((u) => u.state)).toBe(false);
   });
 

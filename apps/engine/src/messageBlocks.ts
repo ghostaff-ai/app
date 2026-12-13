@@ -8,7 +8,7 @@
 
 import { type BlocksPart, MESSAGE_BLOCKS } from '@ghostaff/shared';
 import { BLOCK_TYPES, blockTypesFormat, readBlocks } from '@ghostaff/shared/record';
-import type { AgentTools, ToolOutcome, ToolSpec } from './tools';
+import { type AgentTools, step, type ToolOutcome, type ToolSpec } from './tools';
 
 export const BLOCKS_TOOL = 'dibujar';
 
@@ -41,7 +41,7 @@ export const BLOCKS_TOOLS: AgentTools = {
   specs: [blocksToolSpec()],
   accounts: [],
   accountProviders: [],
-  stepFor: () => 'Dibujando',
+  stepFor: () => step('Dibujando', 'drawing'),
   writes: () => false,
   actionFor: (name) => name,
   run: async () => fail('Solo se puede dibujar en un mensaje de una conversación.'),

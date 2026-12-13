@@ -12,13 +12,16 @@
 
 import { INTERVIEW_TOPICS, interviewProgress } from '@ghostaff/shared';
 import { isMainAgent } from '@ghostaff/shared/services';
-import { type ChatDeps, type ChatThreadHead, speakUnasked } from './chat';
+import { type ChatDeps, type ChatThreadHead, RESUMING, speakUnasked } from './chat';
 import { Refusal } from './connections';
 import { INTERVIEW_TOOL, type Interview, type InterviewStore, MAX_NUDGES, QUICK_TOOL } from './interview';
 import { log, nameOnly } from './log';
 import { NOTHING_NEW } from './runner';
 import { isNothingNew } from './routines';
+import { step } from './tools';
 
+/** The step of its turn offering the interview. */
+const GREETING = step('Saludando');
 /** Nobody answered Dirección's last word for this long before a nudge. */
 const QUIET_MS = 20 * 3_600_000;
 /** An offer nobody answers in this long is a no. */
@@ -61,7 +64,7 @@ export async function offerInterview(deps: ChatDeps, userId: string, agentId: un
   let replyId: string | null;
   try {
     thread = { id: await deps.chat.agentChat(agent.id), orgId: agent.orgId, agentId: agent.id, title: agent.name };
-    replyId = await deps.chat.startReply(thread, agent, ['Saludando']);
+    replyId = await deps.chat.startReply(thread, agent, [GREETING]);
   } catch (e) {
     // Nothing was said: take the offer back, or it is never made again (and in a day counts as a no).
     await interviews.remove(agent.orgId).catch((err) => log.error('engine.interview.offer.remove.failed', { orgId: agent.orgId, error: nameOnly(err) }));
@@ -77,7 +80,7 @@ export async function offerInterview(deps: ChatDeps, userId: string, agentId: un
   const line =
     `[Ghostaff: acaban de abrir tu chat. Ofrece en dos frases, sin agobiar, ${INTERVIEW_TOPICS[kind].length} preguntas cortas para ${whom} y así hacer más cosas sin que te las pidan; ` +
     `se contestan con un audio, escribiendo o tocando una respuesta. Pon «Vale, empezamos» y «Ahora no» con ${QUICK_TOOL}. No hagas todavía ninguna pregunta de la entrevista.]`;
-  const said = await speakUnasked(deps, thread, agent, replyId, line, userId, 'Saludando');
+  const said = await speakUnasked(deps, thread, agent, replyId, line, userId, GREETING);
   if (!said.ok) {
     // It could not say it (no AI account working): offered again the next time the chat is opened.
     await deps.interviews.remove(agent.orgId);
@@ -129,7 +132,7 @@ async function nudge(deps: ChatDeps, store: InterviewStore, iv: Interview, now: 
   if (now.getTime() - new Date(last.createdAt).getTime() < QUIET_MS) return false;
 
   const thread: ChatThreadHead = { id: threadId, orgId: iv.orgId, agentId: agent.id, title: agent.name };
-  const replyId = await deps.chat.startReply(thread, agent, ['Retomando'], {});
+  const replyId = await deps.chat.startReply(thread, agent, [RESUMING], {});
   // Busy: the next tick tries again, with the nudge unspent.
   if (!replyId) return false;
   if (!(await store.claimNudge(iv, now))) {
@@ -140,7 +143,7 @@ async function nudge(deps: ChatDeps, store: InterviewStore, iv: Interview, now: 
     `[Ghostaff: nadie ha contestado desde tu última pregunta de la entrevista. Retómala con una sola pregunta, del primer tema que falta (${left[0]!.ask}), ` +
     `en una o dos frases, cercana y sin reproches, con respuestas rápidas (${QUICK_TOOL}) si encajan. Si te dicen que lo dejan, termina con ${INTERVIEW_TOOL}. ` +
     `Si ves que ya no hace falta preguntar nada, contesta exactamente ${NOTHING_NEW}.]`;
-  const said = await speakUnasked(deps, thread, agent, replyId, line, iv.startedBy, 'Retomando');
+  const said = await speakUnasked(deps, thread, agent, replyId, line, iv.startedBy, RESUMING);
   if (said.ok && isNothingNew(said.text)) {
     await deps.chat.deleteMessage(replyId);
     return false;

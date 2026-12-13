@@ -28,6 +28,8 @@ import { fakeWaysIn } from './fixtures/fakeWaysIn';
 import { nudgeInterviews } from '../src/interviewTurns';
 import { type AnsweredDecision, type DecisionWakeStore, wakeAnswered } from '../src/decisionWakes';
 import { guidedSecretName, MemoryVault } from '../src/vault';
+import type { StepItem } from '@ghostaff/shared';
+import { step, WORKING } from '../src/tools';
 
 const ORG = '10000000-0000-0000-0000-000000000001';
 const AGENT = '20000000-0000-0000-0000-000000000001';
@@ -112,7 +114,7 @@ function setup(
   const threads: ChatThreadHead[] = [
     { id: THREAD, orgId: ORG, agentId: opts.general ? null : AGENT, title: opts.general ? 'General' : 'Cierre', ...(opts.draftId ? { draftId: opts.draftId } : {}) },
   ];
-  const updates: Array<{ id: string; text?: string; steps?: string[]; state?: string; cards?: unknown[] }> = [];
+  const updates: Array<{ id: string; text?: string; steps?: StepItem[]; state?: string; cards?: unknown[] }> = [];
   const proposed: Array<{ tool: string; input: unknown; label: string; requestedBy: string | null; messageId: string }> = [];
   const used: AiUse[] = [];
   const summaries = new Map<string, ConversationSummary>(opts.summary ? [[AGENT, opts.summary]] : []);
@@ -413,7 +415,10 @@ describe('several AI accounts', () => {
     expect(asked.map((a) => a.account)).toEqual(['sub-1', 'sub-2']);
     const [id, at] = [...paused.entries()][0]!;
     expect(at.toISOString()).toBe('2099-11-21T12:41:00.000Z');
-    expect(updates.at(-1)).toMatchObject({ id, steps: [expect.stringMatching(/^Las cuentas de IA de la organización han llegado a su límite de uso\. Te contesto el \S+ a las 13:41, sin que tengas que escribir nada$/)] });
+    expect(updates.at(-1)).toMatchObject({
+      id,
+      steps: [{ text: expect.stringMatching(/^Las cuentas de IA de la organización han llegado a su límite de uso\. Te contesto el \S+ a las 13:41, sin que tengas que escribir nada$/), kind: 'paused' }],
+    });
     expect(updates.some((u) => u.state === 'failed')).toBe(false);
 
     // Not due yet: nothing; once due, the waiting message goes and the reply is written.
@@ -859,7 +864,7 @@ describe('a draft’s trial, «Probar» (agent-builder.md, slice 3)', () => {
     accounts: ['Google, con la cuenta ana@panaderia.es', 'Instagram, @panaderia'],
     accountProviders: ['google', 'instagram'],
     providerOf: (name) => name.split('_')[0],
-    stepFor: () => 'Trabajando',
+    stepFor: () => WORKING,
     writes: (name) => name === 'instagram_publish',
     actionFor: () => 'Publicar en Instagram',
     run: async (name) => {
@@ -982,7 +987,7 @@ describe("an agent using its organisation's tools", () => {
   const tools: AgentTools = {
     specs: [{ name: 'google_calendar_list_events', description: 'Lista eventos', input_schema: { type: 'object', properties: {} } }],
     accounts: ['Google, con la cuenta ana@panaderia.es'],
-    stepFor: (name) => (name === 'google_calendar_list_events' ? 'Mirando el calendario' : 'Trabajando'),
+    stepFor: (name) => (name === 'google_calendar_list_events' ? step('Mirando el calendario', 'calendar') : WORKING),
     writes: (name) => name === 'instagram_publish',
     actionFor: () => 'Publicar en Instagram',
     run: async (name) => {
@@ -1030,7 +1035,7 @@ describe("an agent using its organisation's tools", () => {
     const { call, updates, asked } = setup({
       tools,
       write: async ({ tools: t, onTool, onText }) => {
-        onTool('google_calendar_list_events');
+        onTool('google_calendar_list_events', { query: 'reunión con la gestoría' });
         ran.push(await t.run('google_calendar_list_events', {}));
         onText('No tienes nada esta semana.');
       },
@@ -1038,10 +1043,28 @@ describe("an agent using its organisation's tools", () => {
     await call('ana', `/threads/${THREAD}/reply`);
     expect(ran).toEqual([{ content: '{"events":[]}', isError: false }]);
     expect(asked[0]?.system).toContain('Google, con la cuenta ana@panaderia.es');
-    expect(updates.some((u) => JSON.stringify(u.steps) === JSON.stringify(['Leyendo la conversación', 'Mirando el calendario', 'Escribiendo']))).toBe(true);
+    const reading = { text: 'Leyendo la conversación', kind: 'conversation' };
+    const calendar = { text: 'Mirando el calendario', kind: 'calendar', detail: 'reunión con la gestoría' };
+    // While the tool runs it is the last step: what the agent is doing now, with what it looks at.
+    expect(updates.some((u) => JSON.stringify(u.steps) === JSON.stringify([reading, calendar]))).toBe(true);
     const last = updates[updates.length - 1];
     expect(last).toMatchObject({ text: 'No tienes nada esta semana.', state: 'done' });
-    expect(last?.steps?.slice(0, 3)).toEqual(['Leyendo la conversación', 'Mirando el calendario', 'Escribiendo']);
+    expect(last?.steps).toEqual([reading, calendar, { text: 'Escribiendo', kind: 'writing' }, { text: expect.stringMatching(/^\d+ s$/), kind: 'took' }]);
+  });
+
+  it('says it is writing only while words come: a tool after them is what it does now', async () => {
+    const { call, updates } = setup({
+      tools,
+      write: async ({ onTool, onText }) => {
+        onText('Miro tu calendario.');
+        onTool('google_calendar_list_events', {});
+        onText(' No tienes nada.');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    const texts = (u: { steps?: StepItem[] }) => u.steps?.map((s) => s.text);
+    expect(updates.some((u) => JSON.stringify(texts(u)) === JSON.stringify(['Leyendo la conversación', 'Escribiendo', 'Mirando el calendario']))).toBe(true);
+    expect(texts(updates[updates.length - 1]!)?.slice(0, 4)).toEqual(['Leyendo la conversación', 'Escribiendo', 'Mirando el calendario', 'Escribiendo']);
   });
 });
 
@@ -1050,7 +1073,7 @@ describe('text on both sides of a tool call', () => {
     const { call, updates } = setup({
       write: async ({ onTool, onText }) => {
         onText('Lo archivo en memoria y pido Holded.');
-        onTool('memory_write');
+        onTool('memory_write', {});
         onText('Apuntado en como-trabajamos.');
       },
     });
@@ -1061,7 +1084,7 @@ describe('text on both sides of a tool call', () => {
   const written = async (pieces: Array<string | { tool: string }>) => {
     let text = '';
     await paragraphAfterTools(async ({ onText, onTool }) => {
-      for (const p of pieces) typeof p === 'string' ? onText(p) : onTool(p.tool);
+      for (const p of pieces) typeof p === 'string' ? onText(p) : onTool(p.tool, {});
     })({ system: '', messages: [], tools: NO_TOOLS, onText: (t) => (text += t), onTool: () => {} });
     return text;
   };
@@ -1076,8 +1099,8 @@ describe('text on both sides of a tool call', () => {
   it('still tells the reply about every tool', async () => {
     const tools: string[] = [];
     await paragraphAfterTools(async ({ onTool }) => {
-      onTool('a');
-      onTool('b');
+      onTool('a', {});
+      onTool('b', {});
     })({ system: '', messages: [], tools: NO_TOOLS, onText: () => {}, onTool: (n) => tools.push(n) });
     expect(tools).toEqual(['a', 'b']);
   });
@@ -1200,7 +1223,7 @@ describe("the main agent changing the organisation's settings (agent-settings.md
     accounts: ['Google, con la cuenta ana@panaderia.es'],
     accountProviders: ['google'],
     providerOf: (name) => (name.startsWith('google_') ? 'google' : undefined),
-    stepFor: () => 'Mirando el calendario',
+    stepFor: () => step('Mirando el calendario', 'calendar'),
     writes: () => false,
     actionFor: (name) => name,
     run: async () => ({ content: '{"events":[]}', isError: false }),
@@ -2754,7 +2777,7 @@ describe('stopping a reply while it is written (stop_reply)', () => {
   const publishing: AgentTools = {
     ...NO_TOOLS,
     specs: [{ name: 'instagram_publish', description: 'Publica', input_schema: { type: 'object', properties: {} } }],
-    stepFor: () => 'Trabajando',
+    stepFor: () => WORKING,
     writes: (name) => name === 'instagram_publish',
     actionFor: () => 'Publicar en Instagram',
     run: async (name) => {

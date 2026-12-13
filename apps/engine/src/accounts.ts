@@ -24,7 +24,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { ACCOUNT_PROVIDERS, type AccountConnectResult, type AccountProvider, type Connector, CONNECTORS, connectorFor } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type Membership, Refusal, requireOwner } from './connections';
-import { type AgentTools, NO_TOOLS, type Tool, ToolError } from './tools';
+import { type AgentTools, NO_TOOLS, step, stepKindOf, type Tool, ToolError, WORKING } from './tools';
 import { accountSecretName, type Vault } from './vault';
 import { log, nameOnly } from './log';
 
@@ -553,7 +553,10 @@ export async function toolsFor(deps: AccountDeps, token: ReturnType<typeof acces
     accounts: reachable.map((a) => `${connectorFor(a.provider).name}, con la cuenta ${a.hint}`),
     accountProviders: reachable.map((a) => a.provider),
     providerOf: (name) => byName.get(name)?.provider,
-    stepFor: (name) => byName.get(name)?.step ?? 'Trabajando',
+    stepFor: (name) => {
+      const t = byName.get(name);
+      return t ? step(t.step, t.kind ?? stepKindOf(t.provider)) : WORKING;
+    },
     writes: (name) => byName.get(name)?.writes ?? true,
     actionFor: (name) => byName.get(name)?.action ?? byName.get(name)?.step ?? name,
     editableFor: (name) => byName.get(name)?.editable ?? [],

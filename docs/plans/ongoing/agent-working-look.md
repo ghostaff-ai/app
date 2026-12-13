@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-12-12): «el escribiendo es una mierda porque lo miro y no me dice nada»
 **Gate:** none
-**Next:** PR 2, the engine's steps
+**Next:** done once PR 2 lands; then retire this plan
 
 Jaime, 2026-12-12, on how an agent's reply looks while it works: «la animación de ghostaff cuando el agente está pensando o escribiendo me gustaría que fuera mucho mejor», «me gustaría poder abrirlo y que se vean cosas o que por lo menos algo pase». He compared five animated mockups ([the canvas](https://claude.ai/artifact/QSg8HfwqVZ4p6zdW5hZ5fZ): today, A, B, C and A+B+C) and picked **A+B+C**.
 
@@ -48,7 +48,21 @@ Left from PR 1's review (minor, not done):
 - A bubble that remounts while its reply still works (LegendList without `recycleItems`, or opening a chat mid-reply) flows its words again from the first; a count per message id kept outside the bubble would start it where it was.
 - Each flowing word lexes and draws the whole reply again (`Markdown`, no `memo` per block): fine for a chat reply, may stutter on a very long one on a slow Android.
 - The ghost smiles and «N pasos · 9 s» shows while the last words are still flowing in.
-- A reply that writes before it calls a tool says «Escribiendo» while the tool runs: PR 2's steps should say which one is current.
 - `GlowingGhost.tsx` hands `accessibilityElementsHidden` to an `Svg`, which React warns about on the web (from before this plan).
 
-**PR 2, the engine's steps**: a paused job's step says it is paused (the app then draws it as a paused chat reply); each tool declares a `kind` (mail, calendar, memory, web, search, social, docs, files, writing, other) and, where its input says it, a short `detail` (a path, a query, a date range); `updateReply` writes `{ text, kind, detail }` items; `packages/shared` parses both shapes; the app picks the icon by kind. Tests in the engine for the step items, and the shared parser for both shapes.
+**PR 2, the engine's steps** (`feat/agent-steps`):
+- **A column of its own, `messages.step_items`** (`{ text, kind, detail? }`), not objects in `steps`: app builds from before draw each item of `steps` as text and would crash on an object. The store writes both from one list (`stepColumns` in `chatStore.ts`): `steps` keeps the words, and goes once no supported build reads it. `packages/shared/src/steps.ts` holds the kinds, the tolerant reader and `stepsOf`, which reads a message from before from its words.
+- **The last step is what it does now.** A reply starts on its first step alone; a tool's step goes last when it runs; «Escribiendo» goes last when words come (and again after a tool). So a tool run after a few words shows as current. Builds from before showed the last step too, so they read it the same way.
+- **Kinds**: each tool set says its own (memory, mail, money…); a connected account's tool, by the account's area in Conexiones (`stepKindOf`, with Google's non-document apps named), unless the tool says it (Google's and Outlook's calendar and mail). **The detail is read from the call's input** in one place (`stepDetail`: its query, path, address, title or subject, one line, 80 characters at most), not per tool.
+- **A paused job's step is of kind «paused»**, like a chat reply's; the app rests on either (`isPausedReply`).
+- The list draws each step with its kind's icon and its detail below; the line while it works carries the current step's icon.
+
+After PR 2's review: a detail is clipped by characters (half an emoji is JSON Postgres refuses, which failed the reply); a link's detail is its site only (its path or query may carry a token, and the step is stored before the call is allowed); writing counts once in the list, the last time.
+
+Left from PR 2's review (minor, not done):
+- Done steps show their kind's icon, not the grey ✓ decisions 2 and 5 describe: the kind says more; Jaime may prefer the ✓.
+- `stepsOf` trusts `step_items` over `steps`: an engine rolled back to before PR 2 would write only `steps`, and a reply would show stale items. Using the items only when their words match `steps` would cover it.
+- The mail search's detail rarely shows: `correo_buscar` names its fields `text` and `from`, not in `stepDetail`'s list (`text` is a message's body in other tools, so not added there).
+- No test that an account's tool takes its own kind before its area's (`accounts.ts`, `guidedAccounts.ts`).
+
+Its first sketch, kept for the record: a paused job's step says it is paused (the app then draws it as a paused chat reply); each tool declares a `kind` (mail, calendar, memory, web, search, social, docs, files, writing, other) and, where its input says it, a short `detail` (a path, a query, a date range); `updateReply` writes `{ text, kind, detail }` items; `packages/shared` parses both shapes; the app picks the icon by kind. Tests in the engine for the step items, and the shared parser for both shapes.

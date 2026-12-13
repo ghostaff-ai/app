@@ -27,7 +27,7 @@ import {
   type QuickRepliesPart,
 } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { AgentTools, ToolOutcome, ToolSpec } from './tools';
+import { type AgentTools, step, type ToolOutcome, type ToolSpec, WORKING } from './tools';
 
 export const INTERVIEW_TOOL = 'entrevista';
 /** At most this many morning nudges in a row (interviewTurns.ts); the table's check says the same. */
@@ -161,7 +161,7 @@ export function interviewTools(store: InterviewStore, ctx: { orgId: string; kind
     specs: SPECS,
     accounts: [],
     accountProviders: [],
-    stepFor: (name) => STEPS[name] ?? 'Trabajando',
+    stepFor: (name) => step(STEPS[name] ?? WORKING.text, 'memory'),
     writes: () => false,
     actionFor: (name) => name,
     async run(name, input) {

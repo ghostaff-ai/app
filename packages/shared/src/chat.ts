@@ -1,3 +1,4 @@
+import type { StepItem } from './steps';
 // The team chat's shapes and the pure helpers around them (docs/plans/ongoing/
 // team-chat.md). Threads and messages live in the database
 // (supabase/migrations/20261118000000_team_chat.sql); a message is a list of
@@ -351,8 +352,10 @@ export interface ChatMessage {
   parts: MessagePart[];
   /** An agent's reply is «working» while it is written, then «done» (or «failed»). */
   state: 'working' | 'done' | 'failed';
-  /** What the agent did, one plain line per step. */
+  /** What the agent did, one plain line per step (for app builds from before `stepItems`). */
   steps: string[];
+  /** The same steps with their kind and what each looked at (steps.ts); null on a message from before. */
+  stepItems?: StepItem[] | null;
   /** The routine that started this answer (agent-routines.md): the chat says so above it. */
   routineId?: string | null;
   /** An agent's reply: the person's message it answers (group-chat-per-agent.md, decision 5). */

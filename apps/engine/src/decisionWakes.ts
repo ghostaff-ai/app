@@ -13,6 +13,7 @@ import { briefOf, type DecisionBrief, decisionLine } from './decisionAsks';
 import { log, nameOnly } from './log';
 import { NOTHING_NEW } from './runner';
 import { isNothingNew } from './routines';
+import { step } from './tools';
 
 /** A decision answered in the record whose agent has not been told yet. */
 export interface AnsweredDecision {
@@ -36,7 +37,7 @@ export interface DecisionWakeStore {
 
 /** Decisions one tick looks at. */
 const BATCH = 50;
-const STEP = 'Retomando';
+const STEP = step('Retomando', 'decision');
 
 /**
  * The engine's words to the agent: what was answered, and to go on with it. `mayBeDone`: an owner chose how much it

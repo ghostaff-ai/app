@@ -25,7 +25,7 @@ import {
   offeredConnectors,
 } from '@ghostaff/shared';
 import { type AiAccount, AiFailure, type ChatDeps, type ChatStore, failureKind, type ModelTurn, type ReplyUsage, recordUse } from './chat';
-import type { AgentTools, ToolSpec } from './tools';
+import { type AgentTools, step, type ToolSpec } from './tools';
 import { log } from './log';
 
 /** One thing that happened in a guide, oldest first. JSON, kept in `guides.history`; never a secret, never a photo. */
@@ -309,7 +309,7 @@ function captureTools(guide: GuideState, attempt: Attempt): AgentTools {
   return {
     specs: [showStepSpec(guide.landing, guide.previewConnectors)],
     accounts: [],
-    stepFor: () => 'Preparando el paso',
+    stepFor: () => step('Preparando el paso', 'settings'),
     // A capture, never a write: nothing leaves Ghostaff, nothing waits for an approval.
     writes: () => false,
     actionFor: (name) => name,

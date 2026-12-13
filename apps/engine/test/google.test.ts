@@ -6,6 +6,7 @@ import { GOOGLE_SCOPES, googleOAuth, googleTools } from '../src/google';
 import { googleBusinessTools } from '../src/googleBusiness';
 import type { AgentTools } from '../src/tools';
 import { ToolError } from '../src/tools';
+import { step } from '../src/tools';
 
 type Call = { url: string; method: string; body: string; auth: string | null };
 
@@ -147,7 +148,7 @@ describe('the model writer with tools', () => {
     const tools: AgentTools = {
       specs: [{ name: 'google_calendar_list_events', description: 'd', input_schema: { type: 'object', properties: {} } }],
       accounts: [],
-      stepFor: () => 's',
+      stepFor: () => step('s'),
       writes: () => false,
       actionFor: () => '',
       run: async (name, input) => {
@@ -187,7 +188,7 @@ describe('the model writer with tools', () => {
         { role: 'assistant', content: 'vale' },
         { role: 'user', content: 'mira', images: [{ mediaType: 'image/jpeg', data: 'AAAA' }] },
       ],
-      tools: { specs: [], accounts: [], stepFor: () => '', writes: () => false, actionFor: () => '', run: async () => ({ content: '', isError: true }) },
+      tools: { specs: [], accounts: [], stepFor: () => step(''), writes: () => false, actionFor: () => '', run: async () => ({ content: '', isError: true }) },
       onText: () => {},
       onTool: () => {},
     });
@@ -209,7 +210,7 @@ describe('the model writer with tools', () => {
     await streamWith(client as never)({
       system: 's',
       messages: [{ role: 'user', content: 'hola' }],
-      tools: { specs: [], accounts: [], stepFor: () => '', writes: () => false, actionFor: () => '', run: async () => ({ content: '', isError: true }) },
+      tools: { specs: [], accounts: [], stepFor: () => step(''), writes: () => false, actionFor: () => '', run: async () => ({ content: '', isError: true }) },
       onText: () => {},
       onTool: () => {},
     });

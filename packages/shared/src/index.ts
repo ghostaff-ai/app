@@ -1,5 +1,6 @@
 export * from './models';
 export * from './chat';
+export * from './steps';
 export * from './connectors';
 export * from './mail';
 export * from './aiUsage';

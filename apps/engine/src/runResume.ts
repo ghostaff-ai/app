@@ -27,6 +27,7 @@ import { type JobDeps, refusedBeforeWork, type RunRecord, type RunReport } from 
 import { DEADLINE_MARGIN_SECONDS, failRun, GONE, hashNonce, jobFor, pickSubscription, type RunnerDeps } from './runner';
 import { bucket, workingRun } from './transcripts';
 import { log } from './log';
+import { step } from './tools';
 
 /** How many times one run may pause before it ends: past this, something other than use is wrong. */
 export const MAX_RESUMES = 8;
@@ -134,7 +135,7 @@ async function tellPaused(chat: ChatDeps, deps: JobDeps, agent: ChatAgent, run: 
   const said = pausedText(free, at);
   try {
     // A step is shown with «…» after it (StatusLine): without its final full stop.
-    if (run.messageId) await chat.chat.updateReply(run.messageId, { steps: [said.replace(/\.$/, '')] });
+    if (run.messageId) await chat.chat.updateReply(run.messageId, { steps: [step(said.replace(/\.$/, ''), 'paused')] });
     else if (!first) return;
     else if (run.brief && run.threadId) await deps.jobs.postInThread(run.threadId, agent, said);
     else if (free.weekly) await deps.jobs.postToAgentChat(agent, said);
@@ -176,7 +177,7 @@ async function resumeRun(chat: ChatDeps, deps: JobDeps, run: RunRecord): Promise
     await runner.store.waitUntil(run.id, new Date(at.getTime() + RETRY_LAUNCH_MS)).catch(() => {});
     return false;
   }
-  if (run.messageId) await chat.chat.updateReply(run.messageId, { steps: [CARRYING_ON] }).catch(() => {});
+  if (run.messageId) await chat.chat.updateReply(run.messageId, { steps: [step(CARRYING_ON)] }).catch(() => {});
   return true;
 }
 

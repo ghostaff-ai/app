@@ -1,15 +1,16 @@
-import type { ChatMessage } from '@ghostaff/shared';
-import { useEffect, useRef, useState } from 'react';
+import type { ChatMessage, StepItem } from '@ghostaff/shared';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, Text, View } from 'react-native';
-import { CaretRight, Check, Clock, Icon, Sparkle } from '@/components/icons';
+import { CaretRight, Check, Clock, Icon } from '@/components/icons';
+import { STEP_ICONS } from '@/components/chat/working/stepIcons';
 import { readSteps } from '@/components/chat/working/steps';
 import { useReducedMotion } from '@/lib/motion';
 import { usePalette } from '@/lib/theme';
 
 // What an agent's reply says it does (agent-working-look.md, decision 2).
-// While it works: the step it is on, with a light running across it; a tap
-// opens the list of its steps, the done ones ticked and the current one
-// beating. Once finished: «3 pasos · 9 s», which opens the same list. A reply
+// While it works: the step it is on, with its kind's icon and a light running
+// across it; a tap opens the list of its steps, each with its icon and what it
+// looked at, the current one beating. Once finished: «3 pasos · 9 s», which opens the same list. A reply
 // waiting for an AI account to come back (`paused`) says when, whole and still.
 // One a person stopped while it was written (`stopped`, stop_reply) says
 // «Detenida», quietly, where a finished one gives its steps.
@@ -28,7 +29,7 @@ export function WorkingSteps({
   stopped = false,
   still: stillProp,
 }: {
-  steps: string[];
+  steps: StepItem[];
   state: ChatMessage['state'];
   hasText: boolean;
   /** Waiting for an AI account to come back: its one step says until when. */
@@ -56,14 +57,14 @@ export function WorkingSteps({
         <View className="mt-0.5">
           <Icon icon={Clock} size={14} color={c.muted} weight="bold" />
         </View>
-        <Text className="ml-1.5 flex-1 text-footnote text-muted">{steps.join('. ')}</Text>
+        <Text className="ml-1.5 flex-1 text-footnote text-muted">{steps.map((s) => s.text).join('. ')}</Text>
       </View>
     );
   }
   const { now, done, took } = readSteps(steps, state, hasText);
   if (!now && done.length === 0) return null;
 
-  const summary = now ?? (done.length > 1 ? `${done.length} pasos${took ? ` · ${took}` : ''}` : `Hecho${took ? ` · ${took}` : ''}`);
+  const summary = now?.text ?? (done.length > 1 ? `${done.length} pasos${took ? ` · ${took}` : ''}` : `Hecho${took ? ` · ${took}` : ''}`);
   const action = open ? 'Ocultar' : 'Ver';
   const what = now ? 'lo que está haciendo' : 'lo que ha hecho';
 
@@ -80,9 +81,9 @@ export function WorkingSteps({
         {now ? (
           <>
             <View className="shrink-0">
-              <Icon icon={Sparkle} size={15} color={c.chatAccent} weight="bold" />
+              <Icon icon={STEP_ICONS[now.kind]} size={15} color={c.chatAccent} weight="bold" />
             </View>
-            <Shimmer text={now} still={still} />
+            <Shimmer text={now.text} still={still} />
           </>
         ) : (
           <>
@@ -98,21 +99,9 @@ export function WorkingSteps({
       {open ? (
         <View className="mt-1.5 gap-2 rounded-xl bg-surface p-2.5">
           {done.map((step, i) => (
-            <View key={`${i}-${step}`} accessibilityLabel={`Hecho: ${step}`} className="flex-row items-start">
-              <View className="mt-0.5 h-4 w-4 items-center justify-center">
-                <Icon icon={Check} size={13} color={c.ok} weight="bold" />
-              </View>
-              <Text className="ml-2 flex-1 text-footnote text-muted">{step}</Text>
-            </View>
+            <StepRow key={`${i}-${step.text}`} step={step} label="Hecho" colour={c.muted} />
           ))}
-          {now ? (
-            <View accessibilityLabel={`Ahora: ${now}`} className="flex-row items-start">
-              <View className="mt-0.5 h-4 w-4 items-center justify-center">
-                <Beat still={still} colour={c.chatAccent} />
-              </View>
-              <Text className="ml-2 flex-1 text-footnote font-semibold text-ink">{now}</Text>
-            </View>
-          ) : null}
+          {now ? <StepRow step={now} label="Ahora" colour={c.chatAccent} beat={!still} current /> : null}
         </View>
       ) : null}
     </View>
@@ -157,11 +146,35 @@ function Shimmer({ text, still }: { text: string; still: boolean }) {
   );
 }
 
-/** The current step's dot, beating. */
-function Beat({ still, colour }: { still: boolean; colour: string }) {
+/** One step in the open list: its kind's icon, its line and, below, what it looked at. */
+function StepRow({ step, label, colour, beat = false, current = false }: { step: StepItem; label: string; colour: string; beat?: boolean; current?: boolean }) {
+  return (
+    <View accessibilityLabel={`${label}: ${step.text}${step.detail ? `, ${step.detail}` : ''}`} className="flex-row items-start">
+      <View className="mt-0.5 h-4 w-4 items-center justify-center">
+        <Beat on={beat}>
+          <Icon icon={STEP_ICONS[step.kind]} size={14} color={colour} weight={current ? 'bold' : 'regular'} />
+        </Beat>
+      </View>
+      <View className="ml-2 flex-1">
+        <Text className={`text-footnote ${current ? 'font-semibold text-ink' : 'text-muted'}`}>{step.text}</Text>
+        {step.detail ? (
+          <Text className="text-caption text-muted" numberOfLines={2}>
+            {step.detail}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** The current step's icon, beating. */
+function Beat({ on, children }: { on: boolean; children: ReactNode }) {
   const v = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    if (still) return;
+    if (!on) {
+      v.setValue(1);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(v, { toValue: 0.35, duration: 600, useNativeDriver: native }),
@@ -170,6 +183,6 @@ function Beat({ still, colour }: { still: boolean; colour: string }) {
     );
     loop.start();
     return () => loop.stop();
-  }, [still, v]);
-  return <Animated.View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colour, opacity: v, transform: [{ scale: v }] }} />;
+  }, [on, v]);
+  return <Animated.View style={{ opacity: v }}>{children}</Animated.View>;
 }

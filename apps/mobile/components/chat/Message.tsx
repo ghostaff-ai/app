@@ -1,4 +1,4 @@
-import { type ActionPart, type BlockKind, blockTitle, type ChatMessage, type EditableField, type ForwardPart, importedFrom, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isProposalQuotePart, isForwardPart, isGuidePart, isKeyAskPart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageBlocks, messageText, type QuotePart, type Reaction, reactionChips, splitMentions } from '@ghostaff/shared';
+import { type ActionPart, type BlockKind, blockTitle, type ChatMessage, type EditableField, type ForwardPart, importedFrom, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isProposalQuotePart, isForwardPart, isGuidePart, isKeyAskPart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageBlocks, messageText, type QuotePart, type Reaction, reactionChips, splitMentions, stepsOf } from '@ghostaff/shared';
 import { describeError } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
@@ -17,6 +17,7 @@ import { WayInCard, type WayInControls } from '@/components/chat/WayInCard';
 import { FlowingReply } from '@/components/chat/working/FlowingReply';
 import { WorkingFace } from '@/components/chat/working/WorkingFace';
 import { WorkingSteps } from '@/components/chat/working/WorkingSteps';
+import { isPausedReply } from '@/components/chat/working/steps';
 import { MessageBlocks } from '@/components/chat/MessageBlocks';
 import { VoiceNote } from '@/components/chat/VoiceNote';
 import { AgentAudio } from '@/components/chat/AgentAudio';
@@ -625,8 +626,8 @@ export function MessageView({
     const drawn = messageBlocks(message.parts);
     const said = [text, ...drawn.map((b) => `${BLOCK_NOUNS[b.kind]} «${blockTitle(b)}»`), ...audio.map((a) => `audio «${a.title}»`), ...files.map((f) => f.name)].filter(Boolean).join(', ');
     const working = message.state === 'working';
-    // Waiting for an AI account to come back: still «working», but nothing is being done meanwhile.
-    const paused = working && !!message.retryAt;
+    // Waiting for an AI account, or a job paused at its limit: still «working», but nothing is being done meanwhile.
+    const paused = isPausedReply(message);
     // Its words end the bubble when nothing is drawn under them: the time sits on their last line.
     const quickShown = !!quick && !!quickPicks && message.state === 'done';
     const textLast =
@@ -667,7 +668,7 @@ export function MessageView({
         onDoubleTap={message.state === 'working' ? undefined : onDoubleTap}
       >
         {message.routineId ? <RoutineLine title={routineTitle ?? null} question={routineQuestion} /> : null}
-        <WorkingSteps steps={message.steps} state={message.state} hasText={!!text.trim()} paused={paused} stopped={!!message.stoppedAt} />
+        <WorkingSteps steps={stepsOf(message)} state={message.state} hasText={!!text.trim()} paused={paused} stopped={!!message.stoppedAt} />
         <FlowingReply text={text} names={names} working={working} stamp={textLast} />
         {working && onStop ? <StopReply onStop={onStop} /> : null}
         <MessageBlocks blocks={drawn} />

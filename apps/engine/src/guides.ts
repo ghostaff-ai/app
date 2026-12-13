@@ -26,7 +26,7 @@ import { type Membership, Refusal, requireOwner } from './connections';
 import { type CheckValues, checkLanding, type GuidedSecret, type GuidedSettings, type GuidedStore, secretFrom, secretOf } from './guidedAccounts';
 import { GuideInputError, type GuideHistoryEntry, type GuideModelDeps, MAX_PHOTO_BYTES, nextStep, validateGuidePhoto } from './guideModel';
 import { fetchPublic } from './publicFetch';
-import type { AgentTools, ToolOutcome, ToolSpec } from './tools';
+import { type AgentTools, step, type ToolOutcome, type ToolSpec } from './tools';
 import { guidedSecretName, type Vault } from './vault';
 import { log, nameOnly } from './log';
 
@@ -166,7 +166,7 @@ export const GUIDE_TOOLS: AgentTools = {
   specs: [guideToolSpec()],
   accounts: [],
   accountProviders: [],
-  stepFor: () => 'Preparando una guía',
+  stepFor: () => step('Preparando una guía', 'settings'),
   writes: () => false,
   actionFor: (name) => name,
   run: async () => ({ content: 'Solo se puede empezar una guía en una conversación.', isError: true }),

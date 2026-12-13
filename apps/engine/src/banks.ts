@@ -28,7 +28,7 @@ import { type EbBalance, EbBankError, type EbBank, EbConsentGone, EbRateLimited,
 import { log, nameOnly } from './log';
 import type { NoticeOutbox } from './notify';
 import { cents, clockOf, dayOf, FinanceCache, fitted, madridDay, maskIbans, MAX_MONTHS_BACK, money, monthsBack, validDay } from './finance';
-import { type AgentTools, NO_TOOLS, ToolError, type ToolSpec } from './tools';
+import { type AgentTools, NO_TOOLS, step, ToolError, type ToolSpec, WORKING } from './tools';
 import { bankSecretName, type Vault } from './vault';
 
 export const BANK_PROVIDER_ID = 'banco';
@@ -402,7 +402,7 @@ export async function bankTools(deps: BankDeps, orgId: string): Promise<AgentToo
     ),
     accountProviders: banks.map(() => BANK_PROVIDER_ID),
     providerOf: (name) => (known.has(name) ? BANK_PROVIDER_ID : undefined),
-    stepFor: (name) => STEPS[name] ?? 'Trabajando',
+    stepFor: (name) => step(STEPS[name] ?? WORKING.text, 'money'),
     writes: (name) => !known.has(name),
     actionFor: (name) => STEPS[name] ?? name,
     editableFor: () => [],

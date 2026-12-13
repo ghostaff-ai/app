@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChatDeps } from '../src/chat';
 import { runAgentTools } from '../src/runTools';
 import { financeToolsOf, mergeAll, NO_TOOLS, restrictTo, type AgentTools, type ToolOutcome } from '../src/tools';
+import { step, stepKindOf } from '../src/tools';
 
 const ok: ToolOutcome = { content: 'ok', isError: false };
 
@@ -15,7 +16,7 @@ function fixture(): AgentTools {
     ],
     accounts: ['Google', 'Banco'],
     accountProviders: ['google', 'banco'],
-    stepFor: (n) => n,
+    stepFor: (n) => step(n),
     writes: () => false,
     actionFor: (n) => n,
     providerOf: (n) => provider[n],
@@ -121,5 +122,27 @@ describe('the finance tools in a run (one seam: financeToolsFor)', () => {
     expect(mergeAll(base, NO_TOOLS)).toBe(base);
     expect(names(mergeAll(base, NO_TOOLS, bank()))).toEqual(['calendar_events', 'banco_cuentas']);
     expect(mergeAll(NO_TOOLS, NO_TOOLS)).toBe(NO_TOOLS);
+  });
+});
+
+describe('stepKindOf', () => {
+  // A connected account's step says what it is about by the account's area in Conexiones (agent-working-look.md, PR 2).
+  it('reads an account\'s area', () => {
+    expect(stepKindOf('holded')).toBe('money');
+    expect(stepKindOf('instagram')).toBe('social');
+    expect(stepKindOf('wordpress')).toBe('web');
+    expect(stepKindOf('hubspot')).toBe('people');
+    expect(stepKindOf('notion')).toBe('tasks');
+    expect(stepKindOf('mailchimp')).toBe('mail');
+  });
+
+  it('says more than the area for Google\'s apps that are not documents', () => {
+    expect(stepKindOf('google')).toBe('files');
+    expect(stepKindOf('searchconsole')).toBe('web');
+    expect(stepKindOf('youtube')).toBe('social');
+  });
+
+  it('is «other» for an account outside the catalogue', () => {
+    expect(stepKindOf('xwordpress')).toBe('other');
   });
 });

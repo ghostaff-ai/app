@@ -203,7 +203,7 @@ describe('searching the conversation', () => {
     const t = tools([]);
     expect(t.specs.map((s) => s.name)).toEqual([CONVERSATION_TOOL]);
     expect(t.writes(CONVERSATION_TOOL)).toBe(false);
-    expect(t.stepFor(CONVERSATION_TOOL)).toBe('Buscando en la conversación');
+    expect(t.stepFor(CONVERSATION_TOOL)).toEqual({ text: 'Buscando en la conversación', kind: 'conversation' });
   });
 
   it('searches this conversation by words and Madrid days, and reads oldest first', async () => {
