@@ -37,7 +37,13 @@ interface AuthValue {
   /** iPhone only. */
   signInWithApple: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** A person's own tool (Claude Code…) asking to sign in as them (Supabase's OAuth server): who asks, or, if already approved, where to send them back. */
+  outsideRequest: (authorizationId: string) => Promise<OutsideRequest>;
+  /** Allows or refuses that request; returns the address to send the browser back to the tool. */
+  answerOutsideRequest: (authorizationId: string, allow: boolean) => Promise<string>;
 }
+
+export type OutsideRequest = { kind: 'ask'; client: string } | { kind: 'done'; redirectUrl: string };
 
 const AuthContext = createContext<AuthValue | null>(null);
 
@@ -108,6 +114,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // sign-out on the web left the phone with a token the engine refused (2026-12-11).
         const { error } = await supabase.auth.signOut({ scope: 'local' });
         if (error) throw error;
+      },
+      async outsideRequest(authorizationId) {
+        const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
+        if (error) throw error;
+        return 'authorization_id' in data ? { kind: 'ask', client: data.client.name } : { kind: 'done', redirectUrl: data.redirect_url };
+      },
+      async answerOutsideRequest(authorizationId, allow) {
+        const options = { skipBrowserRedirect: true };
+        const { data, error } = allow
+          ? await supabase.auth.oauth.approveAuthorization(authorizationId, options)
+          : await supabase.auth.oauth.denyAuthorization(authorizationId, options);
+        if (error) throw error;
+        return data.redirect_url;
       },
     }),
     [session, loading],

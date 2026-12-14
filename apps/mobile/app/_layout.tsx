@@ -85,6 +85,8 @@ function Routes() {
       <Stack.Protected guard={!session} redirectTo="/">
         <Stack.Screen name="(auth)" />
       </Stack.Protected>
+      {/* A person's own tool asking to sign in as them: opens with or without a session. */}
+      <Stack.Screen name="autorizar" />
     </Stack>
   );
 }

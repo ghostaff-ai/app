@@ -161,7 +161,7 @@ recovered, and a link to the fix. What Órdago taught us is in [docs/harvest/ord
 2. **Data stays in the EU**, on storage we own, with a live copy the customer can switch on (their Drive or GitHub) and a full export at any time.
 3. **Keys live in a vault**, apart from everything else. No secret is ever committed or pasted into a conversation.
 4. **The agents work on files with history** (the record is git); the app reads the database, not the files.
-5. **Made for people who aren't technical, open to those who are** (Álvaro, 2026-12-14). What a person can do in the app, they can also do from their own tools, such as Claude Code, as themselves and with the same permissions and approvals. Not built yet ([use-from-your-own-tools.md](docs/plans/ideas/use-from-your-own-tools.md)); until it is, build each connector and tool so that a second door could serve it: the rules live in the engine and the database, never only in a screen.
+5. **Made for people who aren't technical, open to those who are** (Álvaro, 2026-12-14). What a person can do in the app, they can also do from their own tools, such as Claude Code, as themselves and with the same permissions and approvals. Not built yet ([use-from-your-own-tools.md](docs/plans/ongoing/use-from-your-own-tools.md)); until it is, build each connector and tool so that a second door could serve it: the rules live in the engine and the database, never only in a screen.
 
 ## UI and UX
 
