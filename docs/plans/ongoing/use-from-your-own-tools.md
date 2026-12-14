@@ -2,7 +2,7 @@
 
 **Priority:** medium — nobody is blocked, but it shapes how every connector is built, and the founders, who work in Claude Code, can't use Ghostaff's connections from there
 **Gate:** none
-**Next:** Álvaro's first sign-in from Claude Code on beta (Handoff 3), with a mailbox connected in the space he reads; write what happened here
+**Next:** Álvaro connects a mailbox in the Ghostaff space and reads it from Claude Code instead of agent-mail (Handoff 4); what he misses picks the next piece
 
 **Goal:** a person adds Ghostaff to Claude Code once, signs in as themselves, and uses the accounts their organisation has connected (its mail, its calendar…) from there, with the permissions and approvals they have in the app.
 
@@ -60,7 +60,8 @@ Rules, whatever the design:
 1. **Beta's Supabase, set 2026-12-14** (Authentication): OAuth Server on, path `/autorizar`, dynamic registration off; Site URL `https://ghostaff.ai/app` (it was `http://localhost:3000`), which the approval address is built from. One OAuth app, «Claude Code»: public (PKCE, no secret), redirect `http://localhost:8976/callback`. Production needs the same, with its own app and Site URL. Only the dashboard holds these.
 2. **Add it to Claude Code** (the client id is public):
    `claude mcp add --scope user --transport http --client-id 82699c86-861d-45f8-9150-f3136d81e2cb --callback-port 8976 ghostaff https://engine-1002624835789.europe-west1.run.app/mcp`, then `/mcp` › ghostaff › Authenticate. The server's name must be `ghostaff`, or a long tool name can pass Claude Code's limit of 64.
-3. **The first sign-in.** Checked 2026-12-14: Claude Code finds Supabase from our metadata, and Supabase takes the client and the `resource` parameter and redirects to `https://ghostaff.ai/app/autorizar`. Still unproven: the approval itself, the code exchange, and whether the issued token carries `client_id` and passes `getUser`.
+3. **The first sign-in worked, 2026-12-14.** Álvaro ran `claude mcp login ghostaff` in his own terminal (it needs an interactive one), signed in and pressed «Permitir». A fresh Claude Code session then had `ghostaff__google_calendar_list_events` (the Ghostaff space's Google Calendar, the only readable account in a space he owns), called it and got an answer; `outside_tool_calls` noted the call with the client's id. So discovery, the hand-registered client, `resource`, approval, the code exchange and `getUser` on the issued token all hold.
+4. **Next: mail.** No mailbox is connected in a space he owns. He connects one in the Ghostaff space (Conexiones › Correo, a Gmail app password typed into the app, never into a chat), then uses it from Claude Code in place of agent-mail for the two weeks of the migration (`_workspace` plan `repos-to-ghostaff`), noting what he misses. That list picks what comes next (drafts with approval cards, members, a screen to see and end connected tools).
 
 ## Known gaps
 
