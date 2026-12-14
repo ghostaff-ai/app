@@ -74,6 +74,13 @@ export interface ToolOutcome {
   isError: boolean;
   /** A card the tool puts under the agent's reply (waysIn.ts: Dirección's proposal of a way in). */
   card?: WayInPart;
+  /** A file for the run that called it: the runner writes it where the agent can read it (runTools.ts). */
+  file?: RunFile;
+}
+
+export interface RunFile {
+  name: string;
+  bytes: Uint8Array;
 }
 
 /** The tools one organisation's agents may use in a run. */

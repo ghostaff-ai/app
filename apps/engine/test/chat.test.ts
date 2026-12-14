@@ -1784,6 +1784,7 @@ describe('a guided access in the chat', () => {
 describe("the organisation's mailboxes in the chat (mail-from-direccion.md)", () => {
   const places: unknown[] = [];
   const mail: ChatDeps['mailToolsFor'] = async (orgId, place) => {
+    if (place === 'run') throw new Error('a reply is in a chat');
     places.push({ orgId, threadId: place?.threadId, agentId: place?.agent.id });
     return {
       ...NO_TOOLS,

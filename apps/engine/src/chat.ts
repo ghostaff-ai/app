@@ -51,7 +51,7 @@ import { type CollectionDeps, collectionLines, collectionTools } from './collect
 import { givenByPerson, READ_LINK } from './links';
 import { type Interview, interviewNote, type InterviewStore, interviewTools, openingTurn, QUICK_TOOL, quickReplies } from './interview';
 import { log, nameOnly } from './log';
-import type { MailPlace } from './mailboxes';
+import type { FilePlace } from './mailboxes';
 
 export type Level = 'none' | 'read' | 'talk';
 
@@ -325,7 +325,7 @@ export interface ChatDeps {
   /** The tools of one agent's guided accesses (guidedAccounts.ts); without it no agent has any. */
   guidedToolsFor?(orgId: string, agentId: string): Promise<AgentTools>;
   /** The tools of the organisation's mailboxes (mailboxes.ts), with the chat a file is saved in; without it no agent reads mail. */
-  mailToolsFor?(orgId: string, place?: MailPlace): Promise<AgentTools>;
+  mailToolsFor?(orgId: string, place?: FilePlace): Promise<AgentTools>;
   /**
    * The read-only tools of the organisation's finance providers (banks.ts; personal-finance.md), merged: the one seam
    * the chat, actions and runs take them through. Explicit-grant connectors, so restrictTo gives them only to an agent

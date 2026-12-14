@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gmailQuery, imapQuery, MailboxRefused, midnightIn, refusalWords, refusedFrom, withDefaults } from '../src/mail';
+import { automaticSigns, gmailQuery, imapQuery, MailboxRefused, midnightIn, refusalWords, refusedFrom, withDefaults } from '../src/mail';
 
 describe('a search on the server', () => {
   it('asks Gmail from midnight in Madrid, in seconds: a date alone is midnight in California there', () => {
@@ -20,6 +20,15 @@ describe('a search on the server', () => {
     expect(imapQuery({ from: 'luis@x.es', since: '2026-12-01', unread: true })).toEqual({ from: 'luis@x.es', since: new Date('2026-12-01T00:00:00Z'), seen: false });
     expect(withDefaults({}, new Date('2026-12-08T10:00:00Z'))).toEqual({ since: '2026-12-01' });
     expect(withDefaults({ unread: true }, new Date('2026-12-08T10:00:00Z'))).toEqual({ unread: true });
+    // What is new since a kept uid may be older than a week, after days without a run.
+    expect(withDefaults({ afterUid: 7 }, new Date('2026-12-08T10:00:00Z'))).toEqual({ afterUid: 7 });
+  });
+
+  it('says which messages are mass or automatic, from their headers', () => {
+    expect(automaticSigns('List-Unsubscribe: <https://x.es/baja>\r\nPrecedence: bulk\r\n\r\n')).toEqual(['lista de correo', 'envío automático']);
+    expect(automaticSigns('Auto-Submitted: auto-replied\r\n\r\n')).toEqual(['envío automático']);
+    expect(automaticSigns('Auto-Submitted: no\r\n\r\n')).toEqual([]);
+    expect(automaticSigns('')).toEqual([]);
   });
 });
 

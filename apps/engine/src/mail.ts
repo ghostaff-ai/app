@@ -161,6 +161,8 @@ export interface MailSearch {
   /** YYYY-MM-DD: received on or after that day. */
   since?: string;
   unread?: boolean;
+  /** Only messages numbered after this one: what has arrived since a reader that keeps the last uid it saw. */
+  afterUid?: number;
   /** How many of the newest matches to return, 1 to 50. */
   max?: number;
 }
@@ -193,7 +195,7 @@ export function defaultSince(now: Date): string {
 
 /** The filter with its default: the last week when it filters nothing. */
 export function withDefaults(f: MailSearch, now: Date): MailSearch {
-  const filters = f.from || f.subject || f.text || f.since || f.unread;
+  const filters = f.from || f.subject || f.text || f.since || f.unread || f.afterUid;
   return filters ? f : { ...f, since: defaultSince(now) };
 }
 
@@ -274,6 +276,7 @@ export function messageLine(m: FetchMessageObject): string {
   ];
   if (m.flags && !m.flags.has('\\Seen')) bits.push('no leído');
   if (files) bits.push(files === 1 ? '1 adjunto' : `${files} adjuntos`);
+  bits.push(...automaticSigns(m.headers?.toString('utf8') ?? ''));
   return bits.join(' · ');
 }
 
@@ -296,19 +299,40 @@ async function inFolder<T>(client: ImapFlow, folder: string, work: () => Promise
 /** `f` as this server searches best: Gmail's own syntax where it has it, IMAP SEARCH keys elsewhere. */
 function queryFor(client: ImapFlow, f: MailSearch): SearchObject {
   const raw = client.capabilities.has('X-GM-EXT-1') ? gmailQuery(f) : '';
-  return raw ? { gmraw: raw } : imapQuery(f);
+  const query: SearchObject = raw ? { gmraw: raw } : imapQuery(f);
+  return f.afterUid ? { ...query, uid: `${f.afterUid + 1}:*` } : query;
 }
 
-/** The newest messages matching `f`, newest first, envelopes only. */
-export async function searchMail(client: ImapFlow, f: MailSearch): Promise<{ total: number; messages: FetchMessageObject[] }> {
+/** What in a message's headers gives away a mass or automatic sending: it helps to sort, it does not decide. */
+export function automaticSigns(headers: string): string[] {
+  const value = (name: string) => new RegExp(`^${name}:[ \\t]*(.*)$`, 'im').exec(headers)?.[1]?.trim().toLowerCase();
+  const signs: string[] = [];
+  if (value('list-unsubscribe') !== undefined || value('list-id') !== undefined) signs.push('lista de correo');
+  const auto = value('auto-submitted');
+  if (/^(bulk|list|junk)/.test(value('precedence') ?? '') || (auto && auto !== 'no')) signs.push('envío automático');
+  return signs;
+}
+const SIGN_HEADERS = ['list-unsubscribe', 'list-id', 'precedence', 'auto-submitted'];
+
+/**
+ * The newest messages matching `f`, newest first, envelopes only. `uidValidity` is the folder's numbering: when it
+ * changes, the server has numbered its messages again and a uid kept from before means nothing.
+ */
+export async function searchMail(client: ImapFlow, f: MailSearch): Promise<{ total: number; messages: FetchMessageObject[]; uidValidity: string }> {
   const max = Math.min(Math.max(1, Math.trunc(f.max ?? SEARCH_DEFAULT)), SEARCH_MAX);
   return inFolder(client, f.folder || 'INBOX', async () => {
-    const uids = (await client.search(queryFor(client, f), { uid: true })) || [];
+    const uidValidity = client.mailbox ? String(client.mailbox.uidValidity) : '';
+    // `n:*` always matches the last message, even one before n.
+    const uids = ((await client.search(queryFor(client, f), { uid: true })) || []).filter((u) => !f.afterUid || u > f.afterUid);
     const newest = [...uids].sort((a, b) => a - b).slice(-max);
-    if (newest.length === 0) return { total: 0, messages: [] };
-    const messages = await client.fetchAll(newest, { uid: true, envelope: true, flags: true, internalDate: true, bodyStructure: true }, { uid: true });
+    if (newest.length === 0) return { total: 0, messages: [], uidValidity };
+    const messages = await client.fetchAll(
+      newest,
+      { uid: true, envelope: true, flags: true, internalDate: true, bodyStructure: true, headers: SIGN_HEADERS },
+      { uid: true },
+    );
     messages.sort((a, b) => new Date(b.internalDate ?? 0).getTime() - new Date(a.internalDate ?? 0).getTime() || b.uid - a.uid);
-    return { total: uids.length, messages };
+    return { total: uids.length, messages, uidValidity };
   });
 }
 

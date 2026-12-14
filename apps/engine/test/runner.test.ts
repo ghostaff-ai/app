@@ -3,7 +3,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { atLimit, type ChatMessage, type Limits, mergeLimits, type StepItem, scheduleCron } from '@ghostaff/shared';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
-import type { AiUse, ChatAgent, ChatStore, ChatThreadHead, Writer } from '../src/chat';
+import type { AiUse, ChatAgent, ChatDeps, ChatStore, ChatThreadHead, Writer } from '../src/chat';
 import { DEEP_TOOL } from '../src/delegation';
 import type { MemoryDeps, MemoryFile, MemoryPlace } from '../src/memory';
 import { PING_LINE } from '../src/ping';
@@ -2528,6 +2528,28 @@ describe('the connected accounts’ tools in a run (wearables.md, phase 3)', () 
     const res = await t.post(`/runs/${run}/tools/call`, RUNNER, { nonce, name: 'calendar_list', input: { day: '2026-12-09' } });
     expect(await res.json()).toEqual({ content: `hecho calendar_list para ${ORG}`, isError: false });
     expect(ran).toEqual([`${ORG}:calendar_list:{"day":"2026-12-09"}`]);
+  });
+
+  it('hands a mail’s file over in base64, only to a runner that says it takes files', async () => {
+    const { t, run, nonce } = await withTools();
+    const bytes = Uint8Array.from([0, 255, 10]);
+    const mailToolsFor: ChatDeps['mailToolsFor'] = async (_org, place) => ({
+      ...NO_TOOLS,
+      specs: place === 'run' ? [{ name: 'correo_adjunto', description: 'd', input_schema: { type: 'object', properties: {} } }] : [],
+      accounts: ['Correo'],
+      accountProviders: ['correo'],
+      providerOf: () => 'correo',
+      writes: () => false,
+      run: async () => ({ content: 'Adjunto a.zip.', isError: false, file: { name: 'a.zip', bytes } }),
+    });
+    Object.assign(t.chatDeps, { mailToolsFor });
+    await t.fetchSpec(run, nonce);
+    const names = async (body: object) => ((await (await t.post(`/runs/${run}/tools`, RUNNER, { nonce, ...body })).json()) as { tools: { name: string }[] }).tools.map((x) => x.name);
+    expect(await names({})).not.toContain('correo_adjunto');
+    expect(await names({ files: true })).toContain('correo_adjunto');
+    const call = async (body: object) => (await t.post(`/runs/${run}/tools/call`, RUNNER, { nonce, name: 'correo_adjunto', input: {}, ...body })).json();
+    expect(await call({ files: true })).toEqual({ content: 'Adjunto a.zip.', isError: false, file: { name: 'a.zip', base64: 'AP8K' } });
+    expect(await call({})).toMatchObject({ isError: true });
   });
 
   it('refuses a tool that writes, an account its agent may not use, and a tool that does not exist, running none', async () => {
