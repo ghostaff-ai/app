@@ -16,18 +16,31 @@ export function run(command: string, args: string[], opts: SpawnOptions = {}): P
   });
 }
 
-/** Like `run`, and resolves with what the command printed, trimmed. */
-export function output(command: string, args: string[], opts: SpawnOptions = {}): Promise<string> {
+/**
+ * Like `run`, and resolves with what the command printed, trimmed. `input` goes to its stdin; `limit` is the most
+ * it keeps of what it printed, and more than that fails it when `exact` (a list that must be whole).
+ */
+export function output(
+  command: string,
+  args: string[],
+  opts: SpawnOptions & { input?: string; limit?: number; exact?: boolean } = {},
+): Promise<string> {
+  const { input, limit = 1_000_000, exact = false, ...spawnOpts } = opts;
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { ...opts, stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = spawn(command, args, { ...spawnOpts, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'inherit'] });
+    if (input !== undefined) child.stdin?.end(input);
     let out = '';
+    let over = false;
     child.stdout?.setEncoding('utf8');
     child.stdout?.on('data', (d: string) => {
-      if (out.length < 1_000_000) out += d;
+      if (out.length < limit) out += d;
+      else over = true;
     });
     child.on('error', reject);
     child.on('close', (code, signal) =>
-      code === 0 ? resolve(out.trim()) : reject(new Error(`${[command, args[0]].filter(Boolean).join(' ')} failed (${code ?? signal})`)),
+      code === 0 && !(over && exact)
+        ? resolve(out.trim())
+        : reject(new Error(`${[command, args[0]].filter(Boolean).join(' ')} failed (${over && exact ? 'too long' : (code ?? signal)})`)),
     );
   });
 }

@@ -7,7 +7,7 @@
 
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { credentialKey, tokenNearExpiry } from './lib';
+import { credentialKey, isLoopbackHost, tokenNearExpiry } from './lib';
 
 /** One repo's credential for git: who to say it is, the current token, and how to get the next. */
 export interface RepoCredential {
@@ -30,6 +30,7 @@ export async function serveTokens(
 ): Promise<{ port: number; close(): void }> {
   const forGh = [...repos.values()].filter((r) => r.gh);
   const server = createServer(async (req, res) => {
+    if (!isLoopbackHost(req.headers.host, (server.address() as AddressInfo).port)) return res.writeHead(421).end();
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const q = url.searchParams;
     if (url.pathname === '/gh') {

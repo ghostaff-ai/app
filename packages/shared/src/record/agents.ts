@@ -68,9 +68,10 @@ export function pendingSecretName(orgId: string, name: string): string {
 
 /**
  * One path of the record an agent may see or write: relative, no `..`, no `.git`, no empty segment. A folder ends
- * in `/`. They become git sparse-checkout patterns and the record store hook's shell `case`, so nothing else passes.
+ * in `/`; none starts with `-`, which a command would read as an option. They become the record store hook's
+ * shell `case` and the runner's view of the record (apps/runner/src/sparse.ts), so nothing else passes.
  */
-const SAFE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))(?!.*(?:^|\/)\.git(?:\/|$))(?!.*\/\/)[A-Za-z0-9._\-/áéíóúñÁÉÍÓÚÑ]+$/;
+const SAFE_PATH = /^(?!\/)(?!-)(?!.*(?:^|\/)\.\.?(?:\/|$))(?!.*(?:^|\/)\.git(?:\/|$))(?!.*\/\/)[A-Za-z0-9._\-/áéíóúñÁÉÍÓÚÑ]+$/;
 
 function pathList(v: unknown, what: string): string[] {
   if (!Array.isArray(v) || v.some((p) => typeof p !== 'string')) throw new Error(`${what}: not a list of paths`);
@@ -89,6 +90,21 @@ export function parseRecordPaths(v: unknown): string[] | null {
     if (!SAFE_PATH.test(p.startsWith('!') ? p.slice(1) : p)) throw new Error(`record_paths: not a safe path: ${JSON.stringify(p)}`);
   }
   return paths;
+}
+
+/**
+ * Whether `path` is in `patterns` (record_paths): a pattern ending in `/` is a folder and takes what is under it,
+ * any other is one file; a `!` in front takes it out; the last that matches wins. The runner's `inPaths`
+ * (apps/runner/src/sparse.ts) is the same, held to it by a test there.
+ */
+export function inRecordPaths(path: string, patterns: string[]): boolean {
+  let inside = false;
+  for (const raw of patterns) {
+    const out = raw.startsWith('!');
+    const p = out ? raw.slice(1) : raw;
+    if (p.endsWith('/') ? path.startsWith(p) : path === p) inside = !out;
+  }
+  return inside;
 }
 
 /** The paths under `memoria/empresa/` an agent that is not the main one may write (`agents.company_paths`). */

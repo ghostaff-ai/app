@@ -427,9 +427,10 @@ describe('what Claude Code used', () => {
 
 describe('a browser and a record in part (browser-on-the-runner.md)', () => {
   it('reads the browser and the record paths, none from an older engine', () => {
-    const s = readSpec({ ...SPEC, browser: true, record: { ...SPEC.record, paths: ['cv/', '!cv/recibidos/'] } });
+    const s = readSpec({ ...SPEC, browser: true, record: { ...SPEC.record, paths: ['cv/', '!cv/recibidos/'], writes: ['cv/'] } });
     expect(s.browser).toBe(true);
     expect(s.record.paths).toEqual(['cv/', '!cv/recibidos/']);
+    expect(s.record.writes).toEqual(['cv/']);
     expect(readSpec(SPEC).browser).toBeUndefined();
     expect(readSpec(SPEC).record.paths).toBeUndefined();
     expect(readSpec({ ...SPEC, record: { ...SPEC.record, paths: null } }).record.paths).toBeNull();
@@ -438,8 +439,12 @@ describe('a browser and a record in part (browser-on-the-runner.md)', () => {
   it('refuses a browser that is not a boolean and record paths that escape', () => {
     expect(() => readSpec({ ...SPEC, browser: 'yes' })).toThrow();
     for (const bad of [['../x'], ['/etc'], ['.git/'], ['a/../b'], [''], [], ['a b'], ['*']]) {
-      expect(() => readSpec({ ...SPEC, record: { ...SPEC.record, paths: bad } }), JSON.stringify(bad)).toThrow();
+      expect(() => readSpec({ ...SPEC, record: { ...SPEC.record, paths: bad, writes: ['cv/'] } }), JSON.stringify(bad)).toThrow();
+      expect(() => readSpec({ ...SPEC, record: { ...SPEC.record, paths: ['cv/'], writes: bad } }), JSON.stringify(bad)).toThrow();
     }
+    // A view of the record says what of it the agent may change: never one without the other.
+    expect(() => readSpec({ ...SPEC, record: { ...SPEC.record, paths: ['cv/'] } })).toThrow();
+    expect(() => readSpec({ ...SPEC, record: { ...SPEC.record, writes: ['cv/'] } })).toThrow();
   });
 
   it('with the browser, Claude Code may use its tools; a browser with the whole record is fine', () => {

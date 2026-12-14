@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCompanyPaths, parseRecordPaths } from '../src/record/agents';
+import { inRecordPaths, parseCompanyPaths, parseRecordPaths } from '../src/record/agents';
 
 describe('parseRecordPaths', () => {
   it('reads no paths as the whole record', () => {
@@ -36,5 +36,23 @@ describe('parseCompanyPaths', () => {
     for (const bad of ['!trabajo/', '../salud.md', '/trabajo/', '.git/', '']) {
       expect(() => parseCompanyPaths([bad]), bad).toThrow();
     }
+  });
+});
+
+describe('a path that looks like an option', () => {
+  it('is refused, as the runner refuses it', () => {
+    expect(() => parseRecordPaths(['-x'])).toThrow();
+    expect(() => parseRecordPaths(['!-x'])).toThrow();
+    expect(() => parseCompanyPaths(['--help'])).toThrow();
+  });
+});
+
+describe('inRecordPaths', () => {
+  it('a folder by prefix, a file exactly, the last pattern that matches wins', () => {
+    expect(inRecordPaths('memoria/empresa/trabajo/a.md', ['memoria/empresa/trabajo/'])).toBe(true);
+    expect(inRecordPaths('memoria/empresa/salud.md', ['memoria/empresa/trabajo/', 'cv/'])).toBe(false);
+    expect(inRecordPaths('cv/recibidos/x.pdf', ['cv/', '!cv/recibidos/'])).toBe(false);
+    expect(inRecordPaths('memoria/empresa/respuestas.md', ['memoria/empresa/respuestas.md'])).toBe(true);
+    expect(inRecordPaths('memoria/empresa/respuestas.md.bak', ['memoria/empresa/respuestas.md'])).toBe(false);
   });
 });

@@ -25,7 +25,7 @@
 // the engine (best effort).
 
 import { spawn } from 'node:child_process';
-import { chmodSync, chownSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { chmodSync, chownSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { gzipSync } from 'node:zlib';
@@ -37,7 +37,7 @@ import { PUSH_RULES, recordDir } from './guard';
 import { outboxDir, outboxNote, readOutbox } from './outbox';
 import { servePastRuns } from './pastRuns';
 import { hitLimit, notRestoredNote, restoreState, saveState, sessionIdOf } from './resume';
-import { pushAsRoot, type RootPush, sealArgs, sparseCloneArgs, sparseSetArgs } from './sparse';
+import { buildView, type Replay, replayAsRoot, replayNote, type RootGit } from './sparse';
 import { type RepoCredential, serveTokens } from './tokens';
 import {
   accountRefused,
@@ -254,17 +254,20 @@ function asAgent(ids: { uid: number; gid: number }, env: Record<string, string>,
   return (args: string[]) => runCommand('git', args, { uid: ids.uid, gid: ids.gid, env, cwd: cwd ?? env.HOME });
 }
 
-/** Whether the run left work behind in the record or a repo it writes (leftWork): the record is stateRepos' first. */
+/**
+ * Whether the run left work behind in the record or a repo it writes (leftWork). The record's log is read in the
+ * agent's clone, or, for an agent that sees only its paths, in root's (`recordLog`): its own has no remote.
+ */
 async function workLeft(
   ids: { uid: number; gid: number },
   env: Record<string, string>,
   author: { name: string; email: string },
   since: string,
-  repos: { name: string; dir: string }[],
+  record: string | (() => Promise<string>),
+  others: { name: string; dir: string }[],
 ): Promise<boolean> {
   const log = (dir: string, record: boolean) => output('git', workLogArgs(since, record), { uid: ids.uid, gid: ids.gid, env, cwd: dir });
-  const [record, ...others] = repos;
-  const recordLog = record && existsSync(record.dir) ? await log(record.dir, true) : '';
+  const recordLog = typeof record === 'function' ? await record() : existsSync(record) ? await log(record, true) : '';
   const repoLogs = await Promise.all(others.filter((r) => existsSync(r.dir)).map((r) => log(r.dir, false)));
   return leftWork(author, recordLog, repoLogs);
 }
@@ -345,8 +348,10 @@ async function main(): Promise<number> {
   const ids = passwdIds(readFileSync('/etc/passwd', 'utf8'), AGENT_USER);
   // The subscription token stays here: Claude Code gets a placeholder and reaches Anthropic through root.
   const anthropic = await serveClaudeProxy(spec.claudeToken, (e) => console.error('anthropic not reached', crashText(e, secrets)));
+  // An agent that sees only its paths of the record holds no credential for it: root pushes for it (sparse.ts).
+  const view = spec.record.paths && spec.record.writes ? { paths: spec.record.paths, writes: spec.record.writes } : null;
   const credentials = new Map<string, RepoCredential>([
-    [credentialKeyOf(spec.record.cloneUrl), { ...spec.record, renew: () => callEngine(`/runs/${run}/record-token`, { nonce }) }],
+    ...(view ? [] : [[credentialKeyOf(spec.record.cloneUrl), { ...spec.record, renew: () => callEngine(`/runs/${run}/record-token`, { nonce }) }] as [string, RepoCredential]]),
     ...others.map((r): [string, RepoCredential] => [
       credentialKeyOf(r.cloneUrl),
       {
@@ -360,25 +365,30 @@ async function main(): Promise<number> {
   ]);
   const tokens = await serveTokens(credentials, (token) => secrets.push(token), (e) => console.error('repo token not renewed', crashText(e, secrets)));
   /**
-   * Root's push of a record cloned in part (sparse.ts): a fresh token, given to git in its environment (root's
-   * /proc/<pid>/environ, which the agent cannot read; an argument it could), never through the agent's helper.
+   * Root's git, in root's own repos only (sparse.ts): no system or global config, and the record's token in its
+   * environment (root's /proc/<pid>/environ, which the agent cannot read; an argument it could).
    */
-  const pushRecord = async (dir: string): Promise<RootPush> => {
-    let token = spec.record.token;
-    const fresh = await callEngine(`/runs/${run}/record-token`, { nonce }).catch(() => null);
-    if (fresh?.ok) {
-      token = ((await fresh.json()) as { token: string }).token;
-      secrets.push(token);
-    }
-    const env = {
-      HOME: '/root', PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8', GIT_TERMINAL_PROMPT: '0',
-      GIT_CONFIG_COUNT: '3',
-      GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: dir,
-      GIT_CONFIG_KEY_1: 'credential.helper', GIT_CONFIG_VALUE_1: '',
-      GIT_CONFIG_KEY_2: 'http.extraHeader', GIT_CONFIG_VALUE_2: `Authorization: Basic ${Buffer.from(`${spec.record.username}:${token}`).toString('base64')}`,
-    };
-    return pushAsRoot((args) => output('git', args, { cwd: dir, env }), spec.author);
-  };
+  const rootGit = (token: string): RootGit => (cwd, args, o = {}) =>
+    output('git', args, {
+      cwd,
+      input: o.input,
+      limit: 256 * 1024 * 1024,
+      exact: true,
+      env: {
+        HOME: '/root',
+        PATH: '/usr/local/bin:/usr/bin:/bin',
+        LANG: 'C.UTF-8',
+        GIT_TERMINAL_PROMPT: '0',
+        GIT_CONFIG_NOSYSTEM: '1',
+        GIT_CONFIG_GLOBAL: '/dev/null',
+        GIT_CONFIG_COUNT: '1',
+        GIT_CONFIG_KEY_0: 'http.extraHeader',
+        GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`${spec.record.username}:${token}`).toString('base64')}`,
+        ...o.env,
+      },
+    });
+  // Root's own clone of the record and its scratch, 0700: the agent can neither read nor change them.
+  const rootDir = view ? mkdtempSync('/tmp/ghostaff-record-') : null;
   const google = spec.google ? serveGoogleToken(spec.google, ids.gid) : null;
   // Earlier runs for the agent's `ghostaff` command, asked of the engine with this run's nonce.
   const past = await servePastRuns(
@@ -422,15 +432,25 @@ async function main(): Promise<number> {
     await git(['config', '--global', 'credential.useHttpPath', 'true']);
     await git(['config', '--global', 'push.default', 'current']);
     const record = recordDir(ids.home);
-    const sparse = spec.record.paths ?? null;
-    if (sparse) {
-      // Only the agent's paths, sealed, and then the record's credential is withdrawn (sparse.ts).
-      await git(sparseCloneArgs(spec.record.cloneUrl, record));
-      const inRecord = asAgent(ids, env, record);
-      await inRecord(sparseSetArgs(sparse));
-      await inRecord(['checkout', '--quiet', await output('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { uid: ids.uid, gid: ids.gid, env, cwd: record })]);
-      for (const args of sealArgs()) await inRecord(args);
-      credentials.delete(credentialKeyOf(spec.record.cloneUrl));
+    let viewOf: { full: string; base: string; branch: string } | null = null;
+    if (view && rootDir) {
+      // Root clones the whole record for itself and hands the agent a view of only its paths (sparse.ts).
+      const full = join(rootDir, 'repo');
+      const g = rootGit(spec.record.token);
+      await g(rootDir, ['clone', '--quiet', '--no-checkout', spec.record.cloneUrl, full]);
+      const built = await buildView(g, { full, work: rootDir, paths: view.paths });
+      // Through a folder the agent may go into but not list, gone once it has cloned.
+      const hand = mkdtempSync('/tmp/ghostaff-view-');
+      try {
+        chmodSync(hand, 0o711);
+        const bundle = join(hand, 'registro.bundle');
+        copyFileSync(built.bundle, bundle);
+        chmodSync(bundle, 0o644);
+        await git(['clone', '--quiet', bundle, record]);
+      } finally {
+        rmSync(hand, { recursive: true, force: true });
+      }
+      viewOf = { full, base: built.base, branch: built.branch };
     } else {
       await git(['clone', '--quiet', spec.record.cloneUrl, record]);
     }
@@ -461,8 +481,9 @@ async function main(): Promise<number> {
     const before = new Set(yamlNames(decisions));
     // What the run can carry on from at its limit (resume.ts): the record and the repos it writes.
     const agent = { uid: ids.uid, gid: ids.gid, home: ids.home, env };
+    // A view of the record is not saved at a pause: root pushes what it committed, and the next run gets a new view.
     const stateRepos = [
-      { name: 'registro', dir: record },
+      ...(viewOf ? [] : [{ name: 'registro', dir: record }]),
       ...others.filter((r) => r.write && cloned.has(r.repo)).map((r) => ({ name: `repos/${r.dir}`, dir: join(reposDir(ids.home), r.dir) })),
     ];
     // Started again after a pause at the limit: the state it saved back in place, before anything reads the record.
@@ -525,15 +546,41 @@ async function main(): Promise<number> {
         rmSync(stage, { recursive: true, force: true });
       }
     }
-    // A record in part: the agent could not push, so root does, unless the run pauses with its commits saved.
-    const rootPush: RootPush | null = sparse && !paused ? await pushRecord(record).catch((e) => {
-      console.error('record not pushed', crashText(e, secrets));
-      return 'failed' as const;
-    }) : null;
-    const pushNote = rootPush === 'conflict'
-      ? 'No he podido subir mis cambios al registro: alguien cambió lo mismo mientras trabajaba. Siguen en mi clon, sin subir.'
-      : rootPush === 'failed' ? 'No he podido subir mis cambios al registro.' : null;
-    const pushedWork = await workLeft(ids, env, spec.author, startedAt, stateRepos).catch((e) => {
+    // A view of the record: what the agent committed, root checks and pushes (sparse.ts), at a pause too.
+    let token = spec.record.token;
+    let replayed: Replay | null = null;
+    if (viewOf && rootDir) {
+      const fresh = await callEngine(`/runs/${run}/record-token`, { nonce }).catch(() => null);
+      if (fresh?.ok) {
+        token = ((await fresh.json().catch(() => ({}))) as { token?: string }).token ?? token;
+        secrets.push(token);
+      }
+      const head = await output('git', ['rev-parse', '--verify', 'HEAD^{commit}'], { uid: ids.uid, gid: ids.gid, env, cwd: record }).catch(() => '');
+      // Nothing of the agent's runs while root reads its clone: no file swapped for a link halfway.
+      await stopAgent(ids);
+      replayed = await replayAsRoot(rootGit(token), {
+        ...viewOf,
+        work: mkdtempSync(join(rootDir, 'replay-')),
+        agentObjects: join(record, '.git', 'objects'),
+        head,
+        paths: view!.paths,
+        writes: view!.writes,
+        committer: spec.author,
+      }).catch((e): Replay => {
+        console.error('record not pushed', crashText(e, secrets));
+        return { outcome: 'failed' };
+      });
+    }
+    const pushNote = replayNote(replayed);
+    const fullDir = viewOf?.full;
+    const pushedWork = await workLeft(
+      ids,
+      env,
+      spec.author,
+      startedAt,
+      fullDir ? () => rootGit(token)(fullDir, workLogArgs(startedAt, true)) : record,
+      stateRepos.filter((r) => r.dir !== record),
+    ).catch((e) => {
       console.error('pushed work not read', crashText(e, secrets));
       return false;
     });
@@ -559,7 +606,14 @@ async function main(): Promise<number> {
     past.close();
     accountTools?.close();
     if (mcpDir) rmSync(mcpDir, { recursive: true, force: true });
+    if (rootDir) rmSync(rootDir, { recursive: true, force: true });
   }
+}
+
+/** Ends every process of the agent's user: one left in the background could change its clone while root reads it. */
+async function stopAgent(ids: { uid: number; gid: number }): Promise<void> {
+  // kill(-1) from the agent's own user reaches only its processes; on Linux not the caller, which then exits.
+  await runCommand(process.execPath, ['-e', "process.kill(-1, 'SIGKILL')"], { uid: ids.uid, gid: ids.gid }).catch(() => {});
 }
 
 main()
