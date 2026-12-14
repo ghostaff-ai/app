@@ -1,5 +1,5 @@
 // Another app's voice note as one every phone plays: Telegram's are Opus in OGG, which an iPhone doesn't
-// (docs/plans/ongoing/chat-import.md). ffmpeg is in the engine's image (apps/engine/Dockerfile).
+// (docs/decisions/chat-import.md). ffmpeg is in the engine's image (apps/engine/Dockerfile).
 
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';

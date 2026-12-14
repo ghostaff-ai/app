@@ -1,4 +1,4 @@
-// Bringing a chat's export into General (docs/plans/ongoing/chat-import.md). Owners only: the database checks it
+// Bringing a chat's export into General (docs/decisions/chat-import.md). Owners only: the database checks it
 // (import_chat_messages, imported_messages). Its voice notes go through the engine (importVoiceNote).
 
 import type { SupabaseClient } from '@supabase/supabase-js';
