@@ -53,4 +53,8 @@ describe('a decision’s two layers', () => {
   it('the guide says the same limits it checks', () => {
     expect(decisionGuide()).toMatch(/12 palabras.*\n?.*40 como mucho/);
   });
+
+  it('the guide asks for a «Pendiente de ti» as what to do, not as a question', () => {
+    expect(decisionGuide()).toMatch(/Pendiente de ti.*en imperativo y sin interrogación/);
+  });
 });

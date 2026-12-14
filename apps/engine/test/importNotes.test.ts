@@ -37,6 +37,7 @@ function setup(o: { limiter?: NoteLimiter; off?: boolean; transcribe?: () => Pro
       if (!m.parts.some((p) => p.type === 'voice' && p.transcription === 'done')) m.parts = parts;
     },
   } as Partial<VoiceNoteStore> as VoiceNoteStore;
+  const asHistory: boolean[] = [];
   const imports: ImportStore = {
     general: async () => GENERAL,
     imported: async (_org, key) => byKey.get(key) ?? null,
@@ -65,8 +66,9 @@ function setup(o: { limiter?: NoteLimiter; off?: boolean; transcribe?: () => Pro
     voice,
     imports: o.off ? undefined : imports,
     transcriber: {
-      transcribe: async () => {
+      transcribe: async (_audio, _type, opts) => {
         heard += 1;
+        asHistory.push(!!opts?.history);
         return o.transcribe ? o.transcribe() : 'Pide harina.';
       },
     },
@@ -82,7 +84,7 @@ function setup(o: { limiter?: NoteLimiter; off?: boolean; transcribe?: () => Pro
     for (const [k, v] of Object.entries(fields)) if (v !== null) form.set(k, v);
     return app.request(`/orgs/${ORG}/imported-notes`, { method: 'POST', headers: { Authorization: `Bearer token-${user}` }, body: form });
   };
-  return { send, messages, stored, written, counts: () => ({ converted, heard }), partOf: (id: string) => messages.get(id)!.parts[0] as VoicePart };
+  return { send, messages, stored, written, counts: () => ({ converted, heard }), asHistory, partOf: (id: string) => messages.get(id)!.parts[0] as VoicePart };
 }
 
 describe('POST /orgs/:orgId/imported-notes', () => {
@@ -91,6 +93,8 @@ describe('POST /orgs/:orgId/imported-notes', () => {
     const res = await s.send();
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ transcription: 'done' });
+    // Behind any note someone just spoke (liveFirst).
+    expect(s.asHistory).toEqual([true]);
     expect(s.written).toEqual([{ importer: 'ana', orgId: ORG, note: { key: KEY, at: '2026-03-01T10:00:00.000Z', author: BEA, name: 'Bea' } }]);
     const [id, message] = [...s.messages][0]!;
     expect(message.parts).toEqual([

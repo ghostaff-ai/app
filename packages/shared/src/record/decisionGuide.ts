@@ -15,7 +15,7 @@ export function decisionGuide(): string {
       `el \`texto\` de cada opción (${FACE_WORDS.option} como mucho, dicho por la persona: «Darte permiso») y \`con\`, \`con_si\` y \`con_no\` (${FACE_WORDS.outcome} como mucho; si luego le toca hacer algo a ella, empieza por eso). Si no cabe, quita detalle, no lo aprietes.`,
     '- `detalle` es lo que lee quien desliza hacia abajo para saber más: la explicación completa en párrafos cortos, con las cifras, de dónde sale, el riesgo de decir que sí y si se puede deshacer. Igual de claro y sin código. Ahí abajo se ven también `bloques`, `cita` y `fuentes`.',
     '- No repitas abajo lo que ya se lee arriba, ni digas arriba «ver detalle».',
-    '- Si no hay nada que elegir, sino algo que solo puede hacer una persona (probar en su móvil, rehacer una versión, firmar algo) o una pregunta abierta que solo ella sabe, es un «Pendiente de ti»: `pendiente: true`, sin opciones, sin `con_no` y sin `importancia`. Tiene un solo botón, `recomienda` (por defecto «Hecho»); la persona lo marca hecho o te contesta con sus palabras.',
+    '- Si no hay nada que elegir, sino algo que solo puede hacer una persona (probar en su móvil, rehacer una versión, firmar algo) o una pregunta abierta que solo ella sabe, es un «Pendiente de ti»: `pendiente: true`, sin opciones, sin `con_no` y sin `importancia`. Tiene un solo botón, `recomienda` (por defecto «Hecho»); la persona lo marca hecho o te contesta con sus palabras. Su `pregunta` dice lo que le pides, en imperativo y sin interrogación: «Prueba la beta en tu móvil», nunca «¿Pruebas la beta?», que no deja claro quién lo hace. Solo una pregunta abierta lleva interrogación.',
   ].join('\n');
 }
 

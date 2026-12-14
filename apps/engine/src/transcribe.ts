@@ -8,8 +8,8 @@ import { Refusal } from './connections';
 import { log } from './log';
 
 export interface Transcriber {
-  /** The note's text, '' when nobody spoke. */
-  transcribe(audio: Uint8Array, mimeType: string): Promise<string>;
+  /** The note's text, '' when nobody spoke. `history`: an imported note, which nobody is waiting for (liveFirst). */
+  transcribe(audio: Uint8Array, mimeType: string, opts?: { history?: boolean }): Promise<string>;
 }
 
 /**
@@ -98,6 +98,45 @@ export function vertexTranscriber(opts: { project: string; model: string; reques
       }
       const parts = (res.data as { candidates?: { content?: { parts?: { text?: string }[] } }[] })?.candidates?.[0]?.content?.parts ?? [];
       return parts.map((p) => p.text ?? '').join('').trim();
+    },
+  };
+}
+
+/**
+ * How long a note someone just spoke waits between tries while Google is over its quota a minute. In all under a
+ * minute: the app gives a dictated note two (ENGINE_TIMEOUT_MS.upload in services).
+ */
+export const LIVE_WAITS_MS = [2_000, 4_000, 8_000, 12_000, 15_000, 15_000];
+
+/** How long imported notes keep out of Google's way after a spoken one found it busy: its quota is counted by the minute. */
+export const LIVE_TURN_MS = 60_000;
+
+/**
+ * A note someone just spoke goes before an imported chat's (2026-12-14: an import of hundreds took the whole quota,
+ * and a note dictated on a decision was refused four times). Busy, the spoken one is tried again by itself, and
+ * meanwhile the imported ones are told `provider_busy` without asking Google; the import screen waits and sends them
+ * again. Kept in memory, so it holds within one instance of the engine; on another, the tries alone do.
+ */
+export function liveFirst(inner: Transcriber, opts: { wait?: (ms: number) => Promise<void>; now?: () => number } = {}): Transcriber {
+  const wait = opts.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const now = opts.now ?? Date.now;
+  let liveUntil = 0;
+  return {
+    async transcribe(audio, mimeType, { history = false } = {}) {
+      if (history) {
+        if (now() < liveUntil) throw new Refusal(503, 'provider_busy', 'a spoken note goes first');
+        return inner.transcribe(audio, mimeType, { history });
+      }
+      for (const ms of LIVE_WAITS_MS) {
+        try {
+          return await inner.transcribe(audio, mimeType);
+        } catch (e) {
+          if (!(e instanceof Refusal) || e.code !== 'provider_busy') throw e;
+          liveUntil = now() + LIVE_TURN_MS;
+          await wait(ms);
+        }
+      }
+      return inner.transcribe(audio, mimeType);
     },
   };
 }

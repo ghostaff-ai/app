@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Refusal } from '../src/connections';
-import { audioType, MAX_AUDIO_BYTES, NoteLimiter, readAudio, vertexTranscriber } from '../src/transcribe';
+import { audioType, LIVE_TURN_MS, LIVE_WAITS_MS, liveFirst, MAX_AUDIO_BYTES, NoteLimiter, readAudio, vertexTranscriber } from '../src/transcribe';
 
 describe('audioType', () => {
   it('takes only audio, as its bare type', () => {
@@ -112,5 +112,55 @@ describe('vertexTranscriber', () => {
       { severity: 'WARNING', message: 'engine.transcribe.vertex.failed', status: 'timeout', mimeType: 'audio/webm', bytes: 3 },
     ]);
     warn.mockRestore();
+  });
+});
+
+describe('liveFirst', () => {
+  const busy = () => new Refusal(503, 'provider_busy', 'Vertex AI answered 429');
+  const audio = new Uint8Array([1]);
+
+  it('tries a spoken note again while Google is busy, and gives its text', async () => {
+    const waits: number[] = [];
+    let calls = 0;
+    const t = liveFirst({ transcribe: async () => { if (++calls < 4) throw busy(); return 'Hola'; } }, { wait: async (ms) => void waits.push(ms) });
+    expect(await t.transcribe(audio, 'audio/mp4')).toBe('Hola');
+    expect(waits).toEqual(LIVE_WAITS_MS.slice(0, 3));
+  });
+
+  it('says it is busy after the last try, within the two minutes the app waits', async () => {
+    let calls = 0;
+    const t = liveFirst({ transcribe: async () => { calls += 1; throw busy(); } }, { wait: async () => {} });
+    await expect(t.transcribe(audio, 'audio/mp4')).rejects.toMatchObject({ status: 503, code: 'provider_busy' });
+    expect(calls).toBe(LIVE_WAITS_MS.length + 1);
+    expect(LIVE_WAITS_MS.reduce((a, b) => a + b)).toBeLessThanOrEqual(60_000);
+  });
+
+  it('does not try again what would fail the same', async () => {
+    let calls = 0;
+    const t = liveFirst({ transcribe: async () => { calls += 1; throw new Refusal(502, 'provider_unavailable', 'no'); } }, { wait: async () => {} });
+    await expect(t.transcribe(audio, 'audio/mp4')).rejects.toMatchObject({ code: 'provider_unavailable' });
+    expect(calls).toBe(1);
+  });
+
+  it('keeps imported notes away from Google for a minute after a spoken one found it busy, and only then', async () => {
+    let now = 0;
+    let full = false;
+    const asked: string[] = [];
+    const t = liveFirst(
+      { transcribe: async (_a, _t, o) => { asked.push(o?.history ? 'imported' : 'spoken'); if (full) { full = false; throw busy(); } return 'x'; } },
+      { wait: async () => {}, now: () => now },
+    );
+    const imported = () => t.transcribe(audio, 'audio/mp4', { history: true });
+    // An imported note that finds it busy is the import screen's to send again: no tries here, and no turn taken.
+    full = true;
+    await expect(imported()).rejects.toMatchObject({ code: 'provider_busy' });
+    expect(await imported()).toBe('x');
+    full = true;
+    await t.transcribe(audio, 'audio/mp4');
+    asked.length = 0;
+    await expect(imported()).rejects.toMatchObject({ code: 'provider_busy' });
+    expect(asked).toEqual([]);
+    now = LIVE_TURN_MS;
+    expect(await imported()).toBe('x');
   });
 });
