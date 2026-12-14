@@ -49,7 +49,7 @@ describe('an action in the deck', () => {
     await render(<DecisionDeck cards={[card]} onMove={onMove} top={0} onClose={jest.fn()} />);
     expect(screen.getByText('texto: Hola a todos')).toBeTruthy();
     expect(screen.getByText('Al aprobarlo se hace enseguida y no se puede deshacer.')).toBeTruthy();
-    expect(screen.getByTestId('asker-line')).toHaveTextContent('Redes pide tu OK · 1 de 1');
+    expect(screen.getByTestId('asker-line')).toHaveTextContent('Redes');
     expect(screen.getByTestId('choice-ok')).toHaveTextContent('Aprobar');
     fireEvent.press(screen.getByTestId('choice-no'));
     await waitFor(() => expect(onMove).toHaveBeenCalledWith(card, 'no', undefined, {}), { timeout: 3000 });

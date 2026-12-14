@@ -79,10 +79,10 @@ jest.mock('expo-haptics', () => ({
 }));
 
 describe('the deck in focus', () => {
-  it('shows the top card whole, where it is in the queue, and leaves to Equipo with «×»', async () => {
+  it('shows the top card whole, with just who asks beside it, and leaves to Equipo with «×»', async () => {
     const onClose = jest.fn();
-    await render(<DecisionDeck cards={[d('a'), d('b')]} done={1} onMove={jest.fn()} top={0} onClose={onClose} />);
-    expect(screen.getByTestId('asker-line')).toHaveTextContent('Finanzas te pregunta · 2 de 3');
+    await render(<DecisionDeck cards={[d('a'), d('b')]} onMove={jest.fn()} top={0} onClose={onClose} />);
+    expect(screen.getByTestId('asker-line')).toHaveTextContent('Finanzas');
     expect(screen.getByText('Por qué a')).toBeTruthy();
     expect(screen.getByText('Más margen.')).toBeTruthy();
     expect(screen.queryByText('¿b?')).toBeNull();
@@ -91,7 +91,7 @@ describe('the deck in focus', () => {
   });
 
   it('floats its buttons over the page with no band behind them', async () => {
-    await render(<DecisionDeck cards={[d('a')]} done={0} onMove={jest.fn()} top={0} onClose={jest.fn()} />);
+    await render(<DecisionDeck cards={[d('a')]} onMove={jest.fn()} top={0} onClose={jest.fn()} />);
     expect(screen.getByTestId('float-clear')).toBeTruthy();
   });
 
@@ -114,9 +114,9 @@ describe('the deck in focus', () => {
 
   it('asks a person to do something with one button, «Hecho», and no «No»', async () => {
     const onMove = jest.fn();
-    const todo = d('t', { toDo: true, recommendation: 'Hecho', ifYes: 'Subo la versión a beta.', ifNo: null, question: '¿Pruebas la beta en tu móvil?' });
+    const todo = d('t', { toDo: true, recommendation: 'Hecho', ifYes: 'Subo la versión a beta.', ifNo: null, question: 'Prueba la beta en tu móvil' });
     await render(<DecisionDeck cards={[todo]} onMove={onMove} top={0} onClose={jest.fn()} />);
-    expect(screen.getByTestId('asker-line')).toHaveTextContent('Finanzas te pide · 1 de 1');
+    expect(screen.getByTestId('asker-line')).toHaveTextContent('Finanzas');
     expect(screen.queryByTestId('pick-line')).toBeNull();
     expect(screen.queryByTestId('choice-no')).toBeNull();
     expect(screen.getByText('Cuando esté hecho')).toBeTruthy();
@@ -219,18 +219,16 @@ describe('useDeck', () => {
     await act(() => result.current.act(result.current.cards[0]!, 'next'));
     expect(result.current.cards.map((c) => c.id)).toEqual(['b', 'c', 'a']);
     expect(result.current.last?.kind).toBe('next');
-    expect(result.current.done).toBe(0);
     await act(() => result.current.undo());
     expect(result.current.cards.map((c) => c.id)).toEqual(['a', 'b', 'c']);
   });
 
-  it('answers with the words given, and counts the card as done', async () => {
+  it('answers with the words given, and the card leaves the deck', async () => {
     const { result } = await renderHook(() => useDeck('o', 'u'));
     await waitFor(() => expect(result.current.cards).toHaveLength(3));
     const top = result.current.cards[0]!;
     await act(() => result.current.act(top, 'no', undefined, { note: 'Mejor en enero' }));
     expect(mockAnswerWithWords).toHaveBeenCalledWith({ url: 'http://engine' }, top, 'no', undefined, { note: 'Mejor en enero' });
     expect(result.current.cards.map((c) => c.id)).toEqual(['b', 'c']);
-    expect(result.current.done).toBe(1);
   });
 });

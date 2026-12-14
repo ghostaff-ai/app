@@ -26,11 +26,13 @@ name: An owner answers the decisions her agent left in the record, and changes o
 - tapOn: "Decisiones"
 # The card in focus: what it takes to answer; the rest is under «Saber más» (card-media.md).
 - extendedWaitUntil:
-    visible: ".*te pregunta · 1 de 2"
+    visible:
+      id: "asker-line"
     timeout: 20000
 - assertVisible: ".*Abrimos los domingos de diciembre.*"
 - assertVisible: "Con el sí"
 - assertVisible: "Publico el horario y pido un turno más."
+- assertVisible: "Saber más"
 - assertVisible: ".*Abrir los domingos.*"
 # A pull down from the top passes it to the end of today's queue.
 - swipe:

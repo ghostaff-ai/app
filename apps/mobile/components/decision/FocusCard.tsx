@@ -6,7 +6,7 @@ import { type AccessibilityActionEvent, type AccessibilityActionInfo, ActivityIn
 import { AskBox } from '@/components/card/AskBox';
 import { CardBody } from '@/components/decision/CardBody';
 import { FocusTheme } from '@/components/FocusTheme';
-import { Icon, X } from '@/components/icons';
+import { CaretDown, Icon, X } from '@/components/icons';
 import { StakesReveal } from '@/components/StakesReveal';
 import { Button, ErrorText } from '@/components/ui';
 import { type BarButton, barOf, type Choice, IN_WORDS } from '@/lib/deck';
@@ -20,13 +20,12 @@ import { chatOf } from '@/lib/writeAboutCard';
 
 // A card in focus (empresa-equipo-decision.md, decisions 6 and 9; version C): dark whatever the
 // phone says, everything about it in one scroll (CardBody), and floating over it, always in reach of
-// the thumb, three round buttons: «No», write to the agent, and the pick. The page stays visible around
-// them, with no band behind (Álvaro, 2026-12-09); only the words among them get a backdrop of their own. The same view in the deck
+// the thumb, three round buttons: «No», write to the agent, and the pick, with «Saber más» under them. The page stays
+// visible around them, with no band behind (Álvaro, 2026-12-09); only the words among them get a backdrop of their own. The same view in the deck
 // (DecisionDeck, which adds the gestures) and on a card's own screen (DecisionView, CardView).
 
 export function FocusCard({
   card,
-  position,
   asked,
   streak,
   top,
@@ -46,7 +45,6 @@ export function FocusCard({
   ghostRef,
 }: {
   card: Decision;
-  position?: { i: number; n: number };
   asked?: boolean;
   streak?: number | null;
   /** The room above the top row: the status bar, or the web's floating tab bar. */
@@ -89,6 +87,9 @@ export function FocusCard({
   const [failed, setFailed] = useState<string | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
   const page = useRef<Scroller>(null);
+  // Where what is under «Saber más» starts; once the page has moved toward it, the button has done its job.
+  const fold = useRef(0);
+  const [down, setDown] = useState(false);
   // The box for words makes the footer taller while it is open: the first view keeps its height.
   const writingRef = useRef(writing);
   writingRef.current = writing;
@@ -145,6 +146,10 @@ export function FocusCard({
       setSheet(false);
       setHeld(c);
     } else void send(c);
+  };
+  const scrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    setDown(e.nativeEvent.contentOffset.y > 48);
+    onScroll?.(e);
   };
   const press = (b: BarButton) => (b.choice ? choose(b.choice) : setSheet(true));
   const off = !!busy || sending;
@@ -214,11 +219,27 @@ export function FocusCard({
                 button={bar.right}
                 busy={busy === bar.right.key}
                 disabled={off || (isRule && bar.right.key === 'ok' && !signed.trim())}
+                hint={inWords && !card.toDo && bar.right.primary ? `Es lo que te recomienda ${name}` : undefined}
                 wide={wide}
                 onPress={() => press(bar.right)}
               />
             ) : null}
           </View>
+        </View>
+      )}
+      {/* Under the buttons (Álvaro, 2026-12-14). Scrolled, it goes unseen but keeps its place, so nothing above it moves. */}
+      {held || writing ? null : (
+        <View pointerEvents={down ? 'none' : 'auto'} className="mt-1 items-center" style={{ opacity: down ? 0 : 1 }} accessibilityElementsHidden={down} importantForAccessibility={down ? 'no-hide-descendants' : 'auto'}>
+          <Pressable
+            testID="card-more"
+            accessibilityRole="button"
+            onPress={() => page.current?.scrollTo({ y: fold.current, animated: true })}
+            className="min-h-11 flex-row items-center gap-1.5 rounded-full px-4 active:opacity-60"
+            style={{ backgroundColor: `${DARK.surface}F0` }}
+          >
+            <Text className="text-footnote font-semibold text-muted">Saber más</Text>
+            <Icon icon={CaretDown} size={14} color={DARK.muted} weight="bold" />
+          </Pressable>
         </View>
       )}
       {/* The toast brings its own backdrop, and its row needs the footer's whole width. */}
@@ -242,11 +263,10 @@ export function FocusCard({
           </Pressable>
         ) : null}
       </View>
-      <KeyboardFloat clear footer={footer} refreshControl={refreshControl} onScroll={onScroll} onRoom={keepRoom} scrollRef={page}>
+      <KeyboardFloat clear footer={footer} refreshControl={refreshControl} onScroll={scrolled} onRoom={keepRoom} scrollRef={page}>
         <View style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
           <CardBody
             card={card}
-            position={position}
             asked={asked}
             signed={signed}
             onSigned={canAnswer ? setSigned : undefined}
@@ -256,7 +276,9 @@ export function FocusCard({
             onAction={onAction}
             ghostRef={ghostRef}
             room={room}
-            onMore={(y) => page.current?.scrollTo({ y, animated: true })}
+            onFace={(h) => {
+              fold.current = h;
+            }}
           />
         </View>
       </KeyboardFloat>
@@ -289,13 +311,14 @@ function Backed({ children, wide }: { children: ReactNode; wide?: boolean }) {
  * A round answer button for the thumb: a circle for a short word, a wider pill for an option's words. `wide` fills
  * its slot instead, so two of them side by side are the same size. Also a tray's (TrayDeck).
  */
-export function Round({ button, busy, disabled, wide, onPress }: { button: BarButton; busy: boolean; disabled: boolean; wide?: boolean; onPress: () => void }) {
+export function Round({ button, busy, disabled, wide, hint, onPress }: { button: BarButton; busy: boolean; disabled: boolean; wide?: boolean; hint?: string; onPress: () => void }) {
   const c = usePalette();
   return (
     <Pressable
       testID={`choice-${button.key}`}
       accessibilityRole="button"
       accessibilityLabel={button.accessibilityLabel}
+      accessibilityHint={hint}
       accessibilityState={{ disabled, busy }}
       onPress={disabled ? undefined : onPress}
       className={`h-[72px] items-center justify-center rounded-full px-4 ${wide ? 'w-full max-w-[150px]' : 'min-w-[72px] max-w-[150px]'} ${button.primary ? 'bg-accent' : 'border-[1.5px] border-raised bg-card'} ${disabled ? 'opacity-40' : 'active:opacity-70'}`}

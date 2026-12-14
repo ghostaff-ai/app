@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { FocusCard } from '@/components/decision/FocusCard';
 import { FocusTheme } from '@/components/FocusTheme';
-import { GHOST_BOX, GlowingGhost } from '@/components/ghost/GlowingGhost';
+import { CARD_GHOST_BOX, GlowingGhost } from '@/components/ghost/GlowingGhost';
 import { answeredLabel, barOf, canSwipe, type Choice, SWIPE_DISTANCE, swipeRight } from '@/lib/deck';
 import { newTouch, onMedia } from '@/lib/mediaTouch';
 import { selection, tap } from '@/lib/haptics';
@@ -88,7 +88,6 @@ function useGesturesLearned(): [boolean, () => void] {
 
 export function DecisionDeck({
   cards,
-  done = 0,
   asked,
   onMove,
   toast,
@@ -97,8 +96,6 @@ export function DecisionDeck({
   onClose,
 }: {
   cards: Decision[];
-  /** How many cards left the deck this visit: the top one is «done + 1 de done + cards». */
-  done?: number;
   /** The cards the person wrote to their agent about. */
   asked?: ReadonlySet<string>;
   onMove: (d: Decision, kind: DeckMove['kind'], option?: string, words?: AnswerWords) => void;
@@ -172,8 +169,8 @@ export function DecisionDeck({
       void Promise.all([windowBox(ghostRef.current), windowBox(cardRef.current)]).then(([g, c]) => {
         const { w } = size.current;
         const x = g && c ? g.x - c.x + g.w / 2 : w / 2;
-        const y = g && c ? g.y - c.y + g.h / 2 : top + 44 + GHOST_BOX / 2;
-        setFolding({ ghost: askerOf(d).ghost, x, y: Math.max(y, top + GHOST_BOX / 2), done: moved });
+        const y = g && c ? g.y - c.y + g.h / 2 : top + 44 + CARD_GHOST_BOX / 2;
+        setFolding({ ghost: askerOf(d).ghost, x, y: Math.max(y, top + CARD_GHOST_BOX / 2), done: moved });
       });
       return;
     }
@@ -284,7 +281,6 @@ export function DecisionDeck({
         <Animated.View ref={cardRef} style={{ flex: 1, transform: [{ translateX: pan.x }, { translateY: pan.y }, { rotate }] }}>
           <FocusCard
             card={card}
-            position={{ i: done + 1, n: done + cards.length }}
             asked={!!asked?.has(card.id)}
             top={top}
             onClose={onClose}
@@ -316,9 +312,9 @@ export function DecisionDeck({
           pointerEvents="none"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={{ position: 'absolute', left: folding.x - GHOST_BOX / 2, top: folding.y - GHOST_BOX / 2, opacity: ghostShown }}
+          style={{ position: 'absolute', left: folding.x - CARD_GHOST_BOX / 2, top: folding.y - CARD_GHOST_BOX / 2, opacity: ghostShown }}
         >
-          <GlowingGhost ghost={folding.ghost} happy={happy} />
+          <GlowingGhost ghost={folding.ghost} size={CARD_GHOST_BOX} happy={happy} />
         </Animated.View>
       ) : null}
     </FocusTheme>
