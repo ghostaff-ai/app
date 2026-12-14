@@ -2,7 +2,7 @@
 
 **Priority:** high — they are the last thing that keeps Órdago's Telegram group alive
 **Gate:** none
-**Next:** Álvaro makes the key for Órdago's monitoring in the app; then `notify-gateway` (homelab) sends the serious failures to Desarrollo's chat as well as to Telegram
+**Next:** Orgánico's tray item for a story uploaded by hand (`ordago-app/business`), then Finanzas's and Comercial's lines; meanwhile see the first real «Fallo grave» and the Releaser's first aviso arrive
 
 **Goal:** nobody at Órdago needs the Telegram group: each notice is dropped, becomes part of an agent's own work, or reaches a person from Ghostaff.
 
@@ -28,13 +28,13 @@ Approved by Álvaro on 2026-12-14 («go»), the table as it stands.
 
 ## What has to be built
 
-1. [ ] **In Ghostaff, one thing: an outside event fires an agent's aviso**, the «outside event» that [agent-pings.md](agent-pings.md) left for later. No model runs.
+1. [x] **In Ghostaff, one thing: an outside event fires an agent's aviso**, the «outside event» that [agent-pings.md](agent-pings.md) left for later. No model runs.
    - **The key:** the owner's keys of `answer_keys` take one more scope, `aviso:<agent id>/<aviso key>`, checked by `create_answer_key` against `agent_avisos`. The same screen lists, makes and revokes them («Claves de lectura» gets a wider name: a key may now also fire an aviso). A key fires only what its scope names.
    - **The call:** `POST /avisos` with the key: `agent`, `aviso`, `text`, an optional link and the sender's own id for the event. The same id twice posts once. A recovery («ya no falla») posts without a push.
    - **The message** lands in the agent's chat and says which system sent it, so nobody takes it for the agent's words. The push says only the aviso's label, as every aviso.
    - If Ghostaff is down the sender keeps it and retries.
    - **Built 2026-12-14** (`apps/engine/src/outsideAvisos.ts`, `20261214400000_outside_avisos.sql`; the contract is in [architecture.md](../../architecture.md)).
-   - Then Desarrollo's aviso «Fallo grave», its key in the home server's vault, and `notify-gateway` sending there as well as to Telegram.
+   - **Live 2026-12-14:** Desarrollo's aviso «Fallo grave» on the beta; Álvaro's key «Monitorización de Órdago», allowed only that aviso, in homelab's sops store (`notify_ghostaff_keys.ordago`, homelab #460); `notify-gateway` fires it for each critical alert of channel `ordago` except `budget:*`, and each recovery without a push (homelab #459), deployed the same day. A quiet test message («prueba-conexion-2026-12-14») reached Desarrollo's chat.
 2. [x] **The Releaser's avisos** «Versión en beta» and «Versión en producción» (2026-12-14). The legacy runner can fire them: the database takes `<aviso>` out of any agent message. Their rows are on the beta, and its README (`ordago-app/business` 3b36ea9) says when to use each, and `te_necesita` for a release that stops. Left: see the first one arrive.
 3. [ ] **In Órdago's business repo:** Orgánico's tray item for a story by hand, Finanzas's and Comercial's lines, and the read access each one lacks.
 4. [ ] **The old road:** a week with both, compared notice by notice; then `ordago`'s channels go from `notify-channels.yml` and the group is archived.
