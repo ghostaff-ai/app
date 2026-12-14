@@ -389,12 +389,13 @@ enabled = false
 # domain = "example.clerk.accounts.dev"
 
 # Supabase Auth as an OAuth 2.1 server, so a person's own tools (Claude Code) sign in as them to the
-# engine's /mcp (docs/plans/ongoing/use-from-your-own-tools.md). Clients register themselves, as MCP asks;
-# the person approves each on the app's /autorizar screen. Beta and production set the same in the dashboard.
+# engine's /mcp (docs/plans/ongoing/use-from-your-own-tools.md). Each client is registered by hand: open
+# registration would let anyone phish with an app called «Claude Code». The person approves it on the app's
+# /autorizar screen. Beta and production set the same in the dashboard.
 [auth.oauth_server]
 enabled = true
 authorization_url_path = "/autorizar"
-allow_dynamic_registration = true
+allow_dynamic_registration = false
 
 [edge_runtime]
 # No edge functions yet; the engine runs on Cloud Run Jobs.
