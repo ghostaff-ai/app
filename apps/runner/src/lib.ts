@@ -20,7 +20,20 @@ export interface RunSpec {
    * The record: cloned from `cloneUrl` (GitHub, or our record store on the VPC) with `token` as the
    * password of `username`. The token is new for this run (never cached or shared); renew it at `expiresAt`.
    */
-  record: { repo: string; cloneUrl: string; username: string; token: string; expiresAt: string };
+  record: {
+    repo: string;
+    cloneUrl: string;
+    username: string;
+    token: string;
+    expiresAt: string;
+    /**
+     * The agent sees only these paths of the record, in a view root builds for it (sparse.ts), and holds no
+     * credential for it: root replays its commits at the end. Absent or null: the whole record, as before.
+     */
+    paths?: string[] | null;
+    /** With `paths`: what of them the agent may change; a commit that changes anything else is not pushed. */
+    writes?: string[] | null;
+  };
   /**
    * The other repos the agent may use, each cloned into `~/repos/<dir>` with its own token (read-only unless
    * `write`): GitHub only. Absent from an engine older than them: none.
@@ -49,6 +62,8 @@ export interface RunSpec {
    * them at POST /runs/:id/tools and serve them to Claude Code. Absent from an engine older than them: none.
    */
   accountTools?: boolean;
+  /** Serve Claude Code a headless browser (browser.ts). Absent from an engine older than it: none. */
+  browser?: boolean;
 }
 
 /** One of the organisation's secrets: Claude Code gets `value` as the variable `env`. */
@@ -180,6 +195,14 @@ function isGoogle(g: unknown): boolean {
   );
 }
 
+/**
+ * One record path: relative, no `..`, no `.git`, no empty segment, nothing a shell or git would read as a pattern
+ * or an option. The same rule as @ghostaff/shared parseRecordPaths; a `!` in front excludes.
+ */
+const SAFE_PATH = /^(?!\/)(?!-)(?!.*(?:^|\/)\.\.?(?:\/|$))(?!.*(?:^|\/)\.git(?:\/|$))(?!.*\/\/)[A-Za-z0-9._\-/áéíóúñÁÉÍÓÚÑ]+$/;
+const isRecordPaths = (v: unknown) =>
+  v === undefined || v === null || (Array.isArray(v) && v.length > 0 && v.every((p) => typeof p === 'string' && SAFE_PATH.test(p.startsWith('!') ? p.slice(1) : p)));
+
 /** The spec as the engine sent it, checked: nothing in it reaches a command line unchecked. */
 export function readSpec(body: unknown): RunSpec {
   const b = (body ?? {}) as Record<string, unknown>;
@@ -202,6 +225,10 @@ export function readSpec(body: unknown): RunSpec {
     isGoogle(b.google) &&
     isSecrets(b.secrets) &&
     (b.accountTools === undefined || typeof b.accountTools === 'boolean') &&
+    (b.browser === undefined || typeof b.browser === 'boolean') &&
+    isRecordPaths(record.paths) &&
+    isRecordPaths(record.writes) &&
+    (record.paths === undefined || record.paths === null) === (record.writes === undefined || record.writes === null) &&
     (b.resume === undefined || b.resume === null || (typeof (b.resume as { prompt?: unknown }).prompt === 'string' && (b.resume as { prompt: string }).prompt.length > 0));
   if (!ok) throw new Error('the engine sent a spec this runner cannot read');
   return b as unknown as RunSpec;
@@ -209,14 +236,19 @@ export function readSpec(body: unknown): RunSpec {
 
 /**
  * `claude -p`'s arguments: the agent's model, tools and turns, never asking, every event as JSON. With
- * `mcpConfigPath`, the run's connected accounts' tools too (accountTools.ts), every one of them allowed.
+ * `mcpConfigPath`, the tools of the MCP servers it names too (the accounts', accountTools.ts; the browser, browser.ts),
+ * every one of them allowed.
  */
-export function claudeArgs(spec: Pick<RunSpec, 'model' | 'tools' | 'maxTurns'>, mcpConfigPath?: string | null): string[] {
+export function claudeArgs(
+  spec: Pick<RunSpec, 'model' | 'tools' | 'maxTurns'>,
+  mcpConfigPath?: string | null,
+  mcpServers: string[] = mcpConfigPath ? [MCP_SERVER_NAME] : [],
+): string[] {
   return [
     '-p',
     '--model', spec.model,
     '--permission-mode', 'dontAsk',
-    '--allowedTools', [...spec.tools, ...(mcpConfigPath ? [`mcp__${MCP_SERVER_NAME}`] : [])].join(','),
+    '--allowedTools', [...spec.tools, ...(mcpConfigPath ? mcpServers.map((s) => `mcp__${s}`) : [])].join(','),
     '--max-turns', String(spec.maxTurns),
     '--output-format', 'stream-json',
     '--verbose',
@@ -555,4 +587,13 @@ export function leftWork(author: { name: string; email: string }, recordLog: str
       .map((chunk) => chunk.split('\n'))
       .filter(([head]) => head === `${author.name}\x00${author.email}`);
   return own(recordLog).some(([, ...files]) => files.some((f) => f.trim() !== '')) || repoLogs.some((log) => own(log).length > 0);
+}
+
+/**
+ * Whether a request to one of the runner's servers on 127.0.0.1 was made to that address: a page in the agent's
+ * browser can make its own name point at 127.0.0.1 (DNS rebinding) and then read the answers, but its requests
+ * still carry its own name as Host.
+ */
+export function isLoopbackHost(host: string | undefined, port: number): boolean {
+  return host === `127.0.0.1:${port}` || host === `localhost:${port}`;
 }

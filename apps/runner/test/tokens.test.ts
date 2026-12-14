@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { get as httpGet } from 'node:http';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { credentialKeyOf } from '../src/lib';
@@ -18,6 +19,17 @@ function helper(port: number, request: string): Promise<string> {
   });
 }
 
+/** A request to the runner's local server as a page in the agent's browser would make it after DNS rebinding: its own Host. */
+function asPage(port: number, path: string, host: string): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = httpGet({ host: '127.0.0.1', port, path, headers: { host } }, (res) => {
+      let body = '';
+      res.on('data', (d) => (body += d));
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+    });
+    req.on('error', reject);
+  });
+}
 const ask = (host: string, path: string, protocol = 'https') => `protocol=${protocol}\nhost=${host}\npath=${path}\n\n`;
 
 function credentials(now: number) {
@@ -101,6 +113,23 @@ describe('the run’s repo tokens for git', () => {
     const server = await serveTokens(map, () => {}, (e) => errors.push(e), () => now);
     try {
       expect(await helper(server.port, ask('github.com', 'ordago-app/ordago-apps.git'))).toBe('username=x-access-token\npassword=ghs_apps\n');
+    } finally {
+      server.close();
+    }
+  });
+});
+
+describe('a page in the agent’s browser', () => {
+  it('gets nothing from the tokens’ server under another name (DNS rebinding)', async () => {
+    const now = Date.parse('2026-11-21T10:00:00Z');
+    const server = await serveTokens(credentials(now).map, () => {}, () => {}, () => now);
+    try {
+      const q = `/token?${new URLSearchParams({ protocol: 'https', host: 'github.com', path: 'ordago-app/business.git' })}`;
+      const evil = await asPage(server.port, q, `evil.example:${server.port}`);
+      expect(evil.status).toBe(421);
+      expect(evil.body).not.toContain('ghs_record');
+      expect((await asPage(server.port, '/gh?repo=ordago-app/business', `evil.example:${server.port}`)).status).toBe(421);
+      expect((await asPage(server.port, q, `127.0.0.1:${server.port}`)).body).toContain('ghs_record');
     } finally {
       server.close();
     }

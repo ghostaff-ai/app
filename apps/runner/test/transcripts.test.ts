@@ -1,3 +1,4 @@
+import { get as httpGet } from 'node:http';
 import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { main as cli } from '../src/cli';
@@ -118,6 +119,19 @@ describe('earlier runs, through the runner (pastRuns.ts) and the agent’s comma
     }
     return Response.json({ error: 'not_allowed', message: 'solo puedes leer tus propias ejecuciones' }, { status: 403 });
   };
+
+  it('a page in the agent’s browser under another name (DNS rebinding) gets nothing', async () => {
+    const s = await serve(async () => new Response(JSON.stringify({ runs: [] })));
+    const port = Number(new URL(s.url).port);
+    const evil = await new Promise<number>((resolve, reject) =>
+      httpGet({ host: '127.0.0.1', port, path: '/runs?agent=empleo', headers: { host: `evil.example:${port}` } }, (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      }).on('error', reject),
+    );
+    expect(evil).toBe(421);
+    expect(s.asked).toEqual([]);
+  });
 
   it('lists an agent’s runs: the runner asks the engine, the agent never holds the nonce', async () => {
     const s = await serve(engine);

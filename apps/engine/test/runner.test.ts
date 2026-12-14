@@ -27,6 +27,8 @@ import {
   ACCOUNT_REFUSED,
   ACCOUNTS_REFUSED,
   RESUME_PROMPT,
+  RUNNER_PUSHES,
+  resumePrompt,
   RESUMED_AFRESH,
   type RunnerAgent,
   type RunnerStore,
@@ -81,6 +83,9 @@ const spec = (a: ChatAgent, over: Partial<RunnerAgent> = {}): RunnerAgent => ({
   size: 'standard',
   maxRunsPerDay: null,
   ci: null,
+  browser: false,
+  recordPaths: null,
+  companyPaths: [],
   ...over,
 });
 
@@ -2948,5 +2953,80 @@ describe('an agent waits on a GitHub Actions run (agent-wake-ups.md, step 3)', (
     expect(await startWaited(t.chatDeps, t.jobDeps)).toBe(0);
     expect(t.launched).toHaveLength(1);
     expect(t.waitRows.get(LEGAL)).toEqual({ at: '2026-11-21T14:00:00.000Z', note: 'n', run: { repo: APPS, id: 77 } });
+  });
+});
+
+describe('a browser, a record in part and company paths (browser-on-the-runner.md)', () => {
+  const specOf = async (over: Partial<RunnerAgent>) => {
+    const t = setup();
+    Object.assign(t.agents.get(LEGAL)!, over);
+    await t.ask();
+    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+    return (await t.fetchSpec(run!, nonce!)).json();
+  };
+
+  it('an agent without them gets no browser, the whole record, and the old memory rule', async () => {
+    const s = await specOf({});
+    expect(s.browser).toBe(false);
+    expect(s.record.paths).toBeNull();
+    expect(s.prompt).toContain('No la cambias');
+    expect(s.prompt).not.toContain('El push lo hace el runner');
+  });
+
+  it('gives the browser and the record paths to an agent that has them, and tells it the runner pushes', async () => {
+    const s = await specOf({ browser: true, recordPaths: ['cv/', '!cv/recibidos/'] });
+    expect(s.browser).toBe(true);
+    expect(s.record.paths.slice(0, 2)).toEqual(['cv/', '!cv/recibidos/']);
+    expect(s.prompt).toContain('El push lo hace el runner al acabar: no hagas push.');
+  });
+
+  it('sees its paths plus its own memory, folder, decisions and the record’s AGENTS.md, and writes only what it may', async () => {
+    const s = await specOf({ recordPaths: ['cv/', '!cv/recibidos/', 'memoria/empresa/trabajo/', 'memoria/empresa/perfil.md'], companyPaths: ['trabajo/'] });
+    expect(s.record.paths).toEqual(['cv/', '!cv/recibidos/', 'memoria/empresa/trabajo/', 'memoria/empresa/perfil.md', 'memoria/agentes/legal/', 'agentes/legal/', 'por-decidir/', 'AGENTS.md']);
+    expect(s.record.writes).toEqual(['cv/', 'memoria/empresa/trabajo/', '!cv/recibidos/', 'memoria/agentes/legal/', 'agentes/legal/', 'por-decidir/']);
+    expect((await specOf({})).record.writes).toBeNull();
+  });
+
+  it('a run that sees only its paths is never told to push, nor to read what it does not have', async () => {
+    const s = await specOf({ recordPaths: ['cv/'] });
+    expect(s.prompt).not.toMatch(/commit y push|haz push|y push/);
+    expect(s.prompt).toContain(RUNNER_PUSHES);
+    expect(s.prompt).not.toContain('también la lees al empezar');
+    expect(resumePrompt(true)).toContain('En el registro no haces push: lo hace el runner al acabar.');
+    expect(resumePrompt(true)).not.toContain('sin commit o sin push');
+    expect(resumePrompt(false)).toBe(RESUME_PROMPT);
+  });
+
+  it('tells a non-main agent with company paths what of memoria/empresa/ it may write, and that the rest it does not', async () => {
+    const s = await specOf({ companyPaths: ['trabajo/', 'respuestas.md'] });
+    expect(s.prompt).toContain('Puedes escribir en `memoria/empresa/trabajo/` y `memoria/empresa/respuestas.md`');
+    expect(s.prompt).toContain('el resto de `memoria/empresa/` no lo cambias');
+    expect(s.prompt).not.toContain(`No escribas en memoria/empresa/:`);
+  });
+});
+
+describe('the company memory of a run that sees only its paths (browser-on-the-runner.md)', () => {
+  const note = (path: string, content: string): MemoryFile => ({ path, content, sha: 's', updatedAt: '2026-12-01T10:00:00Z', updatedBy: null });
+  const memoryOf = (stores: Record<string, MemoryFile[]>): MemoryDeps => ({
+    store: {
+      memoryIndex: async () => [],
+      memory: async () => null,
+      latestMemory: async (_org, place) => stores[place.agentId === null ? 'empresa' : place.slug] ?? [],
+      searchMemory: async () => [],
+      saveMemory: async () => {},
+      forgetMemory: async () => {},
+    },
+    repoFor: async () => ({}) as RecordRepo,
+    memberName: async () => 'Ana',
+  });
+
+  it('carries only the files in its paths, neither the others’ text nor their names', async () => {
+    const t = setup({ memory: memoryOf({ empresa: [note('trabajo/estrategia.md', 'Producto, remoto.\n'), note('salud.md', 'Datos de salud.\n'), note('finanzas.md', 'Cuentas.\n')] }) });
+    t.agents.get(LEGAL)!.recordPaths = ['memoria/empresa/trabajo/'];
+    await t.ask();
+    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+    const s = await (await t.fetchSpec(run!, nonce!)).json();
+    expect(s.prompt).toContain('<fichero ruta="memoria/empresa/trabajo/estrategia.md">\nProducto, remoto.\n</fichero>');
+    for (const hidden of ['salud.md', 'Datos de salud', 'finanzas.md', 'Cuentas.']) expect(s.prompt).not.toContain(hidden);
   });
 });

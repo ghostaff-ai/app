@@ -93,7 +93,7 @@ export function readManifest(text: string): Manifest | null {
 }
 
 /** A file the agent may have left, read by root only if it is a regular file (never a symlink) within `max`. */
-function readRegular(path: string, max: number): Buffer | null {
+export function readRegular(path: string, max: number): Buffer | null {
   let fd: number;
   try {
     fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);

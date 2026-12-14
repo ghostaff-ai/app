@@ -8,9 +8,11 @@ import { preReceiveHook } from '../src/recordHook';
 const ADMIN = 'ghostaff';
 const FINANZAS = 'agent-11111111111111111111111111111111';
 const SECRETARIA = 'agent-22222222222222222222222222222222';
+const EMPLEO = 'agent-44444444444444444444444444444444';
 const HOOK = preReceiveHook(ADMIN, [
-  { username: FINANZAS, slug: 'finanzas', writesCompany: false },
-  { username: SECRETARIA, slug: 'secretaria', writesCompany: true },
+  { username: FINANZAS, slug: 'finanzas', writesCompany: false, companyPaths: [] },
+  { username: SECRETARIA, slug: 'secretaria', writesCompany: true, companyPaths: [] },
+  { username: EMPLEO, slug: 'empleo', writesCompany: false, companyPaths: ['trabajo/', 'respuestas.md'] },
 ]);
 
 // A bare repo with the hook, as Forgejo keeps a record, and a clone to push from. A local push runs
@@ -127,5 +129,26 @@ describe('the record’s pre-receive hook', () => {
   it('refuses names it could not quote safely', () => {
     expect(() => preReceiveHook(ADMIN, [{ username: 'x;rm -rf /', slug: 'a', writesCompany: false }])).toThrow();
     expect(() => preReceiveHook(ADMIN, [{ username: FINANZAS, slug: '../x', writesCompany: false }])).toThrow();
+  });
+});
+
+describe('company paths (browser-on-the-runner.md)', () => {
+  it('lets an agent write the folders and files of memoria/empresa/ it was given', () => {
+    expect(push(EMPLEO, { 'memoria/empresa/trabajo/radar/2026-12-14.md': 'x\n' })).toBeNull();
+    expect(push(EMPLEO, { 'memoria/empresa/respuestas.md': 'x\n' })).toBeNull();
+  });
+
+  it('refuses the rest of memoria/empresa/, and names that only look like a given path', () => {
+    expect(push(EMPLEO, { 'memoria/empresa/salud.md': 'x\n' })).toContain('la memoria de la empresa');
+    expect(push(EMPLEO, { 'memoria/empresa/trabajo-viejo.md': 'x\n' })).toContain('la memoria de la empresa');
+    expect(push(EMPLEO, { 'memoria/empresa/respuestas.md.bak': 'x\n' })).toContain('la memoria de la empresa');
+  });
+
+  it('an agent with none still writes nothing of memoria/empresa/', () => {
+    expect(push(FINANZAS, { 'memoria/empresa/trabajo/a.md': 'x\n' })).toContain('la memoria de la empresa');
+  });
+
+  it('refuses to write a hook with an unsafe company path', () => {
+    expect(() => preReceiveHook(ADMIN, [{ username: EMPLEO, slug: 'empleo', writesCompany: false, companyPaths: ['a b; rm -rf /'] }])).toThrow();
   });
 });

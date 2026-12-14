@@ -51,11 +51,6 @@ export function readToolList(body: unknown): ListedTool[] {
   );
 }
 
-/** The MCP server config Claude Code reads (`--mcp-config`): the URL and the bearer, never an argument. */
-export function mcpConfig(server: { url: string; token: string }): string {
-  return JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: { type: 'http', url: server.url, headers: { Authorization: `Bearer ${server.token}` } } } });
-}
-
 const FAILED = 'La herramienta ha fallado. Prueba otra vez en un momento.';
 
 /**

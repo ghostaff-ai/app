@@ -8,6 +8,8 @@
 FROM node:22-slim
 
 ARG CLAUDE_CODE_VERSION=2.1.330
+# Playwright's MCP server, the browser of the agents that have one (src/browser.ts, browser-on-the-runner.md).
+ARG PLAYWRIGHT_MCP_VERSION=0.0.87
 ARG GOOGLE_CLOUD_CLI_VERSION=594.0.0-0
 ENV DEBIAN_FRONTEND=noninteractive \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
@@ -36,6 +38,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && find / -xdev -name '*\\*' -print -delete \
  && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+ && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install -g "@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}" \
  && npm cache clean --force
 
 # chromium without its own sandbox, which needs user namespaces (blocked in a container) or a setuid-root

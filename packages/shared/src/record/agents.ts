@@ -65,3 +65,54 @@ export function agentSecretName(orgId: string, name: string): string {
 export function pendingSecretName(orgId: string, name: string): string {
   return `org-${orgId}-pending-${name}`.replace(/[^A-Za-z0-9_-]/g, '-');
 }
+
+/**
+ * One path of the record an agent may see or write: relative, no `..`, no `.git`, no empty segment. A folder ends
+ * in `/`; none starts with `-`, which a command would read as an option. They become the record store hook's
+ * shell `case` and the runner's view of the record (apps/runner/src/sparse.ts), so nothing else passes.
+ */
+const SAFE_PATH = /^(?!\/)(?!-)(?!.*(?:^|\/)\.\.?(?:\/|$))(?!.*(?:^|\/)\.git(?:\/|$))(?!.*\/\/)[A-Za-z0-9._\-/áéíóúñÁÉÍÓÚÑ]+$/;
+
+function pathList(v: unknown, what: string): string[] {
+  if (!Array.isArray(v) || v.some((p) => typeof p !== 'string')) throw new Error(`${what}: not a list of paths`);
+  return v as string[];
+}
+
+/**
+ * The record paths a run clones for an agent (`agents.record_paths`, browser-on-the-runner.md): null is the
+ * whole record. A `!` in front excludes a path inside an included one (`!cv/recibidos/`).
+ */
+export function parseRecordPaths(v: unknown): string[] | null {
+  if (v === null || v === undefined) return null;
+  const paths = pathList(v, 'record_paths');
+  if (paths.length === 0) throw new Error('record_paths: empty (leave it out for the whole record)');
+  for (const p of paths) {
+    if (!SAFE_PATH.test(p.startsWith('!') ? p.slice(1) : p)) throw new Error(`record_paths: not a safe path: ${JSON.stringify(p)}`);
+  }
+  return paths;
+}
+
+/**
+ * Whether `path` is in `patterns` (record_paths): a pattern ending in `/` is a folder and takes what is under it,
+ * any other is one file; a `!` in front takes it out; the last that matches wins. The runner's `inPaths`
+ * (apps/runner/src/sparse.ts) is the same, held to it by a test there.
+ */
+export function inRecordPaths(path: string, patterns: string[]): boolean {
+  let inside = false;
+  for (const raw of patterns) {
+    const out = raw.startsWith('!');
+    const p = out ? raw.slice(1) : raw;
+    if (p.endsWith('/') ? path.startsWith(p) : path === p) inside = !out;
+  }
+  return inside;
+}
+
+/** The paths under `memoria/empresa/` an agent that is not the main one may write (`agents.company_paths`). */
+export function parseCompanyPaths(v: unknown): string[] {
+  if (v === null || v === undefined) return [];
+  const paths = pathList(v, 'company_paths');
+  for (const p of paths) {
+    if (!SAFE_PATH.test(p)) throw new Error(`company_paths: not a safe path: ${JSON.stringify(p)}`);
+  }
+  return paths;
+}

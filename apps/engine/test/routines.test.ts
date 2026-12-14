@@ -42,6 +42,9 @@ const legalOnRunner: RunnerAgent = {
   size: 'standard',
   maxRunsPerDay: null,
   ci: null,
+  browser: false,
+  recordPaths: null,
+  companyPaths: [],
 };
 
 // Tuesday 24 November 2026 10:00 in Madrid; a Friday-at-9 routine last fired a week ago.

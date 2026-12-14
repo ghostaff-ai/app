@@ -9,6 +9,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { gunzipSync } from 'node:zlib';
+import { isLoopbackHost } from './lib';
 
 /** POST to the engine under this run (`/runs/<run><path>`), with the nonce added by the caller. */
 export type AskEngine = (path: string, body: Record<string, unknown>) => Promise<Response>;
@@ -18,6 +19,7 @@ const RUN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function servePastRuns(ask: AskEngine, onError: (e: unknown) => void): Promise<{ url: string; close(): void }> {
   const server = createServer(async (req, res) => {
+    if (!isLoopbackHost(req.headers.host, (server.address() as AddressInfo).port)) return res.writeHead(421).end();
     const json = (status: number, body: unknown) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
     try {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');

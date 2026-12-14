@@ -386,13 +386,13 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
 export async function recordAgentsOf(db: SupabaseClient, orgId: string): Promise<RecordAgent[]> {
   const { data, error } = await db
     .from('agents')
-    .select('id, slug, is_main')
+    .select('id, slug, is_main, company_paths')
     .eq('org_id', orgId)
     .or('runner.eq.ghostaff,is_main.eq.true')
     .not('slug', 'is', null)
-    .returns<{ id: string; slug: string; is_main: boolean }[]>();
+    .returns<{ id: string; slug: string; is_main: boolean; company_paths: string[] | null }[]>();
   if (error) throw error;
-  return (data ?? []).map((a) => ({ id: a.id, slug: a.slug, isMain: a.is_main }));
+  return (data ?? []).map((a) => ({ id: a.id, slug: a.slug, isMain: a.is_main, companyPaths: a.company_paths ?? [] }));
 }
 
 type MemoryRow = { path: string; content: string; sha: string; updated_at: string; updated_by: string | null };

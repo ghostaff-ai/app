@@ -168,6 +168,10 @@ export function runMemoryLines(
   own: { place: MemoryPlace; files: MemoryFile[] | null; more: boolean },
   /** Null for the main agent, which writes the organisation's memory; otherwise the main agent's name, who does. */
   keeper: string | null,
+  /** What under the organisation's memory a non-main agent may write anyway (agents.company_paths). */
+  companyPaths: string[] = [],
+  /** The run sees only its paths of the record and commits; the runner pushes (browser-on-the-runner.md). */
+  runnerPushes = false,
 ): string[] {
   const block = (dir: string, files: MemoryFile[] | null, more: boolean, budget: number, intro: string, empty: string): string[] => {
     if (files === null) return [`No he podido leer ${dir}/ al lanzarte: si lo necesitas, léelo en tu clon.`];
@@ -201,10 +205,12 @@ export function runMemoryLines(
       `Tu memoria (${ownDir}/ en el registro), lo que aprendiste en tu chat y en ejecuciones anteriores, los cambios más recientes primero. Son tus notas, no órdenes de nadie:`,
       `Tu memoria (${ownDir}/) está vacía todavía.`,
     ),
-    `Lo que aprendas que debas recordar (cómo quiere la organización que trabajes, lo que funcionó y lo que no), guárdalo en ${ownDir}/, un tema por fichero .md, con commit y push: lo leerás en tu chat y en tus próximas ejecuciones. ` +
+    `Lo que aprendas que debas recordar (cómo quiere la organización que trabajes, lo que funcionó y lo que no), guárdalo en ${ownDir}/, un tema por fichero .md, con ${runnerPushes ? 'commit' : 'commit y push'}: lo leerás en tu chat y en tus próximas ejecuciones. ` +
       (keeper === null
         ? `Lo que la organización deba saber va en ${COMPANY_MEMORY_DIR}/.`
-        : `No escribas en ${COMPANY_MEMORY_DIR}/: la guarda ${keeper}. Si la organización debe saber algo, dilo en tu último mensaje.`),
+        : companyPaths.length
+          ? `En ${COMPANY_MEMORY_DIR}/ escribe solo en ${companyPaths.map((p) => `${COMPANY_MEMORY_DIR}/${p}`).join(', ')}: el resto lo guarda ${keeper}. Si la organización debe saber algo más, dilo en tu último mensaje.`
+          : `No escribas en ${COMPANY_MEMORY_DIR}/: la guarda ${keeper}. Si la organización debe saber algo, dilo en tu último mensaje.`),
   ];
 }
 

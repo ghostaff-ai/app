@@ -92,6 +92,9 @@ describe('readProjectAgents', () => {
         ci_repo: null,
         max_ci_queued: null,
         secrets: {},
+        browser: false,
+        record_paths: null,
+        company_paths: [],
         job_project: null,
         job_region: null,
         job_name: null,
@@ -226,5 +229,31 @@ describe('refreshing an agent already in Ghostaff (agent-sheet.md, slice 2)', ()
     expect(refreshRow(row, null, false)).toEqual(row);
     expect(refreshRow(row, { runner: 'ordago_job' }, false)).toEqual(row);
     expect(refreshRow({ ...row, schedule: null }, { runner: 'ghostaff' }, true)).toEqual({ ...row, schedule: null });
+  });
+});
+
+describe('a browser and record paths from a yaml (browser-on-the-runner.md)', () => {
+  const empleo = (extra: string) => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'agents-')), 'jaime');
+    mkdirSync(join(dir, 'agentes'), { recursive: true });
+    writeFileSync(join(dir, 'proyecto.yaml'), 'cerebro: jaimerd43/jaime\n');
+    writeFileSync(join(dir, 'agentes', 'empleo.yaml'), `modelo: claude-opus-5-5\nherramientas: [Bash, Read, WebSearch]\nprompt: Busca ofertas.\n${extra}`);
+    return dir;
+  };
+
+  it('imports navegador, rutas_registro and escribe_empresa', () => {
+    const [a] = readProjectAgents(empleo('navegador: true\nrutas_registro: [cv/, "!cv/recibidos/", memoria/empresa/trabajo/]\nescribe_empresa: [trabajo/, respuestas.md]\n'), { runner: 'ghostaff' });
+    expect(a).toMatchObject({ browser: true, record_paths: ['cv/', '!cv/recibidos/', 'memoria/empresa/trabajo/'], company_paths: ['trabajo/', 'respuestas.md'] });
+  });
+
+  it('without them: no browser, the whole record, nothing of memoria/empresa/', () => {
+    const [a] = readProjectAgents(empleo(''), { runner: 'ghostaff' });
+    expect(a).toMatchObject({ browser: false, record_paths: null, company_paths: [] });
+  });
+
+  it('a bad path or a browser that is not a boolean fails the import', () => {
+    expect(() => readProjectAgents(empleo('rutas_registro: [../x]\n'), { runner: 'ghostaff' })).toThrow();
+    expect(() => readProjectAgents(empleo('escribe_empresa: ["!x"]\n'), { runner: 'ghostaff' })).toThrow();
+    expect(() => readProjectAgents(empleo('navegador: sí\n'), { runner: 'ghostaff' })).toThrow();
   });
 });
