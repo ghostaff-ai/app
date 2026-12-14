@@ -28,7 +28,7 @@ import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { pickExport } from '@/lib/pickExport';
 import { supabase } from '@/lib/supabase';
 
-// Bringing a Telegram chat into General (docs/plans/ongoing/chat-import.md): choose its export, say who is who,
+// Bringing a Telegram chat into General (docs/decisions/chat-import.md): choose its export, say who is who,
 // bring the texts, and then the voice notes, once the person has seen how long they last and what they cost. Web
 // only, owners only (the database checks). Leaving at any point loses nothing: the same folder goes on where it was.
 

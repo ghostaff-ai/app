@@ -1,4 +1,4 @@
-// A voice note of an imported chat (docs/plans/ongoing/chat-import.md): an owner's browser sends them one at a
+// A voice note of an imported chat (docs/decisions/chat-import.md): an owner's browser sends them one at a
 // time, and each becomes a message of General with its own date, its audio as m4a and its transcript. It is
 // history: nobody is told and no agent answers it.
 //

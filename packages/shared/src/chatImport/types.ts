@@ -1,4 +1,4 @@
-// A chat's export, read in the browser and brought into General (docs/plans/ongoing/chat-import.md). Each app's
+// A chat's export, read in the browser and brought into General (docs/decisions/chat-import.md). Each app's
 // export has its own reader (telegram.ts) and they all end in a `ChatExport`: adding WhatsApp is another reader.
 
 /** One person (or bot, or channel) who wrote in the chat. */

@@ -1,7 +1,7 @@
 import type { ImportPlan } from '@ghostaff/shared';
 import { EngineError, IMPORT_BATCH } from '@ghostaff/shared/services';
 
-// Bringing a chat's export into General (docs/plans/ongoing/chat-import.md), a batch of texts or a voice note at a
+// Bringing a chat's export into General (docs/decisions/chat-import.md), a batch of texts or a voice note at a
 // time. Every step is safe to repeat, so stopping anywhere loses nothing: the next import brings what is left.
 
 /** How many voice notes go at once. */

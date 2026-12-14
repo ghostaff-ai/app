@@ -19,4 +19,4 @@ Port what `agent-telegram` proves, the way Correo ported `agent-mail`: the same 
 - **Signing in as the person.** Telegram has no OAuth and no read-only login: the session is the whole account and could send. Is that acceptable to ask of a customer, and how does the app say so?
 - **Telegram's rules for a hosted client.** Each person brings their own `api_id`, or Ghostaff registers one: check Telegram's API terms for a service running sessions for other people.
 - **Where it runs.** A long-lived MTProto session doesn't fit a request to the engine; a run on our runner per read, or a small service holding sessions.
-- **The import of a chat into General** ([chat-import.md](../ongoing/chat-import.md) once it lands) could read straight from the connection instead of an export.
+- **The import of a chat into General** ([chat-import.md](../../decisions/chat-import.md)) could read straight from the connection instead of an export.
