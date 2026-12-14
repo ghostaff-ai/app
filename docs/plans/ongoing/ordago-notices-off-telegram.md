@@ -24,6 +24,8 @@ Approved by Álvaro on 2026-12-14 («go»), the table as it stands.
 | First tournament of a club, tournaments cancelled (13) | Comercial reads them and says what matters in its report |
 | Weekly and monthly numbers (3) | Dropped: Dirección's Monday review gives them |
 
+**Not in the approved table: a player's report («Denuncia», `report:*`, severity `warn`).** None came in the two weeks counted, so it was missed. Today it reaches only Telegram. Proposed to Álvaro on 2026-12-14: an aviso that pushes, because a person has to look at the reported post. He has not answered; it needs a home before the group closes.
+
 **Why a story is uploaded by hand.** Instagram's API takes no poll or quiz sticker, so a person uploads those from the phone, at their time (`a_mano` in `ordago-reels/publicacion/publicador/main.py`; Jaime, 2026-11-04). The notice is what makes it happen: with neither it nor the tray item, the story never goes out.
 
 ## What has to be built
