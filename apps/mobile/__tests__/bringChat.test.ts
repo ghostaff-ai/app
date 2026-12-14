@@ -1,6 +1,6 @@
 import type { ImportPlan } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
-import { bringTexts, bringVoices } from '@/lib/bringChat';
+import { BUSY_WAITS_MS, bringTexts, bringVoices } from '@/lib/bringChat';
 
 const item = (n: number) => ({ key: `telegram:user1:${n}`, at: '2026-03-01T10:00:00.000Z', author: null, name: 'Ana' });
 const texts = (n: number): ImportPlan['texts'] => Array.from({ length: n }, (_, i) => ({ ...item(i), text: 'x' }));
@@ -56,6 +56,35 @@ describe('bringing an export into General', () => {
     });
     await expect(bringVoices(voices(50), send, { alive: () => true, onProgress: () => {} })).rejects.toBe(error);
     expect(send.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+
+  it('waits and sends a note again while the transcription service is busy, without counting it as failed', async () => {
+    const tries = new Map<string, number>();
+    const waits: number[] = [];
+    const res = await bringVoices(
+      voices(4),
+      async (v) => {
+        const n = (tries.get(v.file) ?? 0) + 1;
+        tries.set(v.file, n);
+        await tick();
+        if (n <= 2) throw new EngineError('provider_busy', 503, 'x');
+      },
+      { alive: () => true, onProgress: () => {}, wait: async (ms) => void waits.push(ms) },
+    );
+    expect(res).toEqual({ failed: 0 });
+    expect([...tries.values()]).toEqual([3, 3, 3, 3]);
+    expect([...waits].sort((a, b) => a - b)).toEqual([15_000, 15_000, 15_000, 15_000, 30_000, 30_000, 30_000, 30_000]);
+  });
+
+  it('counts a note as failed once the service stays busy past every wait', async () => {
+    const send = jest.fn(async () => {
+      await tick();
+      throw new EngineError('provider_busy', 503, 'x');
+    });
+    const waits: number[] = [];
+    await expect(bringVoices(voices(1), send, { alive: () => true, onProgress: () => {}, wait: async (ms) => void waits.push(ms) })).resolves.toEqual({ failed: 1 });
+    expect(send).toHaveBeenCalledTimes(BUSY_WAITS_MS.length + 1);
+    expect(waits).toEqual(BUSY_WAITS_MS);
   });
 
   it('stops when several in a row fail, whatever it is', async () => {

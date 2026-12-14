@@ -144,6 +144,7 @@ function describeEngine(code: string, status: number, message: string): Describe
       return said('engine', TEXTS.busy, true);
     case 'unavailable':
     case 'provider_unavailable':
+    case 'provider_busy':
       return said('engine', TEXTS.unavailable, true);
   }
   if (status === 429) return said('limit', TEXTS.limit, false);

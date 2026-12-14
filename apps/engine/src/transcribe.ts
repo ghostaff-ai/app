@@ -92,6 +92,8 @@ export function vertexTranscriber(opts: { project: string; model: string; reques
       // Only the status, never Google's answer: it could quote what was said.
       if (res.status < 200 || res.status >= 300) {
         log.warn('engine.transcribe.vertex.failed', { status: res.status, mimeType, bytes: audio.byteLength });
+        // Google's quota a minute: the same note goes through a little later, so the caller waits and sends it again.
+        if (res.status === 429) throw new Refusal(503, 'provider_busy', 'Vertex AI answered 429');
         throw new Refusal(502, 'provider_unavailable', `Vertex AI answered ${res.status}`);
       }
       const parts = (res.data as { candidates?: { content?: { parts?: { text?: string }[] } }[] })?.candidates?.[0]?.content?.parts ?? [];
