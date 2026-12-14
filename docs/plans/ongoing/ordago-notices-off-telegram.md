@@ -1,14 +1,16 @@
 # Órdago's automatic notices leave Telegram
 
 **Priority:** high — they are the last thing that keeps Órdago's Telegram group alive
-**Gate:** decision:Álvaro's `go` on the table below (direction given 2026-12-14)
-**Next:** on `go`, move to ready/ and build the Releaser's two avisos and the failure notice first
+**Gate:** none
+**Next:** build the outside aviso (What has to be built, 1) on the branch `feat/outside-avisos`
 
 **Goal:** nobody at Órdago needs the Telegram group: each notice is dropped, becomes part of an agent's own work, or reaches a person from Ghostaff.
 
 **Context.** The agents left Telegram on 2026-12-12 and the founders' conversation was imported on 2026-12-14. What is left is what Órdago's systems post: 46 notices from 2026-11-28 to 2026-12-13, all through one road (the `notify` topic of `ordago-prod`, read by the home server's `notify-gateway`, `ordago-apps/docs/ops/telegram-alerts.md`).
 
 Álvaro, 2026-12-14: first ask which notices should exist at all. Most are an agent's work, not an alert. Crashes and serious failures stay alerts. Spending is something Finanzas reports when it sees fit. From the Releaser he wants to be told when a release reaches beta and when it reaches production. The format is ours to choose.
+
+Approved by Álvaro on 2026-12-14 («go»), the table as it stands.
 
 ## What happens to each
 
@@ -26,9 +28,14 @@
 
 ## What has to be built
 
-1. **In Ghostaff, one thing: an outside event that posts to an agent's chat** and pushes, with a key of the organisation's that can do only that. It is the «outside event» that [agent-pings.md](../ongoing/agent-pings.md) left for later. No model runs. If Ghostaff is down the sender keeps it and retries.
-2. **The Releaser's avisos** «Versión en beta» and «Versión en producción», made from the card as any aviso. Check first whether the legacy runner can fire one; if not, they wait for [agents-run-ci.md](../ready/agents-run-ci.md).
-3. **In Órdago's business repo:** Orgánico's tray item for a story by hand, Finanzas's and Comercial's lines, and the read access each one lacks.
-4. **The old road:** a week with both, compared notice by notice; then `ordago`'s channels go from `notify-channels.yml` and the group is archived.
+1. [ ] **In Ghostaff, one thing: an outside event fires an agent's aviso**, the «outside event» that [agent-pings.md](agent-pings.md) left for later. No model runs.
+   - **The key:** the owner's keys of `answer_keys` take one more scope, `aviso:<agent id>/<aviso key>`, checked by `create_answer_key` against `agent_avisos`. The same screen lists, makes and revokes them («Claves de lectura» gets a wider name: a key may now also fire an aviso). A key fires only what its scope names.
+   - **The call:** `POST /avisos` with the key: `agent`, `aviso`, `text`, an optional link and the sender's own id for the event. The same id twice posts once. A recovery («ya no falla») posts without a push.
+   - **The message** lands in the agent's chat and says which system sent it, so nobody takes it for the agent's words. The push says only the aviso's label, as every aviso.
+   - If Ghostaff is down the sender keeps it and retries.
+   - Then Desarrollo's aviso «Fallo grave», its key in the home server's vault, and `notify-gateway` sending there as well as to Telegram.
+2. [x] **The Releaser's avisos** «Versión en beta» and «Versión en producción» (2026-12-14). The legacy runner can fire them: the database takes `<aviso>` out of any agent message. Their rows are on the beta, and its README (`ordago-app/business` 3b36ea9) says when to use each, and `te_necesita` for a release that stops. Left: see the first one arrive.
+3. [ ] **In Órdago's business repo:** Orgánico's tray item for a story by hand, Finanzas's and Comercial's lines, and the read access each one lacks.
+4. [ ] **The old road:** a week with both, compared notice by notice; then `ordago`'s channels go from `notify-channels.yml` and the group is archived.
 
 Outside this plan: the Homelab, Cultuvilla and Professional groups.
