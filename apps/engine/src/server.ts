@@ -4,6 +4,8 @@
 
 import { supabaseTeamStore } from './teamReview';
 import { serve } from '@hono/node-server';
+import { oauthClientOf, supabaseOwnToolsStore } from './ownTools';
+import { runAgentTools } from './runTools';
 import { createClient } from '@supabase/supabase-js';
 import { asPersonFactory } from './settings';
 import { supabaseAnswersStore } from './answers';
@@ -591,6 +593,18 @@ const app = createApp({
   ...(cloud ? { cloudAccount: (orgId: string) => ensureCloudAccount(cloud, orgId) } : {}),
   chat: chatDeps,
   reports: { callerFromToken: caller, audience: publicUrl },
+  ownTools: {
+    store: supabaseOwnToolsStore(admin),
+    async callerFromToken(token) {
+      const clientId = oauthClientOf(token);
+      if (!clientId) return null;
+      const { data, error } = await admin.auth.getUser(token);
+      return error || !data.user ? null : { userId: data.user.id, clientId };
+    },
+    toolsOf: (orgId) => runAgentTools(chatDeps, { orgId, accounts: null }),
+    publicUrl: publicUrl.replace(/\/$/, ''),
+    authServer: `${supabaseUrl}/auth/v1`,
+  },
   claudeSignIn: { spawn: spawnSetupToken },
   voice: supabaseVoiceNoteStore(admin),
   imports: supabaseImportStore(admin),

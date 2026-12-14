@@ -1,8 +1,8 @@
 # Using Ghostaff from your own tools, such as Claude Code
 
 **Priority:** medium — nobody is blocked, but it shapes how every connector is built, and the founders, who work in Claude Code, can't use Ghostaff's connections from there
-**Gate:** decision:do we build the first slice, and how does a person sign in from outside
-**Next:** check how Claude Code signs in to a remote MCP server and whether Supabase Auth can be its authorization server, then write the first slice
+**Gate:** none
+**Next:** land slice 1 (`feat/own-tools-mcp`), then switch Supabase's OAuth server on in beta (Handoff) and add the engine to Claude Code; the first real sign-in proves whether Claude Code and Supabase agree on discovery and registration
 
 **Goal:** a person adds Ghostaff to Claude Code once, signs in as themselves, and uses the accounts their organisation has connected (its mail, its calendar…) from there, with the permissions and approvals they have in the app.
 
@@ -29,7 +29,7 @@ The **record's** door is separate: git over HTTPS to the record store, in [ordag
 
 A remote MCP server in the engine. MCP rather than a public REST API, because it is what Claude Code and similar tools already speak; a general API waits for someone who needs it.
 
-1. **Reading first.** The reading tools of one connector, Correo (`correo_buscar`, `correo_leer`), for organisation Ghostaff on beta.
+1. **Reading first.** The tools that read, of every connected account (decision 3); tried first with a mailbox of organisation Ghostaff on beta.
 2. **Writes, with their approvals.** A write leaves the same card, answered in the app, and the caller is told it is waiting.
 3. **Talking to the agents** from outside, if the first two are used.
 
@@ -39,6 +39,33 @@ Rules, whatever the design:
 - No tool skips its approval because it was called from outside.
 - The account's password or token never leaves the vault; only a tool's result does.
 - The person sees where they are signed in, and can end it there. Leaving the organisation ends it too.
+
+## Decisions (Álvaro, 2026-12-14: «go», with 3 widened)
+
+1. **Sign-in: Supabase Auth's own OAuth 2.1 server**, with dynamic client registration, as MCP asks. The person approves the client on the app's `/autorizar` screen. No personal key to copy.
+2. **Owners only, at first.** A member reaches nothing yet; which accounts a member may reach is open question 2.
+3. **Every connected account's reading tools, from the start** (Álvaro widened it from mail only): the same read-only set a run gets (`runAgentTools`, `accounts: null`), so a connector built tomorrow is served with no change here. A bank, which needs an owner to name it for an agent, is left out the same way.
+4. **Every call noted** in `outside_tool_calls` (who, client, organisation, tool; never the input or what it read) before it runs; a call that can't be noted doesn't run.
+
+## Slice 1, built (branch `feat/own-tools-mcp`)
+
+- `apps/engine/src/ownTools.ts`: `/mcp`, stateless (a server and transport per request); a 401 with `WWW-Authenticate: Bearer resource_metadata=…` without a token; `/.well-known/oauth-protected-resource[/mcp]` naming `<SUPABASE_URL>/auth/v1`; tools named `<organisation slug>__<tool>`, read-only, kept 60 s per person.
+- **A token issued to an outside client** (its `client_id` claim) **is refused by every other engine route** (`app.ts`), so this door does only what `/mcp` serves.
+- `supabase/migrations/20261214400000_outside_tool_calls.sql`: engine only, as `stray_jobs`.
+- `apps/mobile/app/autorizar.tsx`: outside the guarded groups; signed out, the sign-in first on the same screen (`components/auth/SignIn.tsx`, which `/entrar` now renders), then «Permitir» or «No permitir»; `AuthContext` calls `supabase.auth.oauth`.
+- `supabase/config.toml`: the OAuth server on locally, `authorization_url_path = "/autorizar"`.
+
+## Handoff
+
+1. **Beta's Supabase dashboard** (Authentication › OAuth Server): turn it on, allow dynamic registration, and set the authorization path so it lands on `https://ghostaff.ai/app/autorizar` (with the site URL beta has; check where the browser lands). A founder's step: no script holds the dashboard's settings.
+2. **Add it to Claude Code:** `claude mcp add --transport http ghostaff https://<beta engine>/mcp`, then `/mcp` › ghostaff › Authenticate. The server's name must be `ghostaff`, or a long tool name can pass Claude Code's limit of 64.
+3. **The first sign-in is the real test** of what no unit test reaches: whether Claude Code finds Supabase's metadata from ours, whether Supabase takes the `resource` parameter Claude Code sends, and whether `getUser` takes the token it issues. Write what happened here.
+
+## Known gaps
+
+- **The token is the person's whole session against Supabase.** The engine refuses it outside `/mcp`, but PostgREST still takes it with the person's row-level security, so a client holding it could do there what the person can in the app. Supabase's OAuth server has no custom scopes yet; closing it means policies that check `auth.jwt() ->> 'client_id'`, or a token the engine mints for `/mcp` only. Owners only, and their own tool, until then.
+- **No screen yet for where you're signed in** (`supabase.auth.oauth.listGrants` and `revokeGrant` exist). Until it comes, ending a tool's access is signing out everywhere.
+- **A member's calls, writes with their cards, and the agents** are slices 2 and 3.
 
 ## Open questions
 

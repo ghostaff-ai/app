@@ -33,6 +33,7 @@ import { clientMetadataDocument } from './mcp';
 import { connectAi, type Deps, disconnectAi, Refusal, requireMember, requireOwner } from './connections';
 import { COMPANY_STORE, type MemoryPlace } from './memory';
 import { editMemory, MemoryEditRefusal, memoryHistory, memoryVersion } from './memoryEdits';
+import { handleOwnTools, oauthClientOf, OWN_TOOLS_PATH, type OwnToolsDeps, resourceMetadata } from './ownTools';
 import { bearer, type CallerFromToken } from './googleCaller';
 import { startDraft } from './agentDrafts';
 import { trialDraft } from './agentTrial';
@@ -81,6 +82,8 @@ export interface AppDeps extends Deps {
   cloudAccount?(orgId: string): Promise<string>;
   /** The team chat: agents answering in threads. */
   chat: ChatDeps;
+  /** A person's own tools reaching their organisations' accounts at /mcp (ownTools.ts); off without it. */
+  ownTools?: OwnToolsDeps;
   /** Outside accounts connected by signing in there. */
   accounts: AccountDeps;
   /** What agents propose to do with those accounts, for an owner to approve. */
@@ -195,6 +198,9 @@ const orgOf = (c: Context<Env>): string | undefined => {
 
 /** The engine's routes; `injectWebSocket` hooks the WebSocket route into the Node server. */
 export function createApp(deps: AppDeps) {
+  // The person behind an app session. A token Supabase issued to an outside client (a person's own tool) reaches
+  // only /mcp (ownTools.ts): the rest of the engine is the app's.
+  const appUser = async (token: string) => (oauthClientOf(token) ? null : deps.userFromToken(token));
   const app = new Hono<Env>();
   const { upgradeWebSocket, injectWebSocket, wss } = createNodeWebSocket({ app });
   // The only socket is the Claude sign-in, whose messages are tiny: ws would
@@ -475,7 +481,7 @@ export function createApp(deps: AppDeps) {
             return;
           }
           session = claudeSession(
-            { ...deps.claudeSignIn, store: deps.store, vault: deps.vault, userFromToken: deps.userFromToken, now: deps.now },
+            { ...deps.claudeSignIn, store: deps.store, vault: deps.vault, userFromToken: appUser, now: deps.now },
             socket,
           );
         },
@@ -588,9 +594,19 @@ export function createApp(deps: AppDeps) {
     return c.json(await fireOutsideAviso(outside, c.req.header('Authorization'), await c.req.json().catch(() => null)));
   });
 
+  // A person's own tools (Claude Code…), signed in through Supabase's OAuth server (ownTools.ts).
+  const ownTools = deps.ownTools;
+  if (ownTools) {
+    app.get('/.well-known/oauth-protected-resource', (c) => c.json(resourceMetadata(ownTools)));
+    app.get(`/.well-known/oauth-protected-resource${OWN_TOOLS_PATH}`, (c) => c.json(resourceMetadata(ownTools)));
+    app.all(OWN_TOOLS_PATH, bodyLimit({ maxSize: MAX_TOOL_CALL_BYTES, onError: (c) => c.json({ error: 'too_big' }, 413) }), (c) =>
+      handleOwnTools(ownTools, c.req.raw),
+    );
+  }
+
   app.use('*', async (c, next) => {
     const token = c.req.header('Authorization')?.match(/^Bearer (.+)$/)?.[1];
-    const userId = token ? await deps.userFromToken(token).catch(() => null) : null;
+    const userId = token ? await appUser(token).catch(() => null) : null;
     if (!userId) return c.json({ error: 'unauthorized', message: 'sign in first' }, 401);
     c.set('userId', userId);
     c.set('accessToken', token!);
