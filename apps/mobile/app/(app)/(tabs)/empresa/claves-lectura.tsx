@@ -1,18 +1,19 @@
-import { type AnswerKey, type AnswerKeyScope, createAnswerKey, listAnswerKeys, revokeAnswerKey, scopeText } from '@ghostaff/shared/services';
-import { describeError } from '@ghostaff/shared';
+import { type AnswerKey, type AnswerKeyScope, createAnswerKey, listAgentAvisos, listAnswerKeys, revokeAnswerKey, scopeText } from '@ghostaff/shared/services';
+import { type AgentAviso, describeError } from '@ghostaff/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { CopyValueBlock } from '@/components/guide/GuideBlocks';
 import { Button, Chip, ErrorText, Field, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
+import { useAgents } from '@/lib/hooks/useAgents';
 import { useTrays } from '@/lib/hooks/useTrays';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 import { useTabStackScreenTop } from '@/lib/tabs';
 
-// «Claves de lectura», from Conexiones, for owners (approvals-and-autonomy.md PR 1): a key a system of the
-// company's own (Órdago's reels publisher) reads people's answers with, through the engine's GET /answers:
-// the decisions, or one agent's tray. It is shown once, when it is made; revoking it stops it at once.
+// «Claves para vuestros sistemas», from Conexiones, for owners (approvals-and-autonomy.md PR 1): a key a system of
+// the company's own reads people's answers with (GET /answers: the decisions, or one agent's tray), or fires an
+// agent's aviso with (POST /avisos, ordago-notices-off-telegram.md). It is shown once, when it is made; revoking it stops it at once.
 
 const DECISIONS: AnswerKeyScope = { kind: 'decisions' };
 
@@ -23,7 +24,9 @@ export default function ClavesDeLectura() {
   const orgId = active?.id ?? null;
   const owner = active?.role === 'owner';
   const { trays } = useTrays(owner ? orgId : null);
+  const { items: agents } = useAgents(owner ? orgId : null);
   const [keys, setKeys] = useState<AnswerKey[] | null>(null);
+  const [avisos, setAvisos] = useState<AgentAviso[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [scope, setScope] = useState<string[]>([]);
@@ -37,9 +40,10 @@ export default function ClavesDeLectura() {
     if (!orgId || !owner) return;
     const mine = ++seq.current;
     try {
-      const list = await listAnswerKeys(supabase, orgId);
+      const [list, named] = await Promise.all([listAnswerKeys(supabase, orgId), listAgentAvisos(supabase, { orgId })]);
       if (mine !== seq.current) return;
       setKeys(list);
+      setAvisos(named);
       setError(null);
     } catch (e) {
       if (mine !== seq.current) return;
@@ -53,18 +57,24 @@ export default function ClavesDeLectura() {
   }, [load]);
 
   if (!active) return null;
-  if (!owner) return <Notice title="Solo para propietarios" body="Las claves de lectura las crea y las revoca quien es propietario de la empresa." />;
+  if (!owner) return <Notice title="Solo para propietarios" body="Estas claves las crea y las revoca quien es propietario de la empresa." />;
   if (keys === null) return <Loading />;
 
-  const options: Array<{ scope: AnswerKeyScope; label: string }> = [
+  type Option = { scope: AnswerKeyScope; label: string };
+  const reads: Option[] = [
     { scope: DECISIONS, label: 'Decisiones' },
     ...trays.map((t) => ({ scope: { kind: 'tray', agentId: t.agentId, tray: t.name } as AnswerKeyScope, label: `${t.agent?.name ?? 'Agente'} · ${t.title}` })),
   ];
+  const fires: Option[] = avisos.map((v) => ({
+    scope: { kind: 'aviso', agentId: v.agentId, aviso: v.key },
+    label: `${agents.find((a) => a.id === v.agentId)?.name ?? 'Agente'} · ${v.label}`,
+  }));
+  const options = [...reads, ...fires];
   const toggle = (s: AnswerKeyScope) => {
     const t = scopeText(s);
     setScope((now) => (now.includes(t) ? now.filter((x) => x !== t) : [...now, t]));
   };
-  const labelOf = (s: AnswerKeyScope) => options.find((o) => scopeText(o.scope) === scopeText(s))?.label ?? (s.kind === 'tray' ? s.tray : 'Decisiones');
+  const labelOf = (s: AnswerKeyScope) => options.find((o) => scopeText(o.scope) === scopeText(s))?.label ?? (s.kind === 'tray' ? s.tray : s.kind === 'aviso' ? s.aviso : 'Decisiones');
 
   const create = async () => {
     setBusy(true);
@@ -95,6 +105,23 @@ export default function ClavesDeLectura() {
   };
 
   const live = keys.filter((k) => !k.revokedAt);
+  const chips = (title: string, list: Option[]) => (
+    <>
+      <Text className="mt-5 text-footnote font-medium text-ink">{title}</Text>
+      <View className="mt-2 flex-row flex-wrap gap-2">
+        {list.map((o) => (
+          <Chip
+            key={scopeText(o.scope)}
+            testID={`answer-key-scope-${scopeText(o.scope)}`}
+            label={o.label}
+            multiple
+            on={scope.includes(scopeText(o.scope))}
+            onPress={() => toggle(o.scope)}
+          />
+        ))}
+      </View>
+    </>
+  );
   return (
     <ScrollView
       className="flex-1 bg-surface"
@@ -108,12 +135,12 @@ export default function ClavesDeLectura() {
       }}
       contentInsetAdjustmentBehavior="automatic"
     >
-      <ScreenTitle subtitle="Para que un sistema vuestro sepa qué ha respondido una persona, por ejemplo antes de publicar algo.">Claves de lectura</ScreenTitle>
+      <ScreenTitle subtitle="Para que un sistema vuestro sepa qué ha respondido una persona, o avise en el chat de un agente cuando algo falla.">Claves para vuestros sistemas</ScreenTitle>
 
       {made ? (
         <View testID="answer-key-made" className="mt-2">
           <CopyValueBlock label={`Clave «${made.name}»`} value={made.key} />
-          <Text className="mt-2 text-footnote text-muted">Cópiala ahora: no se vuelve a ver. Solo lee; no cambia nada.</Text>
+          <Text className="mt-2 text-footnote text-muted">Cópiala ahora: no se vuelve a ver. Solo sirve para lo que has marcado.</Text>
           <View className="mt-3">
             <Button label="Hecho" variant="secondary" onPress={() => setMade(null)} />
           </View>
@@ -140,19 +167,8 @@ export default function ClavesDeLectura() {
       <ListSection header="Nueva clave">
         <View className="px-4 pb-4">
           <Field testID="answer-key-name" label="Para qué sistema" placeholder="Por ejemplo, Publicador de reels" value={name} onChangeText={setName} maxLength={80} />
-          <Text className="mt-5 text-footnote font-medium text-ink">Qué puede leer</Text>
-          <View className="mt-2 flex-row flex-wrap gap-2">
-            {options.map((o) => (
-              <Chip
-                key={scopeText(o.scope)}
-                testID={`answer-key-scope-${scopeText(o.scope)}`}
-                label={o.label}
-                multiple
-                on={scope.includes(scopeText(o.scope))}
-                onPress={() => toggle(o.scope)}
-              />
-            ))}
-          </View>
+          {chips('Qué puede leer', reads)}
+          {fires.length > 0 ? chips('Qué avisos puede mandar', fires) : null}
           <View className="mt-5">
             <Button testID="answer-key-create" label="Crear clave" busy={busy} disabled={!name.trim() || scope.length === 0} onPress={() => void create()} />
           </View>

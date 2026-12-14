@@ -1,12 +1,13 @@
-// Read keys for a system outside Ghostaff (approvals-and-autonomy.md PR 1): an owner makes one for
-// Órdago's reels publisher, say, which reads people's answers with it through the engine's GET /answers.
+// Keys for a system outside Ghostaff (approvals-and-autonomy.md PR 1): an owner makes one for Órdago's reels
+// publisher, say, which reads people's answers with it through the engine's GET /answers, or for its monitoring,
+// which fires an agent's aviso with POST /avisos (ordago-notices-off-telegram.md).
 // The database keeps only its sha-256 and checks the owner (create_answer_key, revoke_answer_key,
 // list_answer_keys); the plain key is shown once, when it is made.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-/** What a key may read: an organisation's decisions, or one tray of one of its agents. */
-export type AnswerKeyScope = { kind: 'decisions' } | { kind: 'tray'; agentId: string; tray: string };
+/** What a key may do: read an organisation's decisions, or one tray of one of its agents; or fire one aviso of an agent. */
+export type AnswerKeyScope = { kind: 'decisions' } | { kind: 'tray'; agentId: string; tray: string } | { kind: 'aviso'; agentId: string; aviso: string };
 
 export interface AnswerKey {
   id: string;
@@ -18,16 +19,18 @@ export interface AnswerKey {
   revokedAt: string | null;
 }
 
-/** The database's words for a scope: `decisions` or `tray:<agent id>/<tray name>`. */
+/** The database's words for a scope: `decisions`, `tray:<agent id>/<tray name>` or `aviso:<agent id>/<aviso key>`. */
 export function scopeText(s: AnswerKeyScope): string {
-  return s.kind === 'decisions' ? 'decisions' : `tray:${s.agentId}/${s.tray}`;
+  if (s.kind === 'decisions') return 'decisions';
+  return s.kind === 'tray' ? `tray:${s.agentId}/${s.tray}` : `aviso:${s.agentId}/${s.aviso}`;
 }
 
 /** A scope from the database's words; null for one this build doesn't know. */
 export function scopeFromText(t: string): AnswerKeyScope | null {
   if (t === 'decisions') return { kind: 'decisions' };
-  const m = /^tray:([0-9a-f-]{36})\/([a-z0-9][a-z0-9-]*)$/.exec(t);
-  return m ? { kind: 'tray', agentId: m[1]!, tray: m[2]! } : null;
+  const m = /^(tray|aviso):([0-9a-f-]{36})\/([a-z0-9][a-z0-9-]*)$/.exec(t);
+  if (!m) return null;
+  return m[1] === 'tray' ? { kind: 'tray', agentId: m[2]!, tray: m[3]! } : { kind: 'aviso', agentId: m[2]!, aviso: m[3]! };
 }
 
 /** The organisation's keys, revoked ones last. Owners only. */
