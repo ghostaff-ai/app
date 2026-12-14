@@ -2,7 +2,7 @@
 
 **Priority:** medium — nobody is blocked, but it shapes how every connector is built, and the founders, who work in Claude Code, can't use Ghostaff's connections from there
 **Gate:** none
-**Next:** land slice 1 (`feat/own-tools-mcp`), then switch Supabase's OAuth server on in beta (Handoff) and add the engine to Claude Code; the first real sign-in proves whether Claude Code and Supabase agree on discovery and registration
+**Next:** Álvaro's first sign-in from Claude Code on beta (Handoff 3), with a mailbox connected in the space he reads; write what happened here
 
 **Goal:** a person adds Ghostaff to Claude Code once, signs in as themselves, and uses the accounts their organisation has connected (its mail, its calendar…) from there, with the permissions and approvals they have in the app.
 
@@ -42,7 +42,7 @@ Rules, whatever the design:
 
 ## Decisions (Álvaro, 2026-12-14: «go», with 3 widened)
 
-1. **Sign-in: Supabase Auth's own OAuth 2.1 server**, with dynamic client registration, as MCP asks. The person approves the client on the app's `/autorizar` screen. No personal key to copy.
+1. **Sign-in: Supabase Auth's own OAuth 2.1 server**, the person approving the client on the app's `/autorizar` screen. No personal key to copy. **Each client is registered by hand; dynamic registration stays off** (Álvaro, 2026-12-14): with it, anyone could register an app called «Claude Code» and phish a person into «Permitir», and the token is their whole session (Known gaps). Reopen it once that gap is closed and the screen shows where the answer goes.
 2. **Owners only, at first.** A member reaches nothing yet; which accounts a member may reach is open question 2.
 3. **Every connected account's reading tools, from the start** (Álvaro widened it from mail only): the same read-only set a run gets (`runAgentTools`, `accounts: null`), so a connector built tomorrow is served with no change here. A bank, which needs an owner to name it for an agent, is left out the same way.
 4. **Every call noted** in `outside_tool_calls` (who, client, organisation, tool; never the input or what it read) before it runs; a call that can't be noted doesn't run.
@@ -53,13 +53,14 @@ Rules, whatever the design:
 - **A token issued to an outside client** (its `client_id` claim) **is refused by every other engine route** (`app.ts`), so this door does only what `/mcp` serves.
 - `supabase/migrations/20261214500000_outside_tool_calls.sql`: engine only, as `stray_jobs`.
 - `apps/mobile/app/autorizar.tsx`: outside the guarded groups; signed out, the sign-in first on the same screen (`components/auth/SignIn.tsx`, which `/entrar` now renders), then «Permitir» or «No permitir»; `AuthContext` calls `supabase.auth.oauth`.
-- `supabase/config.toml`: the OAuth server on locally, `authorization_url_path = "/autorizar"`.
+- `supabase/config.toml`: the OAuth server on locally, `authorization_url_path = "/autorizar"`, dynamic registration off as in beta.
 
 ## Handoff
 
-1. **Beta's Supabase dashboard** (Authentication › OAuth Server): turn it on, allow dynamic registration, and set the authorization path so it lands on `https://ghostaff.ai/app/autorizar` (with the site URL beta has; check where the browser lands). A founder's step: no script holds the dashboard's settings.
-2. **Add it to Claude Code:** `claude mcp add --transport http ghostaff https://<beta engine>/mcp`, then `/mcp` › ghostaff › Authenticate. The server's name must be `ghostaff`, or a long tool name can pass Claude Code's limit of 64.
-3. **The first sign-in is the real test** of what no unit test reaches: whether Claude Code finds Supabase's metadata from ours, whether Supabase takes the `resource` parameter Claude Code sends, and whether `getUser` takes the token it issues. Write what happened here.
+1. **Beta's Supabase, set 2026-12-14** (Authentication): OAuth Server on, path `/autorizar`, dynamic registration off; Site URL `https://ghostaff.ai/app` (it was `http://localhost:3000`), which the approval address is built from. One OAuth app, «Claude Code»: public (PKCE, no secret), redirect `http://localhost:8976/callback`. Production needs the same, with its own app and Site URL. Only the dashboard holds these.
+2. **Add it to Claude Code** (the client id is public):
+   `claude mcp add --scope user --transport http --client-id 82699c86-861d-45f8-9150-f3136d81e2cb --callback-port 8976 ghostaff https://engine-1002624835789.europe-west1.run.app/mcp`, then `/mcp` › ghostaff › Authenticate. The server's name must be `ghostaff`, or a long tool name can pass Claude Code's limit of 64.
+3. **The first sign-in.** Checked 2026-12-14: Claude Code finds Supabase from our metadata, and Supabase takes the client and the `resource` parameter and redirects to `https://ghostaff.ai/app/autorizar`. Still unproven: the approval itself, the code exchange, and whether the issued token carries `client_id` and passes `getUser`.
 
 ## Known gaps
 

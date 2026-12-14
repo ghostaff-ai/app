@@ -2,7 +2,7 @@
 // server at `/mcp` that Claude Code, or any MCP client, adds once and signs in to as the person.
 //
 // - Sign-in is Supabase Auth's OAuth 2.1 server: the client finds it through this resource's metadata
-//   (RFC 9728), registers itself there, and the person approves it on the app's `/autorizar` screen. The
+//   (RFC 9728), is one we registered there by hand, and the person approves it on `/autorizar`. The
 //   token it gets is the person's, issued to that client (its `client_id` claim); the engine's other routes
 //   refuse such a token (app.ts), so this door can do only what is served here.
 // - What is served: the tools that read of the connected accounts of every organisation the person owns,
