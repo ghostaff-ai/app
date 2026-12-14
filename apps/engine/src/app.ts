@@ -18,6 +18,7 @@ import { type BankDeps, disconnectBank, finishBankConnect, listBanks, startBankC
 import { type BrokerDeps, confirmLogin, connectLogin, disconnectLogin, reloginLogin } from './brokers';
 import { type ActionDeps, approveAction, rejectAction, undoAction } from './actions';
 import { type AnswersDeps, readAnswers } from './answers';
+import { fireOutsideAviso, MAX_AVISO_BODY, OUTSIDE_AVISOS_PER_HOUR, type OutsideAvisosDeps } from './outsideAvisos';
 import { CONNECTORS } from '@ghostaff/shared';
 import { agentHello, answerWaiting, type ChatDeps, replyInThread, resumeInThread } from './chat';
 import { offerInterview } from './interviewTurns';
@@ -114,6 +115,8 @@ export interface AppDeps extends Deps {
   transcribeLimiter?: NoteLimiter;
   /** People's answers for a system outside Ghostaff, read with an owner's read key (answers.ts). */
   answers?: AnswersDeps;
+  /** Agents' avisos fired by a system outside Ghostaff, with an owner's key (outsideAvisos.ts). */
+  outsideAvisos?: OutsideAvisosDeps;
   /** Guides an agent starts to get an access (guides.ts); off when not configured. */
   guides?: GuideDeps;
   /** The drain of pushes the engine's own writes queued (notify.ts); off when push is. */
@@ -576,6 +579,13 @@ export function createApp(deps: AppDeps) {
   app.get('/answers', async (c) => {
     if (!answerReads) return c.json({ error: 'not_found' }, 404);
     return c.json(await readAnswers(answerReads, c.req.header('Authorization'), c.req.query()));
+  });
+
+  // An agent's aviso fired by a customer's own system, with a key as above (outsideAvisos.ts).
+  const outside = deps.outsideAvisos ? { ...deps.outsideAvisos, limiter: deps.outsideAvisos.limiter ?? new NoteLimiter({ max: OUTSIDE_AVISOS_PER_HOUR }) } : null;
+  app.post('/avisos', bodyLimit({ maxSize: MAX_AVISO_BODY, onError: (c) => c.json({ error: 'too_big' }, 413) }), async (c) => {
+    if (!outside) return c.json({ error: 'not_found' }, 404);
+    return c.json(await fireOutsideAviso(outside, c.req.header('Authorization'), await c.req.json().catch(() => null)));
   });
 
   app.use('*', async (c, next) => {

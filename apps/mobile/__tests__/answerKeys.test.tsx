@@ -1,10 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import ClavesDeLectura from '@/app/(app)/(tabs)/empresa/claves-lectura';
 
-// «Claves de lectura», from Conexiones (approvals-and-autonomy.md PR 1).
+// «Claves para vuestros sistemas», from Conexiones (approvals-and-autonomy.md PR 1).
 
 let mockRole: 'owner' | 'member' = 'owner';
 let mockKeys: unknown[] = [];
+let mockAvisos: unknown[] = [];
 const mockCreated: unknown[] = [];
 const mockRevoked: string[] = [];
 const AGENT = '30000000-0000-0000-0000-000000000001';
@@ -17,10 +18,12 @@ jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: 
 jest.mock('@/lib/hooks/useTrays', () => ({
   useTrays: () => ({ trays: [{ id: 't1', agentId: AGENT, name: 'piezas', title: 'Piezas', agent: { name: 'Orgánico', ghost: 'redes' } }] }),
 }));
+jest.mock('@/lib/hooks/useAgents', () => ({ useAgents: () => ({ items: [{ id: AGENT, name: 'Desarrollo' }] }) }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices(
     {
       listAnswerKeys: async () => mockKeys,
+      listAgentAvisos: async () => mockAvisos,
       createAnswerKey: async (_c: unknown, orgId: string, name: string, scope: unknown) => {
         mockCreated.push({ orgId, name, scope });
         mockKeys = [{ id: 'k1', name, scope, createdByName: 'Ana', createdAt: 't', lastUsedAt: null, revokedAt: null }];
@@ -38,6 +41,7 @@ jest.mock('@ghostaff/shared/services', () =>
 beforeEach(() => {
   mockRole = 'owner';
   mockKeys = [];
+  mockAvisos = [];
   mockCreated.length = 0;
   mockRevoked.length = 0;
 });
@@ -53,6 +57,20 @@ describe('read keys', () => {
     expect(screen.getByText('Orgánico · Piezas · Sin usar todavía')).toBeOnTheScreen();
     await fireEvent.press(screen.getByText('Hecho'));
     expect(screen.queryByText('gak_secret')).toBeNull();
+  });
+
+  it('makes a key that fires an agent\'s aviso, and offers none when there are none', async () => {
+    const { unmount } = await render(<ClavesDeLectura />);
+    expect(await screen.findByText('Qué puede leer')).toBeOnTheScreen();
+    expect(screen.queryByText('Qué avisos puede mandar')).toBeNull();
+    await unmount();
+    mockAvisos = [{ id: 'v1', orgId: 'o1', agentId: AGENT, key: 'fallo-grave', label: 'Fallo grave', createdBy: null }];
+    await render(<ClavesDeLectura />);
+    await fireEvent.changeText(await screen.findByTestId('answer-key-name'), 'Monitorización');
+    await fireEvent.press(screen.getByTestId(`answer-key-scope-aviso:${AGENT}/fallo-grave`));
+    await fireEvent.press(screen.getByTestId('answer-key-create'));
+    expect(mockCreated).toEqual([{ orgId: 'o1', name: 'Monitorización', scope: [{ kind: 'aviso', agentId: AGENT, aviso: 'fallo-grave' }] }]);
+    expect(screen.getByText('Desarrollo · Fallo grave · Sin usar todavía')).toBeOnTheScreen();
   });
 
   it('revokes a key only on a second tap', async () => {
