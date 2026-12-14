@@ -51,7 +51,7 @@ Rules, whatever the design:
 
 - `apps/engine/src/ownTools.ts`: `/mcp`, stateless (a server and transport per request); a 401 with `WWW-Authenticate: Bearer resource_metadata=…` without a token; `/.well-known/oauth-protected-resource[/mcp]` naming `<SUPABASE_URL>/auth/v1`; tools named `<organisation slug>__<tool>`, read-only, kept 60 s per person.
 - **A token issued to an outside client** (its `client_id` claim) **is refused by every other engine route** (`app.ts`), so this door does only what `/mcp` serves.
-- `supabase/migrations/20261214400000_outside_tool_calls.sql`: engine only, as `stray_jobs`.
+- `supabase/migrations/20261214500000_outside_tool_calls.sql`: engine only, as `stray_jobs`.
 - `apps/mobile/app/autorizar.tsx`: outside the guarded groups; signed out, the sign-in first on the same screen (`components/auth/SignIn.tsx`, which `/entrar` now renders), then «Permitir» or «No permitir»; `AuthContext` calls `supabase.auth.oauth`.
 - `supabase/config.toml`: the OAuth server on locally, `authorization_url_path = "/autorizar"`.
 
