@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-12-01): «conectar el correo lo veo como algo súper básico… esto tiene que poderse hacer desde dirección»; on 2026-12-01 his own Gmail needed Claude Code, the beta database and the vault
 **Gate:** blocked:Jaime on beta from his phone — slice 2's check («conecta mi correo» to Dirección, connect a second Gmail in the card, the first answer arrives without leaving the chat); slice 1's move of his own mailbox is done (2026-12-12)
-**Next:** slice 2 is on beta (#211, 7e020e4: the mailbox form in the chat card, a card for another mailbox, pasted app passwords taken out). Slice 3 is decided (Álvaro, /advance decision 34, 2026-12-09): once a beta runner run since the 2026-12-09 deploy ends success with the mail reading tools (#200; the soak in wearables.md, Desarrollo at 01:00 UTC on 2026-12-10), drop the mail-password variables of Órdago's Correo and Finanzas. Jaime's checks of slices 1–2 on beta are what remains for him
+**Next:** slice 3, step a: on a founder's yes, limit which of Órdago's agents may read its mailbox; then c, Correo reading through the tools. Slices 1–2 are on beta and wait only for Jaime's checks
 
 ## Goal
 
@@ -88,6 +88,15 @@ Each as recommended:
 
 2. **Dirección leads it.** `ask_for_account('correo')` opens the address question and the provider's steps, the secure field in the card, the check, the grant, the resume; a password pasted in the chat taken out of it. Checked on beta from a phone: a second Gmail of Jaime's from «conecta mi correo» to the first answer, without leaving the chat.
 3. **Runner agents use the same tools** (the tool server in runs, [subscription-tools.md](../ongoing/subscription-tools.md)), and Órdago's Correo and Finanzas drop their mail variables.
+
+   Where it stands (checked 2026-12-15, beta). The runner condition of decision 5 is met: Correo's runs of 10–14 December and Finanzas' of the 14th ended `success`, though none had a mailbox to call yet. `ordagoapp@gmail.com` is connected in Órdago since 2026-12-14; `info@ordago.club` is not. One agent at a time, and no password deleted before its last reader has moved:
+
+   - [ ] **a. Who may read the mailbox** (waits for a founder's yes). Every agent of Órdago has `agents.accounts` null, «every connected account», so connecting the mailbox gave it to all of them, six of which also have the web (Comercial, Dirección, La Mesa, Legal, Producto, Productor). Correo was kept off the web on purpose: a hidden instruction in a stranger's mail then has nowhere to send anything. Proposed: `correo` for Correo, Finanzas and Secretaría, none for the others (Órdago has no other account connected, so they lose nothing).
+   - [ ] **b. Connect `info@ordago.club`** in Conexiones › Correo (server `mail.privateemail.com`; an owner types the password).
+   - [ ] **c. Correo reads through the tools.** In `ordago-app/business`, `agentes/correo/AGENTS.md` steps 2 and 4: `correo_buscar` per mailbox since the last read day, only uids above the one in `estado.json`, `correo_leer` for the ones that may matter. `leer_correo.py` keeps only writing `estado.json`. To settle while building: the search gives neither `UIDVALIDITY` (a renumbered mailbox would be read wrong in silence) nor the automatic-mail signals the prompt uses, and stops at 50. The variables stay while a morning's run is compared with the script's count; then they come off Correo's row.
+   - [ ] **d. An attachment into a run's files.** Finanzas cannot move before this: it archives bunq's zip and the invoices' PDFs in `historico/`, and `correo_adjunto` only saves into a conversation, so a run does not have it. The engine hands the bytes to the runner, which writes them where the agent can read them. Decision 5 did not see this.
+   - [ ] **e. Finanzas reads through the tools**: `correo_finanzas.py` takes the downloaded file instead of logging in; checked on a month's bunq statement, then its variable comes off.
+   - [ ] **f. Delete the passwords**: `correo-gmail` and `correo-info` in Órdago's Claves, their copies in `ordago-agents`' Secret Manager (`ordago-correo-gmail`, `ordago-correo-info`), and the agents' Google app password. By its last use (09:01, Correo's hour) that one is the app password Google lists as «ordago-correo-info»; confirm before revoking. «ordago-gmail» is not the agents': leave it.
 
 ## Not in this plan
 
