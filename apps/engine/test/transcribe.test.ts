@@ -82,12 +82,20 @@ describe('vertexTranscriber', () => {
     expect(await none.transcribe(new Uint8Array([1]), 'audio/wav')).toBe('');
   });
 
-  it('a refusal, a quota limit or no answer from Google is a 502 provider_unavailable, with the status only', async () => {
+  it('Google’s quota a minute is a 503 provider_busy, to send again later, with the status only', async () => {
     const quota = vertexTranscriber({ project: 'p', model: 'm', request: async () => ({ status: 429, data: { error: { message: 'said: hola mundo' } } }) });
     const err = await quota.transcribe(new Uint8Array([1]), 'audio/wav').catch((e) => e);
     expect(err).toBeInstanceOf(Refusal);
-    expect(err).toMatchObject({ status: 502, code: 'provider_unavailable' });
+    expect(err).toMatchObject({ status: 503, code: 'provider_busy' });
     expect(err.message).toContain('429');
+    expect(err.message).not.toContain('hola');
+  });
+
+  it('a refusal or no answer from Google is a 502 provider_unavailable, with the status only', async () => {
+    const refused = vertexTranscriber({ project: 'p', model: 'm', request: async () => ({ status: 400, data: { error: { message: 'said: hola mundo' } } }) });
+    const err = await refused.transcribe(new Uint8Array([1]), 'audio/wav').catch((e) => e);
+    expect(err).toMatchObject({ status: 502, code: 'provider_unavailable' });
+    expect(err.message).toContain('400');
     expect(err.message).not.toContain('hola');
     const timedOut = vertexTranscriber({ project: 'p', model: 'm', request: async () => { throw new Error('timeout of 120000ms exceeded'); } });
     await expect(timedOut.transcribe(new Uint8Array([1]), 'audio/wav')).rejects.toMatchObject({ status: 502, code: 'provider_unavailable' });

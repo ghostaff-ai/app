@@ -25,6 +25,7 @@ Taken while building:
 - **Importing again repairs**: it brings what is missing, retries failed transcriptions and, if a sender is matched to someone else, changes who signs. The screen starts from the last matching. One deleted in General stays deleted.
 - **An agent @mentioned in General doesn't carry the import in its window** or in its summary of the conversation: folding thousands of old messages would run on the organisation's own AI account. It searches them.
 - **General loads older messages as you scroll up.** It only ever showed the latest 300, so an import would have been invisible to people.
+- **Google's quota a minute is waited out** (2026-12-14): the first real import stopped after 17 of 85 notes, when Vertex answered 429 and the engine passed it on as a 502. Now that answer is `503 provider_busy`, and the screen sends the same note again after 15 s, 30 s, 1, 1 and 2 min before counting it as failed.
 - A voice note the export left out («voice messages» not ticked) is counted and said, not written as text: exporting again with them brings them.
 
 ## Design

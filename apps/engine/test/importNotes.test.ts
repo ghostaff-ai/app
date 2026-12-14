@@ -121,6 +121,18 @@ describe('POST /orgs/:orgId/imported-notes', () => {
     expect(s.stored.size).toBe(1);
   });
 
+  it('says the transcription service is busy, so the screen sends the same note again, once', async () => {
+    let busy = true;
+    const s = setup({ transcribe: async () => { if (busy) throw new Refusal(503, 'provider_busy', 'Vertex AI answered 429'); return 'Ahora sí.'; } });
+    const first = await s.send();
+    expect(first.status).toBe(503);
+    expect(await first.json()).toMatchObject({ error: 'provider_busy' });
+    busy = false;
+    expect(await (await s.send()).json()).toEqual({ transcription: 'done' });
+    expect(s.messages.size).toBe(1);
+    expect(s.stored.size).toBe(1);
+  });
+
   it('drops its copy of the audio when the same note came in meanwhile', async () => {
     const s = setup({ raced: true });
     expect((await s.send()).status).toBe(200);
