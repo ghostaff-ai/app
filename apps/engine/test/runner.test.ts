@@ -804,6 +804,56 @@ describe('other repos in a run', () => {
   });
 });
 
+describe('a run’s decisions, checked before it ends', () => {
+  const GOOD = [
+    'area: empleo',
+    'tipo: aplicar-oferta',
+    'propone: legal',
+    "creada: '2026-12-14'",
+    'pregunta: ¿Aplico a AI Engineer en Qonto?',
+    'contexto: Neobanco para pymes; híbrido en Madrid.',
+    'recomienda: aplicar',
+    'opciones:',
+    '- id: aplicar',
+    '  texto: Aplicar',
+    '- id: descartar',
+    '  texto: Descartar',
+    '',
+  ].join('\n');
+  it('says what is wrong with each decision file, for a run with its spec and its nonce only', async () => {
+    const t = setup();
+    await t.ask();
+    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+    const files = [
+      { name: 'legal-qonto.yaml', content: GOOD },
+      { name: 'legal-mal.yaml', content: GOOD.replace('recomienda: aplicar', 'recomienda: Aplicar') },
+      { name: 'legal-roto.yaml', content: 'pregunta: [' },
+    ];
+    const ask = (body: unknown, as = RUNNER) => t.post(`/runs/${run}/check-decisions`, as, body);
+    expect((await ask({ nonce, files })).status).toBe(403);
+    await t.fetchSpec(run!, nonce!);
+    expect((await ask({ nonce: 'y'.repeat(43), files })).status).toBe(403);
+    expect((await ask({ nonce, files }, 'someone@else.iam.gserviceaccount.com')).status).toBe(403);
+    const res = await ask({ nonce, files });
+    expect(res.status).toBe(200);
+    const { problems } = (await res.json()) as { problems: { name: string; problems: string[] }[] };
+    expect(problems.map((p) => p.name)).toEqual(['legal-mal.yaml', 'legal-roto.yaml']);
+    expect(problems[0]!.problems.join(' ')).toContain('recomienda');
+  });
+
+  it('refuses what is not a short list of small yaml files', async () => {
+    const t = setup();
+    await t.ask();
+    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+    await t.fetchSpec(run!, nonce!);
+    const ask = (files: unknown) => t.post(`/runs/${run}/check-decisions`, RUNNER, { nonce, files });
+    expect((await ask('x')).status).toBe(400);
+    expect((await ask([{ name: '../x.yaml', content: GOOD }])).status).toBe(400);
+    expect((await ask([{ name: 'a.yaml', content: 'x'.repeat(65 * 1024) }])).status).toBe(400);
+    expect((await ask(Array.from({ length: 101 }, (_, i) => ({ name: `a${i}.yaml`, content: GOOD })))).status).toBe(400);
+  });
+});
+
 describe('the organisation’s secrets in a run', () => {
   const specOf = async (t: ReturnType<typeof setup>) => {
     await t.ask();

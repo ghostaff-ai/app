@@ -64,6 +64,9 @@ import {
   resultOf,
   type RunSpec,
   transcriptSink,
+  MAX_TRANSCRIPT_BYTES,
+  fixDecisionsPrompt,
+  ownNewDecisionFiles,
   usageOf,
   workLogArgs,
   tokenNearExpiry,
@@ -99,6 +102,24 @@ async function callEngine(path: string, body: unknown, timeoutMs = 60_000): Prom
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(timeoutMs),
   });
+}
+
+/**
+ * What is wrong with the decision files the run wrote, as the engine's sync will judge them (POST
+ * /runs/:id/check-decisions: the runner has no shared code); none when there are none or the engine does
+ * not answer, as before the check existed.
+ */
+async function wrongDecisions(files: { name: string; content: string }[]): Promise<{ name: string; problems: string[] }[]> {
+  if (!files.length) return [];
+  const res = await callEngine(`/runs/${run}/check-decisions`, { nonce, files: files.slice(0, 100) }).catch(() => null);
+  if (!res?.ok) return [];
+  const body = (await res.json().catch(() => ({}))) as { problems?: unknown };
+  return Array.isArray(body.problems)
+    ? body.problems.filter(
+        (p): p is { name: string; problems: string[] } =>
+          !!p && typeof p.name === 'string' && Array.isArray(p.problems) && p.problems.every((x: unknown) => typeof x === 'string'),
+      )
+    : [];
 }
 
 /**
@@ -276,7 +297,8 @@ const yamlNames = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f
 
 /**
  * Runs Claude Code as the agent; its exit code (null when killed), its last stream-json line, and what it used.
- * Each line goes, redacted, to the logs and to the run's transcript (`transcriptFile`, root's alone).
+ * Each line goes, redacted, to the logs and to the run's transcript (`transcriptFile`, root's alone);
+ * with `append`, after what an earlier call of the same run wrote there, within the same cap.
  */
 function runClaude(
   spec: RunSpec,
@@ -292,10 +314,12 @@ function runClaude(
   /** Claude Code's arguments (claudeArgs, and `--resume` to carry on a session) and what it reads first. */
   args: string[],
   input: string,
+  append = false,
 ): Promise<{ code: number | null; last: string; usage?: unknown; rateLimit?: unknown; sessionId: string | null }> {
   return new Promise((resolve, reject) => {
-    const fd = openSync(transcriptFile, 'w', 0o600);
-    const sink = transcriptSink((text) => writeSync(fd, text));
+    const written = append && existsSync(transcriptFile) ? statSync(transcriptFile).size : 0;
+    const fd = openSync(transcriptFile, append ? 'a' : 'w', 0o600);
+    const sink = transcriptSink((text) => writeSync(fd, text), Math.max(0, MAX_TRANSCRIPT_BYTES - written));
     const child = spawn('claude', args, {
       uid: ids.uid,
       gid: ids.gid,
@@ -505,7 +529,7 @@ async function main(): Promise<number> {
     // What it pushed from here on is this run's work (leftWork); git's dates are to the second.
     const startedAt = new Date(Math.floor(Date.now() / 1000) * 1000 - 1000).toISOString();
     transcript = join(transcriptDir, 'run.jsonl');
-    const claude = (args: string[], input: string) =>
+    const claude = (args: string[], input: string, append = false) =>
       runClaude(
         spec,
         anthropic,
@@ -517,6 +541,7 @@ async function main(): Promise<number> {
         transcript!,
         args,
         input,
+        append,
       );
     let ran =
       resumeSession && spec.resume
@@ -530,7 +555,31 @@ async function main(): Promise<number> {
     const { code, last, usage, rateLimit } = ran;
     const result = resultOf(last);
     const ok = code === 0 && result.ok;
-    const opened = newDecisions(decisionFiles(decisions), before, spec.slug, secrets);
+    // Its new decisions as the record's sync will read them: one that does not read reaches no one, so the
+    // agent fixes them now, in its own session, once. What it says then is not the run's summary.
+    if (ok && ran.sessionId) {
+      const wrong = await wrongDecisions(ownNewDecisionFiles(decisionFiles(decisions), before, spec.slug));
+      if (wrong.length) {
+        console.error(`${wrong.length} decisions would reach no one: the agent fixes them`);
+        const fix = await claude(
+          [...claudeArgs(spec, mcpConfigPath, mcpServers), '--resume', ran.sessionId],
+          fixDecisionsPrompt(wrong, spec.decisionsDir),
+          true,
+        ).catch((e) => {
+          console.error('decisions not fixed', crashText(e, secrets));
+          return null;
+        });
+        if (fix && fix.code !== 0) console.error(`decisions not fixed: Claude Code ended with ${fix.code}`);
+      }
+    }
+    // Only the ones someone will see count as opened.
+    const unseen = new Set((await wrongDecisions(ownNewDecisionFiles(decisionFiles(decisions), before, spec.slug))).map((w) => w.name));
+    const opened = newDecisions(
+      decisionFiles(decisions).filter((f) => !unseen.has(f.name)),
+      before,
+      spec.slug,
+      secrets,
+    );
     const said = ok ? result.text : failureText(code, result.text);
     const missed = await sendOutbox(ids.home, ids.uid).catch((e) => `No he podido leer ~/outbox/ (${crashText(e, secrets)}).`);
     // Stopped at the subscription's limit: what it had goes to the engine, which pauses the run (resume.ts).

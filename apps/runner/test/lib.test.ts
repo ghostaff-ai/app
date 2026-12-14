@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { blockReason, onlyWhatRuns, type PushContext, readPushRules } from '../src/guard';
-import { accountRefused, agentEnv, claudeArgs, cloneArgs, crashText, credentialKey, credentialKeyOf, pushRules, decisionFiles, endingOf, engineClosedRun, newDecisions, tokenNearExpiry, noteworthy, passwdIds, readSpec, redact, resultOf, usageOf } from '../src/lib';
+import { accountRefused, agentEnv, claudeArgs, cloneArgs, crashText, credentialKey, credentialKeyOf, pushRules, decisionFiles, endingOf, engineClosedRun, fixDecisionsPrompt, newDecisions, ownNewDecisionFiles, tokenNearExpiry, noteworthy, passwdIds, readSpec, redact, resultOf, usageOf } from '../src/lib';
 
 /** Root's proxy to Anthropic as Claude Code sees it: its URL and this run's placeholder. */
 const CLAUDE = { url: 'http://127.0.0.1:4000', placeholder: 'tok' };
@@ -253,6 +253,33 @@ describe('the end of a run', () => {
     symlinkSync(dir, linkedDir);
     expect(decisionFiles(linkedDir)).toEqual([]);
     expect(decisionFiles(join(dir, 'no-existe'))).toEqual([]);
+  });
+
+  it('checks every decision file this run wrote, a broken one too, never one someone else proposed', () => {
+    const files = [
+      { name: 'legal-murcia.yaml', content: 'propone: legal\npregunta: ¿Avisamos a Murcia?\n' },
+      { name: 'legal-vieja.yaml', content: 'propone: legal\npregunta: Vieja\n' },
+      { name: 'seo-titulo.yaml', content: 'propone: seo\npregunta: ¿Título?\n' },
+      { name: 'legal-rota.yaml', content: 'propone: [legal\n' },
+      { name: 'legal-sin-quien.yaml', content: 'pregunta: ¿Sin quién?\n' },
+      { name: 'README.md', content: '' },
+    ];
+    expect(ownNewDecisionFiles(files, new Set(['legal-vieja.yaml']), 'legal').map((f) => f.name)).toEqual([
+      'legal-murcia.yaml',
+      'legal-rota.yaml',
+      'legal-sin-quien.yaml',
+    ]);
+  });
+
+  it('asks the agent to fix each decision by its file, with what is wrong, before it ends', () => {
+    const prompt = fixDecisionsPrompt([
+      { name: 'empleo-qonto.yaml', problems: ['no se puede leer, así que nadie la ve: `recomienda` es el id de una opción'] },
+      { name: 'empleo-x.yaml', problems: ['uno', 'dos'] },
+    ], 'por-decidir');
+    expect(prompt).toContain('por-decidir/empleo-qonto.yaml');
+    expect(prompt).toContain('`recomienda` es el id de una opción');
+    expect(prompt).toContain('por-decidir/empleo-x.yaml: uno; dos');
+    expect(prompt).toMatch(/commit/);
   });
 
   it('a decision’s question never carries a secret', () => {
