@@ -24,7 +24,7 @@ Approved by Álvaro on 2026-12-14 («go»), the table as it stands.
 | First tournament of a club, tournaments cancelled (13) | Comercial reads them and says what matters in its report |
 | Weekly and monthly numbers (3) | Dropped: Dirección's Monday review gives them |
 
-**Not in the approved table: a player's report («Denuncia», `report:*`, severity `warn`).** None came in the two weeks counted, so it was missed. Today it reaches only Telegram. Proposed to Álvaro on 2026-12-14: an aviso that pushes, because a person has to look at the reported post. He has not answered; it needs a home before the group closes.
+**A player's report («Denuncia», `report:*`, severity `warn`) becomes an aviso that pushes** (Álvaro, 2026-12-14), because a person has to look at the reported post. It was missing from the table: none came in the two weeks counted. Until it is built it reaches only Telegram.
 
 **Why a story is uploaded by hand.** Instagram's API takes no poll or quiz sticker, so a person uploads those from the phone, at their time (`a_mano` in `ordago-reels/publicacion/publicador/main.py`; Jaime, 2026-11-04). The notice is what makes it happen: with neither it nor the tray item, the story never goes out.
 
@@ -39,6 +39,7 @@ Approved by Álvaro on 2026-12-14 («go»), the table as it stands.
    - **Live 2026-12-14:** Desarrollo's aviso «Fallo grave» on the beta; Álvaro's key «Monitorización de Órdago», allowed only that aviso, in homelab's sops store (`notify_ghostaff_keys.ordago`, homelab #460); `notify-gateway` fires it for each critical alert of channel `ordago` except `budget:*`, and each recovery without a push (homelab #459), deployed the same day. A quiet test message («prueba-conexion-2026-12-14») reached Desarrollo's chat.
 2. [x] **The Releaser's avisos** «Versión en beta» and «Versión en producción» (2026-12-14). The legacy runner can fire them: the database takes `<aviso>` out of any agent message. Their rows are on the beta, and its README (`ordago-app/business` 3b36ea9) says when to use each, and `te_necesita` for a release that stops. Left: see the first one arrive.
 3. [ ] **In Órdago's business repo:** Orgánico's tray item for a story by hand, Finanzas's and Comercial's lines, and the read access each one lacks.
-4. [ ] **The old road:** a week with both, compared notice by notice; then `ordago`'s channels go from `notify-channels.yml` and the group is archived.
+4. [ ] **Player reports:** choose the agent whose chat gets them, add its aviso, and have `notify-gateway` fire it for `report:*`. Today a channel there forwards to one aviso only, and a key fires only the avisos it was made for, so this needs a second forward and a new key from Álvaro.
+5. [ ] **The old road:** a week with both, compared notice by notice; then `ordago`'s channels go from `notify-channels.yml` and the group is archived.
 
 Outside this plan: the Homelab, Cultuvilla and Professional groups.
