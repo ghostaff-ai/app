@@ -24,7 +24,7 @@ import { offerInterview } from './interviewTurns';
 import { approveGuide, checkGuide, type GuideDeps, getGuide, guidedAccessUndo, guideStep, MAX_STEP_BODY, pendingGuides, rejectGuide, removeGuidedAccess } from './guides';
 import { PHOTO_TOO_BIG } from './guideModel';
 import { mayStart, reportRun } from './jobs';
-import { runGoogleToken, runRepoToken, runRecordToken, runSpec } from './runner';
+import { runCheckDecisions, runGoogleToken, runRepoToken, runRecordToken, runSpec } from './runner';
 import { callRunTool, listRunTools, MAX_TOOL_CALL_BYTES } from './runTools';
 import { MAX_TRANSCRIPT_BYTES, pastRuns, pastTranscript, runTranscript } from './transcripts';
 import { MAX_RESUME_STATE_BYTES, readResumeState, receiveResumeState } from './runResume';
@@ -325,6 +325,16 @@ export function createApp(deps: AppDeps) {
     const body = await c.req.json().catch(() => null);
     c.header('Cache-Control', 'no-store');
     return c.json(await runRecordToken(deps.chat.jobs, caller, c.req.param('id'), body));
+  });
+
+  // Our runner asking, before its run ends, what is wrong with the decisions its agent wrote (runner.ts).
+  app.post('/runs/:id/check-decisions', async (c) => {
+    const reports = deps.reports;
+    const token = bearer(c.req.header('Authorization'));
+    const caller = reports && token ? await reports.callerFromToken(token, reports.audience) : null;
+    if (!reports || !caller || !deps.chat.jobs?.runner) return c.json({ error: 'unauthorized' }, 401);
+    const body = await c.req.json().catch(() => null);
+    return c.json(await runCheckDecisions(deps.chat.jobs, caller, c.req.param('id'), body));
   });
 
   app.post('/runs/:id/repo-token', async (c) => {

@@ -124,6 +124,29 @@ export interface DecisionProblem {
   reason: string;
 }
 
+
+const unreadable = (error: string) => `no se puede leer, así que nadie la ve: ${error}`;
+
+/** What a decision that reads still gets wrong, as planSync tells its agent. */
+const readableProblems = (d: RecordDecision) => [
+  ...decisionProblems(d),
+  ...readDecisionMedia(d.medios).skipped.map((s) => `no se ve uno de sus \`medios\`: ${s.reason}`),
+];
+
+/**
+ * Why a waiting decision file would not reach a person as it is, in planSync's
+ * words: one that does not read is dropped whole. Empty for a good one. For our
+ * runner, to let the agent fix its decisions before its run ends.
+ */
+export function decisionFileProblems(id: string, yaml: string): string[] {
+  let d: RecordDecision;
+  try {
+    d = readDecision(id, yaml);
+  } catch (e) {
+    return [unreadable(e instanceof Error ? e.message : String(e))];
+  }
+  return readableProblems(d);
+}
 /** Who wrote a file that isn't valid YAML, as far as its `propone` line says. */
 const proponeOf = (yaml: string): string | null => /^propone:[ \t]*["']?([^"'#\n]+?)["']?[ \t]*(?:#.*)?$/m.exec(yaml)?.[1] ?? null;
 
@@ -170,7 +193,7 @@ export function planSync(args: {
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       plan.invalid.push({ id: f.id, error });
-      problem(f.id, proponeOf(f.yaml), `no se puede leer, así que nadie la ve: ${error}`);
+      problem(f.id, proponeOf(f.yaml), unreadable(error));
       // Do not close a row just because its file is malformed for a moment.
       seen.add(f.id);
       continue;
@@ -179,7 +202,7 @@ export function planSync(args: {
     const row = byRecordId.get(d.id);
     // Only while it waits: an answered one is the agent's to act on and delete.
     if (!d.respuesta && !row?.answer) {
-      const broken = [...decisionProblems(d), ...readDecisionMedia(d.medios).skipped.map((s) => `no se ve uno de sus \`medios\`: ${s.reason}`)];
+      const broken = readableProblems(d);
       if (broken.length) problem(d.id, d.propone, broken.join('; '));
     }
 

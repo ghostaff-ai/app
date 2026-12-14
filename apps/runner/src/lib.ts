@@ -396,6 +396,39 @@ export function newDecisions(
   return out;
 }
 
+/**
+ * The decision files this run wrote, to check before it ends (POST /runs/:id/check-decisions): every new
+ * one, a broken one too, since nobody else writes in the agent's clone; never one another agent proposed
+ * (a full clone may bring others' in with a pull).
+ */
+export function ownNewDecisionFiles(
+  files: { name: string; content: string }[],
+  before: Set<string>,
+  slug: string,
+): { name: string; content: string }[] {
+  return [...files]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .filter((f) => {
+      if (!f.name.endsWith('.yaml') || before.has(f.name)) return false;
+      try {
+        const propone = (parse(f.content) as Record<string, unknown> | null)?.propone;
+        return typeof propone !== 'string' || propone === slug;
+      } catch {
+        return true;
+      }
+    });
+}
+
+/** What the agent is told, in its own session, when decisions it wrote would never reach anyone as they are. */
+export function fixDecisionsPrompt(wrong: { name: string; problems: string[] }[], dir: string): string {
+  return [
+    'Antes de terminar: estas decisiones que has escrito no llegarán a nadie tal como están.',
+    ...wrong.map((w) => `- ${dir}/${w.name}: ${w.problems.join('; ')}`),
+    '',
+    'Corrígelas con el formato de las decisiones de tus instrucciones, guárdalas como el resto de tu trabajo (commit, y push si lo subes tú) y termina con una línea de resumen.',
+  ].join('\n');
+}
+
 /** Hides every secret this run holds from a line before it is printed or sent. */
 export function redact(text: string, secrets: (string | null | undefined)[]): string {
   let out = text;

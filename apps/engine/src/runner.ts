@@ -22,7 +22,7 @@
 import { DIGESTS_READ, heardBlock } from './generalDigest';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { AGENT_SCHEDULE_TIMEZONE, agentMemoryDir, type ChatMessage, COMPANY_MEMORY_DIR, type Limits, MAIN_AGENT_NAME, MAX_MEMORY_CHARS, MAX_MEMORY_FILES } from '@ghostaff/shared';
-import { agentInstructionsPath, decisionGuide, inRecordPaths, mediaFormat, type AgentRepo, type AgentSecrets, isSecretEnv, isSecretName, photoGuide, repoDirs, trayGuide, collectionGuide } from '@ghostaff/shared/record';
+import { agentInstructionsPath, decisionFileProblems, decisionGuide, inRecordPaths, mediaFormat, type AgentRepo, type AgentSecrets, isSecretEnv, isSecretName, photoGuide, repoDirs, trayGuide, collectionGuide } from '@ghostaff/shared/record';
 import { Cron } from 'croner';
 import type { ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { madridNow } from './chat';
@@ -1434,6 +1434,40 @@ export async function runRecordToken(deps: JobDeps, caller: string | null, runId
   if (!record) throw new Refusal(409, 'no_record', 'the organisation has no record');
   const access = await recordAccess(runner, record, run.agentId, run.id);
   return { token: access.token, expiresAt: access.expiresAt };
+}
+
+/** At most this many decision files in one check, each at most this big (the runner reads none bigger). */
+const CHECK_FILES = 100;
+const CHECK_FILE_BYTES = 64 * 1024;
+
+/**
+ * POST /runs/:id/check-decisions: what is wrong with the decision files the run
+ * wrote, judged as the record's sync will judge them, so our runner can have its
+ * agent fix them before the run ends instead of them never reaching anyone.
+ * Only the files with something wrong; for a run that has its spec and still works.
+ */
+export async function runCheckDecisions(
+  deps: JobDeps,
+  caller: string | null,
+  runId: string,
+  body: unknown,
+): Promise<{ problems: { name: string; problems: string[] }[] }> {
+  checkRunner(deps, caller);
+  const { nonce, files } = (body ?? {}) as { nonce?: unknown; files?: unknown };
+  const run = /^[0-9a-f-]{36}$/i.test(runId) ? await deps.jobs.run(runId) : null;
+  if (!run || !nonceMatches(nonce, run.nonceHash) || run.state !== 'running' || !run.specFetched) throw new Refusal(403, 'not_allowed', 'not this run');
+  const good = (f: unknown): f is { name: string; content: string } =>
+    !!f &&
+    typeof (f as { name?: unknown }).name === 'string' &&
+    /^[A-Za-z0-9][A-Za-z0-9._-]*\.yaml$/.test((f as { name: string }).name) &&
+    typeof (f as { content?: unknown }).content === 'string' &&
+    Buffer.byteLength((f as { content: string }).content) <= CHECK_FILE_BYTES;
+  if (!Array.isArray(files) || files.length > CHECK_FILES || !files.every(good)) throw new Refusal(400, 'bad_request', 'files: up to 100 small yaml files');
+  const problems = files.flatMap((f) => {
+    const found = decisionFileProblems(f.name.slice(0, -'.yaml'.length), f.content);
+    return found.length ? [{ name: f.name, problems: found }] : [];
+  });
+  return { problems };
 }
 
 /**
