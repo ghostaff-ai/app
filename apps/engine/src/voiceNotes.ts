@@ -237,7 +237,7 @@ export async function transcribeMessage(deps: VoiceNoteDeps, message: ChatMessag
   if (part.transcription === 'failed') await set('pending');
   let text: string;
   try {
-    text = await transcriber.transcribe(await voice.getAudio(part.path), part.mediaType);
+    text = await transcriber.transcribe(await voice.getAudio(part.path), part.mediaType, { history: !!message.importKey });
   } catch (e) {
     await set('failed');
     throw e instanceof Refusal ? e : new Refusal(502, 'provider_unavailable', 'the note could not be transcribed');

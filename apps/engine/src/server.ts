@@ -63,7 +63,7 @@ import { nudgeInterviews } from './interviewTurns';
 import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startAnswered, startFills, startScheduled, startWaited } from './runner';
 import { supabaseWaitStore } from './waits';
 import { bigQueryWarehouse, exportUsageDue, supabaseUsageStore } from './usageExport';
-import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, vertexTranscriber } from './transcribe';
+import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, liveFirst, vertexTranscriber } from './transcribe';
 import { supabaseImportStore } from './importNotes';
 import { supabaseVoiceNoteStore } from './voiceNotes';
 import { supabaseRunOutboxStore } from './runOutbox';
@@ -409,7 +409,7 @@ const chatDeps: ChatDeps = {
 const gcpProject = process.env.GCP_PROJECT;
 if (!gcpProject) log.warn('engine.config.voiceNotes.off', { reason: 'voice notes off: set GCP_PROJECT.' });
 const transcriber = gcpProject
-  ? vertexTranscriber({ project: gcpProject, model: process.env.TRANSCRIBE_MODEL || DEFAULT_TRANSCRIBE_MODEL, request: googleRequest })
+  ? liveFirst(vertexTranscriber({ project: gcpProject, model: process.env.TRANSCRIBE_MODEL || DEFAULT_TRANSCRIBE_MODEL, request: googleRequest }))
   : undefined;
 // Every push to a record seen at once (recordPush.ts): the host calls /records/push/<host> signed with this
 // environment's secret, and a Cloud Tasks queue runs the sync in a request of its own. Without the secret, the

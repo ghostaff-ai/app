@@ -86,6 +86,8 @@ const NOT_RECORDED = 'No he podido grabar. Inténtalo otra vez.';
 const TOO_SHORT = 'La nota es demasiado corta.';
 const NOT_SENT = 'No se ha enviado la nota.';
 const TOO_MANY = 'Has enviado muchas notas de voz en la última hora. Espera un poco.';
+/** Google's quota a minute, past the engine's own tries (liveFirst in transcribe.ts): the note is kept to send again. */
+const BUSY = 'Hay muchas notas a la vez. La tuya sigue aquí: prueba otra vez en un minuto.';
 const TOO_LONG = 'La nota es demasiado larga.';
 const STOPPED = 'La nota se ha parado sin enviar.';
 const WAITING = 'Tienes una nota de voz sin enviar.';
@@ -207,7 +209,7 @@ export function useVoiceNote({ send, keepKey = null }: { send: (note: RecordedNo
         hold(w);
       }
       if (alive.current) {
-        setError(code === 'too_large' ? TOO_LONG : code === 'too_many' ? TOO_MANY : code === 'unauthorized' || status === 401 ? SIGNED_OUT : NOT_SENT);
+        setError(code === 'too_large' ? TOO_LONG : code === 'too_many' ? TOO_MANY : code === 'provider_busy' ? BUSY : code === 'unauthorized' || status === 401 ? SIGNED_OUT : NOT_SENT);
       }
       return;
     }

@@ -467,6 +467,13 @@ describe('Composer voice notes', () => {
     expect(screen.getByLabelText('Enviar la nota')).toBeTruthy();
   });
 
+  it('says so when the transcription is over its quota, and keeps the note to send again', async () => {
+    await setup(jest.fn(async () => Promise.reject(Object.assign(new Error('x'), { code: 'provider_busy', status: 503 }))));
+    await recordAndSend();
+    expect(screen.getByText('Hay muchas notas a la vez. La tuya sigue aquí: prueba otra vez en un minuto.')).toBeTruthy();
+    expect(screen.getByLabelText('Enviar la nota')).toBeTruthy();
+  });
+
   it('says so when the note is too long, with nothing to send again', async () => {
     await setup(jest.fn(async () => Promise.reject(Object.assign(new Error('x'), { code: 'too_large' }))));
     await recordAndSend();
