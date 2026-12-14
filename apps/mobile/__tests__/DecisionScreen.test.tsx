@@ -81,7 +81,7 @@ describe('DecisionScreen', () => {
     const more = within(screen.getByTestId('card-detail'));
     for (const text of [base.question, 'El extracto no dice quién.', 'Lo apunto como gasto de Ghostaff.']) expect(face.getByText(text)).toBeTruthy();
     expect(face.getByTestId('card-media')).toBeTruthy();
-    expect(face.getByTestId('card-more')).toHaveTextContent('Saber más');
+    expect(within(screen.getByTestId('keyboard-footer')).getByTestId('card-more')).toHaveTextContent('Saber más');
     for (const text of ['La explicación entera.', 'PORKBUN LLC · ghostaff.ai renewal · 49,00 EUR', 'Extracto bunq, 12/11', 'Cómo surgió']) {
       expect(more.getByText(text)).toBeTruthy();
       expect(face.queryByText(text)).toBeNull();
@@ -97,7 +97,9 @@ describe('DecisionScreen', () => {
     await render(<DecisionScreen />);
     const page = within(screen.getByTestId('keyboard-page'));
     expect(page.getByText(base.question)).toBeTruthy();
-    expect(page.getByTestId('pick-line')).toHaveTextContent('Te recomiendo Lo pagó la empresa');
+    // «Sí» says yes to the agent's pick, which goes with what the yes does, not on a line of its own.
+    expect(page.queryByText(/Te recomiendo/)).toBeNull();
+    expect(page.getByText('Lo pagó la empresa')).toBeTruthy();
     expect(page.getByText('PORKBUN LLC · ghostaff.ai renewal · 49,00 EUR')).toBeTruthy();
     expect(page.getByText('Extracto bunq, 12/11')).toBeTruthy();
     expect(page.getByText('Lo apunto como gasto de Ghostaff.')).toBeTruthy();

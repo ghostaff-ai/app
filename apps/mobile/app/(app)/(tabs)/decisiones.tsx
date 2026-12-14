@@ -75,7 +75,6 @@ export default function Decisiones() {
     return (
       <DecisionDeck
         cards={deck.cards}
-        done={deck.done}
         asked={deck.asked}
         onMove={(d, kind, option, words) => void deck.act(d, kind, option, words)}
         toast={toast}

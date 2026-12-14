@@ -1,37 +1,27 @@
 import { type Decision, type DecisionSource, faceOf, RULE_KIND } from '@ghostaff/shared';
 import { AUTONOMY_STREAK } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
-import { type ComponentRef, type ReactNode, type Ref, useRef } from 'react';
+import type { ComponentRef, ReactNode, Ref } from 'react';
 import { type AccessibilityActionEvent, type AccessibilityActionInfo, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { CardMediaView, MEDIA_HEIGHT } from '@/components/card/CardMedia';
 import { CardOrigin } from '@/components/card/CardOrigin';
-import { CaretDown, Icon } from '@/components/icons';
-import { GlowingGhost } from '@/components/ghost/GlowingGhost';
+import { CARD_GHOST_BOX, GlowingGhost } from '@/components/ghost/GlowingGhost';
 import { BlockView } from '@/components/photo/PhotoView';
 import { DecisionBlocks } from '@/components/decision/DecisionBlocks';
 import { choicesOf, pickLabel } from '@/lib/deck';
-import { dueLabel, shortDate } from '@/lib/format';
+import { dueLabel } from '@/lib/format';
 import type { Room } from '@/lib/room';
 import { askerOf } from '@/lib/team';
-import { DARK } from '@/lib/theme';
 
 // A card in one scroll with two layers (card-media.md, Álvaro 2026-12-12). The first view is what it takes to
-// answer, in few words: who asks, the question, the pick, the short context, what to watch and what each answer does.
-// It fills the screen, so the rest, under «Saber más», shows only to who scrolls: the whole explanation, the
-// drawings, the quote and its sources, and «Cómo surgió». A context too long for the first view is under it too
-// (faceOf). The same body in the deck and on the card's own screen (decision/[id], decision/accion/[id], decision/foto/[agentId]).
-
-/** Who asks, as the line under the ghost says it. */
-function asksLine(card: Decision): string {
-  if (card.proposal) return 'propone para su foto';
-  if (card.action) return 'pide tu OK';
-  if (card.toDo) return 'te pide';
-  return card.kind === RULE_KIND ? 'propone una regla' : 'te pregunta';
-}
+// answer, in few words: who asks at the left of the question, the short context, what to watch and what each answer
+// does. The pick has no line of its own: its button is the bright one (Álvaro, 2026-12-14).
+// It fills the screen, so the rest, under the buttons' «Saber más» (FocusCard), shows only to who scrolls: the whole
+// explanation, the drawings, the quote and its sources, and «Cómo surgió». A context too long for the first view is
+// under it too (faceOf). The same body in the deck and on the card's own screen (decision/[id], decision/accion/[id], decision/foto/[agentId]).
 
 export function CardBody({
   card,
-  position,
   asked,
   signed,
   onSigned,
@@ -41,11 +31,9 @@ export function CardBody({
   onAction,
   ghostRef,
   room,
-  onMore,
+  onFace,
 }: {
   card: Decision;
-  /** Its place in today's queue, in the deck: «1 de 4». Elsewhere the line says when it was asked. */
-  position?: { i: number; n: number };
   /** The person wrote to the agent about it already. */
   asked?: boolean;
   /** A rule's text as it will be signed, editable until it is. */
@@ -62,10 +50,9 @@ export function CardBody({
   ghostRef?: Ref<ComponentRef<typeof View>>;
   /** What the first view fills: everything past it waits under the fold. */
   room?: Room | null;
-  /** «Saber más»: scrolls to what is under the fold, which starts at `y`. */
-  onMore?: (y: number) => void;
+  /** The first view's height: where what is under the fold starts, for «Saber más». */
+  onFace?: (height: number) => void;
 }) {
-  const faceHeight = useRef(0);
   const face = faceOf(card);
   const asker = askerOf(card);
   const isRule = card.kind === RULE_KIND;
@@ -73,48 +60,48 @@ export function CardBody({
   const choices = choicesOf(card);
   const hasOptions = card.options.length > 0;
   const plainDecision = !card.action && !card.proposal && !isRule;
-  const where = position ? `${position.i} de ${position.n}` : shortDate(card.createdOn);
+  // «Sí» says yes to the agent's pick: what that is, when it isn't a plain yes, goes with what the yes does.
+  const yesMeans = plainDecision && !card.toDo && !hasOptions && !card.highStakes && !/^(ok|s[ií])\.?$/i.test(pickLabel(card)) ? pickLabel(card) : null;
 
   return (
     <View className="px-6 pb-4">
       <View
         testID="card-face"
-        onLayout={(e) => {
-          faceHeight.current = e.nativeEvent.layout.height;
-        }}
+        onLayout={(e) => onFace?.(e.nativeEvent.layout.height)}
         style={room ? { minHeight: room.height, paddingBottom: room.footer } : undefined}
       >
-        <View className="items-center">
-          <GlowingGhost ghost={asker.ghost} boxRef={ghostRef} />
-          <Text testID="asker-line" className="mt-1.5 text-center text-footnote text-muted">
-            <Text className="font-semibold text-ink">{asker.name}</Text> {asksLine(card)} · {where}
-          </Text>
-          {due ? (
-            <Text testID="due" className={`mt-1 text-footnote font-semibold ${due.urgent ? 'text-waiting' : 'text-muted'}`}>
-              {due.text}
+        <View className="flex-row items-center gap-4">
+          <View className="items-center" style={{ width: CARD_GHOST_BOX }}>
+            <GlowingGhost ghost={asker.ghost} size={CARD_GHOST_BOX} boxRef={ghostRef} />
+            <Text testID="asker-line" numberOfLines={2} className="mt-0.5 text-center text-footnote font-semibold text-ink">
+              {asker.name}
             </Text>
-          ) : null}
+          </View>
+          <View className="flex-1">
+            <Text
+              accessibilityRole="header"
+              accessibilityActions={actions}
+              onAccessibilityAction={onAction}
+              className="font-display text-[22px] leading-[28px] tracking-[-0.3px] text-ink"
+              selectable
+            >
+              {card.question}
+            </Text>
+            {due ? (
+              <Text testID="due" className={`mt-1.5 text-footnote font-semibold ${due.urgent ? 'text-waiting' : 'text-muted'}`}>
+                {due.text}
+              </Text>
+            ) : null}
+          </View>
         </View>
-
-        <Text
-          accessibilityRole="header"
-          accessibilityActions={actions}
-          onAccessibilityAction={onAction}
-          className="mt-4 text-center font-display text-[28px] leading-[34px] tracking-[-0.4px] text-ink" selectable>
-          {card.question}
-        </Text>
         {answered}
 
         {card.highStakes ? (
-          <Text testID="pick-line" className="mt-3 text-center text-[15px] leading-[22px] text-ink">
+          <Text testID="pick-line" className="mt-4 text-[15px] leading-[22px] text-ink">
             Importante: elige tú primero, y luego verás qué recomendaba {asker.name}.
           </Text>
-        ) : plainDecision && !card.toDo && (card.recommendation || card.recommendedOption) ? (
-          <Text testID="pick-line" className="mt-3 text-center text-[15px] leading-[22px] text-muted">
-            Te recomiendo <Text className="font-semibold text-ink">{pickLabel(card)}</Text>
-          </Text>
         ) : null}
-        {asked ? <Text className="mt-1 text-center text-footnote text-muted">Ya le escribiste a {asker.name} sobre esto</Text> : null}
+        {asked ? <Text className="mt-3 text-footnote text-muted">Ya le escribiste a {asker.name} sobre esto</Text> : null}
 
         {(plainDecision || isRule) && face.context ? (
           <Text testID="context" className="mt-6 text-base leading-6 text-ink" selectable>
@@ -128,9 +115,9 @@ export function CardBody({
           <View className="mt-6 flex-row gap-2.5">
             <Outcome title="Cuando esté hecho" body={card.ifYes} />
           </View>
-        ) : !card.toDo && !hasOptions && (card.ifYes || card.ifNo) ? (
+        ) : !card.toDo && !hasOptions && (card.ifYes || card.ifNo || yesMeans) ? (
           <View className="mt-6 flex-row gap-2.5">
-            <Outcome title={isRule ? 'Si la firmas' : 'Con el sí'} body={card.ifYes} />
+            <Outcome title={isRule ? 'Si la firmas' : 'Con el sí'} lead={yesMeans} body={card.ifYes} />
             <Outcome title="Con el no" body={card.ifNo} />
           </View>
         ) : null}
@@ -139,10 +126,7 @@ export function CardBody({
           <View testID="options" className="mt-6 gap-2.5">
             {choices.map((c) => (
               <View key={c.option ?? c.answer} className="rounded-[18px] bg-card p-4">
-                <Text className="text-[15px] font-semibold text-ink">
-                  {c.label}
-                  {c.pick && !card.highStakes ? <Text className="font-normal text-muted"> · te lo recomiendo</Text> : null}
-                </Text>
+                <Text className="text-[15px] font-semibold text-ink">{c.label}</Text>
                 {c.if ? <Text className="mt-1 text-footnote leading-5 text-muted">{c.if}</Text> : null}
               </View>
             ))}
@@ -192,13 +176,6 @@ export function CardBody({
             <Text className="mt-2 text-footnote text-muted">Se firma con estas palabras: cámbialas si hace falta.</Text>
           </View>
         ) : null}
-
-        <View className="mt-auto items-center pt-6">
-          <Pressable testID="card-more" accessibilityRole="button" onPress={() => onMore?.(faceHeight.current)} hitSlop={8} className="min-h-11 flex-row items-center gap-1.5 active:opacity-60">
-            <Text className="text-footnote font-semibold text-muted">Saber más</Text>
-            <Icon icon={CaretDown} size={14} color={DARK.muted} weight="bold" />
-          </Pressable>
-        </View>
       </View>
 
       <View testID="card-detail" className="pt-6">
@@ -236,12 +213,13 @@ export function CardBody({
 /** What is left of the first view under the question and its context, so a video is seen whole without scrolling. */
 const mediaHeight = (room?: Room | null) => (room ? Math.min(MEDIA_HEIGHT, Math.max(300, room.height - room.footer - 320)) : MEDIA_HEIGHT);
 
-/** The agent's ghost, glowing on the dark (version C). */
-function Outcome({ title, body }: { title: string; body: string | null }) {
+/** What an answer does. `lead`: what the yes says yes to, before it. */
+function Outcome({ title, lead, body }: { title: string; lead?: string | null; body: string | null }) {
   return (
     <View className="flex-1 rounded-[18px] bg-card p-3.5">
       <Text className="text-footnote text-muted">{title}</Text>
-      <Text className="mt-1 text-[15px] leading-5 text-ink">{body ?? '—'}</Text>
+      {lead ? <Text className="mt-1 text-[15px] font-semibold leading-5 text-ink">{lead}</Text> : null}
+      {body || !lead ? <Text className="mt-1 text-[15px] leading-5 text-ink">{body ?? '—'}</Text> : null}
     </View>
   );
 }

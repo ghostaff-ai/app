@@ -347,8 +347,6 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
 
   return {
     cards,
-    /** How many cards left the deck since it was last loaded: the top card is the next one, «i de n». */
-    done: gone.size,
     asked,
     asideTotal,
     showAside,
