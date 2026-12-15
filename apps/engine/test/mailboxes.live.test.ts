@@ -146,6 +146,18 @@ describe.skipIf(!host)('mailboxes, live', () => {
 
     // Without a chat (an approved action) there is nowhere to save a file.
     expect((await mailboxTools(deps, orgId)).specs.map((s) => s.name)).toEqual(['correo_buscar', 'correo_leer', 'correo_borrador']);
+    // A run is handed the file itself, of any type, and nothing is posted in a chat.
+    const inRun = await mailboxTools(deps, orgId, 'run');
+    expect(inRun.specs.map((s) => s.name)).toEqual(['correo_buscar', 'correo_leer', 'correo_adjunto', 'correo_borrador']);
+    const handed = await inRun.run('correo_adjunto', { uid, part });
+    expect(handed).toMatchObject({ isError: false, content: expect.stringContaining('presupuesto.pdf'), file: { name: 'presupuesto.pdf' } });
+    expect(Buffer.from(handed.file!.bytes).equals(pdf)).toBe(true);
+    expect((await inRun.run('correo_adjunto', { uid: exeUid, part: '2' })).file?.name).toBe('setup.exe');
+    expect(files.posted).toHaveLength(1);
+    // Only what came after a uid, with the numbering it belongs to.
+    const last = Math.max(uid, exeUid);
+    expect((await tools.run('correo_buscar', { subject: tag, after_uid: Math.min(uid, exeUid) })).content).toMatch(new RegExp(`^1 correos .*\\n.*uidvalidity\\): \\d+\\.\\n\\[uid ${last}\\]`));
+    expect((await tools.run('correo_buscar', { subject: tag, after_uid: last })).content).toMatch(/^No hay correos/);
     // An agent not given the mailboxes has none of it.
     expect(restrictTo(tools, ['google']).specs).toEqual([]);
   });
@@ -156,7 +168,7 @@ describe.skipIf(!host)('mailboxes, live', () => {
     expect(tools.specs.every((s) => s.input_schema.required?.includes('mailbox'))).toBe(true);
     expect((await tools.run('correo_buscar', { subject: tag })).content).toBe('Di qué buzón (`mailbox`): ana@example.test, bea@example.test.');
     expect((await tools.run('correo_buscar', { mailbox: 'nadie@example.test' })).isError).toBe(true);
-    expect((await tools.run('correo_buscar', { mailbox: 'BEA@example.test', subject: tag })).content).toBe(`No hay correos en bea@example.test con esa búsqueda.`);
+    expect((await tools.run('correo_buscar', { mailbox: 'BEA@example.test', subject: tag })).content).toMatch(/^No hay correos en bea@example\.test con esa búsqueda\. Numeración/);
     const bea = store.rows.find((r) => r.address === 'bea@example.test')!;
     await disconnectMailbox(deps, owner, orgId, bea.id);
     expect(await vault.get(mailboxSecretName(orgId, 'bea@example.test'))).toBeNull();

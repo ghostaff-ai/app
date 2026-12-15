@@ -29,7 +29,7 @@ import { chmodSync, chownSync, closeSync, copyFileSync, existsSync, mkdirSync, m
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { gzipSync } from 'node:zlib';
-import { MCP_SERVER_NAME, serveAccountTools } from './accountTools';
+import { fileSaver, MCP_SERVER_NAME, serveAccountTools } from './accountTools';
 import { BROWSER_SERVER_NAME, mcpServersConfig } from './browser';
 import { type ClaudeProxy, serveClaudeProxy } from './claudeProxy';
 import { output, run as runCommand } from './exec';
@@ -421,10 +421,16 @@ async function main(): Promise<number> {
   );
   // The connected accounts' tools, asked of the engine with this run's nonce (accountTools.ts). Their config is
   // in a folder of root's the agent can read, not change: a run without them, or whose list failed, has none.
-  const accountTools = spec.accountTools
+  const filesDir = spec.accountTools ? mkdtempSync('/tmp/ghostaff-adjuntos-') : null;
+  if (filesDir) {
+    chownSync(filesDir, 0, ids.gid);
+    chmodSync(filesDir, 0o750);
+  }
+  const accountTools = filesDir
     ? await serveAccountTools(
         (path, body) => callEngine(`/runs/${run}${path}`, { ...body, nonce }),
         (e) => console.error('account tools', crashText(e, secrets)),
+        fileSaver(filesDir, ids.gid),
       )
     : null;
   // The browser (browser.ts): Claude Code starts its server as the agent; what it saves goes to ~/navegador/.
@@ -655,6 +661,7 @@ async function main(): Promise<number> {
     past.close();
     accountTools?.close();
     if (mcpDir) rmSync(mcpDir, { recursive: true, force: true });
+    if (filesDir) rmSync(filesDir, { recursive: true, force: true });
     if (rootDir) rmSync(rootDir, { recursive: true, force: true });
   }
 }

@@ -8,6 +8,10 @@
 // A tool that writes needs an owner's approval card, and a run has no message for one to sit under, so a run
 // gets none of them and a call to one is refused.
 //
+// A mail's attachment is the one thing handed over as a file: the engine answers its bytes beside the text and the
+// runner writes them where the agent can read them. Only a runner that says it can (`files`) is offered that tool,
+// so one deployed before it never promises a file it would drop.
+//
 // Beside them, the engine's own `esperar` (waits.ts, agent-wake-ups.md step 2), served the same way: it changes
 // nothing outside Ghostaff. Only a run whose last message goes to everyone has it (no thread: its timetable's,
 // an answer's, a wait's, a spare one's), so what it goes on with later is said where it was going to be said.
@@ -37,12 +41,12 @@ export const NO_WRITES_IN_RUN =
 /**
  * The tools of `agent`'s run: the organisation's connected accounts, mailboxes and finance providers, only the ones its agent may
  * use, and only those that read. A guided access is left out: whether one of its calls writes depends on its
- * input, so it cannot be listed as reading.
+ * input, so it cannot be listed as reading. `files`: the caller can take a tool's file.
  */
-export async function runAgentTools(chat: ChatDeps, agent: Pick<ChatAgent, 'orgId' | 'accounts'>): Promise<AgentTools> {
+export async function runAgentTools(chat: ChatDeps, agent: Pick<ChatAgent, 'orgId' | 'accounts'>, files = false): Promise<AgentTools> {
   const [org, mail, finance] = await Promise.all([
     chat.toolsFor(agent.orgId),
-    chat.mailToolsFor ? chat.mailToolsFor(agent.orgId) : NO_TOOLS,
+    chat.mailToolsFor ? chat.mailToolsFor(agent.orgId, files ? 'run' : undefined) : NO_TOOLS,
     financeTools(chat, agent.orgId),
   ]);
   return readOnly(restrictTo(mergeAll(org, mail, finance), agent.accounts));
@@ -67,16 +71,16 @@ export function readOnly(tools: AgentTools): AgentTools {
 const KEEP_MS = 60_000;
 const kept = new Map<string, { tools: AgentTools; at: number }>();
 
-async function toolsOfRun(chat: ChatDeps, deps: JobDeps, run: RunRecord, agent: ChatAgent): Promise<AgentTools> {
+async function toolsOfRun(chat: ChatDeps, deps: JobDeps, run: RunRecord, agent: ChatAgent, files: boolean): Promise<AgentTools> {
   const now = Date.now();
   for (const [id, k] of kept) if (now - k.at > KEEP_MS) kept.delete(id);
   // Per execution: one started again after a pause has a new nonce, and reads its tools afresh.
-  const key = `${run.id}:${run.nonceHash}`;
+  const key = `${run.id}:${run.nonceHash}:${files}`;
   const hit = kept.get(key);
   if (hit) return hit.tools;
   // Its accounts' failing to be read leaves it `esperar`, which its prompt names, and are read again next call.
   let accountsRead = true;
-  const accounts = await runAgentTools(chat, agent).catch((e: unknown) => {
+  const accounts = await runAgentTools(chat, agent, files).catch((e: unknown) => {
     log.error('engine.run.tools.read.failed', { run: run.id, error: nameOnly(e) });
     accountsRead = false;
     return NO_TOOLS;
@@ -111,21 +115,29 @@ async function workingRun(chat: ChatDeps, deps: JobDeps, caller: string | null, 
 
 /** POST /runs/:id/tools: the run's tools and accounts. */
 export async function listRunTools(chat: ChatDeps, deps: JobDeps, caller: string | null, runId: string, body: unknown): Promise<RunToolList> {
-  const { run, agent } = await workingRun(chat, deps, caller, runId, (body as { nonce?: unknown } | null)?.nonce);
-  const tools = await toolsOfRun(chat, deps, run, agent);
+  const { nonce, files } = (body ?? {}) as { nonce?: unknown; files?: unknown };
+  const { run, agent } = await workingRun(chat, deps, caller, runId, nonce);
+  const tools = await toolsOfRun(chat, deps, run, agent, files === true);
   return { tools: tools.specs, accounts: tools.accounts };
 }
 
+/** What the runner gets of a call: the text for the model, and a file's bytes in base64 for it to write. */
+export interface RunToolAnswer {
+  content: string;
+  isError: boolean;
+  file?: { name: string; base64: string };
+}
+
 /** POST /runs/:id/tools/call: one call of one of the run's tools. A tool's failure is told to the model, never what it threw. */
-export async function callRunTool(chat: ChatDeps, deps: JobDeps, caller: string | null, runId: string, body: unknown): Promise<ToolOutcome> {
-  const { nonce, name, input } = (body ?? {}) as { nonce?: unknown; name?: unknown; input?: unknown };
+export async function callRunTool(chat: ChatDeps, deps: JobDeps, caller: string | null, runId: string, body: unknown): Promise<RunToolAnswer> {
+  const { nonce, name, input, files } = (body ?? {}) as { nonce?: unknown; name?: unknown; input?: unknown; files?: unknown };
   const { run, agent } = await workingRun(chat, deps, caller, runId, nonce);
   if (typeof name !== 'string' || name.length === 0 || name.length > 200) throw new Refusal(400, 'bad_request', 'a tool name is required');
-  const tools = await toolsOfRun(chat, deps, run, agent);
+  const tools = await toolsOfRun(chat, deps, run, agent, files === true);
   log.info('engine.run.tool.called', { run: run.id, org: run.orgId, tool: name });
   try {
     const out = await tools.run(name, input ?? {});
-    return { content: out.content, isError: out.isError };
+    return { content: out.content, isError: out.isError, ...(out.file ? { file: { name: out.file.name, base64: Buffer.from(out.file.bytes).toString('base64') } } : {}) };
   } catch (e) {
     log.error('engine.run.tool.failed', { run: run.id, tool: name, error: nameOnly(e) });
     return { content: 'La herramienta ha fallado. Prueba otra vez en un momento.', isError: true };

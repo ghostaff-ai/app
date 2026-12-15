@@ -4,12 +4,17 @@
 // decides which tools the run has (its organisation's, the accounts its agent may use, reading only), so nothing
 // here widens them: a name the engine did not list is refused before it is asked.
 //
+// A tool may answer with a file beside its text (a mail's attachment): `saveFile` writes it and the agent is told its
+// path. The runner says it takes files (`files`) on every request, or the engine offers no such tool.
+//
 // Stateless: each request gets its own MCP server and transport, so Claude Code started again in the same run (a
 // session that did not resume) connects afresh.
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { chmodSync, chownSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -51,6 +56,22 @@ export function readToolList(body: unknown): ListedTool[] {
   );
 }
 
+/**
+ * Writes files a tool handed over into `dir`, a folder of root's the agent (group `gid`) can read but not change: with
+ * the folder its own, a link left in it would have root write somewhere else. The name comes from a stranger's mail.
+ */
+export function fileSaver(dir: string, gid: number): (name: string, bytes: Uint8Array) => string {
+  let n = 0;
+  return (name, bytes) => {
+    const plain = name.normalize('NFC').replace(/[^\p{L}\p{N}._ -]/gu, '_').replace(/^[.\s]+/, '').slice(-100) || 'archivo';
+    const path = join(dir, `${++n}-${plain}`);
+    writeFileSync(path, bytes, { mode: 0o640, flag: 'wx' });
+    chownSync(path, process.getuid?.() ?? 0, gid);
+    chmodSync(path, 0o640);
+    return path;
+  };
+}
+
 const FAILED = 'La herramienta ha fallado. Prueba otra vez en un momento.';
 
 /**
@@ -60,10 +81,11 @@ const FAILED = 'La herramienta ha fallado. Prueba otra vez en un momento.';
 export async function serveAccountTools(
   ask: AskEngine,
   onError: (e: unknown) => void,
+  saveFile: (name: string, bytes: Uint8Array) => string,
 ): Promise<{ url: string; token: string; close(): void } | null> {
   let listed: ListedTool[];
   try {
-    const r = await ask('/tools', {});
+    const r = await ask('/tools', { files: true });
     if (!r.ok) throw new Error(`the engine refused the tool list: ${r.status}`);
     listed = readToolList(await r.json());
   } catch (e) {
@@ -82,10 +104,12 @@ export async function serveAccountTools(
       const tool = byExposed.get(req.params.name);
       if (!tool) return { content: [{ type: 'text', text: `No existe la herramienta ${req.params.name}.` }], isError: true };
       try {
-        const r = await ask('/tools/call', { name: tool.name, input: req.params.arguments ?? {} });
-        const out = (await r.json().catch(() => null)) as { content?: unknown; isError?: unknown } | null;
+        const r = await ask('/tools/call', { name: tool.name, input: req.params.arguments ?? {}, files: true });
+        const out = (await r.json().catch(() => null)) as { content?: unknown; isError?: unknown; file?: { name?: unknown; base64?: unknown } } | null;
         if (!r.ok || typeof out?.content !== 'string') throw new Error(`the engine refused a tool call: ${r.status}`);
-        return { content: [{ type: 'text', text: out.content }], isError: out.isError === true };
+        const { name, base64 } = out.file ?? {};
+        const saved = typeof name === 'string' && typeof base64 === 'string' ? `\nGuardado en: ${saveFile(name, Buffer.from(base64, 'base64'))}` : '';
+        return { content: [{ type: 'text', text: out.content + saved }], isError: out.isError === true };
       } catch (e) {
         onError(e);
         return { content: [{ type: 'text', text: FAILED }], isError: true };
