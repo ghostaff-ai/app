@@ -12,7 +12,7 @@ import { readableTranscript } from './lib';
 interface Listed {
   id: string;
   agent: string;
-  origin: 'person' | 'schedule' | 'routine' | 'fill' | 'answer' | 'wake';
+  origin: 'person' | 'schedule' | 'routine' | 'fill' | 'answer' | 'wake' | 'event';
   state: 'running' | 'done' | 'failed';
   startedAt: string;
   summary: string | null;

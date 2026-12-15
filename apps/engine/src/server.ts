@@ -10,6 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 import { asPersonFactory } from './settings';
 import { supabaseAnswersStore } from './answers';
 import { supabaseOutsideAvisosStore } from './outsideAvisos';
+import { supabaseEventWakeStore, supabaseOutsideEventsStore } from './outsideEvents';
 import { GoogleAuth } from 'google-auth-library';
 import { supabaseAskStore } from './accountAsks';
 import { type AccountDeps, accessTokens, isLocalEngine, NotConfigured, supabaseAccountStore, supabaseRefreshLeases, timedFetch, toolsFor } from './accounts';
@@ -63,7 +64,7 @@ import { supabaseAutonomyStore } from './autonomy';
 import { supabaseInterviewStore } from './interview';
 import { supabaseWaysInStore } from './waysIn';
 import { nudgeInterviews } from './interviewTurns';
-import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startAnswered, startFills, startScheduled, startWaited } from './runner';
+import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startAnswered, startFills, startOnEvents, startScheduled, startWaited } from './runner';
 import { supabaseWaitStore } from './waits';
 import { bigQueryWarehouse, exportUsageDue, supabaseUsageStore } from './usageExport';
 import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, liveFirst, vertexTranscriber } from './transcribe';
@@ -443,6 +444,7 @@ const githubRecordToken = githubAppId && githubAppKey ? freshRepoToken(async () 
 const routineStore = supabaseRoutineStore(admin);
 const wakeStore = supabaseWakeStore(admin);
 const runWakeStore = supabaseRunWakeStore(admin);
+const eventWakeStore = supabaseEventWakeStore(admin, afterAgentWrite);
 const spareStore = supabaseSpareStore(admin);
 const usageStore = supabaseUsageStore(admin);
 const cronCallers = (process.env.CRON_CALLERS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
@@ -511,6 +513,8 @@ const cron = {
       answerRuns: { run: () => startAnswered(chatDeps, jobs, runWakeStore), fallback: 0 },
       // Agents on our runner whose own wait is due (`esperar`, waits.ts): a run with the note they left.
       wakeRuns: { run: () => startWaited(chatDeps, jobs), fallback: 0 },
+      // What systems outside sent an agent (POST /events): a run with it, or people told when none could look (outsideEvents.ts).
+      eventRuns: { run: () => startOnEvents(chatDeps, jobs, eventWakeStore), fallback: 0 },
       // Yesterday's General, summarised for the agents once the day is over (general-chat.md).
       digests: { run: () => digestDue({ chat: chatStore, writerFor: chatDeps.writerFor, costOf, general: generalStore }), fallback: 0 },
       // A bank's consent that ends within a week: whoever connected it is told once, by day; one over turns failing (banks.ts).
@@ -579,6 +583,7 @@ if (whatsappEnv || instagramEnv) {
 const app = createApp({
   store: supabaseStore(admin),
   answers: { store: supabaseAnswersStore(admin) },
+  outsideEvents: { store: supabaseOutsideEventsStore(admin, supabaseAnswersStore(admin)) },
   outsideAvisos: { store: supabaseOutsideAvisosStore(admin, supabaseAnswersStore(admin), afterAgentWrite) },
   vault,
   checks: {

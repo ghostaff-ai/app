@@ -2459,7 +2459,7 @@ interface AgentRunRow {
   id: string;
   org_id: string;
   agent_id: string;
-  origin: 'person' | 'schedule' | 'routine' | 'fill' | 'answer' | 'wake';
+  origin: 'person' | 'schedule' | 'routine' | 'fill' | 'answer' | 'wake' | 'event';
   state: 'running' | 'done' | 'failed' | 'skipped';
   summary: string | null;
   headline: string | null;
