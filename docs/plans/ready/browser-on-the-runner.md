@@ -103,5 +103,5 @@ For each yes:
 
 ## Later (ideas, not now)
 
-- A live view of the server's browser so Jaime can log in to a portal himself.
+- A live view of the server's browser so Jaime can log in to a portal himself: designed in [browser-live-view.md](browser-live-view.md) (2026-12-15).
 - The same agent for other people: a «Empleo» example in «Nuevo agente».
