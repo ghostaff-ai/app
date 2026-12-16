@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { blockReason, onlyWhatRuns, type PushContext, readPushRules } from '../src/guard';
-import { accountRefused, agentEnv, claudeArgs, cloneArgs, crashText, credentialKey, credentialKeyOf, pushRules, decisionFiles, endingOf, engineClosedRun, fixDecisionsPrompt, newDecisions, ownNewDecisionFiles, tokenNearExpiry, noteworthy, passwdIds, readSpec, redact, resultOf, usageOf } from '../src/lib';
+import { accountRefused, agentEnv, claudeArgs, cloneArgs, crashText, credentialKey, credentialKeyOf, pushRules, decisionFiles, endingOf, engineClosedRun, fixDecisionsPrompt, newDecisions, ownNewDecisionFiles, tokenNearExpiry, noteworthy, passwdIds, readSpec, redact, resultOf, limitsOf } from '../src/lib';
 
 /** Root's proxy to Anthropic as Claude Code sees it: its URL and this run's placeholder. */
 const CLAUDE = { url: 'http://127.0.0.1:4000', placeholder: 'tok' };
@@ -467,12 +467,11 @@ describe('the guard', () => {
 });
 
 describe('what Claude Code used', () => {
-  it('reads the limits from a rate_limit_event and the tokens from the result, nothing from other lines', () => {
+  it('reads the limits from a rate_limit_event, nothing from other lines', () => {
     const info = { status: 'allowed', unifiedWindows: { five_hour: { utilization: 0.4, resetsAt: 1, status: 'allowed' } } };
-    expect(usageOf(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: info }))).toEqual({ rateLimit: info });
-    expect(usageOf(JSON.stringify({ type: 'result', usage: { input_tokens: 1 } }))).toEqual({ usage: { input_tokens: 1 } });
-    expect(usageOf(JSON.stringify({ type: 'assistant' }))).toEqual({});
-    expect(usageOf('not json')).toEqual({});
+    expect(limitsOf(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: info }))).toEqual({ rateLimit: info });
+    expect(limitsOf(JSON.stringify({ type: 'assistant' }))).toEqual({});
+    expect(limitsOf('not json')).toEqual({});
   });
 });
 

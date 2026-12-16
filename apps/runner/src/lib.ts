@@ -109,7 +109,7 @@ export interface Report {
   text: string | null;
   noteworthy: boolean;
   decisions: { id: string; question: string }[];
-  /** What Claude Code used (its `result` event's usage), for the subscription's card in Ghostaff. */
+  /** What this execution used, sub-agents included (usage.ts), for the account's card in Ghostaff. */
   usage?: unknown;
   /** The last `rate_limit_info` Claude Code reported: the subscription's 5-hour and weekly limits. */
   rateLimit?: unknown;
@@ -344,14 +344,13 @@ export function gitEnv(home: string): Record<string, string> {
 }
 
 /**
- * What a stream-json line tells about usage: the subscription's limits (a
- * `rate_limit_event`) or the tokens (the `result` event). Neither holds a secret.
+ * The subscription's limits, from a stream-json `rate_limit_event` line; they hold no secret. The tokens are
+ * usage.ts's.
  */
-export function usageOf(line: string): { rateLimit?: unknown; usage?: unknown } {
+export function limitsOf(line: string): { rateLimit?: unknown } {
   try {
-    const e = JSON.parse(line) as { type?: string; rate_limit_info?: unknown; usage?: unknown };
+    const e = JSON.parse(line) as { type?: string; rate_limit_info?: unknown };
     if (e.type === 'rate_limit_event' && e.rate_limit_info) return { rateLimit: e.rate_limit_info };
-    if (e.type === 'result' && e.usage) return { usage: e.usage };
   } catch {
     // not JSON: nothing to read
   }

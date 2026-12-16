@@ -173,10 +173,10 @@ export function limitsFromRow(row: unknown): Limits {
  * Claude at its own, similar prices: on a Vertex account this is an estimate.
  */
 const PRICES: Record<string, { input: number; output: number; cacheRead?: number }> = {
-  'claude-fable-5-2': { input: 8, output: 40 },
-  'claude-opus-5-5': { input: 4, output: 20 },
+  'claude-fable-5-2': { input: 8, output: 40, cacheRead: 0.2 },
+  'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2 },
   'claude-opus-5': { input: 5, output: 25 },
-  'claude-sonnet-5-5': { input: 2, output: 10 },
+  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1 },
   'claude-sonnet-5': { input: 2, output: 10 },
   'claude-haiku-5-5': { input: 0.1, output: 0.5 },
   // OpenAI (2026-12-16), its short-context prices: a request past 272,000 tokens costs more than this says.

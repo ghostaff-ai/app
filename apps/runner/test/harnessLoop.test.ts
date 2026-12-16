@@ -2,7 +2,8 @@ import { AiFailure, type Answer, type Maker, type ToolResult } from '@ghostaff/h
 import { NO_TOKENS } from '@ghostaff/shared';
 import { describe, expect, it } from 'vitest';
 import { type Job, MAX_PICTURE_CHARS, RETRY_MS, runJob, type Session } from '../src/harness/loop';
-import { endingOf, resultOf, usageOf } from '../src/lib';
+import { endingOf, resultOf } from '../src/lib';
+import { usedBy } from '../src/usage';
 import { hitLimit, sessionIdOf } from '../src/resume';
 
 // What the loop decides, with a scripted model; the real makers and the program are in harnessProgram.test.ts.
@@ -61,7 +62,7 @@ describe('a long job’s loop', () => {
     expect(r.events.map((e) => e.type)).toEqual(['system', 'assistant', 'user', 'assistant', 'result']);
     expect(resultOf(r.last)).toEqual({ ok: true, text: 'Hecho.' });
     expect(endingOf(r.last)).toEqual({ turns: 2, ending: 'success' });
-    expect(usageOf(r.last).usage).toMatchObject({ input_tokens: 20, output_tokens: 2 });
+    expect(usedBy(r.last)?.tokens).toMatchObject({ input: 20, output: 2 });
   });
 
   it('stops at its turns with every call answered, so it can be carried on', async () => {
@@ -80,7 +81,7 @@ describe('a long job’s loop', () => {
     expect(r.said).toHaveLength(2);
     expect(r.said[1]![0]).toMatch(/^haz esto[\s\S]*mis notas$/);
     expect(resultOf(r.last).text).toBe('Hecho.');
-    expect(usageOf(r.last).usage).toMatchObject({ input_tokens: 520 });
+    expect(usedBy(r.last)?.tokens).toMatchObject({ input: 520 });
   });
 
   it('keeps what it was told when it carried on, once it summarises', async () => {

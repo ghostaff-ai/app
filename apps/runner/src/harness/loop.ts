@@ -4,6 +4,7 @@
 
 import { type Answer, AiFailure, type Conversation, failureKind, type Maker, type ToolResult } from '@ghostaff/harness';
 import { addTokens, NO_TOKENS, type TokenUsage } from '@ghostaff/shared';
+import { asUsage } from '../usage';
 import { clipMiddle, type JobTools } from './tools';
 
 /** A conversation as it is kept between two processes of one run (session.ts). */
@@ -59,7 +60,6 @@ const toldLater = (prompt: string, later: string) => `${prompt}\n\n---\n\nMás t
 const carriedOn = (prompt: string, summary: string) =>
   `${prompt}\n\n---\n\nYa llevas parte de este trabajo hecho. La conversación era demasiado larga y sigue desde estas notas tuyas:\n\n${summary}`;
 
-const usageFor = (t: TokenUsage) => ({ input_tokens: t.input, output_tokens: t.output, cache_read_input_tokens: t.cacheRead, cache_creation_input_tokens: t.cacheWrite });
 const sizeOf = (t: TokenUsage) => t.input + t.output + t.cacheRead + t.cacheWrite;
 const statusOf = (e: unknown): number | undefined => {
   const status = (e as { status?: unknown } | null)?.status;
@@ -126,7 +126,7 @@ export async function runJob(job: Job): Promise<boolean> {
 
   const result = (subtype: string, more: Record<string, unknown>) => {
     job.save({ id: job.sessionId, model: maker.model, prompt: first, saved: conversation.saved() });
-    emit({ type: 'result', subtype, num_turns: turns, usage: usageFor(used), ...common, ...more });
+    emit({ type: 'result', subtype, num_turns: turns, usage: asUsage(used), ...common, ...more });
   };
 
   /** One answer, asked again while the maker's failure may pass. */
@@ -160,7 +160,7 @@ export async function runJob(job: Job): Promise<boolean> {
         ...answer.calls.map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: c.input })),
       ];
       let size = sizeOf(answer.tokens);
-      emit({ type: 'assistant', message: { role: 'assistant', model: maker.model, content, usage: usageFor(answer.tokens) }, ...common });
+      emit({ type: 'assistant', message: { role: 'assistant', model: maker.model, content, usage: asUsage(answer.tokens) }, ...common });
 
       if (answer.refused) {
         result('error_during_execution', { is_error: true, result: text.trim() || 'El modelo se ha negado a seguir con este trabajo.' });
