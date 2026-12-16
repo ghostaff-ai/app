@@ -24,9 +24,13 @@ case "${1:-}" in
     # deletes machines and nothing else (setup-emulators.sh).
     export EMULATORS_P=ghostaff-emulators-beta
     # Agents whose long jobs may run on an AI key, on our own harness (own-harness.md, step 4), by id and spaced.
-    # Órdago's Comunidad: it has no timetable and can only read. A player's report starts it too; if that run fails,
-    # the report goes to people as it came (startOnEvents, runner.ts).
-    export HARNESS_TRIAL_AGENTS="7cefe08a-87fb-4484-9dde-fa6e2a45b2d8"
+    # All its jobs then run there, timetabled ones too. Órdago's, in this order: Comunidad (a player's report starts it;
+    # if that run fails, the report goes to people as it came: startOnEvents, runner.ts), Producto, Finanzas, La Mesa,
+    # Productor and Legal. None publishes or writes to anybody outside, and none has a timetable before 2026-12-21.
+    export HARNESS_TRIAL_AGENTS="7cefe08a-87fb-4484-9dde-fa6e2a45b2d8 8b953cdb-248c-4b36-a15d-956340f1253f ddcd8119-8320-4e14-b41f-3fbd32f0ffb6 948da6af-4294-42f8-9473-6481a527a138 7f2bdd98-af53-4def-941d-3634c4fd0227 9c93f907-e3b2-43d7-a41d-06a91861968b"
+    # The organisations whose people's corrections become lessons their agents keep (apps/engine/src/lessons.ts): slugs
+    # or ids separated by spaces, or `all`; empty is off. On since Álvaro read the test lessons (2026-12-16).
+    export LESSON_REVIEWS="ghostaff ordago"
     ;;
   prod)
     export P=ghostaff-prod PROJECT_NUMBER=664656500315
@@ -40,6 +44,8 @@ case "${1:-}" in
     # None yet: beta first (android-emulator-for-agents.md).
     export EMULATORS_P=
     export HARNESS_TRIAL_AGENTS=
+    # Off: beta first (learning-from-finished-work.md).
+    export LESSON_REVIEWS=
     ;;
   *)
     echo "usage: source scripts/env.sh beta|prod (got '${1:-}')" >&2
@@ -69,9 +75,6 @@ export GITHUB_APP_ID="5864166"
 # Instagram and TikTok: our own apps on each platform. Empty until they exist.
 export INSTAGRAM_APP_ID=""
 export TIKTOK_CLIENT_KEY=""
-# The organisations whose people's corrections become lessons their agents keep (apps/engine/src/lessons.ts): slugs or
-# ids separated by spaces, or `all`. Empty in both environments, so off, until a founder has read test lessons.
-export LESSON_REVIEWS=""
 
 # On a laptop, the gcloud configuration signed in as ghostaff.ai@gmail.com; in CI, whatever the auth
 # step set up.
