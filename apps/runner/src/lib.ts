@@ -69,6 +69,8 @@ export interface RunSpec {
   accountTools?: boolean;
   /** Serve Claude Code a headless browser (browser.ts). Absent from an engine older than it: none. */
   browser?: boolean;
+  /** Serve Claude Code an Android phone (emulator.ts). Absent from an engine older than it: none. */
+  emulator?: boolean;
 }
 
 /** One of the organisation's secrets: Claude Code gets `value` as the variable `env`. */
@@ -242,6 +244,7 @@ export function readSpec(body: unknown): RunSpec {
     isSecrets(b.secrets) &&
     (b.accountTools === undefined || typeof b.accountTools === 'boolean') &&
     (b.browser === undefined || typeof b.browser === 'boolean') &&
+    (b.emulator === undefined || typeof b.emulator === 'boolean') &&
     isRecordPaths(record.paths) &&
     isRecordPaths(record.writes) &&
     (record.paths === undefined || record.paths === null) === (record.writes === undefined || record.writes === null) &&

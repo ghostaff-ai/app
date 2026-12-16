@@ -88,6 +88,8 @@ export interface ImportedRunnerAgent extends ImportedBase {
   secrets: AgentSecrets;
   /** `navegador`: its runs get a headless browser (browser-on-the-runner.md). */
   browser: boolean;
+  /** `emulador`: its runs may ask for an Android emulator (android-emulator-for-agents.md). */
+  emulator: boolean;
   /** `rutas_registro`: the record paths its runs clone; null for the whole record. */
   record_paths: string[] | null;
   /** `escribe_empresa`: what under memoria/empresa/ it may write. */
@@ -134,6 +136,7 @@ type AgentYaml = {
   ritmo?: { max_ejecuciones_por_dia?: unknown; repo_ci?: unknown; max_ci_en_cola?: unknown };
   secretos?: unknown;
   navegador?: unknown;
+  emulador?: unknown;
   rutas_registro?: unknown;
   escribe_empresa?: unknown;
 };
@@ -263,11 +266,12 @@ function onOurRunner(
   };
 }
 
-/** `navegador`, `rutas_registro` and `escribe_empresa`, checked: a bad one fails the import, naming the yaml. */
-function browserOf(slug: string, a: AgentYaml): { browser: boolean; record_paths: string[] | null; company_paths: string[] } {
+/** `navegador`, `emulador`, `rutas_registro` and `escribe_empresa`, checked: a bad one fails the import, naming the yaml. */
+function browserOf(slug: string, a: AgentYaml): { browser: boolean; emulator: boolean; record_paths: string[] | null; company_paths: string[] } {
   if (a.navegador !== undefined && typeof a.navegador !== 'boolean') throw new Error(`${slug}.yaml: navegador must be true or false`);
+  if (a.emulador !== undefined && typeof a.emulador !== 'boolean') throw new Error(`${slug}.yaml: emulador must be true or false`);
   try {
-    return { browser: a.navegador === true, record_paths: parseRecordPaths(a.rutas_registro), company_paths: parseCompanyPaths(a.escribe_empresa) };
+    return { browser: a.navegador === true, emulator: a.emulador === true, record_paths: parseRecordPaths(a.rutas_registro), company_paths: parseCompanyPaths(a.escribe_empresa) };
   } catch (e) {
     throw new Error(`${slug}.yaml: ${(e as Error).message}`);
   }

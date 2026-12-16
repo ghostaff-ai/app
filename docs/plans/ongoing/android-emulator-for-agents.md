@@ -2,7 +2,7 @@
 
 **Priority:** high — Órdago's Releaser does a whole release alone except the device QA, so every release still waits for a person's computer (Álvaro, 2026-12-16)
 **Gate:** none
-**Next:** slice 2, the tools: pick the Android MCP server, put it in the image, join the project's network to the runner's, and wire it in the runner, which also renews the machine
+**Next:** slice 2's proof on beta: a real run that installs an app and posts a screenshot; then slice 3, Órdago
 
 Decided by Álvaro, 2026-12-16: «it's not okay that the releaser agent cannot run emulator tests […] I wanted to be fully autonomous», then «ok, lets go to google cloud», with the temporary machine of «Approaches» C. It replaces, for device QA, the 2026-12-12 choice of a dispatched desktop session (`ordago-app/ordago-apps`, `docs/plans/ongoing/release-runner.md` § 5.3), which needs his PC on.
 
@@ -38,7 +38,7 @@ Decided by Álvaro, 2026-12-16: «it's not okay that the releaser agent cannot r
 ### 2. Who holds the power
 
 - **The engine creates and deletes the machine; the agent never gets a Compute Engine permission.** The run asks the engine (as `POST /runs/:id/google-token` does), the engine checks the agent's `emulator` flag, creates the VM (named for its row in `emulator_machines`), and returns an address and a secret good for that VM only. So a hidden instruction in something the agent reads can at worst break its own emulator.
-- **The agent drives it through an MCP server**, as with the browser: `install`, `tree` (texts, ids, bounds), `tap`, `type`, `swipe`, `back`, `screenshot`, `log`, `maestro` (a flow file), `reset`. adb never leaves the VM. Try an existing Android MCP server before writing one, pinned.
+- **The agent drives it through an MCP server**, `emulador`: `instalar`, `ver_pantalla`, `captura`, `hacer` (Maestro's orders, inline: tap, type, swipe, back, check), `flujos` (flow files), `registro`, `reiniciar`, `ayuda`. Underneath is Maestro's own MCP server, already in the image and pinned; ours adds what it lacks (install, log, reset, sending a folder of flows) and leaves out its cloud. adb never leaves the VM.
 - The runner reaches the VM inside the network (Direct VPC egress), as it reaches the record store.
 - Screenshots go to `~/outbox/` when the agent wants a person to see them, and otherwise stay in the run.
 
@@ -81,7 +81,7 @@ One VM in `ordago-agents`, resized between rounds, then deleted with its network
 
 0. **The numbers (done 2026-12-16, above).** One VM by hand, the emulator, an Órdago APK, one tutorial flow. Measure: create to booted, the flow's time against the desktop's (about 4 minutes), hours a whole QA pass takes, and the price from Google's calculator. Delete it. **Stop and tell Álvaro if a release would cost over 10 €, or if it is too slow to be useful.**
 1. **The machine as a service (done 2026-12-16):** the image script, create and delete in the engine, the three ways it dies, each with a test that fails without it ([architecture.md](../../architecture.md#an-android-emulator-for-a-run)). Each was also seen on a real machine, with a temporary account holding the engine's role: deleted by the run's end, by the sweep, and by Google at its limit. From the saved image: 7 to 34 s to create, and the phone ready about 41 s after the machine starts, 27 s of it reading the saved boot from a new disk. The image is 6.8 GB stored. The tick runs every 5 minutes and a silent run loses its machine at 15, so a killed run leaves none past about 20.
-2. **The tools:** the MCP server in the image, wired by the runner, which renews the machine every few minutes; the network joined to the runner's, with one port open to it; how a founder turns `agents.emulator` on for an agent. Proven by a run that installs an app and posts a screenshot.
+2. **The tools (built 2026-12-16):** the door in the image, the MCP server in the runner, which renews the machine every 4 minutes, the networks peered with one port open, and `emulador: true` in an agent's yaml. Proven by a run that installs an app and posts a screenshot.
 3. **Órdago:** the APK, the accounts, the Releaser's instructions, its daily cap.
 4. **Proof against a known answer:** it repeats the QA of 0.51.0, and its report is compared with the one on `ordago-app/ordago-apps#2176`. It must also catch the bug that QA found: on `f68238287`, after «Iniciar Torneo» the view jumps back from «Partidas» to «Parejas» (fixed by #2192; intermittent, so start several tournaments).
 5. **0.52.0 alone.** What it missed or wrongly blocked goes in a decision here, and this plan is retired.
@@ -95,7 +95,6 @@ One VM in `ordago-agents`, resized between rounds, then deleted with its network
 ## Left to the builder
 
 - Whether Spot is stable enough for a 3-hour run, the Android version of the AVD (start with the one Órdago's CI pins).
-- Which MCP server, and whether the server on the VM is that one or ours.
 - Whether one run needs two emulators for the two-account entries, or signs in and out.
 
 ## Later (ideas, not now)

@@ -30,7 +30,8 @@ g compute instances create "$VM" --zone "$ZONE" --machine-type "$MACHINE_TYPE" -
   --enable-nested-virtualization --subnet emulators --no-address --no-service-account --no-scopes \
   --image-family ubuntu-2404-lts-amd64 --image-project ubuntu-os-cloud --boot-disk-size "${DISK_GB}GB" --boot-disk-type pd-balanced \
   --max-run-duration 45m --instance-termination-action DELETE --labels ghostaff-emulator=build \
-  --metadata-from-file startup-script=scripts/emulator-image/build.sh >/dev/null
+  --metadata emulator-secret=only-for-the-build-to-try-to-read \
+  --metadata-from-file startup-script=scripts/emulator-image/build.sh,server=scripts/emulator-image/server.py >/dev/null
 
 said=
 for n in $(seq 180); do

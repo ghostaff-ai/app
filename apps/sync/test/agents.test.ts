@@ -93,6 +93,7 @@ describe('readProjectAgents', () => {
         max_ci_queued: null,
         secrets: {},
         browser: false,
+        emulator: false,
         record_paths: null,
         company_paths: [],
         job_project: null,
@@ -249,6 +250,12 @@ describe('a browser and record paths from a yaml (browser-on-the-runner.md)', ()
   it('without them: no browser, the whole record, nothing of memoria/empresa/', () => {
     const [a] = readProjectAgents(empleo(''), { runner: 'ghostaff' });
     expect(a).toMatchObject({ browser: false, record_paths: null, company_paths: [] });
+  });
+
+  it('imports emulador, off unless it says so', () => {
+    expect(readProjectAgents(empleo('emulador: true\n'), { runner: 'ghostaff' })[0]).toMatchObject({ emulator: true, browser: false });
+    expect(readProjectAgents(empleo(''), { runner: 'ghostaff' })[0]).toMatchObject({ emulator: false });
+    expect(() => readProjectAgents(empleo('emulador: sí\n'), { runner: 'ghostaff' })).toThrow('emulador');
   });
 
   it('a bad path or a browser that is not a boolean fails the import', () => {

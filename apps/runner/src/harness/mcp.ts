@@ -1,4 +1,4 @@
-// The MCP servers of a run (its connected accounts' tools, accountTools.ts; the browser, browser.ts), from the same
+// The MCP servers of a run (its connected accounts' tools, accountTools.ts; the browser, browser.ts; the phone, emulator.ts), from the same
 // config Claude Code is given, with their tools under the same names: `mcp__<server>__<tool>`.
 
 import { readFileSync } from 'node:fs';
@@ -9,9 +9,9 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { clipMiddle, type JobTools } from './tools';
 
-type ServerConfig = { type: 'http'; url: string; headers?: Record<string, string> } | { type: 'stdio'; command: string; args?: string[] };
+type ServerConfig = { type: 'http'; url: string; headers?: Record<string, string>; timeout?: number } | { type: 'stdio'; command: string; args?: string[] };
 
-/** As long as the engine's slowest tool may take, which is waiting for something (`esperar`). */
+/** As long as the engine's slowest tool may take, which is waiting for something (`esperar`); a server's own `timeout` in the config goes first. */
 const CALL_MS = 15 * 60_000;
 
 const PICTURE = /^image\/(jpeg|png|webp|gif)$/;
@@ -27,7 +27,7 @@ export interface McpTools extends JobTools {
 export async function mcpTools(configPath: string, allowed: string[], cwd: string, onError: (server: string, e: unknown) => void): Promise<McpTools> {
   const { mcpServers } = JSON.parse(readFileSync(configPath, 'utf8')) as { mcpServers: Record<string, ServerConfig> };
   const clients: Client[] = [];
-  const tools = new Map<string, { client: Client; name: string }>();
+  const tools = new Map<string, { client: Client; name: string; timeout: number }>();
   const specs: JobTools['specs'] = [];
   for (const [server, config] of Object.entries(mcpServers)) {
     const all = allowed.includes(`mcp__${server}`);
@@ -45,7 +45,7 @@ export async function mcpTools(configPath: string, allowed: string[], cwd: strin
         for (const t of page.tools) {
           const name = `mcp__${server}__${t.name}`;
           if (!all && !allowed.includes(name)) continue;
-          tools.set(name, { client, name: t.name });
+          tools.set(name, { client, name: t.name, timeout: (config.type === 'http' && config.timeout) || CALL_MS });
           specs.push({ name, description: t.description ?? '', input_schema: t.inputSchema });
         }
         cursor = page.nextCursor;
@@ -62,7 +62,7 @@ export async function mcpTools(configPath: string, allowed: string[], cwd: strin
       if (!tool) return { content: `No tienes la herramienta ${name}.`, isError: true };
       try {
         const out = await tool.client.callTool({ name: tool.name, arguments: (input ?? {}) as Record<string, unknown> }, undefined, {
-          timeout: CALL_MS,
+          timeout: tool.timeout,
           ...(signal ? { signal } : {}),
         });
         const blocks = (Array.isArray(out.content) ? out.content : []) as { type: string; text?: string; data?: string; mimeType?: string }[];

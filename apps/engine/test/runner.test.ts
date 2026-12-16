@@ -87,6 +87,7 @@ const spec = (a: ChatAgent, over: Partial<RunnerAgent> = {}): RunnerAgent => ({
   maxRunsPerDay: null,
   ci: null,
   browser: false,
+  emulator: false,
   recordPaths: null,
   companyPaths: [],
   ...over,
@@ -1111,6 +1112,16 @@ describe('an Android emulator for a run (emulators.ts)', () => {
     expect(await res.json()).toEqual({ address: '10.64.0.9', secret: expect.stringMatching(/^[\w-]{43}$/), endsAt: '2026-11-21T11:00:00.000Z' });
     expect((await t.post(`/runs/${run}/emulator/renew`, RUNNER, { nonce })).status).toBe(200);
     expect(m.open.get(run!)!.renewedAt).toBe('2026-11-21T10:00:00.000Z');
+  });
+
+  it('is told to the runner only for an agent that may have one, where there are any', async () => {
+    for (const [emulator, there] of [[true, true], [false, true], [true, false]] as const) {
+      const t = setup(there ? { emulators: oneMachine().deps } : {});
+      t.agents.get(LEGAL)!.emulator = emulator;
+      await t.ask();
+      const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+      expect((await (await t.fetchSpec(run!, nonce!)).json()).emulator).toBe(emulator && there);
+    }
   });
 
   it('is refused where the environment has none', async () => {
