@@ -23,6 +23,9 @@ case "${1:-}" in
     # Temporary machines with an Android emulator, in a project of their own where the engine creates and
     # deletes machines and nothing else (setup-emulators.sh).
     export EMULATORS_P=ghostaff-emulators-beta
+    # Agents whose long jobs may run on an AI key, on our own harness (own-harness.md, step 4), by id and spaced.
+    # Órdago's Comunidad: it only reads, and works only when asked.
+    export HARNESS_TRIAL_AGENTS="7cefe08a-87fb-4484-9dde-fa6e2a45b2d8"
     ;;
   prod)
     export P=ghostaff-prod PROJECT_NUMBER=664656500315
@@ -35,6 +38,7 @@ case "${1:-}" in
     export USAGE_DATASET=
     # None yet: beta first (android-emulator-for-agents.md).
     export EMULATORS_P=
+    export HARNESS_TRIAL_AGENTS=
     ;;
   *)
     echo "usage: source scripts/env.sh beta|prod (got '${1:-}')" >&2

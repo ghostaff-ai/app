@@ -17,8 +17,8 @@ import { atLimit, audioLines, blocksLines, type KeyAskPart, type ChatMessage, fi
 import { dropOutbox, type OutboxItem, postOutbox, type RunOutboxStore } from './runOutbox';
 import type { Card, ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { Refusal } from './connections';
-import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, MAX_HEADLINE, pickSubscription, type RunnerDeps, runnerReporter } from './runner';
 import { endEmulator } from './emulators';
+import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, MAX_HEADLINE, pickAccount, type RunnerDeps, runnerReporter } from './runner';
 import { pauseAtLimit } from './runResume';
 import { withoutPing } from './ping';
 import { log } from './log';
@@ -316,7 +316,7 @@ function runOutcome(report: RunReport, now: Date): 'ok' | 'limited' | 'refused' 
 /** Why a run Anthropic refused ends here: no subscription left to move to, or (having worked on it) this one refused. */
 async function refusedText(chat: ChatDeps, deps: JobDeps, run: RunRecord): Promise<string> {
   const next = deps.runner
-    ? await pickSubscription(chat, deps.runner, run.orgId).catch((e) => {
+    ? await pickAccount(chat, deps.runner, run.orgId, run.agentId).catch((e) => {
         log.error('engine.run.subscriptions.read.failed', { runId: run.id, error: e });
         return null;
       })
@@ -324,10 +324,17 @@ async function refusedText(chat: ChatDeps, deps: JobDeps, run: RunRecord): Promi
   return next && 'why' in next ? ACCOUNTS_REFUSED : ACCOUNT_REFUSED;
 }
 
-/** What a run on our runner used, on the subscription it worked on. Never throws. */
+/** What a run on our runner used, on the account it worked on, and what that cost on a key. Never throws. */
 async function recordRunUse(chat: ChatDeps, agent: ChatAgent, run: RunRecord, report: RunReport, now: Date): Promise<void> {
   if (!run.connectionId) return;
   const u = report.usage;
+  const account = await chat.chat
+    .aiAccounts(agent.orgId)
+    .then((all) => all.find((a) => a.id === run.connectionId))
+    .catch((e) => {
+      log.error('engine.run.usage.account.read.failed', { runId: run.id, error: e });
+      return undefined;
+    });
   await chat.chat
     .recordAiUse({
       orgId: agent.orgId,
@@ -339,7 +346,7 @@ async function recordRunUse(chat: ChatDeps, agent: ChatAgent, run: RunRecord, re
       outcome: runOutcome(report, now),
       model: u?.model ?? null,
       tokens: u?.tokens ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-      costUsd: null, // our runner works only on subscriptions
+      costUsd: account && u?.model && chat.costOf ? chat.costOf(account, u.model, u.tokens) : null,
       limits: u?.limits ?? null,
     })
     .catch((e) => log.error('engine.run.usage.record.failed', { error: e }));

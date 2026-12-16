@@ -9,9 +9,9 @@
 // Its report then pauses the run instead of failing it. The run stays `running`, so its agent still does one
 // thing at a time, with a new nonce hash nobody holds (a copy of the report sent again is refused):
 // - another subscription of the organisation has use left: it starts again at once, on that one
-//   (pickSubscription takes the ones at a limit last);
+//   (pickAccount takes the ones at a limit last);
 // - Anthropic refused its subscription before it did anything (a revoked token, access turned off): the same,
-//   once that subscription is marked refused, which pickSubscription then skips for REFUSED_RETRY_MS. With no
+//   once that subscription is marked refused, which pickAccount then skips for REFUSED_RETRY_MS. With no
 //   other subscription left, it fails saying so (ACCOUNTS_REFUSED);
 // - every one is at a limit: it waits until the first resets, and says so where people wait for it. On each
 //   tick it starts as soon as any subscription is free, so a new sign-in in Conexiones frees it at once.
@@ -24,7 +24,7 @@ import { atLimit, type Limits } from '@ghostaff/shared';
 import type { ChatAgent, ChatDeps } from './chat';
 import { Refusal } from './connections';
 import { type JobDeps, refusedBeforeWork, type RunRecord, type RunReport } from './jobs';
-import { DEADLINE_MARGIN_SECONDS, failRun, GONE, hashNonce, jobFor, pickSubscription, type RunnerDeps } from './runner';
+import { DEADLINE_MARGIN_SECONDS, failRun, GONE, hashNonce, jobFor, pickAccount, type RunnerDeps } from './runner';
 import { bucket, workingRun } from './transcripts';
 import { log } from './log';
 import { step } from './tools';
@@ -107,7 +107,7 @@ export async function pauseAtLimit(
   if (!atLimit(report.usage?.limits, at)) {
     // Refused: without the account it worked on marked, the next execution could take it again.
     if (!refusedBeforeWork(report) || !run.connectionId) return false;
-    const next = await pickSubscription(chat, runner, run.orgId);
+    const next = await pickAccount(chat, runner, run.orgId, run.agentId);
     if ('why' in next || next.id === run.connectionId) return false;
   }
   const free = freeAt(await runner.store.subscriptionLimits(run.orgId), at);

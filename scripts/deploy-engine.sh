@@ -22,6 +22,7 @@ SECRETS="SUPABASE_SERVICE_ROLE_KEY=SUPABASE_SERVICE_ROLE_KEY:latest"
 # --set-env-vars splits on commas). The phones' own scheme needs none.
 if [ -n "$EMULATORS_P" ]; then ENV_VARS="$ENV_VARS,EMULATORS_PROJECT=$EMULATORS_P"; fi
 if [ -n "$USAGE_DATASET" ]; then ENV_VARS="$ENV_VARS,USAGE_DATASET=$USAGE_DATASET"; fi
+if [ -n "$HARNESS_TRIAL_AGENTS" ]; then ENV_VARS="$ENV_VARS,HARNESS_TRIAL_AGENTS=$HARNESS_TRIAL_AGENTS"; fi
 if [ -n "$APP_RETURN_ORIGINS" ]; then ENV_VARS="$ENV_VARS,APP_RETURN_ORIGINS=$APP_RETURN_ORIGINS"; fi
 
 # A connector turns on when its app's id is in scripts/env.sh and its secret is in this project.

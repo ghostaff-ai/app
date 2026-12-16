@@ -19,6 +19,7 @@
 // ties a call to its run: without it, one organisation's run could ask for
 // another's spec or report as it.
 
+import { isOpenAiModel } from '@ghostaff/harness';
 import { DIGESTS_READ, heardBlock } from './generalDigest';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { AGENT_SCHEDULE_TIMEZONE, agentMemoryDir, type ChatMessage, COMPANY_MEMORY_DIR, type Limits, MAIN_AGENT_NAME, MAX_MEMORY_CHARS, MAX_MEMORY_FILES } from '@ghostaff/shared';
@@ -216,7 +217,18 @@ export interface RunnerDeps {
   ciRun?: (installation: number, repo: string, runId: number) => Promise<string | null>;
   /** Temporary machines with an Android emulator (emulators.ts). Absent in an environment without a project for them. */
   emulators?: EmulatorDeps;
+  /**
+   * The agents whose jobs may run on an AI key, on our own harness (own-harness.md, step 4: the trial); every other
+   * agent's run takes only a Claude subscription.
+   */
+  trialAgents?: ReadonlySet<string>;
   now?: () => Date;
+}
+
+/** An organisation's own AI key, as the runner's root takes it (apps/runner/src/claudeProxy.ts AiKey). */
+export interface RunKey {
+  provider: 'anthropic' | 'openai';
+  key: string;
 }
 
 /** What the run is told about its spec (POST /runs/:id/spec). Every secret in it lives only for this run. */
@@ -231,7 +243,9 @@ export interface RunSpec {
   /** The other repos it may use; one it could not get a token for is left out, and the prompt says so. */
   repos: RunRepoAccess[];
   author: { name: string; email: string };
-  claudeToken: string;
+  /** What it works on: a Claude subscription's token, for Claude Code, or an organisation's own key, for our harness. Exactly one. */
+  claudeToken?: string;
+  ai?: RunKey;
   decisionsDir: string;
   /** The organisation's Google Cloud, when it has its own account there; null otherwise. */
   google: RunGoogleAccess | null;
@@ -443,7 +457,7 @@ export const ACCOUNTS_REFUSED =
   'Anthropic no deja usar con Claude Code ninguna de las suscripciones de Claude de esta organización. ' +
   'Quien sea propietario puede revisarlas en Conexiones; las vuelvo a probar dentro de una hora.';
 /** A run Anthropic refused the subscription of, that cannot start again on another (jobs.ts). */
-export const ACCOUNT_REFUSED = 'Anthropic ha rechazado la suscripción de Claude con la que trabajaba. Quien sea propietario puede revisarla en Conexiones.';
+export const ACCOUNT_REFUSED = 'Han rechazado la cuenta de IA con la que trabajaba. Quien sea propietario puede revisarla en Conexiones.';
 const NO_RECORD =
   'No puedo ponerme a trabajar: esta organización aún no tiene su registro. Se prepara solo en unos minutos; vuelve a escribirme entonces.';
 export const GONE = 'No he podido ponerme con ello: ya no trabajo desde aquí. Pregunta a quien sea propietario.';
@@ -464,31 +478,39 @@ class RunnerFailure extends Error {
 }
 
 /**
- * The Claude subscription a run works on: the first that has its token, in the
+ * The AI account a run works on: the first that has its token, in the
  * order the chat uses too (the owner's, or the one with the most use left first
  * if an owner chose it; one at a limit that has not reset comes after the others,
  * chatStore.ts orderAccounts). One Anthropic refused lately is skipped, and tried
- * again once REFUSED_RETRY_MS has passed. Our runner is Claude Code, so only
- * subscriptions count. Without one, why, said to people.
+ * again once REFUSED_RETRY_MS has passed. Claude Code takes only subscriptions.
+ * An agent in our harness's trial (`trialAgents`) also takes a key, in the same
+ * order, when its maker is the one of the agent's model. Without any, why, said to people.
  */
-export async function pickSubscription(chat: ChatDeps, deps: RunnerDeps, orgId: string): Promise<{ id: string; token: string } | { why: string }> {
+export async function pickAccount(
+  chat: ChatDeps,
+  deps: RunnerDeps,
+  orgId: string,
+  agentId: string,
+): Promise<{ id: string; with: Pick<RunSpec, 'claudeToken' | 'ai'> } | { why: string }> {
+  const model = deps.trialAgents?.has(agentId) ? (await deps.store.runnerAgent(agentId))?.model : undefined;
+  const maker = model ? (isOpenAiModel(model) ? 'openai' : 'anthropic') : null;
   let refused = false;
   for (const a of await chat.chat.aiAccounts(orgId)) {
-    if (a.provider !== 'claude') continue;
+    if (a.provider === 'vertex' || (a.provider !== 'claude' && a.provider !== maker)) continue;
     if (a.refused) {
       refused = true;
       continue;
     }
     const token = await readAiSecret(deps.vault, orgId, a);
-    if (token) return { id: a.id, token };
+    if (token) return { id: a.id, with: a.provider === 'claude' ? { claudeToken: token } : { ai: { provider: a.provider, key: token } } };
   }
   return { why: refused ? `No puedo ponerme a trabajar: ${ACCOUNTS_REFUSED}` : NO_SUBSCRIPTION };
 }
 
 /** Why a run cannot work, said to people; null when it can. */
-async function preflight(chat: ChatDeps, deps: RunnerDeps, orgId: string): Promise<string | null> {
-  const subscription = await pickSubscription(chat, deps, orgId);
-  if ('why' in subscription) return subscription.why;
+async function preflight(chat: ChatDeps, deps: RunnerDeps, { orgId, id }: { orgId: string; id: string }): Promise<string | null> {
+  const account = await pickAccount(chat, deps, orgId, id);
+  if ('why' in account) return account.why;
   if (!(await deps.record(orgId))) return NO_RECORD;
   return null;
 }
@@ -576,7 +598,7 @@ export async function askRunner(
   try {
     const runner = deps.runner;
     if (!runner) throw new Error('our runner is not configured');
-    const why = await preflight(chat, runner, agent.orgId);
+    const why = await preflight(chat, runner, agent);
     if (why) throw new RunnerFailure(why);
     const spec = await runner.store.runnerAgent(agent.id);
     if (!spec) throw new RunnerFailure(GONE);
@@ -626,7 +648,7 @@ export async function delegateRun(
   if (!runner) return { started: false, said: 'Aquí no se puede trabajar a fondo: este entorno no tiene runner.' };
   let runId: string | null = null;
   try {
-    const why = await preflight(chat, runner, agent.orgId);
+    const why = await preflight(chat, runner, agent);
     if (why) return { started: false, said: why };
     const spec = await runner.store.runnerAgent(agent.id);
     if (!spec) return { started: false, said: GONE };
@@ -734,7 +756,7 @@ export async function startScheduled(chat: ChatDeps, deps: JobDeps): Promise<num
         await skip(held);
         continue;
       }
-      const why = await preflight(chat, runner, a.orgId);
+      const why = await preflight(chat, runner, a);
       if (why) {
         const runId = await deps.jobs.startRun({ orgId: a.orgId, agentId: a.id, origin: 'schedule', requestedBy: null, threadId: null, messageId: null });
         await failRun(chat, deps, { id: runId, messageId: null, threadId: null }, agent, why);
@@ -772,9 +794,10 @@ async function fillHeld(chat: ChatDeps, runner: RunnerDeps, spare: SpareStore, a
   if (last?.state === 'failed') return { held: 'failed_today' };
   if (last && !last.noteworthy && !last.pushedWork) return { held: 'nothing_to_do' };
   if (a.schedule && firedBetween(a.schedule, now, new Date(now.getTime() + SPARE.quietBeforeFireMs))) return { held: 'fire_soon' };
-  const subscription = await pickSubscription(chat, runner, a.orgId);
-  if ('why' in subscription) return { held: 'no_subscription' };
-  const verdict = spareOf(await spare.connectionLimits(subscription.id), now);
+  const account = await pickAccount(chat, runner, a.orgId, a.id);
+  // A key has no week to use up: what it spends is money.
+  if ('why' in account || !account.with.claudeToken) return { held: 'no_subscription' };
+  const verdict = spareOf(await spare.connectionLimits(account.id), now);
   if (!verdict.spare) return { held: verdict.why };
   if (!(await runner.record(a.orgId))) return { held: 'no_record' };
   const ci = await ciHold(runner, a);
@@ -861,7 +884,7 @@ export async function startAnswered(chat: ChatDeps, deps: JobDeps, store: RunWak
         log.info('engine.run.answer.held', { agentId, reason: ci });
         continue;
       }
-      const why = await preflight(chat, runner, a.orgId);
+      const why = await preflight(chat, runner, a);
       if (why) {
         await pass('the organisation cannot run it now');
         continue;
@@ -921,7 +944,7 @@ export async function startOnEvents(chat: ChatDeps, deps: JobDeps, store: EventW
             : (await runner.store.runningSince(a.id))
               ? 'another run'
               : ((await ciHold(runner, a)) ??
-                ((await store.runsSince(a.id, madridDayStart(now))) >= EVENT_RUNS_PER_DAY ? 'daily_cap' : (await preflight(chat, runner, a.orgId)) ? 'the organisation cannot run it now' : null));
+                ((await store.runsSince(a.id, madridDayStart(now))) >= EVENT_RUNS_PER_DAY ? 'daily_cap' : (await preflight(chat, runner, a)) ? 'the organisation cannot run it now' : null));
         if (held || !a) {
           log.info('engine.run.event.held', { agentId, reason: held });
           continue;
@@ -1002,7 +1025,7 @@ export async function startWaited(chat: ChatDeps, deps: JobDeps): Promise<number
         await drop('daily_cap');
         continue;
       }
-      if (await preflight(chat, runner, a.orgId)) {
+      if (await preflight(chat, runner, a)) {
         await drop('the organisation cannot run it now');
         continue;
       }
@@ -1430,12 +1453,12 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     }
     throw new Refusal(409, 'gone', 'the agent no longer runs here');
   }
-  const [subscription, record] = await Promise.all([pickSubscription(chat, runner, run.orgId), runner.record(run.orgId)]);
-  if ('why' in subscription || !record) {
-    await failRun(chat, deps, run, chatAgent, 'why' in subscription ? subscription.why : NO_RECORD);
-    throw new Refusal(409, 'why' in subscription ? 'no_subscription' : 'no_record', 'the organisation cannot run this agent now');
+  const [account, record] = await Promise.all([pickAccount(chat, runner, run.orgId, run.agentId), runner.record(run.orgId)]);
+  if ('why' in account || !record) {
+    await failRun(chat, deps, run, chatAgent, 'why' in account ? account.why : NO_RECORD);
+    throw new Refusal(409, 'why' in account ? 'no_subscription' : 'no_record', 'the organisation cannot run this agent now');
   }
-  await runner.store.useConnection(run.id, subscription.id);
+  await runner.store.useConnection(run.id, account.id);
 
   let request: { text: string; from: string } | null = null;
   if (run.origin === 'person' && run.threadId) {
@@ -1494,7 +1517,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     record: { ...access, ...recordView(agent) },
     repos: repos.reached,
     author: { name: `${agent.name} (Ghostaff)`, email: runner.commitEmail },
-    claudeToken: subscription.token,
+    ...account.with,
     decisionsDir: DECISIONS_DIR,
     google,
     secrets: secrets.given,
