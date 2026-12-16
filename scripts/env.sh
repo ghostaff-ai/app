@@ -24,7 +24,8 @@ case "${1:-}" in
     # deletes machines and nothing else (setup-emulators.sh).
     export EMULATORS_P=ghostaff-emulators-beta
     # Agents whose long jobs may run on an AI key, on our own harness (own-harness.md, step 4), by id and spaced.
-    # Órdago's Comunidad: it only reads, and works only when asked.
+    # Órdago's Comunidad: it has no timetable and can only read. A player's report starts it too; if that run fails,
+    # the report goes to people as it came (startOnEvents, runner.ts).
     export HARNESS_TRIAL_AGENTS="7cefe08a-87fb-4484-9dde-fa6e2a45b2d8"
     ;;
   prod)
