@@ -18,7 +18,7 @@ jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: 
 jest.mock('@/lib/hooks/useTrays', () => ({
   useTrays: () => ({ trays: [{ id: 't1', agentId: AGENT, name: 'piezas', title: 'Piezas', agent: { name: 'Orgánico', ghost: 'redes' } }] }),
 }));
-jest.mock('@/lib/hooks/useAgents', () => ({ useAgents: () => ({ items: [{ id: AGENT, name: 'Desarrollo' }] }) }));
+jest.mock('@/lib/hooks/useAgents', () => ({ useAgents: () => ({ items: [{ id: AGENT, name: 'Desarrollo', runner: 'ghostaff' }, { id: 'a2', name: 'Charla', runner: 'chat' }] }) }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices(
     {
@@ -71,6 +71,16 @@ describe('read keys', () => {
     await fireEvent.press(screen.getByTestId('answer-key-create'));
     expect(mockCreated).toEqual([{ orgId: 'o1', name: 'Monitorización', scope: [{ kind: 'aviso', agentId: AGENT, aviso: 'fallo-grave' }] }]);
     expect(screen.getByText('Desarrollo · Fallo grave · Sin usar todavía')).toBeOnTheScreen();
+  });
+
+  it('makes a key that puts an agent to work, only one that can work on its own', async () => {
+    await render(<ClavesDeLectura />);
+    await fireEvent.changeText(await screen.findByTestId('answer-key-name'), 'Denuncias');
+    expect(screen.queryByTestId('answer-key-scope-wake:a2')).toBeNull();
+    await fireEvent.press(screen.getByTestId(`answer-key-scope-wake:${AGENT}`));
+    await fireEvent.press(screen.getByTestId('answer-key-create'));
+    expect(mockCreated).toEqual([{ orgId: 'o1', name: 'Denuncias', scope: [{ kind: 'wake', agentId: AGENT }] }]);
+    expect(screen.getByText('Pone a trabajar a Desarrollo · Sin usar todavía')).toBeOnTheScreen();
   });
 
   it('revokes a key only on a second tap', async () => {

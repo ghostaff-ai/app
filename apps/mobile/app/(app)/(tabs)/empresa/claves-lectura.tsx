@@ -75,7 +75,11 @@ export default function ClavesDeLectura() {
     const t = scopeText(s);
     setScope((now) => (now.includes(t) ? now.filter((x) => x !== t) : [...now, t]));
   };
-  const labelOf = (s: AnswerKeyScope) => options.find((o) => scopeText(o.scope) === scopeText(s))?.label ?? (s.kind === 'tray' ? s.tray : s.kind === 'aviso' ? s.aviso : s.kind === 'wake' ? 'Agente' : 'Decisiones');
+  const labelOf = (s: AnswerKeyScope) => {
+    const label = options.find((o) => scopeText(o.scope) === scopeText(s))?.label;
+    if (s.kind === 'wake') return `Pone a trabajar a ${label ?? 'un agente'}`;
+    return label ?? (s.kind === 'tray' ? s.tray : s.kind === 'aviso' ? s.aviso : 'Decisiones');
+  };
 
   const create = async () => {
     setBusy(true);
