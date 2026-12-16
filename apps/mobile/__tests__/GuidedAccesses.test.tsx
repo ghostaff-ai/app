@@ -69,7 +69,7 @@ const guided: Connection = {
   position: 0,
   label: null,
   limits: {},
-  lastUsedAt: null,
+  lastUsedAt: null, forAgents: true,
   agentId: 'a1',
 };
 const UNDO = 'Entra en Usuarios, busca redes y pulsa Borrar.';

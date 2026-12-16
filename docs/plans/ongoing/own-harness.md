@@ -28,6 +28,7 @@ ChatGPT plans stay on OpenAI's waitlist ([llm-connectors.md](llm-connectors.md))
 ## Open
 
 - `[unknown: how our prompts do on OpenAI's models; they have only been used with Claude. Needs an OpenAI key with a small spending limit in Conexiones on the beta]`
-- An agent's own model is a Claude one and is ignored on OpenAI, where every agent talks with `OPENAI_CHAT_MODEL`. Choosing a model per maker is not built.
+- On OpenAI an agent talks with `OPENAI_CHAT_MODEL` unless its own `model` is one of OpenAI's (`gpt-…`); then it runs only on the OpenAI accounts. Choosing one in the app is not built.
+- **The key for trials** lives in organisation Ghostaff, switched off for its agents («La usan tus agentes», Álvaro 2026-12-16). Only a test agent given a `gpt-…` model uses it.
 - A reply stopped halfway on OpenAI does not count the round that was cut: OpenAI says what it used only at the end.
 - A run takes only a Claude subscription today (`runner.ts`); which account a job takes when there are several, with keys among them, is settled in step 4 with its cost in view.

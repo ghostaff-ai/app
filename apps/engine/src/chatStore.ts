@@ -16,7 +16,7 @@ import { type PrintRunner, runClaudePrint } from './claudeCode';
 import { subscriptionWriter } from './claudeWriter';
 import { anthropicMaker } from './harness/anthropic';
 import { harnessWriter } from './harness/loop';
-import { openaiMaker } from './harness/openai';
+import { isOpenAiModel, OPENAI_CHAT_MODEL, openaiMaker } from './harness/openai';
 import { readAiSecret, type Vault } from './vault';
 import { log } from './log';
 import { avisosFromRows } from './ping';
@@ -250,13 +250,10 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
     async agentChat(agentId) {
       return check(await admin.rpc('agent_chat', { target_agent: agentId })) as string;
     },
-    async aiAccounts(orgId): Promise<AiAccount[]> {
+    async aiAccounts(orgId, model): Promise<AiAccount[]> {
+      const accounts = admin.from('connections').select('id, provider, settings, limits, status_reason, checked_at').eq('org_id', orgId).eq('kind', 'ai');
       const [rows, org] = await Promise.all([
-        admin
-          .from('connections')
-          .select('id, provider, settings, limits, status_reason, checked_at')
-          .eq('org_id', orgId)
-          .eq('kind', 'ai')
+        (isOpenAiModel(model) ? accounts.eq('provider', 'openai') : accounts.eq('for_agents', true))
           .order('position')
           .order('created_at')
           .then(check),
@@ -378,8 +375,8 @@ export function writerFactory(vault: Vault, cloudToken: (orgId: string) => Promi
     const secret = await readAiSecret(vault, orgId, account);
     if (!secret) throw new AiFailure('refused', `the ${account.provider} account has nothing in the vault`);
     if (account.provider === 'claude') return subscriptionWriter(secret, runClaude, model, { busyFails: opts.busyFails });
-    // An agent's own model is a Claude one: on OpenAI it talks with the default there.
-    if (account.provider === 'openai') return harnessWriter(openaiMaker(new OpenAI({ apiKey: secret })));
+    // An agent whose own model is a Claude one talks with the default on OpenAI.
+    if (account.provider === 'openai') return harnessWriter(openaiMaker(new OpenAI({ apiKey: secret }), isOpenAiModel(model) ? model : OPENAI_CHAT_MODEL));
     return harnessWriter(anthropicMaker(new Anthropic({ apiKey: secret }), model));
   };
 }

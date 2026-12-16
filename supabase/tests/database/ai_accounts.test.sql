@@ -2,7 +2,7 @@
 -- owner sets, named by an owner, and their usage readable only by members of
 -- their own organisation (invariant 1). Outside accounts stay one per provider.
 begin;
-select plan(21);
+select plan(27);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -118,6 +118,26 @@ select lives_ok(
 select throws_ok(
   $$ select public.rename_ai_connection('20000000-0000-0000-0000-000000000009', 'Mía') $$,
   '42501', null, 'an owner cannot name another organisation''s account');
+
+select lives_ok(
+  $$ select public.set_ai_connection_for_agents('20000000-0000-0000-0000-000000000003', false) $$,
+  'an owner keeps a key without the agents using it');
+select is(
+  (select array_agg(for_agents order by id) from public.connections where org_id = '10000000-0000-0000-0000-000000000001' and kind = 'ai'),
+  array[true, true, false], '... and only that one');
+select throws_ok(
+  $$ select public.set_ai_connection_for_agents('20000000-0000-0000-0000-000000000003', null) $$,
+  '22023', null, '... and has to say which');
+select throws_ok(
+  $$ select public.set_ai_connection_for_agents('20000000-0000-0000-0000-000000000009', false) $$,
+  '42501', null, 'an owner cannot switch another organisation''s account');
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';
+select throws_ok(
+  $$ select public.set_ai_connection_for_agents('20000000-0000-0000-0000-000000000003', true) $$,
+  '42501', null, 'nor can a member who is not an owner');
+select is(
+  (select for_agents from public.connections where id = '20000000-0000-0000-0000-000000000003'),
+  false, '... so it stays off');
 
 select * from finish();
 rollback;

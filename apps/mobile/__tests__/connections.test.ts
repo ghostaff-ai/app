@@ -8,6 +8,7 @@ import {
   aiOrderWithFirst,
   aiUsageLine,
   canRunAgents,
+  hasAiAccount,
   claudeSignInMessage,
   connectErrorMessage,
   connectorSections,
@@ -123,7 +124,7 @@ describe('whether an organisation has an AI account its agents run on', () => {
     position: 1,
     label: null,
     limits: {},
-    lastUsedAt: null,
+    lastUsedAt: null, forAgents: true,
     agentId: null,
   });
 
@@ -132,6 +133,9 @@ describe('whether an organisation has an AI account its agents run on', () => {
     expect(canRunAgents([conn('ai', 'anthropic')])).toBe(true);
     expect(canRunAgents([conn('ai', 'vertex')])).toBe(true);
     expect(canRunAgents([conn('ai', 'openai')])).toBe(true);
+    expect(canRunAgents([{ ...conn('ai', 'openai'), forAgents: false }])).toBe(false);
+    expect(hasAiAccount([{ ...conn('ai', 'openai'), forAgents: false }])).toBe(true);
+    expect(hasAiAccount([conn('account', 'google')])).toBe(false);
   });
 
   it('does not count accounts that are not an AI', () => {
@@ -157,7 +161,7 @@ describe('an AI account in the list', () => {
     position: 1,
     label: null,
     limits: {},
-    lastUsedAt: null,
+    lastUsedAt: null, forAgents: true,
     agentId: null,
   };
   const usage = { uses: 12, failures: 0, tokens: 1_234_000, costUsd: 18.4, lastAt: null, byDay: [], byAgent: [] };
@@ -177,6 +181,7 @@ describe('an AI account in the list', () => {
     expect(aiUsageLine({ ...base, provider: 'anthropic', method: 'api_key' }, usage)).toBe('30 días: 12 usos · 1,2 M tokens · ~18 $');
     expect(aiUsageLine(base, usage)).toBe('30 días: 12 usos · 1,2 M tokens');
     expect(aiUsageLine(base, null)).toBe('Sin usar en los últimos 30 días');
+    expect(aiUsageLine({ ...base, forAgents: false }, usage)).toBe('Guardada, tus agentes no la usan');
   });
 
   it('a failing account says why before anything else', () => {
@@ -231,7 +236,7 @@ describe('an AI account that is not first', () => {
     position,
     label: `Cuenta ${id}`,
     limits: {},
-    lastUsedAt: null,
+    lastUsedAt: null, forAgents: true,
     agentId: null,
   } as Connection);
   // As listConnections returns them: outside accounts (position 0) mixed in.
@@ -246,6 +251,13 @@ describe('an AI account that is not first', () => {
     expect(aiAccountAhead(items, 'a')).toBeNull();
     expect(aiAccountAhead(items, 'google')).toBeNull();
     expect(aiAccountAhead(items, 'gone')).toBeNull();
+  });
+
+  it('passes over an account the agents do not use', () => {
+    const off = items.map((c) => (c.id === 'a' ? { ...c, forAgents: false } : c));
+    expect(aiAccountAhead(off, 'c')?.id).toBe('b');
+    expect(aiAccountAhead(off, 'b')).toBeNull();
+    expect(aiAccountAhead(off, 'a')).toBeNull();
   });
 
   it('put first, the others keep their order behind it', () => {
@@ -313,7 +325,7 @@ describe('the tools on Empresa', () => {
     position: 0,
     label: null,
     limits: {},
-    lastUsedAt: null,
+    lastUsedAt: null, forAgents: true,
     ...p,
   });
 

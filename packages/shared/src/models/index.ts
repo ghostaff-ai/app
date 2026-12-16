@@ -272,6 +272,8 @@ export interface Connection {
   limits: Limits;
   /** When an agent last worked on it. */
   lastUsedAt: string | null;
+  /** Whether the agents use an AI account; off, it is only kept. */
+  forAgents: boolean;
 }
 
 /** What the app sends the engine to connect an AI account. */

@@ -45,7 +45,7 @@ const conn = (p: Partial<Connection>): Connection => ({
   position: 0,
   label: null,
   limits: {},
-  lastUsedAt: null,
+  lastUsedAt: null, forAgents: true,
   ...p,
 });
 const day = (p: Partial<AiUsageDay>): AiUsageDay => ({
@@ -163,7 +163,7 @@ describe('Herramientas, IA and Claves', () => {
       maker: null,
       storedByName: 'Ana',
       storedAt: '',
-      lastUsedAt: null,
+      lastUsedAt: null, forAgents: true,
       status: 'ok',
       pendingByName: null,
       pendingAt: null,

@@ -768,6 +768,7 @@ interface ConnectionRow {
   limits?: unknown;
   last_used_at?: string | null;
   agent_id?: string | null;
+  for_agents?: boolean;
 }
 
 export function connectionFromRow(r: ConnectionRow): Connection {
@@ -789,11 +790,12 @@ export function connectionFromRow(r: ConnectionRow): Connection {
     limits: limitsFromRow(r.limits),
     lastUsedAt: r.last_used_at ?? null,
     agentId: r.agent_id ?? null,
+    forAgents: r.for_agents ?? true,
   };
 }
 
 export const CONNECTION_COLUMNS =
-  'id, org_id, kind, provider, method, hint, settings, status, status_reason, checked_at, connected_by_name, updated_at, position, label, limits, last_used_at, agent_id';
+  'id, org_id, kind, provider, method, hint, settings, status, status_reason, checked_at, connected_by_name, updated_at, position, label, limits, last_used_at, agent_id, for_agents';
 
 /** The organisation's connections. Every member sees them; only owners change them. */
 export async function listConnections(client: SupabaseClient, orgId: string): Promise<Connection[]> {
@@ -824,6 +826,12 @@ export async function getAiPick(client: SupabaseClient, orgId: string): Promise<
 /** Sets how the organisation picks its AI accounts. Owners only (`set_ai_pick` checks). */
 export async function setAiPick(client: SupabaseClient, orgId: string, pick: AiPick): Promise<void> {
   const { error } = await client.rpc('set_ai_pick', { target_org: orgId, pick });
+  if (error) throw error;
+}
+
+/** Whether the agents use an AI account; off, it is only kept. Owners only. */
+export async function setAiConnectionForAgents(client: SupabaseClient, connectionId: string, enabled: boolean): Promise<void> {
+  const { error } = await client.rpc('set_ai_connection_for_agents', { target: connectionId, enabled });
   if (error) throw error;
 }
 

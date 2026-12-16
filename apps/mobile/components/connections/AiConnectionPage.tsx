@@ -6,12 +6,13 @@ import {
   disconnectAi,
   getCloudAccount,
   renameAiConnection,
+  setAiConnectionForAgents,
   setAiOrder,
 } from '@ghostaff/shared/services';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { AppState, ScrollView, Text, View } from 'react-native';
+import { AppState, ScrollView, Switch, Text, View } from 'react-native';
 import { LimitBars, UsageDetail } from '@/components/connections/AiUsage';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { Icon, WarningCircle } from '@/components/icons';
@@ -153,6 +154,7 @@ export default function AiPage() {
         </View>
       ) : null}
 
+      {connection && canEdit ? <ForAgents connection={connection} onSaved={reload} /> : null}
       {connection && canEdit ? <NameForm connection={connection} onSaved={reload} /> : null}
       {connection?.provider === 'claude' ? <LimitBars connection={connection} /> : null}
 
@@ -191,6 +193,34 @@ export default function AiPage() {
       {!canEdit ? <Text className="mt-6 px-1 text-footnote text-muted">Solo quien es propietario de la empresa puede cambiarla.</Text> : null}
       <ErrorText>{error}</ErrorText>
     </ScrollView>
+  );
+}
+
+/** Whether the agents use the account: off, it stays connected and none works on it. */
+function ForAgents({ connection, onSaved }: { connection: Connection; onSaved: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const change = async (on: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await setAiConnectionForAgents(supabase, connection.id, on);
+      await onSaved();
+    } catch {
+      setError('No hemos podido cambiarlo. Inténtalo de nuevo.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <ListSection footer={error ?? 'Apágalo para tenerla guardada sin que la usen, por ejemplo una clave para pruebas.'}>
+      <ListRow
+        title="La usan tus agentes"
+        controls={
+          <Switch testID="ai-for-agents" accessibilityLabel="La usan tus agentes" value={connection.forAgents} disabled={busy} onValueChange={(on) => void change(on)} />
+        }
+      />
+    </ListSection>
   );
 }
 

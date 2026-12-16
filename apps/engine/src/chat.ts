@@ -228,7 +228,11 @@ export interface ChatStore extends ContextStore {
   /** The agent's chat, everyone's with it, opened if nobody has written in it yet (group-chat-per-agent.md). */
   agentChat(agentId: string): Promise<string>;
   /** The organisation's AI accounts in the order to try them: the owner's, with any at a limit that has not reset moved last. */
-  aiAccounts(orgId: string): Promise<AiAccount[]>;
+  /**
+   * The AI accounts the agents use, in the order to try them. With an agent's own `model` of OpenAI's, the
+   * organisation's OpenAI ones instead, even one kept from the rest: that agent was given it on purpose.
+   */
+  aiAccounts(orgId: string, model?: string | null): Promise<AiAccount[]>;
   /** Records how an account did, and marks it working or failing. */
   recordAiUse(use: AiUse): Promise<void>;
 }
@@ -1118,7 +1122,7 @@ async function writeReply(
     },
   };
   try {
-    const accounts = await deps.chat.aiAccounts(agent.orgId);
+    const accounts = await deps.chat.aiAccounts(agent.orgId, agent.model);
     if (accounts.length === 0) {
       await deps.chat.updateReply(replyId, { text: NO_ACCOUNT, steps: [step('Buscando una cuenta de IA', 'settings')], state: 'done' });
       return { text: NO_ACCOUNT, ok: false };

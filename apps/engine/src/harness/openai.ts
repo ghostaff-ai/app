@@ -13,6 +13,9 @@ import type { Maker } from './loop';
 /** The model agents talk with on an OpenAI key; ENGINE_OPENAI_CHAT_MODEL overrides it. */
 export const OPENAI_CHAT_MODEL = process.env.ENGINE_OPENAI_CHAT_MODEL || 'gpt-6.2-sol';
 
+/** Whether an agent's own model is one of OpenAI's. */
+export const isOpenAiModel = (model: string | null | undefined) => !!model?.startsWith('gpt-');
+
 /** OpenAI caps a tool's name at 64 characters: a longer one is cut, with a hash of the whole so two never meet. */
 const MAX_NAME = 64;
 const shortName = (name: string) =>

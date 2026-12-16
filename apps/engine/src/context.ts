@@ -70,7 +70,11 @@ export interface ContextStore {
   saveSummary(s: { threadId: string; agentId: string } & ConversationSummary): Promise<boolean>;
   /** Newest first. */
   searchMessages(threadId: string, q: MessageQuery): Promise<FoundMessage[]>;
-  aiAccounts(orgId: string): Promise<AiAccount[]>;
+  /**
+   * The AI accounts the agents use, in the order to try them. With an agent's own `model` of OpenAI's, the
+   * organisation's OpenAI ones instead, even one kept from the rest: that agent was given it on purpose.
+   */
+  aiAccounts(orgId: string, model?: string | null): Promise<AiAccount[]>;
   recordAiUse(use: AiUse): Promise<void>;
 }
 
