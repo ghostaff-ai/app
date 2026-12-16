@@ -132,7 +132,9 @@ describe.skipIf(!url || !key)('the queue of corrections, on Postgres', () => {
     await toDecision(agent, randomUUID());
     const hidden = await newAgent({ member_default: 'none' });
     await answer(hidden, ago(40 * MINUTE));
-    const unfiled = await newAgent({ slug: null });
+    // An insert fills the slug in (agents_fill_slug), so it is taken away afterwards.
+    const unfiled = await newAgent();
+    check(await admin.from('agents').update({ slug: null }).eq('id', unfiled));
     await answer(unfiled, ago(40 * MINUTE));
     const job = await newAgent({
       runner: 'ordago_job', job_project: 'proyecto-x', job_region: 'europe-west1', job_name: 'job', job_identity: `a${orgId.slice(0, 8)}@proyecto-x.iam.gserviceaccount.com`,
