@@ -71,8 +71,12 @@ RUN case "$(dpkg --print-architecture)" in \
 WORKDIR /opt/runner
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/shared/package.json packages/shared/
+COPY packages/harness/package.json packages/harness/
 COPY apps/runner/package.json apps/runner/
 RUN pnpm install --frozen-lockfile --ignore-scripts --prod --filter @ghostaff/runner...
+COPY packages/shared packages/shared
+COPY packages/harness packages/harness
 COPY apps/runner/src apps/runner/src
 
 # The constitution every agent reads and none can edit.

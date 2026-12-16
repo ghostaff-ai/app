@@ -140,10 +140,12 @@ export async function runJob(job: Job): Promise<boolean> {
         cuts = 0;
         const results: ToolResult[] = [];
         for (const call of answer.calls) {
-          signal?.throwIfAborted();
-          const outcome = call.unreadable
-            ? { content: 'La entrada no es un JSON válido: vuelve a llamar a la herramienta.', isError: true }
-            : await tools.run(call.name, call.input, signal);
+          // Every call gets its result, even when the job is being stopped: without one, no maker carries it on.
+          const outcome = signal?.aborted
+            ? { content: 'No se ha hecho: el trabajo se ha parado.', isError: true }
+            : call.unreadable
+              ? { content: 'La entrada no es un JSON válido: vuelve a llamar a la herramienta.', isError: true }
+              : await tools.run(call.name, call.input, signal);
           results.push({ id: call.id, ...outcome });
         }
         conversation.giveResults(results);

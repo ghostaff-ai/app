@@ -1,6 +1,6 @@
 // Ghostaff's own harness as a program, in Claude Code's place in the runner (main.ts, runClaude): the same
 // arguments (claudeArgs in lib.ts), the prompt on stdin and stream-json on stdout, run as `agente`. The AI's key is
-// not here: GHOSTAFF_AI_URL is root's proxy on 127.0.0.1 and GHOSTAFF_AI_TOKEN this run's placeholder (aiProxy.ts).
+// not here: GHOSTAFF_AI_URL is root's proxy on 127.0.0.1 and GHOSTAFF_AI_TOKEN this run's placeholder (claudeProxy.ts).
 
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';

@@ -36,6 +36,24 @@ describe('the spec', () => {
     expect(() => readSpec({ ...SPEC, claudeToken: '' })).toThrow();
   });
 
+  it('takes a Claude subscription or an AI key of the model’s maker, never both nor neither', () => {
+    const { claudeToken: _, ...bare } = SPEC;
+    const ai = { provider: 'anthropic', key: 'sk-ant-api-secret' };
+    const openai = { provider: 'openai', key: 'sk-openai-secret' };
+    expect(readSpec({ ...bare, ai }).ai).toEqual(ai);
+    expect(readSpec({ ...bare, model: 'gpt-6.2-sol', ai: openai }).ai).toEqual(openai);
+    expect(() => readSpec(bare)).toThrow();
+    expect(() => readSpec({ ...SPEC, ai })).toThrow();
+    expect(() => readSpec({ ...bare, ai: openai })).toThrow();
+    expect(() => readSpec({ ...bare, ai: { ...ai, key: 'with a\nline' } })).toThrow();
+  });
+
+  it('gives our own harness the placeholder and none of Claude Code’s variables', () => {
+    const env = agentEnv(CLAUDE, '/home/agente', null, null, [], null, true);
+    expect(env).toMatchObject({ GHOSTAFF_AI_TOKEN: 'tok', GHOSTAFF_AI_URL: CLAUDE.url });
+    expect(Object.keys(env).filter((k) => /^(CLAUDE|ANTHROPIC)_/.test(k))).toEqual([]);
+  });
+
   it('clones only from GitHub or our record store, as a plain git user', () => {
     const own = {
       ...SPEC.record,
