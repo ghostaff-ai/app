@@ -92,7 +92,7 @@ describe('the spec', () => {
     expect(() => readSpec({ ...SPEC, repos: [{ ...apps, write: false, main: true }] })).toThrow();
     expect(() => readSpec({ ...SPEC, repos: [{ ...apps, write: true, main: 'yes' }] })).toThrow();
     expect(readSpec({ ...SPEC, repos: [{ ...apps, write: true, prs: true }] }).repos![0]!.prs).toBe(true);
-    expect(() => readSpec({ ...SPEC, repos: [{ ...apps, write: false, prs: true }] })).toThrow();
+    expect(readSpec({ ...SPEC, repos: [{ ...apps, write: false, prs: true }] }).repos![0]).toMatchObject({ write: false, prs: true });
     expect(() => readSpec({ ...SPEC, repos: [{ ...apps, write: true, prs: 'yes' }] })).toThrow();
   });
 

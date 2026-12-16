@@ -2,7 +2,7 @@
 // credential-helper.mjs is git's: it works out which repo the call is for, asks the runner on 127.0.0.1
 // (GHOSTAFF_TOKENS, tokens.ts) for that repo's current token, and runs the real gh with it as GH_TOKEN, for
 // that one process. No token is in Claude Code's environment, a file or a command line. The runner answers
-// only for a repo whose pull requests the agent handles (agents.repos `prs`), whose token may do that;
+// only for a repo whose pull requests the agent handles or reads (agents.repos `prs`), whose token may do that;
 // any other repo, the record included, gets no gh. Plain node, no tsx: pr:land calls gh dozens of times.
 //
 //   gh <args>  →  node /opt/runner/apps/runner/src/gh.mjs /usr/bin/gh <args>

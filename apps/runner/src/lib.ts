@@ -86,7 +86,7 @@ export interface RepoAccess {
   write: boolean;
   /** May push to `main` and `beta` too (guard.ts). Absent from an engine older than it: no. */
   main?: boolean;
-  /** Handles its pull requests with `gh` (gh.mjs), with this same token. Absent from an engine older than it: no. */
+  /** Handles its pull requests with `gh` (gh.mjs), or only reads them without `write`, with this same token. Absent from an engine older than it: no. */
   prs?: boolean;
   token: string;
   /** When to ask the engine for another (POST /runs/:id/repo-token). */
@@ -154,7 +154,7 @@ function isRepos(r: unknown): boolean {
       isDir(x.dir) && !dirs.has(x.dir.toLowerCase()) &&
       typeof x.write === 'boolean' &&
       (x.main === undefined || (typeof x.main === 'boolean' && (x.write || !x.main))) &&
-      (x.prs === undefined || (typeof x.prs === 'boolean' && (x.write || !x.prs))) &&
+      (x.prs === undefined || typeof x.prs === 'boolean') &&
       typeof x.token === 'string' && x.token.length > 0 &&
       typeof x.expiresAt === 'string' && !Number.isNaN(Date.parse(x.expiresAt));
     if (ok) dirs.add((x.dir as string).toLowerCase());

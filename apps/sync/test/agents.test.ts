@@ -135,7 +135,7 @@ describe('readProjectAgents', () => {
     expect((organico as { repos: { main?: boolean }[] }).repos[0]!.main).toBeUndefined();
   });
 
-  it('lets it handle pull requests, with `gh`, only in a repo it writes that whoever moves it names (Desarrollo)', () => {
+  it('lets it handle pull requests, with `gh`, only in a repo whoever moves it names, to read where it does not write (Desarrollo)', () => {
     const [organico] = readProjectAgents(project(), {
       runner: 'ghostaff',
       only: ['organico'],
@@ -149,7 +149,8 @@ describe('readProjectAgents', () => {
       ],
     });
     expect((organico as { repos: { prs?: boolean }[] }).repos[1]!.prs).toBeUndefined();
-    expect(() => readProjectAgents(project(), { runner: 'ghostaff', only: ['organico'], prs: ['ordago-app/ordago-apps'] })).toThrow(/--writes/);
+    const [reads] = readProjectAgents(project(), { runner: 'ghostaff', only: ['organico'], prs: ['ordago-app/ordago-apps'] });
+    expect((reads as { repos: unknown[] }).repos[0]).toEqual({ repo: 'ordago-app/ordago-apps', write: false, prs: true });
     expect(() => readProjectAgents(project(), { runner: 'ghostaff', only: ['organico'], writes: ['ordago-app/x'], prs: ['ordago-app/x'] })).toThrow(/repos/);
   });
 
@@ -171,6 +172,7 @@ describe('readProjectAgents', () => {
       { repo: 'ordago-app/ordago-reels', write: true, main: true },
     ]);
     expect(() => readProjectAgents(withCi(yaml), { ...to, prs: [] })).toThrow(/exactly one repo/);
+    expect(() => readProjectAgents(withCi(yaml), { ...to, writes: [] })).toThrow(/exactly one repo/);
     expect(() => readProjectAgents(withCi(yaml), { ...to, prs: ['ordago-app/ordago-apps', 'ordago-app/ordago-reels'] })).toThrow(/exactly one repo/);
     expect(() => readProjectAgents(withCi('workflows: {a.yml: {}}'), to)).toThrow(/need actions/);
     expect(() => readProjectAgents(withCi('relanza_en_pr: [a.yml]'), to)).toThrow(/need actions/);

@@ -113,8 +113,8 @@ export interface ImportOptions {
    */
   writes?: string[];
   /**
-   * Repos whose pull requests these agents handle with `gh` (Desarrollo lands its own in `ordago-apps`): each one
-   * a repo of its yaml it writes, through `writes` or `push_a_main`. The old jobs had `gh` for every repo.
+   * Repos whose pull requests these agents handle with `gh` (Desarrollo lands its own in `ordago-apps`), each one
+   * a repo of its yaml; one it does not write, through `writes` or `push_a_main`, it only reads. The old jobs had `gh` for every repo.
    */
   prs?: string[];
   /** No timetable: they run only when someone writes to them (while their old job keeps the timetable). */
@@ -155,7 +155,7 @@ const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((t): t is
 
 /**
  * The repos it clones besides the record: read-only unless named in `writes`, or in its `push_a_main` (main too);
- * with their pull requests if named in `prs`, which must be repos it writes.
+ * with their pull requests if named in `prs`, to read only in a repo it does not write.
  */
 function otherRepos(slug: string, a: AgentYaml, record: string, writes: string[], prs: string[]): AgentRepo[] {
   const toMain = new Set(strings(a.push_a_main).map((r) => r.toLowerCase()));
@@ -171,13 +171,12 @@ function otherRepos(slug: string, a: AgentYaml, record: string, writes: string[]
   for (const r of withPrs) {
     const found = repos.find((x) => x.repo.toLowerCase() === r);
     if (!found) throw new Error(`${slug}.yaml: --prs ${r} is not one of its repos`);
-    if (!found.write) throw new Error(`${slug}.yaml: --prs ${r} needs it in --writes too`);
   }
   const ci = ciOf(slug, a);
   if (!ci) return repos;
   // The yaml names no repo for them; a list meant for one must never open another's workflows.
-  if (repos.filter((r) => r.prs).length !== 1) throw new Error(`${slug}.yaml: github_escribe needs exactly one repo in --prs`);
-  return repos.map((r) => (r.prs ? { ...r, ...ci } : r));
+  if (repos.filter((r) => r.write && r.prs).length !== 1) throw new Error(`${slug}.yaml: github_escribe needs exactly one repo in --prs and --writes`);
+  return repos.map((r) => (r.write && r.prs ? { ...r, ...ci } : r));
 }
 
 const isMap = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);

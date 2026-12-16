@@ -390,7 +390,7 @@ async function main(): Promise<number> {
         token: r.token,
         expiresAt: r.expiresAt,
         renew: () => callEngine(`/runs/${run}/repo-token`, { nonce, repo: r.repo }),
-        ...(r.write && r.prs ? { gh: r.repo } : {}),
+        ...(r.prs ? { gh: r.repo } : {}),
       },
     ]),
   ]);
@@ -566,7 +566,7 @@ async function main(): Promise<number> {
         record,
         google && metadata && spec.google ? { tokenFile: google.file, metadataHost: metadata.host, project: spec.google.project } : null,
         past.url,
-        others.some((r) => r.write && r.prs && cloned.has(r.repo)) ? `http://127.0.0.1:${tokens.port}` : null,
+        others.some((r) => r.prs && cloned.has(r.repo)) ? `http://127.0.0.1:${tokens.port}` : null,
         transcript!,
         args,
         input,

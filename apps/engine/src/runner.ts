@@ -380,7 +380,7 @@ export interface RunRepoAccess {
   write: boolean;
   /** May push to `main` and `beta` too; the runner's guard holds it to that. */
   main: boolean;
-  /** Handles its pull requests with `gh`: the token may too (githubApp.ts repoPermissions). */
+  /** Handles its pull requests with `gh`, or only reads them without `write`: the token may too (githubApp.ts repoPermissions). */
   prs: boolean;
   token: string;
   /** When to ask the engine for another (POST /runs/:id/repo-token). */
@@ -393,7 +393,7 @@ export interface RunRepoAccess {
  */
 async function repoToken(runner: RunnerDeps, org: RecordOrg, r: AgentRepo): Promise<{ token: string; expiresAt: string }> {
   if (!org.installation) throw new Refusal(409, 'no_repos', 'only an organisation with a GitHub installation reaches other repos');
-  return runner.freshToken(org.installation, r.repo, !r.write ? 'read' : !r.prs ? 'write' : r.workflows ? 'workflows' : 'prs');
+  return runner.freshToken(org.installation, r.repo, !r.write ? (r.prs ? 'prs-read' : 'read') : !r.prs ? 'write' : r.workflows ? 'workflows' : 'prs');
 }
 
 /** The agent's other repos for a run, and the ones it could not reach (not in the installation, GitHub down). */
@@ -404,7 +404,7 @@ async function reposAccess(runner: RunnerDeps, org: RecordOrg, repos: AgentRepo[
   for (const r of repos) {
     try {
       const t = await repoToken(runner, org, r);
-      reached.push({ repo: r.repo, dir: dirs.get(r.repo)!, cloneUrl: `https://github.com/${r.repo}.git`, write: r.write, main: r.write && r.main === true, prs: r.write && r.prs === true, ...t });
+      reached.push({ repo: r.repo, dir: dirs.get(r.repo)!, cloneUrl: `https://github.com/${r.repo}.git`, write: r.write, main: r.write && r.main === true, prs: r.prs === true, ...t });
     } catch (e) {
       log.error('engine.run.repoToken.mint.failed', { repo: r.repo, error: e });
       missed.push(r.repo);
@@ -1160,10 +1160,10 @@ export function composePrompt(p: {
                 : r.main
                   ? 'con push a cualquier rama, `main` incluida'
                   : 'con push a cualquier rama menos `main` y `beta`, que son de producción') +
-              (r.prs ? `, y \`gh\` para sus PRs, issues y CI (\`gh -R ${r.repo} …\`, o desde su clon)` : ''),
+              (r.prs ? `, y \`gh\` para ${r.write ? '' : 'leer '}sus PRs, issues y CI (\`gh -R ${r.repo} …\`, o desde su clon)` : ''),
           )
           .join('\n') +
-        (p.repos.reached.some((r) => r.prs) ? '\nUn PR se aterriza con el flujo del repo, nunca con `gh pr merge`.' : ''),
+        (p.repos.reached.some((r) => r.write && r.prs) ? '\nUn PR se aterriza con el flujo del repo, nunca con `gh pr merge`.' : ''),
     );
   }
   if (p.repos?.missed.length) {

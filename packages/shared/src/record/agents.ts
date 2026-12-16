@@ -19,12 +19,13 @@ export interface AgentRepo {
   main?: boolean;
   /**
    * Handles the repo's pull requests with `gh`: its token may also write PRs and issues and read its CI
-   * (Desarrollo lands its own with `pnpm pr:land`). Only with `write`; production's branches stay out of reach.
+   * (Desarrollo lands its own with `pnpm pr:land`); production's branches stay out of reach. Without `write`
+   * it only reads them, its CI included.
    */
   prs?: boolean;
-  /** Which of the repo's CI it may start, through the engine (apps/engine/src/ci.ts). Only with `prs`. */
+  /** Which of the repo's CI it may start, through the engine (apps/engine/src/ci.ts). Only with `write` and `prs`. */
   ci?: AgentCi;
-  /** Its token may also push changes under `.github/workflows/`. Only with `prs`, never beside the web tools or a browser, and with its accounts named. */
+  /** Its token may also push changes under `.github/workflows/`. Only with `write` and `prs`, never beside the web tools or a browser, and with its accounts named. */
   workflows?: boolean;
 }
 
