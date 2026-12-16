@@ -15,13 +15,13 @@ import {
   type TableBlock,
 } from '@ghostaff/shared';
 import { createContext, type ReactNode, useContext, useState } from 'react';
-import { type LayoutChangeEvent, Pressable, ScrollView, Text, View } from 'react-native';
+import { type LayoutChangeEvent, Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+import { SideScroll } from '@/components/SideScroll';
 import { shortTime } from '@/lib/chat';
 import { shortDate } from '@/lib/format';
 import { tap } from '@/lib/haptics';
 import { useIsDesktop } from '@/lib/layout';
-import { claimTouch } from '@/lib/mediaTouch';
 import { usePalette } from '@/lib/theme';
 
 // An agent's photo on its page (docs/plans/ongoing/agent-photo.md): the
@@ -335,7 +335,7 @@ function TableView({ b }: { b: TableBlock }) {
         {b.title}
       </Text>
       {/* More than fit on a phone scroll sideways, with the indicator saying there are more. */}
-      <ScrollView horizontal contentContainerClassName="min-w-full" onStartShouldSetResponderCapture={claimTouch}>
+      <SideScroll contentContainerClassName="min-w-full">
         <View className="flex-1">
           <View className="flex-row border-b border-line pb-1.5" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
             {b.header.map((h, j) => (
@@ -359,7 +359,7 @@ function TableView({ b }: { b: TableBlock }) {
             </View>
           ))}
         </View>
-      </ScrollView>
+      </SideScroll>
     </Card>
   );
 }

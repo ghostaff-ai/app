@@ -33,6 +33,13 @@ const isMap = (v: unknown): v is Map => !!v && typeof v === 'object' && !Array.i
 
 const sameTitle = (a: string, b: string) => a.trim().toLocaleLowerCase('es') === b.trim().toLocaleLowerCase('es');
 
+const bytesOf = (s: string) => new TextEncoder().encode(s).length;
+
+const TOO_BIG = `el fichero pasa de ${PHOTO_LIMITS.fileBytes / 1000} KB`;
+
+/** The file as a person's change leaves it. Lines stay as long as the agent wrote them: wrapped, a list of numbers takes half as much again. */
+const written = (doc: ReturnType<typeof parseDocument>) => doc.toString({ lineWidth: 0, flowCollectionPadding: false });
+
 /** `propuesta`: one block and why, or why it can't be shown. */
 function readProposal(p: unknown, blocks: Block[], declined: string[], archived: Block[]): PhotoProposal {
   if (!isMap(p)) throw new Error('debe ser un mapa con motivo y bloque');
@@ -50,7 +57,7 @@ function readProposal(p: unknown, blocks: Block[], declined: string[], archived:
  * too big, no `bloques`): the sync then keeps the last good photo. A bad block is skipped and named.
  */
 export function readPhoto(raw: string): ReadPhoto {
-  if (new TextEncoder().encode(raw).length > PHOTO_LIMITS.fileBytes) throw new Error(`el fichero pasa de ${PHOTO_LIMITS.fileBytes / 1000} KB`);
+  if (bytesOf(raw) > PHOTO_LIMITS.fileBytes) throw new Error(TOO_BIG);
   let data: unknown;
   try {
     data = parse(raw);
@@ -133,7 +140,7 @@ export function answerProposal(raw: string, title: string, answer: ProposalAnswe
     } else doc.set('descartadas', [read.proposal.title]);
   }
   doc.delete('propuesta');
-  return doc.toString();
+  return written(doc);
 }
 
 /** What a person does with a block from the app: puts it away, or brings it back. */
@@ -174,8 +181,13 @@ export function moveBlock(raw: string, ref: BlockRef, move: BlockMove): string {
   if (!isSeq(target)) throw new Error('el fichero no tiene la forma esperada');
   target.flow = false;
   target.items.push(block);
-  if (move === 'archive') while (target.items.length > PHOTO_LIMITS.archived) target.items.shift();
-  return doc.toString();
+  if (move === 'archive') {
+    while (target.items.length > PHOTO_LIMITS.archived) target.items.shift();
+    while (target.items.length > 1 && bytesOf(written(doc)) > PHOTO_LIMITS.bytesWithArchived) target.items.shift();
+  }
+  const out = written(doc);
+  if (bytesOf(out) > PHOTO_LIMITS.fileBytes) throw new Error(TOO_BIG);
+  return out;
 }
 
 /**

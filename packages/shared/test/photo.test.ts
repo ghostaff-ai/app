@@ -229,3 +229,21 @@ describe('a block a person puts away', () => {
     expect(photoGuide('redes')).toContain('archivados');
   });
 });
+
+describe('a file near its limit', () => {
+  const series = (t: string) => `  - tipo: serie\n    titulo: ${t}\n    puntos: [${Array.from({ length: 60 }, (_, i) => `[s${i}, ${100000 + i}]`).join(', ')}]\n`;
+  const raw = (archived: number) => `bloques:\n${series('Vivo')}archivados:\n${Array.from({ length: archived }, (_, i) => series(`Viejo ${i}`)).join('')}`;
+
+  it('is not wrapped, so a move never makes it grow', () => {
+    const before = raw(5);
+    expect(moveBlock(before, { title: 'Vivo', kind: 'series' }, 'archive').length).toBeLessThanOrEqual(before.length + 20);
+  });
+
+  it('drops the oldest archived ones before they fill it, never the one just put away', () => {
+    const long = raw(29).replace(/puntos: \[/g, (m) => `nota: ${'x'.repeat(200)}\n    ${m}`);
+    const out = moveBlock(long, { title: 'Vivo', kind: 'series' }, 'archive');
+    expect(new TextEncoder().encode(out).length).toBeLessThanOrEqual(PHOTO_LIMITS.bytesWithArchived);
+    expect(out).toContain('titulo: Vivo');
+    expect(out).not.toContain('titulo: Viejo 0\n');
+  });
+});

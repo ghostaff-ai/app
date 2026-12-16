@@ -182,15 +182,15 @@ function merge(more: ChatMessage[], live: ChatMessage[]): ChatMessage[] {
  * that isn't open yet, once it is. With `reachBack`, a message older than the
  * latest ones it loads (a card's «Ver en el chat», card-screen.md), it loads
  * back to that message too. `loadOlder` loads the page before the oldest one
- * loaded; undefined while there is none.
+ * loaded; undefined while there is none. `hidden`: its screen is up but shows something else, so nothing is read.
  */
-export function useThread(threadId: string | null, reachBack?: string) {
+export function useThread(threadId: string | null, reachBack?: string, hidden = false) {
   const [head, setHead] = useState<ThreadHead | null | undefined>(undefined);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [error, setError] = useState<string | null>(null);
   /** The person's read mark when the chat opened: where «sin leer» begins. Undefined until known. */
   const [openedAt, setOpenedAt] = useState<string | null | undefined>(undefined);
-  const [markRead, onScreen] = useMarkReadWhileSeen(threadId);
+  const [markRead, onScreen] = useMarkReadWhileSeen(threadId, hidden);
   const catchUp = useRef<(() => void) | null>(null);
   const catchUpPending = useRef(false);
   const messagesNow = useRef(messages);
@@ -461,7 +461,7 @@ function useReadByAll(threadId: string | null, count: number, focused: boolean) 
  * comes back, or the screen is focused again. `found()` says the thread exists
  * and may be read (it loaded); `now()` marks it if it is seen.
  */
-function useMarkReadWhileSeen(threadId: string | null) {
+function useMarkReadWhileSeen(threadId: string | null, hidden: boolean) {
   const focused = useRef(false);
   const found = useRef(false);
   /** The same, as state: what else runs only while the chat is on screen (read ticks). */
@@ -492,13 +492,14 @@ function useMarkReadWhileSeen(threadId: string | null) {
 
   useFocusEffect(
     useCallback(() => {
+      if (hidden) return;
       api.focus(true);
       setOnScreen(true);
       return () => {
         api.focus(false);
         setOnScreen(false);
       };
-    }, [api]),
+    }, [api, hidden]),
   );
 
   useEffect(() => {
@@ -557,12 +558,12 @@ export function letAgentAnswer(engine: EngineAccess, threadId: string, onError?:
  * (group-chat-per-agent.md), with what the agent did on its own in it too. The
  * first message opens the chat; `send` writes in it and asks the agent to answer.
  */
-export function useAgentChat(orgId: string | null, agentId: string | null, reachBack?: string) {
+export function useAgentChat(orgId: string | null, agentId: string | null, reachBack?: string, hidden = false) {
   const fetch = useCallback(() => listThreads(supabase, orgId!, agentId!), [orgId, agentId]);
   const { data: threads, loading, reload } = useLoad<ChatThread[]>(orgId && agentId ? fetch : null, []);
   const [opened, setOpened] = useState<string | null>(null);
   const chatId = threads[0]?.id ?? opened;
-  const chat = useThread(chatId, reachBack);
+  const chat = useThread(chatId, reachBack, hidden);
   const engine = useEngine();
   const [error, setError] = useState<string | null>(null);
 

@@ -38,7 +38,8 @@ export interface AgentPhoto {
   error: string | null;
 }
 
-export const PHOTO_LIMITS = { blocks: 12, fileBytes: 20_000, declined: 30, archived: 30 } as const;
+/** `bytesWithArchived`: archiving drops the oldest archived blocks past this, so what is put away never fills the agent's file. */
+export const PHOTO_LIMITS = { blocks: 12, fileBytes: 40_000, declined: 30, archived: 30, bytesWithArchived: 30_000 } as const;
 
 /**
  * A photo as the apps from before 2026-12-09 read it (`agent_photos.blocks` and `.proposal`): they draw

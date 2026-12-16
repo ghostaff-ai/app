@@ -4,6 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { AccessibilityInfo, Animated, Platform, StyleSheet, Text } from 'react-native';
 import { ChatList } from '@/components/chat/ChatList';
 import { DAY_PILL_MS } from '@/components/chat/FloatingDay';
+import { SwapPanes } from '@/components/agent/SwapPanes';
 import { MessageView } from '@/components/chat/Message';
 import { actionsFor, MessageMenu } from '@/components/chat/MessageMenu';
 import { SelectText } from '@/components/chat/SelectText';
@@ -84,6 +85,27 @@ describe('the phone\'s taps', () => {
     await f.up();
     expect(Haptics.selectionAsync).not.toHaveBeenCalled();
     expect(onReply).not.toHaveBeenCalled();
+  });
+
+  it('in an agent’s chat on a phone it stays the message’s until let go, and only carried further swaps', async () => {
+    const onReply = jest.fn();
+    const onSide = jest.fn();
+    await render(
+      <SwapPanes side="chat" onSide={onSide} focused widgets={null} chat={<MessageView message={msg()} mine={false} showAuthor names={[]} onReply={onReply} />} />,
+    );
+    const row = screen.getByTestId('swipe-to-reply');
+    // The panes ask for it on every move: given away, a short swipe would never reply.
+    expect(row.props.onResponderTerminationRequest({ nativeEvent: {} })).toBe(false);
+    const short = await finger(row);
+    await short.to(70);
+    await short.up();
+    expect(onReply).toHaveBeenCalledTimes(1);
+    expect(onSide).not.toHaveBeenCalled();
+    const long = await finger(row);
+    await long.to(200);
+    await long.up();
+    expect(onSide).toHaveBeenCalledWith('widgets');
+    expect(onReply).toHaveBeenCalledTimes(1);
   });
 
   it('taps lightly as the message menu opens', async () => {

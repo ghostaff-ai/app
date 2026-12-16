@@ -3,6 +3,7 @@ import { completeMention, mentionQuery, mentionSuggestions, onlyMentions, withou
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Linking, Modal, PanResponder, Platform, Pressable, Text, TextInput, type TextInputInstance, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ModalTouch } from '@/components/ModalTouch';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { clock, LiveWave } from '@/components/chat/RecordingBar';
 import { UnsentNotePlayer } from '@/components/chat/UnsentNotePlayer';
@@ -505,33 +506,35 @@ export function Composer({
         </View>
       )}
       <Modal visible={sheet} transparent animationType="fade" onRequestClose={() => setSheet(false)}>
-        <Pressable style={themed} accessibilityLabel="Cerrar" onPress={() => setSheet(false)} className="flex-1 justify-end bg-black/40 px-3 pb-24">
-          <View testID="attach-sheet" className="flex-row justify-around rounded-2xl bg-card px-2 py-4">
-            {(
-              [
-                ['document', 'Documento', FileText, '#7F77DD'],
-                ['photos', 'Fotos', ImageSquare, '#D4537E'],
-                ['camera', 'Cámara', Camera, '#D85A30'],
-              ] as const
-            ).map(([kind, label, icon, colour]) => (
-              <Pressable
-                key={kind}
-                accessibilityRole="button"
-                accessibilityLabel={label}
-                onPress={() => {
-                  setSheet(false);
-                  onAttach?.(kind);
-                }}
-                className="items-center active:opacity-60"
-              >
-                <View className="h-14 w-14 items-center justify-center rounded-full" style={{ backgroundColor: colour }}>
-                  <Icon icon={icon} size={26} color="#ffffff" weight="fill" />
-                </View>
-                <Text className="mt-1.5 text-footnote text-ink">{label}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </Pressable>
+        <ModalTouch>
+          <Pressable style={themed} accessibilityLabel="Cerrar" onPress={() => setSheet(false)} className="flex-1 justify-end bg-black/40 px-3 pb-24">
+            <View testID="attach-sheet" className="flex-row justify-around rounded-2xl bg-card px-2 py-4">
+              {(
+                [
+                  ['document', 'Documento', FileText, '#7F77DD'],
+                  ['photos', 'Fotos', ImageSquare, '#D4537E'],
+                  ['camera', 'Cámara', Camera, '#D85A30'],
+                ] as const
+              ).map(([kind, label, icon, colour]) => (
+                <Pressable
+                  key={kind}
+                  accessibilityRole="button"
+                  accessibilityLabel={label}
+                  onPress={() => {
+                    setSheet(false);
+                    onAttach?.(kind);
+                  }}
+                  className="items-center active:opacity-60"
+                >
+                  <View className="h-14 w-14 items-center justify-center rounded-full" style={{ backgroundColor: colour }}>
+                    <Icon icon={icon} size={26} color="#ffffff" weight="fill" />
+                  </View>
+                  <Text className="mt-1.5 text-footnote text-ink">{label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </Pressable>
+        </ModalTouch>
       </Modal>
       {emoji && mode === 'idle' ? (
         <View className="-mx-2 mt-2">

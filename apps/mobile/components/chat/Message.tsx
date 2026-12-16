@@ -397,6 +397,8 @@ function SwipeToReply({ children, onReply }: { children: ReactNode; onReply: () 
       };
       return PanResponder.create({
         onMoveShouldSetPanResponder: (_, g) => g.dx > 12 && Math.abs(g.dy) < 10,
+        // The panes around it ask for the same swipe on every move: it is the message's until let go.
+        onPanResponderTerminationRequest: () => false,
         onPanResponderMove: (_, g) => {
           x.setValue(Math.max(0, Math.min(REPLY_MAX, g.dx)));
           swap?.drag(Math.max(0, g.dx - REPLY_MAX));

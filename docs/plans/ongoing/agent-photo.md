@@ -59,7 +59,7 @@ propuesta:                # one block waiting for «Añadir» or «Ahora no» (d
 descartadas: [Seguidores por ciudad]   # written by Ghostaff on «Ahora no»; never proposed again
 ```
 
-Limits: 12 blocks, 200 points a series, 20 items a list, 200 characters a text, 20 KB a file. A block that breaks them, or of a type Ghostaff doesn't draw, is skipped and named; the rest show. A goal's verdict (above, on or below its path) is computed by Ghostaff from `base`, `desde`, `objetivo` and `fecha`, never written by the agent.
+Limits: 12 blocks, 200 points a series, 20 items a list, 200 characters a text, 40 KB a file (20 until PR 5, which keeps archived blocks in it). A block that breaks them, or of a type Ghostaff doesn't draw, is skipped and named; the rest show. A goal's verdict (above, on or below its path) is computed by Ghostaff from `base`, `desde`, `objetivo` and `fecha`, never written by the agent.
 
 ## Tasks
 

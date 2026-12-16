@@ -85,7 +85,16 @@ name: An owner writes to Dirección and sees her answer arrive
 - extendedWaitUntil:
     visible: ${output.reply}
     timeout: 20000
-# On a message a short swipe replies; carried on, it goes to the widgets too.
+# On a message a short swipe replies.
+- swipe:
+    start: 25%, 50%
+    end: 52%, 50%
+    duration: 400
+- extendedWaitUntil:
+    visible:
+      id: "reply-bar"
+    timeout: 10000
+# Carried on, it goes to the widgets too.
 - swipe:
     start: 25%, 50%
     end: 90%, 50%

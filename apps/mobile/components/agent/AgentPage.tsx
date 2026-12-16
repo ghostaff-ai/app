@@ -36,6 +36,7 @@ export function AgentPage({
   overview,
   messages,
   send,
+  chatError,
   refreshKey,
 }: {
   agent: Agent;
@@ -45,6 +46,8 @@ export function AgentPage({
   /** The agent's chat, where widgets are asked for (widgetAsks.ts), and how to write in it. */
   messages: ChatMessage[];
   send: (text: string) => Promise<void>;
+  /** What went wrong in the chat, said here where the chat isn't on screen. */
+  chatError: string | null;
   /**
    * Changes when something moves in the chat beside it (that screen stays in focus the whole time):
    * the page reads again what waits, what it did and its photo.
@@ -72,7 +75,7 @@ export function AgentPage({
     void reloadCollections();
   }, [refreshKey, reloadOverview, reloadCollections]);
 
-  const asks = useMemo(() => pendingWidgetAsks(messages, agent.id, new Date()), [messages, agent.id]);
+  const asks = useMemo(() => (chatError ? [] : pendingWidgetAsks(messages, agent.id, new Date())), [chatError, messages, agent.id]);
   // Read on each tick, not only when a message arrives: the minutes are what end it.
   const lately = askedLately(messages, new Date());
   useEffect(() => {
@@ -158,7 +161,7 @@ export function AgentPage({
           </View>
         </View>
       ) : null}
-      <ErrorText>{answerError && !proposal ? answerError : null}</ErrorText>
+      <ErrorText>{chatError ?? (answerError && !proposal ? answerError : null)}</ErrorText>
     </ScrollView>
   );
 }

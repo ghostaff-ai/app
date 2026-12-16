@@ -1,6 +1,7 @@
 import { type Block, blockTitle, describeError } from '@ghostaff/shared';
 import { type ReactNode, useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from 'react-native';
+import { ModalTouch } from '@/components/ModalTouch';
 import { Archive, Icon, type IconComponent, PencilSimple } from '@/components/icons';
 import { Button, ErrorText, Field } from '@/components/ui';
 import { useColorVars } from '@/lib/theme';
@@ -91,14 +92,18 @@ export function WidgetSheet({
 
   return (
     <Modal visible={open !== null} transparent animationType="fade" onRequestClose={close}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[{ flex: 1 }, themed]}>
-        <Pressable accessibilityLabel="Cerrar" onPress={close} className="flex-1 justify-center bg-black/50 px-6">
-          <Pressable testID="widget-sheet" accessible={false} onPress={() => {}} className="self-center rounded-2xl bg-surface p-4" style={{ width: '100%', maxWidth: 400 }}>
-            {body}
-            <ErrorText>{error}</ErrorText>
-          </Pressable>
-        </Pressable>
-      </KeyboardAvoidingView>
+      <ModalTouch>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[{ flex: 1 }, themed]}>
+          <View className="flex-1 justify-center px-6">
+            {/* Behind the sheet, not around it: a screen reader hides what is inside a button. */}
+            <Pressable accessibilityRole="button" accessibilityLabel="Cerrar" onPress={close} className="absolute inset-0 bg-black/50" />
+            <View testID="widget-sheet" accessibilityViewIsModal className="self-center rounded-2xl bg-surface p-4" style={{ width: '100%', maxWidth: 400 }}>
+              {body}
+              <ErrorText>{error}</ErrorText>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </ModalTouch>
     </Modal>
   );
 }
