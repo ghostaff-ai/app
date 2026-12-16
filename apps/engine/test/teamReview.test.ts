@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type AgentHealth, dutyLine, type PastProposal, proposalRefusal, reviewHeld, type TeamReport, unearnedRaise, worthADailyTurn } from '../src/teamReview';
+import { type AgentHealth, creditFrom, dutyLine, type PastProposal, proposalRefusal, reviewHeld, type TeamReport, unearnedRaise, worthADailyTurn } from '../src/teamReview';
 
 const quiet: AgentHealth = {
   id: 'a1',
@@ -19,7 +19,7 @@ const quiet: AgentHealth = {
   oldestWaitingDays: null,
   earned: [],
 };
-const report = (agents: AgentHealth[], ai: TeamReport['aiAccounts'] = [{ name: 'Claude', status: 'ok', why: null, limits: null }], proposals: PastProposal[] = []): TeamReport => ({ agents, strays: [], aiAccounts: ai, proposals });
+const report = (agents: AgentHealth[], ai: TeamReport['aiAccounts'] = [{ name: 'Claude', status: 'ok', why: null, limits: null }], proposals: PastProposal[] = []): TeamReport => ({ agents, strays: [], aiAccounts: ai, proposals, credit: { weeks: [], agents: [] } });
 const now = new Date('2026-12-12T08:30:00Z');
 const proposal = (over: Partial<PastProposal>): PastProposal => ({
   tool: 'settings_agent_reports_to',
@@ -153,6 +153,36 @@ describe('what Dirección is told', () => {
     expect(weekly).toContain('las últimas 10 veces');
     expect(dutyLine('team_weekly', 'x', report([quiet]), '12/12', 'SIN NOVEDAD')).not.toContain('"earned_autonomy"');
     expect(dutyLine('team_daily', 'x', report([agent]), '12/12', 'SIN NOVEDAD')).not.toContain('earned_autonomy');
+  });
+
+  it('gives the weekly review, and only it, what became of the credit', () => {
+    const credit = creditFrom(
+      [
+        { connection_id: 'c1', resets_at: '2026-12-13T07:00:00+00:00', used: 0.594, read_at: '2026-12-13T04:00:00+00:00' },
+        { connection_id: 'c1', resets_at: '2026-12-20T07:00:00+00:00', used: 0.1, read_at: '2026-12-14T07:00:00+00:00' },
+        { connection_id: 'gone', resets_at: '2026-12-20T07:00:00+00:00', used: 0.1, read_at: '2026-12-14T07:00:00+00:00' },
+      ],
+      [
+        { agent_id: 'a1', model: 'claude-opus-5-5', input_tokens: 1_000_000, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 },
+        { agent_id: 'secreto', model: 'claude-opus-5-5', input_tokens: 500_000, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 },
+        { agent_id: null, model: 'claude-opus-5-5', input_tokens: 250_000, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 },
+      ],
+      [
+        { agent_id: 'a1', runs: 9, useful: 2, extra_runs: 4, extra_useful: 1 },
+        { agent_id: 'secreto', runs: 1, useful: 1, extra_runs: 0, extra_useful: 0 },
+      ],
+      { accounts: new Map([['c1', 'Jaime']]), agents: new Map([['a1', 'Redes']]) },
+      new Date('2026-12-14T08:00:00Z'),
+    );
+    const weekly = dutyLine('team_weekly', 'x', { ...report([quiet]), credit }, '14/12', 'SIN NOVEDAD');
+    expect(weekly).toContain(
+      '"credit":{"weeks":[{"account":"Jaime","resets_at":"2026-12-13T07:00:00.000Z","used_percent":59,"hours_before_reset":3,"over":true},' +
+        '{"account":"Jaime","resets_at":"2026-12-20T07:00:00.000Z","used_percent":10,"hours_before_reset":144,"over":false}],' +
+        // An agent not every member may see is not named.
+        '"agents":[{"name":"Redes","usd":4,"runs":9,"useful":2,"extra_runs":4,"extra_useful":1},{"name":"otros","usd":3,"runs":1,"useful":1,"extra_runs":0,"extra_useful":0}]}',
+    );
+    expect(weekly).toContain('no propongas trabajo de relleno');
+    expect(dutyLine('team_daily', 'x', { ...report([quiet]), credit }, '14/12', 'SIN NOVEDAD')).not.toContain('"credit"');
   });
 
   it('gives the weekly review the rule for how granular agents should be', () => {

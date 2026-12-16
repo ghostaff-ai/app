@@ -291,7 +291,7 @@ async function workLeft(
   since: string,
   record: string | (() => Promise<string>),
   others: { name: string; dir: string }[],
-): Promise<boolean> {
+): Promise<{ work: boolean; code: boolean }> {
   const log = (dir: string, record: boolean) => output('git', workLogArgs(since, record), { uid: ids.uid, gid: ids.gid, env, cwd: dir });
   const recordLog = typeof record === 'function' ? await record() : existsSync(record) ? await log(record, true) : '';
   const repoLogs = await Promise.all(others.filter((r) => existsSync(r.dir)).map((r) => log(r.dir, false)));
@@ -662,7 +662,7 @@ async function main(): Promise<number> {
     }
     const pushNote = replayNote(replayed);
     const fullDir = viewOf?.full;
-    const pushedWork = await workLeft(
+    const left = await workLeft(
       ids,
       env,
       spec.author,
@@ -671,13 +671,14 @@ async function main(): Promise<number> {
       stateRepos.filter((r) => r.dir !== record),
     ).catch((e) => {
       console.error('pushed work not read', crashText(e, secrets));
-      return false;
+      return { work: false, code: false };
     });
     const usedNow = usedSince(usedBefore, used);
     const notes = [missed, pushNote].filter(Boolean);
     await report({
       ok: ok && !pushNote,
-      pushedWork,
+      pushedWork: left.work,
+      pushedCode: left.code,
       // Said only when an audio didn't go out or the record wasn't pushed; a «SIN NOVEDAD» with it stops being one.
       text: notes.length ? [said && said.trim() !== NOTHING_NEW ? said : null, ...notes].filter(Boolean).join('\n\n') : said,
       noteworthy: !ok || noteworthy(result.text) || opened.length > 0 || notes.length > 0,

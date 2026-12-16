@@ -85,6 +85,7 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
           routine_id: x.routineId ?? null,
           deadline_at: x.deadlineAt ?? null,
           brief: x.brief ?? null,
+          connection_id: x.connectionId ?? null,
         })
         .select('id')
         .single();
@@ -112,6 +113,7 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
             ...(p.turns != null ? { turns: p.turns } : {}),
             ...(p.ending ? { ending: p.ending } : {}),
             ...(p.pushedWork ? { pushed_work: true } : {}),
+            ...(p.pushedCode ? { pushed_code: true } : {}),
           })
           .eq('id', id)
           .eq('state', 'running')
@@ -476,6 +478,21 @@ export function supabaseSpareStore(admin: SupabaseClient): SpareStore {
           .maybeSingle(),
       ) as { state: 'done' | 'failed'; noteworthy: boolean; pushed_work: boolean } | null;
       return r ? { state: r.state, noteworthy: r.noteworthy, pushedWork: r.pushed_work } : null;
+    },
+    async fillsChanged(agentId, since, limit) {
+      const rows = check(
+        await admin
+          .from('agent_runs')
+          .select('state, noteworthy, decisions_opened, pushed_code')
+          .eq('agent_id', agentId)
+          .eq('origin', 'fill')
+          .in('state', ['done', 'failed'])
+          .gte('started_at', since.toISOString())
+          .order('finished_at', { ascending: false, nullsFirst: false })
+          .limit(limit),
+      ) as { state: string; noteworthy: boolean; decisions_opened: number; pushed_code: boolean }[] | null;
+      // The same rule as ai_run_outcomes (20261217900000_credit_history.sql): a failed run is told to people too.
+      return (rows ?? []).map((r) => r.state === 'done' && (r.noteworthy || r.decisions_opened > 0 || r.pushed_code));
     },
     async connectionLimits(connectionId) {
       const r = check(await admin.from('connections').select('limits').eq('id', connectionId).maybeSingle()) as { limits: unknown } | null;

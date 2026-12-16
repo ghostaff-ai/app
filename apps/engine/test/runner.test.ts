@@ -232,7 +232,7 @@ function setup(
         ...(orgId === ORG ? spares.map((id) => ({ id, provider: 'claude' as const })) : []),
       ]
         .sort((a, b) => rank(a.id) - rank(b.id))
-        .map((a) => (refusedNow(a.id) ? { ...a, refused: true as const } : a));
+        .map((a) => (refusedNow(a.id) ? { ...a, refused: true as const } : atLimit(limits.get(a.id), now) ? { ...a, limited: true as const } : a));
     },
     recordAiUse: async (u) => {
       used.push(u);
@@ -2476,6 +2476,13 @@ function spareStore(t: ReturnType<typeof setup>, filling: string[]): SpareStore 
       const ended = last as { noteworthy?: boolean; pushedWork?: boolean } | undefined;
       return last ? { state: last.state as 'done' | 'failed', noteworthy: !!ended!.noteworthy, pushedWork: !!ended!.pushedWork } : null;
     },
+    fillsChanged: async (id, since, limit) =>
+      [...t.runs.values()]
+        .filter((r) => r.agentId === id && r.origin === 'fill' && (r.state === 'done' || r.state === 'failed') && r.startedAt! >= since.toISOString())
+        .reverse()
+        .slice(0, limit)
+        .map((r) => r as { state: string; noteworthy?: boolean; decisionsOpened?: number; pushedCode?: boolean })
+        .map((r) => r.state === 'done' && (!!r.noteworthy || (r.decisionsOpened ?? 0) > 0 || !!r.pushedCode)),
     connectionLimits: async (id) => t.limits.get(id) ?? {},
   };
 }
@@ -2525,9 +2532,8 @@ describe('extra runs from spare weekly use', () => {
     expect(await off.tick()).toBe(0);
   });
 
-  it('none on pace, past the ceiling, or from a reading too old to say', async () => {
+  it('none on pace, or without a reading', async () => {
     expect(await fill(0.7).tick()).toBe(0);
-    expect(await fill(0.36, { readAt: '2026-12-07T03:00:00.000Z' }).tick()).toBe(0);
     const { t, tick } = fill(0.36);
     t.limits.delete(t.subscriptionOf(ORG));
     expect(await tick()).toBe(0);
@@ -2559,6 +2565,60 @@ describe('extra runs from spare weekly use', () => {
     env = t.launched.at(-1)!.env;
     await t.report({ run: env.GHOSTAFF_RUN, nonce: env.GHOSTAFF_NONCE, ok: true, noteworthy: false, text: 'SIN NOVEDAD' });
     expect(await tick('2026-12-07T11:00:00Z')).toBe(0);
+  });
+
+  it('three in a row that changed nothing stop them until the next Madrid week, though each left a file', async () => {
+    const { t, tick } = fill(0.1);
+    const end = async (over: object) => {
+      const env = t.launched.at(-1)!.env;
+      await t.report({ run: env.GHOSTAFF_RUN, nonce: env.GHOSTAFF_NONCE, ok: true, noteworthy: false, text: 'SIN NOVEDAD', pushedWork: true, ...over });
+    };
+    // A commit in a repo it writes is a change: the count starts again after it.
+    const runs = [{}, {}, { pushedCode: true }, {}, {}, {}];
+    for (const [i, over] of runs.entries()) {
+      expect(await tick(`2026-12-07T1${i}:05:00Z`)).toBe(1);
+      await end(over);
+    }
+    expect(t.runs.get(t.launched[2]!.env.GHOSTAFF_RUN!)).toMatchObject({ pushedCode: true });
+    expect(await tick('2026-12-07T17:00:00Z')).toBe(0);
+    expect(await tick('2026-12-08T10:00:00Z')).toBe(0); // another day, the same week
+    const next = (readAt: string): Limits => ({ sevenDay: { utilization: 0, resetsAt: '2026-12-16T05:00:00.000Z', status: 'allowed' }, readAt });
+    t.limits.set(t.subscriptionOf(ORG), next('2026-12-13T22:00:00.000Z'));
+    expect(await tick('2026-12-13T22:30:00Z')).toBe(0); // Sunday 23:30 in Madrid
+    expect(await tick('2026-12-13T23:05:00Z')).toBe(1); // Monday
+  });
+
+  it('works on the subscription furthest behind its week, whichever the owner lists first', async () => {
+    const t = setup({ now: NOW, spareSubscriptions: 2 });
+    t.limits.set(t.subscriptionOf(ORG), week(0.7));
+    t.limits.set('spare-1', week(0.5));
+    t.limits.set('spare-2', week(0.2));
+    expect(await startFills(t.chatDeps, t.jobDeps, spareStore(t, [LEGAL]))).toBe(1);
+    const env = t.launched[0]!.env;
+    expect(t.runs.get(env.GHOSTAFF_RUN!)!.connectionId).toBe('spare-2');
+    const spec = (await (await t.fetchSpec(env.GHOSTAFF_RUN!, env.GHOSTAFF_NONCE!)).json()) as { claudeToken: string };
+    expect(spec.claudeToken).toBe('sk-ant-oat-spare2');
+    expect(t.runs.get(env.GHOSTAFF_RUN!)!.connectionId).toBe('spare-2');
+  });
+
+  it('at its limit by the time it starts, it works on another', async () => {
+    const t = setup({ now: NOW, spareSubscriptions: 1 });
+    t.limits.set(t.subscriptionOf(ORG), week(0.7));
+    t.limits.set('spare-1', week(0.2));
+    expect(await startFills(t.chatDeps, t.jobDeps, spareStore(t, [LEGAL]))).toBe(1);
+    t.limits.set('spare-1', { ...week(1), sevenDay: { ...week(1).sevenDay!, status: 'rejected' } });
+    const env = t.launched[0]!.env;
+    const spec = (await (await t.fetchSpec(env.GHOSTAFF_RUN!, env.GHOSTAFF_NONCE!)).json()) as { claudeToken: string };
+    expect(spec.claudeToken).toBe('sk-ant-oat-org1');
+  });
+
+  it('is told what to work on first, and that a file alone does not count', async () => {
+    const { t, tick } = fill(0.36);
+    await tick();
+    const env = t.launched[0]!.env;
+    const spec = (await (await t.fetchSpec(env.GHOSTAFF_RUN!, env.GHOSTAFF_NONCE!)).json()) as { prompt: string };
+    expect(spec.prompt).toContain('1) un plan o encargo ya aprobado; 2) un fallo o una prueba que falte');
+    expect(spec.prompt).toContain('guardar un fichero en el registro, por sí solo, no cuenta');
   });
 
   it('a timetable run that found nothing stops them for the day too', async () => {

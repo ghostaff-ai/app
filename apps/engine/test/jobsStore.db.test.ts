@@ -298,6 +298,15 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
     expect(await jobs.finishRun(three, { ...finished, noteworthy: false, pushedWork: true })).toBe(true);
     expect(await spare.lastOwnRun(agents.fills, since)).toEqual({ state: 'done', noteworthy: false, pushedWork: true });
     expect(await spare.fillRunsSince(agents.fills, since)).toBe(3);
+    // Only the first told people something; a file in the record alone (the third) is no change.
+    expect(await spare.fillsChanged(agents.fills, since, 3)).toEqual([false, false, true]);
+    const four = await jobs.startRun(run(orgId, agents.fills, { nonceHash: hashNonce('fill-4'), origin: 'fill' }));
+    expect(await jobs.finishRun(four, { ...finished, pushedWork: true, pushedCode: true })).toBe(true);
+    const five = await jobs.startRun(run(orgId, agents.fills, { nonceHash: hashNonce('fill-5'), origin: 'fill' }));
+    expect(await jobs.finishRun(five, { ...finished, state: 'failed', noteworthy: true })).toBe(true);
+    const six = await jobs.startRun(run(orgId, agents.fills, { nonceHash: hashNonce('fill-6'), origin: 'fill' }));
+    expect(await jobs.finishRun(six, { ...finished, decisionsOpened: 1 })).toBe(true);
+    expect(await spare.fillsChanged(agents.fills, since, 3)).toEqual([true, false, true]);
     expect(await spare.fillRunsSince(agents.fills, new Date(Date.now() + 60_000))).toBe(0);
 
     const connection = randomUUID();

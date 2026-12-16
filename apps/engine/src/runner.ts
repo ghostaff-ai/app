@@ -493,18 +493,22 @@ class RunnerFailure extends Error {
  * chatStore.ts orderAccounts). One Anthropic refused lately is skipped, and tried
  * again once REFUSED_RETRY_MS has passed. Claude Code takes only subscriptions.
  * An agent in our harness's trial (`trialAgents`) also takes a key, in the same
- * order, when its maker is the one of the agent's model. Without any, why, said to people.
+ * order, when its maker is the one of the agent's model. `chosen` goes before the others unless it is at a limit:
+ * the subscription an extra run was started to use up. Without any, why, said to people.
  */
 export async function pickAccount(
   chat: ChatDeps,
   deps: RunnerDeps,
   orgId: string,
   agentId: string,
+  chosen: string | null = null,
 ): Promise<{ id: string; with: Pick<RunSpec, 'claudeToken' | 'ai'> } | { why: string }> {
   const model = deps.trialAgents?.has(agentId) ? (await deps.store.runnerAgent(agentId))?.model : undefined;
   const maker = model ? (isOpenAiModel(model) ? 'openai' : 'anthropic') : null;
   let refused = false;
-  for (const a of await chat.chat.aiAccounts(orgId)) {
+  const all = await chat.chat.aiAccounts(orgId);
+  const first = all.filter((a) => a.id === chosen && a.provider === 'claude' && !a.limited);
+  for (const a of [...first, ...all.filter((x) => !first.includes(x))]) {
     if (a.provider === 'vertex' || (a.provider !== 'claude' && a.provider !== maker)) continue;
     if (a.refused) {
       refused = true;
@@ -568,6 +572,7 @@ async function launch(
     messageId: string | null;
     routineId?: string;
     brief?: string;
+    connectionId?: string;
   },
 ): Promise<string> {
   const nonce = randomBytes(32).toString('base64url');
@@ -683,6 +688,15 @@ export function busyText(since: string | null): string {
   return `Ahora mismo estoy con otra tarea${at ? `, desde las ${at}` : ''}, y hago una cada vez. Escríbeme cuando acabe y me pongo con esto.`;
 }
 
+/** The start of `now`'s week in Madrid: its Monday. */
+export function madridWeekStart(now: Date): Date {
+  const today = madridDayStart(now);
+  // Noon of that day, so a clock change in between never lands on another date.
+  const noon = today.getTime() + 12 * 3_600_000;
+  const sinceMonday = (new Date(noon).getUTCDay() + 6) % 7;
+  return madridDayStart(new Date(noon - sinceMonday * 86_400_000));
+}
+
 /** The start of `now`'s day in Madrid, where a `ritmo`'s day is counted. */
 export function madridDayStart(now: Date): Date {
   const wall = (d: Date) => {
@@ -787,36 +801,61 @@ export async function startScheduled(chat: ChatDeps, deps: JobDeps): Promise<num
 }
 
 /** Why an agent that fills spare use gets no extra run on this tick. */
-export type FillHeld = 'busy' | 'day_cap' | 'nothing_to_do' | 'failed_today' | 'fire_soon' | 'no_subscription' | 'no_record' | 'ci_busy' | 'ci_unreadable' | NoSpare;
+export type FillHeld = 'busy' | 'day_cap' | 'nothing_to_do' | 'no_change' | 'failed_today' | 'fire_soon' | 'no_subscription' | 'no_record' | 'ci_busy' | 'ci_unreadable' | NoSpare;
 
 /**
  * Whether the agent gets no extra run now, and why (spareCredit.ts): another of its runs is going; it had
  * SPARE.maxPerDay extra runs today (Madrid); its latest timetable or extra run today found nothing to do
- * (nothing to tell and no work left behind: a run that pushed a commit or added a finding found something), or failed; its timetable fires within SPARE.quietBeforeFireMs; the subscription a run would use has no
- * spare weekly use; or its CI holds it back as it holds back its timetable.
+ * (nothing to tell and no work left behind: a run that pushed a commit or added a finding found something), or
+ * failed; its last SPARE.maxFruitless extra runs this week changed nothing (nothing told, decided or pushed to a
+ * repo: a file in the record alone is no change); its timetable fires within SPARE.quietBeforeFireMs; no
+ * subscription of the organisation has spare weekly use; or its CI holds it back as it holds back its timetable.
+ * Otherwise, the subscription it should use: the one furthest behind its week.
  */
-async function fillHeld(chat: ChatDeps, runner: RunnerDeps, spare: SpareStore, a: RunnerAgent, now: Date): Promise<{ held: FillHeld } | { used: number; budget: number }> {
+async function fillHeld(chat: ChatDeps, runner: RunnerDeps, spare: SpareStore, a: RunnerAgent, now: Date): Promise<{ held: FillHeld } | { connectionId: string; used: number; budget: number }> {
   if (await runner.store.runningSince(a.id)) return { held: 'busy' };
   const today = madridDayStart(now);
   if ((await spare.fillRunsSince(a.id, today)) >= SPARE.maxPerDay) return { held: 'day_cap' };
   const last = await spare.lastOwnRun(a.id, today);
   if (last?.state === 'failed') return { held: 'failed_today' };
   if (last && !last.noteworthy && !last.pushedWork) return { held: 'nothing_to_do' };
+  const changed = await spare.fillsChanged(a.id, madridWeekStart(now), SPARE.maxFruitless);
+  if (changed.length >= SPARE.maxFruitless && !changed.includes(true)) return { held: 'no_change' };
   if (a.schedule && firedBetween(a.schedule, now, new Date(now.getTime() + SPARE.quietBeforeFireMs))) return { held: 'fire_soon' };
-  const account = await pickAccount(chat, runner, a.orgId, a.id);
-  // A key has no week to use up: what it spends is money.
-  if ('why' in account || !account.with.claudeToken) return { held: 'no_subscription' };
-  const verdict = spareOf(await spare.connectionLimits(account.id), now);
-  if (!verdict.spare) return { held: verdict.why };
+  const account = await spareAccount(chat, runner, spare, a.orgId, now);
+  if ('held' in account) return account;
   if (!(await runner.record(a.orgId))) return { held: 'no_record' };
   const ci = await ciHold(runner, a);
   if (ci) return { held: ci };
-  return { used: verdict.used, budget: verdict.budget };
+  return account;
+}
+
+/**
+ * The organisation's subscription with the most spare weekly use, or why none has any (the first one's reason). Every
+ * one counts, not only the one the owner's order would use: one further down loses its week just the same. A key has
+ * no week to use up: what it spends is money.
+ */
+async function spareAccount(
+  chat: ChatDeps,
+  runner: RunnerDeps,
+  spare: SpareStore,
+  orgId: string,
+  now: Date,
+): Promise<{ held: NoSpare | 'no_subscription' } | { connectionId: string; used: number; budget: number }> {
+  let held: NoSpare | null = null;
+  let best: { connectionId: string; used: number; budget: number } | null = null;
+  for (const a of await chat.chat.aiAccounts(orgId)) {
+    if (a.provider !== 'claude' || a.refused || !(await readAiSecret(runner.vault, orgId, a))) continue;
+    const v = spareOf(await spare.connectionLimits(a.id), now);
+    if (!v.spare) held ??= v.why;
+    else if (!best || v.budget - v.used > best.budget - best.used) best = { connectionId: a.id, used: v.used, budget: v.budget };
+  }
+  return best ?? { held: held ?? 'no_subscription' };
 }
 
 /**
  * On the tick, after the timetables: an extra run of each agent an owner opted in (agents.fills_spare) while
- * the organisation's subscription is behind its week's pace (spareCredit.ts). Its timetable's own `ritmo`
+ * a subscription of the organisation is behind its week's pace (spareCredit.ts), on that one. Its timetable's own `ritmo`
  * caps only the timetable; these runs have their own day's cap. Nothing is kept for a tick without one:
  * every tick would add a row; why is logged instead, except a run going, which is most ticks.
  */
@@ -832,8 +871,8 @@ export async function startFills(chat: ChatDeps, deps: JobDeps, spare: SpareStor
         if (why.held !== 'busy') log.info('engine.run.fill.held', { agentId: a.id, reason: why.held });
         continue;
       }
-      await launch({ ...deps, runner }, a, { origin: 'fill', requestedBy: null, threadId: null, messageId: null });
-      log.info('engine.run.fill.started', { agentId: a.id, weekUsed: why.used, weekBudget: why.budget });
+      await launch({ ...deps, runner }, a, { origin: 'fill', requestedBy: null, threadId: null, messageId: null, connectionId: why.connectionId });
+      log.info('engine.run.fill.started', { agentId: a.id, connectionId: why.connectionId, weekUsed: why.used, weekBudget: why.budget });
       started += 1;
     } catch (e) {
       if (e instanceof RunBusy) continue; // a person's or the timetable's run got there between the check and the launch
@@ -1267,7 +1306,11 @@ export function composePrompt(p: {
   } else if (p.extra) {
     parts.push(
       `Esta es una ejecución extra, fuera de tu horario: a la suscripción de ${orgName} le sobra uso esta semana, que se perdería. ` +
-        'Trabaja como en un turno de tu horario, en lo siguiente que te toque según tus instrucciones. ' +
+        'Trabaja dentro de tus instrucciones, en una sola cosa, la primera que haya de esta lista: ' +
+        '1) un plan o encargo ya aprobado; 2) un fallo o una prueba que falte; 3) una propuesta de mejora concreta, para que alguien la decida; ' +
+        '4) una pregunta por investigar cuya respuesta cambiaría una decisión. ' +
+        'Acábala: cuenta lo que deja algo hecho o algo que decidir; guardar un fichero en el registro, por sí solo, no cuenta, ' +
+        `y con ${SPARE.maxFruitless} ejecuciones extra seguidas sin nada de eso no te lanzo más hasta la semana que viene. ` +
         'Tu último mensaje llega a cada persona que trabaja contigo, en su chat contigo en Ghostaff: escríbelo para ellas, con la forma de arriba. ' +
         'Lo que ya les contaste hoy (míralo con `ghostaff ejecuciones`) no se lo repitas. ' +
         `Si no hay nada que hacer, o solo tendrías que repetir algo ya dicho, tu último mensaje es exactamente \`${NOTHING_NEW}\`, sin nada más: no les llega nada y no te vuelvo a lanzar hoy.`,
@@ -1466,7 +1509,9 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     }
     throw new Refusal(409, 'gone', 'the agent no longer runs here');
   }
-  const [account, record] = await Promise.all([pickAccount(chat, runner, run.orgId, run.agentId), runner.record(run.orgId)]);
+  // An extra run works on the subscription it was started to use up; one carrying on after a limit, on whichever is free.
+  const chosen = run.origin === 'fill' && !run.resumes ? run.connectionId : null;
+  const [account, record] = await Promise.all([pickAccount(chat, runner, run.orgId, run.agentId, chosen), runner.record(run.orgId)]);
   if ('why' in account || !record) {
     await failRun(chat, deps, run, chatAgent, 'why' in account ? account.why : NO_RECORD);
     throw new Refusal(409, 'why' in account ? 'no_subscription' : 'no_record', 'the organisation cannot run this agent now');

@@ -35,9 +35,9 @@ describe('leftWork', () => {
   it('in the record: a pushed commit of its own that added a file', () => {
     const r = repo();
     r.commit(ME, 'hallazgo.md', 'una conclusión\n');
-    expect(leftWork(ME, r.log(true), [])).toBe(false); // not pushed yet
+    expect(leftWork(ME, r.log(true), [])).toEqual({ work: false, code: false }); // not pushed yet
     r.git(r.dir, 'push', '--quiet', 'origin', 'main');
-    expect(leftWork(ME, r.log(true), [])).toBe(true);
+    expect(leftWork(ME, r.log(true), [])).toEqual({ work: true, code: false });
   });
 
   it('in the record: a commit that only changed a file (a register line) is not work, nor another agent’s new file', () => {
@@ -45,21 +45,21 @@ describe('leftWork', () => {
     r.commit(ME, 'README.md', 'registro\nuna línea\n');
     r.commit(OTHER, 'otro.md', 'suyo\n');
     r.git(r.dir, 'push', '--quiet', 'origin', 'main');
-    expect(leftWork(ME, r.log(true), [])).toBe(false);
+    expect(leftWork(ME, r.log(true), [])).toEqual({ work: false, code: false });
   });
 
   it('in a repo it writes: any pushed commit of its own, on any branch', () => {
     const r = repo();
     r.git(r.dir, 'checkout', '--quiet', '-b', 'desarrollo/arreglo');
     r.commit(ME, 'README.md', 'arreglado\n');
-    expect(leftWork(ME, '', [r.log(false)])).toBe(false);
+    expect(leftWork(ME, '', [r.log(false)])).toEqual({ work: false, code: false });
     r.git(r.dir, 'push', '--quiet', 'origin', 'desarrollo/arreglo');
-    expect(leftWork(ME, '', [r.log(false)])).toBe(true);
-    expect(leftWork(OTHER, '', [r.log(false)])).toBe(false);
+    expect(leftWork(ME, '', [r.log(false)])).toEqual({ work: true, code: true });
+    expect(leftWork(OTHER, '', [r.log(false)])).toEqual({ work: false, code: false });
   });
 
   it('nothing at all: empty logs', () => {
-    expect(leftWork(ME, '', [])).toBe(false);
-    expect(leftWork(ME, '', [''])).toBe(false);
+    expect(leftWork(ME, '', [])).toEqual({ work: false, code: false });
+    expect(leftWork(ME, '', [''])).toEqual({ work: false, code: false });
   });
 });
