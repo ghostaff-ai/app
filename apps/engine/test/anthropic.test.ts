@@ -3,8 +3,8 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { failureKind } from '../src/chat';
-import { anthropicMaker } from '../src/harness/anthropic';
-import { harnessWriter } from '../src/harness/loop';
+import { anthropicMaker } from '@ghostaff/harness';
+import { CHAT_OPTIONS, harnessWriter } from '../src/harness/loop';
 import { NO_TOOLS } from '../src/tools';
 
 // Anthropic's own library against a local server, so how its errors come back is the library's, not a fake's.
@@ -37,7 +37,7 @@ describe('what Anthropic’s refusals mean for the account', () => {
   ])('%s', async (_name, refusal, kind) => {
     answer = refusal;
     const client = new Anthropic({ apiKey: 'sk-test', baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, maxRetries: 0 });
-    const error = await harnessWriter(anthropicMaker(client, 'm'))({
+    const error = await harnessWriter(anthropicMaker(client, 'm', CHAT_OPTIONS))({
       system: 's',
       messages: [{ role: 'user', content: 'hola' }],
       tools: NO_TOOLS,

@@ -36,6 +36,7 @@ It describes the platform as built, plus the target where one is decided and not
 | Runner | `apps/runner` | Cloud Run jobs `agent-runner` and `agent-runner-large` (one per size) | One agent run: fetches its spec from the engine once, clones the record and the agent's other repos, runs `claude -p`, pushes, reports |
 | Sync | `apps/sync` | By hand | The record's `por-decidir/` into the database from a checkout. The engine's `recordSync.ts` does the same on the tick through GitHub's API |
 | Shared | `packages/shared` | Everywhere | Models, the record's file formats, the data services |
+| Harness | `packages/harness` | Engine (the runner's long jobs next) | Each AI maker's adapter behind one interface, for our own harness |
 | Record store | **Target** | A Compute Engine VM per project | Forgejo: every organisation's record, the agents' instructions and memory. See [Target: the record](#target-the-record) |
 
 ### Environments
@@ -53,7 +54,7 @@ Until they move, Órdago's agents run in `ghostaff-ai/agents`: Claude Code in a 
 
 ## How an agent works
 
-**Where this is going: our own harness, with any AI behind it** (Álvaro, 2026-12-16; [own-harness](decisions/own-harness.md), [plan](plans/ongoing/own-harness.md)). What follows is today: chat on an Anthropic key, Google Cloud or an OpenAI key runs on our own loop (`apps/engine/src/harness/`: `loop.ts`, and an adapter per maker), and everything on a Claude subscription, every long job included, on the unmodified Claude Code. Without a Claude subscription an agent chats and does no long or scheduled jobs.
+**Where this is going: our own harness, with any AI behind it** (Álvaro, 2026-12-16; [own-harness](decisions/own-harness.md), [plan](plans/ongoing/own-harness.md)). What follows is today: chat on an Anthropic key, Google Cloud or an OpenAI key runs on our own loop (`apps/engine/src/harness/loop.ts`, with an adapter per maker in `packages/harness`), and everything on a Claude subscription, every long job included, on the unmodified Claude Code. Without a Claude subscription an agent chats and does no long or scheduled jobs.
 
 An agent row says how it runs (`agents.runner`):
 

@@ -6,6 +6,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { AnthropicVertex } from '@anthropic-ai/vertex-sdk';
 import OpenAI from 'openai';
+import { anthropicMaker, isOpenAiModel, openaiMaker } from '@ghostaff/harness';
 import { type AiPick, aiPickFrom, atLimit, type ChatMessage, estimateCostUsd, limitsFromRow, limitsToRow, mergeLimits, type TokenUsage, type StepItem, weeklyUseScore } from '@ghostaff/shared';
 import { MESSAGE_COLUMNS, messageFromRow } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -14,9 +15,7 @@ import { type AiAccount, AiFailure, type ChatAgent, type ChatStore, type ChatThr
 import type { FoundMessage } from './context';
 import { type PrintRunner, runClaudePrint } from './claudeCode';
 import { subscriptionWriter } from './claudeWriter';
-import { anthropicMaker } from './harness/anthropic';
-import { harnessWriter } from './harness/loop';
-import { isOpenAiModel, OPENAI_CHAT_MODEL, openaiMaker } from './harness/openai';
+import { CHAT_OPTIONS, harnessWriter, OPENAI_CHAT_MODEL } from './harness/loop';
 import { readAiSecret, type Vault } from './vault';
 import { log } from './log';
 import { avisosFromRows } from './ping';
@@ -373,14 +372,14 @@ export function writerFactory(vault: Vault, cloudToken: (orgId: string) => Promi
         throw e;
       }
       if (!accessToken) throw new AiFailure('refused', 'the organisation has no Google Cloud account');
-      return harnessWriter(anthropicMaker(new AnthropicVertex({ projectId: account.project, region: account.region, accessToken }), model));
+      return harnessWriter(anthropicMaker(new AnthropicVertex({ projectId: account.project, region: account.region, accessToken }), model, CHAT_OPTIONS));
     }
     const secret = await readAiSecret(vault, orgId, account);
     if (!secret) throw new AiFailure('refused', `the ${account.provider} account has nothing in the vault`);
     if (account.provider === 'claude') return subscriptionWriter(secret, runClaude, model, { busyFails: opts.busyFails });
     // An agent whose own model is a Claude one talks with the default on OpenAI.
-    if (account.provider === 'openai') return harnessWriter(openaiMaker(new OpenAI({ apiKey: secret }), isOpenAiModel(model) ? model : OPENAI_CHAT_MODEL));
-    return harnessWriter(anthropicMaker(new Anthropic({ apiKey: secret }), model));
+    if (account.provider === 'openai') return harnessWriter(openaiMaker(new OpenAI({ apiKey: secret }), isOpenAiModel(model) ? model : OPENAI_CHAT_MODEL, CHAT_OPTIONS));
+    return harnessWriter(anthropicMaker(new Anthropic({ apiKey: secret }), model, CHAT_OPTIONS));
   };
 }
 
