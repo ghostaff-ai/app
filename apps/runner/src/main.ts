@@ -108,7 +108,7 @@ async function callEngine(path: string, body: unknown, timeoutMs = 60_000): Prom
 
 /**
  * What is wrong with the decision files the run wrote, as the engine's sync will judge them (POST
- * /runs/:id/check-decisions: the runner has no shared code); none when there are none or the engine does
+ * /runs/:id/check-decisions, so both judge them the same); none when there are none or the engine does
  * not answer, as before the check existed.
  */
 async function wrongDecisions(files: { name: string; content: string }[]): Promise<{ name: string; problems: string[] }[]> {
