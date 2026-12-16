@@ -1,8 +1,8 @@
 # Órdago's automatic notices leave Telegram
 
-**Priority:** high — they are the last thing that keeps Órdago's Telegram group alive
+**Priority:** medium: the switch is made; what is left is seeing each notice work for real
 **Gate:** none
-**Next:** see each one work for real: Comercial's tournaments in its report on Friday 2026-12-18, Finanzas's check on Monday 2026-12-21, and the first open-match story, «Fallo grave», Releaser aviso and player report; then step 5
+**Next:** see each one work for real: Comercial's tournaments in its report on Friday 2026-12-18, Finanzas's check on Monday 2026-12-21, and the first open-match story, «Fallo en Órdago», Releaser's «Apple ha aprobado» and player report; then retire this plan
 
 **Goal:** nobody at Órdago needs the Telegram group: each notice is dropped, becomes part of an agent's own work, or reaches a person from Ghostaff.
 
@@ -45,6 +45,10 @@ Approved by Álvaro on 2026-12-14 («go»), the table as it stands.
    - **The agent** answers to Jaime and has only Read, Glob and Grep over its own folder, since it reads strangers' words: no Bash (it would bring internet and the organisation's Google account), no writing, so it opens no decision card and asks in its chat with `te_necesita`. It recommends keep, hide or delete, which is what the console has. It starts from what the notice carries; the author's history needs read access it does not have.
    - **Its key** is Álvaro's «Denuncias de Órdago», scope «Comunidad», stored as `notify_ghostaff_keys.ordago-denuncias` in homelab.
    - **Tried end to end 2026-12-16** with a made-up report sent as `homelab` (`report:prueba-2026-12-16-a`), so Órdago's own function was not in the path: taken at 14:51, run started at 14:55, answer in its chat at 14:58. Left: see the first real one arrive, and that it pushes (`te_necesita`).
-5. [ ] **The old road:** a week with both, compared notice by notice; then `ordago`'s channels go from `notify-channels.yml` and the group is archived.
+5. [x] **The old road is closed** (2026-12-16, without the week side by side: Álvaro, the same day).
+   - Homelab's channel `ordago` is now these agents and no Telegram chat (homelab #466 and #467, deployed). Medium alerts, which only Telegram carried, reach Desarrollo like the serious ones, so its aviso is called «Fallo en Órdago» (key still `fallo-grave`). If Ghostaff takes nothing for 15 minutes, the Homelab group is told once.
+   - Tried with marked alerts through the gateway: critical and medium push, a recovery does not, a report starts Comunidad, nothing in Telegram.
+   - **Every `info` and every `budget:*` is dropped.** Four of the release poller's `info` notices ask something of a person (Apple approved or rejected, never submitted, held, backfills by hand): the Releaser tells those, from `release:status`, with `te_necesita` (its README, 2026-12-16).
+   - [ ] `ordago-reels` still publishes the day-before preview with an approve button, which the gateway refuses: remove it, `NOTIFY_TOPIC` and `aprobar.yml`. Its deploy needs a founder's yes.
 
 Outside this plan: the Homelab, Cultuvilla and Professional groups.
