@@ -140,7 +140,21 @@ describe('summarising a long conversation', () => {
     expect(asked[0]?.prompt).toContain('Pérez y Asociados');
     const folded = toFold(ms)!;
     expect(saved).toEqual([{ text: 'Resumen nuevo.', throughAt: folded.at(-1)!.createdAt, throughMessage: folded.at(-1)!.id }]);
-    expect(used).toEqual([expect.objectContaining({ connectionId: 'key-1', outcome: 'ok', agentId: AGENT })]);
+    expect(used).toEqual([expect.objectContaining({ connectionId: 'key-1', outcome: 'ok', agentId: AGENT, source: 'chat' })]);
+  });
+
+  it("uses the accounts and the model of the agent's own replies", async () => {
+    const { store } = fakeStore({ messages: long() });
+    const asked: unknown[] = [];
+    await summarizeIfLong(
+      {
+        chat: { ...store, aiAccounts: async (_o: string, model?: string | null) => (asked.push(model), [{ id: 'oa', provider: 'openai' as const }]) },
+        writerFor: async (_o, _a, opts) => async ({ onText }) => (asked.push(opts.model), onText('Resumen.')),
+      },
+      thread,
+      { ...finanzas, model: 'gpt-6.2-sol' },
+    );
+    expect(asked).toEqual(['gpt-6.2-sol', 'gpt-6.2-sol']);
   });
 
   it('nothing to do while the conversation is short', async () => {

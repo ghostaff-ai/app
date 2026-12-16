@@ -43,7 +43,7 @@ import { type LogoStore, logoAccess } from './orgLogos';
 import { type AsPerson, settingsTools, unaskedSettingsTools } from './settings';
 import { type AgentTools, financeTools, mergeAll, mergeTools, NO_TOOLS, readOnly, restrictTo, step } from './tools';
 import { LIST_TOOL, READ_TOOL, type RecordReader, recordTools, SEARCH_TOOL } from './recordTools';
-import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_FILES, ownMemoryLines } from './memory';
+import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, ownMemoryLines, readOwnMemory } from './memory';
 import { BLOCKS_LINE, BLOCKS_TOOL, BLOCKS_TOOLS, drawBlocks } from './messageBlocks';
 import { PHOTO_WRITE, type PhotoDeps, photoLines, photoTools } from './photo';
 import { type AutonomyStore, levelOf, readAutonomy } from './autonomy';
@@ -107,7 +107,8 @@ function placeIn(thread: ChatThreadHead, who: ChatAgent, threadAgent: ChatAgent 
 
 /**
  * One of the organisation's AI accounts, as the engine uses it (its key or token stays in the vault).
- * `refused`: Anthropic refused it lately (chatStore.ts refusedLately), so it comes last.
+ * `refused`: Anthropic refused it lately (chatStore.ts refusedLately), so it comes last. `limited`: at a limit that has
+ * not reset, so it comes after the free ones.
  */
 export type AiAccount = (
   | { id: string; provider: 'anthropic' }
@@ -115,7 +116,7 @@ export type AiAccount = (
   | { id: string; provider: 'vertex'; project: string; region: string }
   /** A Claude subscription, through Claude Code. */
   | { id: string; provider: 'claude' }
-) & { refused?: true };
+) & { refused?: true; limited?: true };
 
 /** The effort every chat reply runs at, on any account, until the model policy chooses one (model-routing.md, phase 1). */
 export const CHAT_EFFORT: Effort = 'low';
@@ -132,7 +133,8 @@ export interface AiUse {
   messageId?: string | null;
   runId?: string | null;
   effort?: Effort | null;
-  source: 'chat' | 'run';
+  /** `review`: the engine looking for a lesson in a person's correction (lessons.ts). */
+  source: 'chat' | 'run' | 'review';
   outcome: 'ok' | 'limited' | 'refused' | 'failed';
   model: string | null;
   tokens: TokenUsage;
@@ -1190,7 +1192,7 @@ function editableCard(tools: AgentTools, name: string, input: Record<string, unk
 export async function recordUse(
   store: Pick<ChatStore, 'recordAiUse'>,
   costOf: ChatDeps['costOf'],
-  who: { orgId: string; agentId: string | null; messageId?: string },
+  who: { orgId: string; agentId: string | null; messageId?: string; source?: AiUse['source'] },
   account: AiAccount,
   outcome: AiUse['outcome'],
   usage: ReplyUsage | null,
@@ -1203,7 +1205,7 @@ export async function recordUse(
       connectionId: account.id,
       agentId: who.agentId,
       messageId: who.messageId ?? null,
-      source: 'chat',
+      source: who.source ?? 'chat',
       outcome,
       model: usage?.model ?? null,
       effort: usage?.effort ?? null,
@@ -1392,11 +1394,11 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     }
     let ownMemory: string[] | undefined;
     if (deps.memory && own) {
-      const files = await deps.memory.store.latestMemory(orgId, own, OWN_MEMORY_FILES + 1).catch((e: unknown) => {
+      const { files, more } = await readOwnMemory(deps.memory.store, orgId, own).catch((e: unknown) => {
         log.error('engine.chat.ownMemory.read.failed', { error: nameOnly(e) });
-        return null;
+        return { files: null, more: false };
       });
-      ownMemory = ownMemoryLines(own, files && files.slice(0, OWN_MEMORY_FILES), !!files && files.length > OWN_MEMORY_FILES);
+      ownMemory = ownMemoryLines(own, files, more);
     }
     if (deps.memory && record && memory) mine = mergeTools(mine, memoryTools(deps.memory, record, { orgId, agentName: who.name, canWrite: memory === 'write', userId, own }));
     // The whole record, read from its copy (every-agent-answers-in-chat.md PR 3): what a run of this agent clones, without the container.

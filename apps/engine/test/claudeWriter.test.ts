@@ -476,7 +476,7 @@ describe("the order the organisation's AI accounts are tried in", () => {
     const rows = [refused, row('s2', 'claude', limited), row('s3', 'claude')];
     expect(orderAccounts(rows, now)).toEqual([
       { id: 's3', provider: 'claude' },
-      { id: 's2', provider: 'claude' },
+      { id: 's2', provider: 'claude', limited: true },
       { id: 's1', provider: 'claude', refused: true },
     ]);
     expect(orderAccounts(rows, new Date('2026-11-22T12:31:00Z')).map((a) => a.id)).toEqual(['s1', 's3', 's2']);

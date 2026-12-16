@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { memoryPath, memoryTitle } from '@ghostaff/shared';
-import { COMPANY_MEMORY_BUDGET, companyMemoryLines, gitBlobSha, type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_BUDGET, ownMemoryLines } from '../src/memory';
+import { COMPANY_MEMORY_BUDGET, companyMemoryLines, gitBlobSha, type MemoryDeps, type MemoryPlace, memoryTools, OWN_MEMORY_BUDGET, OWN_MEMORY_FILES, ownMemoryLines, readOwnMemory, runMemoryLines } from '../src/memory';
+import { memoryGuide } from '../src/runner';
 import { fakeRepo, fakeStore, row } from './fakeMemory';
 
 const ORG = '10000000-0000-0000-0000-000000000001';
@@ -167,6 +168,56 @@ describe("each agent's own memory (agent-context.md PR 2)", () => {
     expect(index).toContain('memory_view');
     expect(ownMemoryLines(own, [], false).join('\n')).toContain('vacía');
     expect(ownMemoryLines(own, null, false).join('\n')).toContain('No has podido leer');
+  });
+
+  it('puts its lessons first and whole, however full the rest is and however old they are', async () => {
+    const lessons = `${Array.from({ length: 30 }, (_, i) => `- Lección ${i} ${'x'.repeat(180)}. (Ana, 3 dic 2026)`).join('\n')}\n`;
+    const big = [row('grande.md', 'x'.repeat(OWN_MEMORY_BUDGET)), row('lecciones.md', lessons)];
+    const run = runMemoryLines({ files: [], more: false }, { place: own, files: big, more: false }, 'Dirección');
+    for (const lines of [ownMemoryLines(own, big, false), run]) {
+      const text = lines.join('\n');
+      expect(text).toContain(`<lecciones>\n${lessons}</lecciones>`);
+      expect(text.indexOf('<lecciones>')).toBeLessThan(text.indexOf('grande.md'));
+      expect(text).toContain(`${'x'.repeat(OWN_MEMORY_BUDGET)}\n</fichero>`);
+      expect(text).toContain('gana la lección');
+    }
+    expect(ownMemoryLines(own, [row('lecciones.md', '\n')], false).join('\n')).toContain('vacía');
+    const only = ownMemoryLines(own, [row('lecciones.md', '- Una.\n')], false).join('\n');
+    expect(only).toContain('- Una.');
+    expect(only).not.toContain('Son tus notas');
+
+    const many = Array.from({ length: OWN_MEMORY_FILES + 1 }, (_, i) => row(`n/${i}.md`, 'x'));
+    const old = { ...row('lecciones.md', '- Una.\n'), updatedAt: '2025-01-01T00:00:00Z' };
+    const got = await readOwnMemory(fakeStore([], { [FINANZAS]: [...many, old] }), ORG, own);
+    expect(got.more).toBe(true);
+    expect(got.files.map((f) => f.path)).toContain('lecciones.md');
+    expect(await readOwnMemory(fakeStore(), ORG, own)).toEqual({ files: [], more: false });
+  });
+
+  it('tells a run to leave its lessons alone, as the record’s hook makes it', () => {
+    expect(memoryGuide({ slug: 'finanzas', isMain: false })).toContain('No toques `memoria/agentes/finanzas/lecciones.md`');
+  });
+
+  it('lets an agent take a lesson out, and never add or reword one', async () => {
+    const path = 'memoria/agentes/finanzas/lecciones.md';
+    const r = fakeRepo({ [path]: '- Una. (Ana, 3 dic 2026)\n- Dos. (Beto, 4 dic 2026)\n' });
+    const { t, store } = tools({ canWrite: true, own, repo: r });
+    const edit = (old_str: string, new_str: string) => t.run('memory_str_replace', { store: 'propia', path: 'lecciones.md', old_str, new_str });
+    const refused = { content: expect.stringContaining('solo puedes quitar líneas enteras'), isError: true };
+    expect(await t.run('memory_create', { store: 'propia', path: 'lecciones.md', content: '- Mía' })).toEqual(refused);
+    expect(await edit('- Dos.', '- Tres.\n- Dos.')).toEqual(refused);
+    expect(await edit('Una.', 'Otra.')).toEqual(refused);
+    expect(await edit('- Una. (Ana, 3 dic 2026)\n', '- Mía. (Ana, 3 dic 2026)\n')).toEqual(refused);
+    expect(await edit('. (Ana, 3 dic 2026)\n- Dos', '')).toEqual(refused);
+    expect(r.state.commits).toEqual([]);
+    expect((await edit('- Una. (Ana, 3 dic 2026)\n', '')).isError).toBe(false);
+    expect(r.state.files[path]).toBe('- Dos. (Beto, 4 dic 2026)\n');
+    // The last one out leaves no empty file, in the record or in its copy.
+    expect((await edit('- Dos. (Beto, 4 dic 2026)\n', '')).isError).toBe(false);
+    expect(r.state.files[path]).toBeUndefined();
+    expect(store.place(own).has('lecciones.md')).toBe(false);
+    // The company's memory has no such file: there it is one like any other.
+    expect((await t.run('memory_create', { path: 'lecciones.md', content: 'x' })).isError).toBe(false);
   });
 
   it("puts the organisation's memory in the prompt whole while it fits, then as an index", () => {

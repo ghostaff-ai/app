@@ -55,6 +55,15 @@ export const AGENT_MEMORY_DIR = 'memoria/agentes';
 /** One agent's store in the record. */
 export const agentMemoryDir = (slug: string) => `${AGENT_MEMORY_DIR}/${slug}`;
 
+/**
+ * The file of an agent's own store with what people corrected (learning-from-finished-work.md): one lesson per
+ * line, signed by the person behind it. Only a review of their words (the engine's lessons.ts) and people add to it.
+ */
+export const LESSONS_FILE = 'lecciones.md';
+/** The most lessons an agent keeps, and the most characters in one. */
+export const MAX_LESSONS = 30;
+export const MAX_LESSON_CHARS = 200;
+
 /** How a reply links a file of an agent's store, and the app opens it (`/agente/[id]/memoria/[...path]`). */
 export const agentMemoryLink = (agentId: string, path: string) => `/agente/${agentId}/memoria/${path}`;
 

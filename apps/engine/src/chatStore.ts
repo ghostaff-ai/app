@@ -305,7 +305,7 @@ export function refusedLately(row: { status_reason?: string | null; checked_at?:
 
 /**
  * The rows of `connections` as accounts to try, in order: the owner's, except
- * that one at a limit that has not reset yet goes last, and after it one
+ * that one at a limit that has not reset yet goes last, marked `limited`, and after it one
  * Anthropic refused lately, marked `refused` (still tried by the chat if nothing
  * else answers; skipped by a run, runner.ts).
  *
@@ -336,7 +336,7 @@ export function orderAccounts(
     const rank = refused ? 2 : atLimit(limits, now) ? 1 : 0;
     // Only subscriptions have a weekly limit to spend; the others go after them (-1), or before if listed so.
     const score = pick === 'order' ? 0 : r.provider === 'claude' ? weeklyUseScore(limits, now) : aboveSubscriptions ? Number.MAX_VALUE : -1;
-    const marked = refused ? { refused: true as const } : {};
+    const marked = refused ? { refused: true as const } : rank === 1 ? { limited: true as const } : {};
     if (r.provider === 'vertex' && r.settings?.project && r.settings.region) {
       usable.push({ account: { id: r.id, provider: 'vertex', project: r.settings.project, region: r.settings.region, ...marked }, rank, score });
     } else if (r.provider === 'claude' || r.provider === 'anthropic' || r.provider === 'openai') {

@@ -42,6 +42,7 @@ import { digestDue, supabaseGeneralStore } from './generalDigest';
 import { freshRepoToken, queuedRuns, repoTokens, runConclusion } from './githubApp';
 import { googleCaller } from './googleCaller';
 import { type ForgejoConfig, forgejoAdmin } from './forgejo';
+import { lessonOrgs, reviewDue, supabaseLessonStore } from './lessons';
 import { localCronSeconds, startLocalCron } from './localCron';
 import { provisionRecords } from './recordProvision';
 import { recordAgentsOf, supabaseMemoryStore, supabaseRecordFiles, supabaseRecordReader, supabaseRecordStore } from './recordStore';
@@ -534,6 +535,11 @@ const cron = {
       loginsSwept: { run: () => sweepPendingLogins(brokers), fallback: 0 },
       // Bank and broker secrets whose row went (an organisation deleted whole) or never came (connectionSecretOrphans.ts).
       connectionSecretsSwept: { run: () => sweepConnectionSecrets(connectionSecretOrphans, vault), fallback: 0 },
+      // What people corrected in their answers, as lessons their agents keep (lessons.ts); off without LESSON_REVIEWS.
+      lessons: {
+        run: () => reviewDue({ store: supabaseLessonStore(admin), chat: chatStore, writerFor: chatDeps.writerFor, costOf, memory: chatDeps.memory }, lessonOrgs(process.env.LESSON_REVIEWS)),
+        fallback: 0,
+      },
       // After the runs and routines, so what they just posted goes out in this tick.
       pushes: { run: () => pushTick(outbox, pushTransport), fallback: null },
       // Last: the days that ended, to BigQuery for Ghostaff's own Producto (usage-data.md).
