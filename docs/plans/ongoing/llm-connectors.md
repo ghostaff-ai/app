@@ -37,7 +37,7 @@ The authentication section (read 2026-11-14) says, in Anthropic's words:
 1. **First: API keys** for Anthropic and OpenAI, plus Google Cloud credentials for Claude in the EU. OpenRouter's one-click connect comes after.
 2. **Apply to Sign in with ChatGPT now**, as a hosted app, through the interest form.
 3. **Claude subscriptions are built**, as above, and dropped if Anthropic objects.
-4. **Claude only in the engine for now.** The engine is the Claude Agent SDK ([build-first-version](build-first-version.md)), so a connected key replaces Ghostaff's own Claude access. Making the engine run several providers' models is a separate decision, for the product plan.
+4. **Any AI maker, on our own harness** (Álvaro, 2026-12-16; it replaces «Claude only in the engine for now»): [own-harness](../../decisions/own-harness.md), built in [own-harness.md](own-harness.md).
 
 ## How keys are kept (built 2026-11-14)
 
