@@ -1,7 +1,7 @@
 # An agent may start CI, and the Releaser moves onto our runner
 
 **Priority:** high — Órdago's Releaser needs it to own a release, and it is the last agent kept on the legacy runner by a permission we lack
-**Gate:** blocked:Órdago's 0.50.0 reaching beta (the Releaser is driving it from `ghostaff-ai/agents`; moving it mid-release would stop it)
+**Gate:** blocked:Órdago's 0.51.0 reaching beta (the Releaser is driving it from `ghostaff-ai/agents`; moving it mid-release would stop it)
 **Next:** add `ci` and `workflows` to `agents.repos` (migration, `repoPermissions`, the guard), with their tests
 
 Decided by Álvaro, 2026-12-12 («ok, go ahead with all of ur recommendations»), after asking how the Releaser's new permissions would scale to other developer agents and other customers' apps.
