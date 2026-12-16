@@ -73,7 +73,7 @@ describe('the run’s transcript', () => {
   it('Claude Code is told where to ask for earlier runs, and nothing else of the runner’s', () => {
     const env = agentEnv(CLAUDE, '/home/agente', null, 'http://127.0.0.1:4321');
     expect(env.GHOSTAFF_RUNS).toBe('http://127.0.0.1:4321');
-    expect(Object.keys(env).sort()).toEqual(['ANTHROPIC_BASE_URL', 'CLAUDE_CODE_OAUTH_TOKEN', 'GHOSTAFF_RUNS', 'HOME', 'LANG', 'PATH']);
+    expect(Object.keys(env).sort()).toEqual(['ANTHROPIC_BASE_URL', 'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'CLAUDE_CODE_OAUTH_TOKEN', 'GHOSTAFF_RUNS', 'HOME', 'LANG', 'PATH']);
   });
 });
 

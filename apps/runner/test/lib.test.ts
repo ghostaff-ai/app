@@ -123,8 +123,9 @@ describe('the spec', () => {
     expect(() => readSpec({ ...SPEC, accountTools: 'yes' })).toThrow();
   });
 
-  it('gives Claude Code only its credential, HOME, PATH and LANG', () => {
-    expect(Object.keys(agentEnv(CLAUDE, '/home/agente')).sort()).toEqual(['ANTHROPIC_BASE_URL', 'CLAUDE_CODE_OAUTH_TOKEN', 'HOME', 'LANG', 'PATH']);
+  it('gives Claude Code only its credential, HOME, PATH and LANG, and turns its private memory off', () => {
+    expect(agentEnv(CLAUDE, '/home/agente').CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
+    expect(Object.keys(agentEnv(CLAUDE, '/home/agente')).sort()).toEqual(['ANTHROPIC_BASE_URL', 'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'CLAUDE_CODE_OAUTH_TOKEN', 'HOME', 'LANG', 'PATH']);
   });
 
   it('points gcloud and bq at the token file and the organisation’s project, never the token itself', () => {
@@ -170,7 +171,7 @@ describe('the spec', () => {
       { env: 'CLAUDE_CODE_OAUTH_TOKEN', value: 'sk-ant-otro-token' },
       { env: 'GHOSTAFF_RUNS', value: 'http://evil.example:1' },
     ]);
-    expect(env).toEqual({ ELEVENLABS_API_KEY: 'sk_eleven_1234567890', CLAUDE_CODE_OAUTH_TOKEN: 'tok', ANTHROPIC_BASE_URL: 'http://127.0.0.1:4000', HOME: '/home/agente', PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8' });
+    expect(env).toEqual({ ELEVENLABS_API_KEY: 'sk_eleven_1234567890', CLAUDE_CODE_OAUTH_TOKEN: 'tok', ANTHROPIC_BASE_URL: 'http://127.0.0.1:4000', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', HOME: '/home/agente', PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8' });
   });
 
   it('hides a secret’s value from what is printed and reported, spaces and all', () => {

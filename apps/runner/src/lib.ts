@@ -286,6 +286,8 @@ export function agentEnv(
     ...Object.fromEntries(secrets.filter((s) => isSecretEnv(s.env)).map((s) => [s.env, s.value])),
     CLAUDE_CODE_OAUTH_TOKEN: claude.placeholder,
     ANTHROPIC_BASE_URL: claude.url,
+    // Its private notes off: they would go with the container, and what an agent learns belongs in its memory in the record.
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
     HOME: home,
     PATH: '/usr/local/bin:/usr/bin:/bin',
     LANG: 'C.UTF-8',
