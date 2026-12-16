@@ -1,8 +1,8 @@
 # Órdago's record into our record store (the flip)
 
 **Priority:** medium — there is one master, so nothing is at risk, and Órdago's memory works on GitHub (decision 6); but no server hook guards what Órdago's agents push, its data is not on our storage, and the migration of its agents does not end until it moves
-**Gate:** blocked:paused by Álvaro (2026-12-10): Órdago stays on GitHub and no door is built until a customer asks to clone their record or an agent writes where it should not (recheck then)
-**Next:** nothing until the gate fires; then decision 7 starts from the free route (a Cloud Run service forwarding git smart-HTTP to the VM through Direct VPC egress, ~0 $, to prove under Cloud Run's 32 MiB request cap) before the load balancer (~18–25 $ a month per environment). `record_installation` is already dropped (`20261208300000_drop_record_installation.sql`, 063dd03, 2026-12-08)
+**Gate:** blocked:ghostaff-ai/app:record-on-your-computer — Órdago stays on GitHub (Álvaro, 2026-12-10); the door this flip needs is now that plan's, since Jaime asked to clone space «Ghostaff»'s record on 2026-12-16 (the pause's trigger)
+**Next:** nothing here until record-on-your-computer.md's door, hook and mirror exist (its decision 1 holds this plan's old decision 7); then A, F and P. `record_installation` is already dropped (`20261208300000_drop_record_installation.sql`, 063dd03, 2026-12-08)
 
 **Goal:** When Órdago is made again in production, its record is born in production's record store (Forgejo on the VM `record-store`) with the whole history of `ordago-app/business`; people push to it through an authenticated door, GitHub becomes a read-only copy, and nothing that reads or writes the record today breaks. On the beta nothing changes: Órdago keeps its GitHub record there.
 
@@ -10,6 +10,8 @@
 ## Paused (Álvaro, 2026-12-10)
 
 The model stays: a record is files with history, the database is the app's projection, and Forgejo is the internal store for organisations that never touch git (about 17 $ a month per environment: the VM, its disk and snapshots; Forgejo and git are free). What is paused is Órdago's move off GitHub and the public door. The move costs a public entry point, a mirror and a change in how both founders work, for a small visible gain; Claude Code on the web works only with GitHub; and the only people who push by hand are the founders. It comes back when a customer asks to clone their record, or when an agent writes on Órdago's GitHub record where the server hook would have refused it.
+
+**The trigger fired on 2026-12-16:** Jaime asked to clone space «Ghostaff»'s record from his own Claude Code. The door, the hook's `person` case and the push mirror are designed for every organisation in [record-on-your-computer.md](../ideas/record-on-your-computer.md); Órdago's move still waits on production.
 
 ## Context
 
@@ -48,10 +50,10 @@ What it costs: a public surface on the VM that holds every organisation's record
 | A | The organisation's GitHub installation apart from its record | ⬜ Not started (no `github_installation` anywhere) |
 | F | The panel stops writing the record | ⬜ New (found 2026-11-30) |
 | P | Production's record store | ⬜ Waits on the first release |
-| C | A door for people | ⬜ Not started |
+| C | A door for people | ⬜ Moved to [record-on-your-computer.md](../ideas/record-on-your-computer.md) (2026-12-16), for every organisation |
 | G | Cloud sessions with a Forgejo master | ⬜ New, unproven (found 2026-11-30) |
-| E | The hook for people and for Órdago's perimeter | ⬜ Not started |
-| D | The push mirror to GitHub | ⬜ Not started (`forgejo.ts` has none) |
+| E | The hook for people and for Órdago's perimeter | ⬜ The `person` case moved to [record-on-your-computer.md](../ideas/record-on-your-computer.md); Órdago's perimeter rules stay here |
+| D | The push mirror to GitHub | ⬜ Moved to [record-on-your-computer.md](../ideas/record-on-your-computer.md); here only its target, `ordago-app/business` (`forgejo.ts` has none) |
 
 1. **An agent's other repos hang off the record's GitHub installation (A).** `apps/engine/src/runner.ts` mints the tokens for `agents.repos` (`ordago-apps`, `ordago-reels`) with `freshToken(org.installation, …)` and reads the CI queue (`ritmo`) with `ciQueued(org.installation, …)`; `installation` exists only when `record_host = 'github'`, and the database requires `record_installation` to be null for `record_host = 'ghostaff'` (`20261125300000_record_store.sql`). Flipping today would leave Desarrollo, SEO and La Mesa without `ordago-apps`, and every `repo_ci` check would fail.
 2. **The panel writes on GitHub (F).** With GitHub read-only, an answer or a comment in the panel would fail.
@@ -71,9 +73,9 @@ What it costs: a public surface on the VM that holds every organisation's record
 
 ### With production's record store (P)
 
-- **C. The door** (decision 7): Forgejo's git over HTTPS reachable from outside the VPC, only the smart-HTTP paths (`info/refs`, `git-upload-pack`, `git-receive-pack`), never its web UI or API; registration off; a Forgejo user per member, a collaborator only of their organisations' repos, pushing with a personal token. Built for every organisation, not only Órdago: it is also what a customer needs to clone their record. Build it on the beta first, where G is tried.
-- **E. The hook for people and for Órdago's perimeter.** A `person` case: a member may push anything (decision 2), on `main` and on their own branches; the perimeter rules of `.githooks/pre-commit` run in the server's hook for this organisation (decision 4).
-- **D. The push mirror to GitHub.** Forgejo's push mirror of `main` to `ordago-app/business` with a deploy key (decision 3), synced on every push. GitHub's `main` gets a ruleset so only the mirror's key pushes, and a refused push from a forgotten clone says where the record went.
+- **C. The door**: designed in [record-on-your-computer.md](../ideas/record-on-your-computer.md) (the door, a Forgejo user per person, how git signs in). What follows is the flip's original note, kept for history: Forgejo's git over HTTPS reachable from outside the VPC, only the smart-HTTP paths (`info/refs`, `git-upload-pack`, `git-receive-pack`), never its web UI or API; registration off; a Forgejo user per member, a collaborator only of their organisations' repos, pushing with a personal token. Built for every organisation, not only Órdago: it is also what a customer needs to clone their record. Build it on the beta first, where G is tried.
+- **E. The hook for people and for Órdago's perimeter.** The `person` case is [record-on-your-computer.md](../ideas/record-on-your-computer.md)'s; what stays here is Órdago's perimeter. Original note: a member may push anything (decision 2), on `main` and on their own branches; the perimeter rules of `.githooks/pre-commit` run in the server's hook for this organisation (decision 4).
+- **D. The push mirror to GitHub**, built for every organisation in [record-on-your-computer.md](../ideas/record-on-your-computer.md); for Órdago: Forgejo's push mirror of `main` to `ordago-app/business` with a deploy key (decision 3), synced on every push. GitHub's `main` gets a ruleset so only the mirror's key pushes, and a refused push from a forgotten clone says where the record went.
 - **A rehearsal**, on production's Forgejo before the cut: `git push --mirror` of a fresh clone into a scratch repo, the hook run over it, the mirror to a scratch GitHub repo, and the time each took. It is not a flip (decision 5): nothing points at it, and it is deleted after.
 
 ### The cut, inside «Órdago into production» (item 8 of ordago-agents-in-ghostaff.md)
@@ -109,7 +111,7 @@ That item makes the organisation, its people, agents and connections again in pr
 
 ### Open (Jaime, 2026-11-30)
 
-7. **The door's shape.** (a) Google's external HTTPS load balancer with a managed certificate in front of the VM, its URL map routing only the smart-HTTP paths, Cloud Armor limiting the rate (my pick: the VM keeps no public address, and the edge is Google's; about 18 $ a month more per environment, check the calculator). (b) A static address on the VM with Caddy and Let's Encrypt doing the same filtering: cheaper, but the VM itself faces the internet. (c) IAP TCP forwarding (`gcloud start-iap-tunnel`) with IAM per person: nothing public at all, but every git command needs a tunnel and cloud sessions could never reach it.
+7. **The door's shape.** Moved to [record-on-your-computer.md](../ideas/record-on-your-computer.md), decision 1, with the Cloud Run forwarder added as an option (2026-12-16). As it stood: (a) Google's external HTTPS load balancer with a managed certificate in front of the VM, its URL map routing only the smart-HTTP paths, Cloud Armor limiting the rate (my pick: the VM keeps no public address, and the edge is Google's; about 18 $ a month more per environment, check the calculator). (b) A static address on the VM with Caddy and Let's Encrypt doing the same filtering: cheaper, but the VM itself faces the internet. (c) IAP TCP forwarding (`gcloud start-iap-tunnel`) with IAM per person: nothing public at all, but every git command needs a tunnel and cloud sessions could never reach it.
 
 ## Out of scope
 
