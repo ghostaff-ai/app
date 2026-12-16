@@ -38,6 +38,16 @@ It moves with the wake-ups of [agent-wake-ups.md](../ongoing/agent-wake-ups.md) 
 4. **Close the legacy gap:** set «ordago-agentes» back to «Actions: read» and no «Workflows».
 5. **Then the legacy runner goes**, approved by Álvaro on 2026-12-12 («when possible go»): the cleanup in [ordago-agents-in-ghostaff.md](../ongoing/ordago-agents-in-ghostaff.md)'s Next (the `ordago-releaser` job and schedule, `ordago-claude-token`, archiving `ghostaff-ai/agents`, the `ordago_job` runner here).
 
+### Its instructions come out thin
+
+Approved by Álvaro, 2026-12-16 («yes pls»), with the move, since its instructions are rewritten then anyway. The app's repo holds all the release knowledge and the agent follows it, so a fix there reaches the agent and every session at once, and another customer's app brings its own command.
+
+- **The command decides.** `pnpm release:status` in `ordago-apps` says the step, whose turn it is and when a person is told; the method is that repo's `release` skill. Why: on 2026-12-16 the command said «wait» while four data updates blocked 0.51.0's beta, so the Releaser, allowed to run them, did nothing for an hour; fixing the command was enough.
+- **Its instructions here shrink to:** run the command; if the step is its own, do it and run it again; if a person's, ask once; if a wait, stop. Every rule of the legacy `prompt:` about a phase (`beta-merge`, `beta-ci-red`, `beta-build-red`, cutting, fixing) is compared with the skill first: what the skill lacks moves there, and only then goes from here.
+- **Its README in `ordago-app/business` keeps** what people decided (Indicaciones, which are append-only) and its log, not procedure.
+- **Permissions stay here,** in `agents.repos` and its tools, as the limit no instruction lifts.
+- **Order:** Órdago's half first (`ordago-apps`, `docs/plans/ongoing/release-runner.md` item 14), or the thin instructions would lose rules.
+
 ## Done when
 
-The Releaser takes an Órdago release to beta from our runner, an agent without `ci` is refused when it tries to start a workflow, and the legacy App is read-only on Actions.
+The Releaser takes an Órdago release to beta from our runner, an agent without `ci` is refused when it tries to start a workflow, the legacy App is read-only on Actions, and the Releaser's instructions here name no release phase.
