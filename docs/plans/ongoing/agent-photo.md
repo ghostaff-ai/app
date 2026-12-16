@@ -2,7 +2,7 @@
 
 **Priority:** high — the way Órdago's panel converges into Ghostaff (desktop-web.md), and what makes an agent's work readable at a glance
 **Gate:** blocked:a founder, on the beta, has a chat agent with no photo propose one and answers it from Decisiones (recheck 2026-12-16)
-**Next:** that check, and the agent's goal showing in Empresa; then retire this plan. Every PR landed: #113, #123, #132 and #134 (2026-11-28–29)
+**Next:** that check, and Álvaro trying PR 5 on his phone (the swipe, the long press, «+»); then retire this plan
 
 Jaime, 2026-11-27, after mockups of Redes and Comercial: «escríbelo y mételo en el código». Órdago's panel shows goals, retention, adoption, the Redes calendar, the organisers' funnel: «elementos que nos están dando los agentes para entender las acciones que están tomando, para entender la empresa». Ghostaff should show them too, for every customer, without a panel built per customer. The mockups are pictures, not in the repo: `~/Desktop/ghostaff/capturas/propuesta-graficos-agentes-2026-11-27.png` and `propuesta-bloques-redes-comercial-2026-11-27.png`.
 
@@ -85,5 +85,12 @@ Limits: 12 blocks, 200 points a series, 20 items a list, 200 characters a text, 
 
 **PR 4, Empresa: «Cómo va cada área»**
 - [x] `listAgentPhotos`; `components/photo/AreaGoals.tsx`: each agent's first goal, one row with its ghost, value, a small line against its path and its verdict; a tap opens the agent. Under the organisation's name on Empresa, only when some agent keeps a goal; it leaves Empresa for Equipo's cards ([empresa-equipo-decision.md](empresa-equipo-decision.md), decision 1).
+
+**PR 5, the widgets a swipe away, and changed right there** (Álvaro, 2026-12-17: «in the phone, I have no way to see all of the widgets»). People call them **Widgets** in the app from now on (it was «Metas y datos»); the file, the tools and the code keep `foto`. It replaces decision 6 on where they show, and agent-sheet.md decision 7's «row of the sheet» as the only way in on a phone.
+- [x] On a phone the chat and the widgets are two sides of one screen (`SwapPanes`): a swipe right swaps them, from either, round and round, and so does the chart icon on the header, since nobody discovers a swipe alone. On a message a swipe right already replies: it still does up to 150 points, and carried further it goes to the widgets. The agent's old page (`/agente/<id>`) opens the chat on that side.
+- [x] Held (clicked on a desktop), a widget offers «Pedir un cambio», in the person's own words, and «Archivar». «+» asks for a new one, which shows being made until the agent answers. Both are messages in the agent's chat (`widgetAsks.ts`): nothing new to store, and the chat keeps what was asked.
+- [x] Archived blocks stay whole in the file, under `archivados`, and come back from «Archivados»: `POST /agents/:id/photo/block`, whoever may talk to the agent, as with a proposal. The agent is told to leave them there, can't propose one again, and a `photo_write` that drops one is refused.
+- [x] A proposal comes first among the widgets, with «Añadir» and «Ahora no»; while one waits, the chat carries a bar over the box that goes to it. The bar is the app's, drawn from the proposal, rather than a message of the agent's: it can't go stale, and a run that proposes doesn't push a second notification.
+- [x] On a desktop the chat is the wider column by default (55 %); widths remembered from before start again.
 
 **Later, when an agent needs them**: funnel, calendar, list with images, map (bars, a table and cohorts came with [sede-and-trays.md](sede-and-trays.md), PR 4); and the blocks a person acts on (an OK on a post, moving an organiser), stored as answers the agent reads, as decisions are. A proposal counted in the Decisiones tab's badge, and a «Más tarde» that lasts past the screen, when people miss them.

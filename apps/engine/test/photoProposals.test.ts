@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { answerPhotoProposal, movePhotoBlock, PHOTO_WRITE, photoTools, ProposalRefusal } from '../src/photo';
+import { createApp } from '../src/app';
+import type { ChatStore, Level } from '../src/chat';
+import { NO_TOOLS } from '../src/tools';
+import { MemoryVault } from '../src/vault';
 import type { PhotoRow, RecordChange, RecordRepo } from '../src/recordSync';
 
 // A block an agent proposes for its photo, and a person's answer to it (docs/plans/ongoing/agent-photo.md, PR 3).
@@ -112,5 +116,46 @@ describe('movePhotoBlock', () => {
 
   it('says in words that the block has gone', async () => {
     await expect(movePhotoBlock(deps().deps, record({ [PATH]: PROPOSING }).repo, CTX, { title: 'No', kind: 'figure' }, 'archive')).rejects.toThrow(ProposalRefusal);
+  });
+});
+
+describe('POST /agents/:id/photo/block', () => {
+  function app() {
+    const r = record({ [PATH]: PROPOSING });
+    const levels: Record<string, Level> = { ana: 'talk', bea: 'read' };
+    const chat = {
+      agent: async (id: string) => (id === CTX.agentId ? { id, orgId: CTX.orgId, name: CTX.agentName, slug: CTX.slug } : null),
+      levelFor: async (_a: string, u: string) => levels[u] ?? 'none',
+    } as unknown as ChatStore;
+    const a = createApp({
+      store: {} as never,
+      vault: new MemoryVault(),
+      checks: {} as never,
+      userFromToken: async (t) => t,
+      chat: { chat, flushMs: 0, writerFor: async () => null as never, toolsFor: async () => NO_TOOLS, photos: deps().deps },
+      photoRecord: async () => r.repo,
+      accounts: {} as never,
+      actions: {} as never,
+    });
+    const call = (user: string, body: unknown) =>
+      a.request(`/agents/${CTX.agentId}/photo/block`, { method: 'POST', headers: { Authorization: `Bearer ${user}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return { r, call };
+  }
+  const body = { title: 'Seguidores', kind: 'figure', move: 'archive' };
+
+  it('is for whoever may talk to the agent, and nobody else', async () => {
+    const { r, call } = app();
+    for (const user of ['bea', 'carla']) expect((await call(user, body)).status, user).toBe(403);
+    expect(r.commits).toEqual([]);
+    expect((await call('ana', body)).status).toBe(200);
+    expect(r.commits).toHaveLength(1);
+  });
+
+  it('refuses a move or a kind it doesn’t know, and says in words that the block has gone', async () => {
+    const { call } = app();
+    for (const bad of [{ ...body, move: 'delete' }, { ...body, kind: 'constructor' }, { ...body, title: ' ' }]) expect((await call('ana', bad)).status).toBe(400);
+    const gone = await call('ana', { ...body, title: 'Otro' });
+    expect(gone.status).toBe(409);
+    expect(await gone.json()).toMatchObject({ error: 'photo_changed', message: expect.stringMatching(/ya no está/) });
   });
 });
