@@ -45,7 +45,8 @@ import { usePalette } from '@/lib/theme';
 // through Claude Code, which the engine runs: this screen only relays
 // Anthropic's link and the code pasted back. An organisation may have several
 // accounts, even two sign-ins to one subscription; each has its name, its usage
-// and its place in the order (set in Conexiones). A new account goes last, as a
+// and its place in the order (set in Conexiones). A new account starts deactivated
+// when another is active (Álvaro, 2026-12-16), and once active it goes last, as a
 // spare: while it is not first, its page says which account the agents use
 // before it and lets an owner put it first (Jaime, 2026-11-23), unless an owner
 // chose the subscription with the most use left first (decision 2, 2026-11-30).
@@ -72,6 +73,8 @@ export default function AiPage() {
   const connection = id ? (items.find((i) => i.kind === 'ai' && i.id === id) ?? null) : null;
   if (id && loaded && !connection) return <Notice title="Esta cuenta de IA ya no está conectada" />;
   const canEdit = active.role === 'owner';
+  const activeAi = items.filter((i) => i.kind === 'ai' && i.forAgents);
+  const hasActive = activeAi.length > 0;
   const sameKind = items.filter((i) => i.kind === 'ai' && i.provider === provider);
   // With the subscription with the most use left first, the list's order no longer says which goes first.
   const ahead = connection && aiPick.pick !== 'most_left' ? aiAccountAhead(items, connection.id) : null;
@@ -132,11 +135,10 @@ export default function AiPage() {
 
       {connection?.status === 'failing' ? <Warning text={failingText(connection.statusReason)} /> : null}
       {copy.warning && !connection ? <Warning text={copy.warning} /> : null}
-      {!connection && sameKind.length > 0 ? (
-        <Text className="mt-6 px-1 text-footnote text-muted">
-          {provider === 'claude'
-            ? 'Ya tienes una suscripción conectada. Puedes añadir otra, de otra persona o la misma: si es la misma, comparten sus límites.'
-            : 'Ya tienes una conectada. Esta se añade como otra cuenta, al final del orden.'}
+      {!connection && hasActive ? (
+        <Text testID="ai-starts-off" className="mt-6 px-1 text-footnote text-muted">
+          {'Se añade desactivada: tus agentes no la usan hasta que la actives.' +
+            (provider === 'claude' && sameKind.length > 0 ? ' Si es la misma suscripción que ya tienes, comparten sus límites.' : '')}
         </Text>
       ) : null}
 
@@ -160,7 +162,7 @@ export default function AiPage() {
 
       {connection ? (
         <ListSection header="Conectada">
-          <ListRow title="Lugar en el orden" value={`${items.filter((i) => i.kind === 'ai').findIndex((i) => i.id === connection.id) + 1}.º`} />
+          {connection.forAgents ? <ListRow title="Lugar en el orden" value={`${activeAi.findIndex((i) => i.id === connection.id) + 1}.º`} /> : null}
           {connection.method === 'api_key' ? <ListRow title="Clave" value={`…${connection.hint}`} /> : null}
           {connection.method === 'subscription' ? <ListRow title="Acceso" value={`…${connection.hint}`} /> : null}
           {connection.method === 'cloud_project' ? <ListRow title="Proyecto" value={connection.hint} /> : null}
@@ -196,7 +198,7 @@ export default function AiPage() {
   );
 }
 
-/** Whether the agents use the account: off, it stays connected and none works on it. */
+/** Activates or deactivates the account: off, it stays connected and no agent works on it. */
 function ForAgents({ connection, onSaved }: { connection: Connection; onSaved: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -213,11 +215,11 @@ function ForAgents({ connection, onSaved }: { connection: Connection; onSaved: (
     }
   };
   return (
-    <ListSection footer={error ?? 'Apágalo para tenerla guardada sin que la usen, por ejemplo una clave para pruebas.'}>
+    <ListSection footer={error ?? (connection.forAgents ? 'Tus agentes la usan. Desactívala para guardarla sin que la usen.' : 'Tus agentes no la usan. Actívala cuando quieras que la usen.')}>
       <ListRow
-        title="La usan tus agentes"
+        title="Activa"
         controls={
-          <Switch testID="ai-for-agents" accessibilityLabel="La usan tus agentes" value={connection.forAgents} disabled={busy} onValueChange={(on) => void change(on)} />
+          <Switch testID="ai-for-agents" accessibilityLabel="Activa" value={connection.forAgents} disabled={busy} onValueChange={(on) => void change(on)} />
         }
       />
     </ListSection>

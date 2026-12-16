@@ -43,7 +43,7 @@ jest.mock('@ghostaff/shared/services', () =>
 );
 
 const ai = (id: string, provider: string, hint: string): Connection =>
-  ({ id, orgId: 'o1', kind: 'ai', provider, method: provider === 'claude' ? 'subscription' : 'api_key', hint, label: null, status: 'ok', position: 1, limits: {} }) as unknown as Connection;
+  ({ id, orgId: 'o1', kind: 'ai', forAgents: true, provider, method: provider === 'claude' ? 'subscription' : 'api_key', hint, label: null, status: 'ok', position: 1, limits: {} }) as unknown as Connection;
 
 beforeEach(() => {
   jest.clearAllMocks();

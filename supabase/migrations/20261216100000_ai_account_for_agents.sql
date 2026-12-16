@@ -1,9 +1,33 @@
--- An AI account kept without the agents using it (docs/plans/ongoing/multiple-ai-accounts.md): a key for
--- trials, or one an owner wants to rest. The engine leaves it out of the accounts a reply or a run tries.
+-- An organisation keeps several AI accounts and an owner says which ones the agents use
+-- (docs/plans/ongoing/multiple-ai-accounts.md). The engine leaves a deactivated one out of the accounts a
+-- reply or a run tries. Those connected until today stay active.
 
 alter table public.connections add column for_agents boolean not null default true;
+-- No default from here on: connections_place_last fills it in.
+alter table public.connections alter column for_agents drop default;
 
--- An owner says whether the agents use an AI account.
+-- A new AI account goes last, and starts active only when no other is: adding one is not using it (Álvaro,
+-- 2026-12-16).
+create or replace function public.connections_place_last()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.kind = 'ai' and new.position = 0 then
+    select coalesce(max(c.position), 0) + 1 into new.position
+    from public.connections c where c.org_id = new.org_id and c.kind = 'ai';
+  end if;
+  if new.for_agents is null then
+    new.for_agents := new.kind <> 'ai' or not exists (
+      select 1 from public.connections c where c.org_id = new.org_id and c.kind = 'ai' and c.for_agents
+    );
+  end if;
+  return new;
+end;
+$$;
+
+-- An owner activates or deactivates an AI account.
 create function public.set_ai_connection_for_agents(target uuid, enabled boolean)
 returns void
 language plpgsql

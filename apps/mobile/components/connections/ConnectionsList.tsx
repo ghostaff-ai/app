@@ -26,7 +26,8 @@ import { usePalette } from '@/lib/theme';
 // row opens the connection's page (conexiones/[id], conexiones/ia/[provider]?id=),
 // where it is checked or removed. The AI accounts are listed in the order the
 // agents try them, each with its usage, and an owner moves them up and down
-// (multiple-ai-accounts.md). With two Claude subscriptions or more, an owner
+// (multiple-ai-accounts.md). The ones an owner deactivated, or added and not activated yet, go apart
+// below, with no place in the order. With two Claude subscriptions or more, an owner
 // also chooses which one they use first: the first in the list, or the one with
 // the most use to lose at its weekly reset (decision 2). The engine keeps every token and key in the vault;
 // this screen only ever sees an account's email or a key's last 4 characters.
@@ -44,7 +45,8 @@ export function ConnectionsList() {
   const { active } = useActiveOrg();
   const { items, reload } = useConnections(active?.id ?? null);
   const usage = useAiUsage(active?.id ?? null);
-  const aiAccounts = useMemo(() => items.filter((i) => i.kind === 'ai'), [items]);
+  const aiAccounts = useMemo(() => items.filter((i) => i.kind === 'ai' && i.forAgents), [items]);
+  const aiOff = useMemo(() => items.filter((i) => i.kind === 'ai' && !i.forAgents), [items]);
   const accounts = useMemo(
     () =>
       items
@@ -91,6 +93,8 @@ export function ConnectionsList() {
     const [moved] = ids.splice(from, 1);
     if (!moved) return;
     ids.splice(to, 0, moved);
+    // The order names every account: the deactivated ones stay behind.
+    ids.push(...aiOff.map((a) => a.id));
     setMoveError(null);
     try {
       await setAiOrder(supabase, orgId, ids);
@@ -174,9 +178,27 @@ export function ConnectionsList() {
           </ListSection>
         ) : (
           <Text testID="no-ai" className="mt-6 px-1 text-base leading-[22px] text-muted">
-            Aún no hay ninguna cuenta de IA, y sin una tus agentes no pueden contestar. Añádela con «Añadir conexión».
+            {aiOff.length > 0
+              ? 'No hay ninguna cuenta de IA activa, y sin una tus agentes no pueden contestar. Abre una de estas y actívala.'
+              : 'Aún no hay ninguna cuenta de IA, y sin una tus agentes no pueden contestar. Añádela con «Añadir conexión».'}
           </Text>
         )}
+
+        {aiOff.length > 0 ? (
+          <ListSection header="IA desactivada" footer="Guardadas, sin que tus agentes las usen. Abre una para activarla.">
+            {aiOff.map((conn, i) => (
+              <ListRow
+                key={conn.id}
+                testID={`ai-account-off-${i + 1}`}
+                leading={<ConnectorLogo id={`ai-${conn.provider}`} name={aiAccountName(conn)} size={36} />}
+                title={aiAccountName(conn)}
+                chevron={!desktop}
+                selected={desktop ? open === 'ia' && params.id === conn.id : undefined}
+                onPress={() => openAi(conn)}
+              />
+            ))}
+          </ListSection>
+        ) : null}
 
         {/* Shown with one subscription too while it is chosen, so it can be undone where it was made. */}
         {owner && aiPick.pick && (subscriptions > 1 || mostLeft) ? (

@@ -181,7 +181,7 @@ describe('an AI account in the list', () => {
     expect(aiUsageLine({ ...base, provider: 'anthropic', method: 'api_key' }, usage)).toBe('30 días: 12 usos · 1,2 M tokens · ~18 $');
     expect(aiUsageLine(base, usage)).toBe('30 días: 12 usos · 1,2 M tokens');
     expect(aiUsageLine(base, null)).toBe('Sin usar en los últimos 30 días');
-    expect(aiUsageLine({ ...base, forAgents: false }, usage)).toBe('Guardada, tus agentes no la usan');
+    expect(aiUsageLine({ ...base, forAgents: false }, usage)).toBe('Tus agentes no la usan');
   });
 
   it('a failing account says why before anything else', () => {

@@ -203,7 +203,7 @@ function windowLine(name: string, w: LimitWindow | undefined, now: Date): string
  * estimated cost in the last 30 days.
  */
 export function aiUsageLine(c: Connection, usage: AiUsageSummary | null, now = new Date()): string {
-  if (!c.forAgents) return 'Guardada, tus agentes no la usan';
+  if (!c.forAgents) return 'Tus agentes no la usan';
   if (c.status === 'failing') return failingText(c.statusReason);
   if (c.provider === 'claude') {
     const limits = [windowLine('Semana', c.limits.sevenDay, now), windowLine('5 h', c.limits.fiveHour, now)].filter(Boolean);

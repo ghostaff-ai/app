@@ -573,8 +573,8 @@ describe('whether the agents use an AI account', () => {
   it('is proposed by the main agent, and runs the function the screen calls', async () => {
     expect(tool.writes).toBe(true);
     expect(await tool.describe!(ctx, { connection_id: id, enabled: false })).toEqual({
-      label: 'Cambiar si tus agentes usan «Pruebas»',
-      preview: 'Ahora: la usan tus agentes\nDespués: guardada, sin que la usen tus agentes',
+      label: 'Desactivar la cuenta de IA «Pruebas»',
+      preview: 'Ahora: activa\nDespués: desactivada, tus agentes no la usan',
     });
     await tool.run(ctx, { connection_id: id, enabled: false });
     expect(calls).toEqual([['set_ai_connection_for_agents', { target: id, enabled: false }]]);

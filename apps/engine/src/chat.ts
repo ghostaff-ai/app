@@ -389,7 +389,7 @@ export const STOPPED_MARK = '[La persona detuvo esta respuesta aquí]';
 const isUuid = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f-]{36}$/i.test(s);
 
 const NO_ACCOUNT =
-  'Para contestarte necesito una cuenta de IA conectada. Quien es propietario de la empresa puede conectarla en Conexiones.';
+  'Para contestarte necesito una cuenta de IA conectada y activa. Quien es propietario de la empresa puede conectarla o activarla en Conexiones.';
 /** A reply's first step, before any tool (steps.ts). */
 export const READING = step('Leyendo la conversación', 'conversation');
 const READING_BRIEF = step('Leyendo el encargo', 'team');

@@ -1,5 +1,5 @@
 // Gives the organisation named COMPANY (or OWNER_NAME's personal space) two stand-in AI accounts, an Anthropic
-// key and then a Claude subscription, written straight into the local Supabase
+// key and then a Claude subscription, both active, written straight into the local Supabase
 // with its service-role key, so the flow can get past the step that asks an
 // owner to connect an AI account (conectar-ia) and then reorder them in
 // Conexiones. No real key exists in e2e and no engine runs, so only the rows
@@ -33,7 +33,7 @@ const already = json(
 ]).forEach(function (c) {
   const res = http.post(base + '/rest/v1/connections', {
     headers: headers,
-    body: JSON.stringify({ org_id: orgs[0].id, kind: 'ai', provider: c.provider, method: c.method, hint: c.hint, connected_by_name: 'E2E' }),
+    body: JSON.stringify({ org_id: orgs[0].id, kind: 'ai', provider: c.provider, method: c.method, hint: c.hint, connected_by_name: 'E2E', for_agents: true }),
   });
   if (res.status !== 201) throw new Error('Could not add the connection: ' + res.status + ' ' + res.body);
 });

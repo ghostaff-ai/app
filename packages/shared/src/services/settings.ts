@@ -301,7 +301,7 @@ export const SETTING_TOOLS: SettingTool[] = [
         ai_accounts: connections
           .filter((c) => c.kind === 'ai')
           .sort((a, b) => a.position - b.position)
-          .map((c) => ({ id: c.id, name: aiName(c), provider: c.provider, position: c.position, status: c.status, agents_use_it: c.forAgents })),
+          .map((c) => ({ id: c.id, name: aiName(c), provider: c.provider, position: c.position, status: c.status, active: c.forAgents })),
         ai_accounts_pick: aiPickFrom(org.ai_pick),
         members: members.map((m) => ({ user_id: m.userId, name: m.displayName, role: m.role })),
         open_invitations: invitations?.map((i) => ({ id: i.id, email: i.email, role: i.role })) ?? 'only owners see them',
@@ -658,24 +658,24 @@ export const SETTING_TOOLS: SettingTool[] = [
   },
   {
     name: 'settings_ai_account_for_agents',
-    description: 'Propose whether the agents use one AI account. Off, it stays connected and no agent works on it, such as a key kept for trials.',
+    description: 'Propose to activate or deactivate one AI account. Deactivated, it stays connected and no agent works on it. A new account starts deactivated when another is active.',
     input_schema: {
       type: 'object',
       properties: { connection_id: { type: 'string' }, enabled: { type: 'boolean' } },
       required: ['connection_id', 'enabled'],
     },
     writes: true,
-    step: 'Preparando si los agentes usan la cuenta',
+    step: 'Preparando la cuenta de IA',
     async describe(ctx, input) {
       const c = await aiAccount(ctx, input);
-      const words = (on: boolean) => (on ? 'la usan tus agentes' : 'guardada, sin que la usen tus agentes');
-      return { label: `Cambiar si tus agentes usan «${aiName(c)}»`, preview: `Ahora: ${words(c.forAgents)}\nDespués: ${words(enabledOf(input))}` };
+      const words = (on: boolean) => (on ? 'activa' : 'desactivada, tus agentes no la usan');
+      return { label: `${enabledOf(input) ? 'Activar' : 'Desactivar'} la cuenta de IA «${aiName(c)}»`, preview: `Ahora: ${words(c.forAgents)}\nDespués: ${words(enabledOf(input))}` };
     },
     async run(ctx, input) {
       const c = await aiAccount(ctx, input);
       const on = enabledOf(input);
       await setAiConnectionForAgents(ctx.client, c.id, on);
-      return on ? 'Guardado: los agentes usan la cuenta.' : 'Guardado: los agentes ya no usan la cuenta.';
+      return on ? 'Cuenta activada.' : 'Cuenta desactivada.';
     },
     async current(ctx, input) {
       const c = await aiAccount(ctx, input);
