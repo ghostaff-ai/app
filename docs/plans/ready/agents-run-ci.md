@@ -1,8 +1,8 @@
 # An agent may start CI, and the Releaser moves onto our runner
 
 **Priority:** high — Órdago's Releaser needs it to own a release, and it is the last agent kept on the legacy runner by a permission we lack
-**Gate:** blocked:Órdago's 0.51.0 reaching beta (the Releaser is driving it from `ghostaff-ai/agents`; moving it mid-release would stop it)
-**Next:** «Moving the Releaser», once the session driving Órdago's 0.51.0 is done with it
+**Gate:** blocked:Órdago's 0.51.0 reaching production (Álvaro's session finishes it, and the Releaser does nothing more on it, 2026-12-16)
+**Next:** «Moving the Releaser», right after 0.51.0: Álvaro wants it to do 0.52.0 alone with every tool (the list: `ordago-apps` `docs/plans/ongoing/release-runner.md` item 15)
 
 Decided by Álvaro, 2026-12-12 («ok, go ahead with all of ur recommendations»), after asking how the Releaser's new permissions would scale to other developer agents and other customers' apps.
 
@@ -31,7 +31,7 @@ Item 3, also 2026-12-16: «Ghostaff Registro» asks for both permissions and Ór
 
 It moves with the wake-ups of [agent-wake-ups.md](../ongoing/agent-wake-ups.md) (a decision answered, the end of a CI run), so it no longer polls on a clock.
 
-0. Before importing it: its yaml's `ritmo.max_ejecuciones_por_dia` is 96 and Ghostaff takes at most 48; its instructions start CI with `gh workflow run` and `gh run rerun`, which here are the two tools; and it needs a `relanza_en_pr` list of the pull request workflows it may start again (tests, and `beta-build-and-submit.yml` if it keeps starting that one again; never `production-build-and-submit.yml`).
+0. Before importing it: its yaml's `ritmo.max_ejecuciones_por_dia` is 96 and Ghostaff takes at most 48; its instructions start CI with `gh workflow run` and `gh run rerun`, which here are the two tools; its `ci` list also takes `announce-version-poll.yml` with `env: beta`; and it needs a `relanza_en_pr` list of the pull request workflows it may start again (tests, and `beta-build-and-submit.yml` if it keeps starting that one again; never `production-build-and-submit.yml`).
 1. Its row from `proyectos/ordago/agentes/releaser.yaml`: hourly, 2-hour timeout, large size, `ordago-apps` with `write`, `prs`, `ci` and `workflows`; its Firestore read in `ordago-prod` and `ordago-beta` through Órdago's Google Cloud account (the legacy yaml's `gcp`; Firestore was not reachable for Orgánico, see [ordago-agents-in-ghostaff.md](../ongoing/ordago-agents-in-ghostaff.md)).
 2. The reviewer of `ordago-apps` already accepts `ghostaff-registro[bot]`'s PRs (`ordago-app/ops`).
 3. One turn checked with no release open and one step of a real release, then its legacy timetable goes off.
