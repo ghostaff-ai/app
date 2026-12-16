@@ -126,10 +126,11 @@ export default function AiPage() {
           {connection?.label ?? copy.title}
         </Text>
         <Text className="mt-2 text-center text-base leading-[22px] text-muted">{copy.dataNote}</Text>
+        {copy.limit ? <Text className="mt-2 text-center text-footnote text-muted">{copy.limit}</Text> : null}
       </View>
 
       {connection?.status === 'failing' ? <Warning text={failingText(connection.statusReason)} /> : null}
-      {copy.warning && !connection ? <Warning text={copy.warning} more={copy.limit} /> : null}
+      {copy.warning && !connection ? <Warning text={copy.warning} /> : null}
       {!connection && sameKind.length > 0 ? (
         <Text className="mt-6 px-1 text-footnote text-muted">
           {provider === 'claude'
@@ -482,7 +483,7 @@ function ClaudeForm({ orgId, onDone, onCancel }: { orgId: string; onDone: (made:
 }
 
 /** What someone risks with this option, said before they connect. */
-function Warning({ text, more }: { text: string; more?: string }) {
+function Warning({ text }: { text: string }) {
   const c = usePalette();
   return (
     <View className="mt-6 rounded-2xl bg-card px-4 py-3.5">
@@ -492,7 +493,6 @@ function Warning({ text, more }: { text: string; more?: string }) {
         </View>
         <Text className="ml-2.5 flex-1 text-base leading-[22px] text-ink">{text}</Text>
       </View>
-      {more ? <Text className="mt-2 text-footnote text-muted">{more}</Text> : null}
     </View>
   );
 }

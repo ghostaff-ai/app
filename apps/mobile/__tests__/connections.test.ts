@@ -127,15 +127,15 @@ describe('whether an organisation has an AI account its agents run on', () => {
     agentId: null,
   });
 
-  it('counts a Claude subscription, an Anthropic key or Claude on Google Cloud', () => {
+  it('counts a Claude subscription, Claude on Google Cloud, or an Anthropic or OpenAI key', () => {
     expect(canRunAgents([conn('ai', 'claude')])).toBe(true);
     expect(canRunAgents([conn('ai', 'anthropic')])).toBe(true);
     expect(canRunAgents([conn('ai', 'vertex')])).toBe(true);
+    expect(canRunAgents([conn('ai', 'openai')])).toBe(true);
   });
 
-  it('does not count an OpenAI key, which the engine does not use yet, nor other accounts', () => {
+  it('does not count accounts that are not an AI', () => {
     expect(canRunAgents([])).toBe(false);
-    expect(canRunAgents([conn('ai', 'openai')])).toBe(false);
     expect(canRunAgents([conn('account', 'google')])).toBe(false);
   });
 });

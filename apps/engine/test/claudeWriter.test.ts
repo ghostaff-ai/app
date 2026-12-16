@@ -454,9 +454,10 @@ describe("the order the organisation's AI accounts are tried in", () => {
   const row = (id: string, provider: string, limits: unknown = {}, settings: Record<string, string> = {}) => ({ id, provider, settings, limits });
 
   it('the owner’s, leaving out what the engine cannot run', () => {
-    const rows = [row('k', 'anthropic'), row('o', 'openai'), row('s', 'claude'), row('v', 'vertex', {}, { project: 'p', region: 'europe-west1' })];
+    const rows = [row('k', 'anthropic'), row('o', 'openai'), row('s', 'claude'), row('v', 'vertex', {}, { project: 'p', region: 'europe-west1' }), row('x', 'vertex')];
     expect(orderAccounts(rows, now)).toEqual([
       { id: 'k', provider: 'anthropic' },
+      { id: 'o', provider: 'openai' },
       { id: 's', provider: 'claude' },
       { id: 'v', provider: 'vertex', project: 'p', region: 'europe-west1' },
     ]);

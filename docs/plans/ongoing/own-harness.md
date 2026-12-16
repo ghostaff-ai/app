@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-16): an organisation that has only OpenAI must be able to use Ghostaff
 **Gate:** none
-**Next:** step 2: move the chat's loop into `apps/engine/src/harness/` and add the OpenAI adapter (branch `feat/own-harness-openai`)
+**Next:** step 3: the long-job loop in the runner, tried against Claude Code on the same jobs
 
 **Goal:** every agent, chatting or on a long job, runs on whichever AI account its organisation connected. The why is in [own-harness](../../decisions/own-harness.md).
 
@@ -12,13 +12,13 @@
 |---|---|---|
 | Claude subscription | Claude Code, our prompt, its tools off | Claude Code |
 | Claude key or Google Cloud | our loop | today none; our loop from step 4 |
-| OpenAI key | today none; our loop from step 2 | our loop from step 4 |
+| OpenAI key | our loop | our loop from step 4 |
 | Other makers | later, an adapter each | the same adapter |
 
 ## Steps
 
-- [ ] 1. **Claude Code's private memory off in jobs** (`CLAUDE_CODE_DISABLE_AUTO_MEMORY`), so what an agent learns goes only to its memory in the record.
-- [ ] 2. **OpenAI in chat.** The loop (rounds, tools, stopping, usage) is one piece, and Anthropic and OpenAI adapters behind it. An OpenAI account counts as one agents run on. Through the Responses API with `store: false`.
+- [ ] 1. *(PR #298)* **Claude Code's private memory off in jobs** (`CLAUDE_CODE_DISABLE_AUTO_MEMORY`), so what an agent learns goes only to its memory in the record.
+- [x] 2. **OpenAI in chat** (2026-12-16; tried on a local model with a tool, not yet on a real OpenAI key)**.** The loop (rounds, tools, stopping, usage) is one piece, and Anthropic and OpenAI adapters behind it. An OpenAI account counts as one agents run on. Through the Responses API with `store: false`.
 - [ ] 3. **The long-job loop**, in the runner's container: the same loop plus what Claude Code gives a job today: running commands under the guard, reading, writing and editing files, searching, a cap on turns, summarising when the conversation grows too long, a transcript in the same shape `ghostaff leer` reads, and stopping and carrying on. No subagents at first. The maker's key never reaches the agent: root's proxy swaps it in, as `claudeProxy.ts` does for the subscription.
 - [ ] 4. **The trial.** About ten real jobs of Ghostaff's own and Órdago's agents, on our loop, Claude Code and, as a yardstick, Hermes and Codex. Per job: was the result right, what it cost, how long it took, did it keep to its permissions, could we see all it did. Our loop runs jobs on keys once it does as well as Claude Code on at least eight of ten and breaks no permission.
 - [ ] 5. **Learning from finished work.** After a correction or a long job, one review turn proposes what to keep, into the agent's memory in the record. Only a clear lesson, never one taken from a mail or a web page.
@@ -28,4 +28,6 @@ ChatGPT plans stay on OpenAI's waitlist ([llm-connectors.md](llm-connectors.md))
 ## Open
 
 - `[unknown: how our prompts do on OpenAI's models; they have only been used with Claude. Needs an OpenAI key with a small spending limit in Conexiones on the beta]`
+- An agent's own model is a Claude one and is ignored on OpenAI, where every agent talks with `OPENAI_CHAT_MODEL`. Choosing a model per maker is not built.
+- A reply stopped halfway on OpenAI does not count the round that was cut: OpenAI says what it used only at the end.
 - A run takes only a Claude subscription today (`runner.ts`); which account a job takes when there are several, with keys among them, is settled in step 4 with its cost in view.

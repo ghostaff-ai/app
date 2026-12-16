@@ -1,7 +1,8 @@
 import { connectorFor, type GoogleConnector } from '@ghostaff/shared';
 import { describe, expect, it } from 'vitest';
 import { AccountGone, codeChallenge } from '../src/accounts';
-import { streamWith } from '../src/chatStore';
+import { anthropicMaker } from '../src/harness/anthropic';
+import { harnessWriter } from '../src/harness/loop';
 import { GOOGLE_SCOPES, googleOAuth, googleTools } from '../src/google';
 import { googleBusinessTools } from '../src/googleBusiness';
 import type { AgentTools } from '../src/tools';
@@ -158,7 +159,7 @@ describe('the model writer with tools', () => {
     };
     let text = '';
     const used: string[] = [];
-    await streamWith(client as never)({
+    await harnessWriter(anthropicMaker(client as never, 'claude-opus-5-5'))({
       system: 'sys',
       messages: [{ role: 'user', content: 'Ana: ¿qué tengo esta semana?' }],
       tools,
@@ -181,7 +182,7 @@ describe('the model writer with tools', () => {
 
   it("sends a turn's images as image blocks before its text", async () => {
     const { client, requests } = fakeClient([{ text: 'Veo tu pantalla.' }]);
-    await streamWith(client as never)({
+    await harnessWriter(anthropicMaker(client as never, 'claude-opus-5-5'))({
       system: 's',
       messages: [
         { role: 'user', content: 'antes' },
@@ -207,7 +208,7 @@ describe('the model writer with tools', () => {
 
   it('sends no tools when the organisation has none', async () => {
     const { client, requests } = fakeClient([{ text: 'Hola.' }]);
-    await streamWith(client as never)({
+    await harnessWriter(anthropicMaker(client as never, 'claude-opus-5-5'))({
       system: 's',
       messages: [{ role: 'user', content: 'hola' }],
       tools: { specs: [], accounts: [], stepFor: () => step(''), writes: () => false, actionFor: () => '', run: async () => ({ content: '', isError: true }) },

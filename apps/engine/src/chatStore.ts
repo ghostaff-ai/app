@@ -5,14 +5,18 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import { AnthropicVertex } from '@anthropic-ai/vertex-sdk';
-import { addTokens, type AiPick, aiPickFrom, atLimit, type ChatMessage, estimateCostUsd, limitsFromRow, limitsToRow, mergeLimits, NO_TOKENS, type TokenUsage, tokensFromUsage, type StepItem, weeklyUseScore } from '@ghostaff/shared';
+import OpenAI from 'openai';
+import { type AiPick, aiPickFrom, atLimit, type ChatMessage, estimateCostUsd, limitsFromRow, limitsToRow, mergeLimits, type TokenUsage, type StepItem, weeklyUseScore } from '@ghostaff/shared';
 import { MESSAGE_COLUMNS, messageFromRow } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CloudAccountNotReady } from './cloudAccounts';
-import { type AiAccount, AiFailure, CHAT_EFFORT, type ChatAgent, type ChatStore, type ChatThreadHead, type Level, type Writer } from './chat';
+import { type AiAccount, AiFailure, type ChatAgent, type ChatStore, type ChatThreadHead, type Level, type Writer } from './chat';
 import type { FoundMessage } from './context';
 import { type PrintRunner, runClaudePrint } from './claudeCode';
 import { subscriptionWriter } from './claudeWriter';
+import { anthropicMaker } from './harness/anthropic';
+import { harnessWriter } from './harness/loop';
+import { openaiMaker } from './harness/openai';
 import { readAiSecret, type Vault } from './vault';
 import { log } from './log';
 import { avisosFromRows } from './ping';
@@ -307,7 +311,7 @@ export function refusedLately(row: { status_reason?: string | null; checked_at?:
  * The rows of `connections` as accounts to try, in order: the owner's, except
  * that one at a limit that has not reset yet goes last, and after it one
  * Anthropic refused lately, marked `refused` (still tried by the chat if nothing
- * else answers; skipped by a run, runner.ts). An OpenAI key is kept but the engine runs only Claude.
+ * else answers; skipped by a run, runner.ts).
  *
  * With `most_left` (multiple-ai-accounts.md, decision 2 as amended on 2026-11-30),
  * within each of those groups the Claude subscriptions come first, the one with
@@ -336,7 +340,7 @@ export function orderAccounts(
     const marked = refused ? { refused: true as const } : {};
     if (r.provider === 'vertex' && r.settings?.project && r.settings.region) {
       usable.push({ account: { id: r.id, provider: 'vertex', project: r.settings.project, region: r.settings.region, ...marked }, rank, score });
-    } else if (r.provider === 'claude' || r.provider === 'anthropic') {
+    } else if (r.provider === 'claude' || r.provider === 'anthropic' || r.provider === 'openai') {
       usable.push({ account: { id: r.id, provider: r.provider, ...marked }, rank, score });
     }
   }
@@ -351,105 +355,6 @@ export function costOf(account: AiAccount, model: string, tokens: TokenUsage): n
 
 /** The model agents talk with; ENGINE_CHAT_MODEL overrides it. */
 export const CHAT_MODEL = process.env.ENGINE_CHAT_MODEL || 'claude-opus-5-5';
-
-/** How many times one reply may go back to the model after running tools. */
-export const MAX_TOOL_ROUNDS = 8;
-
-/**
- * Streams with any Anthropic-shaped client. Chat is quick back-and-forth: low
- * effort (CHAT_EFFORT). When the model asks for tools, runs them and lets it go on, until it
- * answers or reaches MAX_TOOL_ROUNDS.
- *
- * Cached automatically: a turn's prefix (tools, system, the summary, the
- * messages so far) repeats from one request to the next until the summary is
- * rewritten (context.ts), so each request pays full price only for what is new.
- * The log line per reply shows how much was read from the cache.
- *
- * Its text is the model's raw deltas, as every writer's: the reply separates the
- * text before and after a tool (paragraphAfterTools in chat.ts).
- *
- * Stopped (`signal`), the request in flight is cancelled, so the model stops
- * generating and nothing more is billed, and no tool the model asked for runs.
- * What it had used by then (the input the request opened with, the output so
- * far) still goes to `onUsage` before the writer throws, so costs don't under-report.
- */
-export function streamWith(client: Anthropic | AnthropicVertex, model: string = CHAT_MODEL): Writer {
-  return async ({ system, messages, tools, onText, onTool, onUsage, signal }) => {
-    // A turn's photos, then its PDFs, then its text.
-    const history: Anthropic.MessageParam[] = messages.map((m) =>
-      m.images?.length || m.documents?.length
-        ? {
-            role: m.role,
-            content: [
-              ...(m.images ?? []).map((i) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: i.mediaType, data: i.data } })),
-              ...(m.documents ?? []).map((d) => ({ type: 'document' as const, title: d.name, source: { type: 'base64' as const, media_type: d.mediaType, data: d.data } })),
-              { type: 'text' as const, text: m.content },
-            ],
-          }
-        : { role: m.role, content: m.content },
-    );
-    let used = NO_TOKENS;
-    /** The request in flight's usage as its events give it: its input at message_start, its output as it grows. */
-    let inFlight = NO_TOKENS;
-    const done = () => {
-      log.info('engine.chat.usage.recorded', { model, ...used });
-      onUsage?.({ model, effort: CHAT_EFFORT, tokens: used, limits: null });
-    };
-    try {
-      await rounds();
-    } catch (e) {
-      if (signal?.aborted) {
-        used = addTokens(used, inFlight);
-        done();
-      }
-      throw e;
-    }
-
-    async function rounds(): Promise<void> {
-      for (let round = 0; ; round++) {
-        signal?.throwIfAborted();
-        const stream = client.messages.stream(
-          {
-            model,
-            max_tokens: 8000,
-            cache_control: { type: 'ephemeral' },
-            system,
-            messages: history,
-            ...(tools.specs.length ? { tools: tools.specs as Anthropic.Tool[] } : {}),
-            output_config: { effort: CHAT_EFFORT },
-          },
-          signal ? { signal } : undefined,
-        );
-        inFlight = NO_TOKENS;
-        for await (const event of stream) {
-          if (event.type === 'message_start') inFlight = tokensFromUsage(event.message.usage);
-          else if (event.type === 'message_delta') inFlight = { ...inFlight, output: event.usage.output_tokens ?? inFlight.output };
-          else if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-            onText(event.delta.text);
-          }
-        }
-        const final = await stream.finalMessage();
-        inFlight = NO_TOKENS;
-        used = addTokens(used, tokensFromUsage(final.usage));
-        if (final.stop_reason === 'refusal') onText('\n\nEsto no puedo hacerlo.');
-        if (final.stop_reason !== 'tool_use') return done();
-        if (round >= MAX_TOOL_ROUNDS) {
-          onText('\n\nHe llegado al límite de pasos para una respuesta. Dime si sigo.');
-          return done();
-        }
-        const results: Anthropic.ToolResultBlockParam[] = [];
-        for (const block of final.content) {
-          if (block.type !== 'tool_use') continue;
-          signal?.throwIfAborted();
-          onTool(block.name, block.input);
-          const outcome = await tools.run(block.name, block.input);
-          results.push({ type: 'tool_result', tool_use_id: block.id, content: outcome.content, is_error: outcome.isError });
-        }
-        history.push({ role: 'assistant', content: final.content }, { role: 'user', content: results });
-      }
-    }
-  };
-}
 
 /**
  * `cloudToken` is a token as the organisation's own Google Cloud account
@@ -468,12 +373,14 @@ export function writerFactory(vault: Vault, cloudToken: (orgId: string) => Promi
         throw e;
       }
       if (!accessToken) throw new AiFailure('refused', 'the organisation has no Google Cloud account');
-      return streamWith(new AnthropicVertex({ projectId: account.project, region: account.region, accessToken }), model);
+      return harnessWriter(anthropicMaker(new AnthropicVertex({ projectId: account.project, region: account.region, accessToken }), model));
     }
     const secret = await readAiSecret(vault, orgId, account);
     if (!secret) throw new AiFailure('refused', `the ${account.provider} account has nothing in the vault`);
     if (account.provider === 'claude') return subscriptionWriter(secret, runClaude, model, { busyFails: opts.busyFails });
-    return streamWith(new Anthropic({ apiKey: secret }), model);
+    // An agent's own model is a Claude one: on OpenAI it talks with the default there.
+    if (account.provider === 'openai') return harnessWriter(openaiMaker(new OpenAI({ apiKey: secret })));
+    return harnessWriter(anthropicMaker(new Anthropic({ apiKey: secret }), model));
   };
 }
 

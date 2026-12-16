@@ -107,6 +107,7 @@ function placeIn(thread: ChatThreadHead, who: ChatAgent, threadAgent: ChatAgent 
  */
 export type AiAccount = (
   | { id: string; provider: 'anthropic' }
+  | { id: string; provider: 'openai' }
   | { id: string; provider: 'vertex'; project: string; region: string }
   /** A Claude subscription, through Claude Code. */
   | { id: string; provider: 'claude' }
