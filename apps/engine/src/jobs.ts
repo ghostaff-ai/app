@@ -18,6 +18,7 @@ import { dropOutbox, type OutboxItem, postOutbox, type RunOutboxStore } from './
 import type { Card, ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { Refusal } from './connections';
 import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, MAX_HEADLINE, pickSubscription, type RunnerDeps, runnerReporter } from './runner';
+import { endEmulator } from './emulators';
 import { pauseAtLimit } from './runResume';
 import { withoutPing } from './ping';
 import { log } from './log';
@@ -373,6 +374,15 @@ export async function mayStart(deps: JobDeps, caller: string, body: unknown): Pr
 }
 
 /**
+ * What a run on our runner holds only while it goes, taken back when it reports or pauses: its tokens in our record
+ * store and its emulator. Never throws: the tick sweeps what this could not.
+ */
+async function endRun(runner: RunnerDeps, run: RunRecord): Promise<void> {
+  await endRecordAccess(runner, run.orgId, run.agentId, run.id).catch((e) => log.error('engine.run.recordAccess.end.failed', { runId: run.id, error: e }));
+  if (runner.emulators) await endEmulator(runner.emulators, run.id).catch((e) => log.error('engine.run.emulator.end.failed', { runId: run.id, error: e }));
+}
+
+/**
  * A job's report at the end of a run. `caller` is the service account the
  * Google ID token proved; it has to be the one registered for the run's agent.
  * Our runner's one account runs every organisation's agents, so it reports
@@ -411,7 +421,7 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
     await recordRunUse(chat, agent, run, report, now);
     if (await pauseAtLimit(chat, deps, agent, run, report)) {
       if (deps.runner) {
-        await endRecordAccess(deps.runner, run.orgId, agent.id, run.id).catch((e) => log.error('engine.run.recordAccess.end.failed', { runId: run.id, error: e }));
+        await endRun(deps.runner, run);
       }
       return { run: run.id, threadId: null };
     }
@@ -441,7 +451,7 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
   });
   if (!took) return { run: run.id, threadId: null }; // another copy of this report got there first
   if (reporter && deps.runner) {
-    await endRecordAccess(deps.runner, run.orgId, agent.id, run.id).catch((e) => log.error('engine.run.recordAccess.end.failed', { runId: run.id, error: e }));
+    await endRun(deps.runner, run);
   }
   if (reporter && !stoppedByAccount) await recordRunUse(chat, agent, run, report, now);
 

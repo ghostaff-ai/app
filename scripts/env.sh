@@ -20,6 +20,9 @@ case "${1:-}" in
     export INSTAGRAM_ACCOUNT_ID="17841457569222513" INSTAGRAM_USERNAME="ghostaff.ai"
     # The BigQuery dataset the engine exports usage to (usage-data.md), made by setup-env.sh.
     export USAGE_DATASET=usage
+    # Temporary machines with an Android emulator, in a project of their own where the engine creates and
+    # deletes machines and nothing else (setup-emulators.sh).
+    export EMULATORS_P=ghostaff-emulators-beta
     ;;
   prod)
     export P=ghostaff-prod PROJECT_NUMBER=664656500315
@@ -30,6 +33,8 @@ case "${1:-}" in
     export INSTAGRAM_ACCOUNT_ID="" INSTAGRAM_USERNAME=""
     # Empty until `setup-env.sh prod` has made the dataset: then `usage`, as on beta.
     export USAGE_DATASET=
+    # None yet: beta first (android-emulator-for-agents.md).
+    export EMULATORS_P=
     ;;
   *)
     echo "usage: source scripts/env.sh beta|prod (got '${1:-}')" >&2

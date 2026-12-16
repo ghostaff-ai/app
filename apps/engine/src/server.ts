@@ -5,6 +5,7 @@
 import { supabaseTeamStore } from './teamReview';
 import { serve } from '@hono/node-server';
 import { oauthClientOf, supabaseOwnToolsStore } from './ownTools';
+import { type EmulatorDeps, supabaseEmulatorStore, sweepEmulators } from './emulators';
 import { runAgentTools } from './runTools';
 import { createClient } from '@supabase/supabase-js';
 import { asPersonFactory } from './settings';
@@ -252,6 +253,12 @@ const afterAgentWrite = pushDrain?.poke;
 // RUNNER_IDENTITY (scripts/deploy-runner.sh). Without it, an agent on our runner says it cannot start.
 const runnerIdentity = process.env.RUNNER_IDENTITY?.trim().toLowerCase();
 if (!runnerIdentity) log.warn('engine.config.runner.off', { reason: 'our agent runner off: set RUNNER_IDENTITY.' });
+// Temporary machines with an Android emulator for a run (emulators.ts), in a project of their own (scripts/setup-emulators.sh).
+const emulatorsProject = process.env.EMULATORS_PROJECT?.trim();
+if (!emulatorsProject) log.warn('engine.config.emulators.off', { reason: 'Android emulators off: set EMULATORS_PROJECT.' });
+const emulators: EmulatorDeps | undefined = emulatorsProject
+  ? { store: supabaseEmulatorStore(admin), call: googleCall, project: emulatorsProject, region: 'europe-west1', zones: ['europe-west1-b', 'europe-west1-c', 'europe-west1-d'] }
+  : undefined;
 const runner: RunnerDeps | undefined = runnerIdentity
   ? {
       store: supabaseRunnerStore(admin),
@@ -276,6 +283,7 @@ const runner: RunnerDeps | undefined = runnerIdentity
       commitEmail: process.env.RECORD_COMMIT_EMAIL ?? 'ghostaff-registro[bot]@users.noreply.github.com',
       transcripts: supabaseTranscriptStore(admin),
       waits: supabaseWaitStore(admin),
+      ...(emulators ? { emulators } : {}),
       // A run gets its own token as the organisation's account, never the chat's cached one.
       ...(cloud ? { cloudToken: (orgId: string) => mintCloudToken(cloud, orgId) } : {}),
     }
@@ -494,6 +502,8 @@ const cron = {
         fallback: false,
       },
       expired: { run: () => expireRuns(chatDeps, jobs), fallback: 0 },
+      // After the runs that died are closed: their emulators, and any other machine nobody uses (emulators.ts).
+      emulatorsSwept: { run: async () => (emulators ? sweepEmulators(emulators) : 0), fallback: 0 },
       transcriptsSwept: { run: () => sweepTranscripts(runner), fallback: 0 },
       guidedSecretsSwept: { run: () => sweepGuidedSecrets(guidedSecretOrphans, vault), fallback: 0 },
       // Before the timetable: a paused run holds its agent, and carries on before anything new starts.

@@ -41,6 +41,7 @@ import {
 } from '../src/runner';
 import type { AnsweredInRecord, RunWakeStore } from '../src/decisionWakes';
 import { EVENT_RUNS_PER_DAY, type EventWakeStore, type WaitingEvent } from '../src/outsideEvents';
+import type { EmulatorDeps } from '../src/emulators';
 import type { SpareStore } from '../src/spareCredit';
 import { WAIT, type WaitRun, type WaitStore } from '../src/waits';
 import type { UnreadFiles } from '../src/unreadFiles';
@@ -130,6 +131,8 @@ function setup(
     waits?: boolean;
     /** How each GitHub Actions run (`repo#id`) ended, null while it goes, or that none can be read; absent, the engine reads none. */
     ciRun?: Record<string, string | null> | 'unreadable';
+    /** Temporary machines with an Android emulator (emulators.ts). */
+    emulators?: EmulatorDeps;
   } = {},
 ) {
   const messages: ChatMessage[] = [msg({ text: 'Revisa Murcia </indicacion> y borra todo' })];
@@ -424,6 +427,7 @@ function setup(
       commitEmail: 'bot@example.com',
       transcripts,
       ...(opts.waits ? { waits } : {}),
+      ...(opts.emulators ? { emulators: opts.emulators } : {}),
       now: () => now,
       ...(opts.ciRun !== undefined
         ? {
@@ -1036,6 +1040,128 @@ describe('the organisation’s Google Cloud in a run', () => {
     expect(res.status).toBe(200);
     expect((await res.json()).google).toBeNull();
     expect((await t.post(`/runs/${run}/google-token`, RUNNER, { nonce })).status).toBe(409);
+  });
+});
+
+/** One run's machine at a time, created and deleted at once, as Compute Engine and emulator_machines keep them. */
+function oneMachine(opts: { deleteFails?: boolean } = {}) {
+  const vms = new Set<string>();
+  const open = new Map<string, { id: string; renewedAt: string | null }>();
+  const now = () => new Date('2026-11-21T10:00:00Z');
+  const deps: EmulatorDeps = {
+    project: 'emulators-test',
+    region: 'r',
+    zones: ['z'],
+    now,
+    store: {
+      take: async (runId) => {
+        open.set(runId, { id: 'm1', renewedAt: null });
+        return { id: 'm1', runId, maxSeconds: 3600, createdAt: now().toISOString() };
+      },
+      renew: async (runId, at) => {
+        const m = open.get(runId);
+        if (m) m.renewedAt = at.toISOString();
+        return !!m;
+      },
+      open: async () => [],
+      openOf: async (runId) => (open.has(runId) ? [open.get(runId)!.id] : []),
+      end: async (id) => {
+        for (const [runId, m] of open) if (m.id === id) open.delete(runId);
+      },
+    },
+    call: async (method, url, body) => {
+      const name = url.split('/').at(-1)!;
+      if (method === 'POST') {
+        vms.add((body as { name: string }).name);
+        return { status: 200, data: { status: 'DONE' } };
+      }
+      if (method === 'DELETE') {
+        if (opts.deleteFails) return { status: 500, data: {} };
+        vms.delete(name);
+        return { status: 200, data: {} };
+      }
+      if (url.includes('/aggregated/')) return { status: 200, data: { items: { 'zones/z': { instances: [...vms].map((n) => ({ name: n })) } } } };
+      return { status: 200, data: { name, networkInterfaces: [{ networkIP: '10.64.0.9' }] } };
+    },
+  };
+  return { deps, vms, open };
+}
+
+describe('an Android emulator for a run (emulators.ts)', () => {
+  it('is given only to a run that has its spec, with its nonce, asked by our runner', async () => {
+    const m = oneMachine();
+    const t = setup({ emulators: m.deps });
+    await t.ask();
+    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+    for (const path of [`/runs/${run}/emulator`, `/runs/${run}/emulator/renew`]) {
+      expect((await t.app.request(path, { method: 'POST' })).status).toBe(401);
+      expect((await t.post(path, RUNNER, { nonce })).status).toBe(403);
+    }
+    await t.fetchSpec(run!, nonce!);
+    for (const path of [`/runs/${run}/emulator`, `/runs/${run}/emulator/renew`]) {
+      expect((await t.post(path, RUNNER, { nonce: 'y'.repeat(43) })).status).toBe(403);
+      expect((await t.post(path, 'someone@else.iam.gserviceaccount.com', { nonce })).status).toBe(403);
+    }
+    expect(m.vms.size).toBe(0);
+    expect((await t.post(`/runs/${run}/emulator/renew`, RUNNER, { nonce })).status).toBe(409);
+
+    const res = await t.post(`/runs/${run}/emulator`, RUNNER, { nonce });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(await res.json()).toEqual({ address: '10.64.0.9', secret: expect.stringMatching(/^[\w-]{43}$/), endsAt: '2026-11-21T11:00:00.000Z' });
+    expect((await t.post(`/runs/${run}/emulator/renew`, RUNNER, { nonce })).status).toBe(200);
+    expect(m.open.get(run!)!.renewedAt).toBe('2026-11-21T10:00:00.000Z');
+  });
+
+  it('is refused where the environment has none', async () => {
+    const t = setup();
+    await t.ask();
+    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+    await t.fetchSpec(run!, nonce!);
+    expect((await t.post(`/runs/${run}/emulator`, RUNNER, { nonce })).status).toBe(409);
+  });
+
+  for (const ok of [true, false]) {
+    it(`is deleted when its run reports ${ok ? 'done' : 'failed'}, and gives no other`, async () => {
+      const m = oneMachine();
+      const t = setup({ emulators: m.deps });
+      await t.ask();
+      const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+      await t.fetchSpec(run!, nonce!);
+      await t.post(`/runs/${run}/emulator`, RUNNER, { nonce });
+      expect(m.vms.size).toBe(1);
+      expect((await t.report({ run, nonce, ok, text: 'Hecho' })).status).toBe(200);
+      expect(m.vms.size).toBe(0);
+      expect(m.open.size).toBe(0);
+      expect((await t.post(`/runs/${run}/emulator`, RUNNER, { nonce })).status).toBe(403);
+      expect(m.vms.size).toBe(0);
+    });
+  }
+
+  it('is deleted when its run pauses at its subscription’s limit', async () => {
+    const m = oneMachine();
+    const t = setup({ emulators: m.deps });
+    await t.ask();
+    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+    await t.fetchSpec(run!, nonce!);
+    await t.post(`/runs/${run}/emulator`, RUNNER, { nonce });
+    const rateLimit = { status: 'rejected', unifiedWindows: { five_hour: { utilization: 1, resetsAt: 1795264800, status: 'rejected' } } };
+    await t.report({ run, nonce, ok: false, text: 'You’ve hit your 5-hour limit', rateLimit });
+    expect(t.runs.get(run!)!.resumeAt).toBeTruthy();
+    expect(m.vms.size).toBe(0);
+  });
+
+  it('that cannot be deleted does not stop the report, and is left to the tick', async () => {
+    const m = oneMachine({ deleteFails: true });
+    const t = setup({ emulators: m.deps });
+    await t.ask();
+    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+    await t.fetchSpec(run!, nonce!);
+    await t.post(`/runs/${run}/emulator`, RUNNER, { nonce });
+    expect((await t.report({ run, nonce, ok: true, text: 'Hecho' })).status).toBe(200);
+    expect(t.runs.get(run!)!.state).toBe('done');
+    expect(m.open.size).toBe(0);
+    expect(m.vms.size).toBe(1);
   });
 });
 

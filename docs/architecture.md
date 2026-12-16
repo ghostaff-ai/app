@@ -22,6 +22,9 @@ It describes the platform as built, plus the target where one is decided and not
   │ tick          Cloud Scheduler → POST /cron                                            │
   │ record store  Target: Forgejo on a VM, a repo per organisation, internal address only │
   └───────────────────────────────────────────────────────────────────────────────────────┘
+  ┌──────── a project of its own (ghostaff-emulators-<env>) ──────────────────────────────┐
+  │ emulators     temporary VMs, one per run that asks, with an Android phone running     │
+  └───────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 | Part | Code | Runs | Does |
@@ -34,6 +37,7 @@ It describes the platform as built, plus the target where one is decided and not
 | Database | `supabase/` | Supabase, Frankfurt | Auth, every organisation's operational data. The app writes only through `security definer` functions that check the caller |
 | Engine | `apps/engine` | Cloud Run service `engine` | Connects AI accounts and outside accounts into the vault, answers in the team chat, starts and receives agent runs, syncs the record on the tick. The only holder of the service-role key and the vault |
 | Runner | `apps/runner` | Cloud Run jobs `agent-runner` and `agent-runner-large` (one per size) | One agent run: fetches its spec from the engine once, clones the record and the agent's other repos, runs `claude -p`, pushes, reports |
+| Android emulator | `apps/engine/src/emulators.ts`, `scripts/emulator-image/` | A temporary Compute Engine VM per run, in `ghostaff-emulators-<env>` (beta only for now) | A phone an agent's run can use. See [An Android emulator for a run](#an-android-emulator-for-a-run) |
 | Sync | `apps/sync` | By hand | The record's `por-decidir/` into the database from a checkout. The engine's `recordSync.ts` does the same on the tick through GitHub's API |
 | Shared | `packages/shared` | Everywhere | Models, the record's file formats, the data services |
 | Harness | `packages/harness` | Engine (the runner's long jobs next) | Each AI maker's adapter behind one interface, for our own harness |
@@ -101,6 +105,15 @@ A run on our runner, end to end:
 7. **A limit never stops a run** ([multiple-ai-accounts.md](plans/ongoing/multiple-ai-accounts.md#a-limit-never-stops-a-run)). When Claude Code stops at the subscription's 5-hour or weekly limit, root saves, before the report, Claude Code's session files (redacted) and, for the record and each repo the agent writes, a snapshot commit of what it had not pushed in a git bundle, and sends them to `POST /runs/:id/resume-state` (the `run-transcripts` bucket, `<run>.resume-<n>.tar.gz`). The report then pauses the run instead of failing it: still `running`, with a nonce hash nobody holds. It starts again at once when another subscription has use left, or on the tick once one does (`resumeDue`, at the first reset at the latest), saying until when where people wait. The next execution fetches a fresh spec and the state (`POST /runs/:id/resume-state/read`), puts the repos back on their branches with the snapshot's files uncommitted, and runs `claude -p --resume <session>`; without a state it starts over, told so. One transcript per execution (`<run>.<n>.jsonl.gz`). Eight pauses and the run ends as a failure. A subscription Anthropic refuses before the run did anything (401 or 403: a revoked token, Claude Code turned off for the organisation's subscriptions) is marked `failing` with `refused`, skipped by runs for an hour (`chatStore.ts` `refusedLately`; the chat tries it last), and the run starts again at once on the next subscription; with none left it fails saying so.
 
 **The runner's image** (`apps/runner/Dockerfile`) is one for every agent and both sizes: the unmodified Claude Code on `node:22-slim`, with what a person's machine has for the record (git, Python 3 with PyYAML, jq, ripgrep), the Google Cloud CLI, and media for the agents that make audio or video (Órdago's La Mesa, Productor and Orgánico, and any agent's `~/outbox/` audio): ffmpeg and ffprobe, chromium headless with Liberation and colour-emoji fonts (its libraries also serve the headless Chrome Remotion downloads for itself), and uv, pinned, for the Python a repo pins for itself and scripts with inline dependencies. What uv and a repo's own installer download (Python 3.14, a venv, Remotion's `node_modules`) goes to `agente`'s home in that run, never into the image. One image rather than a media variant (decided 2026-11-27): media isn't tied to a size (La Mesa and Productor are `standard`, Orgánico `large`), so a variant would double the jobs or add a third column to choose them, for a cold start that grows by the image import only. `gh` is in it too, behind the runner's wrapper (pull requests, Desarrollo).
+
+### An Android emulator for a run
+
+A run of an agent with `agents.emulator` (off for all until someone turns it on) asks `POST /runs/:id/emulator`, with its nonce as for its tokens, and gets the address of a machine made for it and a secret that opens only that one ([android-emulator-for-agents.md](plans/ongoing/android-emulator-for-agents.md); the tools the agent drives it with are not built yet).
+
+- **The engine creates and deletes the machine; no agent has a permission on Compute Engine.** It may do only that, through a role of its own (`emulatorMachines`), and only in a project with nothing else in it, for the reason customers' accounts have theirs.
+- **The machine can reach the internet and nothing of ours**: no public address, no service account, private ranges refused on the way out, nothing allowed in. It starts from an image built by a script (`scripts/build-emulator-image.sh`), with the phone saved booted.
+- **It dies three ways**, because a forgotten one bills for ever: the engine deletes it when the run reports or pauses; Google deletes it at its own maximum (3 hours); and the tick deletes every machine whose run is over, or has not renewed it (`POST /runs/:id/emulator/renew`) for 15 minutes, as when it was killed. `emulator_machines` holds each one, written before the machine exists.
+- **An agent has 6 hours a day** (`take_emulator`, Madrid days); the last machine lives only for what is left. A budget on the project sends mail at 10, 18 and 20 € a month.
 
 ### Runs' transcripts
 

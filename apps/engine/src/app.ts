@@ -27,6 +27,7 @@ import { approveGuide, checkGuide, type GuideDeps, getGuide, guidedAccessUndo, g
 import { PHOTO_TOO_BIG } from './guideModel';
 import { mayStart, reportRun } from './jobs';
 import { runCheckDecisions, runGoogleToken, runRepoToken, runRecordToken, runSpec } from './runner';
+import { renewEmulator, runEmulator } from './emulators';
 import { callRunTool, listRunTools, MAX_TOOL_CALL_BYTES } from './runTools';
 import { MAX_TRANSCRIPT_BYTES, pastRuns, pastTranscript, runTranscript } from './transcripts';
 import { MAX_RESUME_STATE_BYTES, readResumeState, receiveResumeState } from './runResume';
@@ -383,6 +384,26 @@ export function createApp(deps: AppDeps) {
     const body = await c.req.json().catch(() => null);
     c.header('Cache-Control', 'no-store');
     return c.json(await runGoogleToken(deps.chat.jobs, caller, c.req.param('id'), body));
+  });
+
+  // A temporary machine with an Android emulator for this run (emulators.ts), and the run saying it is still there.
+  app.post('/runs/:id/emulator', async (c) => {
+    const reports = deps.reports;
+    const token = bearer(c.req.header('Authorization'));
+    const caller = reports && token ? await reports.callerFromToken(token, reports.audience) : null;
+    if (!reports || !caller || !deps.chat.jobs?.runner) return c.json({ error: 'unauthorized' }, 401);
+    const body = await c.req.json().catch(() => null);
+    c.header('Cache-Control', 'no-store');
+    return c.json(await runEmulator(deps.chat.jobs, caller, c.req.param('id'), body));
+  });
+
+  app.post('/runs/:id/emulator/renew', async (c) => {
+    const reports = deps.reports;
+    const token = bearer(c.req.header('Authorization'));
+    const caller = reports && token ? await reports.callerFromToken(token, reports.audience) : null;
+    if (!reports || !caller || !deps.chat.jobs?.runner) return c.json({ error: 'unauthorized' }, 401);
+    const body = await c.req.json().catch(() => null);
+    return c.json(await renewEmulator(deps.chat.jobs, caller, c.req.param('id'), body));
   });
 
   // The connected accounts' tools of a run (runTools.ts): the list and one call, as our runner's account with the
