@@ -27,6 +27,7 @@ function setup(
 ) {
   const levels = opts.levels ?? { ana: 'talk', bea: 'talk', carla: 'read' };
   const messages: ChatMessage[] = [];
+  const passedOn: boolean[] = [];
   const stored = new Map<string, { audio: Uint8Array; mimeType: string }>();
   const heard: Array<{ audio: Uint8Array; mimeType: string }> = [];
   // General, the people's chat, exists with the organisation (general-chat.md).
@@ -61,6 +62,7 @@ function setup(
         createdAt: new Date(2026, 10, 23, 10, messages.length).toISOString(),
       };
       messages.push(m);
+      passedOn.push(note.passedOn);
       return m;
     },
     async message(id) {
@@ -173,12 +175,12 @@ function setup(
       body: new Uint8Array([1, 2, 3]),
     });
   const voicePart = (m: ChatMessage) => m.parts.find((p) => p.type === 'voice') as unknown as VoicePart;
-  return { app, send, sent, sendTo, transcribe, messages, stored, heard, opened, asked, voicePart };
+  return { app, send, sent, sendTo, transcribe, messages, passedOn, stored, heard, opened, asked, voicePart };
 }
 
 describe('POST /agents/:id/voice-notes', () => {
   it('stores the audio and writes the note in the agent’s chat, still to be transcribed', async () => {
-    const { sent, stored, messages, opened, heard, voicePart } = setup();
+    const { sent, stored, messages, passedOn, opened, heard, voicePart } = setup();
     const message = await sent({ type: 'audio/mp4', body: new Uint8Array([7, 8, 9]) });
     expect(opened).toEqual(['20000000-0000-0000-0000-000000000001']);
     expect(message.threadId).toBe(CHAT);
@@ -195,6 +197,7 @@ describe('POST /agents/:id/voice-notes', () => {
     expect(stored.get(voicePart(message).path)!.mimeType).toBe('audio/mp4');
     expect(messages).toHaveLength(1);
     expect(heard).toHaveLength(0); // the transcript is the second call
+    expect(passedOn).toEqual([false]);
   });
 
   it('names the file by the audio’s bare type, and drops a duration that makes no sense', async () => {

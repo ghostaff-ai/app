@@ -165,6 +165,13 @@ describe('what a linked person sends', () => {
     expect(kicked).toHaveLength(1);
   });
 
+  it('marks all of it as passed on: none of it is surely the person’s own words', async () => {
+    const media = { '1003383421387256': { bytes: new Uint8Array([0xff, 0xd8]), mediaType: 'image/jpeg' }, '1288937135452419': { bytes: new Uint8Array([1]), mediaType: 'audio/ogg' } };
+    const { post, passedOn } = setup({ links: anaLinked(), media });
+    for (const kind of ['forwarded-text', 'image', 'voice']) await post(fixture(kind));
+    expect(passedOn).toEqual([true, true, true]);
+  });
+
   it('turns a place and a contact into text', async () => {
     const { post, messages } = setup({ links: anaLinked() });
     await post(fixture('location'));

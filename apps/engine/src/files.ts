@@ -30,8 +30,11 @@ export interface FileStore {
   put(path: string, bytes: Uint8Array, mediaType: string): Promise<void>;
   get(path: string): Promise<Uint8Array>;
   remove(path: string): Promise<void>;
-  /** Writes the person's message, signed with their name in the organisation. */
-  addMessage(m: { id: string; threadId: string; orgId: string; userId: string; parts: MessagePart[] }): Promise<ChatMessage>;
+  /**
+   * Writes the person's message, signed with their name in the organisation. `passedOn`: whether it was shared or
+   * sent from outside the app, so its words may not be the person's own (messages.passed_on).
+   */
+  addMessage(m: { id: string; threadId: string; orgId: string; userId: string; passedOn: boolean; parts: MessagePart[] }): Promise<ChatMessage>;
   quotePart(messageId: string, threadId: string): Promise<MessagePart | null>;
 }
 
@@ -124,6 +127,7 @@ export async function sendFile(
       threadId: thread.id,
       orgId: thread.orgId,
       userId,
+      passedOn: false,
       parts: [...(quote ? [quote] : []), part, ...(caption ? [{ type: 'text', text: caption }] : [])],
     });
   } catch (e) {
@@ -158,7 +162,7 @@ export function supabaseFileStore(admin: SupabaseClient): FileStore {
       if (memberError) throw memberError;
       const { data, error } = await admin
         .from('messages')
-        .insert({ id: m.id, thread_id: m.threadId, org_id: m.orgId, author_kind: 'person', author_user: m.userId, author_name: (member?.display_name as string | undefined) ?? '', parts: m.parts })
+        .insert({ id: m.id, thread_id: m.threadId, org_id: m.orgId, author_kind: 'person', author_user: m.userId, author_name: (member?.display_name as string | undefined) ?? '', passed_on: m.passedOn, parts: m.parts })
         .select(MESSAGE_COLUMNS)
         .single();
       if (error) throw error;

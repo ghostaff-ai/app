@@ -1,8 +1,8 @@
 # Learning from finished work: a person's correction becomes a lesson the agent keeps
 
 **Priority:** medium — a correction the agent fails to note is made again by the same person; agents already note many on their own, so this is the net under that
-**Gate:** decision:Álvaro, after reading the trial, on building slice 2 (the chat) before switching anything on (recheck 2026-12-23)
-**Next:** with his yes, build slice 2; then set `LESSON_REVIEWS` to `ghostaff ordago` for beta in `scripts/env.sh`
+**Gate:** decision:Álvaro, after reading new test lessons with slice 2, on switching both on (recheck 2026-12-23)
+**Next:** run `soundsLikeCorrection`, `evidenceOf`, `lessonPrompt` and `checkLesson` over past chat messages with nothing written, and show him the lessons; with his yes, set `LESSON_REVIEWS` to `ghostaff ordago` for beta in `scripts/env.sh`
 
 **Goal:** when a person corrects an agent, the agent does it right next time without being told again, on any AI maker, and nobody outside the organisation can teach it anything. It is step 5 of [own-harness.md](own-harness.md).
 
@@ -30,10 +30,10 @@ The engine spots a correction without a model. Half an hour later, if the agent 
 | Signal | Slice |
 |---|---|
 | An answer to a decision or a tray item that carries the person's words (`answers.note`), yes or no. The app already counts that as a correction | 1 |
-| In the agent's own chat: a person stops a reply and writes again, or their message right after a reply matches a short list of correcting phrases («así no», «te dije», «la próxima vez», «siempre», «nunca») | 2 |
+| In the agent's own chat: a person stops a reply and writes again, or their message after something the agent said matches a list of correcting phrases, in Spanish and English (`soundsLikeCorrection`: «así no», «la próxima vez», and the polite ones the trial showed, «es mejor…», «lo más importante es…», «¿puedes utilizar…?») | 2 |
 | A long job with no correction | 3, only if the numbers ask for it |
 
-**What does not:** a plain OK or no; an answer to an open question (`to_do`) or to a rule (`regla`); an answer taken back; General, a draft's conversation, an agent brought into another's chat; imported messages; what an agent, a routine or an outside event says; `ordago_job` agents, which don't read this memory.
+**What does not:** a plain OK or no; an answer to an open question (`to_do`) or to a rule (`regla`); an answer taken back; General, a draft's conversation, an agent brought into another's chat, or a message that calls somebody else by @; a tap on an answer the agent wrote (`quick_replies`); imported messages; what an agent, a routine or an outside event says; `ordago_job` agents, which don't read this memory.
 
 **2. Cap and stop.** Signals wait 30 minutes, until no reply or run of that agent is going; one person's are reviewed together. If any file of the agent's own memory changed after the correction, no review: it noted it itself. At most **3 reviews per agent and 20 per organisation a Madrid day**, held in the database function that claims them, so two ticks cannot pass the cap. After 5 reviews in a row with nothing to keep, that agent rests 7 days, and then counts from zero. A person still answering is waited for, three hours at most, so one sitting is one review. A signal that spends no turn (noted by the agent, or not usable) does not count in the caps. None starts while every AI account is at its limit; a signal older than 3 days is dropped. A turn reads about 5,000 tokens at most and writes a few hundred.
 
@@ -41,8 +41,8 @@ The engine spots a correction without a model. Half an hour later, if the agent 
 
 - **Given:** the person's own words (the answer's note; in slice 2 their message and up to five of their own before it that day, 4,000 characters in all), who and when, the decision's `tipo` or the tray's name, yes or no, and the current `lecciones.md`.
 - **Never given:** the agent's reply, the decision's question and context, a run's transcript, tool results, files, quotes, forwarded messages, links, or the rest of its memory. Any of them can carry a mail or a web page.
-- **Things people pass on look like their own words today**: a share from the phone and a WhatsApp or Instagram message are stored as plain text or a voice note from that person. Slice 2 first adds `messages.passed_on`, set in `deliverToAgent` (`shares.ts`) and by the channels' voice notes (`channels/inbox.ts`); those are never evidence. Slice 1 does not need it: a note is written in the answer box.
-- **What is left:** a person pasting an outsider's text as their own. Words over 1,500 characters, or with a link or an address, are not evidence. A short paste can still get through; it stays in one agent's memory, signed and visible.
+- **Things people pass on look like their own words today**: a share from the phone and a WhatsApp or Instagram message are stored as plain text or a voice note from that person. So `messages.passed_on` says it: true in `deliverToAgent` (`shares.ts`), for the channels' voice notes (`channels/inbox.ts`) and for a forward; false for what is written, recorded or captioned in the app. Only an explicit false is evidence: what was imported or stored before the column says nothing, and counts as passed on. Slice 1 does not need it: a note is written in the answer box.
+- **What is left:** a person pasting an outsider's text as their own. Words over 1,500 characters, with a link or an address, or that read as a paste (a quoted line, a mail's headers), are not evidence. A short paste can still get through; it stays in one agent's memory, signed and visible.
 
 The cost: a correction that makes no sense without the agent's reply («no, la otra») teaches nothing. The agent itself, which saw both, is still told to note it.
 
@@ -57,7 +57,7 @@ The prompt asks for a lesson only when the person said how the work should be do
 
 **6. Only reviews and people add lines**, so a lesson always has a person behind it. The chat's memory tools may only remove lines there, for «olvídalo». The record's hook refuses a run's push that touches the file, and `memoryGuide` says so. On a record kept on GitHub (Órdago) no hook exists: there it is only an instruction.
 
-**7. Approval, seeing it, undoing it.** No approval card. The agent posts in its own chat: «Me lo apunto para la próxima: informes de ventas en tres líneas y sin tablas. [Ver](…)», at level `informa`, so no phone rings. To undo: an owner opens the note (correct it, or go back a version), or anyone who talks to the agent tells it to forget it. Each lesson is one commit, so going back removes exactly that one. The same correction is never reviewed twice, so a forgotten lesson does not return by itself.
+**7. Approval, seeing it, undoing it.** No approval card. The agent posts in its own chat: «Me lo apunto para la próxima: informes de ventas en tres líneas y sin tablas. [Ver](…)», at level `informa`, so no phone rings. To undo: an owner opens the note (correct it, or go back a version), or anyone who talks to the agent tells it to forget it. Each lesson is one commit, so going back removes exactly that one. The same correction is never reviewed twice, nor read again beside a later one, so a forgotten lesson does not return by itself.
 
 **8. Duplicates and contradictions.** Already there in other words: nothing. It contradicts a line: the new one replaces it and the chat says what it replaced and whose it was.
 
@@ -78,14 +78,15 @@ A job already ends by writing down what it learnt. Its transcript mixes our work
 ## Slices
 
 1. **Answers with words**, for Ghostaff and Órdago: decisions 2 to 13 over `answers`. No app change. The smallest: the words are surely a person's, and it needs no phrase list. *Built, off in both environments until Álvaro has read the test lessons.*
-2. **Corrections in the chat**: `messages.passed_on`, the phrase list, the stopped reply. It was to wait for two weeks of slice 1's lessons; the trial below says slice 1 alone would give almost none.
+2. **Corrections in the chat**: `messages.passed_on`, the phrase list, the stopped reply. It was to wait for two weeks of slice 1's lessons; the trial below says slice 1 alone would give almost none. *Built (Álvaro's yes, 2026-12-16), off in both environments: the two are switched on together.*
 3. **Long jobs**, only if the count above says so.
 
-## Left of slice 1
+## Left of slices 1 and 2
 
-- [x] **The trial** (2026-12-16, on real texts with nothing written). Only 4 answers with words exist in both organisations, of the 25 in Órdago's history since 7 November; none gave a lesson, rightly. 14 of Álvaro's own messages to agents in the chat gave 3 lessons (2 left, as one replaced another), all about how to do the work, none invented. One message that asked an agent to judge each item and work in batches gave none, though it arguably should have. **Corrections are made in the chat**, so slice 2 is where the lessons are.
+- [x] **The trial** (2026-12-16, on real texts with nothing written). Only 4 answers with words exist in both organisations, of the 25 in Órdago's history since 7 November; none gave a lesson, rightly. 14 of Álvaro's own messages to agents in the chat gave 3 lessons (2 left, as one replaced another), all about how to do the work, none invented. One message that asked an agent to judge each item and work in batches gave none, though it arguably should have. **Corrections are made in the chat**, so slice 2 is where the lessons are. They are often polite and long, which the first five phrases would have missed: the list is wider, and the prompt now counts a standing way of working said politely or about the work in hand.
+- [ ] **A second trial**, with slice 2's phrases and prompt over past chat messages, nothing written, for Álvaro to read.
 - [ ] Switch it on for Ghostaff and Órdago on beta (`LESSON_REVIEWS` in `scripts/env.sh`: slugs or ids separated by spaces, since the deploy splits on commas).
-- [ ] Two weeks on, count how many lessons are still there uncorrected: what decides slice 2.
+- [ ] Two weeks on, count how many lessons are still there uncorrected, and how many reviews of a message gave nothing (`lesson_reviews`): too many means a narrower phrase list, since five in a row rest the agent a week.
 
 How it works is in [architecture.md](../../architecture.md), «A person's correction becomes a lesson».
 

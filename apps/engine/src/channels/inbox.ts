@@ -205,7 +205,7 @@ async function store(
       return 'este audio no lo sé leer';
     }
     const threadId = await deps.files.chat.chat.agentChat(agent.id);
-    const message = await keepNote(voice, { userId, orgId: agent.orgId, threadId, audio: got.bytes, mimeType, durationMs: null });
+    const message = await keepNote(voice, { userId, orgId: agent.orgId, threadId, audio: got.bytes, mimeType, durationMs: null, passedOn: true });
     await deps.files.chat.chat.touchThread(threadId);
     return { threadId, messageId: message.id };
   }

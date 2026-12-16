@@ -18,6 +18,7 @@ function setup(levels: Record<string, Level> = { ana: 'talk', bea: 'read' }) {
   const messages: ChatMessage[] = [];
   const stored = new Map<string, Uint8Array>();
   const asked: ModelTurn[][] = [];
+  const passedOn: boolean[] = [];
   const threads: ChatThreadHead[] = [
     { id: GENERAL, orgId: ORG, agentId: null, title: 'General' },
     { id: CHAT, orgId: ORG, agentId: AGENT, title: 'Secretaría' },
@@ -29,6 +30,7 @@ function setup(levels: Record<string, Level> = { ana: 'talk', bea: 'read' }) {
     addMessage: async (m) => {
       const msg: ChatMessage = { id: m.id, threadId: m.threadId, authorKind: 'person', authorUserId: m.userId, authorAgentId: null, authorName: 'Ana', parts: m.parts, state: 'done', steps: [], createdAt: new Date(2026, 10, 26, 10, messages.length).toISOString() };
       messages.push(msg);
+      passedOn.push(m.passedOn);
       return msg;
     },
     quotePart: async () => null,
@@ -92,20 +94,22 @@ function setup(levels: Record<string, Level> = { ana: 'talk', bea: 'read' }) {
       },
       body: o.body ?? new Uint8Array([1, 2, 3]),
     });
-  return { app, send, messages, stored, asked };
+  return { app, send, messages, passedOn, stored, asked };
 }
 
 const doc = (m: ChatMessage) => m.parts.find((p) => p.type === 'document') as MessagePart & { path: string; name: string; size: number; mediaType: string };
 
 describe('POST /threads/:id/files', () => {
   it('stores a document in General with its caption, and nobody answers it', async () => {
-    const { send, stored, asked } = setup();
+    const { send, stored, asked, passedOn } = setup();
     const res = await send(GENERAL, { caption: 'El presupuesto de la feria' });
     expect(res.status).toBe(201);
     const { message, replied } = (await res.json()) as { message: ChatMessage; replied: boolean };
     expect(doc(message)).toMatchObject({ name: 'presupuesto feria.pdf', mediaType: 'application/pdf', size: 3 });
     expect(doc(message).path).toBe(`${ORG}/${GENERAL}/${message.id}/presupuesto-feria.pdf`);
     expect(message.parts[1]).toEqual({ type: 'text', text: 'El presupuesto de la feria' });
+    // Its caption is written here, so it is the person's own.
+    expect(passedOn).toEqual([false]);
     expect(stored.size).toBe(1);
     expect(replied).toBe(false);
     expect(asked).toEqual([]);

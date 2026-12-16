@@ -65,6 +65,7 @@ export function setup(o: Setup = {}) {
     { orgId: PERSONAL, name: 'Personal', personal: true, mainAgentId: DIRECCION },
   ];
   const messages: ChatMessage[] = [];
+  const passedOn: boolean[] = [];
   const files = new Map<string, Uint8Array>();
   const audio = new Map<string, Uint8Array>();
   const asked: ModelTurn[][] = [];
@@ -95,6 +96,7 @@ export function setup(o: Setup = {}) {
     addMessage: async (m) => {
       const msg = person(m);
       messages.push(msg);
+      passedOn.push(m.passedOn);
       return msg;
     },
     quotePart: async () => null,
@@ -106,6 +108,7 @@ export function setup(o: Setup = {}) {
     addVoiceNote: async (n) => {
       const msg = person({ ...n, parts: [n.part] });
       messages.push(msg);
+      passedOn.push(n.passedOn);
       return msg;
     },
     quotePart: async () => null,
@@ -226,7 +229,7 @@ export function setup(o: Setup = {}) {
   const replyFor = (req: ReplyRequest, token = 'engine-id-token') =>
     app.request('/internal/channel-reply', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(req) });
   const batchDeps = { files: { chat: { chat, flushMs: 0, writerFor: async () => write, toolsFor: async () => NO_TOOLS }, files: fileStore, limiter: new NoteLimiter({ max: 60 }) }, voice: { chat: { chat, flushMs: 0, writerFor: async () => write, toolsFor: async () => NO_TOOLS }, voice, transcriber: { transcribe }, limiter: new NoteLimiter() } };
-  return { app, post, replyFor, messages, files, audio, asked, sentTexts, read, kicked, downloads, links, batchDeps };
+  return { app, post, replyFor, messages, passedOn, files, audio, asked, sentTexts, read, kicked, downloads, links, batchDeps };
 }
 
 /** Just after the fake chat's messages: a note written there is still being transcribed. */
