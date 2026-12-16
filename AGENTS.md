@@ -52,6 +52,14 @@ Commands from the repo root: `pnpm check` (typecheck + unit tests), `pnpm pr:lan
 administrator, through Supabase's APIs with the service-role key from Secret Manager: read freely, change only on a founder's word), `pnpm app:start` / `pnpm app:web` (Metro on the first free port of 8083, 8093 … 8173, from
 `scripts/metro-port.sh`; never a bare `expo start`). Setup is in the [README](README.md#setup).
 
+## We build our own harness
+
+**Ghostaff's agents run on a harness of our own, with any AI maker behind it** (Álvaro, 2026-12-16; [own-harness](docs/decisions/own-harness.md)). A harness is the loop between the model and its tools. It replaces «Claude only for now». What exists and what comes next is in [the plan](docs/plans/ongoing/own-harness.md): chat first, then long jobs.
+
+- **Don't embed or propose another vendor's harness** (Hermes, Codex, an agent framework). They are a yardstick and something to read, never a dependency.
+- **Claude Code stays for Claude subscriptions**, unmodified, the only way Anthropic's terms leave for them, and for every long job until our harness does as well on the same real jobs.
+- **Design nothing that works only with Claude.** Memory, how-tos, permissions, approvals and transcripts live in the engine, the database and the record, never in a harness or a maker's adapter.
+
 ## Rules for the code
 
 1. **Screens never talk to the database.** All data goes through `@ghostaff/shared/services`; sign-in goes

@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-16): an organisation that has only OpenAI must be able to use Ghostaff
 **Gate:** none
-**Next:** step 3: the long-job loop in the runner, tried against Claude Code on the same jobs
+**Next:** step 2: move the chat's loop into `apps/engine/src/harness/` and add the OpenAI adapter (branch `feat/own-harness-openai`)
 
 **Goal:** every agent, chatting or on a long job, runs on whichever AI account its organisation connected. The why is in [own-harness](../../decisions/own-harness.md).
 
@@ -12,7 +12,7 @@
 |---|---|---|
 | Claude subscription | Claude Code, our prompt, its tools off | Claude Code |
 | Claude key or Google Cloud | our loop | today none; our loop from step 4 |
-| OpenAI key | our loop from step 2 | our loop from step 4 |
+| OpenAI key | today none; our loop from step 2 | our loop from step 4 |
 | Other makers | later, an adapter each | the same adapter |
 
 ## Steps

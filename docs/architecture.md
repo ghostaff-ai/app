@@ -53,6 +53,8 @@ Until they move, Órdago's agents run in `ghostaff-ai/agents`: Claude Code in a 
 
 ## How an agent works
 
+**Where this is going: our own harness, with any AI behind it** (Álvaro, 2026-12-16; [own-harness](decisions/own-harness.md), [plan](plans/ongoing/own-harness.md)). What follows is today: chat on an Anthropic key or Google Cloud runs on our own loop (`streamWith`, `apps/engine/src/chatStore.ts`), and everything on a Claude subscription, every long job included, on the unmodified Claude Code. An OpenAI key can be saved and no agent uses it yet.
+
 An agent row says how it runs (`agents.runner`):
 
 | Runner | Where it thinks | Its AI | Its tools | Used by |

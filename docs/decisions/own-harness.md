@@ -27,6 +27,7 @@ Both stay useful as a yardstick and to read: how they summarise a long conversat
 
 ## What this binds
 
+- `AGENTS.md` («We build our own harness») says it to every session; change both together.
 - The loop stays small. What belongs to the product (a permission, an approval, a memory) goes in the engine's tools, not in the loop or in a maker's adapter.
 - An adapter translates and nothing else. A feature only one maker has is optional, never required.
 - Data leaves Europe with a key of Anthropic or OpenAI; the connect screen says so (invariant 2).
