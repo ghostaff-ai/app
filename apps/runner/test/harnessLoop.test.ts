@@ -1,7 +1,7 @@
 import { AiFailure, type Answer, type Maker, type ToolResult } from '@ghostaff/harness';
 import { NO_TOKENS } from '@ghostaff/shared';
 import { describe, expect, it } from 'vitest';
-import { type Job, RETRY_MS, runJob, type Session } from '../src/harness/loop';
+import { type Job, MAX_PICTURE_CHARS, RETRY_MS, runJob, type Session } from '../src/harness/loop';
 import { endingOf, resultOf, usageOf } from '../src/lib';
 import { hitLimit, sessionIdOf } from '../src/resume';
 
@@ -81,6 +81,33 @@ describe('a long job’s loop', () => {
     expect(r.said[1]![0]).toMatch(/^haz esto[\s\S]*mis notas$/);
     expect(resultOf(r.last).text).toBe('Hecho.');
     expect(usageOf(r.last).usage).toMatchObject({ input_tokens: 520 });
+  });
+
+  it('keeps what it was told when it carried on, once it summarises', async () => {
+    const before: Session = { id: ID, model: 'm', prompt: 'haz esto', saved: ['lo de antes'] };
+    const r = await play([{ calls: ['Bash'], tokens: 500 }, { text: 'mis notas' }, { text: 'Hecho.' }], { contextLimit: 100, session: before, prompt: 'ahora pregunta antes' });
+    expect(r.said[1]![0]).toMatch(/^haz esto[\s\S]*ahora pregunta antes[\s\S]*mis notas$/);
+    expect(r.saved?.prompt).toBe('haz esto');
+  });
+
+  it('cuts a round’s results to the room left and summarises, so the summary can still be asked for', async () => {
+    const run = async () => ({ content: 'x'.repeat(60_000), isError: false });
+    const r = await play([{ calls: ['A', 'B', 'C', 'D'], tokens: 139_000 }, { text: 'mis notas' }, { text: 'Hecho.' }], { tools: { specs: [], run } });
+    expect(r.ok).toBe(true);
+    const given = r.said[0]!.filter((m) => (m as ToolResult).id) as ToolResult[];
+    expect(given).toHaveLength(4);
+    expect(given.reduce((n, g) => n + g.content.length, 0)).toBeLessThan(41_000 * 2.5 + 400);
+    expect(r.said[1]![0]).toContain('mis notas');
+  });
+
+  it('starts over from its notes when its pictures weigh too much, and says which it leaves out', async () => {
+    const picture = { mediaType: 'image/png' as const, data: 'x'.repeat(MAX_PICTURE_CHARS * 0.8) };
+    const run = async () => ({ content: 'foto', isError: false, images: [picture] });
+    const r = await play([{ calls: ['A', 'B', 'C'] }, { text: 'mis notas' }, { text: 'Hecho.' }], { tools: { specs: [], run } });
+    const given = r.said[0]!.filter((m) => (m as ToolResult).id) as ToolResult[];
+    expect(given.map((g) => g.images?.length ?? 0)).toEqual([1, 1, 0]);
+    expect(given[2]!.content).toContain('sin enseñar');
+    expect(r.said[1]![0]).toContain('mis notas');
   });
 
   it('asks again when the maker is busy or down, and at the end says it is a limit', async () => {

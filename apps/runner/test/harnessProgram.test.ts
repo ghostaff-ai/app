@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MCP_SERVER_NAME, serveAccountTools } from '../src/accountTools';
 import { mcpServersConfig } from '../src/browser';
 import { type AiKey, serveKeyProxy } from '../src/claudeProxy';
-import { agentEnv, claudeArgs, resultOf } from '../src/lib';
+import { agentEnv, claudeArgs, programOf, resultOf } from '../src/lib';
 import { sessionIdOf } from '../src/resume';
 
 // A whole job on our own harness, as main.ts runs it: the program, root's proxy, the accounts' tools and each
@@ -68,6 +68,14 @@ afterEach(async () => {
   rmSync(home, { recursive: true, force: true });
 });
 
+it('is what root starts for a run on an AI key, where the image has it, and Claude Code on a subscription', () => {
+  const [tsx, program] = programOf({ ai: { provider: 'anthropic', key: KEY } });
+  const here = (p: string) => p.replace('/opt/runner/', at('../../../'));
+  expect([tsx, program!].map((p) => existsSync(here(p)))).toEqual([true, true]);
+  expect(here(program!)).toBe(at('../src/harness/main.ts'));
+  expect(programOf({})).toEqual(['claude']);
+});
+
 describe.each([
   ['anthropic', 'claude-opus-5-5', anthropic],
   ['openai', 'gpt-6.2-sol', openai],
@@ -98,7 +106,7 @@ describe.each([
         const child = spawn(
           at('../node_modules/.bin/tsx'),
           [at('../src/harness/main.ts'), ...claudeArgs({ model, tools: ['Bash', 'Read'], maxTurns: 5 }, config, [MCP_SERVER_NAME]), ...more],
-          { cwd: join(home, 'registro'), env: { ...agentEnv(proxy, home, null, null, [], null, true), PATH: process.env.PATH } },
+          { cwd: join(home, 'registro'), env: { ...agentEnv(proxy, home, null, null, [], null, true), PATH: process.env.PATH, OPENAI_ORG_ID: 'org-de-un-secreto' } },
         );
         let out = '';
         let err = '';
@@ -119,6 +127,9 @@ describe.each([
     expect(got).toHaveLength(3);
     expect(got[0]!.body).toContain('Regla de la casa.');
     expect(got[0]!.headers[provider === 'openai' ? 'authorization' : 'x-api-key']).toContain(KEY);
+    // A secret of the organisation's is for its commands, not for the AI's own library.
+    expect(JSON.stringify(got[0]!.headers)).not.toContain('org-de-un-secreto');
+    expect(got[1]!.body).toContain('org-de-un-secreto');
     expect(got[1]!.body).toContain('listo');
     expect(got[1]!.body).not.toContain('GHOSTAFF_AI_TOKEN');
     expect(got[2]!.body).toContain('dos correos');

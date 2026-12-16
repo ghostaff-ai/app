@@ -64,6 +64,24 @@ describe('the proxy that holds the Claude token (claudeProxy.ts)', () => {
     }
   });
 
+  it('breaks off when Anthropic does, instead of leaving the answer open', async () => {
+    const api = createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write('data: {}\n\n', () => setTimeout(() => res.destroy(), 50));
+    });
+    await new Promise<void>((ok) => api.listen(0, '127.0.0.1', ok));
+    const errors: unknown[] = [];
+    const proxy = await serveClaudeProxy(TOKEN, (e) => errors.push(e), `http://127.0.0.1:${(api.address() as AddressInfo).port}`);
+    try {
+      const res = await fetch(`${proxy.url}/v1/messages`, { method: 'POST', headers: { Authorization: `Bearer ${proxy.placeholder}` }, body: '{}' });
+      await expect(res.text()).rejects.toThrow();
+      expect(errors).toHaveLength(1);
+    } finally {
+      proxy.close();
+      api.close();
+    }
+  });
+
   it('says Anthropic could not be reached as an API error, and tells root why', async () => {
     const errors: unknown[] = [];
     const proxy = await serveClaudeProxy(TOKEN, (e) => errors.push(e), 'http://127.0.0.1:9');

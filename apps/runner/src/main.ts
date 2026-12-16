@@ -43,6 +43,7 @@ import {
   accountRefused,
   agentEnv,
   claudeArgs,
+  programOf,
   cloneArgs,
   crashText,
   credentialKeyOf,
@@ -76,8 +77,6 @@ import {
 const METADATA_IDENTITY = 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity';
 const HELPER = '/opt/runner/apps/runner/src/credential-helper.mjs';
 const AGENT_USER = 'agente';
-/** Our own harness (src/harness), in Claude Code's place for a run on an organisation's AI key: the same arguments and the same stream-json. */
-const OWN_HARNESS = ['/opt/runner/apps/runner/node_modules/.bin/tsx', '/opt/runner/apps/runner/src/harness/main.ts'] as const;
 
 const run = process.env.GHOSTAFF_RUN ?? '';
 const nonce = process.env.GHOSTAFF_NONCE ?? '';
@@ -322,7 +321,7 @@ function runClaude(
     const written = append && existsSync(transcriptFile) ? statSync(transcriptFile).size : 0;
     const fd = openSync(transcriptFile, append ? 'a' : 'w', 0o600);
     const sink = transcriptSink((text) => writeSync(fd, text), Math.max(0, MAX_TRANSCRIPT_BYTES - written));
-    const [program, ...before] = spec.ai ? OWN_HARNESS : (['claude'] as const);
+    const [program, ...before] = programOf(spec);
     const child = spawn(program, [...before, ...args], {
       uid: ids.uid,
       gid: ids.gid,

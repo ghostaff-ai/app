@@ -5,7 +5,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { Picture, ToolSpec } from '@ghostaff/harness';
 import { convert } from 'html-to-text';
 import type { Skill } from './instructions';
@@ -159,12 +159,17 @@ export interface ToolsContext {
 
 /** The built-in tools whose names are in `allowed`. A name that is not one of ours is simply not there. */
 export function builtInTools(ctx: ToolsContext, allowed: string[]): JobTools {
-  let cwd = ctx.cwd;
+  let last = ctx.cwd;
+  /** The folder it is in, or the job's own once that one is gone (a worktree it removed). */
+  const here = () => {
+    if (!exists(last)?.isDirectory()) last = ctx.cwd;
+    return last;
+  };
   /** Files it has read, and when they had last changed: an edit needs to know what it changes. */
   const seen = new Map<string, number>();
   const pathOf = (p: string) => {
     const full = p.replace(/^~(?=\/|$)/, ctx.home);
-    return isAbsolute(full) ? resolve(full) : resolve(cwd, full);
+    return isAbsolute(full) ? resolve(full) : resolve(here(), full);
   };
   const known = (path: string) => {
     const at = seen.get(path);
@@ -176,9 +181,17 @@ export function builtInTools(ctx: ToolsContext, allowed: string[]): JobTools {
     writeFileSync(path, content);
     seen.set(path, statSync(path).mtimeMs);
   };
-  /** ripgrep: 1 is «nothing found», not a failure. */
-  const rg = async (args: string[], signal?: AbortSignal) => {
-    const ran = await exec('rg', args, { cwd, env: ctx.env, timeoutMs: 60_000, ...(signal ? { signal } : {}) });
+  /**
+   * ripgrep over `path`; 1 is «nothing found», not a failure. It runs in that folder, since it reads a pattern with a
+   * folder in it (`src/*.ts`) from where it runs. A pattern also brings back what .gitignore leaves out: node_modules
+   * stays out by name.
+   */
+  const rg = async (args: string[], glob: string | undefined, path: string, signal?: AbortSignal) => {
+    const st = exists(path);
+    if (!st) throw new ToolError(`No existe ${path}.`);
+    const folder = st.isDirectory() ? path : dirname(path);
+    const globs = ['--glob', '!.git', ...(glob ? ['--glob', glob, '--glob', '!node_modules'] : [])];
+    const ran = await exec('rg', ['--hidden', ...globs, ...args, '--', path], { cwd: folder, env: ctx.env, timeoutMs: 60_000, ...(signal ? { signal } : {}) });
     if (ran.timedOut) throw new ToolError('La búsqueda ha tardado demasiado: acótala.');
     if (ran.code !== 0 && ran.code !== 1) throw new ToolError(ran.out.trim() || `rg ha fallado (${ran.code}).`);
     return ran.out.trimEnd();
@@ -197,7 +210,7 @@ export function builtInTools(ctx: ToolsContext, allowed: string[]): JobTools {
         const command = text(input, 'command');
         let why: string | null;
         try {
-          why = ctx.guard(command, cwd);
+          why = ctx.guard(command, here());
         } catch (e) {
           why = `no se ha podido comprobar (${e instanceof Error ? e.message : 'error'}).`;
         }
@@ -206,14 +219,15 @@ export function builtInTools(ctx: ToolsContext, allowed: string[]): JobTools {
         const at = join(dir, 'cwd');
         try {
           const ran = await exec('bash', ['-c', `trap 'pwd -P > "${at}"' EXIT\n${command}\n`], {
-            cwd,
+            cwd: here(),
             env: ctx.env,
             timeoutMs: count(input, 'timeout', 1000, BASH_MAX_MS) ?? BASH_DEFAULT_MS,
             ...(signal ? { signal } : {}),
           });
           const now = exists(at) ? readFileSync(at, 'utf8').trimEnd() : '';
-          if (now && exists(now)?.isDirectory()) cwd = now;
-          const out = ran.out.trimEnd();
+          if (now && exists(now)?.isDirectory()) last = now;
+          const gone = last;
+          const out = `${ran.out.trimEnd()}${here() === gone ? '' : `\n[${gone} ya no existe: sigues en ${last}]`}`.trim();
           if (ran.timedOut) return { content: `${out}\n[Parado: no ha acabado a tiempo.]`.trim(), isError: true };
           if (ran.code !== 0) return { content: `${out}\n[Código de salida ${ran.code ?? 'desconocido'}]`.trim(), isError: true };
           return out || '(sin salida)';
@@ -287,10 +301,11 @@ export function builtInTools(ctx: ToolsContext, allowed: string[]): JobTools {
       },
     },
     Glob: {
-      description: 'Finds files by name, such as `**/*.md`, the most recently changed first. Leaves out what .gitignore does.',
+      description: 'Finds files by name, such as `**/*.md`, the most recently changed first. Leaves out node_modules.',
       input_schema: object({ pattern: str('The pattern'), path: str('Where to look; the current folder by default') }, ['pattern']),
       async run(input, signal) {
-        const out = await rg(['--files', '--hidden', '--sortr', 'modified', '--glob', text(input, 'pattern'), '--glob', '!.git', '--', pathOf(optional(input, 'path') ?? '.')], signal);
+        const { folder, glob } = placed(text(input, 'pattern').replace(/^~(?=\/)/, ctx.home), pathOf(optional(input, 'path') ?? '.'));
+        const out = await rg(['--files', '--sortr', 'modified'], glob, folder, signal);
         return out ? firstLines(out, 100) : 'Ningún fichero.';
       },
     },
@@ -317,17 +332,21 @@ export function builtInTools(ctx: ToolsContext, allowed: string[]): JobTools {
           const n = count(input, f, 0, 100);
           return n === undefined || mode !== 'content' ? [] : [f, String(n)];
         });
-        const glob = optional(input, 'glob');
+        const path = pathOf(optional(input, 'path') ?? '.');
+        const given = optional(input, 'glob');
+        const glob = given && isAbsolute(given) ? `/${relative(path, given)}` : given;
+        if (glob?.startsWith('/..') || glob?.startsWith('..')) throw new ToolError('`glob` tiene que quedar dentro de `path`.');
         const out = await rg(
           [
-            '--hidden', '--glob', '!.git', '--max-columns', '500', '--max-columns-preview',
+            '--max-columns', '500', '--max-columns-preview',
             ...(mode === 'content' ? ['--line-number', '--with-filename'] : mode === 'count' ? ['--count', '--with-filename'] : ['--files-with-matches']),
             ...around,
             ...(input['-i'] === true ? ['--ignore-case'] : []),
             ...(input.multiline === true ? ['--multiline', '--multiline-dotall'] : []),
-            ...(glob ? ['--glob', glob] : []),
-            '--regexp', text(input, 'pattern'), '--', pathOf(optional(input, 'path') ?? '.'),
+            '--regexp', text(input, 'pattern'),
           ],
+          glob,
+          path,
           signal,
         );
         return out ? firstLines(out, count(input, 'head_limit', 1, 2000) ?? 250) : 'Nada.';
@@ -398,6 +417,15 @@ export function builtInTools(ctx: ToolsContext, allowed: string[]): JobTools {
       }
     },
   };
+}
+
+/** A pattern that leaves the folder it is looked for in (absolute, or with `..`), as the folder it starts from and the rest. */
+function placed(pattern: string, path: string): { folder: string; glob: string } {
+  if (!isAbsolute(pattern) && !pattern.startsWith('../')) return { folder: path, glob: pattern };
+  const parts = pattern.split('/');
+  const magic = parts.findIndex((p) => /[*?[{]/.test(p));
+  const fixed = magic < 0 ? parts.length - 1 : magic;
+  return { folder: resolve(path, `${parts.slice(0, fixed).join('/')}/`), glob: `/${parts.slice(fixed).join('/')}` };
 }
 
 /** A response's text, up to `max` bytes. */

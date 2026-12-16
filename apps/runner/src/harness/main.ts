@@ -42,6 +42,8 @@ async function main(): Promise<number> {
     },
   });
   const { GHOSTAFF_AI_URL: url, GHOSTAFF_AI_TOKEN: token, HOME: home, ...rest } = process.env;
+  // OpenAI's library reads these by itself, and one may be a secret of the organisation's for its own commands.
+  for (const name of Object.keys(process.env)) if (name.startsWith('OPENAI_')) delete process.env[name];
   const maxTurns = Number(values['max-turns']);
   if (!values.model || !url || !token || !home || !(maxTurns > 0)) throw new Error('set --model, --max-turns, GHOSTAFF_AI_URL, GHOSTAFF_AI_TOKEN and HOME');
   const cwd = process.cwd();

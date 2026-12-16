@@ -96,6 +96,11 @@ async function serve(upstream: string, credential: Record<string, string>, only:
         const back: Record<string, string | string[]> = {};
         for (const [k, v] of Object.entries(answer.headers)) if (v !== undefined && !HOP.has(k.toLowerCase())) back[k] = v;
         res.writeHead(answer.statusCode ?? 502, back);
+        // Broken off upstream, it breaks off here too: left open, the client would wait for the rest until its own time limit.
+        answer.on('error', (e) => {
+          onError(e);
+          res.destroy();
+        });
         answer.pipe(res);
       },
     );

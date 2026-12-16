@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import OpenAI from 'openai';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { anthropicMaker, type Maker, openaiMaker } from '../src';
+import { AiFailure, anthropicMaker, type Maker, openaiMaker } from '../src';
 
 // What a long job needs of every maker and a chat reply does not: saying something more after an answer, a
 // tool's pictures, and carrying a conversation on in another process. Each maker's own library against a local
@@ -46,6 +46,8 @@ interface Side {
   said(text: string): Event[];
   calls(): Event[];
   cut(): Event[];
+  /** Answers that break off in the middle. */
+  broken: Event[][];
   /** The conversation a request carried. */
   turns(request: Record<string, any>): unknown[];
   asked: object;
@@ -73,6 +75,7 @@ const sides: Record<string, Side> = {
     said: (t) => anthropicText(t, 'end_turn'),
     calls: () => anthropicAnswer({ type: 'tool_use', id: 'c1', name: 'mirar', input: {} }, { type: 'input_json_delta', partial_json: '{}' }, 'tool_use'),
     cut: () => anthropicText('a med', 'max_tokens'),
+    broken: [[...anthropicText('a med', 'end_turn').slice(0, 3), { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }], anthropicText('a med', 'end_turn').slice(0, 3)],
     turns: (r) => r.messages,
     asked: { max_tokens: 1234, output_config: { effort: 'high' } },
     answered: (t) => expect.objectContaining({ role: 'assistant', content: [expect.objectContaining({ type: 'text', text: t })] }),
@@ -83,6 +86,7 @@ const sides: Record<string, Side> = {
     said: (t) => [{ type: 'response.completed', response: { output: [message(t)], usage } }],
     calls: () => [{ type: 'response.completed', response: { output: [functionCall], usage } }],
     cut: () => [{ type: 'response.incomplete', response: { output: [message('a med')], usage, incomplete_details: { reason: 'max_output_tokens' } } }],
+    broken: [[{ type: 'response.output_text.delta', delta: 'a med' }, { type: 'error', code: 'server_error', message: 'x' }], [{ type: 'response.output_text.delta', delta: 'a med' }]],
     turns: (r) => r.input,
     asked: { max_output_tokens: 1234, reasoning: { effort: 'high' } },
     answered: (t) => message(t),
@@ -118,6 +122,19 @@ describe.each(Object.entries(sides))('%s', (_name, side) => {
     expect(side.turns(requests[1]!)).toEqual([hola, { role: 'user', content: 'sigue' }]);
   });
 
+  it('tells an answer that broke off as a failure that may pass, and can be asked again', async () => {
+    for (const broken of side.broken) {
+      requests = [];
+      replies = [broken, side.said('Vale.')];
+      const c = side.maker().start({ system: 's', messages: [hola], tools: [] });
+      const e = await ask(c).catch((x: unknown) => x);
+      expect(e).toBeInstanceOf(AiFailure);
+      expect(e).toMatchObject({ kind: 'failed' });
+      await ask(c);
+      expect(side.turns(requests[1]!)).toEqual([hola]);
+    }
+  });
+
   it('carries on in another process, a tool’s picture included', async () => {
     replies = [side.calls(), side.said('Es un pino.')];
     const c = side.maker().start({ system: 's', messages: [hola], tools });
@@ -132,4 +149,10 @@ describe.each(Object.entries(sides))('%s', (_name, side) => {
     expect(turns[0]).toEqual(hola);
     expect(turns.slice(2)).toEqual([side.result, { role: 'user', content: 'sigue' }]);
   });
+});
+
+it('Anthropic: an answer stopped by a full context was cut, not finished', async () => {
+  replies = [anthropicText('a med', 'model_context_window_exceeded')];
+  const c = sides.Anthropic!.maker().start({ system: 's', messages: [{ role: 'user', content: 'hola' }], tools: [] });
+  expect(await c.ask({ onText: () => {}, onSpent: () => {} })).toMatchObject({ cut: true, calls: [] });
 });

@@ -251,6 +251,13 @@ export function readSpec(body: unknown): RunSpec {
 }
 
 /**
+ * What does the run's work: our own harness (src/harness) on an organisation's AI key, the unmodified Claude Code on
+ * a subscription. Both take the same arguments (claudeArgs) and write the same stream-json.
+ */
+export const programOf = (spec: Pick<RunSpec, 'ai'>): [string, ...string[]] =>
+  spec.ai ? ['/opt/runner/apps/runner/node_modules/.bin/tsx', '/opt/runner/apps/runner/src/harness/main.ts'] : ['claude'];
+
+/**
  * `claude -p`'s arguments: the agent's model, tools and turns, never asking, every event as JSON. With
  * `mcpConfigPath`, the tools of the MCP servers it names too (the accounts', accountTools.ts; the browser, browser.ts),
  * every one of them allowed.

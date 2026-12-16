@@ -34,6 +34,17 @@ describe('Bash', () => {
     expect((await t.run('Bash', { command: 'pwd' })).content).toBe(cwd);
   });
 
+  it('goes back to the job’s folder when the one it was in is gone', async () => {
+    const t = tools();
+    await t.run('Bash', { command: 'mkdir wt && cd wt' });
+    expect((await t.run('Bash', { command: `rm -rf ${join(cwd, 'wt')}` })).content).toContain(`sigues en ${cwd}`);
+    expect((await t.run('Bash', { command: 'pwd' })).content).toBe(cwd);
+    await t.run('Bash', { command: 'mkdir wt && cd wt' });
+    rmSync(join(cwd, 'wt'), { recursive: true });
+    expect(await t.run('Glob', { pattern: '*.ts' })).toEqual({ content: 'Ningún fichero.', isError: false });
+    expect((await t.run('Bash', { command: 'pwd' })).content).toBe(cwd);
+  });
+
   it('runs nothing the guard blocks, nor when the guard itself fails, and the guard is told where it is', async () => {
     const asked: string[] = [];
     const t = tools(ALL, (c, d) => {
@@ -115,6 +126,22 @@ describe('files', () => {
     expect(await t.run('Grep', { pattern: 'no está' })).toEqual({ content: 'Nada.', isError: false });
     expect((await t.run('Grep', { pattern: '(' })).isError).toBe(true);
   });
+});
+
+it('finds by a pattern with a folder in it, from wherever it is told to look', async () => {
+  const t = tools();
+  const a = join(cwd, 'sub', 'src', 'a.ts');
+  for (const f of [a, join(cwd, 'sub', 'node_modules', 'x', 'b.ts')]) await t.run('Write', { file_path: f, content: 'factura' });
+  const found = async (tool: string, input: object) => (await t.run(tool, input)).content;
+  expect(await found('Glob', { pattern: 'src/*.ts', path: 'sub' })).toBe(a);
+  expect(await found('Glob', { pattern: join(cwd, 'sub', '**', '*.ts') })).toBe(a);
+  expect(await found('Glob', { pattern: a })).toBe(a);
+  expect(await found('Glob', { pattern: '../registro/sub/src/*.ts' })).toBe(a);
+  expect(await found('Grep', { pattern: 'factura', glob: 'src/*.ts', path: 'sub' })).toBe(a);
+  expect(await found('Grep', { pattern: 'factura', glob: join(cwd, 'sub', 'src', '*.ts') })).toBe(a);
+  expect(await found('Grep', { pattern: 'factura', path: a })).toBe(a);
+  expect((await t.run('Grep', { pattern: 'factura', glob: '/otro/*.ts' })).isError).toBe(true);
+  expect((await t.run('Glob', { pattern: '*.ts', path: 'no-existe' })).isError).toBe(true);
 });
 
 it('reads a web page as text, and says what is not one', async () => {

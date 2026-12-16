@@ -4,7 +4,7 @@
 
 import { type Answer, AiFailure, type Conversation, failureKind, type Maker, type ToolResult } from '@ghostaff/harness';
 import { addTokens, NO_TOKENS, type TokenUsage } from '@ghostaff/shared';
-import type { JobTools } from './tools';
+import { clipMiddle, type JobTools } from './tools';
 
 /** A conversation as it is kept between two processes of one run (session.ts). */
 export interface Session {
@@ -35,8 +35,18 @@ export interface Job {
   wait?(ms: number): Promise<void>;
 }
 
-/** Well under the 200,000 tokens of the smallest model agents run on: one more round, with its results, still fits. */
+/** Well under the 200,000 tokens of the smallest model agents run on. */
 export const CONTEXT_LIMIT = 140_000;
+/** How far past the limit a round's results may take the conversation: the summary still has to be asked for and written. */
+const ROOM_PAST_LIMIT = 40_000;
+/** Characters to a token, on the low side: a count that errs, errs to summarising early. */
+const CHARS_PER_TOKEN = 2.5;
+/** The most one picture counts for. */
+const PICTURE_TOKENS = 5_000;
+/** The least a result keeps however full the conversation is, in characters. */
+const LEAST_RESULT = 1_000;
+/** Pictures weigh little in tokens and a lot in bytes, and a request has a limit of those too (32 MB for Anthropic). */
+export const MAX_PICTURE_CHARS = 10_000_000;
 /** How long to wait before asking again after the maker failed for a reason of its own; past the last, the job ends. */
 export const RETRY_MS = [2_000, 10_000, 30_000, 60_000];
 /** Answers cut for length one after another before the job ends: it is not getting anywhere. */
@@ -44,6 +54,8 @@ const MAX_CUTS = 3;
 
 const CUT = 'Tu respuesta se ha cortado por larga y lo que ibas a hacer no se ha hecho. Sigue desde donde estabas, en pasos más pequeños.';
 const SUMMARISE = `La conversación se está haciendo demasiado larga y va a empezar de nuevo con lo que escribas ahora. No uses ninguna herramienta. Escribe, para ti, todo lo que necesitas para seguir sin repetir trabajo: qué has hecho, qué has comprobado y con qué resultado, qué ficheros, ramas, enlaces e identificadores exactos importan, qué te dijeron que no hicieras y qué falta por hacer, en orden.`;
+/** What the job was asked, then what it was told when it carried on later, which may change it (its permissions). */
+const toldLater = (prompt: string, later: string) => `${prompt}\n\n---\n\nMás tarde se te dijo esto, que manda sobre lo anterior:\n\n${later}`;
 const carriedOn = (prompt: string, summary: string) =>
   `${prompt}\n\n---\n\nYa llevas parte de este trabajo hecho. La conversación era demasiado larga y sigue desde estas notas tuyas:\n\n${summary}`;
 
@@ -53,6 +65,30 @@ const statusOf = (e: unknown): number | undefined => {
   const status = (e as { status?: unknown } | null)?.status;
   return typeof status === 'number' ? status : undefined;
 };
+
+/**
+ * A round's results cut to the room there is, and what they take: without it, a few long ones would fill the model's
+ * context and not even the summary could be asked for.
+ */
+function fitted(results: ToolResult[], tokens: number, pictureChars: number): { results: ToolResult[]; tokens: number; pictureChars: number } {
+  let room = tokens;
+  let bytes = pictureChars;
+  const out = results.map((r, i) => {
+    const share = Math.max(LEAST_RESULT, Math.floor((room * CHARS_PER_TOKEN) / (results.length - i)));
+    const { images = [], ...rest } = r;
+    let content = clipMiddle(r.content, share);
+    room -= content.length / CHARS_PER_TOKEN;
+    const kept = images.filter((p) => {
+      if (room < PICTURE_TOKENS || bytes < p.data.length) return false;
+      room -= PICTURE_TOKENS;
+      bytes -= p.data.length;
+      return true;
+    });
+    if (kept.length < images.length) content += `\n[${images.length - kept.length} imagen(es) sin enseñar: ya no caben en la conversación. Vuelve a pedirlas si te hacen falta.]`;
+    return { ...rest, content, ...(kept.length ? { images: kept } : {}) };
+  });
+  return { results: out, tokens: tokens - room, pictureChars: pictureChars - bytes };
+}
 
 /** Whether asking again may work: the maker is busy or failed, or the connection did; never what it refuses. */
 function passing(e: unknown): boolean {
@@ -76,10 +112,13 @@ export async function runJob(job: Job): Promise<boolean> {
   const limit = job.contextLimit ?? CONTEXT_LIMIT;
   const wait = job.wait ?? ((ms: number) => new Promise<void>((ok) => setTimeout(ok, ms)));
   const first = job.session?.prompt ?? job.prompt;
+  const told = job.session ? toldLater(first, job.prompt) : first;
   const common = { session_id: job.sessionId };
   const start = (content: string, saved?: unknown[]) => maker.start({ system, tools: tools.specs, messages: [{ role: 'user', content }], ...(saved ? { saved } : {}) });
 
   let conversation = start(job.prompt, job.session?.saved);
+  // What an earlier process left counts whole: which part of it is pictures is the maker's to know.
+  let pictureChars = job.session ? JSON.stringify(job.session.saved).length : 0;
   let used = NO_TOKENS;
   let turns = 0;
   let cuts = 0;
@@ -120,6 +159,7 @@ export async function runJob(job: Job): Promise<boolean> {
         ...(text ? [{ type: 'text', text }] : []),
         ...answer.calls.map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: c.input })),
       ];
+      let size = sizeOf(answer.tokens);
       emit({ type: 'assistant', message: { role: 'assistant', model: maker.model, content, usage: usageFor(answer.tokens) }, ...common });
 
       if (answer.refused) {
@@ -138,7 +178,7 @@ export async function runJob(job: Job): Promise<boolean> {
         return true;
       } else {
         cuts = 0;
-        const results: ToolResult[] = [];
+        const given: ToolResult[] = [];
         for (const call of answer.calls) {
           // Every call gets its result, even when the job is being stopped: without one, no maker carries it on.
           const outcome = signal?.aborted
@@ -146,8 +186,11 @@ export async function runJob(job: Job): Promise<boolean> {
             : call.unreadable
               ? { content: 'La entrada no es un JSON válido: vuelve a llamar a la herramienta.', isError: true }
               : await tools.run(call.name, call.input, signal);
-          results.push({ id: call.id, ...outcome });
+          given.push({ id: call.id, ...outcome });
         }
+        const { results, ...took } = fitted(given, limit + ROOM_PAST_LIMIT - size, 2 * MAX_PICTURE_CHARS - pictureChars);
+        size += took.tokens;
+        pictureChars += took.pictureChars;
         conversation.giveResults(results);
         emit({
           type: 'user',
@@ -171,12 +214,13 @@ export async function runJob(job: Job): Promise<boolean> {
         return false;
       }
 
-      if (sizeOf(answer.tokens) > limit) {
+      if (size > limit || pictureChars > MAX_PICTURE_CHARS) {
         conversation.say(SUMMARISE);
         const { answer: notes, text: summary } = await ask(conversation);
         if (notes.refused || notes.cut || !summary.trim()) throw new AiFailure('failed', 'the conversation got too long and the model did not summarise it');
-        conversation = start(carriedOn(first, summary.trim()));
-        emit({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: sizeOf(answer.tokens) }, summary: summary.trim(), ...common });
+        conversation = start(carriedOn(told, summary.trim()));
+        pictureChars = 0;
+        emit({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: Math.round(size) }, summary: summary.trim(), ...common });
       }
     }
   } catch (e) {
