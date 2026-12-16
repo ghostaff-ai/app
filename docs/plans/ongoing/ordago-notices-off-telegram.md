@@ -2,7 +2,7 @@
 
 **Priority:** high — they are the last thing that keeps Órdago's Telegram group alive
 **Gate:** none
-**Next:** Orgánico's tray item for a story uploaded by hand (`ordago-app/business`), then Finanzas's and Comercial's lines; meanwhile see the first real «Fallo grave» and the Releaser's first aviso arrive
+**Next:** publish the open-match stories by themselves (`ordago-reels/publicacion/publicador/partidas.py`), then Comercial's line; meanwhile see Finanzas's check run on Monday 2026-12-21, and the first real «Fallo grave» and Releaser aviso arrive
 
 **Goal:** nobody at Órdago needs the Telegram group: each notice is dropped, becomes part of an agent's own work, or reaches a person from Ghostaff.
 
@@ -17,7 +17,7 @@ Approved by Álvaro on 2026-12-14 («go»), the table as it stands.
 | Notice (count) | Becomes |
 |---|---|
 | Preview of tomorrow's reel or story (8) | Dropped: Orgánico's tray «Piezas» has the piece, with its OK and its veto |
-| Story to upload by hand (10) | Orgánico's work: a tray item with the image and the sticker's text, no push of its own |
+| Story to upload by hand (10) | Gone: since 2026-12-14 no story carries a sticker, all publish themselves (Jaime, 2026-12-10). The open-match ones («Faltan N para echar un mus») still go to Telegram; they will publish themselves too, with «Enlace en la bio» (Álvaro, 2026-12-16) |
 | Crash spikes, outages, dead-lettered work (2) | The one real alert: a message in Desarrollo's chat that pushes |
 | Release reaches beta or production, or its deploy fails (4, with web deploys) | The Releaser's avisos, which push; a web deploy is dropped |
 | Google spending (6) | A line in Finanzas's Monday report when it is out of the ordinary |
@@ -25,8 +25,6 @@ Approved by Álvaro on 2026-12-14 («go»), the table as it stands.
 | Weekly and monthly numbers (3) | Dropped: Dirección's Monday review gives them |
 
 **A player's report («Denuncia», `report:*`, severity `warn`) puts an agent to work, instead of only notifying** (Álvaro, 2026-12-15). A new agent, «Comunidad», in Producto's department (Jaime answers for it), looks at the report, recommends hiding it, leaving it or warning the author, and asks a person to decide; it never hides anything itself. Every report needs an answer soon: Apple asks for action within 24 hours (`moderationAlert.ts` in ordago-apps). The app hides a post by itself at 3 reports. The founders' email for each report stays. Until this is live, reports reach only Telegram and that email.
-
-**Why a story is uploaded by hand.** Instagram's API takes no poll or quiz sticker, so a person uploads those from the phone, at their time (`a_mano` in `ordago-reels/publicacion/publicador/main.py`; Jaime, 2026-11-04). The notice is what makes it happen: with neither it nor the tray item, the story never goes out.
 
 ## What has to be built
 
@@ -38,7 +36,10 @@ Approved by Álvaro on 2026-12-14 («go»), the table as it stands.
    - **Built 2026-12-14** (`apps/engine/src/outsideAvisos.ts`, `20261214400000_outside_avisos.sql`; the contract is in [architecture.md](../../architecture.md)).
    - **Live 2026-12-14:** Desarrollo's aviso «Fallo grave» on the beta; Álvaro's key «Monitorización de Órdago», allowed only that aviso, in homelab's sops store (`notify_ghostaff_keys.ordago`, homelab #460); `notify-gateway` fires it for each critical alert of channel `ordago` except `budget:*`, and each recovery without a push (homelab #459), deployed the same day. A quiet test message («prueba-conexion-2026-12-14») reached Desarrollo's chat.
 2. [x] **The Releaser's avisos** «Versión en beta» and «Versión en producción» (2026-12-14). The legacy runner can fire them: the database takes `<aviso>` out of any agent message. Their rows are on the beta, and its README (`ordago-app/business` 3b36ea9) says when to use each, and `te_necesita` for a release that stops. Left: see the first one arrive.
-3. [ ] **In Órdago's business repo:** Orgánico's tray item for a story by hand, Finanzas's and Comercial's lines, and the read access each one lacks.
+3. [ ] **Finanzas, Comercial and the last stories.**
+   - [x] Finanzas compares last week's Google spending with the four before, on Mondays, and says it only when out of the ordinary (`agentes/finanzas/scripts/gasto_google.py` in `ordago-app/business`). The organisation's Google account reads `ordago-prod.billing_export` since 2026-12-16 (Álvaro's yes). Left: see it run as the agent.
+   - [ ] The open-match stories publish themselves.
+   - [ ] Comercial: clubs' first tournaments and cancelled ones, from a read-only view without players.
 4. [x] **Player reports put «Comunidad» to work** (live 2026-12-16).
    - **The road:** Órdago's report notice → `notify-gateway` (`ghostaff_event` on channel `ordago`, `only_keys: ["report:"]`, homelab #463 and #464) → `POST /events` (#297) → a run. Telegram and the founders' email still carry each report too.
    - **The agent** answers to Jaime and has only Read, Glob and Grep over its own folder, since it reads strangers' words: no Bash (it would bring internet and the organisation's Google account), no writing, so it opens no decision card and asks in its chat with `te_necesita`. It recommends keep, hide or delete, which is what the console has. It starts from what the notice carries; the author's history needs read access it does not have.
