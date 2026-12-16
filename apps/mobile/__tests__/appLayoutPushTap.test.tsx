@@ -12,13 +12,13 @@ const mockState = {
   org: { loading: false, error: null as string | null, active: { id: 'org-1', name: 'Órdago', role: 'owner' } as object | null, organizations: [{}] },
   me: { loading: false, error: null as string | null, profile: { fullName: 'Jaime' } as object | null },
   connections: { loaded: true, error: null as string | null, items: [{ kind: 'ai' }] },
-  canRunAgents: true,
+  hasAiAccount: true,
 };
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ ...mockState.org, reload: () => {} }) }));
 jest.mock('@/lib/profile/ProfileContext', () => ({ useProfile: () => ({ ...mockState.me, reload: () => {} }) }));
 jest.mock('@/lib/hooks/useCountScreens', () => ({ useCountScreens: () => {} }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useConnections: () => mockState.connections }));
-jest.mock('@/lib/connections', () => ({ canRunAgents: () => mockState.canRunAgents }));
+jest.mock('@/lib/connections', () => ({ hasAiAccount: () => mockState.hasAiAccount }));
 jest.mock('@/lib/layout', () => ({ useIsDesktop: () => false }));
 jest.mock('@/lib/header', () => ({ headerFor: () => ({}) }));
 jest.mock('@/lib/theme', () => ({ usePalette: () => ({}) }));
@@ -40,7 +40,7 @@ beforeEach(() => {
   mockState.org = { loading: false, error: null, active: { id: 'org-1', name: 'Órdago', role: 'owner' }, organizations: [{}] };
   mockState.me = { loading: false, error: null, profile: { fullName: 'Jaime' } };
   mockState.connections = { loaded: true, error: null, items: [{ kind: 'ai' }] };
-  mockState.canRunAgents = true;
+  mockState.hasAiAccount = true;
 });
 
 describe('the (app) layout releasing a tapped push', () => {
@@ -76,7 +76,7 @@ describe('the (app) layout releasing a tapped push', () => {
     expect(lastReady()).toBe(false);
 
     mockState.org.active = { id: 'org-1', name: 'Órdago', role: 'owner' };
-    mockState.canRunAgents = false;
+    mockState.hasAiAccount = false;
     await render(<AppLayout />);
     expect(lastReady()).toBe(false);
   });
