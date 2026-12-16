@@ -32,7 +32,8 @@ import { runOutboxLines } from './replyShape';
 import { Refusal } from './connections';
 import { agentUsername, type ForgejoAdmin } from './forgejo';
 import type { EmulatorDeps } from './emulators';
-import type { FreshRepoToken } from './githubApp';
+import { ciLine } from './ci';
+import type { ActionsWriter, FreshRepoToken } from './githubApp';
 import { type AgentJob, indication, JOB_STARTED, type JobDeps, RunBusy, type RunRecord } from './jobs';
 import { hookAgents, type RecordAgent } from './recordProvision';
 import { preReceiveHook } from './recordHook';
@@ -215,6 +216,8 @@ export interface RunnerDeps {
    * it cannot tell. Absent: a wait on a run is started only at its time.
    */
   ciRun?: (installation: number, repo: string, runId: number) => Promise<string | null>;
+  /** Starts GitHub Actions for a run whose agent may (ci.ts, agents.repos `ci`). Absent: no run can. */
+  actions?: ActionsWriter;
   /** Temporary machines with an Android emulator (emulators.ts). Absent in an environment without a project for them. */
   emulators?: EmulatorDeps;
   /**
@@ -384,7 +387,7 @@ export interface RunRepoAccess {
  */
 async function repoToken(runner: RunnerDeps, org: RecordOrg, r: AgentRepo): Promise<{ token: string; expiresAt: string }> {
   if (!org.installation) throw new Refusal(409, 'no_repos', 'only an organisation with a GitHub installation reaches other repos');
-  return runner.freshToken(org.installation, r.repo, !r.write ? 'read' : r.prs ? 'prs' : 'write');
+  return runner.freshToken(org.installation, r.repo, !r.write ? 'read' : !r.prs ? 'write' : r.workflows ? 'workflows' : 'prs');
 }
 
 /** The agent's other repos for a run, and the ones it could not reach (not in the installation, GitHub down). */
@@ -1479,8 +1482,8 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
   const secrets = await secretsAccess(runner, run.orgId, agent.secrets);
   await noteSecrets(runner, run.orgId, agent.secrets, secrets.missed);
   const { name: orgName } = await chat.chat.org(run.orgId);
-  // Its connected accounts' tools, only those that read, and `esperar` (runTools.ts); reading the accounts' failing leaves it without them.
-  const toolsLine = await runToolsLine(chat, chatAgent, !!waitsFor(deps, run));
+  // Its connected accounts' tools, only those that read, `esperar` and the CI it may start (runTools.ts); reading the accounts' failing leaves it without them.
+  const toolsLine = await runToolsLine(chat, chatAgent, !!waitsFor(deps, run), runner.actions ? ciLine(agent.repos) : null);
   // No search tool in a run (its engine tools are the accounts' and `esperar`): the summaries are what it gets of General.
   const heard = chat.general ? heardBlock(orgName, await chat.general.digests(run.orgId, DIGESTS_READ).catch(() => []), false) : '';
   // Reading it failing costs the run only this section, and is logged.

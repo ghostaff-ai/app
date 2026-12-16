@@ -2,7 +2,7 @@
 
 **Priority:** high — Órdago's Releaser needs it to own a release, and it is the last agent kept on the legacy runner by a permission we lack
 **Gate:** blocked:Órdago's 0.51.0 reaching beta (the Releaser is driving it from `ghostaff-ai/agents`; moving it mid-release would stop it)
-**Next:** add `ci` and `workflows` to `agents.repos` (migration, `repoPermissions`, the guard), with their tests
+**Next:** an owner gives «Ghostaff Registro» «Actions: write» and «Workflows: write» and each organisation accepts them; then «Moving the Releaser»
 
 Decided by Álvaro, 2026-12-12 («ok, go ahead with all of ur recommendations»), after asking how the Releaser's new permissions would scale to other developer agents and other customers' apps.
 
@@ -13,6 +13,10 @@ Decided by Álvaro, 2026-12-12 («ok, go ahead with all of ur recommendations»)
 Ours has no such gap: the engine alone holds the key, and a run gets a one-hour token for one repo with what its row says. One App per agent was rejected: it means a key and an installation per agent and per customer, for what a token already narrows.
 
 ## What to build
+
+**Built 2026-12-16** (how it works: [architecture.md](../../architecture.md#starting-ci-for-a-run)): items 1, 2 and 4, the engine starting the workflows, not the guard. What changed from the plan: `ci` is `{start, rerun, rerun_prs}`: the Releaser also starts again `develop`'s tests, and the pull request workflows it may start again are named, since one may deploy on merge and its run looks the same (the legacy guard misses that); an agent with `workflows`, even without `ci`, may have neither the web tools nor a browser, and reads only connected accounts named for it (`add-agents` names none), since pushing a changed workflow is enough to run it; the same run is started again at most 3 times. `org add-agents` takes all of it from the yaml (`github_escribe`, `workflows`, `relanza_en_push`, `relanza_en_pr`). Item 4: no one can set it in the app, like the rest of `agents.repos`; a founder does, with `add-agents`.
+
+Left: item 3, the App's permissions.
 
 1. **Two more fields per repo in `agents.repos`**, both off by default and both needing `prs`:
    - `ci`: the list of workflows it may start, each with the inputs that are fixed, e.g. `{"run-backfill.yml": {"env": "beta"}}`. Adds «Actions: write» to the token.
@@ -27,6 +31,7 @@ Ours has no such gap: the engine alone holds the key, and a run gets a one-hour 
 
 It moves with the wake-ups of [agent-wake-ups.md](../ongoing/agent-wake-ups.md) (a decision answered, the end of a CI run), so it no longer polls on a clock.
 
+0. Before importing it: its yaml's `ritmo.max_ejecuciones_por_dia` is 96 and Ghostaff takes at most 48; its instructions start CI with `gh workflow run` and `gh run rerun`, which here are the two tools; and it needs a `relanza_en_pr` list of the pull request workflows it may start again (tests, and `beta-build-and-submit.yml` if it keeps starting that one again; never `production-build-and-submit.yml`).
 1. Its row from `proyectos/ordago/agentes/releaser.yaml`: hourly, 2-hour timeout, large size, `ordago-apps` with `write`, `prs`, `ci` and `workflows`; its Firestore read in `ordago-prod` and `ordago-beta` through Órdago's Google Cloud account (the legacy yaml's `gcp`; Firestore was not reachable for Orgánico, see [ordago-agents-in-ghostaff.md](../ongoing/ordago-agents-in-ghostaff.md)).
 2. The reviewer of `ordago-apps` already accepts `ghostaff-registro[bot]`'s PRs (`ordago-app/ops`).
 3. One turn checked with no release open and one step of a real release, then its legacy timetable goes off.

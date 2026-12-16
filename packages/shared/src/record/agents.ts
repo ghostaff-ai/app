@@ -22,6 +22,25 @@ export interface AgentRepo {
    * (Desarrollo lands its own with `pnpm pr:land`). Only with `write`; production's branches stay out of reach.
    */
   prs?: boolean;
+  /** Which of the repo's CI it may start, through the engine (apps/engine/src/ci.ts). Only with `prs`. */
+  ci?: AgentCi;
+  /** Its token may also push changes under `.github/workflows/`. Only with `prs`, never beside the web tools or a browser, and with its accounts named. */
+  workflows?: boolean;
+}
+
+/**
+ * The GitHub Actions an agent may start in a repo, and whose failed runs it may start again.
+ */
+export interface AgentCi {
+  /** The workflow files it may start, each with the inputs every start carries: `{"run-backfill.yml": {"env": "beta"}}`. */
+  start?: Record<string, Record<string, string>>;
+  /** Workflow files whose runs of a push to this one branch it may start again: `{"develop-tests.yml": "develop"}`. */
+  rerun?: Record<string, string>;
+  /**
+   * Workflow files whose runs of a pull request it may start again, unless the request comes from `main` or `beta`.
+   * Named one by one: a workflow may deploy when a pull request is merged, and its run looks like any other.
+   */
+  rerun_prs?: string[];
 }
 
 /** Where a run clones a repo besides the record, under the agent's `~/repos/`: its name, or owner-name when two share one. */

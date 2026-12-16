@@ -13,7 +13,7 @@
 // repos those are the runner writes, as root, to PUSH_RULES before the agent
 // starts. Where the agent has `gh` (a repo whose pull requests it handles), a PR
 // lands through the repo's own flow (Órdago's `pnpm pr:land`), never `gh pr
-// merge`; no PR is opened against production's branches; and branches and
+// merge`; CI is started by the engine, not by `gh` (apps/engine/src/ci.ts); no PR is opened against production's branches; and branches and
 // merges are not written through the API, which would get round the push rules.
 // The repos it may not write have no branch rules on GitHub's free plan: there,
 // this is the only net.
@@ -34,6 +34,10 @@ const RULES: [RegExp, string][] = [
   [
     /\bgh\b[^|;&]*\spr\s+merge\b/,
     'Un PR se aterriza con el flujo del repo (`pnpm pr:land`, que lleva el bucle con el revisor y sus comprobaciones), nunca con `gh pr merge`.',
+  ],
+  [
+    /\bgh\b[^|;&]*\s(?:workflow\s+(?:run|enable|disable)|run\s+(?:rerun|cancel|delete))\b/,
+    'Con `gh` solo lees la CI. Si tu ficha te deja lanzarla, es con `mcp__ghostaff__lanzar_workflow` y `mcp__ghostaff__relanzar_workflow`; si no tienes esas herramientas, es cosa de una persona.',
   ],
 ];
 

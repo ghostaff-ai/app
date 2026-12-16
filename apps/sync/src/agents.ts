@@ -130,6 +130,10 @@ type AgentYaml = {
   max_turnos?: number;
   repos?: unknown;
   push_a_main?: unknown;
+  github_escribe?: unknown;
+  workflows?: unknown;
+  relanza_en_push?: unknown;
+  relanza_en_pr?: unknown;
   gcp?: unknown;
   prohibidas?: unknown;
   recursos?: { cpu?: unknown; memoria?: unknown; timeout?: unknown };
@@ -169,7 +173,36 @@ function otherRepos(slug: string, a: AgentYaml, record: string, writes: string[]
     if (!found) throw new Error(`${slug}.yaml: --prs ${r} is not one of its repos`);
     if (!found.write) throw new Error(`${slug}.yaml: --prs ${r} needs it in --writes too`);
   }
-  return repos;
+  const ci = ciOf(slug, a);
+  if (!ci) return repos;
+  // The yaml names no repo for them; a list meant for one must never open another's workflows.
+  if (repos.filter((r) => r.prs).length !== 1) throw new Error(`${slug}.yaml: github_escribe needs exactly one repo in --prs`);
+  return repos.map((r) => (r.prs ? { ...r, ...ci } : r));
+}
+
+const isMap = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+/**
+ * What its yaml lets it start and change in GitHub Actions (`github_escribe`, `workflows`, `relanza_en_push`, `relanza_en_pr`), as
+ * `agents.repos` keeps it; null when nothing. The database checks the names; here only that nothing is dropped.
+ */
+function ciOf(slug: string, a: AgentYaml): Pick<AgentRepo, 'ci' | 'workflows'> | null {
+  const may = strings(a.github_escribe);
+  const unknown = may.filter((x) => x !== 'actions' && x !== 'workflows');
+  if (unknown.length) throw new Error(`${slug}.yaml: github_escribe takes actions and workflows, not ${unknown.join(', ')}`);
+  const start = a.workflows ?? {};
+  const rerun = a.relanza_en_push ?? {};
+  if (!isMap(start) || !Object.values(start).every(isMap)) throw new Error(`${slug}.yaml: workflows is a map of file to its fixed inputs`);
+  if (!isMap(rerun) || !Object.values(rerun).every((b) => typeof b === 'string')) throw new Error(`${slug}.yaml: relanza_en_push is a map of file to branch`);
+  const prs = strings(a.relanza_en_pr);
+  if (a.relanza_en_pr !== undefined && (!Array.isArray(a.relanza_en_pr) || prs.length !== a.relanza_en_pr.length)) throw new Error(`${slug}.yaml: relanza_en_pr is a list of files`);
+  if (!may.includes('actions') && (Object.keys(start).length || Object.keys(rerun).length || prs.length)) throw new Error(`${slug}.yaml: workflows, relanza_en_push and relanza_en_pr need actions in github_escribe`);
+  if (!may.length) return null;
+  const fixed = Object.entries(start).map(([file, inputs]) => [file, Object.fromEntries(Object.entries(inputs as Record<string, unknown>).map(([k, v]) => [k, String(v)]))]);
+  return {
+    ...(may.includes('actions') ? { ci: { start: Object.fromEntries(fixed), ...(Object.keys(rerun).length ? { rerun: rerun as Record<string, string> } : {}), ...(prs.length ? { rerun_prs: prs } : {}) } } : {}),
+    ...(may.includes('workflows') ? { workflows: true } : {}),
+  };
 }
 
 /** Whether the agent's yaml grants it the project's transcripts bucket: in the old system, reading the other agents' runs. */

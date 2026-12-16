@@ -1689,7 +1689,8 @@ export async function agentsEveryMemberSees(client: SupabaseClient, orgId: strin
  */
 export interface AgentRunnerSetup {
   agentId: string;
-  repos: Array<{ repo: string; write: boolean }>;
+  /** `starts`: the GitHub workflows it may start there (agents.repos `ci`); `workflows`: it may change them. */
+  repos: Array<{ repo: string; write: boolean; starts?: string[]; workflows?: true }>;
   keys: string[];
 }
 
@@ -1699,11 +1700,16 @@ export async function listAgentRunnerSetup(client: SupabaseClient, orgId: string
     .select('id, repos, secrets')
     .eq('org_id', orgId)
     .order('created_at')
-    .returns<Array<{ id: string; repos: Array<{ repo: string; write?: boolean }> | null; secrets: Record<string, string> | null }>>();
+    .returns<Array<{ id: string; repos: Array<{ repo: string; write?: boolean; ci?: { start?: Record<string, unknown> }; workflows?: boolean }> | null; secrets: Record<string, string> | null }>>();
   if (error) throw error;
   return (data ?? []).map((r) => ({
     agentId: r.id,
-    repos: (r.repos ?? []).map((x) => ({ repo: x.repo, write: x.write === true })),
+    repos: (r.repos ?? []).map((x) => ({
+      repo: x.repo,
+      write: x.write === true,
+      ...(x.ci ? { starts: Object.keys(x.ci.start ?? {}) } : {}),
+      ...(x.workflows ? { workflows: true as const } : {}),
+    })),
     keys: Object.values(r.secrets ?? {}),
   }));
 }

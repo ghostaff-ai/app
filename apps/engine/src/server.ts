@@ -39,7 +39,7 @@ import { supabaseAvatarStore } from './avatars';
 import { supabaseLogoStore } from './orgLogos';
 import { supabaseFileStore } from './files';
 import { digestDue, supabaseGeneralStore } from './generalDigest';
-import { freshRepoToken, queuedRuns, repoTokens, runConclusion } from './githubApp';
+import { actionsWriter, freshRepoToken, queuedRuns, repoTokens, runConclusion } from './githubApp';
 import { googleCaller } from './googleCaller';
 import { type ForgejoConfig, forgejoAdmin } from './forgejo';
 import { lessonOrgs, reviewDue, supabaseLessonStore } from './lessons';
@@ -281,6 +281,7 @@ const runner: RunnerDeps | undefined = runnerIdentity
       freshToken: freshRepoToken(async () => (githubAppId && githubAppKey ? { appId: githubAppId, privateKey: githubAppKey } : null)),
       ciQueued: queuedRuns(async () => (githubAppId && githubAppKey ? { appId: githubAppId, privateKey: githubAppKey } : null)),
       ciRun: runConclusion(async () => (githubAppId && githubAppKey ? { appId: githubAppId, privateKey: githubAppKey } : null)),
+      actions: actionsWriter(async () => (githubAppId && githubAppKey ? { appId: githubAppId, privateKey: githubAppKey } : null)),
       commitEmail: process.env.RECORD_COMMIT_EMAIL ?? 'ghostaff-registro[bot]@users.noreply.github.com',
       transcripts: supabaseTranscriptStore(admin),
       waits: supabaseWaitStore(admin),
