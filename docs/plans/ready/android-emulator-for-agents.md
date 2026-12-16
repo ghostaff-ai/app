@@ -2,7 +2,7 @@
 
 **Priority:** high — Órdago's Releaser does a whole release alone except the device QA, so every release still waits for a person's computer (Álvaro, 2026-12-16)
 **Gate:** none
-**Next:** slice 0: one throwaway VM in `ordago-agents`, the emulator on it, and the numbers (boot time, speed, real price) before anything is built around it
+**Next:** Álvaro reads slice 0's numbers (below) and says yes to slice 1 and to the new project of § 3; then slice 1, on `n2-standard-8`
 
 Decided by Álvaro, 2026-12-16: «it's not okay that the releaser agent cannot run emulator tests […] I wanted to be fully autonomous», then «ok, lets go to google cloud», with the temporary machine of «Approaches» C. It replaces, for device QA, the 2026-12-12 choice of a dispatched desktop session (`ordago-app/ordago-apps`, `docs/plans/ongoing/release-runner.md` § 5.3), which needs his PC on.
 
@@ -30,7 +30,7 @@ Decided by Álvaro, 2026-12-16: «it's not okay that the releaser agent cannot r
 
 ### 1. The machine
 
-- A series with nested virtualisation: Google excludes E2, Arm and AMD (except N4D) (its docs, read 2026-12-16). Start with `n2-standard-4` in `europe-west1`; slice 0 says whether 4 vCPUs are enough.
+- A series with nested virtualisation: Google excludes E2, Arm and AMD (except N4D) (its docs, read 2026-12-16). Use `n2-standard-8` in `europe-west1`: 4 vCPUs are too few (slice 0).
 - The image holds the emulator, one AVD with a booted snapshot, `adb`, Maestro and the small server of § 2. Built by a script in this repo, never by hand, so it can be rebuilt.
 - **No public address, no service account, no secret on it.** It holds an app and its test accounts, nothing else.
 - **It dies by itself**, three ways, because a forgotten VM bills for ever: the run's end deletes it; Compute Engine's own maximum run duration deletes it (3 hours, the longest run); and the engine's tick deletes any VM whose run is over. A daily cap on hours per agent, and a budget alert on the project.
@@ -60,9 +60,26 @@ It runs today on the legacy runner (`ghostaff-ai/agents`, `proyectos/ordago/agen
 
 Then, in its instructions: `beta-qa` becomes its own step («El QA en dispositivo no es tuyo» goes), a run that finds a ❌ fixes it as it fixes red CI, and it never reports an entry it did not see on the screen.
 
+## Slice 0: the numbers (2026-12-16)
+
+One VM in `ordago-agents`, resized between rounds, then deleted with its network. Emulator 37.1.11, API 33, Órdago's release APK of 0.50.0 (built 12 December), eight Maestro flows that save nothing to the shared accounts, two of them guided tutorials. One round per size.
+
+| | `n2-standard-4` | `c3-standard-4` | `n2-standard-8` | `powerserver` (one CI run, 2026-12-12) |
+|---|---|---|---|---|
+| Eight flows | 724 s | 624 s | 548 s | 474 s (sum of the flows) |
+| Passed | 6 of 8 | 6 of 8 | 8 of 8 | 8 of 8 |
+| List price per hour, VM only | 0.195 € | 0.202 € | 0.389 € | |
+
+- The same two flows failed on both 4-vCPU sizes and passed on 8. They look like timeouts (about 20% of CPU samples over 90% busy, none on 8 vCPUs), not proven to be.
+- Create: 9 s. Install everything from nothing: under 3 min. First cold boot and snapshot: 95 s. Boot from the snapshot: 8 s, or about 33 s on a machine just started. Ready with the app installed: 67 s on 8 vCPUs, 45 s of it fixed waits and installing.
+- **A release: about 1.20 €** for 3 h of `n2-standard-8` with its disk and address (0.40 €/h), before VAT. The 0.51.0 QA on Álvaro's PC took about 2 h by its screenshots' times; 3 h leaves room for a slower machine, and two passes are about 2.40 €. The image, estimated at 18 GB, is about 0.80 € a month per project.
+- Slice 0 itself: about 0.45 €, an hour of it idle by a mistake in the script. All prices are Google's list prices in euros, not yet read from the bill.
+- Not measured: a boot from a saved image, Spot (0.083 €/h for the same size), a tutorial that creates a tournament (it would have collided with the 0.51.0 QA), the same flows on Álvaro's PC (busy with that QA), and an agent driving live.
+- Left behind: the Compute Engine API is on in `ordago-agents`, with the `default` network Google creates with it. Its rules open SSH and RDP to the internet, so never put a machine on it.
+
 ## Slices
 
-0. **The numbers.** One VM by hand, the emulator, an Órdago APK, one tutorial flow. Measure: create to booted, the flow's time against the desktop's (about 4 minutes), hours a whole QA pass takes, and the price from Google's calculator. Delete it. **Stop and tell Álvaro if a release would cost over 10 €, or if it is too slow to be useful.** My estimate, from memory and unchecked: 1–2 € a month for the image and a few euros a release.
+0. **The numbers (done 2026-12-16, above).** One VM by hand, the emulator, an Órdago APK, one tutorial flow. Measure: create to booted, the flow's time against the desktop's (about 4 minutes), hours a whole QA pass takes, and the price from Google's calculator. Delete it. **Stop and tell Álvaro if a release would cost over 10 €, or if it is too slow to be useful.**
 1. **The machine as a service:** the image script, create and delete in the engine, the three ways it dies, each with a test that fails without it.
 2. **The tools:** the `emulator` flag (migration, `settings.ts` classification), the MCP server wired by the runner. Proven by a run that installs an app and posts a screenshot.
 3. **Órdago:** the APK, the accounts, the Releaser's instructions, its daily cap.
@@ -77,7 +94,7 @@ Then, in its instructions: `beta-qa` becomes its own step («El QA en dispositiv
 
 ## Left to the builder
 
-- Machine size, whether Spot is stable enough for a 3-hour run, the Android version of the AVD (start with the one Órdago's CI pins).
+- Whether Spot is stable enough for a 3-hour run, the Android version of the AVD (start with the one Órdago's CI pins).
 - Which MCP server, and whether the server on the VM is that one or ours.
 - Whether one run needs two emulators for the two-account entries, or signs in and out.
 
