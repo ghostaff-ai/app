@@ -1777,6 +1777,8 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   revoke_answer_key: { reach: 'never', why: 'a key belongs to the system an owner gave it to: only that owner takes it away, from the app' },
   list_answer_keys: { reach: 'not_a_setting' },
   fire_outside_aviso: { reach: 'never', why: 'the engine posts an event of a system outside Ghostaff, with the key an owner gave it' },
+  queue_outside_event: { reach: 'never', why: 'the engine keeps what a system outside Ghostaff sent, with the key an owner gave it' },
+  hand_over_outside_events: { reach: 'not_a_setting' },
   answers_backfill: { reach: 'not_a_setting' },
   follows_agent: { reach: 'not_a_setting' },
   mentions_member: { reach: 'not_a_setting' },

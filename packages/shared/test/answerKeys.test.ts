@@ -18,6 +18,8 @@ describe('read keys', () => {
     expect(scopeFromText('decisions')).toEqual({ kind: 'decisions' });
     expect(scopeText({ kind: 'aviso', agentId: agent, aviso: 'fallo-grave' })).toBe(`aviso:${agent}/fallo-grave`);
     expect(scopeFromText(`aviso:${agent}/fallo-grave`)).toEqual({ kind: 'aviso', agentId: agent, aviso: 'fallo-grave' });
+    expect(scopeText({ kind: 'wake', agentId: agent })).toBe(`wake:${agent}`);
+    expect(scopeFromText(`wake:${agent}`)).toEqual({ kind: 'wake', agentId: agent });
     expect(scopeFromText('everything')).toBeNull();
   });
 

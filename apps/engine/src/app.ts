@@ -18,6 +18,7 @@ import { type BankDeps, disconnectBank, finishBankConnect, listBanks, startBankC
 import { type BrokerDeps, confirmLogin, connectLogin, disconnectLogin, reloginLogin } from './brokers';
 import { type ActionDeps, approveAction, rejectAction, undoAction } from './actions';
 import { type AnswersDeps, readAnswers } from './answers';
+import { OUTSIDE_EVENTS_PER_HOUR, type OutsideEventsDeps, queueOutsideEvent } from './outsideEvents';
 import { fireOutsideAviso, MAX_AVISO_BODY, OUTSIDE_AVISOS_PER_HOUR, type OutsideAvisosDeps } from './outsideAvisos';
 import { CONNECTORS } from '@ghostaff/shared';
 import { agentHello, answerWaiting, type ChatDeps, replyInThread, resumeInThread } from './chat';
@@ -120,6 +121,8 @@ export interface AppDeps extends Deps {
   answers?: AnswersDeps;
   /** Agents' avisos fired by a system outside Ghostaff, with an owner's key (outsideAvisos.ts). */
   outsideAvisos?: OutsideAvisosDeps;
+  /** What happened in a system outside, for an agent's run to look at (outsideEvents.ts). */
+  outsideEvents?: OutsideEventsDeps;
   /** Guides an agent starts to get an access (guides.ts); off when not configured. */
   guides?: GuideDeps;
   /** The drain of pushes the engine's own writes queued (notify.ts); off when push is. */
@@ -592,6 +595,12 @@ export function createApp(deps: AppDeps) {
   app.post('/avisos', bodyLimit({ maxSize: MAX_AVISO_BODY, onError: (c) => c.json({ error: 'too_big' }, 413) }), async (c) => {
     if (!outside) return c.json({ error: 'not_found' }, 404);
     return c.json(await fireOutsideAviso(outside, c.req.header('Authorization'), await c.req.json().catch(() => null)));
+  });
+  // Something that happened there, which puts an agent to work (outsideEvents.ts).
+  const events = deps.outsideEvents ? { ...deps.outsideEvents, limiter: deps.outsideEvents.limiter ?? new NoteLimiter({ max: OUTSIDE_EVENTS_PER_HOUR }) } : null;
+  app.post('/events', bodyLimit({ maxSize: MAX_AVISO_BODY, onError: (c) => c.json({ error: 'too_big' }, 413) }), async (c) => {
+    if (!events) return c.json({ error: 'not_found' }, 404);
+    return c.json(await queueOutsideEvent(events, c.req.header('Authorization'), await c.req.json().catch(() => null)));
   });
 
   // A person's own tools (Claude Code…), signed in through Supabase's OAuth server (ownTools.ts).

@@ -38,9 +38,10 @@ export interface RunRecord {
   agentId: string;
   /**
    * `routine`: one of the agent's routines started it (agent-routines.md); `fill`: spare weekly use (spareCredit.ts);
-   * `answer`: a person answered decisions it opened (runner.ts startAnswered); `wake`: its own wait came due (runner.ts startWaited).
+   * `answer`: a person answered decisions it opened (runner.ts startAnswered); `wake`: its own wait came due (runner.ts startWaited);
+   * `event`: a system outside sent it something (runner.ts startOnEvents).
    */
-  origin: 'person' | 'schedule' | 'routine' | 'fill' | 'answer' | 'wake';
+  origin: 'person' | 'schedule' | 'routine' | 'fill' | 'answer' | 'wake' | 'event';
   state: 'running' | 'done' | 'failed';
   threadId: string | null;
   messageId: string | null;

@@ -12,8 +12,8 @@ import { supabase } from '@/lib/supabase';
 import { useTabStackScreenTop } from '@/lib/tabs';
 
 // «Claves para vuestros sistemas», from Conexiones, for owners (approvals-and-autonomy.md PR 1): a key a system of
-// the company's own reads people's answers with (GET /answers: the decisions, or one agent's tray), or fires an
-// agent's aviso with (POST /avisos, ordago-notices-off-telegram.md). It is shown once, when it is made; revoking it stops it at once.
+// the company's own reads people's answers with (GET /answers: the decisions, or one agent's tray), fires an
+// agent's aviso with (POST /avisos, ordago-notices-off-telegram.md), or puts an agent to work with (POST /events). It is shown once, when it is made; revoking it stops it at once.
 
 const DECISIONS: AnswerKeyScope = { kind: 'decisions' };
 
@@ -69,12 +69,17 @@ export default function ClavesDeLectura() {
     scope: { kind: 'aviso', agentId: v.agentId, aviso: v.key },
     label: `${agents.find((a) => a.id === v.agentId)?.name ?? 'Agente'} · ${v.label}`,
   }));
-  const options = [...reads, ...fires];
+  const wakes: Option[] = agents.filter((a) => a.runner === 'ghostaff').map((a) => ({ scope: { kind: 'wake', agentId: a.id }, label: a.name }));
+  const options = [...reads, ...fires, ...wakes];
   const toggle = (s: AnswerKeyScope) => {
     const t = scopeText(s);
     setScope((now) => (now.includes(t) ? now.filter((x) => x !== t) : [...now, t]));
   };
-  const labelOf = (s: AnswerKeyScope) => options.find((o) => scopeText(o.scope) === scopeText(s))?.label ?? (s.kind === 'tray' ? s.tray : s.kind === 'aviso' ? s.aviso : 'Decisiones');
+  const labelOf = (s: AnswerKeyScope) => {
+    const label = options.find((o) => scopeText(o.scope) === scopeText(s))?.label;
+    if (s.kind === 'wake') return `Pone a trabajar a ${label ?? 'un agente'}`;
+    return label ?? (s.kind === 'tray' ? s.tray : s.kind === 'aviso' ? s.aviso : 'Decisiones');
+  };
 
   const create = async () => {
     setBusy(true);
@@ -135,7 +140,7 @@ export default function ClavesDeLectura() {
       }}
       contentInsetAdjustmentBehavior="automatic"
     >
-      <ScreenTitle subtitle="Para que un sistema vuestro sepa qué ha respondido una persona, o avise en el chat de un agente cuando algo falla.">Claves para vuestros sistemas</ScreenTitle>
+      <ScreenTitle subtitle="Para que un sistema vuestro sepa qué ha respondido una persona, avise en el chat de un agente cuando algo falla o le pase algo que mirar.">Claves para vuestros sistemas</ScreenTitle>
 
       {made ? (
         <View testID="answer-key-made" className="mt-2">
@@ -169,6 +174,7 @@ export default function ClavesDeLectura() {
           <Field testID="answer-key-name" label="Para qué sistema" placeholder="Por ejemplo, Publicador de reels" value={name} onChangeText={setName} maxLength={80} />
           {chips('Qué puede leer', reads)}
           {fires.length > 0 ? chips('Qué avisos puede mandar', fires) : null}
+          {wakes.length > 0 ? chips('A qué agente puede poner a trabajar', wakes) : null}
           <View className="mt-5">
             <Button testID="answer-key-create" label="Crear clave" busy={busy} disabled={!name.trim() || scope.length === 0} onPress={() => void create()} />
           </View>
