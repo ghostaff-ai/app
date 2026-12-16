@@ -1,14 +1,14 @@
 import { describeError, secretLabelFromName } from '@ghostaff/shared';
-import type { Agent } from '@ghostaff/shared';
+import type { Agent, AgentGoogleAccess } from '@ghostaff/shared';
 import { ACCOUNT_PROVIDERS, connectorFor, grantedByDefault, type AccountProvider } from '@ghostaff/shared';
-import { getAgent, setAgentAccounts, setAgentKeys } from '@ghostaff/shared/services';
+import { getAgent, getCloudAccount, setAgentAccounts, setAgentGoogle, setAgentKeys } from '@ghostaff/shared/services';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, Switch } from 'react-native';
+import { ScrollView, Switch, Text } from 'react-native';
 import { ConnectorLogo, KeyLogo } from '@/components/connections/ConnectorLogo';
 import { Icon, Plus } from '@/components/icons';
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice } from '@/components/ui';
-import { useConnections } from '@/lib/hooks/useConnections';
+import { useConnections, useEngine } from '@/lib/hooks/useConnections';
 import { useOrgSecrets } from '@/lib/hooks/useOrgSecrets';
 import { supabase } from '@/lib/supabase';
 import { usePalette } from '@/lib/theme';
@@ -19,8 +19,17 @@ import { usePalette } from '@/lib/theme';
 //   also gets the ones connected later.
 // - Claves, for an agent on our runner: which of the organisation's keys it gets
 //   as variables on its next run (secrets-from-the-app.md, slice 2).
+// - Google Cloud, for an agent on our runner: none, the company's account, or one of
+//   its own, whose address the owner gives permissions to (architecture.md). Folded:
+//   few organisations have one.
 // The main agent can propose the same changes in a conversation, through the
-// same set_agent_accounts and set_agent_keys.
+// same set_agent_accounts, set_agent_keys and set_agent_google.
+
+const GOOGLE_CHOICES: { access: AgentGoogleAccess; title: string; subtitle: string }[] = [
+  { access: 'off', title: 'No lo usa', subtitle: 'Sus ejecuciones no llegan a Google Cloud' },
+  { access: 'shared', title: 'La cuenta de la empresa', subtitle: 'Con todos los permisos que le hayáis dado' },
+  { access: 'own', title: 'Una cuenta solo suya', subtitle: 'Para datos que los demás agentes no deben leer' },
+];
 
 export default function Herramientas() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -33,6 +42,25 @@ export default function Herramientas() {
   // The keys chosen while saving: the database names each new one's variable, so the agent is read again after.
   const [keysChoice, setKeysChoice] = useState<string[] | null>(null);
   const keysSave = useRef(0);
+  const [googleOpen, setGoogleOpen] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  // Its own account's address, made by the engine the first time an owner sees it.
+  const [googleAccount, setGoogleAccount] = useState<string | null>(null);
+  const engine = useEngine();
+  // Asked only once the choice is saved: the engine makes no account for an agent that isn't set to its own.
+  const ownGoogle = agent?.googleAccess === 'own' && onRunner && !googleBusy ? agent : null;
+  const ownId = ownGoogle?.id;
+  const ownOrg = ownGoogle?.orgId;
+  useEffect(() => {
+    if (!engine || !googleOpen || !ownId || !ownOrg) return;
+    let current = true;
+    getCloudAccount(engine, ownOrg, ownId)
+      .then((a) => current && setGoogleAccount(a.email))
+      .catch((e) => current && setError(`No hemos podido preparar su cuenta de Google Cloud. ${describeError(e).text}`));
+    return () => {
+      current = false;
+    };
+  }, [engine, googleOpen, ownId, ownOrg]);
   const palette = usePalette();
   // One switch per service: a provider with several accounts (mailboxes) is given or not as a whole.
   const accounts = items
@@ -108,6 +136,22 @@ export default function Herramientas() {
     }
   };
 
+  const chooseGoogle = async (access: AgentGoogleAccess) => {
+    if (googleBusy || access === agent.googleAccess) return;
+    const before = agent.googleAccess;
+    setGoogleBusy(true);
+    setAgent((a) => a && { ...a, googleAccess: access });
+    setError(null);
+    try {
+      await setAgentGoogle(supabase, agent.id, access);
+    } catch (e) {
+      setAgent((a) => a && { ...a, googleAccess: before });
+      setError(`No se ha guardado. ${describeError(e).text}`);
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
   return (
     <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16">
       <Stack.Screen options={{ title: 'Herramientas' }} />
@@ -165,6 +209,29 @@ export default function Herramientas() {
             leading={<Icon icon={Plus} size={20} color={palette.accent} weight="bold" />}
             onPress={() => router.push('/empresa/conexiones/clave')}
           />
+        </ListSection>
+      ) : null}
+      {onRunner ? (
+        <ListSection
+          header="Google Cloud"
+          footer={
+            googleOpen && agent.googleAccess === 'own' ? (
+              <>
+                {'En IAM de tu proyecto, da a esta cuenta solo los permisos que necesite:\n'}
+                <Text selectable className="font-mono text-footnote text-ink">
+                  {googleAccount ?? '…'}
+                </Text>
+              </>
+            ) : undefined
+          }
+        >
+          {googleOpen ? (
+            GOOGLE_CHOICES.map((c) => (
+              <ListRow key={c.access} title={c.title} subtitle={c.subtitle} checked={agent.googleAccess === c.access} onPress={() => void chooseGoogle(c.access)} />
+            ))
+          ) : (
+            <ListRow title={GOOGLE_CHOICES.find((c) => c.access === agent.googleAccess)!.title} chevron onPress={() => setGoogleOpen(true)} />
+          )}
         </ListSection>
       ) : null}
       <ErrorText>{error ?? (onRunner ? secrets.error : null)}</ErrorText>

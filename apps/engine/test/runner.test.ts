@@ -4,6 +4,7 @@ import { atLimit, type ChatMessage, type Limits, mergeLimits, type StepItem, sch
 import type { AgentRepo } from '@ghostaff/shared/record';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
+import type { CloudIdentity } from '../src/cloudAccounts';
 import type { AiUse, ChatAgent, ChatDeps, ChatStore, ChatThreadHead, Writer } from '../src/chat';
 import { DEEP_TOOL } from '../src/delegation';
 import type { MemoryDeps, MemoryFile, MemoryPlace } from '../src/memory';
@@ -91,6 +92,7 @@ const spec = (a: ChatAgent, over: Partial<RunnerAgent> = {}): RunnerAgent => ({
   emulator: false,
   recordPaths: null,
   companyPaths: [],
+  googleAccess: 'shared',
   ...over,
 });
 
@@ -453,10 +455,10 @@ function setup(
         : {}),
       ...(opts.cloud
         ? {
-            cloudToken: async (orgId: string) => {
+            cloudToken: async ({ orgId, agentId }: CloudIdentity) => {
               if (opts.cloud === 'not_ready') throw new Error('not ready');
               cloudMinted += 1;
-              return { account: `org-${orgId.slice(-2)}@tenants.iam.gserviceaccount.com`, token: `ya29.${orgId.slice(-2)}.${cloudMinted}`, expiresAt: new Date(now.getTime() + 3600_000).toISOString() };
+              return { account: `${agentId ? `agt-${agentId.slice(-2)}` : `org-${orgId.slice(-2)}`}@tenants.iam.gserviceaccount.com`, token: `ya29.${orgId.slice(-2)}.${cloudMinted}`, expiresAt: new Date(now.getTime() + 3600_000).toISOString() };
             },
           }
         : {}),
@@ -1032,6 +1034,33 @@ describe('the organisation’s Google Cloud in a run', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(await res.json()).toEqual({ token: 'ya29.01.2', expiresAt: '2026-11-21T11:00:00.000Z' });
+  });
+
+  it('gives nothing to an agent without access, and stops renewing for one that loses it mid-run', async () => {
+    const t = setup({ cloud: true });
+    t.agents.get(LEGAL)!.googleAccess = 'off';
+    await t.ask();
+    const s = await (await t.fetchSpec(t.launched[0]!.env.GHOSTAFF_RUN!, t.launched[0]!.env.GHOSTAFF_NONCE!)).json();
+    expect(s.google).toBeNull();
+    expect(s.prompt).not.toContain('Google Cloud');
+
+    const u = setup({ cloud: true });
+    await u.ask();
+    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = u.launched[0]!.env;
+    await u.fetchSpec(run!, nonce!);
+    u.agents.get(LEGAL)!.googleAccess = 'off';
+    expect((await u.post(`/runs/${run}/google-token`, RUNNER, { nonce })).status).toBe(409);
+  });
+
+  it('an agent with its own account runs as that one, never as the organisation’s', async () => {
+    const t = setup({ cloud: true });
+    t.agents.get(LEGAL)!.googleAccess = 'own';
+    await t.ask();
+    const s = await (await t.fetchSpec(t.launched[0]!.env.GHOSTAFF_RUN!, t.launched[0]!.env.GHOSTAFF_NONCE!)).json();
+    const account = `agt-${LEGAL.slice(-2)}@tenants.iam.gserviceaccount.com`;
+    expect(s.google).toMatchObject({ account });
+    expect(s.prompt).toContain('tu propia cuenta de servicio');
+    expect(s.prompt).toContain(account);
   });
 
   it('an account Google is not ready to let us use leaves the run without Google Cloud, not stopped', async () => {

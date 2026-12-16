@@ -353,6 +353,9 @@ export const MAIN_AGENT_NAME = 'Dirección';
 export const MAIN_AGENT_JOB =
   'Lleva tu equipo: conoce toda la empresa y lo que hace cada agente, les encarga trabajo, crea contigo los que necesitas y te cuenta lo que importa.';
 
+/** Which Google Cloud account an agent's runs get: none, the organisation's own, or one no other agent uses. */
+export type AgentGoogleAccess = 'off' | 'shared' | 'own';
+
 export interface Agent {
   id: string;
   orgId: string;
@@ -375,6 +378,8 @@ export interface Agent {
   secrets: Record<string, string>;
   /** On our runner: whether it gets extra runs while the organisation's subscription has spare weekly use (agents.fills_spare). */
   fillsSpare: boolean;
+  /** Which Google Cloud account its runs get (agents.google_access): none, the organisation's, or one of its own. */
+  googleAccess: AgentGoogleAccess;
   /** The one member it answers to (agents.reports_to): they get everything it says in its chat. Null when that person left. */
   reportsTo: string | null;
   createdAt: string;

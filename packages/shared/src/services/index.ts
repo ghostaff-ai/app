@@ -15,6 +15,7 @@ import type {
   AgentGhost,
   AgentLevel,
   AgentRun,
+  AgentGoogleAccess,
   AgentRunner,
   AiProvider,
   ClaudeSessionEvent,
@@ -1611,10 +1612,11 @@ export async function voiceNoteUrl(client: SupabaseClient, path: string): Promis
 
 /**
  * The organisation's own Google Cloud account, which a customer grants roles
- * to on their project; the engine creates it the first time. Owners only.
+ * to on their project, or with `agentId` that agent's own (one set to `own`); the engine
+ * creates it the first time. Owners only.
  */
-export async function getCloudAccount(engine: EngineAccess, orgId: string): Promise<{ email: string }> {
-  return callEngine(engine, 'POST', '/cloud-account', { orgId }, ENGINE_TIMEOUT_MS.slow);
+export async function getCloudAccount(engine: EngineAccess, orgId: string, agentId?: string): Promise<{ email: string }> {
+  return callEngine(engine, 'POST', '/cloud-account', agentId ? { orgId, agentId } : { orgId }, ENGINE_TIMEOUT_MS.slow);
 }
 
 // Agents. Members read the agents they may see (not those set to «none» for
@@ -1634,6 +1636,7 @@ interface AgentRow {
   accounts: string[] | null;
   secrets?: Record<string, string> | null;
   fills_spare?: boolean | null;
+  google_access?: AgentGoogleAccess | null;
   reports_to?: string | null;
   created_at: string;
 }
@@ -1653,12 +1656,13 @@ export function agentFromRow(r: AgentRow): Agent {
     accounts: r.accounts ?? null,
     secrets: r.secrets ?? {},
     fillsSpare: r.fills_spare ?? false,
+    googleAccess: r.google_access ?? 'off',
     reportsTo: r.reports_to ?? null,
     createdAt: r.created_at,
   };
 }
 
-const AGENT_COLUMNS = 'id, org_id, name, ghost, is_main, department, member_default, runner, description, schedule, accounts, secrets, fills_spare, reports_to, created_at';
+const AGENT_COLUMNS = 'id, org_id, name, ghost, is_main, department, member_default, runner, description, schedule, accounts, secrets, fills_spare, google_access, reports_to, created_at';
 
 /** The organisation's agents, oldest first. */
 export async function listAgents(client: SupabaseClient, orgId: string): Promise<Agent[]> {
@@ -1796,6 +1800,12 @@ export async function setAgentAccounts(client: SupabaseClient, agentId: string, 
  */
 export async function setAgentKeys(client: SupabaseClient, agentId: string, names: readonly string[]): Promise<void> {
   const { error } = await client.rpc('set_agent_keys', { target_agent: agentId, names });
+  if (error) throw error;
+}
+
+/** Which Google Cloud account an agent on our runner gets: none, the organisation's, or one of its own (set_agent_google). Owners only. */
+export async function setAgentGoogle(client: SupabaseClient, agentId: string, access: AgentGoogleAccess): Promise<void> {
+  const { error } = await client.rpc('set_agent_google', { target_agent: agentId, access });
   if (error) throw error;
 }
 

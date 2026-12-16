@@ -774,6 +774,55 @@ describe('keys an agent gets (secrets-from-the-app.md, slice 2)', () => {
   });
 });
 
+describe('which Google Cloud account an agent gets (architecture.md, «A customer\'s Google Cloud»)', () => {
+  const tool = SETTING_TOOLS.find((t) => t.name === 'settings_agent_google')!;
+  const main = '20000000-0000-0000-0000-000000000001';
+  const finanzas = '20000000-0000-0000-0000-000000000002';
+  const comercial = '20000000-0000-0000-0000-000000000003';
+  const agent = (id: string, name: string, runner: string, google_access: string, isMain = false) => ({
+    id, org_id: 'o', name, ghost: 'base', is_main: isMain, department: 'finanzas', member_default: 'read', runner, accounts: null, google_access, created_at: '',
+  });
+  const rows = [agent(main, 'Dirección', 'chat', 'off', true), agent(finanzas, 'Finanzas', 'ghostaff', 'shared'), agent(comercial, 'Comercial', 'chat', 'off')];
+  const ctxWith = (agentId = main) => {
+    const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data: rows, error: null }) };
+    const calls: unknown[] = [];
+    const client = { from: () => q, rpc: async (...a: unknown[]) => (calls.push(a), { data: null, error: null }) } as unknown as SupabaseClient;
+    return { ctx: { client, orgId: 'o', agentId } as SettingsContext, calls };
+  };
+
+  it('is proposed with what it has now and after, and set through the function the screen calls', async () => {
+    const { ctx, calls } = ctxWith();
+    expect(DATABASE_FUNCTIONS.set_agent_google).toEqual({ reach: 'agent', tool: 'settings_agent_google' });
+    expect(tool.writes).toBe(true);
+    expect(await tool.describe!(ctx, { agent_id: finanzas, access: 'own' })).toEqual({
+      label: 'Cambiar el Google Cloud de Finanzas',
+      preview: 'Ahora: la cuenta de la empresa\nDespués: una cuenta solo suya',
+    });
+    expect(calls).toEqual([]);
+    expect(await tool.run(ctx, { agent_id: finanzas, access: 'own' })).toMatch(/Falta darle permisos/);
+    expect(calls).toEqual([['set_agent_google', { target_agent: finanzas, access: 'own' }]]);
+  });
+
+  it('refuses a chat-only agent, its own access and anything but the three', async () => {
+    const { ctx, calls } = ctxWith();
+    await expect(tool.run(ctx, { agent_id: comercial, access: 'shared' })).rejects.toThrow(/solo contesta en el chat/);
+    await expect(tool.run(ctx, { agent_id: finanzas, access: 'all' })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.run(ctx, { agent_id: finanzas })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.run(ctxWith(finanzas).ctx, { agent_id: finanzas, access: 'shared' })).rejects.toThrow(/tus propias herramientas/);
+    expect(calls).toEqual([]);
+  });
+
+  it('gives it to the main agent, which runs on the runner whatever its row says, and takes it from anyone', async () => {
+    const { ctx, calls } = ctxWith(finanzas);
+    await tool.run(ctx, { agent_id: main, access: 'shared' });
+    await tool.run(ctx, { agent_id: comercial, access: 'off' });
+    expect(calls).toEqual([
+      ['set_agent_google', { target_agent: main, access: 'shared' }],
+      ['set_agent_google', { target_agent: comercial, access: 'off' }],
+    ]);
+  });
+});
+
 describe('a person\'s pushes as a setting (decision-notifications.md, «Settings»)', () => {
   const main = '20000000-0000-0000-0000-000000000001';
   const redes = '20000000-0000-0000-0000-000000000002';

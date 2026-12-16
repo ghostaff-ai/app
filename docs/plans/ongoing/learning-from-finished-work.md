@@ -63,7 +63,7 @@ The prompt asks for a lesson only when the person said how the work should be do
 
 **9. Size.** 30 lessons at most. When full, a new one must replace or merge a line; otherwise it is not saved, and the chat says once that the list is full, until a lesson is saved again.
 
-**10. Private things.** Slice 1 covers only agents every member sees (`agents_every_member_sees`), because other agents can read any agent's memory through the record: a lesson from a restricted agent could surface elsewhere. Restricted agents join once the record respects who may see what (near [least-access-per-agent-run.md](../ideas/least-access-per-agent-run.md), which does not cover it yet). Logs carry ids, never the lesson or the words.
+**10. Private things.** Slice 1 covers only agents every member sees (`agents_every_member_sees`), because other agents can read any agent's memory through the record: a lesson from a restricted agent could surface elsewhere. Restricted agents join once the record respects who may see what (near [least-access-per-agent-run.md](least-access-per-agent-run.md), which does not cover it yet). Logs carry ids, never the lesson or the words.
 
 **11. Failure.** A review never delays or changes a reply. No account could write it, or the answer is not valid JSON: again on the next tick, three tries, then `failed` and logged. The record moved meanwhile: read again and retried once, as any memory write. The commit worked but the chat line did not: the lesson stays and the failure is logged. Memory unreadable: no review, never «empty, go ahead».
 

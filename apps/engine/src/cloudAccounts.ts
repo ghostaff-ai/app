@@ -12,6 +12,10 @@
 // nothing else), lets itself mint tokens as that account only, and keeps it
 // for the organisation's life, so the customer's grants survive reconnecting.
 // No key is ever made: every use is a token of at most an hour.
+//
+// An agent may have an account of its own instead (agents.google_access `own`),
+// for what the organisation's other agents must not read. It works the same
+// way, under its own name, and is made when an owner asks for its address.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -24,11 +28,20 @@ export interface CloudAccount {
   uniqueId: string;
 }
 
-/** The `cloud_accounts` table (service role only). */
+/** The `cloud_accounts` and `agent_cloud_accounts` tables (service role only). */
 export interface CloudAccountStore {
-  get(orgId: string): Promise<CloudAccount | null>;
-  put(orgId: string, account: CloudAccount): Promise<void>;
+  get(who: CloudIdentity): Promise<CloudAccount | null>;
+  put(who: CloudIdentity, account: CloudAccount): Promise<void>;
 }
+
+/** Whose account: the organisation's, or one agent's own. */
+export interface CloudIdentity {
+  orgId: string;
+  agentId: string | null;
+}
+
+/** What an agent's runs get (agents.google_access): nothing, the organisation's account, or its own. */
+export type GoogleAccess = 'off' | 'shared' | 'own';
 
 export interface CloudAccountDeps {
   store: CloudAccountStore;
@@ -42,9 +55,9 @@ export interface CloudAccountDeps {
   now?: () => number;
 }
 
-/** A token as the organisation's account, for at most an hour. */
+/** A token as an organisation's or an agent's account, for at most an hour. */
 export interface CloudToken {
-  /** The organisation's service account the token is for. */
+  /** The service account the token is for. */
   account: string;
   token: string;
   expiresAt: string;
@@ -62,35 +75,40 @@ const TOKEN_CREATOR = 'roles/iam.serviceAccountTokenCreator';
 const CLOUD_PLATFORM = 'https://www.googleapis.com/auth/cloud-platform';
 
 /**
- * `org-` and the first 24 hex digits of the organisation's id: Google allows
+ * `org-` (`agt-` for an agent's own) and the first 24 hex digits of its id: Google allows
  * 30 characters, and 96 bits never collide by chance. The display name holds
  * the whole id, and is checked before an account found by name is adopted.
  */
-export const accountIdFor = (orgId: string) => `org-${orgId.replace(/-/g, '').toLowerCase().slice(0, 24)}`;
-export const accountEmail = (orgId: string, tenantsProject: string) => `${accountIdFor(orgId)}@${tenantsProject}.iam.gserviceaccount.com`;
-const displayName = (orgId: string) => `Ghostaff org ${orgId}`;
+export const accountIdFor = (who: CloudIdentity) => `${who.agentId ? 'agt' : 'org'}-${(who.agentId ?? who.orgId).replace(/-/g, '').toLowerCase().slice(0, 24)}`;
+export const accountEmail = (who: CloudIdentity, tenantsProject: string) => `${accountIdFor(who)}@${tenantsProject}.iam.gserviceaccount.com`;
+const displayName = (who: CloudIdentity) => (who.agentId ? `Ghostaff agent ${who.agentId}` : `Ghostaff org ${who.orgId}`);
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** The organisation's account, created the first time; returns its email. Safe to call again after any failure. */
-export async function ensureCloudAccount(deps: CloudAccountDeps, orgId: string): Promise<string> {
-  const known = await deps.store.get(orgId);
+/** The account, created the first time; returns its email. Safe to call again after any failure. */
+export async function ensureCloudAccount(deps: CloudAccountDeps, who: CloudIdentity): Promise<string> {
+  const known = await deps.store.get(who);
   if (known) return known.email;
-  const email = accountEmail(orgId, deps.tenantsProject);
+  const email = accountEmail(who, deps.tenantsProject);
   const accounts = `${IAM}/projects/${deps.tenantsProject}/serviceAccounts`;
   let res = await deps.call('POST', accounts, {
-    accountId: accountIdFor(orgId),
-    serviceAccount: { displayName: displayName(orgId), description: 'Ghostaff: this organisation’s agents reach its Google Cloud as this account.' },
+    accountId: accountIdFor(who),
+    serviceAccount: {
+      displayName: displayName(who),
+      description: who.agentId
+        ? `Ghostaff: one agent of organisation ${who.orgId} reaches its Google Cloud as this account.`
+        : 'Ghostaff: this organisation’s agents reach its Google Cloud as this account.',
+    },
   });
   // Created by an earlier attempt that failed before it was stored.
   if (res.status === 409) res = await deps.call('GET', `${accounts}/${email}`);
-  if (res.status !== 200) throw new Error(`the organisation's service account could not be created: ${res.status}`);
+  if (res.status !== 200) throw new Error(`the service account could not be created: ${res.status}`);
   const made = res.data as { email?: string; uniqueId?: string; displayName?: string };
-  if (made.email !== email || made.displayName !== displayName(orgId) || !made.uniqueId) {
+  if (made.email !== email || made.displayName !== displayName(who) || !made.uniqueId) {
     throw new Error('a service account with that name belongs to someone else');
   }
   await allowEngine(deps, email);
-  await deps.store.put(orgId, { email, uniqueId: made.uniqueId });
+  await deps.store.put(who, { email, uniqueId: made.uniqueId });
   return email;
 }
 
@@ -123,9 +141,9 @@ async function allowEngine(deps: CloudAccountDeps, email: string): Promise<void>
   }
 }
 
-/** A new token as the organisation's account, never cached: for a run that may hand it to an agent. */
-export async function mintCloudToken(deps: CloudAccountDeps, orgId: string): Promise<CloudToken | null> {
-  const account = await deps.store.get(orgId);
+/** A new token as the account, never cached: for a run that may hand it to an agent. Null when nobody has made the account. */
+export async function mintCloudToken(deps: CloudAccountDeps, who: CloudIdentity): Promise<CloudToken | null> {
+  const account = await deps.store.get(who);
   if (!account) return null;
   const res = await deps.call('POST', `${CREDENTIALS}/projects/-/serviceAccounts/${account.email}:generateAccessToken`, {
     scope: [CLOUD_PLATFORM],
@@ -133,7 +151,7 @@ export async function mintCloudToken(deps: CloudAccountDeps, orgId: string): Pro
   });
   if (res.status === 403 || res.status === 404) throw new CloudAccountNotReady(`no token as ${account.email}: ${res.status}`);
   const data = res.data as { accessToken?: string; expireTime?: string };
-  if (res.status !== 200 || !data.accessToken || !data.expireTime) throw new Error(`no token as the organisation's account: ${res.status}`);
+  if (res.status !== 200 || !data.accessToken || !data.expireTime) throw new Error(`no token as the account: ${res.status}`);
   return { account: account.email, token: data.accessToken, expiresAt: data.expireTime };
 }
 
@@ -147,30 +165,28 @@ export function cloudTokens(deps: CloudAccountDeps): (orgId: string) => Promise<
   return async (orgId) => {
     const cached = cache.get(orgId);
     if (cached && Date.parse(cached.expiresAt) - now() > 5 * 60_000) return cached.token;
-    const fresh = await mintCloudToken(deps, orgId);
+    const fresh = await mintCloudToken(deps, { orgId, agentId: null });
     if (!fresh) return null;
     cache.set(orgId, fresh);
     return fresh.token;
   };
 }
 
-/** The store over Supabase with the service role: the table is closed to everyone else. */
+/** The store over Supabase with the service role: both tables are closed to everyone else. */
 export function supabaseCloudAccountStore(admin: SupabaseClient): CloudAccountStore {
   return {
-    async get(orgId) {
-      const { data, error } = await admin
-        .from('cloud_accounts')
-        .select('email, unique_id')
-        .eq('org_id', orgId)
-        .maybeSingle<{ email: string; unique_id: string }>();
+    async get({ orgId, agentId }) {
+      const rows = agentId ? admin.from('agent_cloud_accounts').select('email, unique_id').eq('agent_id', agentId) : admin.from('cloud_accounts').select('email, unique_id');
+      const { data, error } = await rows.eq('org_id', orgId).maybeSingle<{ email: string; unique_id: string }>();
       if (error) throw error;
       return data ? { email: data.email, uniqueId: data.unique_id } : null;
     },
-    async put(orgId, account) {
+    async put({ orgId, agentId }, account) {
+      const row = { org_id: orgId, email: account.email, unique_id: account.uniqueId };
       // Two first requests at once both create (the second finds it by name) and both store the same row.
-      const { error } = await admin
-        .from('cloud_accounts')
-        .upsert({ org_id: orgId, email: account.email, unique_id: account.uniqueId }, { onConflict: 'org_id' });
+      const { error } = agentId
+        ? await admin.from('agent_cloud_accounts').upsert({ agent_id: agentId, ...row }, { onConflict: 'agent_id' })
+        : await admin.from('cloud_accounts').upsert(row, { onConflict: 'org_id' });
       if (error) throw error;
     },
   };

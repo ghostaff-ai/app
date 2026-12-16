@@ -21,6 +21,7 @@ import {
   AGENT_JOBS,
   AGENT_LEVELS,
   type AgentGhost,
+  type AgentGoogleAccess,
   type AgentLevel,
   type Department,
   DEPARTMENT_NAMES,
@@ -66,6 +67,7 @@ import {
   setAgentFillsSpare,
   setAgentReportsTo,
   setAgentSchedule,
+  setAgentGoogle,
   setAgentKeys,
   listOrgSecrets,
   setAiConnectionForAgents,
@@ -281,6 +283,7 @@ export const SETTING_TOOLS: SettingTool[] = [
           accounts: a.accounts ?? 'all except those given one by one',
           reaches: reaches(a.accounts, connected),
           fills_spare: a.fillsSpare,
+          google_cloud: a.googleAccess,
           keys: setups.find((x) => x.agentId === a.id)?.keys ?? [],
           repos: setups.find((x) => x.agentId === a.id)?.repos ?? [],
           member_default: a.memberDefault,
@@ -429,6 +432,39 @@ export const SETTING_TOOLS: SettingTool[] = [
     async current(ctx, input) {
       const agent = await agentOf(ctx, uuid(input, 'agent_id'));
       return { agent_id: agent.id, keys: [...new Set(Object.values(agent.secrets ?? {}))].sort() };
+    },
+  },
+  {
+    name: 'settings_agent_google',
+    description:
+      "Propose which Google Cloud account another agent on its own runner (runs: own_runner) works with, from settings_read's google_cloud: " +
+      "'off' (none), 'shared' (the organisation's, with everything it was granted) or 'own' (one no other agent uses, for data the others must not read). " +
+      'Give it only to an agent whose work needs it. A new own account starts with no permissions: an owner grants them in Google Cloud to the address shown in the agent\'s Herramientas. You cannot change your own.',
+    input_schema: {
+      type: 'object',
+      properties: { agent_id: { type: 'string', description: 'From settings_read.' }, access: { type: 'string', enum: ['off', 'shared', 'own'] } },
+      required: ['agent_id', 'access'],
+    },
+    writes: true,
+    step: 'Preparando el cambio de Google Cloud',
+    async describe(ctx, input) {
+      const { agent, access } = await agentGoogle(ctx, input);
+      return {
+        label: `Cambiar el Google Cloud de ${agent.name}`,
+        preview: `Ahora: ${GOOGLE_WORDS[agent.googleAccess]}\nDespués: ${GOOGLE_WORDS[access]}`,
+      };
+    },
+    async run(ctx, input) {
+      const { agent, access } = await agentGoogle(ctx, input);
+      await setAgentGoogle(ctx.client, agent.id, access);
+      return (
+        `Google Cloud de ${agent.name}: ${GOOGLE_WORDS[access]}, desde su próxima ejecución.` +
+        (access === 'own' ? ' Falta darle permisos en Google Cloud a su cuenta: su dirección está en sus Herramientas.' : '')
+      );
+    },
+    async current(ctx, input) {
+      const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+      return { agent_id: agent.id, access: agent.googleAccess };
     },
   },
   {
@@ -1637,6 +1673,19 @@ async function agentKeys(ctx: SettingsContext, input: Record<string, unknown>) {
 
 const keysWords = (keys: readonly string[], label: (name: string) => string) => (keys.length === 0 ? 'ninguna clave' : keys.map(label).join(', '));
 
+const GOOGLE_WORDS: Record<AgentGoogleAccess, string> = { off: 'no lo usa', shared: 'la cuenta de la empresa', own: 'una cuenta solo suya' };
+
+async function agentGoogle(ctx: SettingsContext, input: Record<string, unknown>) {
+  const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+  if (agent.id === ctx.agentId) throw new SettingError('No puedes cambiar tus propias herramientas: eso lo decide una persona en la app.');
+  const access = input.access;
+  if (access !== 'off' && access !== 'shared' && access !== 'own') throw new SettingError('access tiene que ser off, shared u own.');
+  if (access !== 'off' && agent.runner !== 'ghostaff' && !isMainAgent(agent)) {
+    throw new SettingError(`${agent.name} solo contesta en el chat: Google Cloud es para un agente con su propio runner.`);
+  }
+  return { agent, access: access as AgentGoogleAccess };
+}
+
 const fillsWords = (on: boolean) =>
   on ? 'aprovecha el crédito que sobra, con turnos extra cuando la suscripción va por debajo del ritmo de la semana' : 'trabaja solo en su horario y cuando se lo piden';
 
@@ -1822,6 +1871,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   follows_agent: { reach: 'not_a_setting' },
   mentions_member: { reach: 'not_a_setting' },
   set_agent_keys: { reach: 'agent', tool: 'settings_agent_keys' },
+  set_agent_google: { reach: 'agent', tool: 'settings_agent_google' },
   set_agent_access: { reach: 'agent', tool: 'settings_agent_access' },
   set_agent_fills_spare: { reach: 'agent', tool: 'settings_agent_fills_spare' },
   set_agent_reports_to: { reach: 'agent', tool: 'settings_agent_reports_to' },
