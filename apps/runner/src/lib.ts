@@ -86,7 +86,7 @@ export interface RepoAccess {
   write: boolean;
   /** May push to `main` and `beta` too (guard.ts). Absent from an engine older than it: no. */
   main?: boolean;
-  /** Handles its pull requests with `gh` (gh.mjs), with this same token. Absent from an engine older than it: no. */
+  /** Handles its pull requests with `gh` (gh.mjs), or only reads them without `write`, with this same token. Absent from an engine older than it: no. */
   prs?: boolean;
   token: string;
   /** When to ask the engine for another (POST /runs/:id/repo-token). */
@@ -154,7 +154,7 @@ function isRepos(r: unknown): boolean {
       isDir(x.dir) && !dirs.has(x.dir.toLowerCase()) &&
       typeof x.write === 'boolean' &&
       (x.main === undefined || (typeof x.main === 'boolean' && (x.write || !x.main))) &&
-      (x.prs === undefined || (typeof x.prs === 'boolean' && (x.write || !x.prs))) &&
+      (x.prs === undefined || typeof x.prs === 'boolean') &&
       typeof x.token === 'string' && x.token.length > 0 &&
       typeof x.expiresAt === 'string' && !Number.isNaN(Date.parse(x.expiresAt));
     if (ok) dirs.add((x.dir as string).toLowerCase());
@@ -300,8 +300,8 @@ export function agentEnv(
   /** Root's proxy to Anthropic (claudeProxy.ts): its URL, and the placeholder it takes in place of the token. */
   claude: { url: string; placeholder: string },
   home: string,
-  /** The organisation's Google Cloud: `gcloud` and `bq` read the token from this file, which root renews. */
-  google?: { tokenFile: string; project: string | null } | null,
+  /** The organisation's Google Cloud: `gcloud` and `bq` read the token from this file, which root renews; Google's libraries ask root's server for it (googleMetadata.ts). */
+  google?: { tokenFile: string; metadataHost: string; project: string | null } | null,
   /** Where `ghostaff ejecuciones` and `ghostaff leer` ask for earlier runs: the runner on 127.0.0.1 (pastRuns.ts). */
   pastRuns?: string | null,
   secrets: SecretVar[] = [],
@@ -329,6 +329,9 @@ export function agentEnv(
       ? {
           CLOUDSDK_AUTH_ACCESS_TOKEN_FILE: google.tokenFile,
           CLOUDSDK_CORE_DISABLE_PROMPTS: '1',
+          GCE_METADATA_HOST: google.metadataHost,
+          // Python's library looks whether there is a server by its address.
+          GCE_METADATA_IP: google.metadataHost,
           ...(google.project ? { CLOUDSDK_CORE_PROJECT: google.project } : {}),
         }
       : {}),

@@ -718,9 +718,10 @@ describe('other repos in a run', () => {
     const s = await (await t.fetchSpec(run!, nonce!)).json();
     expect(s.repos.map((r: { repo: string; prs: boolean }) => [r.repo, r.prs])).toEqual([
       ['ordago-app/ordago-apps', true],
-      ['ordago-app/ordago-reels', false],
+      ['ordago-app/ordago-reels', true],
     ]);
-    expect(t.tokenAccess).toEqual(['ordago-app/business:write', 'ordago-app/ordago-apps:prs', 'ordago-app/ordago-reels:read']);
+    expect(t.tokenAccess).toEqual(['ordago-app/business:write', 'ordago-app/ordago-apps:prs', 'ordago-app/ordago-reels:prs-read']);
+    expect(s.prompt).toMatch(/`~\/repos\/ordago-reels`, solo para leer .*, y `gh` para leer sus PRs, issues y CI/);
     expect(s.prompt).toContain(
       '- `ordago-app/ordago-apps` en `~/repos/ordago-apps`, con push a cualquier rama menos `main` y `beta`, que son de producción, ' +
         'y `gh` para sus PRs, issues y CI (`gh -R ordago-app/ordago-apps …`, o desde su clon)',

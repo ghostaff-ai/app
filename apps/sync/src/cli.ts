@@ -39,7 +39,7 @@ import { type ExistingKeyRow, gcloud, putSecret, readSecretValue, registeredRow,
 //   … --runner ghostaff --only seo,producto --writes ordago-app/ordago-apps
 //     (they may push to those repos, never to main or beta; push_a_main in a yaml lets main through)
 //   … --runner ghostaff --only desarrollo --writes ordago-app/ordago-apps --prs ordago-app/ordago-apps
-//     (it also handles those repos' pull requests with `gh`: each one of its --writes; the GitHub App needs
+//     (it also handles those repos' pull requests with `gh`, or only reads them and their CI without --writes; the GitHub App needs
 //     the permissions, see docs/architecture.md, «Other repos»; a yaml with github_escribe, workflows,
 //     relanza_en_push and relanza_en_pr also gives it that repo's CI, «Starting CI for a run»)
 //   … --runner ghostaff --only legal --on-demand
@@ -228,7 +228,7 @@ async function addAgents(opts: { org: string; from: string; runner?: 'ghostaff';
     if (error) throw error;
     const repos =
       a.runner === 'ghostaff' && a.repos.length
-        ? `, with ${a.repos.map((r) => `${r.repo}${r.main ? ' (writes, main too)' : r.write ? ' (writes)' : ''}${r.prs ? ' (its PRs, with gh)' : ''}${r.ci ? ` (starts ${Object.keys(r.ci.start ?? {}).join(', ') || 'nothing new'})` : ''}${r.workflows ? ' (changes its workflows)' : ''}`).join(', ')}`
+        ? `, with ${a.repos.map((r) => `${r.repo}${r.main ? ' (writes, main too)' : r.write ? ' (writes)' : ''}${r.prs ? r.write ? ' (its PRs, with gh)' : ' (reads its PRs, with gh)' : ''}${r.ci ? ` (starts ${Object.keys(r.ci.start ?? {}).join(', ') || 'nothing new'})` : ''}${r.workflows ? ' (changes its workflows)' : ''}`).join(', ')}`
         : '';
     const limits =
       a.runner === 'ghostaff'

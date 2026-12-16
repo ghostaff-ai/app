@@ -195,5 +195,9 @@ describe('which agents may', () => {
     expect(asked[0]!.permissions.workflows).toBeUndefined();
     expect(asked[1]!.permissions).toEqual({ ...asked[0]!.permissions, workflows: 'write' });
     expect(asked[1]!.permissions.actions).toBe('read');
+    // Where it only reads them, the token can do nothing else.
+    await freshRepoToken(cfg, f)(7, APPS, 'prs-read');
+    expect(Object.keys(asked[2]!.permissions).sort()).toEqual(Object.keys(asked[0]!.permissions).sort());
+    expect(new Set(Object.values(asked[2]!.permissions))).toEqual(new Set(['read']));
   });
 });
