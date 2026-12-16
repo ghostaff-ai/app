@@ -31,9 +31,9 @@ export interface VoiceNoteStore {
   /**
    * Writes the person's message holding the note, signed with their name in
    * the organisation; `mentions` («@Finanzas»), when it was tagged, as a text
-   * part before it.
+   * part before it. `passedOn`: whether it came from outside the app, so the voice may be anybody's (messages.passed_on).
    */
-  addVoiceNote(note: { id: string; threadId: string; orgId: string; userId: string; part: VoicePart; mentions?: string; quote?: MessagePart }): Promise<ChatMessage>;
+  addVoiceNote(note: { id: string; threadId: string; orgId: string; userId: string; part: VoicePart; passedOn: boolean; mentions?: string; quote?: MessagePart }): Promise<ChatMessage>;
   /** The quote of a message of that chat, as post_message writes it; null when it isn't one. */
   quotePart(messageId: string, threadId: string): Promise<MessagePart | null>;
   /** Deletes the member's own message for everyone; its voice note's path, if it had one. */
@@ -149,6 +149,7 @@ async function storeNote(deps: VoiceNoteDeps, userId: string, orgId: string, thr
     audio,
     mimeType,
     durationMs: durationOf(note.durationMs),
+    passedOn: false,
     ...(waveform ? { waveform } : {}),
     ...(tagged ? { mentions: tagged } : {}),
     ...(quote ? { quote } : {}),
@@ -164,7 +165,7 @@ async function storeNote(deps: VoiceNoteDeps, userId: string, orgId: string, thr
  */
 export async function keepNote(
   voice: VoiceNoteStore,
-  n: { userId: string; orgId: string; threadId: string; audio: Uint8Array; mimeType: string; durationMs: number | null; waveform?: number[]; mentions?: string; quote?: MessagePart },
+  n: { userId: string; orgId: string; threadId: string; audio: Uint8Array; mimeType: string; durationMs: number | null; passedOn: boolean; waveform?: number[]; mentions?: string; quote?: MessagePart },
 ): Promise<ChatMessage> {
   const id = randomUUID();
   const path = `${n.orgId}/${n.threadId}/${id}.${EXTENSIONS[n.mimeType] ?? 'audio'}`;
@@ -175,6 +176,7 @@ export async function keepNote(
       threadId: n.threadId,
       orgId: n.orgId,
       userId: n.userId,
+      passedOn: n.passedOn,
       part: {
         type: 'voice',
         path,
@@ -285,6 +287,7 @@ export function supabaseVoiceNoteStore(admin: SupabaseClient): VoiceNoteStore {
           author_kind: 'person',
           author_user: note.userId,
           author_name: (member?.display_name as string | undefined) ?? '',
+          passed_on: note.passedOn,
           parts: [...(note.quote ? [note.quote] : []), ...(note.mentions ? [{ type: 'text', text: note.mentions }] : []), note.part],
         })
         .select(MESSAGE_COLUMNS)

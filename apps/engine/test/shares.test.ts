@@ -17,6 +17,7 @@ function setup(levels: Record<string, Level> = { ana: 'talk', bea: 'read' }) {
   const messages: ChatMessage[] = [];
   const stored = new Map<string, Uint8Array>();
   const asked: ModelTurn[][] = [];
+  const passedOn: boolean[] = [];
   let opened = 0;
   const files: FileStore = {
     put: async (path, bytes) => void stored.set(path, bytes),
@@ -25,6 +26,7 @@ function setup(levels: Record<string, Level> = { ana: 'talk', bea: 'read' }) {
     addMessage: async (m) => {
       const msg: ChatMessage = { id: m.id, threadId: m.threadId, authorKind: 'person', authorUserId: m.userId, authorAgentId: null, authorName: 'Ana', parts: m.parts, state: 'done', steps: [], createdAt: new Date(2026, 10, 30, 10, messages.length).toISOString() };
       messages.push(msg);
+      passedOn.push(m.passedOn);
       return msg;
     },
     quotePart: async () => null,
@@ -82,7 +84,7 @@ function setup(levels: Record<string, Level> = { ana: 'talk', bea: 'read' }) {
   });
   const share = (form: FormData, o: { user?: string; agent?: string } = {}) =>
     app.request(`/agents/${o.agent ?? AGENT}/shares`, { method: 'POST', headers: { Authorization: `Bearer token-${o.user ?? 'ana'}` }, body: form });
-  return { share, messages, stored, asked, opened: () => opened };
+  return { share, messages, passedOn, stored, asked, opened: () => opened };
 }
 
 const file = (bytes: number[], type: string, name: string) => new File([new Uint8Array(bytes)], name, { type });
@@ -91,7 +93,7 @@ type Answer = { messages: ChatMessage[]; replied: boolean };
 
 describe('POST /agents/:id/shares', () => {
   it('writes one message per file, the comment on the first, and the agent answers once', async () => {
-    const { share, stored, asked, messages, opened } = setup();
+    const { share, stored, asked, messages, passedOn, opened } = setup();
     const form = new FormData();
     form.append('text', 'Para ideas de reels\nhttps://www.instagram.com/p/abc/');
     form.append('file', file([1, 2, 3], 'image/jpeg', 'foto-1.jpg'));
@@ -111,18 +113,21 @@ describe('POST /agents/:id/shares', () => {
     expect(docOf(pdf!).path).toBe(`${ORG}/${CHAT}/${pdf!.id}/factura-luz.pdf`);
     expect(stored.size).toBe(2);
     expect(opened()).toBe(1);
+    // Never the person's own words, whatever they say (messages.passed_on).
+    expect(passedOn).toEqual([true, true]);
     expect(asked).toHaveLength(1);
     expect(asked[0]![asked[0]!.length - 1]!.images).toHaveLength(1);
     expect(messages.filter((m) => m.authorKind === 'agent')).toHaveLength(1);
   });
 
   it('writes a shared link alone as a text message', async () => {
-    const { share } = setup();
+    const { share, passedOn } = setup();
     const form = new FormData();
     form.append('text', 'https://www.instagram.com/reel/xyz/');
     const answer = (await (await share(form)).json()) as Answer;
     expect(answer.messages).toHaveLength(1);
     expect(answer.messages[0]!.parts).toEqual([{ type: 'text', text: 'https://www.instagram.com/reel/xyz/' }]);
+    expect(passedOn).toEqual([true]);
   });
 
   it('refuses an empty share, a file people don’t send, and more than ten files', async () => {

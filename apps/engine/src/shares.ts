@@ -110,7 +110,8 @@ export interface Delivery {
  * Writes a delivery into the agent's chat as the person's messages, one per
  * file with the comment on the first, or the comment alone; opens the chat if
  * it isn't yet. The agent's answer is the caller's: a share answers at once, a
- * WhatsApp message once its batch is in (channels/inbox.ts).
+ * WhatsApp message once its batch is in (channels/inbox.ts). Kept as passed on:
+ * a share or a forward reads as the person's own words and may be anybody's.
  */
 export async function deliverToAgent(deps: FileDeps, userId: string, agent: ChatAgent, { text, files }: Delivery): Promise<{ threadId: string; messages: ChatMessage[] }> {
   const store = deps.files;
@@ -131,13 +132,13 @@ export async function deliverToAgent(deps: FileDeps, userId: string, agent: Chat
     };
     await store.put(path, file.bytes, file.mediaType);
     try {
-      messages.push(await store.addMessage({ id, threadId, orgId: agent.orgId, userId, parts: [part, ...(i === 0 ? caption : [])] }));
+      messages.push(await store.addMessage({ id, threadId, orgId: agent.orgId, userId, passedOn: true, parts: [part, ...(i === 0 ? caption : [])] }));
     } catch (e) {
       await store.remove(path).catch(() => {});
       throw e;
     }
   }
-  if (!files.length) messages.push(await store.addMessage({ id: randomUUID(), threadId, orgId: agent.orgId, userId, parts: caption }));
+  if (!files.length) messages.push(await store.addMessage({ id: randomUUID(), threadId, orgId: agent.orgId, userId, passedOn: true, parts: caption }));
   await deps.chat.chat.touchThread(threadId);
   return { threadId, messages };
 }

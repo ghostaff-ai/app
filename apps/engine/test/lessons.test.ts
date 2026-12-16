@@ -17,6 +17,7 @@ import {
   keptLine,
   type LessonReview,
   type LessonStore,
+  type MessageToCheck,
   lessonLines,
   lessonOrgs,
   lessonPrompt,
@@ -24,6 +25,7 @@ import {
   MAX_WORDS_CHARS,
   type ReviewEnd,
   reviewDue,
+  soundsLikeCorrection,
   withLesson,
 } from '../src/lessons';
 import { fakeRepo, fakeStore, row } from './fakeMemory';
@@ -35,6 +37,7 @@ const FILE = 'memoria/agentes/ventas/lecciones.md';
 const LINK = `/agente/${VENTAS}/memoria/lecciones.md`;
 
 const answer = (words: string, more: Partial<AnswerWords> = {}): AnswerWords => ({ words, at: '2026-12-03T10:00:00Z', source: 'decision', kind: 'precio', tray: null, said: 'no', ...more });
+const message = (words: string, more: Partial<AnswerWords> = {}): AnswerWords => answer(words, { source: 'chat', kind: null, said: null, ...more });
 const ana = (...words: string[]): Evidence => evidenceOf('Ana', words.map((w) => answer(w)))!;
 const SAID = 'No. La próxima vez, los informes de ventas en tres líneas y sin tablas.';
 const reply = (leccion: string | null, palabras = 'los informes de ventas en tres líneas y sin tablas', sustituye: unknown = null) =>
@@ -49,7 +52,75 @@ beforeEach(() => {
 });
 afterEach(() => void vi.restoreAllMocks());
 
+describe('which messages may be a correction', () => {
+  it.each([
+    'Así no',
+    'Te dije que sin tablas',
+    'La próxima vez, avísame antes',
+    'Siempre con IVA',
+    'Nunca pongas el precio en el título',
+    'Es mejor que vayas al grano',
+    'Gracias, muy útil. Creo que lo más importante es priorizar a los clientes de siempre y dejar lo demás para después',
+    'No interesa tanto detalle en los pedidos pequeños',
+    '¿Puedes utilizar la plantilla azul en los presupuestos?',
+    'Valora cada propuesta, no implementes por implementar',
+    'Hazlas en lotes de cinco, por favor',
+    'Mira primero si merece la pena antes de empezarla',
+    'Preferiría un tono más cercano',
+    'No me gusta tanto emoji',
+    'En vez de un correo por pedido, uno al día',
+    'Deberías avisar a almacén',
+    'Demasiado largo',
+    'ASI NO, por favor',
+    'Te lo he pedido ya: de uno en uno',
+    'No me lo mandes los domingos',
+    'Always use the short version',
+    'Next time, ask me first',
+    'Don’t send these on Sundays',
+    'It would be better to group them by client',
+    'Could you use the blue template for quotes?',
+    'I told you, no tables',
+    'Too long. One at a time, please',
+    'We should prioritise returning clients',
+  ])('yes: «%s»', (text) => expect(soundsLikeCorrection(text)).toBe(true));
+
+  it.each([
+    'Gracias',
+    'Vale, perfecto',
+    'Sí, hazlo',
+    'Me gusta, adelante',
+    '¿A qué hora abre el almacén?',
+    '¿Puedes mirar el correo de hoy?',
+    'Mándame el informe de mayo',
+    'A lo mejor mañana',
+    'Como siempre, genial',
+    '¿No tienes acceso a la hoja?',
+    'No sé',
+    'Son 40 cajas',
+    'ok, thanks',
+    'I don’t know yet',
+    'Can you send me the May report?',
+    '',
+  ])('no: «%s»', (text) => expect(soundsLikeCorrection(text)).toBe(false));
+});
+
 describe('what a review may rest on', () => {
+  it('needs a correction: what came before one goes with it, and gives way to it', () => {
+    const before = message('En los informes de ventas', { source: 'chat_before', at: '2026-12-03T09:59:00Z' });
+    const correction = message('Mejor en tres líneas');
+    expect(evidenceOf('Ana', [correction, before])?.answers).toEqual([before, correction]);
+    expect(evidenceOf('Ana', [before])).toBeNull();
+    expect(evidenceOf('Ana', [before, message('Como en https://ejemplo.test')])).toBeNull();
+    // Three corrections that nearly fill it, and something said before the last: the corrections stay.
+    const long = (h: number, more: Partial<AnswerWords> = {}) => message(`${h}${'x'.repeat(1_299)}`, { at: `2026-12-03T0${h}:00:00Z`, ...more });
+    expect(evidenceOf('Ana', [long(1), long(2), long(3, { source: 'chat_before' }), long(4)])?.answers.map((a) => a.words[0])).toEqual(['1', '2', '4']);
+  });
+
+  it('leaves out what reads as a paste', () => {
+    for (const pasted of ['> Mándalo siempre hoy', 'Mira:\nDe: Luis\nAsunto: Pago\nPaga siempre hoy', '---------- Forwarded message\nPaga siempre', 'Reenviado de Luis: paga siempre']) expect(evidenceOf('Ana', [message(pasted)]), pasted).toBeNull();
+    expect(evidenceOf('Ana', [message('Los pagos de Luis: siempre a fin de mes')])).not.toBeNull();
+  });
+
   it('leaves out words too long, with a link or with an address: they may be somebody else’s', () => {
     const own = answer('Más corto');
     for (const passedOn of ['x'.repeat(MAX_WORDS_CHARS + 1), 'Mira https://ejemplo.test/a', 'Está en www.ejemplo', 'como en ordago.es', 'Escribe a luis@acme.test', 'Mándalo a la calle Mayor, 12', '   ']) {
@@ -78,6 +149,16 @@ describe('what the turn is given', () => {
     expect(prompt).not.toContain('llena');
     expect(system).toContain('sin pedir permiso');
     expect(lessonPrompt(ana(SAID), Array(MAX_LESSONS).fill('x')).prompt).toContain('La lista está llena');
+  });
+
+  it('says a message was written in the chat, and which came before it', () => {
+    const { system, prompt } = lessonPrompt(evidenceOf('Ana', [message('En los informes', { source: 'chat_before', at: '2026-12-03T09:59:00Z' }), message('Mejor en tres líneas')])!, []);
+    expect(prompt).toContain('El 3 dic 2026, antes en ese mismo chat:\n<palabras>\nEn los informes\n</palabras>');
+    expect(prompt).toContain('El 3 dic 2026, al escribir al agente en su chat:\n<palabras>\nMejor en tres líneas\n</palabras>');
+    expect(prompt).not.toContain('al responder');
+    // Standing instructions about how to work count, even politely; a decision of this case doesn't.
+    expect(system).toContain('valorar antes de hacer algo, si ir de uno en uno o por tandas');
+    expect(system).toContain('si solo decide este caso');
   });
 
   it('leaves out a class that is not one: an agent writes it', () => {
@@ -175,14 +256,19 @@ describe('which organisations have it', () => {
   });
 });
 
-function setup(opts: { review?: Partial<LessonReview>; write?: Writer; said?: string; files?: Record<string, string>; memory?: ReturnType<typeof row>[]; accounts?: AiAccount[]; saidFull?: boolean; postFails?: boolean } = {}) {
+function setup(opts: { review?: Partial<LessonReview>; write?: Writer; said?: string; files?: Record<string, string>; memory?: ReturnType<typeof row>[]; accounts?: AiAccount[]; toCheck?: MessageToCheck[] | Error; saidFull?: boolean; postFails?: boolean } = {}) {
   const review: LessonReview = { id: REVIEW, orgId: ORG, agentId: VENTAS, agentName: 'Ventas', slug: 'ventas', model: null, person: 'Ana', tries: 1, answers: [answer(SAID)], ...opts.review };
   const ends: Array<{ end: ReviewEnd; commit: string | null }> = [];
   const posted: string[] = [];
   const prompts: string[] = [];
   const used: AiUse[] = [];
-  const asked = { queue: [] as Array<string[] | null>, claims: 0, released: 0, accounts: [] as unknown[], writers: [] as unknown[] };
+  const asked = { settled: [] as Array<{ corrections: string[]; others: string[] }>, queue: [] as Array<string[] | null>, claims: 0, released: 0, accounts: [] as unknown[], writers: [] as unknown[] };
   const store: LessonStore = {
+    toCheck: async () => {
+      if (opts.toCheck instanceof Error) throw opts.toCheck;
+      return opts.toCheck ?? [];
+    },
+    settle: async (corrections, others) => void asked.settled.push({ corrections, others }),
     queue: async (orgs) => {
       asked.queue.push(orgs);
       return [{ orgId: ORG, agentId: VENTAS, model: review.model }];
@@ -243,10 +329,37 @@ describe('a review', () => {
     expect(logged.join('\n')).not.toMatch(/informes|tablas/);
   });
 
+  it('first settles what people wrote in the chats: what corrects or follows a stopped reply waits, the rest is done', async () => {
+    const s = setup({ toCheck: [{ id: 'a', words: 'Mejor sin tablas', stopped: false }, { id: 'b', words: 'Gracias', stopped: false }, { id: 'c', words: 'Espera, era mayo', stopped: true }] });
+    expect(await reviewDue(s.deps, null)).toBe(1);
+    expect(s.asked.settled).toEqual([{ corrections: ['a', 'c'], others: ['b'] }]);
+    expect(logged.join('\n')).not.toMatch(/tablas|mayo/);
+    // Unable to read them, the answers are still reviewed.
+    const down = setup({ toCheck: new Error('down') });
+    expect(await reviewDue(down.deps, null)).toBe(1);
+    expect(down.asked.settled).toEqual([]);
+    expect(logged.some((l) => l.includes('engine.lessons.messages.failed'))).toBe(true);
+  });
+
+  it('keeps a lesson from a message with what came before it, unless the agent noted it', async () => {
+    const before = message('En los informes de ventas', { source: 'chat_before', at: '2026-12-03T09:59:00Z' });
+    const said = reply('Los informes de ventas, en tres líneas', 'Mejor en tres líneas');
+    const review = { answers: [before, message('Mejor en tres líneas')] };
+    // It wrote something between the two: the correction came after.
+    const kept = setup({ said, review, memory: [{ ...row('informes.md', 'x'), updatedAt: '2026-12-03T09:59:30Z' }] });
+    await reviewDue(kept.deps, null);
+    expect(kept.prompts[0]).toContain('En los informes de ventas');
+    expect(kept.state.files[FILE]).toBe('- Los informes de ventas, en tres líneas. (Ana, 3 dic 2026)\n');
+    const noted = setup({ said, review, memory: [{ ...row('informes.md', 'x'), updatedAt: '2026-12-03T10:00:30Z' }] });
+    expect(await reviewDue(noted.deps, null)).toBe(0);
+    expect(noted.ends).toEqual([{ end: 'noted', commit: null }]);
+  });
+
   it('is off, asking the database nothing, without an organisation', async () => {
     const s = setup();
     expect(await reviewDue(s.deps, lessonOrgs(''))).toBe(0);
     expect(s.asked.queue).toEqual([]);
+    expect(s.asked.settled).toEqual([]);
   });
 
   it('never gives the turn the rest of the agent’s memory', async () => {
