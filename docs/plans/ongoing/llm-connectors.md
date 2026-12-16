@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-11-14): connectors are a crucial part of the app, and AI accounts come first
 **Gate:** blocked:Álvaro tries a real AI key (Anthropic, or Claude on Vertex with a real project) in Conexiones on the beta (recheck 2026-12-16)
-**Next:** that try; the Claude subscription path is proven by Órdago's agents. Sign in with ChatGPT waits on OpenAI accepting us from the interest form
+**Next:** that try; the Claude subscription path is proven by Órdago's agents. Sign in with ChatGPT waits for a better landing page before we apply (Álvaro, 2026-12-16)
 
 ## Goal
 
@@ -35,7 +35,7 @@ The authentication section (read 2026-11-14) says, in Anthropic's words:
 ## Decisions (Álvaro, 2026-11-14)
 
 1. **First: API keys** for Anthropic and OpenAI, plus Google Cloud credentials for Claude in the EU. OpenRouter's one-click connect comes after.
-2. **Apply to Sign in with ChatGPT now**, as a hosted app, through the interest form.
+2. **Apply to Sign in with ChatGPT once the landing page is better** (Álvaro, 2026-12-16), as a hosted app, through the interest form. Not sent yet. The page first needs its legal pages (privacy, terms, legal notice), who is behind it, and the real product shown.
 3. **Claude subscriptions are built**, as above, and dropped if Anthropic objects.
 4. **Any AI maker, on our own harness** (Álvaro, 2026-12-16; it replaces «Claude only in the engine for now»): [own-harness](../../decisions/own-harness.md), built in [own-harness.md](own-harness.md).
 
