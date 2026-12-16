@@ -1,5 +1,6 @@
 import { createServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { constants, createGzip } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { carriesPlaceholder, forwardHeaders, placeholderToken, serveClaudeProxy, serveKeyProxy } from '../src/claudeProxy';
 
@@ -76,6 +77,27 @@ describe('the proxy that holds the Claude token (claudeProxy.ts)', () => {
       const res = await fetch(`${proxy.url}/v1/messages`, { method: 'POST', headers: { Authorization: `Bearer ${proxy.placeholder}` }, body: '{}' });
       await expect(res.text()).rejects.toThrow();
       expect(errors).toHaveLength(1);
+    } finally {
+      proxy.close();
+      api.close();
+    }
+  });
+
+  it('adds nothing of its own to an answer whose connection was reset halfway', async () => {
+    const api = createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Content-Encoding': 'gzip' });
+      const gz = createGzip();
+      gz.pipe(res);
+      gz.write('event: message_start\ndata: {}\n\n');
+      // A reset, not a clean close: only a reset reaches the request's own error handler.
+      gz.flush(constants.Z_SYNC_FLUSH, () => setTimeout(() => res.socket!.resetAndDestroy(), 50));
+    });
+    await new Promise<void>((ok) => api.listen(0, '127.0.0.1', ok));
+    const proxy = await serveClaudeProxy(TOKEN, () => {}, `http://127.0.0.1:${(api.address() as AddressInfo).port}`);
+    try {
+      const res = await fetch(`${proxy.url}/v1/messages`, { method: 'POST', headers: { Authorization: `Bearer ${proxy.placeholder}` }, body: '{}' });
+      const e = await res.text().then(() => null, (x: Error) => x);
+      expect((e?.cause as { code?: string } | undefined)?.code).toBe('UND_ERR_SOCKET'); // cut off, not corrupt gzip (Z_DATA_ERROR)
     } finally {
       proxy.close();
       api.close();

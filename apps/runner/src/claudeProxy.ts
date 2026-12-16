@@ -106,7 +106,12 @@ async function serve(upstream: string, credential: Record<string, string>, only:
     );
     out.on('error', (e) => {
       onError(e);
-      if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'application/json' });
+      // Already answering: anything added would corrupt the body (it is gzip). Cut off, the client asks again.
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+      res.writeHead(502, { 'Content-Type': 'application/json' });
       res.end('{"type":"error","error":{"type":"api_error","message":"the runner could not reach the AI"}}');
     });
     req.pipe(out);
