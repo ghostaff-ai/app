@@ -12,9 +12,10 @@ const photo = (over: Partial<AgentPhoto> = {}): AgentPhoto => ({ agentId: 'a', b
 
 const onAsk = jest.fn(async () => {});
 const onAnswer = jest.fn();
+const onMoved = jest.fn();
 const onChanged = jest.fn(async () => {});
 const draw = (over: Partial<Parameters<typeof Widgets>[0]> = {}) =>
-  render(<Widgets photo={photo()} agentId="a" agentName="Cuentas" canEdit asks={[]} onAsk={onAsk} onAnswer={onAnswer} answering={false} answerError={null} onChanged={onChanged} {...over} />);
+  render(<Widgets photo={photo()} agentId="a" agentName="Cuentas" canEdit asks={[]} onAsk={onAsk} onAnswer={onAnswer} answering={false} answerError={null} onChanged={onChanged} onMoved={onMoved} {...over} />);
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -25,6 +26,7 @@ describe('an agent’s widgets', () => {
     await fireEvent.press(screen.getByTestId('widget-archive'));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(mockMove).toHaveBeenCalledWith({ url: 'e' }, 'a', figure('Saldo'), 'archive');
+    expect(onMoved).toHaveBeenCalledWith('archive');
     await waitFor(() => expect(screen.queryByTestId('widget-sheet')).toBeNull());
   });
 
@@ -36,6 +38,7 @@ describe('an agent’s widgets', () => {
     await waitFor(() => expect(screen.getByTestId('widget-archive')).not.toHaveTextContent(/Archivando/));
     expect(screen.getByTestId('widget-sheet')).toBeOnTheScreen();
     expect(onChanged).not.toHaveBeenCalled();
+    expect(onMoved).not.toHaveBeenCalled();
   });
 
   it('a held one is asked to change, in the person’s words', async () => {

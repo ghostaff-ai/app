@@ -37,11 +37,21 @@ export const USAGE_SCREENS = [
 ] as const;
 export type UsageScreen = (typeof USAGE_SCREENS)[number];
 
-/** Every event the app may record, with the attributes each carries. */
+/** Every event the app may record, with the attributes each carries and the values each may take. */
 export const USAGE_EVENTS = {
-  screen_viewed: ['screen'],
-} as const satisfies Record<string, readonly string[]>;
+  screen_viewed: { screen: USAGE_SCREENS },
+  /** An agent's widgets came on screen: swiped to on a phone, beside the chat on a desktop. */
+  widgets_viewed: { place: ['phone', 'desktop'] },
+  /** A widget an agent proposed was answered, wherever it was. */
+  widget_answered: { answer: ['add', 'decline'] },
+  /** An agent was asked for a new widget, or for a change to one. */
+  widget_asked: { what: ['create', 'change'] },
+  /** A widget was put away, or brought back. */
+  widget_moved: { move: ['archive', 'restore'] },
+} as const satisfies Record<string, Record<string, readonly string[]>>;
 export type UsageEvent = keyof typeof USAGE_EVENTS;
+/** The attributes an event carries. */
+export type UsageAttrs<E extends UsageEvent> = { [K in keyof (typeof USAGE_EVENTS)[E]]: (typeof USAGE_EVENTS)[E][K] extends readonly (infer V)[] ? V : never };
 
 // The first matching rule wins, so longer paths come before their prefixes. Ids in a path
 // (`/chat/<agent>`) never reach the event: only the screen's key does.

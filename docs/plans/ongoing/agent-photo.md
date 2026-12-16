@@ -93,4 +93,9 @@ Limits: 12 blocks, 200 points a series, 20 items a list, 200 characters a text, 
 - [x] A proposal comes first among the widgets, with «Añadir» and «Ahora no»; while one waits, the chat carries a bar over the box that goes to it. The bar is the app's, drawn from the proposal, rather than a message of the agent's: it can't go stale, and a run that proposes doesn't push a second notification.
 - [x] On a desktop the chat is the wider column by default (55 %); widths remembered from before start again.
 
+**Kept alive** (Álvaro, 2026-12-17: Dirección's weekly review also checks for missing or stale dashboards). `apps/engine/src/widgetCare.ts` says what an agent's widgets need, from `agent_photos`: the first one, a refresh (over seven days old), a second one, or a tidy-up (ten or more); nothing while a proposal waits for a person.
+- [x] A run's prompt says it, so an agent on our runner fixes it in its next run without anyone asking.
+- [x] The weekly review reads it of the whole team: it names an agent that worked and still hasn't, what a chat-only agent would show, and keeps its own. It can't bring another agent in (a review runs as nobody), so it tells people rather than the agent.
+- [x] What people do with them is counted (`usage.ts`: seen, answered, asked for, put away), never which widget or what was asked.
+
 **Later, when an agent needs them**: funnel, calendar, list with images, map (bars, a table and cohorts came with [sede-and-trays.md](sede-and-trays.md), PR 4); and the blocks a person acts on (an OK on a post, moving an organiser), stored as answers the agent reads, as decisions are. A proposal counted in the Decisiones tab's badge, and a «Más tarde» that lasts past the screen, when people miss them.

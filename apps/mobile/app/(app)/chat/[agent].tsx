@@ -42,6 +42,7 @@ import { usePush } from '@/lib/push/PushProvider';
 import { loadAskState, saveDecline, shouldAsk, type AskState } from '@/lib/push/softAsk';
 import { agentSubtitle, GHOSTS } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
+import { count } from '@/lib/usage';
 
 // An agent's one chat (group-chat-per-agent.md), opened straight from its card
 // in Equipo: one long conversation, as in a WhatsApp group, with what the agent
@@ -143,6 +144,11 @@ export default function Chat() {
     router.setParams({ ver: undefined });
   }, [ver]);
   const [focused, setFocused] = useState(true);
+  // The agent's widgets on screen, for what is used (usage-data.md).
+  const seesWidgets = focused && (desktop || onWidgets);
+  useEffect(() => {
+    if (orgId && agentId && seesWidgets) count(orgId, 'widgets_viewed', { place: desktop ? 'desktop' : 'phone' });
+  }, [orgId, agentId, seesWidgets, desktop]);
   // While this chat is on screen, a push for its reply isn't shown.
   const { permission, setOnScreen } = usePush();
   useFocusEffect(
