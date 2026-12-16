@@ -1,8 +1,8 @@
 # Learning from finished work: a person's correction becomes a lesson the agent keeps
 
 **Priority:** medium — a correction the agent fails to note is made again by the same person; agents already note many on their own, so this is the net under that
-**Gate:** decision:Álvaro reads the lessons that about 20 real past answers would give, with nothing written (recheck 2026-12-23)
-**Next:** run those answers through `evidenceOf`, `lessonPrompt` and `checkLesson` (`apps/engine/src/lessons.ts`); once he says yes, set `LESSON_REVIEWS` to `ghostaff ordago` for beta in `scripts/env.sh`
+**Gate:** decision:Álvaro, after reading the trial, on building slice 2 (the chat) before switching anything on (recheck 2026-12-23)
+**Next:** with his yes, build slice 2; then set `LESSON_REVIEWS` to `ghostaff ordago` for beta in `scripts/env.sh`
 
 **Goal:** when a person corrects an agent, the agent does it right next time without being told again, on any AI maker, and nobody outside the organisation can teach it anything. It is step 5 of [own-harness.md](own-harness.md).
 
@@ -78,12 +78,12 @@ A job already ends by writing down what it learnt. Its transcript mixes our work
 ## Slices
 
 1. **Answers with words**, for Ghostaff and Órdago: decisions 2 to 13 over `answers`. No app change. The smallest: the words are surely a person's, and it needs no phrase list. *Built, off in both environments until Álvaro has read the test lessons.*
-2. **Corrections in the chat**: `messages.passed_on`, the phrase list, the stopped reply. Start it if, after two weeks, at least half of slice 1's lessons are still there uncorrected.
+2. **Corrections in the chat**: `messages.passed_on`, the phrase list, the stopped reply. It was to wait for two weeks of slice 1's lessons; the trial below says slice 1 alone would give almost none.
 3. **Long jobs**, only if the count above says so.
 
 ## Left of slice 1
 
-- [ ] **Read before switching on**: about 20 real past answers with notes go through `evidenceOf`, `lessonPrompt` and `checkLesson`, which write nothing, and Álvaro reads what comes out.
+- [x] **The trial** (2026-12-16, on real texts with nothing written). Only 4 answers with words exist in both organisations, of the 25 in Órdago's history since 7 November; none gave a lesson, rightly. 14 of Álvaro's own messages to agents in the chat gave 3 lessons (2 left, as one replaced another), all about how to do the work, none invented. One message that asked an agent to judge each item and work in batches gave none, though it arguably should have. **Corrections are made in the chat**, so slice 2 is where the lessons are.
 - [ ] Switch it on for Ghostaff and Órdago on beta (`LESSON_REVIEWS` in `scripts/env.sh`: slugs or ids separated by spaces, since the deploy splits on commas).
 - [ ] Two weeks on, count how many lessons are still there uncorrected: what decides slice 2.
 
