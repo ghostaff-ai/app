@@ -2,7 +2,7 @@
 
 **Priority:** medium — a correction the agent fails to note is made again by the same person; agents already note many on their own, so this is the net under that
 **Gate:** decision:Álvaro, after reading new test lessons with slice 2, on switching both on (recheck 2026-12-23)
-**Next:** run `soundsLikeCorrection`, `evidenceOf`, `lessonPrompt` and `checkLesson` over past chat messages with nothing written, and show him the lessons; with his yes, set `LESSON_REVIEWS` to `ghostaff ordago` for beta in `scripts/env.sh`
+**Next:** with his yes, set `LESSON_REVIEWS` to `ghostaff ordago` for beta in `scripts/env.sh`
 
 **Goal:** when a person corrects an agent, the agent does it right next time without being told again, on any AI maker, and nobody outside the organisation can teach it anything. It is step 5 of [own-harness.md](own-harness.md).
 
@@ -84,7 +84,7 @@ A job already ends by writing down what it learnt. Its transcript mixes our work
 ## Left of slices 1 and 2
 
 - [x] **The trial** (2026-12-16, on real texts with nothing written). Only 4 answers with words exist in both organisations, of the 25 in Órdago's history since 7 November; none gave a lesson, rightly. 14 of Álvaro's own messages to agents in the chat gave 3 lessons (2 left, as one replaced another), all about how to do the work, none invented. One message that asked an agent to judge each item and work in batches gave none, though it arguably should have. **Corrections are made in the chat**, so slice 2 is where the lessons are. They are often polite and long, which the first five phrases would have missed: the list is wider, and the prompt now counts a standing way of working said politely or about the work in hand.
-- [ ] **A second trial**, with slice 2's phrases and prompt over past chat messages, nothing written, for Álvaro to read.
+- [x] **A second trial** (2026-12-16), the same 18 texts with slice 2's phrases and prompt, nothing written. Of the 14 chat messages, 7 sounded like a correction and 5 gave a lesson, the one missed before among them. One of the five rests on a tentative question, so it says it more firmly than the person did. The 4 answers gave none again.
 - [ ] Switch it on for Ghostaff and Órdago on beta (`LESSON_REVIEWS` in `scripts/env.sh`: slugs or ids separated by spaces, since the deploy splits on commas).
 - [ ] Two weeks on, count how many lessons are still there uncorrected, and how many reviews of a message gave nothing (`lesson_reviews`): too many means a narrower phrase list, since five in a row rest the agent a week.
 
