@@ -2,7 +2,7 @@
 
 **Priority:** high — they are the last thing that keeps Órdago's Telegram group alive
 **Gate:** none
-**Next:** publish the open-match stories by themselves (`ordago-reels/publicacion/publicador/partidas.py`); meanwhile see Comercial's tournaments in its report on Friday 2026-12-18, Finanzas's check on Monday 2026-12-21, and the first real «Fallo grave» and Releaser aviso arrive
+**Next:** see each one work for real: Comercial's tournaments in its report on Friday 2026-12-18, Finanzas's check on Monday 2026-12-21, and the first open-match story, «Fallo grave», Releaser aviso and player report; then step 5
 
 **Goal:** nobody at Órdago needs the Telegram group: each notice is dropped, becomes part of an agent's own work, or reaches a person from Ghostaff.
 
@@ -36,9 +36,9 @@ Approved by Álvaro on 2026-12-14 («go»), the table as it stands.
    - **Built 2026-12-14** (`apps/engine/src/outsideAvisos.ts`, `20261214400000_outside_avisos.sql`; the contract is in [architecture.md](../../architecture.md)).
    - **Live 2026-12-14:** Desarrollo's aviso «Fallo grave» on the beta; Álvaro's key «Monitorización de Órdago», allowed only that aviso, in homelab's sops store (`notify_ghostaff_keys.ordago`, homelab #460); `notify-gateway` fires it for each critical alert of channel `ordago` except `budget:*`, and each recovery without a push (homelab #459), deployed the same day. A quiet test message («prueba-conexion-2026-12-14») reached Desarrollo's chat.
 2. [x] **The Releaser's avisos** «Versión en beta» and «Versión en producción» (2026-12-14). The legacy runner can fire them: the database takes `<aviso>` out of any agent message. Their rows are on the beta, and its README (`ordago-app/business` 3b36ea9) says when to use each, and `te_necesita` for a release that stops. Left: see the first one arrive.
-3. [ ] **Finanzas, Comercial and the last stories.**
+3. [x] **Finanzas, Comercial and the last stories.**
    - [x] Finanzas compares last week's Google spending with the four before, on Mondays, and says it only when out of the ordinary (`agentes/finanzas/scripts/gasto_google.py` in `ordago-app/business`). The organisation's Google account reads `ordago-prod.billing_export` since 2026-12-16 (Álvaro's yes). Left: see it run as the agent.
-   - [ ] The open-match stories publish themselves.
+   - [x] The open-match stories publish themselves on Instagram, with «Enlace en la bio» (`ordago-reels` bb73ba7, deployed 2026-12-16). Its first run, at 19:00 that day, read the matches without errors and none was due. Left: see the first story come out.
    - [x] Comercial: clubs' first tournaments and cancelled ones, from a read-only view without players (2026-12-16: `agentes.torneos_recientes`, ordago-apps #2196, live in production; `marketing/scripts/comercial-torneos.py` in `ordago-app/business`). Left: see it run as the agent.
 4. [x] **Player reports put «Comunidad» to work** (live 2026-12-16).
    - **The road:** Órdago's report notice → `notify-gateway` (`ghostaff_event` on channel `ordago`, `only_keys: ["report:"]`, homelab #463 and #464) → `POST /events` (#297) → a run. Telegram and the founders' email still carry each report too.
