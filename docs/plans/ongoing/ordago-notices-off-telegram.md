@@ -2,7 +2,7 @@
 
 **Priority:** medium: the switch is made; what is left is seeing each notice work for real
 **Gate:** none
-**Next:** see each one work for real: Comercial's tournaments in its report on Friday 2026-12-18, Finanzas's check on Monday 2026-12-21, and the first open-match story, «Fallo en Órdago», Releaser's «Apple ha aprobado» and player report; then retire this plan
+**Next:** go down «Left to see» below, tick what has happened and fix what has not; with all of it ticked, retire this plan
 
 **Goal:** nobody at Órdago needs the Telegram group: each notice is dropped, becomes part of an agent's own work, or reaches a person from Ghostaff.
 
@@ -50,5 +50,17 @@ Approved by Álvaro on 2026-12-14 («go»), the table as it stands.
    - Tried with marked alerts through the gateway: critical and medium push, a recovery does not, a report starts Comunidad, nothing in Telegram.
    - **Every `info` and every `budget:*` is dropped.** Four of the release poller's `info` notices ask something of a person (Apple approved or rejected, never submitted, held, backfills by hand): the Releaser tells those, from `release:status`, with `te_necesita` (its README, 2026-12-16).
    - [x] The day-before preview and its approve button are gone from `ordago-reels` (deployed 2026-12-17, Álvaro's yes): a piece is approved or stopped in «Piezas» or in the panel. Left in Google Cloud, unused: the account `reels-approver` with its GitHub sign-in, and the publisher's right to write to `notify`.
+
+## Left to see
+
+Everything is built and live; each of these only has to be seen once for real. Any agent can take it from here.
+
+- [ ] **The reels publisher's first run without the preview**, 2026-12-17 00:30 (Madrid). Good: the Cloud Run job `reels-publisher` (`ordago-prod`, `europe-west1`) logs `social.reels.run.idle` and no `.failed`. If it fails, the version before is `ordago-reels` bb73ba7. Then «Tú decides 15» comes out that day at 20:00, unless someone stops it.
+- [ ] **Comercial's report** says what matters of the clubs' first and cancelled tournaments: Friday 2026-12-18, 08:30.
+- [ ] **Finanzas's check** of the Google spending: Monday 2026-12-21, 09:30. It speaks only when out of the ordinary, so look at its run, not for a message.
+- [ ] **The Releaser** tells the founders, with a push, that Apple approved or rejected a version: when 0.51.0 goes to production.
+- [ ] **A real alert** in Desarrollo («Fallo en Órdago»), **a real player report** in Comunidad (with its console link and a push) and **an open-match story** on Instagram: when one comes up. To see whether one was lost: `docker logs notify-gateway` on PowerServer says what it sent and what no agent took.
+
+Then, each with a founder's yes first: remove from Google Cloud what the approve button left (`reels-approver`, its GitHub sign-in, and the publisher's right on topic `notify`). Finanzas's own Google account is in [least-access-per-agent-run.md](least-access-per-agent-run.md).
 
 Outside this plan: the Homelab, Cultuvilla and Professional groups.
