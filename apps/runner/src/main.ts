@@ -31,7 +31,7 @@ import { createInterface } from 'node:readline';
 import { gzipSync } from 'node:zlib';
 import { fileSaver, MCP_SERVER_NAME, serveAccountTools } from './accountTools';
 import { BROWSER_SERVER_NAME, mcpServersConfig } from './browser';
-import { type ClaudeProxy, serveClaudeProxy } from './claudeProxy';
+import { type ClaudeProxy, serveClaudeProxy, serveKeyProxy } from './claudeProxy';
 import { output, run as runCommand } from './exec';
 import { PUSH_RULES, recordDir } from './guard';
 import { outboxDir, outboxNote, readOutbox } from './outbox';
@@ -43,6 +43,7 @@ import {
   accountRefused,
   agentEnv,
   claudeArgs,
+  programOf,
   cloneArgs,
   crashText,
   credentialKeyOf,
@@ -106,7 +107,7 @@ async function callEngine(path: string, body: unknown, timeoutMs = 60_000): Prom
 
 /**
  * What is wrong with the decision files the run wrote, as the engine's sync will judge them (POST
- * /runs/:id/check-decisions: the runner has no shared code); none when there are none or the engine does
+ * /runs/:id/check-decisions, so both judge them the same); none when there are none or the engine does
  * not answer, as before the check existed.
  */
 async function wrongDecisions(files: { name: string; content: string }[]): Promise<{ name: string; problems: string[] }[]> {
@@ -296,7 +297,7 @@ async function workLeft(
 const yamlNames = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.yaml')) : []);
 
 /**
- * Runs Claude Code as the agent; its exit code (null when killed), its last stream-json line, and what it used.
+ * Runs Claude Code, or our own harness when the run has an AI key, as the agent; its exit code (null when killed), its last stream-json line, and what it used.
  * Each line goes, redacted, to the logs and to the run's transcript (`transcriptFile`, root's alone);
  * with `append`, after what an earlier call of the same run wrote there, within the same cap.
  */
@@ -320,11 +321,12 @@ function runClaude(
     const written = append && existsSync(transcriptFile) ? statSync(transcriptFile).size : 0;
     const fd = openSync(transcriptFile, append ? 'a' : 'w', 0o600);
     const sink = transcriptSink((text) => writeSync(fd, text), Math.max(0, MAX_TRANSCRIPT_BYTES - written));
-    const child = spawn('claude', args, {
+    const [program, ...before] = programOf(spec);
+    const child = spawn(program, [...before, ...args], {
       uid: ids.uid,
       gid: ids.gid,
       cwd,
-      env: agentEnv(claude, ids.home, google, pastRuns, spec.secrets, tokens),
+      env: agentEnv(claude, ids.home, google, pastRuns, spec.secrets, tokens, !!spec.ai),
       stdio: ['pipe', 'pipe', 'inherit'],
     });
     let last = '';
@@ -366,12 +368,14 @@ async function main(): Promise<number> {
   const spec = readSpec(await res.json());
   const others = spec.repos ?? [];
   // Every secret of the run, before anything starts that could print one: none is ever printed or reported.
-  secrets.push(spec.claudeToken, spec.record.token, ...others.map((r) => r.token), ...(spec.secrets ?? []).map((s) => s.value));
+  secrets.push(...(spec.ai ? [spec.ai.key] : [spec.claudeToken!]), spec.record.token, ...others.map((r) => r.token), ...(spec.secrets ?? []).map((s) => s.value));
   if (spec.google) secrets.push(spec.google.token);
 
   const ids = passwdIds(readFileSync('/etc/passwd', 'utf8'), AGENT_USER);
   // The subscription token stays here: Claude Code gets a placeholder and reaches Anthropic through root.
-  const anthropic = await serveClaudeProxy(spec.claudeToken, (e) => console.error('anthropic not reached', crashText(e, secrets)));
+  // An AI key does too, for our own harness.
+  const notReached = (e: unknown) => console.error('the AI was not reached', crashText(e, secrets));
+  const ai = spec.ai ? await serveKeyProxy(spec.ai, notReached) : await serveClaudeProxy(spec.claudeToken!, notReached);
   // An agent that sees only its paths of the record holds no credential for it: root pushes for it (sparse.ts).
   const view = spec.record.paths && spec.record.writes ? { paths: spec.record.paths, writes: spec.record.writes } : null;
   const credentials = new Map<string, RepoCredential>([
@@ -538,7 +542,7 @@ async function main(): Promise<number> {
     const claude = (args: string[], input: string, append = false) =>
       runClaude(
         spec,
-        anthropic,
+        ai,
         ids,
         record,
         google && spec.google ? { tokenFile: google.file, project: spec.google.project } : null,
@@ -655,7 +659,7 @@ async function main(): Promise<number> {
     });
     return ok && !pushNote ? 0 : 1;
   } finally {
-    anthropic.close();
+    ai.close();
     tokens.close();
     google?.close();
     past.close();

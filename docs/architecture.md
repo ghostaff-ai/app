@@ -40,7 +40,7 @@ It describes the platform as built, plus the target where one is decided and not
 | Android emulator | `apps/engine/src/emulators.ts`, `scripts/emulator-image/` | A temporary Compute Engine VM per run, in `ghostaff-emulators-<env>` (beta only for now) | A phone an agent's run can use. See [An Android emulator for a run](#an-android-emulator-for-a-run) |
 | Sync | `apps/sync` | By hand | The record's `por-decidir/` into the database from a checkout. The engine's `recordSync.ts` does the same on the tick through GitHub's API |
 | Shared | `packages/shared` | Everywhere | Models, the record's file formats, the data services |
-| Harness | `packages/harness` | Engine (the runner's long jobs next) | Each AI maker's adapter behind one interface, for our own harness |
+| Harness | `packages/harness` | Engine and runner | Each AI maker's adapter behind one interface, for our own harness |
 | Record store | **Target** | A Compute Engine VM per project | Forgejo: every organisation's record, the agents' instructions and memory. See [Target: the record](#target-the-record) |
 
 ### Environments

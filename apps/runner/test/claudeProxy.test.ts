@@ -1,7 +1,8 @@
 import { createServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { constants, createGzip } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { carriesPlaceholder, forwardHeaders, placeholderToken, serveClaudeProxy } from '../src/claudeProxy';
+import { carriesPlaceholder, forwardHeaders, placeholderToken, serveClaudeProxy, serveKeyProxy } from '../src/claudeProxy';
 
 const TOKEN = 'sk-ant-oat01-the-real-subscription-token';
 
@@ -64,6 +65,45 @@ describe('the proxy that holds the Claude token (claudeProxy.ts)', () => {
     }
   });
 
+  it('breaks off when Anthropic does, instead of leaving the answer open', async () => {
+    const api = createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write('data: {}\n\n', () => setTimeout(() => res.destroy(), 50));
+    });
+    await new Promise<void>((ok) => api.listen(0, '127.0.0.1', ok));
+    const errors: unknown[] = [];
+    const proxy = await serveClaudeProxy(TOKEN, (e) => errors.push(e), `http://127.0.0.1:${(api.address() as AddressInfo).port}`);
+    try {
+      const res = await fetch(`${proxy.url}/v1/messages`, { method: 'POST', headers: { Authorization: `Bearer ${proxy.placeholder}` }, body: '{}' });
+      await expect(res.text()).rejects.toThrow();
+      expect(errors).toHaveLength(1);
+    } finally {
+      proxy.close();
+      api.close();
+    }
+  });
+
+  it('adds nothing of its own to an answer whose connection was reset halfway', async () => {
+    const api = createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Content-Encoding': 'gzip' });
+      const gz = createGzip();
+      gz.pipe(res);
+      gz.write('event: message_start\ndata: {}\n\n');
+      // A reset, not a clean close: only a reset reaches the request's own error handler.
+      gz.flush(constants.Z_SYNC_FLUSH, () => setTimeout(() => res.socket!.resetAndDestroy(), 50));
+    });
+    await new Promise<void>((ok) => api.listen(0, '127.0.0.1', ok));
+    const proxy = await serveClaudeProxy(TOKEN, () => {}, `http://127.0.0.1:${(api.address() as AddressInfo).port}`);
+    try {
+      const res = await fetch(`${proxy.url}/v1/messages`, { method: 'POST', headers: { Authorization: `Bearer ${proxy.placeholder}` }, body: '{}' });
+      const e = await res.text().then(() => null, (x: Error) => x);
+      expect((e?.cause as { code?: string } | undefined)?.code).toBe('UND_ERR_SOCKET'); // cut off, not corrupt gzip (Z_DATA_ERROR)
+    } finally {
+      proxy.close();
+      api.close();
+    }
+  });
+
   it('says Anthropic could not be reached as an API error, and tells root why', async () => {
     const errors: unknown[] = [];
     const proxy = await serveClaudeProxy(TOKEN, (e) => errors.push(e), 'http://127.0.0.1:9');
@@ -78,9 +118,8 @@ describe('the proxy that holds the Claude token (claudeProxy.ts)', () => {
   });
 
   it('forwards no hop header, no key and no bearer of the request’s own', () => {
-    const out = forwardHeaders({ authorization: 'Bearer x', 'x-api-key': 'k', connection: 'keep-alive', host: '127.0.0.1:1', 'anthropic-version': '2023-06-01' }, null, 'api.anthropic.com');
+    const out = forwardHeaders({ authorization: 'Bearer x', 'x-api-key': 'k', connection: 'keep-alive', host: '127.0.0.1:1', 'anthropic-version': '2023-06-01' }, 'api.anthropic.com');
     expect(out).toEqual({ 'anthropic-version': '2023-06-01', host: 'api.anthropic.com' });
-    expect(forwardHeaders({}, TOKEN, 'api.anthropic.com').authorization).toBe(`Bearer ${TOKEN}`);
   });
 
   it('a placeholder is new each time and shaped like a subscription token; only its exact bearer matches', () => {
@@ -90,5 +129,36 @@ describe('the proxy that holds the Claude token (claudeProxy.ts)', () => {
     expect(carriesPlaceholder(`Bearer ${p}`, p)).toBe(true);
     expect(carriesPlaceholder(`Bearer ${p}x`, p)).toBe(false);
     expect(carriesPlaceholder(undefined, p)).toBe(false);
+  });
+});
+
+describe('the proxy that holds an organisation’s AI key, for our own harness', () => {
+  it.each([
+    ['anthropic', '/v1/messages', 'x-api-key', 'sk-the-real-key'],
+    ['openai', '/v1/responses', 'authorization', 'Bearer sk-the-real-key'],
+  ] as const)('puts the %s key where its maker reads it, only to ask its model', async (provider, path, header, value) => {
+    const got: Array<{ url?: string; headers: IncomingHttpHeaders }> = [];
+    const api = createServer((req, res) => {
+      got.push({ url: req.url, headers: req.headers });
+      res.end('ok');
+    });
+    await new Promise<void>((ok) => api.listen(0, '127.0.0.1', ok));
+    const proxy = await serveKeyProxy({ provider, key: 'sk-the-real-key' }, () => {}, `http://127.0.0.1:${(api.address() as AddressInfo).port}`);
+    const ask = async (url: string, method = 'POST', bearer: string | null = proxy.placeholder) =>
+      (await fetch(`${proxy.url}${url}`, { method, headers: bearer ? { Authorization: `Bearer ${bearer}` } : {} })).status;
+    try {
+      expect(await ask(path)).toBe(200);
+      expect(got[0]!.headers[header]).toBe(value);
+      expect(JSON.stringify(got[0]!.headers)).not.toContain(proxy.placeholder);
+      expect(await ask('/v1/files')).toBe(403);
+      expect(await ask(`${path}/../files`)).toBe(403);
+      expect(await ask(path, 'GET')).toBe(403);
+      expect(await ask(path, 'POST', null)).toBe(403);
+      expect(await ask(path, 'POST', 'other')).toBe(401);
+      expect(got).toHaveLength(1);
+    } finally {
+      proxy.close();
+      api.close();
+    }
   });
 });

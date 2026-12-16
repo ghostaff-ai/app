@@ -7,6 +7,8 @@ import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { MCP_SERVER_NAME } from './accountTools';
+import type { AiKey } from './claudeProxy';
+import { isOpenAiModel } from '@ghostaff/harness';
 
 /** What the engine gives a run, once (apps/engine/src/runner.ts, RunSpec). */
 export interface RunSpec {
@@ -40,7 +42,10 @@ export interface RunSpec {
    */
   repos?: RepoAccess[];
   author: { name: string; email: string };
-  claudeToken: string;
+  /** The organisation's Claude subscription, for a run on Claude Code. A run has this or `ai`, never both. */
+  claudeToken?: string;
+  /** The organisation's own AI key, for a run on our own harness (src/harness). Absent from an engine older than it. */
+  ai?: AiKey;
   decisionsDir: string;
   /**
    * The organisation's Google Cloud: a one-hour token as its own service account, and the project
@@ -203,6 +208,17 @@ const SAFE_PATH = /^(?!\/)(?!-)(?!.*(?:^|\/)\.\.?(?:\/|$))(?!.*(?:^|\/)\.git(?:\
 const isRecordPaths = (v: unknown) =>
   v === undefined || v === null || (Array.isArray(v) && v.length > 0 && v.every((p) => typeof p === 'string' && SAFE_PATH.test(p.startsWith('!') ? p.slice(1) : p)));
 
+/** Exactly one of a Claude subscription and an AI key, and a key of the maker of the run's model. */
+function isCredential(b: Record<string, unknown>): boolean {
+  if (b.ai === undefined || b.ai === null) return typeof b.claudeToken === 'string' && b.claudeToken.length > 0;
+  const ai = b.ai as Partial<AiKey>;
+  return (
+    b.claudeToken === undefined &&
+    typeof ai.key === 'string' && /^[\x21-\x7e]{8,500}$/.test(ai.key) &&
+    ai.provider === (isOpenAiModel(b.model as string) ? 'openai' : 'anthropic')
+  );
+}
+
 /** The spec as the engine sent it, checked: nothing in it reaches a command line unchecked. */
 export function readSpec(body: unknown): RunSpec {
   const b = (body ?? {}) as Record<string, unknown>;
@@ -219,7 +235,7 @@ export function readSpec(body: unknown): RunSpec {
     typeof record.token === 'string' && record.token.length > 0 &&
     typeof record.expiresAt === 'string' && !Number.isNaN(Date.parse(record.expiresAt)) &&
     typeof author.name === 'string' && typeof author.email === 'string' &&
-    typeof b.claudeToken === 'string' && b.claudeToken.length > 0 &&
+    isCredential(b) &&
     typeof b.decisionsDir === 'string' && /^[a-z0-9_-]+$/.test(b.decisionsDir) &&
     isRepos(b.repos) &&
     isGoogle(b.google) &&
@@ -233,6 +249,13 @@ export function readSpec(body: unknown): RunSpec {
   if (!ok) throw new Error('the engine sent a spec this runner cannot read');
   return b as unknown as RunSpec;
 }
+
+/**
+ * What does the run's work: our own harness (src/harness) on an organisation's AI key, the unmodified Claude Code on
+ * a subscription. Both take the same arguments (claudeArgs) and write the same stream-json.
+ */
+export const programOf = (spec: Pick<RunSpec, 'ai'>): [string, ...string[]] =>
+  spec.ai ? ['/opt/runner/apps/runner/node_modules/.bin/tsx', '/opt/runner/apps/runner/src/harness/main.ts'] : ['claude'];
 
 /**
  * `claude -p`'s arguments: the agent's model, tools and turns, never asking, every event as JSON. With
@@ -281,13 +304,19 @@ export function agentEnv(
   secrets: SecretVar[] = [],
   /** Where `gh` asks for the token of a repo whose PRs the agent handles (gh.mjs): the runner on 127.0.0.1. Never a token. */
   tokens?: string | null,
+  /** The run is on our own harness (src/harness), not on Claude Code. */
+  ownHarness = false,
 ): Record<string, string> {
   return {
     ...Object.fromEntries(secrets.filter((s) => isSecretEnv(s.env)).map((s) => [s.env, s.value])),
-    CLAUDE_CODE_OAUTH_TOKEN: claude.placeholder,
-    ANTHROPIC_BASE_URL: claude.url,
-    // Its private notes off: they would go with the container, and what an agent learns belongs in its memory in the record.
-    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    ...(ownHarness
+      ? { GHOSTAFF_AI_TOKEN: claude.placeholder, GHOSTAFF_AI_URL: claude.url }
+      : {
+          CLAUDE_CODE_OAUTH_TOKEN: claude.placeholder,
+          ANTHROPIC_BASE_URL: claude.url,
+          // Its private notes off: they would go with the container, and what an agent learns belongs in its memory in the record.
+          CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+        }),
     HOME: home,
     PATH: '/usr/local/bin:/usr/bin:/bin',
     LANG: 'C.UTF-8',

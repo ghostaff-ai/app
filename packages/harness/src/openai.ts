@@ -5,7 +5,7 @@
 
 import { createHash } from 'node:crypto';
 import type { TokenUsage } from '@ghostaff/shared';
-import OpenAI from 'openai';
+import OpenAI, { OpenAIError } from 'openai';
 import type { ResponseInputItem, ResponseUsage } from 'openai/resources/responses/responses';
 import { AiFailure, type Maker, type MakerOptions, type ModelTurn, type ToolResult } from './maker';
 
@@ -114,6 +114,8 @@ export function openaiMaker(client: OpenAI, model: string, { effort, maxTokens }
           } catch (e) {
             // Before the answer it comes with a status, in the middle of it without one: the code says it in both.
             if (e instanceof OpenAI.APIError && (e.code === 'insufficient_quota' || e.code === 'rate_limit_exceeded')) throw failureOf(e.code, e.message);
+            // The answer broke off: an error in the middle of the stream comes with no status.
+            if (e instanceof OpenAIError && !(e instanceof OpenAI.APIUserAbortError) && (e as { status?: unknown }).status === undefined) throw new AiFailure('failed', e.message);
             throw e;
           }
         },
