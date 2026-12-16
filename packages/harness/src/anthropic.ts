@@ -8,8 +8,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { AnthropicVertex } from '@anthropic-ai/vertex-sdk';
 import { NO_TOKENS, tokensFromUsage } from '@ghostaff/shared';
-import { AiFailure, CHAT_EFFORT, type ModelTurn } from '../chat';
-import type { Maker } from './loop';
+import { AiFailure, type Maker, type MakerOptions, type ModelTurn, type ToolResult } from './maker';
 
 /** A turn's photos, then its PDFs, then its text. */
 function messageOf(m: ModelTurn): Anthropic.MessageParam {
@@ -24,6 +23,13 @@ function messageOf(m: ModelTurn): Anthropic.MessageParam {
   };
 }
 
+function resultOf(r: ToolResult): Anthropic.ToolResultBlockParam {
+  const content = r.images?.length
+    ? [{ type: 'text' as const, text: r.content }, ...r.images.map((i) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: i.mediaType, data: i.data } }))]
+    : r.content;
+  return { type: 'tool_result', tool_use_id: r.id, content, is_error: r.isError };
+}
+
 /**
  * Whether Anthropic says the key has no money left: its credit is spent, or it reached the spending limit its
  * owner set. It comes as a 402, or as a 400 told apart only by its words.
@@ -33,22 +39,23 @@ function outOfCredit(e: unknown): e is InstanceType<typeof Anthropic.APIError> {
   return e.status === 402 || (e.status === 400 && /credit balance is too low|reached your specified (API )?usage limits/i.test(e.message));
 }
 
-export function anthropicMaker(client: Anthropic | AnthropicVertex, model: string): Maker {
+export function anthropicMaker(client: Anthropic | AnthropicVertex, model: string, { effort, maxTokens }: MakerOptions): Maker {
   return {
     model,
-    start({ system, messages, tools }) {
-      const history = messages.map(messageOf);
+    effort,
+    start({ system, messages, tools, saved }) {
+      const history = [...((saved ?? []) as Anthropic.MessageParam[]), ...messages.map(messageOf)];
       return {
         async ask({ onText, onSpent, signal }) {
           const stream = client.messages.stream(
             {
               model,
-              max_tokens: 8000,
+              max_tokens: maxTokens,
               cache_control: { type: 'ephemeral' },
               system,
               messages: history,
               ...(tools.length ? { tools: tools as Anthropic.Tool[] } : {}),
-              output_config: { effort: CHAT_EFFORT },
+              output_config: { effort },
             },
             signal ? { signal } : undefined,
           );
@@ -64,16 +71,23 @@ export function anthropicMaker(client: Anthropic | AnthropicVertex, model: strin
           }
           const final = await stream.finalMessage();
           const asks = final.stop_reason === 'tool_use';
-          if (asks) history.push({ role: 'assistant', content: final.content });
+          // What it said stays for a later `say`; a call cut halfway is not a call, and is left out with the rest.
+          const cut = final.stop_reason === 'max_tokens';
+          if (asks || (!cut && final.content.length)) history.push({ role: 'assistant', content: final.content });
           return {
             calls: asks ? final.content.flatMap((b) => (b.type === 'tool_use' ? [{ id: b.id, name: b.name, input: b.input }] : [])) : [],
             refused: final.stop_reason === 'refusal',
+            cut,
             tokens: tokensFromUsage(final.usage),
           };
         },
         giveResults(results) {
-          history.push({ role: 'user', content: results.map((r) => ({ type: 'tool_result' as const, tool_use_id: r.id, content: r.content, is_error: r.isError })) });
+          history.push({ role: 'user', content: results.map(resultOf) });
         },
+        say(text) {
+          history.push({ role: 'user', content: text });
+        },
+        saved: () => history,
       };
     },
   };

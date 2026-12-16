@@ -7,11 +7,7 @@ import { createHash } from 'node:crypto';
 import type { TokenUsage } from '@ghostaff/shared';
 import OpenAI from 'openai';
 import type { ResponseInputItem, ResponseUsage } from 'openai/resources/responses/responses';
-import { AiFailure, CHAT_EFFORT, type ModelTurn } from '../chat';
-import type { Maker } from './loop';
-
-/** The model agents talk with on an OpenAI key; ENGINE_OPENAI_CHAT_MODEL overrides it. */
-export const OPENAI_CHAT_MODEL = process.env.ENGINE_OPENAI_CHAT_MODEL || 'gpt-6.2-sol';
+import { AiFailure, type Maker, type MakerOptions, type ModelTurn, type ToolResult } from './maker';
 
 /** Whether an agent's own model is one of OpenAI's. */
 export const isOpenAiModel = (model: string | null | undefined) => !!model?.startsWith('gpt-');
@@ -55,11 +51,23 @@ function inputOf(json: string): { input: unknown; unreadable?: true } {
   }
 }
 
-export function openaiMaker(client: OpenAI, model: string = OPENAI_CHAT_MODEL): Maker {
+/** A tool's result; OpenAI has no field for a failure, so it is said. */
+function resultOf(r: ToolResult): ResponseInputItem {
+  const text = r.isError ? `Error: ${r.content}` : r.content;
+  if (!r.images?.length) return { type: 'function_call_output', call_id: r.id, output: text };
+  return {
+    type: 'function_call_output',
+    call_id: r.id,
+    output: [{ type: 'input_text', text }, ...r.images.map((i) => ({ type: 'input_image' as const, detail: 'auto' as const, image_url: `data:${i.mediaType};base64,${i.data}` }))],
+  };
+}
+
+export function openaiMaker(client: OpenAI, model: string, { effort, maxTokens }: MakerOptions): Maker {
   return {
     model,
-    start({ system, messages, tools }) {
-      const history = messages.map(messageOf);
+    effort,
+    start({ system, messages, tools, saved }) {
+      const history = [...((saved ?? []) as ResponseInputItem[]), ...messages.map(messageOf)];
       const named = new Map(tools.map((t) => [shortName(t.name), t.name]));
       return {
         async ask({ onText, onSpent, signal }) {
@@ -69,8 +77,8 @@ export function openaiMaker(client: OpenAI, model: string = OPENAI_CHAT_MODEL): 
                 model,
                 instructions: system,
                 input: history,
-                max_output_tokens: 8000,
-                reasoning: { effort: CHAT_EFFORT },
+                max_output_tokens: maxTokens,
+                reasoning: { effort },
                 include: ['reasoning.encrypted_content'],
                 store: false,
                 stream: true,
@@ -96,6 +104,7 @@ export function openaiMaker(client: OpenAI, model: string = OPENAI_CHAT_MODEL): 
                 return {
                   calls: whole ? output.flatMap((o) => (o.type === 'function_call' ? [{ id: o.call_id, name: named.get(o.name) ?? o.name, ...inputOf(o.arguments) }] : [])) : [],
                   refused: refused || incomplete_details?.reason === 'content_filter',
+                  cut: !whole,
                   tokens,
                 };
               }
@@ -109,8 +118,12 @@ export function openaiMaker(client: OpenAI, model: string = OPENAI_CHAT_MODEL): 
           }
         },
         giveResults(results) {
-          history.push(...results.map((r) => ({ type: 'function_call_output' as const, call_id: r.id, output: r.isError ? `Error: ${r.content}` : r.content })));
+          history.push(...results.map(resultOf));
         },
+        say(text) {
+          history.push({ role: 'user', content: text });
+        },
+        saved: () => history,
       };
     },
   };

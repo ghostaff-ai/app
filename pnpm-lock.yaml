@@ -35,6 +35,9 @@ importers:
       '@anthropic-ai/vertex-sdk':
         specifier: ^1.1.3
         version: 1.1.3(zod@4.6.7)
+      '@ghostaff/harness':
+        specifier: workspace:*
+        version: link:../../packages/harness
       '@ghostaff/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -342,6 +345,31 @@ importers:
       tsx:
         specifier: ^4.20.0
         version: 4.23.15
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^4.0.15
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(jsdom@26.1.0)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/harness:
+    dependencies:
+      '@anthropic-ai/sdk':
+        specifier: ^1.9.0
+        version: 1.9.0(zod@4.6.7)
+      '@anthropic-ai/vertex-sdk':
+        specifier: ^1.1.3
+        version: 1.1.3(zod@4.6.7)
+      '@ghostaff/shared':
+        specifier: workspace:*
+        version: link:../shared
+      openai:
+        specifier: ^7.67.0
+        version: 7.67.0(google-auth-library@11.3.4)(undici@6.29.1)(ws@8.22.2)(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.5
       typescript:
         specifier: ~6.0.3
         version: 6.0.3

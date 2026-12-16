@@ -16,6 +16,7 @@
 // link it is given (links.ts). No mail yet: it says so when asked.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { AiFailure, type Effort, type FailureKind, failureKind, type ModelTurn } from '@ghostaff/harness';
 import { type AgentGhost, atLimit, type ChatMessage, interviewProgress, isDocumentPart, isForwardPart, isVoicePart, type Limits, MAIN_AGENT_NAME, messageText, type OrganizationKind, splitMentions, type TokenUsage } from '@ghostaff/shared';
 import type { AccountAskPart, ActionPart, BlocksPart, DecisionPart, EditableField, GuidePart, KeyAskPart, QuickRepliesPart, WayInPart } from '@ghostaff/shared';
 import { type CheckInKey, type StepItem, stepDetail, type TeamDuty, tookStep, WRITING_STEP } from '@ghostaff/shared';
@@ -52,6 +53,9 @@ import { givenByPerson, READ_LINK } from './links';
 import { type Interview, interviewNote, type InterviewStore, interviewTools, openingTurn, QUICK_TOOL, quickReplies } from './interview';
 import { log, nameOnly } from './log';
 import type { FilePlace } from './mailboxes';
+
+// The harness's own words for a turn and a failure, for everything that writes or reads a reply.
+export { AiFailure, type Effort, type FailureKind, failureKind, type ModelTurn };
 
 export type Level = 'none' | 'read' | 'talk';
 
@@ -113,9 +117,6 @@ export type AiAccount = (
   | { id: string; provider: 'claude' }
 ) & { refused?: true };
 
-/** An API effort level (docs/plans/ongoing/model-routing.md). */
-export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-
 /** The effort every chat reply runs at, on any account, until the model policy chooses one (model-routing.md, phase 1). */
 export const CHAT_EFFORT: Effort = 'low';
 
@@ -139,29 +140,6 @@ export interface AiUse {
   costUsd: number | null;
   /** A subscription's limits, when Claude Code reported them. */
   limits: Limits | null;
-}
-
-/** Why an AI account could not answer. `busy` is ours (no free Claude Code slot), not the account's. */
-export type FailureKind = 'busy' | 'limited' | 'refused' | 'failed';
-
-/** A failure an AI account's writer explains, with the limits Claude Code reported if any. */
-export class AiFailure extends Error {
-  constructor(
-    readonly kind: FailureKind,
-    message: string,
-    readonly limits: Limits | null = null,
-  ) {
-    super(message);
-  }
-}
-
-/** What kind of failure an error is: ours, or an HTTP status from the provider's SDK. */
-export function failureKind(e: unknown): FailureKind {
-  if (e instanceof AiFailure) return e.kind;
-  const status = (e as { status?: unknown } | null)?.status;
-  if (status === 429 || status === 529) return 'limited';
-  if (status === 401 || status === 403) return 'refused';
-  return 'failed';
 }
 
 /** The database as the chat needs it (service role); the conversation's summary and search as context.ts does. */
@@ -239,15 +217,6 @@ export interface ChatStore extends ContextStore {
 
 /** A card in an agent's message, after its text. */
 export type Card = ActionPart | AccountAskPart | GuidePart | DecisionPart | QuickRepliesPart | WayInPart | KeyAskPart | BlocksPart;
-
-export interface ModelTurn {
-  role: 'user' | 'assistant';
-  content: string;
-  /** Pictures that go with this turn, before its text (a guide's photo of the person's screen). */
-  images?: { mediaType: 'image/jpeg'; data: string }[];
-  /** PDFs that go with this turn, after its pictures and before its text (a document sent in the chat), with their names. */
-  documents?: { mediaType: 'application/pdf'; data: string; name: string }[];
-}
 
 /** What a writer reports at the end of a reply. */
 export interface ReplyUsage {

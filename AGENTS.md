@@ -44,6 +44,7 @@ apps/sync/         record → database job (run by hand today, Cloud Run Jobs la
 apps/engine/       the engine's HTTP service on Cloud Run: an organisation's AI keys, Claude subscription (through the unmodified Claude Code) and connected accounts (Google, the makers' MCP servers) into the vault, agents answering in the team chat with their tools
 apps/runner/       our agent runner: the unmodified Claude Code in a container, one Cloud Run job execution per agent run, started by the engine
 packages/shared/   models, the record's file formats (por-decidir/), the data services
+packages/harness/  our own harness's AI makers (Anthropic, OpenAI) behind one interface; the chat's loop is in apps/engine/src/harness
 supabase/          migrations, row-level-security tests (pgTAP), local config
 ```
 
@@ -91,7 +92,7 @@ administrator, through Supabase's APIs with the service-role key from Secret Man
 - `develop` is the default branch and where work lands. `main` is what is released. How a change reaches `develop` depends on what its diff touches; classify it from the diff, never ask:
   - **Direct**: only Markdown (plans, `docs/**`, this file). Commit and push straight to `develop`.
   - **Visual**: only app UI files, plus any Direct paths. That is the screens (`apps/mobile/app/**`), the components (`apps/mobile/components/**`), the theme (`apps/mobile/lib/palette.ts`, `apps/mobile/lib/theme.ts`, `apps/mobile/tailwind.config.ts`, `apps/mobile/global.css`), their tests (`apps/mobile/__tests__/**`, `apps/mobile/test/**`) and the Maestro flows of those screens (`.maestro/flows/**`). **Commit and push straight to `develop`, at any size: no PR, no `pr:land`** (Álvaro, 2026-12-13: «if they are UI changes they can go directly to develop after local test, that is for all apps normally»). First run the local gates on the committed state: `pnpm app:typecheck` and `pnpm app:test`, plus `pnpm e2e` when the change touches a screen on a flow in `.maestro/flows/ci/`. Still work in a worktree (below), then `git push origin HEAD:develop`; Álvaro sees it on the beta app once `develop`'s CI passes. A red gate you push reddens `develop` and stops the beta for everyone: run them first, every time.
-  - **Pull request**: everything else, landed with `pnpm pr:land` (below). **Never Visual for anything only CI verifies, at any size:** `packages/shared/**` (services, models, the record formats), the rest of `apps/mobile/lib/**` (auth, `supabase.ts`, push, data hooks), `apps/engine`, `apps/runner`, `apps/sync`, `supabase/**` (migrations, row-level security), native code and config (`apps/mobile/{android,modules,plugins,targets}`, `app.config.ts`, `fingerprint.config.js`, `eas.json`, `apps/mobile/assets/**`), any `package.json` or the lockfile, `.github/**` and `scripts/**`. A diff that reaches into any of them is no longer Visual and takes a PR, even at one line.
+  - **Pull request**: everything else, landed with `pnpm pr:land` (below). **Never Visual for anything only CI verifies, at any size:** `packages/**` (services, models, the record formats, the harness), the rest of `apps/mobile/lib/**` (auth, `supabase.ts`, push, data hooks), `apps/engine`, `apps/runner`, `apps/sync`, `supabase/**` (migrations, row-level security), native code and config (`apps/mobile/{android,modules,plugins,targets}`, `app.config.ts`, `fingerprint.config.js`, `eas.json`, `apps/mobile/assets/**`), any `package.json` or the lockfile, `.github/**` and `scripts/**`. A diff that reaches into any of them is no longer Visual and takes a PR, even at one line.
 - **The main checkout (`~/githubs/ghostaff-ai/app`) stays on `develop`, pulled** (Álvaro, 2026-11-17). Every session works on its own branch in its own worktree and never switches the main checkout's branch: Metro serves whatever branch that folder is on, and Álvaro runs it from there. Keep branches short-lived: a draft that lives for hours hides its work and everyone else's from what he sees.
 
   ```bash
@@ -208,8 +209,8 @@ repo's own design system, tokens and brand kit win wherever they differ from thi
 
 Data for the `enhance-repo` skill.
 
-- **Source:** `apps/mobile/{app,components,lib}`, `apps/engine/src`, `apps/runner/src`, `apps/sync/src`, `packages/shared/src`, `supabase/migrations`.
-- **Tests:** `packages/shared/test`, `apps/{engine,runner,sync}/test` (vitest; `*.db.test.ts` against the local Postgres), `apps/mobile/__tests__` (jest + Testing Library), `supabase/tests/database` (pgTAP), `.maestro/flows/ci` (Maestro).
+- **Source:** `apps/mobile/{app,components,lib}`, `apps/engine/src`, `apps/runner/src`, `apps/sync/src`, `packages/{shared,harness}/src`, `supabase/migrations`.
+- **Tests:** `packages/{shared,harness}/test`, `apps/{engine,runner,sync}/test` (vitest; `*.db.test.ts` against the local Postgres), `apps/mobile/__tests__` (jest + Testing Library), `supabase/tests/database` (pgTAP), `.maestro/flows/ci` (Maestro).
 - **Commands:** `pnpm check`, `pnpm db:start && pnpm db:test`, `pnpm e2e`, `pnpm pr:land`.
 - **Invariants:** this file's «Invariants» and «Rules for the code», and [docs/architecture.md](docs/architecture.md).
 - **Never propose** a back door around the platform for Ghostaff's own agents («Ghostaff uses Ghostaff»), or a setting the main agent can't change (rule 6).

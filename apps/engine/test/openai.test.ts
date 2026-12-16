@@ -3,8 +3,8 @@ import type { AddressInfo } from 'node:net';
 import OpenAI from 'openai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { failureKind, type ReplyUsage } from '../src/chat';
-import { harnessWriter, MAX_TOOL_ROUNDS } from '../src/harness/loop';
-import { OPENAI_CHAT_MODEL, openaiMaker } from '../src/harness/openai';
+import { CHAT_OPTIONS, harnessWriter, MAX_TOOL_ROUNDS, OPENAI_CHAT_MODEL } from '../src/harness/loop';
+import { openaiMaker } from '@ghostaff/harness';
 import { type AgentTools, NO_TOOLS } from '../src/tools';
 
 // OpenAI's own library against a local server that speaks the Responses API's stream, so what goes over the
@@ -62,7 +62,7 @@ function toolsNamed(names: string[], ran: Array<[string, unknown]>, outcome = { 
 
 async function reply(opts: { tools?: AgentTools; messages?: Parameters<ReturnType<typeof harnessWriter>>[0]['messages']; signal?: AbortSignal; onText?: () => void } = {}) {
   const got = { text: '', usage: null as ReplyUsage | null, error: null as unknown };
-  await harnessWriter(openaiMaker(client))({
+  await harnessWriter(openaiMaker(client, OPENAI_CHAT_MODEL, CHAT_OPTIONS))({
     system: 'sys',
     messages: opts.messages ?? [{ role: 'user', content: 'hola' }],
     tools: opts.tools ?? NO_TOOLS,
