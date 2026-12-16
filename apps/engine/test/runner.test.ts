@@ -10,7 +10,7 @@ import { PING_LINE } from '../src/ping';
 import type { RecordRepo } from '../src/recordSync';
 import { imageSize, looksLike, type OutboxItem, outboxName, type RunOutboxStore } from '../src/runOutbox';
 import { toTurns } from '../src/chat';
-import { refusedLately } from '../src/chatStore';
+import { costOf, refusedLately } from '../src/chatStore';
 import { sweepTranscripts, type TranscriptStore } from '../src/transcripts';
 import { CARRYING_ON, freeAt, MAX_RESUME_STATE_BYTES, MAX_RESUMES, resumeDue, whenText } from '../src/runResume';
 import { type AgentJob, expireRuns, type JobDeps, type JobStore, RunBusy, type RunRecord } from '../src/jobs';
@@ -2221,6 +2221,60 @@ describe('a run at its subscription’s limit pauses and carries on by itself (r
     expect((await saveState(t, id!, nonce!, new Uint8Array(100))).status).toBe(400);
     expect((await saveState(t, id!, nonce!, new Uint8Array(MAX_RESUME_STATE_BYTES + 1).fill(0x1f))).status).toBe(413);
     expect((await readState(t, id!, nonce!)).status).toBe(404);
+  });
+});
+
+describe('an agent in our harness’s trial runs on a key (own-harness.md, step 4)', () => {
+  const trial = (model = 'claude-opus-5-5') => {
+    const t = setup();
+    Object.assign(t.jobDeps.runner!, { trialAgents: new Set([LEGAL]) });
+    Object.assign(t.chatDeps, { costOf });
+    t.agents.set(LEGAL, spec(legal, { model }));
+    void t.vault.put(aiSecretName(ORG, 'key-1'), 'sk-ant-api-org1', {});
+    return t;
+  };
+  const start = async (t: ReturnType<typeof setup>) => {
+    await t.ask();
+    const env = t.launched.at(-1)!.env;
+    const res = await t.fetchSpec(env.GHOSTAFF_RUN!, env.GHOSTAFF_NONCE!);
+    return { env, spec: (await res.json()) as { claudeToken?: string; ai?: unknown } };
+  };
+  const done = (env: Record<string, string>, over: object) => ({ run: env.GHOSTAFF_RUN, nonce: env.GHOSTAFF_NONCE, ok: true, text: 'Hecho.', noteworthy: true, decisions: [], ...over });
+
+  it('takes the key listed first, and says what the run cost', async () => {
+    const t = trial();
+    const { env, spec: s } = await start(t);
+    expect(s.ai).toEqual({ provider: 'anthropic', key: 'sk-ant-api-org1' });
+    expect(s).not.toHaveProperty('claudeToken');
+    expect(t.runs.get(env.GHOSTAFF_RUN!)!.connectionId).toBe('key-1');
+    await t.report(done(env, { model: 'claude-opus-5-5', usage: { input_tokens: 1_000_000, output_tokens: 0 } }));
+    expect(t.used.at(-1)).toMatchObject({ connectionId: 'key-1', outcome: 'ok' });
+    expect(t.used.at(-1)!.costUsd).toBeGreaterThan(0);
+  });
+
+  it('leaves every other agent on the subscription, at no cost', async () => {
+    const t = trial();
+    Object.assign(t.jobDeps.runner!, { trialAgents: new Set([DIRECCION]) });
+    const { env, spec: s } = await start(t);
+    expect(s.claudeToken).toBe('sk-ant-oat-org1');
+    expect(s).not.toHaveProperty('ai');
+    await t.report(done(env, { model: 'claude-opus-5-5', usage: { input_tokens: 10, output_tokens: 0 } }));
+    expect(t.used.at(-1)!.costUsd).toBeNull();
+  });
+
+  it('never gives a model the key of another maker', async () => {
+    const { spec: s } = await start(trial('gpt-6.2-sol'));
+    expect(s).not.toHaveProperty('ai');
+  });
+
+  it('moves to the subscription when the key is refused before any work', async () => {
+    const t = trial();
+    const { env } = await start(t);
+    await t.report(done(env, { ok: false, text: 'sin saldo', refused: true, model: 'claude-opus-5-5', usage: { input_tokens: 0, output_tokens: 0 } }));
+    expect(t.launched).toHaveLength(2);
+    const next = t.launched[1]!.env;
+    const s = (await (await t.fetchSpec(next.GHOSTAFF_RUN!, next.GHOSTAFF_NONCE!)).json()) as { claudeToken?: string };
+    expect(s.claudeToken).toBe('sk-ant-oat-org1');
   });
 });
 

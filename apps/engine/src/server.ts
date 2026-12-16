@@ -284,6 +284,7 @@ const runner: RunnerDeps | undefined = runnerIdentity
       transcripts: supabaseTranscriptStore(admin),
       waits: supabaseWaitStore(admin),
       ...(emulators ? { emulators } : {}),
+      trialAgents: new Set((process.env.HARNESS_TRIAL_AGENTS ?? '').split(' ').filter(Boolean)),
       // A run gets its own token as the organisation's account, never the chat's cached one.
       ...(cloud ? { cloudToken: (orgId: string) => mintCloudToken(cloud, orgId) } : {}),
     }
