@@ -18,6 +18,8 @@ const quiet: AgentHealth = {
   decisionsWaiting: 0,
   oldestWaitingDays: null,
   earned: [],
+  widgets: { count: 3, updatedAt: '2026-12-11T07:00:00Z', proposing: false },
+  widgetsNeed: null,
 };
 const report = (agents: AgentHealth[], ai: TeamReport['aiAccounts'] = [{ name: 'Claude', status: 'ok', why: null, limits: null }], proposals: PastProposal[] = []): TeamReport => ({ agents, strays: [], aiAccounts: ai, proposals, credit: { weeks: [], agents: [] } });
 const now = new Date('2026-12-12T08:30:00Z');
@@ -187,5 +189,16 @@ describe('what Dirección is told', () => {
 
   it('gives the weekly review the rule for how granular agents should be', () => {
     expect(dutyLine('team_weekly', 'x', report([quiet]), '12/12', 'SIN NOVEDAD')).toContain('Junta dos cuando leen lo mismo');
+  });
+});
+
+describe('the team’s widgets', () => {
+  it('are the weekly review’s, which names what each is missing', () => {
+    const r = report([quiet, { ...quiet, id: 'a2', name: 'Legal', widgets: null, widgetsNeed: 'none_yet' }]);
+    const weekly = dutyLine('team_weekly', 'x', r, 'hoy', 'SIN NOVEDAD');
+    expect(weekly).toContain('"widgets":0,"widgets_updated_on":null,"widgets_need":"none_yet"');
+    expect(weekly).toContain('"widgets":3,"widgets_updated_on":"2026-12-11","widgets_need":null');
+    expect(dutyLine('team_daily', 'x', r, 'hoy', 'SIN NOVEDAD')).not.toContain('widgets');
+    expect(worthADailyTurn(r)).toBe(false);
   });
 });

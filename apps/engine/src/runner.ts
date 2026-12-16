@@ -51,6 +51,7 @@ import { EVENT_RUNS_PER_DAY, type EventWakeStore, eventsBrief, type WaitingEvent
 import type { CloudIdentity, GoogleAccess } from './cloudAccounts';
 import { type DueWait, WAIT, type WaitStore, wakeBrief } from './waits';
 import { type UnreadFiles, unreadLines } from './unreadFiles';
+import { widgetLine } from './widgetCare';
 
 /** What an agent on our runner runs with (its row in `agents`). */
 export interface RunnerAgent {
@@ -1155,7 +1156,7 @@ export function composePrompt(p: {
   happened?: { text: string } | null;
   /** How much it decides alone (autonomy.ts autonomyLines); absent or empty when nobody chose. */
   autonomy?: string[];
-  /** What the sync could not read of its photo, trays and collections last time; null when unknown. */
+  /** What the sync could not read of its photo, trays and collections last time, and its widgets; null when unknown. */
   unread?: UnreadFiles | null;
 }): string {
   const { agent, orgName } = p;
@@ -1187,6 +1188,8 @@ export function composePrompt(p: {
   if (p.autonomy?.length) parts.push(p.autonomy.join('\n'));
   const unread = unreadLines(agent.slug, p.unread ?? null);
   if (unread) parts.push(unread);
+  const widgets = p.unread ? widgetLine(p.unread.widgets, p.now) : null;
+  if (widgets) parts.push(widgets);
   if (p.repos?.reached.length) {
     parts.push(
       'Tienes también estos repos, clonados en tu casa:\n' +

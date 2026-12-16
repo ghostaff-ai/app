@@ -11,6 +11,7 @@ import { type JobStore, type LaunchJob, RunBusy, type RunRecord } from './jobs';
 import { avisosFromRows } from './ping';
 import { MAIN_AGENT_RUN, type RunnerAgent, type RunnerStore } from './runner';
 import type { SpareStore } from './spareCredit';
+import { type PhotoState, widgetsNow } from './widgetCare';
 
 function check<T>(r: { data: T; error: unknown }): T {
   if (r.error) throw r.error;
@@ -256,7 +257,7 @@ export function supabaseRunnerStore(admin: SupabaseClient): RunnerStore {
       type Row = { skipped: SkippedBlock[] | null; error: string | null };
       type Named = Row & { name: string };
       const [photo, trays, collections, decisions] = await Promise.all([
-        admin.from('agent_photos').select('skipped, error').eq('agent_id', agentId).maybeSingle<Row>(),
+        admin.from('agent_photos').select('skipped, error, drawn_blocks, drawn_proposal, updated_at').eq('agent_id', agentId).maybeSingle<Row & PhotoState>(),
         admin.from('trays').select('name, skipped, error').eq('agent_id', agentId).order('name').returns<Named[]>(),
         admin.from('collections').select('name, skipped, error').eq('agent_id', agentId).order('name').returns<Named[]>(),
         admin.from('decision_problems').select('record_id, reason').eq('agent_id', agentId).order('record_id').returns<{ record_id: string; reason: string }[]>(),
@@ -264,7 +265,8 @@ export function supabaseRunnerStore(admin: SupabaseClient): RunnerStore {
       const file = <T extends Row>(r: T) => ({ ...r, skipped: r.skipped ?? [] });
       const p = check(photo);
       return {
-        photo: p ? file(p) : null,
+        photo: p ? { skipped: p.skipped ?? [], error: p.error } : null,
+        widgets: p ? widgetsNow(p) : null,
         trays: (check(trays) ?? []).map(file),
         collections: (check(collections) ?? []).map(file),
         decisions: (check(decisions) ?? []).map((d) => ({ recordId: d.record_id, reason: d.reason })),

@@ -56,6 +56,7 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
           org_id: orgId, record_id: 'a', source_path: 'por-decidir/a.yaml', area: 'marketing', kind: 'precio', question: '¿A?', context: 'ctx',
           proposed_by: 'redes', created_on: new Date(now.getTime() - 4 * 86_400_000).toISOString().slice(0, 10), agent_id: redes,
         }),
+      () => admin.from('agent_photos').insert({ agent_id: redes, org_id: orgId, sha: 'a', drawn_blocks: [{ kind: 'figure', title: 'Seguidores' }, { kind: 'figure', title: 'Altas' }], updated_at: hoursAgo(24 * 9) }),
       () => admin.from('connections').insert({ org_id: orgId, kind: 'ai', provider: 'claude', method: 'subscription', hint: 'ana@x', status: 'failing', status_reason: 'refused', position: 0, connected_by: users[0], connected_by_name: 'Ana' }),
       () => admin.from('threads').insert({ id: thread, org_id: orgId, agent_id: main, title: 'Dirección', kind: 'agent' }),
     ];
@@ -107,9 +108,11 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
       idle: false,
       decisionsWaiting: 1,
       oldestWaitingDays: 4,
+      widgets: { count: 2, proposing: false },
+      widgetsNeed: 'out_of_date',
     });
     expect(red.timetable).toMatch(/8:00/);
-    expect(r.agents.find((a) => a.name === 'Dirección')).toMatchObject({ answersTo: 'Ana', idle: false });
+    expect(r.agents.find((a) => a.name === 'Dirección')).toMatchObject({ answersTo: 'Ana', idle: false, widgets: null, widgetsNeed: 'none_yet' });
     expect(JSON.stringify(r)).not.toContain('Secreto de Cuentas');
     expect(r.aiAccounts).toEqual([{ name: 'claude (ana@x)', status: 'failing', why: 'refused', limits: {} }]);
   });
