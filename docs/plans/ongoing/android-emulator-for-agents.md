@@ -2,13 +2,13 @@
 
 **Priority:** high — Órdago's Releaser does a whole release alone except the device QA, so every release still waits for a person's computer (Álvaro, 2026-12-16)
 **Gate:** none
-**Next:** Álvaro reads slice 0's numbers (below) and says yes to slice 1 and to the new project of § 3; then slice 1, on `n2-standard-8`
+**Next:** slice 2, the tools: pick the Android MCP server, put it in the image, join the project's network to the runner's, and wire it in the runner, which also renews the machine
 
 Decided by Álvaro, 2026-12-16: «it's not okay that the releaser agent cannot run emulator tests […] I wanted to be fully autonomous», then «ok, lets go to google cloud», with the temporary machine of «Approaches» C. It replaces, for device QA, the 2026-12-12 choice of a dispatched desktop session (`ordago-app/ordago-apps`, `docs/plans/ongoing/release-runner.md` § 5.3), which needs his PC on.
 
 ## Goals
 
-1. **Any agent may be given an Android emulator**, as it may be given a browser (`agents.browser`, [browser-on-the-runner.md](browser-on-the-runner.md)): install an app, read the screen, tap, type, swipe, take a screenshot, read the log. Off by default, per agent.
+1. **Any agent may be given an Android emulator**, as it may be given a browser (`agents.browser`, [browser-on-the-runner.md](../ready/browser-on-the-runner.md)): install an app, read the screen, tap, type, swipe, take a screenshot, read the log. Off by default, per agent.
 2. **The machine is temporary.** It is created for a run from a saved image and deleted with its disk at the end. Nothing is billed between runs but the image.
 3. **Órdago's Releaser does `release-qa` Part B alone**: installs the release, checks each entry of `docs/qa/pending/`, posts the report on the release pull request. 0.52.0 is the first release it tests without a person.
 
@@ -37,14 +37,14 @@ Decided by Álvaro, 2026-12-16: «it's not okay that the releaser agent cannot r
 
 ### 2. Who holds the power
 
-- **The engine creates and deletes the machine; the agent never gets a Compute Engine permission.** The run asks the engine (as `POST /runs/:id/google-token` does), the engine checks the agent's `emulator` flag, creates the VM with the run's id in a label, and returns an address and a secret good for that VM only. So a hidden instruction in something the agent reads can at worst break its own emulator.
+- **The engine creates and deletes the machine; the agent never gets a Compute Engine permission.** The run asks the engine (as `POST /runs/:id/google-token` does), the engine checks the agent's `emulator` flag, creates the VM (named for its row in `emulator_machines`), and returns an address and a secret good for that VM only. So a hidden instruction in something the agent reads can at worst break its own emulator.
 - **The agent drives it through an MCP server**, as with the browser: `install`, `tree` (texts, ids, bounds), `tap`, `type`, `swipe`, `back`, `screenshot`, `log`, `maestro` (a flow file), `reset`. adb never leaves the VM. Try an existing Android MCP server before writing one, pinned.
 - The runner reaches the VM inside the network (Direct VPC egress), as it reaches the record store.
 - Screenshots go to `~/outbox/` when the agent wants a person to see them, and otherwise stay in the run.
 
 ### 3. Which project
 
-Slice 0 runs in `ordago-agents`, as Álvaro approved. The shared service should live in a project of its own per environment, with only Compute Engine on, so the engine's right to create machines reaches nothing else (the same reason as `ghostaff-tenants-<env>`). **A new project is asked to Álvaro once**, with slice 0's numbers.
+A project of its own per environment, with only Compute Engine in use, so the engine's right to create machines reaches nothing else (the same reason as `ghostaff-tenants-<env>`): `ghostaff-emulators-beta`, approved by Álvaro and created 2026-12-16 (`scripts/setup-emulators.sh`). Production gets its own once this works on beta.
 
 ### 4. What each app brings
 
@@ -56,7 +56,7 @@ How to get the build to install, its test accounts, and what to check. All of it
 
 ### 5. The Releaser
 
-It runs today on the legacy runner (`ghostaff-ai/agents`, `proyectos/ordago/agentes/releaser.yaml`), and moves here with [agents-run-ci.md](agents-run-ci.md), whose gate is now 0.51.0 reaching beta (the Releaser is driving it). **Do that move before slice 3 and give it the emulator here**, rather than building the wiring twice. If the move is not done when 0.52.0 is cut, the legacy job may ask the engine for a machine with the identity it already uses for `/runs/may-start`. Never grant its service account Compute Engine.
+It runs today on the legacy runner (`ghostaff-ai/agents`, `proyectos/ordago/agentes/releaser.yaml`), and moves here with [agents-run-ci.md](../ready/agents-run-ci.md), whose gate is now 0.51.0 reaching beta (the Releaser is driving it). **Do that move before slice 3 and give it the emulator here**, rather than building the wiring twice. If the move is not done when 0.52.0 is cut, the legacy job may ask the engine for a machine with the identity it already uses for `/runs/may-start`. Never grant its service account Compute Engine.
 
 Then, in its instructions: `beta-qa` becomes its own step («El QA en dispositivo no es tuyo» goes), a run that finds a ❌ fixes it as it fixes red CI, and it never reports an entry it did not see on the screen.
 
@@ -80,8 +80,8 @@ One VM in `ordago-agents`, resized between rounds, then deleted with its network
 ## Slices
 
 0. **The numbers (done 2026-12-16, above).** One VM by hand, the emulator, an Órdago APK, one tutorial flow. Measure: create to booted, the flow's time against the desktop's (about 4 minutes), hours a whole QA pass takes, and the price from Google's calculator. Delete it. **Stop and tell Álvaro if a release would cost over 10 €, or if it is too slow to be useful.**
-1. **The machine as a service:** the image script, create and delete in the engine, the three ways it dies, each with a test that fails without it.
-2. **The tools:** the `emulator` flag (migration, `settings.ts` classification), the MCP server wired by the runner. Proven by a run that installs an app and posts a screenshot.
+1. **The machine as a service (done 2026-12-16):** the image script, create and delete in the engine, the three ways it dies, each with a test that fails without it ([architecture.md](../../architecture.md#an-android-emulator-for-a-run)). Each was also seen on a real machine, with a temporary account holding the engine's role: deleted by the run's end, by the sweep, and by Google at its limit. From the saved image: 7 to 34 s to create, and the phone ready about 41 s after the machine starts, 27 s of it reading the saved boot from a new disk. The image is 6.8 GB stored. The tick runs every 5 minutes and a silent run loses its machine at 15, so a killed run leaves none past about 20.
+2. **The tools:** the MCP server in the image, wired by the runner, which renews the machine every few minutes; the network joined to the runner's, with one port open to it; how a founder turns `agents.emulator` on for an agent. Proven by a run that installs an app and posts a screenshot.
 3. **Órdago:** the APK, the accounts, the Releaser's instructions, its daily cap.
 4. **Proof against a known answer:** it repeats the QA of 0.51.0, and its report is compared with the one on `ordago-app/ordago-apps#2176`. It must also catch the bug that QA found: on `f68238287`, after «Iniciar Torneo» the view jumps back from «Partidas» to «Parejas» (fixed by #2192; intermittent, so start several tournaments).
 5. **0.52.0 alone.** What it missed or wrongly blocked goes in a decision here, and this plan is retired.

@@ -30,6 +30,7 @@ import { avisosLine, PING_LINE, type PromptAviso } from './ping';
 import { runOutboxLines } from './replyShape';
 import { Refusal } from './connections';
 import { agentUsername, type ForgejoAdmin } from './forgejo';
+import type { EmulatorDeps } from './emulators';
 import type { FreshRepoToken } from './githubApp';
 import { type AgentJob, indication, JOB_STARTED, type JobDeps, RunBusy, type RunRecord } from './jobs';
 import { hookAgents, type RecordAgent } from './recordProvision';
@@ -211,6 +212,8 @@ export interface RunnerDeps {
    * it cannot tell. Absent: a wait on a run is started only at its time.
    */
   ciRun?: (installation: number, repo: string, runId: number) => Promise<string | null>;
+  /** Temporary machines with an Android emulator (emulators.ts). Absent in an environment without a project for them. */
+  emulators?: EmulatorDeps;
   now?: () => Date;
 }
 
