@@ -21,9 +21,11 @@ expect beta ENGINE_URL https://engine-1002624835789.europe-west1.run.app
 expect beta SUPABASE_REF rggvcvnstbitbdptiwtk
 expect beta SUPABASE_URL https://rggvcvnstbitbdptiwtk.supabase.co
 expect beta DEPLOY_BRANCH develop
-# Off until a founder has read test lessons (learning-from-finished-work.md).
-expect beta LESSON_REVIEWS ""
+# Lessons and our harness's trial are on beta only (learning-from-finished-work.md, own-harness.md).
+expect beta LESSON_REVIEWS "ghostaff ordago"
 expect prod LESSON_REVIEWS ""
+expect beta HARNESS_TRIAL_AGENTS "7cefe08a-87fb-4484-9dde-fa6e2a45b2d8 8b953cdb-248c-4b36-a15d-956340f1253f ddcd8119-8320-4e14-b41f-3fbd32f0ffb6 948da6af-4294-42f8-9473-6481a527a138 7f2bdd98-af53-4def-941d-3634c4fd0227 9c93f907-e3b2-43d7-a41d-06a91861968b"
+expect prod HARNESS_TRIAL_AGENTS ""
 expect beta WIF_PROVIDER projects/1002624835789/locations/global/workloadIdentityPools/github/providers/ghostaff-app
 expect beta DEPLOYER_SA deployer@ghostaff-beta.iam.gserviceaccount.com
 expect beta R europe-west1
