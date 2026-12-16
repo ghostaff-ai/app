@@ -71,6 +71,15 @@ describe('the record’s pre-receive hook', () => {
     expect(push(FINANZAS, { 'memoria/agentes/finanzas/informe.md': 'en tres líneas\n', 'informes/2026-11.md': 'x\n' })).toBeNull();
   });
 
+  it('keeps an agent’s lessons from it, even the main agent’s: a person is behind each (learning-from-finished-work.md)', () => {
+    const refused = 'salen de lo que te corrigen las personas';
+    expect(push(FINANZAS, { 'memoria/agentes/finanzas/lecciones.md': '- Una\n' })).toContain(refused);
+    expect(push(SECRETARIA, { 'memoria/agentes/secretaria/lecciones.md': '- Una\n' })).toContain(refused);
+    expect(push(ADMIN, { 'memoria/agentes/finanzas/lecciones.md': '- Una\n' })).toBeNull();
+    expect(push(FINANZAS, { 'memoria/agentes/finanzas/lecciones.md': null })).toContain(refused);
+    expect(push(FINANZAS, { 'memoria/agentes/finanzas/mis-lecciones.md': 'x\n' })).toBeNull();
+  });
+
   it('refuses another agent’s memory', () => {
     expect(push(FINANZAS, { 'memoria/agentes/secretaria/a.md': 'x\n' })).toContain('es de otro agente');
   });

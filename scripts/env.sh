@@ -69,6 +69,9 @@ export GITHUB_APP_ID="5864166"
 # Instagram and TikTok: our own apps on each platform. Empty until they exist.
 export INSTAGRAM_APP_ID=""
 export TIKTOK_CLIENT_KEY=""
+# The organisations whose people's corrections become lessons their agents keep (apps/engine/src/lessons.ts): slugs or
+# ids separated by spaces, or `all`. Empty in both environments, so off, until a founder has read test lessons.
+export LESSON_REVIEWS=""
 
 # On a laptop, the gcloud configuration signed in as ghostaff.ai@gmail.com; in CI, whatever the auth
 # step set up.

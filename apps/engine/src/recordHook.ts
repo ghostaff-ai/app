@@ -8,7 +8,8 @@
 // - no agent changes an `AGENTS.md`: instructions change only through an owner;
 // - `memoria/empresa/` only the main agent may push there, once it runs on our runner (today it is a
 //   chat agent, so no agent can: people change it from Ghostaff);
-// - in `memoria/agentes/`, each agent only its own folder;
+// - in `memoria/agentes/`, each agent only its own folder, and never its `lecciones.md`: a lesson has a person
+//   behind it (learning-from-finished-work.md, decision 6);
 // - an agent's photo, `agentes/<slug>/foto.yaml`, its trays, `agentes/<slug>/bandejas/`, and its
 //   collections, `agentes/<slug>/colecciones/`, only that agent (agent-photo.md, sede-and-trays.md);
 // - `externos/` no agent: who the organisation works with is added or confirmed by a person
@@ -20,6 +21,7 @@
 //
 // POSIX sh: Forgejo's image is Alpine (busybox). Forgejo gives the pusher as GITEA_PUSHER_NAME.
 
+import { LESSONS_FILE } from '@ghostaff/shared';
 import { parseCompanyPaths } from '@ghostaff/shared/record';
 
 export interface HookAgent {
@@ -81,6 +83,7 @@ while read -r old new ref; do
       agentes/*/bandejas/*) deny "esa bandeja ($f) es de otro agente." ;;
       agentes/"$own"/colecciones/*) ;;
       agentes/*/colecciones/*) deny "esa colección ($f) es de otro agente." ;;
+      memoria/agentes/"$own"/${LESSONS_FILE}) deny "las lecciones ($f) salen de lo que te corrigen las personas: no las cambias tú. Si te piden olvidar una, dilo en tu respuesta." ;;
       memoria/agentes/"$own"/*) ;;
       memoria/agentes/*) deny "esa memoria ($f) es de otro agente." ;;
       memoria/*) deny "en memoria/ solo escribes en memoria/agentes/$own/ ($f)." ;;

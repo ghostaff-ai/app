@@ -22,7 +22,7 @@
 import { isOpenAiModel } from '@ghostaff/harness';
 import { DIGESTS_READ, heardBlock } from './generalDigest';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { AGENT_SCHEDULE_TIMEZONE, agentMemoryDir, type ChatMessage, COMPANY_MEMORY_DIR, type Limits, MAIN_AGENT_NAME, MAX_MEMORY_CHARS, MAX_MEMORY_FILES } from '@ghostaff/shared';
+import { AGENT_SCHEDULE_TIMEZONE, agentMemoryDir, type ChatMessage, COMPANY_MEMORY_DIR, LESSONS_FILE, type Limits, MAIN_AGENT_NAME, MAX_MEMORY_CHARS, MAX_MEMORY_FILES } from '@ghostaff/shared';
 import { agentInstructionsPath, decisionFileProblems, decisionGuide, inRecordPaths, mediaFormat, type AgentRepo, type AgentSecrets, isSecretEnv, isSecretName, photoGuide, repoDirs, trayGuide, collectionGuide } from '@ghostaff/shared/record';
 import { Cron } from 'croner';
 import type { ChatAgent, ChatDeps, ChatThreadHead } from './chat';
@@ -41,7 +41,7 @@ import type { RecordOrg } from './recordSync';
 import { agentSecretName, readAiSecret, type Vault } from './vault';
 import { log, nameOnly } from './log';
 import { runToolsLine, waitsFor } from './runTools';
-import { COMPANY_MEMORY_FILES, COMPANY_STORE, type MemoryPlace, OWN_MEMORY_FILES, runMemoryLines } from './memory';
+import { COMPANY_MEMORY_FILES, COMPANY_STORE, type MemoryPlace, readOwnMemory, runMemoryLines } from './memory';
 import { type NoSpare, SPARE, type SpareStore, spareOf } from './spareCredit';
 import { autonomyLines, readLevels, resumedAutonomyLines } from './autonomy';
 import { decisionLine } from './decisionAsks';
@@ -1294,6 +1294,7 @@ export function memoryGuide(agent: Pick<RunnerAgent, 'slug' | 'isMain'> & Partia
     `Tu memoria es \`${own}\` del registro: léela al empezar. Ahí guardas lo que debe seguir sabiéndose de tu trabajo y lo que te han corregido; ` +
     'lo que te cuentan en tu chat de Ghostaff también acaba ahí. Un tema por fichero Markdown, corto, con nombre en minúsculas y guiones, ' +
     `${MAX_MEMORY_CHARS} caracteres como mucho y ${MAX_MEMORY_FILES} ficheros: si se llena, junta o borra antes de crear otro. ` +
+    `No toques \`${own}${LESSONS_FILE}\`: son lecciones que salen de lo que te corrigen las personas, y en el registro de Ghostaff un push que lo cambie se rechaza. ` +
     (agent.recordPaths
       ? `De la memoria de la empresa, \`${COMPANY_MEMORY_DIR}/\`, tu clon tiene solo lo que cae en tus rutas: léelo al empezar. `
       : `La memoria de la empresa, \`${COMPANY_MEMORY_DIR}/\`, también la lees al empezar: qué es la organización y cómo trabaja. `) +
@@ -1406,7 +1407,10 @@ async function runMemory(chat: ChatDeps, agent: RunnerAgent): Promise<string[]> 
   };
   const [company, mine, agents] = await Promise.all([
     read(COMPANY_STORE, COMPANY_MEMORY_FILES),
-    read(own, OWN_MEMORY_FILES),
+    readOwnMemory(memory.store, agent.orgId, own).catch((e: unknown) => {
+      log.error('engine.run.memory.read.failed', { error: nameOnly(e) });
+      return { files: null, more: false };
+    }),
     agent.isMain ? Promise.resolve([]) : chat.chat.orgAgents(agent.orgId).catch(() => []),
   ]);
   const keeper = agent.isMain ? null : (agents.find((a) => a.isMain)?.name ?? MAIN_AGENT_NAME);

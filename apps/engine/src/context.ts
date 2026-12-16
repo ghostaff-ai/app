@@ -222,7 +222,7 @@ export async function summarizeIfLong(deps: SummaryDeps, thread: ChatThreadHead,
     if (!fold) return;
     const last = fold[fold.length - 1]!;
     const prompt = summaryPrompt(conversation.summary, fold, agent.id);
-    const text = await writeOnce(deps, { orgId: agent.orgId, agentId: agent.id }, SUMMARY_SYSTEM, prompt);
+    const text = await writeOnce(deps, { orgId: agent.orgId, agentId: agent.id, model: agent.model }, SUMMARY_SYSTEM, prompt);
     if (!text) return;
     await deps.chat.saveSummary({ threadId: thread.id, agentId: agent.id, text, throughAt: last.createdAt, throughMessage: last.id });
   } catch (e) {
@@ -231,22 +231,23 @@ export async function summarizeIfLong(deps: SummaryDeps, thread: ChatThreadHead,
 }
 
 /**
- * One text the engine writes for itself (a summary), with the organisation's
- * AI accounts in their order, no tools: from the first account that writes it;
- * empty when none could. Each try is recorded against `who`.
+ * One text the engine writes for itself (a summary, a review), with the
+ * organisation's AI accounts in their order, no tools: from the first account
+ * that writes it; empty when none could. With the agent's own `model`, on the
+ * accounts and the model its replies use. Each try is recorded against `who`.
  */
 export async function writeOnce(
   deps: Pick<SummaryDeps, 'writerFor' | 'costOf'> & { chat: Pick<ContextStore, 'aiAccounts' | 'recordAiUse'> },
-  who: { orgId: string; agentId: string | null },
+  who: { orgId: string; agentId: string | null; model?: string | null; source?: AiUse['source'] },
   system: string,
   prompt: string,
 ): Promise<string> {
-  const accounts = await deps.chat.aiAccounts(who.orgId);
+  const accounts = await deps.chat.aiAccounts(who.orgId, who.model);
   for (const [i, account] of accounts.entries()) {
     let text = '';
     const got: { usage: { model: string; tokens: TokenUsage; limits: Limits | null } | null } = { usage: null };
     try {
-      const write = await deps.writerFor(who.orgId, account, { busyFails: i < accounts.length - 1 });
+      const write = await deps.writerFor(who.orgId, account, { busyFails: i < accounts.length - 1, ...(who.model ? { model: who.model } : {}) });
       await write({
         system,
         messages: [{ role: 'user', content: prompt }],

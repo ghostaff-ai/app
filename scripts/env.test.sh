@@ -21,6 +21,9 @@ expect beta ENGINE_URL https://engine-1002624835789.europe-west1.run.app
 expect beta SUPABASE_REF rggvcvnstbitbdptiwtk
 expect beta SUPABASE_URL https://rggvcvnstbitbdptiwtk.supabase.co
 expect beta DEPLOY_BRANCH develop
+# Off until a founder has read test lessons (learning-from-finished-work.md).
+expect beta LESSON_REVIEWS ""
+expect prod LESSON_REVIEWS ""
 expect beta WIF_PROVIDER projects/1002624835789/locations/global/workloadIdentityPools/github/providers/ghostaff-app
 expect beta DEPLOYER_SA deployer@ghostaff-beta.iam.gserviceaccount.com
 expect beta R europe-west1
