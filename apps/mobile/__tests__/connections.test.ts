@@ -186,7 +186,7 @@ describe('an AI account in the list', () => {
 
   it('a failing account says why before anything else', () => {
     expect(aiUsageLine({ ...base, status: 'failing', statusReason: 'limited' }, usage)).toBe('Ha llegado a su límite');
-    expect(aiUsageLine({ ...base, status: 'failing', statusReason: 'refused' }, usage)).toContain('vuelve a conectarla');
+    expect(aiUsageLine({ ...base, status: 'failing', statusReason: 'refused' }, usage)).toContain('mira si sigue conectada y con saldo');
   });
 
   it('numbers as a person reads them', () => {

@@ -76,8 +76,9 @@ export default function AiPage() {
   const activeAi = items.filter((i) => i.kind === 'ai' && i.forAgents);
   const hasActive = activeAi.length > 0;
   const sameKind = items.filter((i) => i.kind === 'ai' && i.provider === provider);
-  // With the subscription with the most use left first, the list's order no longer says which goes first.
-  const ahead = connection && aiPick.pick !== 'most_left' ? aiAccountAhead(items, connection.id) : null;
+  // With the subscription with the most use left first, the list's order no longer says which subscription goes
+  // first; a key or Google Cloud listed first still does.
+  const ahead = connection && (aiPick.pick !== 'most_left' || provider !== 'claude') ? aiAccountAhead(items, connection.id) : null;
   // The new account's own page from now on: its name, its usage, its place.
   const done = async (made: Connection) => {
     success();

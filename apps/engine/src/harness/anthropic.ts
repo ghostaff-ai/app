@@ -5,10 +5,10 @@
 // request to the next until the summary is rewritten (context.ts), so each request pays full price only for
 // what is new. The log line per reply shows how much was read from the cache.
 
-import type Anthropic from '@anthropic-ai/sdk';
+import Anthropic from '@anthropic-ai/sdk';
 import type { AnthropicVertex } from '@anthropic-ai/vertex-sdk';
 import { NO_TOKENS, tokensFromUsage } from '@ghostaff/shared';
-import { CHAT_EFFORT, type ModelTurn } from '../chat';
+import { AiFailure, CHAT_EFFORT, type ModelTurn } from '../chat';
 import type { Maker } from './loop';
 
 /** A turn's photos, then its PDFs, then its text. */
@@ -22,6 +22,15 @@ function messageOf(m: ModelTurn): Anthropic.MessageParam {
       { type: 'text' as const, text: m.content },
     ],
   };
+}
+
+/**
+ * Whether Anthropic says the key has no money left: its credit is spent, or it reached the spending limit its
+ * owner set. It comes as a 402, or as a 400 told apart only by its words.
+ */
+function outOfCredit(e: unknown): e is InstanceType<typeof Anthropic.APIError> {
+  if (!(e instanceof Anthropic.APIError)) return false;
+  return e.status === 402 || (e.status === 400 && /credit balance is too low|reached your specified (API )?usage limits/i.test(e.message));
 }
 
 export function anthropicMaker(client: Anthropic | AnthropicVertex, model: string): Maker {
@@ -44,10 +53,14 @@ export function anthropicMaker(client: Anthropic | AnthropicVertex, model: strin
             signal ? { signal } : undefined,
           );
           let spent = NO_TOKENS;
-          for await (const event of stream) {
-            if (event.type === 'message_start') onSpent((spent = tokensFromUsage(event.message.usage)));
-            else if (event.type === 'message_delta') onSpent((spent = { ...spent, output: event.usage.output_tokens ?? spent.output }));
-            else if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') onText(event.delta.text);
+          try {
+            for await (const event of stream) {
+              if (event.type === 'message_start') onSpent((spent = tokensFromUsage(event.message.usage)));
+              else if (event.type === 'message_delta') onSpent((spent = { ...spent, output: event.usage.output_tokens ?? spent.output }));
+              else if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') onText(event.delta.text);
+            }
+          } catch (e) {
+            throw outOfCredit(e) ? new AiFailure('refused', e.message) : e;
           }
           const final = await stream.finalMessage();
           const asks = final.stop_reason === 'tool_use';

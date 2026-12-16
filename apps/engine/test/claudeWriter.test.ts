@@ -489,14 +489,23 @@ describe("the order the organisation's AI accounts are tried in", () => {
 
     it('puts first the subscription with the most of its week to lose at its reset, then keys and Google Cloud in the owner’s order', () => {
       const rows = [
+        row('s0', 'claude', week(1, '2026-11-25T12:00:00Z')), // nothing left → 0
         row('k', 'anthropic'),
         row('s1', 'claude', week(0.9, '2026-11-20T12:00:00Z')), // reset passed: a fresh week, 5 days to go → 1/120
         row('v', 'vertex', {}, { project: 'p', region: 'europe-west1' }),
         row('s2', 'claude', week(0.5, '2026-11-23T12:00:00Z')), // half left, 24 h → 1/48
         row('s3', 'claude', week(0.9, '2026-11-22T14:00:00Z')), // a tenth left, 2 h → 1/20
       ];
-      expect(orderAccounts(rows, now, 'most_left').map((a) => a.id)).toEqual(['s3', 's2', 's1', 'k', 'v']);
-      expect(orderAccounts(rows, now, 'order').map((a) => a.id)).toEqual(['k', 's1', 'v', 's2', 's3']);
+      expect(orderAccounts(rows, now, 'most_left').map((a) => a.id)).toEqual(['s3', 's2', 's1', 's0', 'k', 'v']);
+      expect(orderAccounts(rows, now, 'order').map((a) => a.id)).toEqual(['s0', 'k', 's1', 'v', 's2', 's3']);
+    });
+
+    it('puts before every subscription the keys the owner lists above them all, until Anthropic refuses one', () => {
+      const k = row('k', 'anthropic');
+      const rest = [row('v', 'vertex', {}, { project: 'p', region: 'europe-west1' }), row('s1', 'claude'), row('k2', 'anthropic'), row('s2', 'claude', week(0.9, '2026-11-22T14:00:00Z'))];
+      expect(orderAccounts([k, ...rest], now, 'most_left').map((a) => a.id)).toEqual(['k', 'v', 's2', 's1', 'k2']);
+      const spent = { ...k, status_reason: 'refused', checked_at: '2026-11-22T11:30:00Z' };
+      expect(orderAccounts([spent, ...rest], now, 'most_left').map((a) => a.id)).toEqual(['v', 's2', 's1', 'k2', 'k']);
     });
 
     it('keeps the owner’s order on a tie, and counts a subscription never read as a whole week to go', () => {
@@ -506,9 +515,9 @@ describe("the order the organisation's AI accounts are tried in", () => {
 
     it('still puts one at a limit that has not reset after the others, keys included; a passed 5-hour reset is no limit', () => {
       const atFive = (resets_at: string) => ({ ...week(0, '2026-11-22T13:00:00Z'), five_hour: { utilization: 1, resets_at, status: 'rejected' } });
-      const rows = [row('k', 'anthropic'), row('s1', 'claude', atFive('2026-11-22T14:00:00Z')), row('s2', 'claude', week(0.5, '2026-11-25T12:00:00Z'))];
+      const rows = [row('s1', 'claude', atFive('2026-11-22T14:00:00Z')), row('k', 'anthropic'), row('s2', 'claude', week(0.5, '2026-11-25T12:00:00Z'))];
       expect(orderAccounts(rows, now, 'most_left').map((a) => a.id)).toEqual(['s2', 'k', 's1']);
-      const reset = [row('k', 'anthropic'), row('s1', 'claude', atFive('2026-11-22T11:00:00Z')), row('s2', 'claude', week(0.5, '2026-11-25T12:00:00Z'))];
+      const reset = [row('s1', 'claude', atFive('2026-11-22T11:00:00Z')), row('k', 'anthropic'), row('s2', 'claude', week(0.5, '2026-11-25T12:00:00Z'))];
       expect(orderAccounts(reset, now, 'most_left').map((a) => a.id)).toEqual(['s1', 's2', 'k']);
     });
   });

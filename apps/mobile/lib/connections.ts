@@ -106,7 +106,7 @@ export function failingText(reason: Connection['statusReason']): string {
     case 'limited':
       return 'Ha llegado a su límite';
     case 'refused':
-      return 'Ya no la acepta el proveedor: vuelve a conectarla';
+      return 'El proveedor no la acepta: mira si sigue conectada y con saldo';
     default:
       return 'Falló la última vez';
   }

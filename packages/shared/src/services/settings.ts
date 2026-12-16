@@ -638,7 +638,7 @@ export const SETTING_TOOLS: SettingTool[] = [
     description:
       "Propose how the organisation's AI accounts are picked: 'order', the owner's order, moving to the next only when one fails or is at its limit; " +
       "or 'most_left', the Claude subscription that would lose the most of its weekly use at its next reset goes first (share of the week left over the hours until it resets). " +
-      'API keys and Google Cloud come after the subscriptions either way.',
+      "With 'most_left', API keys and Google Cloud come after the subscriptions, unless the owner's order lists one above all of them: then it goes first.",
     input_schema: { type: 'object', properties: { pick: { type: 'string', enum: [...AI_PICKS] } }, required: ['pick'] },
     writes: true,
     step: 'Preparando cómo se eligen las cuentas de IA',
