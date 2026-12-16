@@ -8,7 +8,7 @@
 // The wall against outside text is what the turn never sees, not an order to ignore it: it gets the person's own words
 // and the lessons the agent already has. Never the decision's question or context, the agent's reply, a transcript, a
 // file or the rest of its memory, any of which can carry a mail or a web page. `claim_lesson_reviews`
-// (20261217400000_lesson_messages.sql) doesn't even return them, and holds the caps. Nor what a person passed on:
+// (20261217500000_lesson_messages.sql) doesn't even return them, and holds the caps. Nor what a person passed on:
 // `lesson_message_words` there says which messages are surely their own.
 //
 // `soundsLikeCorrection`, `evidenceOf`, `lessonPrompt` and `checkLesson` are pure, so past words can be tried with
@@ -514,7 +514,7 @@ interface ClaimedRow {
   answered_at: string;
 }
 
-/** The queue over Supabase (20261217300000_lesson_reviews.sql, 20261217400000_lesson_messages.sql). */
+/** The queue over Supabase (20261217300000_lesson_reviews.sql, 20261217500000_lesson_messages.sql). */
 export function supabaseLessonStore(admin: SupabaseClient): LessonStore {
   return {
     async toCheck(orgs) {

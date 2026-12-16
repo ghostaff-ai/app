@@ -1,4 +1,4 @@
--- A message as a person's own words (20261217400000_lesson_messages.sql): every function that writes as a person says
+-- A message as a person's own words (20261217500000_lesson_messages.sql): every function that writes as a person says
 -- whether what it stores was passed on, nobody changes that, and only the engine reads or fills the queue with it.
 begin;
 select plan(22);

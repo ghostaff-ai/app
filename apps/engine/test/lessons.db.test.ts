@@ -1,5 +1,5 @@
 // The queue of people's corrections (lessons.ts, 20261217300000_lesson_reviews.sql,
-// 20261217400000_lesson_messages.sql) against a real Postgres, skipped
+// 20261217500000_lesson_messages.sql) against a real Postgres, skipped
 // unless one is given (`pnpm test:db`). It makes its own organisation, agents and people, and removes them after.
 
 import { randomUUID } from 'node:crypto';
