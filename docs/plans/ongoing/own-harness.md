@@ -47,7 +47,7 @@ Monday 4.29, Finanzas 0.32 and 0.44. The same range, but not the same jobs: none
 Not tried: web search, audio, a change of code through a PR, subagents, and any maker but Anthropic.
 
 To fix: «touch nothing else» loses to our own standing instruction to keep memory (`memoryGuide`, `runner.ts`); and
-`pushed_work` was recorded false for two runs that did push (3ef663ba, 038a57f2).
+`pushed_work` was recorded false for one run that did push (3ef663ba).
 
 ChatGPT plans stay on OpenAI's waitlist ([llm-connectors.md](llm-connectors.md)); the OpenAI adapter speaks the API they need.
 
