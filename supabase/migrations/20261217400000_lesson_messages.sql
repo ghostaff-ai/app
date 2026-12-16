@@ -489,3 +489,48 @@ begin
   order by e.said_at;
 end;
 $$;
+
+/**
+ * As 20261217300000_lesson_reviews.sql's, which failed on a review of more than one text: it read the agent back from
+ * every row it closed, and only one fits.
+ */
+create or replace function public.finish_lesson_review(target_review uuid, outcome text, with_commit text default null)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  whose uuid;
+begin
+  if outcome is null or outcome not in ('kept', 'nothing', 'full', 'noted', 'dropped', 'failed') then
+    raise exception 'not how a review ends' using errcode = '22023';
+  end if;
+  select r.agent_id into whose from public.lesson_reviews r
+  where r.review_id = target_review and r.state = 'reviewing'
+  limit 1
+  for update;
+  if whose is null then
+    return false;
+  end if;
+  update public.lesson_reviews r set state = outcome, commit_sha = with_commit, finished_at = now()
+  where r.review_id = target_review and r.state = 'reviewing';
+
+  if outcome = 'nothing' and (
+    select count(*) = 5 and bool_and(latest.state = 'nothing')
+    from (
+      select min(r.state) as state
+      from public.lesson_reviews r
+      where r.agent_id = whose and r.state in ('kept', 'nothing', 'full')
+        and r.finished_at > coalesce(
+          (select max(x.finished_at) from public.lesson_reviews x where x.agent_id = whose and x.rests_until is not null), '-infinity')
+      group by r.review_id
+      order by max(r.finished_at) desc
+      limit 5
+    ) latest
+  ) then
+    update public.lesson_reviews r set rests_until = now() + interval '7 days' where r.review_id = target_review;
+  end if;
+  return true;
+end;
+$$;
