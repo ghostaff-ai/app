@@ -13,6 +13,8 @@ interface FakeChannel {
   topic: string;
   params: unknown;
   report: (status: Status, err?: Error) => void;
+  /** What the server says about the channel (realtime's `system` event). */
+  system: (payload: { extension: string; status: string }) => void;
   send: ReturnType<typeof vi.fn>;
   removed: boolean;
 }
@@ -22,13 +24,18 @@ function fakeClient() {
   const client = {
     channel: vi.fn((topic: string, params?: unknown) => {
       let cb: ((s: Status, err?: Error) => void) | undefined;
-      const ch: FakeChannel & { on: () => unknown; subscribe: (c: typeof cb) => unknown } = {
+      let onSystem: FakeChannel['system'] | undefined;
+      const ch: FakeChannel & { on: (type: string, filter: unknown, f: FakeChannel['system']) => unknown; subscribe: (c: typeof cb) => unknown } = {
         topic,
         params,
         removed: false,
         report: (s, err) => cb?.(s, err),
         send: vi.fn(),
-        on: () => ch,
+        system: (p) => onSystem?.(p),
+        on: (type, _filter, f) => {
+          if (type === 'system') onSystem = f;
+          return ch;
+        },
         subscribe: (c) => {
           cb = c;
           return ch;
@@ -71,6 +78,22 @@ describe('subscribeToThread when the connection has trouble', () => {
     // realtime-js rejoins the same channel: no second one.
     expect(channels).toHaveLength(1);
     expect(console.warn).toHaveBeenCalled();
+  });
+
+  it('catches up again once the database feeds the channel, which comes after SUBSCRIBED', () => {
+    const { client, channels } = fakeClient();
+    const onLive = vi.fn();
+    const stop = subscribeToThread(client, 't1', () => {}, onLive);
+    channels[0]!.report('SUBSCRIBED');
+    expect(onLive).toHaveBeenCalledTimes(1);
+    channels[0]!.system({ extension: 'postgres_changes', status: 'error' });
+    channels[0]!.system({ extension: 'system', status: 'ok' });
+    expect(onLive).toHaveBeenCalledTimes(1);
+    channels[0]!.system({ extension: 'postgres_changes', status: 'ok' });
+    expect(onLive).toHaveBeenCalledTimes(2);
+    stop();
+    channels[0]!.system({ extension: 'postgres_changes', status: 'ok' });
+    expect(onLive).toHaveBeenCalledTimes(2);
   });
 
   it('opens a new channel when the server closes this one, and catches up', () => {

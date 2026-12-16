@@ -2227,7 +2227,9 @@ const RESUBSCRIBE_DELAYS_MS = [1_000, 5_000, 30_000];
  * A Realtime channel that stays subscribed until `stop()`: `build` adds the
  * listeners to each new channel; `onLive` runs on every SUBSCRIBED (the first,
  * and each one after a rejoin or a reopen), when whatever happened meanwhile
- * was missed; `onTrouble` hears each problem, which is also logged.
+ * was missed, and once more when the server says the database feeds the
+ * channel: SUBSCRIBED only says it was joined, and a change made between the
+ * two is never sent. `onTrouble` hears each problem, which is also logged.
  */
 function keepSubscribed(
   client: SupabaseClient,
@@ -2243,6 +2245,9 @@ function keepSubscribed(
     reopen = undefined;
     const mine = build(client.channel(topic, opts.params));
     channel = mine;
+    mine.on('system', {}, (p: { extension?: string; status?: string }) => {
+      if (!stopped && mine === channel && p.extension === 'postgres_changes' && p.status === 'ok') opts.onLive?.();
+    });
     mine.subscribe((status, err) => {
       if (stopped || mine !== channel) return;
       if (status === 'SUBSCRIBED') {
