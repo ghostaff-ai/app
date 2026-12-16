@@ -1886,6 +1886,8 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   note_stray_job: { reach: 'not_a_setting' },
   agent_chat: { reach: 'not_a_setting' },
   agent_repos_valid: { reach: 'not_a_setting' },
+  agent_ci_valid: { reach: 'not_a_setting' },
+  agent_workflows_apart: { reach: 'not_a_setting' },
   agent_secret_env_valid: { reach: 'not_a_setting' },
   agent_secret_env_for: { reach: 'not_a_setting' },
   agent_secrets_valid: { reach: 'not_a_setting' },

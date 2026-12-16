@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { atLimit, type ChatMessage, type Limits, mergeLimits, type StepItem, scheduleCron } from '@ghostaff/shared';
+import type { AgentRepo } from '@ghostaff/shared/record';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import type { AiUse, ChatAgent, ChatDeps, ChatStore, ChatThreadHead, Writer } from '../src/chat';
@@ -3218,6 +3219,61 @@ describe('an agent waits on a GitHub Actions run (agent-wake-ups.md, step 3)', (
     expect(await startWaited(t.chatDeps, t.jobDeps)).toBe(0);
     expect(t.launched).toHaveLength(1);
     expect(t.waitRows.get(LEGAL)).toEqual({ at: '2026-11-21T14:00:00.000Z', note: 'n', run: { repo: APPS, id: 77 } });
+  });
+});
+
+describe('the CI a run may start (ci.ts)', () => {
+  const APPS = 'ordago-app/ordago-apps';
+  const CI: AgentRepo = { repo: APPS, write: true, prs: true, workflows: true, ci: { start: { 'run-backfill.yml': { env: 'beta' } } } };
+
+  async function running(repos: AgentRepo[], waits = true) {
+    const t = setup({ waits });
+    const started: unknown[][] = [];
+    t.jobDeps.runner!.actions = {
+      run: async () => Promise.reject(new Error('not asked here')),
+      start: async (...args) => {
+        started.push(args);
+        return 5;
+      },
+      rerunFailed: async () => {},
+    };
+    t.agents.set(LEGAL, spec(legal, { schedule: '0 * * * *', repos }));
+    expect(await startScheduled(t.chatDeps, t.jobDeps)).toBe(1);
+    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+    const s = (await (await t.fetchSpec(run!, nonce!)).json()) as { prompt: string; accountTools: boolean };
+    const tools = async () => ((await (await t.post(`/runs/${run}/tools`, RUNNER, { nonce })).json()) as { tools: { name: string }[] }).tools.map((x) => x.name);
+    const start = async (n = nonce) => t.post(`/runs/${run}/tools/call`, RUNNER, { nonce: n, name: 'lanzar_workflow', input: { repo: APPS, workflow: 'run-backfill.yml', rama: 'beta' } });
+    return { t, s, tools, start, started };
+  }
+
+  it('starts it through the organisation’s installation, is told how, and its own token may change workflows but not start them', async () => {
+    const r = await running([CI], false);
+    expect(r.s.accountTools).toBe(true);
+    expect(r.s.prompt).toContain('mcp__ghostaff__lanzar_workflow');
+    expect(r.t.tokenAccess).toContain(`${APPS}:workflows`);
+    expect(await r.tools()).toEqual(['lanzar_workflow', 'relanzar_workflow']);
+    expect(await (await r.start()).json()).toMatchObject({ isError: false });
+    expect(r.started).toEqual([[7, APPS, 'run-backfill.yml', 'beta', { env: 'beta' }]]);
+    expect((await r.start('another')).status).toBe(403);
+    expect(r.started).toHaveLength(1);
+  });
+
+  it('an agent without `ci` has no such tool, and a call to it starts nothing', async () => {
+    const r = await running([{ repo: APPS, write: true, prs: true }]);
+    expect(r.s.prompt).not.toContain('lanzar_workflow');
+    expect(await r.tools()).toEqual(['esperar']);
+    expect(await (await r.start()).json()).toMatchObject({ isError: true });
+    expect(r.started).toEqual([]);
+  });
+
+  it('its repos failing to be read once costs that call, not the next', async () => {
+    const r = await running([CI]);
+    const { store } = r.t.jobDeps.runner!;
+    const { runnerAgent } = store;
+    store.runnerAgent = async () => Promise.reject(new Error('database down'));
+    expect(await (await r.start()).json()).toMatchObject({ isError: true });
+    store.runnerAgent = runnerAgent;
+    expect(await (await r.start()).json()).toMatchObject({ isError: false });
   });
 });
 

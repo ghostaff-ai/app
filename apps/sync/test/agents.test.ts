@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -151,6 +151,32 @@ describe('readProjectAgents', () => {
     expect((organico as { repos: { prs?: boolean }[] }).repos[1]!.prs).toBeUndefined();
     expect(() => readProjectAgents(project(), { runner: 'ghostaff', only: ['organico'], prs: ['ordago-app/ordago-apps'] })).toThrow(/--writes/);
     expect(() => readProjectAgents(project(), { runner: 'ghostaff', only: ['organico'], writes: ['ordago-app/x'], prs: ['ordago-app/x'] })).toThrow(/repos/);
+  });
+
+  it('may start and change the CI its yaml names, only in the one repo whose pull requests it handles (the Releaser)', () => {
+    const withCi = (ci: string) => {
+      const dir = project();
+      const file = join(dir, 'agentes', 'organico.yaml');
+      writeFileSync(file, `${readFileSync(file, 'utf8')}\n${ci}\n`);
+      return dir;
+    };
+    const to = { runner: 'ghostaff' as const, only: ['organico'], writes: ['ordago-app/ordago-apps'], prs: ['ordago-app/ordago-apps'] };
+    const yaml = 'github_escribe: [actions, workflows]\nrelanza_en_push: {develop-tests.yml: develop}\nrelanza_en_pr: [mobile-e2e.yml]\nworkflows:\n  mobile-e2e.yml: {}\n  run-backfill.yml: {env: beta, dry: true}';
+    const [organico] = readProjectAgents(withCi(yaml), to);
+    expect((organico as { repos: unknown[] }).repos).toEqual([
+      {
+        repo: 'ordago-app/ordago-apps', write: true, prs: true, workflows: true,
+        ci: { start: { 'mobile-e2e.yml': {}, 'run-backfill.yml': { env: 'beta', dry: 'true' } }, rerun: { 'develop-tests.yml': 'develop' }, rerun_prs: ['mobile-e2e.yml'] },
+      },
+      { repo: 'ordago-app/ordago-reels', write: true, main: true },
+    ]);
+    expect(() => readProjectAgents(withCi(yaml), { ...to, prs: [] })).toThrow(/exactly one repo/);
+    expect(() => readProjectAgents(withCi(yaml), { ...to, prs: ['ordago-app/ordago-apps', 'ordago-app/ordago-reels'] })).toThrow(/exactly one repo/);
+    expect(() => readProjectAgents(withCi('workflows: {a.yml: {}}'), to)).toThrow(/need actions/);
+    expect(() => readProjectAgents(withCi('relanza_en_pr: [a.yml]'), to)).toThrow(/need actions/);
+    expect(() => readProjectAgents(withCi('github_escribe: [actions]\nrelanza_en_pr: {a.yml: x}'), to)).toThrow(/list of files/);
+    expect(() => readProjectAgents(withCi('github_escribe: [secrets]'), to)).toThrow(/not secrets/);
+    expect(() => readProjectAgents(withCi('github_escribe: [actions]\nworkflows: [a.yml]'), to)).toThrow(/map of file/);
   });
 
   it('takes its secrets from its yaml, each the organisation’s secret named without the project’s prefix', () => {

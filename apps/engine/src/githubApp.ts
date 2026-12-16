@@ -51,17 +51,21 @@ export interface MintedToken {
  * What a token may do with a repo: read its contents, write them, or also handle its pull requests with `gh`
  * (`prs`, agents.repos): PRs and issues, and reading its CI (checks, commit statuses, Actions), which is what a
  * landing script like Órdago's `pnpm pr:land` asks; or set the record's push hook to the engine (`hooks`, recordPush.ts,
- * the «Webhooks» permission). The App must have each permission, and the organisation's
+ * the «Webhooks» permission). `workflows` is `prs` and changing `.github/workflows/` too. None may start CI: the
+ * engine does that for a run (ci.ts). The App must have each permission, and the organisation's
  * installation must have accepted it, or GitHub refuses the token.
  */
-export type RepoAccess = 'read' | 'write' | 'prs' | 'hooks';
+export type RepoAccess = 'read' | 'write' | 'prs' | 'workflows' | 'hooks';
 
 /** The installation token's permissions for each RepoAccess. */
 export function repoPermissions(access: RepoAccess): Record<string, 'read' | 'write'> {
   if (access === 'read') return { contents: 'read', metadata: 'read' };
   if (access === 'write') return { contents: 'write', metadata: 'read' };
   if (access === 'hooks') return { repository_hooks: 'write', metadata: 'read' };
-  return { contents: 'write', metadata: 'read', pull_requests: 'write', issues: 'write', checks: 'read', statuses: 'read', actions: 'read' };
+  return {
+    contents: 'write', metadata: 'read', pull_requests: 'write', issues: 'write', checks: 'read', statuses: 'read', actions: 'read',
+    ...(access === 'workflows' ? { workflows: 'write' as const } : {}),
+  };
 }
 
 /** A new installation token for one repo, with contents write unless `access` says otherwise; never cached. */
@@ -82,14 +86,26 @@ export function freshRepoToken(loadConfig: () => Promise<GithubAppConfig | null>
   };
 }
 
-/** A token that may only read one repo's Actions, minted for one call and never cached. */
-async function actionsToken(cfg: GithubAppConfig, installation: number, repo: string, f: Fetch, at: number): Promise<string> {
+/** GitHub would not do what was asked: its status, its own words when it gave any, and whether it is the organisation that has not accepted starting Actions. */
+export class GithubRefused extends Error {
+  constructor(
+    what: string,
+    readonly status: number,
+    readonly said = '',
+    readonly lacksPermission = false,
+  ) {
+    super(`GitHub refused ${what}: ${status}`);
+  }
+}
+
+/** A token that may only read (or also start) one repo's Actions, minted for one call and never cached. */
+async function actionsToken(cfg: GithubAppConfig, installation: number, repo: string, f: Fetch, at: number, access: 'read' | 'write' = 'read'): Promise<string> {
   const minted = await f(`${GITHUB_API}/app/installations/${installation}/access_tokens`, {
     method: 'POST',
     headers: { ...githubHeaders(appJwt(cfg, at)), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ repositories: [repo.split('/')[1]], permissions: { actions: 'read', metadata: 'read' } }),
+    body: JSON.stringify({ repositories: [repo.split('/')[1]], permissions: { actions: access, metadata: 'read' } }),
   });
-  if (!minted.ok) throw new Error(`GitHub refused a token to read ${repo}'s Actions: ${minted.status}`);
+  if (!minted.ok) throw new GithubRefused(`a token to ${access} ${repo}'s Actions`, minted.status, '', access === 'write' && minted.status === 422);
   return ((await minted.json()) as { token: string }).token;
 }
 
@@ -130,6 +146,78 @@ export function runConclusion(loadConfig: () => Promise<GithubAppConfig | null>,
     if (typeof body.status !== 'string') throw new Error(`no status of ${repo}'s run ${runId}`);
     if (body.status !== 'completed') return null;
     return typeof body.conclusion === 'string' && /^[a-z_]{1,40}$/.test(body.conclusion) ? body.conclusion : 'unknown';
+  };
+}
+
+/** A GitHub Actions run, as far as deciding whether it may be started again needs. */
+export interface ActionsRun {
+  event: string;
+  /** The branch it ran for; null when GitHub names none. */
+  branch: string | null;
+  /** Its workflow's file name: two workflows may share a title. */
+  workflow: string;
+  status: string;
+  conclusion: string | null;
+  /** 1 the first time. */
+  attempt: number;
+}
+
+/** Starting a repo's GitHub Actions; ci.ts, its only caller, decides what may be. GithubRefused when GitHub says no. */
+export interface ActionsWriter {
+  run(installation: number, repo: string, runId: number): Promise<ActionsRun>;
+  /** Starts a workflow file on a branch: the new run's id, or null when GitHub does not say it. */
+  start(installation: number, repo: string, file: string, branch: string, inputs: Record<string, string>): Promise<number | null>;
+  rerunFailed(installation: number, repo: string, runId: number): Promise<void>;
+}
+
+/**
+ * The App needs «Actions: write», and the organisation's installation must have accepted it. Only starting asks for
+ * it, so an installation that has not accepted still gives every other token.
+ */
+export function actionsWriter(loadConfig: () => Promise<GithubAppConfig | null>, f: Fetch = fetch, now = () => Date.now()): ActionsWriter {
+  async function ask(installation: number, repo: string, path: string, post?: unknown): Promise<unknown> {
+    const cfg = await loadConfig();
+    if (!cfg) throw new Error('the GitHub record connector is not configured (GITHUB_APP_ID and its key)');
+    if (!isRepo(repo)) throw new Error(`not a repo: ${repo}`);
+    const token = await actionsToken(cfg, installation, repo, f, now(), post === undefined ? 'read' : 'write');
+    const res = await f(
+      `${GITHUB_API}/repos/${repo}/actions/${path}`,
+      post === undefined
+        ? { headers: githubHeaders(token) }
+        : { method: 'POST', headers: { ...githubHeaders(token), 'Content-Type': 'application/json' }, body: JSON.stringify(post) },
+    );
+    const text = await res.text();
+    if (!res.ok) {
+      const said = /"message"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(text)?.[1];
+      throw new GithubRefused(`${repo}'s actions/${path}`, res.status, said ? String(JSON.parse(said)).slice(0, 300) : '');
+    }
+    return text ? JSON.parse(text) : null;
+  }
+  return {
+    async run(installation, repo, runId) {
+      const r = (await ask(installation, repo, `runs/${runId}`)) as Record<string, unknown> | null;
+      if (typeof r?.event !== 'string' || typeof r.path !== 'string' || typeof r.status !== 'string' || !Number.isInteger(r.run_attempt))
+        throw new Error(`cannot tell what ${repo}'s run ${runId} is`);
+      return {
+        event: r.event,
+        branch: typeof r.head_branch === 'string' ? r.head_branch : null,
+        workflow: r.path.split('@')[0]!.split('/').pop()!,
+        status: r.status,
+        conclusion: typeof r.conclusion === 'string' ? r.conclusion : null,
+        attempt: r.run_attempt as number,
+      };
+    },
+    async start(installation, repo, file, branch, inputs) {
+      const r = (await ask(installation, repo, `workflows/${encodeURIComponent(file)}/dispatches`, {
+        ref: `refs/heads/${branch}`,
+        inputs,
+        return_run_details: true,
+      })) as { workflow_run_id?: unknown } | null;
+      return Number.isSafeInteger(r?.workflow_run_id) ? (r!.workflow_run_id as number) : null;
+    },
+    async rerunFailed(installation, repo, runId) {
+      await ask(installation, repo, `runs/${runId}/rerun-failed-jobs`, {});
+    },
   };
 }
 

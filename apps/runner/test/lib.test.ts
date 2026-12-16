@@ -431,6 +431,11 @@ describe('the guard', () => {
     expect(blocked('git commit -m "nunca gh pr merge"', ctx.record, c)).toBeNull();
     expect(blocked('gh pr merge 12 --squash', apps, c)).toMatch(/pr:land/);
     expect(blocked('gh -R ordago-app/ordago-apps pr merge 12', ctx.record, c)).toMatch(/pr:land/);
+    // CI is read with `gh` and started through the engine's tools.
+    expect(blocked('gh run list -R ordago-app/ordago-apps --workflow develop-tests.yml', ctx.record, c)).toBeNull();
+    expect(blocked('gh run view 7 --log-failed', apps, c)).toBeNull();
+    for (const start of ['gh workflow run run-backfill.yml -f env=beta', 'gh -R ordago-app/ordago-apps run rerun 7 --failed', 'gh run cancel 7'])
+      expect(blocked(start, apps, c), start).toMatch(/relanzar_workflow/);
     expect(blocked('gh pr create --base develop --title x --body y', apps, c)).toBeNull();
     expect(blocked('gh pr create --base main --title x --body y', apps, c)).toMatch(/producción/);
     expect(blocked('gh pr create -B beta -R ordago-app/ordago-apps --title x', ctx.record, c)).toMatch(/producción/);
