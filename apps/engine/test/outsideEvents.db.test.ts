@@ -30,7 +30,7 @@ describe.skipIf(!url || !key)('an event from outside, on Postgres', () => {
     for (const r of [
       await admin.from('organizations').insert({ id: orgId, slug: `ev-${orgId.slice(0, 8)}`, name: 'Sucesos' }),
       await admin.from('memberships').insert({ org_id: orgId, user_id: userId, role: 'owner', display_name: 'Ana' }),
-      await admin.from('agents').insert({ id: agentId, org_id: orgId, name: 'Comunidad', ghost: 'base', department: 'producto', slug: 'comunidad', runner: 'ghostaff' }),
+      await admin.from('agents').insert({ id: agentId, org_id: orgId, name: 'Comunidad', ghost: 'base', department: 'producto', slug: 'comunidad', runner: 'ghostaff', task: 'Mira las denuncias.', model: 'claude-sonnet-4-5', tools: ['Read'], max_turns: 20 }),
     ]) {
       if (r.error) throw r.error;
     }

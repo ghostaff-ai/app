@@ -145,8 +145,7 @@ begin
       case when taken.n = 1 then 'Ha llegado esto y no he podido mirarlo. Te toca a ti:'
            else 'Han llegado ' || taken.n || ' cosas y no he podido mirarlas. Te tocan a ti:' end || E'\n\n'
         -- The level is ours: one written in the sender's words is taken out.
-        || left(regexp_replace(taken.body, '</?(nivel|aviso)>', '', 'gi'), 6000)
-        || case when length(taken.body) > 6000 then E'\n\n[…]' else '' end || E'\n\n<nivel>te_necesita</nivel>'
+        || regexp_replace(taken.body, '</?(nivel|aviso)>', '', 'gi') || E'\n\n<nivel>te_necesita</nivel>'
     );
     told := told + taken.n;
   end loop;

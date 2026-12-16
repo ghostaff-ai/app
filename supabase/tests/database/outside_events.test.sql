@@ -15,10 +15,10 @@ insert into public.memberships (org_id, user_id, role, display_name) values
   ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000a', 'owner', 'Ana'),
   ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000b', 'member', 'Beto'),
   ('10000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000000c', 'owner', 'Carla');
-insert into public.agents (id, org_id, name, ghost, department, member_default, runner) values
-  ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Comunidad', 'base', 'producto', 'talk', 'ghostaff'),
-  ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'Charla', 'base', 'direccion', 'talk', 'chat'),
-  ('30000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000002', 'Taller', 'base', 'direccion', 'talk', 'ghostaff');
+insert into public.agents (id, org_id, name, ghost, department, member_default, runner, task, model, tools, max_turns) values
+  ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Comunidad', 'base', 'producto', 'talk', 'ghostaff', 'Mira.', 'claude-sonnet-4-5', array['Read'], 20),
+  ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'Charla', 'base', 'direccion', 'talk', 'chat', null, null, null, null),
+  ('30000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000002', 'Taller', 'base', 'direccion', 'talk', 'ghostaff', 'Mira.', 'claude-sonnet-4-5', array['Read'], 20);
 
 create temporary table ids (what text primary key, id uuid) on commit drop;
 grant all on ids to authenticated, service_role;
