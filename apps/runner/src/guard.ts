@@ -182,18 +182,26 @@ export function readPushRules(path = PUSH_RULES): WritableClone[] {
   }
 }
 
+/** The guard of an agent whose home is `home`: why a command may not run there, or null. Our own harness asks it too. */
+export function guardFor(home: string): (command: string, cwd: string) => string | null {
+  const record = recordDir(home);
+  return (command, cwd) => {
+    const head = git(record, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']);
+    return blockReason(command, cwd, {
+      record,
+      defaultBranch: head?.replace(/^origin\//, '') ?? 'main',
+      currentBranch: (d) => git(d, ['symbolic-ref', '--short', 'HEAD']),
+      writable: readPushRules(),
+      commonDir: (d) => git(d, ['rev-parse', '--path-format=absolute', '--git-common-dir']),
+      home,
+    });
+  };
+}
+
 function main(): number {
   const call = JSON.parse(readFileSync(0, 'utf8')) as { tool_input?: { command?: string }; cwd?: string };
-  const record = recordDir(process.env.HOME ?? '/home/agente');
-  const head = git(record, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']);
-  const why = blockReason(call.tool_input?.command ?? '', call.cwd ?? record, {
-    record,
-    defaultBranch: head?.replace(/^origin\//, '') ?? 'main',
-    currentBranch: (d) => git(d, ['symbolic-ref', '--short', 'HEAD']),
-    writable: readPushRules(),
-    commonDir: (d) => git(d, ['rev-parse', '--path-format=absolute', '--git-common-dir']),
-    home: process.env.HOME,
-  });
+  const home = process.env.HOME ?? '/home/agente';
+  const why = guardFor(home)(call.tool_input?.command ?? '', call.cwd ?? recordDir(home));
   if (!why) return 0;
   process.stderr.write(`Bloqueado por la constitución de los agentes: ${why}\n`);
   return 2;
