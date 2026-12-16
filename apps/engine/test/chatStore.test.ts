@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { streamWith } from '../src/chatStore';
+import { anthropicMaker } from '../src/harness/anthropic';
+import { harnessWriter } from '../src/harness/loop';
 import { NO_TOOLS } from '../src/tools';
 
 /** A client that answers each request with `text` and the usage given, and keeps what it was asked. */
@@ -26,7 +27,7 @@ describe('a reply through the Messages API', () => {
     const { client, requests } = fakeClient({ input_tokens: 1, output_tokens: 1 });
     vi.spyOn(console, 'info').mockImplementation(() => {});
     let model: unknown;
-    await streamWith(client as never, 'claude-sonnet-5-5')({
+    await harnessWriter(anthropicMaker(client as never, 'claude-sonnet-5-5'))({
       system: 'sys',
       messages: [{ role: 'user', content: 'hola' }],
       tools: NO_TOOLS,
@@ -38,7 +39,7 @@ describe('a reply through the Messages API', () => {
     });
     expect(requests[0]?.model).toBe('claude-sonnet-5-5');
     expect(model).toBe('claude-sonnet-5-5');
-    await streamWith(client as never)({ system: 'sys', messages: [{ role: 'user', content: 'hola' }], tools: NO_TOOLS, onText: () => {}, onTool: () => {} });
+    await harnessWriter(anthropicMaker(client as never, 'claude-opus-5-5'))({ system: 'sys', messages: [{ role: 'user', content: 'hola' }], tools: NO_TOOLS, onText: () => {}, onTool: () => {} });
     expect(requests[1]?.model).toBe('claude-opus-5-5');
   });
 
@@ -46,7 +47,7 @@ describe('a reply through the Messages API', () => {
     const { client, requests } = fakeClient({ input_tokens: 40, output_tokens: 10, cache_read_input_tokens: 12_000, cache_creation_input_tokens: 300 });
     const log = vi.spyOn(console, 'info').mockImplementation(() => {});
     let tokens: unknown;
-    await streamWith(client as never)({
+    await harnessWriter(anthropicMaker(client as never, 'claude-opus-5-5'))({
       system: 'sys',
       messages: [{ role: 'user', content: 'Ana (mié 26 nov 2026, 10:30): hola' }],
       tools: NO_TOOLS,
@@ -67,7 +68,7 @@ describe('a reply through the Messages API', () => {
     const { client, requests } = fakeClient({ input_tokens: 1, output_tokens: 1 });
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const tools = { ...NO_TOOLS, specs: [{ name: 'memory_view', description: 'd', input_schema: { type: 'object' as const, properties: {} } }] };
-    await streamWith(client as never)({
+    await harnessWriter(anthropicMaker(client as never, 'claude-opus-5-5'))({
       system: 'sys',
       messages: [
         { role: 'user', content: 'Ana: hola' },
@@ -94,7 +95,7 @@ describe('a reply through the Messages API', () => {
   it("sends a turn's PDFs as document blocks, after its photos and before its text", async () => {
     const { client, requests } = fakeClient({ input_tokens: 1, output_tokens: 1 });
     vi.spyOn(console, 'info').mockImplementation(() => {});
-    await streamWith(client as never)({
+    await harnessWriter(anthropicMaker(client as never, 'claude-opus-5-5'))({
       system: 'sys',
       messages: [
         {
@@ -146,7 +147,7 @@ describe('a reply through the Messages API', () => {
       },
     };
     await expect(
-      streamWith(client as never)({
+      harnessWriter(anthropicMaker(client as never, 'claude-opus-5-5'))({
         system: 'sys',
         messages: [{ role: 'user', content: 'hola' }],
         tools,
@@ -184,7 +185,7 @@ describe('a reply through the Messages API', () => {
     };
     let tokens: unknown;
     await expect(
-      streamWith(client as never)({ system: 's', messages: [{ role: 'user', content: 'hola' }], tools: NO_TOOLS, onText: () => {}, onTool: () => {}, onUsage: (u) => (tokens = u.tokens), signal: stop.signal }),
+      harnessWriter(anthropicMaker(client as never, 'claude-opus-5-5'))({ system: 's', messages: [{ role: 'user', content: 'hola' }], tools: NO_TOOLS, onText: () => {}, onTool: () => {}, onUsage: (u) => (tokens = u.tokens), signal: stop.signal }),
     ).rejects.toThrow();
     expect(tokens).toEqual({ input: 900, output: 12, cacheRead: 4000, cacheWrite: 0 });
     vi.restoreAllMocks();

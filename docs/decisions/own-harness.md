@@ -1,7 +1,7 @@
 # Ghostaff runs on its own harness, with any AI behind it
 
 **Summary:** Agents run on our own small loop, with any AI maker behind it; only a Claude subscription goes through Claude Code, and no other vendor's harness is embedded.
-**Binds:** apps/engine/src/chatStore.ts, apps/engine/src/claudeWriter.ts, apps/runner/src/main.ts
+**Binds:** apps/engine/src/harness/**, apps/engine/src/chatStore.ts, apps/engine/src/claudeWriter.ts, apps/runner/src/main.ts
 
 **Decision (Álvaro, 2026-12-16).** Which AI an organisation uses is something it plugs in, not our foundation. It replaces «Claude only in the engine for now» (2026-11-14, decision 4 of [llm-connectors.md](../plans/ongoing/llm-connectors.md)).
 

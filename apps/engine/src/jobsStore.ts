@@ -337,7 +337,7 @@ export function supabaseRunnerStore(admin: SupabaseClient): RunnerStore {
     async subscriptionLimits(orgId) {
       // A sign-in Anthropic refused is no way to carry on: it is left out, as if it were not there.
       const rows = check(
-        await admin.from('connections').select('limits, status_reason').eq('org_id', orgId).eq('provider', 'claude'),
+        await admin.from('connections').select('limits, status_reason').eq('org_id', orgId).eq('provider', 'claude').eq('for_agents', true),
       ) as { limits: unknown; status_reason: string | null }[] | null;
       return (rows ?? []).filter((r) => r.status_reason !== 'refused').map((r) => limitsFromRow(r.limits));
     },

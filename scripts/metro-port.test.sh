@@ -23,7 +23,8 @@ listen() {
 # A base whose whole series is free, so the cases below start from a known state.
 base=""
 for _ in $(seq 20); do
-  candidate=$((30000 + RANDOM % 20000))
+  # Below 32768, where Linux starts taking ports for outgoing connections: one of those holds a port unseen by in_use.
+  candidate=$((20000 + RANDOM % 12000))
   free=1
   for ((p = candidate; p <= candidate + 90; p += 10)); do in_use "$p" && free=0 && break; done
   if ((free)); then base=$candidate; break; fi

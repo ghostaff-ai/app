@@ -134,7 +134,7 @@ export function TeamBoard() {
           <View className="ml-2.5 flex-1">
             <Text className="text-base font-semibold text-ink">Tu equipo aún no puede trabajar</Text>
             <Text className="mt-1 text-footnote text-muted">
-              Falta que quien es propietario de {active.name} conecte una cuenta de IA, en Empresa, Conexiones.
+              Falta que quien es propietario de {active.name} conecte o active una cuenta de IA, en Empresa, Conexiones.
             </Text>
           </View>
         </View>

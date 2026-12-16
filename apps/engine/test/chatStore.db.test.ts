@@ -42,7 +42,7 @@ describe.skipIf(!url || !key)('the chat’s store, on Postgres', () => {
   beforeAll(async () => {
     admin = createClient(url!, key!, { auth: { persistSession: false } });
     check(await admin.from('organizations').insert({ id: orgId, slug: `c${orgId.slice(0, 8)}`, name: 'Cuentas' }));
-    const subscription = { org_id: orgId, kind: 'ai', provider: 'claude', method: 'subscription', connected_by_name: 'Ana' };
+    const subscription = { org_id: orgId, kind: 'ai', provider: 'claude', method: 'subscription', connected_by_name: 'Ana', for_agents: true };
     check(
       await admin.from('connections').insert([
         { id: first, position: 1, hint: 'primera', ...subscription },
@@ -109,6 +109,26 @@ describe.skipIf(!url || !key)('the chat’s store, on Postgres', () => {
     check(await admin.from('connections').update({ limits: { seven_day: { utilization: 0.9, resets_at: inHours(-24), status: 'allowed' } } }).eq('id', first));
     check(await admin.from('connections').update({ limits: { seven_day: { utilization: 0.99, resets_at: inHours(100), status: 'allowed' } } }).eq('id', second));
     expect((await chat.aiAccounts(orgId)).map((a) => a.id)).toEqual([first, second]);
+  });
+
+  it('a new account starts deactivated and is left out until activated, except for an agent given a model of OpenAI’s', async () => {
+    const chat = supabaseChatStore(admin);
+    const key = randomUUID();
+    check(
+      await admin
+        .from('connections')
+        .insert({ id: key, org_id: orgId, kind: 'ai', provider: 'openai', method: 'api_key', hint: 'test', connected_by_name: 'Ana' }),
+    );
+    try {
+      const left = (await chat.aiAccounts(orgId, 'claude-opus-5-5')).map((a) => a.id);
+      expect(left).toHaveLength(2);
+      expect(left).not.toContain(key);
+      expect(await chat.aiAccounts(orgId, 'gpt-6.2-sol')).toEqual([{ id: key, provider: 'openai' }]);
+      check(await admin.from('connections').update({ for_agents: true }).eq('id', key));
+      expect((await chat.aiAccounts(orgId)).map((a) => a.id)).toContain(key);
+    } finally {
+      await admin.from('connections').delete().eq('id', key);
+    }
   });
 
   it('keeps a reply\'s steps with their kind and detail, and their words for app builds from before', async () => {

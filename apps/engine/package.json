@@ -24,6 +24,7 @@
     "html-to-text": "^10.0.1",
     "imapflow": "^2.12.2",
     "nodemailer": "^10.6.2",
+    "openai": "^7.67.0",
     "tsx": "^4.23.15",
     "undici": "^6.29.1"
   },

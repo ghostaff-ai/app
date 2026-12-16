@@ -68,6 +68,7 @@ import {
   setAgentSchedule,
   setAgentKeys,
   listOrgSecrets,
+  setAiConnectionForAgents,
   setAiOrder,
   setAiPick,
 } from './index';
@@ -300,7 +301,7 @@ export const SETTING_TOOLS: SettingTool[] = [
         ai_accounts: connections
           .filter((c) => c.kind === 'ai')
           .sort((a, b) => a.position - b.position)
-          .map((c) => ({ id: c.id, name: aiName(c), provider: c.provider, position: c.position, status: c.status })),
+          .map((c) => ({ id: c.id, name: aiName(c), provider: c.provider, position: c.position, status: c.status, active: c.forAgents })),
         ai_accounts_pick: aiPickFrom(org.ai_pick),
         members: members.map((m) => ({ user_id: m.userId, name: m.displayName, role: m.role })),
         open_invitations: invitations?.map((i) => ({ id: i.id, email: i.email, role: i.role })) ?? 'only owners see them',
@@ -653,6 +654,32 @@ export const SETTING_TOOLS: SettingTool[] = [
     },
     async current(ctx) {
       return { pick: aiPickFrom((await organizationOf(ctx)).ai_pick) };
+    },
+  },
+  {
+    name: 'settings_ai_account_for_agents',
+    description: 'Propose to activate or deactivate one AI account. Deactivated, it stays connected and no agent works on it. A new account starts deactivated when another is active.',
+    input_schema: {
+      type: 'object',
+      properties: { connection_id: { type: 'string' }, enabled: { type: 'boolean' } },
+      required: ['connection_id', 'enabled'],
+    },
+    writes: true,
+    step: 'Preparando la cuenta de IA',
+    async describe(ctx, input) {
+      const c = await aiAccount(ctx, input);
+      const words = (on: boolean) => (on ? 'activa' : 'desactivada, tus agentes no la usan');
+      return { label: `${enabledOf(input) ? 'Activar' : 'Desactivar'} la cuenta de IA «${aiName(c)}»`, preview: `Ahora: ${words(c.forAgents)}\nDespués: ${words(enabledOf(input))}` };
+    },
+    async run(ctx, input) {
+      const c = await aiAccount(ctx, input);
+      const on = enabledOf(input);
+      await setAiConnectionForAgents(ctx.client, c.id, on);
+      return on ? 'Cuenta activada.' : 'Cuenta desactivada.';
+    },
+    async current(ctx, input) {
+      const c = await aiAccount(ctx, input);
+      return { connection_id: c.id, enabled: c.forAgents };
     },
   },
   {
@@ -1710,6 +1737,11 @@ async function aiOrder(ctx: SettingsContext, input: Record<string, unknown>) {
   return { now, next: ids.map((id) => now.find((c) => c.id === id)!) };
 }
 
+function enabledOf(input: Record<string, unknown>): boolean {
+  if (typeof input.enabled !== 'boolean') throw new SettingError('enabled tiene que ser true o false.');
+  return input.enabled;
+}
+
 async function aiAccount(ctx: SettingsContext, input: Record<string, unknown>) {
   const id = uuid(input, 'connection_id');
   const c = (await aiAccounts(ctx)).find((x) => x.id === id);
@@ -1797,6 +1829,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   memberships_clear_reports_to: { reach: 'not_a_setting' },
   set_ai_order: { reach: 'agent', tool: 'settings_ai_order' },
   set_ai_pick: { reach: 'agent', tool: 'settings_ai_pick' },
+  set_ai_connection_for_agents: { reach: 'agent', tool: 'settings_ai_account_for_agents' },
   rename_ai_connection: { reach: 'agent', tool: 'settings_rename_ai_account' },
   rename_organization: { reach: 'agent', tool: 'settings_rename_organization' },
   set_organization_logo: { reach: 'agent', tool: 'settings_set_logo' },

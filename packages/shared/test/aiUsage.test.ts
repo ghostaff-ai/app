@@ -56,6 +56,7 @@ describe('a subscription’s limits', () => {
 describe('what an account cost', () => {
   it('at list price, cache writes at 1.25× and reads at 0.1× the input price', () => {
     expect(estimateCostUsd('claude-opus-5-5', { input: 1_000_000, output: 1_000_000, cacheRead: 1_000_000, cacheWrite: 1_000_000 })).toBe(4 + 20 + 0.4 + 5);
+    expect(estimateCostUsd('gpt-6.2-sol', { input: 1_000_000, output: 1_000_000, cacheRead: 1_000_000, cacheWrite: 1_000_000 })).toBe(2 + 10 + 0.1 + 2.5);
     expect(estimateCostUsd('claude-opus-5-5@vertex', { input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 })).toBe(4);
     expect(estimateCostUsd('a-model-we-do-not-know', { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 })).toBeNull();
   });

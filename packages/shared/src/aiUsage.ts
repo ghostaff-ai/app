@@ -168,16 +168,21 @@ export function limitsFromRow(row: unknown): Limits {
 
 /**
  * List prices, US dollars per million tokens (Anthropic, 2026-11-03). Cache
- * writes at 1.25× input (5-minute cache), reads at 0.1×. Google Cloud bills
+ * writes at 1.25× input (5-minute cache), reads at 0.1× unless the model says. Google Cloud bills
  * Claude at its own, similar prices: on a Vertex account this is an estimate.
  */
-const PRICES: Record<string, { input: number; output: number }> = {
+const PRICES: Record<string, { input: number; output: number; cacheRead?: number }> = {
   'claude-fable-5-2': { input: 8, output: 40 },
   'claude-opus-5-5': { input: 4, output: 20 },
   'claude-opus-5': { input: 5, output: 25 },
   'claude-sonnet-5-5': { input: 2, output: 10 },
   'claude-sonnet-5': { input: 2, output: 10 },
   'claude-haiku-5-5': { input: 0.1, output: 0.5 },
+  // OpenAI (2026-12-16), its short-context prices: a request past 272,000 tokens costs more than this says.
+  'gpt-6.3-astra': { input: 8, output: 40, cacheRead: 0.4 },
+  'gpt-6.2-sol': { input: 2, output: 10, cacheRead: 0.1 },
+  'gpt-6.1-terra': { input: 1, output: 5, cacheRead: 0.05 },
+  'gpt-6-luna': { input: 0.1, output: 0.5, cacheRead: 0.01 },
 };
 
 /** What the tokens cost at list price, in dollars; null for a model we have no price for. */
@@ -186,7 +191,7 @@ export function estimateCostUsd(model: string, t: TokenUsage): number | null {
   if (!p) return null;
   const perToken = (perMillion: number) => perMillion / 1_000_000;
   const cost =
-    t.input * perToken(p.input) + t.cacheWrite * perToken(p.input * 1.25) + t.cacheRead * perToken(p.input * 0.1) + t.output * perToken(p.output);
+    t.input * perToken(p.input) + t.cacheWrite * perToken(p.input * 1.25) + t.cacheRead * perToken(p.cacheRead ?? p.input * 0.1) + t.output * perToken(p.output);
   return Math.round(cost * 1_000_000) / 1_000_000;
 }
 

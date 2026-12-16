@@ -561,6 +561,27 @@ describe("the company's name and logo", () => {
   });
 });
 
+describe('whether the agents use an AI account', () => {
+  const tool = SETTING_TOOLS.find((t) => t.name === 'settings_ai_account_for_agents')!;
+  const id = '20000000-0000-4000-8000-000000000001';
+  const calls: unknown[] = [];
+  const rows = [{ id, org_id: 'o', kind: 'ai', provider: 'openai', method: 'api_key', hint: '1234', status: 'ok', position: 1, label: 'Pruebas', for_agents: true }];
+  const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data: rows, error: null }) };
+  const client = { from: () => q, rpc: async (...a: unknown[]) => (calls.push(a), { data: null, error: null }) } as unknown as SupabaseClient;
+  const ctx = { client, orgId: 'o', agentId: 'a' } as SettingsContext;
+
+  it('is proposed by the main agent, and runs the function the screen calls', async () => {
+    expect(tool.writes).toBe(true);
+    expect(await tool.describe!(ctx, { connection_id: id, enabled: false })).toEqual({
+      label: 'Desactivar la cuenta de IA «Pruebas»',
+      preview: 'Ahora: activa\nDespués: desactivada, tus agentes no la usan',
+    });
+    await tool.run(ctx, { connection_id: id, enabled: false });
+    expect(calls).toEqual([['set_ai_connection_for_agents', { target: id, enabled: false }]]);
+    await expect(tool.describe!(ctx, { connection_id: id, enabled: 'no' })).rejects.toBeInstanceOf(SettingError);
+  });
+});
+
 describe('how the AI accounts are picked (multiple-ai-accounts.md, decision 2)', () => {
   const tool = SETTING_TOOLS.find((t) => t.name === 'settings_ai_pick')!;
   const ctxWith = (aiPick: unknown) => {

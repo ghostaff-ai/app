@@ -6,12 +6,13 @@ import {
   disconnectAi,
   getCloudAccount,
   renameAiConnection,
+  setAiConnectionForAgents,
   setAiOrder,
 } from '@ghostaff/shared/services';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { AppState, ScrollView, Text, View } from 'react-native';
+import { AppState, ScrollView, Switch, Text, View } from 'react-native';
 import { LimitBars, UsageDetail } from '@/components/connections/AiUsage';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { Icon, WarningCircle } from '@/components/icons';
@@ -44,7 +45,8 @@ import { usePalette } from '@/lib/theme';
 // through Claude Code, which the engine runs: this screen only relays
 // Anthropic's link and the code pasted back. An organisation may have several
 // accounts, even two sign-ins to one subscription; each has its name, its usage
-// and its place in the order (set in Conexiones). A new account goes last, as a
+// and its place in the order (set in Conexiones). A new account starts deactivated
+// when another is active (Álvaro, 2026-12-16), and once active it goes last, as a
 // spare: while it is not first, its page says which account the agents use
 // before it and lets an owner put it first (Jaime, 2026-11-23), unless an owner
 // chose the subscription with the most use left first (decision 2, 2026-11-30).
@@ -71,6 +73,8 @@ export default function AiPage() {
   const connection = id ? (items.find((i) => i.kind === 'ai' && i.id === id) ?? null) : null;
   if (id && loaded && !connection) return <Notice title="Esta cuenta de IA ya no está conectada" />;
   const canEdit = active.role === 'owner';
+  const activeAi = items.filter((i) => i.kind === 'ai' && i.forAgents);
+  const hasActive = activeAi.length > 0;
   const sameKind = items.filter((i) => i.kind === 'ai' && i.provider === provider);
   // With the subscription with the most use left first, the list's order no longer says which goes first.
   const ahead = connection && aiPick.pick !== 'most_left' ? aiAccountAhead(items, connection.id) : null;
@@ -126,15 +130,15 @@ export default function AiPage() {
           {connection?.label ?? copy.title}
         </Text>
         <Text className="mt-2 text-center text-base leading-[22px] text-muted">{copy.dataNote}</Text>
+        {copy.limit ? <Text className="mt-2 text-center text-footnote text-muted">{copy.limit}</Text> : null}
       </View>
 
       {connection?.status === 'failing' ? <Warning text={failingText(connection.statusReason)} /> : null}
-      {copy.warning && !connection ? <Warning text={copy.warning} more={copy.limit} /> : null}
-      {!connection && sameKind.length > 0 ? (
-        <Text className="mt-6 px-1 text-footnote text-muted">
-          {provider === 'claude'
-            ? 'Ya tienes una suscripción conectada. Puedes añadir otra, de otra persona o la misma: si es la misma, comparten sus límites.'
-            : 'Ya tienes una conectada. Esta se añade como otra cuenta, al final del orden.'}
+      {copy.warning && !connection ? <Warning text={copy.warning} /> : null}
+      {!connection && hasActive ? (
+        <Text testID="ai-starts-off" className="mt-6 px-1 text-footnote text-muted">
+          {'Se añade desactivada: tus agentes no la usan hasta que la actives.' +
+            (provider === 'claude' && sameKind.length > 0 ? ' Si es la misma suscripción que ya tienes, comparten sus límites.' : '')}
         </Text>
       ) : null}
 
@@ -152,12 +156,13 @@ export default function AiPage() {
         </View>
       ) : null}
 
+      {connection && canEdit ? <ForAgents connection={connection} onSaved={reload} /> : null}
       {connection && canEdit ? <NameForm connection={connection} onSaved={reload} /> : null}
       {connection?.provider === 'claude' ? <LimitBars connection={connection} /> : null}
 
       {connection ? (
         <ListSection header="Conectada">
-          <ListRow title="Lugar en el orden" value={`${items.filter((i) => i.kind === 'ai').findIndex((i) => i.id === connection.id) + 1}.º`} />
+          {connection.forAgents ? <ListRow title="Lugar en el orden" value={`${activeAi.findIndex((i) => i.id === connection.id) + 1}.º`} /> : null}
           {connection.method === 'api_key' ? <ListRow title="Clave" value={`…${connection.hint}`} /> : null}
           {connection.method === 'subscription' ? <ListRow title="Acceso" value={`…${connection.hint}`} /> : null}
           {connection.method === 'cloud_project' ? <ListRow title="Proyecto" value={connection.hint} /> : null}
@@ -190,6 +195,34 @@ export default function AiPage() {
       {!canEdit ? <Text className="mt-6 px-1 text-footnote text-muted">Solo quien es propietario de la empresa puede cambiarla.</Text> : null}
       <ErrorText>{error}</ErrorText>
     </ScrollView>
+  );
+}
+
+/** Activates or deactivates the account: off, it stays connected and no agent works on it. */
+function ForAgents({ connection, onSaved }: { connection: Connection; onSaved: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const change = async (on: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await setAiConnectionForAgents(supabase, connection.id, on);
+      await onSaved();
+    } catch {
+      setError('No hemos podido cambiarlo. Inténtalo de nuevo.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <ListSection footer={error ?? (connection.forAgents ? 'Tus agentes la usan. Desactívala para guardarla sin que la usen.' : 'Tus agentes no la usan. Actívala cuando quieras que la usen.')}>
+      <ListRow
+        title="Activa"
+        controls={
+          <Switch testID="ai-for-agents" accessibilityLabel="Activa" value={connection.forAgents} disabled={busy} onValueChange={(on) => void change(on)} />
+        }
+      />
+    </ListSection>
   );
 }
 
@@ -482,7 +515,7 @@ function ClaudeForm({ orgId, onDone, onCancel }: { orgId: string; onDone: (made:
 }
 
 /** What someone risks with this option, said before they connect. */
-function Warning({ text, more }: { text: string; more?: string }) {
+function Warning({ text }: { text: string }) {
   const c = usePalette();
   return (
     <View className="mt-6 rounded-2xl bg-card px-4 py-3.5">
@@ -492,7 +525,6 @@ function Warning({ text, more }: { text: string; more?: string }) {
         </View>
         <Text className="ml-2.5 flex-1 text-base leading-[22px] text-ink">{text}</Text>
       </View>
-      {more ? <Text className="mt-2 text-footnote text-muted">{more}</Text> : null}
     </View>
   );
 }

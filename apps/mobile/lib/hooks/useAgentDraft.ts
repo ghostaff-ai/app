@@ -37,8 +37,7 @@ export function useAgentDraft(draftId: string | null) {
     };
   }, [draftId]);
 
-  // A change made while the subscription was still joining is never sent: Realtime reports the channel
-  // live before the database feeds it. The screen reads again when the main agent finishes a reply.
+  // The screen also reads again when the main agent finishes a reply, which may have written the draft.
   const reload = useCallback(() => reloader.current(), []);
 
   return { draft, error, reload };

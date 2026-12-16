@@ -22,7 +22,7 @@ describe('a subscription’s limit bars', () => {
     position: 1,
     label: null,
     limits: { sevenDay: { utilization: 0.62, resetsAt, status: 'allowed' }, readAt: new Date(2026, 10, 28, 9, 0).toISOString() },
-    lastUsedAt: null,
+    lastUsedAt: null, forAgents: true,
     agentId: null,
   });
 

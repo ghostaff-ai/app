@@ -7,7 +7,7 @@ import { CrashScreen } from '@/components/CrashScreen';
 import { DesktopListColumn } from '@/components/DesktopListColumn';
 import { Sidebar } from '@/components/Sidebar';
 import { Button, Loading, Notice } from '@/components/ui';
-import { canRunAgents } from '@/lib/connections';
+import { hasAiAccount } from '@/lib/connections';
 import { useConnections } from '@/lib/hooks/useConnections';
 import { useCountScreens } from '@/lib/hooks/useCountScreens';
 import { useIsDesktop } from '@/lib/layout';
@@ -57,7 +57,7 @@ export default function AppLayout() {
   // An owner whose organisation has no AI account to run on connects one first.
   // If the connections can't be read, let them in: the engine still says what's missing.
   const needsAi =
-    inOrg && org.active?.role === 'owner' && connections.loaded && !connections.error && !canRunAgents(connections.items);
+    inOrg && org.active?.role === 'owner' && connections.loaded && !connections.error && !hasAiAccount(connections.items);
   // A tapped push opens only past every step, with this Stack mounted: any
   // earlier, a guard below would redirect it away.
   useOpenPushTap(!waiting && !error && inOrg && !needsAi);

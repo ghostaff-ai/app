@@ -33,20 +33,25 @@ export interface ProviderCopy {
   limit?: string;
 }
 
+/** Long jobs run on Claude Code, on a subscription only, until our own harness does them (docs/plans/ongoing/own-harness.md). */
+const KEYS_LIMIT = 'De momento solo para el chat: las tareas largas y los horarios necesitan una suscripción de Claude.';
+
 export const PROVIDERS: Record<AiProvider, ProviderCopy> = {
   anthropic: {
     name: 'Claude con tu clave',
     short: 'Anthropic, en Estados Unidos',
     title: 'Claude, con tu clave de Anthropic',
     dataNote: 'Lo que hagan los agentes pasa por Anthropic, en Estados Unidos. La factura de la IA llega a tu nombre.',
+    limit: KEYS_LIMIT,
     keyHelp: 'Créala en console.anthropic.com, en API Keys. Empieza por sk-ant-.',
     keyPlaceholder: 'sk-ant-…',
   },
   openai: {
     name: 'OpenAI con tu clave',
-    short: 'En Estados Unidos. Tus agentes aún no la usan',
+    short: 'OpenAI, en Estados Unidos',
     title: 'OpenAI, con tu clave',
     dataNote: 'Lo que hagan los agentes pasa por OpenAI, en Estados Unidos. La factura de la IA llega a tu nombre.',
+    limit: KEYS_LIMIT,
     keyHelp: 'Créala en platform.openai.com, en API keys. Empieza por sk-.',
     keyPlaceholder: 'sk-…',
   },
@@ -55,6 +60,7 @@ export const PROVIDERS: Record<AiProvider, ProviderCopy> = {
     short: 'En Europa, dentro de tu proyecto',
     title: 'Claude en tu Google Cloud, en Europa',
     dataNote: 'Los datos se quedan en la región europea que elijas, dentro de tu propio proyecto. La factura la pasa Google.',
+    limit: KEYS_LIMIT,
   },
   claude: {
     name: 'Claude con tu suscripción',
@@ -82,7 +88,7 @@ const aiAccountsInOrder = (items: readonly Connection[]) => items.filter((i) => 
  * its page names this one so nobody expects the new one to answer.
  */
 export function aiAccountAhead(items: readonly Connection[], id: string): Connection | null {
-  const ordered = aiAccountsInOrder(items);
+  const ordered = aiAccountsInOrder(items).filter((c) => c.forAgents);
   if (!ordered.some((c) => c.id === id)) return null;
   const first = ordered[0];
   return first && first.id !== id ? first : null;
@@ -197,12 +203,13 @@ function windowLine(name: string, w: LimitWindow | undefined, now: Date): string
  * estimated cost in the last 30 days.
  */
 export function aiUsageLine(c: Connection, usage: AiUsageSummary | null, now = new Date()): string {
+  if (!c.forAgents) return 'Tus agentes no la usan';
   if (c.status === 'failing') return failingText(c.statusReason);
   if (c.provider === 'claude') {
     const limits = [windowLine('Semana', c.limits.sevenDay, now), windowLine('5 h', c.limits.fiveHour, now)].filter(Boolean);
     if (limits.length) return limits.join(' · ');
   }
-  if (!usage || usage.uses === 0) return c.provider === 'openai' ? PROVIDERS.openai.short : 'Sin usar en los últimos 30 días';
+  if (!usage || usage.uses === 0) return 'Sin usar en los últimos 30 días';
   const parts = [`${usage.uses} ${usage.uses === 1 ? 'uso' : 'usos'}`, `${tokensLabel(usage.tokens)} tokens`];
   if (usage.costUsd !== null && c.provider !== 'claude') parts.push(costLabel(usage.costUsd));
   return `30 días: ${parts.join(' · ')}`;
@@ -210,13 +217,20 @@ export function aiUsageLine(c: Connection, usage: AiUsageSummary | null, now = n
 
 /**
  * The AI accounts the engine runs agents on today (apps/engine/src/chatStore.ts,
- * orderAccounts). An OpenAI key is kept but not used yet, so it doesn't count.
+ * orderAccounts).
  */
-export const RUNS_AGENTS: readonly AiProvider[] = ['vertex', 'claude', 'anthropic'];
+export const RUNS_AGENTS: readonly AiProvider[] = ['vertex', 'claude', 'anthropic', 'openai'];
+
+const runsAgents = (i: Connection) => i.kind === 'ai' && (RUNS_AGENTS as readonly string[]).includes(i.provider);
 
 /** Whether the organisation has an AI account its agents can run on. */
-export const canRunAgents = (items: readonly Connection[]) =>
-  items.some((i) => i.kind === 'ai' && (RUNS_AGENTS as readonly string[]).includes(i.provider));
+export const canRunAgents = (items: readonly Connection[]) => items.some((i) => runsAgents(i) && i.forAgents);
+
+/**
+ * Whether it has connected one at all, switched off for its agents or not: what lets an owner past «Conecta tu
+ * IA». Switching off the only one must not shut them out of Conexiones, where it is switched back on.
+ */
+export const hasAiAccount = (items: readonly Connection[]) => items.some(runsAgents);
 
 export const REGION_NAMES: Record<string, string> = {
   'europe-west1': 'Bélgica (europe-west1)',

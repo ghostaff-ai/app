@@ -429,8 +429,8 @@ const HEADLINE_LINE =
   `Es lo que se lee de ti en Equipo, y no sale en el mensaje. Con \`${NOTHING_NEW}\` no lleva titular.`;
 
 export const NO_SUBSCRIPTION =
-  'No puedo ponerme a trabajar: esta organización no tiene conectada una suscripción de Claude. ' +
-  'Quien sea propietario puede conectarla en Conexiones, en «Claude · tu suscripción».';
+  'No puedo ponerme a trabajar: esta organización no tiene una suscripción de Claude conectada y activa. ' +
+  'Quien sea propietario puede conectarla o activarla en Conexiones, en «Claude · tu suscripción».';
 /** Every subscription the organisation has, Anthropic refused lately (chatStore.ts refusedLately). */
 export const ACCOUNTS_REFUSED =
   'Anthropic no deja usar con Claude Code ninguna de las suscripciones de Claude de esta organización. ' +
