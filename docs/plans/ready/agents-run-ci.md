@@ -2,7 +2,7 @@
 
 **Priority:** high — Órdago's Releaser needs it to own a release, and it is the last agent kept on the legacy runner by a permission we lack
 **Gate:** blocked:Órdago's 0.51.0 reaching beta (the Releaser is driving it from `ghostaff-ai/agents`; moving it mid-release would stop it)
-**Next:** an owner gives «Ghostaff Registro» «Actions: write» and «Workflows: write» and each organisation accepts them; then «Moving the Releaser»
+**Next:** «Moving the Releaser», once the session driving Órdago's 0.51.0 is done with it
 
 Decided by Álvaro, 2026-12-12 («ok, go ahead with all of ur recommendations»), after asking how the Releaser's new permissions would scale to other developer agents and other customers' apps.
 
@@ -16,7 +16,7 @@ Ours has no such gap: the engine alone holds the key, and a run gets a one-hour 
 
 **Built 2026-12-16** (how it works: [architecture.md](../../architecture.md#starting-ci-for-a-run)): items 1, 2 and 4, the engine starting the workflows, not the guard. What changed from the plan: `ci` is `{start, rerun, rerun_prs}`: the Releaser also starts again `develop`'s tests, and the pull request workflows it may start again are named, since one may deploy on merge and its run looks the same (the legacy guard misses that); an agent with `workflows`, even without `ci`, may have neither the web tools nor a browser, and reads only connected accounts named for it (`add-agents` names none), since pushing a changed workflow is enough to run it; the same run is started again at most 3 times. `org add-agents` takes all of it from the yaml (`github_escribe`, `workflows`, `relanza_en_push`, `relanza_en_pr`). Item 4: no one can set it in the app, like the rest of `agents.repos`; a founder does, with `add-agents`.
 
-Left: item 3, the App's permissions.
+Item 3, also 2026-12-16: «Ghostaff Registro» asks for both permissions and Órdago accepted them. Organisation Ghostaff has not: no agent of its needs them yet. `scripts/github-app-registro.mjs`, which only creates the App, still lists the old ones: fix it with the next code change.
 
 1. **Two more fields per repo in `agents.repos`**, both off by default and both needing `prs`:
    - `ci`: the list of workflows it may start, each with the inputs that are fixed, e.g. `{"run-backfill.yml": {"env": "beta"}}`. Adds «Actions: write» to the token.
