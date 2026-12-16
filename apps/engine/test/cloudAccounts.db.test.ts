@@ -1,4 +1,4 @@
-// The Google Cloud accounts' store against a real Postgres (cloudAccounts.ts, 20261217500000_agent_google_access.sql),
+// The Google Cloud accounts' store against a real Postgres (cloudAccounts.ts, 20261217870000_agent_google_access.sql),
 // skipped unless one is given; CI's database lane gives one (`pnpm test:db`). It makes its own organisation and agent.
 
 import { randomUUID } from 'node:crypto';
