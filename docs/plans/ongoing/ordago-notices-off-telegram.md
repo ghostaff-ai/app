@@ -49,6 +49,6 @@ Approved by Álvaro on 2026-12-14 («go»), the table as it stands.
    - Homelab's channel `ordago` is now these agents and no Telegram chat (homelab #466 and #467, deployed). Medium alerts, which only Telegram carried, reach Desarrollo like the serious ones, so its aviso is called «Fallo en Órdago» (key still `fallo-grave`). If Ghostaff takes nothing for 15 minutes, the Homelab group is told once.
    - Tried with marked alerts through the gateway: critical and medium push, a recovery does not, a report starts Comunidad, nothing in Telegram.
    - **Every `info` and every `budget:*` is dropped.** Four of the release poller's `info` notices ask something of a person (Apple approved or rejected, never submitted, held, backfills by hand): the Releaser tells those, from `release:status`, with `te_necesita` (its README, 2026-12-16).
-   - [ ] `ordago-reels` still publishes the day-before preview with an approve button, which the gateway refuses: remove it, `NOTIFY_TOPIC` and `aprobar.yml`. Its deploy needs a founder's yes.
+   - [x] The day-before preview and its approve button are gone from `ordago-reels` (deployed 2026-12-17, Álvaro's yes): a piece is approved or stopped in «Piezas» or in the panel. Left in Google Cloud, unused: the account `reels-approver` with its GitHub sign-in, and the publisher's right to write to `notify`.
 
 Outside this plan: the Homelab, Cultuvilla and Professional groups.
