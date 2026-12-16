@@ -2,7 +2,7 @@
 
 **Priority:** high — they are the last thing that keeps Órdago's Telegram group alive
 **Gate:** none
-**Next:** publish the open-match stories by themselves (`ordago-reels/publicacion/publicador/partidas.py`), then Comercial's line; meanwhile see Finanzas's check run on Monday 2026-12-21, and the first real «Fallo grave» and Releaser aviso arrive
+**Next:** publish the open-match stories by themselves (`ordago-reels/publicacion/publicador/partidas.py`); meanwhile see Comercial's tournaments in its report on Friday 2026-12-18, Finanzas's check on Monday 2026-12-21, and the first real «Fallo grave» and Releaser aviso arrive
 
 **Goal:** nobody at Órdago needs the Telegram group: each notice is dropped, becomes part of an agent's own work, or reaches a person from Ghostaff.
 
@@ -39,7 +39,7 @@ Approved by Álvaro on 2026-12-14 («go»), the table as it stands.
 3. [ ] **Finanzas, Comercial and the last stories.**
    - [x] Finanzas compares last week's Google spending with the four before, on Mondays, and says it only when out of the ordinary (`agentes/finanzas/scripts/gasto_google.py` in `ordago-app/business`). The organisation's Google account reads `ordago-prod.billing_export` since 2026-12-16 (Álvaro's yes). Left: see it run as the agent.
    - [ ] The open-match stories publish themselves.
-   - [ ] Comercial: clubs' first tournaments and cancelled ones, from a read-only view without players.
+   - [x] Comercial: clubs' first tournaments and cancelled ones, from a read-only view without players (2026-12-16: `agentes.torneos_recientes`, ordago-apps #2196, live in production; `marketing/scripts/comercial-torneos.py` in `ordago-app/business`). Left: see it run as the agent.
 4. [x] **Player reports put «Comunidad» to work** (live 2026-12-16).
    - **The road:** Órdago's report notice → `notify-gateway` (`ghostaff_event` on channel `ordago`, `only_keys: ["report:"]`, homelab #463 and #464) → `POST /events` (#297) → a run. Telegram and the founders' email still carry each report too.
    - **The agent** answers to Jaime and has only Read, Glob and Grep over its own folder, since it reads strangers' words: no Bash (it would bring internet and the organisation's Google account), no writing, so it opens no decision card and asks in its chat with `te_necesita`. It recommends keep, hide or delete, which is what the console has. It starts from what the notice carries; the author's history needs read access it does not have.
