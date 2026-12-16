@@ -187,10 +187,11 @@ export default function AjustesDelAgente() {
           <ListRow
             testID="agent-desk"
             leading={<RowIcon icon={Target} />}
-            title="Metas y datos"
-            subtitle={`Cómo va ${agent.name}, lo que te espera y lo último que ha hecho`}
+            title="Widgets"
+            subtitle={`Cómo va ${agent.name}. También deslizando su chat a la derecha`}
             chevron
-            onPress={() => router.push(`/agente/${agent.id}`)}
+            // Back to its chat, on its other side, rather than a second one on top.
+            onPress={() => router.dismissTo(`/chat/${agent.id}?ver=widgets`)}
           />
         )}
         {agent.runner === 'chat' ? (

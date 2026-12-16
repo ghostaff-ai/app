@@ -2,7 +2,7 @@
 -- may see the agent reads it, nobody else does, another organisation never does, and only the
 -- engine writes it.
 begin;
-select plan(20);
+select plan(21);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -50,6 +50,10 @@ select throws_ok(
 select throws_ok(
   $$ update public.agent_photos set drawn_proposal = '[]' where agent_id = '30000000-0000-0000-0000-000000000001' $$,
   '23514', null, '... and its proposal is one block');
+
+select throws_ok(
+  $$ update public.agent_photos set archived = (select jsonb_agg(x) from generate_series(1, 31) x) where agent_id = '30000000-0000-0000-0000-000000000001' $$,
+  '23514', null, 'at most thirty blocks put away');
 
 -- The engine deployed before the migration writes only `blocks` and `proposal`: the whole photo follows them.
 select is(

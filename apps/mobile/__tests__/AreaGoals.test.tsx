@@ -22,7 +22,7 @@ const goal = (title: string, last: number): Block => ({
     ['2026-07-02', last],
   ],
 });
-const photo = (agentId: string, blocks: Block[]): AgentPhoto => ({ agentId, blocks, proposal: null, skipped: [], updatedAt: '2026-11-28T08:00:00Z', error: null });
+const photo = (agentId: string, blocks: Block[]): AgentPhoto => ({ agentId, blocks, proposal: null, archived: [], skipped: [], updatedAt: '2026-11-28T08:00:00Z', error: null });
 
 const cuentas = agent('c', 'Cuentas', 'finanzas');
 const redes = agent('r', 'Redes', 'redes');
@@ -48,7 +48,7 @@ describe('AreaGoals', () => {
     expect(screen.getByText('Por debajo')).toBeOnTheScreen();
     expect(screen.getByText('Por encima')).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId('area-c'));
-    expect(router.push).toHaveBeenCalledWith('/agente/c');
+    expect(router.push).toHaveBeenCalledWith('/chat/c?ver=widgets');
   });
 
   it('is not there when no agent keeps a goal', async () => {

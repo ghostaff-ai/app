@@ -55,7 +55,7 @@ export function AreaGoals({ agents, photos }: { agents: Agent[]; photos: AgentPh
               testID={`area-${agent.id}`}
               accessibilityRole="button"
               accessibilityLabel={`${agent.name}: ${goal.title}, ${formatNumber(now[1])}${goal.unit ? ` ${goal.unit}` : ''}${verdict ? `, ${SHORT[verdict].toLowerCase()} del camino` : ''}`}
-              onPress={() => router.push(`/agente/${agent.id}`)}
+              onPress={() => router.push(`/chat/${agent.id}?ver=widgets`)}
               className={`min-h-16 flex-row items-center py-3 active:opacity-70 ${i > 0 ? 'border-t border-line' : ''}`}
             >
               <Image source={GHOSTS[agent.ghost].picture} style={{ width: 36, height: 36 }} resizeMode="contain" />

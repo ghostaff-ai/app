@@ -15,10 +15,13 @@ import {
   type TableBlock,
 } from '@ghostaff/shared';
 import { createContext, type ReactNode, useContext, useState } from 'react';
-import { type LayoutChangeEvent, ScrollView, Text, View } from 'react-native';
+import { type LayoutChangeEvent, Pressable, ScrollView, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { shortTime } from '@/lib/chat';
 import { shortDate } from '@/lib/format';
+import { tap } from '@/lib/haptics';
+import { useIsDesktop } from '@/lib/layout';
+import { claimTouch } from '@/lib/mediaTouch';
 import { usePalette } from '@/lib/theme';
 
 // An agent's photo on its page (docs/plans/ongoing/agent-photo.md): the
@@ -332,7 +335,7 @@ function TableView({ b }: { b: TableBlock }) {
         {b.title}
       </Text>
       {/* More than fit on a phone scroll sideways, with the indicator saying there are more. */}
-      <ScrollView horizontal contentContainerClassName="min-w-full">
+      <ScrollView horizontal contentContainerClassName="min-w-full" onStartShouldSetResponderCapture={claimTouch}>
         <View className="flex-1">
           <View className="flex-row border-b border-line pb-1.5" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
             {b.header.map((h, j) => (
@@ -442,7 +445,57 @@ function CohortsView({ b }: { b: CohortsBlock }) {
   );
 }
 
-export function PhotoView({ photo, agentName }: { photo: AgentPhoto; agentName: string }) {
+/**
+ * A widget a person may change: held, it offers what can be done with it (on a computer, where nothing is
+ * held, clicked). `changing` while its agent is at it.
+ */
+function Held({ block, onHold, changing, className, children }: { block: Block; onHold: (b: Block) => void; changing: boolean; className?: string; children: ReactNode }) {
+  const desktop = useIsDesktop();
+  const open = () => onHold(block);
+  return (
+    <Pressable
+      testID="widget"
+      onLongPress={() => {
+        tap();
+        open();
+      }}
+      onPress={desktop ? open : undefined}
+      delayLongPress={350}
+      accessibilityHint="Mantén pulsado para cambiarlo o archivarlo"
+      accessibilityActions={[{ name: 'longpress', label: 'Opciones del widget' }]}
+      onAccessibilityAction={open}
+      className={className}
+    >
+      {({ pressed }) => (
+        <View className={className} style={{ opacity: changing ? 0.45 : pressed ? 0.75 : 1 }}>
+          {children}
+          {changing ? <Text className="-mt-1 mb-2.5 ml-1 text-caption text-ink">Cambiándolo…</Text> : null}
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+export function PhotoView({
+  photo,
+  agentName,
+  onHold,
+  changing,
+}: {
+  photo: AgentPhoto;
+  agentName: string;
+  /** Where the person may change them (Widgets.tsx): holding one says which. */
+  onHold?: (block: Block) => void;
+  changing?: (block: Block) => boolean;
+}) {
+  const held = (block: Block, key: number, drawn: ReactNode, className?: string) =>
+    onHold ? (
+      <Held key={key} block={block} onHold={onHold} changing={changing?.(block) ?? false} className={className}>
+        {drawn}
+      </Held>
+    ) : (
+      drawn
+    );
   // A proposal it couldn't draw is the agent's to fix (photo_write, or its next run's prompt, tells it), not a block missing here.
   const skipped = photo.skipped.filter((s) => s.index >= 0).length;
   return (
@@ -450,19 +503,17 @@ export function PhotoView({ photo, agentName }: { photo: AgentPhoto; agentName: 
       {photoRows(photo.blocks).map((r, i) =>
         r.kind === 'figures' ? (
           <View key={i} className="mb-2.5 flex-row gap-2.5">
-            {r.figures.map((f, j) => (
-              <FigureView key={j} b={f} />
-            ))}
+            {r.figures.map((f, j) => held(f, j, <FigureView key={j} b={f} />, 'flex-1'))}
             {r.figures.length === 1 ? <View className="flex-1" /> : null}
           </View>
         ) : (
-          <BlockView key={i} block={r.block} />
+          held(r.block, i, <BlockView key={i} block={r.block} />)
         ),
       )}
       {photo.blocks.length ? (
         <Text className="ml-1 text-caption text-muted">
           Actualizada por {agentName}, {shortTime(photo.updatedAt)}.
-          {skipped ? ` ${skipped === 1 ? 'Un bloque no se puede' : `${skipped} bloques no se pueden`} dibujar.` : ''}
+          {skipped ? ` ${skipped === 1 ? 'Un widget no se puede' : `${skipped} widgets no se pueden`} dibujar.` : ''}
         </Text>
       ) : null}
       {photo.error ? <Text className="ml-1 mt-1 text-caption text-muted">No he podido leer su última versión: {photo.error}</Text> : null}

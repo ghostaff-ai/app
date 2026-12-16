@@ -47,7 +47,7 @@ import type { AgentDraft, RoutineDraft } from '../agentDrafts';
 import { INTERVIEW_STATUSES, type InterviewStatus, type SpaceInterview } from '../interview';
 import { checkInOf, isCheckInKey, type CheckInKey } from '../checkIns';
 import { isWayKey, WAY_ANSWERS, type WayAnswer, type WayInRow, type WayKey } from '../waysIn';
-import { drawableBlock, drawableBlocks } from '../blocks';
+import { type Block, blockTitle, drawableBlock, drawableBlocks } from '../blocks';
 import { playableMedia } from '../media';
 import type { AgentPhoto, PhotoProposal, SkippedBlock } from '../photo';
 import type { Tray, TrayAction, TrayItem, TrayItemContent } from '../trays';
@@ -2519,12 +2519,13 @@ interface AgentPhotoRow {
   agent_id: string;
   drawn_blocks: unknown;
   drawn_proposal: unknown;
+  archived: unknown;
   skipped: SkippedBlock[];
   updated_at: string;
   error: string | null;
 }
 
-const AGENT_PHOTO_COLUMNS = 'agent_id, drawn_blocks, drawn_proposal, skipped, updated_at, error';
+const AGENT_PHOTO_COLUMNS = 'agent_id, drawn_blocks, drawn_proposal, archived, skipped, updated_at, error';
 
 /** A stored proposal, if this app can draw its block: what the row holds was written by an engine that may be newer. */
 export function drawableProposal(v: unknown): PhotoProposal | null {
@@ -2536,7 +2537,7 @@ export function drawableProposal(v: unknown): PhotoProposal | null {
 }
 
 function agentPhotoFromRow(r: AgentPhotoRow): AgentPhoto {
-  return { agentId: r.agent_id, blocks: drawableBlocks(r.drawn_blocks), proposal: drawableProposal(r.drawn_proposal), skipped: r.skipped, updatedAt: r.updated_at, error: r.error };
+  return { agentId: r.agent_id, blocks: drawableBlocks(r.drawn_blocks), proposal: drawableProposal(r.drawn_proposal), archived: drawableBlocks(r.archived), skipped: r.skipped, updatedAt: r.updated_at, error: r.error };
 }
 
 /** Every photo of the organisation's agents the person may see: Empresa's «Cómo va cada área» (agent-photo.md PR 4). */
@@ -2572,7 +2573,7 @@ export function proposalCardFromRow(r: PhotoProposalRow, orgId: string): Decisio
     sourcePath: '',
     area: '',
     kind: PROPOSAL_KIND,
-    question: `¿Quieres ver «${r.proposal.title}» en las metas y datos de ${name}?`,
+    question: `¿Quieres ver «${r.proposal.title}» entre los widgets de ${name}?`,
     context: r.proposal.why ?? '',
     proposedBy: name,
     createdOn: r.updated_at.slice(0, 10),
@@ -2616,6 +2617,11 @@ export async function listPhotoProposals(client: SupabaseClient, orgId: string):
 /** «Añadir» or «Ahora no» to the block an agent proposes: the engine writes it into its record, as this person. */
 export async function answerPhotoProposal(engine: EngineAccess, agentId: string, title: string, answer: 'add' | 'decline'): Promise<void> {
   await callEngine(engine, 'POST', `/agents/${encodeURIComponent(agentId)}/photo/proposal`, { title, answer }, ENGINE_TIMEOUT_MS.slow);
+}
+
+/** Puts one of an agent's blocks away, or brings it back: the engine writes it into its record, as this person. */
+export async function movePhotoBlock(engine: EngineAccess, agentId: string, block: Block, move: 'archive' | 'restore'): Promise<void> {
+  await callEngine(engine, 'POST', `/agents/${encodeURIComponent(agentId)}/photo/block`, { title: blockTitle(block), kind: block.kind, move }, ENGINE_TIMEOUT_MS.slow);
 }
 
 // Each agent's trays (sede-and-trays.md, decision 6): items it leaves for a person to answer in a row.

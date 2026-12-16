@@ -5,7 +5,8 @@
 // and projected at once, so the person sees it on the agent's page as soon as
 // the reply ends. Nothing outside Ghostaff changes: no approval card.
 
-import { agentPhotoPath, answerProposal, photoFormat, type ProposalAnswer, readPhoto } from '@ghostaff/shared/record';
+import { blockTitle } from '@ghostaff/shared';
+import { agentPhotoPath, answerProposal, type BlockMove, type BlockRef, moveBlock, photoFormat, type ProposalAnswer, readPhoto } from '@ghostaff/shared/record';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { gitBlobSha } from './memory';
 import type { PhotoRow, RecordRepo } from './recordSync';
@@ -77,6 +78,7 @@ async function commitPhoto(
         agentId: ctx.agentId,
         blocks: photo.blocks,
         proposal: photo.proposal,
+        archived: photo.archived,
         skipped: photo.skipped,
         sha: gitBlobSha(content),
         updatedAt: photo.updatedAt ?? now.toISOString(),
@@ -117,13 +119,36 @@ export async function answerPhotoProposal(
   }
 }
 
+/** A person puts one of the agent's blocks away, or brings it back, from the app: signed and projected at once. */
+export async function movePhotoBlock(
+  deps: PhotoDeps,
+  repo: RecordRepo,
+  ctx: { orgId: string; agentId: string; agentName: string; slug: string; userId: string },
+  ref: BlockRef,
+  move: BlockMove,
+): Promise<void> {
+  const who = (await deps.memberName(ctx.orgId, ctx.userId).catch(() => null)) ?? 'alguien del equipo';
+  const verb = move === 'archive' ? 'archiva' : 'recupera';
+  const next = (current: string | null) => {
+    if (current === null) throw new ProposalRefusal('Este agente ya no tiene widgets.');
+    try {
+      return moveBlock(current, ref, move);
+    } catch (e) {
+      throw new ProposalRefusal(`No se ha podido: ${e instanceof Error ? e.message : String(e)}.`);
+    }
+  };
+  if (!(await commitPhoto(deps, repo, ctx, next, `foto: ${who} ${verb} «${ref.title}» (${ctx.agentName})`))) {
+    throw new ProposalRefusal('El registro ha cambiado mientras guardaba; inténtalo otra vez.');
+  }
+}
+
 /** What a chat agent with a photo reads in its system prompt. */
 export function photoLines(): string[] {
   return [
     `Tienes una foto: lo que la gente ve de ti en tu ficha de Ghostaff, bloques que eliges tú y Ghostaff dibuja. Léela con ${PHOTO_VIEW} y guárdala con ${PHOTO_WRITE}.`,
     ...photoFormat(),
     'Si aún no tienes foto, no te la hagas por tu cuenta: cuando venga a cuento (al empezar a trabajar con alguien, o al hablar de cómo va tu trabajo), ' +
-      'guárdala con `bloques: []` y, en `propuesta`, lo primero que mostrarías. Si te piden un bloque en la conversación, ponlo directamente en `bloques`.',
+      'guárdala con `bloques: []` y, en `propuesta`, lo primero que mostrarías. Si te piden un bloque (un widget, un gráfico) en la conversación, o cambiar uno que tienes, hazlo directamente en `bloques`; si no tienes el dato, dilo.',
   ];
 }
 
@@ -149,7 +174,20 @@ export function photoTools(
     if (!photo.blocks.length && !photo.proposal) throw new PhotoRefusal('No la guardo: no tiene ningún bloque ni propuesta.');
     const who = ctx.userId ? await deps.memberName(ctx.orgId, ctx.userId).catch(() => null) : null;
     const by = who ? `${ctx.agentName} (por ${who})` : ctx.agentName;
-    if (!(await commitPhoto(deps, repo, ctx, () => content, `foto: ${path} (${by})`))) {
+    // It writes the whole file: what people put away must still be in it, or an archived block would be lost.
+    const keepsArchived = (current: string | null) => {
+      let before: ReturnType<typeof readPhoto> | null = null;
+      try {
+        before = current === null ? null : readPhoto(current);
+      } catch {
+        // A file that could not be read has nothing to keep; this write repairs it.
+      }
+      const kept = new Set([...photo.archived, ...photo.blocks].map((b) => blockTitle(b)));
+      const lost = before?.archived.find((b) => !kept.has(blockTitle(b)));
+      if (lost) throw new PhotoRefusal(`No la guardo: falta «${blockTitle(lost)}» en \`archivados\`. Léela otra vez con ${PHOTO_VIEW} y déjalos como están.`);
+      return content;
+    };
+    if (!(await commitPhoto(deps, repo, ctx, keepsArchived, `foto: ${path} (${by})`))) {
       throw new PhotoRefusal('El registro ha cambiado mientras guardaba; inténtalo otra vez.');
     }
     const n = photo.blocks.length;

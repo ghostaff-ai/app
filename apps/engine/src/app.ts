@@ -21,7 +21,7 @@ import { type ActionDeps, approveAction, rejectAction, undoAction } from './acti
 import { type AnswersDeps, readAnswers } from './answers';
 import { OUTSIDE_EVENTS_PER_HOUR, type OutsideEventsDeps, queueOutsideEvent } from './outsideEvents';
 import { fireOutsideAviso, MAX_AVISO_BODY, OUTSIDE_AVISOS_PER_HOUR, type OutsideAvisosDeps } from './outsideAvisos';
-import { CONNECTORS } from '@ghostaff/shared';
+import { CONNECTORS, isBlockKind } from '@ghostaff/shared';
 import { agentHello, answerWaiting, type ChatDeps, replyInThread, resumeInThread } from './chat';
 import { offerInterview } from './interviewTurns';
 import { approveGuide, checkGuide, type GuideDeps, getGuide, guidedAccessUndo, guideStep, MAX_STEP_BODY, pendingGuides, rejectGuide, removeGuidedAccess } from './guides';
@@ -44,7 +44,7 @@ import type { PushDrain } from './notify';
 import { NoteLimiter, type Transcriber } from './transcribe';
 import { type AvatarStore, removeAvatar, setAvatar } from './avatars';
 import { type LogoStore, removeLogo, setLogo } from './orgLogos';
-import { answerPhotoProposal, ProposalRefusal } from './photo';
+import { answerPhotoProposal, movePhotoBlock, ProposalRefusal } from './photo';
 import type { RecordRepo } from './recordSync';
 import { MAX_PUSH_BODY, PUSH_HOSTS, type PushHost, type RecordPushDeps, receivePush, syncPushed } from './recordPush';
 import { type FileStore, sendFile } from './files';
@@ -956,6 +956,17 @@ export function createApp(deps: AppDeps) {
   );
   app.delete('/me/avatar', async (c) => c.json(await removeAvatar(deps.avatars, c.get('userId'))));
 
+  /** An agent's photo and the record it lives in, for whoever may talk to the agent; a refusal otherwise. */
+  const photoOf = async (agentId: string, userId: string) => {
+    if (!deps.chat.photos || !deps.photoRecord) throw new Refusal(503, 'photos_off', 'photos are not configured on this engine');
+    const agent = await deps.chat.chat.agent(agentId);
+    if (!agent || (await deps.chat.chat.levelFor(agentId, userId)) !== 'talk') throw new Refusal(403, 'not_allowed', 'you may not answer for this agent');
+    if (!agent.slug) throw new Refusal(409, 'no_photo', 'this agent has no photo');
+    const repo = await deps.photoRecord(agent.orgId);
+    if (!repo) throw new Refusal(409, 'no_record', 'this organisation has no record this engine reaches');
+    return { photos: deps.chat.photos, repo, agent: { ...agent, slug: agent.slug } };
+  };
+
   // A person's answer to the block an agent proposes for its photo (photo.ts, agent-photo.md PR 3):
   // whoever may talk to the agent, into its record wherever it is.
   app.post('/agents/:id/photo/proposal', async (c) => {
@@ -965,16 +976,29 @@ export function createApp(deps: AppDeps) {
     const title = typeof body?.title === 'string' ? body.title.trim() : '';
     const answer = body?.answer === 'add' || body?.answer === 'decline' ? body.answer : null;
     if (!title || !answer) throw new Refusal(400, 'bad_request', 'title and answer (add or decline) are required');
-    if (!deps.chat.photos || !deps.photoRecord) throw new Refusal(503, 'photos_off', 'photos are not configured on this engine');
-    const agent = await deps.chat.chat.agent(agentId);
-    if (!agent || (await deps.chat.chat.levelFor(agentId, userId)) !== 'talk') throw new Refusal(403, 'not_allowed', 'you may not answer for this agent');
-    if (!agent.slug) throw new Refusal(409, 'no_photo', 'this agent has no photo');
-    const repo = await deps.photoRecord(agent.orgId);
-    if (!repo) throw new Refusal(409, 'no_record', 'this organisation has no record this engine reaches');
+    const { photos, repo, agent } = await photoOf(agentId, userId);
     try {
-      await answerPhotoProposal(deps.chat.photos, repo, { orgId: agent.orgId, agentId, agentName: agent.name, slug: agent.slug, userId }, title, answer);
+      await answerPhotoProposal(photos, repo, { orgId: agent.orgId, agentId, agentName: agent.name, slug: agent.slug, userId }, title, answer);
     } catch (e) {
       if (e instanceof ProposalRefusal) throw new Refusal(409, 'proposal_changed', e.message);
+      throw e;
+    }
+    return c.json({ ok: true });
+  });
+
+  // A person puts a block of an agent's photo away, or brings it back (photo.ts): whoever may talk to the agent.
+  app.post('/agents/:id/photo/block', async (c) => {
+    const userId = c.get('userId');
+    const agentId = c.req.param('id');
+    const body = (await c.req.json().catch(() => null)) as { title?: unknown; kind?: unknown; move?: unknown } | null;
+    const title = typeof body?.title === 'string' ? body.title.trim() : '';
+    const move = body?.move === 'archive' || body?.move === 'restore' ? body.move : null;
+    if (!title || !move || !isBlockKind(body?.kind)) throw new Refusal(400, 'bad_request', 'title, kind and move (archive or restore) are required');
+    const { photos, repo, agent } = await photoOf(agentId, userId);
+    try {
+      await movePhotoBlock(photos, repo, { orgId: agent.orgId, agentId, agentName: agent.name, slug: agent.slug, userId }, { title, kind: body.kind }, move);
+    } catch (e) {
+      if (e instanceof ProposalRefusal) throw new Refusal(409, 'photo_changed', e.message);
       throw e;
     }
     return c.json({ ok: true });

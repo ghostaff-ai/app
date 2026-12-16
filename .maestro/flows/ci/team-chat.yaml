@@ -77,10 +77,27 @@ name: An owner writes to Dirección and sees her answer arrive
     visible:
       id: "agent-page"
     timeout: 20000
-- back
-- scrollUntilVisible:
-    element: "En su chat"
-- back
+# They are the chat's other side: a swipe right brings it back, and another one the widgets again.
+- swipe:
+    start: 25%, 75%
+    end: 85%, 75%
+    duration: 400
+- extendedWaitUntil:
+    visible: ${output.reply}
+    timeout: 20000
+# On a message a short swipe replies; carried on, it goes to the widgets too.
+- swipe:
+    start: 25%, 50%
+    end: 90%, 50%
+    duration: 400
+- extendedWaitUntil:
+    visible:
+      id: "agent-page"
+    timeout: 20000
+- swipe:
+    start: 25%, 75%
+    end: 90%, 75%
+    duration: 400
 - extendedWaitUntil:
     visible: ${output.reply}
     timeout: 20000

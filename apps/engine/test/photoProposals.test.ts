@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerPhotoProposal, PHOTO_WRITE, photoTools, ProposalRefusal } from '../src/photo';
+import { answerPhotoProposal, movePhotoBlock, PHOTO_WRITE, photoTools, ProposalRefusal } from '../src/photo';
 import type { PhotoRow, RecordChange, RecordRepo } from '../src/recordSync';
 
 // A block an agent proposes for its photo, and a person's answer to it (docs/plans/ongoing/agent-photo.md, PR 3).
@@ -93,5 +93,24 @@ describe('photo_write with a proposal', () => {
     expect(bad).toMatchObject({ isError: true, content: expect.stringMatching(/la propuesta: tipo «embudo»/) });
     const again = await t.run(PHOTO_WRITE, { yaml: 'bloques: [{ tipo: cifra, titulo: A, valor: 1 }]\ndescartadas: [Alcance]\npropuesta: { bloque: { tipo: cifra, titulo: Alcance, valor: 1 } }\n' });
     expect(again).toMatchObject({ isError: true, content: expect.stringMatching(/descartaron/) });
+  });
+});
+
+describe('movePhotoBlock', () => {
+  it('puts a block away signed by who did it, projects it at once, and a reply can’t lose it', async () => {
+    const r = record({ [PATH]: PROPOSING });
+    const d = deps();
+    await movePhotoBlock(d.deps, r.repo, CTX, { title: 'Seguidores', kind: 'figure' }, 'archive');
+    expect(r.commits[0]!.message).toBe('foto: Ana archiva «Seguidores» (Redes)');
+    expect(d.set[0]).toMatchObject({ blocks: [], archived: [{ kind: 'figure', title: 'Seguidores' }], proposal: { title: 'Alcance' } });
+    const lost = await photoTools(d.deps, r.repo, CTX).run(PHOTO_WRITE, { yaml: 'bloques: [{ tipo: cifra, titulo: Otro, valor: 1 }]\n' });
+    expect(lost).toMatchObject({ isError: true, content: expect.stringMatching(/falta «Seguidores»/) });
+    expect(r.commits).toHaveLength(1);
+    await movePhotoBlock(d.deps, r.repo, CTX, { title: 'Seguidores', kind: 'figure' }, 'restore');
+    expect(d.set[1]).toMatchObject({ blocks: [{ title: 'Seguidores' }], archived: [] });
+  });
+
+  it('says in words that the block has gone', async () => {
+    await expect(movePhotoBlock(deps().deps, record({ [PATH]: PROPOSING }).repo, CTX, { title: 'No', kind: 'figure' }, 'archive')).rejects.toThrow(ProposalRefusal);
   });
 });

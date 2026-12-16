@@ -142,10 +142,10 @@ export function CardBody({
               </Text>
             ) : null}
             <Text className="mt-3 text-footnote leading-5 text-muted">
-              Si lo añades, este bloque se queda en «Metas y datos» de {asker.name}, con lo que va viendo, y lo mantiene al día.
+              Si lo añades, este widget se queda con los de {asker.name}, con lo que va viendo, y lo mantiene al día.
             </Text>
-            <Pressable accessibilityRole="link" onPress={() => router.push(`/agente/${card.proposal!.agentId}`)} hitSlop={8} className="mt-3 min-h-11 justify-center self-start">
-              <Text className="text-base font-semibold text-ink">Ver cómo va {asker.name}</Text>
+            <Pressable accessibilityRole="link" onPress={() => router.push(`/chat/${card.proposal!.agentId}?ver=widgets`)} hitSlop={8} className="mt-3 min-h-11 justify-center self-start">
+              <Text className="text-base font-semibold text-ink">Ver los widgets de {asker.name}</Text>
             </Pressable>
           </View>
         ) : null}

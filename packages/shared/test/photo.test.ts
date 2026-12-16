@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GoalBlock } from '../src/blocks';
 import { goalPathAt, goalVerdict, PHOTO_LIMITS } from '../src/photo';
-import { agentPhotoPath, answerProposal, photoGuide, readPhoto } from '../src/record/photo';
+import { moveBlock, agentPhotoPath, answerProposal, photoGuide, readPhoto } from '../src/record/photo';
 
 const FILE = `
 actualizado: 2026-11-27T09:12:00+01:00
@@ -200,5 +200,32 @@ describe('a proposal', () => {
     expect(g).toContain('`propuesta`');
     expect(g).toContain('Una propuesta cada vez');
     expect(g).toContain('descartadas');
+  });
+});
+
+describe('a block a person puts away', () => {
+  const FILE = 'actualizado: 2026-12-17T09:00:00+01:00\nbloques:\n  - { tipo: embudo, titulo: Alcance }\n  - { tipo: cifra, titulo: Alcance, valor: 5 } # el de hoy\n  - { tipo: serie, titulo: Alcance, puntos: [[2026-12-01, 1], [2026-12-08, 2]] }\n';
+
+  it('goes whole into archivados, the one of its kind when two share a title, and comes back', () => {
+    const away = moveBlock(FILE, { title: 'alcance ', kind: 'series' }, 'archive');
+    expect(away).toContain('# el de hoy');
+    expect(readPhoto(away).blocks.map((b) => b.kind)).toEqual(['figure']);
+    expect(readPhoto(away).archived).toEqual([expect.objectContaining({ kind: 'series', points: [['2026-12-01', 1], ['2026-12-08', 2]] })]);
+    const back = readPhoto(moveBlock(away, { title: 'Alcance', kind: 'series' }, 'restore'));
+    expect(back.blocks.map((b) => b.kind)).toEqual(['figure', 'series']);
+    expect(back.archived).toEqual([]);
+  });
+
+  it('refuses one that has gone, and a thirteenth brought back', () => {
+    expect(() => moveBlock(FILE, { title: 'Otro', kind: 'figure' }, 'archive')).toThrow(/ya no está/);
+    const full = `bloques:\n${Array.from({ length: 12 }, (_, i) => `  - { tipo: cifra, titulo: C${i}, valor: 1 }\n`).join('')}archivados:\n  - { tipo: cifra, titulo: Vieja, valor: 1 }\n`;
+    expect(() => moveBlock(full, { title: 'Vieja', kind: 'figure' }, 'restore')).toThrow(/el máximo/);
+  });
+
+  it('is never proposed again, and the agent is told to leave it there', () => {
+    const r = readPhoto('bloques: []\narchivados: [{ tipo: cifra, titulo: Vieja, valor: 1 }]\npropuesta: { bloque: { tipo: cifra, titulo: Vieja, valor: 2 } }\n');
+    expect(r.proposal).toBeNull();
+    expect(r.skipped[0]!.reason).toMatch(/archivaron/);
+    expect(photoGuide('redes')).toContain('archivados');
   });
 });

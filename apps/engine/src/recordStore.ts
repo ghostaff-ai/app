@@ -134,6 +134,7 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
         proposal: older.proposal,
         drawn_blocks: p.blocks,
         drawn_proposal: p.proposal,
+        archived: p.archived,
         skipped: p.skipped,
         sha: p.sha,
         error: null,

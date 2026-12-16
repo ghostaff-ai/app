@@ -117,6 +117,9 @@ const SHAPES: Record<BlockKind, (b: Record<string, unknown>) => boolean> = {
     (b.cohorts as unknown[]).length > 0,
 };
 
+/** Whether a word names a block the app draws. */
+export const isBlockKind = (v: unknown): v is BlockKind => typeof v === 'string' && Object.prototype.hasOwnProperty.call(SHAPES, v);
+
 /** One stored block, if this app can draw it: what the database holds was written by an engine that may be newer. */
 export function drawableBlock(v: unknown): Block | null {
   if (!isMap(v)) return null;

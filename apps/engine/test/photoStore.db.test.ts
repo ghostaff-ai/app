@@ -60,6 +60,7 @@ describe.skipIf(!url || !key)('an agent photo with new kinds of block, on Postgr
       agentId: agent,
       blocks: [figure, cohorts],
       proposal: { title: 'Por provincia', why: 'Para ver dónde crece.', block: bars },
+      archived: [figure],
       skipped: [],
       sha: 'abc',
       updatedAt: '2026-12-09T10:00:00.000Z',
@@ -75,5 +76,6 @@ describe.skipIf(!url || !key)('an agent photo with new kinds of block, on Postgr
     const photo = await getAgentPhoto(admin, agent);
     expect(photo?.blocks).toEqual([figure, cohorts]);
     expect(photo?.proposal?.block).toEqual(bars);
+    expect(photo?.archived).toEqual([figure]);
   });
 });

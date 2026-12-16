@@ -92,7 +92,8 @@ export function PaneGroup({ storageId, panelIds, children }: { storageId: string
 }
 
 type PaneProps = {
-  defaultSize?: number;
+  /** Pixels, or a string with its unit (`'55%'`). */
+  defaultSize?: number | string;
   minSize: number;
   /** Pixels, or a string with its unit (`'40%'`). */
   maxSize?: number | string;

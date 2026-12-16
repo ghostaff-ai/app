@@ -29,6 +29,8 @@ export interface AgentPhoto {
   blocks: Block[];
   /** The block it proposes adding, waiting for an answer; null when none. */
   proposal: PhotoProposal | null;
+  /** Blocks a person put away: out of sight, restored from the same place. */
+  archived: Block[];
   skipped: SkippedBlock[];
   /** When the agent says it last refreshed it (`actualizado`), else when the sync read it. */
   updatedAt: string;
@@ -36,7 +38,7 @@ export interface AgentPhoto {
   error: string | null;
 }
 
-export const PHOTO_LIMITS = { blocks: 12, fileBytes: 20_000, declined: 30 } as const;
+export const PHOTO_LIMITS = { blocks: 12, fileBytes: 20_000, declined: 30, archived: 30 } as const;
 
 /**
  * A photo as the apps from before 2026-12-09 read it (`agent_photos.blocks` and `.proposal`): they draw

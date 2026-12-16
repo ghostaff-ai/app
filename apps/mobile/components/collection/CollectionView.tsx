@@ -2,6 +2,7 @@ import { type Collection, type CollectionItem, filterValues, passesFilters } fro
 import { useMemo, useState } from 'react';
 import { Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { Chip, ErrorText, Pill } from '@/components/ui';
+import { claimTouch } from '@/lib/mediaTouch';
 import type { CollectionMoveDone, useCollections } from '@/lib/hooks/useCollections';
 
 // One of an agent's collections on its desk (sede-and-trays.md, decision 6): on a desktop a board, a
@@ -72,7 +73,7 @@ export function CollectionView({
       {collection.explanation ? <Text className="ml-1 mt-0.5 text-footnote text-muted">{collection.explanation}</Text> : null}
 
       {filters.map((f) => (
-        <ScrollView key={f.key} horizontal showsHorizontalScrollIndicator={false} className="mt-3" contentContainerClassName="items-center gap-2 px-1">
+        <ScrollView key={f.key} horizontal onStartShouldSetResponderCapture={claimTouch} showsHorizontalScrollIndicator={false} className="mt-3" contentContainerClassName="items-center gap-2 px-1">
           <Text className="mr-1 text-footnote text-muted">{capitalised(f.key)}</Text>
           {f.values.map((v) => (
             <Chip
@@ -94,7 +95,7 @@ export function CollectionView({
       ))}
 
       {board ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator className="mt-3" contentContainerClassName="gap-3 pb-2">
+        <ScrollView horizontal onStartShouldSetResponderCapture={claimTouch} showsHorizontalScrollIndicator className="mt-3" contentContainerClassName="gap-3 pb-2">
           {collection.stages.map((s) => (
             <View key={s.id} testID={`column-${s.id}`} className="w-64 rounded-2xl bg-sunk p-2">
               <StageHeader name={s.name} count={byStage.get(s.id)!.length} explanation={s.explanation} />
@@ -104,7 +105,7 @@ export function CollectionView({
         </ScrollView>
       ) : (
         <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-3" contentContainerClassName="gap-2 px-1" accessibilityRole="radiogroup">
+          <ScrollView horizontal onStartShouldSetResponderCapture={claimTouch} showsHorizontalScrollIndicator={false} className="mt-3" contentContainerClassName="gap-2 px-1" accessibilityRole="radiogroup">
             {collection.stages.map((s) => (
               <Chip key={s.id} testID={`stage-${s.id}`} label={`${s.name} · ${byStage.get(s.id)!.length}`} on={s.id === current} onPress={() => setStage(s.id)} />
             ))}

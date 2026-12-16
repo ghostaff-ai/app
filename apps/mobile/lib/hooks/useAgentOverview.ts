@@ -10,6 +10,8 @@ import { supabase } from '@/lib/supabase';
 /** How far back «Últimamente» looks. */
 const RECENT_DAYS = 7;
 
+export type AgentOverview = ReturnType<typeof useAgentOverview>;
+
 export function useAgentOverview(orgId: string | null, agentId: string | undefined) {
   const inbox = useInbox(orgId);
   const [runs, setRuns] = useState<AgentRun[]>([]);
