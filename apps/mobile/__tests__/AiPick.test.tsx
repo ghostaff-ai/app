@@ -76,6 +76,12 @@ describe('which AI account the agents use first', () => {
     expect(screen.getByText(/usan primero la suscripción de Claude con más uso por gastar/)).toBeOnTheScreen();
   });
 
+  it('says under the list that a key put first goes before the subscriptions', async () => {
+    mockGetPick.mockResolvedValue('most_left');
+    await render(<Connections />);
+    expect(await screen.findByText(/van después, salvo que pongas una la primera/)).toBeOnTheScreen();
+  });
+
   it('says so when it could not be saved, and keeps what there was', async () => {
     mockSetPick.mockRejectedValue(new Error('42501'));
     await render(<Connections />);

@@ -101,7 +101,8 @@ export function atLimit(limits: Limits | null | undefined, now: Date = new Date(
  * How an organisation's AI accounts are picked (multiple-ai-accounts.md, decision 2):
  * `order`, the owner's order, moving on only on a failure or a limit; `most_left`,
  * the Claude subscription that would lose the most of its weekly use at its reset
- * first (weeklyUseScore). Keys and Google Cloud come after the subscriptions either way.
+ * first (weeklyUseScore), with keys and Google Cloud after the subscriptions unless the
+ * owner lists one above all of them.
  */
 export const AI_PICKS = ['order', 'most_left'] as const;
 export type AiPick = (typeof AI_PICKS)[number];

@@ -313,7 +313,8 @@ export function refusedLately(row: { status_reason?: string | null; checked_at?:
  * With `most_left` (multiple-ai-accounts.md, decision 2 as amended on 2026-11-30),
  * within each of those groups the Claude subscriptions come first, the one with
  * the most weekly use to lose at its reset first (weeklyUseScore), and then the
- * keys and Google Cloud, which cost per use, in the owner's order. Ties keep the owner's order.
+ * keys and Google Cloud, which cost per use, in the owner's order. One the owner lists above every
+ * subscription goes before them: a credit that would expire unused. Ties keep the owner's order.
  */
 export function orderAccounts(
   rows: {
@@ -328,12 +329,14 @@ export function orderAccounts(
   pick: AiPick = 'order',
 ): AiAccount[] {
   const usable: { account: AiAccount; rank: number; score: number }[] = [];
+  let aboveSubscriptions = true;
   for (const r of rows) {
+    if (r.provider === 'claude') aboveSubscriptions = false;
     const refused = refusedLately(r, now);
     const limits = limitsFromRow(r.limits);
     const rank = refused ? 2 : atLimit(limits, now) ? 1 : 0;
-    // Only subscriptions have a weekly limit to spend; the others go after them (-1).
-    const score = pick === 'most_left' ? (r.provider === 'claude' ? weeklyUseScore(limits, now) : -1) : 0;
+    // Only subscriptions have a weekly limit to spend; the others go after them (-1), or before if listed so.
+    const score = pick === 'order' ? 0 : r.provider === 'claude' ? weeklyUseScore(limits, now) : aboveSubscriptions ? Number.MAX_VALUE : -1;
     const marked = refused ? { refused: true as const } : {};
     if (r.provider === 'vertex' && r.settings?.project && r.settings.region) {
       usable.push({ account: { id: r.id, provider: 'vertex', project: r.settings.project, region: r.settings.region, ...marked }, rank, score });

@@ -148,7 +148,7 @@ export function ConnectionsList() {
               moveError ??
               (aiAccounts.length > 1
                 ? mostLeft && subscriptions > 0
-                  ? 'Tus agentes usan primero la suscripción de Claude con más uso por gastar antes de que se renueve. Las claves de API y Google Cloud van después.'
+                  ? 'Tus agentes usan primero la suscripción de Claude con más uso por gastar antes de que se renueve. Las claves de API y Google Cloud van después, salvo que pongas una la primera.'
                   : 'Tus agentes usan la primera. Si falla o llega a su límite, siguen con la siguiente.'
                 : 'Tus agentes trabajan con esta cuenta, y su factura llega a tu nombre.')
             }
