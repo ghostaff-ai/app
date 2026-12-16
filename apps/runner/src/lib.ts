@@ -300,8 +300,8 @@ export function agentEnv(
   /** Root's proxy to Anthropic (claudeProxy.ts): its URL, and the placeholder it takes in place of the token. */
   claude: { url: string; placeholder: string },
   home: string,
-  /** The organisation's Google Cloud: `gcloud` and `bq` read the token from this file, which root renews. */
-  google?: { tokenFile: string; project: string | null } | null,
+  /** The organisation's Google Cloud: `gcloud` and `bq` read the token from this file, which root renews; Google's libraries ask root's server for it (googleMetadata.ts). */
+  google?: { tokenFile: string; metadataHost: string; project: string | null } | null,
   /** Where `ghostaff ejecuciones` and `ghostaff leer` ask for earlier runs: the runner on 127.0.0.1 (pastRuns.ts). */
   pastRuns?: string | null,
   secrets: SecretVar[] = [],
@@ -329,6 +329,9 @@ export function agentEnv(
       ? {
           CLOUDSDK_AUTH_ACCESS_TOKEN_FILE: google.tokenFile,
           CLOUDSDK_CORE_DISABLE_PROMPTS: '1',
+          GCE_METADATA_HOST: google.metadataHost,
+          // Python's library looks whether there is a server by its address.
+          GCE_METADATA_IP: google.metadataHost,
           ...(google.project ? { CLOUDSDK_CORE_PROJECT: google.project } : {}),
         }
       : {}),

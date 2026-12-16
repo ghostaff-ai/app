@@ -32,6 +32,7 @@ import { gzipSync } from 'node:zlib';
 import { fileSaver, MCP_SERVER_NAME, serveAccountTools } from './accountTools';
 import { BROWSER_SERVER_NAME, mcpServersConfig } from './browser';
 import { type ClaudeProxy, serveClaudeProxy, serveKeyProxy } from './claudeProxy';
+import { serveGoogleMetadata } from './googleMetadata';
 import { EMULATOR_SERVER_NAME, serveEmulator } from './emulator';
 import { output, run as runCommand } from './exec';
 import { PUSH_RULES, recordDir } from './guard';
@@ -232,7 +233,7 @@ async function sendOutbox(home: string, uid: number): Promise<string | null> {
  * (CLOUDSDK_AUTH_ACCESS_TOKEN_FILE). Root writes it and renews it through the engine before it
  * expires; the agent can read it, not replace it: the folder is root's, the file root's and its group's.
  */
-function serveGoogleToken(first: GoogleAccess, gid: number): { file: string; close(): void } {
+function serveGoogleToken(first: GoogleAccess, gid: number): { file: string; current(): { token: string; expiresAt: string }; close(): void } {
   const dir = mkdtempSync('/tmp/ghostaff-gcloud-');
   chmodSync(dir, 0o711);
   const file = join(dir, 'token');
@@ -244,7 +245,7 @@ function serveGoogleToken(first: GoogleAccess, gid: number): { file: string; clo
     renameSync(next, file);
   };
   write(first.token);
-  let expiresAt = first.expiresAt;
+  let { token, expiresAt } = first;
   let renewing = false;
   const timer = setInterval(async () => {
     if (renewing || !tokenNearExpiry(expiresAt, Date.now())) return;
@@ -255,7 +256,7 @@ function serveGoogleToken(first: GoogleAccess, gid: number): { file: string; clo
         const fresh = (await r.json()) as { token: string; expiresAt: string };
         secrets.push(fresh.token);
         write(fresh.token);
-        expiresAt = fresh.expiresAt;
+        ({ token, expiresAt } = fresh);
       }
     } catch (e) {
       console.error('google token not renewed', crashText(e, secrets));
@@ -265,6 +266,7 @@ function serveGoogleToken(first: GoogleAccess, gid: number): { file: string; clo
   }, 30_000);
   return {
     file,
+    current: () => ({ token, expiresAt }),
     close() {
       clearInterval(timer);
       rmSync(dir, { recursive: true, force: true });
@@ -308,7 +310,7 @@ function runClaude(
   claude: ClaudeProxy,
   ids: { uid: number; gid: number; home: string },
   cwd: string,
-  google: { tokenFile: string; project: string | null } | null,
+  google: { tokenFile: string; metadataHost: string; project: string | null } | null,
   pastRuns: string,
   /** The token server, for `gh` (gh.mjs), when the agent handles some repo's pull requests. */
   tokens: string | null,
@@ -419,6 +421,7 @@ async function main(): Promise<number> {
   // Root's own clone of the record and its scratch, 0700: the agent can neither read nor change them.
   const rootDir = view ? mkdtempSync('/tmp/ghostaff-record-') : null;
   const google = spec.google ? serveGoogleToken(spec.google, ids.gid) : null;
+  const metadata = google && spec.google ? await serveGoogleMetadata(spec.google.account, spec.google.project, google.current) : null;
   // Earlier runs for the agent's `ghostaff` command, asked of the engine with this run's nonce.
   const past = await servePastRuns(
     (path, body) => callEngine(`/runs/${run}${path}`, { ...body, nonce }),
@@ -561,7 +564,7 @@ async function main(): Promise<number> {
         ai,
         ids,
         record,
-        google && spec.google ? { tokenFile: google.file, project: spec.google.project } : null,
+        google && metadata && spec.google ? { tokenFile: google.file, metadataHost: metadata.host, project: spec.google.project } : null,
         past.url,
         others.some((r) => r.write && r.prs && cloned.has(r.repo)) ? `http://127.0.0.1:${tokens.port}` : null,
         transcript!,
@@ -678,6 +681,7 @@ async function main(): Promise<number> {
     ai.close();
     tokens.close();
     google?.close();
+    metadata?.close();
     past.close();
     accountTools?.close();
     emulator?.close();

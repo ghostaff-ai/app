@@ -147,10 +147,10 @@ describe('the spec', () => {
   });
 
   it('points gcloud and bq at the token file and the organisation’s project, never the token itself', () => {
-    const env = agentEnv(CLAUDE, '/home/agente', { tokenFile: '/tmp/ghostaff-gcloud-x/token', project: 'ordago-prod' });
-    expect(env).toMatchObject({ CLOUDSDK_AUTH_ACCESS_TOKEN_FILE: '/tmp/ghostaff-gcloud-x/token', CLOUDSDK_CORE_PROJECT: 'ordago-prod', CLOUDSDK_CORE_DISABLE_PROMPTS: '1' });
+    const env = agentEnv(CLAUDE, '/home/agente', { tokenFile: '/tmp/ghostaff-gcloud-x/token', metadataHost: '127.0.0.1:4200', project: 'ordago-prod' });
+    expect(env).toMatchObject({ CLOUDSDK_AUTH_ACCESS_TOKEN_FILE: '/tmp/ghostaff-gcloud-x/token', CLOUDSDK_CORE_PROJECT: 'ordago-prod', CLOUDSDK_CORE_DISABLE_PROMPTS: '1', GCE_METADATA_HOST: '127.0.0.1:4200', GCE_METADATA_IP: '127.0.0.1:4200' });
     expect(Object.values(env).join(' ')).not.toContain('ya29');
-    expect(agentEnv(CLAUDE, '/home/agente', { tokenFile: '/t', project: null }).CLOUDSDK_CORE_PROJECT).toBeUndefined();
+    expect(agentEnv(CLAUDE, '/home/agente', { tokenFile: '/t', metadataHost: 'h', project: null }).CLOUDSDK_CORE_PROJECT).toBeUndefined();
     // `gh` asks the runner for a repo's token (gh.mjs): only where it is, never a token.
     expect(agentEnv(CLAUDE, '/home/agente', null, null, [], 'http://127.0.0.1:4100').GHOSTAFF_TOKENS).toBe('http://127.0.0.1:4100');
     expect(agentEnv(CLAUDE, '/home/agente').GHOSTAFF_TOKENS).toBeUndefined();
