@@ -2058,6 +2058,14 @@ describe('the main agent on our runner (direccion-main-agent.md)', () => {
   });
 });
 
+const saveState = (t: ReturnType<typeof setup>, run: string, nonce: string | null, body: Uint8Array) =>
+  t.app.request(`/runs/${run}/resume-state`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer id-${RUNNER}`, 'Content-Type': 'application/gzip', ...(nonce ? { 'X-Ghostaff-Nonce': nonce } : {}) },
+    body: body as Uint8Array<ArrayBuffer>,
+  });
+const readState = (t: ReturnType<typeof setup>, run: string, nonce: string) => t.post(`/runs/${run}/resume-state/read`, RUNNER, { nonce });
+
 describe('a run at its subscription’s limit pauses and carries on by itself (runResume.ts)', () => {
   const FIVE_HOUR_RESET = 1795264800; // 2026-11-21T12:40:00Z, 13:40 in Madrid
   const WEEK_RESET = 1795726800; // 2026-11-26T21:00:00Z, a Thursday
@@ -2077,13 +2085,6 @@ describe('a run at its subscription’s limit pauses and carries on by itself (r
     ending: 'success',
   });
   const gz = (text: string): Uint8Array<ArrayBuffer> => new Uint8Array(gzipSync(Buffer.from(text)));
-  const saveState = (t: ReturnType<typeof setup>, run: string, nonce: string | null, body: Uint8Array) =>
-    t.app.request(`/runs/${run}/resume-state`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer id-${RUNNER}`, 'Content-Type': 'application/gzip', ...(nonce ? { 'X-Ghostaff-Nonce': nonce } : {}) },
-      body: body as Uint8Array<ArrayBuffer>,
-    });
-  const readState = (t: ReturnType<typeof setup>, run: string, nonce: string) => t.post(`/runs/${run}/resume-state/read`, RUNNER, { nonce });
   const tick = (t: ReturnType<typeof setup>) => resumeDue(t.chatDeps, t.jobDeps);
 
   it('starts again at once on another subscription with use left, and nobody sees a failure', async () => {
@@ -2306,6 +2307,44 @@ describe('an agent in our harness’s trial runs on a key (own-harness.md, step 
     const next = t.launched[1]!.env;
     const s = (await (await t.fetchSpec(next.GHOSTAFF_RUN!, next.GHOSTAFF_NONCE!)).json()) as { claudeToken?: string };
     expect(s.claudeToken).toBe('sk-ant-oat-org1');
+  });
+
+  const spent = { ok: false, text: 'Your credit balance is too low', refused: true, model: 'claude-opus-5-5', usage: { input_tokens: 50_000, output_tokens: 900 } };
+
+  it('moves to the subscription when the credit runs out halfway, with its files, told to look at what it did', async () => {
+    const t = trial();
+    const { env } = await start(t);
+    expect((await saveState(t, env.GHOSTAFF_RUN!, env.GHOSTAFF_NONCE!, gzipSync('lo que llevaba'))).status).toBe(200);
+    await t.report(done(env, spent));
+    // What it spent until then still counts, on the key.
+    expect(t.used.at(-1)).toMatchObject({ connectionId: 'key-1', outcome: 'refused' });
+    expect(t.used.at(-1)!.costUsd).toBeGreaterThan(0);
+    expect(t.updates.some((u) => u.state === 'failed')).toBe(false);
+
+    expect(t.launched).toHaveLength(2);
+    const next = t.launched[1]!.env;
+    expect(next.GHOSTAFF_RUN).toBe(env.GHOSTAFF_RUN);
+    const s = (await (await t.fetchSpec(next.GHOSTAFF_RUN!, next.GHOSTAFF_NONCE!)).json()) as { claudeToken?: string; prompt: string; resume: unknown };
+    expect(s.claudeToken).toBe('sk-ant-oat-org1');
+    expect(s).not.toHaveProperty('ai');
+    expect(s.prompt).toContain(RESUMED_AFRESH);
+    expect(s.resume).not.toBeNull();
+    expect((await readState(t, next.GHOSTAFF_RUN!, next.GHOSTAFF_NONCE!)).status).toBe(200);
+    await t.report(done(next, {}));
+    expect(t.runs.get(env.GHOSTAFF_RUN!)!.state).toBe('done');
+  });
+
+  it('goes back to the key an hour later, once its credit is renewed', async () => {
+    const t = trial();
+    const { env } = await start(t);
+    await t.report(done(env, spent));
+    const next = t.launched[1]!.env;
+    await t.fetchSpec(next.GHOSTAFF_RUN!, next.GHOSTAFF_NONCE!);
+    await t.report(done(next, {}));
+    t.setNow(new Date('2026-11-21T11:01:00Z'));
+    await askRunner(t.chatDeps, t.jobDeps, t.thread, legal, 'reply-2', 'ana');
+    const later = t.launched[2]!.env;
+    expect(await (await t.fetchSpec(later.GHOSTAFF_RUN!, later.GHOSTAFF_NONCE!)).json()).toHaveProperty('ai');
   });
 });
 

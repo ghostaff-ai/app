@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readSpec } from '../src/lib';
-import { hitLimit, notRestoredNote, readManifest, redactJson, restoreState, saveState, sessionIdOf } from '../src/resume';
+import { hitLimit, notRestoredNote, readManifest, redactJson, restoreState, savesFor, saveState, sessionIdOf } from '../src/resume';
 
 const SESSION = 'e8ec6e67-7e20-4970-902f-2a962641e698';
 const SHA = 'a'.repeat(40);
@@ -27,6 +27,15 @@ describe('what a run at its limit is told apart by', () => {
     expect(hitLimit({ status: 'allowed', unifiedWindows: { seven_day: { status: 'rejected' } } }, '')).toBe(true);
     expect(hitLimit(undefined, result)).toBe(true);
     expect(hitLimit({ status: 'allowed', unifiedWindows: { five_hour: { status: 'allowed' } } }, JSON.stringify({ type: 'result', is_error: true }))).toBe(false);
+  });
+
+  it('saves the conversation at a limit, only the files when a key is out of credit, and nothing otherwise', () => {
+    const spent = JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, api_error_status: 401, result: 'API Error: Your credit balance is too low' });
+    const broken = JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, api_error_status: 500, result: 'API Error' });
+    expect(savesFor({ rateLimit, last: result, onKey: false })).toBe('conversation');
+    expect(savesFor({ rateLimit: undefined, last: spent, onKey: true })).toBe('files');
+    expect(savesFor({ rateLimit: undefined, last: spent, onKey: false })).toBeNull();
+    expect(savesFor({ rateLimit: undefined, last: broken, onKey: true })).toBeNull();
   });
 
   it('a spec that carries on, or not, is read', () => {

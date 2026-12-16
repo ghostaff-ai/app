@@ -1,7 +1,7 @@
 # Our own harness: agents on any AI, in chat and in long jobs
 
 **Priority:** high — Álvaro (2026-12-16): an organisation that has only OpenAI must be able to use Ghostaff
-**Gate:** decision:which agents stay on the key from Monday 21 December (recheck 2026-12-18)
+**Gate:** none
 **Next:** build web search for our loop, then try an audio job; both are what keeps La Mesa and Productor on Claude Code
 
 **Goal:** every agent, chatting or on a long job, runs on whichever AI account its organisation connected. The why is in [own-harness](../../decisions/own-harness.md).
@@ -55,10 +55,14 @@ ChatGPT plans stay on OpenAI's waitlist ([llm-connectors.md](llm-connectors.md))
 
 USD 200 a month, lost if unused, for Ghostaff and Órdago (Álvaro, 2026-12-16). Chat spends it once its key is the first account in each organisation's list. **Long jobs wait for our own harness**: Álvaro turned down Claude Code on the key as a stopgap, so steps 3 and 4 come first. The trial in step 4 spends it too.
 
+**Who stays on it** (Álvaro, 2026-12-17): Comunidad, Finanzas and Producto run on the key while it has credit, and on the Claude subscriptions once it is spent. La Mesa, Productor and Legal are back on the subscriptions until our loop searches the web and has made an audio.
+
+**When the credit is spent** Anthropic refuses the key and nothing is charged: the Console account has no card and no bought credit (read 2026-12-17). Chat and jobs then take the next account by themselves, and try the key again an hour later, which also picks up the renewal. A job cut halfway starts over on the subscription with its files as they were, told to look at what it had done (`runResume.ts`); its conversation is not carried over, as each harness keeps its own.
+
 ## Open
 
 - `[unknown: how our prompts do on OpenAI's models; they have only been used with Claude. Needs an OpenAI key with a small spending limit in Conexiones on the beta]`
 - On OpenAI an agent talks with `OPENAI_CHAT_MODEL` unless its own `model` is one of OpenAI's (`gpt-…`); then it runs only on the OpenAI accounts. Choosing one in the app is not built.
 - **The key for trials**: none yet. Álvaro has no OpenAI API credit (2026-12-16), so our loop is tried first on the Claude credit; OpenAI's models need about USD 5 on an API account before a customer is offered them.
 - A reply stopped halfway on OpenAI does not count the round that was cut: OpenAI says what it used only at the end.
-- In the trial a run takes the first account in the owner's order, keys included, whose maker is the one of the agent's model (`pickAccount`, `runner.ts`); one refused before any work moves it to the next. Extra runs on spare credit never use a key. Whether that order holds for every agent is settled at the end of step 4 with its cost in view.
+- In the trial a run takes the first account in the owner's order, keys included, whose maker is the one of the agent's model (`pickAccount`, `runner.ts`); one refused moves it to the next, a key even halfway through the job (below). Extra runs on spare credit never use a key. Whether that order holds for every agent is settled at the end of step 4 with its cost in view.

@@ -13,6 +13,8 @@
 // - Anthropic refused its subscription before it did anything (a revoked token, access turned off): the same,
 //   once that subscription is marked refused, which pickAccount then skips for REFUSED_RETRY_MS. With no
 //   other subscription left, it fails saying so (ACCOUNTS_REFUSED);
+// - its AI key was refused, its credit spent, even halfway: the same, as a credit runs out in the middle of some
+//   job. The runner saved its files but no conversation (each harness keeps its own), so it starts over, told so;
 // - every one is at a limit: it waits until the first resets, and says so where people wait for it. On each
 //   tick it starts as soon as any subscription is free, so a new sign-in in Conexiones frees it at once.
 // The next execution fetches its spec again (fresh tokens, the subscription with use left) and the saved
@@ -87,10 +89,16 @@ export function pausedText(free: { at: Date; weekly: boolean }, from: Date): str
 /** What a run's waiting message says once it carries on. */
 export const CARRYING_ON = 'Sigo con ello: tardo unos minutos';
 
+/** Whether the run worked on an AI key, which is refused when its credit is spent, and not on a subscription. */
+async function workedOnKey(chat: ChatDeps, run: RunRecord): Promise<boolean> {
+  const account = (await chat.chat.aiAccounts(run.orgId)).find((a) => a.id === run.connectionId);
+  return !!account && account.provider !== 'claude';
+}
+
 /**
  * At a run's report: when it stopped at its subscription's limit, pauses it instead of failing it and starts it
- * again now or later. Likewise when Anthropic refused its subscription before it did anything (marked refused by
- * now, jobs.ts), as long as the organisation has another to move to. False when the report is not that (or the
+ * again now or later. Likewise when its account was refused (marked so by now, jobs.ts), a subscription before it did
+ * anything or a key at any point, as long as the organisation has another to move to. False when the report is not that (or the
  * run paused too often, or no subscription is left): it ends as any other.
  */
 export async function pauseAtLimit(
@@ -106,7 +114,8 @@ export async function pauseAtLimit(
   if ((run.resumes ?? 0) >= MAX_RESUMES) return false;
   if (!atLimit(report.usage?.limits, at)) {
     // Refused: without the account it worked on marked, the next execution could take it again.
-    if (!refusedBeforeWork(report) || !run.connectionId) return false;
+    if (!report.refused || !run.connectionId) return false;
+    if (!refusedBeforeWork(report) && !(await workedOnKey(chat, run))) return false;
     const next = await pickAccount(chat, runner, run.orgId, run.agentId);
     if ('why' in next || next.id === run.connectionId) return false;
   }

@@ -25,9 +25,10 @@ case "${1:-}" in
     export EMULATORS_P=ghostaff-emulators-beta
     # Agents whose long jobs may run on an AI key, on our own harness (own-harness.md, step 4), by id and spaced.
     # All its jobs then run there, timetabled ones too. Órdago's, in this order: Comunidad (a player's report starts it;
-    # if that run fails, the report goes to people as it came: startOnEvents, runner.ts), Producto, Finanzas, La Mesa,
-    # Productor and Legal. None publishes or writes to anybody outside, and none has a timetable before 2026-12-21.
-    export HARNESS_TRIAL_AGENTS="7cefe08a-87fb-4484-9dde-fa6e2a45b2d8 8b953cdb-248c-4b36-a15d-956340f1253f ddcd8119-8320-4e14-b41f-3fbd32f0ffb6 948da6af-4294-42f8-9473-6481a527a138 7f2bdd98-af53-4def-941d-3634c4fd0227 9c93f907-e3b2-43d7-a41d-06a91861968b"
+    # if that run fails, the report goes to people as it came: startOnEvents, runner.ts), Producto and Finanzas. They
+    # run there while the key has credit, and on the Claude subscriptions once it is spent (runResume.ts). La Mesa,
+    # Productor and Legal left on 2026-12-17, until our harness searches the web and has made an audio.
+    export HARNESS_TRIAL_AGENTS="7cefe08a-87fb-4484-9dde-fa6e2a45b2d8 8b953cdb-248c-4b36-a15d-956340f1253f ddcd8119-8320-4e14-b41f-3fbd32f0ffb6"
     # The organisations whose people's corrections become lessons their agents keep (apps/engine/src/lessons.ts): slugs
     # or ids separated by spaces, or `all`; empty is off. On since Álvaro read the test lessons (2026-12-16).
     export LESSON_REVIEWS="ghostaff ordago"
