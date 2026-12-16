@@ -26,11 +26,12 @@ export DEBIAN_FRONTEND=noninteractive
 # The NAT may take a moment to let the machine out.
 for n in $(seq 20); do apt-get update -q >/dev/null 2>&1 && break; sleep 5; done
 apt-get -o DPkg::Lock::Timeout=300 install -yq --no-install-recommends openjdk-17-jre-headless unzip libpulse0 libgl1 libnss3 libxcomposite1 libxcursor1 \
-  libxi6 libxtst6 libasound2t64 libxkbfile1 libx11-xcb1 >/dev/null
+  libxi6 libxtst6 libasound2t64 libxkbfile1 libx11-xcb1 python3 iptables >/dev/null
 # A machine lives three hours at most: nothing updates itself while it is used.
 systemctl disable --now unattended-upgrades apt-daily.timer apt-daily-upgrade.timer snapd.socket snapd 2>/dev/null || true
 
 echo "EMULATOR-IMAGE emulator, phone and Maestro"
+useradd --system --create-home --home-dir /var/lib/door --shell /usr/sbin/nologin door
 useradd --system --create-home --home-dir "$H" --shell /usr/sbin/nologin --groups kvm emulator
 D=$(mktemp -d)
 fetch "https://dl.google.com/android/repository/commandlinetools-linux-${TOOLS_BUILD}_latest.zip" "$TOOLS_SHA256" "$D/tools.zip"
@@ -69,7 +70,25 @@ until [ "$(timeout 10 adb -s emulator-5554 shell getprop sys.boot_completed 2>/d
   sleep 1
 done
 E
-chmod 755 "$H/run-emulator" "$H/wait-for-phone"
+# The phone's door for its run (server.py), and the machine's secret, which root asks of Google for it.
+mkdir -p /opt/door # root's: the phone's user changes nothing in it
+curl -fsS -H "Metadata-Flavor: Google" -o /opt/door/server.py http://metadata.google.internal/computeMetadata/v1/instance/attributes/server
+cat >/opt/door/before-door <<'E'
+#!/usr/bin/env bash
+# before-door: as root. Keeps the secret where only root reads it, and closes Google's metadata to the phone and to
+# Maestro, so that neither an app nor a script of the agent's can ask for it. Names still resolve: only its web port
+# is closed.
+set -euo pipefail
+for user in emulator door; do
+  rule=(OUTPUT -d 169.254.169.254 -p tcp --dport 80 -m owner --uid-owner "$user" -j REJECT)
+  iptables -C "${rule[@]}" 2>/dev/null || iptables -A "${rule[@]}"
+done
+umask 077
+mkdir -p /run/door
+curl -fsS --retry 10 --retry-all-errors -H "Metadata-Flavor: Google" -o /run/door/secret \
+  http://metadata.google.internal/computeMetadata/v1/instance/attributes/emulator-secret
+E
+chmod 755 "$H" "$H/run-emulator" "$H/wait-for-phone" /opt/door/before-door
 chown -R emulator:emulator "$H"
 
 echo "EMULATOR-IMAGE first boot of the phone"
@@ -92,6 +111,8 @@ ad shell settings put global hide_error_dialogs 1
 sleep 60
 # Closing it saves it.
 stop
+# The console's password, made by that first boot: without it the door could not put the phone back.
+install -m 600 -o door -g door "$H/.emulator_console_auth_token" /var/lib/door/.emulator_console_auth_token
 
 echo "EMULATOR-IMAGE second boot, which must be from the saved one"
 start /var/log/emulator-second.log -no-snapshot-save
@@ -120,7 +141,36 @@ Restart=on-failure
 WantedBy=multi-user.target
 E
 systemctl daemon-reload
-systemctl enable emulator.service
+cat >/etc/systemd/system/door.service <<E
+[Unit]
+Description=The phone's door for its run
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Root only until it has read the secret (server.py, become).
+Environment=EMULATOR_DOOR_USER=door HOME=/var/lib/door EMULATOR_SECRET_FILE=/run/door/secret EMULATOR_FLOWS=/var/lib/door/flows
+WorkingDirectory=/var/lib/door
+ExecStartPre=/opt/door/before-door
+ExecStart=/bin/bash -c '. /etc/profile.d/emulator.sh && exec python3 /opt/door/server.py'
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+E
+systemctl daemon-reload
+systemctl enable emulator.service door.service
+
+echo "EMULATOR-IMAGE nobody but root reads the machine's secret"
+/opt/door/before-door
+secret_of() { runuser -u "$1" -- curl -fsS -m 10 -H "Metadata-Flavor: Google" \
+  http://metadata.google.internal/computeMetadata/v1/instance/attributes/emulator-secret; }
+secret_of root >/dev/null
+[ -s /run/door/secret ]
+for user in emulator door; do
+  if secret_of "$user" || runuser -u "$user" -- cat /run/door/secret; then echo "$user reads the secret"; exit 1; fi
+done
 
 # Nobody signs in to a machine: no SSH, no keys taken from Google's metadata.
 systemctl disable --now ssh.socket ssh.service 2>/dev/null || true

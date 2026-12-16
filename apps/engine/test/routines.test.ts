@@ -43,6 +43,7 @@ const legalOnRunner: RunnerAgent = {
   maxRunsPerDay: null,
   ci: null,
   browser: false,
+  emulator: false,
   recordPaths: null,
   companyPaths: [],
 };

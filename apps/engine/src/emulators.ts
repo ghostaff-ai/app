@@ -99,11 +99,11 @@ class ZoneFull extends Error {}
 
 const FULL = /^(ZONE_RESOURCE_POOL_EXHAUSTED|STOCKOUT)/;
 
-/** Waits for a zone's operation to end; throws when it failed or takes over two minutes. */
+/** Waits for a zone's operation to end; throws when it failed or takes over 80 seconds: three zones fit in Cloud Run's five minutes for a request. */
 async function finished(deps: EmulatorDeps, zone: string, first: Operation): Promise<void> {
   let op = first;
   for (let i = 0; op.status !== 'DONE'; i++) {
-    if (!op.name || i >= 60) throw new Error(`Compute Engine did not finish in ${zone}`);
+    if (!op.name || i >= 40) throw new Error(`Compute Engine did not finish in ${zone}`);
     await (deps.sleep ?? pause)(2000);
     const res = await deps.call('GET', `${COMPUTE}/projects/${deps.project}/zones/${zone}/operations/${op.name}`);
     if (res.status !== 200) throw new Error(`the operation could not be read: ${res.status}`);

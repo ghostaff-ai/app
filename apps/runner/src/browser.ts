@@ -5,6 +5,7 @@
 // boundary. What the browser saves (screenshots, downloads) goes to `outputDir`, in the agent's home.
 
 import { MCP_SERVER_NAME } from './accountTools';
+import { EMULATOR_CALL_MS, EMULATOR_SERVER_NAME } from './emulator';
 
 /** The browser's MCP server: its tools reach Claude Code as `mcp__playwright__…`. */
 export const BROWSER_SERVER_NAME = 'playwright';
@@ -27,12 +28,19 @@ export function browserServer(outputDir: string): StdioServer {
   };
 }
 
-/** The run's MCP config (`--mcp-config`): the accounts' tools when it has them, the browser when it has one. */
-export function mcpServersConfig(account: { url: string; token: string } | null, browserOutputDir: string | null): string {
+interface LocalServer {
+  url: string;
+  token: string;
+}
+
+/** The run's MCP config (`--mcp-config`): the accounts' tools, the browser and the Android phone, those it has. */
+export function mcpServersConfig(account: LocalServer | null, browserOutputDir: string | null, emulator: LocalServer | null = null): string {
+  const local = (s: LocalServer) => ({ type: 'http', url: s.url, headers: { Authorization: `Bearer ${s.token}` } });
   return JSON.stringify({
     mcpServers: {
-      ...(account ? { [MCP_SERVER_NAME]: { type: 'http', url: account.url, headers: { Authorization: `Bearer ${account.token}` } } } : {}),
+      ...(account ? { [MCP_SERVER_NAME]: local(account) } : {}),
       ...(browserOutputDir ? { [BROWSER_SERVER_NAME]: browserServer(browserOutputDir) } : {}),
+      ...(emulator ? { [EMULATOR_SERVER_NAME]: { ...local(emulator), timeout: EMULATOR_CALL_MS } } : {}),
     },
   });
 }

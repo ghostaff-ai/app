@@ -32,6 +32,7 @@ import { gzipSync } from 'node:zlib';
 import { fileSaver, MCP_SERVER_NAME, serveAccountTools } from './accountTools';
 import { BROWSER_SERVER_NAME, mcpServersConfig } from './browser';
 import { type ClaudeProxy, serveClaudeProxy, serveKeyProxy } from './claudeProxy';
+import { EMULATOR_SERVER_NAME, serveEmulator } from './emulator';
 import { output, run as runCommand } from './exec';
 import { PUSH_RULES, recordDir } from './guard';
 import { outboxDir, outboxNote, readOutbox } from './outbox';
@@ -425,12 +426,12 @@ async function main(): Promise<number> {
   );
   // The connected accounts' tools, asked of the engine with this run's nonce (accountTools.ts). Their config is
   // in a folder of root's the agent can read, not change: a run without them, or whose list failed, has none.
-  const filesDir = spec.accountTools ? mkdtempSync('/tmp/ghostaff-adjuntos-') : null;
+  const filesDir = spec.accountTools || spec.emulator ? mkdtempSync('/tmp/ghostaff-adjuntos-') : null;
   if (filesDir) {
     chownSync(filesDir, 0, ids.gid);
     chmodSync(filesDir, 0o750);
   }
-  const accountTools = filesDir
+  const accountTools = filesDir && spec.accountTools
     ? await serveAccountTools(
         (path, body) => callEngine(`/runs/${run}${path}`, { ...body, nonce }),
         (e) => console.error('account tools', crashText(e, secrets)),
@@ -443,14 +444,29 @@ async function main(): Promise<number> {
     mkdirSync(browserDir, { recursive: true });
     chownSync(browserDir, ids.uid, ids.gid);
   }
-  const mcpServers = [...(accountTools ? [MCP_SERVER_NAME] : []), ...(browserDir ? [BROWSER_SERVER_NAME] : [])];
+  // The Android phone (emulator.ts). Creating its machine can take minutes, through every zone.
+  const emulator = filesDir && spec.emulator
+    ? await serveEmulator({
+        ask: (path, body) => callEngine(`/runs/${run}${path}`, { ...body, nonce }, 10 * 60_000),
+        ids,
+        save: fileSaver(filesDir, ids.gid),
+        onSecret: (s) => secrets.push(s),
+        onError: (e) => console.error('emulator', crashText(e, secrets)),
+      })
+    : null;
+  const mcpServers = [
+    ...(accountTools ? [MCP_SERVER_NAME] : []),
+    ...(browserDir ? [BROWSER_SERVER_NAME] : []),
+    ...(emulator ? [EMULATOR_SERVER_NAME] : []),
+  ];
   let mcpConfigPath: string | null = null;
   const mcpDir = mcpServers.length ? mkdtempSync('/tmp/ghostaff-mcp-') : null;
   if (mcpDir) {
     if (accountTools) secrets.push(accountTools.token);
+    if (emulator) secrets.push(emulator.token);
     chmodSync(mcpDir, 0o711);
     mcpConfigPath = join(mcpDir, 'mcp.json');
-    writeFileSync(mcpConfigPath, mcpServersConfig(accountTools, browserDir), { mode: 0o640 });
+    writeFileSync(mcpConfigPath, mcpServersConfig(accountTools, browserDir, emulator), { mode: 0o640 });
     chownSync(mcpConfigPath, 0, ids.gid);
     chmodSync(mcpConfigPath, 0o640);
   }
@@ -664,6 +680,7 @@ async function main(): Promise<number> {
     google?.close();
     past.close();
     accountTools?.close();
+    emulator?.close();
     if (mcpDir) rmSync(mcpDir, { recursive: true, force: true });
     if (filesDir) rmSync(filesDir, { recursive: true, force: true });
     if (rootDir) rmSync(rootDir, { recursive: true, force: true });

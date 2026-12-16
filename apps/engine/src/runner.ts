@@ -81,6 +81,8 @@ export interface RunnerAgent {
   size: RunnerSize;
   /** Its runs get a headless browser (agents.browser, browser-on-the-runner.md). */
   browser: boolean;
+  /** Its runs may ask for an Android emulator (agents.emulator, emulators.ts). */
+  emulator: boolean;
   /** The record paths its runs clone (agents.record_paths); null for the whole record. */
   recordPaths: string[] | null;
   /** What under memoria/empresa/ it may write besides the main agent (agents.company_paths). */
@@ -251,6 +253,8 @@ export interface RunSpec {
   accountTools: boolean;
   /** The runner serves Claude Code a headless browser (Playwright's MCP server). */
   browser: boolean;
+  /** The runner serves Claude Code an Android phone, on a machine made for the run (emulators.ts). */
+  emulator: boolean;
 }
 
 /** One of the organisation's secrets for a run: Claude Code gets `value` as the variable `env`. */
@@ -1497,6 +1501,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     resume: (run.resumes ?? 0) > 0 && run.resumePath ? { prompt: [resumePrompt(!!agent.recordPaths), ...resumedAutonomyLines(levels)].join('\n') } : null,
     accountTools: toolsLine !== null,
     browser: agent.browser,
+    emulator: agent.emulator && !!runner.emulators,
   };
 }
 

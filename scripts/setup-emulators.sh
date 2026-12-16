@@ -54,14 +54,25 @@ fi
 gcloud projects remove-iam-policy-binding "$EMULATORS_P" --member "serviceAccount:$NUMBER-compute@developer.gserviceaccount.com" \
   --role roles/editor --condition None >/dev/null 2>&1 || true
 
-echo "== Network $NETWORK: out to the internet, nothing in, nothing private"
+echo "== Network $NETWORK: out to the internet, the runs in by one port, nothing private"
 g compute networks describe "$NETWORK" >/dev/null 2>&1 || g compute networks create "$NETWORK" --subnet-mode custom >/dev/null
 g compute networks subnets describe "$NETWORK" --region "$R" >/dev/null 2>&1 ||
   g compute networks subnets create "$NETWORK" --network "$NETWORK" --region "$R" --range "$RANGE" >/dev/null
-# With no rule that allows it, nothing comes in. An app under test needs the internet, never another machine of ours.
+# With no other rule that allows it, nothing else comes in. An app under test needs the internet, never another machine of ours.
 g compute firewall-rules describe no-private >/dev/null 2>&1 ||
   g compute firewall-rules create no-private --network "$NETWORK" --direction EGRESS --action DENY --rules all \
     --destination-ranges 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16 --priority 1000 >/dev/null
+# The runner's jobs reach a machine's door (scripts/emulator-image/server.py) from the main project's network.
+RUNS=$(gcloud compute networks subnets describe default --region "$R" --project "$P" --format 'value(ipCidrRange)')
+g compute firewall-rules describe runs-to-door >/dev/null 2>&1 ||
+  g compute firewall-rules create runs-to-door --network "$NETWORK" --direction INGRESS --action ALLOW --rules tcp:8080 \
+    --source-ranges "$RUNS" >/dev/null
+# Joined both ways, or neither works. What a machine may reach is still no-private's to say.
+g compute networks peerings list --network "$NETWORK" --format 'value(peerings[].name)' | grep -q "$P" ||
+  g compute networks peerings create "$P" --network "$NETWORK" --peer-project "$P" --peer-network default >/dev/null
+gcloud compute networks peerings list --network default --project "$P" --format 'value(peerings[].name)' | grep -q "$EMULATORS_P" ||
+  gcloud compute networks peerings create "$EMULATORS_P" --network default --project "$P" \
+    --peer-project "$EMULATORS_P" --peer-network "$NETWORK" >/dev/null
 g compute routers describe "$NETWORK" --region "$R" >/dev/null 2>&1 || g compute routers create "$NETWORK" --network "$NETWORK" --region "$R" >/dev/null
 g compute routers nats describe "$NETWORK" --router "$NETWORK" --region "$R" >/dev/null 2>&1 ||
   g compute routers nats create "$NETWORK" --router "$NETWORK" --region "$R" --auto-allocate-nat-external-ips --nat-all-subnet-ip-ranges >/dev/null
