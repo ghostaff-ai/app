@@ -5,14 +5,17 @@ import {
   type CloudAccount,
   CloudAccountNotReady,
   type CloudAccountDeps,
+  type CloudIdentity,
   cloudTokens,
   ensureCloudAccount,
   type GoogleCall,
   mintCloudToken,
 } from '../src/cloudAccounts';
 
-const ORG = '7f3a9c1e-1234-4abc-8def-0123456789ab';
-const OTHER = '7f3a9c1e-1234-4abc-8def-ffffffffffff';
+const ORG_ID = '7f3a9c1e-1234-4abc-8def-0123456789ab';
+const ORG: CloudIdentity = { orgId: ORG_ID, agentId: null };
+const OTHER: CloudIdentity = { orgId: '7f3a9c1e-1234-4abc-8def-ffffffffffff', agentId: null };
+const AGENT: CloudIdentity = { orgId: ORG_ID, agentId: 'a1b2c3d4-1234-4abc-8def-0123456789ab' };
 const TENANTS = 'ghostaff-tenants-beta';
 const ENGINE = 'engine@ghostaff-beta.iam.gserviceaccount.com';
 const EMAIL = `org-7f3a9c1e12344abc8def0123@${TENANTS}.iam.gserviceaccount.com`;
@@ -36,7 +39,7 @@ function google(answers: Record<string, Answer[]>) {
 function deps(call: GoogleCall, stored: Record<string, CloudAccount> = {}, now = () => 0): CloudAccountDeps & { stored: Record<string, CloudAccount> } {
   return {
     stored,
-    store: { get: async (o) => stored[o] ?? null, put: async (o, a) => void (stored[o] = a) },
+    store: { get: async (w) => stored[w.agentId ?? w.orgId] ?? null, put: async (w, a) => void (stored[w.agentId ?? w.orgId] = a) },
     call,
     tenantsProject: TENANTS,
     engineAccount: ENGINE,
@@ -45,7 +48,7 @@ function deps(call: GoogleCall, stored: Record<string, CloudAccount> = {}, now =
   };
 }
 
-const created = { email: EMAIL, uniqueId: '104729000000000000001', displayName: `Ghostaff org ${ORG}` };
+const created = { email: EMAIL, uniqueId: '104729000000000000001', displayName: `Ghostaff org ${ORG_ID}` };
 
 describe("an organisation's Google Cloud account", () => {
   it('is named after the organisation, within Google’s 30 characters', () => {
@@ -62,7 +65,7 @@ describe("an organisation's Google Cloud account", () => {
     });
     const d = deps(g.call);
     expect(await ensureCloudAccount(d, ORG)).toBe(EMAIL);
-    expect(g.calls[0]).toMatchObject({ method: 'POST', body: { accountId: 'org-7f3a9c1e12344abc8def0123', serviceAccount: { displayName: `Ghostaff org ${ORG}` } } });
+    expect(g.calls[0]).toMatchObject({ method: 'POST', body: { accountId: 'org-7f3a9c1e12344abc8def0123', serviceAccount: { displayName: `Ghostaff org ${ORG_ID}` } } });
     // On this account's own policy, not the project's; what was there stays.
     expect(g.calls[2]).toEqual({
       method: 'POST',
@@ -77,7 +80,7 @@ describe("an organisation's Google Cloud account", () => {
         },
       },
     });
-    expect(d.stored[ORG]).toEqual({ email: EMAIL, uniqueId: created.uniqueId });
+    expect(d.stored[ORG_ID]).toEqual({ email: EMAIL, uniqueId: created.uniqueId });
 
     // The second time it is read from the database: Google is not asked again.
     expect(await ensureCloudAccount(d, ORG)).toBe(EMAIL);
@@ -94,17 +97,17 @@ describe("an organisation's Google Cloud account", () => {
     });
     const d = deps(g.call);
     expect(await ensureCloudAccount(d, ORG)).toBe(EMAIL);
-    expect(d.stored[ORG]?.email).toBe(EMAIL);
+    expect(d.stored[ORG_ID]?.email).toBe(EMAIL);
   });
 
   it('never adopts an account with its name that was made for someone else', async () => {
     const g = google({
       '/serviceAccounts': [{ status: 409 }],
-      [`/serviceAccounts/${EMAIL}`]: [{ status: 200, data: { ...created, displayName: `Ghostaff org ${OTHER}` } }],
+      [`/serviceAccounts/${EMAIL}`]: [{ status: 200, data: { ...created, displayName: `Ghostaff org ${OTHER.orgId}` } }],
     });
     const d = deps(g.call);
     await expect(ensureCloudAccount(d, ORG)).rejects.toThrow(/someone else/);
-    expect(d.stored[ORG]).toBeUndefined();
+    expect(d.stored[ORG_ID]).toBeUndefined();
   });
 
   it('is not stored when the engine could not be let in, so the next attempt finishes it', async () => {
@@ -114,7 +117,7 @@ describe("an organisation's Google Cloud account", () => {
     });
     const d = deps(g.call);
     await expect(ensureCloudAccount(d, ORG)).rejects.toThrow(/403/);
-    expect(d.stored[ORG]).toBeUndefined();
+    expect(d.stored[ORG_ID]).toBeUndefined();
   });
 
   it('adds the engine once, even when it is already there', async () => {
@@ -127,8 +130,29 @@ describe("an organisation's Google Cloud account", () => {
   });
 });
 
+describe("an agent's own Google Cloud account", () => {
+  const email = `agt-a1b2c3d412344abc8def0123@${TENANTS}.iam.gserviceaccount.com`;
+
+  it('is another account, made in the agent’s name and stored apart from the organisation’s', async () => {
+    const g = google({
+      '/serviceAccounts': [{ status: 200, data: { email, uniqueId: '104729000000000000002', displayName: `Ghostaff agent ${AGENT.agentId}` } }],
+      ':getIamPolicy': [{ status: 200, data: {} }],
+      ':setIamPolicy': [{ status: 200 }],
+    });
+    const d = deps(g.call, { [ORG_ID]: { email: EMAIL, uniqueId: '1' } });
+    expect(await ensureCloudAccount(d, AGENT)).toBe(email);
+    expect(g.calls[0]?.body).toMatchObject({ accountId: 'agt-a1b2c3d412344abc8def0123' });
+    expect(d.stored[AGENT.agentId!]?.email).toBe(email);
+    expect(d.stored[ORG_ID]?.email).toBe(EMAIL);
+  });
+
+  it('gives no token while it is not made, and never the organisation’s instead', async () => {
+    expect(await mintCloudToken(deps(google({}).call, { [ORG_ID]: { email: EMAIL, uniqueId: '1' } }), AGENT)).toBeNull();
+  });
+});
+
 describe('tokens as the organisation', () => {
-  const stored = { [ORG]: { email: EMAIL, uniqueId: '1' } };
+  const stored = { [ORG_ID]: { email: EMAIL, uniqueId: '1' } };
   const tokenUrl = `/projects/-/serviceAccounts/${EMAIL}:generateAccessToken`;
 
   it('last an hour at most, for the whole of Google Cloud as that account', async () => {
@@ -155,10 +179,10 @@ describe('tokens as the organisation', () => {
       ],
     });
     const token = cloudTokens(deps(g.call, stored, () => t));
-    expect(await token(ORG)).toBe('first');
+    expect(await token(ORG_ID)).toBe('first');
     t = Date.parse('2026-11-24T18:54:00Z');
-    expect(await token(ORG)).toBe('first');
+    expect(await token(ORG_ID)).toBe('first');
     t = Date.parse('2026-11-24T18:56:00Z');
-    expect(await token(ORG)).toBe('second');
+    expect(await token(ORG_ID)).toBe('second');
   });
 });

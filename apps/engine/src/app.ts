@@ -7,6 +7,7 @@
 
 import { createNodeWebSocket } from '@hono/node-ws';
 import { type Context, Hono } from 'hono';
+import type { CloudIdentity, GoogleAccess } from './cloudAccounts';
 import { log } from './log';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
@@ -81,7 +82,9 @@ export interface AppDeps extends Deps {
    * The organisation's own Google Cloud account, created the first time
    * (cloudAccounts.ts): what a customer grants roles to. Off without a tenants project.
    */
-  cloudAccount?(orgId: string): Promise<string>;
+  cloudAccount?(who: CloudIdentity): Promise<string>;
+  /** Which Google Cloud account this agent of this organisation gets; null when it is not one of its agents. */
+  agentGoogleAccess?(orgId: string, agentId: string): Promise<GoogleAccess | null>;
   /** The team chat: agents answering in threads. */
   chat: ChatDeps;
   /** A person's own tools reaching their organisations' accounts at /mcp (ownTools.ts); off without it. */
@@ -654,10 +657,15 @@ export function createApp(deps: AppDeps) {
 
   app.post('/cloud-account', async (c) => {
     const body = await c.req.json().catch(() => ({}));
-    const orgId = (body as { orgId?: unknown }).orgId;
+    const { orgId, agentId } = body as { orgId?: unknown; agentId?: unknown };
     await requireOwner(deps.store, orgId, c.get('userId'));
     if (!deps.cloudAccount) throw new Refusal(503, 'not_configured', 'no tenants project for Google Cloud accounts');
-    return c.json({ email: await deps.cloudAccount(orgId as string) });
+    if (agentId === undefined) return c.json({ email: await deps.cloudAccount({ orgId: orgId as string, agentId: null }) });
+    // An agent's own account: only one of this organisation's that an owner gave one to, so none is made for nothing.
+    const access = typeof agentId === 'string' && /^[0-9a-f-]{36}$/i.test(agentId) ? await deps.agentGoogleAccess?.(orgId as string, agentId) : null;
+    if (!access) throw new Refusal(404, 'no_agent', 'not an agent of this organisation');
+    if (access !== 'own') throw new Refusal(409, 'not_own', 'this agent has no Google Cloud account of its own');
+    return c.json({ email: await deps.cloudAccount({ orgId: orgId as string, agentId: agentId as string }) });
   });
 
   app.post('/connections/ai', async (c) => {

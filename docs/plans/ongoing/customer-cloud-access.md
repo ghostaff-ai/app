@@ -8,7 +8,7 @@ The design is in [architecture.md](../../architecture.md#a-customers-google-clou
 
 ## Decisions
 
-1. **One service account per organisation**, `org-<first 24 hex digits of its id>@ghostaff-tenants-<env>.iam.gserviceaccount.com`, created when an owner first connects Google Cloud. Not per agent yet: every agent of the organisation shares its grants (Jaime, 2026-11-24).
+1. **One service account per organisation**, `org-<first 24 hex digits of its id>@ghostaff-tenants-<env>.iam.gserviceaccount.com`, created when an owner first connects Google Cloud. The agents set to it share its grants (Jaime, 2026-11-24); an agent may have none, or one of its own (Álvaro, 2026-12-16, [least-access-per-agent-run.md](least-access-per-agent-run.md)).
 2. **The accounts live in `ghostaff-tenants-beta` and `ghostaff-tenants-prod`**, where the engine is service-account admin and nothing else, so that role cannot reach `engine@`, `runner@` or `deployer@` (Jaime, 2026-11-24).
 3. **The engine grants itself token creator on each account it creates**, on that account only. `runner@` gets nothing.
 4. **A run gets a one-hour access token** in its spec, beside the record's, with an endpoint to renew it for longer runs (as `POST /runs/:id/record-token`).
@@ -33,5 +33,4 @@ The design is in [architecture.md](../../architecture.md#a-customers-google-clou
 
 ## Later
 
-- An account per agent, for an organisation that wants least privilege between its agents.
 - Workload Identity Federation for customers on AWS or Azure.

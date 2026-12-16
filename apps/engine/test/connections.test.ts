@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
+import type { CloudIdentity } from '../src/cloudAccounts';
 import type { Checks, ConnectionRecord, Membership, Store } from '../src/connections';
 import { checkAnthropicKey, checkVertexProject } from '../src/providers';
 import { NO_TOOLS } from '../src/tools';
@@ -12,7 +13,15 @@ const BEA = 'bea'; // member of ORG
 const CARLA = 'carla'; // owner of OTHER
 const ANTHROPIC_KEY = 'sk-ant-api03-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1234';
 
-function setup(checks: Partial<Checks> = {}, cloud: { cloudAccount?: (orgId: string) => Promise<string> } = { cloudAccount: async (o) => `org-${o.slice(0, 8)}@ghostaff-tenants-beta.iam.gserviceaccount.com` }) {
+const OWN = '20000000-0000-0000-0000-000000000001'; // ORG's agent with a Google Cloud account of its own
+const SHARED = '30000000-0000-0000-0000-000000000001'; // ORG's agent on the organisation's
+const tenants = {
+  cloudAccount: async ({ orgId, agentId }: CloudIdentity) =>
+    `${agentId ? `agt-${agentId.slice(0, 8)}` : `org-${orgId.slice(0, 8)}`}@ghostaff-tenants-beta.iam.gserviceaccount.com`,
+  agentGoogleAccess: async (orgId: string, agentId: string) => (orgId !== ORG ? null : agentId === OWN ? ('own' as const) : agentId === SHARED ? ('shared' as const) : null),
+};
+
+function setup(checks: Partial<Checks> = {}, cloud: Partial<typeof tenants> = tenants) {
   const members: Record<string, Membership> = {
     [`${ORG}/${ANA}`]: { role: 'owner', displayName: 'Ana' },
     [`${ORG}/${BEA}`]: { role: 'member', displayName: 'Bea' },
@@ -210,6 +219,23 @@ describe('connecting a Google Cloud project', () => {
     const { call } = setup();
     expect((await call(BEA, 'POST', '/cloud-account', { orgId: ORG })).status).toBe(403);
     expect((await call(CARLA, 'POST', '/cloud-account', { orgId: ORG })).status).toBe(403);
+  });
+
+  it('an owner gets an agent’s own account, once it is set to its own', async () => {
+    const { call } = setup();
+    const res = await call(ANA, 'POST', '/cloud-account', { orgId: ORG, agentId: OWN });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ email: 'agt-20000000@ghostaff-tenants-beta.iam.gserviceaccount.com' });
+  });
+
+  it('makes none for an agent on the shared account, one of another organisation, or no agent at all', async () => {
+    const made: CloudIdentity[] = [];
+    const { call } = setup({}, { ...tenants, cloudAccount: async (who) => (made.push(who), 'x') });
+    expect((await call(ANA, 'POST', '/cloud-account', { orgId: ORG, agentId: SHARED })).status).toBe(409);
+    expect((await call(CARLA, 'POST', '/cloud-account', { orgId: OTHER, agentId: OWN })).status).toBe(404);
+    for (const agentId of ['', null, 'nope', 7]) expect((await call(ANA, 'POST', '/cloud-account', { orgId: ORG, agentId })).status).toBe(404);
+    expect((await call(BEA, 'POST', '/cloud-account', { orgId: ORG, agentId: OWN })).status).toBe(403);
+    expect(made).toEqual([]);
   });
 
   it('without a tenants project the engine says it cannot', async () => {

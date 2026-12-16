@@ -33,7 +33,7 @@ import { mcpOAuth } from './mcp';
 import { appClient } from './apps';
 import { microsoftOAuth, microsoftTools } from './microsoft';
 import { type CheckResult, checkAnthropicKey, checkOpenAiKey, checkVertexProject } from './providers';
-import { CloudAccountNotReady, type CloudAccountDeps, cloudTokens, ensureCloudAccount, type GoogleCall, mintCloudToken, supabaseCloudAccountStore } from './cloudAccounts';
+import { CloudAccountNotReady, type CloudAccountDeps, type CloudIdentity, cloudTokens, ensureCloudAccount, type GoogleAccess, type GoogleCall, mintCloudToken, supabaseCloudAccountStore } from './cloudAccounts';
 import { MemoryVault, SecretManagerVault, type Vault } from './vault';
 import { supabaseAvatarStore } from './avatars';
 import { supabaseLogoStore } from './orgLogos';
@@ -143,7 +143,7 @@ const cloudToken = cloud ? cloudTokens(cloud) : async () => null;
 /** Whether the organisation's account may call Claude on Vertex AI in the project: asked as that account, never as the engine. */
 async function checkVertexAs(orgId: string, project: string): Promise<CheckResult> {
   if (!cloud) return { ok: false, reason: 'unavailable', detail: 'Google Cloud accounts are off' };
-  await ensureCloudAccount(cloud, orgId);
+  await ensureCloudAccount(cloud, { orgId, agentId: null });
   let token: string | null;
   try {
     token = await cloudToken(orgId);
@@ -288,7 +288,7 @@ const runner: RunnerDeps | undefined = runnerIdentity
       ...(emulators ? { emulators } : {}),
       trialAgents: new Set((process.env.HARNESS_TRIAL_AGENTS ?? '').split(' ').filter(Boolean)),
       // A run gets its own token as the organisation's account, never the chat's cached one.
-      ...(cloud ? { cloudToken: (orgId: string) => mintCloudToken(cloud, orgId) } : {}),
+      ...(cloud ? { cloudToken: (who: CloudIdentity) => mintCloudToken(cloud, who) } : {}),
     }
   : undefined;
 const runOutbox = supabaseRunOutboxStore(admin, { afterAgentWrite });
@@ -613,7 +613,12 @@ const app = createApp({
     const { data, error } = await admin.auth.getUser(token);
     return error ? null : (data.user?.id ?? null);
   },
-  ...(cloud ? { cloudAccount: (orgId: string) => ensureCloudAccount(cloud, orgId) } : {}),
+  ...(cloud ? { cloudAccount: (who: CloudIdentity) => ensureCloudAccount(cloud, who) } : {}),
+  async agentGoogleAccess(orgId, agentId) {
+    const { data, error } = await admin.from('agents').select('google_access').eq('org_id', orgId).eq('id', agentId).maybeSingle<{ google_access: GoogleAccess }>();
+    if (error) throw error;
+    return data?.google_access ?? null;
+  },
   chat: chatDeps,
   reports: { callerFromToken: caller, audience: publicUrl },
   ownTools: {

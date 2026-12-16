@@ -48,6 +48,7 @@ import { autonomyLines, readLevels, resumedAutonomyLines } from './autonomy';
 import { decisionLine } from './decisionAsks';
 import type { AnsweredInRecord, RunWakeStore } from './decisionWakes';
 import { EVENT_RUNS_PER_DAY, type EventWakeStore, eventsBrief, type WaitingEvent } from './outsideEvents';
+import type { CloudIdentity, GoogleAccess } from './cloudAccounts';
 import { type DueWait, WAIT, type WaitStore, wakeBrief } from './waits';
 import { type UnreadFiles, unreadLines } from './unreadFiles';
 
@@ -89,6 +90,8 @@ export interface RunnerAgent {
   recordPaths: string[] | null;
   /** What under memoria/empresa/ it may write besides the main agent (agents.company_paths). */
   companyPaths: string[];
+  /** Which Google Cloud account its runs get (agents.google_access, cloudAccounts.ts). */
+  googleAccess: GoogleAccess;
   /** Its `ritmo`: at most this many runs of its timetable a Madrid day; null for no cap. */
   maxRunsPerDay: number | null;
   /** Its `ritmo`: a fire of its timetable is skipped while this repo's CI has more than `maxQueued` runs queued. */
@@ -203,10 +206,10 @@ export interface RunnerDeps {
   /** Who the agent's commits are by: `<agent> (Ghostaff)` and this address. */
   commitEmail: string;
   /**
-   * A new token as the organisation's own Google Cloud account (cloudAccounts.ts mintCloudToken), never
-   * cached; null when it has none. Absent in an environment without a tenants project.
+   * A new token as the organisation's own Google Cloud account, or one agent's (cloudAccounts.ts mintCloudToken),
+   * never cached; null when it has none. Absent in an environment without a tenants project.
    */
-  cloudToken?: (orgId: string) => Promise<{ account: string; token: string; expiresAt: string } | null>;
+  cloudToken?: (who: CloudIdentity) => Promise<{ account: string; token: string; expiresAt: string } | null>;
   /** Where runs' transcripts are kept (transcripts.ts); absent where none are. */
   transcripts?: TranscriptStore;
   /** The agents' waits (waits.ts): with them, a run has the `esperar` tool and the tick starts the ones due. */
@@ -316,8 +319,8 @@ async function noteSecrets(runner: RunnerDeps, orgId: string, secrets: AgentSecr
 }
 
 /**
- * The organisation's Google Cloud for a run: a one-hour token as its own service account (never the
- * engine's or the runner's), with what the organisation granted that account and nothing else, and the
+ * The organisation's Google Cloud for a run: a one-hour token as its own service account, or the agent's own (never
+ * the engine's or the runner's), with what the organisation granted that account and nothing else, and the
  * project `gcloud` and `bq` default to when the organisation named one (its Vertex connection's).
  */
 export interface RunGoogleAccess {
@@ -328,11 +331,14 @@ export interface RunGoogleAccess {
   expiresAt: string;
 }
 
-/** A Google Cloud token for a run, or null: an account Google is not ready to let us use yet does not stop the run. */
-async function googleToken(runner: RunnerDeps, orgId: string): Promise<{ account: string; token: string; expiresAt: string } | null> {
-  if (!runner.cloudToken) return null;
+/**
+ * A Google Cloud token for a run of this agent, or null: it has no access, or its account is not made or Google is
+ * not ready to let us use it yet, which does not stop the run. An agent with its own never falls back to the shared one.
+ */
+async function googleToken(runner: RunnerDeps, agent: Pick<RunnerAgent, 'id' | 'orgId' | 'googleAccess'>): Promise<{ account: string; token: string; expiresAt: string } | null> {
+  if (!runner.cloudToken || agent.googleAccess === 'off') return null;
   try {
-    return await runner.cloudToken(orgId);
+    return await runner.cloudToken({ orgId: agent.orgId, agentId: agent.googleAccess === 'own' ? agent.id : null });
   } catch (e) {
     log.error('engine.run.cloudToken.mint.failed', { error: nameOnly(e) });
     return null;
@@ -1089,7 +1095,7 @@ export function composePrompt(p: {
   /** Both its memories (memory.ts runMemoryLines), or none. */
   memory?: string[];
   /** The organisation's Google Cloud account, when the run has a token for it. */
-  google?: { account: string; project: string | null } | null;
+  google?: { account: string; project: string | null; own?: boolean } | null;
   /** The other repos it has, and the ones it should have and could not get. */
   repos?: { reached: { repo: string; dir: string; write: boolean; main: boolean; prs?: boolean }[]; missed: string[] };
   /** The variables it has from the organisation's secrets, and the ones its row names that the vault lacks. Never a value. */
@@ -1181,7 +1187,7 @@ export function composePrompt(p: {
   }
   if (p.google) {
     parts.push(
-      `Tienes Google Cloud como la cuenta de servicio de ${orgName}, \`${p.google.account}\`: \`gcloud\` y \`bq\` ya la usan, ` +
+      `Tienes Google Cloud como ${p.google.own ? 'tu propia cuenta de servicio, que no comparte ningún otro agente' : `la cuenta de servicio de ${orgName}`}, \`${p.google.account}\`: \`gcloud\` y \`bq\` ya la usan, ` +
         `con lo que ${orgName} le ha concedido y nada más. ` +
         (p.google.project
           ? `Su proyecto por defecto es \`${p.google.project}\`; si tus instrucciones nombran otro para lanzar consultas, usa ese.`
@@ -1477,7 +1483,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
   const access = await recordAccess(runner, record, agent.id, run.id);
   // The main agent reads every repo its team uses (direccion-main-agent.md).
   const repos = await reposAccess(runner, record, agent.isMain ? withTeamRepos(agent.repos, await runner.store.teamRepos(run.orgId, agent.id)) : agent.repos);
-  const cloud = await googleToken(runner, run.orgId);
+  const cloud = await googleToken(runner, agent);
   const google: RunGoogleAccess | null = cloud ? { ...cloud, project: await googleProject(chat, run.orgId) } : null;
   const secrets = await secretsAccess(runner, run.orgId, agent.secrets);
   await noteSecrets(runner, run.orgId, agent.secrets, secrets.missed);
@@ -1503,7 +1509,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       request,
       routine,
       brief,
-      google,
+      google: google && { ...google, own: agent.googleAccess === 'own' },
       repos,
       secrets,
       heard,
@@ -1610,8 +1616,10 @@ export async function runGoogleToken(deps: JobDeps, caller: string | null, runId
   const nonce = (body as { nonce?: unknown } | null)?.nonce;
   const run = /^[0-9a-f-]{36}$/i.test(runId) ? await deps.jobs.run(runId) : null;
   if (!run || !nonceMatches(nonce, run.nonceHash) || run.state !== 'running' || !run.specFetched) throw new Refusal(403, 'not_allowed', 'not this run');
-  const cloud = await googleToken(runner, run.orgId);
-  if (!cloud) throw new Refusal(409, 'no_google', 'the organisation has no Google Cloud account');
+  // Read again: an owner may have taken it away while the run goes on.
+  const agent = await runner.store.runnerAgent(run.agentId);
+  const cloud = agent ? await googleToken(runner, agent) : null;
+  if (!cloud) throw new Refusal(409, 'no_google', 'the agent has no Google Cloud account');
   return { token: cloud.token, expiresAt: cloud.expiresAt };
 }
 

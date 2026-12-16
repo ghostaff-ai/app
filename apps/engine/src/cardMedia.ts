@@ -48,7 +48,7 @@ export async function cardMediaLinks(deps: CardMediaDeps, accessToken: string, c
   const media = playableMedia(at.column === 'content' ? (data.value as { media?: unknown } | null)?.media : data.value);
   const files = media.filter((m) => m.kind !== 'instagram');
   if (!files.length) return { links: [] };
-  const account = deps.cloud && (await deps.cloud.store.get(data.org_id));
+  const account = deps.cloud && (await deps.cloud.store.get({ orgId: data.org_id, agentId: null }));
   if (!deps.cloud || !account) throw new Refusal(409, 'no_cloud_account', 'the organisation has no Google Cloud account connected');
   const cloud = deps.cloud;
   const now = deps.now?.() ?? new Date();

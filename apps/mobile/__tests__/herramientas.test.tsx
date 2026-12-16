@@ -7,6 +7,9 @@ import Herramientas from '@/app/(app)/herramientas/[id]';
 
 const mockSetAccounts = jest.fn();
 const mockSetKeys = jest.fn();
+const mockSetGoogle = jest.fn();
+const mockCloudAccount = jest.fn(async (..._a: unknown[]) => ({ email: 'agt-1@tenants.iam.gserviceaccount.com' }));
+const mockEngine = { url: 'https://engine' };
 let mockAgent: Partial<Agent>;
 const mockGetAgent = jest.fn(async () => mockAgent as Agent);
 const key = (name: string, label: string, stored = true) =>
@@ -23,7 +26,10 @@ const mockItems = [
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: 'a1' }) }));
-jest.mock('@/lib/hooks/useConnections', () => ({ useConnections: () => ({ items: mockItems, loading: false }) }));
+jest.mock('@/lib/hooks/useConnections', () => ({
+  useConnections: () => ({ items: mockItems, loading: false }),
+  useEngine: () => mockEngine,
+}));
 jest.mock('@/lib/hooks/useOrgSecrets', () => ({
   useOrgSecrets: (orgId: string | null) => ({ items: orgId ? mockKeys : [], loaded: !!orgId, error: null, reload: jest.fn() }),
 }));
@@ -32,12 +38,53 @@ jest.mock('@ghostaff/shared/services', () =>
     getAgent: () => mockGetAgent(),
     setAgentAccounts: (...a: unknown[]) => mockSetAccounts(...a),
     setAgentKeys: (...a: unknown[]) => mockSetKeys(...a),
+    setAgentGoogle: (...a: unknown[]) => mockSetGoogle(...a),
+    getCloudAccount: (...a: unknown[]) => mockCloudAccount(...a),
   }),
 );
 
 beforeEach(() => {
-  mockAgent = { id: 'a1', orgId: 'o1', name: 'Dirección', accounts: null, runner: 'chat', isMain: false, secrets: {} };
+  mockAgent = { id: 'a1', orgId: 'o1', name: 'Dirección', accounts: null, runner: 'chat', isMain: false, secrets: {}, googleAccess: 'off' };
   mockSetKeys.mockReset();
+  mockSetGoogle.mockReset();
+  mockCloudAccount.mockClear();
+});
+
+describe('Google Cloud (architecture.md, «A customer\'s Google Cloud»)', () => {
+  it('is not offered to an agent that only answers in chat', async () => {
+    await render(<Herramientas />);
+    expect(screen.queryByText('Google Cloud')).toBeNull();
+  });
+
+  it('shows what it has, and gives it an account of its own with the address to grant', async () => {
+    mockAgent = { ...mockAgent, name: 'Finanzas', runner: 'ghostaff', googleAccess: 'shared' };
+    await render(<Herramientas />);
+    expect(screen.queryByText('Una cuenta solo suya')).toBeNull();
+    await act(async () => {
+      await fireEvent.press(screen.getByText('La cuenta de la empresa'));
+    });
+    expect(mockCloudAccount).not.toHaveBeenCalled();
+    await act(async () => {
+      await fireEvent.press(screen.getByText('Una cuenta solo suya'));
+    });
+    expect(mockSetGoogle).toHaveBeenCalledWith({}, 'a1', 'own');
+    expect(mockCloudAccount).toHaveBeenCalledWith(mockEngine, 'o1', 'a1');
+    expect(await screen.findByText('agt-1@tenants.iam.gserviceaccount.com')).toBeOnTheScreen();
+  });
+
+  it('says it was not saved, and asks for no account, when the database refuses', async () => {
+    mockAgent = { ...mockAgent, runner: 'ghostaff' };
+    mockSetGoogle.mockRejectedValueOnce(new Error('no'));
+    await render(<Herramientas />);
+    await act(async () => {
+      await fireEvent.press(screen.getByText('No lo usa'));
+    });
+    await act(async () => {
+      await fireEvent.press(screen.getByText('Una cuenta solo suya'));
+    });
+    expect(screen.getByText(/No se ha guardado/)).toBeOnTheScreen();
+    expect(mockCloudAccount).not.toHaveBeenCalled();
+  });
 });
 
 it('shows each provider once, with all its accounts, and gives or takes them together', async () => {

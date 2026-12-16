@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { type CardMediaDeps, cardMediaLinks, signedLink } from '../src/cardMedia';
-import type { CloudAccountDeps, GoogleCall } from '../src/cloudAccounts';
+import type { CloudAccountDeps, CloudIdentity, GoogleCall } from '../src/cloudAccounts';
 import { MemoryVault } from '../src/vault';
 
 const ORG = '7f3a9c1e-1234-4abc-8def-0123456789ab';
@@ -23,7 +23,7 @@ function cloud(status = 200, account: string | null = EMAIL) {
     calls.push({ url, body });
     return { status, data: status === 200 ? { signedBlob: Buffer.from('firma').toString('base64') } : {} };
   };
-  const deps = { call, store: { get: async (o: string) => (o === ORG && account ? { email: account, uniqueId: '1' } : null), put: async () => {} } } as unknown as CloudAccountDeps;
+  const deps = { call, store: { get: async (w: CloudIdentity) => (w.orgId === ORG && w.agentId === null && account ? { email: account, uniqueId: '1' } : null), put: async () => {} } } as unknown as CloudAccountDeps;
   return { deps, calls };
 }
 
