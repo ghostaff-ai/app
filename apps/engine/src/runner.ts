@@ -1352,11 +1352,11 @@ export function companyWritable(paths: string[]): string {
 
 /**
  * What a run started again from scratch is told: an earlier go at the same request stopped, at its subscription's
- * limit (maybe halfway) or refused by Anthropic (before anything).
+ * limit (maybe halfway) or refused by Anthropic (before anything), or its AI key ran out of credit (maybe halfway).
  */
 export const RESUMED_AFRESH =
-  'Puede que ya empezaras este mismo encargo en una ejecución anterior, que se cortó por la cuenta de Claude (llegó a su límite de uso o Anthropic la rechazó). ' +
-  'Antes de repetir nada, mira qué hiciste (`ghostaff leer`, y el registro y los repos: commits, ramas, PRs) y sigue desde ahí.';
+  'Puede que ya empezaras este mismo encargo en una ejecución anterior, que se cortó por la cuenta de IA (llegó a su límite de uso, se quedó sin saldo o la rechazaron). ' +
+  'Antes de repetir nada, mira qué hiciste (`ghostaff leer`, y el registro y los repos: commits, ramas, PRs y cambios sin commit) y sigue desde ahí.';
 
 /**
  * What a run carries on its conversation with, once its saved state is back (runResume.ts): Claude Code

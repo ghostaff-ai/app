@@ -38,7 +38,7 @@ import { output, run as runCommand } from './exec';
 import { PUSH_RULES, recordDir } from './guard';
 import { outboxDir, outboxNote, readOutbox } from './outbox';
 import { servePastRuns } from './pastRuns';
-import { hitLimit, notRestoredNote, restoreState, saveState, sessionIdOf } from './resume';
+import { notRestoredNote, restoreState, savesFor, saveState, sessionIdOf } from './resume';
 import { buildView, type Replay, replayAsRoot, replayNote, type RootGit } from './sparse';
 import { type RepoCredential, serveTokens } from './tokens';
 import {
@@ -575,11 +575,11 @@ async function main(): Promise<number> {
     let ran =
       resumeSession && spec.resume
         ? await claude([...claudeArgs(spec, mcpConfigPath, mcpServers), '--resume', resumeSession], spec.resume.prompt + resumeNote)
-        : await claude(claudeArgs(spec, mcpConfigPath, mcpServers), spec.prompt);
+        : await claude(claudeArgs(spec, mcpConfigPath, mcpServers), spec.prompt + resumeNote);
     // Claude Code could not carry on the session (it never started it): start over, as the prompt says.
     if (resumeSession && !ran.sessionId) {
       console.error('the session did not resume; starting over');
-      ran = await claude(claudeArgs(spec, mcpConfigPath, mcpServers), spec.prompt);
+      ran = await claude(claudeArgs(spec, mcpConfigPath, mcpServers), spec.prompt + resumeNote);
     }
     const { code, last, usage, rateLimit } = ran;
     const result = resultOf(last);
@@ -611,12 +611,13 @@ async function main(): Promise<number> {
     );
     const said = ok ? result.text : failureText(code, result.text);
     const missed = await sendOutbox(ids.home, ids.uid).catch((e) => `No he podido leer ~/outbox/ (${crashText(e, secrets)}).`);
-    // Stopped at the subscription's limit: what it had goes to the engine, which pauses the run (resume.ts).
-    const paused = !ok && hitLimit(rateLimit, last);
-    if (paused) {
+    // Stopped by its account, at a limit or a key out of credit: what it had goes to the engine, which pauses the run
+    // or moves it to another account (resume.ts).
+    const saves = ok ? null : savesFor({ rateLimit, last, onKey: !!spec.ai });
+    if (saves) {
       const stage = mkdtempSync('/tmp/ghostaff-state-');
       try {
-        const gz = await saveState({ agent, repos: stateRepos, sessionId: ran.sessionId, secrets, stage });
+        const gz = await saveState({ agent, repos: stateRepos, sessionId: saves === 'conversation' ? ran.sessionId : null, secrets, stage });
         if (gz) await sendState(gz);
       } catch (e) {
         console.error('state not saved', crashText(e, secrets));

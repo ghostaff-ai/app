@@ -7,6 +7,8 @@
 // - for the record and each repo the agent writes, what it had not pushed: a snapshot commit of its working
 //   tree on top of HEAD (staged, unstaged and untracked files, as .gitignore allows), in a git bundle of what
 //   the remote lacks, and which branch it was on.
+// A run whose AI key was refused halfway (its credit spent) saves the same without the conversation: it moves to
+// another account, maybe on the other harness, which could not read it, and starts over with its files.
 // The next execution clones as usual, puts each repo back on its branch with the snapshot's files as
 // uncommitted changes, and the session files back in ~/.claude.
 //
@@ -16,7 +18,7 @@
 import { chownSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { output, run } from './exec';
-import { redact } from './lib';
+import { accountRefused, redact } from './lib';
 
 /** The biggest saved state the engine takes: its bucket's limit. */
 export const MAX_STATE_BYTES = 20 * 1024 * 1024;
@@ -47,6 +49,15 @@ export function hitLimit(rateLimit: unknown, lastLine: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * What a run that did not finish saves for the next execution: at a limit, everything, to carry on the same
+ * conversation; when its AI key was refused, only its files; otherwise nothing.
+ */
+export function savesFor(end: { rateLimit: unknown; last: string; onKey: boolean }): 'conversation' | 'files' | null {
+  if (hitLimit(end.rateLimit, end.last)) return 'conversation';
+  return end.onKey && accountRefused(end.last) ? 'files' : null;
 }
 
 /** The session Claude Code works in, from its `system` `init` line; null on any other line. */
