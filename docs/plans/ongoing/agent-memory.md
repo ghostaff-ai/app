@@ -117,6 +117,19 @@ Today only agents' runs clone the record; a person with a clone would see every 
 7. **Order of work:** the record store, then the projection and the screens on Empresa and agent stores, then Sobre ti (my pick); or Sobre ti first, since it needs no record store and is the store people worry about most.
 8. **«Sobre ti» leaves this plan** (Álvaro, 2026-12-09, /advance decision 36, option a): every agent chat is shared since group-chat-per-agent (migration 20261128700000, Jaime 2026-11-26), so the private conversations it was for are gone. It is filed as [ideas/sobre-ti.md](../ideas/sobre-ti.md), to revisit if private chats with an agent return.
 
+**What the app shows of the memory** (Álvaro, decision deck, 2026-12-17; every pick taken). Órdago's record holds 741 files, but the app showed about 20 (`memoria/`).
+
+9. **Empresa's «Datos» section becomes «Cerebro».** The empresa-sections work in flight renames it; that session was told.
+10. **It shows the whole record**, with the saved notes on top, not only `memoria/empresa/`. The data is already in `record_files`.
+11. **A «Lo último que ha aprendido» feed** sits at its top: each new note or lesson, who taught it, tappable to its conversation.
+12. **Every member sees the whole record**, under today's `record_files` policy. No new rule.
+13. **Editing stays as today**: owners correct, forget and restore saved notes; the rest of the record is read-only in the app.
+14. **Órdago's «Aprendizajes» move now** from `agentes/<a>/README.md` into `memoria/agentes/<slug>/`, in one commit to its record.
+15. **Tidying the memory** (stale or contradictory notes) is filed as an idea for after the screen and the feed.
+16. **It stays in Empresa**, no tab of its own.
+
+How «Cerebro» looks beyond folders (a map of areas, ask first, people and companies, what each agent knows, what it doesn't know yet) is open: seven mock-ups for Álvaro to pick from, [Cerebro: ways to see it](https://claude.ai/artifact/EvLYXB6hoVNKcunHcKWLFG).
+
 ## Out of scope
 
 - Giving a technical member a clone of the record to talk to the agents from their own Claude Code (Jaime, 2026-11-24). The record allows it; who gets access and how is its own card, since it also lets people work outside the product.
