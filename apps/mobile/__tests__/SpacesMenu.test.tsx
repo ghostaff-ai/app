@@ -5,7 +5,6 @@ import { SpaceButton, SpacesMenu } from '@/components/SpacesMenu';
 
 const mockPush = jest.fn();
 const mockChoose = jest.fn();
-const mockSignOut = jest.fn();
 type Space = { id: string; slug: string; name: string; kind: 'personal' | 'company'; role: 'owner' | 'member'; displayName: string; logoPath: null };
 const mockOrdago: Space = { id: 'c1', slug: 'ordago', name: 'Órdago', kind: 'company', role: 'owner', displayName: 'Jaime', logoPath: null };
 const mockCultuvilla: Space = { ...mockOrdago, id: 'c2', slug: 'cultuvilla', name: 'Cultuvilla' };
@@ -15,7 +14,7 @@ jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({}));
 jest.mock('@/lib/avatars', () => ({ usePhotoUrl: () => null }));
-jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { email: 'jaime@example.com' } }, signOut: mockSignOut }) }));
+jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { email: 'jaime@example.com' } } }) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({
   useActiveOrg: () => ({ organizations: [mockOrdago, mockCultuvilla], active: mockOrdago, choose: mockChoose, enter: jest.fn() }),
 }));
@@ -40,14 +39,13 @@ it('closes on its backdrop', async () => {
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-it('holds «Tu cuenta», over Empresa so there is a way back, and signing out', async () => {
+it('holds «Tu cuenta», over Empresa so there is a way back, and leaves signing out to it', async () => {
   const onClose = jest.fn();
   await render(<SpacesMenu open onClose={onClose} />);
   await fireEvent.press(screen.getByTestId('open-account'));
   expect(onClose).toHaveBeenCalled();
   expect(mockPush).toHaveBeenCalledWith('/empresa/cuenta', { withAnchor: true });
-  await fireEvent.press(screen.getByTestId('sign-out'));
-  expect(mockSignOut).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText('Cerrar sesión')).toBeNull();
 });
 
 it('closes before opening a screen of its own', async () => {

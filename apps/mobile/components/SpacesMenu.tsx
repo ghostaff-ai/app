@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { type ComponentRef, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CaretDown, Icon, SignOut, User } from '@/components/icons';
+import { CaretDown, Icon, User } from '@/components/icons';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { SpacesList } from '@/components/SpacesList';
 import { ListRow, ListSection, RowIcon } from '@/components/ui';
@@ -11,8 +11,8 @@ import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useColorVars, usePalette } from '@/lib/theme';
 
 // Where you are and who you are (empresa-sections.md, decision 3): the space's logo at the top right of
-// every main screen opens a menu with your spaces, one tap to switch where you stand, then «Tu cuenta» and
-// signing out. A hold on the space's tab opens the same menu (app/(app)/(tabs)/_layout.tsx).
+// every main screen opens a menu with your spaces, one tap to switch where you stand, then «Tu cuenta»,
+// where signing out is. A hold on the space's tab opens the same menu (app/(app)/(tabs)/_layout.tsx).
 
 const WIDTH = 304;
 const EDGE = 12;
@@ -24,7 +24,7 @@ export function SpacesMenu({ open, onClose, place }: { open: boolean; onClose: (
   const themed = useColorVars();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const { session, signOut } = useAuth();
+  const { session } = useAuth();
   const top = place?.top ?? insets.top + 64;
   return (
     <Modal visible={open} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={onClose}>
@@ -56,7 +56,6 @@ export function SpacesMenu({ open, onClose, place }: { open: boolean; onClose: (
                   router.push('/empresa/cuenta', { withAnchor: true });
                 }}
               />
-              <ListRow testID="sign-out" leading={<RowIcon icon={SignOut} tone="danger" />} title="Cerrar sesión" tone="danger" onPress={() => void signOut()} />
             </ListSection>
           </ScrollView>
         </View>
