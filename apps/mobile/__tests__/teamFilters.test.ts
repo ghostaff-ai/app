@@ -138,5 +138,7 @@ describe('helpers and bosses', () => {
   it('offers as boss any agent but itself, its helpers below it and a job agent', () => {
     const job = agent('releaser', { runner: 'ordago_job' });
     expect(possibleBosses(finanzas, [...agents, job]).map((a) => a.id)).toEqual(['direccion', 'correo']);
+    // The main agent always answers to a person.
+    expect(possibleBosses({ ...direccion, isMain: true } as typeof direccion, agents)).toEqual([]);
   });
 });

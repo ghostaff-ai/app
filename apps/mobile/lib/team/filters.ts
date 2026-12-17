@@ -137,9 +137,12 @@ export const helpersOf = (agentId: string, agents: readonly Agent[]) => agents.f
 
 /**
  * The agents this one may answer to: any other of the organisation that can take a turn in a chat (not a job
- * agent) and isn't under it already, which would make a loop.
+ * agent) and isn't under it already, which would make a loop; none for the main agent. The database refuses the
+ * rest (a boss whose person can't talk in the helper's chat) and the screen says so.
  */
 export function possibleBosses(agent: Agent, agents: readonly Agent[]): Agent[] {
+  // The main agent answers to a person, always (agents_chain_guard).
+  if (agent.isMain) return [];
   const byId = new Map(agents.map((a) => [a.id, a]));
   const under = (candidate: Agent) => {
     let current: Agent | undefined = candidate;
