@@ -18,7 +18,7 @@ describe.skipIf(!url || !key)('helpers\' asks to bring to their boss, on Postgre
   const helper = randomUUID();
   const thread = randomUUID();
   let ana = '';
-  const ids = { due: randomUUID(), before: randomUUID(), informa: randomUUID(), byBoss: randomUUID(), second: randomUUID() };
+  const ids = { due: randomUUID(), before: randomUUID(), informa: randomUUID(), byBoss: randomUUID(), second: randomUUID(), third: randomUUID() };
   const since = new Date(Date.now() - 60 * 60 * 1000);
   const at = (minutes: number) => new Date(since.getTime() + minutes * 60 * 1000).toISOString();
   const said = (id: string, extra: Record<string, unknown>) => ({
@@ -66,7 +66,9 @@ describe.skipIf(!url || !key)('helpers\' asks to bring to their boss, on Postgre
   });
 
   afterAll(async () => {
-    await admin.from('organizations').delete().eq('id', org);
+    // The organisation goes with a boss and its helper in it: that once failed, and a cleanup that fails says so.
+    const { error } = await admin.from('organizations').delete().eq('id', org);
+    if (error) throw error;
     if (ana) await admin.auth.admin.deleteUser(ana);
   });
 
@@ -96,5 +98,20 @@ describe.skipIf(!url || !key)('helpers\' asks to bring to their boss, on Postgre
     const { error } = await admin.from('messages').insert(said(ids.second, { created_at: at(20) }));
     if (error) throw error;
     expect((await mine()).map((a) => [a.id, a.recentWakes])).toEqual([[ids.second, 1]]);
+    const { data: claimed } = await admin.from('messages').select('boss_wake').eq('id', ids.due).single();
+    expect(claimed?.boss_wake).toBe('boss');
+  });
+
+  it('hands an ask over with no boss turn: claimed once, told, and not counted as a wake', async () => {
+    const store = supabaseBossWakeStore(admin);
+    // Ana has no phone here: nobody is pushed, but the ask is claimed as hers.
+    expect(await store.handOver(ids.second, 'person')).toBe(0);
+    expect(await store.handOver(ids.second, 'owners')).toBeNull();
+    const { data } = await admin.from('messages').select('boss_wake, boss_woken_at').eq('id', ids.second).single();
+    expect(data?.boss_wake).toBe('person');
+    expect(data?.boss_woken_at).toBeTruthy();
+    const { error } = await admin.from('messages').insert(said(ids.third, { created_at: at(30) }));
+    if (error) throw error;
+    expect((await mine()).map((a) => [a.id, a.recentWakes])).toEqual([[ids.third, 1]]);
   });
 });
