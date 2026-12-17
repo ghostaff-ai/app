@@ -54,7 +54,7 @@ import type { Tray, TrayAction, TrayItem, TrayItemContent } from '../trays';
 import type { Collection, CollectionItem, CollectionItemContent, CollectionStage } from '../collections';
 import type { ImportPlan } from '../chatImport';
 import { agentMemoryDir, COMPANY_MEMORY_DIR, memoryPath } from '../memory';
-import type { UsageScreen } from '../usage';
+import type { UsageAttrs, UsageEvent } from '../usage';
 
 // The only place the app talks to the database. Screens, hooks and components
 // call these functions, never `supabase.from(...)` (the same rule as
@@ -3153,11 +3153,10 @@ export async function cardOrigin(client: SupabaseClient, origin: CardOrigin, n =
 }
 
 /**
- * Counts a visit to one of the app's screens (usage-data.md). Only the screen's key from the
- * catalog is sent, never an id or anything written. Throws on failure: the caller decides that a
- * visit not counted must not stop the screen.
+ * Records one of the catalog's events (usage-data.md): what a person did, never an id or anything written.
+ * Throws on failure: the caller decides that something not counted must not stop the screen.
  */
-export async function trackScreen(client: SupabaseClient, orgId: string, screen: UsageScreen): Promise<void> {
-  const { error } = await client.rpc('track_event', { target_org: orgId, event_name: 'screen_viewed', event_attrs: { screen } });
+export async function trackEvent<E extends UsageEvent>(client: SupabaseClient, orgId: string, event: E, attrs: UsageAttrs<E>): Promise<void> {
+  const { error } = await client.rpc('track_event', { target_org: orgId, event_name: event, event_attrs: attrs });
   if (error) throw error;
 }

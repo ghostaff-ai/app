@@ -482,7 +482,7 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
         idle: false,
         decisionsWaiting: 0,
         oldestWaitingDays: null,
-        earned: [],
+        earned: [], widgets: null, widgetsNeed: null,
       },
     ],
     strays: [],

@@ -37,6 +37,20 @@ describe.skipIf(!url || !key)('a day of usage, on Postgres', () => {
           // 00:30 in Madrid on the 16th: the next day.
           { thread_id: thread, org_id: org, author_kind: 'person', author_user: user, author_name: 'Ana', parts: [], created_at: '2001-03-15T23:30:00Z' },
         ]),
+      () =>
+        admin.from('decisions').insert(
+          [
+            { record_id: 'a', created_on: '2001-03-11', answer: 'ok', answered_by_name: 'Ana', answered_at: '2001-03-15T10:00:00Z' },
+            { record_id: 'b', created_on: '2001-03-15', answer: 'no', answered_by_name: 'Ana', answered_at: '2001-03-16T10:00:00Z' },
+            { record_id: 'c', created_on: '2001-03-10', answer: null, answered_by_name: null, answered_at: null },
+          ].map((d) => ({ org_id: org, source_path: `por-decidir/${d.record_id}.yaml`, area: 'x', kind: 'x', question: '¿?', context: 'secreto', proposed_by: 'x', ...d })),
+        ),
+      () =>
+        admin.from('product_events').insert([
+          { org_id: org, actor: '0123456789abcdef', name: 'widgets_viewed', attrs: { place: 'phone' }, at: '2001-03-16T11:00:00Z' },
+          { org_id: org, actor: '0123456789abcdef', name: 'widgets_viewed', attrs: { place: 'phone' }, at: '2001-03-16T12:00:00Z' },
+          { org_id: org, actor: '0123456789abcdef', name: 'widget_answered', attrs: { answer: 'add' }, at: '2001-03-16T12:00:00Z' },
+        ]),
       () => admin.from('product_events').insert({ org_id: org, actor: '0123456789abcdef', name: 'screen_viewed', attrs: { screen: 'decisiones' }, at: '2001-03-15T11:00:00Z' }),
     ];
     for (const step of steps) {
@@ -65,6 +79,11 @@ describe.skipIf(!url || !key)('a day of usage, on Postgres', () => {
       people_writing: 1,
       people_visiting: 1,
       visits_decisiones: 1,
+      decisions_created: 1,
+      decisions_answered: 1,
+      // The one opened that day and the one nobody answered; the third was answered four days after it was opened.
+      decisions_waiting: 2,
+      decision_wait_days_median: 4,
     });
     expect(day.counts.find((c) => c.org_id === org)).toMatchObject({ org_name: 'Acme', org_kind: 'company' });
     expect(JSON.stringify(day)).not.toContain('secreto');
@@ -80,6 +99,7 @@ describe.skipIf(!url || !key)('a day of usage, on Postgres', () => {
     const next = mine((await supabaseUsageStore(admin).day('2001-03-16')).counts);
     expect(next.messages_person).toBe(1);
     expect(next.visits_decisiones).toBeUndefined();
+    expect(next).toMatchObject({ decisions_waiting: 1, decision_wait_days_median: 1, widgets_viewed_phone: 2, widget_answered_add: 1 });
   });
 
   it('remembers the last day exported, and prunes old events', async () => {
@@ -87,7 +107,7 @@ describe.skipIf(!url || !key)('a day of usage, on Postgres', () => {
     await store.markExported('2001-03-15');
     expect(await store.lastExported()).not.toBeNull();
     expect(await store.firstDay()).not.toBeNull();
-    expect(await store.pruneEvents(new Date('2001-03-16T00:00:00Z'))).toBeGreaterThanOrEqual(1);
+    expect(await store.pruneEvents(new Date('2001-03-17T00:00:00Z'))).toBeGreaterThanOrEqual(1);
     const { data } = await admin.from('product_events').select('id').eq('org_id', org);
     expect(data).toEqual([]);
   });

@@ -6,6 +6,7 @@ import { ActionFailed, answerCard } from '@/lib/answerCard';
 const mockAnswerDecision = jest.fn();
 const mockDecideAction = jest.fn();
 const mockAnswerPhotoProposal = jest.fn();
+const mockTrack = jest.fn();
 jest.mock('@/lib/supabase', () => ({ supabase: { the: 'client' } }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices(
@@ -13,6 +14,7 @@ jest.mock('@ghostaff/shared/services', () =>
       answerDecision: (...a: unknown[]) => mockAnswerDecision(...a),
       decideAction: (...a: unknown[]) => mockDecideAction(...a),
       answerPhotoProposal: (...a: unknown[]) => mockAnswerPhotoProposal(...a),
+      trackEvent: async (...a: unknown[]) => void mockTrack(...a),
     },
     { real: ['actionCardFromRow', 'proposalCardFromRow'] },
   ),
@@ -51,6 +53,11 @@ describe('answering a card', () => {
     expect(mockAnswerPhotoProposal.mock.calls).toEqual([
       [engine, 'g1', 'Proveedores', 'add'],
       [engine, 'g1', 'Proveedores', 'decline'],
+    ]);
+    // And is counted, never which one (usage-data.md).
+    expect(mockTrack.mock.calls.map((c) => c.slice(1))).toEqual([
+      [proposal.orgId, 'widget_answered', { answer: 'add' }],
+      [proposal.orgId, 'widget_answered', { answer: 'decline' }],
     ]);
   });
 

@@ -19,6 +19,7 @@ import { inboxChanged } from '@/lib/hooks/useDecisions';
 import { useIsDesktop } from '@/lib/layout';
 import { departmentUnlessNamed } from '@/lib/team';
 import { agentTag } from '@/lib/team/status';
+import { count } from '@/lib/usage';
 import { askedLately, pendingWidgetAsks, widgetAskText } from '@/lib/widgetAsks';
 
 /** How often it looks again for a widget just asked for. */
@@ -96,6 +97,7 @@ export function AgentPage({
     setAnswerError(null);
     try {
       await answerPhotoProposal(engine, agent.id, proposal.title, a);
+      count(agent.orgId, 'widget_answered', { answer: a });
       inboxChanged();
       await reloadOverview();
     } catch (e) {
@@ -130,7 +132,11 @@ export function AgentPage({
         agentName={agent.name}
         canEdit={level === 'talk'}
         asks={asks}
-        onAsk={(title, words) => send(widgetAskText(title, words))}
+        onAsk={async (title, words) => {
+          await send(widgetAskText(title, words));
+          count(agent.orgId, 'widget_asked', { what: title === null ? 'create' : 'change' });
+        }}
+        onMoved={(move) => count(agent.orgId, 'widget_moved', { move })}
         onAnswer={(a) => void answer(a)}
         answering={answering}
         answerError={answerError}

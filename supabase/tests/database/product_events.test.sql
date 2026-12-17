@@ -1,7 +1,7 @@
 -- Usage data: a member records an event in their own organisation only, as a pseudonym, with
 -- nothing but short identifiers; nobody reads or writes the table from the app.
 begin;
-select plan(12);
+select plan(13);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -24,6 +24,9 @@ select lives_ok(
 select lives_ok(
   $$ select public.track_event('10000000-0000-0000-0000-000000000001', 'screen_viewed', '{"screen": "decisiones"}') $$,
   'the same visit again within a minute is accepted ...');
+do $$ begin
+  perform public.track_event('10000000-0000-0000-0000-000000000001', 'widget_moved', '{"move": "archive"}') from generate_series(1, 2);
+end $$;
 select throws_ok(
   $$ select public.track_event('10000000-0000-0000-0000-000000000002', 'screen_viewed', '{"screen": "decisiones"}') $$,
   '42501', null, 'another organisation''s member is refused');
@@ -46,14 +49,16 @@ select throws_ok(
 
 reset role;
 select is(
-  (select count(*)::int from public.product_events where org_id = '10000000-0000-0000-0000-000000000001'),
+  (select count(*)::int from public.product_events where org_id = '10000000-0000-0000-0000-000000000001' and name = 'screen_viewed'),
   1, '... and recorded once');
 select is(
-  (select actor from public.product_events limit 1),
+  (select count(*)::int from public.product_events where name = 'widget_moved'), 2, '... but the same action twice is two');
+select is(
+  (select actor from public.product_events where org_id = '10000000-0000-0000-0000-000000000001' limit 1),
   public.usage_actor('00000000-0000-0000-0000-00000000000a'),
   'the person is their pseudonym');
 select ok(
-  (select actor from public.product_events limit 1) !~ 'ana|00000000',
+  (select actor from public.product_events where org_id = '10000000-0000-0000-0000-000000000001' limit 1) !~ 'ana|00000000',
   'which says neither their name nor their id');
 
 select * from finish();

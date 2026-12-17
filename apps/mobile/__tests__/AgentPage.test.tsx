@@ -1,5 +1,5 @@
 import type { Agent, Block, ChatMessage, Decision } from '@ghostaff/shared';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { AgentPage } from '@/components/agent/AgentPage';
 import type { AgentOverview } from '@/lib/hooks/useAgentOverview';
 import { widgetAskText } from '@/lib/widgetAsks';
@@ -14,6 +14,10 @@ jest.mock('@/components/DecisionCard', () => {
 jest.mock('@/lib/hooks/useCollections', () => ({ useCollections: () => ({ items: [], reload: async () => {} }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'e' }) }));
 jest.mock('@/lib/layout', () => ({ ...jest.requireActual('@/lib/layout'), useIsDesktop: () => false }));
+const mockTrack = jest.fn(async (..._: unknown[]) => {});
+jest.mock('@ghostaff/shared/services', () =>
+  require('@/test/fakeServices').fakeServices({ answerPhotoProposal: async () => {}, movePhotoBlock: async () => {}, trackEvent: (...a: unknown[]) => mockTrack(...a) }),
+);
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 
 const agent = { id: 'a', orgId: 'o', name: 'Cuentas', ghost: 'finanzas', department: 'finanzas', description: null } as unknown as Agent;
@@ -44,4 +48,16 @@ it('says what went wrong in the chat behind it, and stops showing a widget being
   await draw({ messages, chatError: 'No ha podido contestar' });
   expect(screen.queryByTestId('widget-being-made')).toBeNull();
   expect(screen.getByText('No ha podido contestar')).toBeOnTheScreen();
+});
+
+it('counts what is done with its widgets, never which or what was written', async () => {
+  const counted = () => mockTrack.mock.calls.map((c) => c.slice(1));
+  mockTrack.mockClear();
+  await draw();
+  await fireEvent.press(screen.getByTestId('proposal-add'));
+  await waitFor(() => expect(counted()).toEqual([['o', 'widget_answered', { answer: 'add' }]]));
+  await fireEvent.press(screen.getByTestId('widget-new'));
+  await fireEvent.changeText(screen.getByTestId('widget-words'), 'algo privado');
+  await fireEvent.press(screen.getByTestId('widget-send'));
+  await waitFor(() => expect(counted()[1]).toEqual(['o', 'widget_asked', { what: 'create' }]));
 });

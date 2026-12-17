@@ -17,6 +17,7 @@ import { useAuth } from '@/lib/auth/AuthContext';
 import { ChatSearch } from '@/components/chat/ChatSearch';
 import { agentIdsNamed, firstLine, typingLine } from '@/lib/chat';
 import { useAgentOverview } from '@/lib/hooks/useAgentOverview';
+import { useCountWidgets } from '@/lib/hooks/useCountWidgets';
 import { useAccountAsks } from '@/lib/hooks/useAccountAsks';
 import { ChatAgentContext } from '@/lib/chatAgent';
 import { useAgents } from '@/lib/hooks/useAgents';
@@ -143,6 +144,7 @@ export default function Chat() {
     router.setParams({ ver: undefined });
   }, [ver]);
   const [focused, setFocused] = useState(true);
+  useCountWidgets(orgId, agentId, overview.photo, focused && (desktop || onWidgets), desktop ? 'desktop' : 'phone');
   // While this chat is on screen, a push for its reply isn't shown.
   const { permission, setOnScreen } = usePush();
   useFocusEffect(

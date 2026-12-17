@@ -80,9 +80,9 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
 
   it('reads what the sync left unread of an agent’s photo, trays and collections, and nothing of another’s', async () => {
     const store = supabaseRunnerStore(admin);
-    expect(await store.unreadFiles(agents.unread)).toEqual({ photo: null, trays: [], collections: [], decisions: [] });
+    expect(await store.unreadFiles(agents.unread)).toEqual({ photo: null, widgets: null, trays: [], collections: [], decisions: [] });
     const proposal = { index: -1, reason: 'la propuesta: motivo pasa de 200 caracteres' };
-    check(await admin.from('agent_photos').insert({ agent_id: agents.unread, org_id: orgId, sha: 'a', skipped: [proposal] }));
+    check(await admin.from('agent_photos').insert({ agent_id: agents.unread, org_id: orgId, sha: 'a', skipped: [proposal], drawn_blocks: [{ kind: 'figure', title: 'Saldo' }], updated_at: '2026-12-01T08:00:00Z' }));
     const actions = [{ id: 'si', label: 'Sí' }, { id: 'no', label: 'No' }];
     check(
       await admin.from('trays').insert([
@@ -96,8 +96,12 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
     await setDecisionProblems(admin, orgId, [problem('redes-vieja', agents.unread), problem('redes-mala', agents.unread), problem('otra', agents.busy)]);
     // The next sync's list replaces it: one fixed since is gone, one still wrong says why now.
     await setDecisionProblems(admin, orgId, [problem('redes-mala', agents.unread, 'la pregunta es larga'), problem('otra', agents.busy)]);
+    // A first photo nothing of which could be read isn't an agent with no widgets.
+    check(await admin.from('agent_photos').insert({ agent_id: agents.busy, org_id: orgId, sha: 'a', error: 'no es YAML válido' }));
+    expect((await store.unreadFiles(agents.busy)).widgets).toBe('unread');
     expect(await store.unreadFiles(agents.unread)).toEqual({
       photo: { skipped: [proposal], error: null },
+      widgets: { count: 1, updatedAt: expect.stringMatching(/^2026-12-01T08:00:00/), proposing: false },
       trays: [{ name: 'radar', skipped: [], error: 'no es YAML válido' }],
       collections: [{ name: 'organizadores', skipped: [{ index: 0, reason: 'falta fase' }], error: null }],
       decisions: [{ recordId: 'redes-mala', reason: 'la pregunta es larga' }],

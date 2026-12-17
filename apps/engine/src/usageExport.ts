@@ -2,7 +2,7 @@
 // to the dataset `usage` in the environment's own Google Cloud project, read there by
 // organisation Ghostaff's agents through its own Google Cloud account («Ghostaff uses Ghostaff»):
 //
-// - `events`: the day's product_events (a screen visited), the person as a pseudonym;
+// - `events`: the day's product_events (a screen visited, a widget answered), the person as a pseudonym;
 // - `daily_counts`: one row per organisation and metric, from what the database already holds
 //   (members, decisions, messages, runs, visits), never what anyone wrote.
 //

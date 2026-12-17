@@ -17,6 +17,7 @@ import { AUTONOMY_STREAK } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { firedBetween } from './runner';
 import { sameState } from './settings';
+import { type PhotoState, type WidgetNeed, widgetNeed, type WidgetsNow, widgetsNow } from './widgetCare';
 
 /** At most this many proposals a week between both reviews (agent-sheet.md, decision 6). */
 export const TEAM_PROPOSALS_PER_WEEK = 2;
@@ -56,6 +57,9 @@ export interface AgentHealth {
   oldestWaitingDays: number | null;
   /** Kinds of thing whose last AUTONOMY_STREAK answers were all a plain OK: the weekly review may propose the next level. */
   earned: EarnedStep[];
+  /** Its widgets (its photo), null with none, and what they need (widgetCare.ts): the weekly review looks at it. */
+  widgets: WidgetsNow | null;
+  widgetsNeed: WidgetNeed | null;
 }
 
 /** One step up in how much an agent decides alone, earned by a streak of OKs (autonomy_streaks). */
@@ -221,6 +225,12 @@ export async function checkProposal(store: TeamStore, orgId: string, agents: Age
 const STRAYS_LINE =
   'Si hay algo en old_system_without_ghostaff, nómbralo siempre: es un agente del sistema antiguo que intentó trabajar sin existir en Ghostaff, así que no arranca (o lo que hizo no lo ve nadie). Si ya está en Ghostaff (already_in_ghostaff), se pasó a otro motor y solo queda apagar su horario en el sistema antiguo: no hay que darlo de alta. Si no, lo da de alta en Ghostaff una persona del equipo técnico (org add-agents), o se apaga su horario en el sistema antiguo. times cuenta intentos, reintentos incluidos.';
 
+/** What the weekly review does about the team's widgets (agent-photo.md, «Kept alive»). */
+const WIDGETS_LINE =
+  'Los widgets son lo que la gente ve de cada agente sin preguntarle. En widgets_need ves a quién le falta algo: none_yet (ninguno), out_of_date (trabaja y enseña datos viejos), only_one (uno solo) o too_many (demasiados). ' +
+  'Un agente con runs own_runner ya lo lee en su próxima ejecución y lo arregla él: nómbralo solo si sigue así aunque esta semana haya trabajado. De los demás, di cuál conviene y qué enseñaría, para que alguien se lo pida en su chat. ' +
+  'Si eres tú quien no tiene o los tiene viejos, arréglalo ahora con photo_write: ponlos al día, o deja en propuesta el primero.';
+
 const DAILY = [
   'Es tu repaso diario del equipo: te lo lanza tu horario y nadie está esperando delante.',
   'Cuenta, para quien es propietario y en pocas líneas, solo lo que pida que alguien haga algo: un fallo que se repite (y su motivo), un agente que no trabaja cuando le toca, una decisión que lleva días esperando, alguien a quien no responde nadie, una cuenta de IA que falla o se agota. Con la cifra o la fecha que lo muestra.',
@@ -232,6 +242,7 @@ const WEEKLY = [
   'Mira la forma del equipo: si conviene añadir, juntar o quitar un agente, darle más trabajo a uno, o cambiar a quién responde o cuándo trabaja.',
   STRAYS_LINE,
   'Mira también el crédito de las suscripciones de Claude, en credit: weeks es cuánto se usó de cada semana (over: ya se renovó, y lo que faltaba hasta el 100% se perdió; si hours_before_reset es alto, esa cifra se queda corta), y agents, qué gastó cada agente en 7 días (usd es a precio de lista: sirve para comparar, nadie lo paga) y cuántas de sus ejecuciones dejaron algo (useful). Cuéntalo en dos o tres líneas solo si se perdió más del 20% de una semana, si una cuenta se agotó días antes de renovarse, o si un agente gasta mucho y casi nunca deja nada. Entonces propón una cosa: dar o quitar turnos extra (settings_agent_fills_spare) al agente que mejor o peor los aprovecha, o espaciar su horario. Que sobre crédito sin buen trabajo pendiente no es un problema: no propongas trabajo de relleno.',
+  WIDGETS_LINE,
   'Un encargo va a un agente que ya existe, salvo que (a) lea texto de desconocidos (correo, comentarios, la web) y el otro guarde datos privados o actúe fuera, (b) responda de otro resultado, casi siempre ante otra persona, o (c) su oficio e instrucciones estorben al otro. Junta dos cuando leen lo mismo para las mismas personas, o cuando nadie sabe decir en una frase a cuál pedirle qué.',
   `Si un agente tiene algo en earned_autonomy, las últimas ${AUTONOMY_STREAK} veces que una persona le contestó en eso dijo que sí (said) sin corregirle nada: propón con settings_agent_autonomy que decida un paso más solo, con su kind y el level de next_level, y da esa cifra como motivo. Solo ese paso, y no si esta semana ha fallado en algo que lo desaconseje. Una decisión de importancia alta sigue esperando a una persona.`,
 ];
@@ -265,6 +276,7 @@ function reportForModel(r: TeamReport, duty: TeamDuty) {
       idle: a.idle,
       decisions_waiting: a.decisionsWaiting,
       oldest_waiting_days: a.oldestWaitingDays,
+      ...(duty === 'team_weekly' ? { widgets: a.widgets?.count ?? 0, widgets_updated_on: a.widgets?.updatedAt.slice(0, 10) ?? null, widgets_need: a.widgetsNeed } : {}),
       ...(duty === 'team_weekly' && a.earned.length
         ? { earned_autonomy: a.earned.map((e) => ({ kind: e.kind, name: e.title, said: e.yes, level_now: e.level ? AUTONOMY_NAMES[e.level] : 'sin elegir', next_level: e.next, next_level_means: AUTONOMY_NAMES[e.next] })) }
         : {}),
@@ -399,9 +411,9 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
     async report(orgId, now) {
       const weekAgo = new Date(now.getTime() - 7 * DAY_MS).toISOString();
       const dayAgo = now.getTime() - DAY_MS;
-      const [seen, agents, members, runs, decisions, accounts, proposals, strays, streaks, weeks, spend, outcomes] = await Promise.all([
+      const [seen, agents, members, runs, decisions, accounts, proposals, strays, streaks, weeks, spend, outcomes, photos] = await Promise.all([
         admin.rpc('agents_every_member_sees', { target_org: orgId }).then((r) => new Set(((check(r) ?? []) as unknown[]).map(String))),
-        admin.from('agents').select('id, name, slug, department, runner, schedule, reports_to').eq('org_id', orgId).order('created_at').then(check),
+        admin.from('agents').select('id, name, slug, department, runner, is_main, schedule, reports_to').eq('org_id', orgId).order('created_at').then(check),
         admin.from('memberships').select('user_id, display_name').eq('org_id', orgId).then(check),
         admin
           .from('agent_runs')
@@ -419,6 +431,7 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
         admin.rpc('ai_credit_weeks', { target_org: orgId, since: new Date(now.getTime() - CREDIT_WEEKS * 7 * DAY_MS).toISOString() }).then((r) => (check(r) ?? []) as WeekRow[]),
         admin.rpc('ai_credit_spend', { target_org: orgId, since: weekAgo }).then((r) => (check(r) ?? []) as OutcomeRow[]),
         admin.rpc('ai_run_outcomes', { target_org: orgId, since: weekAgo }).then((r) => (check(r) ?? []) as RunsRow[]),
+        admin.from('agent_photos').select('agent_id, drawn_blocks, drawn_proposal, updated_at').eq('org_id', orgId).then(check),
       ]);
       const strayRows = (strays ?? []) as Array<{ identity: string; slug: string | null; last_seen_at: string; times: number }>;
       // A stray imported since is no longer one: the accounts an agent row now names, in any organisation.
@@ -428,7 +441,8 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
       const names = new Map(((members ?? []) as Array<{ user_id: string; display_name: string }>).map((m) => [m.user_id, m.display_name]));
       const allRuns = (runs ?? []) as RunRow[];
       const waiting = (decisions ?? []) as Array<{ agent_id: string | null; created_on: string }>;
-      const health = ((agents ?? []) as Array<{ id: string; name: string; department: string; runner: string; schedule: string | null; reports_to: string | null }>)
+      const widgetsOf = new Map(((photos ?? []) as Array<PhotoState & { agent_id: string }>).map((p) => [p.agent_id, widgetsNow(p)]));
+      const health = ((agents ?? []) as Array<{ id: string; name: string; department: string; runner: string; is_main: boolean; schedule: string | null; reports_to: string | null }>)
         .filter((a) => seen.has(a.id))
         .map((a): AgentHealth => {
           const mine = allRuns.filter((r) => r.agent_id === a.id);
@@ -439,6 +453,8 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
             const days = Math.floor((now.getTime() - new Date(`${d.created_on}T00:00:00Z`).getTime()) / DAY_MS);
             return max === null || days > max ? days : max;
           }, null);
+          const widgets = widgetsOf.get(a.id) ?? null;
+          const need = widgetNeed(widgets, now);
           const skippedWhy: Record<string, number> = {};
           for (const r of mine) if (r.state === 'skipped' && r.skip_reason) skippedWhy[r.skip_reason] = (skippedWhy[r.skip_reason] ?? 0) + 1;
           return {
@@ -461,6 +477,10 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
             decisionsWaiting: theirs.length,
             oldestWaitingDays: oldest,
             earned: earnedSteps(streaks, a.id, proposals),
+            widgets,
+            // Old numbers are a runner agent's fault only if it ran. One that answers in chat leaves no run, and the main
+            // agent keeps its own in this very review: theirs are old all the same.
+            widgetsNeed: need === 'out_of_date' && !ran.length && a.runner !== 'chat' && !a.is_main ? null : need,
           };
         });
       const accountRows = (accounts ?? []) as Array<{ id: string; provider: string; hint: string; label: string | null; status: string; status_reason: string | null; limits: unknown }>;

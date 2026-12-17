@@ -1,6 +1,7 @@
 import type { Answer, Decision } from '@ghostaff/shared';
 import { answerDecision, answerPhotoProposal, decideAction, type EngineAccess } from '@ghostaff/shared/services';
 import { supabase } from './supabase';
+import { count } from './usage';
 
 /**
  * Answers a card with «ok» or «no» (with options, «ok» and the option chosen), wherever it is
@@ -20,6 +21,7 @@ export async function answerCard(
   if (kind === 'nota' && (card.proposal || card.action)) throw new Error('Esto se responde con sí o no.');
   if (card.proposal) {
     await answerPhotoProposal(signedIn(engine), card.proposal.agentId, card.proposal.title, kind === 'ok' ? 'add' : 'decline');
+    count(card.orgId, 'widget_answered', { answer: kind === 'ok' ? 'add' : 'decline' });
   } else if (card.action) {
     const ran = await decideAction(signedIn(engine), card.action.id, kind === 'ok' ? 'approve' : 'reject');
     if (ran.status === 'failed') throw new ActionFailed(ran.result ?? '');

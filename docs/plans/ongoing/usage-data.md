@@ -1,8 +1,8 @@
 # Usage data for Ghostaff's own Producto
 
-**Priority:** low — the data is built and fills itself; Ghostaff's Producto waits for the first outside customers
-**Gate:** blocked:the first outside customers — with only the founders using Ghostaff, usage analysis says little (Álvaro, 2026-12-10)
-**Next:** when the first outside customers arrive, create Ghostaff's Producto through the platform (`apps/sync/projects/ghostaff/agentes/`) and check one of its runs reads the dataset with `bq`. Meanwhile the agents' own health is [agent-sheet.md](agent-sheet.md) slice 3
+**Priority:** medium — Ghostaff's Producto measures the app with its two founders and improves it
+**Gate:** none
+**Next:** read Producto's first weeks (its notebook in the record, `agentes/producto/README.md`): whether what it changes is what a founder would have, and whether each change is checked. Then retire this plan
 
 Álvaro (2026-12-09) wants Ghostaff's own Producto to analyse how the product is used at night, as Órdago's Producto
 reads `ordago_bi`. He asked for the long-term setup, «no workaround». This absorbs the idea
@@ -39,7 +39,16 @@ Production's Supabase was found paused on 2026-12-09: the prod dataset stays emp
   the backfill as its first run. Tested against the local Postgres.
 - [x] **PR 3, access and words.** Wording: ghostaff-ai/web#6 (privacy policy; terms unchanged), open, green. Access: `scripts/usage-reader.sh` (#231) waits on the account. Organisation Ghostaff's cloud account on the beta, granted reader on the dataset and
   job user; checked with `bq` from a run. Terms and privacy wording.
-- [ ] **Ghostaff's Producto**, created through the platform once the data has a night in it.
+- [x] **Ghostaff's Producto** (`apps/sync/projects/ghostaff/agentes/producto.yaml`). Álvaro, 2026-12-17, in place of
+  waiting for outside customers: it measures the founders, «with a lot of autonomy». It works Mondays, Wednesdays and
+  Fridays and answers to him. It builds and merges small improvements itself, screens included, through a PR (the runner
+  has no emulator, so CI runs the end-to-end tests); it asks first for anything new, anything removed, and anything that
+  touches permissions, privacy, money or production. One change at a time, with what it should improve written before and
+  checked after, and undone if it didn't. It speaks of the product, never of a person, and asks when numbers can't explain.
+
+- [x] **PR 4, widgets and waits** (Álvaro, 2026-12-17). Four events (`widgets_viewed`, `widget_answered`, `widget_asked`,
+  `widget_moved`) through `apps/mobile/lib/usage.ts`, and in the daily counts those, `decisions_waiting` at the day's end
+  and `decision_wait_days_median`. Days, not hours: the record says the day a decision was opened.
 
 ## Later
 

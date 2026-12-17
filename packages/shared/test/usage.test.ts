@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { USAGE_SCREENS, usageScreenOf } from '../src';
-import { trackScreen } from '../src/services';
+import { USAGE_EVENTS, USAGE_SCREENS, usageScreenOf } from '../src';
+import { trackEvent } from '../src/services';
 
 describe('the screen a path is', () => {
   it('names the screen, never the ids in its path', () => {
@@ -32,12 +32,23 @@ describe('the screen a path is', () => {
 describe('counting a visit', () => {
   it('sends the organisation and the screen key, nothing else', async () => {
     const rpc = vi.fn().mockResolvedValue({ error: null });
-    await trackScreen({ rpc } as unknown as SupabaseClient, 'org-1', 'decisiones');
+    await trackEvent({ rpc } as unknown as SupabaseClient, 'org-1', 'screen_viewed', { screen: 'decisiones' });
     expect(rpc).toHaveBeenCalledWith('track_event', { target_org: 'org-1', event_name: 'screen_viewed', event_attrs: { screen: 'decisiones' } });
   });
 
   it('throws what the database refused', async () => {
     const rpc = vi.fn().mockResolvedValue({ error: { message: 'not a member', code: '42501' } });
-    await expect(trackScreen({ rpc } as unknown as SupabaseClient, 'org-2', 'equipo')).rejects.toMatchObject({ code: '42501' });
+    await expect(trackEvent({ rpc } as unknown as SupabaseClient, 'org-2', 'screen_viewed', { screen: 'equipo' })).rejects.toMatchObject({ code: '42501' });
+  });
+});
+
+describe('the catalog', () => {
+  it('names nothing but short identifiers the database takes, four attributes at most', () => {
+    const id = /^[a-z][a-z0-9_]{0,39}$/;
+    for (const [event, attrs] of Object.entries(USAGE_EVENTS)) {
+      expect(event).toMatch(id);
+      expect(Object.keys(attrs).length).toBeLessThanOrEqual(4);
+      for (const [key, values] of Object.entries(attrs)) for (const v of [key, ...values]) expect(v).toMatch(id);
+    }
   });
 });

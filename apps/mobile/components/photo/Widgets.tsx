@@ -26,6 +26,7 @@ export function Widgets({
   answering,
   answerError,
   onChanged,
+  onMoved,
 }: {
   photo: AgentPhoto | null;
   agentId: string;
@@ -40,6 +41,8 @@ export function Widgets({
   answerError: string | null;
   /** A widget was put away or brought back: read the photo again. */
   onChanged: () => Promise<void>;
+  /** The same, said once it is done, to count it. */
+  onMoved?: (move: 'archive' | 'restore') => void;
 }) {
   const engine = useEngine();
   const [sheet, setSheet] = useState<WidgetSheetFor | null>(null);
@@ -55,6 +58,7 @@ export function Widgets({
   const move = async (block: Block, to: 'archive' | 'restore') => {
     if (!engine) throw new Error('No hay conexión con Ghostaff.');
     await movePhotoBlock(engine, agentId, block, to);
+    onMoved?.(to);
     await onChanged();
   };
   const restore = async (block: Block) => {
