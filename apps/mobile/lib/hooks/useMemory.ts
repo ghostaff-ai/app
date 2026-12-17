@@ -3,6 +3,8 @@ import type { RecordEntry } from '@ghostaff/shared';
 import {
   chatWith,
   isMainAgent,
+  keyKnowledge,
+  type KeyKnowledge,
   type LearnedEntry,
   listAgentMemories,
   listMemories,
@@ -95,6 +97,16 @@ export function useCerebro(orgId: string | null) {
     null,
   );
   return { home: value, ...rest };
+}
+
+/**
+ * «Lo que aún no sabe» on Cerebro's home (agent-memory.md decision 18): the main agent's list of what the team should
+ * know; `knowledge` is null once loaded when it hasn't made it yet. Apart from the home, so failing to read it costs
+ * only its section.
+ */
+export function useKeyKnowledge(orgId: string | null) {
+  const { value, ...rest } = useLoaded<KeyKnowledge | null>(orgId ? `keys:${orgId}` : null, () => keyKnowledge(supabase, orgId!), null);
+  return { knowledge: value, ...rest };
 }
 
 /**

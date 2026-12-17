@@ -282,4 +282,31 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
     if (imported.error) throw imported.error;
     expect((await supabaseTeamStore(admin).report(orgId, new Date())).strays.map((x) => x.slug)).toEqual(['seo']);
   });
+
+  it('reads whether the list of what to know exists, and what the record did not hold this week, of the agents every member sees', async () => {
+    const before = await supabaseTeamStore(admin).report(orgId, new Date());
+    expect(before.knowledge).toEqual({ listed: false, unanswered: [] });
+    const replies = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const steps = [
+      () =>
+        admin.from('messages').insert(
+          replies.map((id) => ({ id, thread_id: thread, org_id: orgId, author_kind: 'agent', author_agent: main, author_name: 'Dirección', parts: [], state: 'done' })),
+        ),
+      () =>
+        admin.from('record_questions').insert([
+          { org_id: orgId, agent_id: main, reply_id: replies[0], sources: [], missing: 'Cómo facturáis', created_at: hoursAgo(5) },
+          { org_id: orgId, agent_id: main, reply_id: replies[1], sources: ['a.md'], missing: null, created_at: hoursAgo(4) },
+          // Cuentas is not every member's: what it was asked stays out of a review everyone reads.
+          { org_id: orgId, agent_id: cuentas, reply_id: replies[2], sources: [], missing: 'Secreto de Cuentas', created_at: hoursAgo(3) },
+          { org_id: orgId, agent_id: main, reply_id: replies[3], sources: [], missing: 'Hace un mes', created_at: hoursAgo(24 * 9) },
+        ]),
+      () => admin.from('record_files').insert({ org_id: orgId, path: 'memoria/empresa/lo-que-hay-que-saber.md', content: '# Lo que hay que saber de la empresa\n', sha: 'k', size: 37 }),
+    ];
+    for (const step of steps) {
+      const r = await step();
+      if (r.error) throw r.error;
+    }
+    const after = await supabaseTeamStore(admin).report(orgId, new Date());
+    expect(after.knowledge).toEqual({ listed: true, unanswered: [{ at: expect.any(String), agent: 'Dirección', missing: 'Cómo facturáis' }] });
+  });
 });

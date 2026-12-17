@@ -4,6 +4,7 @@ import Cerebro from '@/app/(app)/(tabs)/empresa/memoria';
 import ArchivoDelRegistro from '@/app/(app)/cerebro/archivo/[...path]';
 import CarpetaDelRegistro from '@/app/(app)/cerebro/archivos/[...path]';
 import TodosLosArchivos from '@/app/(app)/cerebro/archivos/index';
+import { KeyKnowledgeSection, reviewedWhen } from '@/components/memory/KeyKnowledgeSection';
 import { useCerebro } from '@/lib/hooks/useMemory';
 
 // «Cerebro» (agent-memory.md decisions 9–13): its home, the whole record's folders and one of its files.
@@ -14,6 +15,7 @@ const mockLearning = jest.fn();
 const mockFolder = jest.fn();
 const mockFile = jest.fn();
 const mockChatWith = jest.fn();
+const mockKeys = jest.fn();
 const mockLetAnswer = jest.fn();
 let mockAgents: Array<{ id: string; name: string; isMain?: boolean }> = [];
 const ENGINE = { url: 'https://engine.test' };
@@ -31,6 +33,7 @@ jest.mock('@ghostaff/shared/services', () => ({
     listRecordFolder: (...a: unknown[]) => mockFolder(...a),
     readRecordFile: (...a: unknown[]) => mockFile(...a),
     chatWith: (...a: unknown[]) => mockChatWith(...a),
+    keyKnowledge: (...a: unknown[]) => mockKeys(...a),
   }),
   isMainAgent: (a: { isMain?: boolean }) => !!a.isMain,
 }));
@@ -39,7 +42,8 @@ jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ENGINE }));
 jest.mock('@/lib/hooks/useChat', () => ({ letAgentAnswer: (...a: unknown[]) => mockLetAnswer(...a) }));
 
 beforeEach(() => {
-  for (const m of [mockSummary, mockLearning, mockFolder, mockFile, mockChatWith, mockLetAnswer]) m.mockReset();
+  for (const m of [mockSummary, mockLearning, mockFolder, mockFile, mockChatWith, mockLetAnswer, mockKeys]) m.mockReset();
+  mockKeys.mockResolvedValue(null);
   mockAgents = [];
   (router.push as jest.Mock).mockReset();
   mockPath = ['marketing'];
@@ -136,6 +140,83 @@ describe('asking Cerebro (agent-memory.md decision 17)', () => {
     await render(<Cerebro />);
     await screen.findByText('2 archivos');
     expect(screen.queryByTestId('cerebro-ask')).toBeNull();
+  });
+});
+
+describe('what it does not know yet (agent-memory.md decision 18)', () => {
+  const DIR = '30000000-0000-0000-0000-0000000000d1';
+  const home = (keys: unknown) => {
+    mockSummary.mockResolvedValue({ files: 2, changedThisWeek: 0 });
+    mockLearning.mockResolvedValue([]);
+    mockKeys.mockResolvedValue(keys);
+    mockAgents = [{ id: DIR, name: 'Dirección', isMain: true }];
+  };
+  const list = {
+    reviewedOn: '2026-12-17',
+    lastChange: 'Añadí «Cómo facturáis» al ver facturas en el correo.',
+    items: [
+      { title: 'Quiénes son los clientes', reason: 'Casi todo va a ellos.', known: true, files: ['clientes.md'] },
+      { title: 'Cómo facturáis', reason: 'Finanzas no puede cerrar el mes.', known: false, files: [] },
+      { title: 'Los precios', reason: 'Para contestar a quien pregunta.', known: true, files: ['precios.md'] },
+    ],
+  };
+
+  it('draws the ring of the key things, when the main agent went over them and what is missing', async () => {
+    home(list);
+    await render(<KeyKnowledgeSection orgName="Órdago" knowledge={list} loading={false} error={null} onRetry={jest.fn()} onTell={jest.fn()} busy={false} today="2026-12-17" />);
+    expect(screen.getByText('Sabe 2 de 3 cosas clave de Órdago')).toBeOnTheScreen();
+    expect(screen.getByText('2/3')).toBeOnTheScreen();
+    expect(screen.getByTestId('cerebro-keys-reviewed')).toHaveTextContent('Dirección la revisó hoy · Añadí «Cómo facturáis» al ver facturas en el correo.');
+    expect(screen.getByText('Cómo facturáis')).toBeOnTheScreen();
+    expect(screen.getByText('Finanzas no puede cerrar el mes.')).toBeOnTheScreen();
+    // What it knows counts in the ring, it is not listed as missing.
+    expect(screen.queryByText('Quiénes son los clientes')).toBeNull();
+  });
+
+  it("tells the main agent about a missing thing in its chat, from Cerebro's home", async () => {
+    home(list);
+    mockChatWith.mockResolvedValue({ id: 'm1', threadId: 'th-1' });
+    await render(<Cerebro />);
+    await fireEvent.press(await screen.findByTestId('cerebro-keys-tell-Cómo facturáis'));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/chat/${DIR}`));
+    expect(mockChatWith).toHaveBeenCalledWith({}, DIR, 'Quiero contarte «Cómo facturáis», que aún no sabes. Pregúntame lo que necesites.');
+    expect(mockKeys).toHaveBeenCalledWith({}, 'org-1');
+  });
+
+  it('says the main agent has not made the list yet, and asks it for one', async () => {
+    home(null);
+    mockChatWith.mockResolvedValue({ id: 'm1', threadId: 'th-1' });
+    await render(<Cerebro />);
+    expect(await screen.findByText('Dirección aún no ha hecho la lista de lo que necesita saber de Órdago.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Pedírsela' }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/chat/${DIR}`));
+    expect(mockChatWith).toHaveBeenCalledWith({}, DIR, 'Haz la lista de las cosas clave que necesitas saber de Órdago, y dime cuáles te faltan.');
+  });
+
+  it('says it could not load the list, without losing the rest of the home, and loads it again', async () => {
+    home(null);
+    mockKeys.mockReset();
+    mockKeys.mockRejectedValueOnce(new Error('sin red')).mockResolvedValue(list);
+    await render(<Cerebro />);
+    expect(await screen.findByTestId('cerebro-keys-error')).toBeOnTheScreen();
+    expect(screen.getByText('2 archivos')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('cerebro-keys-error'));
+    expect(await screen.findByText('Sabe 2 de 3 cosas clave de Órdago')).toBeOnTheScreen();
+  });
+
+  it('says when it knows all of its list, and offers no way to tell without a main agent', async () => {
+    const all = { ...list, items: list.items.filter((i) => i.known) };
+    await render(<KeyKnowledgeSection orgName="Órdago" knowledge={all} loading={false} error={null} onRetry={jest.fn()} onTell={null} busy={false} today="2026-12-19" />);
+    expect(screen.getByText('Sabe 2 de 2 cosas clave de Órdago')).toBeOnTheScreen();
+    expect(screen.getByText(/Ya sabe todo lo de su lista/)).toBeOnTheScreen();
+    expect(screen.getByTestId('cerebro-keys-reviewed')).toHaveTextContent(/^Dirección la revisó el 17 dic · /);
+  });
+
+  it('names the day it went over the list', () => {
+    expect(reviewedWhen('2026-12-17', '2026-12-17')).toBe('hoy');
+    expect(reviewedWhen('2026-12-16', '2026-12-17')).toBe('ayer');
+    expect(reviewedWhen('2026-12-31', '2027-01-01')).toBe('ayer');
+    expect(reviewedWhen('2026-11-03', '2026-12-17')).toBe('el 3 nov');
   });
 });
 

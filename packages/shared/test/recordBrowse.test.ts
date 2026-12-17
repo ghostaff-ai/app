@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { groupRecordFolder, recordFilePath, recordFolder, recordSize } from '../src';
-import { listRecordFolder, readRecordFile, recentLearning, recordSummary } from '../src/services';
+import { keyKnowledge, listRecordFolder, readRecordFile, recentLearning, recordSummary } from '../src/services';
 
 // «Cerebro» (agent-memory.md decisions 9–13): the whole record, read-only, and what the memory learned last.
 
@@ -86,6 +86,15 @@ describe('a folder of the record', () => {
     const { client, sent } = fakeClient({ record_files: () => ({ body: [] }) });
     expect(await listRecordFolder(client, 'o', '')).toEqual([]);
     expect(sent.every((s) => !s.url.searchParams.has('path'))).toBe(true);
+  });
+
+  it('reads the list of what the team should know, null until the main agent makes it (decision 18)', async () => {
+    const text = '# Lo que hay que saber de la empresa\n\nRevisado: 2026-12-17\n\n## Cómo facturáis\nPor qué: x\nEstado: falta\n';
+    const made = fakeClient({ record_files: () => ({ body: { path: 'memoria/empresa/lo-que-hay-que-saber.md', content: text, size: '90', updated_at: 't', updated_by: 'Dirección' } }) });
+    expect(await keyKnowledge(made.client, 'o')).toEqual({ reviewedOn: '2026-12-17', lastChange: null, items: [{ title: 'Cómo facturáis', reason: 'x', known: false, files: [] }] });
+    expect(made.sent[0]!.url.searchParams.get('path')).toBe('eq.memoria/empresa/lo-que-hay-que-saber.md');
+    expect(made.sent[0]!.url.searchParams.get('org_id')).toBe('eq.o');
+    expect(await keyKnowledge(fakeClient({ record_files: () => ({ body: null }) }).client, 'o')).toBeNull();
   });
 
   it('opens one file, null text for a binary, null when it is not there', async () => {

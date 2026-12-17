@@ -46,6 +46,7 @@ import { LIST_TOOL, READ_TOOL, type RecordReader, recordTools, SEARCH_TOOL } fro
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, ownMemoryLines, readOwnMemory } from './memory';
 import { BLOCKS_LINE, BLOCKS_TOOL, BLOCKS_TOOLS, drawBlocks } from './messageBlocks';
 import { citeSources, type QuestionStore, SOURCES_LINE, SOURCES_TOOL, SOURCES_TOOLS } from './recordSources';
+import { KEYS_LINES, keyKnowledgeTools } from './keyKnowledge';
 import { PHOTO_WRITE, type PhotoDeps, photoLines, photoTools } from './photo';
 import { type AutonomyStore, levelOf, readAutonomy } from './autonomy';
 import { type TrayDeps, trayLines, trayTools } from './trays';
@@ -582,6 +583,8 @@ export function systemPrompt(
     space?: OrganizationKind;
     /** It reads the record's copy with recordTools.ts's tools. */
     record?: boolean;
+    /** The main agent keeping the list of what the team should know (keyKnowledge.ts). */
+    keys?: boolean;
     /** It keeps a photo with its tools (photo.ts). */
     photo?: boolean;
     /** It keeps trays with its tools (trays.ts). */
@@ -632,6 +635,7 @@ export function systemPrompt(
     ...(opts.memory ? memoryLines(opts.space ?? 'company') : []),
     ...(opts.memory === 'read' ? MEMORY_READER_LINES : opts.memory === 'write' ? keeperLines(opts.space ?? 'company') : []),
     ...(opts.record ? [...RECORD_LINES, SOURCES_LINE] : []),
+    ...(opts.keys ? KEYS_LINES : []),
     ...(opts.leads ? DIRECTION_LINES : []),
     opts.routineDeep ? ROUTINE_DEEP_LINE : '',
     ...(opts.ownDeep ? OWN_DEEP_LINES : []),
@@ -1445,6 +1449,9 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     // The whole record, read from its copy (every-agent-answers-in-chat.md PR 3): what a run of this agent clones, without the container.
     const reads = !!deps.recordReader && !!memory;
     if (deps.recordReader && reads) mine = mergeTools(mine, mergeTools(recordTools(deps.recordReader, { orgId, deep: leads || routineDeep }), SOURCES_TOOLS));
+    // The list of what the team should know, the main agent's (agent-memory.md decision 18): it checks the files it names in the copy.
+    const keys = memory === 'write' && !!deps.recordReader && !!record;
+    if (deps.memory && deps.recordReader && record && keys) mine = mergeTools(mine, keyKnowledgeTools(deps.memory, record, deps.recordReader, { orgId, agentName: who.name }));
     // Its photo, in the same record (agent-photo.md PR 2).
     const photo = !!deps.photos && !!record && !!who.slug;
     if (deps.photos && record && who.slug) mine = mergeTools(mine, photoTools(deps.photos, record, { orgId, agentId: who.id, agentName: who.name, slug: who.slug, userId }));
@@ -1474,6 +1481,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       canDecide: !!deps.decisions,
       memory,
       record: reads,
+      keys,
       space: org.kind,
       photo,
       trays,

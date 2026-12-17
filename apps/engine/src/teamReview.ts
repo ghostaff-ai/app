@@ -14,7 +14,7 @@
 // answering writes it. It may raise how much an agent decides alone only by the one step a streak of OKs earned
 // (unearnedRaise).
 
-import { kebab } from '@ghostaff/shared/record';
+import { KEY_KNOWLEDGE_PATH, kebab } from '@ghostaff/shared/record';
 import { AGENT_OR_SKILL, AUTONOMY_NAMES, autonomyLevel, type AutonomyLevel, describeSchedule, describeWhen, estimateCostUsd, nextLevel, type TeamDuty, type Weekday } from '@ghostaff/shared';
 import { AUTONOMY_STREAK } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -176,6 +176,19 @@ export const SHAPE_DAYS = 30;
 /** How much of each agent's instructions the look at the team's shape reads. */
 const INSTRUCTIONS_START = 1500;
 
+/**
+ * What the list of what the team should know needs (agent-memory.md decision 18; keyKnowledge.ts): whether the main
+ * agent has made it, and what people asked this week that the record didn't hold, only of the agents every member
+ * sees, as the rest of the report.
+ */
+export interface KnowledgeGaps {
+  listed: boolean;
+  unanswered: Array<{ at: string; agent: string; missing: string }>;
+}
+
+/** The most unanswered questions a weekly review reads. */
+export const UNANSWERED_MAX = 20;
+
 export interface TeamReport {
   agents: AgentHealth[];
   /** Only for the look at the team's shape (`team_shape`): each agent every member sees, as AgentShape says. */
@@ -186,6 +199,7 @@ export interface TeamReport {
   /** What the reviews proposed in the last NO_AGAIN_DAYS, newest first. */
   proposals: PastProposal[];
   credit: Credit;
+  knowledge: KnowledgeGaps;
 }
 
 /** The database as the reviews need it (service role). */
@@ -217,7 +231,9 @@ const ROUTINE_HOLDS = ['busy', 'ci_busy'];
  */
 export function reviewHeld(duty: TeamDuty, r: TeamReport): string | null {
   if (!r.aiAccounts.some((x) => x.status === 'ok')) return 'no_ai_account';
-  if ((duty === 'team_weekly' || duty === 'team_shape') && r.agents.length <= 1) return 'no_team';
+  if (duty === 'team_shape' && r.agents.length <= 1) return 'no_team';
+  // A team of Dirección alone has no shape to look at, but its list of what to know may still need its weekly review.
+  if (duty === 'team_weekly' && r.agents.length <= 1 && r.knowledge.listed && !r.knowledge.unanswered.length) return 'no_team';
   if (duty === 'team_daily' && !worthADailyTurn(r)) return 'quiet';
   return null;
 }
@@ -282,12 +298,19 @@ const DAILY = [
   STRAYS_LINE,
 ];
 
+/** What the weekly review does about the list of what the team should know (keyKnowledge.ts). */
+const KNOWLEDGE_LINE =
+  'Repasa también tu lista de lo que hay que saber (guardar_claves). En knowledge ves si ya existe (listed) y lo que la gente preguntó esta semana que el registro no tenía (unanswered). ' +
+  'Si no existe y sabes a qué se dedica la organización, hazla. Si algo de unanswered es importante para trabajar, añádelo como pendiente; si algo pendiente ya está en el registro (búscalo), márcalo como sabido con sus ficheros. Si no cambia nada, no la guardes. ' +
+  'En tu mensaje, solo si cambió, una línea con qué cambió.';
+
 const WEEKLY = [
   'Es tu repaso semanal del equipo: te lo lanza tu horario y nadie está esperando delante.',
   'Mira cómo ha trabajado: si a un agente le conviene más trabajo o menos, o cambiar cuándo trabaja. La forma del equipo (añadir, juntar, separar o quitar un agente, quién va a cargo de quién, redefinir uno) es de tu repaso mensual: aquí solo lo que no pueda esperar a él.',
   STRAYS_LINE,
   'Mira también el crédito de las suscripciones de Claude, en credit: weeks es cuánto se usó de cada semana (over: ya se renovó, y lo que faltaba hasta el 100% se perdió; si hours_before_reset es alto, esa cifra se queda corta), y agents, qué gastó cada agente en 7 días (usd es a precio de lista: sirve para comparar, nadie lo paga) y cuántas de sus ejecuciones dejaron algo (useful). Cuéntalo en dos o tres líneas solo si se perdió más del 20% de una semana, si una cuenta se agotó días antes de renovarse, o si un agente gasta mucho y casi nunca deja nada. Entonces propón una cosa: dar o quitar turnos extra (settings_agent_fills_spare) al agente que mejor o peor los aprovecha, o espaciar su horario. Que sobre crédito sin buen trabajo pendiente no es un problema: no propongas trabajo de relleno.',
   WIDGETS_LINE,
+  KNOWLEDGE_LINE,
   `Si un agente tiene algo en earned_autonomy, las últimas ${AUTONOMY_STREAK} veces que una persona le contestó en eso dijo que sí (said) sin corregirle nada: propón con settings_agent_autonomy que decida un paso más solo, con su kind y el level de next_level, y da esa cifra como motivo. Solo ese paso, y no si esta semana ha fallado en algo que lo desaconseje. Una decisión de importancia alta sigue esperando a una persona.`,
 ];
 
@@ -363,6 +386,9 @@ function reportForModel(r: TeamReport, duty: TeamDuty) {
       : {}),
     old_system_without_ghostaff: r.strays.map((x) => ({ agent: x.slug, already_in_ghostaff: x.alreadyInGhostaff, account: x.account, last_seen_at: x.lastSeenAt, times: x.times })),
     recent_proposals: r.proposals.map((p) => ({ label: p.label, status: p.status, proposed_on: p.createdAt.slice(0, 10), decided_on: p.decidedAt?.slice(0, 10) ?? null })),
+    ...(duty === 'team_weekly'
+      ? { knowledge: { listed: r.knowledge.listed, unanswered: r.knowledge.unanswered.map((q) => ({ asked_on: q.at.slice(0, 10), agent: q.agent, missing: q.missing })) } }
+      : {}),
   };
 }
 
@@ -592,7 +618,7 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
     async report(orgId, now, duty) {
       const weekAgo = new Date(now.getTime() - 7 * DAY_MS).toISOString();
       const dayAgo = now.getTime() - DAY_MS;
-      const [seen, agents, members, runs, decisions, accounts, proposals, strays, streaks, weeks, spend, outcomes, photos] = await Promise.all([
+      const [seen, agents, members, runs, decisions, accounts, proposals, strays, streaks, weeks, spend, outcomes, photos, keyList, asked] = await Promise.all([
         admin.rpc('agents_every_member_sees', { target_org: orgId }).then((r) => new Set(((check(r) ?? []) as unknown[]).map(String))),
         admin.from('agents').select('id, name, slug, department, runner, is_main, schedule, reports_to, reports_to_agent').eq('org_id', orgId).order('created_at').then(check),
         admin.from('memberships').select('user_id, display_name').eq('org_id', orgId).then(check),
@@ -613,6 +639,16 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
         admin.rpc('ai_credit_spend', { target_org: orgId, since: weekAgo }).then((r) => (check(r) ?? []) as OutcomeRow[]),
         admin.rpc('ai_run_outcomes', { target_org: orgId, since: weekAgo }).then((r) => (check(r) ?? []) as RunsRow[]),
         admin.from('agent_photos').select('agent_id, drawn_blocks, drawn_proposal, updated_at').eq('org_id', orgId).then(check),
+        admin.from('record_files').select('path').eq('org_id', orgId).eq('path', KEY_KNOWLEDGE_PATH).limit(1).then(check),
+        admin
+          .from('record_questions')
+          .select('agent_id, missing, created_at')
+          .eq('org_id', orgId)
+          .not('missing', 'is', null)
+          .gte('created_at', weekAgo)
+          .order('created_at', { ascending: false })
+          .limit(UNANSWERED_MAX * 3)
+          .then(check),
       ]);
       const strayRows = (strays ?? []) as Array<{ identity: string; slug: string | null; last_seen_at: string; times: number }>;
       // A stray imported since is no longer one: the accounts an agent row now names, in any organisation.
@@ -623,6 +659,7 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
       const allRuns = (runs ?? []) as RunRow[];
       const waiting = (decisions ?? []) as Array<{ agent_id: string | null; created_on: string }>;
       const widgetsOf = new Map(((photos ?? []) as Array<PhotoState & { agent_id: string }>).map((p) => [p.agent_id, widgetsNow(p)]));
+      const agentNames = new Map(((agents ?? []) as Array<{ id: string; name: string }>).map((a) => [a.id, a.name]));
       const health = ((agents ?? []) as Array<{ id: string; name: string; department: string; runner: string; is_main: boolean; schedule: string | null; reports_to: string | null; reports_to_agent?: string | null }>)
         .filter((a) => seen.has(a.id))
         .map((a): AgentHealth => {
@@ -685,6 +722,13 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
           limits: c.limits ?? null,
         })),
         proposals,
+        knowledge: {
+          listed: ((keyList ?? []) as unknown[]).length > 0,
+          unanswered: ((asked ?? []) as Array<{ agent_id: string; missing: string; created_at: string }>)
+            .filter((q) => seen.has(q.agent_id))
+            .slice(0, UNANSWERED_MAX)
+            .map((q) => ({ at: q.created_at, agent: agentNames.get(q.agent_id) ?? '', missing: q.missing })),
+        },
         credit: creditFrom(
           weeks,
           spend,

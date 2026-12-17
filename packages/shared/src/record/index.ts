@@ -11,3 +11,4 @@ export * from './decisionGuide';
 export * from './media';
 export * from './collections';
 export { madridInstant } from './fields';
+export * from './keyKnowledge';

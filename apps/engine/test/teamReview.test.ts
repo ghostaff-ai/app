@@ -22,7 +22,7 @@ const quiet: AgentHealth = {
   widgets: { count: 3, updatedAt: '2026-12-11T07:00:00Z', proposing: false },
   widgetsNeed: null,
 };
-const report = (agents: AgentHealth[], ai: TeamReport['aiAccounts'] = [{ name: 'Claude', status: 'ok', why: null, limits: null }], proposals: PastProposal[] = []): TeamReport => ({ agents, strays: [], aiAccounts: ai, proposals, credit: { weeks: [], agents: [] } });
+const report = (agents: AgentHealth[], ai: TeamReport['aiAccounts'] = [{ name: 'Claude', status: 'ok', why: null, limits: null }], proposals: PastProposal[] = []): TeamReport => ({ agents, strays: [], aiAccounts: ai, proposals, credit: { weeks: [], agents: [] }, knowledge: { listed: true, unanswered: [] } });
 const now = new Date('2026-12-12T08:30:00Z');
 const proposal = (over: Partial<PastProposal>): PastProposal => ({
   tool: 'settings_agent_reports_to',
@@ -66,6 +66,10 @@ describe('when a review takes no turn', () => {
   it('the weekly one, when the team is Dirección alone', () => {
     expect(reviewHeld('team_weekly', report([dir]))).toBe('no_team');
     expect(reviewHeld('team_weekly', report([dir, quiet]))).toBeNull();
+  });
+  it('but not when Dirección alone still has its list of what to know to make or feed (agent-memory.md decision 18)', () => {
+    expect(reviewHeld('team_weekly', { ...report([dir]), knowledge: { listed: false, unanswered: [] } })).toBeNull();
+    expect(reviewHeld('team_weekly', { ...report([dir]), knowledge: { listed: true, unanswered: [{ at: '2026-12-15T10:00:00Z', agent: 'Dirección', missing: 'Cómo facturáis' }] } })).toBeNull();
   });
   it('the daily one, on a quiet day', () => {
     expect(reviewHeld('team_daily', report([dir, quiet]))).toBe('quiet');
@@ -164,6 +168,16 @@ describe('what Dirección is told', () => {
     expect(weekly).toContain('las últimas 10 veces');
     expect(dutyLine('team_weekly', 'x', report([quiet]), '12/12', 'SIN NOVEDAD')).not.toContain('"earned_autonomy"');
     expect(dutyLine('team_daily', 'x', report([agent]), '12/12', 'SIN NOVEDAD')).not.toContain('earned_autonomy');
+  });
+
+  it('gives the weekly review, and only it, the list to keep and what the record did not hold', () => {
+    const gaps = { ...report([quiet]), knowledge: { listed: false, unanswered: [{ at: '2026-12-15T10:00:00Z', agent: 'Finanzas', missing: 'Cómo facturáis' }] } };
+    const weekly = dutyLine('team_weekly', 'x', gaps, '12/12', 'SIN NOVEDAD');
+    expect(weekly).toContain('guardar_claves');
+    expect(weekly).toContain('"knowledge":{"listed":false,"unanswered":[{"asked_on":"2026-12-15","agent":"Finanzas","missing":"Cómo facturáis"}]}');
+    const daily = dutyLine('team_daily', 'x', gaps, '12/12', 'SIN NOVEDAD');
+    expect(daily).not.toContain('guardar_claves');
+    expect(daily).not.toContain('"knowledge"');
   });
 
   it('gives the weekly review, and only it, what became of the credit', () => {
