@@ -266,6 +266,8 @@ export interface MonthUse {
   byAgent: { agentId: string | null; value: number }[];
   /** `costUsd` is what a key or Google Cloud cost (estimated at list price); null for a subscription. */
   byAccount: { connectionId: string; value: number; costUsd: number | null }[];
+  /** `model` is null for a key's use that never said which. */
+  byModel: { model: string | null; value: number }[];
   /** Uses of a model we have no price for: in no share. */
   unpriced: number;
 }
@@ -274,6 +276,7 @@ export interface MonthUse {
 export function monthUse(rows: readonly AiUsageDay[], month: string): MonthUse {
   const agents = new Map<string | null, number>();
   const accounts = new Map<string, { value: number; costUsd: number | null }>();
+  const models = new Map<string | null, number>();
   let unpriced = 0;
   for (const r of rows) {
     if (!r.day.startsWith(`${month}-`)) continue;
@@ -285,11 +288,17 @@ export function monthUse(rows: readonly AiUsageDay[], month: string): MonthUse {
       value: account.value + value,
       costUsd: r.costUsd === null ? account.costUsd : (account.costUsd ?? 0) + r.costUsd,
     });
-    if (value > 0) agents.set(r.agentId, (agents.get(r.agentId) ?? 0) + value);
+    if (value > 0) {
+      agents.set(r.agentId, (agents.get(r.agentId) ?? 0) + value);
+      // The same model through Google Cloud carries a version after an «@» (estimateCostUsd).
+      const model = r.model?.replace(/@.*$/, '') ?? null;
+      models.set(model, (models.get(model) ?? 0) + value);
+    }
   }
   return {
     byAgent: [...agents].map(([agentId, value]) => ({ agentId, value })).sort((a, b) => b.value - a.value),
     byAccount: [...accounts].map(([connectionId, v]) => ({ connectionId, ...v })).sort((a, b) => b.value - a.value),
+    byModel: [...models].map(([model, value]) => ({ model, value })).sort((a, b) => b.value - a.value),
     unpriced,
   };
 }

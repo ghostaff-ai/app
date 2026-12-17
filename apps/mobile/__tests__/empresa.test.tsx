@@ -116,8 +116,8 @@ describe('where the AI goes', () => {
     // Two dollars' worth on the subscription, two on the key.
     mockUsage.rows = [day({ connectionId: 'sub', model: 'claude-sonnet-5-5', tokens: million, costUsd: null }), day({ agentId: 'r', costUsd: 2 }), day({ day: '2020-01-01', costUsd: 99 })];
     await render(<Empresa />);
-    expect(screen.getByTestId('share-f')).toHaveTextContent(/Finanzas50 %/);
-    expect(screen.getByTestId('share-r')).toHaveTextContent(/Redes50 %/);
+    expect(screen.getByTestId('share-row-f')).toHaveTextContent(/Finanzas50 %/);
+    expect(screen.getByTestId('share-row-r')).toHaveTextContent(/Redes50 %/);
   });
 
   it('a tap takes an agent out and shares the rest again, and another puts it back', async () => {
@@ -125,7 +125,7 @@ describe('where the AI goes', () => {
     await render(<Empresa />);
     expect(screen.getByTestId('share-middle')).toHaveTextContent('60 %');
     await fireEvent.press(screen.getByTestId('share-f'));
-    expect(screen.getByTestId('share-r')).toHaveTextContent(/75 %/);
+    expect(screen.getByTestId('share-row-r')).toHaveTextContent(/75 %/);
     expect(screen.queryByTestId('share-arc-f')).toBeNull();
     await fireEvent.press(screen.getByTestId('share-f'));
     expect(screen.getByTestId('share-middle')).toHaveTextContent('60 %');
@@ -143,8 +143,52 @@ describe('where the AI goes', () => {
     mockUsage.rows = [day({ connectionId: 'sub', model: 'claude-sonnet-5-5', tokens: million, costUsd: null }), day({ costUsd: 2 })];
     await render(<Empresa />);
     await fireEvent.press(screen.getByTestId('ai-spend-accounts'));
-    expect(screen.getByTestId('share-sub')).toHaveTextContent(/62 % de la semana50 %/);
-    expect(screen.getByTestId('share-key')).toHaveTextContent(/2,00 \$ este mes50 %/);
+    expect(screen.getByTestId('share-row-sub')).toHaveTextContent(/62 % de la semana50 %/);
+    expect(screen.getByTestId('share-row-key')).toHaveTextContent(/2,00 \$ este mes50 %/);
+  });
+
+  it('opens a part into what is inside, and goes back keeping what was taken out', async () => {
+    mockConnections = [sub, key];
+    mockUsage.rows = [
+      day({ costUsd: 3, model: 'claude-opus-5-5' }),
+      day({ connectionId: 'sub', model: 'claude-sonnet-5-5', tokens: { ...million, input: 500_000 }, costUsd: null }),
+      day({ agentId: 'r', costUsd: 4 }),
+      day({ agentId: null, costUsd: 2 }),
+    ];
+    await render(<Empresa />);
+    expect(screen.queryByTestId('share-close-0')).toBeNull();
+    await fireEvent.press(screen.getByTestId('share-none'));
+    await fireEvent.press(screen.getByTestId('share-arc-f'));
+    // Finanzas stays on top with its part of the whole, and the others go.
+    expect(screen.getByTestId('share-close-0')).toHaveTextContent('Finanzas50 %');
+    expect(screen.queryByTestId('share-row-r')).toBeNull();
+    // Inside: three quarters on the key, a quarter on the subscription, whose week isn't Finanzas' own.
+    expect(screen.getByTestId('share-row-key')).toHaveTextContent(/3,00 \$ este mes75 %/);
+    expect(screen.getByTestId('share-row-sub')).toHaveTextContent(/Suscripción25 %/);
+    await fireEvent.press(screen.getByTestId('share-open-key'));
+    expect(screen.getByTestId('share-close-0')).toHaveTextContent('Finanzas50 %');
+    expect(screen.getByTestId('share-close-1')).toHaveTextContent(/75 %$/);
+    expect(screen.getByTestId('share-row-claude-opus-5-5')).toHaveTextContent('Claude Opus 5.5100 %');
+    // A model has nothing inside: it only goes to the middle.
+    await fireEvent.press(screen.getByTestId('share-open-claude-opus-5-5'));
+    expect(screen.queryByTestId('share-close-2')).toBeNull();
+    expect(screen.getByTestId('share-middle')).toHaveTextContent('100 %');
+    // One tap on Finanzas closes all of it.
+    await fireEvent.press(screen.getByTestId('share-close-0'));
+    expect(screen.queryByTestId('share-close-0')).toBeNull();
+    expect(screen.getByTestId('share-row-r')).toHaveTextContent(/50 %/);
+    expect(screen.queryByTestId('share-arc-none')).toBeNull();
+  });
+
+  it('starts from the outside again when you change between agents and accounts', async () => {
+    mockConnections = [key];
+    mockUsage.rows = [day({})];
+    await render(<Empresa />);
+    await fireEvent.press(screen.getByTestId('share-open-f'));
+    await fireEvent.press(screen.getByTestId('ai-spend-accounts'));
+    expect(screen.queryByTestId('share-close-0')).toBeNull();
+    await fireEvent.press(screen.getByTestId('share-open-key'));
+    expect(screen.getByTestId('share-row-f')).toHaveTextContent(/Finanzas100 %/);
   });
 
   it('says when nothing was spent yet this month', async () => {

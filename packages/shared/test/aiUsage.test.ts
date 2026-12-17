@@ -219,10 +219,18 @@ describe('the month’s spending, for Empresa', () => {
 
   it('counts the uses of a model without a price, instead of leaving them out unsaid', () => {
     const u = monthUse([day({ model: 'new-model', costUsd: null, uses: 3 }), day({ uses: 0, failures: 2, costUsd: null, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } })], '2026-12');
-    expect(u).toEqual({ byAgent: [], byAccount: [{ connectionId: 'key', value: 0, costUsd: null }], unpriced: 3 });
+    expect(u).toEqual({ byAgent: [], byAccount: [{ connectionId: 'key', value: 0, costUsd: null }], byModel: [], unpriced: 3 });
   });
 
   it('is nothing when nothing was used this month', () => {
-    expect(monthUse([day({ day: '2026-11-29' })], '2026-12')).toEqual({ byAgent: [], byAccount: [], unpriced: 0 });
+    expect(monthUse([day({ day: '2026-11-29' })], '2026-12')).toEqual({ byAgent: [], byAccount: [], byModel: [], unpriced: 0 });
+  });
+
+  it('per model, one through Google Cloud with the same one through a key', () => {
+    const u = monthUse([day({ model: 'claude-opus-5-5', costUsd: 1 }), day({ model: 'claude-opus-5-5@20261101', costUsd: 2 }), day({ costUsd: 5 })], '2026-12');
+    expect(u.byModel).toEqual([
+      { model: null, value: 5 },
+      { model: 'claude-opus-5-5', value: 3 },
+    ]);
   });
 });

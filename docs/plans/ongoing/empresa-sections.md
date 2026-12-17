@@ -9,9 +9,10 @@
 ## Decisions (Álvaro, 2026-12-17)
 
 1. **The tab bar is our own** (`components/TabBar.tsx`), the same on iPhone, Android and a narrow web window: a floating pill with three icons, their names only for a screen reader, and an orange dot on Decisiones when something waits. It reverses app-design.md decision 25 for the bar: the iPhone loses Apple's Liquid Glass one. It shows on the three main screens; a page opened from Empresa has the way back in its header, and a decision in focus has its «×».
-2. **Where the AI goes is one ring with two views**, Agentes and Cuentas, subscriptions and keys together. Every use is valued at the API's list price (`monthUse`, over `ai_usage_by_model`), and only percentages are shown for it: a subscription isn't paid per use, so a total in dollars would be false. An account says under its name its week used (a subscription) or its cost this month (a key). A tap on a name takes it out and the rest is shared out again. Uses of a model with no known price are counted and said, not hidden.
+2. **Where the AI goes is one ring with two views**, Agentes and Cuentas, subscriptions and keys together. Every use is valued at the API's list price (`monthUse`, over `ai_usage_by_model`), and only percentages are shown for it: a subscription isn't paid per use, so a total in dollars would be false. An account says under its name its week used (a subscription) or its cost this month (a key). A tap on its dot takes a part out and the rest is shared out again. Uses of a model with no known price are counted and said, not hidden.
 3. **The space's logo, at the top right of every main screen, opens one menu** (`components/SpacesMenu.tsx`): your spaces, creating or joining one, and «Tu cuenta». «Cerrar sesión» isn't in it, where it was noise: it is the last row of «Tu cuenta», under your name, email, photo, notifications and channels. A hold on the space's tab opens the same menu. On a desktop only Empresa has the logo, beside the sidebar's own switcher.
 4. **Empresa's sections, one at a time**: Herramientas, IA, Claves, Personas, Datos (memory, Registro, Archivos, Con quién trabajáis, Nombre y logo). A section with something failing carries a dot, since it may not be the one on view.
+5. **A part of the ring opens into what is inside it, as a list opens a sub-list** (Álvaro, 2026-12-17; `lib/spend.ts`). One tap on a part, on the ring or on its row: it goes on top with its colour, name and percentage, the others go, and under it comes what it holds, in shades of its colour. One more tap on it, or on the middle of the ring, closes it. An agent opens into the accounts it uses, an account into the agents that use it, and each of those into its models; «Otros» opens into the parts it gathered. Because a row now opens, taking a part out is a tap on its dot (decision 2 had it on the name).
 
 It replaces empresa-equipo-decision.md decisions 1, 2 and 5, and hold-space-tab.md, the plan of the native hold, retired here (two files of the native module still name it; they go with it).
 
@@ -23,5 +24,6 @@ It replaces empresa-equipo-decision.md decisions 1, 2 and 5, and hold-space-tab.
 ## Tasks
 
 - [x] The bar, the menu, the ring, the sections; `ai_usage_by_model`
+- [x] A part opens into what is inside (decision 5)
 - [ ] Seen on an iPhone and an Android phone in the beta app
 - [ ] Remove `modules/tab-hold` and its keep rule, with the next native change
