@@ -16,7 +16,7 @@ import {
   PROVIDERS,
   resetText,
   tokensLabel,
-  toolChips,
+  toolRows,
   usdLabel,
 } from '@/lib/connections';
 import { monthName } from '@/lib/format';
@@ -307,19 +307,32 @@ describe('the tools on Empresa', () => {
     ...p,
   });
 
-  it('are the outside accounts by their name, A to Z, a failing one marked, without the AI or unknown ones', () => {
-    const chips = toolChips([
-      conn({ id: '1', provider: 'stripe', status: 'failing' }),
-      conn({ id: '2', provider: 'google' }),
+  it('are each outside account by itself, by service then account, a failing one marked, without the AI or unknown ones', () => {
+    const rows = toolRows([
+      conn({ id: '1', provider: 'stripe', status: 'failing', hint: '' }),
+      conn({ id: '2', provider: 'google', hint: 'ana@horno.es' }),
       conn({ id: '3', kind: 'ai', provider: 'claude', method: 'subscription' }),
       conn({ id: '4', provider: 'not-in-the-catalogue' }),
     ]);
-    expect(chips.map((c) => [c.id, c.connector])).toEqual([
-      ['2', 'google'],
-      ['1', 'stripe'],
+    expect(rows.map((r) => [r.id, r.title, r.subtitle])).toEqual([
+      ['2', 'ana@horno.es', 'Google'],
+      ['1', 'Stripe', null],
     ]);
-    expect(chips[1]).toMatchObject({ failing: true });
-    expect(chips[0]).toMatchObject({ failing: false });
+    expect(rows[1]).toMatchObject({ failing: true, href: '/empresa/conexiones/stripe' });
+    expect(rows[0]).toMatchObject({ failing: false });
+  });
+
+  it('shows a mailbox by its address and its provider, each opening its own page', () => {
+    const rows = toolRows([
+      conn({ id: 'm1', provider: 'correo', method: 'imap', hint: 'ana@gmail.com', settings: { provider: 'gmail', host: 'imap.gmail.com', port: 993 } }),
+      conn({ id: 'm2', provider: 'correo', method: 'imap', hint: 'ana@horno.es', settings: { provider: 'other', host: 'mail.horno.es', port: 993 } }),
+      conn({ id: 'm3', provider: 'correo', method: 'imap', hint: 'ana@icloud.com', settings: { provider: 'icloud', host: 'imap.mail.me.com', port: 993 } }),
+    ]);
+    expect(rows.map((r) => [r.title, r.subtitle, r.logo, r.href])).toEqual([
+      ['ana@horno.es', 'Correo', 'correo', '/empresa/conexiones/correo?id=m2'],
+      ['ana@gmail.com', 'Gmail', 'mail-gmail', '/empresa/conexiones/correo?id=m1'],
+      ['ana@icloud.com', 'iCloud', 'mail-icloud', '/empresa/conexiones/correo?id=m3'],
+    ]);
   });
 });
 

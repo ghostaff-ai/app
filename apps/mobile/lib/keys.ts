@@ -1,4 +1,4 @@
-import { type CatalogueConnector, CONNECTORS } from '@ghostaff/shared';
+import { type CatalogueConnector, CONNECTORS, type KeyRow, secretLabelFromName } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
 
 // Words for Conexiones › Claves (docs/plans/ongoing/secrets-from-the-app.md).
@@ -70,4 +70,26 @@ export function keyMaker(maker: string | null, ...texts: string[]): string | nul
     if (found) return found.id;
   }
   return null;
+}
+
+/** A key on Empresa › Herramientas: the service it is for, when we know it, which places it among the tools. */
+export interface ServiceKey {
+  row: KeyRow;
+  service: string;
+}
+
+/**
+ * The organisation's keys split for Herramientas: those whose maker we know (stored with it, or named in their
+ * label or name) go among the tools by that maker's name; the rest are «Otras claves», in keyRows' order.
+ */
+export function keysByService(rows: readonly KeyRow[]): { known: ServiceKey[]; other: KeyRow[] } {
+  const known: ServiceKey[] = [];
+  const other: KeyRow[] = [];
+  for (const row of rows) {
+    const maker = keyMaker(row.secret?.maker ?? null, row.secret?.label ?? secretLabelFromName(row.name), row.name);
+    const connector = maker ? (CONNECTORS as readonly CatalogueConnector[]).find((c) => c.id === maker) : undefined;
+    if (connector) known.push({ row, service: connector.name });
+    else other.push(row);
+  }
+  return { known, other };
 }

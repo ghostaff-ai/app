@@ -18,8 +18,8 @@ import { usePalette } from '@/lib/theme';
 // phone's three tabs (three-tabs.md), each with its tree under it, open only
 // under the one you are in, so moving to another closes the last (Álvaro,
 // 2026-12-17): Equipo's agents, Decisiones' trays with something waiting, and
-// Empresa's sections as its page has them (Herramientas, IA, Claves, Personas,
-// Datos). The space's name on top opens the switcher, as on top of every tab
+// Empresa's sections as its page has them (Cerebro, IA, Herramientas, Personas).
+// The space's name on top opens the switcher, as on top of every tab
 // on a phone.
 //
 // It folds to a rail of its icons (resizable-panes.md, decision 2), from the

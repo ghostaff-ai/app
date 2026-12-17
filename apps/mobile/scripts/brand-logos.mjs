@@ -51,6 +51,9 @@ const SLUGS = {
   'ai-anthropic': 'claude',
   'ai-claude': 'claude',
   'ai-vertex': 'googlecloud',
+  // A mailbox's provider (mail.ts), on its row in Empresa and its own page; any other mailbox is an envelope.
+  'mail-gmail': 'gmail',
+  'mail-icloud': 'icloud',
 };
 
 // Not in simple-icons (its maker asked for it to be removed), drawn here: four squares.

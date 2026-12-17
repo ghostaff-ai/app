@@ -57,18 +57,17 @@ export type DesktopNav = 'equipo' | 'decisiones' | 'empresa';
  * page's `?seccion=`, so the sidebar can open one.
  */
 export const EMPRESA_SECTIONS = [
-  { id: 'tools', slug: 'herramientas', label: 'Herramientas' },
+  { id: 'memory', slug: 'cerebro', label: 'Cerebro' },
   { id: 'ai', slug: 'ia', label: 'IA' },
-  { id: 'keys', slug: 'claves', label: 'Claves' },
+  { id: 'tools', slug: 'herramientas', label: 'Herramientas' },
   { id: 'people', slug: 'personas', label: 'Personas' },
-  { id: 'data', slug: 'datos', label: 'Datos' },
 ] as const;
 
 export type EmpresaSection = (typeof EMPRESA_SECTIONS)[number]['id'];
 
 /** The section a `?seccion=` names; the first one for none or an unknown one. */
 export const empresaSectionOf = (slug: string | string[] | undefined): EmpresaSection =>
-  EMPRESA_SECTIONS.find((s) => s.slug === slug)?.id ?? 'tools';
+  EMPRESA_SECTIONS.find((s) => s.slug === slug)?.id ?? 'memory';
 
 /** A list that stays beside the item it opened. */
 export type DesktopList = 'connections';
@@ -88,12 +87,12 @@ const TEAM_DETAILS = new Set(['chat', 'conversacion', 'agente', 'acceso', 'herra
 const TEAM_PAGES = new Set(['nuevo-agente', 'importar-chat']);
 // Empresa's pages, by the section of its page they open from.
 const EMPRESA_PAGES = new Map<string, EmpresaSection>([
-  ['memoria', 'data'],
-  ['registro', 'data'],
-  ['externos', 'data'],
-  ['editar', 'data'],
-  ['preguntas', 'data'],
-  ['claves-lectura', 'keys'],
+  ['memoria', 'memory'],
+  ['registro', 'memory'],
+  ['externos', 'memory'],
+  ['editar', 'memory'],
+  ['preguntas', 'memory'],
+  ['claves-lectura', 'tools'],
 ]);
 
 /**
@@ -117,12 +116,12 @@ export function desktopSection(
   if (first === 'bandeja') return at('decisiones', second ?? null);
   // A file of the memory opens from the memory's list or from a reply's link (business-brain.md);
   // Cerebro's notes and the whole record open from its home (agent-memory.md decision 10).
-  if (first === 'memoria' || first === 'archivos' || first === 'cerebro') return at('empresa', 'data');
+  if (first === 'memoria' || first === 'archivos' || first === 'cerebro') return at('empresa', 'memory');
   if (first === 'invitar') return at('empresa', 'people');
   if (first === 'empresa') {
     if (!second) return at('empresa', empresaSectionOf(seccion));
     if (second === 'conexiones') {
-      const sub = third === 'ia' ? 'ai' : third === 'clave' ? 'keys' : 'tools';
+      const sub = third === 'ia' ? 'ai' : 'tools';
       // «Añadir conexión» is the whole catalogue, a page of its own.
       if (third === 'anadir') return at('empresa', sub);
       return at('empresa', sub, 'connections', third ?? null);

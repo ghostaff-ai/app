@@ -56,7 +56,7 @@ describe('Sidebar', () => {
     expect(screen.queryByTestId('sidebar-tree-equipo')).toBeNull();
     // Agents are not even read while their tree is closed.
     expect(mockAgentsFor).toHaveBeenLastCalledWith(null);
-    for (const name of ['Herramientas', 'IA', 'Claves', 'Personas', 'Datos']) expect(screen.getByText(name)).toBeTruthy();
+    for (const name of ['Cerebro', 'IA', 'Herramientas', 'Personas']) expect(screen.getByText(name)).toBeTruthy();
     expect(screen.getByTestId('sidebar-empresa-ai').props['aria-current']).toBe('page');
   });
 

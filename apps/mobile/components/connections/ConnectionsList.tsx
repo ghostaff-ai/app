@@ -273,8 +273,11 @@ const PICKS: readonly { value: AiPick; title: string; line: string }[] = [
   { value: 'most_left', title: 'La que tenga más uso libre', line: 'La suscripción con más uso por gastar antes de que se renueve.' },
 ];
 
-/** One key in Claves (here and on Empresa): its label, the agents that get it, and whether it waits, failed or is missing. */
-export function KeyListRow({ row, selected, chevron, onPress }: { row: KeyRow; selected?: boolean; chevron: boolean; onPress: () => void }) {
+/**
+ * One key in Claves (here and on Empresa): its label, the agents that get it, and whether it waits, failed or is
+ * missing. Among Empresa's tools, `said` says what it is first («Clave»).
+ */
+export function KeyListRow({ row, selected, chevron, said, onPress }: { row: KeyRow; selected?: boolean; chevron: boolean; said?: string; onPress: () => void }) {
   const label = row.secret?.label ?? secretLabelFromName(row.name);
   const users = row.agents.map((a) => a.name);
   const flag = !row.secret ? 'Falta' : row.secret.pendingAt ? 'Por aprobar' : row.secret.status === 'missing' ? 'Revisar' : null;
@@ -283,7 +286,7 @@ export function KeyListRow({ row, selected, chevron, onPress }: { row: KeyRow; s
       testID={`key-${row.name}`}
       leading={<KeyLogo maker={row.secret?.maker ?? null} name={label} keyName={row.name} size={36} />}
       title={label}
-      subtitle={users.length ? namesList(users) : 'Ningún agente la usa'}
+      subtitle={[said, users.length ? namesList(users) : 'Ningún agente la usa'].filter(Boolean).join(' · ')}
       trailing={flag ? <Text className={`text-footnote font-medium ${flag === 'Por aprobar' ? 'text-muted' : 'text-no'}`}>{flag}</Text> : undefined}
       chevron={chevron}
       selected={selected}
