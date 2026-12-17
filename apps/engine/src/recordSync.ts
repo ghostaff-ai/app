@@ -69,6 +69,8 @@ export interface PhotoRow {
   blocks: Block[];
   /** The block it proposes, waiting for a person's answer (agent-photo.md, PR 3). */
   proposal: PhotoProposal | null;
+  /** What people put away from the app. */
+  archived: Block[];
   skipped: SkippedBlock[];
   sha: string;
   updatedAt: string;
@@ -359,7 +361,7 @@ export async function projectPhotos(store: RecordSyncStore, repo: RecordRepo, or
       if (raw === null) continue; // moved between the tree and the read: the next tick sees it
       try {
         const photo = readPhoto(raw);
-        await store.setPhoto({ orgId, agentId: a.id, blocks: photo.blocks, proposal: photo.proposal, skipped: photo.skipped, sha, updatedAt: photo.updatedAt ?? now.toISOString() });
+        await store.setPhoto({ orgId, agentId: a.id, blocks: photo.blocks, proposal: photo.proposal, archived: photo.archived, skipped: photo.skipped, sha, updatedAt: photo.updatedAt ?? now.toISOString() });
         notes.push(`${a.slug}: photo, ${photo.blocks.length} blocks${photo.skipped.length ? `, ${photo.skipped.length} skipped` : ''}`);
       } catch (e) {
         const why = (e instanceof Error ? e.message : String(e)).slice(0, 500);

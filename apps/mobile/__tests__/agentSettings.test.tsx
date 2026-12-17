@@ -155,10 +155,9 @@ describe('an agent’s sheet', () => {
   });
 
   it('opens what it keeps, with no files of a chat it doesn’t know', async () => {
-    const push = jest.requireMock('expo-router').router.push;
     await render(<AjustesDelAgente />);
-    await fireEvent.press(await screen.findByText('Metas y datos'));
-    expect(push).toHaveBeenLastCalledWith('/agente/a1');
+    await fireEvent.press(await screen.findByText('Widgets'));
+    expect(jest.requireMock('expo-router').router.dismissTo).toHaveBeenLastCalledWith('/chat/a1?ver=widgets');
     expect(screen.queryByText('Archivos')).toBeNull();
   });
 
@@ -174,12 +173,12 @@ describe('an agent’s sheet', () => {
     }
   });
 
-  it('has no «Metas y datos» on a desktop, where they stand beside the chat', async () => {
+  it('has no «Widgets» on a desktop, where they stand beside the chat', async () => {
     mockDesktop = true;
     try {
       await render(<AjustesDelAgente />);
       expect(await screen.findByText('Responde ante')).toBeOnTheScreen();
-      expect(screen.queryByText('Metas y datos')).toBeNull();
+      expect(screen.queryByText('Widgets')).toBeNull();
     } finally {
       mockDesktop = false;
     }

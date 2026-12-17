@@ -27,13 +27,14 @@ export const FOLDED_PANE_WIDTH = 28;
 
 /**
  * An agent's desk and its chat side by side (sede-and-trays.md, decision 2),
- * which drag wider and fold (resizable-panes.md). Sizes in pixels unless a
+ * which drag wider and fold (resizable-panes.md). The chat is the wider one. Sizes in pixels unless a
  * string says otherwise; the browser remembers the layout under `storageId`.
  */
 export const DESK_PANES = {
-  storageId: 'ghostaff.layout.desk',
+  // «desk2» since the chat became the wider of the two (2026-12-17): a layout remembered before starts again.
+  storageId: 'ghostaff.layout.desk2',
   desk: { id: 'desk', minSize: 320 },
-  chat: { id: 'chat', defaultSize: 460, minSize: 360 },
+  chat: { id: 'chat', defaultSize: '55%', minSize: 360 },
 } as const;
 
 /**

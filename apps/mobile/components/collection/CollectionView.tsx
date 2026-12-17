@@ -1,6 +1,8 @@
 import { type Collection, type CollectionItem, filterValues, passesFilters } from '@ghostaff/shared';
 import { useMemo, useState } from 'react';
-import { Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Linking, Modal, Pressable, Text, View } from 'react-native';
+import { SideScroll } from '@/components/SideScroll';
+import { ModalTouch } from '@/components/ModalTouch';
 import { Chip, ErrorText, Pill } from '@/components/ui';
 import type { CollectionMoveDone, useCollections } from '@/lib/hooks/useCollections';
 
@@ -72,7 +74,7 @@ export function CollectionView({
       {collection.explanation ? <Text className="ml-1 mt-0.5 text-footnote text-muted">{collection.explanation}</Text> : null}
 
       {filters.map((f) => (
-        <ScrollView key={f.key} horizontal showsHorizontalScrollIndicator={false} className="mt-3" contentContainerClassName="items-center gap-2 px-1">
+        <SideScroll key={f.key} showsHorizontalScrollIndicator={false} className="mt-3" contentContainerClassName="items-center gap-2 px-1">
           <Text className="mr-1 text-footnote text-muted">{capitalised(f.key)}</Text>
           {f.values.map((v) => (
             <Chip
@@ -90,25 +92,25 @@ export function CollectionView({
               }
             />
           ))}
-        </ScrollView>
+        </SideScroll>
       ))}
 
       {board ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator className="mt-3" contentContainerClassName="gap-3 pb-2">
+        <SideScroll showsHorizontalScrollIndicator className="mt-3" contentContainerClassName="gap-3 pb-2">
           {collection.stages.map((s) => (
             <View key={s.id} testID={`column-${s.id}`} className="w-64 rounded-2xl bg-sunk p-2">
               <StageHeader name={s.name} count={byStage.get(s.id)!.length} explanation={s.explanation} />
               <Items items={byStage.get(s.id)!} tappable={tappable} onOpen={setOpen} />
             </View>
           ))}
-        </ScrollView>
+        </SideScroll>
       ) : (
         <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-3" contentContainerClassName="gap-2 px-1" accessibilityRole="radiogroup">
+          <SideScroll showsHorizontalScrollIndicator={false} className="mt-3" contentContainerClassName="gap-2 px-1" accessibilityRole="radiogroup">
             {collection.stages.map((s) => (
               <Chip key={s.id} testID={`stage-${s.id}`} label={`${s.name} · ${byStage.get(s.id)!.length}`} on={s.id === current} onPress={() => setStage(s.id)} />
             ))}
-          </ScrollView>
+          </SideScroll>
           <View className="mt-3">
             <Items key={current} items={byStage.get(current)!} tappable={tappable} onOpen={setOpen} empty="Nada en esta fase." />
           </View>
@@ -219,44 +221,46 @@ function MoveSheet({
   const link = item?.content.link ?? null;
   return (
     <Modal visible={!!item} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable accessibilityLabel="Cerrar" onPress={onClose} className="flex-1 items-center justify-end bg-black/40 px-4 pb-8 md:justify-center">
-        {item ? (
-          <Pressable testID="collection-move-sheet" onPress={() => {}} className="w-full max-w-sm rounded-3xl bg-raised p-2">
-            <Text className="px-3 pb-1 pt-2 text-footnote text-muted" numberOfLines={2}>
-              {item.content.title}
-            </Text>
-            {canMove ? (
-              <>
-                <Text className="px-3 pb-1 pt-2 text-footnote font-semibold text-ink">Mover a…</Text>
-                {collection.stages
-                  .filter((s) => s.id !== item.stage)
-                  .map((s) => (
-                    <Pressable key={s.id} testID={`move-to-${s.id}`} accessibilityRole="button" onPress={() => onMove(item, s.id)} className="min-h-11 justify-center rounded-xl px-3 active:bg-sunk">
-                      <Text className="text-base text-ink">{s.name}</Text>
-                    </Pressable>
-                  ))}
-              </>
-            ) : null}
-            {link ? (
-              <Pressable
-                testID="collection-open-link"
-                accessibilityRole="link"
-                accessibilityHint={link}
-                onPress={() => {
-                  onClose();
-                  void Linking.openURL(link);
-                }}
-                className="min-h-11 justify-center rounded-xl px-3 active:bg-sunk"
-              >
-                <Text className="text-base text-accent">Abrir enlace</Text>
+      <ModalTouch>
+        <Pressable accessibilityLabel="Cerrar" onPress={onClose} className="flex-1 items-center justify-end bg-black/40 px-4 pb-8 md:justify-center">
+          {item ? (
+            <Pressable testID="collection-move-sheet" onPress={() => {}} className="w-full max-w-sm rounded-3xl bg-raised p-2">
+              <Text className="px-3 pb-1 pt-2 text-footnote text-muted" numberOfLines={2}>
+                {item.content.title}
+              </Text>
+              {canMove ? (
+                <>
+                  <Text className="px-3 pb-1 pt-2 text-footnote font-semibold text-ink">Mover a…</Text>
+                  {collection.stages
+                    .filter((s) => s.id !== item.stage)
+                    .map((s) => (
+                      <Pressable key={s.id} testID={`move-to-${s.id}`} accessibilityRole="button" onPress={() => onMove(item, s.id)} className="min-h-11 justify-center rounded-xl px-3 active:bg-sunk">
+                        <Text className="text-base text-ink">{s.name}</Text>
+                      </Pressable>
+                    ))}
+                </>
+              ) : null}
+              {link ? (
+                <Pressable
+                  testID="collection-open-link"
+                  accessibilityRole="link"
+                  accessibilityHint={link}
+                  onPress={() => {
+                    onClose();
+                    void Linking.openURL(link);
+                  }}
+                  className="min-h-11 justify-center rounded-xl px-3 active:bg-sunk"
+                >
+                  <Text className="text-base text-accent">Abrir enlace</Text>
+                </Pressable>
+              ) : null}
+              <Pressable accessibilityRole="button" onPress={onClose} className="mt-1 min-h-11 items-center justify-center rounded-xl active:bg-sunk">
+                <Text className="text-base font-semibold text-ink">Cancelar</Text>
               </Pressable>
-            ) : null}
-            <Pressable accessibilityRole="button" onPress={onClose} className="mt-1 min-h-11 items-center justify-center rounded-xl active:bg-sunk">
-              <Text className="text-base font-semibold text-ink">Cancelar</Text>
             </Pressable>
-          </Pressable>
-        ) : null}
-      </Pressable>
+          ) : null}
+        </Pressable>
+      </ModalTouch>
     </Modal>
   );
 }

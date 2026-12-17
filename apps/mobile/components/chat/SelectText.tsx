@@ -1,5 +1,6 @@
 import { Modal, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ModalTouch } from '@/components/ModalTouch';
 import { CloseButton } from '@/components/CloseButton';
 import { useColorVars } from '@/lib/theme';
 
@@ -11,7 +12,9 @@ import { useColorVars } from '@/lib/theme';
 export function SelectText({ text, onClose }: { text: string | null; onClose: () => void }) {
   return (
     <Modal visible={text !== null} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
-      {text !== null ? <Page text={text} onClose={onClose} /> : null}
+      <ModalTouch>
+        {text !== null ? <Page text={text} onClose={onClose} /> : null}
+      </ModalTouch>
     </Modal>
   );
 }

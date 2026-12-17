@@ -2,18 +2,21 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
-import { interviewLine, isWayKey, shortNext, soonest } from '@ghostaff/shared';
+import { interviewLine, isWayKey, messageText, shortNext, soonest } from '@ghostaff/shared';
 import { agentJob, decideAction, offerInterview, undoSettingChange } from '@ghostaff/shared/services';
 import { AgentPage } from '@/components/agent/AgentPage';
+import { type SwapHandle, SwapPanes, type SwapSide } from '@/components/agent/SwapPanes';
+import { OtherSideBar } from '@/components/chat/OtherSideBar';
 import { Wallpaper } from '@/components/chat/Wallpaper';
 import { ChatList } from '@/components/chat/ChatList';
 import { Composer, ReadOnlyComposer } from '@/components/chat/Composer';
 import { MessageView } from '@/components/chat/Message';
-import { Clock, Icon, MagnifyingGlass } from '@/components/icons';
+import { ChartLineUp, ChatsCircle, Clock, Icon, MagnifyingGlass } from '@/components/icons';
 import { Button, Loading, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { ChatSearch } from '@/components/chat/ChatSearch';
-import { agentIdsNamed, typingLine } from '@/lib/chat';
+import { agentIdsNamed, firstLine, typingLine } from '@/lib/chat';
+import { useAgentOverview } from '@/lib/hooks/useAgentOverview';
 import { useAccountAsks } from '@/lib/hooks/useAccountAsks';
 import { ChatAgentContext } from '@/lib/chatAgent';
 import { useAgents } from '@/lib/hooks/useAgents';
@@ -30,7 +33,7 @@ import { type WayInControls } from '@/components/chat/WayInCard';
 import { WAY_SCREENS } from '@/lib/waysIn';
 import { shouldOfferInterview } from '@/lib/interviewOffer';
 import { draftKey } from '@/lib/drafts';
-import { KeyboardColumn } from '@/lib/keyboard';
+import { dismissKeyboard, KeyboardColumn } from '@/lib/keyboard';
 import { DESK_PANES, useIsDesktop } from '@/lib/layout';
 import { Pane, PaneGroup, PaneHandle } from '@/components/desktop/Panes';
 import { agentAtWork } from '@/components/chat/working/steps';
@@ -50,7 +53,8 @@ import { usePalette } from '@/lib/theme';
 // WhatsApp group's does its info: its settings, its desk, who is in the chat. The mic sends voice notes (voice.md), here only: no engine, no mic.
 // The clock on the right is the agent's routines (agent-routines.md): an
 // outline when the person has none with it, the next one's day and hour
-// when they do; it opens them.
+// when they do (the time itself only on a desktop); it opens them.
+// On a phone its widgets are the chat's other side, a swipe away (SwapPanes) or on the chart beside them.
 
 // Spaces whose interview Dirección was asked to offer in this app session (direccion-goes-after-you.md):
 // once, whatever came of it; the engine also offers it only once.
@@ -94,14 +98,19 @@ function PushAsk({ onAnswered }: { onAnswered: () => void }) {
 
 export default function Chat() {
   // `m`: a message to open the chat at, from a card's «Ver en el chat» (card-screen.md, PR 4).
-  const { agent: agentId, m: openAt } = useLocalSearchParams<{ agent: string; m?: string }>();
+  // `ver=widgets`: the agent's widgets rather than its chat, on a phone.
+  const { agent: agentId, m: openAt, ver } = useLocalSearchParams<{ agent: string; m?: string; ver?: string }>();
   const { session } = useAuth();
   const { active } = useActiveOrg();
   const orgId = active?.id ?? null;
+  const desktop = useIsDesktop();
+  const [side, setSide] = useState<SwapSide>(ver === 'widgets' ? 'widgets' : 'chat');
+  // On a phone the widgets hide the chat: what arrives in it meanwhile isn't read, and its push shows.
+  const onWidgets = !desktop && side === 'widgets';
   const { items: agents, loading: agentsLoading, reload: reloadAgents } = useAgents(orgId);
   const { members } = useMembers(orgId);
   const { levels, loading: levelsLoading } = useMyLevels(orgId);
-  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFile, stop, loading, error, send, sendVoice, retryTranscript } = useAgentChat(orgId, agentId ?? null, openAt);
+  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFile, stop, loading, error, send, sendVoice, retryTranscript } = useAgentChat(orgId, agentId ?? null, openAt, onWidgets);
   const [actionError, setActionError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const jump = useRef<((id: string) => void) | null>(null);
@@ -113,19 +122,41 @@ export default function Chat() {
   // its own a long name or subtitle pushes the clock off a 375-px screen, so the
   // title gets the screen's width (the chat's pane on a desktop) less the back
   // arrow and what the icons really take.
-  const desktop = useIsDesktop();
   const { width: windowWidth } = useWindowDimensions();
   const [screenWidth, setScreenWidth] = useState<number | null>(null);
   const [rightWidth, setRightWidth] = useState(88);
   const titleMax = Math.max(96, Math.min(260, (screenWidth ?? windowWidth) - HEADER_START_BACK - rightWidth - 16));
   const engine = useEngine();
+  const overview = useAgentOverview(orgId, agentId);
+  const [hiddenSince, setHiddenSince] = useState<number | null>(ver === 'widgets' ? Date.now() : null);
+  const swap = useRef<SwapHandle>(null);
+  const onSide = useCallback((next: SwapSide) => {
+    setSide(next);
+    setHiddenSince(next === 'widgets' ? Date.now() : null);
+    if (next === 'widgets') void dismissKeyboard();
+  }, []);
+  // The same screen asked again for its widgets, as its sheet's row does.
+  useEffect(() => {
+    if (ver !== 'widgets') return;
+    swap.current?.go('widgets');
+    // Asked for once: without this, asking again after going back to the chat would change nothing.
+    router.setParams({ ver: undefined });
+  }, [ver]);
+  const [focused, setFocused] = useState(true);
   // While this chat is on screen, a push for its reply isn't shown.
   const { permission, setOnScreen } = usePush();
   useFocusEffect(
     useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, []),
+  );
+  useFocusEffect(
+    useCallback(() => {
+      if (onWidgets) return;
       setOnScreen(`/chat/${agentId}`);
       return () => setOnScreen(null);
-    }, [agentId, setOnScreen]),
+    }, [agentId, onWidgets, setOnScreen]),
   );
 
   // Asking for notifications: after the first message sent in this session, if the policy allows.
@@ -320,6 +351,16 @@ export default function Chat() {
           />
         )}
         <ChatError text={error ?? actionError} />
+        {!desktop && canTalk && overview.photo?.proposal ? (
+          <OtherSideBar
+            testID="widget-proposal-bar"
+            icon={ChartLineUp}
+            lead="Te propone un widget"
+            text={overview.photo.proposal.title}
+            hint="Lo abre para añadirlo o no"
+            onPress={() => swap.current?.go('widgets')}
+          />
+        ) : null}
         {showPushAsk ? <PushAsk onAnswered={() => setAsked(true)} /> : null}
         {canTalk ? (
           <Composer
@@ -344,11 +385,19 @@ export default function Chat() {
     </ChatAgentContext.Provider>
   );
 
+  const desk = <AgentPage agent={agent} level={levels[agent.id]} overview={overview} messages={messages} send={sendAndNote} chatError={desktop ? null : error} refreshKey={lastKey} />;
+  const waits = !!overview.photo?.proposal && canTalk;
+  // What the agent said while the chat was hidden: why it can't make a widget, for one.
+  const answered = onWidgets && lastMessage?.authorKind === 'agent' && lastMessage.state !== 'working' && !!hiddenSince && Date.parse(lastMessage.createdAt) > hiddenSince ? lastMessage : null;
+  const answeredText = answered ? firstLine(messageText(answered.parts)) || 'Míralo en el chat' : '';
+
   return (
     <View className="flex-1 flex-row bg-surface" onLayout={(e) => setScreenWidth(Math.round(e.nativeEvent.layout.width))}>
       <Stack.Screen
         options={{
           title: agent.name,
+          // iOS 26 goes back from a swipe anywhere; here a swipe swaps the chat and the widgets. Its edge still goes back.
+          fullScreenGestureEnabled: false,
           headerTitle: () => {
             const subtitle = typingNow ?? atWork ?? interviewing ?? agentSubtitle(agent, desktop);
             const title = (
@@ -384,9 +433,24 @@ export default function Chat() {
           },
           headerRight: () => (
             <View className="flex-row items-center" onLayout={(e) => setRightWidth(Math.ceil(e.nativeEvent.layout.width))}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Buscar en el chat" onPress={() => setSearching(true)} hitSlop={6} className="min-h-11 min-w-11 items-center justify-center active:opacity-60">
-                <Icon icon={MagnifyingGlass} size={22} color={palette.ink} />
-              </Pressable>
+              {desktop ? null : (
+                <Pressable
+                  testID="chat-swap"
+                  accessibilityRole="button"
+                  accessibilityLabel={onWidgets ? 'Ver el chat' : waits ? 'Ver sus widgets. Te propone uno' : 'Ver sus widgets'}
+                  onPress={() => swap.current?.go(onWidgets ? 'chat' : 'widgets')}
+                  hitSlop={6}
+                  className="min-h-11 min-w-11 items-center justify-center active:opacity-60"
+                >
+                  <Icon icon={onWidgets ? ChatsCircle : ChartLineUp} size={22} color={palette.ink} />
+                  {waits && !onWidgets ? <View className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-waiting" /> : null}
+                </Pressable>
+              )}
+              {onWidgets ? null : (
+                <Pressable accessibilityRole="button" accessibilityLabel="Buscar en el chat" onPress={() => setSearching(true)} hitSlop={6} className="min-h-11 min-w-11 items-center justify-center active:opacity-60">
+                  <Icon icon={MagnifyingGlass} size={22} color={palette.ink} />
+                </Pressable>
+              )}
               {showClock ? (
                 <Pressable
                   testID="chat-routines"
@@ -398,7 +462,8 @@ export default function Chat() {
                   className="min-h-11 min-w-11 flex-row items-center justify-center px-2.5 active:opacity-60"
                 >
                   <Icon icon={Clock} size={22} color={nextLabel ? palette.ink : palette.muted} weight={nextLabel ? 'regular' : 'light'} />
-                  {nextLabel ? <Text className="ml-1 text-footnote font-medium text-ink">{nextLabel}</Text> : null}
+                  {/* On a phone the title needs the room: the filled clock says there is one, and the label reads its hour. */}
+                  {nextLabel && desktop ? <Text className="ml-1 text-footnote font-medium text-ink">{nextLabel}</Text> : null}
                 </Pressable>
               ) : null}
             </View>
@@ -408,7 +473,7 @@ export default function Chat() {
       {desktop ? (
         <PaneGroup storageId={DESK_PANES.storageId}>
           <Pane {...DESK_PANES.desk} folds>
-            <AgentPage agent={agent} level={levels[agent.id]} refreshKey={lastKey} />
+            {desk}
           </Pane>
           <PaneHandle before={DESK_PANES.desk.id} after={DESK_PANES.chat.id} />
           <Pane {...DESK_PANES.chat} folds keepPixelSize testID="chat-column" className="bg-chat">
@@ -416,9 +481,25 @@ export default function Chat() {
           </Pane>
         </PaneGroup>
       ) : (
-        <View testID="chat-column" className="flex-1 bg-chat">
-          {chatBody}
-        </View>
+        <SwapPanes
+          ref={swap}
+          side={side}
+          onSide={onSide}
+          focused={focused}
+          widgets={
+            <View className="flex-1 bg-surface">
+              {desk}
+              {answered ? (
+                <OtherSideBar testID="answered-bar" icon={ChatsCircle} lead={`${agent.name} te ha contestado`} text={answeredText} hint="Vuelve al chat" onPress={() => swap.current?.go('chat')} />
+              ) : null}
+            </View>
+          }
+          chat={
+            <View testID="chat-column" className="flex-1 bg-chat">
+              {chatBody}
+            </View>
+          }
+        />
       )}
     </View>
   );

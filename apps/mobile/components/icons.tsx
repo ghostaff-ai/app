@@ -7,6 +7,7 @@ import { usePalette } from '@/lib/theme';
 // SF Symbols and Material Symbols stay inside the native tabs.
 
 export { AppWindowIcon as AppWindow } from 'phosphor-react-native/src/icons/AppWindow';
+export { ArchiveIcon as Archive } from 'phosphor-react-native/src/icons/Archive';
 export { ArrowDownIcon as ArrowDown } from 'phosphor-react-native/src/icons/ArrowDown';
 export { ArrowsClockwiseIcon as ArrowsClockwise } from 'phosphor-react-native/src/icons/ArrowsClockwise';
 export { ArrowUpIcon as ArrowUp } from 'phosphor-react-native/src/icons/ArrowUp';

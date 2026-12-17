@@ -1,5 +1,5 @@
-import { isMap as isYamlMap, isSeq, parse, parseDocument } from 'yaml';
-import { type Block, BLOCK_LIMITS, blockTitle } from '../blocks';
+import { isMap as isYamlMap, isNode, isSeq, parse, parseDocument } from 'yaml';
+import { type Block, BLOCK_LIMITS, type BlockKind, blockTitle } from '../blocks';
 import { PHOTO_LIMITS, type PhotoProposal, type SkippedBlock } from '../photo';
 import { blockTypesFormat, optText, readBlock, readBlocks } from './blocks';
 
@@ -19,6 +19,8 @@ export interface ReadPhoto {
   proposal: PhotoProposal | null;
   /** `descartadas`: the titles people turned down, which the agent doesn't propose again. */
   declined: string[];
+  /** `archivados`: the blocks people put away, kept whole so they can come back. */
+  archived: Block[];
   /** Blocks it could not draw; a proposal it could not draw has index -1. */
   skipped: SkippedBlock[];
   /** `actualizado`, as an ISO instant, when the file says it. */
@@ -31,12 +33,20 @@ const isMap = (v: unknown): v is Map => !!v && typeof v === 'object' && !Array.i
 
 const sameTitle = (a: string, b: string) => a.trim().toLocaleLowerCase('es') === b.trim().toLocaleLowerCase('es');
 
+const bytesOf = (s: string) => new TextEncoder().encode(s).length;
+
+const TOO_BIG = `el fichero pasa de ${PHOTO_LIMITS.fileBytes / 1000} KB`;
+
+/** The file as a person's change leaves it. Lines stay as long as the agent wrote them: wrapped, a list of numbers takes half as much again. */
+const written = (doc: ReturnType<typeof parseDocument>) => doc.toString({ lineWidth: 0, flowCollectionPadding: false });
+
 /** `propuesta`: one block and why, or why it can't be shown. */
-function readProposal(p: unknown, blocks: Block[], declined: string[]): PhotoProposal {
+function readProposal(p: unknown, blocks: Block[], declined: string[], archived: Block[]): PhotoProposal {
   if (!isMap(p)) throw new Error('debe ser un mapa con motivo y bloque');
   const block = readBlock(p.bloque);
   const title = blockTitle(block);
   if (declined.some((d) => sameTitle(d, title))) throw new Error(`«${title}» ya lo descartaron`);
+  if (archived.some((b) => sameTitle(blockTitle(b), title))) throw new Error(`«${title}» lo archivaron`);
   if (blocks.some((b) => sameTitle(blockTitle(b), title))) throw new Error(`ya hay un bloque «${title}»`);
   if (blocks.length >= PHOTO_LIMITS.blocks) throw new Error(`la foto ya tiene ${PHOTO_LIMITS.blocks} bloques`);
   return { title, why: optText(p.motivo, 'motivo'), block };
@@ -47,7 +57,7 @@ function readProposal(p: unknown, blocks: Block[], declined: string[]): PhotoPro
  * too big, no `bloques`): the sync then keeps the last good photo. A bad block is skipped and named.
  */
 export function readPhoto(raw: string): ReadPhoto {
-  if (new TextEncoder().encode(raw).length > PHOTO_LIMITS.fileBytes) throw new Error(`el fichero pasa de ${PHOTO_LIMITS.fileBytes / 1000} KB`);
+  if (bytesOf(raw) > PHOTO_LIMITS.fileBytes) throw new Error(TOO_BIG);
   let data: unknown;
   try {
     data = parse(raw);
@@ -61,16 +71,18 @@ export function readPhoto(raw: string): ReadPhoto {
   else if (typeof data.actualizado === 'string' && !Number.isNaN(Date.parse(data.actualizado))) updatedAt = new Date(data.actualizado).toISOString();
 
   const { blocks, skipped } = readBlocks(data.bloques, PHOTO_LIMITS.blocks);
+  // One put away that can't be drawn is simply not offered back: nobody is looking at it.
+  const archived = Array.isArray(data.archivados) ? readBlocks(data.archivados, PHOTO_LIMITS.archived).blocks : [];
   const declined = Array.isArray(data.descartadas) ? data.descartadas.filter((d): d is string => typeof d === 'string') : [];
   let proposal: PhotoProposal | null = null;
   if (data.propuesta !== undefined && data.propuesta !== null) {
     try {
-      proposal = readProposal(data.propuesta, blocks, declined);
+      proposal = readProposal(data.propuesta, blocks, declined, archived);
     } catch (e) {
       skipped.push({ index: -1, reason: `la propuesta: ${e instanceof Error ? e.message : String(e)}` });
     }
   }
-  return { blocks, proposal, declined, skipped, updatedAt };
+  return { blocks, proposal, declined, archived, skipped, updatedAt };
 }
 
 /** How a photo is written, for any agent: its format and its blocks. Spanish, as every prompt the agents read. */
@@ -80,6 +92,7 @@ export function photoFormat(): string[] {
     ...blockTypesFormat(),
     `Hasta ${PHOTO_LIMITS.blocks} bloques.`,
     'Nunca inventes una cifra: si no la tienes, no la pongas. Cambia qué bloques hay solo cuando te lo pidan o lo hayan aceptado.',
+    'En `archivados` están los bloques que una persona ha archivado desde la app: déjalos como están, no los actualices ni los vuelvas a poner o a proponer. Si te piden recuperar uno, pásalo a `bloques`.',
     ...proposalFormat(),
   ];
 }
@@ -127,7 +140,54 @@ export function answerProposal(raw: string, title: string, answer: ProposalAnswe
     } else doc.set('descartadas', [read.proposal.title]);
   }
   doc.delete('propuesta');
-  return doc.toString();
+  return written(doc);
+}
+
+/** What a person does with a block from the app: puts it away, or brings it back. */
+export type BlockMove = 'archive' | 'restore';
+
+/** Which block the person touched: two may share a title (a figure and its series), not a title and a kind. */
+export interface BlockRef {
+  title: string;
+  kind: BlockKind;
+}
+
+/**
+ * Moves one block between `bloques` and `archivados`, whole, keeping the rest of the file as the agent wrote
+ * it. Throws, saying why, in Spanish.
+ */
+export function moveBlock(raw: string, ref: BlockRef, move: BlockMove): string {
+  const read = readPhoto(raw);
+  const doc = parseDocument(raw);
+  const [from, to] = move === 'archive' ? ['bloques', 'archivados'] : ['archivados', 'bloques'];
+  const source = doc.get(from, true);
+  const at = isSeq(source)
+    ? source.items.findIndex((item) => {
+        try {
+          const b = readBlock(isNode(item) ? item.toJS(doc) : item);
+          return b.kind === ref.kind && sameTitle(blockTitle(b), ref.title);
+        } catch {
+          return false; // a block that can't be drawn was never on screen to touch
+        }
+      })
+    : -1;
+  if (!isSeq(source) || at < 0) throw new Error(`«${ref.title}» ya no está ahí`);
+  if (move === 'restore' && read.blocks.length + read.skipped.filter((s) => s.index >= 0).length >= PHOTO_LIMITS.blocks) {
+    throw new Error(`ya hay ${PHOTO_LIMITS.blocks} widgets, el máximo: archiva otro antes`);
+  }
+  const [block] = source.items.splice(at, 1);
+  if (!isSeq(doc.get(to, true))) doc.set(to, doc.createNode([]));
+  const target = doc.get(to, true);
+  if (!isSeq(target)) throw new Error('el fichero no tiene la forma esperada');
+  target.flow = false;
+  target.items.push(block);
+  if (move === 'archive') {
+    while (target.items.length > PHOTO_LIMITS.archived) target.items.shift();
+    while (target.items.length > 1 && bytesOf(written(doc)) > PHOTO_LIMITS.bytesWithArchived) target.items.shift();
+  }
+  const out = written(doc);
+  if (bytesOf(out) > PHOTO_LIMITS.fileBytes) throw new Error(TOO_BIG);
+  return out;
 }
 
 /**
@@ -141,5 +201,6 @@ export function photoGuide(slug: string): string {
     ...photoFormat(),
     'Un bloque mal escrito no se ve; el resto sí. Actualiza sus datos en cada ejecución con lo que te dan tus conexiones.',
     'Si aún no tienes foto (el fichero no existe), no te la hagas por tu cuenta: créala con `bloques: []` y, en `propuesta`, lo primero que mostrarías en ella. Cuando la acepten o la descarten, propón la siguiente.',
+    'Si te piden en el chat un widget, un gráfico o un bloque nuevo, o cambiar uno que ya tienes, hazlo directamente en `bloques` en esa misma ejecución y dilo en una frase. Si no tienes el dato, dilo y no inventes nada.',
   ].join('\n');
 }

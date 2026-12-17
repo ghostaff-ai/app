@@ -21,6 +21,7 @@ const photo = (blocks: Block[], extra: Partial<AgentPhoto> = {}): AgentPhoto => 
   agentId: 'a',
   blocks,
   proposal: null,
+  archived: [],
   skipped: [],
   updatedAt: '2026-11-27T08:12:00Z',
   error: null,
@@ -60,7 +61,7 @@ describe('PhotoView', () => {
 
   it('says when blocks could not be drawn, and when its last file could not be read', async () => {
     await render(<PhotoView agentName="Producto" photo={photo([figure('A', 1)], { skipped: [{ index: 1, reason: 'x' }], error: 'no es YAML válido' })} />);
-    expect(screen.getByText(/Un bloque no se puede dibujar/)).toBeOnTheScreen();
+    expect(screen.getByText(/Un widget no se puede dibujar/)).toBeOnTheScreen();
     expect(screen.getByText(/no es YAML válido/)).toBeOnTheScreen();
   });
 

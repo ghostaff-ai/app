@@ -2,6 +2,7 @@ import type { DocumentPart } from '@ghostaff/shared';
 import { fileUrl } from '@ghostaff/shared/services';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, Text, View } from 'react-native';
+import { ModalTouch } from '@/components/ModalTouch';
 import { Icon, X } from '@/components/icons';
 import { extensionOf, sizeLabel } from '@/lib/attach';
 import { openFile } from '@/lib/openFile';
@@ -49,12 +50,14 @@ function Photo({ part }: { part: DocumentPart }) {
         {url ? <Image source={{ uri: url }} style={{ width, height }} resizeMode="cover" /> : <ActivityIndicator style={{ flex: 1 }} color={c.muted} />}
       </Pressable>
       <Modal visible={full} transparent animationType="fade" onRequestClose={() => setFull(false)}>
-        <View style={themed} className="flex-1 bg-black">
-          <Pressable accessibilityRole="button" accessibilityLabel="Cerrar la foto" onPress={() => setFull(false)} className="absolute right-4 top-12 z-10 h-11 w-11 items-center justify-center rounded-full bg-black/60">
-            <Icon icon={X} size={22} color="#ffffff" />
-          </Pressable>
-          {url ? <Image source={{ uri: url }} style={{ flex: 1 }} resizeMode="contain" accessibilityLabel={part.name} /> : null}
-        </View>
+        <ModalTouch>
+          <View style={themed} className="flex-1 bg-black">
+            <Pressable accessibilityRole="button" accessibilityLabel="Cerrar la foto" onPress={() => setFull(false)} className="absolute right-4 top-12 z-10 h-11 w-11 items-center justify-center rounded-full bg-black/60">
+              <Icon icon={X} size={22} color="#ffffff" />
+            </Pressable>
+            {url ? <Image source={{ uri: url }} style={{ flex: 1 }} resizeMode="contain" accessibilityLabel={part.name} /> : null}
+          </View>
+        </ModalTouch>
       </Modal>
     </>
   );

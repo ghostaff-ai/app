@@ -16,7 +16,7 @@ export function Pane({
   className,
   children,
 }: {
-  defaultSize?: number;
+  defaultSize?: number | `${number}%`;
   minSize: number;
   maxSize?: number | string;
   keepPixelSize?: boolean;

@@ -29,6 +29,7 @@ import { useAvatars, usePhotoUrl } from '@/lib/avatars';
 import { emojiOnly, firstLink, personColour, timeOf } from '@/lib/chat';
 import type { GuideControls } from '@/lib/hooks/useGuideCards';
 import { useChatAgent } from '@/lib/chatAgent';
+import { useSwapDrag } from '@/components/agent/SwapPanes';
 import type { GhostId } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
 
@@ -372,16 +373,22 @@ function ReactionChips({ chips, onPress }: { chips: Array<{ emoji: string; count
 
 /** How far a message is swiped before letting go replies to it. */
 const REPLY_AT = 60;
+/** Where the message stops following the finger: on a phone, from here the agent's widgets come in (SwapPanes)... */
+const REPLY_MAX = 80;
+/** ...and from here letting go stays on them instead of replying. */
+const SWAP_AT = 150;
 
 /**
  * Swipe a message right to reply to it, as in WhatsApp: it follows the finger, an arrow shows, and past a
  * point it replies. The phone ticks the moment the swipe crosses that point (and again if it comes back
- * and crosses once more), so the hand knows before letting go.
+ * and crosses once more), so the hand knows before letting go. Carried further in an agent's chat on a phone,
+ * the same swipe brings its widgets instead of replying, with a tick of its own.
  */
 function SwipeToReply({ children, onReply }: { children: ReactNode; onReply: () => void }) {
   const c = usePalette();
   const x = useRef(new Animated.Value(0)).current;
   const armed = useRef(false);
+  const swap = useSwapDrag();
   const pan = useMemo(
     () => {
       const back = () => {
@@ -390,20 +397,28 @@ function SwipeToReply({ children, onReply }: { children: ReactNode; onReply: () 
       };
       return PanResponder.create({
         onMoveShouldSetPanResponder: (_, g) => g.dx > 12 && Math.abs(g.dy) < 10,
+        // The panes around it ask for the same swipe on every move: it is the message's until let go.
+        onPanResponderTerminationRequest: () => false,
         onPanResponderMove: (_, g) => {
-          x.setValue(Math.max(0, Math.min(80, g.dx)));
+          x.setValue(Math.max(0, Math.min(REPLY_MAX, g.dx)));
+          swap?.drag(Math.max(0, g.dx - REPLY_MAX));
           const past = g.dx > REPLY_AT;
           if (past && !armed.current) selection();
           armed.current = past;
         },
         onPanResponderRelease: (_, g) => {
-          if (g.dx > REPLY_AT) onReply();
+          const swapped = !!swap && g.dx > SWAP_AT;
+          swap?.end(swapped);
+          if (g.dx > REPLY_AT && !swapped) onReply();
           back();
         },
-        onPanResponderTerminate: back,
+        onPanResponderTerminate: () => {
+          swap?.end(false);
+          back();
+        },
       });
     },
-    [x, onReply],
+    [x, onReply, swap],
   );
   return (
     <View testID="swipe-to-reply" {...pan.panHandlers}>

@@ -1,6 +1,7 @@
 import type { Agent, ChatMessage } from '@ghostaff/shared';
 import { messageText } from '@ghostaff/shared';
 import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { ModalTouch } from '@/components/ModalTouch';
 import { Icon, Microphone, PencilSimple, PushPin, X } from '@/components/icons';
 import { personColour } from '@/lib/chat';
 import { GHOSTS } from '@/lib/team';
@@ -74,20 +75,22 @@ export function AgentPicker({ visible, agents, onPick, onClose }: { visible: boo
   const themed = useColorVars();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={themed} accessibilityLabel="Cerrar" onPress={onClose} className="flex-1 justify-center bg-black/50 px-6">
-        <Pressable onPress={() => {}} className="self-center overflow-hidden rounded-2xl bg-card" style={{ width: '100%', maxWidth: 360, maxHeight: 480 }}>
-          <Text className="px-4 pb-2 pt-4 font-display text-base text-ink">Reenviar a un agente</Text>
-          <ScrollView>
-            {agents.length === 0 ? <Text className="px-4 pb-4 text-footnote text-muted">No puedes hablar con ningún agente.</Text> : null}
-            {agents.map((a) => (
-              <Pressable key={a.id} accessibilityRole="button" accessibilityLabel={`Reenviar a ${a.name}`} onPress={() => onPick(a)} className="min-h-14 flex-row items-center border-t border-line px-4 active:bg-sunk">
-                <Image source={GHOSTS[a.ghost].picture} style={{ width: 32, height: 32 }} resizeMode="contain" />
-                <Text className="ml-3 text-base text-ink">{a.name}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+      <ModalTouch>
+        <Pressable style={themed} accessibilityLabel="Cerrar" onPress={onClose} className="flex-1 justify-center bg-black/50 px-6">
+          <Pressable onPress={() => {}} className="self-center overflow-hidden rounded-2xl bg-card" style={{ width: '100%', maxWidth: 360, maxHeight: 480 }}>
+            <Text className="px-4 pb-2 pt-4 font-display text-base text-ink">Reenviar a un agente</Text>
+            <ScrollView>
+              {agents.length === 0 ? <Text className="px-4 pb-4 text-footnote text-muted">No puedes hablar con ningún agente.</Text> : null}
+              {agents.map((a) => (
+                <Pressable key={a.id} accessibilityRole="button" accessibilityLabel={`Reenviar a ${a.name}`} onPress={() => onPick(a)} className="min-h-14 flex-row items-center border-t border-line px-4 active:bg-sunk">
+                  <Image source={GHOSTS[a.ghost].picture} style={{ width: 32, height: 32 }} resizeMode="contain" />
+                  <Text className="ml-3 text-base text-ink">{a.name}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </Pressable>
         </Pressable>
-      </Pressable>
+      </ModalTouch>
     </Modal>
   );
 }

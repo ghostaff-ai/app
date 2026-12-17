@@ -1,53 +1,60 @@
 import { describeError } from '@ghostaff/shared';
-import type { Agent } from '@ghostaff/shared';
+import type { Agent, ChatMessage } from '@ghostaff/shared';
 import { agentJob, answerPhotoProposal } from '@ghostaff/shared/services';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { AgentCollections } from '@/components/collection/CollectionView';
 import { DecisionCard } from '@/components/DecisionCard';
 import { GhostViewer } from '@/components/ghost/GhostViewer';
-import { PhotoView } from '@/components/photo/PhotoView';
-import { ProposalView } from '@/components/photo/ProposalView';
+import { Widgets } from '@/components/photo/Widgets';
 import { StageTag } from '@/components/team/StageTag';
 import { ErrorText } from '@/components/ui';
 import { firstLine, shortTime } from '@/lib/chat';
 import { decisionHref } from '@/lib/deck';
-import { useAgentOverview } from '@/lib/hooks/useAgentOverview';
+import type { AgentOverview } from '@/lib/hooks/useAgentOverview';
 import { useCollections } from '@/lib/hooks/useCollections';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { inboxChanged } from '@/lib/hooks/useDecisions';
-import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useIsDesktop } from '@/lib/layout';
 import { departmentUnlessNamed } from '@/lib/team';
 import { agentTag } from '@/lib/team/status';
+import { askedLately, pendingWidgetAsks, widgetAskText } from '@/lib/widgetAsks';
 
-// An agent's desk (sede-and-trays.md, decision 2): live in 3D on top (drag to
-// spin it, tap to make it hop) with what it is doing, then what it keeps
-// (its photo, agent-photo.md), what waits for you from it (tap one to answer
-// it), its collections (a board by stage, sede-and-trays.md) and what its runs
-// of the last week say they did. On a phone it is
-// «Metas y datos» in the agent's sheet (agente/[id].tsx); on a desktop it stands
-// beside the agent's chat (chat/[agent].tsx), whose header opens the sheet.
+/** How often it looks again for a widget just asked for. */
+const LOOK_AGAIN_MS = 15_000;
+
+// An agent's desk (sede-and-trays.md, decision 2): its widgets (its photo, agent-photo.md), what waits
+// for you from it (tap one to answer it), its collections (a board by stage, sede-and-trays.md) and what
+// its runs of the last week say they did. It is the other side of the agent's chat (chat/[agent].tsx): a
+// swipe away on a phone, where its widgets come first, and beside it on a desktop, under the agent live in
+// 3D (drag to spin it, tap to make it hop).
 
 export function AgentPage({
   agent,
   level,
+  overview,
+  messages,
+  send,
+  chatError,
   refreshKey,
 }: {
   agent: Agent;
   /** What the person may do with the agent: talk answers its photo's proposal. */
   level: 'none' | 'read' | 'talk' | undefined;
+  overview: AgentOverview;
+  /** The agent's chat, where widgets are asked for (widgetAsks.ts), and how to write in it. */
+  messages: ChatMessage[];
+  send: (text: string) => Promise<void>;
+  /** What went wrong in the chat, said here where the chat isn't on screen. */
+  chatError: string | null;
   /**
-   * Changes when something moves in the chat beside it on a desktop (that screen stays in focus the
-   * whole time): the page reads again what waits, what it did and its photo.
+   * Changes when something moves in the chat beside it (that screen stays in focus the whole time):
+   * the page reads again what waits, what it did and its photo.
    */
-  refreshKey?: string;
+  refreshKey: string;
 }) {
-  const { active } = useActiveOrg();
-  const orgId = active?.id ?? null;
   const [focused, setFocused] = useState(true);
-  const overview = useAgentOverview(orgId, agent.id);
   const engine = useEngine();
   const [answering, setAnswering] = useState(false);
   const [answerError, setAnswerError] = useState<string | null>(null);
@@ -64,15 +71,25 @@ export function AgentPage({
     }, [reloadOverview, reloadCollections]),
   );
   useEffect(() => {
-    if (refreshKey === undefined) return;
     void reloadOverview();
     void reloadCollections();
   }, [refreshKey, reloadOverview, reloadCollections]);
+
+  const asks = useMemo(() => (chatError ? [] : pendingWidgetAsks(messages, agent.id, new Date())), [chatError, messages, agent.id]);
+  // Read on each tick, not only when a message arrives: the minutes are what end it.
+  const lately = askedLately(messages, new Date());
+  useEffect(() => {
+    if (!lately || !focused) return;
+    const t = setInterval(() => void reloadOverview(), LOOK_AGAIN_MS);
+    return () => clearInterval(t);
+  }, [lately, focused, reloadOverview]);
 
   const department = departmentUnlessNamed(agent);
   const tag = agentTag({ waiting: overview.waiting.length, working: overview.working });
   const photo = overview.photo;
   const proposal = photo?.proposal ?? null;
+  // The widget it proposes is answered up among its widgets: not a second time here.
+  const waiting = proposal ? overview.waiting.filter((d) => !d.proposal) : overview.waiting;
   const answer = async (a: 'add' | 'decline') => {
     if (!proposal || !engine) return;
     setAnswering(true);
@@ -90,32 +107,40 @@ export function AgentPage({
 
   return (
     <ScrollView testID="agent-page" className="flex-1 bg-surface" contentContainerClassName="px-5 pb-12">
-      {/* The ghost scrolls away with the page, so a long page isn't half ghost (Jaime, 2026-11-27).
-          Its viewer tells the drags apart: sideways spins it, up and down scrolls the page. */}
-      <View className="-mx-5" style={{ height: 190 }}>
-        <GhostViewer ghost={agent.ghost} active={focused} halo />
-        {tag ? (
-          <View pointerEvents="none" className="absolute left-0 right-0 top-2 items-center">
-            <StageTag tag={tag} />
+      {desktop ? (
+        <>
+          {/* The ghost scrolls away with the page, so a long page isn't half ghost (Jaime, 2026-11-27).
+              Its viewer tells the drags apart: sideways spins it, up and down scrolls the page. */}
+          <View className="-mx-5" style={{ height: 190 }}>
+            <GhostViewer ghost={agent.ghost} active={focused} halo />
+            {tag ? (
+              <View pointerEvents="none" className="absolute left-0 right-0 top-2 items-center">
+                <StageTag tag={tag} />
+              </View>
+            ) : null}
           </View>
-        ) : null}
-      </View>
-      {department ? <Text className="text-center text-footnote font-medium text-muted">{department}</Text> : null}
-      <Text className="mt-1.5 text-center text-[17px] leading-6 text-ink">{agentJob(agent)}</Text>
-
-      {photo && (photo.blocks.length > 0 || photo.error || proposal) ? (
-        <View testID="agent-photo" className="mt-6">
-          <PhotoView photo={photo} agentName={agent.name} />
-          {proposal ? (
-            <ProposalView proposal={proposal} agentName={agent.name} canAnswer={level === 'talk'} busy={answering} error={answerError} onAnswer={(a) => void answer(a)} />
-          ) : null}
-        </View>
+          {department ? <Text className="text-center text-footnote font-medium text-muted">{department}</Text> : null}
+          <Text className="mt-1.5 text-center text-[17px] leading-6 text-ink">{agentJob(agent)}</Text>
+        </>
       ) : null}
 
-      {overview.waiting.length > 0 ? (
+      <Widgets
+        photo={photo}
+        agentId={agent.id}
+        agentName={agent.name}
+        canEdit={level === 'talk'}
+        asks={asks}
+        onAsk={(title, words) => send(widgetAskText(title, words))}
+        onAnswer={(a) => void answer(a)}
+        answering={answering}
+        answerError={answerError}
+        onChanged={reloadOverview}
+      />
+
+      {waiting.length > 0 ? (
         <View testID="agent-waiting" className="mt-5">
-          <Text className="mb-2 ml-1 text-footnote text-muted">{overview.waiting.length === 1 ? 'Te espera' : 'Te esperan'}</Text>
-          {overview.waiting.map((d) => (
+          <Text className="mb-2 ml-1 text-footnote text-muted">{waiting.length === 1 ? 'Te espera' : 'Te esperan'}</Text>
+          {waiting.map((d) => (
             <DecisionCard key={d.id} decision={d} onPress={() => router.push(decisionHref(d))} />
           ))}
         </View>
@@ -138,7 +163,7 @@ export function AgentPage({
           </View>
         </View>
       ) : null}
-      <ErrorText>{answerError && !proposal ? answerError : null}</ErrorText>
+      <ErrorText>{chatError ?? (answerError && !proposal ? answerError : null)}</ErrorText>
     </ScrollView>
   );
 }
