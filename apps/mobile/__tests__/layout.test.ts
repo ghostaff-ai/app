@@ -15,42 +15,54 @@ describe('isDesktopWidth', () => {
 
 describe('desktopSection', () => {
   it('puts a chat and every page about an agent under Equipo, with no list beside them: Equipo is the Sede', () => {
-    expect(desktopSection('/')).toEqual({ nav: 'equipo', list: null, open: null });
-    expect(desktopSection('/chat/a1')).toEqual({ nav: 'equipo', list: null, open: 'a1' });
-    expect(desktopSection('/conversacion/t1')).toEqual({ nav: 'equipo', list: null, open: 't1' });
-    expect(desktopSection('/agente/a1')).toEqual({ nav: 'equipo', list: null, open: 'a1' });
+    expect(desktopSection('/')).toEqual({ nav: 'equipo', sub: null, list: null, open: null });
+    expect(desktopSection('/chat/a1')).toEqual({ nav: 'equipo', sub: 'a1', list: null, open: 'a1' });
+    expect(desktopSection('/conversacion/t1')).toEqual({ nav: 'equipo', sub: 't1', list: null, open: 't1' });
+    expect(desktopSection('/agente/a1')).toEqual({ nav: 'equipo', sub: 'a1', list: null, open: 'a1' });
     expect(desktopSection('/herramientas/a1').nav).toBe('equipo');
     expect(desktopSection('/tareas-programadas/a1').list).toBeNull();
-    expect(desktopSection('/general')).toEqual({ nav: 'equipo', list: null, open: 'general' });
+    expect(desktopSection('/general')).toEqual({ nav: 'equipo', sub: 'general', list: null, open: 'general' });
   });
 
   it('gives creating an agent a page of its own, under Equipo', () => {
-    expect(desktopSection('/nuevo-agente')).toEqual({ nav: 'equipo', list: null, open: null });
+    expect(desktopSection('/nuevo-agente')).toEqual({ nav: 'equipo', sub: null, list: null, open: null });
   });
 
   it('leaves Decisiones without a list: the deck stays centred', () => {
-    expect(desktopSection('/decisiones')).toEqual({ nav: 'decisiones', list: null, open: null });
+    expect(desktopSection('/decisiones')).toEqual({ nav: 'decisiones', sub: null, list: null, open: null });
     expect(desktopSection('/decision/d1').nav).toBe('decisiones');
   });
 
-  it('keeps Conexiones’ list beside a connection, not beside the catalogue', () => {
-    expect(desktopSection('/empresa/conexiones')).toEqual({ nav: 'conexiones', list: 'connections', open: null });
-    expect(desktopSection('/empresa/conexiones/google')).toEqual({ nav: 'conexiones', list: 'connections', open: 'google' });
-    expect(desktopSection('/empresa/conexiones/ia/anthropic')).toEqual({ nav: 'conexiones', list: 'connections', open: 'ia' });
-    expect(desktopSection('/empresa/conexiones/anadir')).toEqual({ nav: 'conexiones', list: null, open: null });
+  it('opens a tray under Decisiones', () => {
+    expect(desktopSection('/bandeja/t1')).toEqual({ nav: 'decisiones', sub: 't1', list: null, open: null });
   });
 
-  it('marks Registro and Empresa apart', () => {
-    expect(desktopSection('/empresa/registro').nav).toBe('registro');
-    expect(desktopSection('/empresa/memoria').nav).toBe('memoria');
-    expect(desktopSection('/memoria/proveedores/gestoria.md').nav).toBe('memoria');
+  it('keeps Conexiones’ list beside a connection, not beside the catalogue', () => {
+    expect(desktopSection('/empresa/conexiones')).toEqual({ nav: 'empresa', sub: 'tools', list: 'connections', open: null });
+    expect(desktopSection('/empresa/conexiones/google')).toEqual({ nav: 'empresa', sub: 'tools', list: 'connections', open: 'google' });
+    expect(desktopSection('/empresa/conexiones/ia/anthropic')).toEqual({ nav: 'empresa', sub: 'ai', list: 'connections', open: 'ia' });
+    expect(desktopSection('/empresa/conexiones/clave').sub).toBe('keys');
+    expect(desktopSection('/empresa/conexiones/anadir')).toEqual({ nav: 'empresa', sub: 'tools', list: null, open: null });
+  });
+
+  it('puts each of Empresa’s pages under the section of its page it opens from', () => {
+    expect(desktopSection('/empresa')).toEqual({ nav: 'empresa', sub: 'tools', list: null, open: null });
+    expect(desktopSection('/empresa', 'datos').sub).toBe('data');
+    expect(desktopSection('/empresa', 'nada').sub).toBe('tools');
+    expect(desktopSection('/empresa/registro').sub).toBe('data');
+    expect(desktopSection('/empresa/memoria').sub).toBe('data');
+    expect(desktopSection('/memoria/proveedores/gestoria.md')).toMatchObject({ nav: 'empresa', sub: 'data' });
+    expect(desktopSection('/archivos').sub).toBe('data');
+    expect(desktopSection('/empresa/claves-lectura').sub).toBe('keys');
+    expect(desktopSection('/invitar')).toMatchObject({ nav: 'empresa', sub: 'people' });
+    // «Tu cuenta» is no section's; nor is a name an object already has.
+    expect(desktopSection('/empresa/cuenta')).toMatchObject({ nav: 'empresa', sub: null });
+    expect(desktopSection('/empresa/constructor').sub).toBeNull();
     // An agent's own memory is under the agent, in Equipo.
-    expect(desktopSection('/agente/a1/memoria/como-trabajo.md')).toEqual({ nav: 'equipo', list: null, open: 'a1' });
-    expect(desktopSection('/empresa').nav).toBe('empresa');
-    expect(desktopSection('/invitar').nav).toBe('empresa');
+    expect(desktopSection('/agente/a1/memoria/como-trabajo.md')).toEqual({ nav: 'equipo', sub: 'a1', list: null, open: 'a1' });
   });
 
   it('marks nothing on a page of no section', () => {
-    expect(desktopSection('/organizaciones')).toEqual({ nav: null, list: null, open: null });
+    expect(desktopSection('/organizaciones')).toEqual({ nav: null, sub: null, list: null, open: null });
   });
 });

@@ -8,7 +8,27 @@ let mockActive: Space;
 
 jest.mock('@/lib/tabs', () => ({ useTabScreenTop: () => 0, useTabBarSpace: () => 0 }));
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) }, Link: ({ children }: { children: unknown }) => children, useFocusEffect: jest.fn() }));
+// The section on view is the page's `?seccion=`: a store that renders again when a tab sets it.
+const mockParams = { seccion: undefined as string | undefined, listeners: new Set<() => void>() };
+jest.mock('expo-router', () => {
+  const { useSyncExternalStore } = jest.requireActual('react');
+  const subscribe = (l: () => void) => {
+    mockParams.listeners.add(l);
+    return () => mockParams.listeners.delete(l);
+  };
+  return {
+    router: {
+      push: (...a: unknown[]) => mockPush(...a),
+      setParams: (p: { seccion: string }) => {
+        mockParams.seccion = p.seccion;
+        mockParams.listeners.forEach((l) => l());
+      },
+    },
+    Link: ({ children }: { children: unknown }) => children,
+    useFocusEffect: jest.fn(),
+    useLocalSearchParams: () => ({ seccion: useSyncExternalStore(subscribe, () => mockParams.seccion) }),
+  };
+});
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: mockActive, organizations: [mockActive] }) }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: null, signOut: jest.fn() }) }));
@@ -69,6 +89,7 @@ beforeEach(() => {
   mockSecrets = [];
   mockUsage = { rows: [], month: madridMonth(), loaded: true, error: false, reload: jest.fn() };
   mockPush.mockClear();
+  mockParams.seccion = undefined;
 });
 
 const open = (section: string) => fireEvent.press(screen.getByTestId(`section-${section}`));
