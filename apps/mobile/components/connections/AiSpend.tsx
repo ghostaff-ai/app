@@ -1,19 +1,43 @@
-import { type Agent, type Connection, monthSpend } from '@ghostaff/shared';
-import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { LimitBar } from '@/components/connections/AiUsage';
-import { ListRow, ListSection } from '@/components/ui';
-import { aiAccountName, spendByAgent, usdLabel } from '@/lib/connections';
+import type { Agent, Connection } from '@ghostaff/shared';
+import { useEffect, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import Svg, { Circle, G } from 'react-native-svg';
+import { CaretRight, CaretUp, Icon } from '@/components/icons';
+import { Segmented } from '@/components/ui';
 import { monthName } from '@/lib/format';
+import { selection } from '@/lib/haptics';
 import type { useMonthAiUsage } from '@/lib/hooks/useConnections';
-import { usePalette } from '@/lib/theme';
+import { useReducedMotion } from '@/lib/motion';
+import { CHART, shades } from '@/lib/palette';
+import { type Share, shareLabel, wholePercents } from '@/lib/shares';
+import { type Arc, opens, spendAt, type SpendSide, sweep } from '@/lib/spend';
+import { usePalette, useScheme } from '@/lib/theme';
 
-// «Gasto en IA», on top of Empresa (empresa-equipo-decision.md, decisions 1–3):
-// what the AI cost this month, by agent, and each Claude subscription's week.
-// The cost is what the keys and Google Cloud used at list price, in dollars,
-// so it says «aprox.»; a subscription is not paid per use, so it shows how
-// much of its week is gone instead. No cap, no euros. A tap opens Conexiones,
-// where each account has its own detail.
+// Where the AI goes, on top of Empresa (empresa-sections.md, decision 2): a ring with each agent's part
+// of the month, and another with each account's, subscriptions and keys together. Every use counts at
+// list price, so the parts compare; only percentages are shown for it, because a subscription isn't paid
+// per use. A tap on a part opens it, as a list opens a sub-list: it stays on top, the others go, and the
+// ring and the rows under it are what is inside, in shades of its colour, as far as its models (decision
+// 5). A tap on it closes it again. A tap on a row's dot takes it out, and the rest is shared out again.
+
+const VIEWS = [
+  { value: 'agents', label: 'Agentes', testID: 'ai-spend-agents' },
+  { value: 'accounts', label: 'Cuentas', testID: 'ai-spend-accounts' },
+] as const;
+
+const SIZE = 128;
+const R = 51;
+const ROUND = 2 * Math.PI * R;
+const SWEEP_MS = 320;
+/** How far in each opened part pushes what is inside it. */
+const INDENT = 10;
+
+/** The last move between rings: into a part, or back out of it. */
+interface Move {
+  way: 'in' | 'out';
+  key: string;
+  part: Arc | null;
+}
 
 export function AiSpend({
   usage,
@@ -22,71 +46,285 @@ export function AiSpend({
 }: {
   usage: ReturnType<typeof useMonthAiUsage>;
   agents: readonly Pick<Agent, 'id' | 'name'>[];
-  /** The organisation's AI accounts, in their order. */
   aiAccounts: readonly Connection[];
 }) {
-  const c = usePalette();
-  const spend = monthSpend(usage.rows, usage.month);
-  const subscriptions = aiAccounts.filter((a) => a.provider === 'claude');
-  const total = spend.costUsd;
-  const said = usage.error
-    ? 'No hemos podido leer el gasto de este mes'
-    : !usage.loaded
-      ? 'Calculando el gasto de este mes'
-      : total !== null
-        ? `${usdLabel(total)} aproximadamente este mes`
-        : spend.used
-          ? 'Este mes todo ha ido con suscripción'
-          : 'Aún no hay gasto este mes';
+  const [view, setView] = useState<SpendSide>('agents');
+  const [path, setPath] = useState<readonly string[]>([]);
+  const [move, setMove] = useState<Move | null>(null);
+  // What was taken out of each ring, kept while you go into its parts and back.
+  const [outs, setOuts] = useState<Readonly<Record<string, readonly string[]>>>({});
+  const month = monthName(usage.month);
+  const scheme = useScheme();
+  const source = { rows: usage.rows, month: usage.month, agents, aiAccounts };
+  const { level, shares, opened: keys, unpriced } = spendAt(view, path, source);
+  const ringId = (inside: readonly string[]) => JSON.stringify([view, ...inside]);
+  const outOf = (inside: readonly string[]) => outs[ringId(inside)] ?? [];
+  // Each opened part as its own ring showed it: its colour, then shades of it all the way in.
+  const opened: Part[] = [];
+  const colorsAt = (depth: number, n: number) => (opened[0] && depth > 0 ? shades(opened[0].color, n, scheme) : CHART[scheme]);
+  for (const [depth, key] of keys.entries()) {
+    const outside = keys.slice(0, depth);
+    const around = spendAt(view, outside, source).shares;
+    opened.push(partsOf(around, outOf(outside), colorsAt(depth, around.length)).find((p) => p.key === key)!);
+  }
+  const parts = partsOf(shares, outOf(keys), colorsAt(keys.length, shares.length));
+  const go = (next: readonly string[], way: Move['way'], key: string, part: Arc | null) => {
+    selection();
+    setPath(next);
+    setMove({ way, key, part });
+  };
+  const caption =
+    opened.length > 0
+      ? { agent: `Quién lo gasta en ${month}`, account: `De dónde sale su gasto en ${month}`, model: `Qué modelos usa en ${month}` }[level]
+      : view === 'agents'
+        ? `Reparto del gasto en ${month}`
+        : `De dónde sale el gasto en ${month}`;
   return (
-    <ListSection header={`Gasto en IA · ${monthName(usage.month)}`}>
-      <Pressable
-        testID="ai-spend"
-        accessibilityRole="button"
-        accessibilityLabel={said}
-        accessibilityHint={usage.error ? 'Vuelve a intentarlo' : 'Abre Conexiones'}
-        onPress={usage.error ? () => void usage.reload() : () => router.push('/empresa/conexiones')}
-        className="px-4 py-4 active:bg-sunk hover:bg-sunk"
-      >
-        {usage.error ? (
-          <>
-            <Text className="text-base text-no">No hemos podido leer el gasto de este mes.</Text>
-            <Text className="mt-0.5 text-footnote text-muted">Toca para intentarlo otra vez.</Text>
-          </>
-        ) : !usage.loaded ? (
-          <Text className="text-base text-muted">Calculando…</Text>
-        ) : total !== null ? (
-          <>
-            <View className="flex-row items-baseline">
-              <Text testID="ai-spend-total" className="font-display text-title text-ink">
-                {usdLabel(total)}
-              </Text>
-              <Text className="ml-2 text-footnote text-muted">aprox.</Text>
-            </View>
-            <View className="mt-3 gap-2">
-              {spendByAgent(spend.byAgent, agents).map((a) => (
-                <View key={a.key} className="flex-row items-baseline justify-between">
-                  <Text className="flex-1 text-base text-ink" numberOfLines={1}>
-                    {a.name}
-                  </Text>
-                  <Text className="ml-3 text-base text-muted">{usdLabel(a.costUsd)}</Text>
-                </View>
-              ))}
-            </View>
-          </>
-        ) : (
-          <Text className="text-base text-muted">{spend.used ? 'Este mes todo ha ido con suscripción, sin coste por uso.' : 'Aún no hay gasto este mes.'}</Text>
-        )}
-      </Pressable>
-      {subscriptions.map((s) =>
-        s.limits.sevenDay ? (
-          <View key={s.id} style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }}>
-            <LimitBar testID={`ai-spend-week-${s.id}`} name={`${aiAccountName(s)} · semana`} window={s.limits.sevenDay} />
-          </View>
-        ) : (
-          <ListRow key={s.id} title={`${aiAccountName(s)} · semana`} value="Sin datos aún" />
-        ),
+    <View testID="ai-spend" className="mt-4 rounded-3xl bg-card px-4 pb-3.5 pt-4">
+      <View className="flex-row justify-center">
+        <Segmented
+          label="Gasto en IA"
+          options={VIEWS}
+          value={view}
+          onChange={(v) => {
+            setView(v);
+            setPath([]);
+            setMove(null);
+          }}
+        />
+      </View>
+      {usage.error ? (
+        <Pressable testID="ai-spend-retry" accessibilityRole="button" onPress={() => void usage.reload()} className="min-h-[180px] justify-center px-4 active:opacity-60">
+          <Text className="text-center text-base text-no">No hemos podido leer el gasto de este mes.</Text>
+          <Text className="mt-0.5 text-center text-footnote text-muted">Toca para intentarlo otra vez.</Text>
+        </Pressable>
+      ) : !usage.loaded ? (
+        <View className="min-h-[180px] justify-center">
+          <Text className="text-center text-base text-muted">Calculando…</Text>
+        </View>
+      ) : shares.length === 0 ? (
+        <View className="min-h-[180px] justify-center">
+          <Text className="text-center text-base text-muted">{view === 'agents' ? 'Aún no hay gasto este mes.' : 'Aún no hay ninguna cuenta de IA.'}</Text>
+        </View>
+      ) : (
+        <Ring
+          key={ringId(keys)}
+          opened={opened}
+          parts={parts}
+          setOut={(out) => setOuts({ ...outs, [ringId(keys)]: out })}
+          move={move}
+          canOpen={(p) => opens(level, p)}
+          onOpen={(key, part) => go([...keys, key], 'in', key, part)}
+          onClose={(depth) => go(keys.slice(0, depth), 'out', keys[depth]!, null)}
+        />
       )}
-    </ListSection>
+      {usage.loaded && !usage.error ? (
+        <Text className="mt-1 text-center text-footnote text-muted">
+          {caption}
+          {unpriced > 0 ? `. Sin contar ${unpriced === 1 ? 'un uso de un modelo' : `${unpriced} usos de modelos`} sin precio conocido` : ''}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** How far the ring is into its move, 0 to 1: 1 at once for whoever asks for less motion. */
+function useSweep(moving: boolean): number {
+  const reduced = useReducedMotion();
+  const [t, setT] = useState(moving && !reduced ? 0 : 1);
+  useEffect(() => {
+    if (!moving || reduced) {
+      setT(1);
+      return;
+    }
+    let frame = 0;
+    const start = Date.now();
+    const step = () => {
+      const p = Math.min(1, (Date.now() - start) / SWEEP_MS);
+      setT(1 - (1 - p) ** 3);
+      if (p < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [moving, reduced]);
+  return t;
+}
+
+/** A share as its ring shows it. */
+type Part = Share & { color: string; on: boolean; percent: number };
+
+/** A colour belongs to its name: taking one out never repaints the others. */
+function partsOf(shares: readonly Share[], out: readonly string[], colors: readonly string[]): Part[] {
+  const on = shares.filter((s) => !out.includes(s.key));
+  const percents = wholePercents(on.map((s) => s.value));
+  return shares.map((s, i) => ({ ...s, color: colors[i % colors.length]!, on: on.includes(s), percent: percents[on.indexOf(s)] ?? 0 }));
+}
+
+function Ring({
+  opened,
+  parts,
+  setOut,
+  move,
+  canOpen,
+  onOpen,
+  onClose,
+}: {
+  /** The parts you are inside of, the outermost first. */
+  opened: readonly Part[];
+  parts: readonly Part[];
+  setOut: (out: readonly string[]) => void;
+  /** How you got to this ring, which is mounted anew at each step. */
+  move: Move | null;
+  canOpen: (part: Part) => boolean;
+  onOpen: (key: string, part: Arc) => void;
+  /** Back to the ring the opened part at this depth is in. */
+  onClose: (depth: number) => void;
+}) {
+  const c = usePalette();
+  const [picked, setPicked] = useState<string | null>(move?.way === 'out' ? move.key : null);
+  const on = parts.filter((p) => p.on);
+  const total = on.reduce((t, p) => t + p.value, 0);
+  const marked = on.find((p) => p.key === picked) ?? (opened.length > 0 ? undefined : on[0]);
+  const middle = marked ?? opened.at(-1);
+  const close = opened.length > 0 ? () => onClose(opened.length - 1) : undefined;
+  const gap = on.filter((p) => p.value > 0).length > 1 ? 2.5 : 0;
+  let at = 0;
+  const arcs = on
+    .filter((p) => p.value > 0)
+    .map((p) => {
+      const from = at;
+      at += p.value / total;
+      return { ...p, from, to: at };
+    });
+  const part = move?.way === 'in' ? move.part : (arcs.find((a) => a.key === move?.key) ?? null);
+  const t = useSweep(move !== null && part !== null);
+  const drawn = arcs.flatMap((a) => {
+    const now = part && move && t < 1 ? sweep(a, part, move.way, t) : a;
+    return now ? [{ ...a, length: Math.max((now.to - now.from) * ROUND - gap, 1), offset: now.from * ROUND }] : [];
+  });
+  const open = (key: string) => {
+    const arc = arcs.find((a) => a.key === key);
+    if (arc) onOpen(key, { from: arc.from, to: arc.to });
+  };
+  const toggle = ({ key, on: isOn }: Part) => {
+    // One always stays.
+    if (isOn && on.length === 1) return;
+    selection();
+    setOut(parts.filter((p) => (p.key === key ? isOn : !p.on)).map((p) => p.key));
+    setPicked(isOn || opened.length > 0 ? null : key);
+  };
+  const tap = (p: Part) => {
+    if (!p.on) toggle(p);
+    else if (canOpen(p)) open(p.key);
+    else if (p.value > 0) setPicked(p.key === picked ? null : p.key);
+  };
+  return (
+    <View className="mt-3 flex-row items-center gap-3">
+      <View style={{ width: SIZE, height: SIZE }}>
+        <Svg
+          width={SIZE}
+          height={SIZE}
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={on.map((p) => `${p.name}, ${shareLabel(p.percent, p.value)}`).join('; ')}
+        >
+          <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill="none" stroke={c.sunk} strokeWidth={total > 0 && t === 1 ? 0 : 16} />
+          <G rotation={-90} origin={`${SIZE / 2}, ${SIZE / 2}`}>
+            {drawn.map((a) => (
+              <Circle
+                key={a.key}
+                testID={`share-arc-${a.key}`}
+                cx={SIZE / 2}
+                cy={SIZE / 2}
+                r={R}
+                fill="none"
+                stroke={a.color}
+                strokeWidth={a.key === marked?.key ? 22 : 16}
+                strokeDasharray={[a.length, ROUND]}
+                strokeDashoffset={-a.offset}
+                onPress={() => tap(a)}
+              />
+            ))}
+          </G>
+        </Svg>
+        {middle ? (
+          <View pointerEvents="box-none" className="absolute inset-0 items-center justify-center">
+            {/* The opened part's row closes it for a screen reader; here it is only a bigger target. */}
+            <Pressable accessible={false} disabled={!close} onPress={close} style={{ width: 76, height: 76 }} className="items-center justify-center rounded-full active:opacity-60">
+              <Text testID="share-middle" className="font-display text-title2 text-ink">
+                {shareLabel(middle.percent, middle.value)}
+              </Text>
+              <Text style={{ maxWidth: 62 }} className="text-center text-caption text-muted" numberOfLines={2}>
+                {middle.name}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
+      <View className="flex-1">
+        {opened.map((p, depth) => (
+          <Pressable
+            key={depth}
+            testID={`share-close-${depth}`}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: true }}
+            accessibilityLabel={`${p.name}, ${shareLabel(p.percent, p.value)}`}
+            accessibilityHint="Lo cierra y vuelve al gráfico de antes"
+            onPress={() => onClose(depth)}
+            style={{ paddingLeft: depth * INDENT }}
+            className="min-h-11 flex-row items-center active:opacity-60"
+          >
+            <View style={{ backgroundColor: p.color }} className="h-3 w-3 rounded-full" />
+            <Text className="ml-2 flex-1 text-[15px] font-semibold leading-[19px] text-ink" numberOfLines={2}>
+              {p.name}
+            </Text>
+            <Text className="ml-1.5 mr-0.5 text-[15px] font-semibold text-ink">{shareLabel(p.percent, p.value)}</Text>
+            <Icon icon={CaretUp} size={12} color={c.muted} weight="bold" />
+          </Pressable>
+        ))}
+        {parts.map((p) => {
+          const label = p.on ? shareLabel(p.percent, p.value) : null;
+          const openable = p.on && canOpen(p);
+          return (
+            <View key={p.key} testID={`share-row-${p.key}`} style={{ paddingLeft: opened.length * INDENT }} className={`min-h-11 flex-row items-stretch ${p.on ? '' : 'opacity-60'}`}>
+              <Pressable
+                testID={`share-${p.key}`}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: p.on }}
+                accessibilityLabel={`${p.name} en el gráfico`}
+                onPress={() => toggle(p)}
+                hitSlop={{ left: 16 }}
+                className="w-7 justify-center active:opacity-60"
+              >
+                <View style={{ borderColor: p.color, backgroundColor: p.on ? p.color : 'transparent' }} className="h-3 w-3 rounded-full border-2" />
+              </Pressable>
+              <Pressable
+                testID={`share-open-${p.key}`}
+                accessibilityRole="button"
+                accessibilityState={openable ? { expanded: false } : undefined}
+                accessibilityLabel={[p.name, label, p.detail].filter(Boolean).join(', ')}
+                accessibilityHint={openable ? 'Abre lo que hay dentro' : p.on ? undefined : 'Lo vuelve a poner en el gráfico'}
+                disabled={p.on && p.value === 0}
+                onPress={() => tap(p)}
+                className="-ml-2 flex-1 flex-row items-center active:opacity-60"
+              >
+                <View className="flex-1">
+                  <Text className={`text-[14px] leading-[18px] text-ink ${p.on ? '' : 'line-through'}`} numberOfLines={p.detail ? 1 : 2}>
+                    {p.name}
+                  </Text>
+                  {p.detail ? <Text className="text-caption text-muted">{p.detail}</Text> : null}
+                </View>
+                {label ? <Text className="ml-1.5 text-[14px] font-semibold text-ink">{label}</Text> : null}
+                {openable ? (
+                  <View className="ml-0.5">
+                    <Icon icon={CaretRight} size={12} color={c.muted} weight="bold" />
+                  </View>
+                ) : null}
+              </Pressable>
+            </View>
+          );
+        })}
+      </View>
+    </View>
   );
 }

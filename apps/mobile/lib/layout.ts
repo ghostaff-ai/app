@@ -5,7 +5,7 @@ import { Platform, useWindowDimensions } from 'react-native';
 // brand, a desktop structure (a sidebar instead of the three tabs; Equipo as
 // the Sede, an agent's desk with its chat beside it, Conexiones with its list
 // beside the open item: sede-and-trays.md) from this width up. Only on the web:
-// a tablet in landscape keeps the phone's native tabs.
+// a tablet in landscape keeps the phone's tab bar.
 
 export const DESKTOP_MIN_WIDTH = 1024;
 

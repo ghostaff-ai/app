@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aiPickFrom, atLimit, estimateCostUsd, freshWindow, weeklyUseScore, limitsFromEvent, limitsFromRow, limitsToRow, madridMonth, mergeLimits, monthSpend, summarizeUsage, type AiUsageDay } from '../src/aiUsage';
+import { aiPickFrom, atLimit, estimateCostUsd, freshWindow, weeklyUseScore, limitsFromEvent, limitsFromRow, limitsToRow, madridMonth, mergeLimits, monthUse, summarizeUsage, type AiUsageDay } from '../src/aiUsage';
 
 // The line Claude Code 2.1.330 wrote on 2026-11-22, session id left out.
 const EVENT = {
@@ -70,6 +70,7 @@ describe('an account’s usage added up', () => {
     connectionId: 'a',
     agentId: 'finanzas',
     day: '2026-11-20',
+    model: null,
     uses: 1,
     failures: 0,
     tokens: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
@@ -172,6 +173,7 @@ describe('the month’s spending, for Empresa', () => {
     connectionId: 'key',
     agentId: 'finanzas',
     day: '2026-12-03',
+    model: null,
     uses: 1,
     failures: 0,
     tokens: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
@@ -185,8 +187,8 @@ describe('the month’s spending, for Empresa', () => {
     expect(madridMonth(new Date('2026-11-30T22:30:00Z'))).toBe('2026-11');
   });
 
-  it('adds up only this month’s costs, per agent, the most first', () => {
-    const s = monthSpend(
+  it('shares out only this month’s use, per agent, the most first', () => {
+    const u = monthUse(
       [
         day({}),
         day({ day: '2026-12-08', costUsd: 0.25 }),
@@ -196,23 +198,39 @@ describe('the month’s spending, for Empresa', () => {
       ],
       '2026-12',
     );
-    expect(s.used).toBe(true);
-    expect(s.costUsd).toBeCloseTo(6.25);
-    expect(s.byAgent).toEqual([
-      { agentId: 'redes', costUsd: 4 },
-      { agentId: 'finanzas', costUsd: 1.75 },
-      { agentId: null, costUsd: 0.5 },
+    expect(u.byAgent).toEqual([
+      { agentId: 'redes', value: 4 },
+      { agentId: 'finanzas', value: 1.75 },
+      { agentId: null, value: 0.5 },
     ]);
+    expect(u.byAccount).toEqual([{ connectionId: 'key', value: 6.25, costUsd: 6.25 }]);
   });
 
-  it('has no cost when only a subscription was used, which is not paid per use', () => {
-    const s = monthSpend([day({ connectionId: 'sub', costUsd: null, uses: 3 })], '2026-12');
-    expect(s).toEqual({ used: true, costUsd: null, byAgent: [] });
+  it('values a subscription’s use at its model’s list price beside a key’s, without calling it a cost', () => {
+    const tokens = { input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 };
+    const u = monthUse([day({ connectionId: 'sub', model: 'claude-sonnet-5-5', tokens, costUsd: null }), day({ costUsd: 1 })], '2026-12');
+    expect(u.byAccount).toEqual([
+      { connectionId: 'sub', value: 2, costUsd: null },
+      { connectionId: 'key', value: 1, costUsd: 1 },
+    ]);
+    expect(u.byAgent).toEqual([{ agentId: 'finanzas', value: 3 }]);
+    expect(u.unpriced).toBe(0);
+  });
+
+  it('counts the uses of a model without a price, instead of leaving them out unsaid', () => {
+    const u = monthUse([day({ model: 'new-model', costUsd: null, uses: 3 }), day({ uses: 0, failures: 2, costUsd: null, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } })], '2026-12');
+    expect(u).toEqual({ byAgent: [], byAccount: [{ connectionId: 'key', value: 0, costUsd: null }], byModel: [], unpriced: 3 });
   });
 
   it('is nothing when nothing was used this month', () => {
-    expect(monthSpend([], '2026-12')).toEqual({ used: false, costUsd: null, byAgent: [] });
-    expect(monthSpend([day({ uses: 0, failures: 2, costUsd: null })], '2026-12')).toEqual({ used: false, costUsd: null, byAgent: [] });
-    expect(monthSpend([day({ day: '2026-11-29' })], '2026-12').used).toBe(false);
+    expect(monthUse([day({ day: '2026-11-29' })], '2026-12')).toEqual({ byAgent: [], byAccount: [], byModel: [], unpriced: 0 });
+  });
+
+  it('per model, one through Google Cloud with the same one through a key', () => {
+    const u = monthUse([day({ model: 'claude-opus-5-5', costUsd: 1 }), day({ model: 'claude-opus-5-5@20261101', costUsd: 2 }), day({ costUsd: 5 })], '2026-12');
+    expect(u.byModel).toEqual([
+      { model: null, value: 5 },
+      { model: 'claude-opus-5-5', value: 3 },
+    ]);
   });
 });

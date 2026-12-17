@@ -59,18 +59,18 @@ The direction is **«A calm desk»**: one ghost greets you with one sentence; un
 22. Light and dark, **following the phone**. Dark is a **night studio**, not inverted greys: deep ink (`#0C0D13` ground, `#171922` cards, `#ECEDF3` ink, `#8C8FA0` muted, `#FF8A4C` «te espera») and the ghost glowing. Both sets are the same tokens.
 23. Headings in **Rubik**; body text in the phone's own face.
 24. Cards only for things you act on (decisions, agents); the rest are plain rows.
-25. **Native** tab bar, sheets and haptics; our own decision card and ghosts. The tab bar is the phone's own in light and dark: the floating Liquid Glass bar on iOS 26, Material 3 on Android, so it stays current as the systems change.
+25. **Native** sheets and haptics; our own decision card, ghosts and, since 2026-12-17, tab bar: a floating pill of icons, the same everywhere (empresa-sections.md, decision 1). It was the phone's own before.
 26. One signature motion: the answered card folds into its ghost, whose eyes turn happy, with a light haptic.
 27. Ghosts big on Hoy and on agent pages, small on rows; nowhere else.
 28. The ghost's face shows state only (waiting, working, happy, resting); it never nags.
 29. «Te espera» is the ghost's warm orange.
-30. Thin line icons (Phosphor) wherever we draw; SF Symbols and Material Symbols inside native tabs and menus, where the system expects them.
+30. Thin line icons (Phosphor) wherever we draw; SF Symbols and Material Symbols inside native menus, where the system expects them.
 
 **The stack** (state of the libraries in Nov 2026 and the alternatives weighed: the Look and stack page)
 
 31. Styles stay on **NativeWind 4**; dark mode through its CSS variables. Move to Tailwind 4 when NativeWind 5 leaves release candidate (the class names barely change). Uniwind and Unistyles 3 were weighed and not needed.
 32. Components stay **our own** (`components/ui.tsx`). When one is hard to get right (an accessible dialog, a select, a toast), copy that single component from React Native Reusables into the repo and restyle it. No installed kit (HeroUI Native, gluestack, Tamagui, Paper).
-33. Native controls through **Expo UI** (`@expo/ui`, stable since SDK 56) and Expo Router's **native tabs**: the organisation sheet, menus, pickers, switches, settings. On the web Expo UI is still experimental, so there our own components stand in.
+33. Native controls through **Expo UI** (`@expo/ui`, stable since SDK 56) (Expo Router's native tabs too, until 2026-12-17: empresa-sections.md): the organisation sheet, menus, pickers, switches, settings. On the web Expo UI is still experimental, so there our own components stand in.
 34. Motion with **Reanimated 4** only; no Skia or Rive until a style or a designer needs them.
 
 ## Progress

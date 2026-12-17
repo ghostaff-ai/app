@@ -4,7 +4,7 @@ import { usePalette } from '@/lib/theme';
 
 // Phosphor's line icons (app-design.md, decision 30), one file per icon so the
 // app carries only the ones it draws: add an export here before using a new one.
-// SF Symbols and Material Symbols stay inside the native tabs.
+// The tab bar draws with them too (TabBar.tsx).
 
 export { AppWindowIcon as AppWindow } from 'phosphor-react-native/src/icons/AppWindow';
 export { ArchiveIcon as Archive } from 'phosphor-react-native/src/icons/Archive';

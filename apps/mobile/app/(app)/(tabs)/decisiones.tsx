@@ -4,6 +4,7 @@ import { useCallback } from 'react';
 import { Image, ScrollView, View } from 'react-native';
 import { DecisionDeck, DeckToast } from '@/components/DecisionDeck';
 import { SealCheck, WarningCircle } from '@/components/icons';
+import { SpaceButton } from '@/components/SpacesMenu';
 import { Button, EmptyState, ErrorText, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useDeck } from '@/lib/hooks/useDecisions';
@@ -16,15 +17,14 @@ import { GHOSTS, isGhostId } from '@/lib/team';
 
 // Decisiones, the middle tab (empresa-equipo-decision.md, decisions 5–9): what waits for you, one card
 // at a time and in focus (components/DecisionDeck.tsx), with the tab bar hidden and a «×» back to
-// Equipo. No organisation name here: it is only in Empresa. When no card waits the tab bar comes back
+// Equipo. The organisation's name is only in Empresa; here, its logo. When no card waits the tab bar comes back
 // with the agents' trays (sede-and-trays.md, decision 3: a decision is answered alone, a tray's items in
 // a row), one row each, or the empty state when there are none either. What you put aside comes back
 // tomorrow morning, or now if you ask; what was decided is in Empresa, Registro, where an answer can
 // still be changed until the agent has it.
 
 export default function Decisiones() {
-  // Nothing here scrolls under the bars the system clears: the screen leaves the room itself (lib/tabs.ts).
-  const top = useTabScreenTop({ scrolls: false });
+  const top = useTabScreenTop();
   const bottom = useTabBarSpace();
   const desktop = useIsDesktop();
   const { active } = useActiveOrg();
@@ -34,6 +34,8 @@ export default function Decisiones() {
   const { reload, clearLast } = deck;
   const { reload: reloadTrays } = trays;
   const count = deck.cards.length;
+  // On a desktop the sidebar switches the space.
+  const space = desktop ? null : <SpaceButton />;
   const focus = count > 0;
 
   // Back from a decision's or a tray's own screen: show what changed there.
@@ -80,6 +82,7 @@ export default function Decisiones() {
         toast={toast}
         error={deck.error}
         top={desktop ? 16 : top}
+        right={space}
         onClose={() => router.navigate('/')}
       />
     );
@@ -94,7 +97,7 @@ export default function Decisiones() {
         className="flex-1 px-5"
         style={{ paddingTop: (desktop ? 40 : 12) + top, paddingBottom: 24 + bottom, maxWidth: 480, width: '100%', alignSelf: 'center' }}
       >
-        <ScreenTitle>Decisiones</ScreenTitle>
+        <ScreenTitle right={space}>Decisiones</ScreenTitle>
         <ErrorText>{deck.error ?? (trays.error ? `No hemos podido cargar las bandejas: ${trays.error}` : null)}</ErrorText>
         {trays.trays.length ? (
           <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>
@@ -107,7 +110,7 @@ export default function Decisiones() {
               <EmptyState icon={SealCheck} title="Ninguna decisión ahora" body={asideLine} action={aside} />
             ) : (
               <View className="mt-6 items-center">
-                <Button label="Ver lo decidido" variant="plain" onPress={() => router.push('/empresa/registro')} />
+                <Button label="Ver lo decidido" variant="plain" onPress={() => router.push('/empresa/registro', { withAnchor: true })} />
               </View>
             )}
             {toast}
@@ -118,7 +121,7 @@ export default function Decisiones() {
               icon={SealCheck}
               title="Nada que decidir"
               body={deck.asideTotal > 0 ? asideLine : 'Cuando un agente necesite tu OK, lo verás aquí.'}
-              action={aside ?? <Button label="Ver lo decidido" variant="plain" onPress={() => router.push('/empresa/registro')} />}
+              action={aside ?? <Button label="Ver lo decidido" variant="plain" onPress={() => router.push('/empresa/registro', { withAnchor: true })} />}
             />
             {toast}
           </View>

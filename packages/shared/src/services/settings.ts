@@ -1949,6 +1949,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   ai_credit_weeks: { reach: 'not_a_setting' },
   ai_credit_spend: { reach: 'not_a_setting' },
   ai_run_outcomes: { reach: 'not_a_setting' },
+  ai_usage_by_model: { reach: 'not_a_setting' },
   ai_reply_outcomes: { reach: 'not_a_setting' },
   claim_pushes: { reach: 'not_a_setting' },
   can_hear_voice_note: { reach: 'not_a_setting' },

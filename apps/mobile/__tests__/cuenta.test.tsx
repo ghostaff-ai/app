@@ -3,13 +3,14 @@ import Cuenta from '@/app/(app)/(tabs)/empresa/cuenta';
 
 type Space = { id: string; slug: string; name: string; kind: 'personal' | 'company'; role: 'owner' | 'member'; displayName: string };
 let mockActive: Space;
+const mockSignOut = jest.fn();
 
-// «Tu cuenta», under Empresa: your photo and your WhatsApp and Instagram, moved there as they were.
+// «Tu cuenta», from the space's logo: who you are, your photo, notifications, WhatsApp and Instagram, and signing out.
 
 jest.mock('@/lib/tabs', () => ({ useTabStackScreenTop: () => 0 }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: jest.fn() }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: mockActive, organizations: [mockActive] }) }));
-jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: null, signOut: jest.fn() }) }));
+jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'u1', email: 'ana@example.com' } }, signOut: mockSignOut }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
 jest.mock('@/lib/avatars', () => ({ useAvatars: () => ({ reload: jest.fn() }) }));
 jest.mock('@/lib/profile/ProfileContext', () => ({ useProfile: () => ({ profile: { fullName: 'Ana', occupation: null, heardFrom: null, avatarPath: null }, reload: jest.fn() }) }));
@@ -24,6 +25,18 @@ let mockInstagram: ChannelState;
 beforeEach(() => {
   mockWhatsapp = mockChannels.whatsapp = off();
   mockInstagram = mockChannels.instagram = off();
+});
+
+describe('who you are', () => {
+  it('shows your name and email, not the company, and signs out', async () => {
+    mockActive = { id: 'o1', slug: 'o', name: 'Panadería', kind: 'company', role: 'owner', displayName: 'Ana' };
+    await render(<Cuenta />);
+    expect(screen.getByText('Ana')).toBeTruthy();
+    expect(screen.getByText('ana@example.com')).toBeTruthy();
+    expect(screen.queryByText('Panadería')).toBeNull();
+    await fireEvent.press(screen.getByTestId('sign-out'));
+    expect(mockSignOut).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('your profile photo', () => {

@@ -42,17 +42,20 @@ name: A person chooses which notifications reach them, space by space and agent 
 - extendedWaitUntil:
     visible: "Dirección"
     timeout: 60000
-- tapOn: "Empresa"
+- tapOn:
+    id: "tab-empresa"
 - extendedWaitUntil:
     visible:
       id: "ai-spend"
     timeout: 20000
-- scrollUntilVisible:
-    element:
+- tapOn:
+    id: "space-button"
+- extendedWaitUntil:
+    visible:
       id: "open-account"
-    centerElement: true
+    timeout: 10000
 - waitForAnimationToEnd:
-    timeout: 5000
+    timeout: 3000
 - tapOn:
     id: "open-account"
 - extendedWaitUntil:

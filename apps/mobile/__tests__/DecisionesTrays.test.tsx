@@ -45,6 +45,7 @@ jest.mock('expo-router', () => {
 });
 const mockSetOnScreen = jest.fn();
 jest.mock('@/lib/push/PushProvider', () => ({ usePush: () => ({ setOnScreen: mockSetOnScreen, leaveScreen: () => {} }) }));
+jest.mock('@/components/SpacesMenu', () => ({ SpaceButton: () => null }));
 jest.mock('@/lib/tabs', () => ({ useTabScreenTop: () => 0, useTabBarSpace: () => 0, setTabBarHidden: jest.fn() }));
 jest.mock('@/lib/layout', () => ({ ...jest.requireActual('@/lib/layout'), useIsDesktop: () => false }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o' } }) }));

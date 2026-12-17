@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { router } from 'expo-router';
 import { ScrollView } from 'react-native';
 import { Avatar } from '@/components/chat/Message';
-import { Bell, Camera, InstagramLogo, Trash, WhatsappLogo } from '@/components/icons';
+import { Bell, Camera, ImageSquare, InstagramLogo, SignOut, Trash, WhatsappLogo } from '@/components/icons';
 import { ListRow, ListSection, RowIcon, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useAvatars } from '@/lib/avatars';
@@ -15,15 +15,15 @@ import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useProfile } from '@/lib/profile/ProfileContext';
 import { useTabStackScreenTop } from '@/lib/tabs';
 
-// «Tu cuenta», under Empresa (empresa-equipo-decision.md, decision 1): what is
-// yours in every space rather than the company's. Your photo, your notifications, and your WhatsApp
-// and Instagram linked to Ghostaff's (whatsapp-instagram-channels.md).
+// «Tu cuenta», from the space's logo (empresa-sections.md, decision 3): what is
+// yours in every space rather than the company's. Your name, email and photo, your notifications, your
+// WhatsApp and Instagram linked to Ghostaff's (whatsapp-instagram-channels.md), and signing out, last.
 
 export default function Cuenta() {
   const top = useTabStackScreenTop();
   const desktop = useIsDesktop();
   const { active } = useActiveOrg();
-  const { session } = useAuth();
+  const { session, signOut } = useAuth();
   const { profile, reload: reloadProfile } = useProfile();
   const avatars = useAvatars();
   const engine = useEngine();
@@ -59,6 +59,7 @@ export default function Cuenta() {
     }
   };
 
+  const name = profile?.fullName ?? active?.displayName ?? '';
   return (
     <ScrollView
       className="flex-1 bg-surface"
@@ -74,10 +75,16 @@ export default function Cuenta() {
     >
       <ScreenTitle>Tu cuenta</ScreenTitle>
 
-      <ListSection header="Tu foto">
+      <ListSection>
+        <ListRow
+          testID="my-details"
+          leading={<Avatar name={name} id={session?.user.id ?? ''} size={40} path={profile?.avatarPath ?? null} />}
+          title={name}
+          subtitle={session?.user.email}
+        />
         <ListRow
           testID="my-photo"
-          leading={<Avatar name={profile?.fullName ?? active?.displayName ?? ''} id={session?.user.id ?? ''} size={40} path={profile?.avatarPath ?? null} />}
+          leading={<RowIcon icon={ImageSquare} />}
           title={profile?.avatarPath ? 'Cambiar tu foto de perfil' : 'Poner una foto de perfil'}
           subtitle={photoBusy ? 'Subiendo…' : photoError ?? 'La ven quienes trabajan contigo'}
           chevron
@@ -101,6 +108,10 @@ export default function Cuenta() {
       {/* Ghostaff's WhatsApp number and Instagram account: what you forward there reaches Dirección. Each only when the engine has it. */}
       <ChannelSection channel="whatsapp" state={whatsapp} />
       <ChannelSection channel="instagram" state={instagram} />
+
+      <ListSection>
+        <ListRow testID="sign-out" leading={<RowIcon icon={SignOut} tone="danger" />} title="Cerrar sesión" tone="danger" onPress={() => void signOut()} />
+      </ListSection>
     </ScrollView>
   );
 }

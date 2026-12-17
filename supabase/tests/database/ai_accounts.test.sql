@@ -2,7 +2,7 @@
 -- owner sets, named by an owner, and their usage readable only by members of
 -- their own organisation (invariant 1). Outside accounts stay one per provider.
 begin;
-select plan(29);
+select plan(32);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -55,11 +55,11 @@ select is(
 
 insert into public.agents (id, org_id, name, ghost, department) values
   ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Contable', 'finanzas', 'finanzas');
-insert into public.ai_usage (org_id, connection_id, agent_id, source, outcome, input_tokens, output_tokens, cost_usd) values
-  ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000001', 'chat', 'ok', 1000, 200, 0.008),
-  ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000001', 'chat', 'ok', 500, 100, 0.004),
-  ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', null, 'run', 'limited', 0, 0, null),
-  ('10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000009', null, 'chat', 'ok', 9, 9, 0.001);
+insert into public.ai_usage (org_id, connection_id, agent_id, source, outcome, model, input_tokens, output_tokens, cost_usd) values
+  ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000001', 'chat', 'ok', 'claude-sonnet-5-5', 1000, 200, 0.008),
+  ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000001', 'chat', 'ok', 'claude-haiku-5-5', 500, 100, 0.004),
+  ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', null, 'run', 'limited', null, 0, 0, null),
+  ('10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000009', null, 'chat', 'ok', 'claude-sonnet-5-5', 9, 9, 0.001);
 
 set local role authenticated;
 
@@ -77,6 +77,17 @@ select is(
 select is(
   (select count(*) from public.ai_usage_daily('10000000-0000-0000-0000-000000000002', current_date - 30)),
   0::bigint, '... and nothing of another organisation, even asking for it by id');
+select is(
+  (select sum(uses) from public.ai_usage_by_model('10000000-0000-0000-0000-000000000001', current_date - 30)
+   where connection_id = '20000000-0000-0000-0000-000000000003'),
+  2::numeric, 'by model, the same two replies on the key');
+select is(
+  (select count(*) from (select distinct model from public.ai_usage where org_id = '10000000-0000-0000-0000-000000000001'
+     except select model from public.ai_usage_by_model('10000000-0000-0000-0000-000000000001', current_date - 30)) missing),
+  0::bigint, '... naming every model used');
+select is(
+  (select count(*) from public.ai_usage_by_model('10000000-0000-0000-0000-000000000002', current_date - 30)),
+  0::bigint, '... and nothing of another organisation');
 select throws_ok(
   $$ select public.set_ai_order('10000000-0000-0000-0000-000000000001',
      array['20000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002']::uuid[]) $$,

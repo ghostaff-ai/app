@@ -107,3 +107,27 @@ export const FONTS = {
   display: 'Rubik_600SemiBold',
   displayMedium: 'Rubik_500Medium',
 } as const;
+
+/**
+ * The ring's parts, in fixed order, on a card (empresa-sections.md, decision 2): told apart by people who
+ * don't see some colours too, checked for each scheme. Every part is also named beside the ring.
+ */
+export const CHART: Record<Scheme, readonly string[]> = {
+  light: ['#5B4FD6', '#1F9E8F', '#C98A12', '#C4477F', '#3D7BF0'],
+  dark: ['#8F84FF', '#1F9E8F', '#C98A12', '#D45B92', '#3D7BF0'],
+};
+
+/**
+ * `n` shades of one of the ring's colours, for what is inside that part: the first the strongest, each
+ * next one nearer the card.
+ */
+export function shades(color: string, n: number, scheme: Scheme): string[] {
+  const [strong, soft] = scheme === 'light' ? [mix(color, '#000000', 0.25), mix(color, '#FFFFFF', 0.6)] : [mix(color, '#FFFFFF', 0.4), mix(color, '#171922', 0.5)];
+  return Array.from({ length: n }, (_, i) => (n === 1 ? color : mix(strong, soft, i / (n - 1))));
+}
+
+/** `a` with `part` (0 to 1) of `b` in it; both `#RRGGBB`. */
+function mix(a: string, b: string, part: number): string {
+  const at = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  return `#${[0, 1, 2].map((i) => Math.round(at(a, i) + (at(b, i) - at(a, i)) * part).toString(16).padStart(2, '0')).join('')}`;
+}

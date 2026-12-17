@@ -364,15 +364,21 @@ const RowPlace = createContext({ first: true });
 export function ListSection({
   header,
   footer,
+  flat,
+  flush,
   children,
 }: {
   header?: ReactNode;
   footer?: ReactNode;
+  /** Inside a menu, which is already a card: no corners or margin of its own, a line above. */
+  flat?: boolean;
+  /** Right under what is above it: no margin of its own. */
+  flush?: boolean;
   children: ReactNode;
 }) {
   const rows = Children.toArray(children).filter(isValidElement);
   return (
-    <View className="mt-7">
+    <View className={flat ? 'border-t border-line' : flush ? '' : 'mt-7'}>
       {header ? (
         typeof header === 'string' ? (
           <Text accessibilityRole="header" className="mb-2 px-4 text-footnote font-medium text-muted">
@@ -382,7 +388,7 @@ export function ListSection({
           header
         )
       ) : null}
-      <View className="overflow-hidden rounded-2xl bg-card">
+      <View className={`bg-card ${flat ? '' : 'overflow-hidden rounded-2xl'}`}>
         {rows.map((row, i) => (
           <RowPlace.Provider key={row.key ?? i} value={{ first: i === 0 }}>
             {row}
