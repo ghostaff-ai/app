@@ -55,6 +55,8 @@ export const USAGE_EVENTS = {
   widget_asked: { what: ['create', 'change'] },
   /** A widget was put away, or brought back. */
   widget_moved: { move: ['archive', 'restore'] },
+  /** Since 2026-12-18. A choice in Equipo's filters (agents-under-agents.md, decision 11): which pills earn the row. */
+  team_filtered: { filter: ['mine', 'all', 'waiting', 'working', 'unread', 'failing', 'quiet', 'person', 'area', 'clear'] },
 } as const satisfies Record<string, Record<string, readonly string[]>>;
 export type UsageEvent = keyof typeof USAGE_EVENTS;
 /** The attributes an event carries. */
@@ -97,6 +99,8 @@ const SCREEN_RULES: [RegExp, UsageScreen][] = [
   [/^\/guia\//, 'guia'],
   [/^\/acceso\//, 'acceso'],
   [/^\/responsable\//, 'responsable'],
+  // Who is under an agent is the other side of who it answers to.
+  [/^\/a-su-cargo\//, 'responsable'],
   [/^\/horario\//, 'horario'],
   [/^\/autonomia\//, 'autonomia'],
   [/^\/herramientas\//, 'herramientas'],

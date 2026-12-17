@@ -105,4 +105,18 @@ describe('teamCards', () => {
     // Marked «no leído», with no thread to open: unread all the same, but nothing to clear it with.
     expect(cards.find((c) => c.agent.id === 'callado')).toMatchObject({ pinned: true, muted: false, unread: true, hasThread: false });
   });
+
+  it('gives a helper no card, and puts what it waits for on its boss’s card (agents-under-agents.md, decision 9)', () => {
+    const helper = { ...agent('correo'), reportsToAgent: 'main' } as Agent;
+    const ask = { id: 'd', answer: null, createdOn: '2026-12-10', question: '¿Contesto a la federación?', agent: { id: 'correo' } } as Decision;
+    const cards = teamCards({ ...team, agents: [...team.agents, helper], decisions: [ask] });
+    expect(cards.map((c) => c.agent.id)).not.toContain('correo');
+    expect(cards[0]).toMatchObject({ agent: { id: 'main' }, question: 'correo te espera: ¿Contesto a la federación?', tag: { kind: 'waiting', count: 1 } });
+  });
+
+  it('keeps a helper’s card when its boss is hidden from the person, and says a failed last run', () => {
+    const helper = { ...agent('correo'), reportsToAgent: 'not-visible' } as Agent;
+    const cards = teamCards({ ...team, agents: [...team.agents, helper], runs: new Map([['correo', run('correo', '2026-12-08T10:00:00Z', { state: 'failed' })]]) });
+    expect(cards.find((c) => c.agent.id === 'correo')).toMatchObject({ failed: true });
+  });
 });

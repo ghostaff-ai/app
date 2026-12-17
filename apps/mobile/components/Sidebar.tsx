@@ -6,6 +6,7 @@ import { Buildings, CaretDown, Icon, SealCheck, SidebarSimple, User, UsersThree,
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { useSidebarFolded } from '@/lib/desktopPrefs';
 import { useAgents } from '@/lib/hooks/useAgents';
+import { teamTree } from '@/lib/team/filters';
 import { useInbox } from '@/lib/hooks/useDecisions';
 import { useTrayCount, useTrays } from '@/lib/hooks/useTrays';
 import { desktopSection, EMPRESA_SECTIONS, type DesktopNav } from '@/lib/layout';
@@ -28,7 +29,7 @@ import { usePalette } from '@/lib/theme';
 // Decisiones keeps its badge. The rail holds the three tabs only. This browser remembers it (lib/desktopPrefs.ts).
 
 type Item = { nav: DesktopNav; href: Href; label: string; icon: IconComponent };
-type Sub = { key: string; href: Href; label: string; leading: ReactNode; count?: number };
+type Sub = { key: string; href: Href; label: string; leading: ReactNode; count?: number; /** How far in: a helper under its boss. */ depth?: number };
 
 const initials = (name: string | null | undefined) =>
   (name ?? '')
@@ -85,7 +86,8 @@ export function Sidebar() {
   ];
   const ghost = (id: string | undefined) => <GhostPicture id={id} />;
   const trees: Record<DesktopNav, Sub[]> = {
-    equipo: agents.items.map((a) => ({ key: a.id, href: `/chat/${a.id}`, label: a.name, leading: ghost(a.ghost) })),
+    // A helper sits under the agent it answers to (agents-under-agents.md, decision 10).
+    equipo: teamTree(agents.items).map(({ agent: a, depth }) => ({ key: a.id, href: `/chat/${a.id}`, label: a.name, leading: ghost(a.ghost), depth })),
     decisiones: openTrays.trays.map((t) => ({ key: t.id, href: `/bandeja/${t.id}`, label: t.title, leading: ghost(t.agent?.ghost), count: t.items.length })),
     empresa: EMPRESA_SECTIONS.map((s) => ({ key: s.id, href: `/empresa?seccion=${s.slug}`, label: s.label, leading: null })),
   };
@@ -207,6 +209,7 @@ export function Sidebar() {
                         accessibilityRole="link"
                         aria-current={here ? 'page' : undefined}
                         className={`min-h-11 flex-row items-center rounded-lg px-2.5 ${here ? 'bg-sunk' : 'hover:bg-sunk'}`}
+                        style={sub.depth ? { marginLeft: sub.depth * 16 } : undefined}
                       >
                         {sub.leading ? <View className="mr-2">{sub.leading}</View> : null}
                         <Text className={`flex-1 text-sm ${here ? 'font-semibold text-ink' : 'text-muted'}`} numberOfLines={1}>

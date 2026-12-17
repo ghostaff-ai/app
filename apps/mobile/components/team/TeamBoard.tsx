@@ -2,11 +2,12 @@ import { describeError, markOf, MAX_PINNED_CHATS, pinnedCount } from '@ghostaff/
 import { setChatMute, setChatPinned, setChatUnread } from '@ghostaff/shared/services';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { Icon, UsersThree, WarningCircle } from '@/components/icons';
 import { ChatMenu, type ChatMenuAction, type ChatMenuTarget } from '@/components/team/ChatMenu';
 import { OpenDrafts } from '@/components/team/OpenDrafts';
 import { AgentCard, GeneralCard, HireCard } from '@/components/team/TeamCards';
+import { TeamFilterBar, TeamFilterSheet } from '@/components/team/TeamFilters';
 import { SpaceButton } from '@/components/SpacesMenu';
 import { EmptyState, ErrorText, Loading, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
@@ -21,6 +22,10 @@ import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { supabase } from '@/lib/supabase';
 import { useTabBarSpace, useTabScreenTop } from '@/lib/tabs';
 import { teamCards } from '@/lib/team/card';
+import { filterCards, prunedFilter, type TeamFilter, teamFilterFor } from '@/lib/team/filters';
+import { useTeamFilter } from '@/lib/hooks/useTeamFilter';
+import { count } from '@/lib/usage';
+import type { UsageAttrs } from '@ghostaff/shared';
 import { usePalette } from '@/lib/theme';
 
 // Equipo (empresa-equipo-decision.md, decisions 5 and 12): General once there are
@@ -33,7 +38,8 @@ import { usePalette } from '@/lib/theme';
 // says «Borrador: …» on its card instead of its last line, as WhatsApp does.
 // Holding a card opens that chat's menu, as in WhatsApp: «Fijar», «Silenciar»,
 // «Marcar como no leído», each the person's own (chat-like-whatsapp.md,
-// 2026-12-12); pinned chats go on top.
+// 2026-12-12); pinned chats go on top. Under General, the filters (agents-under-agents.md, decision 8): by default
+// only the person's own agents; a helper is never a card of its own (decision 9).
 
 export function TeamBoard() {
   const top = useTabScreenTop();
@@ -51,6 +57,8 @@ export function TeamBoard() {
   const { reload: reloadTeam, reloadThreads } = team;
   const { reload: reloadCards } = cards;
   const { reload: reloadMarks } = chatMarks;
+  const { stored, loaded: filterLoaded, choose } = useTeamFilter(me, active?.id);
+  const [sheet, setSheet] = useState(false);
   const [menu, setMenu] = useState<ChatMenuTarget | null>(null);
   const [menuError, setMenuError] = useState<string | null>(null);
   // A choice being saved: a second tap while it runs is ignored (a ref, so two taps in one frame see it too).
@@ -71,7 +79,21 @@ export function TeamBoard() {
   if (agents.loading && agents.items.length === 0) return <Loading />;
 
   const marks = chatMarks.marks;
-  const rows = teamCards({ agents: agents.items, threads, decisions, working, photos: cards.photos, runs: cards.runs, marks });
+  const all = teamCards({ agents: agents.items, threads, decisions, working, photos: cards.photos, runs: cards.runs, marks });
+  const areas = [...new Set(all.map((r) => r.agent.department))];
+  // Who left and areas with no agent any more drop out of a saved filter (the members, once read).
+  const saved = stored && prunedFilter(stored, me ?? '', members.length ? members.map((m) => m.userId) : null, areas);
+  const filter = teamFilterFor(saved, me ?? '', all, agents.items);
+  // With one card or none there is nothing to filter, and no row to undo a filter with. Until the saved filter is
+  // read, no agent shows: never one list and then another.
+  const filtering = !!me && all.length > 1;
+  const rows = !filtering ? all : filterLoaded ? filterCards(all, filter, agents.items) : [];
+  // Only the chats with a card count toward the pins: a helper's isn't on this screen to unpin.
+  const pinnable = all.map((r) => r.agent.id);
+  const onFilter = (next: TeamFilter, what: string) => {
+    choose(next);
+    count(active.id, 'team_filtered', { filter: what as UsageAttrs<'team_filtered'>['filter'] });
+  };
   const quiet = cards.loaded && !cards.failed ? 'Nada nuevo esta semana' : null;
   const general = generalChat(threads, members.length);
   const generalMark = markOf(marks, null);
@@ -90,7 +112,7 @@ export function TeamBoard() {
     if (!menu || saving.current) return;
     const orgId = active.id;
     const agentId = menu.agentId;
-    if (a.kind === 'pin' && a.pinned && pinnedCount(marks, agents.items.map((x) => x.id)) >= MAX_PINNED_CHATS) {
+    if (a.kind === 'pin' && a.pinned && pinnedCount(marks, pinnable) >= MAX_PINNED_CHATS) {
       setMenuError(`Solo puedes fijar ${MAX_PINNED_CHATS} chats.`);
       return;
     }
@@ -142,7 +164,7 @@ export function TeamBoard() {
         </View>
       ) : null}
 
-      {rows.length === 0 && !owner ? (
+      {all.length === 0 && !owner ? (
         <EmptyState icon={UsersThree} title="Aún no hay nadie en el equipo" body="Quien es propietario de la empresa incorpora a los agentes." />
       ) : null}
 
@@ -157,6 +179,24 @@ export function TeamBoard() {
               muted={generalMark.muted !== null}
               onMenu={() => openMenu({ agentId: null, name: 'General', pinned: null, muted: generalMark.muted !== null, unread: generalUnread, hasThread: true })}
             />
+          </View>
+        ) : null}
+        {filtering && filterLoaded ? (
+          <View style={desktop ? { width: '100%', padding: 6 } : undefined}>
+            <TeamFilterBar filter={filter} me={me} onChange={onFilter} onOpen={() => setSheet(true)} />
+          </View>
+        ) : null}
+        {filtering && filterLoaded && rows.length === 0 ? (
+          <View testID="filters-empty" style={desktop ? { width: '100%', padding: 6 } : undefined} className="items-center gap-3 py-8">
+            <Text className="text-base font-semibold text-ink">Nadie con estos filtros</Text>
+            <Pressable
+              testID="filters-clear"
+              accessibilityRole="button"
+              onPress={() => onFilter({ people: [], states: [], areas: [] }, 'clear')}
+              className="min-h-11 justify-center rounded-full bg-accent px-5 active:opacity-80"
+            >
+              <Text className="text-[15px] font-semibold text-on-accent">Quitar filtros</Text>
+            </Pressable>
           </View>
         ) : null}
         {rows.map((r) => (
@@ -193,6 +233,18 @@ export function TeamBoard() {
         </Text>
       ) : null}
       <ErrorText>{agents.error}</ErrorText>
+      {me ? (
+        <TeamFilterSheet
+          visible={sheet}
+          filter={filter}
+          me={me}
+          members={members}
+          areas={areas}
+          shown={rows.length}
+          onChange={onFilter}
+          onClose={() => setSheet(false)}
+        />
+      ) : null}
       <ChatMenu target={menu} error={menuError} busy={busy} onAction={(a) => void onAction(a)} onClose={closeMenu} />
     </ScrollView>
   );

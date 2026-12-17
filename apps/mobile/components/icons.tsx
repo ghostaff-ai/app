@@ -39,6 +39,7 @@ export { EnvelopeSimpleIcon as EnvelopeSimple } from 'phosphor-react-native/src/
 export { EyeIcon as Eye } from 'phosphor-react-native/src/icons/Eye';
 export { FileTextIcon as FileText } from 'phosphor-react-native/src/icons/FileText';
 export { FolderSimpleIcon as FolderSimple } from 'phosphor-react-native/src/icons/FolderSimple';
+export { FunnelSimpleIcon as FunnelSimple } from 'phosphor-react-native/src/icons/FunnelSimple';
 export { TargetIcon as Target } from 'phosphor-react-native/src/icons/Target';
 export { GlobeIcon as Globe } from 'phosphor-react-native/src/icons/Globe';
 export { HandshakeIcon as Handshake } from 'phosphor-react-native/src/icons/Handshake';

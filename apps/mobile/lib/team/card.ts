@@ -3,6 +3,7 @@ import { isMainAgent, tellsNothing } from '@ghostaff/shared/services';
 import { firstSentence, plainLine } from '@/lib/chat';
 import { shortDate, todayIso } from '@/lib/format';
 import { GHOST_ORDER } from '@/lib/team';
+import { cardOwner } from '@/lib/team/filters';
 import { type AgentTag, agentTag, waitingByAgent } from '@/lib/team/status';
 
 // What each agent's card on Equipo says besides its name (empresa-equipo-decision.md, decision 12): the
@@ -70,6 +71,8 @@ export interface TeamCard {
   muted: boolean;
   /** Its chat has a thread: only then can opening it clear a «no leído». */
   hasThread: boolean;
+  /** Its last run this week failed. */
+  failed: boolean;
   /** What it asks, while a decision of its waits: said instead of its news. */
   question: string | null;
   news: { text: string; at: string } | null;
@@ -80,7 +83,7 @@ export interface TeamCard {
  * Equipo's cards, the latest thing that happened on top (Álvaro, 2026-12-12): first the chats the person
  * pinned, in the order pinned (`marks`, chat-like-whatsapp.md), then whoever is at work now, then by when
  * each one's last news came, or its open question if that is later, and last those with nothing to tell.
- * Equal ones: the main agent, then by their ghost and name.
+ * Equal ones: the main agent, then by their ghost and name. A helper has no card: its waiting question is its boss's.
  */
 export function teamCards(team: {
   agents: readonly Agent[];
@@ -107,14 +110,30 @@ export function teamCards(team: {
       pinned: mark.pinnedAt !== null,
       muted: mark.muted !== null,
       hasThread: team.threads.some((t) => t.agentId === agent.id),
+      failed: team.runs.get(agent.id)?.state === 'failed',
       question: asked ? plainLine(asked.question) : null,
       news,
       goal: cardGoal(team.photos.get(agent.id)),
     };
     const at = Math.max(news ? Date.parse(news.at) : 0, asked ? Date.parse(asked.createdOn) || 0 : 0);
-    return { card, at: working ? Infinity : at, pinnedAt: mark.pinnedAt };
+    return { card, at: working ? Infinity : at, pinnedAt: mark.pinnedAt, askedAt: asked ? Date.parse(asked.createdOn) || 0 : 0 };
   });
-  return cards
+  // A helper is no card of its own (agents-under-agents.md, decision 9): what it waits for is on its boss's card.
+  const byId = new Map(team.agents.map((a) => [a.id, a]));
+  const top = new Map(cards.map((c) => [c.card.agent.id, c]));
+  for (const c of cards) {
+    const owner = cardOwner(c.card.agent, byId);
+    if (owner.id === c.card.agent.id) continue;
+    top.delete(c.card.agent.id);
+    const boss = cards.find((x) => x.card.agent.id === owner.id)!;
+    const theirs = waiting[c.card.agent.id] ?? 0;
+    if (!theirs) continue;
+    const mine = boss.card.tag?.kind === 'waiting' ? boss.card.tag.count : 0;
+    boss.card.tag = agentTag({ waiting: mine + theirs, working: boss.card.tag?.kind === 'working' });
+    if (!boss.card.question && c.card.question) boss.card.question = `${c.card.agent.name} te espera: ${c.card.question}`;
+    if (boss.at !== Infinity) boss.at = Math.max(boss.at, c.askedAt);
+  }
+  return [...top.values()]
     .sort((a, b) => {
       if (a.pinnedAt || b.pinnedAt) {
         if (!a.pinnedAt || !b.pinnedAt) return a.pinnedAt ? -1 : 1;

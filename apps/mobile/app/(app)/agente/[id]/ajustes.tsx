@@ -1,11 +1,11 @@
 import { autonomyLine, describeError, followsAgent } from '@ghostaff/shared';
 import type { Agent, AgentAccess, AgentAutonomy, OrgMember, Routine } from '@ghostaff/shared';
-import { agentJob, deleteAgent, getAgent, listAgentAccess, listAgentAutonomy, listMembers, listRoutines, setAgentFillsSpare } from '@ghostaff/shared/services';
+import { agentJob, deleteAgent, getAgent, listAgentAccess, listAgentAutonomy, listAgents, listMembers, listRoutines, setAgentFillsSpare } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, Switch, Text, View } from 'react-native';
 import { Avatar } from '@/components/chat/Message';
-import { Bell, Brain, Clock, Eye, FolderSimple, Lightning, LinkSimple, Prohibit, SealCheck, Target, User } from '@/components/icons';
+import { Bell, Brain, Clock, Eye, FolderSimple, Lightning, LinkSimple, Plus, Prohibit, SealCheck, Target, User } from '@/components/icons';
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice, RowIcon } from '@/components/ui';
 import { useChatMembers, useMyLevels } from '@/lib/hooks/useChat';
 import { RUNS, seenLine, toolsLine, whenLine } from '@/lib/agentSheet';
@@ -15,10 +15,12 @@ import { useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 import { GHOSTS } from '@/lib/team';
+import { helpersOf } from '@/lib/team/filters';
 
 // An agent's sheet, the one screen about it, opened by tapping its chat's header (agent-sheet.md,
 // Álvaro 2026-12-12): its ghost and job, then everything about how it is set, each line with
-// its value so it reads without opening anything. Who it answers to (one person, who gets everything it says), when it works (its own timetable and its scheduled
+// its value so it reads without opening anything. Who it answers to (one person, who gets everything it says, or an
+// agent whose helper it is, agents-under-agents.md), who is under it («A su cargo»), when it works (its own timetable and its scheduled
 // tasks), who may see it, what it works with, how much it decides alone, and how it runs. An owner opens each line to change it;
 // the main agent can propose the same changes (rule 6). Then what it keeps (its goals and lists, on
 // agente/[id].tsx; on a desktop they stand beside the chat instead; its memory, its chat's files), whether
@@ -37,6 +39,8 @@ export default function AjustesDelAgente() {
   const [members, setMembers] = useState<OrgMember[] | null>(null);
   const [access, setAccess] = useState<AgentAccess[] | 'failed' | null>(null);
   const [routines, setRoutines] = useState<Routine[] | null>(null);
+  // The whole team, for who it answers to when that is an agent and who answers to it (agents-under-agents.md).
+  const [team, setTeam] = useState<Agent[] | 'failed' | null>(null);
   const [autonomy, setAutonomy] = useState<AgentAutonomy[] | 'failed' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -63,6 +67,10 @@ export default function AjustesDelAgente() {
       listAgentAutonomy(supabase, a.orgId)
         .then((all) => current.current === id && setAutonomy(all.filter((k) => k.agentId === a.id)))
         .catch(() => current.current === id && setAutonomy('failed'));
+      // The team, for its boss and helpers: its own lines, if it fails.
+      listAgents(supabase, a.orgId)
+        .then((agents) => current.current === id && setTeam(agents))
+        .catch(() => current.current === id && setTeam('failed'));
       const [people, tasks] = await Promise.all([listMembers(supabase, a.orgId), listRoutines(supabase, a.orgId, a.id)]);
       if (current.current !== id) return;
       setMembers(people);
@@ -94,7 +102,12 @@ export default function AjustesDelAgente() {
   if (agent === undefined) return <Loading />;
   if (!agent) return <Notice title="No encontramos este agente" body={error ?? undefined} />;
   const level = levels[agent.id];
-  const reportsTo = agent.reportsTo && members ? (members.find((m) => m.userId === agent.reportsTo)?.displayName ?? null) : null;
+  const agents = Array.isArray(team) ? team : null;
+  const boss = agent.reportsToAgent ? (agents?.find((a) => a.id === agent.reportsToAgent) ?? null) : null;
+  const reportsTo = boss ? boss.name : agent.reportsTo && members ? (members.find((m) => m.userId === agent.reportsTo)?.displayName ?? null) : null;
+  const helpers = agents ? helpersOf(agent.id, agents) : [];
+  // A job agent has no turn of its own in a chat, so nobody can be put under it (set_agent_reports_to_agent).
+  const canLead = owner && agent.runner !== 'ordago_job';
   const unknown = 'No se ha podido leer';
   const canTalk = level === 'talk' && agent.runner !== 'ordago_job';
   const onRunner = agent.runner === 'ghostaff' || agent.isMain;
@@ -135,12 +148,20 @@ export default function AjustesDelAgente() {
         <Text className="mt-1 text-center text-base text-muted">{agentJob(agent)}</Text>
       </View>
 
-      <ListSection footer={reportsTo ? `A ${reportsTo} le llega todo lo que ${agent.name} dice en su chat, aunque no lo abra.` : undefined}>
+      <ListSection
+        footer={
+          boss
+            ? `Lo que ${agent.name} necesite le llega primero a ${boss.name}, que lo resuelve o se lo pasa a su persona.`
+            : reportsTo
+              ? `A ${reportsTo} le llega todo lo que ${agent.name} dice en su chat, aunque no lo abra.`
+              : undefined
+        }
+      >
         <ListRow
           testID="agent-reports-to"
           leading={<RowIcon icon={User} />}
           title="Responde ante"
-          subtitle={members === null ? (error ? unknown : null) : (reportsTo ?? 'Nadie todavía')}
+          subtitle={members === null || (agent.reportsToAgent && !agents) ? (error || team === 'failed' ? unknown : null) : (reportsTo ?? 'Nadie todavía')}
           chevron={owner}
           onPress={owner ? () => router.push(`/responsable/${agent.id}`) : undefined}
         />
@@ -181,6 +202,40 @@ export default function AjustesDelAgente() {
         />
         <ListRow leading={<RowIcon icon={Lightning} />} title="Cómo trabaja" subtitle={agent.isMain ? `${RUNS.chat}; para lo que pide más, en su propio ordenador` : RUNS[agent.runner]} />
       </ListSection>
+
+      {helpers.length || canLead ? (
+        <ListSection
+          header="A su cargo"
+          footer={
+            team === 'failed'
+              ? `No se ha podido leer quién está a cargo de ${agent.name}.`
+              : helpers.length
+                ? `Lo que necesiten le llega primero a ${agent.name}. No salen en Equipo, solo aquí.`
+                : undefined
+          }
+        >
+          {helpers.map((h) => (
+            <ListRow
+              key={h.id}
+              testID={`agent-helper-${h.id}`}
+              leading={<Image source={GHOSTS[h.ghost].picture} style={{ width: 28, height: 28 }} resizeMode="contain" accessibilityIgnoresInvertColors />}
+              title={h.name}
+              subtitle={agentJob(h)}
+              chevron
+              onPress={() => router.push(`/chat/${h.id}`)}
+            />
+          ))}
+          {canLead ? (
+            <ListRow
+              testID="agent-add-helper"
+              leading={<RowIcon icon={Plus} />}
+              title="Poner a alguien a su cargo"
+              chevron
+              onPress={() => router.push(`/a-su-cargo/${agent.id}`)}
+            />
+          ) : null}
+        </ListSection>
+      ) : null}
 
       <ListSection>
         {desktop ? null : (
