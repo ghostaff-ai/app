@@ -170,3 +170,32 @@ Each agent's arm poses, objects, where they sit and their text are in its `AGENT
 entry; `FIX` squares up an object Tripo made turned. Worn things are fitted round the
 body and pushed out of it, so nothing passes through. Out: `design/tripo/agents/<agent>.glb`
 (what the app loads) and a picture of each in `design/tripo/agents/renders/`.
+
+## Light copies by rebuilding or cutting, measured (2026-12-17)
+
+`retopo.py` makes a light copy straight from one of Tripo's originals, in one of
+two ways, and bakes the original's colour, relief and shine onto it (as `light.py`):
+
+- `decimate`: the even cut, as before;
+- `quadriflow`: a voxel skin closes Tripo's loose pieces, then Blender's QuadriFlow
+  lays an even grid of quads over it (what a rig needs to bend cleanly). QuadriFlow
+  refuses any edge shorter than 1e-4, which a fine voxel skin always has, so the
+  skin's coincident points are welded first.
+
+`compare.py` renders the original and each copy from 8 sides and 2 close-ups (face,
+collar) under the same light, and writes a difference picture, a sheet and
+`scores.json` (mean difference, and its 98th percentile for small bad spots).
+
+```bash
+blender -b -P design/blender/retopo.py -- <original.glb> <out.glb> decimate 8000
+blender -b -P design/blender/compare.py -- <dir> <original.glb> cut8k=<out.glb>
+```
+
+First run, Finanzas and its three objects (results page:
+https://claude.ai/artifact/NiVzRGYckAQZeDoqmtBYzY): **cut + bake at 8,000
+triangles, 1.1 MB, is closer to the original than today's 60,000-triangle, 3.2 MB
+phone copy**; past 15,000 nothing improves. QuadriFlow's even grid tears the eye
+rims and the thin collar until about 58,000 triangles; the bake's reach and
+snapping onto the original made no difference, so the cause is the grid's size.
+Objects at 1,500 triangles (250-350 KB) look right. Each try takes about 20-35 s
+(the bake runs on the GPU).
