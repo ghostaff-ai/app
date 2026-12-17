@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Platform, Text, View } from 'react-native';
 import { useReducedMotion } from '@/lib/motion';
+import { usePalette } from '@/lib/theme';
 
 // A widget while its agent makes it (agent-photo.md, PR 5): its card with bars that rise one after another,
 // over and over, and the words it was asked for. Still where the phone asks for less motion.
@@ -8,6 +9,7 @@ import { useReducedMotion } from '@/lib/motion';
 const BARS = [0.35, 0.6, 0.45, 0.8, 0.65, 1];
 
 export function WidgetBeingMade({ agentName, words }: { agentName: string; words: string }) {
+  const c = usePalette();
   const reduced = useReducedMotion();
   const rise = useRef(new Animated.Value(reduced ? 1 : 0)).current;
   useEffect(() => {
@@ -36,7 +38,8 @@ export function WidgetBeingMade({ agentName, words }: { agentName: string; words
           const grown = rise.interpolate({ inputRange: [start, start + 0.4], outputRange: [0, 1], extrapolate: 'clamp' });
           const height = 80 * h;
           // Slides up from under the edge: a transform, so the phone animates it on its own thread.
-          return <Animated.View key={i} className="flex-1 rounded-md bg-muted" style={{ height, opacity: 0.35, transform: [{ translateY: Animated.multiply(Animated.subtract(1, grown), height) }] }} />;
+          // Its look is in its style: an animated view takes no colour classes.
+          return <Animated.View key={i} testID="bar" style={{ flex: 1, height, borderRadius: 6, backgroundColor: c.muted, opacity: 0.35, transform: [{ translateY: Animated.multiply(Animated.subtract(1, grown), height) }] }} />;
         })}
       </View>
       <Text className="mt-2 text-caption text-muted">{agentName} lo está creando…</Text>

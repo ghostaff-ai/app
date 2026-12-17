@@ -50,6 +50,8 @@ describe('an agent’s widgets', () => {
   it('«+» asks for a new one, which shows being made', async () => {
     await draw({ asks: [{ id: 'm', title: null, words: 'altas por semana' }] });
     expect(screen.getByTestId('widget-being-made')).toHaveTextContent(/altas por semana/);
+    // Bars with no colour or width of their own would be there and not be seen.
+    for (const bar of screen.getAllByTestId('bar')) expect(bar).toHaveStyle({ flex: 1, backgroundColor: expect.any(String) });
     await fireEvent.press(screen.getByTestId('widget-new'));
     await fireEvent.changeText(screen.getByTestId('widget-words'), 'bajas');
     await fireEvent.press(screen.getByTestId('widget-send'));
