@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { actionCardFromRow, cardOrigin, decisionFromRow, type DecisionRow, listMessagesBackTo, proposalCardFromRow } from '../src/services';
+import { actionCardFromRow, cardOrigin, decisionFromRow, decisionMessage, type DecisionRow, listMessagesBackTo, proposalCardFromRow } from '../src/services';
 
 // Where a card started and the conversation around it (card-screen.md, PR 4).
 
@@ -34,6 +34,13 @@ const message = (id: string, at: string) => ({
 });
 
 describe('where a card started', () => {
+  it('a decision a work run opened is found by the message that carries its card', async () => {
+    const { client, urls } = recordingClient([{ id: 'm9' }]);
+    expect(await decisionMessage(client, 'o', 'd1')).toEqual({ messageId: 'm9' });
+    expect(urls[0]!.searchParams.get('org_id')).toBe('eq.o');
+    expect(urls[0]!.searchParams.get('parts')).toBe('cs.[{"type":"decision","decisionId":"d1"}]');
+  });
+
   it('a decision asked in a chat points at its message; one from the record at nothing', () => {
     const base = { id: 'd1', org_id: 'o', record_id: 'r', source_path: 'p', area: 'a', kind: 'k', question: 'q', context: 'c', proposed_by: 'f', created_on: '2026-12-07' } as DecisionRow;
     expect(decisionFromRow({ ...base, origin_message: 'm1' }).origin).toEqual({ messageId: 'm1' });

@@ -84,7 +84,7 @@ export function DecisionInChat({ part, writing, onWords }: { part: DecisionPart;
               <Text className="text-caption text-muted" numberOfLines={1}>
                 {question}
               </Text>
-              <Text className="text-[15px] font-semibold leading-5 text-ink" numberOfLines={2}>
+              <Text className="text-[15px] font-semibold leading-5 text-ink" numberOfLines={4}>
                 {said}
               </Text>
             </View>
@@ -147,7 +147,7 @@ export function DecisionInChat({ part, writing, onWords }: { part: DecisionPart;
             <Answer key={keyOf(x)} choice={x} busy={busy === keyOf(x)} disabled={!!busy} onPress={() => void choose(x)} />
           ))}
           {onWords ? (
-            <Pressable testID="chat-decision-words" accessibilityRole="button" onPress={busy ? undefined : () => onWords(decision)} className="min-h-11 items-center justify-center active:opacity-60">
+            <Pressable testID="chat-decision-words" accessibilityRole="button" onPress={busy ? undefined : () => onWords(decision)} className="-mb-2 min-h-11 items-center justify-center active:opacity-60">
               <Text className="text-[15px] font-semibold text-muted">Responder con mis palabras</Text>
             </Pressable>
           ) : null}

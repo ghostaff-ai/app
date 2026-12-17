@@ -3153,6 +3153,24 @@ export async function cardOrigin(client: SupabaseClient, origin: CardOrigin, n =
 }
 
 /**
+ * The message that carries a decision's card, for one opened by a work run: it points at no message (that would wake
+ * the agent in the chat instead of starting a run), but the run's message holds it. Null when the person sees none.
+ */
+export async function decisionMessage(client: SupabaseClient, orgId: string, decisionId: string): Promise<CardOrigin | null> {
+  const { data, error } = await client
+    .from('messages')
+    .select('id')
+    .eq('org_id', orgId)
+    .eq('author_kind', 'agent')
+    .contains('parts', JSON.stringify([{ type: 'decision', decisionId }]))
+    .order('created_at', { ascending: true })
+    .limit(1)
+    .maybeSingle<{ id: string }>();
+  if (error) throw error;
+  return data ? { messageId: data.id } : null;
+}
+
+/**
  * Records one of the catalog's events (usage-data.md): what a person did, never an id or anything written.
  * Throws on failure: the caller decides that something not counted must not stop the screen.
  */

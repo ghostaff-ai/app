@@ -5,6 +5,7 @@ import { CardOrigin } from '@/components/card/CardOrigin';
 // Under a card's answer, for whoever scrolls on (card-screen.md, PR 4): where it started, «Ver en el chat»,
 // the photo a proposal would join and what the agent did lately.
 const mockCardOrigin = jest.fn();
+const mockDecisionMessage = jest.fn();
 const mockGetAgentPhoto = jest.fn();
 const mockListAgentRuns = jest.fn();
 const mockPush = jest.fn();
@@ -13,6 +14,7 @@ jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices({
     cardOrigin: (...a: unknown[]) => mockCardOrigin(...a),
+    decisionMessage: (...a: unknown[]) => mockDecisionMessage(...a),
     getAgentPhoto: (...a: unknown[]) => mockGetAgentPhoto(...a),
     listAgentRuns: (...a: unknown[]) => mockListAgentRuns(...a),
   }),
@@ -35,11 +37,21 @@ const msg = (id: string, author: string, text: string) => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockDecisionMessage.mockResolvedValue(null);
   mockGetAgentPhoto.mockResolvedValue(null);
   mockListAgentRuns.mockResolvedValue([]);
 });
 
 describe('where a card came from', () => {
+  it('finds the message of a work run that carries the decision', async () => {
+    mockDecisionMessage.mockResolvedValue({ messageId: 'm2' });
+    mockCardOrigin.mockResolvedValue({ threadId: 't1', messageId: 'm2', messages: [msg('m2', 'Finanzas', 'He cerrado noviembre.')] });
+    await render(<CardOrigin card={{ ...decision, orgId: 'o', origin: null }} />);
+    await waitFor(() => expect(screen.getByText('He cerrado noviembre.')).toBeTruthy());
+    expect(mockDecisionMessage).toHaveBeenCalledWith({ the: 'client' }, 'o', 'd1');
+    expect(screen.queryByText(/No sabemos/)).toBeNull();
+  });
+
   it('shows the conversation up to the message that asked it, and opens the chat there', async () => {
     mockCardOrigin.mockResolvedValue({ threadId: 't1', messageId: 'm2', messages: [msg('m1', 'Ana', '¿Pagamos a Harinas Sur?'), msg('m2', 'Finanzas', 'Te lo dejo para decidir.')] });
     await render(<CardOrigin card={decision} />);

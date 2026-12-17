@@ -1,5 +1,5 @@
 import type { AgentPhoto, AgentRun, Decision } from '@ghostaff/shared';
-import { cardOrigin, type CardOriginView, getAgentPhoto, listAgentRuns } from '@ghostaff/shared/services';
+import { cardOrigin, type CardOriginView, decisionMessage, getAgentPhoto, listAgentRuns } from '@ghostaff/shared/services';
 import { describeError } from '@ghostaff/shared';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
@@ -24,7 +24,7 @@ export interface CardOriginState {
  * would join, and what the agent did lately. The photo and the runs are extras: on an error the screen shows
  * without them. The conversation's error is said where it would be.
  */
-export function useCardOrigin(card: Pick<Decision, 'id' | 'origin' | 'agent' | 'proposal'>): CardOriginState {
+export function useCardOrigin(card: Pick<Decision, 'id' | 'orgId' | 'origin' | 'agent' | 'proposal'>): CardOriginState {
   const [state, setState] = useState<CardOriginState>({ view: undefined, error: null, photo: null, runs: [] });
   const origin = card.origin ?? null;
   const originKey = origin ? JSON.stringify(origin) : '';
@@ -35,8 +35,12 @@ export function useCardOrigin(card: Pick<Decision, 'id' | 'origin' | 'agent' | '
     let alive = true;
     setState({ view: undefined, error: null, photo: null, runs: [] });
     const since = new Date(Date.now() - RECENT_DAYS * 86_400_000);
+    const started = async () => {
+      const from = origin ?? (isProposal ? null : await decisionMessage(supabase, card.orgId, card.id));
+      return from ? cardOrigin(supabase, from) : null;
+    };
     void Promise.all([
-      origin ? cardOrigin(supabase, origin).then((v) => ({ v, e: null }), (e: unknown) => ({ v: null, e: describeError(e).text })) : Promise.resolve({ v: null, e: null }),
+      started().then((v) => ({ v, e: null }), (e: unknown) => ({ v: null, e: describeError(e).text })),
       isProposal && agentId ? getAgentPhoto(supabase, agentId).catch(() => null) : Promise.resolve(null),
       agentId ? listAgentRuns(supabase, agentId, since, RECENT_RUNS).catch(() => [] as AgentRun[]) : Promise.resolve([] as AgentRun[]),
     ]).then(([o, photo, runs]) => {
@@ -46,7 +50,7 @@ export function useCardOrigin(card: Pick<Decision, 'id' | 'origin' | 'agent' | '
       alive = false;
     };
     // The origin by value: a card read again is a new object with the same origin.
-  }, [card.id, originKey, agentId, isProposal]);
+  }, [card.id, card.orgId, originKey, agentId, isProposal]);
 
   return state;
 }

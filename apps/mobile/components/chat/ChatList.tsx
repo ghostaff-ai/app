@@ -22,6 +22,8 @@ import { usePalette } from '@/lib/theme';
 
 /** Further than this from the bottom, the person is reading back. */
 const AWAY = 160;
+/** Closer to the end than this, the person was at the end, and is put back there rather than where they were. */
+const AT_END = 8;
 export function ChatList({
   messages,
   me,
@@ -155,8 +157,9 @@ export function ChatList({
     // Hidden, what the list reports isn't where the person is.
     if (!focused.current) return;
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-    const isAway = contentSize.height - (contentOffset.y + layoutMeasurement.height) > AWAY;
-    left.current = { atEnd: !isAway, offset: contentOffset.y, anchor: list.current?.anchorVisibleContent({ hold: false }) };
+    const below = contentSize.height - (contentOffset.y + layoutMeasurement.height);
+    const isAway = below > AWAY;
+    left.current = { atEnd: below <= AT_END, offset: contentOffset.y, anchor: list.current?.anchorVisibleContent({ hold: false }) };
     setAway(isAway);
     if (Date.now() - touchedAt.current < DAY_PILL_MS) day.current?.scrolled();
   };
