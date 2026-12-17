@@ -467,8 +467,9 @@ function Held({ block, onHold, changing, className, children }: { block: Block; 
       className={className}
     >
       {({ pressed }) => (
-        <View className={className} style={{ opacity: changing ? 0.45 : pressed ? 0.75 : 1 }}>
-          {children}
+        <View className="grow" style={{ opacity: changing ? 0.45 : pressed ? 0.75 : 1 }}>
+          {/* A figure fills its half of a row with flex-1: in a column that is a height of nothing. */}
+          {className ? <View className="grow flex-row">{children}</View> : children}
           {changing ? <Text className="-mt-1 mb-2.5 ml-1 text-caption text-ink">Cambiándolo…</Text> : null}
         </View>
       )}
