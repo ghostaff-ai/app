@@ -8,7 +8,9 @@
 //
 // An ask is never dropped. When the boss can have no turn (a job agent, gone, or not of the chat's organisation) or
 // it has had its turns for the day in that chat, the ask goes straight to the person at the top; when nobody at the
-// top can answer in the chat, to the organisation's owners (`hand_helper_ask`, claimed and told in one go).
+// top can answer in the chat, to the organisation's owners (`hand_helper_ask`, claimed and told in one go). A boss
+// turn that fails hands the ask over the same way (messages_notify), and so does a helper moved off its boss with
+// asks waiting (agents_hand_over_asks).
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { tellsNothing } from '@ghostaff/shared/services';
@@ -108,7 +110,15 @@ async function wake(deps: ChatDeps, store: BossWakeStore, ask: HelperAsk): Promi
     await deps.chat.deleteMessage(replyId);
     return false;
   }
-  const said = await speakUnasked(deps, thread, boss, replyId, bossLine(ask), ask.person, STEP);
+  let said: { text: string; ok: boolean };
+  try {
+    said = await speakUnasked(deps, thread, boss, replyId, bossLine(ask), ask.person, STEP);
+  } catch (e) {
+    // The ask is claimed: a reply left half-written would hide it. Failed, messages_notify hands it to the person
+    // at the top, as it does for a turn that failed on its own.
+    await deps.chat.updateReply(replyId, { state: 'failed' });
+    throw e;
+  }
   if (said.ok && tellsNothing(said.text)) {
     await deps.chat.deleteMessage(replyId);
     log.info('engine.boss.wake.nothing', { messageId: ask.id });

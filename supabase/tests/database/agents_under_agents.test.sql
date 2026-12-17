@@ -111,8 +111,8 @@ select is((select reports_to from public.agents where id = '20000000-0000-0000-0
   '00000000-0000-0000-0000-00000000000b'::uuid, '... or to its person, when it had no boss');
 
 -- A new agent made under a boss gets no person by default.
-insert into public.agents (id, org_id, name, ghost, department, created_by, reports_to_agent) values
-  ('20000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000001', 'Nuevo', 'base', 'direccion', '00000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000003');
+insert into public.agents (id, org_id, name, ghost, department, member_default, created_by, reports_to_agent) values
+  ('20000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000001', 'Nuevo', 'base', 'direccion', 'talk', '00000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000003');
 select is((select reports_to from public.agents where id = '20000000-0000-0000-0000-000000000005'), null,
   'an agent made under a boss gets no person of its own');
 

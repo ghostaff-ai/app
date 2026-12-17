@@ -3,9 +3,11 @@
 -- 1. Deleting a boss and its helper in one statement (an organisation that goes, every agent of one) failed: the
 --    row trigger moved a helper that was going too. Helpers are now passed on once per statement, after it, only
 --    those that stay; the link to the boss is checked at commit.
--- 2. A helper's ask must reach someone: an agent goes under a boss only if the person at the top can talk in it, and
---    no change of person or access may leave a helper's top person unable to (the engine tells the owners when
---    that still happens; hand_helper_ask).
+-- 2. A helper's ask must reach someone: an agent goes under a boss only if the person at the top can talk in it and
+--    in every helper below, whoever writes (agents_chain_guard), and no change of person or access may leave a
+--    helper's top person unable to. An ask the boss gets no turn on, whose boss turn failed, or still waiting when
+--    its helper moves goes to the person at the top, or to the owners when that person cannot answer in it
+--    (tell_helper_ask).
 -- 3. No loop, whoever writes: one lock per organisation for every change of who answers to whom, and a loop check
 --    with no depth limit, in a trigger every writer goes through.
 -- 4. A boss is always of its helper's organisation, at the table: (reports_to_agent, org_id) → agents (id, org_id).
@@ -16,7 +18,9 @@
 -- 7. Past the day's wakes a helper's ask goes to the person with no boss turn; only real wakes count
 --    (messages.boss_wake).
 -- 8. A helper's «te necesita» answering a person already reached that person: it wakes no boss.
--- And the main agent never goes under another agent.
+-- And the main agent never goes under another agent. Known gaps, covered by the owners at run time: removing a member,
+-- or an owner becoming a member, can still leave a helper's top unable to talk in it; and an owner's call racing a
+-- direct write on the same agent may deadlock, which Postgres aborts cleanly.
 
 -- One lock per organisation for who answers to whom -------------------------------------------------------------
 
@@ -61,7 +65,9 @@ revoke execute on function public.agent_person(uuid) from public, anon, authenti
 /**
  * Who answers to whom, whoever writes it: a boss set takes the agent's person away and starts its since; a person
  * set takes it from its boss. Never a loop (no depth limit), never the main agent under another, never under a job
- * agent. Writing both a person and a boss at once is left to agents_reports_to_one, and itself to its own check.
+ * agent; and the person at the top must be able to talk in the agent and in every helper below it. Helpers passed on after a
+ * delete (agents_pass_on_helpers, a trigger) skip the last check: the delete must not fail, and their asks go to the
+ * owners when the new top cannot answer them.
  */
 create function public.agents_chain_guard()
 returns trigger
@@ -69,6 +75,9 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  top uuid;
+  level text;
 begin
   if tg_op = 'UPDATE' then
     if new.reports_to_agent is distinct from old.reports_to_agent then
@@ -79,7 +88,6 @@ begin
     elsif new.reports_to is not null and new.reports_to is distinct from old.reports_to then
       new.reports_to_agent := null;
       new.reports_to_agent_since := null;
-      return new;
     else
       return new;
     end if;
@@ -87,7 +95,18 @@ begin
     new.reports_to_agent_since := coalesce(new.reports_to_agent_since, now());
   end if;
 
-  if new.reports_to_agent is null or new.reports_to_agent = new.id then
+  -- Both at once, itself, or a boss of another organisation: left to agents_reports_to_one,
+  -- agents_reports_to_agent_not_itself and agents_reports_to_agent_same_org, which say so.
+  if new.reports_to_agent is not null and (new.reports_to is not null or new.reports_to_agent = new.id
+     or not exists (select 1 from public.agents a where a.id = new.reports_to_agent and a.org_id = new.org_id)) then
+    return new;
+  end if;
+  if new.reports_to_agent is null then
+    -- A new person: every helper below must still reach them.
+    if tg_op = 'UPDATE' and new.reports_to is not null and pg_trigger_depth() = 1
+       and not public.helpers_reach(new.id, new.reports_to) then
+      raise exception 'that person cannot talk in an agent under this one: let them first' using errcode = '22023';
+    end if;
     return new;
   end if;
   perform public.lock_agent_chains(new.org_id);
@@ -106,6 +125,20 @@ begin
     select 1 from up where id = new.id
   ) then
     raise exception 'that agent answers to this one: it would be a loop' using errcode = '22023';
+  end if;
+  if pg_trigger_depth() = 1 then
+    top := public.agent_person(new.reports_to_agent);
+    if top is null then
+      raise exception 'that agent answers to nobody: choose its person first' using errcode = '22023';
+    end if;
+    -- A new row is not in the table yet: its level is the owner's, or what members get.
+    level := case when tg_op = 'INSERT'
+      then (select case when m.role = 'owner' then 'talk' else new.member_default end
+            from public.memberships m where m.org_id = new.org_id and m.user_id = top)
+      else public.agent_level_for(new.id, top) end;
+    if level is distinct from 'talk' or not public.helpers_reach(new.id, top) then
+      raise exception 'the person at the top cannot talk in this agent: let them first' using errcode = '22023';
+    end if;
   end if;
   return new;
 end;
@@ -181,7 +214,7 @@ as $$
 $$;
 revoke execute on function public.helpers_reach(uuid, uuid) from public, anon, authenticated;
 
-/** As 20261218000000_agents_under_agents.sql's, and only when the person at the top can talk in the helper. */
+/** As 20261218000000_agents_under_agents.sql's, under the lock; agents_chain_guard checks the person at the top. */
 create or replace function public.set_agent_reports_to_agent(target_agent uuid, boss uuid)
 returns void
 language plpgsql
@@ -190,7 +223,6 @@ set search_path = ''
 as $$
 declare
   target_org uuid;
-  top uuid;
 begin
   select a.org_id into target_org from public.agents a where a.id = target_agent;
   if not found or not public.is_owner(target_org) then
@@ -207,19 +239,13 @@ begin
   if exists (select 1 from public.agents a where a.id = boss and a.runner = 'ordago_job') then
     raise exception 'a job agent cannot look after another agent' using errcode = '22023';
   end if;
-  top := public.agent_person(boss);
-  if top is null then
-    raise exception 'that agent answers to nobody: choose its person first' using errcode = '22023';
-  end if;
-  if public.agent_level_for(target_agent, top) <> 'talk' or not public.helpers_reach(target_agent, top) then
-    raise exception 'the person at the top cannot talk in this agent: let them first' using errcode = '22023';
-  end if;
-  -- agents_chain_guard refuses a loop and the main agent, and starts its since.
+  -- agents_chain_guard refuses a loop, the main agent, and a top who cannot talk in it or a helper below; and starts
+  -- its since.
   update public.agents set reports_to_agent = boss, reports_to = null where id = target_agent;
 end;
 $$;
 
-/** As 20261218000000_agents_under_agents.sql's, and the new person must be able to talk in every helper below. */
+/** As 20261218000000_agents_under_agents.sql's, under the lock; agents_chain_guard checks the helpers below. */
 create or replace function public.set_agent_reports_to(target_agent uuid, person uuid)
 returns void
 language plpgsql
@@ -241,9 +267,7 @@ begin
   if public.agent_level_for(target_agent, person) = 'none' then
     raise exception 'that person cannot see this agent' using errcode = '22023';
   end if;
-  if not public.helpers_reach(target_agent, person) then
-    raise exception 'that person cannot talk in an agent under this one: let them first' using errcode = '22023';
-  end if;
+  -- agents_chain_guard: every helper below must reach the new person.
   update public.agents set reports_to = person, reports_to_agent = null, reports_to_agent_since = null where id = target_agent;
 end;
 $$;
@@ -295,6 +319,8 @@ $$;
 -- How a helper's ask was handled: its boss got a turn, or it went straight to the person at the top, or to the
 -- owners when that person could not answer in it.
 alter table public.messages add column boss_wake text check (boss_wake in ('boss', 'person', 'owners'));
+-- Every ask claimed before this column gave its boss a turn.
+update public.messages set boss_wake = 'boss' where boss_woken_at is not null and boss_wake is null;
 
 /**
  * As 20261218000000_agents_under_agents.sql's, without the asks that answer a person (they already reached them),
@@ -331,11 +357,10 @@ revoke execute on function public.boss_wakes_due(integer) from public, anon, aut
 grant execute on function public.boss_wakes_due(integer) to service_role;
 
 /**
- * A helper's ask that gets no boss turn, claimed and told in one go: to the person at the top (`to_owners` false),
- * or to the organisation's owners when that person cannot answer in it. Returns how many were told, or null when
- * the ask was already claimed (another tick got there first).
+ * Tells a claimed helper's ask to the person at the top, or to the organisation's owners when `to_owners` or when
+ * nobody at the top can answer in it, and records which (messages.boss_wake). Returns how many were told.
  */
-create function public.hand_helper_ask(target_message uuid, to_owners boolean)
+create function public.tell_helper_ask(target_message uuid, to_owners boolean)
 returns integer
 language plpgsql
 security definer
@@ -346,18 +371,15 @@ declare
   helper uuid;
   helper_name text;
   top uuid;
+  owners boolean;
   told integer;
 begin
-  update public.messages x
-  set boss_woken_at = now(), boss_wake = case when to_owners then 'owners' else 'person' end
-  where x.id = target_message and x.boss_woken_at is null
-  returning * into m;
-  if not found then
-    return null;
-  end if;
+  select * into m from public.messages x where x.id = target_message;
   select t.agent_id, a.name into helper, helper_name
   from public.threads t join public.agents a on a.id = t.agent_id where t.id = m.thread_id;
   top := public.agent_person(helper);
+  owners := to_owners or top is null or public.agent_level_for(helper, top) <> 'talk';
+  update public.messages x set boss_wake = case when owners then 'owners' else 'person' end where x.id = m.id;
 
   insert into public.push_outbox (user_id, org_id, kind, thread_id, message_id, title, body, data, collapse_id, send_after)
   select ms.user_id, m.org_id, 'reply', m.thread_id, m.id, helper_name, 'Te necesita',
@@ -366,7 +388,7 @@ begin
          public.push_hold_until(ms.user_id)
   from public.memberships ms
   where ms.org_id = m.org_id
-    and case when to_owners then ms.role = 'owner' else ms.user_id = top end
+    and case when owners then ms.role = 'owner' else ms.user_id = top end
     and exists (select 1 from public.device_tokens d where d.user_id = ms.user_id)
     and public.wants_push(ms.user_id, m.org_id, helper, 'reply')
   on conflict do nothing;
@@ -374,12 +396,63 @@ begin
   return told;
 end;
 $$;
+revoke execute on function public.tell_helper_ask(uuid, boolean) from public, anon, authenticated;
+
+/**
+ * A helper's ask that gets no boss turn, claimed and told in one go (tell_helper_ask). Returns how many were told,
+ * or null when the ask was already claimed (another tick got there first).
+ */
+create function public.hand_helper_ask(target_message uuid, to_owners boolean)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.messages x set boss_woken_at = now() where x.id = target_message and x.boss_woken_at is null;
+  if not found then
+    return null;
+  end if;
+  return public.tell_helper_ask(target_message, to_owners);
+end;
+$$;
 revoke execute on function public.hand_helper_ask(uuid, boolean) from public, anon, authenticated;
 grant execute on function public.hand_helper_ask(uuid, boolean) to service_role;
 
+/** When a helper leaves its boss (another boss, a person, or passed on after a delete): what it asked that its boss
+ * never took goes to the person at the top now. */
+create function public.agents_hand_over_asks()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform public.hand_helper_ask(m.id, false)
+  from public.messages m
+  join public.threads t on t.id = m.thread_id and t.kind = 'agent' and t.agent_id = new.id
+  where m.author_kind = 'agent' and m.author_agent = new.id
+    and m.state = 'done' and m.ping = 'te_necesita' and m.stopped_at is null
+    and m.boss_woken_at is null
+    and m.created_at >= old.reports_to_agent_since
+    and not exists (select 1 from public.messages q where q.id = m.reply_to and q.author_kind = 'person');
+  return null;
+end;
+$$;
+revoke execute on function public.agents_hand_over_asks() from public, anon, authenticated;
+
+create trigger agents_hand_over_asks
+  after update of reports_to, reports_to_agent on public.agents
+  for each row
+  when (old.reports_to_agent is not null and old.reports_to_agent is distinct from new.reports_to_agent)
+  execute function public.agents_hand_over_asks();
+
 -- Who is told ------------------------------------------------------------------------------------------------------
 
-/** As 20261214200000_agent_avisos.sql's, and a boss's «te necesita» in its helper's chat tells the person at the top. */
+/**
+ * As 20261214200000_agent_avisos.sql's, and a boss's «te necesita» in its helper's chat tells the person at the top;
+ * a boss's turn there that failed hands the ask to them.
+ */
 create or replace function public.messages_notify()
 returns trigger
 language plpgsql
@@ -458,6 +531,13 @@ begin
       and public.wants_push(m.user_id, t.org_id, t.agent_id, case new.state when 'done' then 'reply' else 'failed' end)
     on conflict do nothing;
     return null;
+  end if;
+
+  -- A boss's turn on its helper's ask that failed: the ask goes to the person at the top, as if it had had none.
+  if new.state = 'failed' and new.author_agent is distinct from t.agent_id then
+    perform public.tell_helper_ask(q.id, false)
+    from public.messages q
+    where q.id = new.reply_to and q.thread_id = t.id and q.author_agent = t.agent_id and q.boss_wake = 'boss';
   end if;
 
   if new.state = 'failed' then

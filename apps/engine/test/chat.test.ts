@@ -2994,6 +2994,18 @@ describe('a boss handles what its helper needs (agents-under-agents.md, decision
     expect(asked).toHaveLength(1);
   });
 
+  it('a boss turn that throws after the claim ends failed, so the ask is handed to the person at the top', async () => {
+    const { store, woken } = fakeBossWakes([ask()]);
+    const holder: { messages?: ChatMessage[] } = {};
+    const { chatDeps } = withBoss({ expose: holder });
+    chatDeps.chat.memberNames = async () => {
+      throw new Error('the database went away');
+    };
+    expect(await wakeBosses(chatDeps, store)).toBe(0);
+    expect(woken).toEqual(new Set(['h1']));
+    expect(bossMessages(holder).map((m) => m.state)).toEqual(['failed']);
+  });
+
   it('after a few boss turns in a day, gives the boss no more: the ask goes straight to the person at the top', async () => {
     const { store, woken, handed } = fakeBossWakes([ask({ recentWakes: BOSS_WAKES_PER_DAY })]);
     const { chatDeps, asked } = withBoss();

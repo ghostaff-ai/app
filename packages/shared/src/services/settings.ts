@@ -1917,6 +1917,8 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   agents_chain_guard: { reach: 'not_a_setting' },
   helpers_reach: { reach: 'not_a_setting' },
   hand_helper_ask: { reach: 'not_a_setting' },
+  tell_helper_ask: { reach: 'not_a_setting' },
+  agents_hand_over_asks: { reach: 'not_a_setting' },
   set_agent_autonomy: { reach: 'agent', tool: 'settings_agent_autonomy' },
   list_agent_autonomy: { reach: 'not_a_setting' },
   agent_kinds: { reach: 'not_a_setting' },
