@@ -36,6 +36,8 @@ jest.mock('@/lib/hooks/useTeamCards', () => ({ useTeamCards: () => mockCards }))
 jest.mock('@/components/team/OpenDrafts', () => ({ OpenDrafts: () => null }));
 jest.mock('@/lib/supabase', () => ({ supabase: { the: 'client' } }));
 jest.mock('@/lib/haptics', () => ({ tap: jest.fn() }));
+const mockCount = jest.fn();
+jest.mock('@/lib/usage', () => ({ count: (...a: unknown[]) => mockCount(...a) }));
 jest.mock('@/lib/hooks/useChatMarks', () => ({ useChatMarks: () => mockMarks }));
 const mockPin = jest.fn(async (..._a: unknown[]) => {});
 const mockMute = jest.fn(async (..._a: unknown[]) => {});
@@ -204,8 +206,10 @@ describe('TeamBoard', () => {
       { id: 'd2', answer: null, question: '¿Otra?', createdOn: '2026-12-09', agent: null } as unknown as Decision,
     ];
     await render(<TeamBoard />);
-    expect(screen.getAllByText(/^Te espera/)).toHaveLength(1);
-    expect(screen.queryByText(/Te esperan/)).toBeNull();
+    expect(screen.getAllByText(/^Te espera$/)).toHaveLength(1);
+    // «Te esperan» is only the filter's pill (agents-under-agents.md, decision 8), never a banner.
+    expect(screen.getAllByText(/Te esperan/)).toHaveLength(1);
+    expect(screen.getByTestId('filter-waiting')).toBeTruthy();
     expect(screen.queryByTestId('team-waiting')).toBeNull();
   });
 
@@ -359,6 +363,55 @@ describe('TeamBoard', () => {
       expect(screen.getByTestId('marks-failed')).toBeOnTheScreen();
       expect(agentOrder()).toEqual(['agent-redes', 'agent-finanzas', 'agent-secretaria']);
     });
+  });
+});
+
+describe('Equipo’s filters (agents-under-agents.md)', () => {
+  const mine = (a: Agent) => ({ ...a, reportsTo: 'u1', reportsToAgent: null }) as Agent;
+  const theirs = (a: Agent) => ({ ...a, reportsTo: 'u2', reportsToAgent: null }) as Agent;
+  // The filter a test chose is kept on the «phone»: no other test may open on it.
+  const forget = async () => {
+    const storage = require('@react-native-async-storage/async-storage');
+    await (storage.default ?? storage).clear();
+  };
+  beforeEach(async () => {
+    mockCount.mockClear();
+    await forget();
+  });
+  afterEach(forget);
+
+  it('opens on the person’s own agents, and «Míos» shows everyone’s with one tap, counted', async () => {
+    mockTeam.agents.items = [mine(secretaria), mine(cuentas), theirs(redes)];
+    await render(<TeamBoard />);
+    expect(screen.queryByTestId('agent-redes')).toBeNull();
+    expect(screen.getByTestId('agent-finanzas')).toBeTruthy();
+    await act(async () => fireEvent.press(screen.getByTestId('filter-mine')));
+    expect(screen.getByTestId('agent-redes')).toBeTruthy();
+    expect(mockCount).toHaveBeenCalledWith('o', 'team_filtered', { filter: 'all' });
+  });
+
+  it('never shows a helper, and says when nobody matches with a way out', async () => {
+    const helper = { ...agent('h', 'Correo', 'redes', 'direccion'), reportsTo: null, reportsToAgent: 's' } as Agent;
+    mockTeam.agents.items = [mine(secretaria), mine(cuentas), helper];
+    mockTeam.working = new Set();
+    mockTeam.decisions = [];
+    await render(<TeamBoard />);
+    expect(screen.queryByTestId('agent-redes')).toBeNull();
+    await act(async () => fireEvent.press(screen.getByTestId('filter-working')));
+    expect(screen.getByTestId('filters-empty')).toBeTruthy();
+    await act(async () => fireEvent.press(screen.getByTestId('filters-clear')));
+    expect(screen.queryByTestId('filters-empty')).toBeNull();
+    expect(screen.queryByTestId('agent-redes')).toBeNull();
+  });
+
+  it('opens the rest in a sheet that says how many it shows', async () => {
+    mockTeam.agents.items = [mine(secretaria), mine(cuentas), theirs(redes)];
+    await render(<TeamBoard />);
+    await act(async () => fireEvent.press(screen.getByTestId('filter-more')));
+    expect(screen.getByText('Ver 2 agentes')).toBeTruthy();
+    await act(async () => fireEvent.press(screen.getByTestId('sheet-person-u2')));
+    expect(screen.getByText('Ver 3 agentes')).toBeTruthy();
+    expect(screen.getByText('De Álvaro')).toBeTruthy();
   });
 });
 

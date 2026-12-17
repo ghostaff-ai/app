@@ -11,6 +11,7 @@ let mockChatError: string | null = null;
 let mockDesktop = false;
 let mockMain = false;
 let mockAgentChange: Record<string, unknown> = {};
+let mockTeamAgents: unknown[] = [];
 let mockParams: { id: string; thread?: string } = { id: 'a1' };
 // Signed in as Bea, whom the agent answers to, unless a test says otherwise.
 let mockMe = 'u2';
@@ -80,6 +81,7 @@ jest.mock('@ghostaff/shared/services', () => ({
     },
     listRoutines: async () => [{ id: 'r1', title: 'Cierre', paused: false, kind: 'monthly', weekdays: [], monthDay: 2, hour: 9, minute: 0 }],
     listAgentAccess: async () => access,
+    listAgents: async () => mockTeamAgents,
     listAgentAutonomy: async () => {
       if (mockAutonomy === 'fail') throw new Error('boom');
       return mockAutonomy;
@@ -312,5 +314,44 @@ describe('the sheet’s lines', () => {
     expect(seenLine([owner, p('Bea', 'none')])).toBe('Solo quien es propietario');
     expect(seenLine([owner, p('Bea', 'read'), p('Carla', 'read')])).toBe('Propietarios, Bea y Carla');
     expect(seenLine([owner, p('Bea', 'read'), p('Carla', 'read'), p('Dani', 'read')])).toBe('Propietarios, Bea y 2 personas más');
+  });
+
+  describe('who is under it and whom it answers to (agents-under-agents.md, decision 10)', () => {
+    const correo = { id: 'h1', orgId: 'o1', name: 'Correo', ghost: 'redes', runner: 'ghostaff', reportsTo: null, reportsToAgent: 'a1' };
+    afterEach(() => {
+      mockTeamAgents = [];
+      mockAgentChange = {};
+    });
+
+    it('shows no «A su cargo» to a member when nobody is under it', async () => {
+      mockRole = 'member';
+      mockLevel = 'read';
+      mockTeamAgents = [{ ...agent }];
+      await render(<AjustesDelAgente />);
+      expect(await screen.findByText('Bea')).toBeOnTheScreen();
+      expect(screen.queryByText('A su cargo')).toBeNull();
+      expect(screen.queryByText('Poner a alguien a su cargo')).toBeNull();
+    });
+
+    it('says the agent it answers to when it is a helper', async () => {
+      mockRole = 'member';
+      mockLevel = 'read';
+      mockAgentChange = { reportsTo: null, reportsToAgent: 'd1' };
+      mockTeamAgents = [{ ...agent, ...mockAgentChange }, { id: 'd1', orgId: 'o1', name: 'Dirección', ghost: 'secretaria', runner: 'chat', reportsTo: 'u1', reportsToAgent: null }];
+      await render(<AjustesDelAgente />);
+      expect(await screen.findByText('Dirección')).toBeOnTheScreen();
+      expect(screen.getByText(/le llega primero a Dirección/)).toBeOnTheScreen();
+    });
+
+    it('lists its helpers, each opening its chat, and lets an owner put someone under it', async () => {
+      mockRole = 'owner';
+      mockLevel = 'talk';
+      mockTeamAgents = [{ ...agent }, correo];
+      await render(<AjustesDelAgente />);
+      fireEvent.press(await screen.findByText('Correo'));
+      expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/chat/h1');
+      fireEvent.press(screen.getByText('Poner a alguien a su cargo'));
+      expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/a-su-cargo/a1');
+    });
   });
 });
