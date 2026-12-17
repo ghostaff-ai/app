@@ -12,7 +12,7 @@
 // (team_review_proposals): what each proposed and what became of it, kept where approving writes it. It may
 // raise how much an agent decides alone only by the one step a streak of OKs earned (unearnedRaise).
 
-import { AUTONOMY_NAMES, autonomyLevel, type AutonomyLevel, describeSchedule, nextLevel, type TeamDuty } from '@ghostaff/shared';
+import { AUTONOMY_NAMES, autonomyLevel, type AutonomyLevel, describeSchedule, estimateCostUsd, nextLevel, type TeamDuty } from '@ghostaff/shared';
 import { AUTONOMY_STREAK } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { firedBetween } from './runner';
@@ -101,6 +101,37 @@ export interface StrayJob {
   times: number;
 }
 
+/** What became of a Claude subscription's week: what its last reading said, and how long before the reset that was. */
+export interface CreditWeek {
+  account: string;
+  resetsAt: string;
+  /** 0 to 1, at the last reading; what was left then expired at the reset, unless it was used unread. */
+  used: number;
+  hoursBeforeReset: number;
+  /** Its reset has passed: what it did not use is gone. */
+  over: boolean;
+}
+
+/** What one agent used of the subscriptions in the last seven days, and what came of it. */
+export interface AgentCredit {
+  /** Null for the agents not every member may see, together. */
+  agentId: string | null;
+  name: string;
+  /** At list price, in dollars, sub-agents included: what it weighs against the others, not money paid. */
+  usd: number;
+  /** Runs that ended, and how many of them told people something, opened a decision or pushed to a repo. */
+  runs: number;
+  useful: number;
+  /** The same, of its extra runs from spare credit. */
+  extraRuns: number;
+  extraUseful: number;
+}
+
+export interface Credit {
+  weeks: CreditWeek[];
+  agents: AgentCredit[];
+}
+
 export interface TeamReport {
   agents: AgentHealth[];
   /** Legacy jobs without their row seen in the last seven days; `times` counts attempts, retries included. */
@@ -108,6 +139,7 @@ export interface TeamReport {
   aiAccounts: AiAccountHealth[];
   /** What the reviews proposed in the last NO_AGAIN_DAYS, newest first. */
   proposals: PastProposal[];
+  credit: Credit;
 }
 
 /** The database as the reviews need it (service role). */
@@ -199,6 +231,7 @@ const WEEKLY = [
   'Es tu repaso semanal del equipo: te lo lanza tu horario y nadie está esperando delante.',
   'Mira la forma del equipo: si conviene añadir, juntar o quitar un agente, darle más trabajo a uno, o cambiar a quién responde o cuándo trabaja.',
   STRAYS_LINE,
+  'Mira también el crédito de las suscripciones de Claude, en credit: weeks es cuánto se usó de cada semana (over: ya se renovó, y lo que faltaba hasta el 100% se perdió; si hours_before_reset es alto, esa cifra se queda corta), y agents, qué gastó cada agente en 7 días (usd es a precio de lista: sirve para comparar, nadie lo paga) y cuántas de sus ejecuciones dejaron algo (useful). Cuéntalo en dos o tres líneas solo si se perdió más del 20% de una semana, si una cuenta se agotó días antes de renovarse, o si un agente gasta mucho y casi nunca deja nada. Entonces propón una cosa: dar o quitar turnos extra (settings_agent_fills_spare) al agente que mejor o peor los aprovecha, o espaciar su horario. Que sobre crédito sin buen trabajo pendiente no es un problema: no propongas trabajo de relleno.',
   'Un encargo va a un agente que ya existe, salvo que (a) lea texto de desconocidos (correo, comentarios, la web) y el otro guarde datos privados o actúe fuera, (b) responda de otro resultado, casi siempre ante otra persona, o (c) su oficio e instrucciones estorben al otro. Junta dos cuando leen lo mismo para las mismas personas, o cuando nadie sabe decir en una frase a cuál pedirle qué.',
   `Si un agente tiene algo en earned_autonomy, las últimas ${AUTONOMY_STREAK} veces que una persona le contestó en eso dijo que sí (said) sin corregirle nada: propón con settings_agent_autonomy que decida un paso más solo, con su kind y el level de next_level, y da esa cifra como motivo. Solo ese paso, y no si esta semana ha fallado en algo que lo desaconseje. Una decisión de importancia alta sigue esperando a una persona.`,
 ];
@@ -237,6 +270,14 @@ function reportForModel(r: TeamReport, duty: TeamDuty) {
         : {}),
     })),
     ai_accounts: r.aiAccounts,
+    ...(duty === 'team_weekly'
+      ? {
+          credit: {
+            weeks: r.credit.weeks.map((w) => ({ account: w.account, resets_at: w.resetsAt, used_percent: Math.round(w.used * 100), hours_before_reset: w.hoursBeforeReset, over: w.over })),
+            agents: r.credit.agents.map((a) => ({ name: a.name, usd: a.usd, runs: a.runs, useful: a.useful, extra_runs: a.extraRuns, extra_useful: a.extraUseful })),
+          },
+        }
+      : {}),
     old_system_without_ghostaff: r.strays.map((x) => ({ agent: x.slug, already_in_ghostaff: x.alreadyInGhostaff, account: x.account, last_seen_at: x.lastSeenAt, times: x.times })),
     recent_proposals: r.proposals.map((p) => ({ label: p.label, status: p.status, proposed_on: p.createdAt.slice(0, 10), decided_on: p.decidedAt?.slice(0, 10) ?? null })),
   };
@@ -285,13 +326,80 @@ function earnedSteps(rows: StreakRow[], agentId: string, proposals: PastProposal
   });
 }
 
+interface WeekRow {
+  connection_id: string;
+  resets_at: string;
+  used: number;
+  read_at: string;
+}
+
+interface OutcomeRow {
+  agent_id: string | null;
+  model: string | null;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+}
+
+interface RunsRow {
+  agent_id: string;
+  runs: number;
+  useful: number;
+  extra_runs: number;
+  extra_useful: number;
+}
+
+/** The credit section from its rows: each agent every member sees by name, the others together. */
+export function creditFrom(
+  weeks: WeekRow[],
+  spend: OutcomeRow[],
+  runs: RunsRow[],
+  names: { accounts: Map<string, string>; agents: Map<string, string> },
+  now: Date,
+): Credit {
+  const agents = new Map<string | null, AgentCredit>();
+  const of = (id: string | null) => {
+    const key = id !== null && names.agents.has(id) ? id : null;
+    const got = agents.get(key) ?? { agentId: key, name: key ? names.agents.get(key)! : 'otros', usd: 0, runs: 0, useful: 0, extraRuns: 0, extraUseful: 0 };
+    agents.set(key, got);
+    return got;
+  };
+  for (const s of spend) {
+    const tokens = { input: Number(s.input_tokens), output: Number(s.output_tokens), cacheRead: Number(s.cache_read_tokens), cacheWrite: Number(s.cache_write_tokens) };
+    of(s.agent_id).usd += s.model ? (estimateCostUsd(s.model, tokens) ?? 0) : 0;
+  }
+  for (const r of runs) {
+    const a = of(r.agent_id);
+    a.runs += Number(r.runs);
+    a.useful += Number(r.useful);
+    a.extraRuns += Number(r.extra_runs);
+    a.extraUseful += Number(r.extra_useful);
+  }
+  return {
+    weeks: weeks
+      .filter((w) => names.accounts.has(w.connection_id))
+      .map((w) => ({
+        account: names.accounts.get(w.connection_id)!,
+        resetsAt: new Date(w.resets_at).toISOString(),
+        used: Number(w.used),
+        hoursBeforeReset: Math.max(0, Math.round((Date.parse(w.resets_at) - Date.parse(w.read_at)) / 3_600_000)),
+        over: Date.parse(w.resets_at) <= now.getTime(),
+      })),
+    agents: [...agents.values()].map((a) => ({ ...a, usd: Math.round(a.usd * 100) / 100 })).sort((a, b) => b.usd - a.usd),
+  };
+}
+
+/** How many weeks of each subscription the review reads. */
+const CREDIT_WEEKS = 4;
+
 /** The TeamStore over Supabase with the service role. */
 export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
   const store: TeamStore = {
     async report(orgId, now) {
       const weekAgo = new Date(now.getTime() - 7 * DAY_MS).toISOString();
       const dayAgo = now.getTime() - DAY_MS;
-      const [seen, agents, members, runs, decisions, accounts, proposals, strays, streaks] = await Promise.all([
+      const [seen, agents, members, runs, decisions, accounts, proposals, strays, streaks, weeks, spend, outcomes] = await Promise.all([
         admin.rpc('agents_every_member_sees', { target_org: orgId }).then((r) => new Set(((check(r) ?? []) as unknown[]).map(String))),
         admin.from('agents').select('id, name, slug, department, runner, schedule, reports_to').eq('org_id', orgId).order('created_at').then(check),
         admin.from('memberships').select('user_id, display_name').eq('org_id', orgId).then(check),
@@ -304,10 +412,13 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
           .limit(5000)
           .then(check),
         admin.from('decisions').select('agent_id, created_on').eq('org_id', orgId).is('answer', null).is('closed_at', null).limit(2000).then(check),
-        admin.from('connections').select('provider, hint, label, status, status_reason, limits, position').eq('org_id', orgId).eq('kind', 'ai').eq('for_agents', true).order('position').then(check),
+        admin.from('connections').select('id, provider, hint, label, status, status_reason, limits, position').eq('org_id', orgId).eq('kind', 'ai').eq('for_agents', true).order('position').then(check),
         store.proposals(orgId, new Date(now.getTime() - NO_AGAIN_DAYS * DAY_MS)),
         admin.from('stray_jobs').select('identity, slug, last_seen_at, times').eq('org_id', orgId).gte('last_seen_at', weekAgo).order('last_seen_at', { ascending: false }).then(check),
         admin.rpc('autonomy_streaks', { target_org: orgId, streak: AUTONOMY_STREAK }).then((r) => (check(r) ?? []) as StreakRow[]),
+        admin.rpc('ai_credit_weeks', { target_org: orgId, since: new Date(now.getTime() - CREDIT_WEEKS * 7 * DAY_MS).toISOString() }).then((r) => (check(r) ?? []) as WeekRow[]),
+        admin.rpc('ai_credit_spend', { target_org: orgId, since: weekAgo }).then((r) => (check(r) ?? []) as OutcomeRow[]),
+        admin.rpc('ai_run_outcomes', { target_org: orgId, since: weekAgo }).then((r) => (check(r) ?? []) as RunsRow[]),
       ]);
       const strayRows = (strays ?? []) as Array<{ identity: string; slug: string | null; last_seen_at: string; times: number }>;
       // A stray imported since is no longer one: the accounts an agent row now names, in any organisation.
@@ -352,18 +463,27 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
             earned: earnedSteps(streaks, a.id, proposals),
           };
         });
+      const accountRows = (accounts ?? []) as Array<{ id: string; provider: string; hint: string; label: string | null; status: string; status_reason: string | null; limits: unknown }>;
+      const accountName = (c: { provider: string; hint: string; label: string | null }) => c.label ?? `${c.provider} (${c.hint})`;
       return {
         agents: health,
         strays: strayRows
           .filter((x) => !named.has(x.identity))
           .map((x) => ({ slug: x.slug, alreadyInGhostaff: !!x.slug && slugs.has(x.slug), account: x.identity, lastSeenAt: x.last_seen_at, times: x.times })),
-        aiAccounts: ((accounts ?? []) as Array<{ provider: string; hint: string; label: string | null; status: string; status_reason: string | null; limits: unknown }>).map((c) => ({
-          name: c.label ?? `${c.provider} (${c.hint})`,
+        aiAccounts: accountRows.map((c) => ({
+          name: accountName(c),
           status: c.status,
           why: c.status_reason,
           limits: c.limits ?? null,
         })),
         proposals,
+        credit: creditFrom(
+          weeks,
+          spend,
+          outcomes,
+          { accounts: new Map(accountRows.map((c) => [c.id, accountName(c)])), agents: new Map(health.map((a) => [a.id, a.name])) },
+          now,
+        ),
       };
     },
     async proposals(orgId, since) {

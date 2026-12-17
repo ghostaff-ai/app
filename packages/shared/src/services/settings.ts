@@ -470,9 +470,9 @@ export const SETTING_TOOLS: SettingTool[] = [
   {
     name: 'settings_agent_fills_spare',
     description:
-      "Propose whether an agent that runs on its own runner (runs: own_runner in settings_read, or you) gets extra runs beyond its schedule while the organisation's Claude subscription is behind its week's pace: " +
+      "Propose whether an agent that runs on its own runner (runs: own_runner in settings_read, or you) gets extra runs beyond its schedule while any of the organisation's Claude subscriptions is behind its week's pace: " +
       'the share of the week gone by less what it used, at least 10 points, with the 5-hour window under half and the week under 85%. ' +
-      'At most 20 extra runs a day, and none after one that found nothing to do or failed. Use it for an agent with more work than its schedule gets through.',
+      'At most 20 extra runs a day, none for the rest of the day after one that found nothing to do or failed, and none for the rest of the week after three in a row that changed nothing. Use it for an agent with more work than its schedule gets through.',
     input_schema: {
       type: 'object',
       properties: { agent_id: { type: 'string', description: 'From settings_read.' }, fills: { type: 'boolean' } },
@@ -1945,6 +1945,10 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   agent_secret_env_for: { reach: 'not_a_setting' },
   agent_secrets_valid: { reach: 'not_a_setting' },
   ai_usage_daily: { reach: 'not_a_setting' },
+  keep_ai_limit_reading: { reach: 'not_a_setting' },
+  ai_credit_weeks: { reach: 'not_a_setting' },
+  ai_credit_spend: { reach: 'not_a_setting' },
+  ai_run_outcomes: { reach: 'not_a_setting' },
   ai_reply_outcomes: { reach: 'not_a_setting' },
   claim_pushes: { reach: 'not_a_setting' },
   can_hear_voice_note: { reach: 'not_a_setting' },

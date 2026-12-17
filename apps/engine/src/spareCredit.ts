@@ -21,8 +21,12 @@ export const SPARE = {
   maxFiveHour: 0.5,
   /** No extra run once the week is this used, however late in it. */
   maxWeek: 0.85,
-  /** A reading older than this says too little about now: the subscription may have been used since. */
+  /** A reading older than this says too little about now: the week is taken as used at its even pace since. */
   maxReadingAgeMs: 6 * HOUR_MS,
+  /** With no reading since the week reset, the share of the week to let go by before an extra run goes to find out. */
+  unreadWeek: 0.2,
+  /** This many finished extra runs in a row that changed nothing stop the agent's until the next Madrid week. */
+  maxFruitless: 3,
   /** At most this many extra runs of one agent a Madrid day, whatever the credit says (8 until Álvaro, 2026-12-09). */
   maxPerDay: 20,
   /** No extra run this close to the agent's next timetable fire, which it would make skip as busy. */
@@ -30,28 +34,34 @@ export const SPARE = {
 } as const;
 
 /** Why the subscription has no spare use for an extra run now. */
-export type NoSpare = 'no_reading' | 'stale' | 'new_week' | 'at_limit' | 'five_hour' | 'week_high' | 'on_pace';
+export type NoSpare = 'no_reading' | 'new_week' | 'at_limit' | 'five_hour' | 'week_high' | 'on_pace';
 
 export type SpareVerdict = { spare: true; used: number; budget: number } | { spare: false; why: NoSpare; used?: number; budget?: number };
 
 /**
  * Whether a subscription's last reading leaves spare weekly use now: the share of the week gone by
- * (from its reset time, 7 days long) less what it used, at least SPARE.margin. What cannot be known is not
- * taken as spare: no reading, an unknown use or reset, a reading older than SPARE.maxReadingAgeMs, or one
- * from a week that has already reset (its use is no longer known, and a new week has nothing to spare yet).
+ * (from its reset time, 7 days long) less what it used, at least SPARE.margin. No reading, or an unknown
+ * use or reset, is not taken as spare. We only learn a subscription's use when a run or reply uses it, so one
+ * nobody uses has an old reading just when it has the most to lose: past SPARE.maxReadingAgeMs the week is taken
+ * as used at its even pace since, and one that reset since its reading is worth an extra run to find out once
+ * SPARE.unreadWeek of it has gone by. That run brings a fresh reading.
  */
 export function spareOf(limits: Limits | null | undefined, now: Date): SpareVerdict {
   const week = limits?.sevenDay;
   const resetsAt = week?.resetsAt ? Date.parse(week.resetsAt) : NaN;
   if (!week || week.utilization === null || !Number.isFinite(resetsAt)) return { spare: false, why: 'no_reading' };
   const readAt = limits?.readAt ? Date.parse(limits.readAt) : NaN;
-  if (!Number.isFinite(readAt) || now.getTime() - readAt > SPARE.maxReadingAgeMs) return { spare: false, why: 'stale' };
-  if (resetsAt <= now.getTime()) return { spare: false, why: 'new_week' };
+  if (!Number.isFinite(readAt)) return { spare: false, why: 'no_reading' };
+  if (resetsAt <= now.getTime()) {
+    const gone = ((now.getTime() - resetsAt) % WEEK_MS) / WEEK_MS;
+    return gone >= SPARE.unreadWeek ? { spare: true, used: 0, budget: gone } : { spare: false, why: 'new_week', used: 0, budget: gone };
+  }
   const five = limits?.fiveHour;
   const fiveLive = five?.resetsAt ? Date.parse(five.resetsAt) > now.getTime() : true;
   if ([week, fiveLive ? five : undefined].some((w) => w?.status === 'rejected')) return { spare: false, why: 'at_limit' };
   if (fiveLive && (five?.utilization ?? 0) >= SPARE.maxFiveHour) return { spare: false, why: 'five_hour' };
-  const used = week.utilization;
+  const age = now.getTime() - readAt;
+  const used = week.utilization + (age > SPARE.maxReadingAgeMs ? age / WEEK_MS : 0);
   const budget = Math.min(1, Math.max(0, 1 - (resetsAt - now.getTime()) / WEEK_MS));
   if (used >= SPARE.maxWeek) return { spare: false, why: 'week_high', used, budget };
   if (budget - used < SPARE.margin) return { spare: false, why: 'on_pace', used, budget };
@@ -66,6 +76,8 @@ export interface SpareStore {
   fillRunsSince(agentId: string, since: Date): Promise<number>;
   /** How the agent's latest finished timetable or extra run since `since` ended; null when none did. */
   lastOwnRun(agentId: string, since: Date): Promise<{ state: 'done' | 'failed'; noteworthy: boolean; pushedWork: boolean } | null>;
+  /** Whether each of the agent's latest finished extra runs since `since` changed anything, newest first, at most `limit`. */
+  fillsChanged(agentId: string, since: Date, limit: number): Promise<boolean[]>;
   /** An AI account's latest limits; null when the account is gone. */
   connectionLimits(connectionId: string): Promise<Limits | null>;
 }
