@@ -40,7 +40,7 @@ export function AiSpend({
   const shares = foldShares(view === 'agents' ? agentShares(use.byAgent, agents) : accountShares(use.byAccount, aiAccounts));
   return (
     <View testID="ai-spend" className="mt-4 rounded-3xl bg-card px-4 pb-3.5 pt-4">
-      <View className="items-center">
+      <View className="flex-row justify-center">
         <Segmented label="Gasto en IA" options={VIEWS} value={view} onChange={setView} />
       </View>
       {usage.error ? (
@@ -133,7 +133,7 @@ function Ring({ shares }: { shares: readonly Share[] }) {
             <Text testID="share-middle" className="font-display text-title2 text-ink">
               {shareLabel(percentOf(middle.key), middle.value)}
             </Text>
-            <Text style={{ maxWidth: 74 }} className="text-center text-caption text-muted" numberOfLines={2}>
+            <Text style={{ maxWidth: 62 }} className="text-center text-caption text-muted" numberOfLines={2}>
               {middle.name}
             </Text>
           </View>
