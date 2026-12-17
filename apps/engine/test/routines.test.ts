@@ -492,11 +492,13 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
     credit: { weeks: [], agents: [] },
   });
   const withDireccion = (r: TeamReport): TeamReport => ({ ...r, agents: [{ ...r.agents[0]!, id: DIRECCION, name: 'Dirección', day: { done: 0, failed: 0, skipped: 0 } }, ...r.agents] });
-  const store = (report: TeamReport, past: PastProposal[] = []): TeamStore & { asked: string[] } => {
+  const store = (report: TeamReport, past: PastProposal[] = []): TeamStore & { asked: string[]; duties: Array<string | undefined> } => {
     const asked: string[] = [];
+    const duties: Array<string | undefined> = [];
     return {
       asked,
-      report: async (orgId) => (asked.push(orgId), report),
+      duties,
+      report: async (orgId, _now, duty) => (asked.push(orgId), duties.push(duty), report),
       proposals: async () => past,
     };
   };
@@ -532,6 +534,15 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
     expect(await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9)).toBe(1);
     expect(t.asked[0]!.messages.at(-1)!.content).toContain('repaso semanal');
     expect(t.launched).toEqual([]);
+  });
+
+  it('looks at the team\'s shape monthly, reading it for that review alone (agents-under-agents.md, decision 12)', async () => {
+    const shape = routine({ id: '50000000-0000-0000-0000-0000000000s1', agentId: DIRECCION, createdBy: null, duty: 'team_shape', title: 'Repaso mensual de la forma del equipo', instruction: 'Mira la forma del equipo.' });
+    const team = store(withDireccion(health(0)));
+    const t = setup({ routines: [shape], team, orgReader: engineClient });
+    expect(await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9)).toBe(1);
+    expect(team.duties).toEqual(['team_shape']);
+    expect(t.asked[0]!.messages.at(-1)!.content).toContain('repaso mensual de la forma del equipo');
   });
 
   it('is only the main agent\'s', async () => {

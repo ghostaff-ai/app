@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
+import { AGENT_OR_SKILL } from '@ghostaff/shared';
 import { DATABASE_FUNCTIONS, SETTING_TOOLS, SettingError, type SettingsContext } from '@ghostaff/shared/services';
 
 const MIGRATIONS = fileURLToPath(new URL('../../../supabase/migrations', import.meta.url));
@@ -488,6 +489,10 @@ describe('a new agent, as the main agent proposes it (agent-builder.md)', () => 
     const client = { rpc: (...a: unknown[]) => (calls.push(a), { single: async () => ({ data: row, error: null }) }) } as unknown as SupabaseClient;
     return { ctx: { client, orgId: 'o', agentId: 'a1' } as SettingsContext, calls };
   };
+
+  it('is proposed only when the rule says the work is not a skill of an agent that exists (agents-under-agents.md, decision 7)', () => {
+    expect(tool.description).toContain(AGENT_OR_SKILL);
+  });
 
   it('needs a job of its own: the ghost is only how it looks', async () => {
     expect(tool.input_schema.required).toContain('description');

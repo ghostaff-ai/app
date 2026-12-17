@@ -1,8 +1,8 @@
--- Dirección's reviews of the team (20261213200000_team_review.sql): every main agent gets a daily and a weekly
--- routine that are nobody's; its organisation's members see them and its owners change them, another
+-- Dirección's reviews of the team (20261213200000_team_review.sql, 20261218100000_team_shape.sql): every main agent
+-- gets a daily, a weekly and a monthly routine that are nobody's; its organisation's members see them and its owners change them, another
 -- organisation's people do neither; and what the reviews proposed is read by the engine alone.
 begin;
-select plan(17);
+select plan(19);
 
 create temp table ids (name text primary key, id uuid);
 grant select on ids to authenticated;
@@ -29,21 +29,29 @@ insert into public.agents (id, org_id, name, ghost, department, member_default, 
 select is(
   (select array_agg(duty || ' ' || array_to_string(weekdays, ',') || ' ' || hour order by duty) from public.agent_routines
    where agent_id = '20000000-0000-0000-0000-000000000001' and created_by is null),
-  array['team_daily 1,2,3,4,5 8', 'team_weekly 1 9'],
-  'a new main agent gets a daily review on weekdays and a weekly one on Mondays, nobody''s');
+  array['team_daily 1,2,3,4,5 8', 'team_shape 1,2,3,4,5,6,7 10', 'team_weekly 1 9'],
+  'a new main agent gets a daily review on weekdays, a weekly one on Mondays and the team''s shape, nobody''s');
+select is(
+  (select kind || ' ' || month_day || ' ' || hour || ':' || minute from public.agent_routines
+   where agent_id = '20000000-0000-0000-0000-000000000001' and duty = 'team_shape'),
+  'monthly 1 10:0',
+  'the look at the team''s shape is monthly, the first of the month at 10:00');
 select is((select count(*)::int from public.agent_routines where agent_id = '20000000-0000-0000-0000-000000000002'), 0,
   'any other agent gets none');
 
 update public.agents set is_main = true where id = '20000000-0000-0000-0000-000000000003';
-select is((select count(*)::int from public.agent_routines where agent_id = '20000000-0000-0000-0000-000000000003' and duty is not null), 2,
+select is((select count(*)::int from public.agent_routines where agent_id = '20000000-0000-0000-0000-000000000003' and duty is not null), 3,
   'an agent made the main one gets them too');
 select public.add_team_review('20000000-0000-0000-0000-000000000001');
 update public.agents set is_main = true where id = '20000000-0000-0000-0000-000000000001';
-select is((select count(*)::int from public.agent_routines where agent_id = '20000000-0000-0000-0000-000000000001'), 2,
+select is((select count(*)::int from public.agent_routines where agent_id = '20000000-0000-0000-0000-000000000001'), 3,
   'never twice');
 select throws_ok($$ insert into public.agent_routines (org_id, agent_id, created_by, title, instruction, kind, hour, duty)
   values ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000000a', 'x', 'y', 'days', 8, 'team_daily') $$,
   '23514', null, 'a review is nobody''s: it has no creator');
+select throws_ok($$ insert into public.agent_routines (org_id, agent_id, created_by, title, instruction, kind, hour, duty)
+  values ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', null, 'x', 'y', 'days', 8, 'team_yearly') $$,
+  '23514', null, 'a duty is one of the three');
 
 insert into ids select 'daily', id from public.agent_routines where agent_id = '20000000-0000-0000-0000-000000000001' and duty = 'team_daily';
 
@@ -76,7 +84,7 @@ select is((select count(*)::int from public.team_review_proposals('10000000-0000
 set local role authenticated;
 -- Bea, a member of the bakery.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';
-select is((select count(*)::int from public.agent_routines where duty is not null), 2, 'a member sees her organisation''s reviews, only');
+select is((select count(*)::int from public.agent_routines where duty is not null), 3, 'a member sees her organisation''s reviews, only');
 select throws_ok($$ select public.set_routine_paused((select id from public.agent_routines where duty = 'team_daily'), true) $$,
   '42501', null, 'a member who is not an owner may not pause one');
 select throws_ok($$ select * from public.team_review_proposals('10000000-0000-0000-0000-000000000001', now() - interval '1 day') $$,
@@ -99,7 +107,7 @@ select lives_ok($$ select public.update_routine((select id from public.agent_rou
   '... and moves the weekly one to Fridays at five');
 reset role;
 select is((select array_agg(paused::text || ' ' || array_to_string(weekdays, ',') || ' ' || hour order by duty) from public.agent_routines where agent_id = '20000000-0000-0000-0000-000000000001'),
-  array['true 1,2,3,4,5 8', 'false 5 17'], 'and so they are');
+  array['true 1,2,3,4,5 8', 'false 1,2,3,4,5,6,7 10', 'false 5 17'], 'and so they are');
 
 select * from finish();
 rollback;

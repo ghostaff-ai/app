@@ -6,6 +6,7 @@ export * from './mail';
 export * from './aiUsage';
 export * from './spaces';
 export * from './routines';
+export * from './agentShape';
 export * from './schedule';
 export * from './interview';
 export * from './checkIns';

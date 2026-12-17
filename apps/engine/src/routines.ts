@@ -99,7 +99,7 @@ async function fire(chat: ChatDeps, deps: JobDeps, store: RoutineStore, r: Routi
  */
 async function review(chat: ChatDeps, deps: JobDeps, store: RoutineStore, r: Routine, duty: TeamDuty, agent: ChatAgent, now: Date): Promise<boolean> {
   if (!chat.team || !isMainAgent(agent)) return false;
-  const report = await chat.team.report(r.orgId, now);
+  const report = await chat.team.report(r.orgId, now, duty);
   const held = reviewHeld(duty, report);
   if (held) {
     log.info('engine.routine.review.held', { orgId: r.orgId, routineId: r.id, why: held });

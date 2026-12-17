@@ -10,6 +10,7 @@
 // on a new function nobody classified, so no setting ships without that choice.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { AGENT_OR_SKILL } from '../agentShape';
 import { AI_PICKS, type AiPick, aiPickFrom } from '../aiUsage';
 import { type AgentAutonomy, AUTONOMY_LEVELS, AUTONOMY_NAMES, type AutonomyLevel } from '../autonomy';
 import { ACCOUNT_PROVIDERS, type AccountProvider, connectorFor, grantedByDefault } from '../connectors';
@@ -320,6 +321,7 @@ export const SETTING_TOOLS: SettingTool[] = [
     name: 'settings_create_agent',
     description:
       'Propose adding a new agent to the team. An owner approves it before it exists. ' +
+      `Propose one only when the rule says it is not a skill or a scheduled task of an agent that exists, and say which of its reasons holds: ${AGENT_OR_SKILL} ` +
       'Its description is its job: what it does for this organisation, which it is told and which its card shows. ' +
       'The ghost is only how it looks; pick the one that fits best, but never rely on it to say what the agent does.',
     input_schema: {

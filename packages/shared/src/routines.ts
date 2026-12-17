@@ -52,8 +52,11 @@ export interface Routine extends RoutineWhen {
 
 export const DEFAULT_TIMEZONE = 'Europe/Madrid';
 
-/** Dirección's reviews of the team, routines every main agent has (20261213200000_team_review.sql). */
-export const TEAM_DUTIES = ['team_daily', 'team_weekly'] as const;
+/**
+ * Dirección's reviews of the team, routines every main agent has (20261213200000_team_review.sql): a daily check, a
+ * weekly look, and a monthly look at the team's shape (agents-under-agents.md, decision 12).
+ */
+export const TEAM_DUTIES = ['team_daily', 'team_weekly', 'team_shape'] as const;
 export type TeamDuty = (typeof TEAM_DUTIES)[number];
 export const isTeamDuty = (v: unknown): v is TeamDuty => typeof v === 'string' && (TEAM_DUTIES as readonly string[]).includes(v);
 
