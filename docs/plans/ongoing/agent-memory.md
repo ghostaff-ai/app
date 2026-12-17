@@ -2,7 +2,7 @@
 
 **Priority:** medium — people trust an agent they can check and correct; today the chat agents forget everything outside the conversation, so there is nothing to show yet
 **Gate:** none
-**Next:** retire this plan once Órdago's «Indicaciones» and «Aprendizajes» move into memoria/agentes/<slug>/ (decision 37, every-agent-answers-in-chat.md). Before retiring, check one piece not found in code on 2026-12-09: an agent's instructions edited in the app written back to the record (`agents.task_sha`); if still wanted, file it as its own idea. «Sobre ti» left this plan for [ideas/sobre-ti.md](../ideas/sobre-ti.md) (Álvaro, decision 36). Correcting, forgetting, restoring and «Historial» landed in #218, runs name memoria/agentes/<slug>/ and memoria/empresa/ in #219
+**Next:** build «Cerebro» (decisions 9–18): its home and the «Lo último que ha aprendido» feed with a browse of the whole record, then «ask first», then the gaps ring the main agent keeps. Órdago's lessons moved on 2026-12-17 (decision 14); its «Indicaciones» stay in each README on purpose (below). Still to check: an agent's instructions edited in the app written back to the record (`agents.task_sha`); if wanted, its own idea. «Sobre ti» is [ideas/sobre-ti.md](../ideas/sobre-ti.md)
 
 **Goal:** Every agent, whether people talk to it or it runs on a timetable, reads and writes memory stores that outlive a conversation; the organisation's and each agent's stores are folders of its record (git), a person's own store is private to them; people see each store in the app and correct or delete what is in it, and feedback given in a chat reaches the agent's next scheduled run. Each agent's instructions are a file of the same record, beside its memory.
 
@@ -124,7 +124,7 @@ Today only agents' runs clone the record; a person with a clone would see every 
 11. **A «Lo último que ha aprendido» feed** sits at its top: each new note or lesson, who taught it, tappable to its conversation.
 12. **Every member sees the whole record**, under today's `record_files` policy. No new rule.
 13. **Editing stays as today**: owners correct, forget and restore saved notes; the rest of the record is read-only in the app.
-14. **Órdago's «Aprendizajes» move now** from `agentes/<a>/README.md` into `memoria/agentes/<slug>/`, in one commit to its record.
+14. **Órdago's lessons move into `memoria/agentes/<slug>/`** (done 2026-12-17, `ordago-app/business` 9435213). Only two READMEs held a lesson (finanzas, seo); the rest pointed elsewhere, so the move was those two files and six READMEs and a row of its `AGENTS.md` pointing at the memory. Lessons drawn from measured data stay in their area's files (`podcast/aprendizajes.md`, `marketing/organico.md`…), which «Cerebro» shows as part of the whole record. **«Indicaciones» stay in each README**: they are people's orders, append-only and numbered by position (I-1, I-2…), referenced by `cambia: I-<n>` in decisions and guarded by Órdago's pre-commit hook; moving them would break those ids.
 15. **Tidying the memory** (stale or contradictory notes) is filed as an idea for after the screen and the feed.
 16. **It stays in Empresa**, no tab of its own.
 
