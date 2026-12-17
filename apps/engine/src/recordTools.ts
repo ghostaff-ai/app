@@ -32,6 +32,8 @@ export interface RecordReader {
   readFile(orgId: string, path: string): Promise<{ content: string | null; size: number; updatedAt: string } | null>;
   /** The lines containing `needle` literally, in any case, under `folder`, by path and line, `max` at most. */
   search(orgId: string, needle: string, folder: string, max: number): Promise<Array<{ path: string; lineNo: number; line: string }>>;
+  /** Which of `paths` the copy holds as files of this organisation (recordSources.ts checks an answer's sources with it). */
+  existing(orgId: string, paths: string[]): Promise<string[]>;
 }
 
 export const LIST_TOOL = 'listar_registro';
@@ -91,10 +93,10 @@ const STEPS: Record<string, string> = {
 };
 
 /** A failure the model hears, in words it can act on. */
-class RecordRefusal extends Error {}
+export class RecordRefusal extends Error {}
 
 /** A path the model gave, as the copy keeps it: no leading or trailing slash, never climbing out. Null for the root. */
-function cleanPath(raw: unknown, key: string): string | null {
+export function cleanPath(raw: unknown, key: string): string | null {
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== 'string') throw new RecordRefusal(`\`${key}\` es un texto.`);
   const parts = raw.trim().replace(/\\/g, '/').split('/').filter((p) => p !== '' && p !== '.');

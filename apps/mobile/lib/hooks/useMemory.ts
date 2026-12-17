@@ -1,6 +1,8 @@
 import { describeError } from '@ghostaff/shared';
 import type { RecordEntry } from '@ghostaff/shared';
 import {
+  chatWith,
+  isMainAgent,
   type LearnedEntry,
   listAgentMemories,
   listMemories,
@@ -18,6 +20,9 @@ import {
 } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../supabase';
+import { useAgents } from './useAgents';
+import { letAgentAnswer } from './useChat';
+import { useEngine } from './useConnections';
 
 // The memory's stores, read from the record's copy (`record_files`): the organisation's (business-brain.md), which
 // every member sees, and each agent's own (agent-context.md PR 2), which whoever may see the agent
@@ -90,6 +95,38 @@ export function useCerebro(orgId: string | null) {
     null,
   );
   return { home: value, ...rest };
+}
+
+/**
+ * «Pregunta» on Cerebro's home (agent-memory.md decision 17): the question goes to the main agent's chat, which answers
+ * from the record with the files it comes from (recordSources.ts). `ask` gives the agent's id, to open its chat, or null.
+ */
+export function useAskCerebro(orgId: string | null) {
+  const engine = useEngine();
+  const { items: agents, loading } = useAgents(orgId);
+  const main = agents.find(isMainAgent) ?? null;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ask = useCallback(
+    async (question: string): Promise<string | null> => {
+      const body = question.trim();
+      if (!body || !main) return null;
+      setBusy(true);
+      setError(null);
+      try {
+        const m = await chatWith(supabase, main.id, body);
+        if (engine) letAgentAnswer(engine, m.threadId, setError);
+        return main.id;
+      } catch (e) {
+        setError(describeError(e).text);
+        return null;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [main, engine],
+  );
+  return { main, loading, ask, busy, error };
 }
 
 /** A folder of the whole record ('' for its root, else ending in '/'), read-only. */

@@ -14,6 +14,7 @@ import { type AgentTools, NO_TOOLS } from '../src/tools';
 import type { MemoryDeps } from '../src/memory';
 import type { PhotoDeps } from '../src/photo';
 import type { RecordRepo } from '../src/recordSync';
+import type { RecordQuestion } from '../src/recordSources';
 import type { RecordReader } from '../src/recordTools';
 import { linkTools } from '../src/links';
 import type { JobDeps } from '../src/jobs';
@@ -1903,6 +1904,7 @@ describe('the record in the chat (every-agent-answers-in-chat.md PR 3)', () => {
       listFolder: async (orgId) => (orgs.push(orgId), []),
       readFile: async (orgId, path) => (orgs.push(orgId), path === 'contabilidad/2026.beancount' ? { content: '2026-11-01 * "GCP"\n', size: 19, updatedAt: '2026-12-01T10:00:00Z' } : null),
       search: async (orgId) => (orgs.push(orgId), []),
+      existing: async (orgId, paths) => (orgs.push(orgId), paths.filter((p) => p === 'contabilidad/2026.beancount')),
     };
   };
 
@@ -1922,6 +1924,35 @@ describe('the record in the chat (every-agent-answers-in-chat.md PR 3)', () => {
     expect(asked[0]?.system).toContain('Puedes leer el registro de la organización');
     expect(outcomes[0]).toMatchObject({ isError: false, content: expect.stringContaining('2026-11-01 * "GCP"') });
     expect(r.orgs).toEqual([ORG]);
+  });
+
+  it('puts the files an answer comes from under it, only those the record holds, and keeps the question (agent-memory.md decision 17)', async () => {
+    const outcomes: Array<{ content: string; isError: boolean }> = [];
+    const expose: { messages?: ChatMessage[] } = {};
+    const t = setup({
+      memory: memory(true),
+      recordReader: reader(),
+      expose,
+      write: async ({ tools: tl, onText }) => {
+        outcomes.push(await tl.run('citar_fuentes', { archivos: ['contabilidad/2026.beancount', 'no/existe.md'], falta: '  El IVA del trimestre ' }));
+        outcomes.push(await tl.run('citar_fuentes', { archivos: ['contabilidad/2026.beancount'] }));
+        onText('41,20 €.');
+      },
+    });
+    const kept: RecordQuestion[] = [];
+    t.chatDeps.questions = { record: async (q) => void kept.push(q) };
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(t.asked)).toContain('citar_fuentes');
+    expect(t.asked[0]?.system).toContain('llama a citar_fuentes');
+    expect(outcomes[0]).toMatchObject({ isError: false, content: expect.stringContaining('No están en el registro, y no salen: no/existe.md') });
+    expect(outcomes[1]).toMatchObject({ isError: true, content: expect.stringContaining('una vez por mensaje') });
+    const last = t.updates.filter((u) => u.cards).at(-1);
+    expect(last?.cards).toEqual([{ type: 'sources', paths: ['contabilidad/2026.beancount'], missing: 'El IVA del trimestre' }]);
+    const asked = expose.messages!.find((m) => m.authorKind === 'person')!;
+    expect(kept).toEqual([
+      { orgId: ORG, agentId: AGENT, replyId: expect.any(String), askedId: asked.id, askedBy: 'ana', sources: ['contabilidad/2026.beancount'], missing: 'El IVA del trimestre' },
+    ]);
+    expect(kept[0]!.replyId).not.toBe(asked.id);
   });
 
   it('gives no record tools when the organisation has no record this engine reaches', async () => {

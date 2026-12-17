@@ -46,6 +46,7 @@ import { lessonOrgs, reviewDue, supabaseLessonStore } from './lessons';
 import { localCronSeconds, startLocalCron } from './localCron';
 import { provisionRecords } from './recordProvision';
 import { recordAgentsOf, supabaseMemoryStore, supabaseRecordFiles, supabaseRecordReader, supabaseRecordStore } from './recordStore';
+import { supabaseQuestionStore } from './recordSources';
 import { canReach, chatMemory, openDecision, recordRepoOf, removeDecisionFile, type RecordSyncDeps, syncAll, syncOrg } from './recordSync';
 import { cloudTasksQueue, ensurePushHooks, inlineQueue, type RecordPushDeps } from './recordPush';
 import { decisionBriefs, decisionWithdrawer } from './decisionAsks';
@@ -406,6 +407,7 @@ const chatDeps: ChatDeps = {
   // main agent, on whichever host keeps the record (Órdago's stays on GitHub until its flip, ordago-record-flip.md).
   memory: chatMemory(recordSync, supabaseMemoryStore(admin), memberName),
   recordReader: supabaseRecordReader(admin),
+  questions: supabaseQuestionStore(admin),
   // Each agent's photo (photo.ts, agent-photo.md): written into the record and projected at once, as the sync does.
   photos: {
     setPhoto: (p) => recordSync.store.setPhoto(p),
