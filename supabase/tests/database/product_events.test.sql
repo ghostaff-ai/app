@@ -54,11 +54,11 @@ select is(
 select is(
   (select count(*)::int from public.product_events where name = 'widget_moved'), 2, '... but the same action twice is two');
 select is(
-  (select actor from public.product_events limit 1),
+  (select actor from public.product_events where org_id = '10000000-0000-0000-0000-000000000001' limit 1),
   public.usage_actor('00000000-0000-0000-0000-00000000000a'),
   'the person is their pseudonym');
 select ok(
-  (select actor from public.product_events limit 1) !~ 'ana|00000000',
+  (select actor from public.product_events where org_id = '10000000-0000-0000-0000-000000000001' limit 1) !~ 'ana|00000000',
   'which says neither their name nor their id');
 
 select * from finish();

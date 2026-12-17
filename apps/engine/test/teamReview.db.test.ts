@@ -98,7 +98,7 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
 
   it('reads how each agent every member sees did, its decisions waiting and the AI accounts', async () => {
     const r = await supabaseTeamStore(admin).report(orgId, now);
-    expect(r.agents.map((a) => a.name)).toEqual(['Dirección', 'Redes']);
+    expect(r.agents.map((a) => a.name).sort()).toEqual(['Dirección', 'Redes']);
     const red = r.agents.find((a) => a.name === 'Redes')!;
     expect(red).toMatchObject({
       runs: 'chat_only',
