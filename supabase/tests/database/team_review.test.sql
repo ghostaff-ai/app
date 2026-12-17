@@ -74,24 +74,27 @@ insert into public.agent_actions (org_id, thread_id, message_id, agent_id, tool,
    'settings_create_agent', '{}', 'Añadir a Caja al equipo', 'pending');
 
 -- Decisions a review opened (pedir_decision) are its proposals too: said no to, answered with another option than it
--- recommended, waiting, withdrawn, or taken as recommended. One opened from an ordinary message, or the other
+-- recommended (answer_decision stores it as no), answered in words, waiting, withdrawn, or taken as recommended. One opened from an ordinary message, or the other
 -- organisation's, is not.
 insert into public.decisions (org_id, record_id, source_path, area, kind, question, context, proposed_by, created_on,
     options, recommended_option, answer, answer_option, answered_at, answered_by_name, closed_at, origin_message) values
   ('10000000-0000-0000-0000-000000000001', 'juntar', 'por-decidir/juntar.yaml', 'direccion', 'forma-del-equipo', '¿Juntamos Correo con Dirección?', 'c', 'direccion', current_date,
    '[]', null, 'no', null, now(), 'Ana', null, '40000000-0000-0000-0000-000000000001'),
   ('10000000-0000-0000-0000-000000000001', 'separar', 'por-decidir/separar.yaml', 'direccion', 'forma-del-equipo', '¿Cómo separamos Redes?', 'c', 'direccion', current_date,
-   '[{"id": "a", "texto": "A"}, {"id": "b", "texto": "B"}]', 'a', 'ok', 'b', now(), 'Ana', null, '40000000-0000-0000-0000-000000000001'),
+   '[{"id": "a", "texto": "A"}, {"id": "b", "texto": "B"}]', 'a', 'no', 'b', now(), 'Ana', null, '40000000-0000-0000-0000-000000000001'),
   ('10000000-0000-0000-0000-000000000001', 'reescribir', 'por-decidir/reescribir.yaml', 'direccion', 'forma-del-equipo', '¿Reescribimos a Redes?', 'c', 'direccion', current_date,
    '[]', null, null, null, null, null, null, '40000000-0000-0000-0000-000000000001'),
   ('10000000-0000-0000-0000-000000000001', 'retirada', 'por-decidir/retirada.yaml', 'direccion', 'forma-del-equipo', '¿Quitamos a Redes?', 'c', 'direccion', current_date,
    '[]', null, null, null, null, null, now(), '40000000-0000-0000-0000-000000000001'),
+  ('10000000-0000-0000-0000-000000000001', 'en-palabras', 'por-decidir/en-palabras.yaml', 'direccion', 'forma-del-equipo', '¿Juntamos Legal con Dirección?', 'c', 'direccion', current_date,
+   '[]', null, 'nota', null, now(), 'Ana', null, '40000000-0000-0000-0000-000000000001'),
   ('10000000-0000-0000-0000-000000000001', 'hecha', 'por-decidir/hecha.yaml', 'direccion', 'forma-del-equipo', '¿Redes a cargo de Dirección?', 'c', 'direccion', current_date,
    '[]', null, 'ok', null, now(), 'Ana', null, '40000000-0000-0000-0000-000000000001'),
   ('10000000-0000-0000-0000-000000000001', 'pedida', 'por-decidir/pedida.yaml', 'direccion', 'precio', '¿Subimos el pan?', 'c', 'direccion', current_date,
    '[]', null, null, null, null, null, null, '40000000-0000-0000-0000-000000000002'),
   ('10000000-0000-0000-0000-000000000002', 'caja', 'por-decidir/caja.yaml', 'direccion', 'forma-del-equipo', '¿Juntamos Caja?', 'c', 'taller', current_date,
    '[]', null, null, null, null, null, null, '40000000-0000-0000-0000-000000000003');
+update public.decisions set answer_note = 'No, que sigan separados' where record_id = 'en-palabras';
 
 set local role service_role;
 select is(
@@ -99,6 +102,7 @@ select is(
   array[
     'pedir_decision ¿Cómo separamos Redes? rejected',
     'pedir_decision ¿Juntamos Correo con Dirección? rejected',
+    'pedir_decision ¿Juntamos Legal con Dirección? rejected',
     'pedir_decision ¿Quitamos a Redes? withdrawn',
     'pedir_decision ¿Redes a cargo de Dirección? done',
     'pedir_decision ¿Reescribimos a Redes? pending',

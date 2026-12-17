@@ -6,7 +6,7 @@ import type { ChatAgent, ChatDeps, ChatStore, ChatThreadHead, ModelTurn, Writer 
 import { DECISION_TOOL, type DecisionOpener } from '../src/decisionAsks';
 import { BRING_TOOL, DEEP_TOOL, RUNS_TOOL } from '../src/delegation';
 import type { AgentJob, JobDeps, JobStore, RunRecord } from '../src/jobs';
-import { type RoutineStore, startRoutines } from '../src/routines';
+import { lanesOf, type RoutineStore, startRoutines } from '../src/routines';
 import { composePrompt, type RunnerAgent, type RunnerStore } from '../src/runner';
 import { type PastProposal, type TeamReport, type TeamStore } from '../src/teamReview';
 import { type AgentTools, NO_TOOLS } from '../src/tools';
@@ -575,6 +575,62 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
     await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
     expect(out).toMatchObject({ isError: true, content: expect.stringContaining('2 propuestas esta semana') });
     expect(t.proposed).toEqual([]);
+  });
+
+  it('answers an organisation\'s reviews one after another, so each sees what the one before proposed; other routines side by side', async () => {
+    let now = 0;
+    let most = 0;
+    const t = setup({
+      routines: [daily, { ...weekly, weekdays: [5] }, routine()],
+      team: store(withDireccion(health(1))),
+      orgReader: engineClient,
+      act: async (req) => {
+        const review = String(req.messages.at(-1)!.content).includes('repaso');
+        if (review) most = Math.max(most, ++now);
+        await new Promise((r) => setTimeout(r, 5));
+        if (review) now -= 1;
+      },
+    });
+    expect(await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9)).toBe(3);
+    expect(most).toBe(1);
+    expect(lanesOf([daily, routine(), { ...weekly, weekdays: [5] }, { ...daily, id: 'otra', orgId: 'otra-org' }]).map((l) => l.map((r) => r.id))).toEqual([
+      [daily.id, weekly.id],
+      [routine().id],
+      ['otra'],
+    ]);
+  });
+
+  it('holds two decisions asked at once in one review to the cap: only one opens', async () => {
+    const opened: string[] = [];
+    const decisions: DecisionOpener = {
+      open: async (a) => {
+        await new Promise((r) => setTimeout(r, 5));
+        opened.push(a.base);
+        return { decisionId: `d${opened.length}`, recordId: `r${opened.length}` };
+      },
+      briefs: async () => new Map(),
+      withdraw: async () => 'not-found',
+    };
+    const past: PastProposal[] = [{ tool: 'settings_remove_agent', input: { agent_id: 'a0' }, label: 'x', status: 'done', createdAt: new Date(friday9.getTime() - 86_400_000).toISOString(), decidedAt: null }];
+    const team = store(withDireccion(health(0)), past);
+    // What the reviews proposed is read from the store: a decision opened is there for the next check.
+    team.proposals = async () => [...past, ...opened.map((base) => ({ tool: DECISION_TOOL, input: { tipo: 'x', pregunta: base }, label: base, status: 'pending' as const, createdAt: friday9.toISOString(), decidedAt: null }))];
+    const outs: Array<{ isError?: boolean }> = [];
+    const shape = routine({ id: '50000000-0000-0000-0000-0000000000s1', agentId: DIRECCION, createdBy: null, duty: 'team_shape', title: 'Repaso mensual', instruction: 'Mira la forma.' });
+    const ask = (pregunta: string) => ({ pregunta, contexto: 'c', tipo: 'forma-del-equipo', recomienda: 'Sí' });
+    const t = setup({
+      routines: [shape],
+      team,
+      orgReader: engineClient,
+      act: async (req) => {
+        outs.push(...(await Promise.all([req.tools.run(DECISION_TOOL, ask('¿Juntamos Correo?')), req.tools.run(DECISION_TOOL, ask('¿Juntamos Legal?'))])));
+      },
+    });
+    t.chatDeps.now = () => friday9.getTime();
+    t.chatDeps.decisions = decisions;
+    await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
+    expect(opened).toHaveLength(1);
+    expect(outs.map((o) => !!o.isError).sort()).toEqual([false, true]);
   });
 
   it('holds a decision it asks as one of its proposals: refused past the cap, never taken alone, kept though it says SIN NOVEDAD', async () => {

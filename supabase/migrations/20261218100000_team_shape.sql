@@ -10,8 +10,9 @@
 -- - The weekly review leaves the team's shape to it: its seeded instruction changes where nobody changed it.
 -- - Every organisation's main agent today gets it.
 -- - team_review_proposals also reads the decisions a review opened (`pedir_decision`, `decisions.origin_message`
---   on the review's message), so they count against the weekly cap and an owner's no is remembered as for its
---   cards. Rejected: answered no, or another option than the one it recommended. Withdrawn: closed unanswered.
+--   on the review's message), so they count against the weekly cap. Rejected: any answer but OK, so «no», another
+--   option than the one it recommended (answer_decision stores it as «no») or words. Withdrawn: closed unanswered.
+--   A decision is known again only by its exact class and question (teamReview.ts subjectOf): a reworded one is not.
 
 alter table public.agent_routines drop constraint agent_routines_duty_check;
 alter table public.agent_routines add constraint agent_routines_duty_check
@@ -74,7 +75,7 @@ as $$
       case
         when d.answer is null and d.closed_at is null then 'pending'
         when d.answer is null then 'withdrawn'
-        when d.answer = 'no' or (d.answer_option is not null and d.recommended_option is not null and d.answer_option <> d.recommended_option) then 'rejected'
+        when d.answer in ('no', 'nota') then 'rejected'
         else 'done'
       end,
       m.created_at, coalesce(d.answered_at, d.closed_at)
