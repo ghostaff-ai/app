@@ -160,8 +160,8 @@ export default function Empresa() {
         <ListRow
           testID="open-memory"
           leading={<RowIcon icon={Brain} />}
-          title="Memoria de la empresa"
-          subtitle={`Lo que ${MAIN_AGENT_NAME} ha guardado`}
+          title={`Lo que sabe ${MAIN_AGENT_NAME}`}
+          subtitle="Lo último que ha aprendido, y cada archivo"
           chevron
           onPress={() => router.push('/empresa/memoria')}
         />
