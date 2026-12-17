@@ -129,7 +129,7 @@ Today only agents' runs clone the record; a person with a clone would see every 
 16. **It stays in Empresa**, no tab of its own.
 
 17. **How «Cerebro» looks** (Álvaro, 2026-12-17, on [the mock-ups](https://claude.ai/artifact/EvLYXB6hoVNKcunHcKWLFG)): the section's home (a summary, a question box, the latest lessons, the ways in), with **ask first** (answers citing their files), **what it learned** (the feed of decision 11) and **what it doesn't know yet** at its core. The map of areas, people and companies, and what each agent knows are not picked.
-18. **What it doesn't know yet is no fixed checklist.** No «6 of 9 basic areas» that every company is measured against: the main agent works out the gaps itself, from what the organisation does and what people asked that it couldn't answer, and says why it thinks each one is missing.
+18. **What it doesn't know yet is a ring the main agent draws live** (Álvaro, 2026-12-17). The ring stays («sabe 6 de 9 cosas clave»), but no fixed checklist: the main agent picks the things this organisation should know, from what it does and what people asked that it couldn't answer, keeps the list current as the organisation changes, and says why each gap matters. The ring counts that list.
 
 ## Out of scope
 
