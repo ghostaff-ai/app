@@ -2,7 +2,7 @@
 -- gets a daily, a weekly and a monthly routine that are nobody's; its organisation's members see them and its owners change them, another
 -- organisation's people do neither; and what the reviews proposed is read by the engine alone.
 begin;
-select plan(19);
+select plan(20);
 
 create temp table ids (name text primary key, id uuid);
 grant select on ids to authenticated;
@@ -73,13 +73,43 @@ insert into public.agent_actions (org_id, thread_id, message_id, agent_id, tool,
   ('10000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003', '40000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000003',
    'settings_create_agent', '{}', 'Añadir a Caja al equipo', 'pending');
 
+-- Decisions a review opened (pedir_decision) are its proposals too: said no to, answered with another option than it
+-- recommended, waiting, withdrawn, or taken as recommended. One opened from an ordinary message, or the other
+-- organisation's, is not.
+insert into public.decisions (org_id, record_id, source_path, area, kind, question, context, proposed_by, created_on,
+    options, recommended_option, answer, answer_option, answered_at, answered_by_name, closed_at, origin_message) values
+  ('10000000-0000-0000-0000-000000000001', 'juntar', 'por-decidir/juntar.yaml', 'direccion', 'forma-del-equipo', '¿Juntamos Correo con Dirección?', 'c', 'direccion', current_date,
+   '[]', null, 'no', null, now(), 'Ana', null, '40000000-0000-0000-0000-000000000001'),
+  ('10000000-0000-0000-0000-000000000001', 'separar', 'por-decidir/separar.yaml', 'direccion', 'forma-del-equipo', '¿Cómo separamos Redes?', 'c', 'direccion', current_date,
+   '[{"id": "a", "texto": "A"}, {"id": "b", "texto": "B"}]', 'a', 'ok', 'b', now(), 'Ana', null, '40000000-0000-0000-0000-000000000001'),
+  ('10000000-0000-0000-0000-000000000001', 'reescribir', 'por-decidir/reescribir.yaml', 'direccion', 'forma-del-equipo', '¿Reescribimos a Redes?', 'c', 'direccion', current_date,
+   '[]', null, null, null, null, null, null, '40000000-0000-0000-0000-000000000001'),
+  ('10000000-0000-0000-0000-000000000001', 'retirada', 'por-decidir/retirada.yaml', 'direccion', 'forma-del-equipo', '¿Quitamos a Redes?', 'c', 'direccion', current_date,
+   '[]', null, null, null, null, null, now(), '40000000-0000-0000-0000-000000000001'),
+  ('10000000-0000-0000-0000-000000000001', 'hecha', 'por-decidir/hecha.yaml', 'direccion', 'forma-del-equipo', '¿Redes a cargo de Dirección?', 'c', 'direccion', current_date,
+   '[]', null, 'ok', null, now(), 'Ana', null, '40000000-0000-0000-0000-000000000001'),
+  ('10000000-0000-0000-0000-000000000001', 'pedida', 'por-decidir/pedida.yaml', 'direccion', 'precio', '¿Subimos el pan?', 'c', 'direccion', current_date,
+   '[]', null, null, null, null, null, null, '40000000-0000-0000-0000-000000000002'),
+  ('10000000-0000-0000-0000-000000000002', 'caja', 'por-decidir/caja.yaml', 'direccion', 'forma-del-equipo', '¿Juntamos Caja?', 'c', 'taller', current_date,
+   '[]', null, null, null, null, null, null, '40000000-0000-0000-0000-000000000003');
+
 set local role service_role;
 select is(
-  (select array_agg(label || ' ' || status) from public.team_review_proposals('10000000-0000-0000-0000-000000000001', now() - interval '1 day')),
-  array['Quitar a Redes del equipo rejected'],
-  'the engine reads what a review proposed and what became of it: not what someone asked for, nor another organisation''s');
-select is((select count(*)::int from public.team_review_proposals('10000000-0000-0000-0000-000000000001', now() + interval '1 day')), 0,
-  'only since when it asks');
+  (select array_agg(tool || ' ' || label || ' ' || status order by label) from public.team_review_proposals('10000000-0000-0000-0000-000000000001', now() - interval '1 day')),
+  array[
+    'pedir_decision ¿Cómo separamos Redes? rejected',
+    'pedir_decision ¿Juntamos Correo con Dirección? rejected',
+    'pedir_decision ¿Quitamos a Redes? withdrawn',
+    'pedir_decision ¿Redes a cargo de Dirección? done',
+    'pedir_decision ¿Reescribimos a Redes? pending',
+    'settings_remove_agent Quitar a Redes del equipo rejected'],
+  'the engine reads what a review proposed, as a card or a decision, and what became of it: not what someone asked for, nor another organisation''s');
+select is(
+  (select input from public.team_review_proposals('10000000-0000-0000-0000-000000000001', now() - interval '1 day') where label = '¿Juntamos Correo con Dirección?'),
+  '{"tipo": "forma-del-equipo", "pregunta": "¿Juntamos Correo con Dirección?"}'::jsonb,
+  'a decision is remembered by its class and its question');
+select is((select array_agg(label) from public.team_review_proposals('10000000-0000-0000-0000-000000000001', now() + interval '1 day')), array['¿Reescribimos a Redes?'],
+  'only since when it asks, but one still waiting always');
 
 set local role authenticated;
 -- Bea, a member of the bakery.

@@ -96,6 +96,14 @@ describe('what the reviews may propose', () => {
     expect(proposalRefusal([agent], 'settings_create_agent', { name: 'Cuentas', department: 'finanzas' }, now)).toBeNull();
   });
 
+  it('knows a decision it asked by its class and question, however it is written; one it withdrew is not a no', () => {
+    const asked = { tipo: 'forma-del-equipo', pregunta: '¿Juntamos Correo con Dirección?' };
+    const no = proposal({ tool: 'pedir_decision', input: asked, status: 'rejected', createdAt: '2026-11-01T08:30:00Z' });
+    expect(proposalRefusal([no], 'pedir_decision', { tipo: 'Forma del equipo', pregunta: '¿juntamos correo con direccion?', contexto: 'otro' }, now)).toMatch(/rechazaron/);
+    expect(proposalRefusal([no], 'pedir_decision', { tipo: 'forma-del-equipo', pregunta: '¿Separamos Redes?' }, now)).toBeNull();
+    expect(proposalRefusal([{ ...no, status: 'withdrawn' }], 'pedir_decision', { ...asked }, now)).toBeNull();
+  });
+
   it('takes each kind of thing an agent decides alone for a proposal of its own, whatever the level', () => {
     const past = [proposal({ tool: 'settings_agent_autonomy', input: { agent_id: 'a1', kind: 'tray:piezas', level: 'veto' }, status: 'rejected', createdAt: '2026-11-01T08:30:00Z' })];
     expect(proposalRefusal(past, 'settings_agent_autonomy', { agent_id: 'a1', kind: 'tray:piezas', level: 'alone' }, now)).toMatch(/rechazaron/);
@@ -194,6 +202,14 @@ describe('what Dirección is told', () => {
     expect(weekly).toContain('es de tu repaso mensual');
     expect(dutyLine('team_shape', 'x', report([quiet]), '12/12', 'SIN NOVEDAD')).toContain(AGENT_OR_SKILL);
   });
+
+  it('sends what has a tool through it, and only what has none as a decision (rule 6)', () => {
+    const line = dutyLine('team_shape', 'x', report([quiet]), '12/12', 'SIN NOVEDAD');
+    expect(line).toContain('quitar un agente con settings_remove_agent');
+    expect(line).toContain('el agente nuevo de una separación con settings_create_agent');
+    expect(line).toContain('Lo que no tiene herramienta (juntar dos en uno, reescribir la descripción o las instrucciones de uno) como una sola decisión');
+    expect(line).not.toContain('Lo que no sea configuración, dilo en el mensaje');
+  });
 });
 
 describe('the monthly look at the team’s shape (agents-under-agents.md, decision 12)', () => {
@@ -250,7 +266,7 @@ describe('the monthly look at the team’s shape (agents-under-agents.md, decisi
       id, name, description: null, task: null, secrets: null, accounts: null, google_access: null, schedule: null, reports_to: null, reports_to_agent: null, ...over,
     });
     const agents = [
-      row('d', 'Dirección', { reports_to: 'u1', task: 'x'.repeat(2000), secrets: { B: 's', A: 's' } }),
+      row('d', 'Dirección', { reports_to: 'u1', task: 'x'.repeat(2000), secrets: { META_TOKEN: 'meta', GMAIL: 'correo', GMAIL_2: 'correo' } }),
       row('c', 'Correo', { reports_to_agent: 'd' }),
       row('h', 'Oculto', { reports_to_agent: 'd' }),
       row('s', 'Suelto', { reports_to_agent: 'h' }),
@@ -262,7 +278,7 @@ describe('the monthly look at the team’s shape (agents-under-agents.md, decisi
     ]);
     expect(shape.map((a) => a.name)).toEqual(['Dirección', 'Correo', 'Suelto']);
     const [dir, correo, suelto] = shape;
-    expect(dir).toMatchObject({ answersTo: { person: 'Ana' }, helpers: ['Correo'], keys: ['A', 'B'], instructions: { length: 2000 } });
+    expect(dir).toMatchObject({ answersTo: { person: 'Ana' }, helpers: ['Correo'], keys: ['correo', 'meta'], instructions: { length: 2000 } });
     expect(dir!.instructions!.start).toHaveLength(1500);
     expect(correo).toMatchObject({ answersTo: { agent: 'Dirección' }, runs: 5, useful: 2, decisions: { asked: 2, answered: 1, against: 1 } });
     expect(suelto!.answersTo).toEqual({ agent: 'otro agente' });

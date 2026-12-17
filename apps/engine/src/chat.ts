@@ -41,7 +41,7 @@ import { avisosLine, PING_LINE, type PromptAviso } from './ping';
 import { CHAT_REPLY_SHAPE } from './replyShape';
 import { type LogoStore, logoAccess } from './orgLogos';
 import { type AsPerson, settingsTools, unaskedSettingsTools } from './settings';
-import { type AgentTools, financeTools, mergeAll, mergeTools, NO_TOOLS, readOnly, restrictTo, step } from './tools';
+import { type AgentTools, financeTools, mergeAll, mergeTools, NO_TOOLS, readOnly, restrictTo, step, type ToolOutcome } from './tools';
 import { LIST_TOOL, READ_TOOL, type RecordReader, recordTools, SEARCH_TOOL } from './recordTools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, ownMemoryLines, readOwnMemory } from './memory';
 import { BLOCKS_LINE, BLOCKS_TOOL, BLOCKS_TOOLS, drawBlocks } from './messageBlocks';
@@ -867,7 +867,8 @@ async function writeReply(
   /**
    * `userId`: whoever it answers, null for nobody (one of Dirección's reviews). `unasked`: a routine's turn, which
    * nobody is in front of: what it proposes is nobody's request, for an owner. `gate`: why a proposal is refused
-   * before it becomes a card, or null.
+   * before it becomes a card, or null. `review`: one of Dirección's reviews of the team, whose decisions are
+   * proposals too: gated like its cards, and never taken alone whatever its autonomy.
    */
   who: {
     threadId: string;
@@ -876,11 +877,12 @@ async function writeReply(
     askedId?: string;
     unasked?: boolean;
     gate?: (tool: string, input: Record<string, unknown>) => Promise<string | null>;
+    review?: boolean;
   },
   first: StepItem = READING,
   /** A person's message waits for it (answerWaiting): every account at its limit pauses it instead of failing it. */
   opts: { pauseAtLimit?: boolean } = {},
-): Promise<{ text: string; ok: boolean; stopped?: boolean; /** Proposals it made (action cards). */ cards?: number }> {
+): Promise<{ text: string; ok: boolean; stopped?: boolean; /** Proposals it made: action cards and decisions it asked. */ cards?: number }> {
   // Every reply may search the conversation it answers in (context.ts).
   const tools = mergeTools(conversationTools(deps.chat, who.threadId, agent.id), given);
   const now = deps.now ?? Date.now;
@@ -933,6 +935,38 @@ async function writeReply(
     if (!replyStopped || !(await replyStopped(replyId).catch(() => false))) return false;
     stop.abort();
     return true;
+  };
+  /** Opens a decision the agent asks for (decisionAsks.ts). In a review it is a proposal: gated, and never taken alone. */
+  const askDecision = async (opener: DecisionOpener, name: string, input: unknown): Promise<ToolOutcome> => {
+    if (await stoppedYet()) return STOPPED_TOOL;
+    if (who.review && who.gate) {
+      const refused = await who.gate(name, typeof input === 'object' && input !== null && !Array.isArray(input) ? (input as Record<string, unknown>) : {});
+      if (refused) return { content: refused, isError: true };
+    }
+    try {
+      const asked = await proposeDecision(
+        opener,
+        {
+          orgId: agent.orgId,
+          agentId: agent.id,
+          messageId: replyId,
+          propone: agent.slug || agent.name,
+          area: agent.department,
+          today: new Date(now()).toLocaleString('sv-SE', { timeZone: 'Europe/Madrid' }).slice(0, 10),
+        },
+        input,
+        cards.filter((c): c is DecisionPart => c.type === 'decision'),
+        async (tipo) => (who.review ? null : levelOf(deps.autonomy, agent.id, `decision:${tipo}`)),
+      );
+      if (asked.part) {
+        cards.push(asked.part);
+        showCards();
+      }
+      return asked.outcome;
+    } catch (e) {
+      log.error('engine.chat.decision.open.failed', { error: e });
+      return { content: 'No he podido guardar la decisión ahora. Pregúntala en el texto de tu mensaje.', isError: true };
+    }
   };
   // A writing tool never runs here: it becomes a card for an owner to approve (actions.ts).
   // Asking for an account becomes a card too, for an owner to connect it (accountAsks.ts), and so does a guide (guides.ts).
@@ -1018,31 +1052,9 @@ async function writeReply(
         return asked.outcome;
       }
       if (name === DECISION_TOOL && deps.decisions) {
-        if (await stoppedYet()) return STOPPED_TOOL;
-        try {
-          const asked = await proposeDecision(
-            deps.decisions,
-            {
-              orgId: agent.orgId,
-              agentId: agent.id,
-              messageId: replyId,
-              propone: agent.slug || agent.name,
-              area: agent.department,
-              today: new Date(now()).toLocaleString('sv-SE', { timeZone: 'Europe/Madrid' }).slice(0, 10),
-            },
-            input,
-            cards.filter((c): c is DecisionPart => c.type === 'decision'),
-            (tipo) => levelOf(deps.autonomy, agent.id, `decision:${tipo}`),
-          );
-          if (asked.part) {
-            cards.push(asked.part);
-            showCards();
-          }
-          return asked.outcome;
-        } catch (e) {
-          log.error('engine.chat.decision.open.failed', { error: e });
-          return { content: 'No he podido guardar la decisión ahora. Pregúntala en el texto de tu mensaje.', isError: true };
-        }
+        const opener = deps.decisions;
+        // A review's decision is one of its proposals: one at a time, held to the same cap and memory (teamReview.ts).
+        return who.review ? proposing(() => askDecision(opener, name, input)) : askDecision(opener, name, input);
       }
       if (name === WITHDRAW_TOOL && deps.decisions) {
         try {
@@ -1195,7 +1207,7 @@ async function writeReply(
     await pending;
     const seconds = Math.max(1, Math.round((now() - started) / 1000));
     await deps.chat.updateReply(replyId, { ...withCards(text.trim() || '…'), steps: [...steps, tookStep(seconds)], state: 'done' });
-    return { text: text.trim(), ok: true, cards: cards.filter((c) => c.type === 'action').length };
+    return { text: text.trim(), ok: true, cards: cards.filter((c) => c.type === 'action' || c.type === 'decision').length };
   } catch (e) {
     if (stop.signal.aborted) return await stoppedNow();
     log.error('engine.chat.reply.failed', { error: nameOnly(e) });
@@ -1819,6 +1831,7 @@ export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agen
       threadId: thread.id,
       userId: ask.userId,
       unasked: true,
+      review: !!ask.duty,
       // A review's proposals answer to what it read and to what the reviews proposed before (teamReview.ts), not to the prompt alone.
       // Any other routine only may not raise how much an agent decides alone.
       gate:

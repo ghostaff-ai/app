@@ -130,15 +130,49 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
     expect(r.proposals).toMatchObject([{ tool: 'settings_agent_reports_to', input: { agent_id: redes, user_id: users[1] }, status: 'rejected' }]);
   });
 
+  it('remembers a decision a review asked as one of its proposals, by its class and question (agents-under-agents.md, decision 12)', async () => {
+    const { data: msgs } = await admin.from('messages').select('id, routine_id').eq('thread_id', thread);
+    const review = msgs!.find((m) => m.routine_id)!.id;
+    const ordinary = msgs!.find((m) => !m.routine_id)!.id;
+    const row = (record: string, origin: string, over: Record<string, unknown>) => ({
+      org_id: orgId, record_id: record, source_path: `por-decidir/${record}.yaml`, area: 'direccion', kind: 'forma-del-equipo', question: `¿${record}?`, context: 'ctx',
+      proposed_by: 'secretaria', created_on: now.toISOString().slice(0, 10), agent_id: main, origin_message: origin, ...over,
+    });
+    const ins = await admin.from('decisions').insert([
+      row('juntar', review, { answer: 'no', answered_at: hoursAgo(2), answered_by_name: 'Ana', answer_source: 'app' }),
+      row('pedida', ordinary, {}),
+    ]).select('id');
+    if (ins.error) throw ins.error;
+    try {
+      const r = await supabaseTeamStore(admin).report(orgId, now);
+      expect(r.proposals.map((p) => [p.tool, p.status]).sort()).toEqual([
+        ['pedir_decision', 'rejected'],
+        ['settings_agent_reports_to', 'rejected'],
+      ]);
+      expect(r.proposals.find((p) => p.tool === 'pedir_decision')).toMatchObject({ input: { tipo: 'forma-del-equipo', pregunta: '¿juntar?' }, label: '¿juntar?' });
+    } finally {
+      await admin.from('decisions').delete().in('id', ins.data.map((d) => d.id));
+    }
+  });
+
   it('reads the team\'s shape for the monthly look only, of the agents every member sees (agents-under-agents.md, decision 12)', async () => {
     const store = supabaseTeamStore(admin);
     expect((await store.report(orgId, now, 'team_weekly')).shape).toBeUndefined();
-    const set = await admin.from('agents').update({ secrets: { META_TOKEN: 'org-meta' }, accounts: ['google'], description: 'Lleva las redes.' }).eq('id', redes);
+    const set = await admin.from('agents').update({ secrets: { META_TOKEN: 'meta', META_PAGE_TOKEN: 'meta', CORREO_PASSWORD: 'correo' }, accounts: ['google'], description: 'Lleva las redes.' }).eq('id', redes);
     if (set.error) throw set.error;
     const routine = randomUUID();
+    const checkIn = randomUUID();
     const decision = randomUUID();
+    const withdrawn = randomUUID();
     for (const r of [
       await admin.from('agent_routines').insert({ id: routine, org_id: orgId, agent_id: redes, created_by: users[0], title: 'Resumen', instruction: 'Resume la semana.', kind: 'days', weekdays: [1], hour: 9 }),
+      // One of Dirección's questions to a person is not one of its scheduled tasks.
+      await admin.from('agent_routines').insert({ id: checkIn, org_id: orgId, agent_id: main, created_by: users[0], title: '¿Qué tal el día?', instruction: 'Pregunta.', kind: 'days', weekdays: [5], hour: 20, check_in: 'dia' }),
+      // One it withdrew unanswered was asked of nobody.
+      await admin.from('decisions').insert({
+        id: withdrawn, org_id: orgId, record_id: 'retirada', source_path: 'por-decidir/retirada.yaml', area: 'marketing', kind: 'serie', question: '¿C?', context: 'ctx',
+        proposed_by: 'redes', created_on: now.toISOString().slice(0, 10), agent_id: redes, closed_at: hoursAgo(1),
+      }),
       await admin.from('decisions').insert({
         id: decision, org_id: orgId, record_id: 'b', source_path: 'por-decidir/b.yaml', area: 'marketing', kind: 'serie', question: '¿B?', context: 'ctx',
         proposed_by: 'redes', created_on: now.toISOString().slice(0, 10), agent_id: redes, answer: 'ok', options: [{ id: 'esta', text: 'Esta' }, { id: 'otra', text: 'Otra' }], answer_option: 'otra', recommended_option: 'esta', answered_at: hoursAgo(3), answered_by_name: 'Ana', answer_source: 'record',
@@ -152,19 +186,19 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
       expect(r.shape!.find((a) => a.id === main)).toMatchObject({ answersTo: { person: 'Ana' }, helpers: ['Redes'] });
       expect(r.shape!.find((a) => a.id === redes)).toMatchObject({
         description: 'Lleva las redes.',
-        keys: ['META_TOKEN'],
+        // The organisation's keys it uses, once each: not the names it reads them under.
+        keys: ['correo', 'meta'],
         accounts: ['google'],
         answersTo: { agent: 'Dirección' },
         routines: [{ title: 'Resumen', paused: false }],
         runs: 2,
         decisions: { asked: 2, answered: 1, against: 1 },
       });
-      // Its reviews are not its scheduled tasks; the agent not every member sees is not there, nor its secret's value.
+      // Its reviews and its questions are not its scheduled tasks.
       expect(r.shape!.find((a) => a.id === main)!.routines).toEqual([]);
-      expect(JSON.stringify(r.shape)).not.toContain('org-meta');
     } finally {
-      await admin.from('agent_routines').delete().eq('id', routine);
-      await admin.from('decisions').delete().eq('id', decision);
+      await admin.from('agent_routines').delete().in('id', [routine, checkIn]);
+      await admin.from('decisions').delete().in('id', [decision, withdrawn]);
     }
   });
 

@@ -9,13 +9,16 @@
 //
 // The engine keeps the promises, not the prompt: a quiet day costs no turn at all (worthADailyTurn); at most
 // TEAM_PROPOSALS_PER_WEEK proposals a week between the reviews; and a proposal an owner said no to is never
-// made again as it was within NO_AGAIN_DAYS (proposalRefusal). The memory is the reviews' own action cards
-// (team_review_proposals): what each proposed and what became of it, kept where approving writes it. It may
-// raise how much an agent decides alone only by the one step a streak of OKs earned (unearnedRaise).
+// made again as it was within NO_AGAIN_DAYS (proposalRefusal). The memory is the reviews' own action cards and the
+// decisions they opened (team_review_proposals): what each proposed and what became of it, kept where approving or
+// answering writes it. It may raise how much an agent decides alone only by the one step a streak of OKs earned
+// (unearnedRaise).
 
+import { kebab } from '@ghostaff/shared/record';
 import { AGENT_OR_SKILL, AUTONOMY_NAMES, autonomyLevel, type AutonomyLevel, describeSchedule, describeWhen, estimateCostUsd, nextLevel, type TeamDuty, type Weekday } from '@ghostaff/shared';
 import { AUTONOMY_STREAK } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { DECISION_TOOL } from './decisionAsks';
 import { firedBetween } from './runner';
 import { sameState } from './settings';
 import { type PhotoState, type WidgetNeed, widgetNeed, type WidgetsNow, widgetsNow } from './widgetCare';
@@ -88,7 +91,8 @@ export interface PastProposal {
   tool: string;
   input: Record<string, unknown>;
   label: string;
-  status: 'pending' | 'running' | 'done' | 'failed' | 'rejected';
+  /** A card's, or a decision's: `withdrawn` when the agent took it back unanswered, `rejected` when people said no or picked another option. */
+  status: 'pending' | 'running' | 'done' | 'failed' | 'rejected' | 'withdrawn';
   createdAt: string;
   decidedAt: string | null;
 }
@@ -236,6 +240,8 @@ export function proposalRefusal(past: PastProposal[], tool: string, input: Recor
 export function subjectOf(tool: string, input: Record<string, unknown>): Record<string, unknown> {
   if (tool === 'settings_create_agent') return { department: input.department ?? null };
   if (tool === AUTONOMY_TOOL) return { agent_id: input.agent_id ?? null, kind: input.kind ?? null };
+  // A decision has no ids: its class and its question, as the record writes them, so «¿Juntamos X?» is the same one.
+  if (tool === DECISION_TOOL) return { tipo: kebab(String(input.tipo ?? ''), 40), pregunta: kebab(String(input.pregunta ?? ''), 300) };
   const ids = Object.entries(input).filter(([k]) => k.endsWith('_id'));
   return ids.length ? Object.fromEntries(ids) : input;
 }
@@ -289,7 +295,7 @@ const SHAPE = [
   'Es tu repaso mensual de la forma del equipo: te lo lanza tu horario y nadie está esperando delante.',
   `Mira cada agente en shape (qué hace, sus instrucciones, qué alcanza, cuándo trabaja, ante quién responde, sus ayudantes, qué dejaron sus ejecuciones y cuántas veces las personas le contestaron en contra de lo que recomendaba en ${SHAPE_DAYS} días) y aplica esta regla: ${AGENT_OR_SKILL}`,
   'Propón, cada cosa con su prueba (la cifra, el permiso o la frase de sus instrucciones que lo muestra): que un agente vaya a cargo de otro (settings_agent_reports_to con boss_agent_id) o vuelva a responder ante una persona (con user_id); juntar dos en uno, pasando uno a habilidad o tarea programada del otro; separar uno; quitar uno que no deja nada; o reescribir la descripción o las instrucciones de uno que no hace lo que dicen.',
-  'Lo que sea configuración, con las herramientas settings_. Lo demás (juntar, separar, quitar, reescribir) como una sola decisión para quien es propietario con pedir_decision, que diga el equipo como está y como quedaría, con bloques si caben.',
+  'Lo que tiene herramienta va con ella: quién va a cargo de quién con settings_agent_reports_to, quitar un agente con settings_remove_agent, y el agente nuevo de una separación con settings_create_agent (lo que se lleva del otro, dilo en tu mensaje). Lo que no tiene herramienta (juntar dos en uno, reescribir la descripción o las instrucciones de uno) como una sola decisión para quien es propietario con pedir_decision, que diga el equipo como está y como quedaría, con bloques si caben.',
   'Que un agente responda a menudo en contra de lo que recomendaba no es motivo para quitarlo: es que esas decisiones son de una persona.',
 ];
 
@@ -300,7 +306,7 @@ export function dutyLine(duty: TeamDuty, instruction: string, report: TeamReport
     ...(duty === 'team_daily' ? DAILY : duty === 'team_shape' ? SHAPE : WEEKLY),
     `Lo que te pidieron para este repaso: ${instruction}`,
     `Cómo va el equipo, leído ahora de Ghostaff (solo los agentes que ve todo el equipo; semana = últimos 7 días): ${JSON.stringify(reportForModel(report, duty))}`,
-    `Si hace falta cambiar algo, propónlo con las herramientas settings_ (mira antes settings_read): cada propuesta con su motivo en tu mensaje, como mucho ${TEAM_PROPOSALS_PER_WEEK} a la semana entre los repasos, y nunca una que ya rechazaron (en recent_proposals ves qué pasó con las tuyas). Lo que no sea configuración, dilo en el mensaje.`,
+    `Si hace falta cambiar algo, propónlo con las herramientas settings_ (mira antes settings_read): cada propuesta con su motivo en tu mensaje, como mucho ${TEAM_PROPOSALS_PER_WEEK} a la semana entre los repasos, contando las decisiones que pides con ${DECISION_TOOL}, y nunca una que ya rechazaron (en recent_proposals ves qué pasó con las tuyas). ${duty === 'team_shape' ? `Lo que no sea configuración, con ${DECISION_TOOL} como arriba.` : 'Lo que no sea configuración, dilo en el mensaje.'}`,
     `Si no hay nada que merezca la atención de una persona, contesta exactamente ${nothingNew}, sin nada más.)`,
   ].join(' ');
 }
@@ -529,7 +535,8 @@ export function shapeFrom(
         name: a.name,
         description: a.description,
         instructions: task ? { start: task.slice(0, INSTRUCTIONS_START), length: task.length } : null,
-        keys: Object.keys(a.secrets ?? {}).sort(),
+        // The organisation's keys it uses (settings_agent_keys), not the names it reads them under.
+        keys: [...new Set(Object.values(a.secrets ?? {}))].sort(),
         accounts: a.accounts,
         google: a.google_access ?? 'off',
         timetable: a.schedule ? (describeSchedule(a.schedule) ?? a.schedule) : null,
@@ -562,13 +569,17 @@ async function shapeOf(admin: SupabaseClient, orgId: string, now: Date, seen: Se
   const since = new Date(now.getTime() - SHAPE_DAYS * DAY_MS);
   const [agents, routines, runs, decisions] = await Promise.all([
     admin.from('agents').select('id, name, description, task, secrets, accounts, google_access, schedule, reports_to, reports_to_agent').eq('org_id', orgId).order('created_at').then(check),
-    admin.from('agent_routines').select('agent_id, title, kind, weekdays, month_day, hour, minute, paused').eq('org_id', orgId).is('duty', null).then(check),
+    admin.from('agent_routines').select('agent_id, title, kind, weekdays, month_day, hour, minute, paused').eq('org_id', orgId).is('duty', null).is('check_in', null).then(check),
     admin.rpc('ai_run_outcomes', { target_org: orgId, since: since.toISOString() }).then((r) => (check(r) ?? []) as Array<{ agent_id: string; runs: number; useful: number }>),
     admin
       .from('decisions')
       .select('agent_id, answer, answer_option, recommended_option, answer_note, answer_text')
       .eq('org_id', orgId)
+      .not('agent_id', 'is', null)
       .gte('created_on', since.toISOString().slice(0, 10))
+      // One the agent withdrew unanswered was not asked of anyone.
+      .or('answer.not.is.null,closed_at.is.null')
+      .order('created_on', { ascending: false })
       .limit(5000)
       .then(check),
   ]);

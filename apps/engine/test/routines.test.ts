@@ -3,6 +3,7 @@ import type { Routine } from '@ghostaff/shared';
 import { describe, expect, it } from 'vitest';
 import { ASK_TOOL, type AskStore } from '../src/accountAsks';
 import type { ChatAgent, ChatDeps, ChatStore, ChatThreadHead, ModelTurn, Writer } from '../src/chat';
+import { DECISION_TOOL, type DecisionOpener } from '../src/decisionAsks';
 import { BRING_TOOL, DEEP_TOOL, RUNS_TOOL } from '../src/delegation';
 import type { AgentJob, JobDeps, JobStore, RunRecord } from '../src/jobs';
 import { type RoutineStore, startRoutines } from '../src/routines';
@@ -574,6 +575,52 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
     await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
     expect(out).toMatchObject({ isError: true, content: expect.stringContaining('2 propuestas esta semana') });
     expect(t.proposed).toEqual([]);
+  });
+
+  it('holds a decision it asks as one of its proposals: refused past the cap, never taken alone, kept though it says SIN NOVEDAD', async () => {
+    const opened: string[] = [];
+    const decisions: DecisionOpener = {
+      open: async (a) => (opened.push(a.messageId), { decisionId: `d${opened.length}`, recordId: `r${opened.length}` }),
+      briefs: async () => new Map(),
+      withdraw: async () => 'not-found',
+    };
+    const ask = { pregunta: '¿Juntamos Correo con Dirección?', contexto: 'Leen lo mismo.', tipo: 'forma-del-equipo', recomienda: 'Sí' };
+    const past = (n: number): PastProposal[] =>
+      Array.from({ length: n }, (_, i) => ({ tool: 'settings_remove_agent', input: { agent_id: `a${i}` }, label: 'x', status: 'done', createdAt: new Date(friday9.getTime() - 86_400_000).toISOString(), decidedAt: null }));
+    const shape = routine({ id: '50000000-0000-0000-0000-0000000000s1', agentId: DIRECCION, createdBy: null, duty: 'team_shape', title: 'Repaso mensual de la forma del equipo', instruction: 'Mira la forma del equipo.' });
+    const turn = (previous: PastProposal[]) => {
+      let out: { content: unknown; isError?: boolean } | undefined;
+      const t = setup({
+        routines: [shape],
+        team: store(withDireccion(health(0)), previous),
+        orgReader: engineClient,
+        says: 'SIN NOVEDAD',
+        act: async (req) => {
+          out = await req.tools.run(DECISION_TOOL, ask);
+        },
+      });
+      t.chatDeps.now = () => friday9.getTime();
+      t.chatDeps.decisions = decisions;
+      // An owner let Dirección decide this class alone: a review still waits for a person.
+      t.chatDeps.autonomy = { levels: async () => [{ kind: 'decision:forma-del-equipo', level: 'alone' }] };
+      return { t, out: () => out };
+    };
+
+    const capped = turn(past(2));
+    await startRoutines(capped.t.chatDeps, capped.t.jobDeps, capped.t.store, friday9);
+    expect(capped.out()).toMatchObject({ isError: true, content: expect.stringContaining('2 propuestas esta semana') });
+    expect(opened).toEqual([]);
+
+    const rejected = turn([{ tool: DECISION_TOOL, input: { tipo: 'forma-del-equipo', pregunta: '¿Juntamos Correo con Dirección?' }, label: 'x', status: 'rejected', createdAt: '2026-11-01T00:00:00Z', decidedAt: '2026-11-02T00:00:00Z' }]);
+    await startRoutines(rejected.t.chatDeps, rejected.t.jobDeps, rejected.t.store, friday9);
+    expect(rejected.out()).toMatchObject({ isError: true, content: expect.stringContaining('la rechazaron') });
+    expect(opened).toEqual([]);
+
+    const fine = turn(past(1));
+    await startRoutines(fine.t.chatDeps, fine.t.jobDeps, fine.t.store, friday9);
+    expect(opened).toEqual(['reply-1']);
+    expect(fine.out()).toMatchObject({ isError: false, content: expect.stringContaining('no actúes hasta que la tengas') });
+    expect(fine.t.deleted).toEqual([]);
   });
 
   it('may not raise what an agent decides alone past the step its streak earned', async () => {
