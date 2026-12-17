@@ -7,6 +7,7 @@ import { Icon, UsersThree, WarningCircle } from '@/components/icons';
 import { ChatMenu, type ChatMenuAction, type ChatMenuTarget } from '@/components/team/ChatMenu';
 import { OpenDrafts } from '@/components/team/OpenDrafts';
 import { AgentCard, GeneralCard, HireCard } from '@/components/team/TeamCards';
+import { SpaceButton } from '@/components/SpacesMenu';
 import { EmptyState, ErrorText, Loading, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { generalChat } from '@/lib/chat';
@@ -18,7 +19,7 @@ import { useTeam } from '@/lib/hooks/useTeam';
 import { useTeamCards } from '@/lib/hooks/useTeamCards';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { supabase } from '@/lib/supabase';
-import { useTabScreenTop } from '@/lib/tabs';
+import { useTabBarSpace, useTabScreenTop } from '@/lib/tabs';
 import { teamCards } from '@/lib/team/card';
 import { usePalette } from '@/lib/theme';
 
@@ -26,7 +27,7 @@ import { usePalette } from '@/lib/theme';
 // two people, then one wide card per agent (whoever is at work, then the latest
 // news first, the quiet ones last), and «Contratar» last for an owner. What waits for you is
 // each card's tag and Decisiones' badge, never a banner here (sede-and-trays.md,
-// decision 1). The organisation's name is only in Empresa. On a desktop the same
+// decision 1). The organisation's name is only in Empresa; here, its logo. On a desktop the same
 // cards stand in a grid, the Sede: every area's goal at a glance
 // (sede-and-trays.md, decision 1). A chat with something typed and not sent
 // says «Borrador: …» on its card instead of its last line, as WhatsApp does.
@@ -36,6 +37,7 @@ import { usePalette } from '@/lib/theme';
 
 export function TeamBoard() {
   const top = useTabScreenTop();
+  const bottom = useTabBarSpace();
   const c = usePalette();
   const desktop = useIsDesktop();
   const team = useTeam({ withStatus: true });
@@ -118,12 +120,12 @@ export function TeamBoard() {
     <ScrollView
       testID="team-board"
       className="flex-1 bg-surface"
-      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 96, paddingTop: 12 + top, maxWidth: DESKTOP_CONTENT_MAX_WIDTH, width: '100%', alignSelf: 'center' }}
-      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 + bottom, paddingTop: 12 + top, maxWidth: DESKTOP_CONTENT_MAX_WIDTH, width: '100%', alignSelf: 'center' }}
+      contentInsetAdjustmentBehavior="never"
       refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}
     >
       <View className="px-1">
-        <ScreenTitle>Equipo</ScreenTitle>
+        <ScreenTitle right={desktop ? null : <SpaceButton />}>Equipo</ScreenTitle>
       </View>
 
       {noAi ? (

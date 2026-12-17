@@ -42,15 +42,17 @@ name: An owner adds who the company works with outside, and changes it
 - extendedWaitUntil:
     visible: "Dirección"
     timeout: 60000
-- tapOn: "Empresa"
+- tapOn:
+    id: "tab-empresa"
 - extendedWaitUntil:
     visible:
       id: "ai-spend"
     timeout: 20000
+- tapOn:
+    id: "section-data"
 - scrollUntilVisible:
     element:
       id: "open-externals"
-    centerElement: true
 - waitForAnimationToEnd:
     timeout: 5000
 - tapOn:

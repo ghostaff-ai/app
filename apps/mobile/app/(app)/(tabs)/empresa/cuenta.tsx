@@ -15,7 +15,7 @@ import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useProfile } from '@/lib/profile/ProfileContext';
 import { useTabStackScreenTop } from '@/lib/tabs';
 
-// «Tu cuenta», under Empresa (empresa-equipo-decision.md, decision 1): what is
+// «Tu cuenta», from the space's logo (empresa-sections.md, decision 3): what is
 // yours in every space rather than the company's. Your photo, your notifications, and your WhatsApp
 // and Instagram linked to Ghostaff's (whatsapp-instagram-channels.md).
 

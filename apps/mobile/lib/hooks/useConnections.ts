@@ -95,7 +95,7 @@ export function useMonthAiUsage(orgId: string | null) {
     const now = new Date();
     const month = madridMonth(now);
     // Today's day of the month, and one more: listAiUsage counts back in whole days, and a change of time
-    // in the month could leave its first day out. monthSpend keeps only this month's.
+    // in the month could leave its first day out. monthUse keeps only this month's.
     const days = Number(now.toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }).slice(8, 10)) + 1;
     try {
       const rows = await listAiUsage(supabase, orgId, days, now);

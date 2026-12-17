@@ -3,9 +3,8 @@ import { ScrollView, Text, View } from 'react-native';
 import { close, CloseButton } from '@/components/CloseButton';
 import { SpacesList } from '@/components/SpacesList';
 
-// «Tus espacios», the switcher, as a sheet opened from the space's name on top of a tab, Empresa's
-// and the desktop sidebar's (components/SpacesList.tsx). What belongs to the one you're in, and
-// signing out, are in Empresa.
+// «Tus espacios», the switcher, as a sheet opened from the desktop sidebar
+// (components/SpacesList.tsx). On a phone it is the menu under the space's logo (SpacesMenu.tsx).
 
 // iOS presents a screen from a sheet only once the sheet is gone, so a link
 // here closes the sheet first and then opens where it points.

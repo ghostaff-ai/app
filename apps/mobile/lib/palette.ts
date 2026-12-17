@@ -107,3 +107,12 @@ export const FONTS = {
   display: 'Rubik_600SemiBold',
   displayMedium: 'Rubik_500Medium',
 } as const;
+
+/**
+ * The ring's parts, in fixed order, on a card (empresa-sections.md, decision 2): told apart by people who
+ * don't see some colours too, checked for each scheme. Every part is also named beside the ring.
+ */
+export const CHART: Record<Scheme, readonly string[]> = {
+  light: ['#5B4FD6', '#1F9E8F', '#C98A12', '#C4477F', '#3D7BF0'],
+  dark: ['#8F84FF', '#1F9E8F', '#C98A12', '#D45B92', '#3D7BF0'],
+};

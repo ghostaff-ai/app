@@ -8,9 +8,10 @@ import {
   CONNECTOR_AREAS,
   CONNECTORS,
   type LimitWindow,
-  type MonthSpend,
+  type MonthUse,
   offeredConnectors,
 } from '@ghostaff/shared';
+import type { Share } from '@/lib/shares';
 import { EngineError } from '@ghostaff/shared/services';
 
 // What the connections screen says, in Spanish. One place, so the engine's
@@ -128,21 +129,41 @@ export function usdLabel(usd: number): string {
 }
 
 /**
- * The month's cost per agent with its name, the most first. What no agent did, and what an agent no longer
+ * The month's use per agent with its name, the most first. What no agent did, and what an agent no longer
  * in the list did, go together under «Sin agente».
  */
-export function spendByAgent(
-  byAgent: MonthSpend['byAgent'],
-  agents: readonly Pick<Agent, 'id' | 'name'>[],
-): { key: string; name: string; costUsd: number }[] {
-  const rows = new Map<string, { key: string; name: string; costUsd: number }>();
+export function agentShares(byAgent: MonthUse['byAgent'], agents: readonly Pick<Agent, 'id' | 'name'>[]): Share[] {
+  const rows = new Map<string, Share>();
   for (const a of byAgent) {
     const agent = agents.find((x) => x.id === a.agentId);
     const key = agent?.id ?? 'none';
-    const row = rows.get(key) ?? { key, name: agent?.name ?? 'Sin agente', costUsd: 0 };
-    rows.set(key, { ...row, costUsd: row.costUsd + a.costUsd });
+    const row = rows.get(key) ?? { key, name: agent?.name ?? 'Sin agente', value: 0 };
+    rows.set(key, { ...row, value: row.value + a.value });
   }
-  return [...rows.values()].sort((a, b) => b.costUsd - a.costUsd);
+  return [...rows.values()].sort((a, b) => b.value - a.value);
+}
+
+/**
+ * Every AI account with its part of the month's use, the most first, an unused one at zero: a
+ * subscription says how much of its week is gone, a key what it cost (at list price).
+ */
+export function accountShares(byAccount: MonthUse['byAccount'], accounts: readonly Connection[], now = new Date()): Share[] {
+  return accounts
+    .map((a) => {
+      const use = byAccount.find((x) => x.connectionId === a.id);
+      const week = a.limits.sevenDay;
+      const p = week && !renewed(week, now) ? percent(week) : null;
+      const detail =
+        a.provider === 'claude'
+          ? week?.status === 'rejected' && !renewed(week, now)
+            ? 'Semana agotada'
+            : p === null
+              ? 'Suscripción'
+              : `${p} % de la semana`
+          : `${usdLabel(use?.costUsd ?? 0)} este mes`;
+      return { key: a.id, name: aiAccountName(a), value: use?.value ?? 0, detail };
+    })
+    .sort((a, b) => b.value - a.value);
 }
 
 /** The organisation's outside accounts as Empresa's chips: their catalogue name, A to Z, and whether each is failing. */

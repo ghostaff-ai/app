@@ -1,16 +1,17 @@
 import { keyRows, MAIN_AGENT_NAME } from '@ghostaff/shared';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo } from 'react';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Avatar } from '@/components/chat/Message';
 import { AiSpend } from '@/components/connections/AiSpend';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { KeyListRow } from '@/components/connections/ConnectionsList';
-import { Brain, Buildings, CaretDown, ChatCircleDots, FolderSimple, Handshake, Icon, LinkSimple, PencilSimple, SignOut, Tray, User, UserPlus } from '@/components/icons';
-import { SpaceAvatar } from '@/components/SpaceAvatar';
-import { ListRow, ListSection, Pill, RowIcon } from '@/components/ui';
+import { Brain, ChatCircleDots, FolderSimple, Handshake, Key, LinkSimple, PencilSimple, Plus, Tray, UserPlus } from '@/components/icons';
+import { SpaceButton } from '@/components/SpacesMenu';
+import { ListRow, ListSection, RowIcon, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { aiAccountName, failingText, toolChips } from '@/lib/connections';
+import { selection } from '@/lib/haptics';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { useMembers } from '@/lib/hooks/useChat';
 import { useConnections, useMonthAiUsage } from '@/lib/hooks/useConnections';
@@ -18,30 +19,27 @@ import { useExternalParties } from '@/lib/hooks/useExternalParties';
 import { useOrgSecrets } from '@/lib/hooks/useOrgSecrets';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
-import { useTabScreenTop } from '@/lib/tabs';
-import { usePalette } from '@/lib/theme';
+import { useTabBarSpace, useTabScreenTop } from '@/lib/tabs';
 
 // Empresa, the third tab, called Perfil in a personal space, which is otherwise
 // the same page (spaces.ts): the overview of the organisation's Ghostaff
-// (empresa-equipo-decision.md, decision 1). Its name on top opens the switcher;
-// then what the AI cost this month and each subscription's week (AiSpend); the
-// tools its agents work with, a failing one marked; its AI accounts in the
-// order the agents use them; its keys, each with its maker's logo; the people in it and inviting more; its memory,
-// what the main agent filed (business-brain.md), Registro, Archivos and who it
-// works with outside (external-parties.md); and at the end its name and logo for
-// a company's owner, «Tu cuenta» (your photo, WhatsApp and Instagram, yours in
-// every space), switching and signing out. Each agent's goals (AreaGoals) move to
-// Equipo's cards (decision 4).
+// (empresa-sections.md). Its name on top with its logo, which opens the spaces, «Tu cuenta» and
+// signing out (SpacesMenu); where its AI goes (AiSpend); then its sections, one at a time: the tools
+// its agents work with, a failing one marked; its AI accounts in the order the agents use them; its
+// keys, each with its maker's logo; the people in it and inviting more; and Datos: its memory, what
+// the main agent filed (business-brain.md), Registro, Archivos, who it works with outside
+// (external-parties.md) and, for a company's owner, its name and logo. A section with something
+// failing carries a dot, since only one is on view.
 
-/** How many keys Empresa lists before «Ver las n claves». */
-const KEYS_SHOWN = 5;
+type Section = 'tools' | 'ai' | 'keys' | 'people' | 'data';
 
 export default function Empresa() {
-  const c = usePalette();
   const top = useTabScreenTop();
+  const bottom = useTabBarSpace();
   const desktop = useIsDesktop();
-  const { active, organizations } = useActiveOrg();
-  const { session, signOut } = useAuth();
+  const { active } = useActiveOrg();
+  const { session } = useAuth();
+  const [section, setSection] = useState<Section>('tools');
   const orgId = active?.id ?? null;
   const connections = useConnections(orgId);
   const usage = useMonthAiUsage(orgId);
@@ -67,68 +65,35 @@ export default function Empresa() {
   const keys = useMemo(() => keyRows(secrets.items, agents.items), [secrets.items, agents.items]);
   if (!active) return null;
   const owner = active.role === 'owner';
-  const others = organizations.length > 1;
+  const aiFailing = aiAccounts.some((a) => a.status === 'failing');
+  const sections: { value: Section; label: string; failing?: boolean }[] = [
+    { value: 'tools', label: 'Herramientas', failing: tools.some((t) => t.failing) },
+    { value: 'ai', label: 'IA', failing: aiFailing },
+    { value: 'keys', label: 'Claves' },
+    { value: 'people', label: 'Personas' },
+    { value: 'data', label: 'Datos' },
+  ];
 
-  return (
-    <ScrollView
-      className="flex-1 bg-surface"
-      contentContainerStyle={{
-        paddingHorizontal: desktop ? 40 : 20,
-        paddingBottom: 64,
-        paddingTop: (desktop ? 40 : 12) + top,
-        maxWidth: DESKTOP_CONTENT_MAX_WIDTH,
-        width: '100%',
-        alignSelf: 'center',
-      }}
-      contentInsetAdjustmentBehavior="automatic"
-    >
-      <Pressable
-        testID="org-name"
-        accessibilityRole="button"
-        accessibilityLabel={`${active.name}. Cambiar de espacio`}
-        onPress={() => router.push('/organizaciones')}
-        hitSlop={8}
-        className="min-h-11 max-w-full flex-row items-center self-start active:opacity-60"
-      >
-        <View className="mr-2.5">
-          <SpaceAvatar space={active} size={34} />
-        </View>
-        {/* A long name wraps onto a second line, so the chevron always stays in view. */}
-        <Text accessibilityRole="header" className="shrink font-display text-title text-ink" numberOfLines={2}>
-          {active.name}
-        </Text>
-        <View className="ml-2 mt-1">
-          <Icon icon={CaretDown} size={18} color={c.muted} weight="bold" />
-        </View>
-      </Pressable>
-      <Text className="mt-1 text-base text-muted">
-        Firmas como {active.displayName}
-      </Text>
-
-      <AiSpend usage={usage} agents={agents.items} aiAccounts={aiAccounts} />
-
-      <ListSection header="Herramientas" footer={connections.error ?? undefined}>
-        {connections.loaded ? (
-          <View className="flex-row flex-wrap gap-2 px-4 py-3">
-            {tools.length ? (
-              tools.map((t) => (
-                <Pill
-                  key={t.id}
-                  testID={`tool-${t.connector}`}
-                  leading={<ConnectorLogo id={t.connector} name={t.name} size={20} />}
-                  label={t.failing ? `${t.name} · falla` : t.name}
-                  tone={t.failing ? 'danger' : 'default'}
-                />
-              ))
-            ) : (
-              <Text className="text-base text-muted">Aún no hay ninguna conectada.</Text>
-            )}
-          </View>
-        ) : null}
-        <ListRow testID="open-tools" title="Añadir o cambiar herramientas" chevron onPress={() => router.push('/empresa/conexiones')} />
+  const content: Record<Section, ReactNode> = {
+    tools: (
+      <ListSection flush footer={connections.error ?? undefined}>
+        {tools.map((t) => (
+          <ListRow
+            key={t.id}
+            testID={`tool-${t.connector}`}
+            leading={<ConnectorLogo id={t.connector} name={t.name} size={32} />}
+            title={t.name}
+            trailing={t.failing ? <Text className="text-footnote font-medium text-no">Falla</Text> : undefined}
+            chevron
+            onPress={() => router.push(`/empresa/conexiones/${t.connector}` as never)}
+          />
+        ))}
+        {connections.loaded && tools.length === 0 ? <ListRow title="Aún no hay ninguna conectada" /> : null}
+        <ListRow testID="open-tools" leading={<RowIcon icon={Plus} />} title="Añadir herramienta" chevron onPress={() => router.push('/empresa/conexiones/anadir')} />
       </ListSection>
-
-      <ListSection header="IA">
+    ),
+    ai: (
+      <ListSection flush footer={connections.error ?? undefined}>
         {aiAccounts.map((a) => (
           <ListRow
             key={a.id}
@@ -140,29 +105,28 @@ export default function Empresa() {
             onPress={() => router.push(`/empresa/conexiones/ia/${a.provider}?id=${a.id}` as never)}
           />
         ))}
+        {/* Their order, which one goes first, and adding another: all in Conexiones. */}
         <ListRow
           testID="open-connections"
           leading={<RowIcon icon={LinkSimple} />}
           title="Conexiones"
-          subtitle={connections.loaded && aiAccounts.length === 0 ? 'Aún no hay ninguna cuenta de IA' : 'Tu IA, tus cuentas y tus claves'}
+          subtitle={connections.loaded && aiAccounts.length === 0 ? 'Aún no hay ninguna cuenta de IA' : 'Añadir otra y elegir cuál va primero'}
           chevron
           onPress={() => router.push('/empresa/conexiones')}
         />
       </ListSection>
-
-      {/* The organisation's keys, as Conexiones › Claves lists them; the first few here, all of them there. */}
-      {keys.length > 0 ? (
-        <ListSection header="Claves" footer={secrets.error ?? undefined}>
-          {keys.slice(0, KEYS_SHOWN).map((k) => (
-            <KeyListRow key={k.name} row={k} chevron onPress={() => router.push(`/empresa/conexiones/clave?name=${encodeURIComponent(k.name)}` as never)} />
-          ))}
-          {keys.length > KEYS_SHOWN ? (
-            <ListRow testID="open-keys" title={`Ver las ${keys.length} claves`} chevron onPress={() => router.push('/empresa/conexiones')} />
-          ) : null}
-        </ListSection>
-      ) : null}
-
-      <ListSection header="Personas">
+    ),
+    keys: (
+      <ListSection flush footer={secrets.error ?? undefined}>
+        {keys.map((k) => (
+          <KeyListRow key={k.name} row={k} chevron onPress={() => router.push(`/empresa/conexiones/clave?name=${encodeURIComponent(k.name)}` as never)} />
+        ))}
+        {secrets.loaded && !secrets.error && keys.length === 0 ? <ListRow leading={<RowIcon icon={Key} />} title="Aún no hay ninguna clave" /> : null}
+        <ListRow testID="add-key" leading={<RowIcon icon={Plus} />} title="Añadir clave" chevron onPress={() => router.push('/empresa/conexiones/clave')} />
+      </ListSection>
+    ),
+    people: (
+      <ListSection flush footer={`Firmas como ${active.displayName}`}>
         {members.map((m) => (
           <ListRow
             key={m.userId}
@@ -174,8 +138,9 @@ export default function Empresa() {
         {/* Nobody is invited to a personal space (welcome-and-spaces.md): the database refuses it too. */}
         {owner && active.kind === 'company' ? <ListRow leading={<RowIcon icon={UserPlus} />} title="Invitar a alguien" chevron onPress={() => router.push('/invitar')} /> : null}
       </ListSection>
-
-      <ListSection>
+    ),
+    data: (
+      <ListSection flush>
         <ListRow
           testID="open-memory"
           leading={<RowIcon icon={Brain} />}
@@ -206,24 +171,59 @@ export default function Empresa() {
           chevron
           onPress={() => router.push('/empresa/externos')}
         />
-      </ListSection>
-
-      <ListSection footer={session?.user.email ? `Has entrado como ${session.user.email}` : undefined}>
         {/* A company's owner changes its name and logo; a personal space has neither. */}
         {owner && active.kind === 'company' ? (
           <ListRow testID="edit-org" leading={<RowIcon icon={PencilSimple} />} title="Nombre y logo" chevron onPress={() => router.push('/empresa/editar')} />
         ) : null}
-        <ListRow testID="open-account" leading={<RowIcon icon={User} />} title="Tu cuenta" subtitle="Tu foto, notificaciones, WhatsApp e Instagram" chevron onPress={() => router.push('/empresa/cuenta')} />
-        <ListRow
-          leading={<RowIcon icon={Buildings} />}
-          title={others ? 'Cambiar de espacio' : 'Otra empresa'}
-          subtitle={others ? undefined : 'Crear una o unirte a otra'}
-          chevron
-          onPress={() => router.push('/organizaciones')}
-        />
-        <ListRow leading={<RowIcon icon={SignOut} tone="danger" />} title="Cerrar sesión" tone="danger" onPress={() => void signOut()} />
       </ListSection>
-      <View className="h-2" />
+    ),
+  };
+
+  return (
+    <ScrollView
+      className="flex-1 bg-surface"
+      contentContainerStyle={{
+        paddingHorizontal: desktop ? 40 : 16,
+        paddingBottom: 24 + bottom,
+        paddingTop: (desktop ? 40 : 12) + top,
+        maxWidth: DESKTOP_CONTENT_MAX_WIDTH,
+        width: '100%',
+        alignSelf: 'center',
+      }}
+      contentInsetAdjustmentBehavior="never"
+    >
+      <View className="px-1">
+        <ScreenTitle right={<View className="ml-3"><SpaceButton /></View>}>{active.name}</ScreenTitle>
+      </View>
+
+      {/* By organisation: what was taken out of one's ring says nothing of another's. */}
+      <AiSpend key={active.id} usage={usage} agents={agents.items} aiAccounts={aiAccounts} />
+
+      <View accessibilityRole="tablist" className={`mt-4 flex-row border-b border-line ${desktop ? 'gap-6' : 'justify-between'}`}>
+        {sections.map((s) => {
+          const on = s.value === section;
+          return (
+            <Pressable
+              key={s.value}
+              testID={`section-${s.value}`}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={s.failing ? `${s.label}, algo falla` : s.label}
+              onPress={() => {
+                if (on) return;
+                selection();
+                setSection(s.value);
+              }}
+              hitSlop={{ left: 5, right: 5 }}
+              className={`-mb-px min-h-11 flex-row items-center border-b-2 px-0.5 active:opacity-60 ${on ? 'border-ink' : 'border-transparent'}`}
+            >
+              <Text className={`text-[14px] ${on ? 'font-semibold text-ink' : 'font-medium text-muted'}`}>{s.label}</Text>
+              {s.failing ? <View testID={`section-failing-${s.value}`} className="ml-1 h-1.5 w-1.5 rounded-full bg-no" /> : null}
+            </Pressable>
+          );
+        })}
+      </View>
+      <View className="mt-3">{content[section]}</View>
     </ScrollView>
   );
 }

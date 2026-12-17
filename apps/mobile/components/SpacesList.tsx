@@ -11,11 +11,11 @@ import { supabase } from '@/lib/supabase';
 
 // «Tus espacios» (three-tabs.md, decision 11; welcome-and-spaces.md): your spaces, personal first,
 // each with how many decisions wait in it, one tap to switch; then your personal space if you have
-// none, and creating or joining a company. On its own screen (app/(app)/organizaciones.tsx) and in
-// the sheet a hold on the space's tab opens (SpacesSheet). `onDone` closes whichever it is in;
+// none, and creating or joining a company. On its own screen (app/(app)/organizaciones.tsx) and,
+// `flat`, in the menu under the space's logo (SpacesMenu). `onDone` closes whichever it is in;
 // `onLeave` closes it and opens another screen.
 
-export function SpacesList({ onDone, onLeave }: { onDone: () => void; onLeave: (path: '/crear-empresa' | '/unirme') => void }) {
+export function SpacesList({ flat, onDone, onLeave }: { flat?: boolean; onDone: () => void; onLeave: (path: '/crear-empresa' | '/unirme') => void }) {
   const { organizations, active, choose, enter } = useActiveOrg();
   const waiting = useWaitingCounts(organizations.map((o) => o.id));
   const hasPersonal = organizations.some((o) => o.kind === 'personal');
@@ -38,7 +38,7 @@ export function SpacesList({ onDone, onLeave }: { onDone: () => void; onLeave: (
 
   return (
     <>
-      <ListSection>
+      <ListSection flat={flat}>
         {organizations.map((o) => {
           const here = o.id === active?.id;
           const count = waiting[o.id] ?? 0;
@@ -65,7 +65,7 @@ export function SpacesList({ onDone, onLeave }: { onDone: () => void; onLeave: (
         })}
       </ListSection>
 
-      <ListSection>
+      <ListSection flat={flat}>
         {hasPersonal ? null : (
           <ListRow
             leading={<RowIcon icon={User} />}

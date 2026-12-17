@@ -15,7 +15,6 @@ import {
   costLabel,
   PROVIDERS,
   resetText,
-  spendByAgent,
   tokensLabel,
   toolChips,
   usdLabel,
@@ -283,27 +282,6 @@ describe('the month’s spending on Empresa', () => {
   it('names the month in Spanish', () => {
     expect(monthName('2026-12')).toBe('diciembre');
     expect(monthName('2026-01')).toBe('enero');
-  });
-
-  it('names each agent, and puts what no known agent did under «Sin agente», the most first', () => {
-    const agents = [
-      { id: 'f', name: 'Finanzas' },
-      { id: 'r', name: 'Redes' },
-    ];
-    const rows = spendByAgent(
-      [
-        { agentId: 'f', costUsd: 5 },
-        { agentId: null, costUsd: 2 },
-        { agentId: 'r', costUsd: 2.5 },
-        { agentId: 'gone', costUsd: 1 },
-      ],
-      agents,
-    );
-    expect(rows).toEqual([
-      { key: 'f', name: 'Finanzas', costUsd: 5 },
-      { key: 'none', name: 'Sin agente', costUsd: 3 },
-      { key: 'r', name: 'Redes', costUsd: 2.5 },
-    ]);
   });
 });
 

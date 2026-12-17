@@ -29,6 +29,7 @@ export function FocusCard({
   asked,
   streak,
   top,
+  right,
   onClose,
   onLater,
   onAnswer,
@@ -47,8 +48,10 @@ export function FocusCard({
   card: Decision;
   asked?: boolean;
   streak?: number | null;
-  /** The room above the top row: the status bar, or the web's floating tab bar. */
+  /** The room above the top row: the status bar. */
   top: number;
+  /** At the end of the top row: the space's logo, in the deck. */
+  right?: ReactNode;
   /** «×»: back to Equipo from the deck, back to where it was opened from elsewhere. */
   onClose: () => void;
   /** «Más tarde», in the deck: what a swipe left does, as a button. */
@@ -257,11 +260,14 @@ export function FocusCard({
         <Pressable testID="focus-close" accessibilityRole="button" accessibilityLabel="Cerrar" onPress={onClose} hitSlop={8} className="h-11 w-11 items-center justify-center rounded-full active:opacity-60">
           <Icon icon={X} size={22} color={DARK.muted} weight="bold" />
         </Pressable>
-        {onLater && canAnswer ? (
-          <Pressable testID="deck-later" accessibilityRole="button" onPress={off ? undefined : onLater} hitSlop={8} className="min-h-11 justify-center px-3 active:opacity-60">
-            <Text className="text-[15px] font-semibold text-muted">Más tarde</Text>
-          </Pressable>
-        ) : null}
+        <View className="flex-row items-center gap-2 pr-2">
+          {onLater && canAnswer ? (
+            <Pressable testID="deck-later" accessibilityRole="button" onPress={off ? undefined : onLater} hitSlop={8} className="min-h-11 justify-center px-3 active:opacity-60">
+              <Text className="text-[15px] font-semibold text-muted">Más tarde</Text>
+            </Pressable>
+          ) : null}
+          {right}
+        </View>
       </View>
       <KeyboardFloat clear footer={footer} refreshControl={refreshControl} onScroll={scrolled} onRoom={keepRoom} scrollRef={page}>
         <View style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>

@@ -93,6 +93,7 @@ export function DecisionDeck({
   toast,
   error,
   top,
+  right,
   onClose,
 }: {
   cards: Decision[];
@@ -103,6 +104,8 @@ export function DecisionDeck({
   toast?: ReactNode;
   error?: string | null;
   top: number;
+  /** At the end of the top row: the space's logo. */
+  right?: ReactNode;
   onClose: () => void;
 }) {
   const card = cards[0];
@@ -283,6 +286,7 @@ export function DecisionDeck({
             card={card}
             asked={!!asked?.has(card.id)}
             top={top}
+            right={right}
             onClose={onClose}
             onLater={() => go('later')}
             onAnswer={async (c: Choice, words) => go(c.answer, c.option, words)}

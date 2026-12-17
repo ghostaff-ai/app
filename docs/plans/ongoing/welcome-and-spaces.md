@@ -14,7 +14,7 @@ Jaime walked the way in on the web (2026-11-22, local Supabase, a phone-sized wi
 4. **Conectar IA** (owners only), then **Hoy**: «No te espera nada», with no next step.
 5. Inside: the organisation's name and switcher only on Hoy. The `organizaciones` sheet opens full screen on the web with no way to close it. «Unirme» and the other modals show a back arrow, not a close.
 
-The native app is not held back by the web: the tabs are the system's own (`NativeTabs`) and sheets are native `formSheet`s. The web is what degrades (a sheet becomes a page with no exit), so every screen here is checked on both.
+The native app is not held back by the web: sheets are native `formSheet`s. The web is what degrades (a sheet becomes a page with no exit), so every screen here is checked on both.
 
 ## Goals
 

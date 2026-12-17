@@ -23,7 +23,8 @@ name: An owner answers the decisions her agent left in the record, and changes o
     visible:
       id: "agent-secretaria"
     timeout: 60000
-- tapOn: "Decisiones"
+- tapOn:
+    id: "tab-decisiones"
 # The card in focus: what it takes to answer; the rest is under «Saber más» (card-media.md).
 - extendedWaitUntil:
     visible:

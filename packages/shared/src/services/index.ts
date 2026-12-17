@@ -846,6 +846,7 @@ interface AiUsageDayRow {
   connection_id: string;
   agent_id: string | null;
   day: string;
+  model: string | null;
   uses: number | string;
   failures: number | string;
   input_tokens: number | string;
@@ -856,16 +857,17 @@ interface AiUsageDayRow {
   last_at: string;
 }
 
-/** What each AI account did in the last `days` days (Madrid), per agent and day. Members read their own organisation's. */
+/** What each AI account did in the last `days` days (Madrid), per agent, day and model. Members read their own organisation's. */
 export async function listAiUsage(client: SupabaseClient, orgId: string, days = 30, now: Date = new Date()): Promise<AiUsageDay[]> {
   const since = new Date(now.getTime() - (days - 1) * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
-  const { data, error } = await client.rpc('ai_usage_daily', { target_org: orgId, since });
+  const { data, error } = await client.rpc('ai_usage_by_model', { target_org: orgId, since });
   if (error) throw error;
   const n = (v: number | string | null) => (v === null ? 0 : Number(v));
   return ((data ?? []) as AiUsageDayRow[]).map((r) => ({
     connectionId: r.connection_id,
     agentId: r.agent_id,
     day: r.day,
+    model: r.model,
     uses: n(r.uses),
     failures: n(r.failures),
     tokens: { input: n(r.input_tokens), output: n(r.output_tokens), cacheRead: n(r.cache_read_tokens), cacheWrite: n(r.cache_write_tokens) },

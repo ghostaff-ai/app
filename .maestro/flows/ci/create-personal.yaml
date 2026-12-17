@@ -42,26 +42,51 @@ name: A new person wants Ghostaff for themselves, gets their personal space and 
 - extendedWaitUntil:
     visible: "Dirección"
     timeout: 60000
-- tapOn: "Perfil"
+- tapOn:
+    id: "tab-empresa"
 - extendedWaitUntil:
     visible: "Personal"
     timeout: 20000
-- tapOn: "Equipo"
+- tapOn:
+    id: "tab-index"
 - extendedWaitUntil:
     visible: "Dirección"
     timeout: 20000
-# A hold on the space's tab opens «Tus espacios» where you are (hold-space-tab.md):
+# A hold on the space's tab opens the spaces' menu where you are (empresa-sections.md, decision 3):
 # Equipo stays under it, and picking the space closes it without moving.
-- longPressOn: "Perfil"
+- longPressOn:
+    id: "tab-empresa"
 - extendedWaitUntil:
     visible:
-      id: "spaces-sheet"
+      id: "spaces-menu"
     timeout: 10000
-- assertVisible: "Tus espacios"
+- assertVisible: "Tu cuenta.*"
 - tapOn: "Personal"
 - extendedWaitUntil:
     notVisible:
-      id: "spaces-sheet"
+      id: "spaces-menu"
     timeout: 10000
 - assertVisible:
     id: "team-board"
+# Opened cold on a screen over the tabs, as a tapped notification does: back on the tabs, long
+# after they mounted, the hold still works (the phone's own bar lost it, 2026-12-17).
+- stopApp
+- openLink: "ghostaff:///archivos"
+- extendedWaitUntil:
+    visible: "Archivos"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "nothing says this: a plain wait"
+    timeout: 9000
+    optional: true
+- back
+- extendedWaitUntil:
+    visible:
+      id: "team-board"
+    timeout: 20000
+- longPressOn:
+    id: "tab-empresa"
+- extendedWaitUntil:
+    visible:
+      id: "spaces-menu"
+    timeout: 10000
