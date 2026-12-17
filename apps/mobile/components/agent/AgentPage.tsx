@@ -88,6 +88,8 @@ export function AgentPage({
   const tag = agentTag({ waiting: overview.waiting.length, working: overview.working });
   const photo = overview.photo;
   const proposal = photo?.proposal ?? null;
+  // The widget it proposes is answered up among its widgets: not a second time here.
+  const waiting = proposal ? overview.waiting.filter((d) => !d.proposal) : overview.waiting;
   const answer = async (a: 'add' | 'decline') => {
     if (!proposal || !engine) return;
     setAnswering(true);
@@ -135,10 +137,10 @@ export function AgentPage({
         onChanged={reloadOverview}
       />
 
-      {overview.waiting.length > 0 ? (
+      {waiting.length > 0 ? (
         <View testID="agent-waiting" className="mt-5">
-          <Text className="mb-2 ml-1 text-footnote text-muted">{overview.waiting.length === 1 ? 'Te espera' : 'Te esperan'}</Text>
-          {overview.waiting.map((d) => (
+          <Text className="mb-2 ml-1 text-footnote text-muted">{waiting.length === 1 ? 'Te espera' : 'Te esperan'}</Text>
+          {waiting.map((d) => (
             <DecisionCard key={d.id} decision={d} onPress={() => router.push(decisionHref(d))} />
           ))}
         </View>
