@@ -1,24 +1,102 @@
-import { MAIN_AGENT_NAME } from '@ghostaff/shared';
-import { router } from 'expo-router';
-import { MemoryList } from '@/components/memory/MemoryList';
+import { agentMemoryLink, MAIN_AGENT_NAME, memoryTitle } from '@ghostaff/shared';
+import type { LearnedEntry } from '@ghostaff/shared/services';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
+import { RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Brain, FolderSimple, WarningCircle } from '@/components/icons';
+import { Button, ListRow, ListSection, Loading, Notice, RowIcon, ScreenTitle } from '@/components/ui';
+import { memoryDay, useCerebro } from '@/lib/hooks/useMemory';
+import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useTabStackScreenTop } from '@/lib/tabs';
 
-// «Memoria de la empresa», in Empresa (business-brain.md; agent-memory.md, The screens): what
-// The main agent filed from what people dropped in her chat, the latest changed first. Every member sees
-// it; a file opens on its own screen (/memoria/[...path]), the same one a reply's link opens.
+// «Cerebro», in Empresa (agent-memory.md decisions 9–13): how much the organisation's record holds,
+// what the memory learned last (the organisation's notes and every agent's, lessons included), and
+// the ways into the saved notes and the whole record. Every member sees it; row-level security
+// leaves out the agents a person may not see.
 
-export default function MemoriaDeLaEmpresa() {
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString('es-ES')} ${n === 1 ? one : many}`;
+
+/** Where a change of the memory opens: the organisation's note, or the agent's. */
+const hrefOf = (e: LearnedEntry) => ('agentId' in e.store ? agentMemoryLink(e.store.agentId, e.path) : `/memoria/${e.path}`);
+
+export default function Cerebro() {
   const { active } = useActiveOrg();
   const top = useTabStackScreenTop();
+  const desktop = useIsDesktop();
+  const { home, loading, error, reload } = useCerebro(active?.id ?? null);
+
+  useFocusEffect(useCallback(() => void reload(), [reload]));
+
+  if (loading && !home) return <Loading />;
+  if (!home)
+    return (
+      <Notice
+        icon={WarningCircle}
+        title="No hemos podido cargar el cerebro"
+        body={error ?? undefined}
+        action={<Button label="Reintentar" variant="secondary" onPress={() => void reload()} />}
+      />
+    );
+
+  const { summary, learned } = home;
   return (
-    <MemoryList
-      source={active ? { orgId: active.id } : null}
-      title="Memoria de la empresa"
-      subtitle={`Lo que ${MAIN_AGENT_NAME} ha guardado. Lo ve todo el equipo.`}
-      empty={{ title: 'Aún no hay nada guardado', body: `Cuéntale a ${MAIN_AGENT_NAME} lo que quieras que recuerde, o pásale un enlace o una nota de voz.` }}
-      top={top}
-      onOpen={(path) => router.push(`/memoria/${path}`)}
-    />
+    <ScrollView
+      className="flex-1 bg-surface"
+      contentContainerStyle={{
+        paddingHorizontal: desktop ? 40 : 20,
+        paddingBottom: 40,
+        paddingTop: (desktop ? 40 : 12) + top,
+        maxWidth: DESKTOP_CONTENT_MAX_WIDTH,
+        width: '100%',
+        alignSelf: 'center',
+      }}
+      contentInsetAdjustmentBehavior="automatic"
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
+    >
+      <ScreenTitle subtitle={active ? `Lo que tu equipo sabe de ${active.name}` : undefined}>Cerebro</ScreenTitle>
+      <View className="mt-3" testID="cerebro-summary">
+        <Text className="font-display text-title2 text-ink">{plural(summary.files, 'archivo', 'archivos')}</Text>
+        <Text className="mt-1 text-base text-muted">
+          {summary.changedThisWeek === 0 ? 'Nada ha cambiado esta semana' : `${plural(summary.changedThisWeek, 'ha cambiado', 'han cambiado')} esta semana`}
+        </Text>
+      </View>
+
+      <ListSection header="Lo último que ha aprendido">
+        {learned.length === 0 ? (
+          <ListRow title="Aún no ha aprendido nada" subtitle={`Cuéntale a ${MAIN_AGENT_NAME} lo que quieras que recuerde.`} />
+        ) : (
+          learned.map((e) => (
+            <ListRow
+              key={`${'agentId' in e.store ? e.store.agentId : 'org'}:${e.path}`}
+              title={memoryTitle(e.path)}
+              subtitle={['agentId' in e.store ? e.store.agentName : 'Empresa', memoryDay(e.updatedAt), e.updatedBy].filter(Boolean).join(' · ')}
+              chevron
+              onPress={() => router.push(hrefOf(e) as never)}
+            />
+          ))
+        )}
+      </ListSection>
+
+      <ListSection>
+        <ListRow
+          testID="cerebro-notes"
+          leading={<RowIcon icon={Brain} />}
+          title="Notas de la empresa"
+          subtitle={`Lo que ${MAIN_AGENT_NAME} ha guardado`}
+          chevron
+          onPress={() => router.push('/cerebro/notas')}
+        />
+        <ListRow
+          testID="cerebro-files"
+          leading={<RowIcon icon={FolderSimple} />}
+          title="Todos los archivos"
+          subtitle="Lo que leen los agentes, carpeta a carpeta"
+          value={summary.files.toLocaleString('es-ES')}
+          chevron
+          onPress={() => router.push('/cerebro/archivos')}
+        />
+      </ListSection>
+    </ScrollView>
   );
 }

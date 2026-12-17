@@ -94,6 +94,10 @@ export default function AppLayout() {
         <Stack.Screen name="decision/foto/[agentId]" options={{ title: 'Propuesta', headerShown: false }} />
         <Stack.Screen name="bandeja/[id]" options={{ title: 'Bandeja', headerShown: false }} />
         <Stack.Screen name="memoria/[...path]" options={{ title: '' }} />
+        <Stack.Screen name="cerebro/notas" options={{ title: '' }} />
+        <Stack.Screen name="cerebro/archivos/index" options={{ title: '' }} />
+        <Stack.Screen name="cerebro/archivos/[...path]" options={{ title: '' }} />
+        <Stack.Screen name="cerebro/archivo/[...path]" options={{ title: '' }} />
         <Stack.Screen name="agente/[id]" options={{ title: '' }} />
         <Stack.Screen name="agente/[id]/ajustes" options={{ title: '' }} />
         <Stack.Screen name="agente/[id]/memoria" options={{ title: '' }} />

@@ -2,7 +2,7 @@
 
 **Priority:** medium — people trust an agent they can check and correct; today the chat agents forget everything outside the conversation, so there is nothing to show yet
 **Gate:** none
-**Next:** build «Cerebro» (decisions 9–18): its home and the «Lo último que ha aprendido» feed with a browse of the whole record, then «ask first», then the gaps ring the main agent keeps. Órdago's lessons moved on 2026-12-17 (decision 14); its «Indicaciones» stay in each README on purpose (below). Still to check: an agent's instructions edited in the app written back to the record (`agents.task_sha`); if wanted, its own idea. «Sobre ti» is [ideas/sobre-ti.md](../ideas/sobre-ti.md)
+**Next:** «ask first» in Cerebro (answers citing their files), then the gaps ring the main agent keeps (decision 18). Cerebro's home, the «Lo último que ha aprendido» feed and the browse of the whole record landed with feat/cerebro-home (2026-12-17). Órdago's lessons moved on 2026-12-17 (decision 14); its «Indicaciones» stay in each README on purpose (below). Still to check: an agent's instructions edited in the app written back to the record (`agents.task_sha`); if wanted, its own idea. «Sobre ti» is [ideas/sobre-ti.md](../ideas/sobre-ti.md)
 
 **Goal:** Every agent, whether people talk to it or it runs on a timetable, reads and writes memory stores that outlive a conversation; the organisation's and each agent's stores are folders of its record (git), a person's own store is private to them; people see each store in the app and correct or delete what is in it, and feedback given in a chat reaches the agent's next scheduled run. Each agent's instructions are a file of the same record, beside its memory.
 

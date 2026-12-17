@@ -53,7 +53,8 @@ import type { AgentPhoto, PhotoProposal, SkippedBlock } from '../photo';
 import type { Tray, TrayAction, TrayItem, TrayItemContent } from '../trays';
 import type { Collection, CollectionItem, CollectionItemContent, CollectionStage } from '../collections';
 import type { ImportPlan } from '../chatImport';
-import { agentMemoryDir, COMPANY_MEMORY_DIR, memoryPath } from '../memory';
+import { AGENT_MEMORY_DIR, agentMemoryDir, COMPANY_MEMORY_DIR, memoryPath } from '../memory';
+import { groupRecordFolder, type RecordEntry, type RecordRow } from '../recordBrowse';
 import type { UsageAttrs, UsageEvent } from '../usage';
 
 // The only place the app talks to the database. Screens, hooks and components
@@ -324,6 +325,123 @@ export async function listAgentMemories(client: SupabaseClient, agentId: string)
 export async function readAgentMemory(client: SupabaseClient, agentId: string, path: string): Promise<MemoryNote | null> {
   const store = await agentStore(client, agentId);
   return store ? readStore(client, store.orgId, store.folder, path) : null;
+}
+
+// «Cerebro» (agent-memory.md decisions 9–13): the whole record's copy, read-only, and what the memory
+// learned last. Row-level security on `record_files` decides who reads what, an agent's folders
+// following the agent (`can_read_record_file`).
+
+/** How much the record's copy holds: every file, and those that changed in it the last 7 days. */
+export interface RecordSummary {
+  files: number;
+  changedThisWeek: number;
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** How many files of the record the person may read, and how many of them changed this week. */
+export async function recordSummary(client: SupabaseClient, orgId: string, now: Date = new Date()): Promise<RecordSummary> {
+  const counted = () => client.from('record_files').select('path', { count: 'exact', head: true }).eq('org_id', orgId);
+  const [all, week] = await Promise.all([counted(), counted().gte('updated_at', new Date(now.getTime() - WEEK_MS).toISOString())]);
+  if (all.error) throw all.error;
+  if (week.error) throw week.error;
+  if (all.count === null || week.count === null) throw new Error('No ha llegado cuántos archivos tiene el registro.');
+  return { files: all.count, changedThisWeek: week.count };
+}
+
+/** A file of the memory that changed, as «Lo último que ha aprendido» lists it, with the store it opens in. */
+export interface LearnedEntry {
+  /** Inside its store, e.g. `facturas/2026-10-acme.md` or `lecciones.md`. */
+  path: string;
+  store: { orgId: string } | { agentId: string; agentName: string };
+  updatedAt: string;
+  updatedBy: string | null;
+}
+
+const AGENT_NOTE = new RegExp(`^${AGENT_MEMORY_DIR}/([^/]+)/(.+)$`);
+
+/**
+ * The memory's files that changed last, the organisation's and every agent's the person may see,
+ * the latest first, `max` at most. An agent's file whose agent the person can't see, or whose agent
+ * is gone, is left out.
+ */
+export async function recentLearning(client: SupabaseClient, orgId: string, max = 8): Promise<LearnedEntry[]> {
+  const [files, agents] = await Promise.all([
+    memoryFiles(client, orgId, 'memoria/', 'path, updated_at, updated_by')
+      .order('updated_at', { ascending: false })
+      .limit(Math.max(max, 1) * 4)
+      .returns<Array<{ path: string; updated_at: string; updated_by: string | null }>>(),
+    client.from('agents').select('id, name, slug').eq('org_id', orgId).returns<Array<{ id: string; name: string; slug: string | null }>>(),
+  ]);
+  if (files.error) throw files.error;
+  if (agents.error) throw agents.error;
+  const bySlug = new Map((agents.data ?? []).flatMap((a) => (a.slug ? [[a.slug, a] as const] : [])));
+  const company = `${COMPANY_MEMORY_DIR}/`;
+  const out: LearnedEntry[] = [];
+  for (const r of files.data ?? []) {
+    const base = { updatedAt: r.updated_at, updatedBy: r.updated_by };
+    if (r.path.startsWith(company)) {
+      const path = r.path.slice(company.length);
+      if (memoryPath(path) === path) out.push({ ...base, path, store: { orgId } });
+    } else {
+      const m = AGENT_NOTE.exec(r.path);
+      const agent = m ? bySlug.get(m[1]!) : undefined;
+      if (agent && memoryPath(m![2]!) === m![2]) out.push({ ...base, path: m![2]!, store: { agentId: agent.id, agentName: agent.name } });
+    }
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+const RECORD_PAGE = 1000;
+/** The most files a folder's listing reads; past it the listing fails rather than show part of the folder. */
+export const MAX_RECORD_LISTING = 20_000;
+
+/** Every row under `folder` the query gives, page by page; throws past MAX_RECORD_LISTING. */
+async function allPages<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += RECORD_PAGE) {
+    const { data, error } = await page(from, from + RECORD_PAGE - 1);
+    if (error) throw error;
+    out.push(...(data ?? []));
+    if ((data ?? []).length < RECORD_PAGE) return out;
+    if (out.length >= MAX_RECORD_LISTING) throw new Error(`Esta carpeta tiene más de ${MAX_RECORD_LISTING} archivos; aún no se puede ver aquí.`);
+  }
+}
+
+/** A folder of the record ('' for its root, else ending in '/'): its direct files and subfolders, folders first. */
+export async function listRecordFolder(client: SupabaseClient, orgId: string, folder: string): Promise<RecordEntry[]> {
+  const under = (columns: string) => {
+    const q = client.from('record_files').select(columns).eq('org_id', orgId);
+    return folder ? q.like('path', `${folder.replace(/[\\%_]/g, '\\$&')}%`) : q;
+  };
+  const [rows, binaries] = await Promise.all([
+    allPages((from, to) => under('path, size, updated_at').order('path').range(from, to).returns<Array<{ path: string; size: number; updated_at: string }>>()),
+    allPages((from, to) => under('path').is('content', null).order('path').range(from, to).returns<Array<{ path: string }>>()),
+  ]);
+  const files: RecordRow[] = rows.map((r) => ({ path: r.path, size: Number(r.size), updatedAt: r.updated_at }));
+  return groupRecordFolder(folder, files, new Set(binaries.map((b) => b.path)));
+}
+
+/** A file of the record's copy: its text, or null for one kept without it (a binary, or over 1 MB). */
+export interface RecordFile {
+  path: string;
+  content: string | null;
+  size: number;
+  updatedAt: string;
+  updatedBy: string | null;
+}
+
+/** One file of the record's copy, or null when it isn't there or the person may not read it. */
+export async function readRecordFile(client: SupabaseClient, orgId: string, path: string): Promise<RecordFile | null> {
+  const { data, error } = await client
+    .from('record_files')
+    .select('path, content, size, updated_at, updated_by')
+    .eq('org_id', orgId)
+    .eq('path', path)
+    .maybeSingle<{ path: string; content: string | null; size: number; updated_at: string; updated_by: string | null }>();
+  if (error) throw error;
+  return data ? { path: data.path, content: data.content, size: Number(data.size), updatedAt: data.updated_at, updatedBy: data.updated_by } : null;
 }
 
 /** Which store of the memory: the organisation's (Empresa), or one agent's own. */
