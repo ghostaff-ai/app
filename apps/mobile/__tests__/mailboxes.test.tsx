@@ -14,20 +14,26 @@ const mockFind = jest.fn();
 const mockConnect = jest.fn();
 const mockDisconnect = jest.fn();
 const mockPush = jest.fn();
+const mockBack = jest.fn();
+const mockReplace = jest.fn();
+let mockCanGoBack = true;
+let mockError: string | null = null;
+let mockParams: { id?: string };
 const mockEngine = { url: 'http://engine', token: async () => 't' };
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/haptics', () => ({ success: jest.fn() }));
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 jest.mock('expo-router', () => ({
-  router: { push: (...a: unknown[]) => mockPush(...a) },
+  router: { push: (...a: unknown[]) => mockPush(...a), back: () => mockBack(), canGoBack: () => mockCanGoBack, replace: (...a: unknown[]) => mockReplace(...a) },
+  useLocalSearchParams: () => mockParams,
   Stack: { Screen: () => null },
 }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({
   useActiveOrg: () => ({ active: { id: 'o1', role: mockRole } }),
 }));
 jest.mock('@/lib/hooks/useConnections', () => ({
-  useConnections: () => ({ items: mockItems, reload: mockReload }),
+  useConnections: () => ({ items: mockItems, loaded: true, error: mockError, reload: mockReload }),
   useEngine: () => mockEngine,
 }));
 jest.mock('@ghostaff/shared/services', () =>
@@ -64,6 +70,9 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockRole = 'owner';
   mockItems = [];
+  mockParams = {};
+  mockCanGoBack = true;
+  mockError = null;
   mockLookup = {
     result: 'found',
     server: {
@@ -198,6 +207,68 @@ describe('the mailboxes', () => {
     await render(<MailScreen />);
     expect(screen.getByText('jaime@gmail.com')).toBeTruthy();
     expect(screen.queryByTestId('mail-address')).toBeNull();
+    expect(screen.getByText(/Solo quien es propietario/)).toBeTruthy();
+  });
+});
+
+describe('one mailbox, opened from its row in Empresa', () => {
+  it('shows its address and how it stands, and puts a new password', async () => {
+    mockItems = [mailbox('m1', 'jaime@gmail.com', 'failing'), mailbox('m2', 'info@tienda.es')];
+    mockParams = { id: 'm1' };
+    await render(<MailScreen />);
+    expect(screen.getByText('jaime@gmail.com')).toBeTruthy();
+    expect(screen.queryByText('info@tienda.es')).toBeNull();
+    expect(screen.getByTestId('mailbox-status')).toHaveTextContent(/Ya no acepta la contraseña/);
+    // Only this one: no list of the others, and no form to add another.
+    expect(screen.queryByText('Añadir otro buzón')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('mailbox-new-password'));
+    expect(screen.getByTestId('mail-address').props.value).toBe('jaime@gmail.com');
+  });
+
+  it('removes it and goes back', async () => {
+    mockItems = [mailbox('m2', 'info@tienda.es')];
+    mockParams = { id: 'm2' };
+    await render(<MailScreen />);
+    await act(async () => {
+      await fireEvent.press(screen.getByTestId('mailbox-remove'));
+    });
+    expect(mockDisconnect).toHaveBeenCalledWith(mockEngine, 'o1', 'm2');
+    expect(mockBack).toHaveBeenCalled();
+  });
+
+  it('goes to Empresa after removing it when there is nowhere to go back to', async () => {
+    mockItems = [mailbox('m2', 'info@tienda.es')];
+    mockParams = { id: 'm2' };
+    mockCanGoBack = false;
+    await render(<MailScreen />);
+    await act(async () => {
+      await fireEvent.press(screen.getByTestId('mailbox-remove'));
+    });
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(mockReplace).toHaveBeenCalledWith('/empresa');
+  });
+
+  it('says the mailboxes could not be read, not that this one is gone', async () => {
+    mockParams = { id: 'm1' };
+    mockError = 'No hay conexión.';
+    await render(<MailScreen />);
+    expect(screen.getByText('No hemos podido leer tus buzones')).toBeTruthy();
+    expect(screen.queryByText('Este buzón ya no está conectado')).toBeNull();
+  });
+
+  it('says so when it is no longer connected', async () => {
+    mockParams = { id: 'gone' };
+    await render(<MailScreen />);
+    expect(screen.getByText('Este buzón ya no está conectado')).toBeTruthy();
+  });
+
+  it('a member sees it without the owner actions', async () => {
+    mockRole = 'member';
+    mockItems = [mailbox('m1', 'jaime@gmail.com')];
+    mockParams = { id: 'm1' };
+    await render(<MailScreen />);
+    expect(screen.queryByTestId('mailbox-remove')).toBeNull();
     expect(screen.getByText(/Solo quien es propietario/)).toBeTruthy();
   });
 });

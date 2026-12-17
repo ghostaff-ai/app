@@ -49,7 +49,7 @@ name: An owner adds who the company works with outside, and changes it
       id: "ai-spend"
     timeout: 20000
 - tapOn:
-    id: "section-data"
+    id: "section-memory"
 - scrollUntilVisible:
     element:
       id: "open-externals"

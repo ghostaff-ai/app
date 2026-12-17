@@ -33,7 +33,10 @@ jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: mockActive, organizations: [mockActive] }) }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: null, signOut: jest.fn() }) }));
 jest.mock('@/lib/hooks/useChat', () => ({ useMembers: () => ({ members: [], reload: jest.fn() }) }));
-jest.mock('@/lib/hooks/useAgents', () => ({ useAgents: () => ({ items: [{ id: 'f', name: 'Finanzas', secrets: {} }, { id: 'r', name: 'Redes', secrets: {} }], loading: false, error: null, reload: jest.fn() }) }));
+let mockAgentSecrets: Record<string, string>;
+jest.mock('@/lib/hooks/useAgents', () => ({
+  useAgents: () => ({ items: [{ id: 'f', name: 'Finanzas', secrets: mockAgentSecrets }, { id: 'r', name: 'Redes', secrets: {} }], loading: false, error: null, reload: jest.fn() }),
+}));
 let mockConnections: Connection[];
 let mockUsage: { rows: AiUsageDay[]; month: string; loaded: boolean; error: boolean; reload: jest.Mock };
 let mockSecrets: OrgSecret[];
@@ -87,6 +90,7 @@ beforeEach(() => {
   mockActive = company;
   mockConnections = [];
   mockSecrets = [];
+  mockAgentSecrets = {};
   mockUsage = { rows: [], month: madridMonth(), loaded: true, error: false, reload: jest.fn() };
   mockPush.mockClear();
   mockParams.seccion = undefined;
@@ -109,14 +113,15 @@ describe('Empresa', () => {
     expect(screen.queryByRole('button', { name: /Invitar a alguien/ })).toBeNull();
   });
 
-  it('shows one section at a time', async () => {
+  it('shows one section at a time, Cerebro first, then IA, Herramientas and Personas', async () => {
     await render(<Empresa />);
-    expect(screen.getByTestId('open-tools')).toBeOnTheScreen();
-    expect(screen.queryByTestId('open-memory')).toBeNull();
-    await open('data');
-    expect(screen.queryByTestId('open-tools')).toBeNull();
+    expect(screen.getAllByRole('tab').map((t) => t.props.accessibilityLabel)).toEqual(['Cerebro', 'IA', 'Herramientas', 'Personas']);
     for (const id of ['open-memory', 'files', 'open-externals', 'edit-org']) expect(screen.getByTestId(id)).toBeOnTheScreen();
     expect(screen.getByText('Registro')).toBeOnTheScreen();
+    expect(screen.queryByTestId('open-tools')).toBeNull();
+    await open('tools');
+    expect(screen.getByTestId('open-tools')).toBeOnTheScreen();
+    expect(screen.queryByTestId('open-memory')).toBeNull();
   });
 
   it('marks a section with something failing, since it may not be the one on view', async () => {
@@ -232,17 +237,102 @@ describe('where the AI goes', () => {
   });
 });
 
-describe('Herramientas, IA and Claves', () => {
-  it('shows the connected tools, a failing one marked, and no AI account among them', async () => {
-    mockConnections = [conn({ id: 'g' }), conn({ id: 's', provider: 'stripe', status: 'failing' }), conn({ id: 'k', kind: 'ai', provider: 'anthropic', method: 'api_key', position: 1 })];
+const secret = (p: Partial<OrgSecret>): OrgSecret =>
+  ({
+    id: 's',
+    orgId: 'c1',
+    name: 'key',
+    label: 'Clave',
+    maker: null,
+    storedByName: 'Ana',
+    storedAt: '',
+    lastUsedAt: null,
+    forAgents: true,
+    status: 'ok',
+    pendingByName: null,
+    pendingAt: null,
+    ...p,
+  }) as OrgSecret;
+
+describe('Herramientas and IA', () => {
+  it('shows each connected account by itself, a failing one marked, and no AI account among them', async () => {
+    mockConnections = [
+      conn({ id: 'g', hint: 'ana@horno.es' }),
+      conn({ id: 's', provider: 'stripe', status: 'failing' }),
+      conn({ id: 'k', kind: 'ai', provider: 'anthropic', method: 'api_key', position: 1 }),
+    ];
     await render(<Empresa />);
-    expect(screen.getByText('Google')).toBeOnTheScreen();
-    expect(screen.getByTestId('tool-stripe')).toHaveTextContent(/Falla/);
-    expect(screen.queryByTestId('share-k')).toBeNull();
-    await fireEvent.press(screen.getByTestId('tool-stripe'));
+    expect(screen.getByRole('tab', { name: 'Herramientas, algo falla' })).toBeOnTheScreen();
+    await open('tools');
+    expect(screen.getByTestId('tool-g')).toHaveTextContent(/ana@horno\.esGoogle/);
+    expect(screen.getByTestId('tool-s')).toHaveTextContent(/Falla/);
+    await fireEvent.press(screen.getByTestId('tool-s'));
     expect(mockPush).toHaveBeenCalledWith('/empresa/conexiones/stripe');
     await open('ai');
     expect(screen.getByText('Claude con tu clave')).toBeOnTheScreen();
+  });
+
+  it('opens each mailbox on its own page, by its address', async () => {
+    mockConnections = [
+      conn({ id: 'm1', provider: 'correo', method: 'imap', hint: 'ana@gmail.com', settings: { provider: 'gmail' } }),
+      conn({ id: 'm2', provider: 'correo', method: 'imap', hint: 'pedidos@horno.es', settings: { provider: 'other' } }),
+    ];
+    await render(<Empresa />);
+    await open('tools');
+    expect(screen.getByText('ana@gmail.com')).toBeOnTheScreen();
+    expect(screen.getByText('Gmail')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('pedidos@horno.es'));
+    expect(mockPush).toHaveBeenCalledWith('/empresa/conexiones/correo?id=m2');
+  });
+
+  it('puts a key among the tools by its service, the rest under Otras claves, and marks one missing', async () => {
+    mockConnections = [conn({ id: 'g', hint: 'ana@horno.es' })];
+    mockSecrets = [secret({ id: 's1', name: 'stripe-live', label: 'Pagos' }), secret({ id: 's2', name: 'erp', label: 'ERP de la tienda' })];
+    await render(<Empresa />);
+    expect(screen.queryByRole('tab', { name: 'Herramientas, algo falla' })).toBeNull();
+    await open('tools');
+    const order = screen.getAllByText(/^(ana@horno\.es|Pagos)$/).map((t) => t.props.children);
+    expect(order).toEqual(['ana@horno.es', 'Pagos']);
+    expect(screen.getByTestId('key-stripe-live')).toHaveTextContent(/Clave · Ningún agente la usa/);
+    expect(screen.getByText('Otras claves')).toBeOnTheScreen();
+    expect(screen.getByTestId('key-erp')).toHaveTextContent(/ERP de la tienda/);
+    await fireEvent.press(screen.getByTestId('key-erp'));
+    expect(mockPush).toHaveBeenCalledWith('/empresa/conexiones/clave?name=erp');
+  });
+
+  it('marks Herramientas when a key stopped working', async () => {
+    mockSecrets = [secret({ name: 'erp', label: 'ERP', status: 'missing' })];
+    await render(<Empresa />);
+    expect(screen.getByRole('tab', { name: 'Herramientas, algo falla' })).toBeOnTheScreen();
+  });
+
+  it('marks Herramientas when an agent needs a key nobody stored, and says it is missing', async () => {
+    mockAgentSecrets = { ERP_TOKEN: 'erp' };
+    await render(<Empresa />);
+    expect(screen.getByRole('tab', { name: 'Herramientas, algo falla' })).toBeOnTheScreen();
+    await open('tools');
+    expect(screen.getByTestId('key-erp')).toHaveTextContent(/Falta/);
+  });
+
+  it('leaves no mark for a key waiting for an owner to approve it', async () => {
+    mockSecrets = [secret({ name: 'erp', label: 'ERP', status: 'missing', pendingAt: '2026-12-17T10:00:00Z', pendingByName: 'Ana' })];
+    await render(<Empresa />);
+    expect(screen.queryByRole('tab', { name: 'Herramientas, algo falla' })).toBeNull();
+  });
+
+  it('puts an account before a key of the same service, and gives two mailboxes their own rows', async () => {
+    mockConnections = [
+      conn({ id: 's', provider: 'stripe', hint: 'pagos@horno.es' }),
+      conn({ id: 'm1', provider: 'correo', method: 'imap', hint: 'a@horno.es', settings: { provider: 'other' } }),
+      conn({ id: 'm2', provider: 'correo', method: 'imap', hint: 'b@horno.es', settings: { provider: 'other' } }),
+    ];
+    mockSecrets = [secret({ name: 'stripe-live', label: 'Pagos' })];
+    await render(<Empresa />);
+    await open('tools');
+    expect(screen.getByTestId('tool-m1')).toHaveTextContent(/a@horno\.es/);
+    expect(screen.getByTestId('tool-m2')).toHaveTextContent(/b@horno\.es/);
+    const order = screen.getAllByText(/^(pagos@horno\.es|Pagos)$/).map((t) => t.props.children);
+    expect(order).toEqual(['pagos@horno.es', 'Pagos']);
   });
 
   it('lists the AI accounts in their order, each opening its page', async () => {
@@ -256,31 +346,11 @@ describe('Herramientas, IA and Claves', () => {
     expect(mockPush).toHaveBeenCalledWith('/empresa/conexiones/ia/anthropic?id=b');
   });
 
-  it('lists every key, and adds another', async () => {
-    const key = (n: number): OrgSecret => ({
-      id: `s${n}`,
-      orgId: 'c1',
-      name: `key-${n}`,
-      label: `Clave ${n}`,
-      maker: null,
-      storedByName: 'Ana',
-      storedAt: '',
-      lastUsedAt: null, forAgents: true,
-      status: 'ok',
-      pendingByName: null,
-      pendingAt: null,
-    } as OrgSecret);
-    mockSecrets = [1, 2, 3, 4, 5, 6].map(key);
+  it('adds a tool or a key from one place', async () => {
     await render(<Empresa />);
-    await open('keys');
-    expect(screen.getByText('Clave 6')).toBeOnTheScreen();
-    await fireEvent.press(screen.getByTestId('add-key'));
-    expect(mockPush).toHaveBeenCalledWith('/empresa/conexiones/clave');
-  });
-
-  it('says there are no keys yet', async () => {
-    await render(<Empresa />);
-    await open('keys');
-    expect(screen.getByText('Aún no hay ninguna clave')).toBeOnTheScreen();
+    await open('tools');
+    expect(screen.getByText('Aún no hay ninguna conectada')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('open-tools'));
+    expect(mockPush).toHaveBeenCalledWith('/empresa/conexiones/anadir');
   });
 });

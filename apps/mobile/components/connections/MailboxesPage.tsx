@@ -1,12 +1,13 @@
 import { connectorFor, type Connection, MAIL_REVOKE } from '@ghostaff/shared';
 import { disconnectMailbox } from '@ghostaff/shared/services';
-import { Stack } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { MailboxForm, mailError } from '@/components/connections/MailboxForm';
 import { CheckCircle, Icon, WarningCircle } from '@/components/icons';
 import { ListRow, ListSection, Notice } from '@/components/ui';
+import { mailService } from '@/lib/connections';
 import { shortDate } from '@/lib/format';
 import { useConnections, useEngine } from '@/lib/hooks/useConnections';
 import { DESKTOP_PAGE, useIsDesktop } from '@/lib/layout';
@@ -16,11 +17,109 @@ import { usePalette } from '@/lib/theme';
 // The organisation's mailboxes (docs/plans/ongoing/mail-from-direccion.md, slice 1): Conexiones › Correo.
 // Each one is a connection of the `correo` card, read over IMAP with an address and a password (MailboxForm,
 // the same form an agent's card in the chat opens). An owner adds a mailbox, puts a new password to one the
-// server stopped taking («Revisar»), and removes one.
+// server stopped taking («Revisar»), and removes one. Opened with a mailbox's `id` (from its row in Empresa ›
+// Herramientas), it is that one mailbox's own page instead (MailboxPage).
 
 const connector = connectorFor('correo');
 
 export default function MailboxesPage() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  return id ? <MailboxPage id={id} /> : <AllMailboxes />;
+}
+
+/** One mailbox: its address and service on top, how it stands, what the agents do with it, and an owner's two actions. */
+function MailboxPage({ id }: { id: string }) {
+  const { active } = useActiveOrg();
+  const { items, loaded, error, reload } = useConnections(active?.id ?? null);
+  const desktop = useIsDesktop();
+  const c = usePalette();
+  const [form, setForm] = useState<number | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  if (!active) return <Notice title="No encontramos esta conexión" />;
+  const mailbox = items.find((i) => i.id === id && i.kind === 'account' && i.provider === connector.id) ?? null;
+  if (!mailbox) {
+    if (error) return <Notice title="No hemos podido leer tus buzones" body={error} />;
+    return loaded ? <Notice title="Este buzón ya no está conectado" /> : null;
+  }
+  const owner = active.role === 'owner';
+  const failing = mailbox.status === 'failing';
+  const service = mailService(mailbox.settings.provider);
+  const { host, port } = mailbox.settings;
+
+  return (
+    <ScrollView
+      className="flex-1 bg-surface"
+      contentContainerClassName="px-5 pb-16"
+      contentContainerStyle={desktop ? DESKTOP_PAGE : undefined}
+      keyboardShouldPersistTaps="handled"
+      contentInsetAdjustmentBehavior="automatic"
+    >
+      <Stack.Screen options={{ title: service.name }} />
+      <View className="items-center pt-6">
+        <ConnectorLogo id={service.logo} name={service.name} size={72} />
+        <Text accessibilityRole="header" className="mt-4 text-center font-display text-title2 text-ink">
+          {mailbox.hint}
+        </Text>
+        <Text className="mt-1 text-center text-base text-muted">{service.name}</Text>
+      </View>
+
+      <ListSection header="Cuenta" footer={note ?? undefined}>
+        <ListRow
+          testID="mailbox-status"
+          leading={<Icon icon={failing ? WarningCircle : CheckCircle} color={failing ? c.no : c.ink} />}
+          title={failing ? 'Ya no acepta la contraseña' : 'Conectado'}
+          subtitle={failing ? 'Vuelve a ponerla para que tus agentes sigan leyéndolo.' : undefined}
+          trailing={failing ? <Text className="text-footnote font-medium text-no">Revisar</Text> : undefined}
+        />
+        <ListRow title="Lo conectó" value={`${mailbox.connectedByName}, ${shortDate(mailbox.updatedAt)}`} />
+      </ListSection>
+
+      <ListSection header="Qué podrán hacer tus agentes">
+        <View className="px-4 py-3.5">
+          <Text className="text-base leading-[22px] text-ink">{connector.reach}</Text>
+        </View>
+      </ListSection>
+
+      {owner && form !== null ? (
+        <ListSection header="Nueva contraseña">
+          <View className="px-4 pb-4">
+            <MailboxForm
+              key={form}
+              orgId={active.id}
+              initialAddress={mailbox.hint}
+              initialServer={host && port ? { host, port } : undefined}
+              onConnected={async () => {
+                setForm(null);
+                setNote('Contraseña cambiada. Tus agentes siguen leyéndolo.');
+                await reload();
+              }}
+            />
+          </View>
+        </ListSection>
+      ) : null}
+      {owner && form === null ? (
+        <SelectedMailbox
+          orgId={active.id}
+          mailbox={mailbox}
+          titled={false}
+          onNewPassword={() => {
+            setNote(null);
+            setForm((f) => (f ?? 0) + 1);
+          }}
+          onRemoved={async () => {
+            await reload();
+            if (router.canGoBack()) router.back();
+            else router.replace('/empresa');
+          }}
+        />
+      ) : null}
+      {!owner ? <Text className="mt-6 px-1 text-footnote text-muted">Solo quien es propietario de la empresa puede cambiar su contraseña o quitarlo.</Text> : null}
+    </ScrollView>
+  );
+}
+
+/** Every mailbox, and connecting another: where a card in a chat or Añadir sends you. */
+function AllMailboxes() {
   const { active } = useActiveOrg();
   const { items, reload } = useConnections(active?.id ?? null);
   const desktop = useIsDesktop();
@@ -120,7 +219,20 @@ function MailboxRow({ mailbox, selected, onPress }: { mailbox: Connection; selec
 }
 
 /** What an owner can do with one mailbox: a new password, or take it away. */
-function SelectedMailbox({ orgId, mailbox, onNewPassword, onRemoved }: { orgId: string; mailbox: Connection; onNewPassword: () => void; onRemoved: () => Promise<void> }) {
+function SelectedMailbox({
+  orgId,
+  mailbox,
+  titled = true,
+  onNewPassword,
+  onRemoved,
+}: {
+  orgId: string;
+  mailbox: Connection;
+  /** Its address over the actions, among the others; its own page already has it on top. */
+  titled?: boolean;
+  onNewPassword: () => void;
+  onRemoved: () => Promise<void>;
+}) {
   const engine = useEngine();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -139,7 +251,7 @@ function SelectedMailbox({ orgId, mailbox, onNewPassword, onRemoved }: { orgId: 
     }
   };
   return (
-    <ListSection header={mailbox.hint} footer={error ?? (revoke ? `Quitarlo aquí borra la contraseña de Ghostaff. ${revoke}` : undefined)}>
+    <ListSection header={titled ? mailbox.hint : undefined} footer={error ?? (revoke ? `Quitarlo aquí borra la contraseña de Ghostaff. ${revoke}` : undefined)}>
       <ListRow testID="mailbox-new-password" title="Volver a poner la contraseña" chevron onPress={onNewPassword} />
       <ListRow testID="mailbox-remove" title={busy ? 'Quitando…' : 'Quitar este buzón'} tone="danger" onPress={busy ? undefined : () => void remove()} />
     </ListSection>

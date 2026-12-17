@@ -41,21 +41,21 @@ describe('desktopSection', () => {
     expect(desktopSection('/empresa/conexiones')).toEqual({ nav: 'empresa', sub: 'tools', list: 'connections', open: null });
     expect(desktopSection('/empresa/conexiones/google')).toEqual({ nav: 'empresa', sub: 'tools', list: 'connections', open: 'google' });
     expect(desktopSection('/empresa/conexiones/ia/anthropic')).toEqual({ nav: 'empresa', sub: 'ai', list: 'connections', open: 'ia' });
-    expect(desktopSection('/empresa/conexiones/clave').sub).toBe('keys');
+    expect(desktopSection('/empresa/conexiones/clave').sub).toBe('tools');
     expect(desktopSection('/empresa/conexiones/anadir')).toEqual({ nav: 'empresa', sub: 'tools', list: null, open: null });
   });
 
   it('puts each of Empresa’s pages under the section of its page it opens from', () => {
-    expect(desktopSection('/empresa')).toEqual({ nav: 'empresa', sub: 'tools', list: null, open: null });
-    expect(desktopSection('/empresa', 'datos').sub).toBe('data');
-    expect(desktopSection('/empresa', 'nada').sub).toBe('tools');
-    expect(desktopSection('/empresa/registro').sub).toBe('data');
-    expect(desktopSection('/empresa/memoria').sub).toBe('data');
-    expect(desktopSection('/memoria/proveedores/gestoria.md')).toMatchObject({ nav: 'empresa', sub: 'data' });
-    expect(desktopSection('/archivos').sub).toBe('data');
-    expect(desktopSection('/cerebro/notas')).toMatchObject({ nav: 'empresa', sub: 'data' });
-    expect(desktopSection('/cerebro/archivo/marketing/organico.md')).toMatchObject({ nav: 'empresa', sub: 'data' });
-    expect(desktopSection('/empresa/claves-lectura').sub).toBe('keys');
+    expect(desktopSection('/empresa')).toEqual({ nav: 'empresa', sub: 'memory', list: null, open: null });
+    expect(desktopSection('/empresa', 'cerebro').sub).toBe('memory');
+    expect(desktopSection('/empresa', 'nada').sub).toBe('memory');
+    expect(desktopSection('/empresa/registro').sub).toBe('memory');
+    expect(desktopSection('/empresa/memoria').sub).toBe('memory');
+    expect(desktopSection('/memoria/proveedores/gestoria.md')).toMatchObject({ nav: 'empresa', sub: 'memory' });
+    expect(desktopSection('/archivos').sub).toBe('memory');
+    expect(desktopSection('/cerebro/notas')).toMatchObject({ nav: 'empresa', sub: 'memory' });
+    expect(desktopSection('/cerebro/archivo/marketing/organico.md')).toMatchObject({ nav: 'empresa', sub: 'memory' });
+    expect(desktopSection('/empresa/claves-lectura').sub).toBe('tools');
     expect(desktopSection('/invitar')).toMatchObject({ nav: 'empresa', sub: 'people' });
     // «Tu cuenta» is no section's; nor is a name an object already has.
     expect(desktopSection('/empresa/cuenta')).toMatchObject({ nav: 'empresa', sub: null });

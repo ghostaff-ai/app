@@ -1,4 +1,4 @@
-import { keyRows, MAIN_AGENT_NAME } from '@ghostaff/shared';
+import { type KeyRow, keyRows, MAIN_AGENT_NAME } from '@ghostaff/shared';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useCallback, useMemo } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -6,17 +6,18 @@ import { Avatar } from '@/components/chat/Message';
 import { AiSpend } from '@/components/connections/AiSpend';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { KeyListRow } from '@/components/connections/ConnectionsList';
-import { Brain, ChatCircleDots, FolderSimple, Handshake, Key, LinkSimple, PencilSimple, Plus, Tray, UserPlus } from '@/components/icons';
+import { Brain, ChatCircleDots, FolderSimple, Handshake, LinkSimple, PencilSimple, Plus, Tray, UserPlus } from '@/components/icons';
 import { SpaceButton } from '@/components/SpacesMenu';
 import { ListRow, ListSection, RowIcon, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
-import { aiAccountName, failingText, toolChips } from '@/lib/connections';
+import { aiAccountName, failingText, toolRows } from '@/lib/connections';
 import { selection } from '@/lib/haptics';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { useMembers } from '@/lib/hooks/useChat';
 import { useConnections, useMonthAiUsage } from '@/lib/hooks/useConnections';
 import { useExternalParties } from '@/lib/hooks/useExternalParties';
 import { useOrgSecrets } from '@/lib/hooks/useOrgSecrets';
+import { keysByService } from '@/lib/keys';
 import { DESKTOP_CONTENT_MAX_WIDTH, EMPRESA_SECTIONS, type EmpresaSection, empresaSectionOf, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useTabBarSpace, useTabScreenTop } from '@/lib/tabs';
@@ -24,15 +25,18 @@ import { useTabBarSpace, useTabScreenTop } from '@/lib/tabs';
 // Empresa, the third tab, called Perfil in a personal space, which is otherwise
 // the same page (spaces.ts): the overview of the organisation's Ghostaff
 // (empresa-sections.md). Its name on top with its logo, which opens the spaces, «Tu cuenta» and
-// signing out (SpacesMenu); where its AI goes (AiSpend); then its sections, one at a time: the tools
-// its agents work with, a failing one marked; its AI accounts in the order the agents use them; its
-// keys, each with its maker's logo; the people in it and inviting more; and Datos: its memory, what
-// the main agent filed (business-brain.md), Registro, Archivos, who it works with outside
-// (external-parties.md) and, for a company's owner, its name and logo. A section with something
-// failing carries a dot, since only one is on view. The one on view is the page's `?seccion=`, so the
-// desktop's sidebar, which lists the same sections under Empresa, can open one.
+// signing out (SpacesMenu); where its AI goes (AiSpend); then its sections, one at a time: Cerebro,
+// its memory, what the main agent filed (business-brain.md), Registro, Archivos, who it works with
+// outside (external-parties.md) and, for a company's owner, its name and logo; its AI accounts in the
+// order the agents use them; Herramientas, every account and key its agents work with, each by itself
+// with its service's logo, a failing or missing one marked; and the people in it and inviting more.
+// A section with something failing carries a dot, since only one is on view. The one on view is the page's
+// `?seccion=`, so the desktop's sidebar, which lists the same sections under Empresa, can open one.
 
 type Section = EmpresaSection;
+
+/** One row of Herramientas: an outside account, or a key whose service we know, ordered together by service. */
+type Tool = { kind: 'account'; service: string; account: ReturnType<typeof toolRows>[number] } | { kind: 'key'; service: string; key: KeyRow };
 
 export default function Empresa() {
   const top = useTabScreenTop();
@@ -62,31 +66,56 @@ export default function Empresa() {
     }, [reloadConnections, reloadMembers, reloadAgents, reloadUsage, reloadSecrets]),
   );
   const aiAccounts = useMemo(() => connections.items.filter((i) => i.kind === 'ai'), [connections.items]);
-  const tools = useMemo(() => toolChips(connections.items), [connections.items]);
-  const keys = useMemo(() => keyRows(secrets.items, agents.items), [secrets.items, agents.items]);
+  const keys = useMemo(() => keysByService(keyRows(secrets.items, agents.items)), [secrets.items, agents.items]);
+  const tools = useMemo(
+    (): Tool[] =>
+      [
+        ...toolRows(connections.items).map((account): Tool => ({ kind: 'account', service: account.service, account })),
+        ...keys.known.map(({ row, service }): Tool => ({ kind: 'key', service, key: row })),
+      ].sort((a, b) => a.service.localeCompare(b.service, 'es')),
+    [connections.items, keys.known],
+  );
   if (!active) return null;
   const owner = active.role === 'owner';
   const aiFailing = aiAccounts.some((a) => a.status === 'failing');
-  const failing: Partial<Record<Section, boolean>> = { tools: tools.some((t) => t.failing), ai: aiFailing };
+  // A key an agent needs and nobody stored, or one its service stopped taking, is as broken as a failing account.
+  const keyBroken = (k: KeyRow) => !k.secret || (!k.secret.pendingAt && k.secret.status === 'missing');
+  const toolsFailing = tools.some((t) => (t.kind === 'account' ? t.account.failing : keyBroken(t.key))) || keys.other.some(keyBroken);
+  const openKey = (k: KeyRow) => router.push(`/empresa/conexiones/clave?name=${encodeURIComponent(k.name)}` as never);
+  const failing: Partial<Record<Section, boolean>> = { tools: toolsFailing, ai: aiFailing };
   const sections = EMPRESA_SECTIONS.map((s) => ({ value: s.id, slug: s.slug, label: s.label, failing: failing[s.id] }));
 
   const content: Record<Section, ReactNode> = {
     tools: (
-      <ListSection flush footer={connections.error ?? undefined}>
-        {tools.map((t) => (
-          <ListRow
-            key={t.id}
-            testID={`tool-${t.connector}`}
-            leading={<ConnectorLogo id={t.connector} name={t.name} size={32} />}
-            title={t.name}
-            trailing={t.failing ? <Text className="text-footnote font-medium text-no">Falla</Text> : undefined}
-            chevron
-            onPress={() => router.push(`/empresa/conexiones/${t.connector}` as never)}
-          />
-        ))}
-        {connections.loaded && tools.length === 0 ? <ListRow title="Aún no hay ninguna conectada" /> : null}
-        <ListRow testID="open-tools" leading={<RowIcon icon={Plus} />} title="Añadir herramienta" chevron onPress={() => router.push('/empresa/conexiones/anadir')} />
-      </ListSection>
+      <>
+        <ListSection flush footer={[connections.error, secrets.error].filter(Boolean).join(' ') || undefined}>
+          {tools.map((t) =>
+            t.kind === 'account' ? (
+              <ListRow
+                key={t.account.id}
+                testID={`tool-${t.account.id}`}
+                leading={<ConnectorLogo id={t.account.logo} name={t.account.service} size={32} />}
+                title={t.account.title}
+                subtitle={t.account.subtitle ?? undefined}
+                trailing={t.account.failing ? <Text className="text-footnote font-medium text-no">Falla</Text> : undefined}
+                chevron
+                onPress={() => router.push(t.account.href as never)}
+              />
+            ) : (
+              <KeyListRow key={t.key.name} row={t.key} said="Clave" chevron onPress={() => openKey(t.key)} />
+            ),
+          )}
+          {connections.loaded && secrets.loaded && tools.length === 0 && keys.other.length === 0 ? <ListRow title="Aún no hay ninguna conectada" /> : null}
+          <ListRow testID="open-tools" leading={<RowIcon icon={Plus} />} title="Añadir herramienta" chevron onPress={() => router.push('/empresa/conexiones/anadir')} />
+        </ListSection>
+        {keys.other.length ? (
+          <ListSection header="Otras claves">
+            {keys.other.map((k) => (
+              <KeyListRow key={k.name} row={k} chevron onPress={() => openKey(k)} />
+            ))}
+          </ListSection>
+        ) : null}
+      </>
     ),
     ai: (
       <ListSection flush footer={connections.error ?? undefined}>
@@ -112,15 +141,6 @@ export default function Empresa() {
         />
       </ListSection>
     ),
-    keys: (
-      <ListSection flush footer={secrets.error ?? undefined}>
-        {keys.map((k) => (
-          <KeyListRow key={k.name} row={k} chevron onPress={() => router.push(`/empresa/conexiones/clave?name=${encodeURIComponent(k.name)}` as never)} />
-        ))}
-        {secrets.loaded && !secrets.error && keys.length === 0 ? <ListRow leading={<RowIcon icon={Key} />} title="Aún no hay ninguna clave" /> : null}
-        <ListRow testID="add-key" leading={<RowIcon icon={Plus} />} title="Añadir clave" chevron onPress={() => router.push('/empresa/conexiones/clave')} />
-      </ListSection>
-    ),
     people: (
       <ListSection flush footer={`Firmas como ${active.displayName}`}>
         {members.map((m) => (
@@ -135,7 +155,7 @@ export default function Empresa() {
         {owner && active.kind === 'company' ? <ListRow leading={<RowIcon icon={UserPlus} />} title="Invitar a alguien" chevron onPress={() => router.push('/invitar')} /> : null}
       </ListSection>
     ),
-    data: (
+    memory: (
       <ListSection flush>
         <ListRow
           testID="open-memory"

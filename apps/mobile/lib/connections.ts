@@ -8,6 +8,7 @@ import {
   CONNECTOR_AREAS,
   CONNECTORS,
   type LimitWindow,
+  type MailProvider,
   type MonthUse,
   offeredConnectors,
 } from '@ghostaff/shared';
@@ -166,15 +167,63 @@ export function accountShares(byAccount: MonthUse['byAccount'], accounts: readon
     .sort((a, b) => b.value - a.value);
 }
 
-/** The organisation's outside accounts as Empresa's chips: their catalogue name, A to Z, and whether each is failing. */
-export function toolChips(items: readonly Connection[]): { id: string; connector: string; name: string; failing: boolean }[] {
+/** What Empresa › Herramientas shows of one outside account: the account itself, the service it is on, and its page. */
+export interface ToolRow {
+  id: string;
+  connector: string;
+  /** The logo to draw (ConnectorLogo): a mailbox's provider when it has one, else the connector. */
+  logo: string;
+  /** The account itself (its email, or what it shows to recognise it), else the service's name. */
+  title: string;
+  /** The service, when the title is the account. */
+  subtitle: string | null;
+  /** The service's name, which orders the list. */
+  service: string;
+  failing: boolean;
+  href: string;
+}
+
+/** A mailbox's service by its provider: «Gmail», «iCloud»; any other server is «Correo». */
+export const MAIL_SERVICE: Partial<Record<MailProvider, { name: string; logo: string }>> = {
+  gmail: { name: 'Gmail', logo: 'mail-gmail' },
+  workspace: { name: 'Google Workspace', logo: 'mail-gmail' },
+  icloud: { name: 'iCloud', logo: 'mail-icloud' },
+  yahoo: { name: 'Yahoo', logo: 'correo' },
+};
+
+/** A mailbox's service and logo (Empresa's row and its own page). */
+export function mailService(provider: MailProvider | undefined): { name: string; logo: string } {
+  return (provider && MAIL_SERVICE[provider]) || { name: 'Correo', logo: 'correo' };
+}
+
+/**
+ * The organisation's outside accounts as Empresa's rows: each one by itself (two mailboxes are two rows, each
+ * with its address), ordered by service, then by account; without the AI accounts or the ones the catalogue
+ * doesn't know.
+ */
+export function toolRows(items: readonly Connection[]): ToolRow[] {
   return items
     .filter((i) => i.kind === 'account')
-    .flatMap((i) => {
+    .flatMap((i): ToolRow[] => {
       const connector = (CONNECTORS as readonly CatalogueConnector[]).find((x) => x.id === i.provider);
-      return connector ? [{ id: i.id, connector: connector.id, name: connector.name, failing: i.status === 'failing' }] : [];
+      if (!connector) return [];
+      const mail = connector.id === 'correo' ? mailService(i.settings.provider) : null;
+      const service = mail?.name ?? connector.name;
+      const account = i.hint.trim();
+      return [
+        {
+          id: i.id,
+          connector: connector.id,
+          logo: mail?.logo ?? connector.id,
+          title: account || service,
+          subtitle: account && account !== service ? service : null,
+          service,
+          failing: i.status === 'failing',
+          href: mail ? `/empresa/conexiones/correo?id=${encodeURIComponent(i.id)}` : `/empresa/conexiones/${connector.id}`,
+        },
+      ];
     })
-    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    .sort((a, b) => a.service.localeCompare(b.service, 'es') || a.title.localeCompare(b.title, 'es'));
 }
 
 /** An estimated cost: «~0,40 $», «~18 $». */

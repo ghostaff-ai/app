@@ -109,7 +109,7 @@ name: A new person creates a company, connects its AI, walks its three tabs and 
 - extendedWaitUntil:
     visible: "Nada que decidir"
     timeout: 20000
-# Empresa: the company's name on top, then its sections, one at a time: Registro is in Datos.
+# Empresa: the company's name on top, then its sections, one at a time: Registro is in Cerebro, the first.
 - tapOn:
     id: "tab-empresa"
 - extendedWaitUntil:
@@ -118,7 +118,7 @@ name: A new person creates a company, connects its AI, walks its three tabs and 
 - assertVisible:
     id: "ai-spend"
 - tapOn:
-    id: "section-data"
+    id: "section-memory"
 - scrollUntilVisible:
     element: "Registro"
 - waitForAnimationToEnd:
@@ -128,7 +128,7 @@ name: A new person creates a company, connects its AI, walks its three tabs and 
     visible: "Lo decidido, lo último primero."
     timeout: 20000
 - back
-# «Nombre y logo», the last of Datos: the owner renames the company, and Empresa shows the new name.
+# «Nombre y logo», the last of Cerebro: the owner renames the company, and Empresa shows the new name.
 - scrollUntilVisible:
     element:
       id: "edit-org"
