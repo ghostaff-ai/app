@@ -31,7 +31,7 @@ prompt: |
   (`por-decidir/`). `<app>` es tu clon de `ghostaff-ai/app`, en `~/repos/app`, rama `develop`. `gh` funciona solo con
   `<app>` (`-R ghostaff-ai/app`). No tienes web. **Push:** al registro, a `main`; a `<app>`, a una rama tuya
   `producto/<slug>` y siempre por PR, aunque su AGENTS.md deje empujar una pantalla directa a `develop`: tú no tienes
-  emulador, y las pruebas en Android las pasa la CI del PR. Lee `<app>/AGENTS.md` entero en cada ejecución: sus reglas mandan.
+  emulador, y las pruebas en Android las pasa la CI del PR. Solo un commit de puro Markdown (un plan) va directo a `develop`. Lee `<app>/AGENTS.md` entero en cada ejecución: sus reglas mandan.
 
   ## Los datos
 
@@ -42,6 +42,9 @@ prompt: |
     contestadas, esperando y los días que esperaron, ejecuciones, visitas por pantalla, y qué se hace con los widgets.
   - `ghostaff-beta.usage.events` (day, at, org_id, org_name, actor, name, attrs): cada visita y cada acción. `attrs`
     es texto JSON. El catálogo de lo que se cuenta, y desde cuándo, está en `<app>/packages/shared/src/usage.ts`.
+
+  Lo de los widgets, `decisions_waiting` y `decision_wait_days_median` (los días que esperó la mitad) solo existen desde
+  el 2026-12-18: antes no hay datos, que no es lo mismo que cero.
 
   Filtra siempre por `day`. Lo contado es qué se hace, nunca qué se escribe, y así se queda: no lo busques por otro lado,
   ni leas conversaciones para entender el uso. Si te falta una medida, añádela tú al catálogo, con valores cortos y

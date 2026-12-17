@@ -57,6 +57,8 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
           proposed_by: 'redes', created_on: new Date(now.getTime() - 4 * 86_400_000).toISOString().slice(0, 10), agent_id: redes,
         }),
       () => admin.from('agent_photos').insert({ agent_id: redes, org_id: orgId, sha: 'a', drawn_blocks: [{ kind: 'figure', title: 'Seguidores' }, { kind: 'figure', title: 'Altas' }], updated_at: hoursAgo(24 * 9) }),
+      // It answers in chat, so it has no run to show it worked: its old numbers count all the same.
+      () => admin.from('agent_photos').insert({ agent_id: main, org_id: orgId, sha: 'b', drawn_blocks: [{ kind: 'figure', title: 'Equipo' }], updated_at: hoursAgo(24 * 9) }),
       () => admin.from('connections').insert({ org_id: orgId, kind: 'ai', provider: 'claude', method: 'subscription', hint: 'ana@x', status: 'failing', status_reason: 'refused', position: 0, connected_by: users[0], connected_by_name: 'Ana' }),
       () => admin.from('threads').insert({ id: thread, org_id: orgId, agent_id: main, title: 'Dirección', kind: 'agent' }),
     ];
@@ -112,7 +114,7 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
       widgetsNeed: 'out_of_date',
     });
     expect(red.timetable).toMatch(/8:00/);
-    expect(r.agents.find((a) => a.name === 'Dirección')).toMatchObject({ answersTo: 'Ana', idle: false, widgets: null, widgetsNeed: 'none_yet' });
+    expect(r.agents.find((a) => a.name === 'Dirección')).toMatchObject({ answersTo: 'Ana', idle: false, widgets: { count: 1 }, widgetsNeed: 'out_of_date' });
     expect(JSON.stringify(r)).not.toContain('Secreto de Cuentas');
     expect(r.aiAccounts).toEqual([{ name: 'claude (ana@x)', status: 'failing', why: 'refused', limits: {} }]);
   });

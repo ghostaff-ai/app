@@ -17,8 +17,8 @@ export interface UnreadFile {
 
 export interface UnreadFiles {
   photo: UnreadFile | null;
-  /** Its widgets, for what they need (widgetCare.ts); null when it keeps no photo. */
-  widgets: WidgetsNow | null;
+  /** Its widgets, for what they need (widgetCare.ts): null when it keeps no photo, `unread` when none of it could be read. */
+  widgets: WidgetsNow | 'unread' | null;
   trays: (UnreadFile & { name: string })[];
   collections: (UnreadFile & { name: string })[];
   /** Its open decisions nobody sees, or that break the guide (decision_problems). */

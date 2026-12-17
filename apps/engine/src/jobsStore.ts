@@ -11,7 +11,7 @@ import { type JobStore, type LaunchJob, RunBusy, type RunRecord } from './jobs';
 import { avisosFromRows } from './ping';
 import { MAIN_AGENT_RUN, type RunnerAgent, type RunnerStore } from './runner';
 import type { SpareStore } from './spareCredit';
-import { type PhotoState, widgetsNow } from './widgetCare';
+import { type PhotoState, unreadable, widgetsNow } from './widgetCare';
 
 function check<T>(r: { data: T; error: unknown }): T {
   if (r.error) throw r.error;
@@ -266,7 +266,7 @@ export function supabaseRunnerStore(admin: SupabaseClient): RunnerStore {
       const p = check(photo);
       return {
         photo: p ? { skipped: p.skipped ?? [], error: p.error } : null,
-        widgets: p ? widgetsNow(p) : null,
+        widgets: !p ? null : unreadable(p) ? 'unread' : widgetsNow(p),
         trays: (check(trays) ?? []).map(file),
         collections: (check(collections) ?? []).map(file),
         decisions: (check(decisions) ?? []).map((d) => ({ recordId: d.record_id, reason: d.reason })),

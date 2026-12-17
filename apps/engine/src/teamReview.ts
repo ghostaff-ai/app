@@ -413,7 +413,7 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
       const dayAgo = now.getTime() - DAY_MS;
       const [seen, agents, members, runs, decisions, accounts, proposals, strays, streaks, weeks, spend, outcomes, photos] = await Promise.all([
         admin.rpc('agents_every_member_sees', { target_org: orgId }).then((r) => new Set(((check(r) ?? []) as unknown[]).map(String))),
-        admin.from('agents').select('id, name, slug, department, runner, schedule, reports_to').eq('org_id', orgId).order('created_at').then(check),
+        admin.from('agents').select('id, name, slug, department, runner, is_main, schedule, reports_to').eq('org_id', orgId).order('created_at').then(check),
         admin.from('memberships').select('user_id, display_name').eq('org_id', orgId).then(check),
         admin
           .from('agent_runs')
@@ -442,7 +442,7 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
       const allRuns = (runs ?? []) as RunRow[];
       const waiting = (decisions ?? []) as Array<{ agent_id: string | null; created_on: string }>;
       const widgetsOf = new Map(((photos ?? []) as Array<PhotoState & { agent_id: string }>).map((p) => [p.agent_id, widgetsNow(p)]));
-      const health = ((agents ?? []) as Array<{ id: string; name: string; department: string; runner: string; schedule: string | null; reports_to: string | null }>)
+      const health = ((agents ?? []) as Array<{ id: string; name: string; department: string; runner: string; is_main: boolean; schedule: string | null; reports_to: string | null }>)
         .filter((a) => seen.has(a.id))
         .map((a): AgentHealth => {
           const mine = allRuns.filter((r) => r.agent_id === a.id);
@@ -478,8 +478,9 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
             oldestWaitingDays: oldest,
             earned: earnedSteps(streaks, a.id, proposals),
             widgets,
-            // Old numbers are its fault only if it worked: one nobody asked anything this week has nothing newer to show.
-            widgetsNeed: need === 'out_of_date' && !ran.length ? null : need,
+            // Old numbers are a runner agent's fault only if it ran. One that answers in chat leaves no run, and the main
+            // agent keeps its own in this very review: theirs are old all the same.
+            widgetsNeed: need === 'out_of_date' && !ran.length && a.runner !== 'chat' && !a.is_main ? null : need,
           };
         });
       const accountRows = (accounts ?? []) as Array<{ id: string; provider: string; hint: string; label: string | null; status: string; status_reason: string | null; limits: unknown }>;

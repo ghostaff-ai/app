@@ -96,6 +96,9 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
     await setDecisionProblems(admin, orgId, [problem('redes-vieja', agents.unread), problem('redes-mala', agents.unread), problem('otra', agents.busy)]);
     // The next sync's list replaces it: one fixed since is gone, one still wrong says why now.
     await setDecisionProblems(admin, orgId, [problem('redes-mala', agents.unread, 'la pregunta es larga'), problem('otra', agents.busy)]);
+    // A first photo nothing of which could be read isn't an agent with no widgets.
+    check(await admin.from('agent_photos').insert({ agent_id: agents.busy, org_id: orgId, sha: 'a', error: 'no es YAML válido' }));
+    expect((await store.unreadFiles(agents.busy)).widgets).toBe('unread');
     expect(await store.unreadFiles(agents.unread)).toEqual({
       photo: { skipped: [proposal], error: null },
       widgets: { count: 1, updatedAt: expect.stringMatching(/^2026-12-01T08:00:00/), proposing: false },

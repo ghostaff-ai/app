@@ -1188,7 +1188,7 @@ export function composePrompt(p: {
   if (p.autonomy?.length) parts.push(p.autonomy.join('\n'));
   const unread = unreadLines(agent.slug, p.unread ?? null);
   if (unread) parts.push(unread);
-  const widgets = p.unread ? widgetLine(p.unread.widgets, p.now) : null;
+  const widgets = p.unread && p.unread.widgets !== 'unread' ? widgetLine(p.unread.widgets, p.now) : null;
   if (widgets) parts.push(widgets);
   if (p.repos?.reached.length) {
     parts.push(

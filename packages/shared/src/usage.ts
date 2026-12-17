@@ -37,10 +37,15 @@ export const USAGE_SCREENS = [
 ] as const;
 export type UsageScreen = (typeof USAGE_SCREENS)[number];
 
-/** Every event the app may record, with the attributes each carries and the values each may take. */
+/**
+ * Every event the app may record, with the attributes each carries and the values each may take, and since when it is
+ * counted: before that day there is no data, which is not the same as nobody doing it. The database takes a `*_viewed`
+ * once a minute for the same person and values, and every other event each time.
+ */
 export const USAGE_EVENTS = {
+  /** Since 2026-12-09. */
   screen_viewed: { screen: USAGE_SCREENS },
-  /** An agent's widgets came on screen: swiped to on a phone, beside the chat on a desktop. */
+  /** The four about widgets, since 2026-12-18. An agent's widgets came on screen: swiped to on a phone, beside the chat on a desktop. */
   widgets_viewed: { place: ['phone', 'desktop'] },
   /** A widget an agent proposed was answered, wherever it was. */
   widget_answered: { answer: ['add', 'decline'] },

@@ -94,3 +94,46 @@ as $$
     ), '[]'::jsonb)
   )
 $$;
+
+-- A screen drawn twice within a minute is one visit, as in 20261210100000_product_events.sql; but three widgets put
+-- away in a row are three, so only what is seen (`*_viewed`) is recorded once a minute.
+create or replace function public.track_event(target_org uuid, event_name text, event_attrs jsonb default '{}'::jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  me uuid := auth.uid();
+  who text;
+  k text;
+  v jsonb;
+begin
+  if me is null or not public.is_member(target_org) then
+    raise exception 'not a member of this organisation' using errcode = '42501';
+  end if;
+  if event_name is null or event_name !~ '^[a-z][a-z0-9_]{0,39}$' then
+    raise exception 'an event name is a short lowercase identifier' using errcode = '22023';
+  end if;
+  if event_attrs is null or jsonb_typeof(event_attrs) <> 'object' then
+    raise exception 'attributes are an object' using errcode = '22023';
+  end if;
+  if (select count(*) from jsonb_object_keys(event_attrs)) > 4 then
+    raise exception 'at most four attributes' using errcode = '22023';
+  end if;
+  for k, v in select key, value from jsonb_each(event_attrs) loop
+    if k !~ '^[a-z][a-z0-9_]{0,39}$' or jsonb_typeof(v) <> 'string' or (v #>> '{}') !~ '^[a-z][a-z0-9_]{0,39}$' then
+      raise exception 'attributes are short lowercase identifiers, never free text' using errcode = '22023';
+    end if;
+  end loop;
+
+  who := public.usage_actor(me);
+  insert into public.product_events (org_id, actor, name, attrs)
+  select target_org, who, event_name, event_attrs
+  where event_name !~ '_viewed$' or not exists (
+    select 1 from public.product_events e
+    where e.org_id = target_org and e.actor = who and e.name = event_name and e.attrs = event_attrs
+      and e.at > now() - interval '1 minute'
+  );
+end;
+$$;
