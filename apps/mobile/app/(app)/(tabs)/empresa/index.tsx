@@ -88,12 +88,12 @@ export default function Empresa() {
   const content: Record<Section, ReactNode> = {
     tools: (
       <>
-        <ListSection flush footer={connections.error ?? secrets.error ?? undefined}>
+        <ListSection flush footer={[connections.error, secrets.error].filter(Boolean).join(' ') || undefined}>
           {tools.map((t) =>
             t.kind === 'account' ? (
               <ListRow
                 key={t.account.id}
-                testID={`tool-${t.account.connector}`}
+                testID={`tool-${t.account.id}`}
                 leading={<ConnectorLogo id={t.account.logo} name={t.account.service} size={32} />}
                 title={t.account.title}
                 subtitle={t.account.subtitle ?? undefined}

@@ -30,14 +30,17 @@ export default function MailboxesPage() {
 /** One mailbox: its address and service on top, how it stands, what the agents do with it, and an owner's two actions. */
 function MailboxPage({ id }: { id: string }) {
   const { active } = useActiveOrg();
-  const { items, loaded, reload } = useConnections(active?.id ?? null);
+  const { items, loaded, error, reload } = useConnections(active?.id ?? null);
   const desktop = useIsDesktop();
   const c = usePalette();
   const [form, setForm] = useState<number | null>(null);
   const [note, setNote] = useState<string | null>(null);
   if (!active) return <Notice title="No encontramos esta conexión" />;
   const mailbox = items.find((i) => i.id === id && i.kind === 'account' && i.provider === connector.id) ?? null;
-  if (!mailbox) return loaded ? <Notice title="Este buzón ya no está conectado" /> : null;
+  if (!mailbox) {
+    if (error) return <Notice title="No hemos podido leer tus buzones" body={error} />;
+    return loaded ? <Notice title="Este buzón ya no está conectado" /> : null;
+  }
   const owner = active.role === 'owner';
   const failing = mailbox.status === 'failing';
   const service = mailService(mailbox.settings.provider);
@@ -105,7 +108,8 @@ function MailboxPage({ id }: { id: string }) {
           }}
           onRemoved={async () => {
             await reload();
-            router.back();
+            if (router.canGoBack()) router.back();
+            else router.replace('/empresa');
           }}
         />
       ) : null}

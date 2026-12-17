@@ -15,6 +15,9 @@ const mockConnect = jest.fn();
 const mockDisconnect = jest.fn();
 const mockPush = jest.fn();
 const mockBack = jest.fn();
+const mockReplace = jest.fn();
+let mockCanGoBack = true;
+let mockError: string | null = null;
 let mockParams: { id?: string };
 const mockEngine = { url: 'http://engine', token: async () => 't' };
 
@@ -22,7 +25,7 @@ jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/haptics', () => ({ success: jest.fn() }));
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 jest.mock('expo-router', () => ({
-  router: { push: (...a: unknown[]) => mockPush(...a), back: () => mockBack() },
+  router: { push: (...a: unknown[]) => mockPush(...a), back: () => mockBack(), canGoBack: () => mockCanGoBack, replace: (...a: unknown[]) => mockReplace(...a) },
   useLocalSearchParams: () => mockParams,
   Stack: { Screen: () => null },
 }));
@@ -30,7 +33,7 @@ jest.mock('@/lib/org/ActiveOrgContext', () => ({
   useActiveOrg: () => ({ active: { id: 'o1', role: mockRole } }),
 }));
 jest.mock('@/lib/hooks/useConnections', () => ({
-  useConnections: () => ({ items: mockItems, loaded: true, reload: mockReload }),
+  useConnections: () => ({ items: mockItems, loaded: true, error: mockError, reload: mockReload }),
   useEngine: () => mockEngine,
 }));
 jest.mock('@ghostaff/shared/services', () =>
@@ -68,6 +71,8 @@ beforeEach(() => {
   mockRole = 'owner';
   mockItems = [];
   mockParams = {};
+  mockCanGoBack = true;
+  mockError = null;
   mockLookup = {
     result: 'found',
     server: {
@@ -230,6 +235,26 @@ describe('one mailbox, opened from its row in Empresa', () => {
     });
     expect(mockDisconnect).toHaveBeenCalledWith(mockEngine, 'o1', 'm2');
     expect(mockBack).toHaveBeenCalled();
+  });
+
+  it('goes to Empresa after removing it when there is nowhere to go back to', async () => {
+    mockItems = [mailbox('m2', 'info@tienda.es')];
+    mockParams = { id: 'm2' };
+    mockCanGoBack = false;
+    await render(<MailScreen />);
+    await act(async () => {
+      await fireEvent.press(screen.getByTestId('mailbox-remove'));
+    });
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(mockReplace).toHaveBeenCalledWith('/empresa');
+  });
+
+  it('says the mailboxes could not be read, not that this one is gone', async () => {
+    mockParams = { id: 'm1' };
+    mockError = 'No hay conexión.';
+    await render(<MailScreen />);
+    expect(screen.getByText('No hemos podido leer tus buzones')).toBeTruthy();
+    expect(screen.queryByText('Este buzón ya no está conectado')).toBeNull();
   });
 
   it('says so when it is no longer connected', async () => {

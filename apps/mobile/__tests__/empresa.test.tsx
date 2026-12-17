@@ -33,7 +33,10 @@ jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: mockActive, organizations: [mockActive] }) }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: null, signOut: jest.fn() }) }));
 jest.mock('@/lib/hooks/useChat', () => ({ useMembers: () => ({ members: [], reload: jest.fn() }) }));
-jest.mock('@/lib/hooks/useAgents', () => ({ useAgents: () => ({ items: [{ id: 'f', name: 'Finanzas', secrets: {} }, { id: 'r', name: 'Redes', secrets: {} }], loading: false, error: null, reload: jest.fn() }) }));
+let mockAgentSecrets: Record<string, string>;
+jest.mock('@/lib/hooks/useAgents', () => ({
+  useAgents: () => ({ items: [{ id: 'f', name: 'Finanzas', secrets: mockAgentSecrets }, { id: 'r', name: 'Redes', secrets: {} }], loading: false, error: null, reload: jest.fn() }),
+}));
 let mockConnections: Connection[];
 let mockUsage: { rows: AiUsageDay[]; month: string; loaded: boolean; error: boolean; reload: jest.Mock };
 let mockSecrets: OrgSecret[];
@@ -87,6 +90,7 @@ beforeEach(() => {
   mockActive = company;
   mockConnections = [];
   mockSecrets = [];
+  mockAgentSecrets = {};
   mockUsage = { rows: [], month: madridMonth(), loaded: true, error: false, reload: jest.fn() };
   mockPush.mockClear();
   mockParams.seccion = undefined;
@@ -260,9 +264,9 @@ describe('Herramientas and IA', () => {
     await render(<Empresa />);
     expect(screen.getByRole('tab', { name: 'Herramientas, algo falla' })).toBeOnTheScreen();
     await open('tools');
-    expect(screen.getByTestId('tool-google')).toHaveTextContent(/ana@horno\.esGoogle/);
-    expect(screen.getByTestId('tool-stripe')).toHaveTextContent(/Falla/);
-    await fireEvent.press(screen.getByTestId('tool-stripe'));
+    expect(screen.getByTestId('tool-g')).toHaveTextContent(/ana@horno\.esGoogle/);
+    expect(screen.getByTestId('tool-s')).toHaveTextContent(/Falla/);
+    await fireEvent.press(screen.getByTestId('tool-s'));
     expect(mockPush).toHaveBeenCalledWith('/empresa/conexiones/stripe');
     await open('ai');
     expect(screen.getByText('Claude con tu clave')).toBeOnTheScreen();
@@ -300,6 +304,35 @@ describe('Herramientas and IA', () => {
     mockSecrets = [secret({ name: 'erp', label: 'ERP', status: 'missing' })];
     await render(<Empresa />);
     expect(screen.getByRole('tab', { name: 'Herramientas, algo falla' })).toBeOnTheScreen();
+  });
+
+  it('marks Herramientas when an agent needs a key nobody stored, and says it is missing', async () => {
+    mockAgentSecrets = { ERP_TOKEN: 'erp' };
+    await render(<Empresa />);
+    expect(screen.getByRole('tab', { name: 'Herramientas, algo falla' })).toBeOnTheScreen();
+    await open('tools');
+    expect(screen.getByTestId('key-erp')).toHaveTextContent(/Falta/);
+  });
+
+  it('leaves no mark for a key waiting for an owner to approve it', async () => {
+    mockSecrets = [secret({ name: 'erp', label: 'ERP', status: 'missing', pendingAt: '2026-12-17T10:00:00Z', pendingByName: 'Ana' })];
+    await render(<Empresa />);
+    expect(screen.queryByRole('tab', { name: 'Herramientas, algo falla' })).toBeNull();
+  });
+
+  it('puts an account before a key of the same service, and gives two mailboxes their own rows', async () => {
+    mockConnections = [
+      conn({ id: 's', provider: 'stripe', hint: 'pagos@horno.es' }),
+      conn({ id: 'm1', provider: 'correo', method: 'imap', hint: 'a@horno.es', settings: { provider: 'other' } }),
+      conn({ id: 'm2', provider: 'correo', method: 'imap', hint: 'b@horno.es', settings: { provider: 'other' } }),
+    ];
+    mockSecrets = [secret({ name: 'stripe-live', label: 'Pagos' })];
+    await render(<Empresa />);
+    await open('tools');
+    expect(screen.getByTestId('tool-m1')).toHaveTextContent(/a@horno\.es/);
+    expect(screen.getByTestId('tool-m2')).toHaveTextContent(/b@horno\.es/);
+    const order = screen.getAllByText(/^(pagos@horno\.es|Pagos)$/).map((t) => t.props.children);
+    expect(order).toEqual(['pagos@horno.es', 'Pagos']);
   });
 
   it('lists the AI accounts in their order, each opening its page', async () => {
