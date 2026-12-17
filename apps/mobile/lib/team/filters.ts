@@ -90,10 +90,13 @@ export function cardOwner(agent: Agent, byId: ReadonlyMap<string, Agent>): Agent
   return current;
 }
 
-/** The person at the top of the agent's chain (the database's agent_person), as far as the person can see it. */
-export function agentPerson(agent: Agent, byId: ReadonlyMap<string, Agent>): string | null {
+/**
+ * The person at the top of the agent's chain (the database's agent_person): null when it answers to nobody, undefined
+ * when the person can't see that far (a boss hidden from them, whose own person isn't in what they read).
+ */
+export function agentPerson(agent: Agent, byId: ReadonlyMap<string, Agent>): string | null | undefined {
   const top = cardOwner(agent, byId);
-  return top.reportsToAgent ? null : top.reportsTo;
+  return top.reportsToAgent ? undefined : top.reportsTo;
 }
 
 /**
@@ -114,6 +117,19 @@ export function teamTree(agents: readonly Agent[]): { agent: Agent; depth: numbe
   // What a loop left out still shows, at the top.
   for (const a of agents) walk(a, 0);
   return out;
+}
+
+/**
+ * A saved filter without the people and areas gone since it was saved (someone who left, the last agent of an area),
+ * which could otherwise hide everyone with nothing left on screen to undo it. `people` is null while the members
+ * aren't read: none is dropped then. The person's own id always stays.
+ */
+export function prunedFilter(f: TeamFilter, me: string, people: readonly string[] | null, areas: readonly Department[]): TeamFilter {
+  return {
+    people: people ? f.people.filter((p) => p === me || people.includes(p)) : f.people,
+    states: f.states,
+    areas: f.areas.filter((a) => areas.includes(a)),
+  };
 }
 
 /** The agents straight under this one. */
@@ -157,7 +173,8 @@ export function filterCards(cards: readonly TeamCard[], filter: TeamFilter, agen
   return cards.filter((card) => {
     if (filter.people.length) {
       const person = agentPerson(card.agent, byId);
-      if (!person || !filter.people.includes(person)) return false;
+      // Whose it is can't be known from here: it passes, rather than vanish from someone whose it may be.
+      if (person !== undefined && (!person || !filter.people.includes(person))) return false;
     }
     if (filter.states.length && !filter.states.some((s) => inState(card, s, now))) return false;
     if (filter.areas.length && !filter.areas.includes(card.agent.department)) return false;

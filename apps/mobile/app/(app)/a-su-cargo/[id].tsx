@@ -15,9 +15,11 @@ import { possibleBosses } from '@/lib/team/filters';
 export default function ASuCargo() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
-  const [team, setTeam] = useState<Agent[]>([]);
+  // Null until read, or when it couldn't be: never «nobody can be put here» when it is only unknown.
+  const [team, setTeam] = useState<Agent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const latest = useRef(0);
+  // The helpers whose save is under way: a second tap on one waits for the first, and each failure rolls back its own.
+  const saving = useRef(new Set<string>());
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -36,23 +38,26 @@ export default function ASuCargo() {
     void load();
   }, [load]);
 
-  if (agent === undefined) return <Loading />;
-  if (!agent) return <Notice title="No hemos podido abrir esto" body={error ?? undefined} />;
+  if (agent === undefined || (agent && team === null && !error)) return <Loading />;
+  if (!agent || !team) return <Notice title="No hemos podido abrir esto" body={error ?? undefined} />;
 
   const candidates = team.filter((c) => c.id !== agent.id && possibleBosses(c, team).some((b) => b.id === agent.id));
 
   const put = async (helper: Agent) => {
-    if (helper.reportsToAgent === agent.id) return;
-    const before = team;
-    const mine = ++latest.current;
-    setTeam(team.map((a) => (a.id === helper.id ? { ...a, reportsTo: null, reportsToAgent: agent.id } : a)));
+    if (helper.reportsToAgent === agent.id || saving.current.has(helper.id)) return;
+    saving.current.add(helper.id);
+    const was = { reportsTo: helper.reportsTo, reportsToAgent: helper.reportsToAgent };
+    const set = (change: Pick<Agent, 'reportsTo' | 'reportsToAgent'>) =>
+      setTeam((t) => t && t.map((a) => (a.id === helper.id ? { ...a, ...change } : a)));
+    set({ reportsTo: null, reportsToAgent: agent.id });
     setError(null);
     try {
       await setAgentReportsToAgent(supabase, helper.id, agent.id);
     } catch (e) {
-      if (mine !== latest.current) return;
-      setTeam(before);
-      setError(`No se ha guardado. ${describeError(e).text}`);
+      set(was);
+      setError(`No se ha guardado ${helper.name}. ${describeError(e).text}`);
+    } finally {
+      saving.current.delete(helper.id);
     }
   };
 

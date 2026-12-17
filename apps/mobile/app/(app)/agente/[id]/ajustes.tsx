@@ -40,7 +40,7 @@ export default function AjustesDelAgente() {
   const [access, setAccess] = useState<AgentAccess[] | 'failed' | null>(null);
   const [routines, setRoutines] = useState<Routine[] | null>(null);
   // The whole team, for who it answers to when that is an agent and who answers to it (agents-under-agents.md).
-  const [team, setTeam] = useState<Agent[] | null>(null);
+  const [team, setTeam] = useState<Agent[] | 'failed' | null>(null);
   const [autonomy, setAutonomy] = useState<AgentAutonomy[] | 'failed' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -67,11 +67,14 @@ export default function AjustesDelAgente() {
       listAgentAutonomy(supabase, a.orgId)
         .then((all) => current.current === id && setAutonomy(all.filter((k) => k.agentId === a.id)))
         .catch(() => current.current === id && setAutonomy('failed'));
-      const [people, tasks, agents] = await Promise.all([listMembers(supabase, a.orgId), listRoutines(supabase, a.orgId, a.id), listAgents(supabase, a.orgId)]);
+      // The team, for its boss and helpers: its own lines, if it fails.
+      listAgents(supabase, a.orgId)
+        .then((agents) => current.current === id && setTeam(agents))
+        .catch(() => current.current === id && setTeam('failed'));
+      const [people, tasks] = await Promise.all([listMembers(supabase, a.orgId), listRoutines(supabase, a.orgId, a.id)]);
       if (current.current !== id) return;
       setMembers(people);
       setRoutines(tasks);
-      setTeam(agents);
       setError(null);
     } catch (e) {
       if (current.current !== id) return;
@@ -99,9 +102,10 @@ export default function AjustesDelAgente() {
   if (agent === undefined) return <Loading />;
   if (!agent) return <Notice title="No encontramos este agente" body={error ?? undefined} />;
   const level = levels[agent.id];
-  const boss = agent.reportsToAgent ? (team?.find((a) => a.id === agent.reportsToAgent) ?? null) : null;
+  const agents = Array.isArray(team) ? team : null;
+  const boss = agent.reportsToAgent ? (agents?.find((a) => a.id === agent.reportsToAgent) ?? null) : null;
   const reportsTo = boss ? boss.name : agent.reportsTo && members ? (members.find((m) => m.userId === agent.reportsTo)?.displayName ?? null) : null;
-  const helpers = team ? helpersOf(agent.id, team) : [];
+  const helpers = agents ? helpersOf(agent.id, agents) : [];
   // A job agent has no turn of its own in a chat, so nobody can be put under it (set_agent_reports_to_agent).
   const canLead = owner && agent.runner !== 'ordago_job';
   const unknown = 'No se ha podido leer';
@@ -157,7 +161,7 @@ export default function AjustesDelAgente() {
           testID="agent-reports-to"
           leading={<RowIcon icon={User} />}
           title="Responde ante"
-          subtitle={members === null || (agent.reportsToAgent && team === null) ? (error ? unknown : null) : (reportsTo ?? 'Nadie todavía')}
+          subtitle={members === null || (agent.reportsToAgent && !agents) ? (error || team === 'failed' ? unknown : null) : (reportsTo ?? 'Nadie todavía')}
           chevron={owner}
           onPress={owner ? () => router.push(`/responsable/${agent.id}`) : undefined}
         />
@@ -202,7 +206,13 @@ export default function AjustesDelAgente() {
       {helpers.length || canLead ? (
         <ListSection
           header="A su cargo"
-          footer={helpers.length ? `Lo que necesiten le llega primero a ${agent.name}. No salen en Equipo, solo aquí.` : undefined}
+          footer={
+            team === 'failed'
+              ? `No se ha podido leer quién está a cargo de ${agent.name}.`
+              : helpers.length
+                ? `Lo que necesiten le llega primero a ${agent.name}. No salen en Equipo, solo aquí.`
+                : undefined
+          }
         >
           {helpers.map((h) => (
             <ListRow

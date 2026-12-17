@@ -316,6 +316,17 @@ describe('TeamBoard', () => {
       expect(mockPin).not.toHaveBeenCalled();
     });
 
+    it('doesn’t count a pinned helper’s chat, which has no card here (agents-under-agents.md)', async () => {
+      const more = [agent('a1', 'Uno', 'base', 'legal'), agent('a2', 'Dos', 'base', 'legal')];
+      const helper = { ...agent('h', 'Ayudante', 'base', 'legal'), reportsToAgent: 'a1' } as Agent;
+      mockTeam.agents.items = [secretaria, cuentas, ...more, helper];
+      mockMarks.marks = [...more, helper].map((a, i) => mark(a.id, { pinnedAt: `2026-12-12T0${i}:00:00Z` }));
+      await render(<TeamBoard />);
+      await fireEvent(await screen.findByTestId('agent-finanzas'), 'longPress');
+      await fireEvent.press(screen.getByText('Fijar'));
+      expect(mockPin).toHaveBeenCalledWith({ the: 'client' }, expect.objectContaining({ pinned: true }));
+    });
+
     it('says next to the menu what went wrong, and keeps it open', async () => {
       mockUnread.mockRejectedValueOnce({ code: '42501', message: 'agent not found' });
       mockTeam.threads = [general, chatOf('r')];

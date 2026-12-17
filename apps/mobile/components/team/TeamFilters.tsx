@@ -8,17 +8,20 @@ import { useColorVars, usePalette } from '@/lib/theme';
 // (RegistryFilters.tsx): pills that share the row, the chosen ones in the accent's tint with its border, and at the
 // end a button, only an icon, with how many choices are on, which opens the rest in a sheet.
 
+/** A ring on keyboard focus, on the web (global.css, `[data-focusring]`); react-native-web draws `dataSet` as `data-*`. */
+const focusRing = { dataSet: { focusring: '' } } as object;
+
 /** One choice that is on or off. */
 export function FilterPill({ label, on, onPress, fill = false, testID }: { label: string; on: boolean; onPress: () => void; fill?: boolean; testID?: string }) {
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityState={{ selected: on }}
+      accessibilityState={{ checked: on }}
       accessibilityLabel={label}
       onPress={onPress}
-      hitSlop={{ top: 4, bottom: 4 }}
-      className={`min-h-9 flex-row items-center justify-center rounded-full border px-3 active:opacity-75 ${fill ? 'grow' : ''} ${
+      {...focusRing}
+      className={`min-h-11 flex-row items-center justify-center rounded-full border px-3 active:opacity-75 ${fill ? 'grow' : ''} ${
         on ? 'border-chat-accent bg-mine' : 'border-transparent bg-sunk'
       }`}
     >
@@ -52,10 +55,10 @@ export function TeamFilterBar({
       <Pressable
         testID="filter-more"
         accessibilityRole="button"
-        accessibilityLabel={count ? `Filtros: ${count} puestos` : 'Filtrar el equipo'}
+        accessibilityLabel={count ? `${count} ${count === 1 ? 'filtro puesto' : 'filtros puestos'}` : 'Filtrar el equipo'}
         onPress={onOpen}
-        hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-        className="h-9 w-9 items-center justify-center rounded-full bg-sunk active:opacity-75"
+        {...focusRing}
+        className="h-11 w-11 items-center justify-center rounded-full bg-sunk active:opacity-75"
       >
         <Icon icon={FunnelSimple} size={18} color={c.ink} />
         {count ? (
@@ -103,6 +106,9 @@ export function TeamFilterSheet({
 }) {
   const themed = useColorVars();
   const others = members.filter((m) => m.userId !== me);
+  const first = (name: string) => name.split(' ')[0] ?? name;
+  // Two Anas read as «De Ana López» and «De Ana Ruiz».
+  const named = (name: string) => (others.filter((m) => first(m.displayName) === first(name)).length > 1 ? name : first(name));
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={themed} className="flex-1 justify-end">
@@ -117,6 +123,7 @@ export function TeamFilterSheet({
               testID="filter-clear"
               accessibilityRole="button"
               onPress={() => onChange({ people: [], states: [], areas: [] }, 'clear')}
+              {...focusRing}
               className="min-h-11 justify-center px-2"
             >
               <Text className="text-base font-semibold text-chat-accent">Quitar</Text>
@@ -129,7 +136,7 @@ export function TeamFilterSheet({
                 <FilterPill
                   key={m.userId}
                   testID={`sheet-person-${m.userId}`}
-                  label={`De ${m.displayName.split(' ')[0]}`}
+                  label={`De ${named(m.displayName)}`}
                   on={filter.people.includes(m.userId)}
                   onPress={() => onChange({ ...filter, people: toggled(filter.people, m.userId) }, 'person')}
                 />
@@ -160,7 +167,7 @@ export function TeamFilterSheet({
               </Group>
             ) : null}
           </ScrollView>
-          <Pressable testID="filter-show" accessibilityRole="button" onPress={onClose} className="min-h-[52px] items-center justify-center rounded-full bg-accent active:opacity-80">
+          <Pressable testID="filter-show" accessibilityRole="button" onPress={onClose} {...focusRing} className="min-h-[52px] items-center justify-center rounded-full bg-accent active:opacity-80">
             <Text className="text-base font-semibold text-on-accent">{shown === 1 ? 'Ver 1 agente' : `Ver ${shown} agentes`}</Text>
           </Pressable>
         </View>

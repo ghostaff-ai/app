@@ -11,7 +11,7 @@ let mockChatError: string | null = null;
 let mockDesktop = false;
 let mockMain = false;
 let mockAgentChange: Record<string, unknown> = {};
-let mockTeamAgents: unknown[] = [];
+let mockTeamAgents: unknown[] | 'fail' = [];
 let mockParams: { id: string; thread?: string } = { id: 'a1' };
 // Signed in as Bea, whom the agent answers to, unless a test says otherwise.
 let mockMe = 'u2';
@@ -81,7 +81,10 @@ jest.mock('@ghostaff/shared/services', () => ({
     },
     listRoutines: async () => [{ id: 'r1', title: 'Cierre', paused: false, kind: 'monthly', weekdays: [], monthDay: 2, hour: 9, minute: 0 }],
     listAgentAccess: async () => access,
-    listAgents: async () => mockTeamAgents,
+    listAgents: async () => {
+      if (mockTeamAgents === 'fail') throw new Error('boom');
+      return mockTeamAgents;
+    },
     listAgentAutonomy: async () => {
       if (mockAutonomy === 'fail') throw new Error('boom');
       return mockAutonomy;
@@ -333,6 +336,15 @@ describe('the sheet’s lines', () => {
       expect(screen.queryByText('Poner a alguien a su cargo')).toBeNull();
     });
 
+    it('keeps the other lines when the team can’t be read, and says only that one is unknown', async () => {
+      mockRole = 'owner';
+      mockLevel = 'talk';
+      mockTeamAgents = 'fail';
+      await render(<AjustesDelAgente />);
+      expect(await screen.findByText('No se ha podido leer quién está a cargo de Cuentas.')).toBeOnTheScreen();
+      expect(screen.getByTestId('agent-reports-to')).toHaveTextContent(/Bea/);
+    });
+
     it('says the agent it answers to when it is a helper', async () => {
       mockRole = 'member';
       mockLevel = 'read';
@@ -348,9 +360,9 @@ describe('the sheet’s lines', () => {
       mockLevel = 'talk';
       mockTeamAgents = [{ ...agent }, correo];
       await render(<AjustesDelAgente />);
-      fireEvent.press(await screen.findByText('Correo'));
+      await fireEvent.press(await screen.findByText('Correo'));
       expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/chat/h1');
-      fireEvent.press(screen.getByText('Poner a alguien a su cargo'));
+      await fireEvent.press(screen.getByText('Poner a alguien a su cargo'));
       expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/a-su-cargo/a1');
     });
   });

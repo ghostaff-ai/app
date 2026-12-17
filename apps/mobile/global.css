@@ -86,3 +86,10 @@ textarea:focus {
   white-space: nowrap;
   pointer-events: none;
 }
+
+/* Web only: a ring on keyboard focus for what carries `dataSet={{ focusring: '' }}`
+   (components/team/TeamFilters.tsx), never on a click. */
+[data-focusring]:focus-visible {
+  outline: 2px solid var(--c-chat-accent);
+  outline-offset: 2px;
+}

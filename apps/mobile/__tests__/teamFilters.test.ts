@@ -8,6 +8,7 @@ import {
   helpersOf,
   onlyMine,
   parseTeamFilter,
+  prunedFilter,
   possibleBosses,
   teamFilterFor,
   teamTree,
@@ -44,11 +45,12 @@ describe('agentPerson', () => {
     expect(agentPerson(finanzas, byId)).toBe('alvaro');
   });
 
-  it('stops at a boss the person can’t see, and on a loop', () => {
-    expect(agentPerson(agent('x', { reportsToAgent: 'hidden' }), byId)).toBeNull();
+  it('says it can’t know past a boss the person can’t see, nor on a loop; null only for nobody', () => {
+    expect(agentPerson(agent('x', { reportsToAgent: 'hidden' }), byId)).toBeUndefined();
+    expect(agentPerson(agent('nadie'), byId)).toBeNull();
     const a = agent('a', { reportsToAgent: 'b' });
     const b = agent('b', { reportsToAgent: 'a' });
-    expect(agentPerson(a, new Map([['a', a], ['b', b]]))).toBeNull();
+    expect(agentPerson(a, new Map([['a', a], ['b', b]]))).toBeUndefined();
   });
 });
 
@@ -64,6 +66,13 @@ describe('filterCards', () => {
     expect(ids(defaultTeamFilter('alvaro'))).toEqual(['finanzas', 'viejo']);
     expect(ids({ people: [], states: [], areas: [] })).toEqual(['direccion', 'finanzas', 'viejo']);
     expect(ids({ people: ['jaime'], states: [], areas: [] })).toEqual(['direccion']);
+  });
+
+  it('lets a helper whose boss is hidden through any person filter, since whose it is can’t be known', () => {
+    const orphan = card(agent('suelto', { reportsToAgent: 'hidden' }));
+    const nobody = card(agent('nadie'));
+    const shown = filterCards([orphan, nobody], defaultTeamFilter('alvaro'), [...agents, orphan.agent, nobody.agent], now);
+    expect(shown.map((c) => c.agent.id)).toEqual(['suelto']);
   });
 
   it('matches any state within the group, and all groups together', () => {
@@ -83,6 +92,14 @@ describe('teamFilterFor', () => {
     expect(teamFilterFor(chosen, 'alvaro', cards, agents)).toBe(chosen);
     expect(teamFilterFor(null, 'alvaro', cards, agents)).toEqual(defaultTeamFilter('alvaro'));
     expect(teamFilterFor(null, 'bea', cards, agents)).toEqual({ people: [], states: [], areas: [] });
+  });
+});
+
+describe('prunedFilter', () => {
+  it('drops people and areas gone since it was saved, never the person, and no one while members are unread', () => {
+    const saved = { people: ['alvaro', 'jaime', 'gone'], states: ['waiting' as const], areas: ['legal' as const, 'finanzas' as const] };
+    expect(prunedFilter(saved, 'alvaro', ['jaime'], ['finanzas'])).toEqual({ people: ['alvaro', 'jaime'], states: ['waiting'], areas: ['finanzas'] });
+    expect(prunedFilter(saved, 'alvaro', null, ['finanzas', 'legal']).people).toEqual(['alvaro', 'jaime', 'gone']);
   });
 });
 

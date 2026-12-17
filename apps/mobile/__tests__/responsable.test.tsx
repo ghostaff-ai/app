@@ -62,7 +62,7 @@ describe('who an agent answers to', () => {
     expect(screen.queryByTestId('reports-to-agent-a1')).toBeNull();
     expect(screen.queryByTestId('reports-to-agent-legal')).toBeNull();
     expect(screen.queryByTestId('reports-to-agent-job')).toBeNull();
-    fireEvent.press(screen.getByText('Dirección'));
+    await fireEvent.press(screen.getByText('Dirección'));
     expect(mockSetBoss).toHaveBeenCalledWith({}, 'a1', 'dir');
     await waitFor(() => expect(screen.getByTestId('reports-to-agent-dir')).toHaveProp('accessibilityState', expect.objectContaining({ checked: true })));
     expect(screen.getByTestId('reports-to-u1')).toHaveProp('accessibilityState', expect.objectContaining({ checked: false }));

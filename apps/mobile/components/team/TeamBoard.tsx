@@ -22,7 +22,7 @@ import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { supabase } from '@/lib/supabase';
 import { useTabBarSpace, useTabScreenTop } from '@/lib/tabs';
 import { teamCards } from '@/lib/team/card';
-import { filterCards, type TeamFilter, teamFilterFor } from '@/lib/team/filters';
+import { filterCards, prunedFilter, type TeamFilter, teamFilterFor } from '@/lib/team/filters';
 import { useTeamFilter } from '@/lib/hooks/useTeamFilter';
 import { count } from '@/lib/usage';
 import type { UsageAttrs } from '@ghostaff/shared';
@@ -57,7 +57,7 @@ export function TeamBoard() {
   const { reload: reloadTeam, reloadThreads } = team;
   const { reload: reloadCards } = cards;
   const { reload: reloadMarks } = chatMarks;
-  const { stored, choose } = useTeamFilter(me, active?.id);
+  const { stored, loaded: filterLoaded, choose } = useTeamFilter(me, active?.id);
   const [sheet, setSheet] = useState(false);
   const [menu, setMenu] = useState<ChatMenuTarget | null>(null);
   const [menuError, setMenuError] = useState<string | null>(null);
@@ -80,10 +80,16 @@ export function TeamBoard() {
 
   const marks = chatMarks.marks;
   const all = teamCards({ agents: agents.items, threads, decisions, working, photos: cards.photos, runs: cards.runs, marks });
-  const filter = teamFilterFor(stored, me ?? '', all, agents.items);
-  // With one card or none there is nothing to filter, and no row to undo a filter with.
-  const rows = all.length > 1 ? filterCards(all, filter, agents.items) : all;
   const areas = [...new Set(all.map((r) => r.agent.department))];
+  // Who left and areas with no agent any more drop out of a saved filter (the members, once read).
+  const saved = stored && prunedFilter(stored, me ?? '', members.length ? members.map((m) => m.userId) : null, areas);
+  const filter = teamFilterFor(saved, me ?? '', all, agents.items);
+  // With one card or none there is nothing to filter, and no row to undo a filter with. Until the saved filter is
+  // read, no agent shows: never one list and then another.
+  const filtering = !!me && all.length > 1;
+  const rows = !filtering ? all : filterLoaded ? filterCards(all, filter, agents.items) : [];
+  // Only the chats with a card count toward the pins: a helper's isn't on this screen to unpin.
+  const pinnable = all.map((r) => r.agent.id);
   const onFilter = (next: TeamFilter, what: string) => {
     choose(next);
     count(active.id, 'team_filtered', { filter: what as UsageAttrs<'team_filtered'>['filter'] });
@@ -106,7 +112,7 @@ export function TeamBoard() {
     if (!menu || saving.current) return;
     const orgId = active.id;
     const agentId = menu.agentId;
-    if (a.kind === 'pin' && a.pinned && pinnedCount(marks, agents.items.map((x) => x.id)) >= MAX_PINNED_CHATS) {
+    if (a.kind === 'pin' && a.pinned && pinnedCount(marks, pinnable) >= MAX_PINNED_CHATS) {
       setMenuError(`Solo puedes fijar ${MAX_PINNED_CHATS} chats.`);
       return;
     }
@@ -175,12 +181,12 @@ export function TeamBoard() {
             />
           </View>
         ) : null}
-        {me && all.length > 1 ? (
+        {filtering && filterLoaded ? (
           <View style={desktop ? { width: '100%', padding: 6 } : undefined}>
             <TeamFilterBar filter={filter} me={me} onChange={onFilter} onOpen={() => setSheet(true)} />
           </View>
         ) : null}
-        {all.length > 1 && rows.length === 0 ? (
+        {filtering && filterLoaded && rows.length === 0 ? (
           <View testID="filters-empty" style={desktop ? { width: '100%', padding: 6 } : undefined} className="items-center gap-3 py-8">
             <Text className="text-base font-semibold text-ink">Nadie con estos filtros</Text>
             <Pressable
