@@ -1,4 +1,4 @@
--- An agent answers to another agent (20261217990000_agents_under_agents.sql): only its organisation's owners set it,
+-- An agent answers to another agent (20261218000000_agents_under_agents.sql): only its organisation's owners set it,
 -- to an agent of the same organisation, never itself or a loop; its person is its boss's, worked out; it can't be
 -- hidden from that person; a decision of its that falls due tells that person; and an agent that goes leaves its
 -- helpers to whoever it answered to.
