@@ -49,14 +49,45 @@ export async function startRoutines(chat: ChatDeps, deps: JobDeps, store: Routin
     if (await store.claim(r.id, r.lastFiredAt, now)) due.push(r);
   }
   let started = 0;
-  for (let i = 0; i < due.length; i += AT_ONCE) {
-    const batch = await Promise.allSettled(due.slice(i, i + AT_ONCE).map((r) => fire(chat, deps, store, r, now)));
-    for (const [j, b] of batch.entries()) {
-      if (b.status === 'fulfilled' && b.value) started += 1;
-      if (b.status === 'rejected') log.error('engine.routine.answer.failed', { routineId: due[i + j]?.id, error: b.reason });
-    }
+  const lanes = lanesOf(due);
+  for (let i = 0; i < lanes.length; i += AT_ONCE) {
+    await Promise.all(
+      lanes.slice(i, i + AT_ONCE).map(async (lane) => {
+        for (const r of lane) {
+          try {
+            if (await fire(chat, deps, store, r, now)) started += 1;
+          } catch (e) {
+            log.error('engine.routine.answer.failed', { routineId: r.id, error: e });
+          }
+        }
+      }),
+    );
   }
   return started;
+}
+
+/**
+ * What may answer at once: each routine on its own, but an organisation's reviews of the team one after another, in
+ * one lane. Each checks its proposals against what the reviews proposed before (teamReview.ts): side by side, as
+ * after the engine was down, each would pass the weekly cap before the others wrote theirs.
+ */
+export function lanesOf(due: Routine[]): Routine[][] {
+  const lanes: Routine[][] = [];
+  const reviews = new Map<string, Routine[]>();
+  for (const r of due) {
+    if (!r.duty) {
+      lanes.push([r]);
+      continue;
+    }
+    const lane = reviews.get(r.orgId);
+    if (lane) lane.push(r);
+    else {
+      const mine = [r];
+      reviews.set(r.orgId, mine);
+      lanes.push(mine);
+    }
+  }
+  return lanes;
 }
 
 /** One routine's hour: true when it started an answer. */
@@ -99,7 +130,7 @@ async function fire(chat: ChatDeps, deps: JobDeps, store: RoutineStore, r: Routi
  */
 async function review(chat: ChatDeps, deps: JobDeps, store: RoutineStore, r: Routine, duty: TeamDuty, agent: ChatAgent, now: Date): Promise<boolean> {
   if (!chat.team || !isMainAgent(agent)) return false;
-  const report = await chat.team.report(r.orgId, now);
+  const report = await chat.team.report(r.orgId, now, duty);
   const held = reviewHeld(duty, report);
   if (held) {
     log.info('engine.routine.review.held', { orgId: r.orgId, routineId: r.id, why: held });

@@ -3,9 +3,10 @@ import type { Routine } from '@ghostaff/shared';
 import { describe, expect, it } from 'vitest';
 import { ASK_TOOL, type AskStore } from '../src/accountAsks';
 import type { ChatAgent, ChatDeps, ChatStore, ChatThreadHead, ModelTurn, Writer } from '../src/chat';
+import { DECISION_TOOL, type DecisionOpener } from '../src/decisionAsks';
 import { BRING_TOOL, DEEP_TOOL, RUNS_TOOL } from '../src/delegation';
 import type { AgentJob, JobDeps, JobStore, RunRecord } from '../src/jobs';
-import { type RoutineStore, startRoutines } from '../src/routines';
+import { lanesOf, type RoutineStore, startRoutines } from '../src/routines';
 import { composePrompt, type RunnerAgent, type RunnerStore } from '../src/runner';
 import { type PastProposal, type TeamReport, type TeamStore } from '../src/teamReview';
 import { type AgentTools, NO_TOOLS } from '../src/tools';
@@ -492,11 +493,13 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
     credit: { weeks: [], agents: [] },
   });
   const withDireccion = (r: TeamReport): TeamReport => ({ ...r, agents: [{ ...r.agents[0]!, id: DIRECCION, name: 'Dirección', day: { done: 0, failed: 0, skipped: 0 } }, ...r.agents] });
-  const store = (report: TeamReport, past: PastProposal[] = []): TeamStore & { asked: string[] } => {
+  const store = (report: TeamReport, past: PastProposal[] = []): TeamStore & { asked: string[]; duties: Array<string | undefined> } => {
     const asked: string[] = [];
+    const duties: Array<string | undefined> = [];
     return {
       asked,
-      report: async (orgId) => (asked.push(orgId), report),
+      duties,
+      report: async (orgId, _now, duty) => (asked.push(orgId), duties.push(duty), report),
       proposals: async () => past,
     };
   };
@@ -534,6 +537,15 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
     expect(t.launched).toEqual([]);
   });
 
+  it('looks at the team\'s shape monthly, reading it for that review alone (agents-under-agents.md, decision 12)', async () => {
+    const shape = routine({ id: '50000000-0000-0000-0000-0000000000s1', agentId: DIRECCION, createdBy: null, duty: 'team_shape', title: 'Repaso mensual de la forma del equipo', instruction: 'Mira la forma del equipo.' });
+    const team = store(withDireccion(health(0)));
+    const t = setup({ routines: [shape], team, orgReader: engineClient });
+    expect(await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9)).toBe(1);
+    expect(team.duties).toEqual(['team_shape']);
+    expect(t.asked[0]!.messages.at(-1)!.content).toContain('repaso mensual de la forma del equipo');
+  });
+
   it('is only the main agent\'s', async () => {
     const team = store(health(1));
     const t = setup({ routines: [{ ...daily, agentId: FINANZAS }], team, orgReader: engineClient });
@@ -563,6 +575,108 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
     await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
     expect(out).toMatchObject({ isError: true, content: expect.stringContaining('2 propuestas esta semana') });
     expect(t.proposed).toEqual([]);
+  });
+
+  it('answers an organisation\'s reviews one after another, so each sees what the one before proposed; other routines side by side', async () => {
+    let now = 0;
+    let most = 0;
+    const t = setup({
+      routines: [daily, { ...weekly, weekdays: [5] }, routine()],
+      team: store(withDireccion(health(1))),
+      orgReader: engineClient,
+      act: async (req) => {
+        const review = String(req.messages.at(-1)!.content).includes('repaso');
+        if (review) most = Math.max(most, ++now);
+        await new Promise((r) => setTimeout(r, 5));
+        if (review) now -= 1;
+      },
+    });
+    expect(await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9)).toBe(3);
+    expect(most).toBe(1);
+    expect(lanesOf([daily, routine(), { ...weekly, weekdays: [5] }, { ...daily, id: 'otra', orgId: 'otra-org' }]).map((l) => l.map((r) => r.id))).toEqual([
+      [daily.id, weekly.id],
+      [routine().id],
+      ['otra'],
+    ]);
+  });
+
+  it('holds two decisions asked at once in one review to the cap: only one opens', async () => {
+    const opened: string[] = [];
+    const decisions: DecisionOpener = {
+      open: async (a) => {
+        await new Promise((r) => setTimeout(r, 5));
+        opened.push(a.base);
+        return { decisionId: `d${opened.length}`, recordId: `r${opened.length}` };
+      },
+      briefs: async () => new Map(),
+      withdraw: async () => 'not-found',
+    };
+    const past: PastProposal[] = [{ tool: 'settings_remove_agent', input: { agent_id: 'a0' }, label: 'x', status: 'done', createdAt: new Date(friday9.getTime() - 86_400_000).toISOString(), decidedAt: null }];
+    const team = store(withDireccion(health(0)), past);
+    // What the reviews proposed is read from the store: a decision opened is there for the next check.
+    team.proposals = async () => [...past, ...opened.map((base) => ({ tool: DECISION_TOOL, input: { tipo: 'x', pregunta: base }, label: base, status: 'pending' as const, createdAt: friday9.toISOString(), decidedAt: null }))];
+    const outs: Array<{ isError?: boolean }> = [];
+    const shape = routine({ id: '50000000-0000-0000-0000-0000000000s1', agentId: DIRECCION, createdBy: null, duty: 'team_shape', title: 'Repaso mensual', instruction: 'Mira la forma.' });
+    const ask = (pregunta: string) => ({ pregunta, contexto: 'c', tipo: 'forma-del-equipo', recomienda: 'Sí' });
+    const t = setup({
+      routines: [shape],
+      team,
+      orgReader: engineClient,
+      act: async (req) => {
+        outs.push(...(await Promise.all([req.tools.run(DECISION_TOOL, ask('¿Juntamos Correo?')), req.tools.run(DECISION_TOOL, ask('¿Juntamos Legal?'))])));
+      },
+    });
+    t.chatDeps.now = () => friday9.getTime();
+    t.chatDeps.decisions = decisions;
+    await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
+    expect(opened).toHaveLength(1);
+    expect(outs.map((o) => !!o.isError).sort()).toEqual([false, true]);
+  });
+
+  it('holds a decision it asks as one of its proposals: refused past the cap, never taken alone, kept though it says SIN NOVEDAD', async () => {
+    const opened: string[] = [];
+    const decisions: DecisionOpener = {
+      open: async (a) => (opened.push(a.messageId), { decisionId: `d${opened.length}`, recordId: `r${opened.length}` }),
+      briefs: async () => new Map(),
+      withdraw: async () => 'not-found',
+    };
+    const ask = { pregunta: '¿Juntamos Correo con Dirección?', contexto: 'Leen lo mismo.', tipo: 'forma-del-equipo', recomienda: 'Sí' };
+    const past = (n: number): PastProposal[] =>
+      Array.from({ length: n }, (_, i) => ({ tool: 'settings_remove_agent', input: { agent_id: `a${i}` }, label: 'x', status: 'done', createdAt: new Date(friday9.getTime() - 86_400_000).toISOString(), decidedAt: null }));
+    const shape = routine({ id: '50000000-0000-0000-0000-0000000000s1', agentId: DIRECCION, createdBy: null, duty: 'team_shape', title: 'Repaso mensual de la forma del equipo', instruction: 'Mira la forma del equipo.' });
+    const turn = (previous: PastProposal[]) => {
+      let out: { content: unknown; isError?: boolean } | undefined;
+      const t = setup({
+        routines: [shape],
+        team: store(withDireccion(health(0)), previous),
+        orgReader: engineClient,
+        says: 'SIN NOVEDAD',
+        act: async (req) => {
+          out = await req.tools.run(DECISION_TOOL, ask);
+        },
+      });
+      t.chatDeps.now = () => friday9.getTime();
+      t.chatDeps.decisions = decisions;
+      // An owner let Dirección decide this class alone: a review still waits for a person.
+      t.chatDeps.autonomy = { levels: async () => [{ kind: 'decision:forma-del-equipo', level: 'alone' }] };
+      return { t, out: () => out };
+    };
+
+    const capped = turn(past(2));
+    await startRoutines(capped.t.chatDeps, capped.t.jobDeps, capped.t.store, friday9);
+    expect(capped.out()).toMatchObject({ isError: true, content: expect.stringContaining('2 propuestas esta semana') });
+    expect(opened).toEqual([]);
+
+    const rejected = turn([{ tool: DECISION_TOOL, input: { tipo: 'forma-del-equipo', pregunta: '¿Juntamos Correo con Dirección?' }, label: 'x', status: 'rejected', createdAt: '2026-11-01T00:00:00Z', decidedAt: '2026-11-02T00:00:00Z' }]);
+    await startRoutines(rejected.t.chatDeps, rejected.t.jobDeps, rejected.t.store, friday9);
+    expect(rejected.out()).toMatchObject({ isError: true, content: expect.stringContaining('la rechazaron') });
+    expect(opened).toEqual([]);
+
+    const fine = turn(past(1));
+    await startRoutines(fine.t.chatDeps, fine.t.jobDeps, fine.t.store, friday9);
+    expect(opened).toEqual(['reply-1']);
+    expect(fine.out()).toMatchObject({ isError: false, content: expect.stringContaining('no actúes hasta que la tengas') });
+    expect(fine.t.deleted).toEqual([]);
   });
 
   it('may not raise what an agent decides alone past the step its streak earned', async () => {

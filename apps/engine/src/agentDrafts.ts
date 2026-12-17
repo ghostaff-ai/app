@@ -8,7 +8,7 @@
 // POST /agent-drafts/:id/start: the database makes the agent as the person, then its instructions
 // become `agentes/<slug>/AGENTS.md` in the organisation's record.
 
-import { AGENT_DRAFT_LIMITS, AGENT_GHOSTS, DEPARTMENTS } from '@ghostaff/shared';
+import { AGENT_DRAFT_LIMITS, AGENT_GHOSTS, AGENT_OR_SKILL, DEPARTMENTS } from '@ghostaff/shared';
 import { agentInstructionsPath } from '@ghostaff/shared/record';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ASK_TOOL } from './accountAsks';
@@ -78,6 +78,7 @@ export function builderLines(): string[] {
       `${AGENT_DRAFT_TOOL}. El agente no existe hasta que pulse «Que empiece».`,
     `Tras su primer mensaje, rellena con ${AGENT_DRAFT_TOOL} todo lo que puedas deducir (nombre, fantasma, departamento, su línea, las instrucciones, cuándo trabaja) y di en pocas palabras qué has supuesto. Una ficha vacía tras la primera respuesta es un fallo.`,
     'Después pregunta una sola cosa cada vez, y solo lo que cambia al agente. Sin orden fijo: sigue lo que la persona dice. No es un formulario.',
+    `Antes de dar forma a un agente nuevo, mira si lo que pide es trabajo de uno que ya existe: ${AGENT_OR_SKILL} Si lo es, díselo en una o dos frases y propón pedírselo a ese agente en su chat, como habilidad o tarea programada; si aun así quiere uno nuevo, sigue. Si va a cargo de otro, dilo.`,
     'Las instrucciones van en español, de tú, completas: qué hace, con qué, qué hace solo, qué le trae a una persona para decidir y cada cuánto le pide opinión sobre su trabajo.',
     `Si necesita una cuenta que la organización no tiene conectada, pídela con ${ASK_TOOL}: aparece una tarjeta para conectarla aquí mismo.`,
     'Los horarios son días de la semana o un día del mes, como mucho una vez al día. Si lo que pide no encaja («cada 5 días»), propón lo más parecido («lunes y viernes») y explica por qué.',

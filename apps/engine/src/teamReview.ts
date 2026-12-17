@@ -1,25 +1,29 @@
-// Dirección looks after the team (docs/plans/ongoing/agent-sheet.md, slice 3). Every main agent has two
-// routines that are the organisation's (`agent_routines.duty`): a short daily check and a weekly look at the
-// team's shape. When one fires, the engine reads how each agent is doing from the database (its runs, what
+// Dirección looks after the team (docs/plans/ongoing/agent-sheet.md, slice 3). Every main agent has three
+// routines that are the organisation's (`agent_routines.duty`): a short daily check, a weekly look at how the team
+// worked, and a monthly look at its shape (agents-under-agents.md, decision 12: who answers to whom, what merges into
+// a skill, what splits, goes or needs a new definition, by the rule in AGENT_OR_SKILL). When one fires, the engine reads how each agent is doing from the database (its runs, what
 // failed, the fires its timetable skipped, the decisions waiting for a person, who it answers to) and the
 // state of the organisation's AI accounts, and gives that to Dirección in its chat. It proposes with the
 // settings tools, in the members-only view of a turn nobody asked for (agent-settings.md, decision 8), so its
 // cards reach the owners' Decisiones.
 //
 // The engine keeps the promises, not the prompt: a quiet day costs no turn at all (worthADailyTurn); at most
-// TEAM_PROPOSALS_PER_WEEK proposals a week between both reviews; and a proposal an owner said no to is never
-// made again as it was within NO_AGAIN_DAYS (proposalRefusal). The memory is the reviews' own action cards
-// (team_review_proposals): what each proposed and what became of it, kept where approving writes it. It may
-// raise how much an agent decides alone only by the one step a streak of OKs earned (unearnedRaise).
+// TEAM_PROPOSALS_PER_WEEK proposals a week between the reviews; and a proposal an owner said no to is never
+// made again as it was within NO_AGAIN_DAYS (proposalRefusal). The memory is the reviews' own action cards and the
+// decisions they opened (team_review_proposals): what each proposed and what became of it, kept where approving or
+// answering writes it. It may raise how much an agent decides alone only by the one step a streak of OKs earned
+// (unearnedRaise).
 
-import { AUTONOMY_NAMES, autonomyLevel, type AutonomyLevel, describeSchedule, estimateCostUsd, nextLevel, type TeamDuty } from '@ghostaff/shared';
+import { kebab } from '@ghostaff/shared/record';
+import { AGENT_OR_SKILL, AUTONOMY_NAMES, autonomyLevel, type AutonomyLevel, describeSchedule, describeWhen, estimateCostUsd, nextLevel, type TeamDuty, type Weekday } from '@ghostaff/shared';
 import { AUTONOMY_STREAK } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { DECISION_TOOL } from './decisionAsks';
 import { firedBetween } from './runner';
 import { sameState } from './settings';
 import { type PhotoState, type WidgetNeed, widgetNeed, type WidgetsNow, widgetsNow } from './widgetCare';
 
-/** At most this many proposals a week between both reviews (agent-sheet.md, decision 6). */
+/** At most this many proposals a week between the reviews (agent-sheet.md, decision 6). */
 export const TEAM_PROPOSALS_PER_WEEK = 2;
 
 /** A proposal said no to is not made again, as it was, for this long: after it, enough has changed to ask again. */
@@ -87,7 +91,8 @@ export interface PastProposal {
   tool: string;
   input: Record<string, unknown>;
   label: string;
-  status: 'pending' | 'running' | 'done' | 'failed' | 'rejected';
+  /** A card's, or a decision's: `withdrawn` when the agent took it back unanswered, `rejected` when people said no or picked another option. */
+  status: 'pending' | 'running' | 'done' | 'failed' | 'rejected' | 'withdrawn';
   createdAt: string;
   decidedAt: string | null;
 }
@@ -136,8 +141,45 @@ export interface Credit {
   agents: AgentCredit[];
 }
 
+/**
+ * What the monthly look at the team's shape reads of one agent, besides its health (agents-under-agents.md,
+ * decision 12): what it is, what it may reach, when it works, whom it answers to, and what came of its work and its
+ * questions in SHAPE_DAYS.
+ */
+export interface AgentShape {
+  id: string;
+  name: string;
+  /** Its job in one or two sentences, as its card shows it. */
+  description: string | null;
+  /** The start of its instructions (`agents.task`, the record's `agentes/<slug>/AGENTS.md`), and how long they are. */
+  instructions: { start: string; length: number } | null;
+  /** The organisation's keys it gets, by name; the connected accounts it may use (null: every one); Google. */
+  keys: string[];
+  accounts: string[] | null;
+  google: string;
+  /** Its own timetable in words, and its scheduled tasks. */
+  timetable: string | null;
+  routines: Array<{ title: string; when: string; paused: boolean }>;
+  /** The person it answers to, or its boss when it is a helper; and its helpers, by name. */
+  answersTo: { person: string } | { agent: string } | null;
+  helpers: string[];
+  /** Its runs in SHAPE_DAYS, and how many told people something, opened a decision or pushed code. */
+  runs: number;
+  useful: number;
+  /** Its decisions in SHAPE_DAYS: asked, answered, and answered against what it recommended (a no, another option, or words). */
+  decisions: { asked: number; answered: number; against: number };
+}
+
+/** How far back the look at the team's shape reads runs and decisions. */
+export const SHAPE_DAYS = 30;
+
+/** How much of each agent's instructions the look at the team's shape reads. */
+const INSTRUCTIONS_START = 1500;
+
 export interface TeamReport {
   agents: AgentHealth[];
+  /** Only for the look at the team's shape (`team_shape`): each agent every member sees, as AgentShape says. */
+  shape?: AgentShape[];
   /** Legacy jobs without their row seen in the last seven days; `times` counts attempts, retries included. */
   strays: StrayJob[];
   aiAccounts: AiAccountHealth[];
@@ -148,7 +190,8 @@ export interface TeamReport {
 
 /** The database as the reviews need it (service role). */
 export interface TeamStore {
-  report(orgId: string, now: Date): Promise<TeamReport>;
+  /** `duty` says which review reads it: only `team_shape` reads the team's shape. */
+  report(orgId: string, now: Date, duty?: TeamDuty): Promise<TeamReport>;
   proposals(orgId: string, since: Date): Promise<PastProposal[]>;
 }
 
@@ -174,7 +217,7 @@ const ROUTINE_HOLDS = ['busy', 'ci_busy'];
  */
 export function reviewHeld(duty: TeamDuty, r: TeamReport): string | null {
   if (!r.aiAccounts.some((x) => x.status === 'ok')) return 'no_ai_account';
-  if (duty === 'team_weekly' && r.agents.length <= 1) return 'no_team';
+  if ((duty === 'team_weekly' || duty === 'team_shape') && r.agents.length <= 1) return 'no_team';
   if (duty === 'team_daily' && !worthADailyTurn(r)) return 'quiet';
   return null;
 }
@@ -197,6 +240,8 @@ export function proposalRefusal(past: PastProposal[], tool: string, input: Recor
 export function subjectOf(tool: string, input: Record<string, unknown>): Record<string, unknown> {
   if (tool === 'settings_create_agent') return { department: input.department ?? null };
   if (tool === AUTONOMY_TOOL) return { agent_id: input.agent_id ?? null, kind: input.kind ?? null };
+  // A decision has no ids: its class and its question, as the record writes them, so «¿Juntamos X?» is the same one.
+  if (tool === DECISION_TOOL) return { tipo: kebab(String(input.tipo ?? ''), 40), pregunta: kebab(String(input.pregunta ?? ''), 300) };
   const ids = Object.entries(input).filter(([k]) => k.endsWith('_id'));
   return ids.length ? Object.fromEntries(ids) : input;
 }
@@ -239,22 +284,29 @@ const DAILY = [
 
 const WEEKLY = [
   'Es tu repaso semanal del equipo: te lo lanza tu horario y nadie está esperando delante.',
-  'Mira la forma del equipo: si conviene añadir, juntar o quitar un agente, darle más trabajo a uno, o cambiar a quién responde o cuándo trabaja.',
+  'Mira cómo ha trabajado: si a un agente le conviene más trabajo o menos, o cambiar cuándo trabaja. La forma del equipo (añadir, juntar, separar o quitar un agente, quién va a cargo de quién, redefinir uno) es de tu repaso mensual: aquí solo lo que no pueda esperar a él.',
   STRAYS_LINE,
   'Mira también el crédito de las suscripciones de Claude, en credit: weeks es cuánto se usó de cada semana (over: ya se renovó, y lo que faltaba hasta el 100% se perdió; si hours_before_reset es alto, esa cifra se queda corta), y agents, qué gastó cada agente en 7 días (usd es a precio de lista: sirve para comparar, nadie lo paga) y cuántas de sus ejecuciones dejaron algo (useful). Cuéntalo en dos o tres líneas solo si se perdió más del 20% de una semana, si una cuenta se agotó días antes de renovarse, o si un agente gasta mucho y casi nunca deja nada. Entonces propón una cosa: dar o quitar turnos extra (settings_agent_fills_spare) al agente que mejor o peor los aprovecha, o espaciar su horario. Que sobre crédito sin buen trabajo pendiente no es un problema: no propongas trabajo de relleno.',
   WIDGETS_LINE,
-  'Un encargo va a un agente que ya existe, salvo que (a) lea texto de desconocidos (correo, comentarios, la web) y el otro guarde datos privados o actúe fuera, (b) responda de otro resultado, casi siempre ante otra persona, o (c) su oficio e instrucciones estorben al otro. Junta dos cuando leen lo mismo para las mismas personas, o cuando nadie sabe decir en una frase a cuál pedirle qué.',
   `Si un agente tiene algo en earned_autonomy, las últimas ${AUTONOMY_STREAK} veces que una persona le contestó en eso dijo que sí (said) sin corregirle nada: propón con settings_agent_autonomy que decida un paso más solo, con su kind y el level de next_level, y da esa cifra como motivo. Solo ese paso, y no si esta semana ha fallado en algo que lo desaconseje. Una decisión de importancia alta sigue esperando a una persona.`,
+];
+
+const SHAPE = [
+  'Es tu repaso mensual de la forma del equipo: te lo lanza tu horario y nadie está esperando delante.',
+  `Mira cada agente en shape (qué hace, sus instrucciones, qué alcanza, cuándo trabaja, ante quién responde, sus ayudantes, qué dejaron sus ejecuciones y cuántas veces las personas le contestaron en contra de lo que recomendaba en ${SHAPE_DAYS} días) y aplica esta regla: ${AGENT_OR_SKILL}`,
+  'Propón, cada cosa con su prueba (la cifra, el permiso o la frase de sus instrucciones que lo muestra): que un agente vaya a cargo de otro (settings_agent_reports_to con boss_agent_id) o vuelva a responder ante una persona (con user_id); juntar dos en uno, pasando uno a habilidad o tarea programada del otro; separar uno; quitar uno que no deja nada; o reescribir la descripción o las instrucciones de uno que no hace lo que dicen.',
+  'Lo que tiene herramienta va con ella: quién va a cargo de quién con settings_agent_reports_to, quitar un agente con settings_remove_agent, y el agente nuevo de una separación con settings_create_agent (lo que se lleva del otro, dilo en tu mensaje). Lo que no tiene herramienta (juntar dos en uno, reescribir la descripción o las instrucciones de uno) como una sola decisión para quien es propietario con pedir_decision, que diga el equipo como está y como quedaría, con bloques si caben.',
+  'Que un agente responda a menudo en contra de lo que recomendaba no es motivo para quitarlo: es que esas decisiones son de una persona.',
 ];
 
 /** What the engine tells Dirección when one of its reviews fires, after the conversation. */
 export function dutyLine(duty: TeamDuty, instruction: string, report: TeamReport, stamp: string, nothingNew: string): string {
   return [
     `(Ghostaff, ${stamp}:`,
-    ...(duty === 'team_daily' ? DAILY : WEEKLY),
+    ...(duty === 'team_daily' ? DAILY : duty === 'team_shape' ? SHAPE : WEEKLY),
     `Lo que te pidieron para este repaso: ${instruction}`,
     `Cómo va el equipo, leído ahora de Ghostaff (solo los agentes que ve todo el equipo; semana = últimos 7 días): ${JSON.stringify(reportForModel(report, duty))}`,
-    `Si hace falta cambiar algo, propónlo con las herramientas settings_ (mira antes settings_read): cada propuesta con su motivo en tu mensaje, como mucho ${TEAM_PROPOSALS_PER_WEEK} a la semana entre los dos repasos, y nunca una que ya rechazaron (en recent_proposals ves qué pasó con las tuyas). Lo que no sea configuración, dilo en el mensaje.`,
+    `Si hace falta cambiar algo, propónlo con las herramientas settings_ (mira antes settings_read): cada propuesta con su motivo en tu mensaje, como mucho ${TEAM_PROPOSALS_PER_WEEK} a la semana entre los repasos, contando las decisiones que pides con ${DECISION_TOOL}, y nunca una que ya rechazaron (en recent_proposals ves qué pasó con las tuyas). ${duty === 'team_shape' ? `Lo que no sea configuración, con ${DECISION_TOOL} como arriba.` : 'Lo que no sea configuración, dilo en el mensaje.'}`,
     `Si no hay nada que merezca la atención de una persona, contesta exactamente ${nothingNew}, sin nada más.)`,
   ].join(' ');
 }
@@ -281,6 +333,25 @@ function reportForModel(r: TeamReport, duty: TeamDuty) {
         ? { earned_autonomy: a.earned.map((e) => ({ kind: e.kind, name: e.title, said: e.yes, level_now: e.level ? AUTONOMY_NAMES[e.level] : 'sin elegir', next_level: e.next, next_level_means: AUTONOMY_NAMES[e.next] })) }
         : {}),
     })),
+    ...(duty === 'team_shape' && r.shape
+      ? {
+          shape: r.shape.map((a) => ({
+            id: a.id,
+            name: a.name,
+            description: a.description,
+            instructions: a.instructions ? { start: a.instructions.start, characters: a.instructions.length } : null,
+            keys: a.keys,
+            accounts: a.accounts ?? 'todas',
+            google: a.google,
+            timetable: a.timetable,
+            scheduled_tasks: a.routines,
+            answers_to: a.answersTo,
+            helpers: a.helpers,
+            [`runs_${SHAPE_DAYS}d`]: { total: a.runs, left_something: a.useful },
+            [`decisions_${SHAPE_DAYS}d`]: { asked: a.decisions.asked, answered: a.decisions.answered, against_its_recommendation: a.decisions.against },
+          })),
+        }
+      : {}),
     ai_accounts: r.aiAccounts,
     ...(duty === 'team_weekly'
       ? {
@@ -402,13 +473,123 @@ export function creditFrom(
   };
 }
 
+interface ShapeAgentRow {
+  id: string;
+  name: string;
+  description: string | null;
+  task: string | null;
+  secrets: Record<string, string> | null;
+  accounts: string[] | null;
+  google_access: string | null;
+  schedule: string | null;
+  reports_to: string | null;
+  reports_to_agent: string | null;
+}
+
+interface ShapeRoutineRow {
+  agent_id: string;
+  title: string;
+  kind: 'days' | 'monthly';
+  weekdays: number[];
+  month_day: number | null;
+  hour: number;
+  minute: number;
+  paused: boolean;
+}
+
+interface ShapeDecisionRow {
+  agent_id: string | null;
+  answer: string | null;
+  answer_option: string | null;
+  recommended_option: string | null;
+  answer_note: string | null;
+  answer_text: string | null;
+}
+
+/** A decision answered against what its agent recommended: a no, another option, or the person's own words. */
+export function againstItsAgent(d: ShapeDecisionRow): boolean {
+  if (d.answer === null) return false;
+  if (d.answer === 'no' || d.answer === 'nota') return true;
+  if (d.answer_note?.trim() || d.answer_text?.trim()) return true;
+  return !!d.answer_option && !!d.recommended_option && d.answer_option !== d.recommended_option;
+}
+
+/** The team's shape from its rows (agents-under-agents.md, decision 12): only the agents every member sees. */
+export function shapeFrom(
+  agents: ShapeAgentRow[],
+  seen: Set<string>,
+  people: Map<string, string>,
+  routines: ShapeRoutineRow[],
+  runs: Array<{ agent_id: string; runs: number; useful: number }>,
+  decisions: ShapeDecisionRow[],
+): AgentShape[] {
+  const nameOf = new Map(agents.map((a) => [a.id, a.name]));
+  return agents
+    .filter((a) => seen.has(a.id))
+    .map((a) => {
+      const mine = decisions.filter((d) => d.agent_id === a.id);
+      const ran = runs.filter((r) => r.agent_id === a.id);
+      const task = a.task?.trim() ?? '';
+      return {
+        id: a.id,
+        name: a.name,
+        description: a.description,
+        instructions: task ? { start: task.slice(0, INSTRUCTIONS_START), length: task.length } : null,
+        // The organisation's keys it uses (settings_agent_keys), not the names it reads them under.
+        keys: [...new Set(Object.values(a.secrets ?? {}))].sort(),
+        accounts: a.accounts,
+        google: a.google_access ?? 'off',
+        timetable: a.schedule ? (describeSchedule(a.schedule) ?? a.schedule) : null,
+        routines: routines
+          .filter((r) => r.agent_id === a.id)
+          .map((r) => ({
+            title: r.title,
+            when: describeWhen({ kind: r.kind, weekdays: r.weekdays as Weekday[], monthDay: r.month_day, hour: r.hour, minute: r.minute }),
+            paused: r.paused,
+          })),
+        answersTo: a.reports_to_agent
+          ? { agent: (seen.has(a.reports_to_agent) && nameOf.get(a.reports_to_agent)) || 'otro agente' }
+          : a.reports_to && people.has(a.reports_to)
+            ? { person: people.get(a.reports_to)! }
+            : null,
+        // As everything here, only the helpers every member sees: the review is read by the whole team.
+        helpers: agents.filter((h) => h.reports_to_agent === a.id && seen.has(h.id)).map((h) => h.name),
+        runs: ran.reduce((n, r) => n + Number(r.runs), 0),
+        useful: ran.reduce((n, r) => n + Number(r.useful), 0),
+        decisions: { asked: mine.length, answered: mine.filter((d) => d.answer !== null).length, against: mine.filter(againstItsAgent).length },
+      };
+    });
+}
+
 /** How many weeks of each subscription the review reads. */
 const CREDIT_WEEKS = 4;
+
+/** What the look at the team's shape reads from the database (service role). */
+async function shapeOf(admin: SupabaseClient, orgId: string, now: Date, seen: Set<string>, people: Map<string, string>): Promise<AgentShape[]> {
+  const since = new Date(now.getTime() - SHAPE_DAYS * DAY_MS);
+  const [agents, routines, runs, decisions] = await Promise.all([
+    admin.from('agents').select('id, name, description, task, secrets, accounts, google_access, schedule, reports_to, reports_to_agent').eq('org_id', orgId).order('created_at').then(check),
+    admin.from('agent_routines').select('agent_id, title, kind, weekdays, month_day, hour, minute, paused').eq('org_id', orgId).is('duty', null).is('check_in', null).then(check),
+    admin.rpc('ai_run_outcomes', { target_org: orgId, since: since.toISOString() }).then((r) => (check(r) ?? []) as Array<{ agent_id: string; runs: number; useful: number }>),
+    admin
+      .from('decisions')
+      .select('agent_id, answer, answer_option, recommended_option, answer_note, answer_text')
+      .eq('org_id', orgId)
+      .not('agent_id', 'is', null)
+      .gte('created_on', since.toISOString().slice(0, 10))
+      // One the agent withdrew unanswered was not asked of anyone.
+      .or('answer.not.is.null,closed_at.is.null')
+      .order('created_on', { ascending: false })
+      .limit(5000)
+      .then(check),
+  ]);
+  return shapeFrom((agents ?? []) as ShapeAgentRow[], seen, people, (routines ?? []) as ShapeRoutineRow[], runs, (decisions ?? []) as ShapeDecisionRow[]);
+}
 
 /** The TeamStore over Supabase with the service role. */
 export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
   const store: TeamStore = {
-    async report(orgId, now) {
+    async report(orgId, now, duty) {
       const weekAgo = new Date(now.getTime() - 7 * DAY_MS).toISOString();
       const dayAgo = now.getTime() - DAY_MS;
       const [seen, agents, members, runs, decisions, accounts, proposals, strays, streaks, weeks, spend, outcomes, photos] = await Promise.all([
@@ -489,9 +670,11 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
           };
         });
       const accountRows = (accounts ?? []) as Array<{ id: string; provider: string; hint: string; label: string | null; status: string; status_reason: string | null; limits: unknown }>;
+      const shape = duty === 'team_shape' ? await shapeOf(admin, orgId, now, seen, names) : undefined;
       const accountName = (c: { provider: string; hint: string; label: string | null }) => c.label ?? `${c.provider} (${c.hint})`;
       return {
         agents: health,
+        ...(shape ? { shape } : {}),
         strays: strayRows
           .filter((x) => !named.has(x.identity))
           .map((x) => ({ slug: x.slug, alreadyInGhostaff: !!x.slug && slugs.has(x.slug), account: x.identity, lastSeenAt: x.last_seen_at, times: x.times })),

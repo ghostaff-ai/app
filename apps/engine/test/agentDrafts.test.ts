@@ -1,10 +1,11 @@
 // «Que empiece» and the main agent's draft tool (agentDrafts.ts, agent-builder.md slice 2), with the
 // database faked; agentDrafts.db.test.ts holds them to the real one.
 
+import { AGENT_OR_SKILL } from '@ghostaff/shared';
 import { DATABASE_FUNCTIONS } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { AGENT_DRAFT_TOOL, draftSummary, draftTools, startDraft } from '../src/agentDrafts';
+import { AGENT_DRAFT_TOOL, builderLines, draftSummary, draftTools, startDraft } from '../src/agentDrafts';
 import type { RecordRepo } from '../src/recordSync';
 
 const DRAFT = '40000000-0000-0000-0000-000000000001';
@@ -104,5 +105,13 @@ describe('«Que empiece»', () => {
     await expect(startDraft(as('P0002'), 'ana', 't', DRAFT)).rejects.toMatchObject({ status: 404 });
     await expect(startDraft(as('42501'), 'ana', 't', DRAFT)).rejects.toMatchObject({ status: 403 });
     await expect(startDraft(as('22023'), 'ana', 't', 'not-a-uuid')).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe('the builder (agents-under-agents.md, decision 7)', () => {
+  it('first looks whether the work belongs to an agent that exists, by the rule', () => {
+    const lines = builderLines().join('\n');
+    expect(lines).toContain(AGENT_OR_SKILL);
+    expect(lines).toContain('como habilidad o tarea programada');
   });
 });

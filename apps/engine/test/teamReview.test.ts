@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { type AgentHealth, creditFrom, dutyLine, type PastProposal, proposalRefusal, reviewHeld, type TeamReport, unearnedRaise, worthADailyTurn } from '../src/teamReview';
+import { AGENT_OR_SKILL } from '@ghostaff/shared';
+import { type AgentHealth, type AgentShape, againstItsAgent, creditFrom, dutyLine, type PastProposal, proposalRefusal, reviewHeld, shapeFrom, type TeamReport, unearnedRaise, worthADailyTurn } from '../src/teamReview';
 
 const quiet: AgentHealth = {
   id: 'a1',
@@ -95,6 +96,14 @@ describe('what the reviews may propose', () => {
     expect(proposalRefusal([agent], 'settings_create_agent', { name: 'Cuentas', department: 'finanzas' }, now)).toBeNull();
   });
 
+  it('knows a decision it asked by its class and question, however it is written; one it withdrew is not a no', () => {
+    const asked = { tipo: 'forma-del-equipo', pregunta: '¿Juntamos Correo con Dirección?' };
+    const no = proposal({ tool: 'pedir_decision', input: asked, status: 'rejected', createdAt: '2026-11-01T08:30:00Z' });
+    expect(proposalRefusal([no], 'pedir_decision', { tipo: 'Forma del equipo', pregunta: '¿juntamos correo con direccion?', contexto: 'otro' }, now)).toMatch(/rechazaron/);
+    expect(proposalRefusal([no], 'pedir_decision', { tipo: 'forma-del-equipo', pregunta: '¿Separamos Redes?' }, now)).toBeNull();
+    expect(proposalRefusal([{ ...no, status: 'withdrawn' }], 'pedir_decision', { ...asked }, now)).toBeNull();
+  });
+
   it('takes each kind of thing an agent decides alone for a proposal of its own, whatever the level', () => {
     const past = [proposal({ tool: 'settings_agent_autonomy', input: { agent_id: 'a1', kind: 'tray:piezas', level: 'veto' }, status: 'rejected', createdAt: '2026-11-01T08:30:00Z' })];
     expect(proposalRefusal(past, 'settings_agent_autonomy', { agent_id: 'a1', kind: 'tray:piezas', level: 'alone' }, now)).toMatch(/rechazaron/);
@@ -187,8 +196,92 @@ describe('what Dirección is told', () => {
     expect(dutyLine('team_daily', 'x', { ...report([quiet]), credit }, '14/12', 'SIN NOVEDAD')).not.toContain('"credit"');
   });
 
-  it('gives the weekly review the rule for how granular agents should be', () => {
-    expect(dutyLine('team_weekly', 'x', report([quiet]), '12/12', 'SIN NOVEDAD')).toContain('Junta dos cuando leen lo mismo');
+  it('leaves the team’s shape to the monthly look, which has the rule for how granular agents should be', () => {
+    const weekly = dutyLine('team_weekly', 'x', report([quiet]), '12/12', 'SIN NOVEDAD');
+    expect(weekly).not.toContain(AGENT_OR_SKILL);
+    expect(weekly).toContain('es de tu repaso mensual');
+    expect(dutyLine('team_shape', 'x', report([quiet]), '12/12', 'SIN NOVEDAD')).toContain(AGENT_OR_SKILL);
+  });
+
+  it('sends what has a tool through it, and only what has none as a decision (rule 6)', () => {
+    const line = dutyLine('team_shape', 'x', report([quiet]), '12/12', 'SIN NOVEDAD');
+    expect(line).toContain('quitar un agente con settings_remove_agent');
+    expect(line).toContain('el agente nuevo de una separación con settings_create_agent');
+    expect(line).toContain('Lo que no tiene herramienta (juntar dos en uno, reescribir la descripción o las instrucciones de uno) como una sola decisión');
+    expect(line).not.toContain('Lo que no sea configuración, dilo en el mensaje');
+  });
+});
+
+describe('the monthly look at the team’s shape (agents-under-agents.md, decision 12)', () => {
+  const shaped: AgentShape = {
+    id: 'a1',
+    name: 'Correo',
+    description: 'Lee los buzones.',
+    instructions: { start: 'Lee cada día los buzones', length: 4200 },
+    keys: ['CORREO_PASSWORD'],
+    accounts: null,
+    google: 'off',
+    timetable: 'Cada día, 9:00',
+    routines: [{ title: 'Resumen', when: 'Los lunes a las 9:00', paused: false }],
+    answersTo: { agent: 'Dirección' },
+    helpers: [],
+    runs: 29,
+    useful: 4,
+    decisions: { asked: 3, answered: 2, against: 1 },
+  };
+
+  it('takes no turn for a team that is only Dirección', () => {
+    expect(reviewHeld('team_shape', report([quiet]))).toBe('no_team');
+    expect(reviewHeld('team_shape', report([quiet, { ...quiet, id: 'a2' }]))).toBeNull();
+  });
+
+  it('reads each agent’s job, instructions, reach, timetables, whom it answers to and what came of its work and questions', () => {
+    const line = dutyLine('team_shape', 'Mira la forma del equipo.', { ...report([quiet, { ...quiet, id: 'a2' }]), shape: [shaped] }, '1/1', 'SIN NOVEDAD');
+    expect(line).toContain('Es tu repaso mensual de la forma del equipo');
+    expect(line).toContain('settings_agent_reports_to con boss_agent_id');
+    expect(line).toContain('pedir_decision');
+    expect(line).toContain(
+      '"shape":[{"id":"a1","name":"Correo","description":"Lee los buzones.","instructions":{"start":"Lee cada día los buzones","characters":4200},"keys":["CORREO_PASSWORD"],"accounts":"todas","google":"off","timetable":"Cada día, 9:00","scheduled_tasks":[{"title":"Resumen","when":"Los lunes a las 9:00","paused":false}],"answers_to":{"agent":"Dirección"},"helpers":[],"runs_30d":{"total":29,"left_something":4},"decisions_30d":{"asked":3,"answered":2,"against_its_recommendation":1}}]',
+    );
+    // Only the monthly look reads it, and it leaves the weekly's credit and widgets to the weekly.
+    expect(dutyLine('team_weekly', 'x', { ...report([quiet]), shape: [shaped] }, '1/1', 'SIN NOVEDAD')).not.toContain('"shape"');
+    expect(line).not.toContain('"credit"');
+    expect(line).not.toContain('widgets_need');
+  });
+
+  it('counts a decision against its agent when people said no, picked another option or answered in their words', () => {
+    const d = { agent_id: 'a1', answer: 'ok', answer_option: 'a', recommended_option: 'a', answer_note: null, answer_text: null };
+    expect(againstItsAgent(d)).toBe(false);
+    expect(againstItsAgent({ ...d, answer: null })).toBe(false);
+    expect(againstItsAgent({ ...d, answer: 'no' })).toBe(true);
+    expect(againstItsAgent({ ...d, answer: 'nota' })).toBe(true);
+    expect(againstItsAgent({ ...d, answer_option: 'b' })).toBe(true);
+    expect(againstItsAgent({ ...d, answer_note: '  ' })).toBe(false);
+    expect(againstItsAgent({ ...d, answer_text: 'mejor el jueves' })).toBe(true);
+    expect(againstItsAgent({ ...d, answer_option: null, recommended_option: null })).toBe(false);
+  });
+
+  it('shows only the agents every member sees, helpers and bosses included', () => {
+    const row = (id: string, name: string, over: Record<string, unknown> = {}) => ({
+      id, name, description: null, task: null, secrets: null, accounts: null, google_access: null, schedule: null, reports_to: null, reports_to_agent: null, ...over,
+    });
+    const agents = [
+      row('d', 'Dirección', { reports_to: 'u1', task: 'x'.repeat(2000), secrets: { META_TOKEN: 'meta', GMAIL: 'correo', GMAIL_2: 'correo' } }),
+      row('c', 'Correo', { reports_to_agent: 'd' }),
+      row('h', 'Oculto', { reports_to_agent: 'd' }),
+      row('s', 'Suelto', { reports_to_agent: 'h' }),
+    ];
+    const seen = new Set(['d', 'c', 's']);
+    const shape = shapeFrom(agents, seen, new Map([['u1', 'Ana']]), [], [{ agent_id: 'c', runs: 5, useful: 2 }], [
+      { agent_id: 'c', answer: 'no', answer_option: null, recommended_option: null, answer_note: null, answer_text: null },
+      { agent_id: 'c', answer: null, answer_option: null, recommended_option: null, answer_note: null, answer_text: null },
+    ]);
+    expect(shape.map((a) => a.name)).toEqual(['Dirección', 'Correo', 'Suelto']);
+    const [dir, correo, suelto] = shape;
+    expect(dir).toMatchObject({ answersTo: { person: 'Ana' }, helpers: ['Correo'], keys: ['correo', 'meta'], instructions: { length: 2000 } });
+    expect(dir!.instructions!.start).toHaveLength(1500);
+    expect(correo).toMatchObject({ answersTo: { agent: 'Dirección' }, runs: 5, useful: 2, decisions: { asked: 2, answered: 1, against: 1 } });
+    expect(suelto!.answersTo).toEqual({ agent: 'otro agente' });
   });
 });
 
