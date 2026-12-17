@@ -1,0 +1,103 @@
+"""Light copy of an agent put together by assemble.py: every part (body, arms,
+each worn or held object) cut to a few thousand triangles with its own detail
+baked onto it, keeping the parts as separate nodes, so the arms still swing and
+the character creator can switch each worn part on and off.
+
+  blender -b -P design/blender/light_agent.py -- <assembled.glb> <out.glb> [<light assembly.glb>]
+
+With a light assembly (the same agent from assemble.py with few triangles, e.g.
+ASSEMBLE_BODY_TRIS=8000 ASSEMBLE_ARM_TRIS=1200 ASSEMBLE_PROP_TRIS=3000), its parts
+are the shells: they were cut before being fitted and pushed onto the body. A
+part that was pushed (a bun, a beret) cannot be cut afterwards: the crushed
+points stop the cut long before its target.
+
+Bake from a finely assembled agent, not the app's copy:
+  ASSEMBLE_OUT=<dir> ASSEMBLE_BODY_TRIS=600000 ASSEMBLE_ARM_TRIS=80000 \\
+  ASSEMBLE_PROP_TRIS=300000 blender -b -P design/blender/assemble.py -- <originals> <agent>
+Printed letters (label-*) are kept as they are.
+"""
+import bpy, bmesh, sys, os, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from normalise import only
+from shell import unwrap, bake_onto
+
+# Triangles and texture size per part; anything not named gets DEFAULT.
+TRIS = {'body': (8000, 2048), 'arm_L': (1200, 1024), 'arm_R': (1200, 1024),
+        'jacket': (4000, 1024), 'headphones': (3000, 1024), 'scarf': (3000, 1024),
+        'collar-tie': (2500, 1024)}
+DEFAULT = (2000, 1024)
+# Thin worn things (a collar is two sheets close together, pushed onto the body;
+# a beret's brim; headphones' rims)
+# come out smeared when baked, whatever the rays' reach: they are only cut,
+# keeping Tripo's own texture coordinates and picture (shrunk to their size).
+CUT_ONLY = {'collar-tie': 20000, 'scarf': 20000, 'jacket': 20000, 'beret': 20000, 'headphones': 20000}
+# Worn things that wrap the body (a jacket) are cut after being fitted, never
+# taken from the light assembly: cut first, too few points are pushed onto the
+# body and it shows through.
+NO_SHELL = {'jacket'}
+
+args = sys.argv[sys.argv.index('--') + 1:]
+src, out = args[:2]
+lights = args[2] if len(args) > 2 else None
+t0 = time.time()
+bpy.ops.wm.read_factory_settings(use_empty=True)
+shells = {}
+if lights:
+    bpy.ops.import_scene.gltf(filepath=lights)
+    for o in list(bpy.context.scene.objects):
+        if o.type == 'MESH' and not o.name.startswith('label-'):
+            shells[o.name] = o
+            o.name = o.name + '-shell'
+        else:
+            bpy.data.objects.remove(o)
+bpy.ops.import_scene.gltf(filepath=src)
+parts = [o for o in bpy.context.scene.objects if o.type == 'MESH' and not o.name.startswith('label-') and not o.name.endswith('-shell')]
+for high in parts:
+    name = high.name
+    tris, tex = TRIS.get(name, DEFAULT)
+    if name in CUT_ONLY:
+        tris = CUT_ONLY[name]
+    if name in NO_SHELL and name in shells:
+        bpy.data.objects.remove(shells.pop(name))
+    if name in shells:
+        low = shells[name]   # already in place: its own pivot, same spot in the world
+        mw = low.matrix_world.copy()
+        low.parent = high.parent
+        low.matrix_world = mw
+    else:
+        only(high)
+        bpy.ops.object.duplicate()
+        low = bpy.context.view_layer.objects.active
+    # Tripo splits every point on a texture seam; welded, the cut can work there too
+    bm = bmesh.new()
+    bm.from_mesh(low.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+    bm.to_mesh(low.data)
+    bm.free()
+    n = sum(len(p.vertices) - 2 for p in low.data.polygons)
+    if n > tris:
+        m = low.modifiers.new('cut', 'DECIMATE')
+        m.ratio = tris / n
+        m.use_collapse_triangulate = True
+        bpy.ops.object.modifier_apply(modifier='cut')
+    low.name = name + '-light'
+    if name in CUT_ONLY:
+        for slot in low.material_slots:
+            for node in slot.material.node_tree.nodes:
+                if node.type == 'TEX_IMAGE' and node.image and node.image.size[0] > tex:
+                    node.image.scale(tex, tex * node.image.size[1] // node.image.size[0])
+                    node.image.pack()
+    else:
+        unwrap(low)
+        bake_onto(high, low, tex)
+    for child in list(high.children):   # labels, objects held by an arm
+        mw = child.matrix_world.copy()
+        child.parent = low
+        child.matrix_world = mw
+    bpy.data.objects.remove(high)
+    low.name = name
+    print('part', name, n, '->', sum(len(p.vertices) - 2 for p in low.data.polygons), 'tris', round(time.time() - t0), 's')
+bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_image_format='JPEG',
+                          export_jpeg_quality=85, export_apply=True)
+tris = sum(len(p.vertices) - 2 for o in bpy.context.scene.objects if o.type == 'MESH' for p in o.data.polygons)
+print('RESULT', os.path.basename(out), tris, 'tris', os.path.getsize(out) // 1024, 'KB', round(time.time() - t0), 's')

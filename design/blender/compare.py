@@ -56,12 +56,26 @@ def stage():
     return sc, cam
 
 
+# Only some parts, by node name (COMPARE_ONLY=body,arm_L,arm_R,beret): one worn
+# part at a time, on both the original and the copy. Their children stay.
+ONLY = set(filter(None, os.environ.get('COMPARE_ONLY', '').split(',')))
+
+
+def keep_only():
+    if not ONLY:
+        return
+    for o in list(bpy.context.scene.objects):
+        if o.type == 'MESH' and o.name not in ONLY and not (o.parent and o.parent.name in ONLY):
+            bpy.data.objects.remove(o)
+
+
 def render_all(label, load):
     folder = os.path.join(out, 'renders', label)
     if label == 'original' and os.path.exists(os.path.join(folder, VIEWS[-1][0] + '.png')):
         return
     os.makedirs(folder, exist_ok=True)
     load()
+    keep_only()
     sc, cam = stage()
     for name, yaw, elev, centre, size in VIEWS:
         c = Vector(centre)
@@ -101,7 +115,12 @@ def save(arr, path):
     bpy.data.images.remove(img)
 
 
-render_all('original', lambda: load_normalised(original, os.path.splitext(os.path.basename(original))[0]))
+# A Tripo original is turned and scaled first; an agent assembled by assemble.py
+# already faces the front (COMPARE_REF_AS_IS=1).
+if os.environ.get('COMPARE_REF_AS_IS'):
+    render_all('original', load_copy(original))
+else:
+    render_all('original', lambda: load_normalised(original, os.path.splitext(os.path.basename(original))[0]))
 scores_path = os.path.join(out, 'scores.json')
 scores = json.load(open(scores_path)) if os.path.exists(scores_path) else {}
 for label, path in copies:

@@ -20,6 +20,13 @@ from mathutils import Vector, Matrix, Euler
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get('ASSEMBLE_OUT', os.path.join(HERE, '..', 'tripo', 'agents'))
 TEX = 2048
+# How finely each part is kept. The defaults make the app-ready copies; light.py
+# and light_agent.py bake from a finer one (ASSEMBLE_BODY_TRIS=500000 and so on).
+BODY_TRIS = int(os.environ.get('ASSEMBLE_BODY_TRIS', 120000))
+ARM_TRIS = int(os.environ.get('ASSEMBLE_ARM_TRIS', 15000))
+PROP_TRIS = int(os.environ.get('ASSEMBLE_PROP_TRIS', 30000))
+# per object, over PROP_TRIS: ASSEMBLE_PROP_TRIS_EACH=jacket:12000,scarf:8000
+PROP_TRIS_EACH = {k: int(v) for k, v in (kv.split(':') for kv in filter(None, os.environ.get('ASSEMBLE_PROP_TRIS_EACH', '').split(',')))}
 
 # Tripo's single-object exports look along +X; the segmented base looks along -Y.
 TURN = Matrix.Rotation(-math.pi / 2, 4, 'Z')
@@ -76,6 +83,20 @@ AGENTS = {
             ('wear', 'headphones', {'top': 0.6, 'fit': 0.98, 'sz': 0.7, 'ring': 1.0, 'turn': (-90, 0, 0)}),
             ('hold', 'walkie', {'arm': 'arm_R', 'size': 0.24, 'at': (0.02, 0.03, 0.1), 'turn': (0, 0, -10)}),
             ('hold', 'clapperboard', {'arm': 'arm_L', 'size': 0.32, 'at': (-0.05, 0.03, 0.13), 'turn': (0, 0, 8)}),
+        ],
+    },
+    # The character creator's test (Álvaro, 2026-12-17): the base ghost with every
+    # worn part at once, each its own node for the page to switch on and off. Only
+    # worn things, no objects in the hands: those need hand poses and animation.
+    'creator': {
+        'arms': [(0, 0), (0, 0)],
+        'props': [
+            ('put', 'bun', {'size': 0.24, 'at': (0.0, 0.04, 1.0), 'turn': (0, 0, 0)}),
+            ('put', 'beret', {'size': 0.44, 'at': (0.03, 0.02, 0.95), 'turn': (0, -12, 0)}),
+            ('wear', 'headphones', {'top': 0.6, 'fit': 0.98, 'sz': 0.7, 'ring': 1.0, 'turn': (-90, 0, 0)}),
+            ('wear', 'collar-tie', {'top': 0.63, 'fit': 1.0, 'sz': 0.6}),
+            ('wear', 'scarf', {'top': 0.62, 'fit': 1.0, 'sz': 0.8, 'ring': 0.4}),
+            ('wear', 'jacket', {'top': 0.6, 'fit': 1.08, 'sz': 1.0, 'ring': 0.3, 'sleeveless': 0.3}),
         ],
     },
     'finanzas': {
@@ -157,7 +178,7 @@ def square(o):
     o.data.transform(M @ Matrix.Translation(-Vector(c)))
 
 
-def load_prop(src, name, tris=30000):
+def load_prop(src, name, tris=None):
     ms = import_meshes(os.path.join(src, name + '.glb'))
     for o in ms:
         o.data.transform(TURN)
@@ -166,7 +187,7 @@ def load_prop(src, name, tris=30000):
             bpy.ops.object.join()
     o = ms[0]
     o.name = name
-    cut(o, tris)
+    cut(o, tris or PROP_TRIS_EACH.get(name, PROP_TRIS))
     if name in SQUARE:
         square(o)
     lo, hi = bounds([o])
@@ -194,13 +215,13 @@ def load_ghost(src):
     ms.sort(key=lambda o: len(o.data.vertices), reverse=True)
     body, arms = ms[0], ms[1:]
     body.name = 'body'
-    cut(body, 120000)
+    cut(body, BODY_TRIS)
     out = {'body': body}
     for o in arms:
         a, b = bounds([o])
         side = 1 if (a.x + b.x) > 0 else -1
         o.name = 'arm_L' if side > 0 else 'arm_R'
-        cut(o, 15000)
+        cut(o, ARM_TRIS)
         # Shoulder: the arm's inner end, at the height of its top, a little inside.
         pts = np.array([v.co[:] for v in o.data.vertices])
         inner = pts[np.argsort(side * pts[:, 0])[:200]].mean(0)
@@ -382,7 +403,9 @@ def export(name):
     path = os.path.join(OUT, name + '.glb')
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_image_format='JPEG',
                               export_jpeg_quality=85, export_apply=True,
-                              export_draco_mesh_compression_enable=True,
+                              # a fine copy to bake from keeps exact points (ASSEMBLE_DRACO=0):
+                              # Draco's rounding scratches a baked relief
+                              export_draco_mesh_compression_enable=os.environ.get('ASSEMBLE_DRACO', '1') != '0',
                               export_draco_mesh_compression_level=7,
                               export_draco_position_quantization=14,
                               export_draco_normal_quantization=10,

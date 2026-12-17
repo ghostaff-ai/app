@@ -199,3 +199,28 @@ rims and the thin collar until about 58,000 triangles; the bake's reach and
 snapping onto the original made no difference, so the cause is the grid's size.
 Objects at 1,500 triangles (250-350 KB) look right. Each try takes about 20-35 s
 (the bake runs on the GPU).
+
+### Round 2: the base ghost dressed in worn parts (2026-12-17)
+
+The creator takes only worn parts, nothing held in the hands (Álvaro, 2026-12-17:
+hand-held objects need hand poses and their own animation). `assemble.py`'s
+`creator` entry puts the base ghost and six worn parts (bun, beret, headphones,
+collar and tie, scarf, jacket) in one file, each part its own node.
+
+`light_agent.py` makes the light copy part by part, from two assemblies of the
+same agent: a fine one to bake from (every part uncut, without Draco) and a light
+one whose parts were cut before being fitted and pushed onto the body (a pushed
+part can't be cut afterwards). Solid parts are baked; thin ones (collar, scarf,
+beret, headphones) smear when baked and keep Tripo's own picture; the jacket is
+cut after fitting, or the body shows through.
+
+```bash
+O=<originals>; F=<fine dir>; L=<light dir>
+ASSEMBLE_DRACO=0 ASSEMBLE_OUT=$F ASSEMBLE_BODY_TRIS=99000000 ASSEMBLE_ARM_TRIS=99000000 ASSEMBLE_PROP_TRIS=99000000 blender -b -P design/blender/assemble.py -- $O creator
+ASSEMBLE_DRACO=0 ASSEMBLE_OUT=$L ASSEMBLE_BODY_TRIS=8000 ASSEMBLE_ARM_TRIS=1200 ASSEMBLE_PROP_TRIS=3000 ASSEMBLE_PROP_TRIS_EACH=jacket:12000,scarf:8000,collar-tie:8000,headphones:5000 blender -b -P design/blender/assemble.py -- $O creator
+blender -b -P design/blender/light_agent.py -- $F/creator.glb <out.glb> $L/creator.glb
+COMPARE_REF_AS_IS=1 COMPARE_ONLY=body,arm_L,arm_R,beret blender -b -P design/blender/compare.py -- <dir> $F/creator.glb light=<out.glb>
+```
+
+Result: the base ghost with arms is 0.9 MB; each part adds 0.2-0.8 MB. Placement
+still to fix: the headphones sit over the cheeks and the beret low over the eyes.
