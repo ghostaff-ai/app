@@ -128,7 +128,8 @@ Today only agents' runs clone the record; a person with a clone would see every 
 15. **Tidying the memory** (stale or contradictory notes) is filed as an idea for after the screen and the feed.
 16. **It stays in Empresa**, no tab of its own.
 
-How «Cerebro» looks beyond folders (a map of areas, ask first, people and companies, what each agent knows, what it doesn't know yet) is open: seven mock-ups for Álvaro to pick from, [Cerebro: ways to see it](https://claude.ai/artifact/EvLYXB6hoVNKcunHcKWLFG).
+17. **How «Cerebro» looks** (Álvaro, 2026-12-17, on [the mock-ups](https://claude.ai/artifact/EvLYXB6hoVNKcunHcKWLFG)): the section's home (a summary, a question box, the latest lessons, the ways in), with **ask first** (answers citing their files), **what it learned** (the feed of decision 11) and **what it doesn't know yet** at its core. The map of areas, people and companies, and what each agent knows are not picked.
+18. **What it doesn't know yet is no fixed checklist.** No «6 of 9 basic areas» that every company is measured against: the main agent works out the gaps itself, from what the organisation does and what people asked that it couldn't answer, and says why it thinks each one is missing.
 
 ## Out of scope
 
