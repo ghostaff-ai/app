@@ -4,7 +4,7 @@ import { MemoryNoteView } from '@/components/memory/MemoryNoteView';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 
 // One file of the organisation's memory (business-brain.md): what a reply links to when it says
-// where it filed something or where a fact comes from, and what «Memoria de la empresa» opens.
+// where it filed something or where a fact comes from, and what «Notas de la empresa» and Cerebro open.
 // Owners correct and forget it here.
 
 export default function Recuerdo() {
@@ -15,7 +15,7 @@ export default function Recuerdo() {
     <MemoryNoteView
       source={active ? { orgId: active.id } : null}
       path={path}
-      back={{ label: 'Ver la memoria', onPress: () => router.replace('/empresa/memoria') }}
+      back={{ label: 'Ver las notas', onPress: () => router.replace('/cerebro/notas') }}
       canEdit={active?.role === 'owner'}
     />
   );

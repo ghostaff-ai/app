@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import MemoriaDeLaEmpresa from '@/app/(app)/(tabs)/empresa/memoria';
+import MemoriaDeLaEmpresa from '@/app/(app)/cerebro/notas';
 import MemoriaDelAgente from '@/app/(app)/agente/[id]/memoria';
 import RecuerdoDelAgente from '@/app/(app)/agente/[id]/memoria/[...path]';
 import Recuerdo from '@/app/(app)/memoria/[...path]';
@@ -55,7 +55,7 @@ beforeEach(() => {
   mockPath = ['proveedores', 'gestoria.md'];
 });
 
-describe('Memoria de la empresa', () => {
+describe('Notas de la empresa', () => {
   it('lists what was filed, the latest first, and opens a file', async () => {
     mockList.mockResolvedValue([
       { path: 'facturas/2026-10-acme.md', updatedAt: '2026-11-26T09:00:00Z', updatedBy: 'Secretaría (por Ana)' },

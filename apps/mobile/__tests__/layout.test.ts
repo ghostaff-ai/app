@@ -53,6 +53,8 @@ describe('desktopSection', () => {
     expect(desktopSection('/empresa/memoria').sub).toBe('data');
     expect(desktopSection('/memoria/proveedores/gestoria.md')).toMatchObject({ nav: 'empresa', sub: 'data' });
     expect(desktopSection('/archivos').sub).toBe('data');
+    expect(desktopSection('/cerebro/notas')).toMatchObject({ nav: 'empresa', sub: 'data' });
+    expect(desktopSection('/cerebro/archivo/marketing/organico.md')).toMatchObject({ nav: 'empresa', sub: 'data' });
     expect(desktopSection('/empresa/claves-lectura').sub).toBe('keys');
     expect(desktopSection('/invitar')).toMatchObject({ nav: 'empresa', sub: 'people' });
     // «Tu cuenta» is no section's; nor is a name an object already has.

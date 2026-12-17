@@ -1,6 +1,22 @@
 import { describeError } from '@ghostaff/shared';
-import { listAgentMemories, listMemories, type MemoryEntry, type MemoryNote, type MemorySource, readAgentMemory, readMemory } from '@ghostaff/shared/services';
-import { useCallback, useEffect, useState } from 'react';
+import type { RecordEntry } from '@ghostaff/shared';
+import {
+  type LearnedEntry,
+  listAgentMemories,
+  listMemories,
+  listRecordFolder,
+  type MemoryEntry,
+  type MemoryNote,
+  type MemorySource,
+  readAgentMemory,
+  readMemory,
+  readRecordFile,
+  type RecordFile,
+  type RecordSummary,
+  recentLearning,
+  recordSummary,
+} from '@ghostaff/shared/services';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../supabase';
 
 // The memory's stores, read from the record's copy (`record_files`): the organisation's (business-brain.md), which
@@ -10,11 +26,13 @@ import { supabase } from '../supabase';
 
 export type { MemorySource };
 
-/** What `load` gives for `key`, reloaded when the key changes; `empty` while there is no key. */
+/** What `load` gives for `key`, reloaded when the key changes; `empty` while there is no key. A load that answers after the key moved on is dropped. */
 function useLoaded<T>(key: string | null, load: () => Promise<T>, empty: T) {
   const [value, setValue] = useState<T>(empty);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const current = useRef(key);
+  current.current = key;
   // `load` and `empty` follow `key`: a new key is a new store or file, so `key` alone reloads.
   const reload = useCallback(async () => {
     if (!key) {
@@ -24,12 +42,14 @@ function useLoaded<T>(key: string | null, load: () => Promise<T>, empty: T) {
     }
     setLoading(true);
     try {
-      setValue(await load());
+      const loaded = await load();
+      if (current.current !== key) return;
+      setValue(loaded);
       setError(null);
     } catch (e) {
-      setError(describeError(e).text);
+      if (current.current === key) setError(describeError(e).text);
     } finally {
-      setLoading(false);
+      if (current.current === key) setLoading(false);
     }
   }, [key]);
   useEffect(() => void reload(), [reload]);
@@ -57,6 +77,31 @@ export function useMemory(source: MemorySource | null, path: string | null) {
     null,
   );
   return { note: value, ...rest };
+}
+
+/** «Cerebro»'s home (agent-memory.md decisions 9–11): how much the record holds and what the memory learned last. */
+export function useCerebro(orgId: string | null) {
+  const { value, ...rest } = useLoaded<{ summary: RecordSummary; learned: LearnedEntry[] } | null>(
+    orgId ? `cerebro:${orgId}` : null,
+    async () => {
+      const [summary, learned] = await Promise.all([recordSummary(supabase, orgId!), recentLearning(supabase, orgId!)]);
+      return { summary, learned };
+    },
+    null,
+  );
+  return { home: value, ...rest };
+}
+
+/** A folder of the whole record ('' for its root, else ending in '/'), read-only. */
+export function useRecordFolder(orgId: string | null, folder: string | null) {
+  const { value, ...rest } = useLoaded<RecordEntry[]>(orgId && folder !== null ? `folder:${orgId}:${folder}` : null, () => listRecordFolder(supabase, orgId!, folder!), []);
+  return { entries: value, ...rest };
+}
+
+/** One file of the whole record; `file` is null once loaded when it isn't there. */
+export function useRecordFile(orgId: string | null, path: string | null) {
+  const { value, ...rest } = useLoaded<RecordFile | null>(orgId && path ? `file:${orgId}:${path}` : null, () => readRecordFile(supabase, orgId!, path!), null);
+  return { file: value, ...rest };
 }
 
 /** «26 nov 2026», in Madrid: when a file last changed. */

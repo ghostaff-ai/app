@@ -12,6 +12,7 @@ export * from './checkIns';
 export * from './waysIn';
 export * from './guides';
 export * from './memory';
+export * from './recordBrowse';
 export * from './blocks';
 export * from './decisionFace';
 export * from './media';
