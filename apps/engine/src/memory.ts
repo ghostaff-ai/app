@@ -34,6 +34,7 @@ import {
   memoryFolder,
   memoryPath,
 } from '@ghostaff/shared';
+import { KEY_KNOWLEDGE_FILE } from '@ghostaff/shared/record';
 import type { RecordRepo } from './recordSync';
 import { type AgentTools, step, type ToolSpec, WORKING } from './tools';
 import { clip } from './tools';
@@ -480,6 +481,10 @@ export function memoryTools(
   };
 
   const isLessons = (place: MemoryPlace, path: string) => place.agentId !== null && path === LESSONS_FILE;
+  /** The list of what the team should know is written whole by its own tool (keyKnowledge.ts), so it keeps its shape. */
+  const refuseKeys = (place: MemoryPlace, path: string) => {
+    if (place.agentId === null && path === KEY_KNOWLEDGE_FILE) throw new MemoryRefusal(`${KEY_KNOWLEDGE_FILE} se cambia solo con guardar_claves, entera.`);
+  };
 
   const run = async (name: string, input: Record<string, unknown>): Promise<string> => {
     switch (name) {
@@ -511,6 +516,7 @@ export function memoryTools(
         const place = placeOf(input, true);
         const path = fileOf(place, input);
         if (isLessons(place, path)) throw new MemoryRefusal(LESSONS_ONLY_OUT);
+        refuseKeys(place, path);
         const content = str(input, 'content');
         if (!content.trim()) throw new MemoryRefusal('El fichero no puede estar vacío.');
         const index = await deps.store.memoryIndex(ctx.orgId, place);
@@ -528,6 +534,7 @@ export function memoryTools(
       case REPLACE: {
         const place = placeOf(input, true);
         const path = fileOf(place, input);
+        refuseKeys(place, path);
         const oldStr = str(input, 'old_str');
         const newStr = str(input, 'new_str');
         if (!oldStr) throw new MemoryRefusal('`old_str` no puede estar vacío.');

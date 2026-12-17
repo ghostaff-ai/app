@@ -5,7 +5,8 @@ import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { Brain, FolderSimple, WarningCircle } from '@/components/icons';
 import { Button, ErrorText, Field, ListRow, ListSection, Loading, Notice, RowIcon, ScreenTitle } from '@/components/ui';
-import { memoryDay, useAskCerebro, useCerebro } from '@/lib/hooks/useMemory';
+import { KeyKnowledgeSection } from '@/components/memory/KeyKnowledgeSection';
+import { memoryDay, useAskCerebro, useCerebro, useKeyKnowledge } from '@/lib/hooks/useMemory';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useTabStackScreenTop } from '@/lib/tabs';
@@ -14,7 +15,8 @@ import { useTabStackScreenTop } from '@/lib/tabs';
 // what the memory learned last (the organisation's notes and every agent's, lessons included), and
 // the ways into the saved notes and the whole record. Every member sees it; row-level security
 // leaves out the agents a person may not see. «Pregunta» (decision 17) asks the main agent in its
-// chat, which answers from the record with the files it comes from, or says it doesn't know.
+// chat, which answers from the record with the files it comes from, or says it doesn't know. «Lo que aún no sabe»
+// (decision 18) is the ring of the key things the main agent picked for the organisation, and what is still missing.
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('es-ES')} ${n === 1 ? one : many}`;
 
@@ -27,6 +29,7 @@ export default function Cerebro() {
   const desktop = useIsDesktop();
   const { home, loading, error, reload } = useCerebro(active?.id ?? null);
   const asking = useAskCerebro(active?.id ?? null);
+  const keys = useKeyKnowledge(active?.id ?? null);
   const [question, setQuestion] = useState('');
   const send = async () => {
     const agentId = await asking.ask(question);
@@ -34,8 +37,19 @@ export default function Cerebro() {
     setQuestion('');
     router.push(`/chat/${agentId}`);
   };
+  /** «Contárselo» and «Pedírsela» on the list of what it should know: the same chat, with their message. */
+  const tell = async (message: string) => {
+    const agentId = await asking.ask(message);
+    if (agentId) router.push(`/chat/${agentId}`);
+  };
+  const reloadKeys = keys.reload;
 
-  useFocusEffect(useCallback(() => void reload(), [reload]));
+  useFocusEffect(
+    useCallback(() => {
+      void reload();
+      void reloadKeys();
+    }, [reload, reloadKeys]),
+  );
 
   if (loading && !home) return <Loading />;
   if (!home)
@@ -90,6 +104,16 @@ export default function Cerebro() {
           </View>
         </View>
       ) : null}
+
+      <KeyKnowledgeSection
+        orgName={active?.name ?? ''}
+        knowledge={keys.knowledge}
+        loading={keys.loading}
+        error={keys.error}
+        onRetry={() => void keys.reload()}
+        onTell={asking.main ? (m) => void tell(m) : null}
+        busy={asking.busy}
+      />
 
       <ListSection header="Lo último que ha aprendido">
         {learned.length === 0 ? (

@@ -1956,6 +1956,17 @@ describe('the record in the chat (every-agent-answers-in-chat.md PR 3)', () => {
     expect(kept[0]!.replyId).not.toBe(asked.id);
   });
 
+  it('gives the main agent alone the list of what the team should know (agent-memory.md decision 18)', async () => {
+    const main = setup({ agent: { ...finanzas, name: 'Dirección', isMain: true }, memory: memory(true), recordReader: reader() });
+    await main.call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(main.asked)).toContain('guardar_claves');
+    expect(main.asked[0]?.system).toContain('Llevas la lista de lo que hay que saber');
+    const other = setup({ memory: memory(true), recordReader: reader() });
+    await other.call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(other.asked)).not.toContain('guardar_claves');
+    expect(other.asked[0]?.system).not.toContain('Llevas la lista');
+  });
+
   it('gives no record tools when the organisation has no record this engine reaches', async () => {
     const { call, asked } = setup({ memory: memory(false), recordReader: reader() });
     await call('ana', `/threads/${THREAD}/reply`);

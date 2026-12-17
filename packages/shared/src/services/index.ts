@@ -55,6 +55,9 @@ import type { Collection, CollectionItem, CollectionItemContent, CollectionStage
 import type { ImportPlan } from '../chatImport';
 import { AGENT_MEMORY_DIR, agentMemoryDir, COMPANY_MEMORY_DIR, memoryPath } from '../memory';
 import { groupRecordFolder, type RecordEntry, type RecordRow } from '../recordBrowse';
+import { KEY_KNOWLEDGE_PATH, type KeyKnowledge, parseKeyKnowledge } from '../record/keyKnowledge';
+
+export type { KeyItem, KeyKnowledge } from '../record/keyKnowledge';
 import type { UsageAttrs, UsageEvent } from '../usage';
 
 // The only place the app talks to the database. Screens, hooks and components
@@ -442,6 +445,15 @@ export async function readRecordFile(client: SupabaseClient, orgId: string, path
     .maybeSingle<{ path: string; content: string | null; size: number; updated_at: string; updated_by: string | null }>();
   if (error) throw error;
   return data ? { path: data.path, content: data.content, size: Number(data.size), updatedAt: data.updated_at, updatedBy: data.updated_by } : null;
+}
+
+/**
+ * «Lo que aún no sabe» (agent-memory.md decision 18): the list of the key things the team should know, as the main
+ * agent keeps it in the organisation's memory; null when it hasn't made it yet. Read like any file of the record.
+ */
+export async function keyKnowledge(client: SupabaseClient, orgId: string): Promise<KeyKnowledge | null> {
+  const file = await readRecordFile(client, orgId, KEY_KNOWLEDGE_PATH);
+  return file?.content ? parseKeyKnowledge(file.content) : null;
 }
 
 /** Which store of the memory: the organisation's (Empresa), or one agent's own. */

@@ -491,6 +491,7 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
     aiAccounts: [{ name: 'Claude', status: 'ok', why: null, limits: null }],
     proposals: [],
     credit: { weeks: [], agents: [] },
+    knowledge: { listed: true, unanswered: [] },
   });
   const withDireccion = (r: TeamReport): TeamReport => ({ ...r, agents: [{ ...r.agents[0]!, id: DIRECCION, name: 'Dirección', day: { done: 0, failed: 0, skipped: 0 } }, ...r.agents] });
   const store = (report: TeamReport, past: PastProposal[] = []): TeamStore & { asked: string[]; duties: Array<string | undefined> } => {
