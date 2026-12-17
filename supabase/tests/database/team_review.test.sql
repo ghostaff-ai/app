@@ -1,4 +1,4 @@
--- Dirección's reviews of the team (20261213200000_team_review.sql, 20261218100000_team_shape.sql): every main agent
+-- Dirección's reviews of the team (20261213200000_team_review.sql, 20261218200000_team_shape.sql): every main agent
 -- gets a daily, a weekly and a monthly routine that are nobody's; its organisation's members see them and its owners change them, another
 -- organisation's people do neither; and what the reviews proposed is read by the engine alone.
 begin;
