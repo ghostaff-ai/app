@@ -112,13 +112,19 @@ export interface JobStore {
   run(id: string): Promise<RunRecord | null>;
   /** Closes a run still «running»; false when it was already closed (a report sent twice, or expired). */
   finishRun(id: string, patch: { state: 'done' | 'failed'; summary: string | null; headline?: string | null; noteworthy: boolean; decisionsOpened: number } & RunEnding): Promise<boolean>;
-  /** A finished message from the agent in its chat, once for everyone who sees it (group-chat-per-agent.md), with its cards under the text. */
-  postToAgentChat(agent: ChatAgent, text: string, cards?: Card[]): Promise<void>;
+  /** A finished message from the agent in its chat (its id), once for everyone who sees it (group-chat-per-agent.md), with its cards under the text. */
+  postToAgentChat(agent: ChatAgent, text: string, cards?: Card[]): Promise<string>;
+  /**
+   * Puts the decisions a run opened in its message, as the cards a chat agent's `pedir_decision` leaves, in place of
+   * `lines` (decision-in-chat.md). False, with the message as it was, when any of them isn't in the database: the
+   * lines stay rather than lose one. Run after the sync that brings them in.
+   */
+  attachDecisions(messageId: string, orgId: string, decisions: { id: string; question: string }[], lines: string): Promise<boolean>;
   /**
    * A finished message from the agent in the chat a run was launched from without holding a message (delegation.ts);
    * with `asker`, as the answer to their latest message there (post_in_thread_answering), so it tells them.
    */
-  postInThread(threadId: string, agent: ChatAgent, text: string, cards?: Card[], asker?: string | null): Promise<void>;
+  postInThread(threadId: string, agent: ChatAgent, text: string, cards?: Card[], asker?: string | null): Promise<string>;
   /**
    * Runs still «running» whose job died without reporting: past their own deadline at `now`, or, without
    * one (the legacy jobs), started before `before`.
@@ -357,8 +363,9 @@ async function recordRunUse(chat: ChatDeps, agent: ChatAgent, run: RunRecord, re
     .catch((e) => log.error('engine.run.usage.record.failed', { error: e }));
 }
 
+/** What a run's message says of its decisions until their cards take its place (attachDecisions). */
 const decisionLines = (ds: RunReport['decisions']) =>
-  ds.length ? ['', ds.length === 1 ? 'Te he dejado una decisión en Hoy:' : `Te he dejado ${ds.length} decisiones en Hoy:`, ...ds.map((d) => `• ${d.question}`)] : [];
+  ds.length ? ['', ds.length === 1 ? 'Te he dejado una decisión:' : `Te he dejado ${ds.length} decisiones:`, ...ds.map((d) => `• ${d.question}`)] : [];
 
 /** Notes a job with no agent row; failing to costs the note, never the refusal it goes with. */
 async function noteStray(deps: JobDeps, caller: string, slug: string | null) {
@@ -469,10 +476,21 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
   if (reporter && !stoppedByAccount) await recordRunUse(chat, agent, run, report, now);
 
   const cards = reporter && deps.runner ? await keyAsks(deps.runner, agent) : [];
-  const threadId = await postReport(chat, deps, agent, run, { text, ok: report.ok, told, outbox, cards });
+  const { threadId, messageId } = await postReport(chat, deps, agent, run, { text, ok: report.ok, told, outbox, cards });
   // The decisions it opened, in the inbox now rather than at the next tick. After the answer, which never waits on it:
   // a sync reads the whole record through the host's API (11–24 s on Órdago's GitHub, beta 2026-11-30).
   await deps.syncOrg(agent.orgId).catch((e) => log.error('engine.run.report.sync.failed', { orgId: agent.orgId, error: e }));
+  if (messageId && report.decisions.length) {
+    const lines = decisionLines(report.decisions).join('\n');
+    try {
+      if (!(await deps.jobs.attachDecisions(messageId, agent.orgId, report.decisions, lines))) {
+        log.warn('engine.run.decisionCards.missing', { runId: run.id, decisions: report.decisions.map((d) => d.id) });
+      }
+    } catch (e) {
+      // Its message keeps naming them, and they are in Decisiones.
+      log.error('engine.run.decisionCards.failed', { runId: run.id, error: e });
+    }
+  }
   return { run: run.id, threadId };
 }
 
@@ -494,14 +512,14 @@ async function keyAsks(runner: RunnerDeps, agent: ChatAgent): Promise<KeyAskPart
   }
 }
 
-/** Where a finished run's words land (jobs.ts header), with what it left in its outbox; the thread a person waits in, if any. */
+/** Where a finished run's words land (jobs.ts header), with what it left in its outbox: the message, and the thread a person waits in, if any. */
 async function postReport(
   chat: ChatDeps,
   deps: JobDeps,
   agent: ChatAgent,
   run: RunRecord,
   r: { text: string; ok: boolean; told: boolean; outbox: OutboxItem[]; cards: KeyAskPart[] },
-): Promise<string | null> {
+): Promise<{ threadId: string | null; messageId: string | null }> {
   const { text, told, outbox, cards } = r;
   const postFiles = () => (outbox.length ? postOutbox(deps, agent, run.id, outbox) : Promise.resolve(0));
   if (run.messageId && run.threadId) {
@@ -509,23 +527,23 @@ async function postReport(
     if (run.routineId && r.ok && !told) {
       await chat.chat.deleteMessage(run.messageId).catch((e) => log.error('engine.routine.quietAnswer.remove.failed', { runId: run.id, error: e }));
       await postFiles();
-      return null;
+      return { threadId: null, messageId: null };
     }
     await chat.chat.updateReply(run.messageId, { text, cards, state: r.ok ? 'done' : 'failed', steps: [step('Trabajando en ello'), step('Hecho', 'done')] });
     await postFiles();
     await chat.chat.touchThread(run.threadId).catch(() => {});
-    return run.threadId;
+    return { threadId: run.threadId, messageId: run.messageId };
   }
   if (run.brief && run.threadId) {
     // Launched by the main agent from a chat it left free (delegation.ts): the answer is a new message there.
     // It answers whoever asked for it there: they are told it is done (agent-pings.md).
-    await deps.jobs.postInThread(run.threadId, agent, text, cards, run.requestedBy ?? null);
+    const messageId = await deps.jobs.postInThread(run.threadId, agent, text, cards, run.requestedBy ?? null);
     await postFiles();
-    return run.threadId;
+    return { threadId: run.threadId, messageId };
   }
-  if (told) await deps.jobs.postToAgentChat(agent, text, cards);
+  const messageId = told ? await deps.jobs.postToAgentChat(agent, text, cards) : null;
   await postFiles();
-  return null;
+  return { threadId: null, messageId };
 }
 
 /**

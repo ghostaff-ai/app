@@ -1,6 +1,7 @@
 import type { Decision } from '@ghostaff/shared';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { DecisionInChat } from '@/components/chat/DecisionInChat';
+import { router } from 'expo-router';
+import { DecisionInChat, DecisionsInChat } from '@/components/chat/DecisionInChat';
 
 const base: Decision = {
   id: 'd1',
@@ -33,10 +34,13 @@ const base: Decision = {
 
 let mockDecision: Decision | null = base;
 const mockAnswer = jest.fn(async () => {});
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+const mockTakeBack = jest.fn(async () => {});
+jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() } }));
+jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { displayName: 'Ana' } }) }));
+jest.mock('@/components/card/CardMedia', () => ({ CardMediaView: () => null }));
 jest.mock('expo-haptics', () => ({ notificationAsync: jest.fn(), NotificationFeedbackType: { Success: 'success' } }));
 jest.mock('@/lib/hooks/useDecisions', () => ({
-  useDecision: () => ({ decision: mockDecision, loading: false, answer: mockAnswer }),
+  useDecision: () => ({ decision: mockDecision, loading: false, error: null, answer: mockAnswer, takeBack: mockTakeBack }),
 }));
 
 describe('a decision in the agent\'s message', () => {
@@ -57,7 +61,7 @@ describe('a decision in the agent\'s message', () => {
       answer: { answer: 'no', option: 'viernes', byName: 'Ana', at: '2026-11-25T10:00:00Z', note: null, signedText: null, source: 'app', writtenBackAt: null },
     };
     await render(<DecisionInChat part={{ type: 'decision', decisionId: 'd1', question: '¿Cuándo publico?' }} writing={false} />);
-    expect(screen.getByTestId('chat-decision-answered')).toHaveTextContent(/«El viernes» de Ana/);
+    expect(screen.getByTestId('chat-decision-answered')).toHaveTextContent(/Elegiste: El viernes/);
     expect(screen.queryByTestId('chat-choice-lunes')).toBeNull();
   });
 
@@ -66,5 +70,52 @@ describe('a decision in the agent\'s message', () => {
     await render(<DecisionInChat part={{ type: 'decision', decisionId: 'd1', question: '¿Cuándo publico?' }} writing={false} />);
     expect(screen.getByText('Elegir')).toBeTruthy();
     expect(screen.queryByTestId('chat-choice-lunes')).toBeNull();
+  });
+
+  const part = { type: 'decision' as const, decisionId: 'd1', question: '¿Cuándo publico?' };
+  const answered = (over: Partial<NonNullable<Decision['answer']>> = {}) => ({
+    ...base,
+    answer: { answer: 'no' as const, option: 'viernes', byName: 'Ana', at: '2026-11-25T10:00:00Z', note: null, signedText: null, source: 'app' as const, writtenBackAt: null, ...over },
+  });
+
+  it('shows the context and what each answer does', async () => {
+    mockDecision = { ...base, options: [{ id: 'lunes', text: 'El lunes', if: 'Sale con el mercado.' }, { id: 'viernes', text: 'El viernes' }] };
+    await render(<DecisionInChat part={part} writing={false} />);
+    expect(screen.getByTestId('chat-decision-context')).toHaveTextContent('ctx');
+    expect(screen.getByText('Sale con el mercado.')).toBeTruthy();
+  });
+
+  it('takes the answer back while the agent does not have it, and only yours', async () => {
+    mockDecision = answered();
+    const view = await render(<DecisionInChat part={part} writing={false} />);
+    await fireEvent.press(screen.getByTestId('chat-decision-undo'));
+    await waitFor(() => expect(mockTakeBack).toHaveBeenCalled());
+    mockDecision = answered({ writtenBackAt: '2026-11-25T10:05:00Z' });
+    await view.rerender(<DecisionInChat part={part} writing={false} />);
+    expect(screen.queryByTestId('chat-decision-undo')).toBeNull();
+    mockDecision = answered({ byName: 'Bea' });
+    await view.rerender(<DecisionInChat part={part} writing={false} />);
+    expect(screen.queryByTestId('chat-decision-undo')).toBeNull();
+    expect(screen.getByTestId('chat-decision-answered')).toHaveTextContent(/Bea eligió: El viernes/);
+  });
+
+  it('offers to answer in words only to who may write, and never on a high-stakes one', async () => {
+    const onWords = jest.fn();
+    const view = await render(<DecisionInChat part={part} writing={false} onWords={onWords} />);
+    await fireEvent.press(screen.getByTestId('chat-decision-words'));
+    expect(onWords).toHaveBeenCalledWith(base);
+    await view.rerender(<DecisionInChat part={part} writing={false} />);
+    expect(screen.queryByTestId('chat-decision-words')).toBeNull();
+    mockDecision = { ...base, highStakes: true };
+    await view.rerender(<DecisionInChat part={part} writing={false} onWords={onWords} />);
+    expect(screen.queryByTestId('chat-decision-words')).toBeNull();
+  });
+
+  it('draws three of a message and leads to Decisiones for the rest', async () => {
+    await render(<DecisionsInChat parts={['a', 'b', 'c', 'd', 'e'].map((decisionId) => ({ ...part, decisionId }))} writing={false} />);
+    expect(screen.getAllByTestId('chat-decision')).toHaveLength(3);
+    expect(screen.getByText('Ver las otras 2 en Decisiones')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('chat-decisions-more'));
+    expect(router.navigate).toHaveBeenCalledWith('/decisiones');
   });
 });

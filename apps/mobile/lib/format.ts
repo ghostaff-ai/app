@@ -1,4 +1,4 @@
-import type { DecisionAnswer, DecisionOption } from '@ghostaff/shared';
+import { type Decision, type DecisionAnswer, type DecisionOption, RULE_KIND } from '@ghostaff/shared';
 
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 export const MONTHS_LONG = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -20,6 +20,19 @@ export function answerLabel(a: DecisionAnswer, agent: string, options: DecisionO
   const who = a.byName ? ` de ${a.byName}` : '';
   const where = a.source === 'app' && !a.writtenBackAt ? ` · ${agent} aún no lo ha recogido` : ` · ${agent} ya lo tiene`;
   return `${what}${who}${where}`;
+}
+
+/** What was answered, as one line of a chat: «Elegiste: El viernes», «Ana respondió: «…»». `me` is the viewer's name there. */
+export function answerSummary(d: Decision, me: string | null): string {
+  const a = d.answer!;
+  const mine = !!me && a.byName === me;
+  const who = a.byName ?? 'Alguien';
+  if (a.answer === 'nota') return `${mine ? 'Respondiste' : `${who} respondió`}: «${a.note ?? ''}»`;
+  if (a.answer === 'no' && !a.option) return mine ? 'Dijiste que no' : `${who} dijo que no`;
+  if (d.toDo) return mine ? 'Lo marcaste como hecho' : `${who} lo marcó como hecho`;
+  if (d.kind === RULE_KIND) return mine ? 'Firmaste la regla' : `${who} firmó la regla`;
+  const what = (a.option ? d.options.find((o) => o.id === a.option)?.text : d.recommendation?.trim()) || 'Sí';
+  return `${mine ? 'Elegiste' : `${who} eligió`}: ${what}`;
 }
 
 /** A local `YYYY-MM-DD` for today, to compare with a decision's `dueOn`. */

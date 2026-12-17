@@ -264,10 +264,13 @@ function setup(
     postToAgentChat: async (a, text, cards = []) => {
       notices.push(`${a.name}: ${text}`);
       if (cards.length) noticeCards.push(cards);
+      return `notice-${notices.length}`;
     },
+    attachDecisions: async () => true,
     postInThread: async (threadId, a, text, cards = [], asker = null) => {
       notices.push(`${threadId} ${a.name}${asker ? ` (para ${asker})` : ''}: ${text}`);
       if (cards.length) noticeCards.push(cards);
+      return `notice-${notices.length}`;
     },
   };
   const store: RunnerStore = {

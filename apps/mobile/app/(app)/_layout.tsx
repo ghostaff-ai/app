@@ -81,7 +81,15 @@ export default function AppLayout() {
       <Stack.Protected guard={inOrg && !needsAi} redirectTo={step}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: org.active?.name ?? '' }} />
         {/* A card in focus draws its own «×», on the dark (empresa-equipo-decision.md, decision 6). */}
-        <Stack.Screen name="decision/[id]" options={{ title: 'Decisión', headerShown: false }} />
+        <Stack.Screen
+          name="decision/[id]"
+          // From its card in a chat it grows over the chat, which stays where it was (ZoomScreen).
+          options={({ route }) => ({
+            title: 'Decisión',
+            headerShown: false,
+            ...((route.params as { zoom?: string } | undefined)?.zoom ? { presentation: 'transparentModal' as const, animation: 'none' as const, contentStyle: { backgroundColor: 'transparent' } } : {}),
+          })}
+        />
         <Stack.Screen name="decision/accion/[id]" options={{ title: 'Te pide tu OK', headerShown: false }} />
         <Stack.Screen name="decision/foto/[agentId]" options={{ title: 'Propuesta', headerShown: false }} />
         <Stack.Screen name="bandeja/[id]" options={{ title: 'Bandeja', headerShown: false }} />

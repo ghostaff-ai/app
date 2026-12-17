@@ -2,7 +2,7 @@
 // Cloud Run's API as the engine's own service account, which Órdago's project
 // lets start each agent's job (`lanzan` in ghostaff-ai/agents' proyecto.yaml).
 
-import { limitsFromRow, secretLabelFromName, type SkippedBlock } from '@ghostaff/shared';
+import { type DecisionPart, limitsFromRow, type MessagePart, secretLabelFromName, type SkippedBlock } from '@ghostaff/shared';
 import type { AgentRepo, AgentSecrets } from '@ghostaff/shared/record';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { GoogleAuth } from 'google-auth-library';
@@ -148,6 +148,19 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
       const id = check(await admin.rpc('post_to_agent_chat', { target_agent: agent.id, body: text })) as string;
       await withCards(id, text, cards);
       opts.afterAgentWrite?.();
+      return id;
+    },
+    async attachDecisions(messageId, orgId, decisions, lines) {
+      const rows = (check(await admin.from('decisions').select('id, record_id').eq('org_id', orgId).in('record_id', decisions.map((d) => d.id))) ?? []) as Array<{ id: string; record_id: string }>;
+      const rowOf = new Map(rows.map((r) => [r.record_id, r.id]));
+      if (decisions.some((d) => !rowOf.has(d.id))) return false;
+      const message = check(await admin.from('messages').select('parts').eq('id', messageId).maybeSingle()) as { parts: MessagePart[] } | null;
+      if (!message) return false;
+      // The database takes the level out of the text and trims it (messages_take_ping): the lines are found, not assumed.
+      const parts = message.parts.map((p) => (p.type === 'text' && typeof p.text === 'string' ? { ...p, text: p.text.replace(lines.trim(), '').trim() } : p));
+      const cards: DecisionPart[] = decisions.map((d) => ({ type: 'decision', decisionId: rowOf.get(d.id)!, question: d.question }));
+      check(await admin.from('messages').update({ parts: [...parts, ...cards] }).eq('id', messageId));
+      return true;
     },
     async postInThread(threadId, agent, text, cards = [], asker = null) {
       const id = check(
@@ -157,6 +170,7 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
       ) as string;
       await withCards(id, text, cards);
       opts.afterAgentWrite?.();
+      return id;
     },
   };
 }

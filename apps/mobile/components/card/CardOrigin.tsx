@@ -11,7 +11,7 @@ import { askerOf } from '@/lib/team';
  * started in with «Ver en el chat» opening it at that message; for a photo proposal, the photo it would join;
  * and what the agent did lately.
  */
-export function CardOrigin({ card }: { card: Pick<Decision, 'id' | 'origin' | 'agent' | 'proposal' | 'proposedBy'> }) {
+export function CardOrigin({ card }: { card: Pick<Decision, 'id' | 'orgId' | 'origin' | 'agent' | 'proposal' | 'proposedBy'> }) {
   const { view, error, photo, runs } = useCardOrigin(card);
   const name = askerOf(card).name;
   const agentId = card.proposal?.agentId ?? card.agent?.id ?? null;
@@ -21,7 +21,7 @@ export function CardOrigin({ card }: { card: Pick<Decision, 'id' | 'origin' | 'a
       <Text accessibilityRole="header" className="mb-2 text-footnote font-semibold text-muted">
         Cómo surgió
       </Text>
-      {view === undefined && card.origin ? (
+      {view === undefined ? (
         <ActivityIndicator accessibilityLabel="Cargando de dónde viene" className="self-start" />
       ) : view ? (
         <View>

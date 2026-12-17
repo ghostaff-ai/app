@@ -18,6 +18,15 @@ import { askerOf } from '@/lib/team';
 import { DARK, usePalette } from '@/lib/theme';
 import { chatOf } from '@/lib/writeAboutCard';
 
+/** The «×» of a card in focus. */
+export function FocusClose({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable testID="focus-close" accessibilityRole="button" accessibilityLabel="Cerrar" onPress={onPress} hitSlop={8} className="h-11 w-11 items-center justify-center rounded-full active:opacity-60">
+      <Icon icon={X} size={22} color={DARK.muted} weight="bold" />
+    </Pressable>
+  );
+}
+
 // A card in focus (empresa-equipo-decision.md, decisions 6 and 9; version C): dark whatever the
 // phone says, everything about it in one scroll (CardBody), and floating over it, always in reach of
 // the thumb, three round buttons: «No», write to the agent, and the pick, with «Saber más» under them. The page stays
@@ -257,9 +266,7 @@ export function FocusCard({
   return (
     <FocusTheme>
       <View style={{ paddingTop: top }} className="flex-row items-center justify-between px-3">
-        <Pressable testID="focus-close" accessibilityRole="button" accessibilityLabel="Cerrar" onPress={onClose} hitSlop={8} className="h-11 w-11 items-center justify-center rounded-full active:opacity-60">
-          <Icon icon={X} size={22} color={DARK.muted} weight="bold" />
-        </Pressable>
+        <FocusClose onPress={onClose} />
         <View className="flex-row items-center gap-2 pr-2">
           {onLater && canAnswer ? (
             <Pressable testID="deck-later" accessibilityRole="button" onPress={off ? undefined : onLater} hitSlop={8} className="min-h-11 justify-center px-3 active:opacity-60">

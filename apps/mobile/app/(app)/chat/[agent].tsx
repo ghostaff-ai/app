@@ -3,7 +3,7 @@ import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { interviewLine, isWayKey, messageText, shortNext, soonest } from '@ghostaff/shared';
-import { agentJob, decideAction, offerInterview, undoSettingChange } from '@ghostaff/shared/services';
+import { agentJob, decideAction, dictateNote, offerInterview, undoSettingChange } from '@ghostaff/shared/services';
 import { AgentPage } from '@/components/agent/AgentPage';
 import { type SwapHandle, SwapPanes, type SwapSide } from '@/components/agent/SwapPanes';
 import { OtherSideBar } from '@/components/chat/OtherSideBar';
@@ -228,6 +228,7 @@ export default function Chat() {
     agents: forwardTo,
     send: sendAndNote,
     sendVoice: engine ? (note, tagged, quoted) => sendVoice(note, agentIdsNamed(agents, tagged), quoted) : undefined,
+    dictate: engine ? (org, note) => dictateNote(engine, org, note.audio, note.mimeType) : undefined,
     jumpTo: (id) => jump.current?.(id),
     onError: setActionError,
     // Files go to a chat that exists: a new agent's opens with its hello.
@@ -286,7 +287,7 @@ export default function Chat() {
   }, [offer, engine, orgId, agent, reloadInterview]);
   const interviewing = interview.interview?.status === 'open' && active ? interviewLine(active.kind, interview.interview.covered) : null;
   const lastId = lastMessage?.id ?? null;
-  const quick = useQuickPicks({ last: canTalk ? (lastMessage ?? null) : null, answer: ma.answer, send: ma.send, sendVoice: ma.sendVoice, editing: !!ma.prefill, onError: setActionError });
+  const quick = useQuickPicks({ last: canTalk ? (lastMessage ?? null) : null, answer: ma.answer, send: ma.send, sendVoice: ma.sendVoice, editing: !!ma.prefill || ma.answering, onError: setActionError });
 
   if (!agent && (agentsLoading || levelsLoading)) return <Loading />;
   if (!agent) return <Notice title="No encontramos este agente" body="Puede que ya no esté en el equipo, o que no tengas acceso." />;
@@ -373,6 +374,7 @@ export default function Chat() {
             above={ma.above}
             prefill={ma.prefill}
             focusKey={ma.focusKey}
+            maxLength={ma.maxLength}
             onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
             attaching={ma.sendingFiles}
             onTyping={typing.say}

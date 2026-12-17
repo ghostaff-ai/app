@@ -1,6 +1,7 @@
 import type { Decision } from '@ghostaff/shared';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { tapCardMic } from '@/test/cardMic';
+import { zoomFrom } from '@/lib/zoom';
 import DecisionScreen from '@/app/(app)/decision/[id]';
 
 const base: Decision = {
@@ -29,21 +30,23 @@ const base: Decision = {
   closedAt: null,
 };
 
-let mockCurrent: { decision: Decision | null; streak: number | null } = { decision: base, streak: 6 };
+let mockCurrent: { decision: Decision | null; streak: number | null; loading?: boolean; error?: string | null } = { decision: base, streak: 6 };
 const mockAnswer = jest.fn(async () => {});
 const mockTakeBack = jest.fn(async () => {});
 
 const mockPush = jest.fn();
+const mockBack = jest.fn();
+let mockParams: { zoom?: string } = {};
 jest.mock('expo-router', () => ({
-  useLocalSearchParams: () => ({ id: 'd1' }),
+  useLocalSearchParams: () => ({ id: 'd1', ...mockParams }),
   useFocusEffect: () => {},
-  router: { push: (...a: unknown[]) => mockPush(...a), canGoBack: () => true, back: jest.fn() },
+  router: { push: (...a: unknown[]) => mockPush(...a), canGoBack: () => true, back: () => mockBack() },
 }));
 jest.mock('expo-status-bar', () => ({ setStatusBarStyle: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('expo-haptics', () => ({ notificationAsync: jest.fn(), NotificationFeedbackType: { Success: 'success' } }));
 jest.mock('@/lib/hooks/useDecisions', () => ({
-  useDecision: () => ({ ...mockCurrent, loading: false, error: null, answer: mockAnswer, takeBack: mockTakeBack }),
+  useDecision: () => ({ loading: false, error: null, ...mockCurrent, answer: mockAnswer, takeBack: mockTakeBack }),
 }));
 const mockWrite = jest.fn(async (..._a: unknown[]) => ({ to: '/chat/g1', threadId: 'chat-1' }));
 jest.mock('@/lib/writeAboutCard', () => ({ ...jest.requireActual('@/lib/writeAboutCard'), writeAboutCard: (...a: unknown[]) => mockWrite(...a) }));
@@ -70,7 +73,38 @@ describe('DecisionScreen', () => {
     mockAnswer.mockClear();
     mockTakeBack.mockClear();
     mockPush.mockClear();
+    mockBack.mockClear();
+    mockParams = {};
     mockWrite.mockClear();
+  });
+
+  it('keeps the card when a later read fails, and has a way out when there is no card', async () => {
+    mockCurrent = { decision: base, streak: 6, error: 'Sin conexión' };
+    const { rerender } = await render(<DecisionScreen />);
+    expect(screen.getByText(base.question)).toBeTruthy();
+    for (const bare of [{ loading: true }, { error: 'Sin conexión' }, {}]) {
+      mockBack.mockClear();
+      mockCurrent = { decision: null, streak: null, ...bare };
+      await rerender(<DecisionScreen />);
+      await fireEvent.press(screen.getByTestId('focus-close'));
+      expect(mockBack).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('opened from its card in a chat, grows over it and goes back once it has shrunk', async () => {
+    jest.useFakeTimers();
+    try {
+      zoomFrom({ measureInWindow: (f: (x: number, y: number, w: number, h: number) => void) => f(20, 300, 300, 200) } as never, () => {});
+      mockParams = { zoom: '1' };
+      await render(<DecisionScreen />);
+      await act(async () => jest.advanceTimersByTime(400));
+      await fireEvent.press(screen.getByTestId('focus-close'));
+      expect(mockBack).not.toHaveBeenCalled();
+      await act(async () => jest.advanceTimersByTime(400));
+      expect(mockBack).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('opens on what it takes to answer, with the rest under «Saber más»', async () => {

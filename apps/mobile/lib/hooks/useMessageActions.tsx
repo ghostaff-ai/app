@@ -1,15 +1,17 @@
 import { describeError } from '@ghostaff/shared';
-import type { Agent, ChatMessage, Reaction } from '@ghostaff/shared';
-import { messageText } from '@ghostaff/shared';
+import type { Agent, ChatMessage, Decision, Reaction } from '@ghostaff/shared';
+import { isDecisionPart, messageText } from '@ghostaff/shared';
 import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
-import { type ReactNode, useCallback, useMemo, useState } from 'react';
-import { AgentPicker, PinnedBar, ReplyBar } from '@/components/chat/ChatBars';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AgentPicker, AnswerBar, PinnedBar, ReplyBar } from '@/components/chat/ChatBars';
 import { actionsFor, type MenuAction, MessageMenu } from '@/components/chat/MessageMenu';
 import { SelectText } from '@/components/chat/SelectText';
 import type { OutgoingFile } from '@ghostaff/shared/services';
 import { type AttachKind, MAX_FILE_BYTES, pickToAttach } from '@/lib/attach';
-import { tap } from '@/lib/haptics';
+import { answersInChat } from '@/lib/deck';
+import { success, tap } from '@/lib/haptics';
+import { answerInWords, onInboxChange, openDecisionsOf } from './useDecisions';
 import type { RecordedNote } from './useVoiceNote';
 
 /** The camera was refused; the chat's error line offers «Abrir ajustes» beside it (ChatError). */
@@ -24,6 +26,9 @@ export const CAMERA_DENIED = 'Ghostaff no tiene permiso para usar la cámara.';
 
 /** What two quick taps on a bubble react with. */
 export const DOUBLE_TAP_REACTION = '👍';
+
+/** What the database takes in the words of an answer (answer_decision). */
+const MAX_ANSWER = 2000;
 
 interface Actions {
   edit: (messageId: string, body: string) => Promise<void>;
@@ -45,6 +50,8 @@ export function useMessageActions(opts: {
   agents: Agent[];
   send: (body: string, quoted?: string | null) => Promise<void>;
   sendVoice?: (note: RecordedNote, tagged: string[], quoted?: string | null) => Promise<void>;
+  /** Turns a spoken answer to a decision into words, which the person sees before sending them. */
+  dictate?: (orgId: string, note: RecordedNote) => Promise<string>;
   /** Sends a photo or a document (phase 3); without it there is no clip. */
   sendFile?: (file: OutgoingFile) => Promise<void>;
   /** Scrolls the list to a message (ChatList's jumpTo). */
@@ -56,10 +63,71 @@ export function useMessageActions(opts: {
   const [replyTo, setReplyToState] = useState<ChatMessage | null>(null);
   // Each reply started counts, so replying to the same message again puts the cursor back in the box.
   const [replies, setReplies] = useState(0);
+  // The decision the box answers (decision-in-chat.md, decision 4): replying to a message whose one open decision
+  // can be answered here, or «Responder con mis palabras» on a card. Words sent then are its answer, not a message.
+  const [answering, setAnswering] = useState<Decision | null>(null);
+  const [dictated, setDictated] = useState<{ key: string; text: string } | null>(null);
+  // Which decision a reply just started answers, still being read: what is sent meanwhile waits for it. Left null
+  // by a read that failed, so the next send reads again.
+  const looking = useRef<{ ids: string[]; found: Promise<Decision | null> | null } | null>(null);
+  // Counts what the box is for: words still being transcribed when it changes belong to none of what comes after.
+  const aim = useRef(0);
+  const lookUp = useCallback((of: { ids: string[]; found: Promise<Decision | null> | null }) => {
+    of.found ??= openDecisionsOf(of.ids).then(
+      (open) => {
+        const one = open.length === 1 && answersInChat(open[0]!) ? open[0]! : null;
+        if (looking.current === of) setAnswering(one);
+        return one;
+      },
+      (e: unknown) => {
+        of.found = null;
+        throw e;
+      },
+    );
+    return of.found;
+  }, []);
   const setReplyTo = useCallback((m: ChatMessage | null) => {
     setReplyToState(m);
-    if (m) setReplies((n) => n + 1);
-  }, []);
+    setAnswering(null);
+    setDictated(null);
+    looking.current = null;
+    aim.current++;
+    if (!m) return;
+    setReplies((n) => n + 1);
+    const ids = m.parts.filter(isDecisionPart).map((p) => p.decisionId);
+    if (!ids.length) return;
+    looking.current = { ids, found: null };
+    // Said when the words are sent, which wait on it.
+    lookUp(looking.current).catch(() => {});
+  }, [lookUp]);
+  /** The decision the box answers now, once known. */
+  const answered = async () => answering ?? (looking.current ? await lookUp(looking.current) : null);
+  // Answered meanwhile with its card's buttons, the box is for messages again.
+  const answeringId = answering?.id;
+  useEffect(() => {
+    if (!answeringId) return;
+    return onInboxChange(() => {
+      const at = aim.current;
+      openDecisionsOf([answeringId]).then(
+        (open) => {
+          if (open.length || at !== aim.current) return;
+          looking.current = null;
+          aim.current++;
+          setAnswering(null);
+        },
+        () => {}, // Not known: sending says it, if it was answered.
+      );
+    });
+  }, [answeringId]);
+  const answerDecisionInWords = useCallback(
+    (d: Decision) => {
+      setReplyTo(null);
+      setEditing(null);
+      setAnswering(d);
+      setReplies((n) => n + 1);
+    },
+    [setReplyTo],
+  );
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
   const [selecting, setSelecting] = useState<ChatMessage | null>(null);
@@ -93,11 +161,12 @@ export function useMessageActions(opts: {
             setMenuFor(m);
           },
       onReply: canWrite && !m.deletedAt && m.state !== 'working' ? () => { setEditing(null); setReplyTo(m); } : undefined,
+      onAnswerInWords: canWrite ? answerDecisionInWords : undefined,
       // The same toggle as picking 👍 in the menu: yours goes if it was 👍, else 👍 becomes yours.
       onDoubleTap: canWrite && !m.deletedAt && m.state !== 'working' ? () => react(m, myReactionTo(m) === DOUBLE_TAP_REACTION ? null : DOUBLE_TAP_REACTION) : undefined,
       onQuotePress: jumpTo,
     }),
-    [byMessage, canWrite, react, jumpTo, setReplyTo, myReactionTo],
+    [byMessage, canWrite, react, jumpTo, setReplyTo, myReactionTo, answerDecisionInWords],
   );
 
   const onAction = (a: MenuAction) => {
@@ -125,11 +194,18 @@ export function useMessageActions(opts: {
         setEditing(null);
         return;
       }
+      const decision = await answered();
+      if (decision) {
+        await answerInWords(decision.id, body);
+        success();
+        setReplyTo(null);
+        return;
+      }
       await opts.send(body, replyTo?.id ?? null);
       setReplyTo(null);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [editing, replyTo, actions, opts.send],
+    [editing, replyTo, answering, actions, opts.send],
   );
 
   /** A new message, never the edit of the one being edited: an answer tapped under a question (useQuickPicks). */
@@ -146,12 +222,21 @@ export function useMessageActions(opts: {
     () =>
       opts.sendVoice
         ? async (note: RecordedNote, tagged: string[]) => {
+            const decision = await answered();
+            if (decision) {
+              const at = aim.current;
+              const said = opts.dictate ? await opts.dictate(decision.orgId, note) : '';
+              if (at !== aim.current) return;
+              if (!said) throw new Error('No se ha oído nada. Prueba otra vez.');
+              setDictated({ key: `dictated-${Date.now()}`, text: said });
+              return;
+            }
             await opts.sendVoice!(note, tagged, replyTo?.id ?? null);
             setReplyTo(null);
           }
         : undefined,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [opts.sendVoice, replyTo],
+    [opts.sendVoice, opts.dictate, replyTo, answering],
   );
 
   /** The clip and the camera: picks, then sends each file, the first replying to what is quoted. */
@@ -193,6 +278,8 @@ export function useMessageActions(opts: {
 
   const above: ReactNode = editing ? (
     <ReplyBar message={editing} editing onClose={() => setEditing(null)} />
+  ) : answering ? (
+    <AnswerBar question={answering.question} onClose={() => setReplyTo(null)} />
   ) : replyTo ? (
     <ReplyBar message={replyTo} onClose={() => setReplyTo(null)} />
   ) : null;
@@ -234,10 +321,15 @@ export function useMessageActions(opts: {
     send,
     answer,
     sendVoice,
-    prefill: editing ? { key: editing.id, text: messageText(editing.parts) } : null,
+    prefill: editing ? { key: editing.id, text: messageText(editing.parts) } : dictated,
+    /** The box holds the answer to a decision, not a message. */
+    answering: !!answering,
     /** For the Composer: a new value each time a reply starts (a swipe, or «Responder»), so the keyboard opens to write it. */
-    focusKey: replyTo ? `${replyTo.id}:${replies}` : null,
-    attach,
+    focusKey: replyTo || answering ? `${replyTo?.id ?? answering!.id}:${replies}` : null,
+    /** For the Composer: an answer takes fewer characters than a message. */
+    maxLength: answering ? MAX_ANSWER : undefined,
+    // A file answers nothing.
+    attach: answering ? undefined : attach,
     sendingFiles: sending,
   };
 }

@@ -59,6 +59,16 @@ export function canSwipe(d: Decision): boolean {
   return d.kind !== RULE_KIND && !d.highStakes && !d.action && !d.proposal && (!d.options.length || !!d.recommendedOption);
 }
 
+/** Whether a decision is answered from its card in a chat: not a rule, nor a high-stakes one, nor one that no longer waits. */
+export function answersInChat(d: Decision): boolean {
+  return !d.answer && !d.closedAt && d.kind !== RULE_KIND && !d.highStakes;
+}
+
+/** Whether `me` (their name in the organisation) can still take their answer back: until the agent has it. */
+export function canTakeBack(d: Decision, me: string | null | undefined): boolean {
+  return !!d.answer && d.answer.source === 'app' && !d.answer.writtenBackAt && !d.closedAt && d.answer.byName === me;
+}
+
 /** What a swipe right gives: exactly what the pick's button gives, or nothing when the card can't be swiped. */
 export function swipeRight(d: Decision): Choice | null {
   if (!canSwipe(d)) return null;

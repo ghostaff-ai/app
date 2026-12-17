@@ -1,4 +1,4 @@
-import { type ActionPart, type BlockKind, blockTitle, type ChatMessage, type EditableField, type ForwardPart, importedFrom, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isProposalQuotePart, isForwardPart, isGuidePart, isKeyAskPart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageBlocks, messageText, type QuotePart, type Reaction, reactionChips, splitMentions, stepsOf } from '@ghostaff/shared';
+import { type ActionPart, type BlockKind, blockTitle, type ChatMessage, type Decision, type EditableField, type ForwardPart, importedFrom, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isProposalQuotePart, isForwardPart, isGuidePart, isKeyAskPart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageBlocks, messageText, type QuotePart, type Reaction, reactionChips, splitMentions, stepsOf } from '@ghostaff/shared';
 import { describeError } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
@@ -9,7 +9,7 @@ import { KeyAskCard } from '@/components/chat/KeyAskCard';
 import { Bubble, HugText, Stamp, StampRoom, type Ticks, useDoubleTap } from '@/components/chat/Bubble';
 import { FileBubble } from '@/components/chat/FileBubble';
 import { LinkCard } from '@/components/chat/LinkCard';
-import { DecisionInChat, DecisionQuote, ProposalQuote } from '@/components/chat/DecisionInChat';
+import { DecisionQuote, DecisionsInChat, ProposalQuote } from '@/components/chat/DecisionInChat';
 import { GuideCard } from '@/components/chat/GuideCard';
 import { QuickReplies } from '@/components/chat/QuickReplies';
 import type { QuickPicks } from '@/lib/hooks/useQuickPicks';
@@ -515,6 +515,7 @@ export function MessageView({
   onReact,
   onMenu,
   onReply,
+  onAnswerInWords,
   onDoubleTap,
   onQuotePress,
   quickPicks,
@@ -562,6 +563,8 @@ export function MessageView({
   onMenu?: () => void;
   /** Swiping it right: reply to it. */
   onReply?: () => void;
+  /** «Responder con mis palabras» on one of its decisions: the box answers it. */
+  onAnswerInWords?: (decision: Decision) => void;
   /** Two quick taps on its bubble: 👍 as yours, or taken away if it was (as in Telegram). */
   onDoubleTap?: () => void;
   /** Tapping what it quotes: go to that message. */
@@ -674,7 +677,7 @@ export function MessageView({
         nameColour={colour}
         avatar={face}
         wide
-        fill={drawn.length > 0}
+        fill={drawn.length > 0 || decisions.length > 0}
         stamp={<Stamp time={time} mine={false} />}
         stampFloat={textLast}
         accessibilityLabel={`${message.authorName}: ${said}`}
@@ -712,9 +715,7 @@ export function MessageView({
         {guideParts.map((g) => (
           <GuideCard key={g.guideId} guide={g} controls={guides} writing={message.state === 'working'} />
         ))}
-        {decisions.map((d) => (
-          <DecisionInChat key={d.decisionId} part={d} writing={message.state === 'working'} />
-        ))}
+        {decisions.length ? <DecisionsInChat parts={decisions} writing={message.state === 'working'} onWords={onAnswerInWords} /> : null}
         {wayIns.map((w) => (
           <WayInCard key={w.way} part={w} controls={waysIn} writing={message.state === 'working'} />
         ))}
