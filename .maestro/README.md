@@ -27,7 +27,9 @@ never touches another app's emulator or your phone.
   an owner giving Dirección a routine from the clock on her chat; an owner adding someone
   the company works with outside in Empresa («Con quién trabajáis») and adding a department to them;
   an owner answering the decisions her agent left in the record and changing one
-  (`answer-decision.yaml`) and an owner writing to Dirección, seeing her answer arrive live and
+  (`answer-decision.yaml`); an owner answering a work run's decision from its card in Dirección's chat, with a
+  button, undone, then in her own words from the box, which become its answer and no message
+  (`decision-in-chat.yaml`; the decision and its message are written by `scripts/run-decision.js`); and an owner writing to Dirección, seeing her answer arrive live and
   opening the chat's info from its name (`team-chat.yaml`), both in the seeded company (below); an owner and a teammate writing in
   Dirección's one chat (`group-chat.yaml`; the teammate's message is written straight into the
   local database by `scripts/teammate-writes.js`); and General, the people's chat, appearing first

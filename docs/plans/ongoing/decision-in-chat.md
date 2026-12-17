@@ -19,6 +19,6 @@
 
 The run's message is posted at once, naming them in text. After the sync, `attachDecisions` swaps those lines for `decision` parts. If a row is missing or the write fails, the lines stay. Messages from before this keep their text.
 
-## Not done
+## Tests
 
-- An end-to-end (Maestro) flow that answers from the chat's card; jest covers the card and the box, `jobsStore.db.test.ts` the engine's write.
+Jest covers the card and the box, `jobsStore.db.test.ts` the engine's write, and `.maestro/flows/ci/decision-in-chat.yaml` the whole of it on Android: a button, «Deshacer», the whole decision opened and closed, and an answer in words that is stored as the answer and posted as no message.

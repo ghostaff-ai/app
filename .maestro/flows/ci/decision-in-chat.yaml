@@ -1,0 +1,84 @@
+appId: ${APP_ID}
+name: An owner answers a decision from its card in her agent's chat
+---
+# docs/plans/ongoing/decision-in-chat.md. A work run's decision reaches the chat as a card
+# (scripts/run-decision.js writes what the engine leaves). From the card she picks an answer and
+# undoes it, opens the whole decision and comes back, then answers in her own words from the box:
+# those become the decision's answer, never a message (checked in the database).
+- evalScript: ${output.run = Date.now().toString().slice(-6)}
+- evalScript: ${output.question = 'Publico el video de la feria ' + output.run}
+- evalScript: ${output.words = 'Esperamos ' + output.run}
+- runScript:
+    file: ../../scripts/connect-ai.js
+    env:
+      COMPANY: ${SEED_COMPANY}
+      SUPABASE_URL: ${SUPABASE_URL}
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+- runScript:
+    file: ../../scripts/run-decision.js
+    env:
+      COMPANY: ${SEED_COMPANY}
+      RUN: ${output.run}
+      QUESTION: ${output.question}
+      SUPABASE_URL: ${SUPABASE_URL}
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+- runFlow:
+    file: ../subflows/sign-in-email.yaml
+    env:
+      EMAIL: ${DECIDER_EMAIL}
+- extendedWaitUntil:
+    visible:
+      id: "agent-secretaria"
+    timeout: 60000
+- tapOn:
+    id: "agent-secretaria"
+- extendedWaitUntil:
+    visible: ${output.question}
+    timeout: 20000
+# Its answers are buttons, each with what it does.
+- assertVisible: "Sale a las 19:00."
+- tapOn:
+    id: "chat-choice-jueves"
+- extendedWaitUntil:
+    visible: "Elegiste: El jueves"
+    timeout: 20000
+- tapOn:
+    id: "chat-decision-undo"
+- extendedWaitUntil:
+    visible:
+      id: "chat-choice-lunes"
+    timeout: 20000
+# A tap on its question opens the whole decision; closing it is back in the chat.
+- tapOn: ${output.question}
+- extendedWaitUntil:
+    visible:
+      id: "focus-close"
+    timeout: 20000
+- tapOn:
+    id: "focus-close"
+- extendedWaitUntil:
+    visible:
+      id: "chat-decision-words"
+    timeout: 20000
+- tapOn:
+    id: "chat-decision-words"
+- extendedWaitUntil:
+    visible:
+      id: "answer-bar"
+    timeout: 10000
+# One word and a number: the emulator's keyboard may capitalise each word it is given, and the check is exact.
+- inputText: ${output.words}
+- tapOn: "Enviar"
+- extendedWaitUntil:
+    visible: ".*: «${output.words}»"
+    timeout: 20000
+- assertNotVisible:
+    id: "answer-bar"
+- runScript:
+    file: ../../scripts/run-decision.js
+    env:
+      COMPANY: ${SEED_COMPANY}
+      RUN: ${output.run}
+      CHECK: ${output.words}
+      SUPABASE_URL: ${SUPABASE_URL}
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
