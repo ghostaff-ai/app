@@ -4,8 +4,8 @@
 --
 -- - agents.reports_to_agent: its boss, or null. At most one of reports_to and reports_to_agent: a helper has no
 --   person of its own. Its person is its boss's, worked out (agent_person), never stored twice.
--- - set_agent_reports_to_agent: owners only, an agent of the same organisation, never itself or one of its own
---   helpers (no loops). set_agent_reports_to now also takes an agent back from its boss.
+-- - set_agent_reports_to_agent: owners only, an agent of the same organisation that answers in chat, never itself or
+--   one of its own helpers (no loops). set_agent_reports_to now also takes an agent back from its boss.
 -- - A helper has no default follower (follows_agent reads reports_to): its boss handles it. Its person is still the
 --   one it can't be hidden from (set_agent_access), and a decision of its that falls due tells them
 --   (queue_due_decisions).
@@ -102,6 +102,10 @@ begin
   end if;
   if boss = target_agent then
     raise exception 'an agent cannot answer to itself' using errcode = '22023';
+  end if;
+  -- A job agent answers only through its job: it has no turn in a chat to look after a helper (bossWakes.ts).
+  if exists (select 1 from public.agents a where a.id = boss and a.runner = 'ordago_job') then
+    raise exception 'a job agent cannot look after another agent' using errcode = '22023';
   end if;
   perform 1 from public.agents a where a.id = boss for update;
   if exists (

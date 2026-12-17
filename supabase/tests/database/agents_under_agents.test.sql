@@ -3,7 +3,7 @@
 -- hidden from that person; a decision of its that falls due tells that person; and an agent that goes leaves its
 -- helpers to whoever it answered to.
 begin;
-select plan(22);
+select plan(23);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -25,6 +25,9 @@ insert into public.agents (id, org_id, name, ghost, department, member_default, 
   ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'Correo', 'base', 'direccion', 'talk', '00000000-0000-0000-0000-00000000000a', null),
   ('20000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', 'Archivo', 'base', 'direccion', 'talk', '00000000-0000-0000-0000-00000000000a', null),
   ('20000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000002', 'Taller', 'base', 'direccion', 'talk', '00000000-0000-0000-0000-00000000000c', null);
+insert into public.agents (id, org_id, name, ghost, department, member_default, created_by, runner, job_project, job_region, job_name, job_identity) values
+  ('20000000-0000-0000-0000-000000000006', '10000000-0000-0000-0000-000000000001', 'Releaser', 'base', 'producto', 'talk', '00000000-0000-0000-0000-00000000000a',
+   'ordago_job', 'ordago-agents', 'europe-west1', 'ordago-releaser', 'ordago-releaser@ordago-agents.iam.gserviceaccount.com');
 
 insert into public.device_tokens (user_id, token, platform, bundle_id, time_zone) values
   ('00000000-0000-0000-0000-00000000000b', 'tok-bea', 'android', 'ai.ghostaff.app.dev', 'Europe/Madrid');
@@ -55,6 +58,8 @@ select throws_ok($$ select public.set_agent_reports_to_agent('20000000-0000-0000
   '22023', 'that agent is not of this organisation', 'never under another organisation''s agent');
 select throws_ok($$ select public.set_agent_reports_to_agent('20000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002') $$,
   '22023', 'an agent cannot answer to itself', 'never itself');
+select throws_ok($$ select public.set_agent_reports_to_agent('20000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000006') $$,
+  '22023', 'a job agent cannot look after another agent', 'never under a job agent, which has no turn in a chat');
 select lives_ok($$ select public.set_agent_reports_to_agent('20000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001') $$,
   'an owner puts Correo under Dirección');
 select lives_ok($$ select public.set_agent_reports_to_agent('20000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000002') $$,
