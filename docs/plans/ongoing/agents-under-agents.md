@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-17): «to me, they feel this is important to do»; Correo is an agent he doesn't want to follow
 **Gate:** none
-**Next:** slice 1 is built (see Progress); on the beta, once it is deployed, put Correo under Dirección, SEO under Orgánico and Releaser under Desarrollo, each with `bash scripts/db-admin.sh beta PATCH '/rest/v1/agents?id=eq.<helper>' '{"reports_to_agent":"<boss>"}'` (`set_agent_reports_to_agent` needs an owner's session, so not through db-admin; the PATCH goes through the same checks as the owners' call: `agents_chain_guard` refuses a loop, the main agent, a job boss, and a boss whose person at the top cannot talk in the helper or in a helper below it, and the composite key another organisation; it clears `reports_to` and starts `reports_to_agent_since`); then slice 4; and summing `team_filtered` into the usage export's daily rollup once there is a week of it
+**Next:** summing `team_filtered` into the usage export's daily rollup once there is a week of it; then retire this plan (the rationale to `docs/decisions/`)
 
 Álvaro, 2026-12-17: «right now each Ghostaff needs to report to a person in the team. What does it mean to report to that person exactly? [...] they can also connect the Ghostaffs between themselves, so one Ghostaff reports to another one [...] Correo is not a Ghostaff that I'm too interested into knowing that much». On Equipo: «something like C, but with the filters below the General chat [...] in the style of Órdago match registry. One click you can select only yours vs all and also filter by some other states that we learn are important. I don't want to see the agents that are under the agents that report to me in the main view. Only if [I] open that agent I can see the ones that are subordinated». And the worry it raised: «why Correo should be an agent on itself instead of just a skill of the Dirección agent [...] we may start to segregate the different tasks that could be performed by a single agent into multiple agents».
 
@@ -55,6 +55,7 @@ Fifteen agents become nine cards in Equipo, three helpers and one skill. Álvaro
 2. **Equipo's filters**: the pills and the sheet, helpers out of the list, a helper's question on its boss's card; `teamCards` filters; the Maestro flow of Equipo.
 3. **The sheet's «A su cargo»** and «Responde ante» choosing an agent; the desktop tree.
 4. **The rule where agents are made, and Dirección's `team_shape`** (decision 12): the builder and the main agent propose a skill first; the monthly duty in `apps/engine/src/teamReview.ts` beside `team_daily` and `team_weekly`, with what it reads added to its report, and a decision that draws the team before and after.
+- [x] Órdago on the beta (2026-12-17): Correo under Dirección, SEO under Orgánico and Releaser under Desarrollo, set with `db-admin.sh beta PATCH` once slice 1's review was deployed; `agents_chain_guard` accepted all three, so the person at the top can talk in each. Secretaría is deleted and La Mesa merged into Productor (paused, not yet deleted).
 
 ## Known gaps
 
