@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-17): «to me, they feel this is important to do»; Correo is an agent he doesn't want to follow
 **Gate:** none
-**Next:** slice 1 (an agent can answer to an agent, and its boss answers its questions); Órdago's team as in «Órdago's team under the rule» is a proposal for the founders, not applied
+**Next:** remove Órdago's Secretaría once Álvaro confirms (it holds Jaime's chat of 27–28 Nov); slice 1 (an agent can answer to an agent, and its boss answers its questions); Órdago's team as in «Órdago's team under the rule» is a proposal for the founders, not applied
 
 Álvaro, 2026-12-17: «right now each Ghostaff needs to report to a person in the team. What does it mean to report to that person exactly? [...] they can also connect the Ghostaffs between themselves, so one Ghostaff reports to another one [...] Correo is not a Ghostaff that I'm too interested into knowing that much». On Equipo: «something like C, but with the filters below the General chat [...] in the style of Órdago match registry. One click you can select only yours vs all and also filter by some other states that we learn are important. I don't want to see the agents that are under the agents that report to me in the main view. Only if [I] open that agent I can see the ones that are subordinated». And the worry it raised: «why Correo should be an agent on itself instead of just a skill of the Dirección agent [...] we may start to segregate the different tasks that could be performed by a single agent into multiple agents».
 
@@ -30,6 +30,8 @@ The question was whether an agent above another could answer its decisions. Of 8
 10. **An agent's helpers are on its sheet** (the screen its chat's header opens, agent-sheet.md decision 7): «A su cargo», each opening its own chat, and «Poner a alguien a su cargo». On a desktop the sidebar's Equipo tree nests them the same way.
 11. **Which states earn a pill is learned**: the app counts which filters people use (`packages/shared/src/usage.ts`), and the pills follow that count, as Órdago's registry ranks its quick chips.
 
+12. **Dirección keeps the team's shape** (Álvaro, 2026-12-17: «this task that we have done right now should be a task of Dirección [...] from time to time analyzing the organigrama [...] proposing new connections [...] or new definitions for the agents»). A third duty beside the daily and weekly reviews, `team_shape`, monthly and changeable like them: it reads what this plan's audit read (each agent's description and instructions, its keys, accounts and tools, its timetables, whom it answers to, its runs and what they left, its decisions and how often people went against it) and applies the granularity rule. It proposes, each with its evidence and an «Aprobar»: who answers to whom (a helper under an agent), a merge into a skill, a split, a removal, or a rewritten description or instructions. It shares the weekly review's cap of proposals and never repeats one said no to. What a setting can do goes through the settings tools (rule 6); the rest, a merge or a new definition, is a decision for an owner with the team drawn as it is and as it would be.
+
 ## Órdago's team under the rule (a proposal for the founders)
 
 Read from the definitions (`ghostaff-ai/agents/proyectos/ordago/agentes/*.yaml`) and the runs since 17 Nov. Nothing changes until the founder whose agent it is says so.
@@ -38,18 +40,18 @@ Read from the definitions (`ghostaff-ai/agents/proyectos/ordago/agentes/*.yaml`)
 |---|---|---|
 | Dirección, Producto, Comercial, Orgánico, Productor, Desarrollo, Finanzas, Legal | Stay, answering to their person | Each answers for a result of its own |
 | Correo | Helper of Dirección | Reads strangers' mail with the mailboxes' passwords and no web: a wall, not a job |
-| Comunidad | Helper of Producto | Reads players' reports, so only reads; answers for Producto's community |
+| Comunidad | Stays, answering to its person | Its result is that no player's report waits more than a day (Apple asks it), not retention: rule (b). Under Producto it would add a hop to a one-day deadline (Álvaro doubted it, 2026-12-17) |
 | SEO | Helper of Orgánico | Same result (people who end up playing), different keys (Search Console, publishing the web) |
 | Releaser | Helper of Desarrollo | Reads production's Firestore and runs every hour; Desarrollo has its own API budget |
 | La Mesa | A skill and a weekly task of Productor | Same craft (script, voices), no wall between them; a timetable is no reason |
 | Releaser (prueba) | Remove | A test copy to compare with the Releaser |
-| Secretaría | Ask Jaime | Chat-only, no runs, no description; Órdago's main agent is Dirección |
+| Secretaría | Remove (Álvaro, 2026-12-17) | Chat-only, no runs, no description; Órdago's main agent is Dirección. Jaime talked to it on 27–28 Nov (11 messages): removing it removes that chat |
 
-Fifteen agents become eight cards in Equipo, four helpers, one skill.
+Fifteen agents become nine cards in Equipo, three helpers and one skill. Álvaro agreed to all of it on 2026-12-17 except Comunidad under Producto; Jaime's agents change on his yes.
 
 ## Slices
 
 1. **An agent answers to an agent.** `agents.reports_to_agent` beside `reports_to`, exactly one of them set (a check); `set_agent_reports_to_agent` (owners; same organisation; refuses a loop); a function giving the person at the top of the chain, which `follows_agent`, `set_agent_access` and the team review use; a helper's `te_necesita` wakes its boss in the helper's chat (the engine, beside `encargar_a_agente`), with a cap on rounds; pgTAP for another organisation, the loop and the top person; rule 6's classification and the main agent's tool. Adds before it removes: `reports_to` keeps its meaning for every app out there.
 2. **Equipo's filters**: the pills and the sheet, helpers out of the list, a helper's question on its boss's card; `teamCards` filters; the Maestro flow of Equipo.
 3. **The sheet's «A su cargo»** and «Responde ante» choosing an agent; the desktop tree.
-4. **The rule where agents are made**: the builder and the main agent propose a skill first; Dirección's weekly look proposes merges and helpers.
+4. **The rule where agents are made, and Dirección's `team_shape`** (decision 12): the builder and the main agent propose a skill first; the monthly duty in `apps/engine/src/teamReview.ts` beside `team_daily` and `team_weekly`, with what it reads added to its report, and a decision that draws the team before and after.
