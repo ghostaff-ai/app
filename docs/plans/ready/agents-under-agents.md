@@ -1,0 +1,55 @@
+# Agents under agents, and an Equipo that shows yours
+
+**Priority:** high — Álvaro (2026-12-17): «to me, they feel this is important to do»; Correo is an agent he doesn't want to follow
+**Gate:** none
+**Next:** slice 1 (an agent can answer to an agent, and its boss answers its questions); Órdago's team as in «Órdago's team under the rule» is a proposal for the founders, not applied
+
+Álvaro, 2026-12-17: «right now each Ghostaff needs to report to a person in the team. What does it mean to report to that person exactly? [...] they can also connect the Ghostaffs between themselves, so one Ghostaff reports to another one [...] Correo is not a Ghostaff that I'm too interested into knowing that much». On Equipo: «something like C, but with the filters below the General chat [...] in the style of Órdago match registry. One click you can select only yours vs all and also filter by some other states that we learn are important. I don't want to see the agents that are under the agents that report to me in the main view. Only if [I] open that agent I can see the ones that are subordinated». And the worry it raised: «why Correo should be an agent on itself instead of just a skill of the Dirección agent [...] we may start to segregate the different tasks that could be performed by a single agent into multiple agents».
+
+The drawn versions and the one picked: [Equipo: tus agentes primero](https://claude.ai/artifact/8xoYuFF3AjYNMBgotobit9) (second row).
+
+## What «Responde ante» means today
+
+From [agent-sheet.md](../ongoing/agent-sheet.md), decisions 1–3 (`agents.reports_to`, `20261212300000_agent_reports_to.sql`): that person hears everything the agent needs from a person without opening its chat (`follows_agent`), the agent can't be hidden from them (`set_agent_access`), it is theirs in Dirección's team review, and only an owner changes it. It decides nothing about who answers its decisions or approves its actions.
+
+## What the decisions say (beta, 22 Nov – 16 Dec)
+
+The question was whether an agent above another could answer its decisions. Of 85 decisions, 68 (80 %) were answered as the agent recommended, with no words. In Órdago (23) people went against the agent 8 times, every one about taste or strategy (which series Orgánico makes, how to learn why players don't join, who redoes a release); `high_stakes` marked 2 of those 8. About 7 needed a person's hands or access (a phone test, a merge, Jaime writing to a club). About 6 a boss agent could have taken, all approved as recommended: one tap a week. Jaime's personal space (62) is approvals to send things in his name. So decisions stay with a person; the boss agent's worth is sorting, context and noticing.
+
+## Decisions (Álvaro, 2026-12-17: «go», all the picks)
+
+1. **An agent answers to a person or to an agent** («Responde ante»). An agent under another is its **helper** (ayudante).
+2. **Its boss handles what it says.** When a helper needs someone (`te_necesita`), its boss is woken in the helper's chat, where anyone can read it, answers what it can, and brings to its own person only what needs a person. The rounds between the two stop after a few.
+3. **Decisions and approvals still go to a person**: the one at the top of the chain. The boss may add its view to them, never answer them. Later, an owner may let the boss decide one kind alone, through «Qué decide solo» ([approvals-and-autonomy](../../decisions/approvals-and-autonomy.md)), not a new mechanism.
+4. **The person behind a helper is its boss's person**, worked out, not stored twice. Every chain ends in a person.
+5. **Guards in the database**: no loops (an agent can't end up above its own boss); the third failure in a row still tells the organisation's owners directly (`agent_runs_fail_streak`), skipping the boss.
+6. **Who changes it**: owners, as today; the main agent proposes it (rule 6, `settings_agent_reports_to`).
+7. **When a task gets its own agent** amends the granularity rule of agent-sheet.md (the same paragraph, rewritten there): a different timetable is no reason, since one agent holds several scheduled tasks; a split made for safety or for another result sits under the agent it serves, so people see one agent, not two. Whoever creates an agent (the builder, the main agent) proposes a skill on an existing agent first, and a new agent only with one of the rule's reasons; Dirección's weekly look proposes merges.
+8. **Equipo is version C with filters** (the canvas's second row): General, then a row of filters in the style of Órdago's match registry (`RegistryFilters.tsx`: pills that fill the row, the chosen one in the accent's tint with an accent border, then a filter button with how many are on). The pills: **Míos** (on by default; one tap shows everyone's), **Te esperan**, **Trabajando**. The button opens a sheet: De quién (Míos, each other person), Cómo están (Te esperan, Trabajando, Con novedades, Con fallos, Sin nada esta semana), Área. The filters are the person's own and kept between visits.
+9. **Helpers never show in Equipo's list**, with any filter. A helper's question that waits for you shows on its boss's card («Releaser te espera: …»), and its decision is in Decisiones as today.
+10. **An agent's helpers are on its sheet** (the screen its chat's header opens, agent-sheet.md decision 7): «A su cargo», each opening its own chat, and «Poner a alguien a su cargo». On a desktop the sidebar's Equipo tree nests them the same way.
+11. **Which states earn a pill is learned**: the app counts which filters people use (`packages/shared/src/usage.ts`), and the pills follow that count, as Órdago's registry ranks its quick chips.
+
+## Órdago's team under the rule (a proposal for the founders)
+
+Read from the definitions (`ghostaff-ai/agents/proyectos/ordago/agentes/*.yaml`) and the runs since 17 Nov. Nothing changes until the founder whose agent it is says so.
+
+| Agent | Proposal | Why |
+|---|---|---|
+| Dirección, Producto, Comercial, Orgánico, Productor, Desarrollo, Finanzas, Legal | Stay, answering to their person | Each answers for a result of its own |
+| Correo | Helper of Dirección | Reads strangers' mail with the mailboxes' passwords and no web: a wall, not a job |
+| Comunidad | Helper of Producto | Reads players' reports, so only reads; answers for Producto's community |
+| SEO | Helper of Orgánico | Same result (people who end up playing), different keys (Search Console, publishing the web) |
+| Releaser | Helper of Desarrollo | Reads production's Firestore and runs every hour; Desarrollo has its own API budget |
+| La Mesa | A skill and a weekly task of Productor | Same craft (script, voices), no wall between them; a timetable is no reason |
+| Releaser (prueba) | Remove | A test copy to compare with the Releaser |
+| Secretaría | Ask Jaime | Chat-only, no runs, no description; Órdago's main agent is Dirección |
+
+Fifteen agents become eight cards in Equipo, four helpers, one skill.
+
+## Slices
+
+1. **An agent answers to an agent.** `agents.reports_to_agent` beside `reports_to`, exactly one of them set (a check); `set_agent_reports_to_agent` (owners; same organisation; refuses a loop); a function giving the person at the top of the chain, which `follows_agent`, `set_agent_access` and the team review use; a helper's `te_necesita` wakes its boss in the helper's chat (the engine, beside `encargar_a_agente`), with a cap on rounds; pgTAP for another organisation, the loop and the top person; rule 6's classification and the main agent's tool. Adds before it removes: `reports_to` keeps its meaning for every app out there.
+2. **Equipo's filters**: the pills and the sheet, helpers out of the list, a helper's question on its boss's card; `teamCards` filters; the Maestro flow of Equipo.
+3. **The sheet's «A su cargo»** and «Responde ante» choosing an agent; the desktop tree.
+4. **The rule where agents are made**: the builder and the main agent propose a skill first; Dirección's weekly look proposes merges and helpers.
