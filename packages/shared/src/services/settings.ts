@@ -506,7 +506,9 @@ export const SETTING_TOOLS: SettingTool[] = [
       '(its questions, what it needs decided) even if they never open its chat; or another agent (boss_agent_id), which makes it that agent\'s helper: ' +
       'what it needs reaches its boss first, who answers in its chat what it can and brings to its own person only what needs one, and its person is its boss\'s. ' +
       'Put an agent under another when it serves that agent\'s work and nobody needs to follow it on its own (one that reads strangers\' mail for Dirección, say); ' +
-      'never in a loop. Pick whoever looks after that part of the work; a member who cannot see the agent is refused. ' +
+      'Never in a loop, never the main agent under another, and never under a job agent (runner ordago_job), which has no turn in a chat. ' +
+      'The person at the top of the boss\'s line must be able to talk in the helper, or it is refused. ' +
+      'Pick whoever looks after that part of the work; a member who cannot see the agent is refused. ' +
       'reports_to and reports_to_agent in settings_read say who it is now (both null when nobody: that person left).',
     input_schema: {
       type: 'object',
@@ -1770,6 +1772,8 @@ async function agentReportsTo(ctx: SettingsContext, input: Record<string, unknow
   } else {
     const boss = await agentOf(ctx, uuid(input, 'boss_agent_id'));
     if (boss.id === agent.id) throw new SettingError('Un agente no puede responder ante sí mismo.');
+    if (agent.isMain) throw new SettingError('El agente principal responde ante una persona, no ante otro agente.');
+    if (boss.runner === 'ordago_job') throw new SettingError(`${boss.name} trabaja como tarea: no puede ocuparse de otro agente.`);
     to = { kind: 'agent', id: boss.id, name: boss.name };
   }
   const now = agent.reportsToAgent
@@ -1909,6 +1913,12 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   agent_person: { reach: 'not_a_setting' },
   agents_pass_on_helpers: { reach: 'not_a_setting' },
   boss_wakes_due: { reach: 'not_a_setting' },
+  lock_agent_chains: { reach: 'not_a_setting' },
+  agents_chain_guard: { reach: 'not_a_setting' },
+  helpers_reach: { reach: 'not_a_setting' },
+  hand_helper_ask: { reach: 'not_a_setting' },
+  tell_helper_ask: { reach: 'not_a_setting' },
+  agents_hand_over_asks: { reach: 'not_a_setting' },
   set_agent_autonomy: { reach: 'agent', tool: 'settings_agent_autonomy' },
   list_agent_autonomy: { reach: 'not_a_setting' },
   agent_kinds: { reach: 'not_a_setting' },

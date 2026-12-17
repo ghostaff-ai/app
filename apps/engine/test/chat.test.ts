@@ -2955,6 +2955,8 @@ describe('a boss handles what its helper needs (agents-under-agents.md, decision
   /** The asks as the database keeps them: claimed once, in one statement. */
   const fakeBossWakes = (rows: HelperAsk[]) => {
     const woken = new Set<string>();
+    /** Asks handed to someone with no boss turn, and to whom, as hand_helper_ask claims and tells them. */
+    const handed: Array<{ id: string; to: 'person' | 'owners' }> = [];
     const store: BossWakeStore = {
       due: async () => rows.filter((r) => !woken.has(r.id)),
       claim: async (ids) => {
@@ -2962,8 +2964,14 @@ describe('a boss handles what its helper needs (agents-under-agents.md, decision
         for (const id of mine) woken.add(id);
         return mine;
       },
+      handOver: async (id, to) => {
+        if (woken.has(id)) return null;
+        woken.add(id);
+        handed.push({ id, to });
+        return 1;
+      },
     };
-    return { store, woken };
+    return { store, woken, handed };
   };
   const withBoss = (o: Parameters<typeof setup>[0] = {}, boss: ChatAgent = redes) => {
     const s = setup(o);
@@ -2986,11 +2994,25 @@ describe('a boss handles what its helper needs (agents-under-agents.md, decision
     expect(asked).toHaveLength(1);
   });
 
-  it('after a few wakes in a day, tells the boss to hand it to the person now', async () => {
-    const { store } = fakeBossWakes([ask({ recentWakes: BOSS_WAKES_PER_DAY })]);
+  it('a boss turn that throws after the claim ends failed, so the ask is handed to the person at the top', async () => {
+    const { store, woken } = fakeBossWakes([ask()]);
+    const holder: { messages?: ChatMessage[] } = {};
+    const { chatDeps } = withBoss({ expose: holder });
+    chatDeps.chat.memberNames = async () => {
+      throw new Error('the database went away');
+    };
+    expect(await wakeBosses(chatDeps, store)).toBe(0);
+    expect(woken).toEqual(new Set(['h1']));
+    expect(bossMessages(holder).map((m) => m.state)).toEqual(['failed']);
+  });
+
+  it('after a few boss turns in a day, gives the boss no more: the ask goes straight to the person at the top', async () => {
+    const { store, woken, handed } = fakeBossWakes([ask({ recentWakes: BOSS_WAKES_PER_DAY })]);
     const { chatDeps, asked } = withBoss();
-    expect(await wakeBosses(chatDeps, store)).toBe(1);
-    expect(lastTurn(asked[0])).toContain(`Ya te ha pedido ayuda ${BOSS_WAKES_PER_DAY} veces hoy en este chat: pásaselo ahora a @Ana`);
+    expect(await wakeBosses(chatDeps, store)).toBe(0);
+    expect(asked).toHaveLength(0);
+    expect(handed).toEqual([{ id: 'h1', to: 'person' }]);
+    expect(woken).toEqual(new Set(['h1']));
   });
 
   it('drops what the boss said when there was nothing to add', async () => {
@@ -3016,22 +3038,26 @@ describe('a boss handles what its helper needs (agents-under-agents.md, decision
   it('an ask another tick claimed first wakes nobody, and leaves no empty message', async () => {
     const holder: { messages?: ChatMessage[] } = {};
     const { chatDeps, asked } = withBoss({ expose: holder });
-    expect(await wakeBosses(chatDeps, { due: async () => [ask()], claim: async () => [] })).toBe(0);
+    expect(await wakeBosses(chatDeps, { due: async () => [ask()], claim: async () => [], handOver: async () => null })).toBe(0);
     expect(asked).toHaveLength(0);
     expect(bossMessages(holder)).toHaveLength(0);
   });
 
-  it('a job boss, nobody at the top, or a person who cannot talk there passes it over', async () => {
-    for (const [rows, opts, boss] of [
-      [[ask()], {}, { ...redes, runner: 'ordago_job' }],
-      [[ask({ person: null, personName: null })], {}, redes],
-      [[ask({ person: 'bea', personName: 'Bea' })], {}, redes],
-    ] as Array<[HelperAsk[], Parameters<typeof setup>[0], ChatAgent]>) {
-      const { store, woken } = fakeBossWakes(rows);
-      const { chatDeps, asked } = withBoss(opts, boss);
+  it('never drops an ask: with no boss turn possible, the person at the top or the owners are told', async () => {
+    for (const [rows, boss, to] of [
+      // A job boss has no turn in a chat: the person at the top hears it.
+      [[ask()], { ...redes, runner: 'ordago_job' }, 'person'],
+      // A boss of another organisation never speaks in this one's chat.
+      [[ask()], { ...redes, orgId: 'otra' }, 'person'],
+      // Nobody at the top, or a top who cannot answer in the chat: the owners.
+      [[ask({ person: null, personName: null })], redes, 'owners'],
+      [[ask({ person: 'bea', personName: 'Bea' })], redes, 'owners'],
+    ] as Array<[HelperAsk[], ChatAgent, 'person' | 'owners']>) {
+      const { store, handed } = fakeBossWakes(rows);
+      const { chatDeps, asked } = withBoss({}, boss);
       expect(await wakeBosses(chatDeps, store)).toBe(0);
       expect(asked).toHaveLength(0);
-      expect(woken.size).toBe(1);
+      expect(handed).toEqual([{ id: 'h1', to }]);
     }
   });
 });

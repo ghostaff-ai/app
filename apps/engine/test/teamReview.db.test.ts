@@ -84,7 +84,11 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
   });
 
   afterAll(async () => {
-    if (admin) await admin.from('organizations').delete().eq('id', orgId);
+    if (admin) {
+      // A cleanup that fails leaves rows behind for the next run: say so (an organisation with a boss and its helper once could not be deleted).
+      const { error } = await admin.from('organizations').delete().eq('id', orgId);
+      if (error) throw error;
+    }
     for (const id of users) await admin.auth.admin.deleteUser(id);
   });
 
