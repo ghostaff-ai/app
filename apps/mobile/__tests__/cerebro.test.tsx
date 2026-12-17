@@ -1,9 +1,10 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import Cerebro from '@/app/(app)/(tabs)/empresa/memoria';
 import ArchivoDelRegistro from '@/app/(app)/cerebro/archivo/[...path]';
 import CarpetaDelRegistro from '@/app/(app)/cerebro/archivos/[...path]';
 import TodosLosArchivos from '@/app/(app)/cerebro/archivos/index';
+import { useCerebro } from '@/lib/hooks/useMemory';
 
 // «Cerebro» (agent-memory.md decisions 9–13): its home, the whole record's folders and one of its files.
 
@@ -12,23 +13,34 @@ const mockSummary = jest.fn();
 const mockLearning = jest.fn();
 const mockFolder = jest.fn();
 const mockFile = jest.fn();
+const mockChatWith = jest.fn();
+const mockLetAnswer = jest.fn();
+let mockAgents: Array<{ id: string; name: string; isMain?: boolean }> = [];
+const ENGINE = { url: 'https://engine.test' };
 const AGENT = '30000000-0000-0000-0000-000000000001';
 
 jest.mock('@/lib/tabs', () => ({ useTabStackScreenTop: () => 0 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn() }, useFocusEffect: jest.fn(), useLocalSearchParams: () => ({ path: mockPath }) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'org-1', name: 'Órdago', role: 'member' }, organizations: [] }) }));
-jest.mock('@ghostaff/shared/services', () =>
-  require('@/test/fakeServices').fakeServices({
+// isMainAgent lives in settings.ts, which loads after the fake is asked for: given here.
+jest.mock('@ghostaff/shared/services', () => ({
+  ...require('@/test/fakeServices').fakeServices({
     recordSummary: (...a: unknown[]) => mockSummary(...a),
     recentLearning: (...a: unknown[]) => mockLearning(...a),
     listRecordFolder: (...a: unknown[]) => mockFolder(...a),
     readRecordFile: (...a: unknown[]) => mockFile(...a),
+    chatWith: (...a: unknown[]) => mockChatWith(...a),
   }),
-);
+  isMainAgent: (a: { isMain?: boolean }) => !!a.isMain,
+}));
+jest.mock('@/lib/hooks/useAgents', () => ({ useAgents: () => ({ items: mockAgents, loading: false, error: null }) }));
+jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ENGINE }));
+jest.mock('@/lib/hooks/useChat', () => ({ letAgentAnswer: (...a: unknown[]) => mockLetAnswer(...a) }));
 
 beforeEach(() => {
-  for (const m of [mockSummary, mockLearning, mockFolder, mockFile]) m.mockReset();
+  for (const m of [mockSummary, mockLearning, mockFolder, mockFile, mockChatWith, mockLetAnswer]) m.mockReset();
+  mockAgents = [];
   (router.push as jest.Mock).mockReset();
   mockPath = ['marketing'];
 });
@@ -77,6 +89,78 @@ describe('Cerebro', () => {
     expect(await screen.findByText('No hemos podido cargar el cerebro')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByText('3 archivos')).toBeOnTheScreen();
+  });
+});
+
+describe('asking Cerebro (agent-memory.md decision 17)', () => {
+  const DIR = '30000000-0000-0000-0000-0000000000d1';
+  const home = () => {
+    mockSummary.mockResolvedValue({ files: 2, changedThisWeek: 0 });
+    mockLearning.mockResolvedValue([]);
+    mockAgents = [
+      { id: AGENT, name: 'Producto' },
+      { id: DIR, name: 'Dirección', isMain: true },
+    ];
+  };
+
+  it("sends the question to the main agent's chat, asks it to answer and opens the chat", async () => {
+    home();
+    mockChatWith.mockResolvedValue({ id: 'm1', threadId: 'th-1' });
+    await render(<Cerebro />);
+    await screen.findByText('2 archivos');
+    expect(screen.getByRole('button', { name: 'Preguntar' })).toBeDisabled();
+    await fireEvent.changeText(screen.getByTestId('cerebro-question'), '  ¿Cómo facturamos?  ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Preguntar' }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/chat/${DIR}`));
+    expect(mockChatWith).toHaveBeenCalledWith({}, DIR, '¿Cómo facturamos?');
+    expect(mockLetAnswer).toHaveBeenCalledWith(ENGINE, 'th-1', expect.any(Function));
+    expect(screen.getByTestId('cerebro-question').props.value).toBe('');
+  });
+
+  it('says why the question was not sent, keeps it and stays', async () => {
+    home();
+    mockChatWith.mockRejectedValue(new Error('you may not talk to this agent'));
+    await render(<Cerebro />);
+    await screen.findByText('2 archivos');
+    await fireEvent.changeText(screen.getByTestId('cerebro-question'), '¿Cómo facturamos?');
+    await fireEvent.press(screen.getByRole('button', { name: 'Preguntar' }));
+    expect(await screen.findByText(/you may not talk to this agent|No se ha podido|no puedes/i)).toBeOnTheScreen();
+    expect(router.push).not.toHaveBeenCalled();
+    expect(mockLetAnswer).not.toHaveBeenCalled();
+    expect(screen.getByTestId('cerebro-question').props.value).toBe('¿Cómo facturamos?');
+  });
+
+  it('shows no question box while there is no main agent to ask', async () => {
+    home();
+    mockAgents = [{ id: AGENT, name: 'Producto' }];
+    await render(<Cerebro />);
+    await screen.findByText('2 archivos');
+    expect(screen.queryByTestId('cerebro-ask')).toBeNull();
+  });
+});
+
+describe("the memory's loads", () => {
+  it('drops a load that answers after the organisation changed, and its failure', async () => {
+    const late: Record<string, { resolve: (v: unknown) => void; reject: (e: unknown) => void }> = {};
+    mockSummary.mockImplementation(
+      (_db: unknown, org: string) =>
+        new Promise((resolve, reject) => {
+          late[org] = { resolve, reject };
+        }),
+    );
+    mockLearning.mockResolvedValue([]);
+    const { result, rerender } = await renderHook(({ org }: { org: string }) => useCerebro(org), { initialProps: { org: 'org-1' } });
+    await rerender({ org: 'org-2' });
+    await act(async () => late['org-2']!.resolve({ files: 2, changedThisWeek: 0 }));
+    expect(result.current.home?.summary.files).toBe(2);
+    await act(async () => late['org-1']!.resolve({ files: 1, changedThisWeek: 0 }));
+    expect(result.current.home?.summary.files).toBe(2);
+    expect(result.current.loading).toBe(false);
+
+    await rerender({ org: 'org-3' });
+    await rerender({ org: 'org-2' });
+    await act(async () => late['org-3']!.reject(new Error('sin red')));
+    expect(result.current.error).toBeNull();
   });
 });
 

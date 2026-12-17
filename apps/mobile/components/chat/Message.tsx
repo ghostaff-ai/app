@@ -1,4 +1,4 @@
-import { type ActionPart, type BlockKind, blockTitle, type ChatMessage, type Decision, type EditableField, type ForwardPart, importedFrom, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isProposalQuotePart, isForwardPart, isGuidePart, isKeyAskPart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageBlocks, messageText, type QuotePart, type Reaction, reactionChips, splitMentions, stepsOf } from '@ghostaff/shared';
+import { type ActionPart, type BlockKind, blockTitle, type ChatMessage, type Decision, type EditableField, type ForwardPart, importedFrom, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isProposalQuotePart, isForwardPart, isGuidePart, isKeyAskPart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageBlocks, messageSources, messageText, type QuotePart, type Reaction, reactionChips, splitMentions, stepsOf } from '@ghostaff/shared';
 import { describeError } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
@@ -19,6 +19,7 @@ import { WorkingFace } from '@/components/chat/working/WorkingFace';
 import { WorkingSteps } from '@/components/chat/working/WorkingSteps';
 import { isPausedReply } from '@/components/chat/working/steps';
 import { MessageBlocks } from '@/components/chat/MessageBlocks';
+import { MessageSources } from '@/components/chat/MessageSources';
 import { VoiceNote } from '@/components/chat/VoiceNote';
 import { AgentAudio } from '@/components/chat/AgentAudio';
 import { ArrowUUpLeft, ChatCircleDots, Clock, Icon, Microphone, Prohibit, ShareFat, Stop } from '@/components/icons';
@@ -642,14 +643,16 @@ export function MessageView({
     const files = message.parts.filter(isDocumentPart);
     // What it drew (sede-and-trays.md, decision 7): the bubble takes its whole width, so a chart has room.
     const drawn = messageBlocks(message.parts);
-    const said = [text, ...drawn.map((b) => `${BLOCK_NOUNS[b.kind]} «${blockTitle(b)}»`), ...audio.map((a) => `audio «${a.title}»`), ...files.map((f) => f.name)].filter(Boolean).join(', ');
+    // The record's files its answer comes from (agent-memory.md decision 17).
+    const sources = messageSources(message.parts);
+    const said = [text, ...drawn.map((b) => `${BLOCK_NOUNS[b.kind]} «${blockTitle(b)}»`), ...audio.map((a) => `audio «${a.title}»`), ...files.map((f) => f.name), ...(sources?.paths ?? [])].filter(Boolean).join(', ');
     const working = message.state === 'working';
     // Waiting for an AI account, or a job paused at its limit: still «working», but nothing is being done meanwhile.
     const paused = isPausedReply(message);
     // Its words end the bubble when nothing is drawn under them: the time sits on their last line.
     const quickShown = !!quick && !!quickPicks && message.state === 'done';
     const textLast =
-      !!text && !drawn.length && !audio.length && !files.length && !actions.length && !accountAsks.length && !keyAsks.length && !guideParts.length && !decisions.length && !wayIns.length && !quickShown;
+      !!text && !drawn.length && !sources && !audio.length && !files.length && !actions.length && !accountAsks.length && !keyAsks.length && !guideParts.length && !decisions.length && !wayIns.length && !quickShown;
     // Alive while it works (agent-working-look.md, decision 1).
     const picture = <WorkingFace ghost={ghost ?? 'base'} state={message.state} paused={paused} writing={working && !paused && !!text.trim()} />;
     // Its ghost opens its chat, from any other; in its own chat, its sheet, as the header does.
@@ -690,6 +693,7 @@ export function MessageView({
         <FlowingReply text={text} names={names} working={working} stamp={textLast} />
         {working && onStop ? <StopReply onStop={onStop} /> : null}
         <MessageBlocks blocks={drawn} />
+        {sources ? <MessageSources paths={sources.paths} missing={sources.missing} /> : null}
         {audio.map((a) => (
           <AgentAudio key={a.path} part={a} />
         ))}

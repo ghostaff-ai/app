@@ -316,6 +316,41 @@ export function blocksLines(parts: MessagePart[]): string[] {
   return titles.length ? [`(Dibujado debajo: ${titles.join(', ')})`] : [];
 }
 
+/**
+ * The record's files an agent's answer comes from (agent-memory.md decision 17, «Pregunta»), checked by
+ * the engine to exist in the record's copy, and what the record doesn't hold when it doesn't hold the
+ * answer. The app opens each file; an app that doesn't know this part leaves it out.
+ */
+export type SourcesPart = {
+  type: 'sources';
+  paths: string[];
+  /** What the record doesn't hold, in one line, when the answer isn't (all) there. */
+  missing?: string;
+};
+
+/** The files one message cites at most. */
+export const MESSAGE_SOURCES = 8;
+
+export function isSourcesPart(p: MessagePart): p is SourcesPart & MessagePart {
+  return p.type === 'sources' && Array.isArray((p as { paths?: unknown }).paths);
+}
+
+/** A message's sources as the app shows them; null when it has none. Tolerant of a newer engine's shape. */
+export function messageSources(parts: MessagePart[]): { paths: string[]; missing: string | null } | null {
+  const found = parts.find(isSourcesPart);
+  if (!found) return null;
+  const paths = found.paths.filter((x): x is string => typeof x === 'string' && x.length > 0);
+  const missing = typeof found.missing === 'string' && found.missing.trim() ? found.missing.trim() : null;
+  return paths.length || missing ? { paths, missing } : null;
+}
+
+/** How a message's sources read to an agent later in the conversation. */
+export function sourcesLines(parts: MessagePart[]): string[] {
+  const s = messageSources(parts);
+  if (!s) return [];
+  return [...(s.paths.length ? [`(Fuentes: ${s.paths.join(', ')})`] : []), ...(s.missing ? [`(No está en el registro: ${s.missing})`] : [])];
+}
+
 /** A decision a person asks its agent about («Preguntar», decision 7), quoted above their words. */
 export type DecisionQuotePart = {
   type: 'decision_quote';

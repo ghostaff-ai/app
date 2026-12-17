@@ -18,7 +18,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AiFailure, type Effort, type FailureKind, failureKind, type ModelTurn } from '@ghostaff/harness';
 import { type AgentGhost, atLimit, type ChatMessage, interviewProgress, isDocumentPart, isForwardPart, isVoicePart, type Limits, MAIN_AGENT_NAME, messageText, type OrganizationKind, splitMentions, type TokenUsage } from '@ghostaff/shared';
-import type { AccountAskPart, ActionPart, BlocksPart, DecisionPart, EditableField, GuidePart, KeyAskPart, QuickRepliesPart, WayInPart } from '@ghostaff/shared';
+import type { AccountAskPart, ActionPart, BlocksPart, DecisionPart, EditableField, GuidePart, KeyAskPart, QuickRepliesPart, SourcesPart, WayInPart } from '@ghostaff/shared';
 import { type CheckInKey, type StepItem, stepDetail, type TeamDuty, tookStep, WRITING_STEP } from '@ghostaff/shared';
 import { checkInLine } from './checkIns';
 import { type AgentHealth, checkProposal, dutyLine, type TeamReport, type TeamStore, unearnedRaise } from './teamReview';
@@ -45,6 +45,7 @@ import { type AgentTools, financeTools, mergeAll, mergeTools, NO_TOOLS, readOnly
 import { LIST_TOOL, READ_TOOL, type RecordReader, recordTools, SEARCH_TOOL } from './recordTools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDeps, type MemoryPlace, memoryTools, ownMemoryLines, readOwnMemory } from './memory';
 import { BLOCKS_LINE, BLOCKS_TOOL, BLOCKS_TOOLS, drawBlocks } from './messageBlocks';
+import { citeSources, type QuestionStore, SOURCES_LINE, SOURCES_TOOL, SOURCES_TOOLS } from './recordSources';
 import { PHOTO_WRITE, type PhotoDeps, photoLines, photoTools } from './photo';
 import { type AutonomyStore, levelOf, readAutonomy } from './autonomy';
 import { type TrayDeps, trayLines, trayTools } from './trays';
@@ -218,7 +219,7 @@ export interface ChatStore extends ContextStore {
 }
 
 /** A card in an agent's message, after its text. */
-export type Card = ActionPart | AccountAskPart | GuidePart | DecisionPart | QuickRepliesPart | WayInPart | KeyAskPart | BlocksPart;
+export type Card = ActionPart | AccountAskPart | GuidePart | DecisionPart | QuickRepliesPart | WayInPart | KeyAskPart | BlocksPart | SourcesPart;
 
 /** What a writer reports at the end of a reply. */
 export interface ReplyUsage {
@@ -318,6 +319,8 @@ export interface ChatDeps {
   memory?: MemoryDeps;
   /** The record's copy, read from chat (recordTools.ts); without it, or without a record (`memory.repoFor`), no record tools. */
   recordReader?: RecordReader;
+  /** Where an answer to a person citing the record is kept (recordSources.ts); without it, nothing is kept. */
+  questions?: QuestionStore;
   /** Each agent's photo, kept in the record like its memory (photo.ts, agent-photo.md); needs `memory`'s record. */
   photos?: PhotoDeps;
   /** Each agent's trays, in the same record (trays.ts, sede-and-trays.md); needs `memory`'s record. */
@@ -628,7 +631,7 @@ export function systemPrompt(
     ...reachLines(opts.accounts ?? [], opts.canAsk ?? false, opts.canGuide ?? false, !!opts.memory),
     ...(opts.memory ? memoryLines(opts.space ?? 'company') : []),
     ...(opts.memory === 'read' ? MEMORY_READER_LINES : opts.memory === 'write' ? keeperLines(opts.space ?? 'company') : []),
-    ...(opts.record ? RECORD_LINES : []),
+    ...(opts.record ? [...RECORD_LINES, SOURCES_LINE] : []),
     ...(opts.leads ? DIRECTION_LINES : []),
     opts.routineDeep ? ROUTINE_DEEP_LINE : '',
     ...(opts.ownDeep ? OWN_DEEP_LINES : []),
@@ -866,7 +869,14 @@ async function writeReply(
    * nobody is in front of: what it proposes is nobody's request, for an owner. `gate`: why a proposal is refused
    * before it becomes a card, or null.
    */
-  who: { threadId: string; userId: string | null; unasked?: boolean; gate?: (tool: string, input: Record<string, unknown>) => Promise<string | null> },
+  who: {
+    threadId: string;
+    userId: string | null;
+    /** The person's message it answers, when it answers one: an answer citing the record is kept with it (recordSources.ts). */
+    askedId?: string;
+    unasked?: boolean;
+    gate?: (tool: string, input: Record<string, unknown>) => Promise<string | null>;
+  },
   first: StepItem = READING,
   /** A person's message waits for it (answerWaiting): every account at its limit pauses it instead of failing it. */
   opts: { pauseAtLimit?: boolean } = {},
@@ -957,6 +967,25 @@ async function writeReply(
           showCards();
         }
         return drawn.outcome;
+      }
+      if (name === SOURCES_TOOL && deps.recordReader) {
+        const cited = await citeSources(
+          deps.recordReader,
+          agent.orgId,
+          input,
+          cards.find((c): c is SourcesPart => c.type === 'sources'),
+        );
+        if (cited.part) {
+          cards.push(cited.part);
+          showCards();
+          if (deps.questions && who.userId && !who.unasked) {
+            // Keeping it never costs the reply.
+            await deps.questions
+              .record({ orgId: agent.orgId, agentId: agent.id, replyId, askedId: who.askedId ?? null, askedBy: who.userId, sources: cited.part.paths, missing: cited.part.missing ?? null })
+              .catch((e: unknown) => log.error('engine.record.question.save.failed', { error: nameOnly(e) }));
+          }
+        }
+        return cited.outcome;
       }
       // A guide or an ask is for the person the reply answers: a review answers nobody.
       if ((name === GUIDE_TOOL || name === ASK_TOOL) && !who.userId) return { content: 'Eso se le pide a una persona, y en este turno no te ha escrito nadie: cuéntalo en tu mensaje.', isError: true };
@@ -1403,7 +1432,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     if (deps.memory && record && memory) mine = mergeTools(mine, memoryTools(deps.memory, record, { orgId, agentName: who.name, canWrite: memory === 'write', userId, own }));
     // The whole record, read from its copy (every-agent-answers-in-chat.md PR 3): what a run of this agent clones, without the container.
     const reads = !!deps.recordReader && !!memory;
-    if (deps.recordReader && reads) mine = mergeTools(mine, recordTools(deps.recordReader, { orgId, deep: leads || routineDeep }));
+    if (deps.recordReader && reads) mine = mergeTools(mine, mergeTools(recordTools(deps.recordReader, { orgId, deep: leads || routineDeep }), SOURCES_TOOLS));
     // Its photo, in the same record (agent-photo.md PR 2).
     const photo = !!deps.photos && !!record && !!who.slug;
     if (deps.photos && record && who.slug) mine = mergeTools(mine, photoTools(deps.photos, record, { orgId, agentId: who.id, agentName: who.name, slug: who.slug, userId }));
@@ -1573,7 +1602,7 @@ export async function answerWaiting(
         }
         // Read now, so a second agent reads the first one's answer too; never what was written after the message it answers.
         const mine = await reachOf(who, placeIn(thread, who, agent), { userId: run.authorId, accessToken: token }, thread);
-        const said = await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id, { files: mine.files, note: mine.note }), mine.tools, { threadId: thread.id, userId: run.authorId }, undefined, {
+        const said = await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id, { files: mine.files, note: mine.note }), mine.tools, { threadId: thread.id, userId: run.authorId, askedId: asked.id }, undefined, {
           pauseAtLimit: true,
         });
         await summarizeIfLong(deps, thread, who);

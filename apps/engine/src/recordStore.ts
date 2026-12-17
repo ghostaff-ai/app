@@ -568,5 +568,11 @@ export function supabaseRecordReader(db: SupabaseClient): RecordReader {
       if (error) throw error;
       return ((data ?? []) as Array<{ path: string; line_no: number; line: string }>).map((r) => ({ path: r.path, lineNo: r.line_no, line: r.line }));
     },
+    async existing(orgId, paths) {
+      if (!paths.length) return [];
+      const { data, error } = await db.from('record_files').select('path').eq('org_id', orgId).in('path', paths);
+      if (error) throw error;
+      return ((data ?? []) as Array<{ path: string }>).map((r) => r.path);
+    },
   };
 }

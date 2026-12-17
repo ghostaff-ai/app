@@ -47,6 +47,11 @@ function fakeReader(files: Record<string, string | null>, opts: { fail?: boolean
       }
       return out.slice(0, max);
     },
+    async existing(orgId, paths) {
+      calls.push({ fn: 'existing', orgId, args: [paths] });
+      if (opts.fail) throw new Error('db down: secret-ish detail');
+      return paths.filter((p) => p in files);
+    },
   };
   return { reader, calls };
 }

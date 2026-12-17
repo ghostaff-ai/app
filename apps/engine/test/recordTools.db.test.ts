@@ -11,6 +11,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { gitBlobSha } from '../src/memory';
 import { supabaseRecordFiles, supabaseRecordReader } from '../src/recordStore';
+import { supabaseQuestionStore } from '../src/recordSources';
 import { recordTools } from '../src/recordTools';
 
 const url = process.env.SUPABASE_TEST_URL;
@@ -73,6 +74,37 @@ describe.skipIf(!url || !key)('the record tools, on Postgres', () => {
     expect(await reader.search(orgId, '100%', '', 10)).toEqual([{ path: 'contabilidad/2026.beancount', lineNo: 3, line: '2026-11-03 * "Harina" 100%' }]);
     expect(await reader.search(orgId, 'g_p', '', 10)).toEqual([]);
     expect(await reader.search(orgId, 'taller', '', 10)).toEqual([]);
+  });
+
+  it('says which paths are files of its own organisation, never of another', async () => {
+    const reader = supabaseRecordReader(admin);
+    expect((await reader.existing(orgId, ['README.md', 'contabilidad', 'secreto.md', 'marca/logo.png', 'no.md'])).sort()).toEqual(['README.md', 'marca/logo.png']);
+    expect(await reader.existing(orgId, [])).toEqual([]);
+    expect(await reader.existing(otherId, ['secreto.md', 'README.md'])).toEqual(['secreto.md']);
+  });
+
+  it("keeps an answer's sources once per reply, and refuses an agent of another organisation", async () => {
+    const agentId = randomUUID();
+    const threadId = randomUUID();
+    const [asked, reply] = [randomUUID(), randomUUID()];
+    const ok = (r: { error: unknown }) => {
+      if (r.error) throw r.error;
+    };
+    ok(await admin.from('agents').insert({ id: agentId, org_id: orgId, name: 'Dirección', slug: 'direccion', ghost: 'base', department: 'direccion', member_default: 'talk' }));
+    ok(await admin.from('threads').insert({ id: threadId, org_id: orgId, agent_id: agentId, title: 'Dirección' }));
+    ok(
+      await admin.from('messages').insert([
+        { id: asked, thread_id: threadId, org_id: orgId, author_kind: 'person', author_name: 'Ana', parts: [{ type: 'text', text: '¿Cuánto gastamos en nube?' }] },
+        { id: reply, thread_id: threadId, org_id: orgId, author_kind: 'agent', author_agent: agentId, author_name: 'Dirección', parts: [] },
+      ]),
+    );
+    const store = supabaseQuestionStore(admin);
+    const q = { orgId, agentId, replyId: reply, askedId: asked, askedBy: null, sources: ['contabilidad/2026.beancount'], missing: null };
+    await store.record(q);
+    await store.record({ ...q, missing: 'El IVA' });
+    const { data } = await admin.from('record_questions').select('asked_id, sources, missing').eq('reply_id', reply);
+    expect(data).toEqual([{ asked_id: asked, sources: ['contabilidad/2026.beancount'], missing: 'El IVA' }]);
+    await expect(store.record({ ...q, orgId: otherId })).rejects.toMatchObject({ code: '23503' });
   });
 
   it('serves the tools end to end', async () => {

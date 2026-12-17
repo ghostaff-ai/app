@@ -1,11 +1,11 @@
 import { agentMemoryLink, MAIN_AGENT_NAME, memoryTitle } from '@ghostaff/shared';
 import type { LearnedEntry } from '@ghostaff/shared/services';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { Brain, FolderSimple, WarningCircle } from '@/components/icons';
-import { Button, ListRow, ListSection, Loading, Notice, RowIcon, ScreenTitle } from '@/components/ui';
-import { memoryDay, useCerebro } from '@/lib/hooks/useMemory';
+import { Button, ErrorText, Field, ListRow, ListSection, Loading, Notice, RowIcon, ScreenTitle } from '@/components/ui';
+import { memoryDay, useAskCerebro, useCerebro } from '@/lib/hooks/useMemory';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useTabStackScreenTop } from '@/lib/tabs';
@@ -13,7 +13,8 @@ import { useTabStackScreenTop } from '@/lib/tabs';
 // «Cerebro», in Empresa (agent-memory.md decisions 9–13): how much the organisation's record holds,
 // what the memory learned last (the organisation's notes and every agent's, lessons included), and
 // the ways into the saved notes and the whole record. Every member sees it; row-level security
-// leaves out the agents a person may not see.
+// leaves out the agents a person may not see. «Pregunta» (decision 17) asks the main agent in its
+// chat, which answers from the record with the files it comes from, or says it doesn't know.
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('es-ES')} ${n === 1 ? one : many}`;
 
@@ -25,6 +26,14 @@ export default function Cerebro() {
   const top = useTabStackScreenTop();
   const desktop = useIsDesktop();
   const { home, loading, error, reload } = useCerebro(active?.id ?? null);
+  const asking = useAskCerebro(active?.id ?? null);
+  const [question, setQuestion] = useState('');
+  const send = async () => {
+    const agentId = await asking.ask(question);
+    if (!agentId) return;
+    setQuestion('');
+    router.push(`/chat/${agentId}`);
+  };
 
   useFocusEffect(useCallback(() => void reload(), [reload]));
 
@@ -61,6 +70,26 @@ export default function Cerebro() {
           {summary.changedThisWeek === 0 ? 'Nada ha cambiado esta semana' : `${plural(summary.changedThisWeek, 'ha cambiado', 'han cambiado')} esta semana`}
         </Text>
       </View>
+
+      {asking.main ? (
+        <View testID="cerebro-ask">
+          <Field
+            testID="cerebro-question"
+            label="Pregúntale"
+            hint={`${asking.main.name} te contesta en su chat con los archivos de los que sale, o te dice que no lo sabe.`}
+            placeholder="¿Cuánto gastamos en publicidad este mes?"
+            value={question}
+            onChangeText={setQuestion}
+            returnKeyType="send"
+            onSubmitEditing={() => void send()}
+            editable={!asking.busy}
+          />
+          {asking.error ? <ErrorText>{asking.error}</ErrorText> : null}
+          <View className="mt-3">
+            <Button testID="cerebro-ask-send" label="Preguntar" onPress={() => void send()} disabled={!question.trim()} busy={asking.busy} />
+          </View>
+        </View>
+      ) : null}
 
       <ListSection header="Lo último que ha aprendido">
         {learned.length === 0 ? (
