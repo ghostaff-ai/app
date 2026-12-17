@@ -39,6 +39,7 @@ import { PUSH_RULES, recordDir } from './guard';
 import { outboxDir, outboxNote, readOutbox } from './outbox';
 import { servePastRuns } from './pastRuns';
 import { notRestoredNote, restoreState, savesFor, saveState, sessionIdOf } from './resume';
+import { asUsage, type Used, usedBy, usedSince, usedTogether } from './usage';
 import { buildView, type Replay, replayAsRoot, replayNote, type RootGit } from './sparse';
 import { type RepoCredential, serveTokens } from './tokens';
 import {
@@ -70,7 +71,7 @@ import {
   MAX_TRANSCRIPT_BYTES,
   fixDecisionsPrompt,
   ownNewDecisionFiles,
-  usageOf,
+  limitsOf,
   workLogArgs,
   tokenNearExpiry,
   endingOf,
@@ -319,7 +320,7 @@ function runClaude(
   args: string[],
   input: string,
   append = false,
-): Promise<{ code: number | null; last: string; usage?: unknown; rateLimit?: unknown; sessionId: string | null }> {
+): Promise<{ code: number | null; last: string; used: Used | null; rateLimit?: unknown; sessionId: string | null }> {
   return new Promise((resolve, reject) => {
     const written = append && existsSync(transcriptFile) ? statSync(transcriptFile).size : 0;
     const fd = openSync(transcriptFile, append ? 'a' : 'w', 0o600);
@@ -334,7 +335,8 @@ function runClaude(
     });
     let last = '';
     let sessionId: string | null = null;
-    const used: { usage?: unknown; rateLimit?: unknown } = {};
+    let used: Used | null = null;
+    const limits: { rateLimit?: unknown } = {};
     child.on('error', (e) => {
       closeSync(fd);
       reject(e);
@@ -343,7 +345,8 @@ function runClaude(
       if (!line.trim()) return;
       last = line;
       sessionId = sessionId ?? sessionIdOf(line);
-      Object.assign(used, usageOf(line));
+      used = usedTogether(used, usedBy(line));
+      Object.assign(limits, limitsOf(line));
       const clean = redact(line, secrets);
       process.stdout.write(`${clean}\n`);
       sink.line(clean);
@@ -351,7 +354,7 @@ function runClaude(
     child.on('close', (code) => {
       sink.end(redact(last, secrets));
       closeSync(fd);
-      resolve({ code, last, ...used, sessionId });
+      resolve({ code, last, used, ...limits, sessionId });
     });
     child.stdin.end(input);
   });
@@ -542,12 +545,14 @@ async function main(): Promise<number> {
     // Started again after a pause at the limit: the state it saved back in place, before anything reads the record.
     let resumeSession: string | null = null;
     let resumeNote = '';
+    let usedBefore: Used | null = null;
     if (spec.resume) {
       const gz = await fetchState();
       if (gz) {
         try {
           const back = await restoreState({ agent, repos: stateRepos, gz });
           resumeSession = back.sessionId;
+          usedBefore = back.used;
           resumeNote = notRestoredNote(back.notRestored);
         } catch (e) {
           console.error('saved state not put back', crashText(e, secrets));
@@ -579,9 +584,11 @@ async function main(): Promise<number> {
     // Claude Code could not carry on the session (it never started it): start over, as the prompt says.
     if (resumeSession && !ran.sessionId) {
       console.error('the session did not resume; starting over');
+      usedBefore = null;
       ran = await claude(claudeArgs(spec, mcpConfigPath, mcpServers), spec.prompt + resumeNote);
     }
-    const { code, last, usage, rateLimit } = ran;
+    const { code, last, rateLimit } = ran;
+    let used = ran.used;
     const result = resultOf(last);
     const ok = code === 0 && result.ok;
     // Its new decisions as the record's sync will read them: one that does not read reaches no one, so the
@@ -598,6 +605,7 @@ async function main(): Promise<number> {
           console.error('decisions not fixed', crashText(e, secrets));
           return null;
         });
+        used = usedTogether(used, fix?.used ?? null);
         if (fix && fix.code !== 0) console.error(`decisions not fixed: Claude Code ended with ${fix.code}`);
       }
     }
@@ -617,7 +625,9 @@ async function main(): Promise<number> {
     if (saves) {
       const stage = mkdtempSync('/tmp/ghostaff-state-');
       try {
-        const gz = await saveState({ agent, repos: stateRepos, sessionId: saves === 'conversation' ? ran.sessionId : null, secrets, stage });
+        // What it used goes with the conversation, whose running total the next execution carries on; without one it starts at zero.
+        const carried = saves === 'conversation' ? { sessionId: ran.sessionId, used } : { sessionId: null, used: null };
+        const gz = await saveState({ agent, repos: stateRepos, ...carried, secrets, stage });
         if (gz) await sendState(gz);
       } catch (e) {
         console.error('state not saved', crashText(e, secrets));
@@ -663,6 +673,7 @@ async function main(): Promise<number> {
       console.error('pushed work not read', crashText(e, secrets));
       return false;
     });
+    const usedNow = usedSince(usedBefore, used);
     const notes = [missed, pushNote].filter(Boolean);
     await report({
       ok: ok && !pushNote,
@@ -671,7 +682,7 @@ async function main(): Promise<number> {
       text: notes.length ? [said && said.trim() !== NOTHING_NEW ? said : null, ...notes].filter(Boolean).join('\n\n') : said,
       noteworthy: !ok || noteworthy(result.text) || opened.length > 0 || notes.length > 0,
       decisions: opened,
-      usage,
+      ...(usedNow ? { usage: asUsage(usedNow) } : {}),
       rateLimit,
       refused: !ok && accountRefused(last),
       model: spec.model,
