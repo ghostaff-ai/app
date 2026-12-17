@@ -1,8 +1,8 @@
 # An agent may start CI, and the Releaser moves onto our runner
 
 **Priority:** high — Órdago's Releaser needs it to own a release, and it is the last agent kept on the legacy runner by a permission we lack
-**Gate:** blocked:Órdago's 0.51.0 reaching production (Álvaro's session finishes it, and the Releaser does nothing more on it, 2026-12-16)
-**Next:** «Moving the Releaser», right after 0.51.0: Álvaro wants it to do 0.52.0 alone with every tool (the list: `ordago-apps` `docs/plans/ongoing/release-runner.md` item 15)
+**Gate:** none
+**Next:** watch its first turns on our runner (moved 2026-12-17), then close the legacy gap and retire the legacy runner (steps 4–5 of «Moving the Releaser»)
 
 Decided by Álvaro, 2026-12-12 («ok, go ahead with all of ur recommendations»), after asking how the Releaser's new permissions would scale to other developer agents and other customers' apps.
 
@@ -28,6 +28,8 @@ Item 3, also 2026-12-16: «Ghostaff Registro» asks for both permissions and Ór
 4. **Who may turn it on.** An owner, through the same path as the other repo access; classify it in `settings.ts` (AGENTS.md rule 6).
 
 ## Moving the Releaser
+
+**Moved 2026-12-17, 18:03 CET**, once 0.51.0 was announced in production: the legacy Cloud Scheduler job `ordago-releaser` paused, its row on our runner (hourly at :15 plus wake-ups, `large`, 7200 s, 400 turns, ≤ 48 a day, no web, `accounts: []`, Google shared), `ordago-apps` with `write`, `prs`, `workflows` and the `ci` of step 0 (the poller also fixes `force` and `release` to `false`), and its short instructions in the record (`agentes/releaser/AGENTS.md`). Found on the way: `release:merge` refused `main` only when `AGENTE` was set, which the legacy runner set and ours did not, and GitHub protects nothing on `ordago-apps`' `main` (free plan): our runner now names the agent as `GHOSTAFF_AGENT` and `release:merge` reads either.
 
 It moves with the wake-ups of [agent-wake-ups.md](../ongoing/agent-wake-ups.md) (a decision answered, the end of a CI run), so it no longer polls on a clock.
 
