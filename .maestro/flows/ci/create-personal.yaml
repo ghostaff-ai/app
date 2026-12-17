@@ -72,12 +72,14 @@ name: A new person wants Ghostaff for themselves, gets their personal space and 
 # after they mounted, the hold still works (the phone's own bar lost it, 2026-12-17).
 - stopApp
 - openLink: "ghostaff:///archivos"
-# An emulator with the beta app installed too asks which one opens it.
+# An emulator with the beta app installed too asks which one opens it, with the last one picked already chosen.
 - runFlow:
     when:
       visible: "Just once"
     commands:
-      - tapOn: "Dev"
+      - tapOn:
+          text: "Dev"
+          optional: true
       - tapOn:
           text: "Just once"
           optional: true
