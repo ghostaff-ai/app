@@ -2,7 +2,7 @@
 
 **Priority:** medium — Álvaro (2026-12-13): «that would be amazing … really, really good»; it makes each agent feel like the organisation's own, not a stock figure
 **Gate:** blocked:the clean modular ghost model (one base body, eyes as shape keys, a bone in each hand, every object apart; asked of Berto, [gamification.md](gamification.md#in-the-app-álvaro-2026-11-16))
-**Next:** a look board: a mockup of the creator on the six ghosts we have, so Álvaro picks which parts can change and how the screen feels, before any model work
+**Next:** Álvaro judges the light-copy results page; then a brief for the base ghost's retopology and rig (Berto first), and a look board of the creator on the six ghosts
 
 Álvaro, 2026-12-13: like a video game's character creator, you change how an agent's ghost looks and give it a look and style of its own, with many options to pick from.
 
@@ -33,6 +33,14 @@ A random button, and the six ghosts of today as starting presets.
 - **The main agent can change it too** (code rule 6): «ponle gafas a Finanzas» in the chat, as a proposal an owner approves, through the same service function as the screen.
 - **The small pictures**: every combination can't ship as a PNG. Either the app draws a snapshot of the live ghost once and caches it, or the small ghost is layered 2D pieces. To decide in the first technical slice.
 - **Size**: parts load on demand, so the app doesn't grow with each new hat.
+
+## Who makes the parts (Álvaro, 2026-12-17)
+
+The creator is for the agents' ghosts (Álvaro, 2026-12-17), not human characters.
+
+- **A tool makes the light copies.** Tested on Finanzas and its three objects (`design/blender/retopo.py` and `compare.py` on branch `spike/ghost-retopo`, [results page](https://claude.ai/artifact/NiVzRGYckAQZeDoqmtBYzY)): Tripo's original cut to 8,000 triangles with its detail baked into pictures is 1.1 MB and closer to the original than today's 60,000-triangle, 3.2 MB phone copy. Objects at 1,500 triangles are 250–350 KB. Every rigid part (hats, glasses, hand-held objects) can come from Tripo through this tool.
+- **A person does what bends.** Blender's automatic even grid (QuadriFlow) tears the eye rims and collar until about 58,000 triangles, and a skeleton needs that even grid. So the hire is a **retopology and rigging** freelancer (or Berto) for the base ghost's clean grid around the eyes and hem, its skeleton and eye shapes, and clothes that move (hair, dress, tracksuit). Estimate: €500–1,500 for that part, against €5,000–8,000 for a character artist designing everything from zero.
+- **Each part is its own Tripo model**, made on the base ghost so it fits; today's whole ghosts are one welded mesh each.
 
 ## Open, for Álvaro (how people will feel it)
 
