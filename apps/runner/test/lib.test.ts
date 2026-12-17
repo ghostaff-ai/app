@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { blockReason, onlyWhatRuns, type PushContext, readPushRules } from '../src/guard';
-import { accountRefused, agentEnv, claudeArgs, cloneArgs, crashText, credentialKey, credentialKeyOf, pushRules, decisionFiles, endingOf, engineClosedRun, fixDecisionsPrompt, newDecisions, ownNewDecisionFiles, tokenNearExpiry, noteworthy, passwdIds, readSpec, redact, resultOf, limitsOf } from '../src/lib';
+import { accountRefused, agentEnv, isSecretEnv, claudeArgs, cloneArgs, crashText, credentialKey, credentialKeyOf, pushRules, decisionFiles, endingOf, engineClosedRun, fixDecisionsPrompt, newDecisions, ownNewDecisionFiles, tokenNearExpiry, noteworthy, passwdIds, readSpec, redact, resultOf, limitsOf } from '../src/lib';
 
 /** Root's proxy to Anthropic as Claude Code sees it: its URL and this run's placeholder. */
 const CLAUDE = { url: 'http://127.0.0.1:4000', placeholder: 'tok' };
@@ -154,6 +154,13 @@ describe('the spec', () => {
     // `gh` asks the runner for a repo's token (gh.mjs): only where it is, never a token.
     expect(agentEnv(CLAUDE, '/home/agente', null, null, [], 'http://127.0.0.1:4100').GHOSTAFF_TOKENS).toBe('http://127.0.0.1:4100');
     expect(agentEnv(CLAUDE, '/home/agente').GHOSTAFF_TOKENS).toBeUndefined();
+  });
+
+  it('names the agent, so its organisation\'s scripts can refuse what no agent may do alone', () => {
+    expect(agentEnv(CLAUDE, '/home/agente', null, null, [], null, false, 'releaser').GHOSTAFF_AGENT).toBe('releaser');
+    expect(agentEnv(CLAUDE, '/home/agente').GHOSTAFF_AGENT).toBeUndefined();
+    // A secret cannot pose as the agent, nor hide it.
+    expect(isSecretEnv('GHOSTAFF_AGENT')).toBe(false);
   });
 
   it('reads the organisation’s Google Cloud, and refuses anything odd in it', () => {

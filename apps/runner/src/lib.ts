@@ -311,6 +311,11 @@ export function agentEnv(
   tokens?: string | null,
   /** The run is on our own harness (src/harness), not on Claude Code. */
   ownHarness = false,
+  /**
+   * The agent's slug, as `GHOSTAFF_AGENT`: an organisation's own scripts read it to refuse what no agent may do
+   * alone (Órdago's `release:merge` refuses production). Reserved, so no secret can take its name.
+   */
+  agent: string | null = null,
 ): Record<string, string> {
   return {
     ...Object.fromEntries(secrets.filter((s) => isSecretEnv(s.env)).map((s) => [s.env, s.value])),
@@ -325,6 +330,7 @@ export function agentEnv(
     HOME: home,
     PATH: '/usr/local/bin:/usr/bin:/bin',
     LANG: 'C.UTF-8',
+    ...(agent ? { GHOSTAFF_AGENT: agent } : {}),
     ...(pastRuns ? { GHOSTAFF_RUNS: pastRuns } : {}),
     ...(tokens ? { GHOSTAFF_TOKENS: tokens } : {}),
     ...(google
