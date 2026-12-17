@@ -38,7 +38,9 @@ describe('where a card started', () => {
     const { client, urls } = recordingClient([{ id: 'm9' }]);
     expect(await decisionMessage(client, 'o', 'd1')).toEqual({ messageId: 'm9' });
     expect(urls[0]!.searchParams.get('org_id')).toBe('eq.o');
-    expect(urls[0]!.searchParams.get('parts')).toBe('cs.[{"type":"decision","decisionId":"d1"}]');
+    // The first is what the index messages_with_decision holds: without it every message is read.
+    expect(urls[0]!.searchParams.get('author_kind')).toBe('eq.agent');
+    expect(urls[0]!.searchParams.getAll('parts')).toEqual(['cs.[{"type":"decision"}]', 'cs.[{"type":"decision","decisionId":"d1"}]']);
   });
 
   it('a decision asked in a chat points at its message; one from the record at nothing', () => {

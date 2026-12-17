@@ -60,6 +60,7 @@ export function Composer({
   draftKey,
   onPassword,
   focusKey,
+  maxLength = MAX_LENGTH,
 }: {
   placeholder: string;
   /** What @ can complete to. */
@@ -88,6 +89,8 @@ export function Composer({
   onPassword?: (password: string) => boolean;
   /** Each new value puts the cursor in the box, keyboard up: a reply was just started, to be written there (as in WhatsApp). */
   focusKey?: string | null;
+  /** Fewer characters than a message takes: a decision's answer. */
+  maxLength?: number;
 }) {
   const c = usePalette();
   const insets = useSafeAreaInsets();
@@ -438,7 +441,7 @@ export function Composer({
               // A web textarea defaults to two rows; start at one, and useGrowingTextarea grows it. Native sizes itself.
               rows={Platform.OS === 'web' ? 1 : undefined}
               autoFocus={autoFocus}
-              maxLength={MAX_LENGTH}
+              maxLength={maxLength}
               onKeyPress={(e) => {
                 // On a computer, Enter sends and Shift+Enter makes a new line.
                 const ev = e.nativeEvent as { key: string; shiftKey?: boolean };

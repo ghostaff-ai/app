@@ -3162,6 +3162,8 @@ export async function decisionMessage(client: SupabaseClient, orgId: string, dec
     .select('id')
     .eq('org_id', orgId)
     .eq('author_kind', 'agent')
+    // Said apart too, word for word as the index messages_with_decision has it, or it isn't used.
+    .contains('parts', JSON.stringify([{ type: 'decision' }]))
     .contains('parts', JSON.stringify([{ type: 'decision', decisionId }]))
     .order('created_at', { ascending: true })
     .limit(1)

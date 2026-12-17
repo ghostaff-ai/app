@@ -3,7 +3,7 @@ import type { Agent, ChatMessage, Decision, Reaction } from '@ghostaff/shared';
 import { isDecisionPart, messageText } from '@ghostaff/shared';
 import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
-import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AgentPicker, AnswerBar, PinnedBar, ReplyBar } from '@/components/chat/ChatBars';
 import { actionsFor, type MenuAction, MessageMenu } from '@/components/chat/MessageMenu';
 import { SelectText } from '@/components/chat/SelectText';
@@ -11,7 +11,7 @@ import type { OutgoingFile } from '@ghostaff/shared/services';
 import { type AttachKind, MAX_FILE_BYTES, pickToAttach } from '@/lib/attach';
 import { answersInChat } from '@/lib/deck';
 import { success, tap } from '@/lib/haptics';
-import { answerInWords, openDecisionsOf } from './useDecisions';
+import { answerInWords, onInboxChange, openDecisionsOf } from './useDecisions';
 import type { RecordedNote } from './useVoiceNote';
 
 /** The camera was refused; the chat's error line offers «Abrir ajustes» beside it (ChatError). */
@@ -26,6 +26,9 @@ export const CAMERA_DENIED = 'Ghostaff no tiene permiso para usar la cámara.';
 
 /** What two quick taps on a bubble react with. */
 export const DOUBLE_TAP_REACTION = '👍';
+
+/** What the database takes in the words of an answer (answer_decision). */
+const MAX_ANSWER = 2000;
 
 interface Actions {
   edit: (messageId: string, body: string) => Promise<void>;
@@ -64,26 +67,58 @@ export function useMessageActions(opts: {
   // can be answered here, or «Responder con mis palabras» on a card. Words sent then are its answer, not a message.
   const [answering, setAnswering] = useState<Decision | null>(null);
   const [dictated, setDictated] = useState<{ key: string; text: string } | null>(null);
-  // Which decision a reply just started answers, still being read: what is sent meanwhile waits for it.
-  const looking = useRef<Promise<Decision | null> | null>(null);
+  // Which decision a reply just started answers, still being read: what is sent meanwhile waits for it. Left null
+  // by a read that failed, so the next send reads again.
+  const looking = useRef<{ ids: string[]; found: Promise<Decision | null> | null } | null>(null);
+  // Counts what the box is for: words still being transcribed when it changes belong to none of what comes after.
+  const aim = useRef(0);
+  const lookUp = useCallback((of: { ids: string[]; found: Promise<Decision | null> | null }) => {
+    of.found ??= openDecisionsOf(of.ids).then(
+      (open) => {
+        const one = open.length === 1 && answersInChat(open[0]!) ? open[0]! : null;
+        if (looking.current === of) setAnswering(one);
+        return one;
+      },
+      (e: unknown) => {
+        of.found = null;
+        throw e;
+      },
+    );
+    return of.found;
+  }, []);
   const setReplyTo = useCallback((m: ChatMessage | null) => {
     setReplyToState(m);
     setAnswering(null);
     setDictated(null);
     looking.current = null;
+    aim.current++;
     if (!m) return;
     setReplies((n) => n + 1);
     const ids = m.parts.filter(isDecisionPart).map((p) => p.decisionId);
     if (!ids.length) return;
-    const look = openDecisionsOf(ids).then((open) => {
-      const one = open.length === 1 && answersInChat(open[0]!) ? open[0]! : null;
-      if (looking.current === look) setAnswering(one);
-      return one;
-    });
-    looking.current = look;
+    looking.current = { ids, found: null };
     // Said when the words are sent, which wait on it.
-    look.catch(() => {});
-  }, []);
+    lookUp(looking.current).catch(() => {});
+  }, [lookUp]);
+  /** The decision the box answers now, once known. */
+  const answered = async () => answering ?? (looking.current ? await lookUp(looking.current) : null);
+  // Answered meanwhile with its card's buttons, the box is for messages again.
+  const answeringId = answering?.id;
+  useEffect(() => {
+    if (!answeringId) return;
+    return onInboxChange(() => {
+      const at = aim.current;
+      openDecisionsOf([answeringId]).then(
+        (open) => {
+          if (open.length || at !== aim.current) return;
+          looking.current = null;
+          aim.current++;
+          setAnswering(null);
+        },
+        () => {}, // Not known: sending says it, if it was answered.
+      );
+    });
+  }, [answeringId]);
   const answerDecisionInWords = useCallback(
     (d: Decision) => {
       setReplyTo(null);
@@ -159,7 +194,7 @@ export function useMessageActions(opts: {
         setEditing(null);
         return;
       }
-      const decision = answering ?? (await looking.current);
+      const decision = await answered();
       if (decision) {
         await answerInWords(decision.id, body);
         success();
@@ -187,9 +222,11 @@ export function useMessageActions(opts: {
     () =>
       opts.sendVoice
         ? async (note: RecordedNote, tagged: string[]) => {
-            const decision = answering ?? (await looking.current);
+            const decision = await answered();
             if (decision) {
+              const at = aim.current;
               const said = opts.dictate ? await opts.dictate(decision.orgId, note) : '';
+              if (at !== aim.current) return;
               if (!said) throw new Error('No se ha oído nada. Prueba otra vez.');
               setDictated({ key: `dictated-${Date.now()}`, text: said });
               return;
@@ -289,6 +326,8 @@ export function useMessageActions(opts: {
     answering: !!answering,
     /** For the Composer: a new value each time a reply starts (a swipe, or «Responder»), so the keyboard opens to write it. */
     focusKey: replyTo || answering ? `${replyTo?.id ?? answering!.id}:${replies}` : null,
+    /** For the Composer: an answer takes fewer characters than a message. */
+    maxLength: answering ? MAX_ANSWER : undefined,
     // A file answers nothing.
     attach: answering ? undefined : attach,
     sendingFiles: sending,

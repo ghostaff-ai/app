@@ -8,7 +8,12 @@ import { startOf } from '@/lib/zoom';
 
 const mockOpen = jest.fn<Promise<Decision[]>, [string[]]>();
 const mockAnswer = jest.fn(async () => {});
+let mockInbox: () => void = () => {};
 jest.mock('@/lib/hooks/useDecisions', () => ({
+  onInboxChange: (f: () => void) => {
+    mockInbox = f;
+    return () => {};
+  },
   openDecisionsOf: (ids: string[]) => mockOpen(ids),
   answerInWords: (...a: unknown[]) => (mockAnswer as unknown as (...x: unknown[]) => Promise<void>)(...a),
 }));
@@ -74,8 +79,53 @@ it('sends nothing when it could not be read', async () => {
   mockOpen.mockRejectedValue(new Error('offline'));
   const { result } = await hook();
   await act(async () => result.current.itemProps(message(['d1'])).onReply!());
-  await expect(act(async () => result.current.send('Sí'))).rejects.toThrow('offline');
+  await act(async () => {
+    await expect(result.current.send('Sí')).rejects.toThrow('offline');
+  });
   expect(send).not.toHaveBeenCalled();
+  // Back online, the same words go.
+  mockOpen.mockResolvedValue([decision]);
+  await act(async () => result.current.send('Sí'));
+  expect(mockAnswer).toHaveBeenCalledWith('d1', 'Sí');
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('drops words still being transcribed when the box is for something else by then', async () => {
+  for (const next of ['closed', 'another'] as const) {
+    let heard: (t: string) => void = () => {};
+    dictate.mockReturnValueOnce(new Promise((r) => (heard = r)));
+    const { result } = await hook();
+    await act(async () => result.current.itemProps(message(['d1'])).onAnswerInWords!(decision));
+    let spoken: Promise<void>;
+    await act(async () => {
+      spoken = result.current.sendVoice!({} as never, []);
+    });
+    await act(async () => {
+      if (next === 'another') result.current.itemProps(message(['d2'])).onAnswerInWords!({ ...decision, id: 'd2' });
+      else (result.current.above as { props: { onClose: () => void } }).props.onClose();
+    });
+    await act(async () => {
+      heard('mejor el jueves');
+      await spoken;
+    });
+    expect(result.current.prefill).toBeNull();
+  }
+});
+
+it('is for messages again once its decision is answered with the buttons', async () => {
+  const { result } = await hook();
+  await act(async () => result.current.itemProps(message(['d1'])).onAnswerInWords!(decision));
+  expect(result.current.maxLength).toBe(2000);
+  // Another one was answered: this one still waits.
+  await act(async () => mockInbox());
+  expect(result.current.answering).toBe(true);
+  mockOpen.mockResolvedValue([]);
+  await act(async () => mockInbox());
+  expect(result.current.answering).toBe(false);
+  expect(result.current.maxLength).toBeUndefined();
+  await act(async () => result.current.send('Gracias'));
+  expect(send).toHaveBeenCalledWith('Gracias', null);
+  expect(mockAnswer).not.toHaveBeenCalled();
 });
 
 it('turns a spoken answer into words in the box, to see before sending', async () => {

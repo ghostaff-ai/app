@@ -374,6 +374,7 @@ export default function Chat() {
             above={ma.above}
             prefill={ma.prefill}
             focusKey={ma.focusKey}
+            maxLength={ma.maxLength}
             onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
             attaching={ma.sendingFiles}
             onTyping={typing.say}

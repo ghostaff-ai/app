@@ -92,16 +92,20 @@ export function inboxChanged() {
   for (const f of inboxListeners) f();
 }
 
+/** Calls `f` each time a decision is answered or taken back on this phone; returns how to stop. */
+export function onInboxChange(f: () => void): () => void {
+  inboxListeners.add(f);
+  return () => {
+    inboxListeners.delete(f);
+  };
+}
+
 /** The open decisions of one organisation and the OK cards waiting for the person, what waits first. */
 export function useInbox(orgId: string | null) {
   const list = useDecisionList(orgId, fetchOpen);
   const { reload } = list;
   useEffect(() => {
-    const f = () => void reload();
-    inboxListeners.add(f);
-    return () => {
-      inboxListeners.delete(f);
-    };
+    return onInboxChange(() => void reload());
   }, [reload]);
   return list;
 }
@@ -150,10 +154,10 @@ export function useDecision(id: string | undefined) {
   // card in its chat and opened whole.
   useEffect(() => {
     read();
-    inboxListeners.add(read);
+    const stop = onInboxChange(read);
     return () => {
       turn.current++;
-      inboxListeners.delete(read);
+      stop();
     };
   }, [read]);
 

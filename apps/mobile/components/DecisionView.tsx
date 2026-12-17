@@ -1,7 +1,8 @@
 import { describeError } from '@ghostaff/shared';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { FocusCard } from '@/components/decision/FocusCard';
+import { FocusCard, FocusClose } from '@/components/decision/FocusCard';
+import { FocusTheme } from '@/components/FocusTheme';
 import { ErrorText, Loading, Notice } from '@/components/ui';
 import { canTakeBack } from '@/lib/deck';
 import { answerLabel } from '@/lib/format';
@@ -23,8 +24,20 @@ export function DecisionView({ id, onClose }: { id: string | undefined; onClose:
   const [backBusy, setBackBusy] = useState(false);
   const [backError, setBackError] = useState<string | null>(null);
 
-  if (loading) return <Loading />;
-  if (error || !decision) return <Notice title="No encontramos esta decisión" body={error ?? 'Puede que ya esté cerrada.'} />;
+  // With no card to draw, the way out is still there: over a chat, nothing else closes this screen.
+  const bare = (body: ReactNode) => (
+    <FocusTheme>
+      <View style={{ paddingTop: top }} className="flex-row px-3">
+        <FocusClose onPress={onClose} />
+      </View>
+      {body}
+    </FocusTheme>
+  );
+  if (loading) return bare(<Loading />);
+  // Once read, a later read that fails (offline) leaves the card, with the words in its box.
+  if (!decision) {
+    return bare(error ? <Notice title="No se ha podido abrir esta decisión" body={error} /> : <Notice title="No encontramos esta decisión" body="Puede que ya esté cerrada." />);
+  }
 
   const agent = askerOf(decision).name;
   const undoable = canTakeBack(decision, active?.displayName);
