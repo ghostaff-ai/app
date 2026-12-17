@@ -82,7 +82,7 @@ name: A new person wants Ghostaff for themselves, gets their personal space and 
           text: "Just once"
           optional: true
 - extendedWaitUntil:
-    visible: "Archivos"
+    visible: "Archivos de la empresa"
     timeout: 60000
 - extendedWaitUntil:
     visible: "nothing says this: a plain wait"
