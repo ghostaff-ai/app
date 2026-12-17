@@ -46,6 +46,25 @@ export function ReplyBar({ message, editing, onClose }: { message: ChatMessage; 
   );
 }
 
+/** Above the box: the decision the words will answer, with ✕ to leave it. */
+export function AnswerBar({ question, onClose }: { question: string; onClose: () => void }) {
+  const c = usePalette();
+  return (
+    <View testID="answer-bar" className="mx-1 mb-2 flex-row overflow-hidden rounded-xl bg-card">
+      <View style={{ width: 4, backgroundColor: c.chatAccent }} />
+      <View className="flex-1 px-3 py-1.5">
+        <Text className="text-footnote font-semibold text-chat-accent">Tu respuesta a la decisión</Text>
+        <Text className="text-footnote text-muted" numberOfLines={1}>
+          {question}
+        </Text>
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="No responder" onPress={onClose} className="h-11 w-11 items-center justify-center active:opacity-60">
+        <Icon icon={X} size={18} color={c.muted} />
+      </Pressable>
+    </View>
+  );
+}
+
 /** Under the header: the pinned message; a tap goes to it, ✕ unpins it. */
 export function PinnedBar({ message, onPress, onUnpin }: { message: ChatMessage; onPress: () => void; onUnpin?: () => void }) {
   const c = usePalette();

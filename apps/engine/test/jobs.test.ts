@@ -37,7 +37,7 @@ const msg = (p: Partial<ChatMessage> & { text: string }): ChatMessage => {
   };
 };
 
-function setup(opts: { launchFails?: boolean; strayFails?: boolean; autonomy?: AutonomyStore } = {}) {
+function setup(opts: { launchFails?: boolean; strayFails?: boolean; attachFails?: boolean; autonomy?: AutonomyStore } = {}) {
   const messages: ChatMessage[] = [msg({ text: '¿Qué cambia en la ley del juego de Murcia?' })];
   const thread: ChatThreadHead = { id: THREAD, orgId: ORG, agentId: LEGAL, title: 'Murcia' };
   const updates: Array<{ id: string; text?: string; state?: string; steps?: StepItem[] }> = [];
@@ -46,6 +46,7 @@ function setup(opts: { launchFails?: boolean; strayFails?: boolean; autonomy?: A
   runs.set(RUN_OTHER, { id: RUN_OTHER, orgId: ORG, agentId: SEO, origin: 'person', state: 'running', threadId: null, messageId: null });
   const notices: string[] = [];
   const synced: string[] = [];
+  const attached: Array<{ messageId: string; orgId: string; ids: string[]; lines: string; synced: number }> = [];
   const answeredBeforeSync: boolean[] = [];
   let working: string | null = null;
   const chat: ChatStore = {
@@ -103,9 +104,16 @@ function setup(opts: { launchFails?: boolean; strayFails?: boolean; autonomy?: A
     staleRuns: async () => [...runs.values()].filter((r) => r.state === 'running' && r.messageId),
     postToAgentChat: async (a, text) => {
       notices.push(`${a.name}: ${text}`);
+      return `notice-${notices.length}`;
+    },
+    attachDecisions: async (messageId, orgId, decisions, lines) => {
+      attached.push({ messageId, orgId, ids: decisions.map((d) => d.id), lines, synced: synced.length });
+      if (opts.attachFails) throw new Error('db down');
+      return true;
     },
     postInThread: async (threadId, a, text) => {
       notices.push(`${threadId} ${a.name}: ${text}`);
+      return `notice-${notices.length}`;
     },
   };
   const app = createApp({
@@ -149,7 +157,7 @@ function setup(opts: { launchFails?: boolean; strayFails?: boolean; autonomy?: A
       headers: { ...(as ? { Authorization: `Bearer id-${as}` } : {}), 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-  return { mayStart, strays, ask, report, updates, launched, runs, notices, synced, answeredBeforeSync, messages, chat, jobDeps };
+  return { mayStart, strays, ask, report, updates, launched, runs, notices, synced, attached, answeredBeforeSync, messages, chat, jobDeps };
 }
 
 describe('an agent that runs as a job', () => {
@@ -206,6 +214,27 @@ describe('an agent that runs as a job', () => {
     // A report sent twice is taken once.
     await t.report('ordago-legal@ordago-agents.iam.gserviceaccount.com', { run: runId, ok: true, text: 'otra vez' });
     expect(t.updates.filter((u) => u.state === 'done')).toHaveLength(1);
+  });
+
+  it('puts the decisions it opened in its message as cards, once the sync has brought them in', async () => {
+    const decisions = [{ id: 'legal-murcia', question: '¿Avisamos a los de Murcia?' }];
+    const t = setup();
+    await t.ask();
+    await t.report('ordago-legal@ordago-agents.iam.gserviceaccount.com', { run: t.launched[0]!.env.GHOSTAFF_RUN, ok: true, text: 'Sube la tasa.', decisions });
+    expect(t.attached).toEqual([{ messageId: 'reply-1', orgId: ORG, ids: ['legal-murcia'], lines: '\nTe he dejado una decisión:\n• ¿Avisamos a los de Murcia?', synced: 1 }]);
+    // A run nobody waited for: in the message it posts to its agent's chat.
+    await t.report('ordago-seo@ordago-agents.iam.gserviceaccount.com', { ok: true, text: 'Hay dos títulos.', noteworthy: true, decisions });
+    expect(t.attached.at(-1)).toMatchObject({ messageId: 'notice-1', ids: ['legal-murcia'] });
+    // None opened, nothing to put.
+    await t.report('ordago-seo@ordago-agents.iam.gserviceaccount.com', { ok: true, text: 'Sin decisiones.', noteworthy: true });
+    expect(t.attached).toHaveLength(2);
+  });
+
+  it('a report is taken even when its decisions cannot become cards: its words still name them', async () => {
+    const t = setup({ attachFails: true });
+    const res = await t.report('ordago-seo@ordago-agents.iam.gserviceaccount.com', { ok: true, text: 'Hay dos títulos.', noteworthy: true, decisions: [{ id: 'seo-titulo', question: '¿Cuál?' }] });
+    expect(res.status).toBe(200);
+    expect(t.notices).toEqual(['SEO: Hay dos títulos.\n\nTe he dejado una decisión:\n• ¿Cuál?']);
   });
 
   it('a failed run says it could not finish', async () => {

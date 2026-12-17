@@ -78,6 +78,29 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
     if (admin) await admin.from('organizations').delete().eq('id', orgId);
   });
 
+  it('a run’s decisions take the place of the lines that named them in its message, in the order it gave', async () => {
+    const store = supabaseJobStore(admin);
+    const agent = { id: agents.chat, orgId, name: 'Charla', ghost: 'base' as const, department: 'marketing', runner: 'none' as never };
+    const lines = '\nTe he dejado 2 decisiones:\n• ¿Una?\n• ¿Dos?';
+    const id = await store.postToAgentChat(agent, `Revisado.\n<nivel>te_necesita</nivel>\n${lines}`);
+    const parts = async () => (check(await admin.from('messages').select('parts, ping').eq('id', id).single()) as { parts: unknown[]; ping: string });
+    const asked = [{ id: 'charla-una', question: '¿Una?' }, { id: 'charla-dos', question: '¿Dos?' }];
+    const row = (record_id: string, question: string) => ({ org_id: orgId, record_id, source_path: `por-decidir/${record_id}.yaml`, area: 'marketing', kind: 'prueba', question, context: 'c', proposed_by: 'charla', created_on: '2026-12-17' });
+    check(await admin.from('decisions').insert(row('charla-una', '¿Una?')));
+    // One of them isn't in the database: the message keeps naming both.
+    expect(await store.attachDecisions(id, orgId, asked, lines)).toBe(false);
+    expect(JSON.stringify((await parts()).parts)).toContain('• ¿Dos?');
+    check(await admin.from('decisions').insert(row('charla-dos', '¿Dos?')));
+    expect(await store.attachDecisions(id, orgId, asked, lines)).toBe(true);
+    const after = await parts();
+    expect(after.parts).toEqual([
+      { type: 'text', text: 'Revisado.' },
+      { type: 'decision', decisionId: expect.any(String), question: '¿Una?' },
+      { type: 'decision', decisionId: expect.any(String), question: '¿Dos?' },
+    ]);
+    expect(after.ping).toBe('te_necesita');
+  });
+
   it('reads what the sync left unread of an agent’s photo, trays and collections, and nothing of another’s', async () => {
     const store = supabaseRunnerStore(admin);
     expect(await store.unreadFiles(agents.unread)).toEqual({ photo: null, widgets: null, trays: [], collections: [], decisions: [] });

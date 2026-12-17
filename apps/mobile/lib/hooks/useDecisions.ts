@@ -132,17 +132,30 @@ export function useDecision(id: string | undefined) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  // The latest read or answer wins: an earlier read that lands after it is dropped.
+  const turn = useRef(0);
+  const read = useCallback(() => {
     if (!id) return;
-    let alive = true;
+    const n = ++turn.current;
     getDecision(supabase, id)
-      .then((d) => alive && setDecision(d))
-      .catch((e: unknown) => alive && setError(describeError(e).text))
-      .finally(() => alive && setLoading(false));
-    return () => {
-      alive = false;
-    };
+      .then((d) => {
+        if (n !== turn.current) return;
+        setDecision(d);
+        setError(null);
+      })
+      .catch((e: unknown) => n === turn.current && setError(describeError(e).text))
+      .finally(() => n === turn.current && setLoading(false));
   }, [id]);
+  // Read again when any decision is answered on this phone: the same one can be on screen twice, as a
+  // card in its chat and opened whole.
+  useEffect(() => {
+    read();
+    inboxListeners.add(read);
+    return () => {
+      turn.current++;
+      inboxListeners.delete(read);
+    };
+  }, [read]);
 
   // OKs in a row for this agent and kind: shown as progress toward autonomy.
   const [streak, setStreak] = useState<number | null>(null);
@@ -159,19 +172,43 @@ export function useDecision(id: string | undefined) {
     // Refetch only when the agent or kind changes, or after an answer.
   }, [streakKey, decision?.answer?.at]);
 
+  // Refused, it may have been answered elsewhere meanwhile: read what it is now.
+  const write = useCallback(
+    async (f: () => Promise<Decision>) => {
+      try {
+        const d = await f();
+        turn.current++;
+        setDecision(d);
+        inboxChanged();
+      } catch (e) {
+        read();
+        throw e;
+      }
+    },
+    [read],
+  );
+
   const answer = useCallback(async (input: Omit<AnswerInput, 'decisionId'>) => {
-    if (!id) return;
-    setDecision(await answerDecision(supabase, { ...input, decisionId: id }));
-    inboxChanged();
-  }, [id]);
+    if (id) await write(() => answerDecision(supabase, { ...input, decisionId: id }));
+  }, [id, write]);
 
   const takeBack = useCallback(async () => {
-    if (!id) return;
-    setDecision(await unanswerDecision(supabase, id));
-    inboxChanged();
-  }, [id]);
+    if (id) await write(() => unanswerDecision(supabase, id));
+  }, [id, write]);
 
   return { decision, loading, error, answer, takeBack, streak };
+}
+
+/** Those of `ids` still waiting for an answer. */
+export async function openDecisionsOf(ids: string[]): Promise<Decision[]> {
+  const all = await Promise.all(ids.map((id) => getDecision(supabase, id)));
+  return all.filter((d): d is Decision => !!d && !d.answer && !d.closedAt);
+}
+
+/** A decision answered in the person's own words from a chat's box (decision-in-chat.md). */
+export async function answerInWords(id: string, words: string): Promise<void> {
+  await answerDecision(supabase, { decisionId: id, answer: 'nota', note: words });
+  inboxChanged();
 }
 
 /** The kinds of card that open on a screen of their own beside a decision's (card-screen.md, PR 1). */

@@ -165,8 +165,9 @@ function setup(
       return true;
     },
     staleRuns: async () => [],
-    postToAgentChat: async () => {},
-    postInThread: async () => {},
+    postToAgentChat: async () => 'm',
+    attachDecisions: async () => true,
+    postInThread: async () => 'm',
   };
   const vault = new MemoryVault();
   void vault.put(aiSecretName(ORG, 'sub-1'), 'sk-ant-oat-1', {});

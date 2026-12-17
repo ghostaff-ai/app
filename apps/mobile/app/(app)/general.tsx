@@ -2,7 +2,7 @@ import { router, Stack, useFocusEffect } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { decideAction, isMainAgent, undoSettingChange } from '@ghostaff/shared/services';
+import { decideAction, dictateNote, isMainAgent, undoSettingChange } from '@ghostaff/shared/services';
 import { GroupFace } from '@/components/chat/GroupFace';
 import { Wallpaper } from '@/components/chat/Wallpaper';
 import { ChatList } from '@/components/chat/ChatList';
@@ -106,6 +106,7 @@ export default function General() {
     agents: talkable,
     send,
     sendVoice: engine ? (note, tagged, quoted) => sendVoice(note, agentIdsNamed(talkable, tagged), quoted) : undefined,
+    dictate: engine ? (org, note) => dictateNote(engine, org, note.audio, note.mimeType) : undefined,
     jumpTo: (id) => jump.current?.(id),
     onError: setActionError,
     sendFile: engine ? sendFile : undefined,

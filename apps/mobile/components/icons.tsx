@@ -10,6 +10,7 @@ export { AppWindowIcon as AppWindow } from 'phosphor-react-native/src/icons/AppW
 export { ArchiveIcon as Archive } from 'phosphor-react-native/src/icons/Archive';
 export { ArrowDownIcon as ArrowDown } from 'phosphor-react-native/src/icons/ArrowDown';
 export { ArrowsClockwiseIcon as ArrowsClockwise } from 'phosphor-react-native/src/icons/ArrowsClockwise';
+export { ArrowsOutSimpleIcon as ArrowsOutSimple } from 'phosphor-react-native/src/icons/ArrowsOutSimple';
 export { ArrowUpIcon as ArrowUp } from 'phosphor-react-native/src/icons/ArrowUp';
 export { ArrowUUpLeftIcon as ArrowUUpLeft } from 'phosphor-react-native/src/icons/ArrowUUpLeft';
 export { BankIcon as Bank } from 'phosphor-react-native/src/icons/Bank';
