@@ -18,6 +18,7 @@ const agent = (id: string, ghost: Agent['ghost'], isMain = ghost === 'secretaria
   fillsSpare: false,
   googleAccess: 'off',
   reportsTo: null,
+  reportsToAgent: null,
   createdAt: '2026-11-17T00:00:00Z',
 });
 

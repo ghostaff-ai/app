@@ -51,6 +51,7 @@ import { canReach, chatMemory, openDecision, recordRepoOf, removeDecisionFile, t
 import { cloudTasksQueue, ensurePushHooks, inlineQueue, type RecordPushDeps } from './recordPush';
 import { decisionBriefs, decisionWithdrawer } from './decisionAsks';
 import { supabaseRunWakeStore, supabaseWakeStore, wakeAnswered } from './decisionWakes';
+import { supabaseBossWakeStore, wakeBosses } from './bossWakes';
 import { markProposalOrigin } from './photo';
 import { expireRuns } from './jobs';
 import { resumeDue } from './runResume';
@@ -456,6 +457,7 @@ const recordPush: RecordPushDeps = {
 const githubRecordToken = githubAppId && githubAppKey ? freshRepoToken(async () => ({ appId: githubAppId, privateKey: githubAppKey })) : null;
 const routineStore = supabaseRoutineStore(admin);
 const wakeStore = supabaseWakeStore(admin);
+const bossWakeStore = supabaseBossWakeStore(admin);
 const runWakeStore = supabaseRunWakeStore(admin);
 const eventWakeStore = supabaseEventWakeStore(admin, afterAgentWrite);
 const spareStore = supabaseSpareStore(admin);
@@ -524,6 +526,8 @@ const cron = {
       interviews: { run: () => nudgeInterviews(chatDeps, interviewStore), fallback: 0 },
       // After the sync wrote this tick's answers into the record: the agents that asked them go on (decisionWakes.ts).
       decisionsWoken: { run: () => wakeAnswered(chatDeps, wakeStore), fallback: 0 },
+      // What a helper needs reaches its boss first, in the helper's chat (bossWakes.ts, agents-under-agents.md).
+      bossesWoken: { run: () => wakeBosses(chatDeps, bossWakeStore), fallback: 0 },
       // The same for agents on our runner that opened theirs in the record: a run with the answers (agent-wake-ups.md).
       answerRuns: { run: () => startAnswered(chatDeps, jobs, runWakeStore), fallback: 0 },
       // Agents on our runner whose own wait is due (`esperar`, waits.ts): a run with the note they left.

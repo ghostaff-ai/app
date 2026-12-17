@@ -382,6 +382,8 @@ export interface Agent {
   googleAccess: AgentGoogleAccess;
   /** The one member it answers to (agents.reports_to): they get everything it says in its chat. Null when that person left. */
   reportsTo: string | null;
+  /** The agent it answers to instead, as its helper (agents.reports_to_agent): its boss handles what it needs. Null when it answers to a person. */
+  reportsToAgent: string | null;
   createdAt: string;
 }
 

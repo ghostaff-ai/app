@@ -42,7 +42,7 @@ export default function Responsable() {
   const pick = async (person: AgentAccess) => {
     const before = agent;
     const mine = ++latest.current;
-    setAgent({ ...agent, reportsTo: person.userId });
+    setAgent({ ...agent, reportsTo: person.userId, reportsToAgent: null });
     setError(null);
     try {
       await setAgentReportsTo(supabase, agent.id, person.userId);
