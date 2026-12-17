@@ -66,6 +66,7 @@ import {
   setAgentAccounts,
   setAgentFillsSpare,
   setAgentReportsTo,
+  setAgentReportsToAgent,
   setAgentSchedule,
   setAgentGoogle,
   setAgentKeys,
@@ -289,6 +290,7 @@ export const SETTING_TOOLS: SettingTool[] = [
           member_default: a.memberDefault,
           decides_alone: autonomy.filter((x) => x.agentId === a.id).map((x) => ({ kind: x.kind, name: x.title, level: x.level ?? 'unset', ...(x.current ? {} : { gone: true }) })),
           reports_to: a.reportsTo ? { user_id: a.reportsTo, name: members.find((m) => m.userId === a.reportsTo)?.displayName ?? null } : null,
+          reports_to_agent: a.reportsToAgent ? { agent_id: a.reportsToAgent, name: agents.find((x) => x.id === a.reportsToAgent)?.name ?? null } : null,
           access: access[i]?.filter((p) => p.role !== 'owner').map((p) => ({ user_id: p.userId, name: p.displayName, level: p.level })) ?? undefined,
         })),
         connected_accounts: connections
@@ -500,27 +502,39 @@ export const SETTING_TOOLS: SettingTool[] = [
   {
     name: 'settings_agent_reports_to',
     description:
-      'Propose who one agent answers to: exactly one member of the organisation, who gets everything it says in its chat (its reports, its questions, what failed) ' +
-      'even if they never open it. Pick whoever looks after that part of the work; a member who cannot see the agent is refused. ' +
-      'reports_to in settings_read says who it is now (null when nobody: that person left).',
+      'Propose who one agent answers to: either exactly one member of the organisation (user_id), who gets everything it needs from a person ' +
+      '(its questions, what it needs decided) even if they never open its chat; or another agent (boss_agent_id), which makes it that agent\'s helper: ' +
+      'what it needs reaches its boss first, who answers in its chat what it can and brings to its own person only what needs one, and its person is its boss\'s. ' +
+      'Put an agent under another when it serves that agent\'s work and nobody needs to follow it on its own (one that reads strangers\' mail for Dirección, say); ' +
+      'never in a loop. Pick whoever looks after that part of the work; a member who cannot see the agent is refused. ' +
+      'reports_to and reports_to_agent in settings_read say who it is now (both null when nobody: that person left).',
     input_schema: {
       type: 'object',
-      properties: { agent_id: { type: 'string', description: 'From settings_read.' }, user_id: { type: 'string', description: 'A member, from settings_read.' } },
-      required: ['agent_id', 'user_id'],
+      properties: {
+        agent_id: { type: 'string', description: 'From settings_read.' },
+        user_id: { type: 'string', description: 'A member, from settings_read. Give this or boss_agent_id.' },
+        boss_agent_id: { type: 'string', description: 'Another agent, from settings_read. Give this or user_id.' },
+      },
+      required: ['agent_id'],
     },
     writes: true,
     step: 'Preparando a quién responde',
     async describe(ctx, input) {
-      const { agent, member, now } = await agentReportsTo(ctx, input);
-      return { label: `${agent.name} responde ante ${member.displayName}`, preview: `Ahora: ${now ?? 'nadie'}\nDespués: ${member.displayName}` };
+      const { agent, to, now } = await agentReportsTo(ctx, input);
+      return { label: `${agent.name} responde ante ${to.name}`, preview: `Ahora: ${now ?? 'nadie'}\nDespués: ${to.name}` };
     },
     async run(ctx, input) {
-      const { agent, member } = await agentReportsTo(ctx, input);
-      await setAgentReportsTo(ctx.client, agent.id, member.userId);
-      return `${agent.name} responde ahora ante ${member.displayName}: le llega todo lo que dice en su chat.`;
+      const { agent, to } = await agentReportsTo(ctx, input);
+      if (to.kind === 'agent') {
+        await setAgentReportsToAgent(ctx.client, agent.id, to.id);
+        return `${agent.name} responde ahora ante ${to.name}: lo que necesite le llega primero a ${to.name}.`;
+      }
+      await setAgentReportsTo(ctx.client, agent.id, to.id);
+      return `${agent.name} responde ahora ante ${to.name}: le llega todo lo que necesita de una persona.`;
     },
     async current(ctx, input) {
       const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+      if (agent.reportsToAgent) return { agent_id: agent.id, boss_agent_id: agent.reportsToAgent };
       return agent.reportsTo ? { agent_id: agent.id, user_id: agent.reportsTo } : null;
     },
   },
@@ -1745,9 +1759,25 @@ async function agentSchedule(ctx: SettingsContext, input: Record<string, unknown
 }
 
 async function agentReportsTo(ctx: SettingsContext, input: Record<string, unknown>) {
-  const [agent, member] = await Promise.all([agentOf(ctx, uuid(input, 'agent_id')), memberOf(ctx, uuid(input, 'user_id'))]);
-  const now = agent.reportsTo ? ((await listMembers(ctx.client, ctx.orgId)).find((m) => m.userId === agent.reportsTo)?.displayName ?? null) : null;
-  return { agent, member, now };
+  const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+  const byPerson = typeof input.user_id === 'string' && input.user_id !== '';
+  const byAgent = typeof input.boss_agent_id === 'string' && input.boss_agent_id !== '';
+  if (byPerson === byAgent) throw new SettingError('Di ante quién responde: una persona (user_id) o un agente (boss_agent_id), solo uno.');
+  let to: { kind: 'person' | 'agent'; id: string; name: string };
+  if (byPerson) {
+    const member = await memberOf(ctx, uuid(input, 'user_id'));
+    to = { kind: 'person', id: member.userId, name: member.displayName };
+  } else {
+    const boss = await agentOf(ctx, uuid(input, 'boss_agent_id'));
+    if (boss.id === agent.id) throw new SettingError('Un agente no puede responder ante sí mismo.');
+    to = { kind: 'agent', id: boss.id, name: boss.name };
+  }
+  const now = agent.reportsToAgent
+    ? ((await agentsOf(ctx)).find((a) => a.id === agent.reportsToAgent)?.name ?? null)
+    : agent.reportsTo
+      ? ((await listMembers(ctx.client, ctx.orgId)).find((m) => m.userId === agent.reportsTo)?.displayName ?? null)
+      : null;
+  return { agent, to, now };
 }
 
 /** settings_agent_autonomy's input, checked: another agent, a kind it has (or still has a level for), and the level. */
@@ -1875,6 +1905,10 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   set_agent_access: { reach: 'agent', tool: 'settings_agent_access' },
   set_agent_fills_spare: { reach: 'agent', tool: 'settings_agent_fills_spare' },
   set_agent_reports_to: { reach: 'agent', tool: 'settings_agent_reports_to' },
+  set_agent_reports_to_agent: { reach: 'agent', tool: 'settings_agent_reports_to' },
+  agent_person: { reach: 'not_a_setting' },
+  agents_pass_on_helpers: { reach: 'not_a_setting' },
+  boss_wakes_due: { reach: 'not_a_setting' },
   set_agent_autonomy: { reach: 'agent', tool: 'settings_agent_autonomy' },
   list_agent_autonomy: { reach: 'not_a_setting' },
   agent_kinds: { reach: 'not_a_setting' },

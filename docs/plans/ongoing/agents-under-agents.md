@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-17): «to me, they feel this is important to do»; Correo is an agent he doesn't want to follow
 **Gate:** none
-**Next:** remove Órdago's Secretaría once Álvaro confirms (it holds Jaime's chat of 27–28 Nov); slice 1 (an agent can answer to an agent, and its boss answers its questions); Órdago's team as in «Órdago's team under the rule» is a proposal for the founders, not applied
+**Next:** slice 1 is built (see Progress); on the beta, once it is deployed, put Correo under Dirección, SEO under Orgánico and Releaser under Desarrollo (`set_agent_reports_to_agent`, through `scripts/db-admin.sh`); then slices 2 and 3
 
 Álvaro, 2026-12-17: «right now each Ghostaff needs to report to a person in the team. What does it mean to report to that person exactly? [...] they can also connect the Ghostaffs between themselves, so one Ghostaff reports to another one [...] Correo is not a Ghostaff that I'm too interested into knowing that much». On Equipo: «something like C, but with the filters below the General chat [...] in the style of Órdago match registry. One click you can select only yours vs all and also filter by some other states that we learn are important. I don't want to see the agents that are under the agents that report to me in the main view. Only if [I] open that agent I can see the ones that are subordinated». And the worry it raised: «why Correo should be an agent on itself instead of just a skill of the Dirección agent [...] we may start to segregate the different tasks that could be performed by a single agent into multiple agents».
 
@@ -10,7 +10,7 @@ The drawn versions and the one picked: [Equipo: tus agentes primero](https://cla
 
 ## What «Responde ante» means today
 
-From [agent-sheet.md](../ongoing/agent-sheet.md), decisions 1–3 (`agents.reports_to`, `20261212300000_agent_reports_to.sql`): that person hears everything the agent needs from a person without opening its chat (`follows_agent`), the agent can't be hidden from them (`set_agent_access`), it is theirs in Dirección's team review, and only an owner changes it. It decides nothing about who answers its decisions or approves its actions.
+From [agent-sheet.md](agent-sheet.md), decisions 1–3 (`agents.reports_to`, `20261212300000_agent_reports_to.sql`): that person hears everything the agent needs from a person without opening its chat (`follows_agent`), the agent can't be hidden from them (`set_agent_access`), it is theirs in Dirección's team review, and only an owner changes it. It decides nothing about who answers its decisions or approves its actions.
 
 ## What the decisions say (beta, 22 Nov – 16 Dec)
 
@@ -32,9 +32,9 @@ The question was whether an agent above another could answer its decisions. Of 8
 
 12. **Dirección keeps the team's shape** (Álvaro, 2026-12-17: «this task that we have done right now should be a task of Dirección [...] from time to time analyzing the organigrama [...] proposing new connections [...] or new definitions for the agents»). A third duty beside the daily and weekly reviews, `team_shape`, monthly and changeable like them: it reads what this plan's audit read (each agent's description and instructions, its keys, accounts and tools, its timetables, whom it answers to, its runs and what they left, its decisions and how often people went against it) and applies the granularity rule. It proposes, each with its evidence and an «Aprobar»: who answers to whom (a helper under an agent), a merge into a skill, a split, a removal, or a rewritten description or instructions. It shares the weekly review's cap of proposals and never repeats one said no to. What a setting can do goes through the settings tools (rule 6); the rest, a merge or a new definition, is a decision for an owner with the team drawn as it is and as it would be.
 
-## Órdago's team under the rule (a proposal for the founders)
+## Órdago's team under the rule (both founders said yes, 2026-12-17)
 
-Read from the definitions (`ghostaff-ai/agents/proyectos/ordago/agentes/*.yaml`) and the runs since 17 Nov. Nothing changes until the founder whose agent it is says so.
+Read from the definitions (`ghostaff-ai/agents/proyectos/ordago/agentes/*.yaml`) and the runs since 17 Nov. Jaime approved his on 2026-12-17; Secretaría and Releaser (prueba) were removed from the beta that day.
 
 | Agent | Proposal | Why |
 |---|---|---|
@@ -55,3 +55,7 @@ Fifteen agents become nine cards in Equipo, three helpers and one skill. Álvaro
 2. **Equipo's filters**: the pills and the sheet, helpers out of the list, a helper's question on its boss's card; `teamCards` filters; the Maestro flow of Equipo.
 3. **The sheet's «A su cargo»** and «Responde ante» choosing an agent; the desktop tree.
 4. **The rule where agents are made, and Dirección's `team_shape`** (decision 12): the builder and the main agent propose a skill first; the monthly duty in `apps/engine/src/teamReview.ts` beside `team_daily` and `team_weekly`, with what it reads added to its report, and a decision that draws the team before and after.
+
+## Progress
+
+- [x] Slice 1 — an agent answers to an agent: `agents.reports_to_agent` (with `reports_to_agent_since`), `agent_person`, `set_agent_reports_to_agent`, `set_agent_reports_to` taking an agent back, `set_agent_access` and `queue_due_decisions` by the person at the top, a removed agent's helpers passed on; the boss woken in its helper's chat (`messages.boss_woken_at`, `boss_wakes_due`, `apps/engine/src/bossWakes.ts`); the main agent's `settings_agent_reports_to` takes `boss_agent_id`; the team review names a helper's boss. pgTAP `agents_under_agents.test.sql`.

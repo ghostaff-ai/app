@@ -78,6 +78,14 @@ describe.skipIf(!url || !key)('the main agent proposing on its own, on Postgres'
     await expect(tools.describe!('settings_agent_reports_to', { agent_id: redes, user_id: users[1] })).resolves.toMatchObject({ label: 'Redes responde ante Bea' });
   });
 
+  it('proposes an agent as the boss of another, never both a person and an agent, nor itself (agents-under-agents.md)', async () => {
+    const tools = unaskedSettingsTools(admin, orgId, main, true);
+    await expect(tools.describe!('settings_agent_reports_to', { agent_id: redes, boss_agent_id: main })).resolves.toMatchObject({ label: 'Redes responde ante Dirección' });
+    await expect(tools.describe!('settings_agent_reports_to', { agent_id: redes, boss_agent_id: main, user_id: users[1] })).rejects.toThrow(/solo uno/);
+    await expect(tools.describe!('settings_agent_reports_to', { agent_id: redes })).rejects.toThrow(/solo uno/);
+    await expect(tools.describe!('settings_agent_reports_to', { agent_id: redes, boss_agent_id: redes })).rejects.toThrow(/sí mismo/);
+  });
+
   it('sees every agent once nobody but the owners is in it', async () => {
     await admin.from('memberships').delete().eq('org_id', orgId).eq('user_id', users[1]!);
     const read = await unaskedSettingsTools(admin, orgId, main, true).run('settings_read', {});

@@ -413,7 +413,7 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
       const dayAgo = now.getTime() - DAY_MS;
       const [seen, agents, members, runs, decisions, accounts, proposals, strays, streaks, weeks, spend, outcomes, photos] = await Promise.all([
         admin.rpc('agents_every_member_sees', { target_org: orgId }).then((r) => new Set(((check(r) ?? []) as unknown[]).map(String))),
-        admin.from('agents').select('id, name, slug, department, runner, is_main, schedule, reports_to').eq('org_id', orgId).order('created_at').then(check),
+        admin.from('agents').select('id, name, slug, department, runner, is_main, schedule, reports_to, reports_to_agent').eq('org_id', orgId).order('created_at').then(check),
         admin.from('memberships').select('user_id, display_name').eq('org_id', orgId).then(check),
         admin
           .from('agent_runs')
@@ -442,7 +442,7 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
       const allRuns = (runs ?? []) as RunRow[];
       const waiting = (decisions ?? []) as Array<{ agent_id: string | null; created_on: string }>;
       const widgetsOf = new Map(((photos ?? []) as Array<PhotoState & { agent_id: string }>).map((p) => [p.agent_id, widgetsNow(p)]));
-      const health = ((agents ?? []) as Array<{ id: string; name: string; department: string; runner: string; is_main: boolean; schedule: string | null; reports_to: string | null }>)
+      const health = ((agents ?? []) as Array<{ id: string; name: string; department: string; runner: string; is_main: boolean; schedule: string | null; reports_to: string | null; reports_to_agent?: string | null }>)
         .filter((a) => seen.has(a.id))
         .map((a): AgentHealth => {
           const mine = allRuns.filter((r) => r.agent_id === a.id);
@@ -463,7 +463,12 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
             department: a.department,
             runs: a.runner === 'chat' ? 'chat_only' : a.runner === 'ordago_job' ? 'old_system' : 'own_runner',
             timetable: a.schedule ? (describeSchedule(a.schedule) ?? a.schedule) : null,
-            answersTo: a.reports_to ? (names.get(a.reports_to) ?? null) : null,
+            // A helper answers to its boss, by name (agents-under-agents.md); else the person.
+            answersTo: a.reports_to_agent
+              ? (((agents ?? []) as Array<{ id: string; name: string }>).find((b) => b.id === a.reports_to_agent)?.name ?? null)
+              : a.reports_to
+                ? (names.get(a.reports_to) ?? null)
+                : null,
             lastRunAt: ran[0]?.started_at ?? null,
             day: tally(day),
             week: tally(mine),

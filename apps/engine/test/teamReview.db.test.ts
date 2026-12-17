@@ -41,7 +41,7 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
       () =>
         admin.from('agents').insert([
           { id: main, org_id: orgId, name: 'Dirección', ghost: 'secretaria', department: 'direccion', is_main: true, member_default: 'talk', schedule: null, reports_to: ana },
-          { id: redes, org_id: orgId, name: 'Redes', ghost: 'redes', department: 'marketing', is_main: false, member_default: 'read', schedule: '0 8 * * *', reports_to: null },
+          { id: redes, org_id: orgId, name: 'Redes', ghost: 'redes', department: 'marketing', is_main: false, member_default: 'read', schedule: '0 8 * * *', reports_to: null, reports_to_agent: main },
           { id: cuentas, org_id: orgId, name: 'Cuentas', ghost: 'finanzas', department: 'finanzas', is_main: false, member_default: 'none', schedule: null, reports_to: ana },
         ]),
       () =>
@@ -102,7 +102,8 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
     const red = r.agents.find((a) => a.name === 'Redes')!;
     expect(red).toMatchObject({
       runs: 'chat_only',
-      answersTo: null,
+      // Dirección's helper: it answers to its boss, by name.
+      answersTo: 'Dirección',
       day: { done: 0, failed: 1, skipped: 0 },
       week: { done: 1, failed: 1, skipped: 1 },
       failures: [{ said: 'No había cuenta de Claude' }],

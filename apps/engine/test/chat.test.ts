@@ -29,6 +29,7 @@ import { WAY_TOOL, type WaysInStore } from '../src/waysIn';
 import { fakeWaysIn } from './fixtures/fakeWaysIn';
 import { nudgeInterviews } from '../src/interviewTurns';
 import { type AnsweredDecision, type DecisionWakeStore, wakeAnswered } from '../src/decisionWakes';
+import { BOSS_WAKES_PER_DAY, type BossWakeStore, type HelperAsk, wakeBosses } from '../src/bossWakes';
 import { guidedSecretName, MemoryVault } from '../src/vault';
 import type { StepItem } from '@ghostaff/shared';
 import { step, WORKING } from '../src/tools';
@@ -2933,3 +2934,104 @@ describe('stopping a reply while it is written (stop_reply)', () => {
   });
 });
 
+
+describe('a boss handles what its helper needs (agents-under-agents.md, decision 2)', () => {
+  const lastTurn = (a: unknown) => {
+    const turns = (a as { messages: ModelTurn[] }).messages;
+    return turns[turns.length - 1]!.content;
+  };
+  // Finanzas, the chat's agent, is Redes' helper here; Ana is at the top.
+  const ask = (p: Partial<HelperAsk> = {}): HelperAsk => ({
+    id: 'h1',
+    threadId: THREAD,
+    helperName: 'Finanzas',
+    bossId: REDES,
+    person: 'ana',
+    personName: 'Ana',
+    said: '¿Pago la factura de Makro?',
+    recentWakes: 0,
+    ...p,
+  });
+  /** The asks as the database keeps them: claimed once, in one statement. */
+  const fakeBossWakes = (rows: HelperAsk[]) => {
+    const woken = new Set<string>();
+    const store: BossWakeStore = {
+      due: async () => rows.filter((r) => !woken.has(r.id)),
+      claim: async (ids) => {
+        const mine = ids.filter((id) => !woken.has(id));
+        for (const id of mine) woken.add(id);
+        return mine;
+      },
+    };
+    return { store, woken };
+  };
+  const withBoss = (o: Parameters<typeof setup>[0] = {}, boss: ChatAgent = redes) => {
+    const s = setup(o);
+    const helperOf = s.chatDeps.chat.agent;
+    s.chatDeps.chat.agent = async (id) => (id === REDES ? boss : helperOf(id));
+    return s;
+  };
+  const bossMessages = (h: { messages?: ChatMessage[] }) => h.messages?.filter((m) => m.authorKind === 'agent' && m.authorAgentId === REDES) ?? [];
+
+  it('gives the boss one turn in the helper\'s chat, telling it to answer or name the person, and only one', async () => {
+    const { store, woken } = fakeBossWakes([ask()]);
+    const holder: { messages?: ChatMessage[] } = {};
+    const { chatDeps, asked } = withBoss({ expose: holder, write: async ({ onText }) => onText('Págala hoy, está en el presupuesto.') });
+    expect(await wakeBosses(chatDeps, store)).toBe(1);
+    expect(lastTurn(asked[0])).toContain('Finanzas trabaja a tu cargo y acaba de pedir a una persona: «¿Pago la factura de Makro?»');
+    expect(lastTurn(asked[0])).toContain('nombra a @Ana y usa el nivel `te_necesita`');
+    expect(woken).toEqual(new Set(['h1']));
+    expect(bossMessages(holder)).toHaveLength(1);
+    expect(await wakeBosses(chatDeps, store)).toBe(0);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('after a few wakes in a day, tells the boss to hand it to the person now', async () => {
+    const { store } = fakeBossWakes([ask({ recentWakes: BOSS_WAKES_PER_DAY })]);
+    const { chatDeps, asked } = withBoss();
+    expect(await wakeBosses(chatDeps, store)).toBe(1);
+    expect(lastTurn(asked[0])).toContain(`Ya te ha pedido ayuda ${BOSS_WAKES_PER_DAY} veces hoy en este chat: pásaselo ahora a @Ana`);
+  });
+
+  it('drops what the boss said when there was nothing to add', async () => {
+    const { store, woken } = fakeBossWakes([ask()]);
+    const holder: { messages?: ChatMessage[] } = {};
+    const { chatDeps } = withBoss({ expose: holder, write: async ({ onText }) => onText('SIN NOVEDAD') });
+    expect(await wakeBosses(chatDeps, store)).toBe(0);
+    expect(bossMessages(holder)).toHaveLength(0);
+    expect(woken.size).toBe(1);
+  });
+
+  it('a busy chat claims nothing: the next tick tries again', async () => {
+    const { store, woken } = fakeBossWakes([ask()]);
+    const { chatDeps } = withBoss();
+    const start = chatDeps.chat.startReply;
+    chatDeps.chat.startReply = async () => null;
+    expect(await wakeBosses(chatDeps, store)).toBe(0);
+    expect(woken.size).toBe(0);
+    chatDeps.chat.startReply = start;
+    expect(await wakeBosses(chatDeps, store)).toBe(1);
+  });
+
+  it('an ask another tick claimed first wakes nobody, and leaves no empty message', async () => {
+    const holder: { messages?: ChatMessage[] } = {};
+    const { chatDeps, asked } = withBoss({ expose: holder });
+    expect(await wakeBosses(chatDeps, { due: async () => [ask()], claim: async () => [] })).toBe(0);
+    expect(asked).toHaveLength(0);
+    expect(bossMessages(holder)).toHaveLength(0);
+  });
+
+  it('a job boss, nobody at the top, or a person who cannot talk there passes it over', async () => {
+    for (const [rows, opts, boss] of [
+      [[ask()], {}, { ...redes, runner: 'ordago_job' }],
+      [[ask({ person: null, personName: null })], {}, redes],
+      [[ask({ person: 'bea', personName: 'Bea' })], {}, redes],
+    ] as Array<[HelperAsk[], Parameters<typeof setup>[0], ChatAgent]>) {
+      const { store, woken } = fakeBossWakes(rows);
+      const { chatDeps, asked } = withBoss(opts, boss);
+      expect(await wakeBosses(chatDeps, store)).toBe(0);
+      expect(asked).toHaveLength(0);
+      expect(woken.size).toBe(1);
+    }
+  });
+});

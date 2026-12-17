@@ -1758,6 +1758,7 @@ interface AgentRow {
   fills_spare?: boolean | null;
   google_access?: AgentGoogleAccess | null;
   reports_to?: string | null;
+  reports_to_agent?: string | null;
   created_at: string;
 }
 
@@ -1778,11 +1779,12 @@ export function agentFromRow(r: AgentRow): Agent {
     fillsSpare: r.fills_spare ?? false,
     googleAccess: r.google_access ?? 'off',
     reportsTo: r.reports_to ?? null,
+    reportsToAgent: r.reports_to_agent ?? null,
     createdAt: r.created_at,
   };
 }
 
-const AGENT_COLUMNS = 'id, org_id, name, ghost, is_main, department, member_default, runner, description, schedule, accounts, secrets, fills_spare, google_access, reports_to, created_at';
+const AGENT_COLUMNS = 'id, org_id, name, ghost, is_main, department, member_default, runner, description, schedule, accounts, secrets, fills_spare, google_access, reports_to, reports_to_agent, created_at';
 
 /** The organisation's agents, oldest first. */
 export async function listAgents(client: SupabaseClient, orgId: string): Promise<Agent[]> {
@@ -1941,6 +1943,15 @@ export async function setAgentFillsSpare(client: SupabaseClient, agentId: string
 /** Who an agent answers to: one member who may see it, who then gets everything it says in its chat. Owners only. */
 export async function setAgentReportsTo(client: SupabaseClient, agentId: string, userId: string): Promise<void> {
   const { error } = await client.rpc('set_agent_reports_to', { target_agent: agentId, person: userId });
+  if (error) throw error;
+}
+
+/**
+ * An agent answers to another agent of its organisation, as its helper: what it needs reaches that agent first, and
+ * its person is that agent's. Owners only; never itself or a loop (set_agent_reports_to_agent).
+ */
+export async function setAgentReportsToAgent(client: SupabaseClient, agentId: string, bossId: string): Promise<void> {
+  const { error } = await client.rpc('set_agent_reports_to_agent', { target_agent: agentId, boss: bossId });
   if (error) throw error;
 }
 
