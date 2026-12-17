@@ -1,6 +1,6 @@
 import { keyRows, MAIN_AGENT_NAME } from '@ghostaff/shared';
-import { router, useFocusEffect } from 'expo-router';
-import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { type ReactNode, useCallback, useMemo } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Avatar } from '@/components/chat/Message';
 import { AiSpend } from '@/components/connections/AiSpend';
@@ -17,7 +17,7 @@ import { useMembers } from '@/lib/hooks/useChat';
 import { useConnections, useMonthAiUsage } from '@/lib/hooks/useConnections';
 import { useExternalParties } from '@/lib/hooks/useExternalParties';
 import { useOrgSecrets } from '@/lib/hooks/useOrgSecrets';
-import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
+import { DESKTOP_CONTENT_MAX_WIDTH, EMPRESA_SECTIONS, type EmpresaSection, empresaSectionOf, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useTabBarSpace, useTabScreenTop } from '@/lib/tabs';
 
@@ -29,9 +29,10 @@ import { useTabBarSpace, useTabScreenTop } from '@/lib/tabs';
 // keys, each with its maker's logo; the people in it and inviting more; and Datos: its memory, what
 // the main agent filed (business-brain.md), Registro, Archivos, who it works with outside
 // (external-parties.md) and, for a company's owner, its name and logo. A section with something
-// failing carries a dot, since only one is on view.
+// failing carries a dot, since only one is on view. The one on view is the page's `?seccion=`, so the
+// desktop's sidebar, which lists the same sections under Empresa, can open one.
 
-type Section = 'tools' | 'ai' | 'keys' | 'people' | 'data';
+type Section = EmpresaSection;
 
 export default function Empresa() {
   const top = useTabScreenTop();
@@ -39,7 +40,7 @@ export default function Empresa() {
   const desktop = useIsDesktop();
   const { active } = useActiveOrg();
   const { session } = useAuth();
-  const [section, setSection] = useState<Section>('tools');
+  const section = empresaSectionOf(useLocalSearchParams<{ seccion?: string }>().seccion);
   const orgId = active?.id ?? null;
   const connections = useConnections(orgId);
   const usage = useMonthAiUsage(orgId);
@@ -66,13 +67,8 @@ export default function Empresa() {
   if (!active) return null;
   const owner = active.role === 'owner';
   const aiFailing = aiAccounts.some((a) => a.status === 'failing');
-  const sections: { value: Section; label: string; failing?: boolean }[] = [
-    { value: 'tools', label: 'Herramientas', failing: tools.some((t) => t.failing) },
-    { value: 'ai', label: 'IA', failing: aiFailing },
-    { value: 'keys', label: 'Claves' },
-    { value: 'people', label: 'Personas' },
-    { value: 'data', label: 'Datos' },
-  ];
+  const failing: Partial<Record<Section, boolean>> = { tools: tools.some((t) => t.failing), ai: aiFailing };
+  const sections = EMPRESA_SECTIONS.map((s) => ({ value: s.id, slug: s.slug, label: s.label, failing: failing[s.id] }));
 
   const content: Record<Section, ReactNode> = {
     tools: (
@@ -212,7 +208,7 @@ export default function Empresa() {
               onPress={() => {
                 if (on) return;
                 selection();
-                setSection(s.value);
+                router.setParams({ seccion: s.slug });
               }}
               hitSlop={{ left: 5, right: 5 }}
               className={`-mb-px min-h-11 flex-row items-center border-b-2 px-0.5 active:opacity-60 ${on ? 'border-ink' : 'border-transparent'}`}

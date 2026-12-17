@@ -1,29 +1,34 @@
-import { Link, router, usePathname, type Href } from 'expo-router';
-import { useEffect } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Link, router, useGlobalSearchParams, usePathname, type Href } from 'expo-router';
+import { type ReactNode, useEffect } from 'react';
+import { Image, Pressable, Text, View } from 'react-native';
 import { spaceLook } from '@ghostaff/shared';
-import { Brain, Buildings, CaretDown, Icon, LinkSimple, SealCheck, SidebarSimple, Tray, User, UsersThree, type IconComponent } from '@/components/icons';
+import { Buildings, CaretDown, Icon, SealCheck, SidebarSimple, User, UsersThree, type IconComponent } from '@/components/icons';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { useSidebarFolded } from '@/lib/desktopPrefs';
+import { useAgents } from '@/lib/hooks/useAgents';
 import { useInbox } from '@/lib/hooks/useDecisions';
-import { useTrayCount } from '@/lib/hooks/useTrays';
-import { desktopSection, type DesktopNav } from '@/lib/layout';
+import { useTrayCount, useTrays } from '@/lib/hooks/useTrays';
+import { desktopSection, EMPRESA_SECTIONS, type DesktopNav } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useProfile } from '@/lib/profile/ProfileContext';
+import { GHOSTS, isGhostId } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
 
 // The desktop's navigation (docs/plans/ongoing/desktop-web.md, decision 4): the
-// phone's three tabs (three-tabs.md), and under the space's own page
-// (Empresa, or Perfil in a personal space) its Conexiones and Registro, one
-// click away because a desk is where things are set up. The space's name on
-// top opens the switcher, as on top of every tab on a phone.
+// phone's three tabs (three-tabs.md), each with its tree under it, open only
+// under the one you are in, so moving to another closes the last (Álvaro,
+// 2026-12-17): Equipo's agents, Decisiones' trays with something waiting, and
+// Empresa's sections as its page has them (Herramientas, IA, Claves, Personas,
+// Datos). The space's name on top opens the switcher, as on top of every tab
+// on a phone.
 //
 // It folds to a rail of its icons (resizable-panes.md, decision 2), from the
 // button at its foot, never to nothing, or the desktop would have no navigation: each icon keeps its name
 // for a screen reader and, on hover or focus, as a tooltip (`webTip`), and
-// Decisiones keeps its badge. This browser remembers it (lib/desktopPrefs.ts).
+// Decisiones keeps its badge. The rail holds the three tabs only. This browser remembers it (lib/desktopPrefs.ts).
 
-type Item = { nav: DesktopNav; href: Href; label: string; icon: IconComponent; under?: boolean };
+type Item = { nav: DesktopNav; href: Href; label: string; icon: IconComponent };
+type Sub = { key: string; href: Href; label: string; leading: ReactNode; count?: number };
 
 const initials = (name: string | null | undefined) =>
   (name ?? '')
@@ -59,17 +64,31 @@ export function Sidebar() {
   }, [path, reload, reloadTrays]);
   const waiting = inbox.decisions.filter((d) => !d.answer).length + trays.count;
   const look = spaceLook(active?.kind);
-  const current = desktopSection(path).nav;
+  const { seccion } = useGlobalSearchParams<{ seccion?: string }>();
+  const { nav: current, sub: currentSub } = desktopSection(path, seccion);
   const [folded, setFolded] = useSidebarFolded();
+  // Each tree is read only while it is open.
+  const agents = useAgents(current === 'equipo' ? (active?.id ?? null) : null);
+  const openTrays = useTrays(current === 'decisiones' ? (active?.id ?? null) : null);
+  const { reload: reloadAgents } = agents;
+  const { reload: reloadOpenTrays } = openTrays;
+  // An agent hired, a tray emptied: both happen on another route.
+  useEffect(() => {
+    void reloadAgents();
+    void reloadOpenTrays();
+  }, [path, reloadAgents, reloadOpenTrays]);
 
   const items: Item[] = [
     { nav: 'equipo', href: '/', label: 'Equipo', icon: UsersThree },
     { nav: 'decisiones', href: '/decisiones', label: 'Decisiones', icon: SealCheck },
     { nav: 'empresa', href: '/empresa', label: look.tab, icon: look.icon === 'person' ? User : Buildings },
-    { nav: 'conexiones', href: '/empresa/conexiones', label: 'Conexiones', icon: LinkSimple, under: true },
-    { nav: 'memoria', href: '/empresa/memoria', label: 'Memoria', icon: Brain, under: true },
-    { nav: 'registro', href: '/empresa/registro', label: 'Registro', icon: Tray, under: true },
   ];
+  const ghost = (id: string | undefined) => <GhostPicture id={id} />;
+  const trees: Record<DesktopNav, Sub[]> = {
+    equipo: agents.items.map((a) => ({ key: a.id, href: `/chat/${a.id}`, label: a.name, leading: ghost(a.ghost) })),
+    decisiones: openTrays.trays.map((t) => ({ key: t.id, href: `/bandeja/${t.id}`, label: t.title, leading: ghost(t.agent?.ghost), count: t.items.length })),
+    empresa: EMPRESA_SECTIONS.map((s) => ({ key: s.id, href: `/empresa?seccion=${s.slug}`, label: s.label, leading: null })),
+  };
 
   const foldButton = (
     <Pressable
@@ -156,24 +175,51 @@ export function Sidebar() {
         const on = item.nav === current;
         const badge = item.nav === 'decisiones' ? waiting : 0;
         return (
-          <Link key={item.nav} href={item.href} asChild>
-            <Pressable
-              testID={`sidebar-${item.nav}`}
-              accessibilityRole="link"
-              aria-current={on ? 'page' : undefined}
-              className={`mb-1 min-h-11 flex-row items-center rounded-xl px-3 py-2 ${item.under ? 'ml-5' : ''} ${on ? 'bg-sunk' : 'hover:bg-sunk'}`}
-            >
-              <Icon icon={item.icon} size={18} color={on ? c.ink : c.muted} weight={on ? 'regular' : 'light'} />
-              <Text className={`ml-2.5 flex-1 text-sm text-ink ${on ? 'font-semibold' : ''}`} numberOfLines={1}>
-                {item.label}
-              </Text>
-              {badge > 0 ? (
-                <View accessibilityLabel={`${badge} te esperan`} className="min-w-5 items-center rounded-full bg-waiting px-1.5 py-0.5">
-                  <Text className="text-xs font-semibold text-white">{badge}</Text>
-                </View>
-              ) : null}
-            </Pressable>
-          </Link>
+          <View key={item.nav}>
+            <Link href={item.href} asChild>
+              <Pressable
+                testID={`sidebar-${item.nav}`}
+                accessibilityRole="link"
+                aria-current={on && !currentSub ? 'page' : undefined}
+                aria-expanded={on}
+                className={`mb-1 min-h-11 flex-row items-center rounded-xl px-3 py-2 ${on && !currentSub ? 'bg-sunk' : 'hover:bg-sunk'}`}
+              >
+                <Icon icon={item.icon} size={18} color={on ? c.ink : c.muted} weight={on ? 'regular' : 'light'} />
+                <Text className={`ml-2.5 flex-1 text-sm text-ink ${on ? 'font-semibold' : ''}`} numberOfLines={1}>
+                  {item.label}
+                </Text>
+                {badge > 0 ? (
+                  <View accessibilityLabel={`${badge} te esperan`} className="min-w-5 items-center rounded-full bg-waiting px-1.5 py-0.5">
+                    <Text className="text-xs font-semibold text-white">{badge}</Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            </Link>
+            {on && trees[item.nav].length ? (
+              <View testID={`sidebar-tree-${item.nav}`} className="mb-2 ml-[21px] border-l border-line pl-2">
+                {trees[item.nav].map((sub) => {
+                  const here = sub.key === currentSub;
+                  return (
+                    // Empresa's sections are one page: back to it, not another on top (dismissTo).
+                    <Link key={sub.key} href={sub.href} dismissTo={item.nav === 'empresa'} asChild>
+                      <Pressable
+                        testID={`sidebar-${item.nav}-${sub.key}`}
+                        accessibilityRole="link"
+                        aria-current={here ? 'page' : undefined}
+                        className={`min-h-11 flex-row items-center rounded-lg px-2.5 ${here ? 'bg-sunk' : 'hover:bg-sunk'}`}
+                      >
+                        {sub.leading ? <View className="mr-2">{sub.leading}</View> : null}
+                        <Text className={`flex-1 text-sm ${here ? 'font-semibold text-ink' : 'text-muted'}`} numberOfLines={1}>
+                          {sub.label}
+                        </Text>
+                        {sub.count ? <Text className="text-xs text-muted">{sub.count}</Text> : null}
+                      </Pressable>
+                    </Link>
+                  );
+                })}
+              </View>
+            ) : null}
+          </View>
         );
       })}
 
@@ -196,4 +242,10 @@ export function Sidebar() {
       </View>
     </View>
   );
+}
+
+/** An agent's ghost, small, beside its name in a tree. */
+function GhostPicture({ id }: { id: string | undefined }) {
+  const ghost = id && isGhostId(id) ? id : 'base';
+  return <Image source={GHOSTS[ghost].picture} style={{ width: 20, height: 20 }} resizeMode="contain" accessibilityIgnoresInvertColors />;
 }

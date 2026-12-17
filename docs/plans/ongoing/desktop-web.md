@@ -38,7 +38,7 @@ Since this was written, the phone's navigation changed ([three-tabs.md](three-ta
 
 | | Phone (unchanged) | Desktop (≥ 1024 px, on the web) |
 |---|---|---|
-| Navigation | Three tabs (Equipo · Decisiones · Empresa), the space's name on top of each | A fixed sidebar: the space, Equipo, Decisiones, Empresa, and under Empresa, Conexiones and Registro |
+| Navigation | Three tabs (Equipo · Decisiones · Empresa), the space's name on top of each | A fixed sidebar: the space, Equipo, Decisiones and Empresa, each with its tree open only while you are in it |
 | Equipo | The agents, then a chat, one screen each | The agents on the left, the open chat beside them |
 | Decisiones | The deck, one card at a time | The same deck, centred |
 | Conexiones | One column, then a connection's page | The list on the left, the open connection beside it |
@@ -59,7 +59,7 @@ Shared on both: the ghosts, the palette (`lib/palette.ts`), Rubik for headings, 
 1. **Before launch, «Entrar» is for people who already have an account or an invitation** (Jaime, 2026-11-26). A visitor without one goes to the waiting list, «Pedir acceso», as web.md has it; there is no open sign-up from the website yet.
 2. **One domain, `ghostaff.ai/…`, not `app.ghostaff.ai`** (Jaime, 2026-11-26). Firebase Hosting splits the routes between the Astro site (`ghostaff-ai/web`) and this repo's Expo web build, as in «The idea».
 3. **The same screens on the phone and the desktop; only the layout changes** (Jaime, 2026-11-26). No screen exists only on the desktop: managing who reads or talks to each agent, or the record's files, are screens of the app on both, when they come.
-4. **The sidebar is the space, Equipo, Decisiones and Empresa, with Conexiones and Registro as direct entries under Empresa** (Jaime, 2026-11-26). It mirrors the three tabs; Conexiones and Registro are one click away because the desk is where things are set up. No «Hablar con Secretaría»: she is pinned first in Equipo.
+4. **The sidebar is the space, Equipo, Decisiones and Empresa, each with its tree under it, open only under the tab you are in** (Álvaro, 2026-12-17; it replaces Conexiones and Registro as direct entries under Empresa, Jaime 2026-11-26). Moving to another tab closes the last tree and opens its own: Equipo's agents, Decisiones' trays with something waiting, and Empresa's sections exactly as its page has them (Herramientas, IA, Claves, Personas, Datos; `EMPRESA_SECTIONS` in `lib/layout.ts`, one list for both, the page's `?seccion=`). Every page under Empresa marks the section it opens from (a connection Herramientas, Memoria and Registro Datos). The folded rail holds the three tabs only. No «Hablar con Secretaría»: she is pinned first in Equipo.
 5. **Decisiones stays the deck on the desktop, centred; two columns only in Equipo (the agents and the chat) and Conexiones (the list and the connection)** (Jaime, 2026-11-26). It keeps three-tabs.md decision 7 (Álvaro) as it is. *Equipo's half superseded 2026-12-09 by sede-and-trays.md, decisions 1 and 2: Equipo is a grid of cards, and an agent's chat has its desk beside it instead of the list.*
 
 6. **The app lives under `/app`** (Jaime, 2026-11-26): `ghostaff.ai/app`, `/app/decisiones`, `/app/chat/…`. Expo builds it with that base URL, so nothing collides with the website's `/`, `/en/` or legal pages, and the phone's routes don't change. Set aside: the app at the root, which meant moving Equipo off `/` on the phone too and listing every route of the app in Hosting.

@@ -48,8 +48,27 @@ export const LIST_PANES = {
   page: { id: 'page', minSize: 400 },
 } as const;
 
-/** The sidebar's entries: the three tabs, and Empresa's pages a desk uses most. */
-export type DesktopNav = 'equipo' | 'decisiones' | 'empresa' | 'conexiones' | 'memoria' | 'registro';
+/** The sidebar's entries: the three tabs. Each opens the tree under it, and only the one you are in. */
+export type DesktopNav = 'equipo' | 'decisiones' | 'empresa';
+
+/**
+ * Empresa's sections, in its page's order (empresa-sections.md): the page's
+ * tabs and the sidebar's tree under Empresa, one list for both. `slug` is the
+ * page's `?seccion=`, so the sidebar can open one.
+ */
+export const EMPRESA_SECTIONS = [
+  { id: 'tools', slug: 'herramientas', label: 'Herramientas' },
+  { id: 'ai', slug: 'ia', label: 'IA' },
+  { id: 'keys', slug: 'claves', label: 'Claves' },
+  { id: 'people', slug: 'personas', label: 'Personas' },
+  { id: 'data', slug: 'datos', label: 'Datos' },
+] as const;
+
+export type EmpresaSection = (typeof EMPRESA_SECTIONS)[number]['id'];
+
+/** The section a `?seccion=` names; the first one for none or an unknown one. */
+export const empresaSectionOf = (slug: string | string[] | undefined): EmpresaSection =>
+  EMPRESA_SECTIONS.find((s) => s.slug === slug)?.id ?? 'tools';
 
 /** A list that stays beside the item it opened. */
 export type DesktopList = 'connections';
@@ -67,33 +86,50 @@ const TEAM_DETAILS = new Set(['chat', 'conversacion', 'agente', 'acceso', 'herra
 // Equipo's, but a wide page of its own: creating an agent with the main agent (agent-builder.md).
 // And bringing another app's chat into General (chat-import.md).
 const TEAM_PAGES = new Set(['nuevo-agente', 'importar-chat']);
+// Empresa's pages, by the section of its page they open from.
+const EMPRESA_PAGES = new Map<string, EmpresaSection>([
+  ['memoria', 'data'],
+  ['registro', 'data'],
+  ['externos', 'data'],
+  ['editar', 'data'],
+  ['preguntas', 'data'],
+  ['claves-lectura', 'keys'],
+]);
 
 /**
- * Which sidebar entry a path is under, and which list (if any) stands beside
- * it. `open` is the id in the path of the item open beside the list: an agent
- * in Equipo, a connector in Conexiones.
+ * Where a path is: the sidebar entry it is under, and `sub`, the entry of that
+ * entry's tree (an agent's id in Equipo, a tray's in Decisiones, a section of
+ * Empresa); which list (if any) stands beside it, and `open`, the id in the
+ * path of the item open beside the list: an agent in Equipo, a connector in
+ * Conexiones. `seccion` is the Empresa page's own `?seccion=`.
  */
-export function desktopSection(path: string): { nav: DesktopNav | null; list: DesktopList | null; open: string | null } {
+export function desktopSection(
+  path: string,
+  seccion?: string | string[],
+): { nav: DesktopNav | null; sub: string | null; list: DesktopList | null; open: string | null } {
   const [first, second, third] = path.split('/').filter(Boolean);
-  if (!first) return { nav: 'equipo', list: null, open: null };
-  if (first === 'general') return { nav: 'equipo', list: null, open: 'general' };
-  if (TEAM_DETAILS.has(first)) return { nav: 'equipo', list: null, open: second ?? null };
-  if (TEAM_PAGES.has(first)) return { nav: 'equipo', list: null, open: null };
-  if (first === 'decisiones' || first === 'decision') return { nav: 'decisiones', list: null, open: null };
+  const at = (nav: DesktopNav | null, sub: string | null = null, list: DesktopList | null = null, open: string | null = null) => ({ nav, sub, list, open });
+  if (!first) return at('equipo');
+  if (first === 'general') return at('equipo', 'general', null, 'general');
+  if (TEAM_DETAILS.has(first)) return at('equipo', second ?? null, null, second ?? null);
+  if (TEAM_PAGES.has(first)) return at('equipo');
+  if (first === 'decisiones' || first === 'decision') return at('decisiones');
+  if (first === 'bandeja') return at('decisiones', second ?? null);
   // A file of the memory opens from the memory's list or from a reply's link (business-brain.md).
-  if (first === 'memoria') return { nav: 'memoria', list: null, open: null };
+  if (first === 'memoria' || first === 'archivos') return at('empresa', 'data');
+  if (first === 'invitar') return at('empresa', 'people');
   if (first === 'empresa') {
-    if (second === 'registro') return { nav: 'registro', list: null, open: null };
-    if (second === 'memoria') return { nav: 'memoria', list: null, open: null };
+    if (!second) return at('empresa', empresaSectionOf(seccion));
     if (second === 'conexiones') {
+      const sub = third === 'ia' ? 'ai' : third === 'clave' ? 'keys' : 'tools';
       // «Añadir conexión» is the whole catalogue, a page of its own.
-      if (third === 'anadir') return { nav: 'conexiones', list: null, open: null };
-      return { nav: 'conexiones', list: 'connections', open: third ?? null };
+      if (third === 'anadir') return at('empresa', sub);
+      return at('empresa', sub, 'connections', third ?? null);
     }
-    return { nav: 'empresa', list: null, open: null };
+    // «Tu cuenta» and its notifications are no section's.
+    return at('empresa', EMPRESA_PAGES.get(second) ?? null);
   }
-  if (first === 'invitar') return { nav: 'empresa', list: null, open: null };
-  return { nav: null, list: null, open: null };
+  return at(null);
 }
 
 /**
