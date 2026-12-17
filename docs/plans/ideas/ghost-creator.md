@@ -19,8 +19,8 @@ A screen on the agent's card, «Cambiar su aspecto», with the live ghost on top
 1. **Body**: the base shape and its hem.
 2. **Eyes**: the shape set (round, sleepy, sharp…), which still carries the expressions.
 3. **On the head**: hat, cap, headphones, glasses, nothing.
-4. **Clothes**: collar, tie, scarf, apron, nothing.
-5. **In the hands**: a prop per hand (calculator, phone, clipboard, megaphone, coffee), hung from the hand bones.
+4. **Clothes**: collar, tie, scarf, jacket, nothing.
+5. ~~In the hands~~: dropped (Álvaro, 2026-12-17). Objects held in the hands need hand poses and animation of their own; the creator offers only what is worn.
 6. **Glow**: the gradient's hues, if colour is allowed back in (below).
 7. **Signature move**: the little animation it does when it finishes.
 
@@ -40,6 +40,7 @@ The creator is for the agents' ghosts (Álvaro, 2026-12-17), not human character
 
 - **A tool makes the light copies.** Tested on Finanzas and its three objects (`design/blender/retopo.py` and `compare.py` on branch `spike/ghost-retopo`, [results page](https://claude.ai/artifact/NiVzRGYckAQZeDoqmtBYzY)): Tripo's original cut to 8,000 triangles with its detail baked into pictures is 1.1 MB and closer to the original than today's 60,000-triangle, 3.2 MB phone copy. Objects at 1,500 triangles are 250–350 KB. Every rigid part (hats, glasses, hand-held objects) can come from Tripo through this tool.
 - **A person does what bends.** Blender's automatic even grid (QuadriFlow) tears the eye rims and collar until about 58,000 triangles, and a skeleton needs that even grid. So the hire is a **retopology and rigging** freelancer (or Berto) for the base ghost's clean grid around the eyes and hem, its skeleton and eye shapes, and clothes that move (hair, dress, tracksuit). Estimate: €500–1,500 for that part, against €5,000–8,000 for a character artist designing everything from zero.
+- **Worn parts only, tested (2026-12-17).** The base ghost (0.9 MB with its arms) and six worn parts (bun, beret, headphones, collar and tie, scarf, jacket) at 0.2–0.8 MB each, every part its own node to switch on and off, on the [results page](https://claude.ai/artifact/NiVzRGYckAQZeDoqmtBYzY) (`light_agent.py` on `spike/ghost-retopo`). Parts made alone in Tripo stay crisp, unlike objects painted into a whole ghost. Still to fix: where the headphones and beret sit.
 - **Each part is its own Tripo model**, made on the base ghost so it fits; today's whole ghosts are one welded mesh each.
 
 ## Open, for Álvaro (how people will feel it)
