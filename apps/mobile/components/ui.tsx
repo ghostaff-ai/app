@@ -3,6 +3,7 @@ import { Children, createContext, isValidElement, useContext, useState, type Rea
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { CaretRight, Check, Icon, type IconComponent, MagnifyingGlass, XCircle } from '@/components/icons';
 import { selection } from '@/lib/haptics';
+import { useWaitTiming } from '@/lib/waits';
 import { usePalette } from '@/lib/theme';
 
 // The few building blocks every screen uses (app-design.md, «The look» and
@@ -21,6 +22,7 @@ export function Centered({ children }: { children: ReactNode }) {
 }
 
 export function Loading() {
+  useWaitTiming();
   return (
     <Centered>
       <ActivityIndicator />

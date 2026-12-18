@@ -7,6 +7,7 @@ import { Brain, WarningCircle } from '@/components/icons';
 import { Button, EmptyState, ListRow, Loading, Notice, ScreenTitle } from '@/components/ui';
 import { memoryDay, type MemorySource, useMemories } from '@/lib/hooks/useMemory';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
+import { usePullRefresh } from '@/lib/hooks/usePullRefresh';
 
 // A store of the memory as a list, the latest changed first: the organisation's («Memoria de la
 // empresa») and each agent's own («Memoria de Finanzas»). A file opens on its own screen, where an
@@ -23,6 +24,7 @@ export function MemoryList(props: {
 }): ReactNode {
   const desktop = useIsDesktop();
   const { notes, loading, error, reload } = useMemories(props.source);
+  const pull = usePullRefresh(reload);
 
   useFocusEffect(useCallback(() => void reload(), [reload]));
 
@@ -44,7 +46,7 @@ export function MemoryList(props: {
       contentInsetAdjustmentBehavior="automatic"
       data={notes}
       keyExtractor={(n) => n.path}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
+      refreshControl={<RefreshControl {...pull} />}
       ListHeaderComponent={
         <View className="mb-3">
           <ScreenTitle subtitle={props.subtitle}>{props.title}</ScreenTitle>

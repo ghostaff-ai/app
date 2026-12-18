@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-18): «the app feels slow in many points … the chat messages take too much time to load»
 **Gate:** none — technical; agents decide
-**Next:** step 3, the timings in the app. PR 1 (#334) and PR 2 (#335) landed on 2026-12-18; step 4 is in PR 3
+**Next:** from 2026-12-21, read the first days of `screen_waited` and `app_opened` on the beta (below) and fix the slowest screen; step 5 only if the chat list is among them. PRs 1–3 (#334, #335, #338) landed on 2026-12-18; step 3 is PR 4
 
 ## What was measured (2026-12-18)
 
@@ -37,8 +37,15 @@ starts empty and reads everything again, on every visit.
    device for the next launch, per signed-in person, wiped on sign-out): a screen shows what it had at once and
    refreshes underneath. A chat opens with its last messages from the device and the agent's chat id remembered,
    so its messages are read without waiting for the chat row.
-3. **Timings in the app.** How long each screen takes from opening to showing real data, logged in development
-   and sampled from the beta, so the next slow point is found by measuring, not by feel.
+3. **PR 4, timings in the app.** Every spinner times itself (`Loading` in `components/ui.tsx`, `lib/waits.ts`) and
+   records a `screen_waited` usage event: the screen, and the wait in steps a person feels (`under_300ms` …
+   `over_10s`, or `left` when they went elsewhere first). A screen that showed what it had at once records nothing,
+   so the share of a screen's visits that waited is `screen_waited` over `screen_viewed`. `app_opened` records how
+   long a launch took to reach the person's screens (not one where they signed in on the way). In development the
+   exact milliseconds are logged (`[waits]`). Read them on the beta with
+   `bash scripts/db-admin.sh beta GET '/rest/v1/product_events?name=in.(screen_waited,app_opened)&select=name,attrs,at'`,
+   or in BigQuery with the rest of the usage data. The same PR shows a list's pull-to-refresh spinner only for a
+   pull, not over what the cache showed at once.
 4. **PR 3, the way in and the rest of the hooks.** Opening the app waited for three reads in a row behind a
    spinner (the session, then the profile and organisations, then the organisation's connections for the AI gate).
    They are kept too, so a launch goes straight to the last screen; with nothing kept (a first sign-in, or someone
