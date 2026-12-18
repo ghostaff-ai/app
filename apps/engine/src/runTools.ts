@@ -186,7 +186,7 @@ export async function runToolsLine(chat: ChatDeps, agent: ChatAgent, waits = fal
   } catch (e) {
     log.error('engine.run.tools.read.failed', { error: nameOnly(e) });
   }
-  const images = chat.images ? `${imageLines().join(' ')} La imagen generada te llega como archivo (\`mcp__ghostaff__generar_imagen\`); un collage lo haces tú con chromium, como dice el skill \`diseño\`.` : null;
+  const images = chat.images ? `${imageLines().join(' ')} La imagen generada te llega como archivo (\`mcp__ghostaff__generar_imagen\`); un collage lo haces tú con chromium, como dice el skill \`diseno\`.` : null;
   const lines = [accounts, waits ? WAIT_LINE : null, ci, images].filter((l): l is string => l !== null);
   return lines.length ? lines.join('\n') : null;
 }

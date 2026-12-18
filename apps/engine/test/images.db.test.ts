@@ -2,7 +2,9 @@
 // against the local Supabase). images.test.ts drives a fake of this store; this checks the tables keep what it
 // assumes: an owner names the project and the cap through the app's service, a claim takes a place until the cap
 // and a failed one frees it, a finished one keeps where it is stored, and the picture lands in the chat as the
-// agent's message with the file in the bucket. It makes its own organisation, agent and person, and removes them after.
+// agent's message. CI's database lane runs no storage, so the bucket alone is a recording stand-in that refuses a
+// second upload to one path, as the bucket does without upsert. It makes its own organisation, agent and person,
+// and removes them after.
 
 import { randomUUID } from 'node:crypto';
 import { getImageSettings, setImageSettings } from '@ghostaff/shared/services';
@@ -51,14 +53,7 @@ describe.skipIf(!url || !key)('images, on Postgres', () => {
   });
 
   afterAll(async () => {
-    if (admin) {
-      const { data } = await admin.storage.from(FILES_BUCKET).list(`${orgId}/${threadId}`);
-      for (const dir of data ?? []) {
-        const files = await admin.storage.from(FILES_BUCKET).list(`${orgId}/${threadId}/${dir.name}`);
-        await admin.storage.from(FILES_BUCKET).remove((files.data ?? []).map((f) => `${orgId}/${threadId}/${dir.name}/${f.name}`));
-      }
-      await admin.from('organizations').delete().eq('id', orgId);
-    }
+    if (admin) await admin.from('organizations').delete().eq('id', orgId);
     if (userId) await admin.auth.admin.deleteUser(userId);
   });
 
@@ -93,7 +88,22 @@ describe.skipIf(!url || !key)('images, on Postgres', () => {
   });
 
   it('a generated picture lands in the chat as the agent’s, with its file in the bucket, and its provenance points at it', async () => {
-    const store = supabaseImageStore(admin, async () => null);
+    const bucket = new Map<string, { bucket: string; bytes: Uint8Array; contentType: string }>();
+    const storage = {
+      from: (name: string) => ({
+        async upload(path: string, bytes: Uint8Array, o: { contentType: string; upsert: boolean }) {
+          if (bucket.has(path) && !o.upsert) return { data: null, error: new Error('The resource already exists') };
+          bucket.set(path, { bucket: name, bytes, contentType: o.contentType });
+          return { data: { path }, error: null };
+        },
+        async remove(paths: string[]) {
+          for (const p of paths) bucket.delete(p);
+          return { data: [], error: null };
+        },
+      }),
+    };
+    const withBucket = Object.assign(Object.create(admin) as SupabaseClient, { storage });
+    const store = supabaseImageStore(withBucket, async () => null);
     const image = await generate(
       {
         store,
@@ -111,8 +121,8 @@ describe.skipIf(!url || !key)('images, on Postgres', () => {
     expect(msgs![0]).toMatchObject({ author_kind: 'agent', author_agent: agentId, state: 'done' });
     expect(part).toMatchObject({ type: 'document', mediaType: 'image/png', name: 'Portada La Mesa.png', width: 1, height: 1 });
     expect(part.path.startsWith(`${orgId}/${threadId}/`)).toBe(true);
-    const file = await admin.storage.from(FILES_BUCKET).download(part.path);
-    expect(Buffer.from(await file.data!.arrayBuffer())).toEqual(PNG);
+    expect(bucket.get(part.path)).toMatchObject({ bucket: FILES_BUCKET, contentType: 'image/png' });
+    expect(Buffer.from(bucket.get(part.path)!.bytes)).toEqual(PNG);
     const { data: rows } = await admin.from('image_generations').select('state, stored_at').eq('org_id', orgId);
     expect(rows).toEqual([{ state: 'done', stored_at: `${FILES_BUCKET}/${part.path}` }]);
   });
