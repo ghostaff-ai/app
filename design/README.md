@@ -256,3 +256,7 @@ both sides (inward faces showed as holes in the beret); the headphones are small
 (0.55); the bun sits as on Secretaría (`perch`). The light assembly takes
 `beret:6000`. Run the fine assembly alone with `TMPDIR` on disk: two at once
 filled `/tmp` and the export silently dropped every picture.
+
+The scarf then got the jacket's treatment (Álvaro, 2026-12-18: the jacket's
+smoothing was "perfect"): `smooth: 8` in its hug, and cut after fitting from the
+fine assembly (`NO_SHELL`) at 20,000 triangles. It is 0.7 MB.
