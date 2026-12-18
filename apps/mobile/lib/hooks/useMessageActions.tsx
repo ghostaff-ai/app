@@ -8,7 +8,7 @@ import { AgentPicker, AnswerBar, PinnedBar, ReplyBar } from '@/components/chat/C
 import { actionsFor, type MenuAction, MessageMenu } from '@/components/chat/MessageMenu';
 import { SelectText } from '@/components/chat/SelectText';
 import type { OutgoingFile } from '@ghostaff/shared/services';
-import { type AttachKind, MAX_FILE_BYTES, pickToAttach } from '@/lib/attach';
+import { type Attached, type AttachKind, MAX_FILE_BYTES, pickToAttach } from '@/lib/attach';
 import { answersInChat } from '@/lib/deck';
 import { success, tap } from '@/lib/haptics';
 import { answerInWords, onInboxChange, openDecisionsOf } from './useDecisions';
@@ -16,6 +16,7 @@ import type { RecordedNote } from './useVoiceNote';
 
 /** The camera was refused; the chat's error line offers «Abrir ajustes» beside it (ChatError). */
 export const CAMERA_DENIED = 'Ghostaff no tiene permiso para usar la cámara.';
+export const ATTACH_FAILED = 'No se ha podido adjuntar. Prueba otra vez.';
 
 // What you do with the messages of a chat, as in WhatsApp (docs/plans/ongoing/
 // chat-like-whatsapp.md, phase 2), for General and every chat with an agent:
@@ -245,7 +246,13 @@ export function useMessageActions(opts: {
     () =>
       opts.sendFile
         ? async (kind: AttachKind) => {
-            const picked = await pickToAttach(kind).catch(() => null);
+            let picked: Attached;
+            try {
+              picked = await pickToAttach(kind);
+            } catch {
+              onError(ATTACH_FAILED);
+              return;
+            }
             if (!picked) return;
             if ('denied' in picked) {
               onError(CAMERA_DENIED);

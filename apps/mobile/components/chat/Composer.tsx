@@ -113,6 +113,16 @@ export function Composer({
   const [fingerDown, setFingerDown] = useState(false);
   const [emoji, setEmoji] = useState(false);
   const [sheet, setSheet] = useState(false);
+  // What the clip's sheet was closed to pick. On iOS a picker is presented over the topmost
+  // screen, and while the sheet is still closing that is the sheet, which takes the picker
+  // away with it: nothing opens. So there it opens from onDismiss, once the sheet is gone;
+  // Android and the web have no onDismiss and nothing in the way, so it opens at once.
+  const chosen = useRef<AttachKind | null>(null);
+  const openChosen = () => {
+    const kind = chosen.current;
+    chosen.current = null;
+    if (kind) onAttach?.(kind);
+  };
   const themed = useColorVars();
   useEffect(() => {
     if (prefill) {
@@ -508,7 +518,7 @@ export function Composer({
           )}
         </View>
       )}
-      <Modal visible={sheet} transparent animationType="fade" onRequestClose={() => setSheet(false)}>
+      <Modal testID="attach-modal" visible={sheet} transparent animationType="fade" onRequestClose={() => setSheet(false)} onDismiss={openChosen}>
         <ModalTouch>
           <Pressable style={themed} accessibilityLabel="Cerrar" onPress={() => setSheet(false)} className="flex-1 justify-end bg-black/40 px-3 pb-24">
             <View testID="attach-sheet" className="flex-row justify-around rounded-2xl bg-card px-2 py-4">
@@ -524,8 +534,9 @@ export function Composer({
                   accessibilityRole="button"
                   accessibilityLabel={label}
                   onPress={() => {
+                    chosen.current = kind;
                     setSheet(false);
-                    onAttach?.(kind);
+                    if (Platform.OS !== 'ios') openChosen();
                   }}
                   className="items-center active:opacity-60"
                 >
