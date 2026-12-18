@@ -51,6 +51,7 @@ export { LinkSimpleIcon as LinkSimple } from 'phosphor-react-native/src/icons/Li
 export { KeyIcon as Key } from 'phosphor-react-native/src/icons/Key';
 export { LockSimpleIcon as LockSimple } from 'phosphor-react-native/src/icons/LockSimple';
 export { MagnifyingGlassIcon as MagnifyingGlass } from 'phosphor-react-native/src/icons/MagnifyingGlass';
+export { MapTrifoldIcon as MapTrifold } from 'phosphor-react-native/src/icons/MapTrifold';
 export { MicrophoneIcon as Microphone } from 'phosphor-react-native/src/icons/Microphone';
 export { PaperclipIcon as Paperclip } from 'phosphor-react-native/src/icons/Paperclip';
 export { PaperPlaneRightIcon as PaperPlaneRight } from 'phosphor-react-native/src/icons/PaperPlaneRight';

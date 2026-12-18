@@ -2,7 +2,7 @@ import { usePathname } from 'expo-router';
 import { Platform, useWindowDimensions } from 'react-native';
 
 // The app on a computer (docs/plans/ongoing/desktop-web.md): same screens and
-// brand, a desktop structure (a sidebar instead of the three tabs; Equipo as
+// brand, a desktop structure (a sidebar instead of the four tabs; Equipo as
 // the Sede, an agent's desk with its chat beside it, Conexiones with its list
 // beside the open item: sede-and-trays.md) from this width up. Only on the web:
 // a tablet in landscape keeps the phone's tab bar.
@@ -48,8 +48,8 @@ export const LIST_PANES = {
   page: { id: 'page', minSize: 400 },
 } as const;
 
-/** The sidebar's entries: the three tabs. Each opens the tree under it, and only the one you are in. */
-export type DesktopNav = 'equipo' | 'decisiones' | 'empresa';
+/** The sidebar's entries: the four tabs. Each opens the tree under it, and only the one you are in. */
+export type DesktopNav = 'equipo' | 'decisiones' | 'plan' | 'empresa';
 
 /**
  * Empresa's sections, in its page's order (empresa-sections.md): the page's
@@ -116,6 +116,8 @@ export function desktopSection(
   if (first === 'bandeja') return at('decisiones', second ?? null);
   // A programme of Escuchar (escuchar.md) sits under Decisiones, as the trays do.
   if (first === 'programa') return at('decisiones', second ?? null);
+  // A task, the proposals, a milestone, Trello (roadmap.md): Plan's own pages.
+  if (first === 'plan') return at('plan');
   // A file of the memory opens from the memory's list or from a reply's link (business-brain.md);
   // Cerebro's notes and the whole record open from its home (agent-memory.md decision 10).
   if (first === 'memoria' || first === 'archivos' || first === 'cerebro') return at('empresa', 'memory');

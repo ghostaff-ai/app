@@ -35,7 +35,9 @@ never touches another app's emulator or your phone.
   local database by `scripts/teammate-writes.js`); and General, the people's chat, appearing first
   in Equipo once a teammate joins and writes there, and the owner answering (`general-chat.yaml`); and an owner
   playing an episode her main agent published, the bar staying on top as she goes back to Equipo, and closing it
-  (`escuchar.yaml`; the audio and the episode are written by `scripts/publish-episode.js` as the engine leaves them).
+  (`escuchar.yaml`; the audio and the episode are written by `scripts/publish-episode.js` as the engine leaves them); and an owner
+  opening Plan, picking a milestone on the strip and opening one of its tasks, read from rows
+  `scripts/plan-seed.js` writes, since every change to the plan goes through the engine (`plan.yaml`).
 
   CI runs them on every pull request and push (`.github/workflows/ci.yml`, job
   `End-to-end (Android)`), and the beta app only gets a push once they pass

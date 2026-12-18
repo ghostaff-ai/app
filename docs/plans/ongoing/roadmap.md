@@ -168,6 +168,8 @@ The mocks' page «Propuesta», on the app's own components and tokens:
 - `plan/hito` (new and edit), `plan/trello` (pick the JSON export; its proposals land in Revisar).
 - Jest for the board's view model; a Maestro flow `plan` (create a task, move it to En marcha, see it under the filter).
 
+Built: as above, with these differences. «Trabajando» and «Te espera» show only on an agent's task it has taken up (En marcha, or told); they come from what the app already knows (`listWorkingAgents`, the inbox), with no new endpoint. «Cuéntaselo a Dirección» opens her chat without the mic (the chat route has none to open); the new task sheet has no «Dictar». Where a task or a proposal came from is a line («Del audio de Álvaro · ayer»): no transcript and no voice note playing, since nothing reads a General message by id yet. Dirección's line on a milestone shows when `nota` is there. A closed milestone has no way back from the app. The plan's state when the engine can't reach the record (409 `no_record`, 503 `plan_off`) shows after a write fails, since reads come from the database. The Maestro flow only reads (no engine runs in e2e): rows from `.maestro/scripts/plan-seed.js`, the strip's filter, En marcha and a task opened.
+
 ### Pull request 3 — the agents (`feat/plan-agents`)
 
 - Context: every agent's turn (chat and runner) gets the open milestones and its own open tasks, next to its memory, in a few lines.

@@ -281,19 +281,32 @@ export function Segmented<T extends string>({
   onChange,
   label,
   disabled,
+  stretch,
 }: {
-  options: readonly { value: T; label: string; badge?: number; accessibilityLabel?: string; testID?: string }[];
+  options: readonly {
+    value: T;
+    label: string;
+    badge?: number;
+    /** How many there are in it, in muted text after its name («Por hacer 4»). */
+    count?: number;
+    /** Something in it waits for you: an orange dot, without a number. */
+    dot?: boolean;
+    accessibilityLabel?: string;
+    testID?: string;
+  }[];
   value: T;
   onChange: (v: T) => void;
   /** What the whole control is about, read out with it. */
   label: string;
   disabled?: boolean;
+  /** Across the whole width, each segment as wide as its words and the rest shared: when it is what a screen shows (Plan's three states). */
+  stretch?: boolean;
 }) {
   return (
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
-      className={`flex-row self-start rounded-full bg-sunk p-0.5 ${disabled ? 'opacity-50' : ''}`}
+      className={`flex-row rounded-full bg-sunk p-0.5 ${stretch ? 'self-stretch' : 'self-start'} ${disabled ? 'opacity-50' : ''}`}
     >
       {options.map((o) => {
         const on = o.value === value;
@@ -314,9 +327,14 @@ export function Segmented<T extends string>({
             }
             hitSlop={4}
             style={on ? styles.raised : undefined}
-            className={`flex-row items-center rounded-full px-3.5 py-1.5 ${on ? 'bg-raised' : ''}`}
+            className={`flex-row items-center rounded-full ${stretch ? 'min-h-11 shrink grow basis-auto justify-center px-2' : 'px-3.5 py-1.5'} ${on ? 'bg-raised' : ''}`}
           >
-            <Text className={`text-[14px] ${on ? 'font-semibold text-ink' : 'text-muted'}`}>{o.label}</Text>
+            {/* On the narrowest phones (360 points) two-digit counts may not fit: the words shrink a little first. */}
+            <Text className={`text-[14px] ${on ? 'font-semibold text-ink' : 'text-muted'}`} numberOfLines={1} adjustsFontSizeToFit={stretch} minimumFontScale={0.85}>
+              {o.label}
+              {o.count !== undefined ? <Text className="font-normal text-muted">{` ${o.count}`}</Text> : null}
+            </Text>
+            {o.dot ? <View testID={o.testID ? `${o.testID}-dot` : undefined} className="ml-1.5 h-2 w-2 rounded-full bg-waiting" /> : null}
             {o.badge ? (
               <View className="ml-1.5">
                 <Badge count={o.badge} />

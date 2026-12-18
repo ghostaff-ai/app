@@ -1,0 +1,45 @@
+appId: ${APP_ID}
+name: An owner finds the company's plan in its tab and opens a task
+---
+# The Plan tab (docs/plans/ongoing/roadmap.md, pull request 2). No engine runs
+# in e2e, and every change to the plan goes through it, so only reading is
+# tried here: scripts/plan-seed.js writes a milestone of this month and three
+# tasks into the seeded company the way the sync leaves them. The owner opens
+# Plan, sees the loose task in Por hacer, picks the milestone on the strip, finds
+# its task in En marcha and opens it.
+- runScript:
+    file: ../../scripts/connect-ai.js
+    env:
+      COMPANY: ${SEED_COMPANY}
+      SUPABASE_URL: ${SUPABASE_URL}
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+- runScript:
+    file: ../../scripts/plan-seed.js
+    env:
+      COMPANY: ${SEED_COMPANY}
+      SUPABASE_URL: ${SUPABASE_URL}
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+- runFlow:
+    file: ../subflows/sign-in-email.yaml
+    env:
+      EMAIL: ${CHAT_EMAIL}
+- extendedWaitUntil:
+    visible:
+      id: "tab-plan"
+    timeout: 60000
+- tapOn:
+    id: "tab-plan"
+- extendedWaitUntil:
+    visible: "Revisar la carta E2E"
+    timeout: 20000
+- tapOn:
+    id: "plan-strip-e2e-lanzamiento"
+- assertVisible: "1 de 2 hechas"
+- tapOn:
+    id: "plan-tab-doing"
+- tapOn: "Preparar la ficha E2E"
+- extendedWaitUntil:
+    visible:
+      id: "plan-task-title"
+    timeout: 15000
+- assertVisible: "Lanzamiento E2E"

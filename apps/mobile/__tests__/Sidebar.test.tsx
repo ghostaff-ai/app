@@ -84,14 +84,23 @@ describe('Sidebar', () => {
     expect(screen.getAllByTestId(/^sidebar-decisiones-/).map((n) => n.props.testID)).toEqual(['sidebar-decisiones-p1', 'sidebar-decisiones-t1']);
   });
 
+  it('has Plan third, current on its pages, with no tree under it', async () => {
+    mockPath = '/plan/tarea/web-nueva';
+    await render(<Sidebar />);
+    const links = screen.getAllByRole('link').map((l) => l.props.testID);
+    expect(links.slice(0, 4)).toEqual(['sidebar-equipo', 'sidebar-decisiones', 'sidebar-plan', 'sidebar-empresa']);
+    expect(screen.getByTestId('sidebar-plan').props['aria-current']).toBe('page');
+    expect(screen.queryByTestId('sidebar-tree-plan')).toBeNull();
+  });
+
   it('folds to a rail and opens again', async () => {
     await render(<Sidebar />);
     expect(screen.getByText('Equipo')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Plegar la barra lateral' }));
 
     expect(screen.queryByText('Equipo')).toBeNull();
-    for (const name of ['Equipo', 'Empresa']) expect(screen.getByRole('link', { name })).toBeTruthy();
-    // The rail holds the three tabs, never a tree.
+    for (const name of ['Equipo', 'Plan', 'Empresa']) expect(screen.getByRole('link', { name })).toBeTruthy();
+    // The rail holds the four tabs, never a tree.
     expect(screen.queryByTestId('sidebar-equipo-a1')).toBeNull();
     // The link's own label is all a screen reader hears of it, so the count goes in it.
     expect(screen.getByRole('link', { name: 'Decisiones, 3 te esperan' })).toBeTruthy();

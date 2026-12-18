@@ -7,7 +7,7 @@ import { tap } from '@/lib/haptics';
 import { TAB_BAR_HEIGHT, tabBarBottom, tabBarShown, useTabBarHidden } from '@/lib/tabs';
 import { usePalette } from '@/lib/theme';
 
-// The three tabs as a pill floating over the screen (empresa-sections.md, decision 1; Álvaro, 2026-12-17):
+// The four tabs as a pill floating over the screen (empresa-sections.md, decision 1; Álvaro, 2026-12-17):
 // icons only, each with its name for a screen reader, and a dot where something waits. Our own on every
 // platform, so it looks the same and a hold on a tab is ours to hear (the phone's bar tells only taps).
 
@@ -61,10 +61,10 @@ export function TabBar({ state, emitter, navigateToTab, tabs }: Pick<BottomTabBa
                     }
                   : undefined
               }
-              className={`h-[50px] w-[74px] items-center justify-center rounded-full active:opacity-60 ${on ? 'bg-sunk' : ''}`}
+              className={`h-[50px] w-[66px] items-center justify-center rounded-full active:opacity-60 ${on ? 'bg-sunk' : ''}`}
             >
               <Icon icon={look.icon} size={27} color={on ? c.ink : c.muted} weight={on ? 'fill' : 'regular'} />
-              {waiting > 0 ? <View testID={`tab-dot-${route.name}`} className="absolute right-[19px] top-[9px] h-2.5 w-2.5 rounded-full bg-waiting" /> : null}
+              {waiting > 0 ? <View testID={`tab-dot-${route.name}`} className="absolute right-[15px] top-[9px] h-2.5 w-2.5 rounded-full bg-waiting" /> : null}
             </Pressable>
           );
         })}

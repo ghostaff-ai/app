@@ -98,6 +98,15 @@ export function fetchShared<T>(key: string, fetch: () => Promise<T>): Promise<T>
   return p;
 }
 
+/**
+ * Waits for the read of `key` in progress, if there is one, however it ends. A screen that knows the data just
+ * changed waits for it before reading again, so an answer from before the change can't land after the new one.
+ */
+export async function readsSettled(key: string): Promise<void> {
+  const running = inFlight.get(scoped(key) ?? key);
+  if (running) await running.catch(() => undefined);
+}
+
 /** Calls `onValue` whenever another screen keeps a new value for `key`. */
 export function watchCache<T>(key: string, onValue: (value: T) => void): () => void {
   const k = scoped(key);

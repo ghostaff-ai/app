@@ -2,7 +2,7 @@ import { Link, router, useGlobalSearchParams, usePathname, type Href } from 'exp
 import { type ReactNode, useEffect } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import { spaceLook, unheardCount } from '@ghostaff/shared';
-import { Buildings, CaretDown, Icon, SealCheck, SidebarSimple, User, UsersThree, type IconComponent } from '@/components/icons';
+import { Buildings, CaretDown, Icon, MapTrifold, SealCheck, SidebarSimple, User, UsersThree, type IconComponent } from '@/components/icons';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { useSidebarFolded } from '@/lib/desktopPrefs';
 import { useAgents } from '@/lib/hooks/useAgents';
@@ -17,17 +17,18 @@ import { GHOSTS, isGhostId } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
 
 // The desktop's navigation (docs/plans/ongoing/desktop-web.md, decision 4): the
-// phone's three tabs (three-tabs.md), each with its tree under it, open only
+// phone's four tabs (three-tabs.md, roadmap.md), each with its tree under it, open only
 // under the one you are in, so moving to another closes the last (Álvaro,
 // 2026-12-17): Equipo's agents, Decisiones' trays with something waiting, and
 // Empresa's sections as its page has them (Cerebro, IA, Herramientas, Personas).
+// Plan has no tree: its milestones are the strip on top of its own page.
 // The space's name on top opens the switcher, as on top of every tab
 // on a phone.
 //
 // It folds to a rail of its icons (resizable-panes.md, decision 2), from the
 // button at its foot, never to nothing, or the desktop would have no navigation: each icon keeps its name
 // for a screen reader and, on hover or focus, as a tooltip (`webTip`), and
-// Decisiones keeps its badge. The rail holds the three tabs only. This browser remembers it (lib/desktopPrefs.ts).
+// Decisiones keeps its badge. The rail holds the four tabs only. This browser remembers it (lib/desktopPrefs.ts).
 
 type Item = { nav: DesktopNav; href: Href; label: string; icon: IconComponent };
 type Sub = { key: string; href: Href; label: string; leading: ReactNode; count?: number; /** How far in: a helper under its boss. */ depth?: number };
@@ -86,6 +87,7 @@ export function Sidebar() {
   const items: Item[] = [
     { nav: 'equipo', href: '/', label: 'Equipo', icon: UsersThree },
     { nav: 'decisiones', href: '/decisiones', label: 'Decisiones', icon: SealCheck },
+    { nav: 'plan', href: '/plan', label: 'Plan', icon: MapTrifold },
     { nav: 'empresa', href: '/empresa', label: look.tab, icon: look.icon === 'person' ? User : Buildings },
   ];
   const ghost = (id: string | undefined) => <GhostPicture id={id} />;
@@ -97,6 +99,7 @@ export function Sidebar() {
       ...openPrograms.programs.map((p) => ({ key: p.id, href: `/programa/${p.id}` as Href, label: p.name, leading: null, count: unheardCount(p) })),
       ...openTrays.trays.map((t) => ({ key: t.id, href: `/bandeja/${t.id}` as Href, label: t.title, leading: ghost(t.agent?.ghost), count: t.items.length })),
     ],
+    plan: [],
     empresa: EMPRESA_SECTIONS.map((s) => ({ key: s.id, href: `/empresa?seccion=${s.slug}`, label: s.label, leading: null })),
   };
 

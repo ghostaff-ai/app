@@ -15,9 +15,9 @@ describe('the floating bar', () => {
     expect(tabBarSpace(true, insets)).toBe(0);
   });
 
-  it('shows on the three main screens only', () => {
-    expect(['/', '/decisiones', '/empresa'].map(tabBarShown)).toEqual([true, true, true]);
-    expect(['/empresa/cuenta', '/empresa/conexiones/clave', '/chat/x'].map(tabBarShown)).toEqual([false, false, false]);
+  it('shows on the four main screens only', () => {
+    expect(['/', '/decisiones', '/plan', '/empresa'].map(tabBarShown)).toEqual([true, true, true, true]);
+    expect(['/empresa/cuenta', '/empresa/conexiones/clave', '/chat/x', '/plan/tarea/t1', '/plan/propuestas'].map(tabBarShown)).toEqual([false, false, false, false, false]);
   });
 });
 

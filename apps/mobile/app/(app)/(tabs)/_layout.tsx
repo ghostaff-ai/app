@@ -2,7 +2,7 @@ import { Slot, usePathname } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { useEffect, useState } from 'react';
 import { spaceLook } from '@ghostaff/shared';
-import { Buildings, SealCheck, User, UsersThree } from '@/components/icons';
+import { Buildings, MapTrifold, SealCheck, User, UsersThree } from '@/components/icons';
 import { SpacesMenu } from '@/components/SpacesMenu';
 import { TabBar } from '@/components/TabBar';
 import { useInbox } from '@/lib/hooks/useDecisions';
@@ -11,9 +11,9 @@ import { useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePalette } from '@/lib/theme';
 
-// The three tabs (three-tabs.md, Álvaro 2026-11-23): Equipo, one row per agent
-// opening its chat; Decisiones, what waits for you; Empresa, the organisation
-// with its Conexiones and Registro, called Perfil in a personal space (spaces.ts). Our own
+// The four tabs (three-tabs.md, Álvaro 2026-11-23; Plan third since roadmap.md, 2026-12-18): Equipo, one
+// row per agent opening its chat; Decisiones, what waits for you; Plan, the months ahead and the tasks;
+// Empresa, the organisation with its Conexiones and Registro, called Perfil in a personal space (spaces.ts). Our own
 // floating bar, icons only (components/TabBar.tsx). Everything else (a chat, a decision, an
 // agent's page, the sheets) opens over the tabs, from the stack in ../_layout.tsx. A hold on the
 // space's tab opens the spaces' menu right where you are (empresa-sections.md, decision 3).
@@ -50,6 +50,7 @@ export default function TabsLayout() {
             tabs={{
               index: { label: 'Equipo', icon: UsersThree },
               decisiones: { label: 'Decisiones', icon: SealCheck, waiting },
+              plan: { label: 'Plan', icon: MapTrifold },
               empresa: {
                 label: look.tab,
                 icon: look.icon === 'person' ? User : Buildings,
@@ -62,6 +63,7 @@ export default function TabsLayout() {
       >
         <Tabs.Screen name="index" />
         <Tabs.Screen name="decisiones" />
+        <Tabs.Screen name="plan" />
         <Tabs.Screen name="empresa" />
       </Tabs>
       <SpacesMenu open={spaces} onClose={() => setSpaces(false)} />
