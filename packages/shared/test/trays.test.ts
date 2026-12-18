@@ -230,10 +230,24 @@ elementos:
     expect(() => writeTrayAnswer(EACH, 'pantalla-b', { ...a, accion: 'archivar' })).toThrow('no es una de las acciones');
   });
 
-  it('tells an agent about cada_uno and that it removes the item itself', () => {
+  it('round-trips a note longer than a text (up to TRAY_LIMITS.note), keeping the item for the rest', () => {
+    const nota = 'x'.repeat(700);
+    const out = writeTrayAnswer(EACH, 'pantalla-b', { accion: 'visto', nota, por: 'Ana', fecha: 'f' });
+    const t = readTray(out);
+    expect(t.skipped).toEqual([]);
+    expect(t.items.map((i) => i.id)).toEqual(['pantalla-a', 'pantalla-b']);
+    expect(t.items[1]!.answers[0]!.nota).toBe(nota);
+  });
+
+  it('throws instead of writing a file it could not read back', () => {
+    expect(() => writeTrayAnswer(EACH, 'pantalla-b', { accion: 'visto', por: 'x'.repeat(700), fecha: 'f' })).toThrow('no se podría leer');
+  });
+
+  it('tells an agent about cada_uno and that it removes the item itself, only when its rule says so', () => {
     const g = trayGuide('novedades');
     expect(g).toContain('`cada_uno: true`');
     expect(g).toContain('`respuestas`');
+    expect(g).toContain('(en una bandeja `cada_uno`, cuando tu regla lo diga)');
   });
 });
 

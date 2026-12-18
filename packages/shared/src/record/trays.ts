@@ -86,7 +86,7 @@ const answered = (e: Map) => (isMap(e.respuesta) ? Object.keys(e.respuesta).leng
 /** One person's answer in `respuestas`. */
 function fileAnswer(a: unknown, field: string): TrayFileAnswer {
   if (!isMap(a)) throw new Error(`${field} debe ser { accion, por, fecha }`);
-  const note = optText(a.nota, `${field}.nota`);
+  const note = optTextOf(a.nota, `${field}.nota`, TRAY_LIMITS.note);
   return { accion: id(a.accion, `${field}.accion`), ...(note ? { nota: note } : {}), por: text(a.por, `${field}.por`), fecha: text(a.fecha, `${field}.fecha`) };
 }
 
@@ -191,12 +191,20 @@ export function writeTrayAnswer(raw: string, itemId: string, answer: TrayFileAns
   if (isSeq(list) && !list.flow) node.flow = false;
   if (!read.perPerson) {
     node.set('respuesta', doc.createNode(r));
-    return doc.toString({ lineWidth: 0 });
+  } else {
+    const given = node.get('respuestas', true);
+    if (isSeq(given)) given.add(doc.createNode(r));
+    else node.set('respuestas', doc.createNode([r]));
   }
-  const given = node.get('respuestas', true);
-  if (isSeq(given)) given.add(doc.createNode(r));
-  else node.set('respuestas', doc.createNode([r]));
-  return doc.toString({ lineWidth: 0 });
+  const out = doc.toString({ lineWidth: 0 });
+  // Never write a file we can't read back: an unreadable item is skipped, and the sync would drop it.
+  const back = readTray(out);
+  const kept = read.perPerson ? back.items.some((i) => i.id === itemId && i.answers.some((a) => a.por === answer.por)) : back.answered.includes(itemId);
+  if (!kept) {
+    const why = back.skipped.find((k) => k.reason.startsWith(`«${itemId}»`))?.reason;
+    throw new Error(`la respuesta a «${itemId}» no se podría leer después${why ? ` (${why})` : ''}`);
+  }
+  return out;
 }
 
 /** How a tray is written, for any agent: its format, its limits and what to do with the answers. Spanish, as every prompt the agents read. */
@@ -207,7 +215,7 @@ export function trayFormat(): string[] {
     `Hasta ${TRAY_LIMITS.trays} bandejas, ${TRAY_LIMITS.items} elementos por bandeja, ${TRAY_LIMITS.text} caracteres por texto y ${TRAY_LIMITS.fileBytes / 1000} KB por fichero. Un elemento mal escrito o que los pase no se ve; el resto sí.`,
     'Cuando alguien responde, Ghostaff escribe en el elemento `respuesta` (`accion`, `nota` si la dejó, `por` y `fecha`); nunca la escribas tú. Un elemento con respuesta ya no se le enseña a nadie.',
     'Si cada persona debe responder por sí misma (un aviso que todos tienen que ver, algo que dos personas revisan), pon `cada_uno: true` en la bandeja: el elemento sigue enseñándose a quien no lo ha respondido, y Ghostaff escribe en él una lista `respuestas` con una entrada por persona (`accion`, `nota` si la dejó, `por` y `fecha`), sin `respuesta`; nunca la escribas tú. Ghostaff no quita el elemento: lo quitas tú del fichero cuando tu propia regla lo diga (por ejemplo, cuando todos lo han visto).',
-    'En cada ejecución lee las respuestas, haz lo que piden (la nota también cuenta: es una corrección o un matiz) y quita del fichero los elementos respondidos.',
+    'En cada ejecución lee las respuestas, haz lo que piden (la nota también cuenta: es una corrección o un matiz) y quita del fichero los elementos respondidos (en una bandeja `cada_uno`, cuando tu regla lo diga).',
     'Una bandeja es para lo que se responde en fila y sin pensarlo mucho (organizadores que encontraste, comentarios que contestar, piezas que revisar); lo que hay que pensarse es una decisión. Nunca inventes un elemento ni sus datos.',
   ];
 }
