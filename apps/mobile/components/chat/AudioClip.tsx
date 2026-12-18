@@ -1,7 +1,8 @@
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, type LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { clock } from '@/components/chat/RecordingBar';
 import { Icon, Pause, Play } from '@/components/icons';
+import { useScrub } from '@/components/player/useScrub';
 import { loadPosition, savePosition } from '@/lib/audioPositions';
 import { personColour } from '@/lib/chat';
 import { NextAudio, registerAudio } from '@/lib/playback';
@@ -87,7 +88,6 @@ export function AudioClip({
   const load = usePlayer((s) => (s.track?.path === path ? s.load : null));
   const rate = usePlayer((s) => s.rate);
   const heard = usePlayer((s) => s.played.has(path));
-  const width = useRef(0);
   const bars = useMemo(() => barsOf(waveform, path), [waveform, path]);
   const next = useContext(NextAudio).get(path) ?? null;
 
@@ -108,7 +108,9 @@ export function AudioClip({
   if (liveTotal > 0) known.current = liveTotal;
 
   const total = known.current > 0 ? known.current : (durationMs ?? 0) / 1000;
-  const at = mine ? liveAt : Math.min(saved ?? 0, total || Infinity);
+  // While a finger drags along the waveform: where it is, drawn there; the player goes there when it lifts.
+  const [dragging, setDragging] = useState<number | null>(null);
+  const at = dragging ?? (mine ? liveAt : Math.min(saved ?? 0, total || Infinity));
   const started = playing || at > 0;
   const progress = total > 0 ? Math.min(1, at / total) : 0;
 
@@ -142,19 +144,13 @@ export function AudioClip({
   };
   useEffect(() => registerAudio(path, () => start.current(), next), [path, next]);
 
-  // Drag along the waveform to jump, as in WhatsApp.
-  const seek = useRef(seekTo);
-  seek.current = seekTo;
-  const drag = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 4,
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: (e) => seek.current(e.nativeEvent.locationX / (width.current || 1)),
-        onPanResponderMove: (e) => seek.current(e.nativeEvent.locationX / (width.current || 1)),
-      }),
-    [],
+  // Drag along the waveform, or tap on it, to jump, as in WhatsApp.
+  const scrub = useScrub(
+    (f) => setDragging(f * total),
+    (f) => {
+      setDragging(null);
+      seekTo(f);
+    },
   );
 
   const showDot = unplayed && !heard;
@@ -172,16 +168,14 @@ export function AudioClip({
       </Pressable>
       <View className="flex-1">
         <View
-          {...drag.panHandlers}
+          {...scrub.panHandlers}
+          onLayout={scrub.onLayout}
           accessible
           accessibilityRole="adjustable"
           accessibilityLabel={labels.position}
           accessibilityValue={{ text: `${clock(Math.floor(at))} de ${clock(Math.round(total))}` }}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={(e) => seekTo((at + (e.nativeEvent.actionName === 'increment' ? 5 : -5)) / (total || 1))}
-          onLayout={(e: LayoutChangeEvent) => {
-            width.current = e.nativeEvent.layout.width;
-          }}
           className="h-7 flex-row items-center justify-between"
         >
           {bars.map((h, i) => {
@@ -189,6 +183,7 @@ export function AudioClip({
             return (
               <View
                 key={i}
+                pointerEvents="none"
                 style={{ width: 2.5, height: Math.max(3, h * 26), borderRadius: 2, backgroundColor: c.chatAccent, opacity: done ? 1 : 0.35 }}
               />
             );

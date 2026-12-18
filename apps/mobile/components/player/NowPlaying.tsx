@@ -1,10 +1,11 @@
 import { episodeDecision } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, type LayoutChangeEvent, Modal, PanResponder, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, Modal, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clock } from '@/components/chat/RecordingBar';
 import { CaretUp, Icon, Pause, Play, X } from '@/components/icons';
+import { useScrub } from '@/components/player/useScrub';
 import { MONTHS_LONG } from '@/lib/format';
 import { useReducedMotion } from '@/lib/motion';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
@@ -135,46 +136,34 @@ function LangPill({ track }: { track: Track }) {
 function Scrubber() {
   const at = usePlayer((s) => s.at);
   const duration = usePlayer((s) => s.duration);
-  const width = useRef(0);
   const [dragging, setDragging] = useState<number | null>(null);
   const shown = dragging ?? at;
   const fraction = duration > 0 ? Math.min(1, shown / duration) : 0;
-  const total = useRef(duration);
-  total.current = duration;
-  const drag = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: (e) => setDragging((e.nativeEvent.locationX / (width.current || 1)) * total.current),
-        onPanResponderMove: (e) => setDragging(Math.max(0, Math.min(1, e.nativeEvent.locationX / (width.current || 1))) * total.current),
-        onPanResponderRelease: (e) => {
-          player.seek(Math.max(0, Math.min(1, e.nativeEvent.locationX / (width.current || 1))) * total.current);
-          setDragging(null);
-        },
-      }),
-    [],
+  const scrub = useScrub(
+    (f) => setDragging(f * duration),
+    (f) => {
+      player.seek(f * duration);
+      setDragging(null);
+    },
   );
   return (
     <View>
       <View
-        {...drag.panHandlers}
+        {...scrub.panHandlers}
+        onLayout={scrub.onLayout}
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel="Posición"
         accessibilityValue={{ text: `${clock(Math.floor(shown))} de ${clock(Math.round(duration))}` }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) => player.skip(e.nativeEvent.actionName === 'increment' ? 15 : -15)}
-        onLayout={(e: LayoutChangeEvent) => {
-          width.current = e.nativeEvent.layout.width;
-        }}
         className="justify-center"
         style={{ height: 28 }}
       >
-        <View style={{ height: 4, borderRadius: 2, backgroundColor: P.raised }}>
+        <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: P.raised }}>
           <View style={{ width: `${fraction * 100}%`, height: 4, borderRadius: 2, backgroundColor: P.ink }} />
         </View>
-        <View style={{ position: 'absolute', left: `${fraction * 100}%`, marginLeft: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: P.ink }} />
+        <View pointerEvents="none" style={{ position: 'absolute', left: `${fraction * 100}%`, marginLeft: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: P.ink }} />
       </View>
       <View className="flex-row justify-between">
         <Text style={{ color: P.muted, fontSize: 12, fontWeight: '500', fontVariant: ['tabular-nums'] }}>{clock(Math.floor(shown))}</Text>
