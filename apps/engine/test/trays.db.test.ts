@@ -235,6 +235,23 @@ describe.skipIf(!url || !key)('a tray where each person answers, on Postgres', (
     expect(after).toEqual({ each_person: false });
   });
 
+  it('shows each person what waits for them: its count and its items', async () => {
+    const store = supabaseRecordStore(admin);
+    await store.setTray(
+      projection({ name: 'tres', sha: 'sha-tres', items: ['t1', 't2', 't3'].map((id, position) => ({ itemId: id, position, content: { title: id, detail: null, text: null, link: null, tags: [] } })) }),
+    );
+    const { data: items } = await admin.from('tray_items').select('id, item_id').eq('agent_id', agentId).in('item_id', ['t1', 't2', 't3']);
+    const [ana, alvaro] = people;
+    const before = [await countTrayItems(ana!.client, orgId), await countTrayItems(alvaro!.client, orgId)];
+    for (const i of items!) await answerTrayItem(ana!.client, i.id as string, 'visto');
+    await answerTrayItem(alvaro!.client, items![0]!.id as string, 'visto');
+
+    expect([await countTrayItems(ana!.client, orgId), await countTrayItems(alvaro!.client, orgId)]).toEqual([before[0]! - 3, before[1]! - 1]);
+    const waiting = async (c: SupabaseClient) => (await listTrays(c, orgId)).find((t) => t.name === 'tres')?.items.map((i) => i.itemId).sort();
+    expect(await waiting(ana!.client)).toBeUndefined();
+    expect(await waiting(alvaro!.client)).toHaveLength(2);
+  });
+
   it('reads every person’s answer, past the thousand rows a request gives', async () => {
     const store = supabaseRecordStore(admin);
     // 501 items × 2 people: 1002 rows, past the 1000 one request gives (max_rows).

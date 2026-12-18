@@ -2856,21 +2856,40 @@ export function trayFromRow(r: TrayRow): Tray {
  * them), each with its waiting items in the file's order: by agent, then by title.
  */
 export async function listTrays(client: SupabaseClient, orgId: string): Promise<Tray[]> {
-  const [{ data, error }, levels] = await Promise.all([
+  // The items come from my_waiting_tray_items, which knows whose answer each tray asks for (the team's, or each
+  // person's own), so a view isn't embedded under trays: they are read apart, a page at a time, and grouped here.
+  const [{ data, error }, items, levels] = await Promise.all([
     client
       .from('trays')
-      .select(`id, org_id, agent_id, name, title, explanation, actions, updated_at, agents(name, ghost), tray_items(${TRAY_ITEM_COLUMNS})`)
+      .select('id, org_id, agent_id, name, title, explanation, actions, updated_at, agents(name, ghost)')
       .eq('org_id', orgId)
-      .is('tray_items.answer', null)
-      .returns<TrayRow[]>(),
+      .returns<Array<Omit<TrayRow, 'tray_items'>>>(),
+    waitingTrayItems(client, orgId),
     myAgentLevels(client, orgId),
   ]);
   if (error) throw error;
   return (data ?? [])
-    .filter((r) => levels[r.agent_id] === 'talk' && r.tray_items.length > 0)
-    .map(trayFromRow)
-    .filter((t) => t.actions.length >= 2)
+    .filter((r) => levels[r.agent_id] === 'talk')
+    .map((r) => trayFromRow({ ...r, tray_items: items.get(r.id) ?? [] }))
+    .filter((t) => t.items.length > 0 && t.actions.length >= 2)
     .sort((a, b) => (a.agent?.name ?? '').localeCompare(b.agent?.name ?? '', 'es') || a.title.localeCompare(b.title, 'es'));
+}
+
+/** What waits for this person in the organisation's trays, by tray: all of it, past the rows one request gives. */
+async function waitingTrayItems(client: SupabaseClient, orgId: string): Promise<Map<string, TrayItemRow[]>> {
+  const byTray = new Map<string, TrayItemRow[]>();
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await client
+      .from('my_waiting_tray_items')
+      .select(`tray_id, ${TRAY_ITEM_COLUMNS}`)
+      .eq('org_id', orgId)
+      .order('id')
+      .range(from, from + PAGE - 1)
+      .returns<Array<TrayItemRow & { tray_id: string }>>();
+    if (error) throw error;
+    for (const { tray_id, ...item } of data ?? []) byTray.set(tray_id, [...(byTray.get(tray_id) ?? []), item]);
+    if ((data ?? []).length < PAGE) return byTray;
+  }
 }
 
 // Escuchar (escuchar.md): the programmes agents publish, their episodes and where the person is in each.
@@ -2993,10 +3012,9 @@ export async function countTrayItems(client: SupabaseClient, orgId: string): Pro
   const agents = Object.keys(levels).filter((id) => levels[id] === 'talk');
   if (!agents.length) return 0;
   const { count, error } = await client
-    .from('tray_items')
+    .from('my_waiting_tray_items')
     .select('id', { count: 'exact', head: true })
     .eq('org_id', orgId)
-    .is('answer', null)
     .in('agent_id', agents);
   if (error) throw error;
   return count ?? 0;
