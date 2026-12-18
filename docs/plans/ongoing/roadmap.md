@@ -2,8 +2,8 @@
 
 **Priority:** medium — Jaime decided the shape and Álvaro agreed to a fourth tab (2026-12-18)
 **Gate:** none
-**Next:** pull request 2 (the tab, `feat/plan-tab`), being built
-**Landed:** pull request 1, the data (#337); pull request 3, the agents (#348)
+**Next:** see it work on beta with a real record (create a task, give it to an agent and watch the agent's message, a day of General giving proposals, Revisar), then retire this plan. Left for after, from the builds: «Cuéntaselo a Dirección» opening the chat with the mic on, the voice note's transcript and playback where a task came from, Revisar sending more than 50 at once, reopening a closed milestone
+**Landed:** pull request 1, the data (#337); pull request 3, the agents (#348); pull request 2, the tab (#350)
 
 **Goal:** Each space has a simple tab that shows what the company will do in the coming months (milestones) and what is being done now (tasks). Tasks are written by hand or proposed by Dirección from what people say. A task can be given to a person or to an agent, and an agent given one works on it.
 
