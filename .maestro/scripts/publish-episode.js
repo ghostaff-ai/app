@@ -1,5 +1,5 @@
 // An episode of a programme, published as the engine does when an agent leaves one (escuchar.md; apps/engine/src/episodes.ts),
-// for escuchar.yaml. No engine runs in e2e, so this does its two steps: the audio goes into the main agent's chat folder of the
+// for escuchar.yaml (FILE is relative to this script). No engine runs in e2e, so this does its two steps: the audio goes into the main agent's chat folder of the
 // «voice-notes» bucket (a short silence, fixtures/silence.mp3), then publish_episode makes the programme with that episode.
 // Straight into the local Supabase of the company COMPANY, with its service-role key. Sets output.programId for the flow's
 // link. Runs on the host, in Maestro's JavaScript.
@@ -23,7 +23,8 @@ const agent = one('agents?select=id&is_main=eq.true&org_id=eq.' + org, 'main age
 // The agent's chat, made if it has none, as a run's word is posted there.
 const said = rpc('post_to_agent_chat', { target_agent: agent.id, body: 'Preparo el episodio de esta semana.' });
 const thread = one('messages?select=thread_id&id=eq.' + said, 'message ' + said).thread_id;
-const path = org + '/' + thread + '/e2e-' + RUN + '.mp3';
+// Named by the message it hangs from, as every audio of a chat is: whoever may read that message hears it (can_hear_voice_note).
+const path = org + '/' + thread + '/' + said + '.mp3';
 const uploaded = http.post(base + '/storage/v1/object/voice-notes/' + path, {
   headers: auth,
   multipartForm: { file: { filePath: FILE, mediaType: 'audio/mpeg' } },

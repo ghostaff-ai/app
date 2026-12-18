@@ -60,7 +60,8 @@ jest.mock('expo-audio', () => {
     setAudioModeAsync: async () => {},
   };
 });
-jest.mock('@/lib/hooks/useChat', () => ({ voiceNoteLink: async (path: string) => `https://storage.test/${path}` }));
+const mockLink = jest.fn(async (path: string) => `https://storage.test/${path}`);
+jest.mock('@/lib/hooks/useChat', () => ({ voiceNoteLink: (path: string) => mockLink(path) }));
 const mockSave = jest.fn(async (..._: unknown[]) => ({ positionMs: 0, heard: false, lang: null }));
 const mockDecision = jest.fn(async (..._: unknown[]) => ({ id: 'd1', question: '¿Qué hacemos con los torneos con premio?' }));
 jest.mock('@ghostaff/shared/services', () => ({
@@ -190,6 +191,14 @@ describe('the bar on top', () => {
     expect(screen.queryByTestId('now-playing')).toBeNull();
     expect(mockPlayer.status.playing).toBe(false);
     expect(mockSave).toHaveBeenLastCalledWith(expect.anything(), 'e1', 61_000, false, 'es');
+  });
+
+  it('says so when the audio can’t be loaded', async () => {
+    await mount();
+    mockLink.mockRejectedValueOnce(new Error('Object not found'));
+    await act(async () => player.play(episode()));
+    expect(screen.getByText('No se ha podido cargar el audio')).toBeTruthy();
+    expect(mockPlayer.play).not.toHaveBeenCalled();
   });
 
   it('takes the top of the screen: the screens under it no longer touch the clock', async () => {

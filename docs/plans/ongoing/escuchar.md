@@ -28,6 +28,7 @@ The cover: until the images work lands (a separate plan), a programme's cover is
 
 - **The cover.** No `set_program_cover` yet: a programme's cover is its name on a colour until the images work (its own plan) gives agents a way to make one and people a way to pick it.
 - **An episode's audios are files of the chat the run answered in.** A run launched from someone's own conversation stores them there, and only who may read that conversation can hear them. Routines (La Mesa's case) answer in the agent's chat, which everyone who sees the agent reads.
+- **An episode's audio is heard through its chat message.** Who may hear a file of the «voice-notes» bucket is decided by the message it is named after (`can_hear_voice_note`), so deleting that message in the chat leaves its episode silent. Fine while nobody deletes an agent's audio; if it bites, the episode gets its own read rule.
 - **A deleted episode's audios stay in storage**, as a chat's audios do when a message goes.
 - **«Fuentes» is not on the player.** An episode carries no sources of its own yet; its script (`Guion`) has them. When the agents write them as a list, the episode gets a field and the player a link.
 

@@ -1,7 +1,7 @@
 import { episodeDecision } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Modal, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, type LayoutChangeEvent, Modal, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clock } from '@/components/chat/RecordingBar';
 import { CaretUp, Icon, Pause, Play, X } from '@/components/icons';
@@ -297,6 +297,7 @@ export function FullPlayer({ open, onClose }: { open: boolean; onClose: () => vo
 
 /** The bar on a phone: cover, title, pause, close, and the line. */
 function Bar({ track, onOpen }: { track: Track; onOpen: () => void }) {
+  const failed = usePlayer((s) => s.load === 'failed');
   return (
     <View testID="now-playing" className="mx-2.5 mb-1 rounded-2xl pb-2.5 pl-2.5 pr-1.5 pt-1.5" style={{ backgroundColor: '#16151E' }}>
       <View className="flex-row items-center gap-1.5">
@@ -311,8 +312,8 @@ function Bar({ track, onOpen }: { track: Track; onOpen: () => void }) {
             <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '600' }}>
               {track.title}
             </Text>
-            <Text numberOfLines={1} style={{ color: '#B9B7C8', fontSize: 12, marginTop: 1 }}>
-              {track.subtitle}
+            <Text numberOfLines={1} style={{ color: failed ? DARK.waiting : '#B9B7C8', fontSize: 12, marginTop: 1 }}>
+              {failed ? 'No se ha podido cargar el audio' : track.subtitle}
             </Text>
           </View>
         </Pressable>
@@ -328,24 +329,35 @@ function Bar({ track, onOpen }: { track: Track; onOpen: () => void }) {
 
 /**
  * Every screen of a phone, with the bar above them while something plays: the bar takes the top of the screen
- * (under the clock), so the screens below it are told they no longer touch it.
+ * (under the clock), and the screens start below it. On an iPhone the screens are told they no longer touch the
+ * clock. Android's native header always adds the clock's height itself (react-native-screens, edge to edge), so
+ * there the screens keep their inset and start that much higher, under the bar, which is drawn over them.
  */
 export function NowPlayingTop({ children }: { children: ReactNode }) {
   const track = usePlayer((s) => s.track);
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
+  const [barHeight, setBarHeight] = useState(0);
+  const android = Platform.OS === 'android';
   // The same tree with or without the bar: the screens under it must not be drawn anew when it comes or goes.
-  const below = useMemo(() => (track ? { ...insets, top: 0 } : insets), [track, insets]);
+  const below = useMemo(() => (track && !android ? { ...insets, top: 0 } : insets), [track, insets, android]);
+  const offset = track ? (android ? Math.max(0, barHeight - insets.top) : barHeight) : 0;
   return (
     <View className="flex-1">
+      <SafeAreaInsetsContext.Provider value={below}>
+        <View className="flex-1" style={{ paddingTop: offset }}>
+          {children}
+        </View>
+      </SafeAreaInsetsContext.Provider>
       {track ? (
-        <View style={{ paddingTop: insets.top + 4 }} className="bg-surface">
+        <View
+          onLayout={(e: LayoutChangeEvent) => setBarHeight(e.nativeEvent.layout.height)}
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: insets.top + 4 }}
+          className="bg-surface"
+        >
           <Bar track={track} onOpen={() => setOpen(true)} />
         </View>
       ) : null}
-      <SafeAreaInsetsContext.Provider value={below}>
-        <View className="flex-1">{children}</View>
-      </SafeAreaInsetsContext.Provider>
       <FullPlayer open={open} onClose={() => setOpen(false)} />
     </View>
   );
