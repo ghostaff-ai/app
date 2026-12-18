@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-18): «we should wire the agents to an image generation service, and to images so he is able to do a cover for the podcast for example, doesnt need to be always generating it could be doing a collage over the pictures»
 **Gate:** none
-**Next:** slice 1 (the tools and the daily cap)
+**Next:** slice 2 (the `diseño` skill and Órdago's brand)
 
 Álvaro, 2026-12-18, after the Escuchar design ([escuchar.md](escuchar.md)): a programme needs a cover, and agents can't make images. He asked whether a designer agent is needed. What exists: runner agents have chromium and ffmpeg (`apps/runner/Dockerfile`), so a run can already lay out a page and save it as a PNG through the outbox. There is no way to find the organisation's pictures as such, no guidance for a good cover, and no image generation at all.
 
@@ -13,6 +13,18 @@
 3. **A collage comes before generating.** The tool first looks for real pictures (the organisation's Drive, the record) and composes from them. It generates only when none fits, or when asked to.
 4. **A daily cap of generated images per organisation**, a setting the main agent can change too (rule 6). Each image is stored as a file with how it was made: the maker and model, the prompt, and the pictures it used.
 5. **Covers.** When a programme gets its first episode, its agent makes the cover and asks for it as one decision, the cover on the card. After that, a person changes it on the programme's page (`set_program_cover`).
+
+## What was checked (2026-12-18)
+
+- **The EU model.** Real calls on ghostaff-beta: `gemini-2.5-flash-image` answers with an image in `europe-west1` and `europe-west4`, and not on the `eu` multi-region endpoint. The newer Gemini image models (`gemini-3-pro-image`, `gemini-3.1-flash-image`, `gemini-3.1-flash-lite-image`) answer only on `global`, which may process outside the EU. Imagen 4 is being discontinued. So the engine uses `gemini-2.5-flash-image` in `europe-west4`. Google lists its retirement for 2027-03-15: before then, move to the first newer model served in an EU region (`ENGINE_IMAGE_MODEL` changes it without a deploy of code).
+- **How agents reach Google.** An organisation has one Google Cloud account of its own (`cloud_accounts`, `cloudAccounts.ts`); the engine mints its tokens. Images are made as that account, in the project an owner names (`image_settings.project`), which must give it `roles/aiplatform.user`. No Ghostaff project pays for an organisation's images.
+- **OpenAI** (`gpt-image-1`) is used only when no project is named and the organisation connected an OpenAI key. OpenAI keeps no EU region for images by default: it is the second maker, not the default.
+
+## Scope changes in slice 1
+
+- **No `buscar_imagenes` yet.** The engine has no Drive connector to search (an agent's Google tools are Calendar and Cloud), and the record's pictures are already files a run reads. It comes with a Drive connector; until then the `diseño` skill says where to look in the record.
+- **No `componer_imagen` in the engine.** A run already lays out HTML and saves it as a PNG with chromium; the `diseño` skill (slice 2) is the guide. A chat agent that needs a collage starts a run.
+- **The cap's setting is `settings_images`**, which Dirección proposes and an owner approves (rule 6). A screen for it can come later.
 
 ## Slices
 
@@ -26,6 +38,6 @@
 
 ## Progress
 
-- [ ] Slice 1
+- [x] Slice 1: `generar_imagen` in chats and runs, `image_settings` / `image_generations`, `settings_images` (`apps/engine/src/images.ts`)
 - [ ] Slice 2
 - [ ] Slice 3

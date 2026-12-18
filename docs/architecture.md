@@ -267,6 +267,8 @@ runner@  ── no role anywhere
 
 The engine also signs links with it: a video or a picture on a card (`medios`) stays in the organisation's own bucket, and whoever sees the card gets a link to it that ends in an hour, signed as that account (`cardMedia.ts`, [card-media.md](plans/ongoing/card-media.md)). Nothing is copied into Ghostaff.
 
+Agents' generated images are made as that account too: Google's image model on Vertex AI in `europe-west4`, in the project an owner names for images (`image_settings`), which grants it `roles/aiplatform.user`; with no project named, the organisation's own OpenAI key. Each image takes a place under the organisation's daily cap first and keeps its maker, model and prompt (`image_generations`, `apps/engine/src/images.ts`, [agent-images.md](plans/ongoing/agent-images.md)).
+
 What this accepts: the agents set to the organisation's account share all its grants; the token is readable by the agent during its hour, like the record's; a customer whose organisation policy restricts sharing to its own domain has to allow Ghostaff's tenants project first. Rejected: a shared account (the confused deputy above); customers' JSON keys (long-lived, and many organisations forbid creating them); an account for every agent by default (the tenants project's quota). Workload Identity Federation is the path for AWS or Azure customers, later. The work is [customer-cloud-access.md](plans/ongoing/customer-cloud-access.md).
 
 Other secrets an agent needs (a mailbox password, a social network's token, a voice API key) follow the same shape: a secret per organisation in the vault, handed only to the runs of the agents that need it, and in the end a connector of their own rather than a loose variable.

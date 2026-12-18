@@ -12,6 +12,7 @@ import { PING_LINE } from '../src/ping';
 import type { RecordRepo } from '../src/recordSync';
 import { EPISODE_TYPE, imageSize, looksLike, type OutboxFileItem, type OutboxItem, outboxName, type RunOutboxStore } from '../src/runOutbox';
 import type { EpisodeFields, EpisodeStore } from '../src/episodes';
+import type { ImageDeps } from '../src/images';
 import { toTurns } from '../src/chat';
 import { costOf, refusedLately } from '../src/chatStore';
 import { sweepTranscripts, type TranscriptStore } from '../src/transcripts';
@@ -2970,6 +2971,33 @@ describe('the connected accounts’ tools in a run (wearables.md, phase 3)', () 
     const call = async (body: object) => (await t.post(`/runs/${run}/tools/call`, RUNNER, { nonce, name: 'correo_adjunto', input: {}, ...body })).json();
     expect(await call({ files: true })).toEqual({ content: 'Adjunto a.zip.', isError: false, file: { name: 'a.zip', base64: 'AP8K' } });
     expect(await call({})).toMatchObject({ isError: true });
+  });
+
+  it('offers generar_imagen to a runner that takes files, and hands the image over as one', async () => {
+    const { t, run, nonce } = await withTools();
+    const claims: string[] = [];
+    const images: ImageDeps = {
+      cloudToken: async () => 'tok',
+      call: async () => ({ status: 200, data: { candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: 'iVBORw==' } }] } }] } }),
+      store: {
+        settings: async () => ({ project: 'ordago-agents', dailyCap: 20 }),
+        claim: async (orgId, agentId) => (claims.push(`${orgId}:${agentId}`), 'c1'),
+        finish: async () => {},
+        openAiKey: async () => null,
+        post: async () => {
+          throw new Error('a run posts nothing');
+        },
+      },
+    };
+    Object.assign(t.chatDeps, { images });
+    const s = await (await t.fetchSpec(run, nonce)).json();
+    expect(s.prompt).toContain('generar_imagen');
+    const names = async (body: object) => ((await (await t.post(`/runs/${run}/tools`, RUNNER, { nonce, ...body })).json()) as { tools: { name: string }[] }).tools.map((x) => x.name);
+    expect(await names({})).not.toContain('generar_imagen');
+    expect(await names({ files: true })).toContain('generar_imagen');
+    const out = await (await t.post(`/runs/${run}/tools/call`, RUNNER, { nonce, name: 'generar_imagen', input: { descripcion: 'Portada', titulo: 'Portada' }, files: true })).json();
+    expect(out).toMatchObject({ isError: false, file: { name: 'Portada.png', base64: 'iVBORw==' } });
+    expect(claims).toEqual([`${ORG}:${LEGAL}`]);
   });
 
   it('refuses a tool that writes, an account its agent may not use, and a tool that does not exist, running none', async () => {

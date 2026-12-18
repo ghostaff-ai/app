@@ -20,6 +20,7 @@
 // agent's row instead of an approval each time.
 
 import { ciTools, mayStartCi } from './ci';
+import { imageLines, runImageTools } from './images';
 import { Refusal } from './connections';
 import type { ChatAgent, ChatDeps } from './chat';
 import { checkRunner, madridDayStart, nonceMatches } from './runner';
@@ -109,8 +110,10 @@ async function toolsOfRun(chat: ChatDeps, deps: JobDeps, run: RunRecord, agent: 
     runner?.actions && mayStartCi(repos)
       ? ciTools(runner.actions, repos, async () => (await runner.record(run.orgId))?.installation ?? null, { run: run.id, org: run.orgId })
       : NO_TOOLS;
-  const tools = mergeAll(accounts, waits ? waitTools(waits, agent.id, repos.map((r) => r.repo), nowOf, madridDayStart) : NO_TOOLS, ci);
-  if (!accountsRead && !waits && !ci.specs.length) throw new Error('the run’s tools could not be read');
+  // Images (agent-images.md): a generated one is handed over as a file, so only to a runner that takes files.
+  const images = chat.images && files ? runImageTools(chat.images, agent, run.id) : NO_TOOLS;
+  const tools = mergeAll(accounts, waits ? waitTools(waits, agent.id, repos.map((r) => r.repo), nowOf, madridDayStart) : NO_TOOLS, ci, images);
+  if (!accountsRead && !waits && !ci.specs.length && !images.specs.length) throw new Error('the run’s tools could not be read');
   if (accountsRead && reposRead) kept.set(key, { tools, at: now });
   return tools;
 }
@@ -183,6 +186,7 @@ export async function runToolsLine(chat: ChatDeps, agent: ChatAgent, waits = fal
   } catch (e) {
     log.error('engine.run.tools.read.failed', { error: nameOnly(e) });
   }
-  const lines = [accounts, waits ? WAIT_LINE : null, ci].filter((l): l is string => l !== null);
+  const images = chat.images ? `${imageLines().join(' ')} La imagen generada te llega como archivo (\`mcp__ghostaff__generar_imagen\`); un collage lo haces tú con chromium, como dice el skill \`diseño\`.` : null;
+  const lines = [accounts, waits ? WAIT_LINE : null, ci, images].filter((l): l is string => l !== null);
   return lines.length ? lines.join('\n') : null;
 }

@@ -3428,3 +3428,28 @@ export async function trackEvent<E extends UsageEvent>(client: SupabaseClient, o
   const { error } = await client.rpc('track_event', { target_org: orgId, event_name: event, event_attrs: attrs });
   if (error) throw error;
 }
+
+/** How an organisation makes images (agent-images.md): the Google Cloud project they are generated in, and how many a day. */
+export interface ImageSettings {
+  /** Null: none named, so images come from the organisation's OpenAI key if it has one. */
+  project: string | null;
+  dailyCap: number;
+}
+
+/** The default when an owner has named nothing: no project, 20 a day (claim_image_generation's). */
+export const DEFAULT_IMAGE_SETTINGS: ImageSettings = { project: null, dailyCap: 20 };
+
+/** The organisation's image settings, or the default. */
+export async function getImageSettings(client: SupabaseClient, orgId: string): Promise<ImageSettings> {
+  const { data, error } = await client.from('image_settings').select('project, daily_cap').eq('org_id', orgId).maybeSingle();
+  if (error) throw error;
+  if (!data) return DEFAULT_IMAGE_SETTINGS;
+  const row = data as { project: string | null; daily_cap: number };
+  return { project: row.project, dailyCap: row.daily_cap };
+}
+
+/** Names the project and the daily cap (set_image_settings). Owners only. */
+export async function setImageSettings(client: SupabaseClient, orgId: string, settings: ImageSettings): Promise<void> {
+  const { error } = await client.rpc('set_image_settings', { target_org: orgId, image_project: settings.project, cap: settings.dailyCap });
+  if (error) throw error;
+}
