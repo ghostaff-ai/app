@@ -7,7 +7,7 @@ describe('ghostFor', () => {
     expect(ghostFor('direccion')).toBe('secretaria');
     expect(ghostFor('organico')).toBe('redes');
     expect(ghostFor('seo')).toBe('redes');
-    expect(ghostFor('lamesa')).toBe('productor');
+    expect(ghostFor('productor')).toBe('productor');
     expect(ghostFor(' Finanzas ')).toBe('finanzas');
   });
 

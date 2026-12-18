@@ -35,7 +35,6 @@ const PLACES: Record<string, { name: string; ghost: string; department: string }
   organico: { name: 'Orgánico', ghost: 'redes', department: 'marketing' },
   seo: { name: 'SEO', ghost: 'redes', department: 'marketing' },
   productor: { name: 'Productor', ghost: 'productor', department: 'marketing' },
-  lamesa: { name: 'La Mesa', ghost: 'productor', department: 'marketing' },
 };
 
 export const LEFT_OUT = new Set(['prueba']);
