@@ -14,6 +14,7 @@
 
 import { tellsNothing } from '@ghostaff/shared/services';
 import { atLimit, audioLines, blocksLines, type KeyAskPart, type ChatMessage, fileLine, isDocumentPart, type Limits, limitsFromEvent, messageText, type TokenUsage, tokensFromUsage } from '@ghostaff/shared';
+import type { EpisodeStore } from './episodes';
 import { dropOutbox, type OutboxItem, postOutbox, type RunOutboxStore } from './runOutbox';
 import type { Card, ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { Refusal } from './connections';
@@ -144,6 +145,8 @@ export interface JobDeps {
   runner?: RunnerDeps;
   /** What a run on our runner leaves in its outbox, uploaded before it reports (runOutbox.ts); off when not configured. */
   outbox?: RunOutboxStore;
+  /** Where an episode the run left in its outbox is published (episodes.ts); off when not configured. */
+  episodes?: EpisodeStore;
 }
 
 /** A job's reply while it runs: it takes minutes. */

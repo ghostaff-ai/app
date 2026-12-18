@@ -10,7 +10,8 @@ import { DEEP_TOOL } from '../src/delegation';
 import type { MemoryDeps, MemoryFile, MemoryPlace } from '../src/memory';
 import { PING_LINE } from '../src/ping';
 import type { RecordRepo } from '../src/recordSync';
-import { imageSize, looksLike, type OutboxItem, outboxName, type RunOutboxStore } from '../src/runOutbox';
+import { EPISODE_TYPE, imageSize, looksLike, type OutboxFileItem, type OutboxItem, outboxName, type RunOutboxStore } from '../src/runOutbox';
+import type { EpisodeFields, EpisodeStore } from '../src/episodes';
 import { toTurns } from '../src/chat';
 import { costOf, refusedLately } from '../src/chatStore';
 import { sweepTranscripts, type TranscriptStore } from '../src/transcripts';
@@ -122,6 +123,7 @@ function setup(
     memory?: MemoryDeps;
     subscribed?: boolean;
     launchFails?: boolean;
+    publishFails?: boolean;
     now?: Date;
     cloud?: boolean | 'not_ready';
     vertexProject?: string;
@@ -357,7 +359,7 @@ function setup(
   // The buckets, the runs' lists and the posted messages, in memory (runOutbox.ts); a stored file's key is <bucket>:<path>.
   const bucket = new Map<string, { bytes: number; mediaType: string }>();
   const runOutbox = new Map<string, OutboxItem[]>();
-  const posted: Array<{ agent: string; item: OutboxItem }> = [];
+  const posted: Array<{ agent: string; item: OutboxFileItem }> = [];
   const outbox: RunOutboxStore = {
     put: async (b, path, bytes, mediaType) => {
       bucket.set(`${b}:${path}`, { bytes: bytes.byteLength, mediaType });
@@ -406,8 +408,23 @@ function setup(
     wakeRunsSince: async (agentId, since) =>
       [...runs.values()].filter((r) => r.agentId === agentId && r.origin === 'wake' && r.nonceHash && r.startedAt! >= since.toISOString()).length,
   };
+  // The programmes (episodes.ts): what was published and what the chat was told.
+  const published: Array<{ agent: string; fields: EpisodeFields; audios: { lang: string; path: string; mediaType: string }[] }> = [];
+  const announced: Array<{ threadId: string; text: string }> = [];
+  const episodes: EpisodeStore = {
+    publish: async (agent, fields, audios) => {
+      if (opts.publishFails) throw new Error('db down');
+      published.push({ agent: agent.name, fields, audios });
+      return { programId: 'p1', episodeId: 'e1', created: published.length === 1 };
+    },
+    chatAudios: async () => new Map(),
+    announce: async (_agent, threadId, text) => {
+      announced.push({ threadId, text });
+    },
+  };
   const jobDeps: JobDeps = {
     outbox,
+    episodes,
     jobs,
     launch: async (job, env, o) => {
       if (opts.launchFails) throw new Error('403');
@@ -511,7 +528,7 @@ function setup(
   return {
     ask, reply, asked, fetchSpec, report, post, stored, app, updates, launched, runs, notices, agents, vault, chatDeps, jobDeps, used, subscriptionOf, deleted, thread, tokenAccess, limits,
     skipped, ciAsked, runsAsked, notedSecrets, noticeCards, unread,
-    bucket, runOutbox, posted, waitRows,
+    bucket, runOutbox, posted, waitRows, published, announced,
     setNow: (d: Date) => {
       now = d;
     },
@@ -1836,7 +1853,7 @@ describe('a run’s outbox: audio, images and PDFs (agent-audio.md, phone-first-
     expect((await upload(t, run, nonce, { type: 'audio/mp4', body: M4A, name: 'Borrador.m4a' })).status).toBe(201);
     for (let i = 0; i < 3; i++) expect((await upload(t, run, nonce)).status).toBe(201);
     expect((await upload(t, run, nonce)).status).toBe(429);
-    expect(t.runOutbox.get(run)!.map((a) => a.part.path.split('.').pop())).toEqual(['m4a', 'mp3', 'mp3', 'mp3']);
+    expect((t.runOutbox.get(run)! as OutboxFileItem[]).map((a) => a.part.path.split('.').pop())).toEqual(['m4a', 'mp3', 'mp3', 'mp3']);
   });
 
   it('keeps an image or a PDF as a chat file, the image with its size', async () => {
@@ -1848,7 +1865,7 @@ describe('a run’s outbox: audio, images and PDFs (agent-audio.md, phone-first-
     const jpeg = await upload(t, run, nonce, { type: 'image/jpeg', name: 'Foto.JPG', body: JPEG });
     expect(jpeg.status).toBe(201);
     expect((await upload(t, run, nonce, { type: 'application/pdf', name: 'Mapa del equipo.pdf', body: PDF })).status).toBe(201);
-    const [map, photo, pdf] = t.runOutbox.get(run)!;
+    const [map, photo, pdf] = (t.runOutbox.get(run)! as OutboxFileItem[]);
     // In the chat files' bucket, under the message it will be posted as, with a storage-safe key and the real name.
     expect(map).toEqual({
       id: ((await png.json()) as { id: string }).id,
@@ -1888,7 +1905,7 @@ describe('a run’s outbox: audio, images and PDFs (agent-audio.md, phone-first-
     await upload(t, run, nonce, { name: 'La Mesa (EN).mp3' });
     await upload(t, run, nonce, { name: 'La Mesa (ES).mp3' });
     expect((await upload(t, run, nonce)).status).toBe(201);
-    t.runOutbox.set(run, t.runOutbox.get(run)!.slice(0, 2));
+    t.runOutbox.set(run, (t.runOutbox.get(run)! as OutboxFileItem[]).slice(0, 2));
     const res = await t.report({ run, nonce, ok: true, text: 'Aquí tienes el episodio.', noteworthy: true, decisions: [] });
     expect(res.status).toBe(200);
     expect(t.updates.at(-1)).toMatchObject({ id: 'reply-1', state: 'done', text: 'Aquí tienes el episodio.' });
@@ -1962,6 +1979,80 @@ describe('a run’s outbox: audio, images and PDFs (agent-audio.md, phone-first-
     expect(imageSize(JPEG, 'image/jpeg')).toEqual({ width: 640, height: 480 });
     expect(imageSize(JPEG.subarray(0, 12), 'image/jpeg')).toBeNull();
     expect(imageSize(new Uint8Array([0xff, 0xd8, 0x00, 0x00, 0, 0]), 'image/jpeg')).toBeNull();
+  });
+
+  const episodeJson = (o: Record<string, unknown> = {}) =>
+    new TextEncoder().encode(
+      JSON.stringify({
+        programa: 'La Mesa',
+        titulo: 'La semana floja de torneos',
+        fecha: '2026-12-14',
+        resumen: 'Juegan menos, faltan torneos.',
+        audios: { es: 'La Mesa 2026-12-14 (ES).mp3', en: 'La Mesa 2026-12-14 (EN)' },
+        guion: 'podcast/episodes/2026-12-14.md',
+        ...o,
+      }),
+    );
+
+  it('an episode’s fields are checked as they arrive, so the runner can tell the agent what to fix', async () => {
+    const t = setup();
+    const { run, nonce } = await started(t);
+    await t.fetchSpec(run, nonce);
+    const bad = await upload(t, run, nonce, { type: EPISODE_TYPE, name: 'La Mesa.episodio.json', body: episodeJson({ fecha: '14/12/2026' }) });
+    expect(bad.status).toBe(400);
+    expect(await bad.text()).toContain('AAAA-MM-DD');
+    expect((await upload(t, run, nonce, { type: EPISODE_TYPE, name: 'La Mesa.episodio.json', body: new TextEncoder().encode('{no') })).status).toBe(400);
+    expect((await upload(t, run, nonce, { type: EPISODE_TYPE, name: 'La Mesa.json', body: episodeJson() })).status).toBe(400); // not an .episodio.json
+    expect((await upload(t, run, nonce, { type: EPISODE_TYPE, name: 'La Mesa.episodio.json', body: episodeJson() })).status).toBe(201);
+    expect(t.runOutbox.get(run)).toEqual([
+      expect.objectContaining({ threadId: THREAD, episode: expect.objectContaining({ program: 'La Mesa', date: '2026-12-14', audios: [{ lang: 'es', title: 'La Mesa 2026-12-14 (ES)' }, { lang: 'en', title: 'La Mesa 2026-12-14 (EN)' }] }) }),
+    ]);
+  });
+
+  it('the report publishes the episode with the audios it names, which are not posted loose; the chat gets one line', async () => {
+    const t = setup();
+    const { run, nonce } = await started(t);
+    await t.fetchSpec(run, nonce);
+    await upload(t, run, nonce, { name: 'La Mesa 2026-12-14 (EN).mp3' });
+    await upload(t, run, nonce, { name: 'La Mesa 2026-12-14 (ES).mp3' });
+    await upload(t, run, nonce, { name: 'Borrador.mp3' });
+    await upload(t, run, nonce, { type: EPISODE_TYPE, name: 'La Mesa.episodio.json', body: episodeJson() });
+    const [en, es] = t.runOutbox.get(run)! as OutboxFileItem[];
+    await t.report({ run, nonce, ok: true, text: 'Episodio listo.', noteworthy: true, decisions: [] });
+    expect(t.published).toEqual([
+      {
+        agent: 'Legal',
+        fields: expect.objectContaining({ program: 'La Mesa', title: 'La semana floja de torneos', script: 'podcast/episodes/2026-12-14.md' }),
+        audios: [
+          { lang: 'es', path: es!.part.path, mediaType: 'audio/mpeg' },
+          { lang: 'en', path: en!.part.path, mediaType: 'audio/mpeg' },
+        ],
+      },
+    ]);
+    expect(t.posted.map((p) => p.item.part.type === 'audio' && p.item.part.title)).toEqual(['Borrador']);
+    expect(t.announced).toEqual([{ threadId: THREAD, text: 'Nuevo episodio de «La Mesa»: «La semana floja de torneos». Está en Decisiones, en Escuchar.' }]);
+    expect(t.runOutbox.has(run)).toBe(false);
+  });
+
+  it('an episode whose audio is missing, or that fails to publish, leaves its audios loose in the chat, saying why', async () => {
+    const t = setup();
+    const { run, nonce } = await started(t);
+    await t.fetchSpec(run, nonce);
+    await upload(t, run, nonce, { name: 'La Mesa 2026-12-14 (ES).mp3' });
+    await upload(t, run, nonce, { type: EPISODE_TYPE, name: 'La Mesa.episodio.json', body: episodeJson() });
+    await t.report({ run, nonce, ok: true, text: 'Episodio listo.', noteworthy: true, decisions: [] });
+    expect(t.published).toEqual([]);
+    expect(t.posted.map((p) => p.item.part.type === 'audio' && p.item.part.title)).toEqual(['La Mesa 2026-12-14 (ES)']);
+    expect(t.announced[0]!.text).toContain('faltan «La Mesa 2026-12-14 (EN)»');
+
+    const f = setup({ publishFails: true });
+    const r = await started(f);
+    await f.fetchSpec(r.run, r.nonce);
+    await upload(f, r.run, r.nonce, { name: 'La Mesa 2026-12-14 (ES).mp3' });
+    await upload(f, r.run, r.nonce, { type: EPISODE_TYPE, name: 'La Mesa.episodio.json', body: episodeJson({ audios: { es: 'La Mesa 2026-12-14 (ES)' } }) });
+    await f.report({ run: r.run, nonce: r.nonce, ok: true, text: 'Episodio listo.', noteworthy: true, decisions: [] });
+    expect(f.posted.map((p) => p.item.part.type === 'audio' && p.item.part.title)).toEqual(['La Mesa 2026-12-14 (ES)']);
+    expect(f.announced[0]!.text).toContain('No he podido publicar «La semana floja de torneos»');
   });
 });
 

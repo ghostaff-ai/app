@@ -51,6 +51,7 @@ import { type Block, blockTitle, drawableBlock, drawableBlocks } from '../blocks
 import { playableMedia } from '../media';
 import type { AgentPhoto, PhotoProposal, SkippedBlock } from '../photo';
 import type { Tray, TrayAction, TrayItem, TrayItemContent } from '../trays';
+import type { Episode, EpisodeAudio, EpisodeProgress, Program } from '../programs';
 import type { Collection, CollectionItem, CollectionItemContent, CollectionStage } from '../collections';
 import type { ImportPlan } from '../chatImport';
 import { AGENT_MEMORY_DIR, agentMemoryDir, COMPANY_MEMORY_DIR, memoryPath } from '../memory';
@@ -2855,6 +2856,112 @@ export async function listTrays(client: SupabaseClient, orgId: string): Promise<
     .map(trayFromRow)
     .filter((t) => t.actions.length >= 2)
     .sort((a, b) => (a.agent?.name ?? '').localeCompare(b.agent?.name ?? '', 'es') || a.title.localeCompare(b.title, 'es'));
+}
+
+// Escuchar (escuchar.md): the programmes agents publish, their episodes and where the person is in each.
+
+interface ProgramRow {
+  id: string;
+  org_id: string;
+  agent_id: string;
+  name: string;
+  description: string | null;
+  agents: { name: string; ghost: string } | null;
+  episodes: EpisodeRow[];
+}
+
+interface EpisodeRow {
+  id: string;
+  program_id: string;
+  title: string;
+  published_on: string;
+  summary: string;
+  audios: unknown;
+  script_path: string | null;
+  decision_record_id: string | null;
+}
+
+const audiosFrom = (raw: unknown): EpisodeAudio[] =>
+  (Array.isArray(raw) ? raw : []).flatMap((a) => {
+    const x = a as Partial<EpisodeAudio> | null;
+    return x && typeof x.path === 'string' && typeof x.lang === 'string' ? [{ lang: x.lang, path: x.path, mediaType: typeof x.mediaType === 'string' ? x.mediaType : 'audio/mpeg' }] : [];
+  });
+
+/**
+ * The programmes of the agents this person may see, each with its episodes newest first and where the person is in
+ * each. A programme with no episode it can play is left out, as the section shows none.
+ */
+export async function listPrograms(client: SupabaseClient, orgId: string): Promise<Program[]> {
+  const [{ data, error }, mine] = await Promise.all([
+    client
+      .from('programs')
+      .select('id, org_id, agent_id, name, description, agents(name, ghost), episodes(id, program_id, title, published_on, summary, audios, script_path, decision_record_id)')
+      .eq('org_id', orgId)
+      .returns<ProgramRow[]>(),
+    client.from('episode_progress').select('episode_id, position_ms, heard, lang').eq('org_id', orgId),
+  ]);
+  if (error) throw error;
+  if (mine.error) throw mine.error;
+  const progress = new Map<string, EpisodeProgress>(
+    ((mine.data ?? []) as { episode_id: string; position_ms: number; heard: boolean; lang: string | null }[]).map((r) => [
+      r.episode_id,
+      { positionMs: r.position_ms, heard: r.heard, lang: r.lang },
+    ]),
+  );
+  return (data ?? [])
+    .map((r): Program => ({
+      id: r.id,
+      orgId: r.org_id,
+      agentId: r.agent_id,
+      agent: r.agents,
+      name: r.name,
+      description: r.description,
+      episodes: (r.episodes ?? [])
+        .map((e): Episode => ({
+          id: e.id,
+          programId: e.program_id,
+          title: e.title,
+          publishedOn: e.published_on,
+          summary: e.summary,
+          audios: audiosFrom(e.audios),
+          scriptPath: e.script_path,
+          decisionRecordId: e.decision_record_id,
+          progress: progress.get(e.id) ?? null,
+        }))
+        .filter((e) => e.audios.length > 0)
+        .sort((a, b) => b.publishedOn.localeCompare(a.publishedOn) || a.title.localeCompare(b.title, 'es')),
+    }))
+    .filter((p) => p.episodes.length > 0)
+    .sort((a, b) => b.episodes[0]!.publishedOn.localeCompare(a.episodes[0]!.publishedOn) || a.name.localeCompare(b.name, 'es'));
+}
+
+/** Where the person is in an episode, saved while it plays; heard stays heard. The database checks who may. */
+export async function saveEpisodeProgress(client: SupabaseClient, episodeId: string, positionMs: number, heard: boolean, lang: string | null): Promise<EpisodeProgress> {
+  const { data, error } = await client
+    .rpc('save_episode_progress', { episode: episodeId, position_ms: Math.max(0, Math.round(positionMs)), heard, lang })
+    .select('position_ms, heard, lang')
+    .single<{ position_ms: number; heard: boolean; lang: string | null }>();
+  if (error) throw error;
+  return { positionMs: data.position_ms, heard: data.heard, lang: data.lang };
+}
+
+/** Renames a programme; who may talk to its agent. */
+export async function renameProgram(client: SupabaseClient, programId: string, name: string): Promise<void> {
+  const { error } = await client.rpc('rename_program', { program: programId, new_name: name });
+  if (error) throw error;
+}
+
+/** Deletes an episode; who may talk to its agent. */
+export async function deleteEpisode(client: SupabaseClient, episodeId: string): Promise<void> {
+  const { error } = await client.rpc('delete_episode', { episode: episodeId });
+  if (error) throw error;
+}
+
+/** The decision an episode ends with, by its file name, if the person may see it: its id, to open it. */
+export async function episodeDecisionId(client: SupabaseClient, orgId: string, recordId: string): Promise<string | null> {
+  const { data, error } = await client.from('decisions').select('id').eq('org_id', orgId).eq('record_id', recordId).maybeSingle<{ id: string }>();
+  if (error) throw error;
+  return data?.id ?? null;
 }
 
 /** How many items wait in the trays of the agents this person may talk to: the badges' count, without the items. */

@@ -8,6 +8,9 @@
 // The agent owns the folder and may have left anything in it, so root takes only
 // regular files the agent owns, never through a link: a link, or a hard link to
 // one of root's files, could otherwise hand root's secrets to the chat.
+//
+// An episode of one of the agent's programmes (escuchar.md) comes as `<nombre>.episodio.json` beside its audios:
+// the engine publishes it in Escuchar with the audios it names.
 
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -25,6 +28,10 @@ const TYPES: Record<string, string> = {
   '.jpeg': 'image/jpeg',
   '.pdf': 'application/pdf',
 };
+/** An episode's fields; any other .json is not for the people. */
+const EPISODE_SUFFIX = '.episodio.json';
+export const EPISODE_TYPE = 'application/vnd.ghostaff.episode+json';
+const MAX_EPISODE_BYTES = 64 * 1024;
 
 /** A name in the folder, as lstat saw it. */
 export interface OutboxEntry {
@@ -54,15 +61,18 @@ export function pickOutbox(entries: OutboxEntry[], agentUid: number): { take: Ou
   const skipped: Skipped[] = [];
   for (const e of [...entries].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
     if (e.name.startsWith('.')) continue; // an editor's or a tool's leftovers, not meant for anyone
-    const ext = extname(e.name).toLowerCase();
+    const episode = e.name.toLowerCase().endsWith(EPISODE_SUFFIX);
+    const ext = episode ? EPISODE_SUFFIX : extname(e.name).toLowerCase();
     const title = e.name.slice(0, e.name.length - ext.length).replace(/\s+/g, ' ').trim();
+    const mediaType = episode ? EPISODE_TYPE : TYPES[ext];
     if (e.kind !== 'file' || e.uid !== agentUid || e.links !== 1) skipped.push({ name: e.name, why: 'no es un archivo tuyo (un enlace o una carpeta)' });
-    else if (!TYPES[ext]) skipped.push({ name: e.name, why: 'solo salen mp3, m4a, png, jpg o pdf' });
+    else if (!mediaType) skipped.push({ name: e.name, why: 'solo salen mp3, m4a, png, jpg, pdf o un episodio (.episodio.json)' });
     else if (!title || title.length > 120) skipped.push({ name: e.name, why: 'su nombre tiene que tener entre 1 y 120 caracteres' });
     else if (e.size === 0) skipped.push({ name: e.name, why: 'está vacío' });
     else if (e.size > MAX_OUTBOX_BYTES) skipped.push({ name: e.name, why: 'pasa de 25 MB' });
+    else if (episode && e.size > MAX_EPISODE_BYTES) skipped.push({ name: e.name, why: 'un episodio son unas líneas de JSON: pasa de 64 KB' });
     else if (take.length >= MAX_OUTBOX_FILES) skipped.push({ name: e.name, why: `salen como mucho ${MAX_OUTBOX_FILES} por ejecución` });
-    else take.push({ name: e.name, title, mediaType: TYPES[ext]! });
+    else take.push({ name: e.name, title, mediaType });
   }
   return { take, skipped };
 }

@@ -19,6 +19,7 @@ export * from './decisionFace';
 export * from './media';
 export * from './photo';
 export * from './trays';
+export * from './programs';
 export * from './collections';
 export * from './orgSecrets';
 export * from './errors';

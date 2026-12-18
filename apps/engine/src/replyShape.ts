@@ -31,4 +31,8 @@ export const runOutboxLines = (): string[] => [
     `cada uno y como mucho ${MAX_OUTBOX_FILES}, con su título como nombre del archivo. Al acabar salen en tu chat en Ghostaff, después de ` +
     'tu último mensaje: las imágenes primero y el resto en el orden de sus nombres. Si te piden un HTML, un PDF o una imagen, entrégalo así: nunca como una ruta, un ' +
     'enlace o un archivo solo en el registro. No los subas a otro sitio ni los nombres en tu último mensaje.',
+  'Si los audios son un episodio de un programa tuyo, deja también `<nombre>.episodio.json` en `~/outbox/`: ' +
+    '{"programa": "La Mesa", "titulo": "…", "fecha": "AAAA-MM-DD", "resumen": "una o dos frases", "audios": {"es": "<nombre del mp3>", "en": "<nombre del mp3>"}, ' +
+    '"guion": "<ruta en el registro>", "decision": "<fichero de por-decidir/ que pide, sin .yaml>"} (guion y decision, si los hay). ' +
+    'Sale en Escuchar, dentro de Decisiones, como episodio de ese programa, y no como audios sueltos en tu chat.',
 ];

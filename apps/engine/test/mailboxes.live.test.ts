@@ -15,7 +15,7 @@ import type { ChatAgent } from '../src/chat';
 import type { Membership } from '../src/connections';
 import { type MailNet, withMailbox } from '../src/mail';
 import { connectMailbox, disconnectMailbox, type Mailbox, type MailboxDeps, type MailboxRecord, type MailboxStore, mailboxTools } from '../src/mailboxes';
-import type { OutboxItem } from '../src/runOutbox';
+import type { OutboxFileItem as OutboxItem } from '../src/runOutbox';
 import { restrictTo } from '../src/tools';
 import { mailboxSecretName, MemoryVault } from '../src/vault';
 

@@ -26,7 +26,19 @@ describe('what leaves ~/outbox/', () => {
       { name: 'Mapa del equipo.png', title: 'Mapa del equipo', mediaType: 'image/png' },
       { name: 'Otra.jpeg', title: 'Otra', mediaType: 'image/jpeg' },
     ]);
-    expect(skipped).toEqual([{ name: 'Mapa.html', why: 'solo salen mp3, m4a, png, jpg o pdf' }]);
+    expect(skipped).toEqual([{ name: 'Mapa.html', why: 'solo salen mp3, m4a, png, jpg, pdf o un episodio (.episodio.json)' }]);
+  });
+
+  it('takes an episode’s fields beside its audios (escuchar.md), and no other JSON', () => {
+    const { take, skipped } = pickOutbox([file('La Mesa (ES).mp3'), file('La Mesa 2026-12-21.Episodio.json'), file('datos.json'), file('Grande.episodio.json', 64 * 1024 + 1)], AGENT);
+    expect(take).toEqual([
+      { name: 'La Mesa (ES).mp3', title: 'La Mesa (ES)', mediaType: 'audio/mpeg' },
+      { name: 'La Mesa 2026-12-21.Episodio.json', title: 'La Mesa 2026-12-21', mediaType: 'application/vnd.ghostaff.episode+json' },
+    ]);
+    expect(skipped).toEqual([
+      { name: 'Grande.episodio.json', why: 'un episodio son unas líneas de JSON: pasa de 64 KB' },
+      { name: 'datos.json', why: 'solo salen mp3, m4a, png, jpg, pdf o un episodio (.episodio.json)' },
+    ]);
   });
 
   it('skips, saying why, a link, someone else’s file, another type, an empty or too large one, and past four', () => {

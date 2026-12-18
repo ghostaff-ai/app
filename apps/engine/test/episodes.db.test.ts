@@ -1,0 +1,123 @@
+// Escuchar against a real Postgres, skipped unless one is given; CI's database lane gives one (`pnpm test:db`
+// against the local Supabase). episodes.test.ts and runner.test.ts drive fakes of this store; this checks the
+// tables keep what they assume: publishing makes the programme once and replaces an episode published again, a
+// chat's audios are found by their titles, the announcement lands in the chat, and a person lists the programmes,
+// keeps their place and deletes an episode through the app's services. It makes its own organisation, agent and
+// person, and removes them after.
+
+import { randomUUID } from 'node:crypto';
+import { deleteEpisode, listPrograms, renameProgram, saveEpisodeProgress } from '@ghostaff/shared/services';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { ChatAgent } from '../src/chat';
+import { readEpisodeFields, supabaseEpisodeStore } from '../src/episodes';
+import { asPersonFactory } from '../src/settings';
+
+const url = process.env.SUPABASE_TEST_URL;
+const key = process.env.SUPABASE_TEST_SERVICE_KEY;
+
+describe.skipIf(!url || !key)('Escuchar, on Postgres', () => {
+  let admin: SupabaseClient;
+  let person: SupabaseClient;
+  const orgId = randomUUID();
+  const agentId = randomUUID();
+  const threadId = randomUUID();
+  const email = `escuchar-${orgId}@example.test`;
+  const password = `pw-${randomUUID()}`;
+  let userId = '';
+  const agent: ChatAgent = { id: agentId, orgId, name: 'Productor', ghost: 'base', department: 'marketing' };
+  const fields = (o: Record<string, unknown> = {}) =>
+    readEpisodeFields({ programa: 'La Mesa', titulo: 'Semana 1', fecha: '2026-12-07', resumen: 'Uno.', audios: { es: 'La Mesa (ES)', en: 'La Mesa (EN)' }, ...o });
+
+  beforeAll(async () => {
+    admin = createClient(url!, key!, { auth: { persistSession: false } });
+    const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+    if (error) throw error;
+    userId = data.user.id;
+    for (const r of [
+      await admin.from('organizations').insert({ id: orgId, slug: `es-${orgId.slice(0, 8)}`, name: 'Escuchar' }),
+      await admin.from('memberships').insert({ org_id: orgId, user_id: userId, role: 'owner', display_name: 'Ana' }),
+      await admin.from('agents').insert({ id: agentId, org_id: orgId, name: 'Productor', ghost: 'base', department: 'marketing' }),
+      await admin.from('threads').insert({ id: threadId, org_id: orgId, agent_id: agentId, kind: 'agent', title: 'Productor' }),
+    ]) {
+      if (r.error) throw r.error;
+    }
+    const signer = createClient(url!, key!, { auth: { persistSession: false } });
+    const session = await signer.auth.signInWithPassword({ email, password });
+    if (session.error) throw session.error;
+    person = asPersonFactory(url!, key!)(session.data.session.access_token);
+  });
+
+  afterAll(async () => {
+    if (admin) await admin.from('organizations').delete().eq('id', orgId);
+    if (userId) await admin.auth.admin.deleteUser(userId);
+  });
+
+  it('finds the agent’s audios in its chat by title, newest first, and publishes them as an episode', async () => {
+    const store = supabaseEpisodeStore(admin);
+    const audio = (title: string, path: string, at: string) => ({
+      thread_id: threadId,
+      org_id: orgId,
+      author_kind: 'agent',
+      author_agent: agentId,
+      author_name: 'Productor',
+      parts: [{ type: 'audio', path, mediaType: 'audio/mpeg', durationMs: null, title }],
+      state: 'done',
+      created_at: at,
+    });
+    const inserted = await admin.from('messages').insert([
+      audio('La Mesa (ES)', `${orgId}/${threadId}/old.mp3`, '2026-12-01T09:00:00Z'),
+      audio('La Mesa (ES)', `${orgId}/${threadId}/es.mp3`, '2026-12-07T09:00:00Z'),
+      audio('La Mesa (EN)', `${orgId}/${threadId}/en.mp3`, '2026-12-07T09:00:01Z'),
+    ]);
+    if (inserted.error) throw inserted.error;
+    const found = await store.chatAudios(agent, ['La Mesa (ES)', 'La Mesa (EN)', 'Otro']);
+    expect(Object.fromEntries(found)).toEqual({
+      'La Mesa (ES)': { path: `${orgId}/${threadId}/es.mp3`, mediaType: 'audio/mpeg' },
+      'La Mesa (EN)': { path: `${orgId}/${threadId}/en.mp3`, mediaType: 'audio/mpeg' },
+    });
+
+    const audios = [
+      { lang: 'es', path: `${orgId}/${threadId}/es.mp3`, mediaType: 'audio/mpeg' },
+      { lang: 'en', path: `${orgId}/${threadId}/en.mp3`, mediaType: 'audio/mpeg' },
+    ];
+    const first = await store.publish(agent, fields(), audios);
+    expect(first.created).toBe(true);
+    const again = await store.publish(agent, fields({ resumen: 'Uno, corregido.' }), audios);
+    expect(again).toEqual({ programId: first.programId, episodeId: first.episodeId, created: false });
+    await store.publish(agent, fields({ titulo: 'Semana 2', fecha: '2026-12-14', resumen: 'Dos.', decision: 'productor-torneos' }), audios.slice(0, 1));
+
+    await store.announce(agent, threadId, 'Nuevo episodio de «La Mesa».');
+    const { data: said } = await admin.from('messages').select('parts, ping, state').eq('thread_id', threadId).contains('parts', JSON.stringify([{ type: 'text' }]));
+    expect(said).toEqual([{ parts: [{ type: 'text', text: 'Nuevo episodio de «La Mesa».' }], ping: 'informa', state: 'done' }]);
+  });
+
+  it('a person lists the programme with its episodes newest first, keeps their place, renames it and deletes an episode', async () => {
+    const [program] = await listPrograms(person, orgId);
+    expect(program).toMatchObject({ name: 'La Mesa', agentId, agent: { name: 'Productor', ghost: 'base' } });
+    expect(program!.episodes.map((e) => [e.title, e.summary, e.audios.map((a) => a.lang), e.decisionRecordId, e.progress])).toEqual([
+      ['Semana 2', 'Dos.', ['es'], 'productor-torneos', null],
+      ['Semana 1', 'Uno, corregido.', ['es', 'en'], null, null],
+    ]);
+    const [two, one] = program!.episodes;
+
+    expect(await saveEpisodeProgress(person, one!.id, 61_400.6, false, 'en')).toEqual({ positionMs: 61_401, heard: false, lang: 'en' });
+    await saveEpisodeProgress(person, two!.id, 0, true, null);
+    const after = (await listPrograms(person, orgId))[0]!;
+    expect(after.episodes.map((e) => e.progress)).toEqual([
+      { positionMs: 0, heard: true, lang: null },
+      { positionMs: 61_401, heard: false, lang: 'en' },
+    ]);
+
+    await renameProgram(person, program!.id, 'La Mesa de Órdago');
+    await deleteEpisode(person, two!.id);
+    const last = (await listPrograms(person, orgId))[0]!;
+    expect(last.name).toBe('La Mesa de Órdago');
+    expect(last.episodes.map((e) => e.title)).toEqual(['Semana 1']);
+
+    // The agent's next episode goes into the same programme, under the name people gave it.
+    const next = await supabaseEpisodeStore(admin).publish(agent, fields({ titulo: 'Semana 3', fecha: '2026-12-21' }), [{ lang: 'es', path: `${orgId}/${threadId}/es.mp3`, mediaType: 'audio/mpeg' }]);
+    expect(next.programId).toBe(program!.id);
+    expect((await listPrograms(person, orgId)).map((p) => [p.name, p.episodes.length])).toEqual([['La Mesa de Órdago', 2]]);
+  });
+});
