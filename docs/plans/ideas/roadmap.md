@@ -1,8 +1,8 @@
 # A fourth tab: the company's roadmap and its tasks, filled from what people say, worked by people and ghosts
 
 **Priority:** medium — Jaime decided the shape and Álvaro agreed to a fourth tab (2026-12-18)
-**Gate:** decision:Jaime or Álvaro picks A, B or C in [the mocks](https://claude.ai/artifact/FFg8auUzKfA9jhQXPYYnJL) and answers the open questions below (recheck 2026-12-22)
-**Next:** with the pick, move this plan to ready/ and write the record format for `tareas/` and `hitos/` beside `por-decidir/`
+**Gate:** decision:Jaime or Álvaro answers open questions 1 (where tasks live), 4 (Trello) and 5 (a personal space) below (recheck 2026-12-22)
+**Next:** with those answers, move this plan to ready/ and write the record format for `tareas/` and `hitos/` beside `por-decidir/`
 
 **Goal:** Each space has a simple tab that shows what the company will do in the coming months (milestones) and what is being done now (tasks). Tasks are written by hand or proposed by Dirección from what people say. A task can be given to a person or to an agent, and an agent given one works on it.
 
@@ -25,13 +25,19 @@ What it is **not**: a Trello or Rally clone. No custom columns, sprints, story p
 3. **It is a fourth tab**, simple but useful: a view of the months ahead, plus the map of tasks. This changes [three-tabs.md](../ongoing/three-tabs.md) (Álvaro, 2026-11-23); Álvaro agreed on 2026-12-18. In the mocks it is third: Equipo · Decisiones · Plan · Empresa.
 4. **Dirección proposes and does not create.** A task it gets from a voice note or a chat is a proposal that a person accepts with one tap. An «igual deberíamos…» is not a task, and a board full of noise stops being read. Each proposal links to what it came from (the voice note or the message), as the business brain links every answer to its source ([business-brain.md](../ongoing/business-brain.md)).
 
-## Mocks (2026-12-18)
+## The design (Jaime, 2026-12-18)
 
-[Ghostaff: la pestaña Plan, opciones](https://claude.ai/artifact/FFg8auUzKfA9jhQXPYYnJL), with made-up Ghostaff data:
+Mocks: [Ghostaff: la pestaña Plan](https://claude.ai/artifact/FFg8auUzKfA9jhQXPYYnJL), page «Propuesta» (page «Exploración» keeps the three shapes we started from). Jaime leaned to the board («quizás la C») and left the rest to me: «coherencia, elegancia y simplicidad».
 
-- **Three shapes of the tab.** A: the months on a strip on top, then Dirección's proposals, then «Ahora» (my pick). B: one milestone per month down a timeline, this month's open with its tasks. C: a board by state (Por hacer · En marcha · Hechas) filtered by milestone, proposals as dashed cards.
-- **Five states, drawn on A:** the first day (empty: tell Dirección by voice, bring from Trello, write a milestone); reviewing what Dirección got from a voice note (the transcript with what it picked out highlighted, a vague «igual deberíamos…» left unticked); a milestone open (progress, why, where it came from, a line from Dirección on whether it gets there); an agent's task that waits on a decision (the decision in place, what it has done); a new task (the owner can be a person or a ghost, and a ghost starts on save).
-- **The desktop:** the six months across, the board below, the proposals on the side.
+1. **A board, with the milestones on top.** The milestones (one per month, with a ring of progress) are both the roadmap and the filter: «Todo» shows every task; a tap on a milestone shows its tasks, its due date, its progress and one line from Dirección on whether it gets there. No separate milestone screen.
+2. **Three states only**: Por hacer · En marcha · Hechas, as a segmented control on a phone and three columns on a desktop.
+3. **Dirección's proposals go together**, in one card with an orange dashed border at the top of «Por hacer», with one button, «Revisar». An orange dot on «Por hacer» says there are some. «Revisar» opens the transcript of the voice note with what it picked out marked; each proposal can be ticked and given an owner, a milestone and a date; a vague one («igual deberíamos…») comes unticked.
+4. **A task reads the same everywhere**: its title; who (face or ghost), and its milestone when not filtered; on the right only what matters: «Trabajando» (violet, an agent at work), «Te espera» (orange) or the date.
+5. **Colour**: orange only for what waits for you, violet only for a ghost at work, as in the rest of the app.
+6. **A new task** asks what, who (people and ghosts in one list), milestone and date. Choosing a ghost turns the button into «Dársela a …»; it starts on save.
+7. **An agent's task** shows the decision it waits on in place, and what it has done so far, with a way into its chat.
+8. **The first day**: «Cuéntaselo a Dirección» by voice, «Traer de Trello», or «Escribir un hito».
+9. The tab is third: Equipo · Decisiones · Plan · Empresa.
 
 ## Words
 
