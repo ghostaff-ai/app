@@ -1,8 +1,8 @@
 -- The kinds of thing whose last answers earn an agent a step (20261213350000_autonomy_streaks.sql), here with
--- streaks of 2: only plain OKs, only since the level was chosen, never the main agent's, a rule nor a kind at
--- 'alone', and only the engine asks.
+-- streaks of 2: only plain OKs, only since the level was chosen, never the main agent's, a rule, a kind at
+-- 'alone' nor a tray where each person answers for themselves, and only the engine asks.
 begin;
-select plan(18);
+select plan(20);
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000a', 'ana@example.com');
 insert into public.organizations (id, slug, name) values
@@ -73,6 +73,19 @@ update public.trays set created_at = '2026-12-08T10:00Z' where name = 'piezas';
 select is(pg_temp.ready(), '', 'a tray''s answers from before it was there are another''s');
 select pg_temp.trayed('sale', null, '2026-12-09T10:00Z') from generate_series(1, 2);
 select is(pg_temp.ready(), 'tray:piezas veto Que salga', '... its own count');
+
+-- Each person's «seen» in a tray where each answers for themselves is not a yes to the agent
+-- (20261219000000_tray_answers_per_person.sql).
+insert into public.trays (org_id, agent_id, name, title, actions, sha, each_person, created_at) values
+  ('10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'novedades', 'Novedades',
+   '[{"id":"visto","label":"Visto"},{"id":"comentar","label":"Comentar"}]', 's2', true, '2026-12-08T10:00Z');
+insert into public.answers (org_id, agent_id, source, tray, item, action, answered_at)
+select '10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'tray', 'novedades', 'pantalla-1', 'visto', '2026-12-09T10:00Z'
+from generate_series(1, 2);
+select is(pg_temp.ready(), 'tray:piezas veto Que salga', 'a tray where each person answers for themselves earns no step');
+update public.trays set each_person = false where name = 'novedades';
+select is(pg_temp.ready(), 'tray:novedades - Visto, tray:piezas veto Que salga', '... the same answers in an ordinary tray would');
+update public.trays set each_person = true where name = 'novedades';
 
 -- Who asks.
 set local role authenticated;
