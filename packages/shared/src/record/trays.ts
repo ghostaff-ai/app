@@ -27,15 +27,19 @@ export function trayNameOf(file: string): string | null {
 
 export interface ReadTrayItem extends TrayItemContent {
   id: string;
+  /** The answers the item carries in `respuestas`, one per person: empty in an ordinary tray. */
+  answers: TrayFileAnswer[];
 }
 
 export interface ReadTray {
   title: string;
   explanation: string | null;
   actions: TrayAction[];
+  /** `cada_uno: true`: each person answers for themselves, in `respuestas`, and an item stays for whoever hasn't. */
+  perPerson: boolean;
   /** The items that wait for an answer, in the file's order, at most TRAY_LIMITS.items. */
   items: ReadTrayItem[];
-  /** The ids of the items that carry a `respuesta`: shown to nobody. */
+  /** The ids of the items that carry a `respuesta`: shown to nobody. Always empty when `perPerson`. */
   answered: string[];
   /** The items it could not show, by their place in `elementos`, with why. */
   skipped: SkippedBlock[];
@@ -70,13 +74,36 @@ function actions(v: unknown): TrayAction[] {
   return out;
 }
 
+function flag(v: unknown, field: string): boolean {
+  if (v === undefined || v === null) return false;
+  if (typeof v !== 'boolean') throw new Error(`${field} debe ser true o false`);
+  return v;
+}
+
 /** Whether the item carries an answer: a `respuesta` with something in it (an empty one hides nothing). */
 const answered = (e: Map) => (isMap(e.respuesta) ? Object.keys(e.respuesta).length > 0 : e.respuesta !== undefined && e.respuesta !== null && e.respuesta !== '');
 
-function item(e: Map): ReadTrayItem {
+/** One person's answer in `respuestas`. */
+function fileAnswer(a: unknown, field: string): TrayFileAnswer {
+  if (!isMap(a)) throw new Error(`${field} debe ser { accion, por, fecha }`);
+  const note = optTextOf(a.nota, `${field}.nota`, TRAY_LIMITS.note);
+  return { accion: id(a.accion, `${field}.accion`), ...(note ? { nota: note } : {}), por: text(a.por, `${field}.por`), fecha: text(a.fecha, `${field}.fecha`) };
+}
+
+function fileAnswers(v: unknown): TrayFileAnswer[] {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v)) throw new Error('respuestas debe ser una lista');
+  const out = v.map((a, i) => fileAnswer(a, `respuestas[${i}]`));
+  const by = out.map((a) => a.por);
+  if (new Set(by).size !== by.length) throw new Error('respuestas tiene dos de la misma persona');
+  return out;
+}
+
+function item(e: Map, perPerson: boolean): ReadTrayItem {
   const media = readMedia(e.medios);
   return {
     id: id(e.id, 'id'),
+    answers: perPerson ? fileAnswers(e.respuestas) : [],
     title: text(e.titulo, 'titulo'),
     detail: optText(e.detalle, 'detalle'),
     text: optText(e.texto, 'texto'),
@@ -106,6 +133,7 @@ export function readTray(raw: string): ReadTray {
     title: text(data.titulo, 'titulo'),
     explanation: optText(data.explica, 'explica'),
     actions: actions(data.acciones),
+    perPerson: flag(data.cada_uno, 'cada_uno'),
     items: [],
     answered: [],
     skipped: [],
@@ -115,7 +143,8 @@ export function readTray(raw: string): ReadTray {
     const named = isMap(e) && typeof e.id === 'string' ? `«${e.id}»: ` : '';
     try {
       if (!isMap(e)) throw new Error('debe ser un mapa con id y titulo');
-      if (answered(e)) {
+      if (tray.perPerson && answered(e)) throw new Error('en una bandeja cada_uno la respuesta va en respuestas, una por persona');
+      if (!tray.perPerson && answered(e)) {
         // Answered: only its id matters, so the agent's next item can't take it.
         const done = id(e.id, 'id');
         if (seen.has(done)) throw new Error('id repetido');
@@ -123,7 +152,7 @@ export function readTray(raw: string): ReadTray {
         tray.answered.push(done);
         return;
       }
-      const read = item(e);
+      const read = item(e, tray.perPerson);
       if (seen.has(read.id)) throw new Error('id repetido');
       seen.add(read.id);
       if (tray.items.length >= TRAY_LIMITS.items) throw new Error(`pasa de ${TRAY_LIMITS.items} elementos`);
@@ -139,14 +168,16 @@ export function readTray(raw: string): ReadTray {
 export const trayAnswerTime = madridInstant;
 
 /**
- * Writes a person's answer into the item's `respuesta`, keeping the rest of the file as the agent
+ * Writes a person's answer into the item's `respuesta` (in a `cada_uno` tray, adds it to `respuestas`), keeping the rest of the file as the agent
  * wrote it (its comments and order). Throws, saying why, when the item is gone, already has an answer
- * or the action is not one of the tray's: the record wins.
+ * (in a `cada_uno` tray, from that person) or the action is not one of the tray's: the record wins.
  */
 export function writeTrayAnswer(raw: string, itemId: string, answer: TrayFileAnswer): string {
   const read = readTray(raw);
   if (read.answered.includes(itemId)) throw new Error(`«${itemId}» ya tiene respuesta`);
-  if (!read.items.some((i) => i.id === itemId)) throw new Error(`«${itemId}» ya no está en la bandeja`);
+  const waiting = read.items.find((i) => i.id === itemId);
+  if (!waiting) throw new Error(`«${itemId}» ya no está en la bandeja`);
+  if (waiting.answers.some((a) => a.por === answer.por)) throw new Error(`«${itemId}» ya tiene respuesta de ${answer.por}`);
   if (!read.actions.some((a) => a.id === answer.accion)) throw new Error(`«${answer.accion}» no es una de las acciones de la bandeja`);
   const doc = parseDocument(raw);
   const list = doc.get('elementos', true);
@@ -158,8 +189,22 @@ export function writeTrayAnswer(raw: string, itemId: string, answer: TrayFileAns
   r.fecha = answer.fecha;
   // An item written on one line takes its answer as a block, readable under it; inside a list written on one line it can't.
   if (isSeq(list) && !list.flow) node.flow = false;
-  node.set('respuesta', doc.createNode(r));
-  return doc.toString({ lineWidth: 0 });
+  if (!read.perPerson) {
+    node.set('respuesta', doc.createNode(r));
+  } else {
+    const given = node.get('respuestas', true);
+    if (isSeq(given)) given.add(doc.createNode(r));
+    else node.set('respuestas', doc.createNode([r]));
+  }
+  const out = doc.toString({ lineWidth: 0 });
+  // Never write a file we can't read back: an unreadable item is skipped, and the sync would drop it.
+  const back = readTray(out);
+  const kept = read.perPerson ? back.items.some((i) => i.id === itemId && i.answers.some((a) => a.por === answer.por)) : back.answered.includes(itemId);
+  if (!kept) {
+    const why = back.skipped.find((k) => k.reason.startsWith(`«${itemId}»`))?.reason;
+    throw new Error(`la respuesta a «${itemId}» no se podría leer después${why ? ` (${why})` : ''}`);
+  }
+  return out;
 }
 
 /** How a tray is written, for any agent: its format, its limits and what to do with the answers. Spanish, as every prompt the agents read. */
@@ -169,7 +214,8 @@ export function trayFormat(): string[] {
     mediaFormat(),
     `Hasta ${TRAY_LIMITS.trays} bandejas, ${TRAY_LIMITS.items} elementos por bandeja, ${TRAY_LIMITS.text} caracteres por texto y ${TRAY_LIMITS.fileBytes / 1000} KB por fichero. Un elemento mal escrito o que los pase no se ve; el resto sí.`,
     'Cuando alguien responde, Ghostaff escribe en el elemento `respuesta` (`accion`, `nota` si la dejó, `por` y `fecha`); nunca la escribas tú. Un elemento con respuesta ya no se le enseña a nadie.',
-    'En cada ejecución lee las respuestas, haz lo que piden (la nota también cuenta: es una corrección o un matiz) y quita del fichero los elementos respondidos.',
+    'Si cada persona debe responder por sí misma (un aviso que todos tienen que ver, algo que dos personas revisan), pon `cada_uno: true` en la bandeja: el elemento sigue enseñándose a quien no lo ha respondido, y Ghostaff escribe en él una lista `respuestas` con una entrada por persona (`accion`, `nota` si la dejó, `por` y `fecha`), sin `respuesta`; nunca la escribas tú. Ghostaff no quita el elemento: lo quitas tú del fichero cuando tu propia regla lo diga (por ejemplo, cuando todos lo han visto).',
+    'En cada ejecución lee las respuestas, haz lo que piden (la nota también cuenta: es una corrección o un matiz) y quita del fichero los elementos respondidos (en una bandeja `cada_uno`, cuando tu regla lo diga).',
     'Una bandeja es para lo que se responde en fila y sin pensarlo mucho (organizadores que encontraste, comentarios que contestar, piezas que revisar); lo que hay que pensarse es una decisión. Nunca inventes un elemento ni sus datos.',
   ];
 }

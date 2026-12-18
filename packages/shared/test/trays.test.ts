@@ -40,13 +40,14 @@ describe('readTray', () => {
     expect(t.items).toEqual([
       {
         id: 'asesmus-araba',
+        answers: [],
         title: 'Delegación de Asesmus en Araba',
         detail: 'Álava · valederos de Asesmus',
         text: 'Torneos valederos en bares de Amurrio y Llodio.',
         link: 'https://www.asesmus.com/torneos',
         tags: ['Recurrente'],
       },
-      { id: 'club-norte', title: 'Club Norte', detail: null, text: null, link: null, tags: [] },
+      { id: 'club-norte', answers: [], title: 'Club Norte', detail: null, text: null, link: null, tags: [] },
     ]);
     expect(t.answered).toEqual(['ya-visto']);
     expect(t.skipped).toEqual([]);
@@ -148,6 +149,105 @@ describe('writeTrayAnswer', () => {
     expect(() => writeTrayAnswer(FILE, 'otro', answer)).toThrow('«otro» ya no está en la bandeja');
     expect(() => writeTrayAnswer(FILE, 'ya-visto', answer)).toThrow('«ya-visto» ya tiene respuesta');
     expect(() => writeTrayAnswer(FILE, 'club-norte', { ...answer, accion: 'archivar' })).toThrow('«archivar» no es una de las acciones de la bandeja');
+  });
+});
+
+const EACH = `# Each person answers for themselves.
+titulo: Novedades
+cada_uno: true
+acciones: [{ id: visto, etiqueta: Visto }, { id: luego, etiqueta: Luego }]
+elementos:
+  - id: pantalla-a   # comment
+    titulo: Pantalla A
+    respuestas:
+      - { accion: visto, por: Álvaro, fecha: 2026-12-18T10:00:00+01:00 }
+      - { accion: luego, nota: Mañana, por: Jaime, fecha: 2026-12-18T11:00:00+01:00 }
+  - id: pantalla-b
+    titulo: Pantalla B
+`;
+
+describe('a tray where each person answers for themselves', () => {
+  it('keeps an item with answers in items, with each answer', () => {
+    const t = readTray(EACH);
+    expect(t.perPerson).toBe(true);
+    expect(t.answered).toEqual([]);
+    expect(t.items.map((i) => i.id)).toEqual(['pantalla-a', 'pantalla-b']);
+    expect(t.items[0]!.answers).toEqual([
+      { accion: 'visto', por: 'Álvaro', fecha: '2026-12-18T10:00:00+01:00' },
+      { accion: 'luego', nota: 'Mañana', por: 'Jaime', fecha: '2026-12-18T11:00:00+01:00' },
+    ]);
+    expect(t.items[1]!.answers).toEqual([]);
+  });
+
+  it('is not per person by default, and an ordinary item has no answers', () => {
+    const t = readTray(FILE);
+    expect(t.perPerson).toBe(false);
+    expect(t.items.every((i) => i.answers.length === 0)).toBe(true);
+  });
+
+  it('skips an item with a single respuesta or a malformed one, saying why', () => {
+    const t = readTray(`titulo: R
+cada_uno: true
+acciones: [{ id: a, etiqueta: A }, { id: b, etiqueta: B }]
+elementos:
+  - { id: uno, titulo: Uno, respuesta: { accion: a, por: X, fecha: f } }
+  - { id: dos, titulo: Dos, respuestas: [{ accion: a }] }
+  - { id: tres, titulo: Tres, respuestas: nada }
+  - { id: ok, titulo: Ok }
+`);
+    expect(t.items.map((i) => i.id)).toEqual(['ok']);
+    expect(t.skipped.map((s) => s.reason)).toEqual([
+      '«uno»: en una bandeja cada_uno la respuesta va en respuestas, una por persona',
+      '«dos»: falta respuestas[0].por',
+      '«tres»: respuestas debe ser una lista',
+    ]);
+  });
+
+  it('refuses a cada_uno that is not true or false', () => {
+    expect(() => readTray('titulo: R\ncada_uno: sí\nacciones: [{ id: a, etiqueta: A }, { id: b, etiqueta: B }]')).toThrow('cada_uno debe ser true o false');
+    expect(readTray('titulo: R\ncada_uno: false\nacciones: [{ id: a, etiqueta: A }, { id: b, etiqueta: B }]').perPerson).toBe(false);
+  });
+
+  it('appends an answer, keeping comments and the others’ answers', () => {
+    const out = writeTrayAnswer(EACH, 'pantalla-a', { accion: 'visto', por: 'Ana', fecha: '2026-12-18T12:00:00+01:00' });
+    expect(out).toContain('# Each person answers');
+    expect(out).toContain('# comment');
+    const t = readTray(out);
+    expect(t.items[0]!.answers.map((a) => a.por)).toEqual(['Álvaro', 'Jaime', 'Ana']);
+    expect(t.answered).toEqual([]);
+  });
+
+  it('starts the list on an item with none', () => {
+    const out = writeTrayAnswer(EACH, 'pantalla-b', { accion: 'visto', nota: ' Bien ', por: 'Ana', fecha: 'f' });
+    expect(out).toContain('    respuestas:\n      - accion: visto\n        nota: Bien\n        por: Ana\n        fecha: f\n');
+    expect(readTray(out).items[1]!.answers).toEqual([{ accion: 'visto', nota: 'Bien', por: 'Ana', fecha: 'f' }]);
+  });
+
+  it('refuses a second answer from the same person, an item that is gone and an action the tray lacks', () => {
+    const a = { accion: 'visto', por: 'Jaime', fecha: 'f' };
+    expect(() => writeTrayAnswer(EACH, 'pantalla-a', a)).toThrow('«pantalla-a» ya tiene respuesta de Jaime');
+    expect(() => writeTrayAnswer(EACH, 'otro', a)).toThrow('«otro» ya no está en la bandeja');
+    expect(() => writeTrayAnswer(EACH, 'pantalla-b', { ...a, accion: 'archivar' })).toThrow('no es una de las acciones');
+  });
+
+  it('round-trips a note longer than a text (up to TRAY_LIMITS.note), keeping the item for the rest', () => {
+    const nota = 'x'.repeat(700);
+    const out = writeTrayAnswer(EACH, 'pantalla-b', { accion: 'visto', nota, por: 'Ana', fecha: 'f' });
+    const t = readTray(out);
+    expect(t.skipped).toEqual([]);
+    expect(t.items.map((i) => i.id)).toEqual(['pantalla-a', 'pantalla-b']);
+    expect(t.items[1]!.answers[0]!.nota).toBe(nota);
+  });
+
+  it('throws instead of writing a file it could not read back', () => {
+    expect(() => writeTrayAnswer(EACH, 'pantalla-b', { accion: 'visto', por: 'x'.repeat(700), fecha: 'f' })).toThrow('no se podría leer');
+  });
+
+  it('tells an agent about cada_uno and that it removes the item itself, only when its rule says so', () => {
+    const g = trayGuide('novedades');
+    expect(g).toContain('`cada_uno: true`');
+    expect(g).toContain('`respuestas`');
+    expect(g).toContain('(en una bandeja `cada_uno`, cuando tu regla lo diga)');
   });
 });
 

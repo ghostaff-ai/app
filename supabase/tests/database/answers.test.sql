@@ -4,7 +4,7 @@
 -- organisation's, of agents they may see; only an owner makes, lists or revokes a key, and nobody in the
 -- app reads a key's hash.
 begin;
-select plan(35);
+select plan(37);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -163,6 +163,32 @@ select results_eq(
   $$ select source, coalesce(tray, record_id), action, answer_text from public.answers where answered_at < now() - interval '1 hour' order by source $$,
   $$ values ('decision', 'vieja', 'ok', 'La regla vieja'), ('tray', 'contratos', 'bien', null) $$,
   '... with what each said');
+
+-- A tray where each person answers for themselves (20261219000000_tray_answers_per_person.sql): each
+-- person's answer is kept, and taking one back marks only that one undone, even of the same moment.
+insert into public.agents (id, org_id, name, ghost, department, member_default) values
+  ('30000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000001', 'Producto', 'base', 'direccion', 'talk');
+insert into public.trays (id, org_id, agent_id, name, title, actions, sha, each_person) values
+  ('40000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000004', 'novedades', 'Novedades',
+   '[{"id":"visto","label":"Visto"},{"id":"comentar","label":"Comentar"}]', 's3', true);
+insert into public.tray_items (id, org_id, tray_id, agent_id, item_id, position, content) values
+  ('50000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000004', 'pantalla-1', 0, '{"title":"Pantalla 1"}');
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';
+select public.answer_tray_item('50000000-0000-0000-0000-000000000004', 'visto');
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
+select public.answer_tray_item('50000000-0000-0000-0000-000000000004', 'comentar', 'Me gusta');
+select results_eq(
+  $$ select answered_by_name, action, note, undone_at is null from public.answers where tray = 'novedades' order by answered_by_name $$,
+  $$ values ('Ana', 'comentar', 'Me gusta', true), ('Beto', 'visto', null, true) $$,
+  'in a tray where each person answers, each person''s answer is kept, with who gave it');
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';
+select public.unanswer_tray_item('50000000-0000-0000-0000-000000000004');
+select results_eq(
+  $$ select answered_by_name, undone_at is null from public.answers where tray = 'novedades' order by answered_by_name $$,
+  $$ values ('Ana', true), ('Beto', false) $$,
+  '... and taking one back marks only that person''s undone, even one given at the same moment');
+reset role;
 
 select * from finish();
 rollback;
