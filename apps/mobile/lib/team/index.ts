@@ -59,7 +59,6 @@ const BY_AGENT: Record<string, GhostId> = {
   organico: 'redes',
   seo: 'redes',
   productor: 'productor',
-  lamesa: 'productor',
 };
 
 export function ghostFor(agent: string): GhostId {
