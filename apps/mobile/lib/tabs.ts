@@ -11,11 +11,13 @@ import { useIsDesktop } from './layout';
 /** The pill's height, and the least it floats above the edge. */
 export const TAB_BAR_HEIGHT = 62;
 export const TAB_BAR_MARGIN = 14;
+/** Over a home indicator, a little air between it and the pill, so the pill never sits on the screen's edge (Álvaro, 2026-12-18). */
+export const TAB_BAR_LIFT = 8;
 
 type Insets = { top: number; bottom: number };
 
 /** How far above the edge of the screen the pill floats: over the phone's home indicator. */
-export const tabBarBottom = (insets: Insets): number => Math.max(insets.bottom, TAB_BAR_MARGIN);
+export const tabBarBottom = (insets: Insets): number => Math.max(insets.bottom + TAB_BAR_LIFT, TAB_BAR_MARGIN);
 
 /** How far down a main screen's content starts. */
 export const tabScreenTop = (desktop: boolean, insets: Insets): number => (desktop ? 24 : insets.top);

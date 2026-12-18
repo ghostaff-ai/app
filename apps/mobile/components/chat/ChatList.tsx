@@ -34,6 +34,7 @@ export function ChatList({
   jumpRef,
   startAt,
   onReachStart,
+  bottomInset = 0,
 }: {
   messages: ChatMessage[];
   me?: string;
@@ -50,11 +51,22 @@ export function ChatList({
   startAt?: string;
   /** The person scrolled up to the oldest message loaded: load the ones before. */
   onReachStart?: () => void;
+  /** How much of the list's end is covered by what floats over it (ChatDock): the newest message stays above it. */
+  bottomInset?: number;
 }) {
   const c = usePalette();
   const list = useRef<LegendListRef>(null);
   const rows = useMemo(() => chatRows(messages, { me, readAt: openedAt }), [messages, me, openedAt]);
   const [away, setAway] = useState(false);
+  // The composer grew (a second line, a reply above it) or shrank: at the newest, stay at the newest.
+  const awayNow = useRef(away);
+  awayNow.current = away;
+  const lastInset = useRef(bottomInset);
+  useEffect(() => {
+    if (lastInset.current === bottomInset) return;
+    lastInset.current = bottomInset;
+    if (!awayNow.current) void list.current?.scrollToEnd({ animated: false });
+  }, [bottomInset]);
   const [flash, setFlash] = useState<string | null>(null);
   const jumpTo = (id: string) => {
     const index = rows.findIndex((r) => r.key === id);
@@ -211,7 +223,7 @@ export function ChatList({
           scrollEventThrottle={64}
           // The web's list is a plain element that would print these as attributes.
           {...(Platform.OS === 'web' ? {} : { keyboardDismissMode: 'interactive' as const, keyboardShouldPersistTaps: 'handled' as const })}
-          contentContainerStyle={{ paddingBottom: 12, paddingTop: 8 }}
+          contentContainerStyle={{ paddingBottom: 12 + bottomInset, paddingTop: 8 }}
           style={{ flex: 1 }}
         />
         <FloatingDay ref={day} />
@@ -224,7 +236,8 @@ export function ChatList({
               void list.current?.scrollToEnd({ animated: true });
               setMissed(0);
             }}
-            className="absolute bottom-3 right-3 h-10 w-10 items-center justify-center rounded-full border border-line bg-card active:opacity-70"
+            style={{ bottom: 12 + bottomInset }}
+            className="absolute right-3 h-10 w-10 items-center justify-center rounded-full border border-line bg-card active:opacity-70"
           >
             <Icon icon={CaretDoubleDown} size={18} color={c.ink} weight="bold" />
             {missed > 0 ? (

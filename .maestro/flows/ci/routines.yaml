@@ -47,10 +47,12 @@ name: An owner gives Dirección a routine from the clock on her chat
     id: "agent-secretaria"
 - extendedWaitUntil:
     visible:
-      id: "chat-routines"
+      id: "chat-menu"
     timeout: 20000
 - tapOn:
-    id: "chat-routines"
+    id: "chat-menu"
+- tapOn:
+    id: "chat-menu-routines"
 - extendedWaitUntil:
     visible: "Repasos del equipo"
     timeout: 20000

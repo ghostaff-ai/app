@@ -10,7 +10,7 @@ export function ChatError({ text }: { text: string | null }) {
   if (!text) return null;
   const settings = text === CAMERA_DENIED && Platform.OS !== 'web';
   return (
-    <View className="flex-row flex-wrap items-center gap-x-3 px-4 pb-1">
+    <View className="mx-2 mb-1 flex-row flex-wrap items-center gap-x-3 self-start rounded-2xl bg-card px-3 py-1.5">
       <Text className="text-footnote text-no">{text}</Text>
       {settings ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Abrir ajustes" onPress={() => void Linking.openSettings()} hitSlop={8} className="active:opacity-70">
