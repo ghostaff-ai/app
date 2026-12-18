@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-18): «the app feels slow in many points … the chat messages take too much time to load»
 **Gate:** none — technical; agents decide
-**Next:** step 3, the timings in the app. PR 1 (#334) and PR 2 (#335) landed on 2026-12-18
+**Next:** step 3, the timings in the app. PR 1 (#334) and PR 2 (#335) landed on 2026-12-18; step 4 is in PR 3
 
 ## What was measured (2026-12-18)
 
@@ -39,7 +39,11 @@ starts empty and reads everything again, on every visit.
    so its messages are read without waiting for the chat row.
 3. **Timings in the app.** How long each screen takes from opening to showing real data, logged in development
    and sampled from the beta, so the next slow point is found by measuring, not by feel.
-4. **The rest of the hooks** onto the shared cache (decisions, routines, team, memory), one screen at a time,
-   by what step 3 shows is slowest.
+4. **PR 3, the way in and the rest of the hooks.** Opening the app waited for three reads in a row behind a
+   spinner (the session, then the profile and organisations, then the organisation's connections for the AI gate).
+   They are kept too, so a launch goes straight to the last screen; with nothing kept (a first sign-in, or someone
+   without a profile or organisation yet) it still waits, and a failed refresh leaves what was kept on screen. The
+   decisions (the deck, with what was put aside, and Registro), routines and the memory screens moved onto the
+   cache. Left out on purpose: who is at work (it changes by the minute) and the waiting counts (a nicety).
 5. **Later, if step 3 shows it:** `follows_thread`'s mention check still reads every message of a chat a person
    never opened (99 ms above); a column kept by the writing functions would make it a lookup.

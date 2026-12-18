@@ -115,12 +115,14 @@ export function watchCache<T>(key: string, onValue: (value: T) => void): () => v
  * What `fetch` gives for `key`, shown at once from what was kept (memory, then the phone) and read again on every
  * mount and `reload`. `loading` means what it always did, a read in progress: a screen that shows what it has
  * while loading (`loading && !data.length`) opens at once; one that waits for the answer (a «not found») still waits.
- * With no key, `empty`.
+ * With no key, `empty`. `ready` says something is known for this key: kept from before, or the network has answered
+ * (or failed); a gate that must not guess (the way in) waits for it rather than for the network.
  */
 export function useCached<T>(key: string | null, fetch: (() => Promise<T>) | null, empty: T) {
   const [data, setData] = useState<T>(() => (key ? (peekCache<T>(key) ?? empty) : empty));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [readyFor, setReadyFor] = useState<string | null>(() => (key && peekCache<T>(key) !== undefined ? key : null));
   const emptyRef = useRef(empty);
   const current = useRef(key);
   current.current = key;
@@ -143,7 +145,10 @@ export function useCached<T>(key: string | null, fetch: (() => Promise<T>) | nul
     } catch (e) {
       if (current.current === key) setError(describeError(e).text);
     } finally {
-      if (current.current === key) setLoading(false);
+      if (current.current === key) {
+        setLoading(false);
+        setReadyFor(key);
+      }
     }
     // `fetch` follows `key`: a new key is a new read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -154,10 +159,13 @@ export function useCached<T>(key: string | null, fetch: (() => Promise<T>) | nul
     if (!key) return;
     const known = peekCache<T>(key);
     setData(known !== undefined ? known : emptyRef.current);
+    if (known !== undefined) setReadyFor(key);
     // From the phone, unless the network answered first.
-    if (known === undefined)
+    else
       void readCache<T>(key).then((stored) => {
-        if (stored !== undefined && current.current === key && fresh.current !== key) setData(stored);
+        if (stored === undefined || current.current !== key || fresh.current === key) return;
+        setData(stored);
+        setReadyFor(key);
       });
     return watchCache<T>(key, (value) => current.current === key && setData(value));
   }, [key]);
@@ -166,5 +174,5 @@ export function useCached<T>(key: string | null, fetch: (() => Promise<T>) | nul
     void load();
   }, [load]);
 
-  return { data, loading, error, reload: load };
+  return { data, loading, error, ready: !!key && readyFor === key, reload: load };
 }

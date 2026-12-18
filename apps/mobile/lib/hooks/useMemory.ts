@@ -20,7 +20,8 @@ import {
   recentLearning,
   recordSummary,
 } from '@ghostaff/shared/services';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useCached } from '../cache';
 import { supabase } from '../supabase';
 import { useAgents } from './useAgents';
 import { letAgentAnswer } from './useChat';
@@ -33,34 +34,15 @@ import { useEngine } from './useConnections';
 
 export type { MemorySource };
 
-/** What `load` gives for `key`, reloaded when the key changes; `empty` while there is no key. A load that answers after the key moved on is dropped. */
+/**
+ * What `load` gives for `key`, shown at once from what was read last (cache.ts) and reloaded when the key changes;
+ * `empty` while there is no key. `load` follows `key`: a new key is a new store or file.
+ */
 function useLoaded<T>(key: string | null, load: () => Promise<T>, empty: T) {
-  const [value, setValue] = useState<T>(empty);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const current = useRef(key);
-  current.current = key;
-  // `load` and `empty` follow `key`: a new key is a new store or file, so `key` alone reloads.
-  const reload = useCallback(async () => {
-    if (!key) {
-      setValue(empty);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      const loaded = await load();
-      if (current.current !== key) return;
-      setValue(loaded);
-      setError(null);
-    } catch (e) {
-      if (current.current === key) setError(describeError(e).text);
-    } finally {
-      if (current.current === key) setLoading(false);
-    }
-  }, [key]);
-  useEffect(() => void reload(), [reload]);
-  return { value, loading, error, reload };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const fetch = useCallback(load, [key]);
+  const { data, loading, error, reload } = useCached<T>(key ? `memory:${key}` : null, key ? fetch : null, empty);
+  return { value: data, loading, error, reload };
 }
 
 const keyOf = (source: MemorySource | null) => (!source ? null : 'orgId' in source ? `org:${source.orgId}` : `agent:${source.agentId}`);

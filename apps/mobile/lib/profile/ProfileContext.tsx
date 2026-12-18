@@ -3,7 +3,10 @@ import type { Profile } from '@ghostaff/shared';
 import { getMyProfile, saveProfile } from '@ghostaff/shared/services';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import { readCache, writeCache } from '../cache';
 import { supabase } from '../supabase';
+
+const PROFILE_KEY = 'profile';
 
 // Who the signed-in person says they are. Null until they fill the welcome
 // screen; the app asks for nothing else before it.
@@ -38,13 +41,29 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       return;
     }
     let alive = true;
+    // Who they were last time, kept on the phone, lets the app in at once (cache.ts); the read below replaces it.
+    // Only a profile is kept: someone without one waits for the database before being asked for it.
+    let answered = false;
+    let shown = false;
+    void readCache<Profile>(PROFILE_KEY).then((kept) => {
+      if (!alive || answered || !kept) return;
+      shown = true;
+      setProfile(kept);
+      setSettledFor(userId);
+    });
     getMyProfile(supabase, userId)
       .then((p) => {
+        answered = true;
         if (!alive) return;
         setProfile(p);
         setError(null);
+        if (p) writeCache(PROFILE_KEY, p);
       })
-      .catch((e: unknown) => alive && setError(describeError(e).text))
+      // With what was kept on screen, a failed refresh leaves it there: the screens below say when they can't read.
+      .catch((e: unknown) => {
+        answered = true;
+        if (alive && !shown) setError(describeError(e).text);
+      })
       .finally(() => alive && setSettledFor(userId));
     return () => {
       alive = false;
@@ -52,7 +71,9 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   }, [userId, tick]);
 
   const save = useCallback(async (p: Profile) => {
-    setProfile(await saveProfile(supabase, p));
+    const saved = await saveProfile(supabase, p);
+    setProfile(saved);
+    writeCache(PROFILE_KEY, saved);
   }, []);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);

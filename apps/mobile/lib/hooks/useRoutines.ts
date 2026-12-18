@@ -1,53 +1,30 @@
 import type { Routine } from '@ghostaff/shared';
 import { listRoutines } from '@ghostaff/shared/services';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef } from 'react';
+import { useCached } from '../cache';
 import { supabase } from '../supabase';
+
+const READ_FAILED = 'No hemos podido leer las tareas programadas. Vuelve a intentarlo en un momento.';
 
 /**
  * The routines the signed-in person sees with one agent (agent-routines.md):
- * their own and the team's. Read again whenever the screen comes back, so a
- * routine made from the list, a form or an approved card shows at once.
+ * their own and the team's, shown at once from what was read last (cache.ts). Read again whenever the screen
+ * comes back, so a routine made from the list, a form or an approved card shows at once.
  */
 export function useRoutines(orgId: string | null, agentId: string | null) {
-  const [items, setItems] = useState<Routine[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const key = orgId && agentId ? `routines:${orgId}:${agentId}` : null;
+  const fetch = useCallback(() => listRoutines(supabase, orgId!, agentId!), [orgId, agentId]);
+  const { data, loading, error, reload } = useCached<Routine[]>(key, key ? fetch : null, []);
 
-  // Another space or agent: nothing is known about it until it is read, and a late answer about
-  // the last one is dropped.
-  const current = useRef(`${orgId}:${agentId}`);
-  useEffect(() => {
-    current.current = `${orgId}:${agentId}`;
-    setItems([]);
-    setLoading(true);
-    setError(null);
-  }, [orgId, agentId]);
-
-  const load = useCallback(async () => {
-    if (!orgId || !agentId) {
-      setItems([]);
-      setLoading(false);
-      return;
-    }
-    const key = `${orgId}:${agentId}`;
-    try {
-      const list = await listRoutines(supabase, orgId, agentId);
-      if (current.current !== key) return;
-      setItems(list);
-      setError(null);
-    } catch {
-      if (current.current !== key) return;
-      setError('No hemos podido leer las tareas programadas. Vuelve a intentarlo en un momento.');
-    }
-    if (current.current === key) setLoading(false);
-  }, [orgId, agentId]);
-
+  // The mount reads already; coming back to the screen reads again.
+  const mounted = useRef(false);
   useFocusEffect(
     useCallback(() => {
-      void load();
-    }, [load]),
+      if (mounted.current) void reload();
+      mounted.current = true;
+    }, [reload]),
   );
 
-  return { items, loading, error, reload: load };
+  return { items: data, loading, error: error ? READ_FAILED : null, reload };
 }

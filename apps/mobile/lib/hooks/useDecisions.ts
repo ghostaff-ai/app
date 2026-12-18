@@ -26,6 +26,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionFailed } from '../answerCard';
 import { deckOf, asideCount, tomorrowMorning, withPassed } from '../deck';
 import { answerWithWords } from '../writeAboutCard';
+import { fetchShared, readCache, useCached } from '../cache';
 import { supabase } from '../supabase';
 import { useEngine } from './useConnections';
 
@@ -37,34 +38,11 @@ import { useEngine } from './useConnections';
  */
 export const LIST_GRACE_MS = 15_000;
 
-/** A list of one organisation's decisions, loaded by `fetch`, with a reload. */
-function useDecisionList(orgId: string | null, fetch: (orgId: string) => Promise<Decision[]>) {
-  const [decisions, setDecisions] = useState<Decision[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    if (!orgId) {
-      setDecisions([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      setDecisions(await withTimeout(LIST_GRACE_MS, fetch(orgId)));
-      setError(null);
-    } catch (e) {
-      setError(describeError(e).text);
-    } finally {
-      setLoading(false);
-    }
-  }, [orgId, fetch]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  return { decisions, loading, error, reload: load };
+/** A list of one organisation's decisions, loaded by `fetch` and kept under `name` (cache.ts), with a reload. */
+function useDecisionList(orgId: string | null, name: string, fetch: (orgId: string) => Promise<Decision[]>) {
+  const read = useCallback(() => withTimeout(LIST_GRACE_MS, fetch(orgId!)), [orgId, fetch]);
+  const { data, ...rest } = useCached<Decision[]>(orgId ? `${name}:${orgId}` : null, orgId ? read : null, []);
+  return { decisions: data, ...rest };
 }
 
 // The open decisions and, beside them, the agents' actions waiting for this
@@ -82,7 +60,9 @@ const fetchOpen = async (orgId: string) => {
 
 /** What the person put aside, decisions and OK cards, by id. */
 const fetchAside = (orgId: string) =>
-  Promise.all([listMySnoozes(supabase, orgId).catch(() => ({})), listMyActionSnoozes(supabase, orgId).catch(() => ({}))]).then(([d, a]) => ({ ...d, ...a }));
+  fetchShared(`aside:${orgId}`, () =>
+    Promise.all([listMySnoozes(supabase, orgId).catch(() => ({})), listMyActionSnoozes(supabase, orgId).catch(() => ({}))]).then(([d, a]) => ({ ...d, ...a }) as Record<string, string>),
+  );
 const fetchDecided = (orgId: string) => listDecidedDecisions(supabase, orgId);
 
 // Every list of open decisions on screen (the deck, the tab's count, the
@@ -102,7 +82,7 @@ export function onInboxChange(f: () => void): () => void {
 
 /** The open decisions of one organisation and the OK cards waiting for the person, what waits first. */
 export function useInbox(orgId: string | null) {
-  const list = useDecisionList(orgId, fetchOpen);
+  const list = useDecisionList(orgId, 'inbox', fetchOpen);
   const { reload } = list;
   useEffect(() => {
     return onInboxChange(() => void reload());
@@ -112,7 +92,7 @@ export function useInbox(orgId: string | null) {
 
 /** What the organisation has answered, newest first: Registro. */
 export function useDecided(orgId: string | null) {
-  return useDecisionList(orgId, fetchDecided);
+  return useDecisionList(orgId, 'decided', fetchDecided);
 }
 
 /** How many decisions wait in each of the person's organisations; empty until loaded or on error. */
@@ -287,8 +267,19 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
     setGone(new Set(inFlight.current));
   }, [orgId, reloadInbox]);
 
+  // What was put aside last time comes with the deck kept on the phone, so those cards don't flash in before the read.
   useEffect(() => {
-    if (orgId) void fetchAside(orgId).then(setAside);
+    if (!orgId) return;
+    let alive = true;
+    let answered = false;
+    void readCache<Record<string, string>>(`aside:${orgId}`).then((kept) => alive && !answered && kept && setAside(kept));
+    void fetchAside(orgId).then((a) => {
+      answered = true;
+      if (alive) setAside(a);
+    });
+    return () => {
+      alive = false;
+    };
   }, [orgId]);
 
   // The cards the person asked their agent about («Preguntaste»); a nicety, so a failure shows none.
@@ -333,6 +324,7 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
         const until = tomorrowMorning();
         await (decision.action ? snoozeAction(supabase, decision.action.id, until) : snoozeDecision(supabase, decision.id, until));
         setAside((a) => ({ ...a, [decision.id]: until.toISOString() }));
+        void fetchAside(decision.orgId).catch(() => undefined); // what the phone keeps, for the next launch
       }
       setLast({ decision, kind, ...(option ? { option } : {}) });
       if (kind !== 'later') inboxChanged();
@@ -371,6 +363,7 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
         });
       } else if (kind === 'later') {
         await (decision.action ? unsnoozeAction(supabase, decision.action.id) : unsnoozeDecision(supabase, decision.id));
+        void fetchAside(decision.orgId).catch(() => undefined);
         setAside((a) => {
           const n = { ...a };
           delete n[decision.id];
