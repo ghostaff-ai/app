@@ -60,10 +60,11 @@ bpy.ops.import_scene.gltf(filepath=src)
 parts = [o for o in bpy.context.scene.objects if o.type == 'MESH' and not o.name.startswith('label-') and not o.name.endswith('-shell')]
 for high in parts:
     name = high.name
-    tris, tex = TRIS.get(name, DEFAULT)
-    if name in CUT_ONLY:
-        tris = CUT_ONLY[name]
-    if name in NO_SHELL and name in shells:
+    kind = name.split('--')[0]   # a try of a part (bun--smaller) is cut like the part
+    tris, tex = TRIS.get(kind, DEFAULT)
+    if kind in CUT_ONLY:
+        tris = CUT_ONLY[kind]
+    if kind in NO_SHELL and name in shells:
         bpy.data.objects.remove(shells.pop(name))
     if name in shells:
         low = shells[name]   # already in place: its own pivot, same spot in the world
@@ -85,7 +86,7 @@ for high in parts:
         m = low.modifiers.new('cut', 'DECIMATE')
         m.ratio = tris / n
         m.use_collapse_triangulate = True
-        if name in KEEP_EDGES:
+        if kind in KEEP_EDGES:
             # the open edge where a sleeve meets its jacket stays exactly as it
             # was on both, or the two cuts leave a crack between them
             bm = bmesh.new()
@@ -99,7 +100,7 @@ for high in parts:
             m.vertex_group_factor = 1000
         bpy.ops.object.modifier_apply(modifier='cut')
     low.name = name + '-light'
-    if name in CUT_ONLY:
+    if kind in CUT_ONLY:
         for slot in low.material_slots:
             # both sides drawn: a few of Tripo's faces point inward, and the app
             # would show holes there (Álvaro saw the ghost through the beret)
@@ -111,7 +112,7 @@ for high in parts:
     else:
         unwrap(low)
         bake_onto(high, low, tex)
-        if name in SOFTEN:
+        if kind in SOFTEN:
             soften(low)
     for child in list(high.children):   # labels, objects held by an arm
         mw = child.matrix_world.copy()

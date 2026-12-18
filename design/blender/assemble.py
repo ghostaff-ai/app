@@ -94,15 +94,26 @@ AGENTS = {
     'creator': {
         'arms': [(0, 0), (0, 0)],
         'props': [
-            # as on Secretaría (Drive ghosts/4-app/secretaria.png): on the crown's
-            # slope to the ghost's left, leaning out with it
-            ('perch', 'bun', {'size': 0.27, 'toward': (0.55, 0.12, 1.0), 'sink': 0.3}),
+            # as on Secretaría (Drive ghosts/4-app/secretaria.png): small, on the
+            # crown behind and to the ghost's left, leaning out with it
+            ('perch', 'bun', {'size': 0.19, 'toward': (0.35, 0.45, 0.85), 'sink': 0.3}),
             # drooping to one side, its band hugging the crown above the eyes
             ('cap', 'beret', {'size': 0.5, 'at': (0.03, 0.04), 'bottom': 0.80, 'turn': (0, -8, 0), 'spin': 90}),
             ('ears', 'headphones', {'size': 0.55, 'at': 0.70}),
-            ('wear', 'collar-tie', {'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006, 'tie': 2.5}),
+            ('wear', 'collar-tie', {'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006, 'smooth': 8, 'tie': 'drape', 'tie_len': 1.5}),
             ('wear', 'scarf', {'top': 0.6, 'fit': 1.0, 'sz': 0.8, 'ring': 0.4, 'hug': 0.006, 'smooth': 8}),
             ('wear', 'jacket', {'top': 0.62, 'fit': 1.08, 'sz': 1.0, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'sleeves': 0.3}),
+        ],
+    },
+    # Other tries of the creator's parts, for Álvaro to compare on the page
+    # (2026-12-18); each node is named <part>--<try>.
+    'creator-tries': {
+        'arms': [(0, 0), (0, 0)],
+        'props': [
+            ('perch', 'bun', {'as': 'bun--smaller', 'size': 0.16, 'toward': (0.35, 0.45, 0.85), 'sink': 0.3}),
+            ('perch', 'bun', {'as': 'bun--on-top', 'size': 0.2, 'toward': (0.15, 0.25, 1.0), 'sink': 0.35, 'lean': 0.3}),
+            ('wear', 'collar-tie', {'as': 'collar-tie--straight', 'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006, 'smooth': 8, 'tie': 'rigid', 'tie_len': 1.5}),
+            ('wear', 'collar-tie', {'as': 'collar-tie--shorter', 'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006, 'smooth': 8, 'tie': 'drape', 'tie_len': 1.25}),
         ],
     },
     'finanzas': {
@@ -290,13 +301,12 @@ def sm_array(a, b, x):
     return t * t * (3 - 2 * t)
 
 
-def hug(o, body, centre, axis, gap=0.006, keep=1.0, smooth=2, nth=72, nt=40, depth=1.0):
+def hug(o, body, centre, axis, gap=0.006, keep=1.0, smooth=2, nth=72, nt=40):
     """Wrap a worn part round the body. In cylinder coordinates about the line
     through `centre` along `axis`, every point keeps its angle, its height and
     its depth within the part, and the part's inner face moves onto the body's
     surface plus `gap`. `keep` (a number, or a function of the points) says how
-    much each point follows: 0 leaves it where it is. `depth` (likewise) scales
-    each point's depth within the part."""
+    much each point follows: 0 leaves it where it is."""
     from mathutils.bvhtree import BVHTree
     tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
     c = np.array(centre, float)
@@ -364,14 +374,85 @@ def hug(o, body, centre, axis, gap=0.006, keep=1.0, smooth=2, nth=72, nt=40, dep
     move = ((1 - u) * ((1 - v) * shift[i0, j0] + v * shift[i0, j1]) +
             u * ((1 - v) * shift[i0 + 1, j0] + v * shift[i0 + 1, j1]))
     k = keep(co) if callable(keep) else keep
-    # depth within the part, scaled (a paper-thin tie made thicker)
-    deep = depth(co) if callable(depth) else depth
-    base = r - ((1 - u) * ((1 - v) * inner[i0, j0] + v * inner[i0, j1]) +
-                u * ((1 - v) * inner[i0 + 1, j0] + v * inner[i0 + 1, j1]))
-    nr = np.maximum(r + (move + base * (deep - 1)) * k, 1e-4)
+    nr = np.maximum(r + move * k, 1e-4)
     co = c + ax * t[:, None] + (np.cos(th) * nr)[:, None] * e1 + (np.sin(th) * nr)[:, None] * e2
     me.vertices.foreach_set('co', co.ravel())
     me.update()
+
+
+def untie(o, body, below, length):
+    """The tie as long as Tripo made it: `wear` squashes the whole part to the
+    collar's height, which left the tie short and stubby. Its length below the
+    collar is set back to `length` times the squashed one. (Smoothing its
+    surface was tried too: it bends the stripes, 2026-12-18.)"""
+    cy = body_axis(body, below)[1]
+    for v in o.data.vertices:
+        if v.co.z < below and v.co.y < cy:
+            v.co.z = below - (below - v.co.z) * length
+    o.data.update()
+
+
+def drape(o, body, below, gap, mode):
+    """A tie hanging below the collar (points under `below`), kept flat and
+    whole instead of wrapped: wrapped, it creased across its width and read as
+    paper (Álvaro, 2026-12-18). 'drape' bends it along the belly as one strip,
+    each height moved forward or back by the same amount; 'rigid' keeps it
+    straight, tilted to rest on the belly. Both blend into the knot above."""
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    co = np.zeros(len(o.data.vertices) * 3)
+    o.data.vertices.foreach_get('co', co)
+    co = co.reshape(-1, 3)
+    # the tie: in front, below the collar (the collar's back may dip that low too)
+    w = sm_array(below, below - 0.04, co[:, 2]) * (co[:, 1] < body_axis(body, below)[1])
+    tie = w > 0
+
+    def front(p):   # the body's front (smallest y) at each point's x, z
+        out = np.full(len(p), np.nan)
+        for i, (x, _, z) in enumerate(p):
+            hit = tree.ray_cast(Vector((x, -2, z)), Vector((0, 1, 0)), 4)
+            if hit[0] is not None:
+                out[i] = hit[0].y
+        return out
+
+    p = co[tie]
+    if mode == 'rigid':
+        pivot = np.array([0, p[:, 1][p[:, 2] > below - 0.05].mean(), below])
+        best = None
+        for deg in np.arange(-30, 31, 1.0):
+            a = math.radians(deg)
+            R = np.array([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]])
+            q = (p - pivot) @ R.T + pivot
+            room = front(q) - gap - q[:, 1]   # how far each point may move back
+            ok = np.isfinite(room)
+            dy = room[ok].min()
+            score = (room[ok] - dy).mean()   # how far the tie stands off the body
+            if best is None or score < best[0]:
+                best = (score, deg, R, dy)
+        _, deg, R, dy = best
+        q = (p - pivot) @ R.T + pivot + [0, dy, 0]
+        print('drape rigid', deg, 'deg, moved', round(dy, 4))
+    else:
+        room = front(p) - gap - p[:, 1]
+        zs = np.arange(p[:, 2].min(), p[:, 2].max() + 0.01, 0.01)
+        need = np.full(len(zs), np.nan)
+        bin_ = np.clip(((p[:, 2] - zs[0]) / 0.01).astype(int), 0, len(zs) - 1)
+        for i in range(len(zs)):
+            r = room[(bin_ == i) & np.isfinite(room)]
+            if len(r):
+                need[i] = r.min()
+        ok = np.isfinite(need)
+        need = np.interp(np.arange(len(zs)), np.flatnonzero(ok), need[ok])
+        for _ in range(6):   # bent smoothly along its length, never creased
+            need = np.convolve(np.pad(need, 2, mode='edge'), np.ones(5) / 5, 'valid')
+        # the smoothing lifts some points into the body: move it all out by that much
+        lift = np.interp(p[:, 2], zs, need)
+        dy = lift + min(0, (room - lift)[np.isfinite(room)].min())
+        q = p + np.c_[np.zeros(len(p)), dy, np.zeros(len(p))]
+        print('drape bent, moved', round(dy.min(), 4), round(dy.max(), 4))
+    co[tie] = p + (q - p) * w[tie, None]
+    o.data.vertices.foreach_set('co', co.ravel())
+    o.data.update()
 
 
 def body_axis(body, z):
@@ -420,19 +501,20 @@ def ears(o, body, size, at):
     o.data.update()
 
 
-def perch(o, body, size, toward, sink):
+def perch(o, body, size, toward, sink, lean=1.0):
     """Sit a small thing on the head where a line from the head's middle in
-    direction `toward` meets the surface, standing along the surface there,
-    sunk into it by `sink` of its height."""
+    direction `toward` meets the surface, sunk into it by `sink` of its height,
+    standing between straight up (`lean` 0) and along the surface (`lean` 1)."""
     from mathutils.bvhtree import BVHTree
     tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
     c = Vector(body_axis(body, 0.72))
     d = Vector(toward).normalized()
     hit, n, _, _ = tree.ray_cast(c + d * 2, -d, 2)
+    up = Vector((0, 0, 1)).lerp(n, lean).normalized()
     o.data.transform(Matrix.Scale(size, 4))
     lo, hi = bounds([o])
     o.data.transform(Matrix.Translation((0, 0, -lo.z - sink * (hi.z - lo.z))))
-    o.data.transform(Matrix.Translation(hit) @ n.to_track_quat('Z', 'Y').to_matrix().to_4x4())
+    o.data.transform(Matrix.Translation(hit) @ up.to_track_quat('Z', 'Y').to_matrix().to_4x4())
 
 
 def split_sleeves(p, g, lim):
@@ -532,16 +614,21 @@ def build(src, name):
             wear(p, body, o['top'], o['fit'], o.get('sz', 1.0), o.get('ring', 0.18), o.get('height'))
             bpy.context.view_layer.update()
             if 'hug' in o:
-                # a tie hanging below the collar is a thin sheet: made `tie` times deeper
+                # a tie hanging below the collar is not wrapped: `drape` hangs it
                 below = o['top'] - 0.07
-                deep = (lambda c, k=o['tie']: 1 + (k - 1) * sm_array(below, below - 0.03, c[:, 2])) if 'tie' in o else 1.0
-                hug(p, body, body_axis(body, 0.5), (0, 0, 1), gap=o['hug'], smooth=o.get('smooth', 2), depth=deep)
+                if 'tie' in o:
+                    untie(p, body, below, o.get('tie_len', 1.0))
+                cy = body_axis(body, below)[1]
+                keep = (lambda c: 1 - sm_array(below, below - 0.04, c[:, 2]) * (c[:, 1] < cy)) if 'tie' in o else 1.0
+                hug(p, body, body_axis(body, 0.5), (0, 0, 1), gap=o['hug'], smooth=o.get('smooth', 2), keep=keep)
+                if 'tie' in o:
+                    drape(p, body, below, o['hug'], o['tie'])
                 if 'sleeves' in o:
                     split_sleeves(p, g, o['sleeves'])
             else:
                 print('pushed', pname, push_out(p, body))
         elif kind == 'perch':
-            perch(p, body, o['size'], o['toward'], o['sink'])
+            perch(p, body, o['size'], o['toward'], o['sink'], o.get('lean', 1.0))
         elif kind == 'cap':
             cap(p, body, o['size'], o['at'], o['bottom'], o['turn'], o['spin'])
         elif kind == 'ears':
@@ -578,6 +665,9 @@ def build(src, name):
                 label(p, *lb)
             p.parent = arm
             p.matrix_world = W
+        if 'as' in o:   # one of several tries of the same part, e.g. bun--b
+            for q in [p] + [c for c in bpy.context.scene.objects if c.name.startswith(pname + '-sleeve')]:
+                q.name = q.name.replace(pname, o['as'], 1)
     return g
 
 

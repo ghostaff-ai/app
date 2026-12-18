@@ -260,3 +260,21 @@ filled `/tmp` and the export silently dropped every picture.
 The scarf then got the jacket's treatment (Álvaro, 2026-12-18: the jacket's
 smoothing was "perfect"): `smooth: 8` in its hug, and cut after fitting from the
 fine assembly (`NO_SHELL`) at 20,000 triangles. It is 0.7 MB.
+
+### Round 6: the tie hangs whole, the bun small and behind, every version side by side (2026-12-18)
+
+Álvaro: the tie still wasn't good, the bun still not placed as on Secretaría, and he
+wanted to see every version of each part.
+
+- **The tie is no longer wrapped.** Wrapped, it creased across its width, and
+  deepening it 2.5 times exaggerated those creases. Now the collar alone hugs
+  (`smooth: 8`, like the scarf); `untie` gives the tie back the length `wear`
+  squashed out of it (`tie_len`), and `drape` hangs it as one strip: `'drape'`
+  bends it along the belly, moving each height by the same amount across its
+  width; `'rigid'` keeps it straight and tilts it to rest on the belly.
+  Smoothing the tie's surface was tried and dropped: it bends the stripes.
+- **The bun** is smaller (0.19) and sits behind the crown, to the ghost's left,
+  leaning out with the surface, as Secretaría's does (measured on
+  `4-app/secretaria.glb`). `perch` takes `lean`: 0 stands it straight up.
+- **Tries of a part** are props with `'as': '<part>--<try>'` (agent
+  `creator-tries`); `light_agent.py` cuts each like its part.
