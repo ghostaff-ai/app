@@ -108,3 +108,101 @@ def bake_onto(high, low, TEX=2048):
     bake(normal, 'NORMAL', normal_space='TANGENT')
     for img in (colour, normal, shine):
         img.pack()
+
+
+def soften(low, rounds=8, dark=0.45, rings=3):
+    """Paint out the hard-edged highlights Tripo drew into a colour: the colour
+    at each point, smoothed over its neighbours on the surface (seams don't
+    break it, as they would in the picture), except near dark parts (the eyes),
+    which keep their picture. Rebakes the low part's own colour in place."""
+    import numpy as np
+    me = low.data
+    mat = me.materials[0]
+    nt = mat.node_tree
+    tc = next(n for n in nt.nodes if n.type == 'TEX_IMAGE' and n.image.name.endswith('-colour'))
+    img = tc.image
+    w, h = img.size
+    px = np.array(img.pixels[:]).reshape(h, w, 4)[:, :, :3]
+    nv = len(me.vertices)
+    uv = np.zeros(len(me.loops) * 2)
+    me.uv_layers.active.data.foreach_get('uv', uv)
+    uv = uv.reshape(-1, 2)
+    lv = np.zeros(len(me.loops), int)
+    me.loops.foreach_get('vertex_index', lv)
+    xi = np.clip((uv[:, 0] * w).astype(int), 0, w - 1)
+    yi = np.clip((uv[:, 1] * h).astype(int), 0, h - 1)
+    col = np.zeros((nv, 3))
+    cnt = np.zeros(nv)
+    np.add.at(col, lv, px[yi, xi])
+    np.add.at(cnt, lv, 1)
+    # points split on a texture seam (glTF splits them) are one point here
+    co = np.zeros(nv * 3)
+    me.vertices.foreach_get('co', co)
+    _, g = np.unique(np.round(co.reshape(-1, 3) * 1e5).astype(np.int64), axis=0, return_inverse=True)
+    g = g.ravel()
+    ng = g.max() + 1
+    gc = np.zeros((ng, 3))
+    gn = np.zeros(ng)
+    np.add.at(gc, g, col)
+    np.add.at(gn, g, cnt)
+    col = gc / np.maximum(gn, 1)[:, None]
+    ed = np.zeros(len(me.edges) * 2, int)
+    me.edges.foreach_get('vertices', ed)
+    ed = g[ed.reshape(-1, 2)]
+    ed = ed[ed[:, 0] != ed[:, 1]]
+    nv_all, nv = nv, ng
+
+    def spread(x):
+        s = np.zeros_like(x)
+        n = np.zeros(nv)
+        np.add.at(s, ed[:, 0], x[ed[:, 1]])
+        np.add.at(s, ed[:, 1], x[ed[:, 0]])
+        np.add.at(n, ed[:, 0], 1)
+        np.add.at(n, ed[:, 1], 1)
+        n = np.maximum(n, 1)
+        return s / (n[:, None] if x.ndim == 2 else n)
+
+    keep = (col.max(1) < dark).astype(float)
+    for _ in range(rings):
+        keep = np.maximum(keep, spread(keep))
+    soft = col.copy()
+    for _ in range(rounds):
+        soft = 0.5 * soft + 0.5 * spread(soft)
+    # the picture's values are sRGB; a colour attribute is linear
+    lin = np.where(soft <= 0.04045, soft / 12.92, ((soft + 0.055) / 1.055) ** 2.4)[g]
+    ca = me.color_attributes.new('soft', 'FLOAT_COLOR', 'POINT')
+    ca.data.foreach_set('color', np.c_[lin, np.ones(nv_all)].ravel())
+    ka = me.attributes.new('keep', 'FLOAT', 'POINT')
+    ka.data.foreach_set('value', keep[g])
+    # bake the blend into a new picture, then put it in the colour's place
+    out = bpy.data.images.new(img.name + '-soft', w, h, alpha=False)
+    outn = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
+    surface = outn.inputs['Surface'].links[0].from_socket
+    a_soft = nt.nodes.new('ShaderNodeAttribute'); a_soft.attribute_name = 'soft'
+    a_keep = nt.nodes.new('ShaderNodeAttribute'); a_keep.attribute_name = 'keep'
+    mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'
+    emit = nt.nodes.new('ShaderNodeEmission')
+    nt.links.new(a_keep.outputs['Fac'], mix.inputs['Factor'])
+    nt.links.new(a_soft.outputs['Color'], mix.inputs[6])
+    nt.links.new(tc.outputs['Color'], mix.inputs[7])
+    nt.links.new(mix.outputs[2], emit.inputs['Color'])
+    nt.links.new(emit.outputs['Emission'], outn.inputs['Surface'])
+    tgt = nt.nodes.new('ShaderNodeTexImage'); tgt.image = out
+    for n in nt.nodes:
+        n.select = False
+    tgt.select = True
+    nt.nodes.active = tgt
+    sc = bpy.context.scene
+    use_gpu(sc)
+    only(low)
+    sc.render.bake.use_selected_to_active = False
+    sc.render.bake.margin = 8
+    bpy.ops.object.bake(type='EMIT')
+    img.pixels = out.pixels[:]
+    img.pack()
+    nt.links.new(surface, outn.inputs['Surface'])
+    for n in (a_soft, a_keep, mix, emit, tgt):
+        nt.nodes.remove(n)
+    bpy.data.images.remove(out)
+    me.color_attributes.remove(me.color_attributes['soft'])
+    me.attributes.remove(me.attributes['keep'])

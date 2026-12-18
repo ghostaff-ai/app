@@ -88,15 +88,19 @@ AGENTS = {
     # The character creator's test (Álvaro, 2026-12-17): the base ghost with every
     # worn part at once, each its own node for the page to switch on and off. Only
     # worn things, no objects in the hands: those need hand poses and animation.
+    # Worn parts hug the body (`hug`) instead of being pushed out of it: pushing
+    # crushed them (2026-12-18). A jacket's sleeves hang from the arms, as
+    # jacket-sleeve_L and jacket-sleeve_R, so they swing with them.
     'creator': {
         'arms': [(0, 0), (0, 0)],
         'props': [
             ('put', 'bun', {'size': 0.24, 'at': (0.0, 0.04, 1.0), 'turn': (0, 0, 0)}),
-            ('put', 'beret', {'size': 0.44, 'at': (0.03, 0.02, 0.95), 'turn': (0, -12, 0)}),
-            ('wear', 'headphones', {'top': 0.6, 'fit': 0.98, 'sz': 0.7, 'ring': 1.0, 'turn': (-90, 0, 0)}),
-            ('wear', 'collar-tie', {'top': 0.63, 'fit': 1.0, 'sz': 0.6}),
-            ('wear', 'scarf', {'top': 0.62, 'fit': 1.0, 'sz': 0.8, 'ring': 0.4}),
-            ('wear', 'jacket', {'top': 0.6, 'fit': 1.08, 'sz': 1.0, 'ring': 0.3, 'sleeveless': 0.3}),
+            # drooping to one side, its band hugging the crown above the eyes
+            ('cap', 'beret', {'size': 0.5, 'at': (0.03, 0.04), 'bottom': 0.80, 'turn': (0, -8, 0), 'spin': 90}),
+            ('ears', 'headphones', {'size': 0.8, 'at': 0.70}),
+            ('wear', 'collar-tie', {'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006}),
+            ('wear', 'scarf', {'top': 0.6, 'fit': 1.0, 'sz': 0.8, 'ring': 0.4, 'hug': 0.006}),
+            ('wear', 'jacket', {'top': 0.62, 'fit': 1.08, 'sz': 1.0, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'sleeves': 0.3}),
         ],
     },
     'finanzas': {
@@ -279,6 +283,147 @@ def wear(o, body, top, fit, sz=1.0, ringfrac=0.18, height=None):
                      Matrix.Translation(Vector((-cx, -cy, -a[:, 2].max()))))
 
 
+def sm_array(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def hug(o, body, centre, axis, gap=0.006, keep=1.0, smooth=2, nth=72, nt=40):
+    """Wrap a worn part round the body. In cylinder coordinates about the line
+    through `centre` along `axis`, every point keeps its angle, its height and
+    its depth within the part, and the part's inner face moves onto the body's
+    surface plus `gap`. `keep` (a number, or a function of the points) says how
+    much each point follows: 0 leaves it where it is."""
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    c = np.array(centre, float)
+    ax = np.array(axis, float)
+    ax /= np.linalg.norm(ax)
+    ref = np.array([0, 0, 1.]) if abs(ax[2]) < 0.9 else np.array([0, -1., 0])
+    e1 = ref - ax * ax.dot(ref)
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(ax, e1)
+    me = o.data
+    co = np.zeros(len(me.vertices) * 3)
+    me.vertices.foreach_get('co', co)
+    co = co.reshape(-1, 3)
+    d = co - c
+    t, x, y = d @ ax, d @ e1, d @ e2
+    r = np.hypot(x, y)
+    th = np.arctan2(y, x)
+    t0, t1 = t.min(), t.max()
+    ti = np.clip(((t - t0) / (t1 - t0 + 1e-9) * nt).astype(int), 0, nt - 1)
+    hi = ((th + np.pi) / (2 * np.pi) * nth).astype(int) % nth
+    inner = np.full((nt, nth), np.inf)   # the part's inner face, per bin
+    np.minimum.at(inner, (ti, hi), r)
+    surf = np.full((nt, nth), np.inf)    # the body's outer surface, per bin
+    for i in range(nt):
+        p = c + ax * (t0 + (i + 0.5) / nt * (t1 - t0))
+        for j in range(nth):
+            a = -np.pi + (j + 0.5) / nth * 2 * np.pi
+            dv = np.cos(a) * e1 + np.sin(a) * e2
+            hit = tree.ray_cast(Vector(p + dv * 2), Vector(-dv), 2)
+            if hit[0] is not None:
+                surf[i, j] = 2 - hit[3]
+
+    def fill(g):   # empty bins take their neighbours' mean
+        g = g.copy()
+        for _ in range(200):
+            bad = ~np.isfinite(g)
+            if not bad.any():
+                break
+            s, k = np.zeros_like(g), np.zeros_like(g)
+            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                h = np.roll(np.roll(g, di, 0), dj, 1)
+                ok = np.isfinite(h)
+                ok[0 if di == 1 else -1, :] &= di == 0
+                s += np.where(ok, h, 0)
+                k += ok
+            new = bad & (k > 0)
+            g[new] = s[new] / k[new]
+        return g
+
+    def soften(g):
+        for _ in range(smooth):
+            g = (g + np.roll(g, 1, 1) + np.roll(g, -1, 1) +
+                 np.vstack([g[:1], g[:-1]]) + np.vstack([g[1:], g[-1:]])) / 5
+        return g
+
+    shift = soften(fill(surf)) + gap - soften(fill(inner))
+    k = keep(co) if callable(keep) else keep
+    nr = np.maximum(r + shift[ti, hi] * k, 1e-4)
+    co = c + ax * t[:, None] + (np.cos(th) * nr)[:, None] * e1 + (np.sin(th) * nr)[:, None] * e2
+    me.vertices.foreach_set('co', co.ravel())
+    me.update()
+
+
+def body_axis(body, z):
+    """Centre of the body's section at height z."""
+    x0, x1, y0, y1 = section(body, z)
+    return ((x0 + x1) / 2, (y0 + y1) / 2, z)
+
+
+def cap(o, body, size, at, bottom, turn, spin):
+    """A hat on the crown: turned, its lowest point at `bottom`, and its lower
+    part (the band) hugging the head while the top keeps its shape."""
+    o.data.transform(Euler([math.radians(x) for x in turn]).to_matrix().to_4x4() @
+                     Matrix.Rotation(math.radians(spin), 4, 'Z') @ Matrix.Scale(size, 4))
+    lo, hi = bounds([o])
+    o.data.transform(Matrix.Translation((at[0], at[1], bottom - lo.z)))
+    zb, zt = bottom, hi.z - lo.z + bottom
+    hug(o, body, body_axis(body, 0.9), (0, 0, 1), gap=0.004,
+        keep=lambda c: 1 - sm_array(zb + 0.02, zb + 0.45 * (zt - zb), c[:, 2]))
+
+
+def ears(o, body, size, at):
+    """Headphones: each cup moved sideways onto the head at height `at`, the
+    band brought down to rest on its top. Tripo's headphones are made for a
+    narrow, tall head; the ghost's is wide and low."""
+    a = np.array([v.co[:] for v in o.data.vertices])
+    z0, z1 = a[:, 2].min(), a[:, 2].max()
+    cup = a[a[:, 2] < z0 + 0.4 * (z1 - z0)]
+    cz = (cup[:, 2].min() + cup[:, 2].max()) / 2
+    cy = (cup[:, 1].min() + cup[:, 1].max()) / 2
+    x0, x1, y0, y1 = section(body, at)
+    hx, hy = (x0 + x1) / 2, (y0 + y1) / 2
+    in_r = cup[cup[:, 0] > 0][:, 0].min() * size
+    in_l = cup[cup[:, 0] < 0][:, 0].max() * size
+    co = (a - [0, cy, cz]) * size
+    d_r, d_l = (x1 - hx + 0.004) - in_r, (x0 - hx - 0.004) - in_l
+    co[:, 0] += np.where(co[:, 0] > 0, d_r, d_l) * sm_array(0, 0.08, np.abs(co[:, 0]))
+    co += [hx, hy, at]
+    top = (cup[:, 2].max() - cz) * size + at
+    under = co[np.abs(co[:, 0] - hx) < 0.03][:, 2].min()
+    head = max(v.co.z for v in body.data.vertices)
+    k = (head + 0.006 - top) / (under - top)
+    print('ears', round(size, 3), 'cups', round(in_l, 3), round(in_r, 3), 'head', round(x0, 3), round(x1, 3), 'band', round(top, 3), round(under, 3), round(k, 3))
+    w = sm_array(top - 0.05, top + 0.02, co[:, 2])
+    co[:, 2] += np.where(co[:, 2] > top - 0.05, (1 - k) * (top - co[:, 2]) * w, 0)
+    o.data.vertices.foreach_set('co', co.ravel())
+    o.data.update()
+
+
+def split_sleeves(p, g, lim):
+    """Sleeves (|x| > lim) as their own parts, hanging from the arms."""
+    for arm, side in (('arm_L', 1), ('arm_R', -1)):
+        s = p.copy()
+        s.data = p.data.copy()
+        bpy.context.scene.collection.objects.link(s)
+        b = bmesh.new()
+        b.from_mesh(s.data)
+        bmesh.ops.delete(b, geom=[f for f in b.faces if side * f.calc_center_median().x <= lim], context='FACES')
+        b.to_mesh(s.data)
+        b.free()
+        s.name = p.name + '-sleeve_' + arm[-1]
+        s.parent = g[arm]
+        s.matrix_parent_inverse = g[arm].matrix_world.inverted()
+    b = bmesh.new()
+    b.from_mesh(p.data)
+    bmesh.ops.delete(b, geom=[f for f in b.faces if abs(f.calc_center_median().x) > lim], context='FACES')
+    b.to_mesh(p.data)
+    b.free()
+
+
 def surface_y(body, x, z):
     """The front of the body at (x, z): the smallest y there."""
     a = np.array([v.co[:] for v in body.data.vertices])
@@ -354,7 +499,16 @@ def build(src, name):
                 p.data.transform(Euler([math.radians(x) for x in o['turn']]).to_matrix().to_4x4())
             wear(p, body, o['top'], o['fit'], o.get('sz', 1.0), o.get('ring', 0.18), o.get('height'))
             bpy.context.view_layer.update()
-            print('pushed', pname, push_out(p, body))
+            if 'hug' in o:
+                hug(p, body, body_axis(body, 0.5), (0, 0, 1), gap=o['hug'], smooth=o.get('smooth', 2))
+                if 'sleeves' in o:
+                    split_sleeves(p, g, o['sleeves'])
+            else:
+                print('pushed', pname, push_out(p, body))
+        elif kind == 'cap':
+            cap(p, body, o['size'], o['at'], o['bottom'], o['turn'], o['spin'])
+        elif kind == 'ears':
+            ears(p, body, o['size'], o['at'])
         elif kind == 'put':
             if 'keep_below' in o:
                 # Only the lower part (a badge's card, without its strap).

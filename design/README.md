@@ -224,3 +224,26 @@ COMPARE_REF_AS_IS=1 COMPARE_ONLY=body,arm_L,arm_R,beret blender -b -P design/ble
 
 Result: the base ghost with arms is 0.9 MB; each part adds 0.2-0.8 MB. Placement
 still to fix: the headphones sit over the cheeks and the beret low over the eyes.
+
+### Round 3: parts wrap the body, the line on the head gone (2026-12-18)
+
+Álvaro: the parts didn't fit (only the scarf, a bit), and the bare ghost had an
+awkward line on its head, like a reflection.
+
+- **Parts hug the body.** `assemble.py`'s `hug` replaces pushing points out of
+  the body, which crushed them: in cylinder coordinates round the body, each point
+  keeps its angle, height and depth within the part, and the part's inner face
+  lands on the body's surface plus a small gap. Collar, scarf and jacket use it;
+  the beret (`cap`) hugs only with its band, so its top keeps its shape.
+- **Headphones (`ears`)** are made for a narrow, tall head: each cup moves
+  sideways onto the head, and the band comes down to rest on top.
+- **The jacket keeps its sleeves**, split off as `jacket-sleeve_L` and
+  `jacket-sleeve_R` and hung from the arms, so they swing with them; the hands
+  come out of the cuffs.
+- **The line was a highlight Tripo painted** into the base ghost's colour, with a
+  hard edge. `shell.py`'s `soften` smooths the baked colour over the surface (not
+  the picture, whose seams would show), except round the eyes. Difference scores
+  against Tripo rise from about 1 to about 4 because of it, on purpose.
+
+Same three commands as round 2. Result: base 0.9 MB, jacket with sleeves 1.1 MB,
+other parts 0.2-0.4 MB.

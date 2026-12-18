@@ -19,7 +19,7 @@ Printed letters (label-*) are kept as they are.
 import bpy, bmesh, sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from normalise import only
-from shell import unwrap, bake_onto
+from shell import unwrap, bake_onto, soften
 
 # Triangles and texture size per part; anything not named gets DEFAULT.
 TRIS = {'body': (8000, 2048), 'arm_L': (1200, 1024), 'arm_R': (1200, 1024),
@@ -30,11 +30,15 @@ DEFAULT = (2000, 1024)
 # a beret's brim; headphones' rims)
 # come out smeared when baked, whatever the rays' reach: they are only cut,
 # keeping Tripo's own texture coordinates and picture (shrunk to their size).
-CUT_ONLY = {'collar-tie': 20000, 'scarf': 20000, 'jacket': 20000, 'beret': 20000, 'headphones': 20000}
+CUT_ONLY = {'collar-tie': 20000, 'scarf': 20000, 'jacket': 20000, 'beret': 20000, 'headphones': 20000,
+            'jacket-sleeve_L': 6000, 'jacket-sleeve_R': 6000}
 # Worn things that wrap the body (a jacket) are cut after being fitted, never
 # taken from the light assembly: cut first, too few points are pushed onto the
 # body and it shows through.
-NO_SHELL = {'jacket'}
+NO_SHELL = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R'}
+# Tripo paints highlights into the base ghost's colour, one with a hard edge
+# across the head that reads as a line (Álvaro, 2026-12-18): smoothed away.
+SOFTEN = {'body'}
 
 args = sys.argv[sys.argv.index('--') + 1:]
 src, out = args[:2]
@@ -90,6 +94,8 @@ for high in parts:
     else:
         unwrap(low)
         bake_onto(high, low, tex)
+        if name in SOFTEN:
+            soften(low)
     for child in list(high.children):   # labels, objects held by an arm
         mw = child.matrix_world.copy()
         child.parent = low

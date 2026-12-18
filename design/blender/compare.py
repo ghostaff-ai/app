@@ -57,7 +57,8 @@ def stage():
 
 
 # Only some parts, by node name (COMPARE_ONLY=body,arm_L,arm_R,beret): one worn
-# part at a time, on both the original and the copy. Their children stay.
+# part at a time, on both the original and the copy. Their printed labels stay;
+# another part hanging from a named one (a jacket's sleeve on an arm) goes unless named.
 ONLY = set(filter(None, os.environ.get('COMPARE_ONLY', '').split(',')))
 
 
@@ -65,7 +66,7 @@ def keep_only():
     if not ONLY:
         return
     for o in list(bpy.context.scene.objects):
-        if o.type == 'MESH' and o.name not in ONLY and not (o.parent and o.parent.name in ONLY):
+        if o.type == 'MESH' and o.name not in ONLY and not (o.parent and o.parent.name in ONLY and o.name.startswith('label-')):
             bpy.data.objects.remove(o)
 
 
