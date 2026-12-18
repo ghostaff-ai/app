@@ -1,8 +1,8 @@
 # A fourth tab: the company's roadmap and its tasks, filled from what people say, worked by people and ghosts
 
-**Priority:** medium — Jaime decided the shape (2026-12-18); it adds a tab to the three Álvaro set, so he has to agree first
-**Gate:** decision:Álvaro agrees to a fourth tab (three-tabs.md set three) and to the picks below (recheck 2026-12-22)
-**Next:** draw 2–3 versions of the tab (phone and desktop) as an artifact, with a seeded Ghostaff roadmap, for Jaime and Álvaro to pick from
+**Priority:** medium — Jaime decided the shape and Álvaro agreed to a fourth tab (2026-12-18)
+**Gate:** decision:Jaime or Álvaro picks A, B or C in [the mocks](https://claude.ai/artifact/FFg8auUzKfA9jhQXPYYnJL) and answers the open questions below (recheck 2026-12-22)
+**Next:** with the pick, move this plan to ready/ and write the record format for `tareas/` and `hitos/` beside `por-decidir/`
 
 **Goal:** Each space has a simple tab that shows what the company will do in the coming months (milestones) and what is being done now (tasks). Tasks are written by hand or proposed by Dirección from what people say. A task can be given to a person or to an agent, and an agent given one works on it.
 
@@ -22,8 +22,16 @@ What it is **not**: a Trello or Rally clone. No custom columns, sprints, story p
 
 1. **A task can be given to an agent**, which then works on it, not only to a person.
 2. **The roadmap is milestones that group tasks.** No separate «roadmap» object.
-3. **It is a fourth tab**, simple but useful: a view of the months ahead, plus the map of tasks. This changes [three-tabs.md](../ongoing/three-tabs.md) (Álvaro, 2026-11-23), hence the gate.
+3. **It is a fourth tab**, simple but useful: a view of the months ahead, plus the map of tasks. This changes [three-tabs.md](../ongoing/three-tabs.md) (Álvaro, 2026-11-23); Álvaro agreed on 2026-12-18. In the mocks it is third: Equipo · Decisiones · Plan · Empresa.
 4. **Dirección proposes and does not create.** A task it gets from a voice note or a chat is a proposal that a person accepts with one tap. An «igual deberíamos…» is not a task, and a board full of noise stops being read. Each proposal links to what it came from (the voice note or the message), as the business brain links every answer to its source ([business-brain.md](../ongoing/business-brain.md)).
+
+## Mocks (2026-12-18)
+
+[Ghostaff: la pestaña Plan, opciones](https://claude.ai/artifact/FFg8auUzKfA9jhQXPYYnJL), with made-up Ghostaff data:
+
+- **Three shapes of the tab.** A: the months on a strip on top, then Dirección's proposals, then «Ahora» (my pick). B: one milestone per month down a timeline, this month's open with its tasks. C: a board by state (Por hacer · En marcha · Hechas) filtered by milestone, proposals as dashed cards.
+- **Five states, drawn on A:** the first day (empty: tell Dirección by voice, bring from Trello, write a milestone); reviewing what Dirección got from a voice note (the transcript with what it picked out highlighted, a vague «igual deberíamos…» left unticked); a milestone open (progress, why, where it came from, a line from Dirección on whether it gets there); an agent's task that waits on a decision (the decision in place, what it has done); a new task (the owner can be a person or a ghost, and a ghost starts on save).
+- **The desktop:** the six months across, the board below, the proposals on the side.
 
 ## Words
 
