@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-18): «the app feels slow in many points … the chat messages take too much time to load»
 **Gate:** none — technical; agents decide
-**Next:** PR 2 (the app keeps what it read on the device) lands; then step 3, the timings in the app
+**Next:** step 3, the timings in the app. PR 1 (#334) and PR 2 (#335) landed on 2026-12-18
 
 ## What was measured (2026-12-18)
 
