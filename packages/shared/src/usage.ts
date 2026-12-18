@@ -40,6 +40,18 @@ export const USAGE_SCREENS = [
 export type UsageScreen = (typeof USAGE_SCREENS)[number];
 
 /**
+ * How long a person waited for something to show (app-speed.md, step 3), in steps a person feels rather than in
+ * milliseconds: at once, a moment, noticeable, slow, too slow. `left` is going away before it showed.
+ */
+export const USAGE_WAITS = ['under_300ms', 'under_1s', 'under_3s', 'under_10s', 'over_10s', 'left'] as const;
+export type UsageWait = (typeof USAGE_WAITS)[number];
+
+/** The step a wait of `ms` milliseconds falls in. */
+export function waitOf(ms: number): Exclude<UsageWait, 'left'> {
+  return ms < 300 ? 'under_300ms' : ms < 1000 ? 'under_1s' : ms < 3000 ? 'under_3s' : ms < 10_000 ? 'under_10s' : 'over_10s';
+}
+
+/**
  * Every event the app may record, with the attributes each carries and the values each may take, and since when it is
  * counted: before that day there is no data, which is not the same as nobody doing it. The database takes a `*_viewed`
  * once a minute for the same person and values, and every other event each time.
@@ -57,6 +69,14 @@ export const USAGE_EVENTS = {
   widget_moved: { move: ['archive', 'restore'] },
   /** Since 2026-12-18. A choice in Equipo's filters (agents-under-agents.md, decision 11): which pills earn the row. */
   team_filtered: { filter: ['mine', 'all', 'waiting', 'working', 'unread', 'failing', 'quiet', 'person', 'area', 'clear'] },
+  /**
+   * The two about speed, since 2026-12-18 (app-speed.md, step 3). A screen showed its spinner, for this long; a
+   * screen that showed what it had at once records nothing, so the share of its visits that waited is this over
+   * `screen_viewed`.
+   */
+  screen_waited: { screen: USAGE_SCREENS, wait: USAGE_WAITS },
+  /** The app opened on a signed-in person's screens, this long after it started. */
+  app_opened: { wait: USAGE_WAITS },
 } as const satisfies Record<string, Record<string, readonly string[]>>;
 export type UsageEvent = keyof typeof USAGE_EVENTS;
 /** The attributes an event carries. */

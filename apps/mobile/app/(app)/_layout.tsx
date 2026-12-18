@@ -9,6 +9,7 @@ import { Sidebar } from '@/components/Sidebar';
 import { Button, Loading, Notice } from '@/components/ui';
 import { hasAiAccount } from '@/lib/connections';
 import { useConnections } from '@/lib/hooks/useConnections';
+import { useLaunchTiming } from '@/lib/waits';
 import { useCountScreens } from '@/lib/hooks/useCountScreens';
 import { useIsDesktop } from '@/lib/layout';
 import { headerFor } from '@/lib/header';
@@ -63,6 +64,8 @@ export default function AppLayout() {
   useOpenPushTap(!waiting && !error && inOrg && !needsAi);
   // Usage data (usage-data.md): a visit to a screen of the organisation, once past the way in.
   useCountScreens(!waiting && !error && inOrg && !needsAi ? (org.active?.id ?? null) : null);
+  // How long the app took to open on the person's screens (app-speed.md, step 3).
+  useLaunchTiming(!waiting && !error && inOrg && !needsAi, org.active?.id ?? null);
 
   if (waiting) return <Loading />;
   if (error)

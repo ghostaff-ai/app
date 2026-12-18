@@ -7,6 +7,7 @@ import { Button, EmptyState, ListRow, Loading, Notice, RowIcon, ScreenTitle } fr
 import { memoryDay, useRecordFolder } from '@/lib/hooks/useMemory';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
+import { usePullRefresh } from '@/lib/hooks/usePullRefresh';
 
 // A folder of the whole record, read-only (agent-memory.md decisions 10 and 13): its subfolders, then
 // its files, as the agents read them. A folder opens the next level; a file opens on its own screen.
@@ -21,6 +22,7 @@ export function RecordFolderView({ folder }: { folder: string | null }): ReactNo
   const desktop = useIsDesktop();
   const { active } = useActiveOrg();
   const { entries, loading, error, reload } = useRecordFolder(active?.id ?? null, folder);
+  const pull = usePullRefresh(reload);
   const title = folder ? folder.slice(0, -1).split('/').pop()! : 'Todos los archivos';
 
   if (folder === null) return <Notice icon={WarningCircle} title="Esta carpeta no está en el registro" />;
@@ -42,7 +44,7 @@ export function RecordFolderView({ folder }: { folder: string | null }): ReactNo
       contentInsetAdjustmentBehavior="automatic"
       data={entries}
       keyExtractor={(e) => `${e.folder ? 'd' : 'f'}:${e.name}`}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
+      refreshControl={<RefreshControl {...pull} />}
       ListHeaderComponent={
         <View className="mb-3">
           <ScreenTitle subtitle={folder ? folder.slice(0, -1).split('/').join(' › ') : 'Lo que leen los agentes, solo para mirar'}>{title}</ScreenTitle>

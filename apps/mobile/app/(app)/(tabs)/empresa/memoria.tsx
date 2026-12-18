@@ -10,6 +10,7 @@ import { memoryDay, useAskCerebro, useCerebro, useKeyKnowledge } from '@/lib/hoo
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useTabStackScreenTop } from '@/lib/tabs';
+import { usePullRefresh } from '@/lib/hooks/usePullRefresh';
 
 // «Cerebro», in Empresa (agent-memory.md decisions 9–13): how much the organisation's record holds,
 // what the memory learned last (the organisation's notes and every agent's, lessons included), and
@@ -28,6 +29,7 @@ export default function Cerebro() {
   const top = useTabStackScreenTop();
   const desktop = useIsDesktop();
   const { home, loading, error, reload } = useCerebro(active?.id ?? null);
+  const pull = usePullRefresh(reload);
   const asking = useAskCerebro(active?.id ?? null);
   const keys = useKeyKnowledge(active?.id ?? null);
   const [question, setQuestion] = useState('');
@@ -75,7 +77,7 @@ export default function Cerebro() {
         alignSelf: 'center',
       }}
       contentInsetAdjustmentBehavior="automatic"
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
+      refreshControl={<RefreshControl {...pull} />}
     >
       <ScreenTitle subtitle={active ? `Lo que tu equipo sabe de ${active.name}` : undefined}>Cerebro</ScreenTitle>
       <View className="mt-3" testID="cerebro-summary">

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { USAGE_EVENTS, USAGE_SCREENS, usageScreenOf } from '../src';
+import { USAGE_EVENTS, USAGE_SCREENS, usageScreenOf, waitOf } from '../src';
 import { trackEvent } from '../src/services';
 
 describe('the screen a path is', () => {
@@ -53,5 +53,17 @@ describe('the catalog', () => {
       expect(Object.keys(attrs).length).toBeLessThanOrEqual(4);
       for (const [key, values] of Object.entries(attrs)) for (const v of [key, ...values]) expect(v).toMatch(id);
     }
+  });
+});
+
+describe('how long a wait was', () => {
+  it('falls in the step a person feels, each boundary in the step above', () => {
+    expect(waitOf(0)).toBe('under_300ms');
+    expect(waitOf(299)).toBe('under_300ms');
+    expect(waitOf(300)).toBe('under_1s');
+    expect(waitOf(999)).toBe('under_1s');
+    expect(waitOf(1000)).toBe('under_3s');
+    expect(waitOf(3000)).toBe('under_10s');
+    expect(waitOf(10_000)).toBe('over_10s');
   });
 });

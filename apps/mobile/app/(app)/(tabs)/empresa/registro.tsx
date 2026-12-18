@@ -8,6 +8,7 @@ import { useDecided } from '@/lib/hooks/useDecisions';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useTabStackScreenTop } from '@/lib/tabs';
+import { usePullRefresh } from '@/lib/hooks/usePullRefresh';
 
 // Registro, in Empresa (three-tabs.md, decision 1): what the organisation has
 // decided, newest first, each with who answered. The first piece of the record the app shows; the rest of it (the
@@ -18,6 +19,7 @@ export default function Registro() {
   const top = useTabStackScreenTop();
   const desktop = useIsDesktop();
   const { decisions, loading, error, reload } = useDecided(active?.id ?? null);
+  const pull = usePullRefresh(reload);
 
   useFocusEffect(useCallback(() => void reload(), [reload]));
 
@@ -38,7 +40,7 @@ export default function Registro() {
       contentInsetAdjustmentBehavior="automatic"
       data={decisions}
       keyExtractor={(d) => d.id}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void reload()} />}
+      refreshControl={<RefreshControl {...pull} />}
       ListHeaderComponent={
         <View className="mb-3">
           <ScreenTitle subtitle="Lo decidido, lo último primero.">
