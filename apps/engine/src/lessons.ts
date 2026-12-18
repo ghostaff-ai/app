@@ -17,7 +17,7 @@
 import { LESSONS_FILE, MAX_LESSON_CHARS, MAX_LESSONS } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ChatDeps } from './chat';
-import { type ContextStore, writeOnce } from './context';
+import { type ContextStore, jsonIn, writeOnce } from './context';
 import { log, nameOnly, redact } from './log';
 import { commitMemory, madridDay, type MemoryDeps, type MemoryPlace, placeDir, placeLink, shownPath } from './memory';
 import type { RecordRepo } from './recordSync';
@@ -235,19 +235,6 @@ function refusedText(text: string): NoLesson | null {
   if (/contraseñ|password|passphrase|api[ _-]?key|(?<!\p{L})(?:pin|clave|token)(?!\p{L})\s*(?:es|:|=)/iu.test(text) || redact(text) !== text) return 'secret';
   if (/[<>`[\]{}|@\p{C}]|\*\*|__|^\s*(?:#|[-*+]\s|\d+[.)]\s)/u.test(text)) return 'markup';
   return null;
-}
-
-/** The object in a model's answer, alone or inside a code block; null when there is none. */
-function jsonIn(text: string): Record<string, unknown> | null {
-  const from = text.indexOf('{');
-  const to = text.lastIndexOf('}');
-  if (from < 0 || to < from) return null;
-  try {
-    const v: unknown = JSON.parse(text.slice(from, to + 1));
-    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
 }
 
 /**

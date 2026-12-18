@@ -103,7 +103,7 @@ export interface PlanStore {
 type Store = PlanStore & Pick<RecordSyncStore, 'agents'>;
 
 /** A name as two people may write it: accents, case and spaces aside. */
-const fold = (s: string) =>
+export const fold = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -794,14 +794,33 @@ export async function setMilestoneNote(deps: PlanDeps, repo: RecordRepo, author:
   });
 }
 
-/** An agent changes a task of its own (`actualizar_tarea`): its state, and its notes. Never a proposal, never another's. */
-export async function updateOwnTask(deps: PlanDeps, repo: RecordRepo, author: AgentAuthor, id: string, change: { state?: PlanState; notes?: string | null }): Promise<void> {
+/**
+ * An agent changes a task of its own (`actualizar_tarea`): its state, and its notes, whole (`notes`) or a line added
+ * at their end, dated (`addNote`). Never a proposal, never another's.
+ */
+export async function updateOwnTask(
+  deps: PlanDeps,
+  repo: RecordRepo,
+  author: AgentAuthor,
+  id: string,
+  change: { state?: PlanState; notes?: string | null; addNote?: string },
+): Promise<void> {
   planId(id, 'task');
   await commitPlan(deps, repo, author.orgId, async (at) => {
     const { raw, task } = await taskAt(at, id);
     if (task.owner?.kind !== 'agent' || task.owner.slug !== author.slug) throw new PlanRefusal(403, 'not_yours', `«${task.title}» no es una tarea tuya.`);
     if (task.proposal) throw new PlanRefusal(409, 'proposal', `«${task.title}» aún es una propuesta: espera a que una persona la acepte.`);
-    const next: PlanTaskFileChange = { notes: change.notes, ...stateChange(task, change.state, today(deps)) };
+    const day = today(deps);
+    let notes = change.notes;
+    const added = change.addNote ? oneLine(change.addNote) : '';
+    if (added) {
+      const before = (notes === undefined ? task.notes : notes)?.trimEnd() ?? '';
+      notes = `${before ? `${before}\n` : ''}${day}: ${added}`;
+      if (notes.length > PLAN_LIMITS.notes) {
+        throw new PlanRefusal(400, 'notes_full', `Las notas de «${task.title}» pasarían de ${PLAN_LIMITS.notes} caracteres: reescríbelas enteras, más cortas, con \`notas\`.`);
+      }
+    }
+    const next: PlanTaskFileChange = { notes, ...stateChange(task, change.state, day) };
     if (!putChanged(at, 'task', id, raw, written(`«${task.title}»`, () => writePlanTask(raw, next)), readPlanTask)) return { message: '', result: undefined };
     return { message: `plan: ${author.name} ${next.state ? `mueve «${task.title}» a ${ESTADO_WORDS[next.state]}` : `apunta en «${task.title}»`}`, result: undefined };
   });

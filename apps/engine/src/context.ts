@@ -271,6 +271,19 @@ export async function writeOnce(
   return '';
 }
 
+/** The object in a model's answer to writeOnce, alone or inside a code block; null when there is none. */
+export function jsonIn(text: string): Record<string, unknown> | null {
+  const from = text.indexOf('{');
+  const to = text.lastIndexOf('}');
+  if (from < 0 || to < from) return null;
+  try {
+    const v: unknown = JSON.parse(text.slice(from, to + 1));
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The tool an agent searches its conversation with. */
 export const CONVERSATION_TOOL = 'conversation_search';
 const MAX_FOUND = 20;

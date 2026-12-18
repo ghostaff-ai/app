@@ -54,6 +54,7 @@ import { type EpisodeStore, episodeLines, episodeTools } from './episodes';
 import { type CoverStore, coverLines, coverTools } from './covers';
 import { type ImageDeps, imageLines, imageTools } from './images';
 import { type CollectionDeps, collectionLines, collectionTools } from './collections';
+import { type AgentPlanDeps, planToolLines, planTools, readPlanBlock } from './planTools';
 import { givenByPerson, READ_LINK } from './links';
 import { type Interview, interviewNote, type InterviewStore, interviewTools, openingTurn, QUICK_TOOL, quickReplies } from './interview';
 import { log, nameOnly } from './log';
@@ -331,6 +332,8 @@ export interface ChatDeps {
   trays?: TrayDeps;
   /** Each agent's collections, in the same record (collections.ts, sede-and-trays.md); needs `memory`'s record. */
   collections?: CollectionDeps;
+  /** The organisation's plan (planTools.ts, roadmap.md): every agent reads it in its turn, and changes it with its tools in `memory`'s record. */
+  plan?: AgentPlanDeps;
   /** The programmes agents publish in Escuchar (episodes.ts, escuchar.md). */
   episodes?: EpisodeStore;
   /** Generated images (images.ts, agent-images.md): the cap, the makers, the chat. */
@@ -606,6 +609,10 @@ export function systemPrompt(
     covers?: boolean;
     /** It may generate images (images.ts). */
     images?: boolean;
+    /** It changes the plan with its tools (planTools.ts); `main`, the main agent, also writes its line on a milestone. */
+    planTools?: 'agent' | 'main';
+    /** The plan as it reads it (planTools.ts planBlock), after its memory: it changes as the board does. */
+    plan?: string;
     /** The organisation's memory as `companyMemoryLines` gives it (memory.ts); near the end, so the rest stays cached when it changes. */
     companyMemory?: string[];
     /** The agent's own store as `ownMemoryLines` gives it (memory.ts); last, so the rest stays the same when it changes. */
@@ -666,6 +673,7 @@ export function systemPrompt(
     ...(opts.episodes ? episodeLines() : []),
     ...(opts.covers ? coverLines() : []),
     ...(opts.images ? imageLines() : []),
+    ...(opts.planTools ? planToolLines((tool) => tool, opts.planTools === 'main') : []),
     'No inventes datos de la organización. Si no sabes algo, pregúntalo.',
     opts.canDecide
       ? `Cuando algo sea de una persona decidirlo (dinero, algo que se publica, un cliente, un cambio de plan), pídeselo con ${DECISION_TOOL} en vez de preguntarlo en el texto, y no actúes hasta que conteste. Lo que ya respondió no lo vuelvas a preguntar. Si te escriben sobre una decisión tuya sin responder y lo que dicen la deja mal planteada o innecesaria, retírala con ${WITHDRAW_TOOL} y, si aún tienen que decidir algo, pide la nueva.`
@@ -674,6 +682,7 @@ export function systemPrompt(
     opts.heard ?? '',
     ...(opts.memory && opts.companyMemory ? opts.companyMemory : []),
     ...(opts.ownMemory ? [...OWN_MEMORY_LINES, ...opts.ownMemory] : []),
+    opts.plan ?? '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -1481,6 +1490,10 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     if (deps.collections && record && who.slug) {
       mine = mergeTools(mine, collectionTools(deps.collections, record, { orgId, agentId: who.id, agentName: who.name, slug: who.slug, userId }));
     }
+    // The plan (roadmap.md, PR 3): every agent reads where it stands; one with a folder proposes to it and moves its own tasks.
+    const planBlock = deps.plan ? await readPlanBlock(deps.plan, orgId, who.id) : '';
+    const plans = !!deps.plan && !!record && !!who.slug;
+    if (deps.plan && record && who.slug) mine = mergeTools(mine, planTools(deps.plan, record, { orgId, agentId: who.id, slug: who.slug, name: who.name }, isMainAgent(who)));
     // Its programmes in Escuchar (escuchar.md): it publishes audios already in its chat as an episode.
     if (deps.episodes) mine = mergeTools(mine, episodeTools(deps.episodes, who));
     const covers = !!deps.episodes && !!deps.covers;
@@ -1514,6 +1527,8 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       episodes: !!deps.episodes,
       covers,
       images,
+      ...(plans ? { planTools: isMainAgent(who) ? ('main' as const) : ('agent' as const) } : {}),
+      plan: planBlock,
       autonomy: await readAutonomy(deps.autonomy, who.id),
       quick: interviewing,
       ways: proposing,

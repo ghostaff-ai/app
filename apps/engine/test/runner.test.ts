@@ -8,6 +8,9 @@ import type { CloudIdentity } from '../src/cloudAccounts';
 import type { AiUse, ChatAgent, ChatDeps, ChatStore, ChatThreadHead, Writer } from '../src/chat';
 import { DEEP_TOOL } from '../src/delegation';
 import type { MemoryDeps, MemoryFile, MemoryPlace } from '../src/memory';
+import { projectPlan } from '../src/plan';
+import { fakeRepo } from './fakeMemory';
+import { fakePlanStore } from './fixtures/fakePlan';
 import { PING_LINE } from '../src/ping';
 import type { RecordRepo } from '../src/recordSync';
 import { EPISODE_TYPE, imageSize, looksLike, type OutboxFileItem, type OutboxItem, outboxName, type RunOutboxStore } from '../src/runOutbox';
@@ -2998,6 +3001,29 @@ describe('the connected accounts’ tools in a run (wearables.md, phase 3)', () 
     const out = await (await t.post(`/runs/${run}/tools/call`, RUNNER, { nonce, name: 'generar_imagen', input: { descripcion: 'Portada', titulo: 'Portada' }, files: true })).json();
     expect(out).toMatchObject({ isError: false, file: { name: 'Portada.png', base64: 'iVBORw==' } });
     expect(claims).toEqual([`${ORG}:${LEGAL}`]);
+  });
+
+  it('gives a run of an agent with a folder the plan: what it holds in its prompt, and its tools', async () => {
+    const { t, run, nonce } = await withTools();
+    const r = fakeRepo({ 'plan/tareas/contrato.yaml': 'titulo: Revisar el contrato\nestado: por-hacer\nquien: { agente: legal }\n' });
+    const db = fakePlanStore([{ id: LEGAL, slug: 'legal', name: 'Legal', ghost: 'base' }], []);
+    await projectPlan(db.store, r.repo, ORG, 'x');
+    const agent = t.chatDeps.chat.agent;
+    t.chatDeps.chat.agent = async (id) => {
+      const a = await agent(id);
+      return a && a.id === LEGAL ? { ...a, slug: 'legal' } : a;
+    };
+    const memoryStore = { memoryIndex: async () => [], memory: async () => null, latestMemory: async () => [], searchMemory: async () => [], saveMemory: async () => {}, forgetMemory: async () => {} };
+    Object.assign(t.chatDeps, { plan: { store: db.store, read: db.read }, memory: { store: memoryStore, repoFor: async () => r.repo, memberName: async () => null } });
+    const s = await (await t.fetchSpec(run, nonce)).json();
+    expect(s.accountTools).toBe(true);
+    expect(s.prompt).toContain('- [contrato] «Revisar el contrato»: por hacer.');
+    expect(s.prompt).toContain('`mcp__ghostaff__actualizar_tarea`');
+    const list = await (await t.post(`/runs/${run}/tools`, RUNNER, { nonce })).json();
+    expect(list.tools.map((x: { name: string }) => x.name)).toEqual(expect.arrayContaining(['proponer_plan', 'actualizar_tarea']));
+    const out = await (await t.post(`/runs/${run}/tools/call`, RUNNER, { nonce, name: 'actualizar_tarea', input: { tarea: 'contrato', estado: 'hecha' } })).json();
+    expect(out).toEqual({ content: 'Guardado en la tarea contrato: hecha.', isError: false });
+    expect(r.state.files['plan/tareas/contrato.yaml']).toContain('estado: hecha');
   });
 
   it('refuses a tool that writes, an account its agent may not use, and a tool that does not exist, running none', async () => {

@@ -18,6 +18,9 @@
 //
 // And the CI its agent may start (ci.ts, agents.repos `ci`): the one thing a run changes outside, allowed by the
 // agent's row instead of an approval each time.
+//
+// And the plan's (planTools.ts, roadmap.md PR 3): proposals a person accepts, and its own tasks moved. They change
+// nothing outside Ghostaff; every run of an agent with a folder has them while the organisation's record is reached.
 
 import { ciTools, mayStartCi } from './ci';
 import { coverLines, coverTools } from './covers';
@@ -27,6 +30,8 @@ import type { ChatAgent, ChatDeps } from './chat';
 import { checkRunner, madridDayStart, nonceMatches } from './runner';
 import type { JobDeps, RunRecord } from './jobs';
 import { log, nameOnly } from './log';
+import { isMainAgent } from '@ghostaff/shared/services';
+import { planToolLines, planTools } from './planTools';
 import { type AgentTools, financeTools, mergeAll, NO_TOOLS, restrictTo, type ToolOutcome, type ToolSpec } from './tools';
 import { WAIT_TOOL, type WaitStore, waitTools } from './waits';
 
@@ -115,10 +120,24 @@ async function toolsOfRun(chat: ChatDeps, deps: JobDeps, run: RunRecord, agent: 
   const images = chat.images && files ? runImageTools(chat.images, agent, run.id) : NO_TOOLS;
   // Its programmes' covers (covers.ts): a run publishes episodes through its outbox, and sets a cover here.
   const covers = chat.covers ? coverTools(chat.covers, agent) : NO_TOOLS;
-  const tools = mergeAll(accounts, waits ? waitTools(waits, agent.id, repos.map((r) => r.repo), nowOf, madridDayStart) : NO_TOOLS, ci, images, covers);
-  if (!accountsRead && !waits && !ci.specs.length && !images.specs.length && !covers.specs.length) throw new Error('the run’s tools could not be read');
-  if (accountsRead && reposRead) kept.set(key, { tools, at: now });
+  // The plan's; not reaching the record leaves it without them, and it is asked again next call.
+  let planRead = true;
+  const plan = await runPlanTools(chat, agent).catch((e: unknown) => {
+    log.error('engine.run.tools.plan.failed', { run: run.id, error: nameOnly(e) });
+    planRead = false;
+    return NO_TOOLS;
+  });
+  const tools = mergeAll(accounts, waits ? waitTools(waits, agent.id, repos.map((r) => r.repo), nowOf, madridDayStart) : NO_TOOLS, ci, images, covers, plan);
+  if (!accountsRead && !waits && !ci.specs.length && !images.specs.length && !covers.specs.length && !plan.specs.length) throw new Error('the run’s tools could not be read');
+  if (accountsRead && reposRead && planRead) kept.set(key, { tools, at: now });
   return tools;
+}
+
+/** The plan's tools for a run of `agent` (planTools.ts): none without the plan, a folder or a record this engine reaches. */
+async function runPlanTools(chat: ChatDeps, agent: ChatAgent): Promise<AgentTools> {
+  if (!chat.plan || !chat.memory || !agent.slug) return NO_TOOLS;
+  const repo = await chat.memory.repoFor(agent.orgId);
+  return repo ? planTools(chat.plan, repo, { orgId: agent.orgId, agentId: agent.id, slug: agent.slug, name: agent.name }, isMainAgent(agent)) : NO_TOOLS;
 }
 
 /** The run behind a call, checked: our runner, the run's nonce, still working with its spec, its agent still in its organisation. */
@@ -191,6 +210,8 @@ export async function runToolsLine(chat: ChatDeps, agent: ChatAgent, waits = fal
   }
   const images = chat.images ? `${imageLines().join(' ')} La imagen generada te llega como archivo (\`mcp__ghostaff__generar_imagen\`); un collage lo haces tú con chromium, como dice el skill \`diseno\`.` : null;
   const covers = chat.covers ? `${coverLines().join(' ')} (\`mcp__ghostaff__poner_portada\`; la imagen se pone en tu chat copiándola a ~/outbox/, y en un trabajo la pides en \`por-decidir/\` con el mismo \`medios\`.)` : null;
-  const lines = [accounts, waits ? WAIT_LINE : null, ci, images, covers].filter((l): l is string => l !== null);
+  // The same condition as its tools (runPlanTools); the record a run works in is always there by now.
+  const plan = chat.plan && chat.memory && agent.slug ? planToolLines((tool) => `\`mcp__ghostaff__${tool}\``, isMainAgent(agent)).join(' ') : null;
+  const lines = [accounts, waits ? WAIT_LINE : null, ci, images, covers, plan].filter((l): l is string => l !== null);
   return lines.length ? lines.join('\n') : null;
 }
