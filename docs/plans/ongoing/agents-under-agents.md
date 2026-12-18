@@ -55,7 +55,7 @@ Fifteen agents become nine cards in Equipo, three helpers and one skill. Álvaro
 2. **Equipo's filters**: the pills and the sheet, helpers out of the list, a helper's question on its boss's card; `teamCards` filters; the Maestro flow of Equipo.
 3. **The sheet's «A su cargo»** and «Responde ante» choosing an agent; the desktop tree.
 4. **The rule where agents are made, and Dirección's `team_shape`** (decision 12): the builder and the main agent propose a skill first; the monthly duty in `apps/engine/src/teamReview.ts` beside `team_daily` and `team_weekly`, with what it reads added to its report, and a decision that draws the team before and after.
-- [x] Órdago on the beta (2026-12-17): Correo under Dirección, SEO under Orgánico and Releaser under Desarrollo, set with `db-admin.sh beta PATCH` once slice 1's review was deployed; `agents_chain_guard` accepted all three, so the person at the top can talk in each. Secretaría is deleted and La Mesa merged into Productor and deleted on 2026-12-18, once its episodes were in the programme (escuchar.md).
+- [x] Órdago on the beta (2026-12-17): Correo under Dirección, SEO under Orgánico and Releaser under Desarrollo, set with `db-admin.sh beta PATCH` once slice 1's review was deployed; `agents_chain_guard` accepted all three, so the person at the top can talk in each. Secretaría is deleted and La Mesa merged into Productor and deleted on 2026-12-18, once its episodes were in the programme ([escuchar](../../decisions/escuchar.md)).
 
 ## Known gaps
 

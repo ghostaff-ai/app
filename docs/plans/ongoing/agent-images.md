@@ -4,7 +4,7 @@
 **Gate:** none
 **Next:** slice 3's app part (the cover on Escuchar's rows and page)
 
-Álvaro, 2026-12-18, after the Escuchar design ([escuchar.md](escuchar.md)): a programme needs a cover, and agents can't make images. He asked whether a designer agent is needed. What exists: runner agents have chromium and ffmpeg (`apps/runner/Dockerfile`), so a run can already lay out a page and save it as a PNG through the outbox. There is no way to find the organisation's pictures as such, no guidance for a good cover, and no image generation at all.
+Álvaro, 2026-12-18, after the Escuchar design ([the Escuchar decision](../../decisions/escuchar.md)): a programme needs a cover, and agents can't make images. He asked whether a designer agent is needed. What exists: runner agents have chromium and ffmpeg (`apps/runner/Dockerfile`), so a run can already lay out a page and save it as a PNG through the outbox. There is no way to find the organisation's pictures as such, no guidance for a good cover, and no image generation at all.
 
 ## Decisions (Álvaro, 2026-12-18: «go with ur picks»)
 
