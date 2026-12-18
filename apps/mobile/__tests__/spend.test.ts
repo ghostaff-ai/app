@@ -1,6 +1,6 @@
 import type { AiUsageDay, Connection } from '@ghostaff/shared';
 import { shades } from '@/lib/palette';
-import { modelName, spendAt, sweep } from '@/lib/spend';
+import { modelName, monthsOf, periodWords, spendAt, sweep } from '@/lib/spend';
 
 const row = (p: Partial<AiUsageDay>): AiUsageDay => ({
   connectionId: 'key',
@@ -16,7 +16,7 @@ const row = (p: Partial<AiUsageDay>): AiUsageDay => ({
 });
 const agents = [1, 2, 3, 4, 5, 6].map((n) => ({ id: `a${n}`, name: `Agente ${n}` }));
 const aiAccounts = [{ id: 'key', kind: 'ai', provider: 'anthropic', label: 'Clave', limits: {} }] as unknown as Connection[];
-const source = (rows: AiUsageDay[]) => ({ rows, month: '2026-12', agents, aiAccounts });
+const source = (rows: AiUsageDay[], month: string | null = '2026-12') => ({ rows, month, thisMonth: '2026-12', agents, aiAccounts });
 const sum = (shares: { value: number }[]) => shares.reduce((t, s) => t + s.value, 0);
 
 it('what is inside a part adds up to the part, all the way down', () => {
@@ -58,4 +58,19 @@ it('gives what is inside a part its own shades of the part\'s colour, one alone 
   expect(new Set(shades('#5B4FD6', 5, 'light')).size).toBe(5);
   expect(shades('#5B4FD6', 1, 'dark')).toEqual(['#5B4FD6']);
   for (const s of shades('#1F9E8F', 5, 'dark')) expect(s).toMatch(/^#[0-9a-f]{6}$/);
+});
+
+it('shows one month, or every month added up', () => {
+  const rows = [row({ costUsd: 3 }), row({ day: '2026-11-20', agentId: 'a2', costUsd: 1 })];
+  expect(spendAt('agents', [], source(rows)).shares.map((s) => s.key)).toEqual(['a1']);
+  expect(spendAt('agents', [], source(rows, '2026-11')).shares.map((s) => s.key)).toEqual(['a2']);
+  expect(spendAt('agents', [], source(rows, null)).shares.map((s) => [s.key, s.value])).toEqual([['a1', 3], ['a2', 1]]);
+  expect(spendAt('accounts', [], source(rows, null)).shares[0]!.detail).toBe('4,00 $ en total');
+});
+
+it('offers the months with any use, the latest first, this one always', () => {
+  expect(monthsOf([row({ day: '2026-10-02' }), row({ day: '2026-11-20' }), row({ day: '2026-11-21' })], '2026-12')).toEqual(['2026-12', '2026-11', '2026-10']);
+  expect(periodWords('2026-12', '2026-12')).toBe('este mes');
+  expect(periodWords('2026-11', '2026-12')).toBe('en noviembre');
+  expect(periodWords(null, '2026-12')).toBe('en total');
 });

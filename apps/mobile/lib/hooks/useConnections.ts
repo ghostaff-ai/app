@@ -61,13 +61,16 @@ export function useAiUsage(orgId: string | null) {
   return { rows, reload: load };
 }
 
+/** A day before any organisation used AI here: reading from it reads all of it. */
+const FIRST_DAY = Date.UTC(2026, 0, 1);
+
 /**
- * What each AI account did this month (Madrid), per agent and day, for Empresa's
- * «Gasto en IA». Unlike the cards' usage, a failed read is said (`error`): the
- * spending is the card's whole content. Rows of another organisation, read
- * before a switch finished, are never shown.
+ * What each AI account has done since the start, per agent and day, for Empresa's «Gasto en IA», which
+ * shows one month or all of it (`month`: this month in Madrid). Unlike the cards' usage, a failed read is
+ * said (`error`): the spending is the card's whole content. Rows of another organisation, read before a
+ * switch finished, are never shown.
  */
-export function useMonthAiUsage(orgId: string | null) {
+export function useSpendUsage(orgId: string | null) {
   const [read, setRead] = useState<{ orgId: string; month: string; rows: AiUsageDay[] } | null>(null);
   const [error, setError] = useState(false);
   // Only the latest read counts: the first focus and the mount both read, and an older answer arriving last must not win.
@@ -76,14 +79,12 @@ export function useMonthAiUsage(orgId: string | null) {
     if (!orgId) return;
     const mine = ++latest.current;
     const now = new Date();
-    const month = madridMonth(now);
-    // Today's day of the month, and one more: listAiUsage counts back in whole days, and a change of time
-    // in the month could leave its first day out. monthUse keeps only this month's.
-    const days = Number(now.toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }).slice(8, 10)) + 1;
+    // One day more than whole days back: a change of time could leave the first one out.
+    const days = Math.ceil((now.getTime() - FIRST_DAY) / 86_400_000) + 1;
     try {
       const rows = await listAiUsage(supabase, orgId, days, now);
       if (mine !== latest.current) return;
-      setRead({ orgId, month, rows });
+      setRead({ orgId, month: madridMonth(now), rows });
       setError(false);
     } catch {
       if (mine === latest.current) setError(true);

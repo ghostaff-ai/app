@@ -42,7 +42,7 @@ let mockUsage: { rows: AiUsageDay[]; month: string; loaded: boolean; error: bool
 let mockSecrets: OrgSecret[];
 jest.mock('@/lib/hooks/useConnections', () => ({
   useConnections: () => ({ items: mockConnections, loaded: true, error: null, reload: jest.fn() }),
-  useMonthAiUsage: () => mockUsage,
+  useSpendUsage: () => mockUsage,
   useAiUsage: () => ({ rows: [], reload: jest.fn() }),
   useAiPick: () => ({ pick: null, choose: jest.fn() }),
   useEngine: () => null,
@@ -217,6 +217,23 @@ describe('where the AI goes', () => {
     expect(screen.getByTestId('share-row-f')).toHaveTextContent(/Finanzas100 %/);
   });
 
+  it('shows another month, or all of them added up, from the period button', async () => {
+    mockUsage.rows = [day({ day: '2026-12-02', costUsd: 3 }), day({ day: '2026-11-20', agentId: 'r', costUsd: 1 })];
+    mockUsage.month = '2026-12';
+    await render(<Empresa />);
+    expect(screen.getByTestId('ai-spend-period')).toHaveTextContent('Diciembre');
+    expect(screen.getByTestId('share-row-f')).toHaveTextContent(/Finanzas100 %/);
+    await fireEvent.press(screen.getByTestId('ai-spend-period'));
+    await fireEvent.press(screen.getByTestId('ai-spend-period-2026-11'));
+    expect(screen.getByTestId('ai-spend-period')).toHaveTextContent('Noviembre');
+    expect(screen.getByTestId('share-row-r')).toHaveTextContent(/Redes100 %/);
+    await fireEvent.press(screen.getByTestId('ai-spend-period'));
+    await fireEvent.press(screen.getByTestId('ai-spend-period-all'));
+    expect(screen.getByTestId('ai-spend-period')).toHaveTextContent('Todo');
+    expect(screen.getByTestId('share-row-f')).toHaveTextContent(/Finanzas75 %/);
+    expect(screen.getByTestId('share-row-r')).toHaveTextContent(/Redes25 %/);
+  });
+
   it('says when nothing was spent yet this month', async () => {
     await render(<Empresa />);
     expect(screen.getByText('Aún no hay gasto este mes.')).toBeOnTheScreen();
@@ -232,7 +249,7 @@ describe('where the AI goes', () => {
     mockUsage.error = true;
     await render(<Empresa />);
     await fireEvent.press(screen.getByTestId('ai-spend-retry'));
-    expect(screen.getByText('No hemos podido leer el gasto de este mes.')).toBeOnTheScreen();
+    expect(screen.getByText('No hemos podido leer el gasto.')).toBeOnTheScreen();
     expect(mockUsage.reload).toHaveBeenCalled();
   });
 });

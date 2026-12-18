@@ -45,17 +45,18 @@ describe('each account', () => {
     const rows = accountShares(
       [{ connectionId: 'key', value: 1.5, costUsd: 1.5 }, { connectionId: 'sub', value: 4, costUsd: null }],
       [conn({ id: 'key' }), conn({ id: 'sub', provider: 'claude', method: 'subscription', limits: week('2026-12-20T00:00:00Z') }), conn({ id: 'new' })],
+      'en total',
       now,
     );
     expect(rows.map((r) => [r.key, r.value, r.detail])).toEqual([
       ['sub', 4, '62 % de la semana'],
-      ['key', 1.5, '1,50 $ este mes'],
-      ['new', 0, '0,00 $ este mes'],
+      ['key', 1.5, '1,50 $ en total'],
+      ['new', 0, '0,00 $ en total'],
     ]);
   });
 
   it('does not repeat a week that already renewed, and says one that ran out', () => {
-    const detail = (limits: Connection['limits']) => accountShares([], [conn({ provider: 'claude', limits })], now)[0]!.detail;
+    const detail = (limits: Connection['limits']) => accountShares([], [conn({ provider: 'claude', limits })], 'este mes', now)[0]!.detail;
     expect(detail(week('2026-12-16T00:00:00Z'))).toBe('Suscripción');
     expect(detail(week('2026-12-20T00:00:00Z', 'rejected'))).toBe('Semana agotada');
   });

@@ -258,11 +258,11 @@ export function summarizeUsage(rows: readonly AiUsageDay[], connectionId: string
 export const madridMonth = (now: Date = new Date()): string => now.toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }).slice(0, 7);
 
 /**
- * Where the organisation's AI went in one month, for Empresa's chart (empresa-sections.md, decision 2).
+ * Where the organisation's AI went in one month, or in all of them, for Empresa's chart (empresa-sections.md, decision 2).
  * Every use is valued at list price, a subscription's included, so agents and accounts compare on one
  * measure; the value is only for proportions, never shown as money spent.
  */
-export interface MonthUse {
+export interface SpendUse {
   byAgent: { agentId: string | null; value: number }[];
   /** `costUsd` is what a key or Google Cloud cost (estimated at list price); null for a subscription. */
   byAccount: { connectionId: string; value: number; costUsd: number | null }[];
@@ -272,14 +272,14 @@ export interface MonthUse {
   unpriced: number;
 }
 
-/** The rows of one month (`YYYY-MM`) added up, the most first. */
-export function monthUse(rows: readonly AiUsageDay[], month: string): MonthUse {
+/** The rows of one month (`YYYY-MM`), or of every month when it is null, added up, the most first. */
+export function spendUse(rows: readonly AiUsageDay[], month: string | null): SpendUse {
   const agents = new Map<string | null, number>();
   const accounts = new Map<string, { value: number; costUsd: number | null }>();
   const models = new Map<string | null, number>();
   let unpriced = 0;
   for (const r of rows) {
-    if (!r.day.startsWith(`${month}-`)) continue;
+    if (month !== null && !r.day.startsWith(`${month}-`)) continue;
     const price = r.costUsd ?? (r.model ? estimateCostUsd(r.model, r.tokens) : null);
     if (price === null && allTokens(r.tokens) > 0) unpriced += r.uses;
     const value = price ?? 0;
