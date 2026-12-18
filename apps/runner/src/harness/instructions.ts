@@ -66,6 +66,13 @@ export function skillsIn(dir: string, onError: (e: unknown) => void): Skill[] {
   });
 }
 
+/** The record's how-tos and the platform's (`~/.claude/skills`, from the image); the record's win on the same name. */
+export function runSkills(cwd: string, home: string, onError: (e: unknown) => void): Skill[] {
+  const own = skillsIn(join(cwd, '.claude', 'skills'), onError);
+  const names = new Set(own.map((s) => s.name));
+  return [...own, ...skillsIn(join(home, '.claude', 'skills'), onError).filter((s) => !names.has(s.name))];
+}
+
 /** The system prompt: the same for the whole run, so the maker caches it. */
 export function systemPrompt(o: { cwd: string; home: string; today: string; instructions: string | null }): string {
   return [

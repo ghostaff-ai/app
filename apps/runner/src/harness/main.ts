@@ -10,7 +10,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { anthropicMaker, isOpenAiModel, type Maker, type MakerOptions, openaiMaker } from '@ghostaff/harness';
 import OpenAI from 'openai';
 import { guardFor } from '../guard';
-import { recordInstructions, skillsIn, systemPrompt } from './instructions';
+import { recordInstructions, runSkills, systemPrompt } from './instructions';
 import { runJob } from './loop';
 import { mcpTools } from './mcp';
 import { loadSession, saveSession } from './session';
@@ -56,7 +56,7 @@ async function main(): Promise<number> {
   for (const s of ['SIGTERM', 'SIGINT'] as const) process.once(s, () => stop.abort());
 
   const onSkillError = (e: unknown) => console.error('skill not read', e instanceof Error ? e.message : e);
-  const skills = skillsIn(join(cwd, '.claude', 'skills'), onSkillError);
+  const skills = runSkills(cwd, home, onSkillError);
   const own = builtInTools({ cwd, home, env: { ...rest, HOME: home }, guard: guardFor(home), skills }, allowed);
   const mcp = values['mcp-config']
     ? await mcpTools(values['mcp-config'], allowed, cwd, (server, e) => console.error('mcp server left out', server, e instanceof Error ? e.message : e))

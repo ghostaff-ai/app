@@ -101,6 +101,13 @@ RUN rm /usr/local/bin/pnpm \
  && chmod 755 /usr/local/bin/pnpm
 RUN chmod -R a-w /etc/claude-code /opt/runner \
  && useradd --create-home --shell /bin/bash agente
+# The platform's own how-tos every agent has beside its record's (`diseno`, agent-images.md): user skills for Claude
+# Code, read by our harness too (src/harness/main.ts). Root's and read-only, so a run cannot change them for itself;
+# ~/.claude stays the agent's, where Claude Code keeps its sessions.
+COPY apps/runner/skills /home/agente/.claude/skills
+RUN chown agente:agente /home/agente/.claude \
+ && chown -R root:root /home/agente/.claude/skills \
+ && chmod -R a-w,a+rX /home/agente/.claude/skills
 
 # The entry stays root to keep the secrets to itself: it runs git and Claude Code as `agente`, who cannot read
 # root's memory or environment.

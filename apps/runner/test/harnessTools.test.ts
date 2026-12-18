@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { recordInstructions, skillsIn } from '../src/harness/instructions';
+import { recordInstructions, runSkills, skillsIn } from '../src/harness/instructions';
 import { builtInTools, type JobTools, MAX_OUTPUT } from '../src/harness/tools';
 
 // The tools of a long job on real files and commands.
@@ -173,6 +173,29 @@ it('has only the tools the agent is allowed, and opens the record’s how-tos', 
   expect(t.specs[1]!.description).toContain('- facturas: Cómo se archiva una factura');
   expect((await t.run('Skill', { skill: 'facturas' })).content).toContain(`${at}\n\nPaso 1.`);
   expect(await t.run('Bash', { command: 'echo no' })).toEqual({ content: 'No tienes la herramienta Bash.', isError: true });
+});
+
+it('adds the platform’s how-tos from the home, the record’s winning on the same name', () => {
+  const write = (dir: string, name: string, description: string) => {
+    mkdirSync(join(dir, '.claude', 'skills', name), { recursive: true });
+    writeFileSync(join(dir, '.claude', 'skills', name, 'SKILL.md'), `---\nname: ${name}\ndescription: ${description}\n---\nCuerpo.`);
+  };
+  write(home, 'diseno', 'De la plataforma');
+  write(home, 'facturas', 'De la plataforma');
+  write(cwd, 'facturas', 'Del registro');
+  expect(runSkills(cwd, home, () => {}).map((s) => [s.name, s.description])).toEqual([
+    ['facturas', 'Del registro'],
+    ['diseno', 'De la plataforma'],
+  ]);
+});
+
+it('ships the platform’s diseno how-to in a form both harnesses read', () => {
+  const skills = skillsIn(join(__dirname, '..', 'skills'), (e) => {
+    throw e;
+  });
+  expect(skills.map((s) => s.name)).toEqual(['diseno']);
+  expect(skills[0]!.body).toContain('mcp__ghostaff__generar_imagen');
+  expect(skills[0]!.body).toContain('identidad.md');
 });
 
 it('reads the record’s instructions where Claude Code does, with the files they name', () => {
