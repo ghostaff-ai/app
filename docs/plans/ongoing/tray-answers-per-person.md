@@ -1,6 +1,8 @@
 # Trays where each person answers for themselves
 
-**Priority:** high — blocks Órdago's «Novedades» tray (`ordago-app/ordago-apps` `docs/plans/ideas/novedades-visuales.md`)
+**Priority:** high — blocks Órdago's «Novedades» tray (`ordago-app/ordago-apps` `docs/plans/ready/novedades-visuales.md`)
+
+**Next:** once on beta, confirm the migration read-only (`scripts/db-admin.sh beta GET`), then Jaime and Álvaro each answer one Novedades card on a phone with this build — each sees only what waits for them.
 
 ## Why
 
