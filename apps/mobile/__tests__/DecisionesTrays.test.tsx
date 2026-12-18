@@ -1,9 +1,10 @@
-import type { Decision, Tray } from '@ghostaff/shared';
+import type { Decision, Episode, Program, Tray } from '@ghostaff/shared';
 import { render, screen } from '@testing-library/react-native';
 import Decisiones from '@/app/(app)/(tabs)/decisiones';
 
 // Decisiones with the agents' trays (sede-and-trays.md, decision 3): beside the deck, a row per tray
-// with items waiting; «Nada que decidir» only when there are neither decisions nor items.
+// with items waiting; «Nada que decidir» only when there are neither decisions nor items. Below the trays,
+// Escuchar (escuchar.md, decision 1): one row per programme with an episode, drawn as the trays are.
 
 const tray = (name: string, n: number): Tray => ({
   id: `t-${name}`,
@@ -24,6 +25,19 @@ const decision = { id: 'd1', orgId: 'o', recordId: 'd1', sourcePath: '', area: '
 
 let mockDecisions: Decision[] = [];
 let mockTrays: Tray[] = [];
+let mockPrograms: Program[] = [];
+const episode = (id: string, heard: boolean | null): Episode => ({
+  id,
+  programId: 'p1',
+  title: id,
+  publishedOn: '2026-12-14',
+  summary: 'Resumen.',
+  audios: [{ lang: 'es', path: `o/t/${id}.mp3`, mediaType: 'audio/mpeg' }],
+  scriptPath: null,
+  decisionRecordId: null,
+  progress: heard === null ? null : { positionMs: 0, heard, lang: 'es' },
+});
+const program = (episodes: Episode[]): Program => ({ id: 'p1', orgId: 'o', agentId: 'a-prod', agent: { name: 'Productor', ghost: 'base' }, name: 'La Mesa', description: null, episodes });
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices(
@@ -35,6 +49,7 @@ jest.mock('@ghostaff/shared/services', () =>
       listMyActionSnoozes: async () => ({}),
       listAskedDecisions: async () => new Set(),
       listTrays: async () => mockTrays,
+      listPrograms: async () => mockPrograms,
     },
     { real: ['sortInbox'] },
   ),
@@ -54,6 +69,10 @@ jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
 jest.mock('@/components/DecisionDeck', () => {
   const { Text } = require('react-native');
   return { DecisionDeck: ({ cards }: { cards: Decision[] }) => <Text testID="deck">{cards.length} en el mazo</Text>, DeckToast: () => null };
+});
+
+beforeEach(() => {
+  mockPrograms = [];
 });
 
 describe('Decisiones with trays', () => {
@@ -92,5 +111,40 @@ describe('Decisiones with trays', () => {
     await render(<Decisiones />);
     await screen.findByText('Nada que decidir');
     expect(mockSetOnScreen).toHaveBeenCalledWith('/decisiones');
+  });
+});
+
+describe('Escuchar in Decisiones', () => {
+  it('shows a row per programme below the trays, with how many episodes you haven’t heard', async () => {
+    mockDecisions = [];
+    mockTrays = [tray('radar', 2)];
+    mockPrograms = [program([episode('e3', null), episode('e2', false), episode('e1', true)])];
+    await render(<Decisiones />);
+    const row = await screen.findByTestId('program-row-La Mesa');
+    expect(row).toBeTruthy();
+    expect(screen.getByText('Escuchar')).toBeTruthy();
+    expect(screen.getByText('Productor')).toBeTruthy();
+    expect(screen.getByLabelText('La Mesa, de Productor: 2 sin escuchar')).toBeTruthy();
+    // Below Bandejas.
+    expect(screen.getAllByTestId(/^(tray|program)-row-/).map((n) => n.props.testID)).toEqual(['tray-row-radar', 'program-row-La Mesa']);
+  });
+
+  it('shows the programmes with no tray waiting, instead of «Nada que decidir»', async () => {
+    mockDecisions = [];
+    mockTrays = [];
+    mockPrograms = [program([episode('e1', true)])];
+    await render(<Decisiones />);
+    expect(await screen.findByLabelText('La Mesa, de Productor: todo escuchado')).toBeTruthy();
+    expect(screen.queryByText('Nada que decidir')).toBeNull();
+    expect(screen.queryByText('Bandejas')).toBeNull();
+  });
+
+  it('has no section without a programme', async () => {
+    mockDecisions = [];
+    mockTrays = [tray('radar', 2)];
+    mockPrograms = [];
+    await render(<Decisiones />);
+    await screen.findByTestId('tray-row-radar');
+    expect(screen.queryByText('Escuchar')).toBeNull();
   });
 });

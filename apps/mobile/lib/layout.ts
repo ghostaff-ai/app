@@ -114,6 +114,8 @@ export function desktopSection(
   if (TEAM_PAGES.has(first)) return at('equipo');
   if (first === 'decisiones' || first === 'decision') return at('decisiones');
   if (first === 'bandeja') return at('decisiones', second ?? null);
+  // A programme of Escuchar (escuchar.md) sits under Decisiones, as the trays do.
+  if (first === 'programa') return at('decisiones', second ?? null);
   // A file of the memory opens from the memory's list or from a reply's link (business-brain.md);
   // Cerebro's notes and the whole record open from its home (agent-memory.md decision 10).
   if (first === 'memoria' || first === 'archivos' || first === 'cerebro') return at('empresa', 'memory');

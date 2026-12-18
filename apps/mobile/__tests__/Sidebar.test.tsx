@@ -33,6 +33,14 @@ jest.mock('@/lib/hooks/useTrays', () => ({
     reload: async () => {},
   }),
 }));
+jest.mock('@/lib/hooks/usePrograms', () => ({
+  usePrograms: (orgId: string | null) => ({
+    programs: orgId
+      ? [{ id: 'p1', name: 'La Mesa', agentId: 'a1', agent: { name: 'Productor', ghost: 'base' }, episodes: [{ progress: null }, { progress: { heard: true } }] }]
+      : [],
+    reload: async () => {},
+  }),
+}));
 jest.mock('@/lib/avatars', () => ({ usePhotoUrl: () => null }));
 
 beforeEach(() => {
@@ -66,6 +74,14 @@ describe('Sidebar', () => {
     expect(screen.getByTestId('sidebar-decisiones-t1')).toBeTruthy();
     expect(screen.getByText('Facturas')).toBeTruthy();
     expect(screen.queryByTestId('sidebar-tree-equipo')).toBeNull();
+  });
+
+  it('opens Escuchar’s programmes under Decisiones, first, with how many you haven’t heard', async () => {
+    mockPath = '/programa/p1';
+    await render(<Sidebar />);
+    expect(screen.getByTestId('sidebar-decisiones-p1')).toBeTruthy();
+    expect(screen.getByText('La Mesa')).toBeTruthy();
+    expect(screen.getAllByTestId(/^sidebar-decisiones-/).map((n) => n.props.testID)).toEqual(['sidebar-decisiones-p1', 'sidebar-decisiones-t1']);
   });
 
   it('folds to a rail and opens again', async () => {

@@ -36,6 +36,8 @@ export const USAGE_SCREENS = [
   'horario',
   'autonomia',
   'herramientas',
+  /** A programme of Escuchar (escuchar.md), since 2026-12-18. */
+  'programa',
 ] as const;
 export type UsageScreen = (typeof USAGE_SCREENS)[number];
 
@@ -97,6 +99,7 @@ const SCREEN_RULES: [RegExp, UsageScreen][] = [
   [/^\/empresa(\/|$)/, 'empresa'],
   [/^\/decision\//, 'decision'],
   [/^\/bandeja\//, 'decision'],
+  [/^\/programa\//, 'programa'],
   [/^\/chat\//, 'chat'],
   // A chat's info is part of that chat.
   [/^\/info$/, 'chat'],

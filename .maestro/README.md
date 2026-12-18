@@ -33,7 +33,9 @@ never touches another app's emulator or your phone.
   opening the chat's info from its name (`team-chat.yaml`), both in the seeded company (below); an owner and a teammate writing in
   Dirección's one chat (`group-chat.yaml`; the teammate's message is written straight into the
   local database by `scripts/teammate-writes.js`); and General, the people's chat, appearing first
-  in Equipo once a teammate joins and writes there, and the owner answering (`general-chat.yaml`).
+  in Equipo once a teammate joins and writes there, and the owner answering (`general-chat.yaml`); and an owner
+  playing an episode her main agent published, the bar staying on top as she goes back to Equipo, and closing it
+  (`escuchar.yaml`; the audio and the episode are written by `scripts/publish-episode.js` as the engine leaves them).
 
   CI runs them on every pull request and push (`.github/workflows/ci.yml`, job
   `End-to-end (Android)`), and the beta app only gets a push once they pass

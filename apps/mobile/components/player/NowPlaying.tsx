@@ -263,17 +263,29 @@ export function FullPlayer({ open, onClose }: { open: boolean; onClose: () => vo
             {ep && ep.audios.length > 1 ? <LangPill track={track} /> : <View style={{ minWidth: 52 }} />}
           </View>
           {ep?.decisionRecordId ? <EpisodeAsks recordId={ep.decisionRecordId} onOpen={leave} /> : null}
-          {ep?.scriptPath ? (
+          {ep ? (
             <View className="mt-3 flex-row gap-5">
+              {ep.scriptPath ? (
+                <Pressable
+                  accessibilityRole="link"
+                  onPress={() => {
+                    leave();
+                    router.push(`/cerebro/archivo/${ep.scriptPath}`);
+                  }}
+                  className="min-h-11 justify-center active:opacity-70"
+                >
+                  <Text style={{ color: P.muted, fontSize: 14, fontWeight: '600' }}>Guion</Text>
+                </Pressable>
+              ) : null}
               <Pressable
                 accessibilityRole="link"
                 onPress={() => {
                   leave();
-                  router.push(`/cerebro/archivo/${ep.scriptPath}`);
+                  router.push(`/programa/${ep.programId}`);
                 }}
                 className="min-h-11 justify-center active:opacity-70"
               >
-                <Text style={{ color: P.muted, fontSize: 14, fontWeight: '600' }}>Guion</Text>
+                <Text style={{ color: P.muted, fontSize: 14, fontWeight: '600' }}>Todos los episodios</Text>
               </Pressable>
             </View>
           ) : null}
