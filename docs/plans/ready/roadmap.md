@@ -1,8 +1,8 @@
 # A fourth tab: the company's roadmap and its tasks, filled from what people say, worked by people and ghosts
 
 **Priority:** medium — Jaime decided the shape and Álvaro agreed to a fourth tab (2026-12-18)
-**Gate:** decision:Jaime or Álvaro answers open questions 1 (where tasks live), 4 (Trello) and 5 (a personal space) below (recheck 2026-12-22)
-**Next:** with those answers, move this plan to ready/ and write the record format for `tareas/` and `hitos/` beside `por-decidir/`
+**Gate:** none
+**Next:** check the record store takes a commit per change of state, then write the record format for `tareas/` and `hitos/` beside `por-decidir/` (`packages/shared/src/record/`) and the File Structure and Tasks against that day's code
 
 **Goal:** Each space has a simple tab that shows what the company will do in the coming months (milestones) and what is being done now (tasks). Tasks are written by hand or proposed by Dirección from what people say. A task can be given to a person or to an agent, and an agent given one works on it.
 
@@ -80,17 +80,14 @@ On a desktop: the strip on top and the tasks below grouped by milestone. A board
 
 Every agent gets the open milestones and its own open tasks in its context, next to its memory. That is the «context» Jaime wants: Marketing knows Android ships before Christmas without anyone telling it.
 
-## Open questions (with my pick)
+## Decisions on the open questions (Jaime took my picks, 2026-12-18)
 
-1. **Where tasks live.**
-   a) Files in the record (`tareas/*.yaml`, `hitos/*.yaml`), synced to the database like `por-decidir/`. Same pipeline as decisions (`porDecidir.ts`, `recordSync.ts`), history in git, agents on the runner read them as files, one repo per organisation holds. **← pick**
-   b) Rows in the database only, read by agents through a tool. Simpler for frequent changes of state, but a second model next to decisions, and the runner's agents wouldn't see them in the record.
-   A change of state is a commit; check that the record store takes that rate before building.
-2. **The tab's name.** «Plan» (short in the bar, works in a personal space too) **← pick**, «Hoja de ruta» (too long for the bar) or «Tareas» (loses the months-ahead view).
-3. **Where proposals show.** In the new tab, on top **← pick**, or as cards in Decisiones. The deck is for what blocks the company; filling it with «¿añado esta tarea?» buries real decisions.
-4. **Bringing Trello in.** Import our own Trello board once, so Ghostaff starts with its real roadmap. A lasting sync with Trello or Asana for customers who already use them is later, if they ask.
-5. **A personal space.** The same tab («Plan»), for the person's own goals and to-dos. Or hide it there at first.
-6. **Dates.** Milestones by month only; tasks with an optional day. No start dates or durations: that is the Gantt chart we are not building.
+1. **Tasks and milestones are files in the record**: `tareas/*.yaml` and `hitos/*.yaml`, synced to the database like `por-decidir/`, through the same pipeline as decisions (`porDecidir.ts`, `recordSync.ts`). History in git, the runner's agents read them as files, one repo per organisation holds. Rejected: rows in the database only, a second model next to decisions that the runner's agents wouldn't see. A change of state is a commit: check before building that the record store takes that rate.
+2. **The tab is called «Plan»**: short in the bar, and it fits a personal space too.
+3. **Proposals show in the tab**, at the top of «Por hacer», never in Decisiones: the deck is for what blocks the company.
+4. **Trello comes in once**: import our own board so Ghostaff starts with its real roadmap («Traer de Trello» on the first day). A lasting sync with Trello or Asana waits until a customer asks.
+5. **A personal space gets the same tab**, «Plan», for the person's own goals and to-dos: one screen to build and keep, and the same way of working in both kinds of space.
+6. **Dates**: milestones by month; a task may have a day. No start dates or durations.
 
 ## Out of scope
 
