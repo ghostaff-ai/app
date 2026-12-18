@@ -37,14 +37,17 @@ const manifest = {
   redirect_url: `${back}/creada`,
   // Installable by any account: each organisation installs it on its own record repo.
   public: true,
-  // contents for the record and the agents' repos; actions to read a repo's CI queue (an agent's `ritmo`); pull
-  // requests, issues, checks and statuses for an agent that handles a repo's PRs with `gh` (agents.repos `prs`).
-  // Each token asks only for what its use needs (apps/engine/src/githubApp.ts repoPermissions). repository_hooks: each
-  // environment's engine sets the record's push hook to itself (apps/engine/src/recordPush.ts).
+  // contents for the record and the agents' repos; actions to read a repo's CI queue (an agent's `ritmo`), and write
+  // for the engine to start or re-run a workflow an agent is allowed (agents.repos `ci`); workflows for an agent that changes
+  // files under .github/workflows/ (agents.repos `workflows`); pull requests, issues, checks and statuses for an agent
+  // that handles a repo's PRs with `gh` (agents.repos `prs`). Each token asks only for what its use needs
+  // (apps/engine/src/githubApp.ts repoPermissions and actionsToken), so a run's token keeps «Actions: read».
+  // repository_hooks: each environment's engine sets the record's push hook to itself (apps/engine/src/recordPush.ts).
   default_permissions: {
     contents: 'write',
     metadata: 'read',
-    actions: 'read',
+    actions: 'write',
+    workflows: 'write',
     pull_requests: 'write',
     issues: 'write',
     checks: 'read',
