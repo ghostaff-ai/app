@@ -178,7 +178,7 @@ function ProgramRow({ program }: { program: Program }) {
       testID={`program-row-${program.name}`}
       title={program.name}
       subtitle={program.agent?.name ?? null}
-      leading={<Cover name={program.name} colour={personColour(program.agentId)} size={36} />}
+      leading={<Cover path={program.cover} colour={personColour(program.agentId)} size={36} />}
       value={n ? String(n) : undefined}
       accessibilityLabel={`${program.name}, de ${program.agent?.name ?? 'un agente'}: ${n === 0 ? 'todo escuchado' : n === 1 ? 'uno sin escuchar' : `${n} sin escuchar`}`}
       chevron

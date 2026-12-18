@@ -1,22 +1,23 @@
-import { episodeDecision } from '@ghostaff/shared/services';
+import { episodeDecision, fileUrl } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, type LayoutChangeEvent, Modal, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, Image, type LayoutChangeEvent, Modal, PanResponder, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clock } from '@/components/chat/RecordingBar';
-import { CaretUp, Icon, Pause, Play, X } from '@/components/icons';
+import { ArrowClockwise, ArrowCounterClockwise, CaretDown, Headphones, Icon, Pause, Play, X } from '@/components/icons';
 import { useScrub } from '@/components/player/useScrub';
 import { MONTHS_LONG } from '@/lib/format';
 import { useReducedMotion } from '@/lib/motion';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
-import { DARK, FONTS } from '@/lib/palette';
+import { DARK } from '@/lib/palette';
 import { player, rateLabel, type Track, usePlayer } from '@/lib/player';
 import { supabase } from '@/lib/supabase';
 
 // What plays, on top (escuchar.md, decision 3; artboards «Viaja contigo», «El
 // reproductor», «En el ordenador»). On a phone, a dark bar at the top of every
 // screen while something plays or is paused halfway: its cover, title, pause and
-// close, and a thin line of how far it is; tapped, the full player opens downward.
+// close, and a thin line of how far it is; tapped, the full player rises from the bottom as a sheet
+// as tall as what it holds, dragged down to close (Álvaro, 2026-12-18, like Órdago's profile sheets).
 // On a computer, a band across the top with the controls in line. The player is
 // dark in both schemes, as a stage the page sits under.
 
@@ -30,20 +31,39 @@ export function episodeDay(isoDate: string): string {
   return `${DAYS[day.getDay()]} ${d} de ${MONTHS_LONG[m - 1]}`;
 }
 
-/** A programme's cover until it has a picture: its name on its colour. */
-export function Cover({ name, colour, size }: { name: string; colour: string; size: number }) {
-  const big = size >= 120;
+/** A cover's picture, from its path in the «documents» bucket; null while it loads, when it fails or there is none. */
+function useCoverUrl(path: string | null | undefined): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    setUrl(null);
+    if (!path) return;
+    let live = true;
+    fileUrl(supabase, path)
+      .then((u) => live && setUrl(u))
+      .catch((e: unknown) => console.warn('[player] cover not read', e));
+    return () => {
+      live = false;
+    };
+  }, [path]);
+  return url;
+}
+
+/**
+ * A programme's cover: the picture its agent made (agent-images.md) or, while it loads, when it fails and until it
+ * has one, headphones on its agent's colour. Never its name: the name is always written beside it.
+ */
+export function Cover({ path, colour, size }: { path?: string | null; colour: string; size: number }) {
+  const url = useCoverUrl(path);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [url]);
+  const radius = Math.round(size * (size >= 100 ? 0.06 : 0.14));
   return (
-    <View
-      accessible={false}
-      style={{ width: size, height: size, borderRadius: Math.round(size * (big ? 0.11 : 0.22)), backgroundColor: colour, justifyContent: big ? 'flex-end' : 'center', alignItems: big ? 'flex-start' : 'center', padding: big ? size * 0.085 : 2 }}
-    >
-      <Text
-        numberOfLines={big ? 3 : 2}
-        style={{ color: '#FFFFFF', fontFamily: FONTS.display, fontSize: big ? Math.round(size * 0.15) : Math.max(8, Math.round(size * 0.24)), lineHeight: big ? Math.round(size * 0.155) : undefined, textAlign: big ? 'left' : 'center' }}
-      >
-        {name}
-      </Text>
+    <View accessible={false} style={{ width: size, height: size, borderRadius: radius, backgroundColor: colour, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+      {url && !failed ? (
+        <Image testID="cover-picture" source={{ uri: url }} onError={() => setFailed(true)} resizeMode="cover" style={{ width: size, height: size }} accessibilityIgnoresInvertColors />
+      ) : (
+        <Icon icon={Headphones} size={Math.round(size * 0.45)} color="#FFFFFF" weight="fill" />
+      )}
     </View>
   );
 }
@@ -104,23 +124,31 @@ function Pill({ label, accessibilityLabel, onPress }: { label: string; accessibi
   );
 }
 
+/** Back or ahead: a round arrow with its seconds inside, as Spotify draws it. */
 function Skip({ delta, size = 56 }: { delta: number; size?: number }) {
+  const glyph = Math.round(size * 0.62);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={delta < 0 ? `Atrás ${-delta} segundos` : `Adelante ${delta} segundos`}
       onPress={() => player.skip(delta)}
       className="items-center justify-center active:opacity-70"
-      style={{ width: size, height: size }}
+      style={{ width: Math.max(44, size), height: Math.max(44, size) }}
     >
-      <Text style={{ color: P.ink, fontSize: 13, fontWeight: '700' }}>{delta < 0 ? `−${-delta}` : `+${delta}`}</Text>
+      <Icon icon={delta < 0 ? ArrowCounterClockwise : ArrowClockwise} size={glyph} color={P.ink} weight="regular" />
+      <Text style={{ position: 'absolute', color: P.ink, fontSize: Math.max(9, Math.round(glyph * 0.3)), fontWeight: '700', marginTop: 1 }}>{Math.abs(delta)}</Text>
     </Pressable>
   );
 }
 
-function SpeedPill() {
+/** The speed, as plain words: «1×», «1,5×», «2×». */
+function Speed() {
   const rate = usePlayer((s) => s.rate);
-  return <Pill label={rateLabel(rate)} accessibilityLabel={`Velocidad ${rateLabel(rate)}, cambiar`} onPress={player.nextRate} />;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Velocidad ${rateLabel(rate)}, cambiar`} onPress={player.nextRate} className="min-h-11 min-w-11 items-center justify-center active:opacity-70">
+      <Text style={{ color: P.ink, fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{rateLabel(rate)}</Text>
+    </Pressable>
+  );
 }
 
 /** The episode's other language, when it comes in more than one. */
@@ -191,7 +219,7 @@ function EpisodeAsks({ recordId, onOpen }: { recordId: string; onOpen: () => voi
   }, [orgId, recordId]);
   if (!decision) return null;
   return (
-    <View className="mt-5 rounded-[20px] px-4 py-3.5" style={{ backgroundColor: P.card }}>
+    <View className="mt-3 rounded-[20px] px-4 py-3" style={{ backgroundColor: P.card }}>
       <Text style={{ color: P.waiting, fontSize: 12, fontWeight: '700', letterSpacing: 0.3 }}>AL FINAL TE PIDE</Text>
       <Text style={{ color: P.ink, fontSize: 15, lineHeight: 20, fontWeight: '600', marginTop: 6 }}>{decision.question}</Text>
       <Pressable
@@ -208,63 +236,112 @@ function EpisodeAsks({ recordId, onOpen }: { recordId: string; onOpen: () => voi
   );
 }
 
-/** The full player, opened from the bar: it comes down from the top, and goes back up. */
+/** How far a sheet is dragged down before letting go closes it, in points; or this fast, in points per millisecond. */
+const CLOSE_DISTANCE = 100;
+const CLOSE_VELOCITY = 0.8;
+
+/**
+ * The full player, opened from the bar: a sheet that rises from the bottom, as tall as what it holds, and goes back
+ * down when dragged, when the dim behind it is tapped or with its ⌄ (a screen reader can't drag).
+ */
 export function FullPlayer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const track = usePlayer((s) => s.track);
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const still = useReducedMotion();
-  const drop = useRef(new Animated.Value(0)).current;
+  const y = useRef(new Animated.Value(height)).current;
+  const sheetHeight = useRef(height);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return;
-    drop.setValue(still ? 1 : 0);
-    if (!still) Animated.timing(drop, { toValue: 1, duration: 260, useNativeDriver: true }).start();
-  }, [open, still, drop]);
+    y.setValue(still ? 0 : sheetHeight.current);
+    if (!still) Animated.timing(y, { toValue: 0, duration: 260, useNativeDriver: true }).start();
+  }, [open, still, y]);
   // Closed from the bar's ×, or the audio gone: the full player goes too.
   useEffect(() => {
     if (open && !track) onClose();
   }, [open, track, onClose]);
+  const dismiss = useMemo(
+    () => () => {
+      if (still) return closeRef.current();
+      Animated.timing(y, { toValue: sheetHeight.current, duration: 200, useNativeDriver: true }).start(() => closeRef.current());
+    },
+    [still, y],
+  );
+  const drag = useMemo(
+    () =>
+      PanResponder.create({
+        // A drag that goes down more than sideways is the sheet's; the scrubber keeps its own (it refuses to let go).
+        onMoveShouldSetPanResponder: (_, g) => g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+        onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)),
+        onPanResponderRelease: (_, g) => {
+          if (g.dy > CLOSE_DISTANCE || g.vy > CLOSE_VELOCITY) dismiss();
+          else Animated.spring(y, { toValue: 0, useNativeDriver: true }).start();
+        },
+        onPanResponderTerminate: () => Animated.spring(y, { toValue: 0, useNativeDriver: true }).start(),
+      }),
+    [y, dismiss],
+  );
   if (!track) return null;
   const ep = track.episode;
+  // Going somewhere else: the sheet goes at once, under the screen that opens.
   const leave = () => onClose();
+  const dim = y.interpolate({ inputRange: [0, Math.max(1, sheetHeight.current)], outputRange: [1, 0], extrapolate: 'clamp' });
   return (
-    <Modal visible={open} transparent animationType="none" onRequestClose={leave} statusBarTranslucent>
-      <Animated.View
-        accessibilityViewIsModal
-        style={{ flex: 1, backgroundColor: P.surface, transform: [{ translateY: drop.interpolate({ inputRange: [0, 1], outputRange: [-height, 0] }) }] }}
-      >
-        <View style={{ flex: 1, paddingTop: insets.top + 4, paddingBottom: insets.bottom + 12, paddingHorizontal: 24, width: '100%', maxWidth: 520, alignSelf: 'center' }}>
-          <View className="flex-row items-center justify-between">
-            <Pressable accessibilityRole="button" accessibilityLabel="Cerrar el reproductor grande" onPress={leave} className="h-11 w-11 items-center justify-center active:opacity-70">
-              <Icon icon={CaretUp} size={20} color={P.ink} weight="bold" />
+    <Modal visible={open} transparent animationType="none" onRequestClose={dismiss} statusBarTranslucent>
+      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+        <Animated.View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(0,0,0,0.5)', opacity: dim }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Cerrar el reproductor grande" onPress={dismiss} style={{ flex: 1 }} />
+        </Animated.View>
+        <Animated.View
+          accessibilityViewIsModal
+          testID="full-player"
+          onLayout={(e: LayoutChangeEvent) => (sheetHeight.current = e.nativeEvent.layout.height)}
+          {...drag.panHandlers}
+          style={{
+            width: '100%',
+            maxWidth: 520,
+            maxHeight: height - insets.top,
+            alignSelf: 'center',
+            backgroundColor: P.surface,
+            borderTopLeftRadius: 24,
+            borderTopRightRadius: 24,
+            paddingBottom: insets.bottom + 12,
+            paddingHorizontal: 20,
+            transform: [{ translateY: y }],
+          }}
+        >
+          <View className="items-center pb-2 pt-2.5">
+            <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: P.raised }} />
+          </View>
+          <View className="flex-row items-center gap-3">
+            <Cover colour={track.coverColour} size={56} />
+            <View className="flex-1">
+              <Text accessibilityRole="header" numberOfLines={2} style={{ color: P.ink, fontSize: 17, lineHeight: 22, fontWeight: '700' }}>
+                {track.title}
+              </Text>
+              <Text numberOfLines={1} style={{ color: P.muted, fontSize: 13, marginTop: 2 }}>
+                {ep ? `${ep.programName} · ${episodeDay(ep.publishedOn)}` : track.subtitle}
+              </Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Bajar el reproductor" onPress={dismiss} className="h-11 w-11 items-center justify-center active:opacity-70">
+              <Icon icon={CaretDown} size={22} color={P.ink} weight="bold" />
             </Pressable>
-            <Text numberOfLines={1} style={{ flex: 1, textAlign: 'center', color: P.muted, fontSize: 13, fontWeight: '600' }}>
-              {track.subtitle}
-            </Text>
-            <View className="w-11" />
-          </View>
-          <View className="mt-4 items-center">
-            <Cover name={track.coverName} colour={track.coverColour} size={Math.min(260, height * 0.3)} />
-          </View>
-          <View className="mt-5">
-            {ep ? <Text style={{ color: P.muted, fontSize: 12, fontWeight: '500' }}>{episodeDay(ep.publishedOn)}</Text> : null}
-            <Text accessibilityRole="header" numberOfLines={3} style={{ color: P.ink, fontFamily: FONTS.display, fontSize: 24, lineHeight: 28, marginTop: 4 }}>
-              {track.title}
-            </Text>
           </View>
           <View className="mt-4">
             <Scrubber />
           </View>
-          <View className="mt-2 flex-row items-center justify-between">
-            <SpeedPill />
+          <View className="mt-1 flex-row items-center justify-between">
+            <Speed />
             <Skip delta={-15} />
-            <PlayPause size={72} track={track} />
+            <PlayPause size={64} track={track} />
             <Skip delta={30} />
-            {ep && ep.audios.length > 1 ? <LangPill track={track} /> : <View style={{ minWidth: 52 }} />}
+            {ep && ep.audios.length > 1 ? <LangPill track={track} /> : <View style={{ minWidth: 44 }} />}
           </View>
           {ep?.decisionRecordId ? <EpisodeAsks recordId={ep.decisionRecordId} onOpen={leave} /> : null}
           {ep ? (
-            <View className="mt-3 flex-row gap-5">
+            <View className="mt-2 flex-row gap-5">
               {ep.scriptPath ? (
                 <Pressable
                   accessibilityRole="link"
@@ -289,25 +366,26 @@ export function FullPlayer({ open, onClose }: { open: boolean; onClose: () => vo
               </Pressable>
             </View>
           ) : null}
-        </View>
-      </Animated.View>
+        </Animated.View>
+      </View>
     </Modal>
   );
 }
 
-/** The bar on a phone: cover, title, pause, close, and the line. */
+/** The bar on a phone: pause first, under the thumb (Álvaro, 2026-12-18), then cover, title, close, and the line. */
 function Bar({ track, onOpen }: { track: Track; onOpen: () => void }) {
   const failed = usePlayer((s) => s.load === 'failed');
   return (
-    <View testID="now-playing" className="mx-2.5 mb-1 rounded-2xl pb-2.5 pl-2.5 pr-1.5 pt-1.5" style={{ backgroundColor: '#16151E' }}>
-      <View className="flex-row items-center gap-1.5">
+    <View testID="now-playing" className="mx-2.5 mb-1 rounded-2xl pb-2.5 pl-2 pr-1.5 pt-1.5" style={{ backgroundColor: '#16151E' }}>
+      <View className="flex-row items-center gap-2.5">
+        <PlayPause size={34} track={track} />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Abrir el reproductor: ${track.title}`}
           onPress={onOpen}
           className="min-h-11 flex-1 flex-row items-center gap-2.5 active:opacity-80"
         >
-          <Cover name={track.coverName} colour={track.coverColour} size={36} />
+          <Cover colour={track.coverColour} size={36} />
           <View className="flex-1">
             <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '600' }}>
               {track.title}
@@ -317,10 +395,9 @@ function Bar({ track, onOpen }: { track: Track; onOpen: () => void }) {
             </Text>
           </View>
         </Pressable>
-        <PlayPause size={34} track={track} />
         <CloseButton colour="#B9B7C8" />
       </View>
-      <View className="mr-1 mt-1">
+      <View className="ml-1 mr-1 mt-1">
         <Line />
       </View>
     </View>
@@ -371,7 +448,7 @@ export function NowPlayingBand() {
   return (
     <View testID="now-playing" className="min-h-16 flex-row items-center gap-4 px-5 py-1" style={{ backgroundColor: '#16151E' }}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Abrir el reproductor: ${track.title}`} onPress={() => setOpen(true)} className="flex-row items-center gap-3 active:opacity-80" style={{ width: 300 }}>
-        <Cover name={track.coverName} colour={track.coverColour} size={40} />
+        <Cover colour={track.coverColour} size={40} />
         <View className="flex-1">
           <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '600' }}>
             {track.title}
@@ -387,7 +464,7 @@ export function NowPlayingBand() {
       <View className="flex-1">
         <Scrubber />
       </View>
-      <SpeedPill />
+      <Speed />
       <LangPill track={track} />
       <CloseButton colour="#B9B7C8" />
       <FullPlayer open={open} onClose={() => setOpen(false)} />

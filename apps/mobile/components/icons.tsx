@@ -8,6 +8,8 @@ import { usePalette } from '@/lib/theme';
 
 export { AppWindowIcon as AppWindow } from 'phosphor-react-native/src/icons/AppWindow';
 export { ArchiveIcon as Archive } from 'phosphor-react-native/src/icons/Archive';
+export { ArrowClockwiseIcon as ArrowClockwise } from 'phosphor-react-native/src/icons/ArrowClockwise';
+export { ArrowCounterClockwiseIcon as ArrowCounterClockwise } from 'phosphor-react-native/src/icons/ArrowCounterClockwise';
 export { ArrowDownIcon as ArrowDown } from 'phosphor-react-native/src/icons/ArrowDown';
 export { ArrowsClockwiseIcon as ArrowsClockwise } from 'phosphor-react-native/src/icons/ArrowsClockwise';
 export { ArrowsOutSimpleIcon as ArrowsOutSimple } from 'phosphor-react-native/src/icons/ArrowsOutSimple';
@@ -44,6 +46,7 @@ export { FunnelSimpleIcon as FunnelSimple } from 'phosphor-react-native/src/icon
 export { TargetIcon as Target } from 'phosphor-react-native/src/icons/Target';
 export { GlobeIcon as Globe } from 'phosphor-react-native/src/icons/Globe';
 export { HandshakeIcon as Handshake } from 'phosphor-react-native/src/icons/Handshake';
+export { HeadphonesIcon as Headphones } from 'phosphor-react-native/src/icons/Headphones';
 export { ImageSquareIcon as ImageSquare } from 'phosphor-react-native/src/icons/ImageSquare';
 export { InstagramLogoIcon as InstagramLogo } from 'phosphor-react-native/src/icons/InstagramLogo';
 export { LightningIcon as Lightning } from 'phosphor-react-native/src/icons/Lightning';

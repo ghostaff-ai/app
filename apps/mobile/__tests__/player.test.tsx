@@ -179,6 +179,9 @@ describe('the bar on top', () => {
     expect(screen.getByText('La semana floja de torneos')).toBeTruthy();
     expect(screen.getByText('La Mesa · Productor')).toBeTruthy();
     expect(screen.getByText('Equipo')).toBeTruthy();
+    // Pause comes first in the bar, before what plays and the close.
+    const order = screen.getAllByRole('button').map((b) => b.props.accessibilityLabel as string);
+    expect(order.indexOf('Pausar')).toBeLessThan(order.indexOf('Abrir el reproductor: La semana floja de torneos'));
 
     await fireEvent.press(screen.getByLabelText('Pausar'));
     expect(mockPlayer.status.playing).toBe(false);
@@ -231,7 +234,8 @@ describe('the bar on top', () => {
     await act(async () => mockPlayer.set({ currentTime: 100 }));
     await fireEvent.press(screen.getByLabelText('Abrir el reproductor: La semana floja de torneos'));
     await settle();
-    expect(screen.getByText('Lunes 14 de diciembre')).toBeTruthy();
+    expect(screen.getByTestId('full-player')).toBeTruthy();
+    expect(screen.getByText('La Mesa · Lunes 14 de diciembre')).toBeTruthy();
     expect(screen.getByLabelText('Posición').props.accessibilityValue).toEqual({ text: '1:40 de 22:00' });
 
     await fireEvent.press(screen.getByLabelText('Atrás 15 segundos'));
@@ -252,9 +256,20 @@ describe('the bar on top', () => {
     expect(screen.getByText('¿Qué hacemos con los torneos con premio?')).toBeTruthy();
     await fireEvent.press(screen.getByText('Ver la decisión'));
     expect(mockPush).toHaveBeenCalledWith('/decision/d1');
-    expect(screen.queryByText('Lunes 14 de diciembre')).toBeNull();
+    expect(screen.queryByTestId('full-player')).toBeNull();
     // The audio plays on under the bar.
     expect(screen.getByTestId('now-playing')).toBeTruthy();
+  });
+
+  it('the full player goes back down with its ⌄, and the audio plays on', async () => {
+    await mount();
+    await act(async () => player.play(episode()));
+    await fireEvent.press(screen.getByLabelText('Abrir el reproductor: La semana floja de torneos'));
+    await settle();
+    await fireEvent.press(screen.getByLabelText('Bajar el reproductor'));
+    await waitFor(() => expect(screen.queryByTestId('full-player')).toBeNull());
+    expect(screen.getByTestId('now-playing')).toBeTruthy();
+    expect(mockPlayer.status.playing).toBe(true);
   });
 
   it('opens the episode’s script from the full player', async () => {

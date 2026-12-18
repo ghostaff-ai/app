@@ -47,7 +47,6 @@ name: An owner plays a programme's episode, and it goes on playing on top as she
     visible: ${output.program}
     timeout: 20000
 - assertVisible: ".*${output.title}.*"
-- assertVisible: ".*Lo que pasó esta semana, en dos minutos.*"
 - tapOn: ".*${output.title}.*"
 - extendedWaitUntil:
     visible:

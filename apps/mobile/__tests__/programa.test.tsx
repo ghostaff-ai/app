@@ -3,8 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import ProgramScreen from '@/app/(app)/programa/[id]';
 import type { Track } from '@/lib/player';
 
-// A programme's page (escuchar.md, decision 2): its episodes newest first, each with its day, summary and
-// state; «Seguir» goes on with the one left halfway, in the language chosen; who may talk to its agent may
+// A programme's page (escuchar.md, decision 2): its cover, its episodes newest first, each with its title, day
+// and state; «Seguir» goes on with the one left halfway, in the language chosen; who may talk to its agent may
 // rename it and delete an episode (decision 6), and who may only see it can't.
 
 const episode = (id: string, day: string, progress: Episode['progress'], langs = ['es', 'en']): Episode => ({
@@ -29,6 +29,7 @@ jest.mock('@ghostaff/shared/services', () =>
     myAgentLevels: async () => ({ 'a-prod': mockLevel }),
     renameProgram: (...a: unknown[]) => mockRename(...a),
     deleteEpisode: (...a: unknown[]) => mockDelete(...a),
+    fileUrl: async (_: unknown, path: string) => `https://files.test/${path}`,
   }),
 );
 jest.mock('expo-router', () => {
@@ -71,15 +72,26 @@ beforeEach(() => {
 });
 
 describe('a programme’s page', () => {
-  it('shows its episodes newest first, each with its day, summary and whether it was heard', async () => {
+  it('shows its episodes newest first, each with its title, day and whether it was heard; no summaries', async () => {
     await render(<ProgramScreen />);
-    expect(await screen.findByText('La semana de la empresa, contada por dos voces.')).toBeTruthy();
-    expect(screen.getByText('Programa de Productor')).toBeTruthy();
+    expect(await screen.findByText('Productor')).toBeTruthy();
+    // Its name once: the cover draws no words.
+    expect(screen.getAllByText('La Mesa')).toHaveLength(1);
+    expect(screen.queryByText('La semana de la empresa, contada por dos voces.')).toBeNull();
     expect(screen.getAllByTestId(/^episode-row-/).map((n) => n.props.testID)).toEqual(['episode-row-2026-12-14', 'episode-row-2026-12-07', 'episode-row-2026-11-30']);
     expect(screen.getByLabelText('Escuchar «Episodio e3», 14 dic, nuevo')).toBeTruthy();
     expect(screen.getByLabelText('Escuchar «Episodio e2», 7 dic, a medias')).toBeTruthy();
     expect(screen.getByLabelText('Escuchar «Episodio e1», 30 nov, escuchado')).toBeTruthy();
-    expect(screen.getByText('Lo que cuenta e3.')).toBeTruthy();
+    expect(screen.queryByText('Lo que cuenta e3.')).toBeNull();
+    expect(screen.getAllByTestId('episode-new')).toHaveLength(1);
+    expect(screen.queryByTestId('cover-picture')).toBeNull();
+  });
+
+  it('draws the cover its agent made, when it has one', async () => {
+    mockPrograms = [{ ...laMesa(), cover: 'o/t/m/portada.png' }];
+    await render(<ProgramScreen />);
+    const picture = await screen.findByTestId('cover-picture');
+    expect(picture.props.source).toEqual({ uri: 'https://files.test/o/t/m/portada.png' });
   });
 
   it('«Seguir» goes on with the one left halfway, where it was, in the language last heard', async () => {
@@ -125,7 +137,7 @@ describe('a programme’s page', () => {
   it('shows who may only see it neither renaming nor deleting', async () => {
     mockLevel = 'read';
     await render(<ProgramScreen />);
-    await screen.findByText('Programa de Productor');
+    await screen.findByText('Productor');
     await waitFor(() => expect(screen.queryByText('Cambiar el nombre')).toBeNull());
     await fireEvent(screen.getByLabelText('Escuchar «Episodio e1», 30 nov, escuchado'), 'longPress');
     expect(screen.queryByText('Borrar')).toBeNull();
