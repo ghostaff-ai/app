@@ -261,6 +261,26 @@ describe('syncOrg', () => {
     expect(db.written).toEqual([]);
   });
 
+  it('reads the plan into its tables; a plan it can’t project costs that, never the write-back (roadmap.md)', async () => {
+    const files = { 'por-decidir/seo-a.yaml': decisionYaml('a'), 'agentes/historial-decisiones.csv': 'fecha,agente,tipo,decision,con_nota,dias,id\n', 'plan/tareas/build.yaml': 'titulo: Build\nestado: en-marcha\n' };
+    const db = store();
+    const projected: string[] = [];
+    db.s.applyPlan = async (_o, p) => {
+      projected.push(...p.tasks.map((t) => t.recordId));
+    };
+    expect((await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: fakeGithub(files).f }, ORG)).ok).toBe(true);
+    expect(projected).toEqual(['build']);
+
+    const broken = store([appAnswered('seo-a')]);
+    broken.s.applyPlan = async () => Promise.reject(new Error('db down'));
+    const gh = fakeGithub(files);
+    const r = await syncOrg({ store: broken.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
+    expect(r.ok).toBe(true);
+    expect(r.summary).toContain('plan: not read (db down)');
+    expect(gh.commits).toHaveLength(1);
+    expect(broken.written).toEqual(['row-seo-a']);
+  });
+
   it('records a failure on the organisation instead of throwing', async () => {
     const db = store();
     const r = await syncOrg({ store: db.s, tokens: async () => Promise.reject(new Error('no installation')), forgejo: null, fetch: fakeGithub({}).f }, ORG);

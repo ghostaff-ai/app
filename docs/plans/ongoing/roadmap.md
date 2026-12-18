@@ -149,9 +149,11 @@ Built (2026-12-18), where it differs from the above:
 - **Milestones can be proposals too** (`propuesta`, `propone`, `duda` in `plan/hitos/*.yaml`), since `proponer_plan` proposes them. `POST …/plan/proposals` also takes `acceptMilestones: [id]` and `discardMilestones: [id]`; discarding a proposal deletes its file, and a discarded milestone is taken from the tasks that name it.
 - **Ids in the app are the files' ids** (`PlanTask.id`, `PlanMilestone.id`), what the routes name; rows' uuids stay in the database. An agent owner is `{ kind: 'agent', agentId: string | null, slug }`: `agentId` is null while no agent has that folder.
 - **`origen.tarjeta`**: a Trello card's id, so a second import brings nothing twice. A person's task gets `origen: { tipo: app, por, fecha }`.
-- **Giving a task to an agent takes `talk` on it** (creating, changing the owner, or accepting a proposal for it), as «A task given to an agent» says.
+- **A task an agent holds is part of what it reads**, so giving one to an agent (creating, changing the owner, accepting a proposal for it) and changing or deleting one an agent already holds both take `talk` on that agent (403 `not_allowed`).
+- **A change that changes nothing commits nothing**, and a file keeps its own formatting until something in it changes. Titles are one line; names in `por`, `propone` and `quien` go up to 120 characters, as a member's name does.
 - **For PR 3** `apps/engine/src/plan.ts` exports `proposePlan`, `setMilestoneNote` (the `nota`) and `updateOwnTask`, signed with the agent's name; the tools only wire them. The database clears `agent_told_at` itself (trigger `plan_tasks_agent_changed`) when a task's agent changes.
-- **A projection that fails after a commit is logged, not returned as an error**: the record has the change, and the push's sync shows it. A milestone is closed, never deleted, from the app.
+- **A projection that fails after a commit is logged, not returned as an error**: the record has the change, and the push's sync shows it. So PR 2 reloads after a write rather than trusting a 2xx to mean the row is there. A write projects again while the head moved under it, so two people writing at once both end with the newest head's rows. A milestone is closed, never deleted, from the app.
+- **Known limits, left for when they bite:** an id freed by a deletion is taken again by the next item with that title, so a screen still open on the old one would write to the new (PR 2 reloads on 404 and after each write); a Trello card whose proposal was discarded comes back on the next import of that board, since only the cards of tasks still in the plan count as brought.
 
 ### Pull request 2 — the tab (`feat/plan-tab`)
 

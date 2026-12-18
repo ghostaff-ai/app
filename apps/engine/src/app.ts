@@ -1139,9 +1139,9 @@ export function createApp(deps: AppDeps) {
   });
   // A Trello board's JSON export, as it was downloaded: its cards become proposals.
   app.post('/orgs/:orgId/plan/trello', bodyLimit({ maxSize: PLAN_LIMITS.trelloBytes, onError: (c) => c.json({ error: 'too_big', message: 'too big' }, 413) }), async (c) => {
+    const { plan, repo, author } = await planOf(c);
     const exported = await json(c);
     if (exported === null) throw new Refusal(400, 'bad_request', 'the board\'s JSON export is required');
-    const { plan, repo, author } = await planOf(c);
     return c.json(await planWork(() => importTrello(plan, repo, author, exported)));
   });
 

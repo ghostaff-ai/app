@@ -18,7 +18,11 @@ export type PlanFileKind = 'milestone' | 'task';
 /** A milestone's or a task's id: its file's name, so it can never leave `plan/`. */
 export const PLAN_ID = ITEM_ID;
 
-export const planFilePath = (kind: PlanFileKind, id: string) => `${kind === 'milestone' ? MILESTONES_DIR : TASKS_DIR}/${id}.yaml`;
+/** A milestone's or a task's file. Throws on anything but an id, so no path built here leaves `plan/`. */
+export function planFilePath(kind: PlanFileKind, id: string): string {
+  if (!PLAN_ID.test(id)) throw new Error(`not a plan id: ${JSON.stringify(id).slice(0, 100)}`);
+  return `${kind === 'milestone' ? MILESTONES_DIR : TASKS_DIR}/${id}.yaml`;
+}
 
 /**
  * What a path under `plan/` (`hitos/android.yaml`) is: a milestone or a task, by its id; `id` null when

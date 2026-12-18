@@ -225,11 +225,74 @@ describe('a person’s changes', () => {
     expect(s.state.commits[1]!.message).toBe('plan: Ana López deja «Ficha de Play» sin nadie');
   });
 
-  it('lets a person change a task an agent they can’t talk to already has, but not give one to it', async () => {
-    const s = setup({ [`${TASKS}/m.yaml`]: 'titulo: M\nestado: por-hacer\nquien: { agente: marketing }\n', [`${TASKS}/x.yaml`]: 'titulo: X\nestado: por-hacer\n' });
-    await updateTask(s.deps, s.repo, ANA, 'm', { owner: { kind: 'agent', agentId: 'a-mkt' }, state: 'doing' });
+  it('touches a task an agent holds only for who may talk to that agent, and gives it none either', async () => {
+    const s = setup({
+      [`${TASKS}/m.yaml`]: 'titulo: M\nestado: por-hacer\nquien: { agente: marketing }\n',
+      [`${TASKS}/b.yaml`]: BUILD,
+      [`${TASKS}/x.yaml`]: 'titulo: X\nestado: por-hacer\n',
+    });
+    await expect(updateTask(s.deps, s.repo, ANA, 'm', { state: 'doing' })).rejects.toMatchObject({ code: 'not_allowed', status: 403 });
+    await expect(updateTask(s.deps, s.repo, ANA, 'm', { owner: null })).rejects.toMatchObject({ code: 'not_allowed' });
+    await expect(deleteTask(s.deps, s.repo, ANA, 'm')).rejects.toMatchObject({ code: 'not_allowed' });
     await expect(updateTask(s.deps, s.repo, ANA, 'x', { owner: { kind: 'agent', agentId: 'a-mkt' } })).rejects.toMatchObject({ code: 'not_allowed', status: 403 });
-    expect(s.state.commits).toHaveLength(1);
+    expect(s.state.commits).toEqual([]);
+    await updateTask(s.deps, s.repo, ANA, 'b', { notes: 'Mira la ficha.' });
+    expect(readPlanTask(s.state.files[`${TASKS}/b.yaml`]!).notes).toBe('Mira la ficha.');
+  });
+
+  it('commits nothing for a change that changes nothing, and leaves the file as it was written', async () => {
+    const s = setup({ [`${TASKS}/b.yaml`]: 'titulo: Build\nestado: en-marcha\nquien: {agente: desarrollo}\n', [`${MILESTONES}/android-en-la-tienda.yaml`]: ANDROID });
+    await updateTask(s.deps, s.repo, ANA, 'b', { state: 'doing', title: 'Build' });
+    await updateMilestone(s.deps, s.repo, ANA, 'android-en-la-tienda', { month: '2026-12' });
+    await updateOwnTask(s.deps, s.repo, DESARROLLO, 'b', { state: 'doing' });
+    expect(s.state.commits).toEqual([]);
+    expect(s.state.files[`${TASKS}/b.yaml`]).toBe('titulo: Build\nestado: en-marcha\nquien: {agente: desarrollo}\n');
+  });
+
+  it('writes a title on one line, and signs with a long name cut to the limit', async () => {
+    const s = setup();
+    const long: PersonAuthor = { ...ANA, name: `Ana ${'Lópezgarcía '.repeat(12)}`.trim() };
+    const { id } = await createTask(s.deps, s.repo, long, { title: 'Ficha' });
+    await updateTask(s.deps, s.repo, ANA, id, { title: 'Ficha\n  de   Play' });
+    const task = readPlanTask(s.state.files[`${TASKS}/${id}.yaml`]!);
+    expect(task.title).toBe('Ficha de Play');
+    expect(task.origin!.by).toHaveLength(120);
+    expect(s.state.commits.at(-1)!.message).toBe('plan: Ana López renombra «Ficha» a «Ficha de Play»');
+  });
+
+  it('refuses an id that isn’t one before it names a file', async () => {
+    const s = setup({ [`${TASKS}/build.yaml`]: BUILD });
+    for (const id of ['../../memoria/empresa/x', 'Build', '']) {
+      await expect(updateOwnTask(s.deps, s.repo, DESARROLLO, id, { state: 'done' })).rejects.toMatchObject({ code: 'bad_id', status: 400 });
+      await expect(setMilestoneNote(s.deps, s.repo, DIRECCION, id, 'x')).rejects.toMatchObject({ code: 'bad_id' });
+      await expect(updateTask(s.deps, s.repo, ANA, id, { state: 'done' })).rejects.toMatchObject({ code: 'bad_id' });
+      await expect(deleteTask(s.deps, s.repo, ANA, id)).rejects.toMatchObject({ code: 'bad_id' });
+    }
+    expect(s.state.commits).toEqual([]);
+  });
+
+  it('answers the write once committed even when projecting it fails, and projects again while the head moves', async () => {
+    const s = setup();
+    const broken = { ...s.deps, store: { ...s.store, applyPlan: async () => Promise.reject(new Error('db down')) } };
+    const { id } = await createTask(broken, s.repo, ANA, { title: 'Ficha' });
+    expect(s.state.files[`${TASKS}/${id}.yaml`]).toBeDefined();
+    expect(s.tasks.has(id)).toBe(false);
+
+    // Another write lands between this write's projection and its check of the head: projected again.
+    let heads = 0;
+    const moving = {
+      ...s.repo,
+      head: async () => {
+        if (heads++ === 2) {
+          s.state.files[`${TASKS}/otra.yaml`] = 'titulo: Otra\nestado: por-hacer\n';
+          s.state.head++;
+        }
+        return s.repo.head();
+      },
+    } as RecordRepo;
+    await updateTask(s.deps, moving, ANA, id, { state: 'doing' });
+    expect(s.tasks.get(id)!.state).toBe('doing');
+    expect(s.tasks.has('otra')).toBe(true);
   });
 
   it('says when the task is gone or its file can’t be read', async () => {
@@ -256,6 +319,13 @@ describe('a person’s changes', () => {
     expect(s.tasks.has('ficha')).toBe(false);
     await deleteTask(s.deps, s.repo, ANA, 'ficha');
     expect(s.state.commits).toHaveLength(1);
+  });
+
+  it('deletes a task whose file it can’t read, named by its id', async () => {
+    const s = setup({ [`${TASKS}/rota.yaml`]: 'titulo: [\n' });
+    await deleteTask(s.deps, s.repo, ANA, 'rota');
+    expect(s.state.files[`${TASKS}/rota.yaml`]).toBeUndefined();
+    expect(s.state.commits.map((c) => c.message)).toEqual(['plan: Ana López borra «rota»']);
   });
 
   it('writes a milestone, changes it, closes it and opens it again', async () => {
@@ -402,6 +472,8 @@ describe('an agent’s changes', () => {
     await expect(proposePlan(s.deps, s.repo, DIRECCION, { tasks: [{ title: 'X', milestone: 'nada', origin }] })).rejects.toMatchObject({ code: 'no_milestone' });
     await expect(proposePlan(s.deps, s.repo, DIRECCION, { tasks: [{ title: 'X', doubt: 'y'.repeat(301), origin }] })).rejects.toMatchObject({ code: 'invalid', message: expect.stringMatching(/duda pasa de 300/) });
     await expect(proposePlan(s.deps, s.repo, DIRECCION, {})).rejects.toMatchObject({ code: 'empty' });
+    const many = Array.from({ length: 51 }, (_, i) => ({ title: `T${i}`, origin }));
+    await expect(proposePlan(s.deps, s.repo, DIRECCION, { tasks: many })).rejects.toMatchObject({ code: 'too_many' });
     expect(s.state.commits).toEqual([]);
   });
 
@@ -541,6 +613,10 @@ describe('the plan’s routes', () => {
     expect((await call('PATCH', 'tasks/ficha', 'u-otra', { state: 'done' })).status).toBe(403);
     expect((await call('DELETE', 'tasks/ficha', 'u-otra')).status).toBe(403);
     expect((await call('POST', 'trello', 'u-otra', { lists: [], cards: [] })).status).toBe(403);
+    expect((await call('POST', 'trello', 'u-otra', 'no json')).status).toBe(403);
+    expect((await call('POST', 'proposals', 'u-otra', { discard: ['ficha'] })).status).toBe(403);
+    expect((await call('POST', 'milestones', 'u-otra', { title: 'F', month: '2027-03' })).status).toBe(403);
+    expect((await call('PATCH', 'milestones/android-en-la-tienda', 'u-otra', { closed: true })).status).toBe(403);
     expect(s.state.commits).toEqual([]);
   });
 

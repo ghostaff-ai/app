@@ -277,13 +277,23 @@ class PlanAt {
   }
 }
 
-/** Projects the plan after a write. The record has the change: a failure here is logged, and the next sync shows it. */
+/**
+ * Projects the plan after a write, again while the head moved under the projection: another write's
+ * projection of a newer head may have run in between, and the last word must be the newest head's. The
+ * record has the change: a failure here is logged, not returned (a retried create would write it twice),
+ * and the push's sync shows it.
+ */
 async function reproject(deps: PlanDeps, repo: RecordRepo, orgId: string): Promise<void> {
   try {
-    const head = await repo.head();
-    const notes = await projectPlan(deps.store, repo, orgId, head.sha);
-    const skipped = notes.filter((n) => n.includes('not read'));
-    if (skipped.length) log.warn('engine.plan.project.skipped', { orgId, skipped });
+    let head = (await repo.head()).sha;
+    for (let round = 0; round < 3; round++) {
+      const notes = await projectPlan(deps.store, repo, orgId, head);
+      const skipped = notes.filter((n) => n.includes('not read'));
+      if (skipped.length) log.warn('engine.plan.project.skipped', { orgId, skipped });
+      const now = (await repo.head()).sha;
+      if (now === head) return;
+      head = now;
+    }
   } catch (e) {
     log.error('engine.plan.project.failed', { orgId, error: e });
   }
@@ -292,7 +302,9 @@ async function reproject(deps: PlanDeps, repo: RecordRepo, orgId: string): Promi
 /**
  * One change to the plan: `work` reads what it needs at the head and puts what it changes, then it is
  * committed with the message `work` gives. Again on the new head when the record moved, three times at
- * most; then projected at once. Nothing is committed when `work` changed nothing.
+ * most; then projected at once. Nothing is committed when `work` changed nothing. Our record store
+ * refuses a commit only when a file it writes changed meanwhile, so what `work` checked in other files
+ * (that a milestone exists) can be stale by then: harmless, since a milestone that is gone reads as none.
  */
 async function commitPlan<T>(deps: PlanDeps, repo: RecordRepo, orgId: string, work: (at: PlanAt) => Promise<{ message: string; result: T }>): Promise<T> {
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -319,6 +331,25 @@ function written(what: string, write: () => string): string {
   } catch (e) {
     throw new PlanRefusal(400, 'invalid', `${what}: ${why(e)}`);
   }
+}
+
+/** An id given to a write, checked before it names a file: the routes check theirs, an agent's tool may not. */
+function planId(id: string, kind: PlanFileKind): string {
+  if (!PLAN_ID.test(id)) throw new PlanRefusal(400, 'bad_id', `«${id.slice(0, 80)}» no es el id de ${kind === 'task' ? 'una tarea' : 'un hito'}.`);
+  return id;
+}
+
+/** How a writer signs `por` and `propone`: their name, cut to the plan's limit. */
+const signer = (author: PlanAuthor) => author.name.slice(0, PLAN_LIMITS.name).trim();
+
+/** One line, its runs of spaces and line breaks made one space: a title, as a commit's message quotes it. */
+const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+/** Puts the file only when it reads differently: a change to what it already says commits nothing. */
+function putChanged<T>(at: PlanAt, kind: PlanFileKind, id: string, raw: string, next: string, read: (raw: string) => T): boolean {
+  if (JSON.stringify(read(raw)) === JSON.stringify(read(next))) return false;
+  at.put(kind, id, next);
+  return true;
 }
 
 async function taskAt(at: PlanAt, id: string): Promise<{ raw: string; task: ReadPlanTask }> {
@@ -384,6 +415,17 @@ function stateChange(before: ReadPlanTask, state: PlanState | undefined, day: st
 
 const ownerWords = (o: ResolvedOwner | null) => (o ? ` para ${o.label}` : '');
 
+/**
+ * A task an agent holds is part of what it reads: changing or deleting it takes being able to talk to
+ * that agent, as writing to it does. A task naming no agent of the organisation needs no check.
+ */
+async function mayTouch(author: PersonAuthor, agents: SyncAgent[], task: ReadPlanTask) {
+  const owner = task.owner;
+  if (owner?.kind !== 'agent') return;
+  const agent = agents.find((a) => a.slug === owner.slug);
+  if (agent && !(await author.mayGive(agent.id))) throw new PlanRefusal(403, 'not_allowed', `«${task.title}» es de ${agent.name}, y no puedes hablar con ese agente.`);
+}
+
 // ---------------------------------------------------------------------------------------------------
 // A person's changes, from the app
 
@@ -407,7 +449,7 @@ export async function createTask(deps: PlanDeps, repo: RecordRepo, author: Perso
           milestone: input.milestone ?? null,
           due: input.due ?? null,
           notes: input.notes ?? null,
-          origin: { kind: 'app', messageId: null, by: author.name, date: day, card: null },
+          origin: { kind: 'app', messageId: null, by: signer(author), date: day, card: null },
           created: day,
           done: state === 'done' ? day : null,
         }),
@@ -419,24 +461,27 @@ export async function createTask(deps: PlanDeps, repo: RecordRepo, author: Perso
 
 /** A person changes a task: its title, state, owner, milestone, date or notes. */
 export async function updateTask(deps: PlanDeps, repo: RecordRepo, author: PersonAuthor, id: string, patch: PlanTaskPatch): Promise<void> {
+  planId(id, 'task');
   const owner = patch.owner === undefined || patch.owner === null ? patch.owner : await resolveOwner(deps, author.orgId, patch.owner);
+  const agents = await deps.store.agents(author.orgId);
   await commitPlan(deps, repo, author.orgId, async (at) => {
     const { raw, task } = await taskAt(at, id);
+    await mayTouch(author, agents, task);
     if (owner !== undefined) await mayGive(author, task.owner, owner);
     if (patch.milestone) await milestoneAt(at, patch.milestone);
     const change: PlanTaskFileChange = {
-      title: patch.title,
+      title: patch.title === undefined ? undefined : oneLine(patch.title),
       milestone: patch.milestone,
       due: patch.due,
       notes: patch.notes,
       ...(owner === undefined ? {} : { owner: owner?.file ?? null }),
       ...stateChange(task, patch.state, today(deps)),
     };
-    at.put('task', id, written(`«${task.title}»`, () => writePlanTask(raw, change)));
+    if (!putChanged(at, 'task', id, raw, written(`«${task.title}»`, () => writePlanTask(raw, change)), readPlanTask)) return { message: '', result: undefined };
     const said: string[] = [];
     if (change.state) said.push(`mueve «${task.title}» a ${ESTADO_WORDS[change.state]}`);
     if (owner !== undefined && !sameOwner(task.owner, owner?.file ?? null)) said.push(owner ? `da «${task.title}» a ${owner.label}` : `deja «${task.title}» sin nadie`);
-    if (patch.title !== undefined && patch.title !== task.title) said.push(`renombra «${task.title}» a «${patch.title}»`);
+    if (change.title !== undefined && change.title !== task.title) said.push(`renombra «${task.title}» a «${change.title}»`);
     if (!said.length) said.push(`cambia «${task.title}»`);
     return { message: `plan: ${author.name} ${said.join(', ')}`, result: undefined };
   });
@@ -444,15 +489,20 @@ export async function updateTask(deps: PlanDeps, repo: RecordRepo, author: Perso
 
 /** A person deletes a task. One already gone is no error: the plan is as they want it. */
 export async function deleteTask(deps: PlanDeps, repo: RecordRepo, author: PersonAuthor, id: string): Promise<void> {
+  planId(id, 'task');
+  const agents = await deps.store.agents(author.orgId);
   await commitPlan(deps, repo, author.orgId, async (at) => {
     const raw = await at.file('task', id);
     if (raw === null) return { message: '', result: undefined };
     let title = id;
+    let task: ReadPlanTask | null = null;
     try {
-      title = readPlanTask(raw).title;
+      task = readPlanTask(raw);
+      title = task.title;
     } catch {
-      // A file that can't be read goes all the same, named by its id.
+      // A file that can't be read goes all the same, named by its id: it names no agent the app shows.
     }
+    if (task) await mayTouch(author, agents, task);
     at.put('task', id, null);
     return { message: `plan: ${author.name} borra «${title}»`, result: undefined };
   });
@@ -551,7 +601,7 @@ export async function createMilestone(deps: PlanDeps, repo: RecordRepo, author: 
           month: input.month,
           due: input.due ?? null,
           explanation: input.explanation ?? null,
-          origin: { kind: 'app', messageId: null, by: author.name, date: day, card: null },
+          origin: { kind: 'app', messageId: null, by: signer(author), date: day, card: null },
         }),
       ),
     );
@@ -561,9 +611,11 @@ export async function createMilestone(deps: PlanDeps, repo: RecordRepo, author: 
 
 /** A person changes a milestone, closes it (`closed: true`) or opens it again. */
 export async function updateMilestone(deps: PlanDeps, repo: RecordRepo, author: PersonAuthor, id: string, patch: PlanMilestonePatch): Promise<void> {
+  planId(id, 'milestone');
   await commitPlan(deps, repo, author.orgId, async (at) => {
     const { raw, milestone } = await milestoneAt(at, id);
-    at.put('milestone', id, written(`«${milestone.title}»`, () => writePlanMilestone(raw, patch)));
+    const change = patch.title === undefined ? patch : { ...patch, title: oneLine(patch.title) };
+    if (!putChanged(at, 'milestone', id, raw, written(`«${milestone.title}»`, () => writePlanMilestone(raw, change)), readPlanMilestone)) return { message: '', result: undefined };
     const verb = patch.closed === true && !milestone.closed ? 'cierra' : patch.closed === false && milestone.closed ? 'abre otra vez' : 'cambia';
     return { message: `plan: ${author.name} ${verb} el hito «${milestone.title}»`, result: undefined };
   });
@@ -606,8 +658,8 @@ export async function importTrello(deps: PlanDeps, repo: RecordRepo, author: Per
             due: c.due,
             notes: c.notes,
             proposal: true,
-            proposedBy: author.name,
-            origin: { kind: 'trello', messageId: null, by: author.name, date: day, card: c.card },
+            proposedBy: signer(author),
+            origin: { kind: 'trello', messageId: null, by: signer(author), date: day, card: c.card },
             created: day,
             done: c.state === 'done' ? (c.lastActivity ?? day) : null,
           }),
@@ -622,6 +674,16 @@ export async function importTrello(deps: PlanDeps, repo: RecordRepo, author: Per
 // ---------------------------------------------------------------------------------------------------
 // An agent's changes (PR 3 wires the tools)
 
+/** Where an agent's proposal came from: a voice note or a message. Trello's and the app's are Ghostaff's to write. */
+export interface ProposedOrigin {
+  kind: 'audio' | 'message';
+  messageId: string | null;
+  by: string | null;
+  date: string | null;
+}
+
+const originOf = (o: ProposedOrigin): PlanOrigin => ({ kind: o.kind, messageId: o.messageId, by: o.by, date: o.date, card: null });
+
 /** A milestone an agent proposes. */
 export interface ProposedMilestone {
   title: string;
@@ -630,7 +692,7 @@ export interface ProposedMilestone {
   explanation?: string | null;
   /** Why it comes unticked: it was said loosely. */
   doubt?: string | null;
-  origin: PlanOrigin;
+  origin: ProposedOrigin;
 }
 
 /** A task an agent proposes. `milestone` is a milestone's id, or the title of one proposed in the same call. */
@@ -643,7 +705,7 @@ export interface ProposedTask {
   due?: string | null;
   notes?: string | null;
   doubt?: string | null;
-  origin: PlanOrigin;
+  origin: ProposedOrigin;
 }
 
 /**
@@ -656,8 +718,8 @@ export async function proposePlan(
   author: AgentAuthor,
   proposal: { milestones?: ProposedMilestone[]; tasks?: ProposedTask[] },
 ): Promise<{ milestones: string[]; tasks: string[] }> {
-  const ms = proposal.milestones ?? [];
-  const ts = proposal.tasks ?? [];
+  const ms = (proposal.milestones ?? []).map((m) => ({ ...m, title: oneLine(m.title) }));
+  const ts = (proposal.tasks ?? []).map((t) => ({ ...t, title: oneLine(t.title) }));
   if (!ms.length && !ts.length) throw new PlanRefusal(400, 'empty', 'No hay nada que proponer.');
   if (ms.length + ts.length > PLAN_LIMITS.batch) throw new PlanRefusal(400, 'too_many', `Propón hasta ${PLAN_LIMITS.batch} cosas de una vez.`);
   const slugs = new Set((await deps.store.agents(author.orgId)).flatMap((a) => (a.slug ? [a.slug] : [])));
@@ -677,7 +739,7 @@ export async function proposePlan(
         'milestone',
         id,
         written(`«${m.title}»`, () =>
-          writePlanMilestone(null, { title: m.title, month: m.month, due: m.due ?? null, explanation: m.explanation ?? null, proposal: true, proposedBy: author.name, doubt: m.doubt ?? null, origin: m.origin }),
+          writePlanMilestone(null, { title: m.title, month: m.month, due: m.due ?? null, explanation: m.explanation ?? null, proposal: true, proposedBy: signer(author), doubt: m.doubt ?? null, origin: originOf(m.origin) }),
         ),
       );
       out.milestones.push(id);
@@ -688,7 +750,7 @@ export async function proposePlan(
       if (t.milestone) {
         milestone = byTitle.get(fold(t.milestone)) ?? null;
         if (!milestone) {
-          if (!milestoneIds.has(t.milestone)) throw new PlanRefusal(404, 'no_milestone', `«${t.title}»: no hay ningún hito «${t.milestone}» (da su id, o el título de uno que propones ahora).`);
+          if (!PLAN_ID.test(t.milestone) || !milestoneIds.has(t.milestone)) throw new PlanRefusal(404, 'no_milestone', `«${t.title}»: no hay ningún hito «${t.milestone}» (da su id, o el título de uno que propones ahora).`);
           milestone = t.milestone;
         }
       }
@@ -707,9 +769,9 @@ export async function proposePlan(
             due: t.due ?? null,
             notes: t.notes ?? null,
             proposal: true,
-            proposedBy: author.name,
+            proposedBy: signer(author),
             doubt: t.doubt ?? null,
-            origin: t.origin,
+            origin: originOf(t.origin),
             created: day,
             done: state === 'done' ? day : null,
           }),
@@ -723,6 +785,7 @@ export async function proposePlan(
 
 /** The main agent's line on a milestone (`nota`): whether it gets there. Null takes it away. Only the main agent is given this. */
 export async function setMilestoneNote(deps: PlanDeps, repo: RecordRepo, author: AgentAuthor, milestoneId: string, note: string | null): Promise<void> {
+  planId(milestoneId, 'milestone');
   await commitPlan(deps, repo, author.orgId, async (at) => {
     const { raw, milestone } = await milestoneAt(at, milestoneId);
     if ((milestone.note ?? null) === (note?.trim() || null)) return { message: '', result: undefined };
@@ -733,12 +796,13 @@ export async function setMilestoneNote(deps: PlanDeps, repo: RecordRepo, author:
 
 /** An agent changes a task of its own (`actualizar_tarea`): its state, and its notes. Never a proposal, never another's. */
 export async function updateOwnTask(deps: PlanDeps, repo: RecordRepo, author: AgentAuthor, id: string, change: { state?: PlanState; notes?: string | null }): Promise<void> {
+  planId(id, 'task');
   await commitPlan(deps, repo, author.orgId, async (at) => {
     const { raw, task } = await taskAt(at, id);
     if (task.owner?.kind !== 'agent' || task.owner.slug !== author.slug) throw new PlanRefusal(403, 'not_yours', `«${task.title}» no es una tarea tuya.`);
     if (task.proposal) throw new PlanRefusal(409, 'proposal', `«${task.title}» aún es una propuesta: espera a que una persona la acepte.`);
     const next: PlanTaskFileChange = { notes: change.notes, ...stateChange(task, change.state, today(deps)) };
-    at.put('task', id, written(`«${task.title}»`, () => writePlanTask(raw, next)));
+    if (!putChanged(at, 'task', id, raw, written(`«${task.title}»`, () => writePlanTask(raw, next)), readPlanTask)) return { message: '', result: undefined };
     return { message: `plan: ${author.name} ${next.state ? `mueve «${task.title}» a ${ESTADO_WORDS[next.state]}` : `apunta en «${task.title}»`}`, result: undefined };
   });
 }
@@ -758,7 +822,7 @@ function body(v: unknown, keys: readonly string[]): Record<string, unknown> {
 }
 
 function title(v: unknown, max: number): string {
-  const s = typeof v === 'string' ? v.trim() : '';
+  const s = typeof v === 'string' ? oneLine(v) : '';
   if (!s || s.length > max) throw bad(`title must be 1 to ${max} characters`);
   return s;
 }

@@ -158,7 +158,7 @@ export const PLAN_LIMITS = {
   notes: 2000,
   doubt: 300,
   /** A name as it signs: `propone`, `por`, `persona`. */
-  name: 80,
+  name: 120,
   fileBytes: 20_000,
   /** The most proposals an agent writes in one call, and accepted or discarded in one «Guardar». */
   batch: 50,

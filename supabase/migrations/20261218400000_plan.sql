@@ -19,7 +19,7 @@ create table public.plan_milestones (
   -- Dirección's line on whether it gets there.
   note text check (length(note) <= 300),
   proposal boolean not null default false,
-  proposed_by text check (length(proposed_by) <= 80),
+  proposed_by text check (length(proposed_by) <= 120),
   doubt text check (length(doubt) <= 300),
   -- {"kind": "audio", "messageId": "…", "by": "…", "date": "2026-12-17", "card": null}, as the app reads it.
   origin jsonb check (origin is null or jsonb_typeof(origin) = 'object'),
@@ -37,7 +37,7 @@ create table public.plan_tasks (
   state text not null check (state in ('todo', 'doing', 'done')),
   -- `quien` as the file writes it: an agent by its folder, a person by their name.
   owner_kind text check (owner_kind in ('agent', 'person')),
-  owner_name text check (length(owner_name) between 1 and 80),
+  owner_name text check (length(owner_name) between 1 and 120),
   -- The agent or the member it names, resolved by the sync; null when none of the organisation's is.
   agent_id uuid,
   person_id uuid,
@@ -46,7 +46,7 @@ create table public.plan_tasks (
   due date,
   notes text check (length(notes) <= 2000),
   proposal boolean not null default false,
-  proposed_by text check (length(proposed_by) <= 80),
+  proposed_by text check (length(proposed_by) <= 120),
   doubt text check (length(doubt) <= 300),
   origin jsonb check (origin is null or jsonb_typeof(origin) = 'object'),
   -- `creada` and `hecha`: days.
@@ -97,5 +97,5 @@ create policy "members read their organisation's tasks"
   on public.plan_tasks for select to authenticated
   using (public.is_member(org_id));
 
-revoke insert, update, delete on public.plan_milestones, public.plan_tasks from anon, authenticated;
+revoke insert, update, delete, truncate on public.plan_milestones, public.plan_tasks from anon, authenticated;
 grant select on public.plan_milestones, public.plan_tasks to authenticated;
