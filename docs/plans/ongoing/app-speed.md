@@ -1,0 +1,45 @@
+# The app feels fast: measured, then fixed where it waits
+
+**Priority:** high — Álvaro (2026-12-18): «the app feels slow in many points … the chat messages take too much time to load»
+**Gate:** none — technical; agents decide
+**Next:** step 3, the timings in the app. PR 1 (#334) and PR 2 (#335) landed on 2026-12-18
+
+## What was measured (2026-12-18)
+
+On the local Supabase, as a signed-in member (row-level security on), 13 chats of 1000 messages each:
+
+| Read | Before | After PR 1 |
+|---|---|---|
+| A chat's latest 300 messages | 181 ms (0.1 ms without the policy) | 5 ms |
+| The chat list (`my_threads`), a member who never opened those chats | 2 276 ms | 99 ms |
+| One agent's chat row (`my_threads(org, agent)`), read before its messages | 190 ms | 13 ms |
+
+On beta, from a fast connection: a round trip to Supabase is 75–170 ms; General's 300 latest messages are 400 KB of
+JSON (105 KB gzipped). Opening an agent's chat waits for two round trips in a row (its chat row, then its messages,
+read twice: once at once, once when the live channel connects), beside some fifteen other reads, and every screen
+starts empty and reads everything again, on every visit.
+
+## Why it waited
+
+1. **The chat policies ran four functions per row** (`is_member`, `thread_level` → `thread_level_for` →
+   `agent_level_for`); none is inlined, so 300 rows cost 300 × four lookups. `follows_thread`, which the chat list
+   asks for every chat, reads every message of the chat through that policy.
+2. **Nothing is kept on the device.** Each screen's hook reads from scratch on mount, with an empty list until the
+   network answers; leaving a chat and coming back reads it all again. The org-wide lists (agents, members, levels,
+   chats) are read again by every screen that shows them.
+3. **Reads that wait for each other.** An agent's chat reads its chat row (`my_threads`) before its messages.
+
+## Steps
+
+1. **PR 1, the database (this one).** The chat policies look each row up in `readable_threads()`, asked once per
+   query; same rule, pgTAP-tested (`fast_chat_policies.test.sql`).
+2. **PR 2, the app keeps what it read.** A shared stale-while-revalidate cache for the hooks (in memory, and on the
+   device for the next launch, per signed-in person, wiped on sign-out): a screen shows what it had at once and
+   refreshes underneath. A chat opens with its last messages from the device and the agent's chat id remembered,
+   so its messages are read without waiting for the chat row.
+3. **Timings in the app.** How long each screen takes from opening to showing real data, logged in development
+   and sampled from the beta, so the next slow point is found by measuring, not by feel.
+4. **The rest of the hooks** onto the shared cache (decisions, routines, team, memory), one screen at a time,
+   by what step 3 shows is slowest.
+5. **Later, if step 3 shows it:** `follows_thread`'s mention check still reads every message of a chat a person
+   never opened (99 ms above); a column kept by the writing functions would make it a lookup.
