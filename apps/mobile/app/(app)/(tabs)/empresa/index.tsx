@@ -14,7 +14,7 @@ import { aiAccountName, failingText, toolRows } from '@/lib/connections';
 import { selection } from '@/lib/haptics';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { useMembers } from '@/lib/hooks/useChat';
-import { useConnections, useMonthAiUsage } from '@/lib/hooks/useConnections';
+import { useConnections, useSpendUsage } from '@/lib/hooks/useConnections';
 import { useExternalParties } from '@/lib/hooks/useExternalParties';
 import { useOrgSecrets } from '@/lib/hooks/useOrgSecrets';
 import { keysByService } from '@/lib/keys';
@@ -47,7 +47,7 @@ export default function Empresa() {
   const section = empresaSectionOf(useLocalSearchParams<{ seccion?: string }>().seccion);
   const orgId = active?.id ?? null;
   const connections = useConnections(orgId);
-  const usage = useMonthAiUsage(orgId);
+  const usage = useSpendUsage(orgId);
   const { members, reload: reloadMembers } = useMembers(orgId);
   const externals = useExternalParties(orgId);
   const agents = useAgents(orgId);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aiPickFrom, atLimit, estimateCostUsd, freshWindow, weeklyUseScore, limitsFromEvent, limitsFromRow, limitsToRow, madridMonth, mergeLimits, monthUse, summarizeUsage, type AiUsageDay } from '../src/aiUsage';
+import { aiPickFrom, atLimit, estimateCostUsd, freshWindow, weeklyUseScore, limitsFromEvent, limitsFromRow, limitsToRow, madridMonth, mergeLimits, spendUse, summarizeUsage, type AiUsageDay } from '../src/aiUsage';
 
 // The line Claude Code 2.1.330 wrote on 2026-11-22, session id left out.
 const EVENT = {
@@ -188,7 +188,7 @@ describe('the month’s spending, for Empresa', () => {
   });
 
   it('shares out only this month’s use, per agent, the most first', () => {
-    const u = monthUse(
+    const u = spendUse(
       [
         day({}),
         day({ day: '2026-12-08', costUsd: 0.25 }),
@@ -208,7 +208,7 @@ describe('the month’s spending, for Empresa', () => {
 
   it('values a subscription’s use at its model’s list price beside a key’s, without calling it a cost', () => {
     const tokens = { input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 };
-    const u = monthUse([day({ connectionId: 'sub', model: 'claude-sonnet-5-5', tokens, costUsd: null }), day({ costUsd: 1 })], '2026-12');
+    const u = spendUse([day({ connectionId: 'sub', model: 'claude-sonnet-5-5', tokens, costUsd: null }), day({ costUsd: 1 })], '2026-12');
     expect(u.byAccount).toEqual([
       { connectionId: 'sub', value: 2, costUsd: null },
       { connectionId: 'key', value: 1, costUsd: 1 },
@@ -218,16 +218,21 @@ describe('the month’s spending, for Empresa', () => {
   });
 
   it('counts the uses of a model without a price, instead of leaving them out unsaid', () => {
-    const u = monthUse([day({ model: 'new-model', costUsd: null, uses: 3 }), day({ uses: 0, failures: 2, costUsd: null, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } })], '2026-12');
+    const u = spendUse([day({ model: 'new-model', costUsd: null, uses: 3 }), day({ uses: 0, failures: 2, costUsd: null, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } })], '2026-12');
     expect(u).toEqual({ byAgent: [], byAccount: [{ connectionId: 'key', value: 0, costUsd: null }], byModel: [], unpriced: 3 });
   });
 
   it('is nothing when nothing was used this month', () => {
-    expect(monthUse([day({ day: '2026-11-29' })], '2026-12')).toEqual({ byAgent: [], byAccount: [], byModel: [], unpriced: 0 });
+    expect(spendUse([day({ day: '2026-11-29' })], '2026-12')).toEqual({ byAgent: [], byAccount: [], byModel: [], unpriced: 0 });
+  });
+
+  it('adds every month up when it is given none', () => {
+    const u = spendUse([day({ day: '2026-11-29', costUsd: 1 }), day({ costUsd: 2 })], null);
+    expect(u.byAgent).toEqual([{ agentId: 'finanzas', value: 3 }]);
   });
 
   it('per model, one through Google Cloud with the same one through a key', () => {
-    const u = monthUse([day({ model: 'claude-opus-5-5', costUsd: 1 }), day({ model: 'claude-opus-5-5@20261101', costUsd: 2 }), day({ costUsd: 5 })], '2026-12');
+    const u = spendUse([day({ model: 'claude-opus-5-5', costUsd: 1 }), day({ model: 'claude-opus-5-5@20261101', costUsd: 2 }), day({ costUsd: 5 })], '2026-12');
     expect(u.byModel).toEqual([
       { model: null, value: 5 },
       { model: 'claude-opus-5-5', value: 3 },

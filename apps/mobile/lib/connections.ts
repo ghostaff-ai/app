@@ -9,7 +9,7 @@ import {
   CONNECTORS,
   type LimitWindow,
   type MailProvider,
-  type MonthUse,
+  type SpendUse,
   offeredConnectors,
 } from '@ghostaff/shared';
 import type { Share } from '@/lib/shares';
@@ -133,7 +133,7 @@ export function usdLabel(usd: number): string {
  * The month's use per agent with its name, the most first. What no agent did, and what an agent no longer
  * in the list did, go together under «Sin agente».
  */
-export function agentShares(byAgent: MonthUse['byAgent'], agents: readonly Pick<Agent, 'id' | 'name'>[]): Share[] {
+export function agentShares(byAgent: SpendUse['byAgent'], agents: readonly Pick<Agent, 'id' | 'name'>[]): Share[] {
   const rows = new Map<string, Share>();
   for (const a of byAgent) {
     const agent = agents.find((x) => x.id === a.agentId);
@@ -145,10 +145,10 @@ export function agentShares(byAgent: MonthUse['byAgent'], agents: readonly Pick<
 }
 
 /**
- * Every AI account with its part of the month's use, the most first, an unused one at zero: a
- * subscription says how much of its week is gone, a key what it cost (at list price).
+ * Every AI account with its part of the use, the most first, an unused one at zero: a subscription
+ * says how much of its week is gone, a key what it cost (at list price) `when` («este mes», «en total»).
  */
-export function accountShares(byAccount: MonthUse['byAccount'], accounts: readonly Connection[], now = new Date()): Share[] {
+export function accountShares(byAccount: SpendUse['byAccount'], accounts: readonly Connection[], when = 'este mes', now = new Date()): Share[] {
   return accounts
     .map((a) => {
       const use = byAccount.find((x) => x.connectionId === a.id);
@@ -161,7 +161,7 @@ export function accountShares(byAccount: MonthUse['byAccount'], accounts: readon
             : p === null
               ? 'Suscripción'
               : `${p} % de la semana`
-          : `${usdLabel(use?.costUsd ?? 0)} este mes`;
+          : `${usdLabel(use?.costUsd ?? 0)} ${when}`;
       return { key: a.id, name: aiAccountName(a), value: use?.value ?? 0, detail };
     })
     .sort((a, b) => b.value - a.value);
