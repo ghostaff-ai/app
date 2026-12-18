@@ -68,8 +68,8 @@ export default function Decisiones() {
     }, [focus]),
   );
 
-  const lists = trays.trays.length > 0 || programs.programs.length > 0;
-  if ((deck.loading || trays.loading || programs.loading) && count === 0 && !lists && !deck.last) return <Loading />;
+  const lists = trays.trays.length > 0;
+  if ((deck.loading || trays.loading || programs.loading) && count === 0 && !lists && !programs.programs.length && !deck.last) return <Loading />;
   if (deck.loadError)
     return (
       <Notice
@@ -98,6 +98,13 @@ export default function Decisiones() {
     deck.asideTotal > 0 ? (
       <Button testID="deck-show-aside" label="Verlas ahora" variant="secondary" onPress={() => deck.setShowAside(true)} />
     ) : null;
+  const listen = programs.programs.length ? (
+    <ListSection header="Escuchar" footer="Los programas que publican tus agentes.">
+      {programs.programs.map((p) => (
+        <ProgramRow key={p.id} program={p} />
+      ))}
+    </ListSection>
+  ) : null;
   const asideLine = `Dejaste ${deck.asideTotal === 1 ? 'una' : deck.asideTotal} para más tarde. Vuelven mañana por la mañana.`;
   return (
     <View className="flex-1 bg-surface">
@@ -112,20 +119,12 @@ export default function Decisiones() {
         </ErrorText>
         {lists ? (
           <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>
-            {trays.trays.length ? (
-              <ListSection header="Bandejas" footer="Lo que tus agentes te dejan para responder en fila.">
-                {trays.trays.map((t) => (
-                  <TrayRow key={t.id} tray={t} />
-                ))}
-              </ListSection>
-            ) : null}
-            {programs.programs.length ? (
-              <ListSection header="Escuchar" footer="Los programas que publican tus agentes.">
-                {programs.programs.map((p) => (
-                  <ProgramRow key={p.id} program={p} />
-                ))}
-              </ListSection>
-            ) : null}
+            <ListSection header="Bandejas" footer="Lo que tus agentes te dejan para responder en fila.">
+              {trays.trays.map((t) => (
+                <TrayRow key={t.id} tray={t} />
+              ))}
+            </ListSection>
+            {listen}
             {deck.asideTotal > 0 ? (
               <EmptyState icon={SealCheck} title="Ninguna decisión ahora" body={asideLine} action={aside} />
             ) : (
@@ -146,6 +145,8 @@ export default function Decisiones() {
             {toast}
           </View>
         )}
+        {/* With nothing to decide, «Nada que decidir» stays the screen's message, and Escuchar waits below it. */}
+        {!lists ? listen : null}
       </View>
     </View>
   );

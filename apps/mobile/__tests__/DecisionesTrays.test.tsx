@@ -129,13 +129,13 @@ describe('Escuchar in Decisiones', () => {
     expect(screen.getAllByTestId(/^(tray|program)-row-/).map((n) => n.props.testID)).toEqual(['tray-row-radar', 'program-row-La Mesa']);
   });
 
-  it('shows the programmes with no tray waiting, instead of «Nada que decidir»', async () => {
+  it('with nothing to decide, still says «Nada que decidir», with the programmes below', async () => {
     mockDecisions = [];
     mockTrays = [];
     mockPrograms = [program([episode('e1', true)])];
     await render(<Decisiones />);
     expect(await screen.findByLabelText('La Mesa, de Productor: todo escuchado')).toBeTruthy();
-    expect(screen.queryByText('Nada que decidir')).toBeNull();
+    expect(screen.getByText('Nada que decidir')).toBeTruthy();
     expect(screen.queryByText('Bandejas')).toBeNull();
   });
 
