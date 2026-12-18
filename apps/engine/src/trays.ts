@@ -172,7 +172,7 @@ async function projectOne(
       actions: read.actions,
       skipped: read.skipped,
       sha: f.sha,
-      items: read.items.map(({ id, ...content }, position) => ({ itemId: id, position, content })),
+      items: read.items.map(({ id, answers: _answers, ...content }, position) => ({ itemId: id, position, content })),
       reopen: (f.stored?.answers ?? []).filter((x) => open.has(x.itemId) && (x.writtenBack || !actions.has(x.action))).map((x) => x.itemId),
     });
     out.notes.push(`${label}: tray, ${read.items.length} waiting${read.skipped.length ? `, ${read.skipped.length} skipped` : ''}`);
