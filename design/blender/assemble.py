@@ -20,6 +20,8 @@ from mathutils import Vector, Matrix, Euler
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get('ASSEMBLE_OUT', os.path.join(HERE, '..', 'tripo', 'agents'))
 TEX = 2048
+# Below this height the ghost's hem has bumps that smoothed wraps must clear.
+HEM = 0.42
 # How finely each part is kept. The defaults make the app-ready copies; light.py
 # and light_agent.py bake from a finer one (ASSEMBLE_BODY_TRIS=500000 and so on).
 BODY_TRIS = int(os.environ.get('ASSEMBLE_BODY_TRIS', 120000))
@@ -100,9 +102,9 @@ AGENTS = {
             # drooping to one side, its band hugging the crown above the eyes
             ('cap', 'beret', {'size': 0.5, 'at': (0.03, 0.04), 'bottom': 0.80, 'turn': (0, -8, 0), 'spin': 90}),
             ('ears', 'headphones', {'size': 0.55, 'at': 0.70}),
-            ('wear', 'collar-tie', {'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006, 'smooth': 8, 'tie': 'drape', 'tie_len': 1.5}),
+            ('wear', 'collar-tie', {'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006, 'smooth': 8, 'tie': 'drape', 'tie_len': 1.25}),
             ('wear', 'scarf', {'top': 0.6, 'fit': 1.0, 'sz': 0.8, 'ring': 0.4, 'hug': 0.006, 'smooth': 8}),
-            ('wear', 'jacket', {'top': 0.62, 'fit': 1.08, 'sz': 1.0, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'sleeves': 0.3}),
+            ('wear', 'jacket', {'top': 0.62, 'fit': 1.08, 'sz': 1.0, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'hem': True, 'sleeves': 0.3}),
         ],
     },
     # Other tries of the creator's parts, for Álvaro to compare on the page
@@ -110,10 +112,7 @@ AGENTS = {
     'creator-tries': {
         'arms': [(0, 0), (0, 0)],
         'props': [
-            ('perch', 'bun', {'as': 'bun--smaller', 'size': 0.16, 'toward': (0.35, 0.45, 0.85), 'sink': 0.3}),
-            ('perch', 'bun', {'as': 'bun--on-top', 'size': 0.2, 'toward': (0.15, 0.25, 1.0), 'sink': 0.35, 'lean': 0.3}),
-            ('wear', 'collar-tie', {'as': 'collar-tie--straight', 'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006, 'smooth': 8, 'tie': 'rigid', 'tie_len': 1.5}),
-            ('wear', 'collar-tie', {'as': 'collar-tie--shorter', 'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006, 'smooth': 8, 'tie': 'drape', 'tie_len': 1.25}),
+            ('ears', 'headphones', {'as': 'headphones--lower', 'size': 0.55, 'at': 0.64}),
         ],
     },
     'finanzas': {
@@ -258,9 +257,10 @@ def section(body, z, dz=0.012):
     return a[:, 0].min(), a[:, 0].max(), a[:, 1].min(), a[:, 1].max()
 
 
-def push_out(o, body, gap=0.006):
+def push_out(o, body, gap=0.006, skip=None):
     """Move every point of `o` that is inside the body out to just above its
-    surface: worn things lie on the ghost instead of passing through it."""
+    surface: worn things lie on the ghost instead of passing through it.
+    Points for which `skip(world point)` is true stay put."""
     from mathutils.bvhtree import BVHTree
     tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
     M = o.matrix_world
@@ -268,6 +268,8 @@ def push_out(o, body, gap=0.006):
     moved = 0
     for v in o.data.vertices:
         p = M @ v.co
+        if skip and skip(p):
+            continue
         hit, n, _, d = tree.find_nearest(p)
         if hit is None:
             continue
@@ -490,9 +492,31 @@ def ears(o, body, size, at):
     d_r, d_l = (x1 - hx + 0.004) - in_r, (x0 - hx - 0.004) - in_l
     co[:, 0] += np.where(co[:, 0] > 0, d_r, d_l) * sm_array(0, 0.08, np.abs(co[:, 0]))
     co += [hx, hy, at]
+    # the widest section can sit at another depth than the cups: each cup is
+    # brought in until its nearest point touches the head (Álvaro, 2026-12-18:
+    # "closer to the ears")
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
     top = (cup[:, 2].max() - cz) * size + at
+    for side in (1, -1):
+        w = sm_array(0, 0.08, side * (co[:, 0] - hx))
+        # tilted to lie along the head, which narrows going up
+        xa = section(body, at + 0.05)[0 if side < 0 else 1]
+        xb = section(body, at - 0.05)[0 if side < 0 else 1]
+        th = math.atan2(side * (xb - xa), 0.1)
+        px = co[w > 0.5][:, 0].min() if side > 0 else co[w > 0.5][:, 0].max()
+        dx, dz = co[:, 0] - px, co[:, 2] - at
+        nx = px + dx * math.cos(th) - side * dz * math.sin(th)
+        nz = at + side * dx * math.sin(th) + dz * math.cos(th)
+        co[:, 0] += (nx - co[:, 0]) * w
+        co[:, 2] += (nz - co[:, 2]) * w
+        # then in until the cushion sinks a little into the head
+        on = (side * (co[:, 0] - hx) > 0.05) & (co[:, 2] < top)
+        gaps = [h[3] for h in (tree.ray_cast(Vector(q), Vector((-side, 0, 0)), 0.3) for q in co[on]) if h[0] is not None]
+        if gaps:
+            co[:, 0] -= side * (min(gaps) + 0.006) * w
     under = co[np.abs(co[:, 0] - hx) < 0.03][:, 2].min()
-    head = max(v.co.z for v in body.data.vertices)
+    head = tree.ray_cast(Vector((hx, hy, 2)), Vector((0, 0, -1)), 3)[0].z
     k = (head + 0.006 - top) / (under - top)
     print('ears', round(size, 3), 'cups', round(in_l, 3), round(in_r, 3), 'head', round(x0, 3), round(x1, 3), 'band', round(top, 3), round(under, 3), round(k, 3))
     w = sm_array(top - 0.05, top + 0.02, co[:, 2])
@@ -515,6 +539,15 @@ def perch(o, body, size, toward, sink, lean=1.0):
     lo, hi = bounds([o])
     o.data.transform(Matrix.Translation((0, 0, -lo.z - sink * (hi.z - lo.z))))
     o.data.transform(Matrix.Translation(hit) @ up.to_track_quat('Z', 'Y').to_matrix().to_4x4())
+
+
+def placed(o, m):
+    """Move, turn and size a part as Álvaro placed it by hand on the creator
+    page ("Place a part yourself"): `m` is the change he made, the 16 numbers
+    the page saves (column by column, in glTF's axes, y up)."""
+    G = Matrix([m[0:4], m[4:8], m[8:12], m[12:16]]).transposed()
+    C = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))   # glTF to Blender
+    o.data.transform(C @ G @ C.inverted())
 
 
 def split_sleeves(p, g, lim):
@@ -621,6 +654,11 @@ def build(src, name):
                 cy = body_axis(body, below)[1]
                 keep = (lambda c: 1 - sm_array(below, below - 0.04, c[:, 2]) * (c[:, 1] < cy)) if 'tie' in o else 1.0
                 hug(p, body, body_axis(body, 0.5), (0, 0, 1), gap=o['hug'], smooth=o.get('smooth', 2), keep=keep)
+                if o.get('hem'):
+                    # a smoothed wrap reaching the ghost's hem rides over its
+                    # bumps, which then poke through it (Álvaro, 2026-12-18);
+                    # higher up, pushing points one by one roughs the shoulders
+                    print('pushed', pname, push_out(p, body, o['hug'], lambda q: q.z > HEM))
                 if 'tie' in o:
                     drape(p, body, below, o['hug'], o['tie'])
                 if 'sleeves' in o:
@@ -665,6 +703,8 @@ def build(src, name):
                 label(p, *lb)
             p.parent = arm
             p.matrix_world = W
+        if 'place' in o:
+            placed(p, o['place'])
         if 'as' in o:   # one of several tries of the same part, e.g. bun--b
             for q in [p] + [c for c in bpy.context.scene.objects if c.name.startswith(pname + '-sleeve')]:
                 q.name = q.name.replace(pname, o['as'], 1)

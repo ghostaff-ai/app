@@ -20,6 +20,7 @@ import bpy, bmesh, sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from normalise import only
 from shell import unwrap, bake_onto, soften
+from assemble import push_out, HEM
 
 # Triangles and texture size per part; anything not named gets DEFAULT.
 TRIS = {'body': (8000, 2048), 'arm_L': (1200, 1024), 'arm_R': (1200, 1024),
@@ -41,6 +42,13 @@ KEEP_EDGES = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R'}
 # Tripo paints highlights into the base ghost's colour, one with a hard edge
 # across the head that reads as a line (Álvaro, 2026-12-18): smoothed away.
 SOFTEN = {'body'}
+# The jacket was wrapped round the fine body: the light body's surface is a little
+# different, and its bumps came through the jacket's hem (Álvaro, 2026-12-18).
+# Pushed out of the light body once every part is cut; the jacket's points
+# where it meets its sleeves stay, or a crack opens between them.
+# Only below the hem line: higher up, pushing points one by one roughs the shoulders.
+seam = lambda p: p.z > HEM or abs(abs(p.x) - 0.3) < 0.012
+WRAPPED = {'jacket': seam, 'jacket-sleeve_L': seam, 'jacket-sleeve_R': seam}
 
 args = sys.argv[sys.argv.index('--') + 1:]
 src, out = args[:2]
@@ -121,6 +129,10 @@ for high in parts:
     bpy.data.objects.remove(high)
     low.name = name
     print('part', name, n, '->', sum(len(p.vertices) - 2 for p in low.data.polygons), 'tris', round(time.time() - t0), 's')
+for o in list(bpy.context.scene.objects):
+    kind = o.name.split('--')[0]
+    if o.type == 'MESH' and kind in WRAPPED:
+        print('pushed', o.name, push_out(o, bpy.data.objects['body'], 0.004, WRAPPED[kind]))
 bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_image_format='JPEG',
                           export_jpeg_quality=85, export_apply=True)
 tris = sum(len(p.vertices) - 2 for o in bpy.context.scene.objects if o.type == 'MESH' for p in o.data.polygons)

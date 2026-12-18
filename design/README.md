@@ -278,3 +278,24 @@ wanted to see every version of each part.
   `4-app/secretaria.glb`). `perch` takes `lean`: 0 stands it straight up.
 - **Tries of a part** are props with `'as': '<part>--<try>'` (agent
   `creator-tries`); `light_agent.py` cuts each like its part.
+
+### Round 7: placing by hand, the jacket's hem, headphones on the head (2026-12-18)
+
+Álvaro kept the shorter tie (`tie_len` 1.25 is now the creator's), and asked for
+a way to place the bun himself.
+
+- **Placing by hand.** The page's "Place a part yourself" moves, turns and sizes
+  the chosen version of a worn part, and Save writes the change to the page's
+  database (`placements/<version key>`: 16 numbers, column by column, glTF axes).
+  A prop's `'place': [...]` applies those numbers after its fitting (`placed`).
+- **The jacket's hem.** Smoothed wraps ride over the bumps of the ghost's hem,
+  which poked through the jacket, seen from below. Below `HEM` (0.42) such a wrap
+  is pushed out of the body point by point, once after the hug on the fine body
+  and once in `light_agent.py` on the light one (`WRAPPED`), leaving the seam
+  with the sleeves alone. Higher up, pushing roughs the shoulders.
+- **Headphones** (`ears`): each cup is tilted to lie along the head, which
+  narrows going up, then moved in until its cushion sinks 6 mm into it; the band
+  rests on the head where it crosses. A lower try (`at` 0.64) is in `creator-tries`.
+- Keep the Tripo originals outside the session's scratch folder (e.g.
+  `~/.cache/ghostaff-tripo`): it gets cleaned and the build then fails with
+  "Please select a file".
