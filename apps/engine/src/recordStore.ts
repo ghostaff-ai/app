@@ -27,6 +27,29 @@ type CollectionRow = {
   collection_items: Array<{ id: string; item_id: string; moved_to: string; moved_from: string; moved_by_name: string | null; moved_at: string; written_back_at: string | null }>;
 };
 
+type PlanTaskFileRow = {
+  record_id: string;
+  sha: string;
+  owner_kind: 'agent' | 'person' | null;
+  owner_name: string | null;
+  agent_id: string | null;
+  person_id: string | null;
+  milestone: string | null;
+  card: string | null;
+};
+
+/** Every row a ranged query gives, a page at a time; the query orders by a unique column, so no page skips or repeats one. */
+async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
+  const out: T[] = [];
+  for (;;) {
+    const { data, error } = await page(out.length, out.length + PAGE - 1);
+    if (error) throw error;
+    const rows = (data ?? []) as T[];
+    out.push(...rows);
+    if (rows.length < PAGE) return out;
+  }
+}
+
 type OrgRow = { id: string; slug: string; record_host: 'github' | 'ghostaff' | null; record_repo: string | null; github_installation: number | null };
 const ORG = 'id, slug, record_host, record_repo, github_installation';
 
@@ -337,6 +360,95 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
           .eq('id', m.rowId)
           .eq('moved_at', m.at);
         if (error) throw error;
+      }
+    },
+    async planFiles(orgId) {
+      const milestones = await allRows<{ record_id: string; sha: string }>((from, to) =>
+        db.from('plan_milestones').select('record_id, sha').eq('org_id', orgId).order('record_id').range(from, to),
+      );
+      const tasks = await allRows<PlanTaskFileRow>((from, to) =>
+        db
+          .from('plan_tasks')
+          .select('record_id, sha, owner_kind, owner_name, agent_id, person_id, milestone, card:origin->>card')
+          .eq('org_id', orgId)
+          .order('record_id')
+          .range(from, to),
+      );
+      return {
+        milestones: milestones.map((m) => ({ recordId: m.record_id, sha: m.sha })),
+        tasks: tasks.map((t) => ({
+          recordId: t.record_id,
+          sha: t.sha,
+          owner: t.owner_kind === 'agent' && t.owner_name ? { kind: 'agent', slug: t.owner_name } : t.owner_kind === 'person' && t.owner_name ? { kind: 'person', name: t.owner_name } : null,
+          agentId: t.agent_id,
+          personId: t.person_id,
+          milestone: t.milestone,
+          card: t.card,
+        })),
+      };
+    },
+    async planMembers(orgId) {
+      const { data, error } = await db.from('memberships').select('user_id, display_name').eq('org_id', orgId).returns<Array<{ user_id: string; display_name: string }>>();
+      if (error) throw error;
+      return (data ?? []).map((m) => ({ userId: m.user_id, name: m.display_name }));
+    },
+    async applyPlan(orgId, p) {
+      const now = new Date().toISOString();
+      for (let i = 0; i < p.milestones.length; i += 100) {
+        const rows = p.milestones.slice(i, i + 100).map((m) => ({
+          org_id: orgId,
+          record_id: m.recordId,
+          title: m.title,
+          month: m.month,
+          due: m.due,
+          explanation: m.explanation,
+          closed: m.closed,
+          note: m.note,
+          proposal: m.proposal,
+          proposed_by: m.proposedBy,
+          doubt: m.doubt,
+          origin: m.origin,
+          sha: m.sha,
+          updated_at: now,
+        }));
+        const { error } = await db.from('plan_milestones').upsert(rows, { onConflict: 'org_id,record_id' });
+        if (error) throw error;
+      }
+      // Every column but `agent_told_at`, which the wake claims and the database clears when the agent changes.
+      for (let i = 0; i < p.tasks.length; i += 100) {
+        const rows = p.tasks.slice(i, i + 100).map((t) => ({
+          org_id: orgId,
+          record_id: t.recordId,
+          title: t.title,
+          state: t.state,
+          owner_kind: t.owner?.kind ?? null,
+          owner_name: t.owner ? (t.owner.kind === 'agent' ? t.owner.slug : t.owner.name) : null,
+          agent_id: t.agentId,
+          person_id: t.personId,
+          milestone: t.milestone,
+          due: t.due,
+          notes: t.notes,
+          proposal: t.proposal,
+          proposed_by: t.proposedBy,
+          doubt: t.doubt,
+          origin: t.origin,
+          created: t.created,
+          done: t.done,
+          sha: t.sha,
+          updated_at: now,
+        }));
+        const { error } = await db.from('plan_tasks').upsert(rows, { onConflict: 'org_id,record_id' });
+        if (error) throw error;
+      }
+      for (const o of p.owners) {
+        const { error } = await db.from('plan_tasks').update({ agent_id: o.agentId, person_id: o.personId, updated_at: now }).eq('org_id', orgId).eq('record_id', o.recordId);
+        if (error) throw error;
+      }
+      for (const [table, gone] of [['plan_milestones', p.goneMilestones], ['plan_tasks', p.goneTasks]] as const) {
+        for (let i = 0; i < gone.length; i += 100) {
+          const { error } = await db.from(table).delete().eq('org_id', orgId).in('record_id', gone.slice(i, i + 100));
+          if (error) throw error;
+        }
       }
     },
     async externalParties(orgId) {

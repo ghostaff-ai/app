@@ -1972,6 +1972,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   lock_agent_chains: { reach: 'not_a_setting' },
   agents_chain_guard: { reach: 'not_a_setting' },
   helpers_reach: { reach: 'not_a_setting' },
+  plan_tasks_agent_changed: { reach: 'not_a_setting' },
   hand_helper_ask: { reach: 'not_a_setting' },
   tell_helper_ask: { reach: 'not_a_setting' },
   agents_hand_over_asks: { reach: 'not_a_setting' },

@@ -21,7 +21,7 @@ import { type ActionDeps, approveAction, rejectAction, undoAction } from './acti
 import { type AnswersDeps, readAnswers } from './answers';
 import { OUTSIDE_EVENTS_PER_HOUR, type OutsideEventsDeps, queueOutsideEvent } from './outsideEvents';
 import { fireOutsideAviso, MAX_AVISO_BODY, OUTSIDE_AVISOS_PER_HOUR, type OutsideAvisosDeps } from './outsideAvisos';
-import { CONNECTORS, isBlockKind } from '@ghostaff/shared';
+import { CONNECTORS, isBlockKind, PLAN_LIMITS } from '@ghostaff/shared';
 import { agentHello, answerWaiting, type ChatDeps, replyInThread, resumeInThread } from './chat';
 import { offerInterview } from './interviewTurns';
 import { approveGuide, checkGuide, type GuideDeps, getGuide, guidedAccessUndo, guideStep, MAX_STEP_BODY, pendingGuides, rejectGuide, removeGuidedAccess } from './guides';
@@ -45,6 +45,24 @@ import { NoteLimiter, type Transcriber } from './transcribe';
 import { type AvatarStore, removeAvatar, setAvatar } from './avatars';
 import { type LogoStore, removeLogo, setLogo } from './orgLogos';
 import { answerPhotoProposal, movePhotoBlock, ProposalRefusal } from './photo';
+import {
+  answerProposals,
+  createMilestone,
+  createTask,
+  deleteTask,
+  importTrello,
+  parseMilestonePatch,
+  parseNewMilestone,
+  parseNewTask,
+  parseProposalAnswer,
+  parseTaskPatch,
+  type PersonAuthor,
+  type PlanDeps,
+  planRecordId,
+  PlanRefusal,
+  updateMilestone,
+  updateTask,
+} from './plan';
 import type { RecordRepo } from './recordSync';
 import { MAX_PUSH_BODY, PUSH_HOSTS, type PushHost, type RecordPushDeps, receivePush, syncPushed } from './recordPush';
 import { type FileStore, sendFile } from './files';
@@ -114,6 +132,8 @@ export interface AppDeps extends Deps {
   logos?: LogoStore;
   /** The organisation's record, our record store or GitHub, where an answer to a photo's proposal goes (photo.ts). */
   photoRecord?: (orgId: string) => Promise<RecordRepo | null>;
+  /** The organisation's plan (plan.ts): its store, and its record wherever it is; off when not configured. */
+  plan?: PlanDeps & { repoFor(orgId: string): Promise<RecordRepo | null> };
   filesLimiter?: NoteLimiter;
   /** The videos and pictures on a card, signed from the organisation's own bucket (cardMedia.ts); off when not configured. */
   cardMedia?: CardMediaDeps;
@@ -215,7 +235,7 @@ export function createApp(deps: AppDeps) {
   (wss.options as { maxPayload?: number }).maxPayload = MAX_MESSAGE;
 
   // Bearer tokens, no cookies: any origin may call, the token is the guard.
-  app.use('*', cors({ origin: '*', allowMethods: ['GET', 'POST', 'DELETE'], allowHeaders: ['Authorization', 'Content-Type', 'X-File-Name', 'X-Caption'] }));
+  app.use('*', cors({ origin: '*', allowMethods: ['GET', 'POST', 'PATCH', 'DELETE'], allowHeaders: ['Authorization', 'Content-Type', 'X-File-Name', 'X-Caption'] }));
 
   // A request that wrote an agent's message answers once its pushes are out: after the answer, Cloud Run
   // gives the instance no CPU, and they would wait for the tick. Requests that wrote none do not wait.
@@ -1057,6 +1077,73 @@ export function createApp(deps: AppDeps) {
       return c.json(done);
     });
   }
+
+  // The organisation's plan (plan.ts, roadmap.md): any member, through the record. Giving a task to an agent
+  // takes being able to talk to it, as writing to it does.
+  const planOf = async (c: Context<Env>) => {
+    const plan = deps.plan;
+    if (!plan) throw new Refusal(503, 'plan_off', 'the plan is not configured on this engine');
+    const orgId = c.req.param('orgId')!;
+    const userId = c.get('userId');
+    const member = await requireMember(deps.store, orgId, userId);
+    const repo = await plan.repoFor(orgId);
+    if (!repo) throw new Refusal(409, 'no_record', 'this organisation has no record this engine reaches');
+    const author: PersonAuthor = { orgId, userId, name: member.displayName, mayGive: async (agentId) => (await deps.chat.chat.levelFor(agentId, userId)) === 'talk' };
+    return { plan, repo, author };
+  };
+  const planWork = async <T>(work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work();
+    } catch (e) {
+      if (e instanceof PlanRefusal) throw new Refusal(e.status, e.code, e.message);
+      throw e;
+    }
+  };
+  const PLAN_BODY = bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: 'too_big', message: 'too big' }, 413) });
+  const json = (c: Context<Env>) => c.req.json().catch(() => null) as Promise<unknown>;
+  app.post('/orgs/:orgId/plan/tasks', PLAN_BODY, async (c) => {
+    const input = await planWork(async () => parseNewTask(await json(c)));
+    const { plan, repo, author } = await planOf(c);
+    return c.json(await planWork(() => createTask(plan, repo, author, input)), 201);
+  });
+  app.patch('/orgs/:orgId/plan/tasks/:id', PLAN_BODY, async (c) => {
+    const id = await planWork(async () => planRecordId(c.req.param('id')));
+    const patch = await planWork(async () => parseTaskPatch(await json(c)));
+    const { plan, repo, author } = await planOf(c);
+    await planWork(() => updateTask(plan, repo, author, id, patch));
+    return c.json({ ok: true });
+  });
+  app.delete('/orgs/:orgId/plan/tasks/:id', async (c) => {
+    const id = await planWork(async () => planRecordId(c.req.param('id')));
+    const { plan, repo, author } = await planOf(c);
+    await planWork(() => deleteTask(plan, repo, author, id));
+    return c.json({ ok: true });
+  });
+  app.post('/orgs/:orgId/plan/proposals', PLAN_BODY, async (c) => {
+    const answer = await planWork(async () => parseProposalAnswer(await json(c)));
+    const { plan, repo, author } = await planOf(c);
+    await planWork(() => answerProposals(plan, repo, author, answer));
+    return c.json({ ok: true });
+  });
+  app.post('/orgs/:orgId/plan/milestones', PLAN_BODY, async (c) => {
+    const input = await planWork(async () => parseNewMilestone(await json(c)));
+    const { plan, repo, author } = await planOf(c);
+    return c.json(await planWork(() => createMilestone(plan, repo, author, input)), 201);
+  });
+  app.patch('/orgs/:orgId/plan/milestones/:id', PLAN_BODY, async (c) => {
+    const id = await planWork(async () => planRecordId(c.req.param('id')));
+    const patch = await planWork(async () => parseMilestonePatch(await json(c)));
+    const { plan, repo, author } = await planOf(c);
+    await planWork(() => updateMilestone(plan, repo, author, id, patch));
+    return c.json({ ok: true });
+  });
+  // A Trello board's JSON export, as it was downloaded: its cards become proposals.
+  app.post('/orgs/:orgId/plan/trello', bodyLimit({ maxSize: PLAN_LIMITS.trelloBytes, onError: (c) => c.json({ error: 'too_big', message: 'too big' }, 413) }), async (c) => {
+    const { plan, repo, author } = await planOf(c);
+    const exported = await json(c);
+    if (exported === null) throw new Refusal(400, 'bad_request', 'the board\'s JSON export is required');
+    return c.json(await planWork(() => importTrello(plan, repo, author, exported)));
+  });
 
   // A company's logo (orgLogos.ts): an owner's, set as them so the database checks it.
   const asOwner = async (c: { get(k: 'userId' | 'accessToken'): string }, orgId: string) => {

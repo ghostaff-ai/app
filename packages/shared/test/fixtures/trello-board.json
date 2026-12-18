@@ -1,0 +1,89 @@
+{
+  "id": "5f0000000000000000000001",
+  "name": "Ghostaff — Roadmap",
+  "closed": false,
+  "lists": [
+    { "id": "6a0000000000000000000003", "name": "Hecho ✅", "closed": false, "pos": 3000 },
+    { "id": "6a0000000000000000000001", "name": "Ideas", "closed": false, "pos": 1000 },
+    { "id": "6a0000000000000000000002", "name": "En curso", "closed": false, "pos": 2000 },
+    { "id": "6a0000000000000000000004", "name": "Viejo", "closed": true, "pos": 4000 }
+  ],
+  "members": [
+    { "id": "7b0000000000000000000001", "fullName": "Álvaro Pérez" },
+    { "id": "7b0000000000000000000002", "fullName": "Jaime Rubio" }
+  ],
+  "cards": [
+    {
+      "id": "8c0000000000000000000002",
+      "name": "Permisos de escritura en chats",
+      "desc": "",
+      "idList": "6a0000000000000000000001",
+      "closed": false,
+      "pos": 200,
+      "due": null,
+      "idMembers": [],
+      "dateLastActivity": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "8c0000000000000000000001",
+      "name": "  Hablar   por audios ",
+      "desc": "Que los agentes entiendan las notas de voz.",
+      "idList": "6a0000000000000000000001",
+      "closed": false,
+      "pos": 100,
+      "due": "2026-12-31T23:30:00.000Z",
+      "idMembers": ["7b0000000000000000000001"],
+      "dateLastActivity": "2026-12-02T10:00:00.000Z"
+    },
+    {
+      "id": "8c0000000000000000000003",
+      "name": "Ficha de Google Play",
+      "desc": "",
+      "idList": "6a0000000000000000000002",
+      "closed": false,
+      "pos": 100,
+      "due": null,
+      "idMembers": ["7b0000000000000000000009", "7b0000000000000000000002"],
+      "dateLastActivity": "2026-12-10T10:00:00.000Z"
+    },
+    {
+      "id": "8c0000000000000000000004",
+      "name": "Login con Google",
+      "desc": "",
+      "idList": "6a0000000000000000000003",
+      "closed": false,
+      "pos": 100,
+      "due": null,
+      "idMembers": [],
+      "dateLastActivity": "2026-11-20T22:30:00.000Z"
+    },
+    {
+      "id": "8c0000000000000000000005",
+      "name": "Archivada",
+      "desc": "",
+      "idList": "6a0000000000000000000001",
+      "closed": true,
+      "pos": 300,
+      "idMembers": []
+    },
+    {
+      "id": "8c0000000000000000000006",
+      "name": "En una lista archivada",
+      "desc": "",
+      "idList": "6a0000000000000000000004",
+      "closed": false,
+      "pos": 100,
+      "idMembers": []
+    },
+    {
+      "id": "8c0000000000000000000007",
+      "name": "   ",
+      "desc": "",
+      "idList": "6a0000000000000000000001",
+      "closed": false,
+      "pos": 400,
+      "idMembers": []
+    }
+  ],
+  "actions": [{ "id": "9d0000000000000000000001", "type": "createCard" }]
+}

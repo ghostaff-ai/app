@@ -104,6 +104,15 @@ describe('the record’s pre-receive hook', () => {
     expect(push(ADMIN, { 'externos/gestoria.md': 'x\n' })).toBeNull();
   });
 
+  it('keeps the plan for the engine, which writes it for people and agents alike (roadmap.md)', () => {
+    const refused = 'el plan (plan/tareas/ficha.yaml) se cambia desde Ghostaff';
+    expect(push(FINANZAS, { 'plan/tareas/ficha.yaml': 'titulo: F\nestado: hecha\n' })).toContain(refused);
+    expect(push(SECRETARIA, { 'plan/tareas/ficha.yaml': 'titulo: F\nestado: hecha\n' })).toContain(refused);
+    expect(push(SECRETARIA, { 'plan/hitos/android.yaml': 'titulo: A\nmes: 2026-12\n' })).toContain('el plan (plan/hitos/android.yaml)');
+    expect(push(ADMIN, { 'plan/tareas/ficha.yaml': 'titulo: F\nestado: hecha\n' })).toBeNull();
+    expect(push(FINANZAS, { 'plan/tareas/ficha.yaml': null })).toContain(refused);
+  });
+
   it('keeps the company’s memory for the main agent', () => {
     expect(push(FINANZAS, { 'memoria/empresa/precios.md': 'x\n' })).toContain('la cambian las personas desde Ghostaff');
     expect(push(FINANZAS, { 'memoria/empresa/clientes.md': null })).toContain('la cambian las personas desde Ghostaff');

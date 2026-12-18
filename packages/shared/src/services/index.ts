@@ -53,6 +53,21 @@ import type { AgentPhoto, PhotoProposal, SkippedBlock } from '../photo';
 import type { Tray, TrayAction, TrayItem, TrayItemContent } from '../trays';
 import type { Episode, EpisodeAudio, EpisodeProgress, Program } from '../programs';
 import type { Collection, CollectionItem, CollectionItemContent, CollectionStage } from '../collections';
+import {
+  isPlanState,
+  type NewPlanMilestone,
+  type NewPlanTask,
+  type Plan,
+  PLAN_ORIGIN_KINDS,
+  type PlanMilestone,
+  type PlanMilestonePatch,
+  type PlanOrigin,
+  type PlanOwner,
+  type PlanProposalAnswer,
+  type PlanTask,
+  type PlanTaskPatch,
+  type TrelloImportResult,
+} from '../plan';
 import type { ImportPlan } from '../chatImport';
 import { AGENT_MEMORY_DIR, agentMemoryDir, COMPANY_MEMORY_DIR, memoryPath } from '../memory';
 import { groupRecordFolder, type RecordEntry, type RecordRow } from '../recordBrowse';
@@ -3101,6 +3116,159 @@ export async function moveCollectionItem(client: SupabaseClient, itemId: string,
   const { data, error } = await client.rpc('move_collection_item', { item: itemId, to_stage: toStage }).select(COLLECTION_ITEM_COLUMNS).single<CollectionItemRow>();
   if (error) throw error;
   return collectionItemFromRow(data);
+}
+
+// The organisation's plan (roadmap.md): every member reads it; every change goes through the engine, which
+// commits it to the record, signed, and projects it before answering.
+
+type PlanMilestoneRow = {
+  record_id: string;
+  title: string;
+  month: string;
+  due: string | null;
+  explanation: string | null;
+  closed: boolean;
+  note: string | null;
+  proposal: boolean;
+  proposed_by: string | null;
+  doubt: string | null;
+  origin: unknown;
+  updated_at: string;
+};
+type PlanTaskRow = {
+  record_id: string;
+  title: string;
+  state: string;
+  owner_kind: string | null;
+  owner_name: string | null;
+  agent_id: string | null;
+  person_id: string | null;
+  milestone: string | null;
+  due: string | null;
+  notes: string | null;
+  proposal: boolean;
+  proposed_by: string | null;
+  doubt: string | null;
+  origin: unknown;
+  created: string | null;
+  done: string | null;
+  agent_told_at: string | null;
+  updated_at: string;
+};
+const PLAN_MILESTONE_COLUMNS = 'record_id, title, month, due, explanation, closed, note, proposal, proposed_by, doubt, origin, updated_at';
+const PLAN_TASK_COLUMNS =
+  'record_id, title, state, owner_kind, owner_name, agent_id, person_id, milestone, due, notes, proposal, proposed_by, doubt, origin, created, done, agent_told_at, updated_at';
+/** PostgREST answers at most this many rows at once (supabase/config.toml, `max_rows`). */
+const PLAN_PAGE = 1000;
+
+/** Where it came from, as the sync stored it; a kind this build doesn't know reads as none. */
+function planOriginFromRow(v: unknown): PlanOrigin | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (!PLAN_ORIGIN_KINDS.includes(o.kind as PlanOrigin['kind'])) return null;
+  const str = (x: unknown) => (typeof x === 'string' ? x : null);
+  return { kind: o.kind as PlanOrigin['kind'], messageId: str(o.messageId), by: str(o.by), date: str(o.date), card: str(o.card) };
+}
+
+export function planMilestoneFromRow(r: PlanMilestoneRow): PlanMilestone {
+  return {
+    id: r.record_id,
+    title: r.title,
+    month: r.month,
+    due: r.due,
+    explanation: r.explanation,
+    closed: r.closed,
+    note: r.note,
+    proposal: r.proposal,
+    proposedBy: r.proposed_by,
+    doubt: r.doubt,
+    origin: planOriginFromRow(r.origin),
+    updatedAt: r.updated_at,
+  };
+}
+
+/** A task's row in the app's words; null for a state this build doesn't know (left out, never a crash). */
+export function planTaskFromRow(r: PlanTaskRow): PlanTask | null {
+  if (!isPlanState(r.state)) return null;
+  const owner: PlanOwner | null =
+    r.owner_kind === 'agent' && r.owner_name
+      ? { kind: 'agent', agentId: r.agent_id, slug: r.owner_name }
+      : r.owner_kind === 'person' && r.owner_name
+        ? { kind: 'person', userId: r.person_id, name: r.owner_name }
+        : null;
+  return {
+    id: r.record_id,
+    title: r.title,
+    state: r.state,
+    owner,
+    milestone: r.milestone,
+    due: r.due,
+    notes: r.notes,
+    proposal: r.proposal,
+    proposedBy: r.proposed_by,
+    doubt: r.doubt,
+    origin: planOriginFromRow(r.origin),
+    created: r.created,
+    done: r.done,
+    agentToldAt: r.agent_told_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+/** The organisation's milestones and tasks, proposals included, ordered by id; the board's helpers (plan.ts) arrange them. */
+export async function listPlan(client: SupabaseClient, orgId: string): Promise<Plan> {
+  const all = async <T>(table: string, columns: string): Promise<T[]> => {
+    const out: T[] = [];
+    for (;;) {
+      const { data, error } = await client
+        .from(table)
+        .select(columns)
+        .eq('org_id', orgId)
+        .order('record_id')
+        .range(out.length, out.length + PLAN_PAGE - 1)
+        .returns<T[]>();
+      if (error) throw error;
+      out.push(...(data ?? []));
+      if ((data ?? []).length < PLAN_PAGE) return out;
+    }
+  };
+  const [milestones, tasks] = await Promise.all([all<PlanMilestoneRow>('plan_milestones', PLAN_MILESTONE_COLUMNS), all<PlanTaskRow>('plan_tasks', PLAN_TASK_COLUMNS)]);
+  return { milestones: milestones.map(planMilestoneFromRow), tasks: tasks.flatMap((t) => planTaskFromRow(t) ?? []) };
+}
+
+const planRoute = (orgId: string, rest: string) => `/orgs/${encodeURIComponent(orgId)}/plan/${rest}`;
+
+/** A person writes a task; its id back. Given to an agent, they must be able to talk to it. */
+export async function createPlanTask(engine: EngineAccess, orgId: string, task: NewPlanTask): Promise<{ id: string }> {
+  return callEngine(engine, 'POST', planRoute(orgId, 'tasks'), task, ENGINE_TIMEOUT_MS.slow);
+}
+
+/** A person changes a task: what is given changes, null takes it away. */
+export async function updatePlanTask(engine: EngineAccess, orgId: string, taskId: string, patch: PlanTaskPatch): Promise<void> {
+  await callEngine(engine, 'PATCH', planRoute(orgId, `tasks/${encodeURIComponent(taskId)}`), patch, ENGINE_TIMEOUT_MS.slow);
+}
+
+export async function deletePlanTask(engine: EngineAccess, orgId: string, taskId: string): Promise<void> {
+  await callEngine(engine, 'DELETE', planRoute(orgId, `tasks/${encodeURIComponent(taskId)}`), undefined, ENGINE_TIMEOUT_MS.slow);
+}
+
+/** «Guardar N» in «Revisar»: the proposals accepted, with the person's edits, and those discarded, in one change. */
+export async function answerPlanProposals(engine: EngineAccess, orgId: string, answer: PlanProposalAnswer): Promise<void> {
+  await callEngine(engine, 'POST', planRoute(orgId, 'proposals'), answer, ENGINE_TIMEOUT_MS.slow);
+}
+
+export async function createPlanMilestone(engine: EngineAccess, orgId: string, milestone: NewPlanMilestone): Promise<{ id: string }> {
+  return callEngine(engine, 'POST', planRoute(orgId, 'milestones'), milestone, ENGINE_TIMEOUT_MS.slow);
+}
+
+/** A person changes a milestone; `closed: true` closes it. */
+export async function updatePlanMilestone(engine: EngineAccess, orgId: string, milestoneId: string, patch: PlanMilestonePatch): Promise<void> {
+  await callEngine(engine, 'PATCH', planRoute(orgId, `milestones/${encodeURIComponent(milestoneId)}`), patch, ENGINE_TIMEOUT_MS.slow);
+}
+
+/** A Trello board's JSON export, as downloaded, into proposals for «Revisar». */
+export async function importTrelloToPlan(engine: EngineAccess, orgId: string, exportJson: string): Promise<TrelloImportResult> {
+  return sendToEngine(engine, 'POST', planRoute(orgId, 'trello'), { type: 'application/json', data: exportJson }, ENGINE_TIMEOUT_MS.upload);
 }
 
 /** One agent's finished runs since `since`, newest first, those that say what they did: its page's «Últimamente» (team-board.md). */

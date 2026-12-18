@@ -21,6 +21,7 @@ export * from './photo';
 export * from './trays';
 export * from './programs';
 export * from './collections';
+export * from './plan';
 export * from './orgSecrets';
 export * from './errors';
 export * from './agentDrafts';

@@ -665,6 +665,7 @@ const app = createApp({
   avatars: supabaseAvatarStore(admin),
   logos: logoStore,
   photoRecord: (orgId) => recordRepoOf(recordSync, orgId),
+  plan: { store: recordSync.store, repoFor: (orgId) => recordRepoOf(recordSync, orgId) },
   transcriber,
   pushes: pushDrain,
   accounts,
