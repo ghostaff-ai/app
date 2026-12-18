@@ -34,7 +34,7 @@ import { appClient } from './apps';
 import { microsoftOAuth, microsoftTools } from './microsoft';
 import { type CheckResult, checkAnthropicKey, checkOpenAiKey, checkVertexProject } from './providers';
 import { CloudAccountNotReady, type CloudAccountDeps, type CloudIdentity, cloudTokens, ensureCloudAccount, type GoogleAccess, type GoogleCall, mintCloudToken, supabaseCloudAccountStore } from './cloudAccounts';
-import { MemoryVault, SecretManagerVault, type Vault } from './vault';
+import { MemoryVault, readAiSecret, SecretManagerVault, type Vault } from './vault';
 import { supabaseAvatarStore } from './avatars';
 import { supabaseLogoStore } from './orgLogos';
 import { supabaseFileStore } from './files';
@@ -76,6 +76,7 @@ import { supabaseImportStore } from './importNotes';
 import { supabaseVoiceNoteStore } from './voiceNotes';
 import { supabaseRunOutboxStore } from './runOutbox';
 import { supabaseEpisodeStore } from './episodes';
+import { OPENAI_IMAGE_MODEL, supabaseImageStore } from './images';
 import { imapSenderMail, type MailboxDeps, mailboxTools, supabaseMailboxStore } from './mailboxes';
 import { type MyInvestorDeps, myInvestorTools, supabaseMailSourceStore } from './myInvestorTools';
 import { yahooFundPrices } from './fundPrices';
@@ -424,6 +425,18 @@ const chatDeps: ChatDeps = {
   // Each agent's collections (collections.ts), the same way.
   collections: { store: recordSync.store, memberName },
   episodes,
+  // Generated images (images.ts, agent-images.md): Google's model as the organisation, or its own OpenAI key.
+  images: {
+    store: supabaseImageStore(
+      admin,
+      async (orgId) => {
+        const [account] = await chatStore.aiAccounts(orgId, OPENAI_IMAGE_MODEL);
+        return account && account.provider === 'openai' ? readAiSecret(vault, orgId, account) : null;
+      },
+      { afterAgentWrite },
+    ),
+    cloudToken,
+  },
   links: linkTools(),
   autonomy: supabaseAutonomyStore(admin),
   general: generalStore,

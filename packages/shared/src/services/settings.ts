@@ -70,6 +70,9 @@ import {
   setAgentReportsToAgent,
   setAgentSchedule,
   setAgentGoogle,
+  getImageSettings,
+  setImageSettings,
+  type ImageSettings,
   setAgentKeys,
   listOrgSecrets,
   setAiConnectionForAgents,
@@ -469,6 +472,38 @@ export const SETTING_TOOLS: SettingTool[] = [
     async current(ctx, input) {
       const agent = await agentOf(ctx, uuid(input, 'agent_id'));
       return { agent_id: agent.id, access: agent.googleAccess };
+    },
+  },
+  {
+    name: 'settings_images',
+    description:
+      'Propose how the organisation makes images (agents\' generar_imagen): the Google Cloud project they are generated in and billed to, ' +
+      "with Google's image model in the EU, and how many a day at most (0 to 200; 20 when nobody chose). " +
+      "Without a project, images come from the organisation's OpenAI account, if it has one. " +
+      "The organisation's Google Cloud account (Conexiones) needs the role Vertex AI User in that project; the agent that hits the wall asks for it.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        project: { type: ['string', 'null'], description: 'The Google Cloud project id (ordago-agents), or null for none.' },
+        daily_cap: { type: 'integer', minimum: 0, maximum: 200 },
+      },
+      required: ['project', 'daily_cap'],
+    },
+    writes: true,
+    step: 'Preparando el cambio de imágenes',
+    async describe(ctx, input) {
+      const next = imageSettingsFrom(input);
+      const now = await getImageSettings(ctx.client, ctx.orgId);
+      return { label: 'Cambiar cómo se hacen las imágenes', preview: `Ahora: ${imageWords(now)}\nDespués: ${imageWords(next)}` };
+    },
+    async run(ctx, input) {
+      const next = imageSettingsFrom(input);
+      await setImageSettings(ctx.client, ctx.orgId, next);
+      return `Imágenes: ${imageWords(next)}.`;
+    },
+    async current(ctx) {
+      const now = await getImageSettings(ctx.client, ctx.orgId);
+      return { project: now.project, daily_cap: now.dailyCap };
     },
   },
   {
@@ -1693,6 +1728,22 @@ const keysWords = (keys: readonly string[], label: (name: string) => string) => 
 
 const GOOGLE_WORDS: Record<AgentGoogleAccess, string> = { off: 'no lo usa', shared: 'la cuenta de la empresa', own: 'una cuenta solo suya' };
 
+/** What an owner reads of the image settings. */
+function imageWords(s: ImageSettings): string {
+  const where = s.project ? `con Google, en el proyecto ${s.project}` : 'sin proyecto de Google (con la cuenta de OpenAI, si la hay)';
+  return `${where}; como mucho ${s.dailyCap} al día`;
+}
+
+function imageSettingsFrom(input: Record<string, unknown>): ImageSettings {
+  const project = input.project === null || input.project === '' ? null : input.project;
+  if (project !== null && (typeof project !== 'string' || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project))) {
+    throw new SettingError('project es el id de un proyecto de Google Cloud: de 6 a 30 minúsculas, cifras y guiones.');
+  }
+  const cap = input.daily_cap;
+  if (typeof cap !== 'number' || !Number.isInteger(cap) || cap < 0 || cap > 200) throw new SettingError('daily_cap es un número entero de 0 a 200.');
+  return { project, dailyCap: cap };
+}
+
 async function agentGoogle(ctx: SettingsContext, input: Record<string, unknown>) {
   const agent = await agentOf(ctx, uuid(input, 'agent_id'));
   if (agent.id === ctx.agentId) throw new SettingError('No puedes cambiar tus propias herramientas: eso lo decide una persona en la app.');
@@ -1908,6 +1959,9 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   mentions_member: { reach: 'not_a_setting' },
   set_agent_keys: { reach: 'agent', tool: 'settings_agent_keys' },
   set_agent_google: { reach: 'agent', tool: 'settings_agent_google' },
+  set_image_settings: { reach: 'agent', tool: 'settings_images' },
+  claim_image_generation: { reach: 'never', why: 'The engine claims a place for each image an agent generates, under the daily cap; nobody sets it.' },
+  image_day_start: { reach: 'not_a_setting' },
   set_agent_access: { reach: 'agent', tool: 'settings_agent_access' },
   set_agent_fills_spare: { reach: 'agent', tool: 'settings_agent_fills_spare' },
   set_agent_reports_to: { reach: 'agent', tool: 'settings_agent_reports_to' },

@@ -332,6 +332,16 @@ describe('several AI accounts', () => {
     expect(used[0]).toMatchObject({ messageId: updates.at(-1)?.id, effort: 'low' });
   });
 
+  it('offers generar_imagen in a conversation when the engine makes images, and tells the agent to try a collage first', async () => {
+    const { call, asked, chatDeps } = setup({ write: async ({ onText }) => onText('Hola.') });
+    chatDeps.images = { cloudToken: async () => null, store: { settings: async () => ({ project: null, dailyCap: 20 }), claim: async () => null, finish: async () => {}, openAiKey: async () => null, post: async () => 'x' } };
+    await call('ana', `/threads/${THREAD}/reply`);
+    const tools = (asked[0] as unknown as { tools: AgentTools }).tools;
+    expect(tools.specs.map((x) => x.name)).toContain('generar_imagen');
+    expect(tools.writes('generar_imagen', {})).toBe(false);
+    expect(asked[0]!.system).toContain('collage');
+  });
+
   it('one at its limit before writing: the next answers, and the first is marked limited', async () => {
     const restore = quiet();
     const { call, updates, asked, used } = setup({
