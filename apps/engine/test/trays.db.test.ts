@@ -38,8 +38,10 @@ describe.skipIf(!url || !key)('trays, on Postgres', () => {
     ],
     skipped: [],
     sha: `sha-${items.join('-')}`,
+    perPerson: false,
     items: items.map((id, position) => ({ itemId: id, position, content: content(id.toUpperCase()) })),
     reopen: [],
+    reopenPerPerson: [],
     ...more,
   });
 
@@ -84,7 +86,7 @@ describe.skipIf(!url || !key)('trays, on Postgres', () => {
     expect((await listTrays(person, orgId))[0]!.items.map((i) => i.itemId)).toEqual(['a', 'c']);
     expect(await countTrayItems(person, orgId)).toBe(2);
     expect((await store.trays(orgId))[0]!.answers).toEqual([
-      { rowId: b.id, itemId: 'b', action: 'embudo', note: 'Llámale', byName: 'Ana', at: expect.any(String), writtenBack: false },
+      { rowId: b.id, itemId: 'b', action: 'embudo', note: 'Llámale', byName: 'Ana', byId: userId, at: expect.any(String), writtenBack: false, perPerson: false },
     ]);
 
     // The agent changes its file: c is gone, d is new, b's answer stays.
@@ -100,9 +102,12 @@ describe.skipIf(!url || !key)('trays, on Postgres', () => {
     // Written back: it can no longer be taken back.
     // Only the answer written is marked: one with another time (given again meanwhile) stays pending.
     const at = (await store.trays(orgId))[0]!.answers[0]!.at;
-    await store.markTrayWrittenBack([{ rowId: b.id, at: '2020-01-01T00:00:00Z' }, { rowId: (await listTrays(person, orgId))[0]!.items[0]!.id, at }]);
+    await store.markTrayWrittenBack([
+      { rowId: b.id, at: '2020-01-01T00:00:00Z', perPerson: false },
+      { rowId: (await listTrays(person, orgId))[0]!.items[0]!.id, at, perPerson: false },
+    ]);
     expect((await store.trays(orgId))[0]!.answers[0]!.writtenBack).toBe(false);
-    await store.markTrayWrittenBack([{ rowId: b.id, at }]);
+    await store.markTrayWrittenBack([{ rowId: b.id, at, perPerson: false }]);
     expect((await store.trays(orgId))[0]!.answers[0]!.writtenBack).toBe(true);
     await expect(unanswerTrayItem(person, b.id)).rejects.toMatchObject({ message: 'the agent already has the answer' });
 
@@ -133,5 +138,100 @@ describe.skipIf(!url || !key)('trays, on Postgres', () => {
     const { count } = await admin.from('tray_items').select('id', { count: 'exact', head: true }).eq('agent_id', agentId);
     expect(count).toBe(0);
     expect(await listTrays(person, orgId)).toEqual([]);
+  });
+});
+
+// A tray where each person answers for themselves (docs/plans/ready/tray-answers-per-person.md): the store
+// reads each person's answer as its own row, marks each written back in its own table, and deletes the rows
+// the sync asks again or drops, as trays.test.ts's fake assumes.
+describe.skipIf(!url || !key)('a tray where each person answers, on Postgres', () => {
+  let admin: SupabaseClient;
+  const orgId = randomUUID();
+  const agentId = randomUUID();
+  const people: Array<{ id: string; name: string; client: SupabaseClient }> = [];
+
+  const projection = (more: Partial<TrayProjection> = {}): TrayProjection => ({
+    orgId,
+    agentId,
+    name: 'novedades',
+    title: 'Novedades',
+    explanation: null,
+    actions: [
+      { id: 'visto', label: 'Visto' },
+      { id: 'comentar', label: 'Comentar' },
+    ],
+    skipped: [],
+    sha: 'sha-1',
+    perPerson: true,
+    items: ['p1', 'p2'].map((id, position) => ({ itemId: id, position, content: { title: id, detail: null, text: null, link: null, tags: [] } })),
+    reopen: [],
+    reopenPerPerson: [],
+    ...more,
+  });
+
+  beforeAll(async () => {
+    admin = createClient(url!, key!, { auth: { persistSession: false } });
+    for (const r of [
+      await admin.from('organizations').insert({ id: orgId, slug: `tp-${orgId.slice(0, 8)}`, name: 'Cada uno' }),
+      await admin.from('agents').insert({ id: agentId, org_id: orgId, name: 'Producto', ghost: 'base', department: 'marketing', slug: 'producto' }),
+    ]) {
+      if (r.error) throw r.error;
+    }
+    for (const name of ['Ana', 'Álvaro']) {
+      const email = `trays-pp-${randomUUID()}@example.test`;
+      const password = `pw-${randomUUID()}`;
+      const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+      if (error) throw error;
+      const m = await admin.from('memberships').insert({ org_id: orgId, user_id: data.user.id, role: 'owner', display_name: name });
+      if (m.error) throw m.error;
+      const signer = createClient(url!, key!, { auth: { persistSession: false } });
+      const session = await signer.auth.signInWithPassword({ email, password });
+      if (session.error) throw session.error;
+      people.push({ id: data.user.id, name, client: asPersonFactory(url!, key!)(session.data.session.access_token) });
+    }
+  });
+
+  afterAll(async () => {
+    if (admin) await admin.from('organizations').delete().eq('id', orgId);
+    for (const p of people) await admin.auth.admin.deleteUser(p.id);
+  });
+
+  it('reads each person’s answer as a row, marks each written back, and deletes the rows asked again', async () => {
+    const store = supabaseRecordStore(admin);
+    await store.setTray(projection());
+    const { data: tray } = await admin.from('trays').select('each_person').eq('agent_id', agentId).single();
+    expect(tray).toEqual({ each_person: true });
+    const { data: items } = await admin.from('tray_items').select('id, item_id').eq('agent_id', agentId).order('position');
+    const p1 = items!.find((i) => i.item_id === 'p1')!.id as string;
+
+    const [ana, alvaro] = people;
+    await answerTrayItem(ana!.client, p1, 'visto');
+    await answerTrayItem(alvaro!.client, p1, 'comentar', 'Bien');
+    const answers = (await store.trays(orgId))[0]!.answers.sort((x, y) => x.at.localeCompare(y.at));
+    expect(answers).toEqual([
+      { rowId: expect.any(String), itemId: 'p1', action: 'visto', note: null, byName: 'Ana', byId: ana!.id, at: expect.any(String), writtenBack: false, perPerson: true },
+      { rowId: expect.any(String), itemId: 'p1', action: 'comentar', note: 'Bien', byName: 'Álvaro', byId: alvaro!.id, at: expect.any(String), writtenBack: false, perPerson: true },
+    ]);
+    // The item's own answer stays empty.
+    const { data: item } = await admin.from('tray_items').select('answer').eq('id', p1).single();
+    expect(item).toEqual({ answer: null });
+
+    // Each row marked in its own table, only with the time it was written with.
+    await store.markTrayWrittenBack([{ rowId: answers[0]!.rowId, at: '2020-01-01T00:00:00Z', perPerson: true }]);
+    expect((await store.trays(orgId))[0]!.answers.every((x) => !x.writtenBack)).toBe(true);
+    await store.markTrayWrittenBack(answers.map((x) => ({ rowId: x.rowId, at: x.at, perPerson: true })));
+    expect((await store.trays(orgId))[0]!.answers.every((x) => x.writtenBack)).toBe(true);
+    await expect(unanswerTrayItem(ana!.client, p1)).rejects.toMatchObject({ message: 'the agent already has the answer' });
+
+    // The agent took Ana's out of respuestas: hers goes, Álvaro's stays.
+    await store.setTray(projection({ sha: 'sha-2', reopenPerPerson: [{ itemId: 'p1', byId: ana!.id }] }));
+    expect((await store.trays(orgId))[0]!.answers.map((x) => x.byName)).toEqual(['Álvaro']);
+    await answerTrayItem(ana!.client, p1, 'visto');
+
+    // The tray stops asking each person: every row goes, and it is an ordinary tray again.
+    await store.setTray(projection({ sha: 'sha-3', perPerson: false, reopenPerPerson: [{ itemId: 'p1', byId: ana!.id }, { itemId: 'p1', byId: alvaro!.id }] }));
+    expect((await store.trays(orgId))[0]!.answers).toEqual([]);
+    const { data: after } = await admin.from('trays').select('each_person').eq('agent_id', agentId).single();
+    expect(after).toEqual({ each_person: false });
   });
 });

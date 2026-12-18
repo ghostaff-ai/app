@@ -16,7 +16,28 @@ type TrayRow = {
   agent_id: string;
   name: string;
   sha: string;
-  tray_items: Array<{ id: string; item_id: string; answer: string; answer_note: string | null; answered_by_name: string | null; answered_at: string; written_back_at: string | null }>;
+  tray_items: Array<{
+    id: string;
+    item_id: string;
+    answer: string;
+    answer_note: string | null;
+    answered_by: string | null;
+    answered_by_name: string | null;
+    answered_at: string;
+    written_back_at: string | null;
+  }>;
+};
+
+/** One person's answer in a tray where each person answers (tray_item_answers), with its item. */
+type TrayPersonRow = {
+  id: string;
+  answer: string;
+  answer_note: string | null;
+  answered_by: string;
+  answered_by_name: string | null;
+  answered_at: string;
+  written_back_at: string | null;
+  tray_items: { item_id: string; tray_id: string };
 };
 
 type CollectionRow = {
@@ -180,25 +201,50 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
     async trays(orgId) {
       const { data, error } = await db
         .from('trays')
-        .select('id, agent_id, name, sha, tray_items(id, item_id, answer, answer_note, answered_by_name, answered_at, written_back_at)')
+        .select('id, agent_id, name, sha, tray_items(id, item_id, answer, answer_note, answered_by, answered_by_name, answered_at, written_back_at)')
         .eq('org_id', orgId)
         .not('tray_items.answer', 'is', null)
         .returns<TrayRow[]>();
       if (error) throw error;
+      // Each person's answers, in whatever tray: one left in a tray that no longer asks each person is the sync's to drop.
+      const { data: people, error: e1 } = await db
+        .from('tray_item_answers')
+        .select('id, answer, answer_note, answered_by, answered_by_name, answered_at, written_back_at, tray_items!inner(item_id, tray_id)')
+        .eq('org_id', orgId)
+        .order('answered_at')
+        .returns<TrayPersonRow[]>();
+      if (e1) throw e1;
       return (data ?? []).map((t) => ({
         id: t.id,
         agentId: t.agent_id,
         name: t.name,
         sha: t.sha,
-        answers: t.tray_items.map((i) => ({
-          rowId: i.id,
-          itemId: i.item_id,
-          action: i.answer,
-          note: i.answer_note,
-          byName: i.answered_by_name,
-          at: i.answered_at,
-          writtenBack: i.written_back_at !== null,
-        })),
+        answers: [
+          ...t.tray_items.map((i) => ({
+            rowId: i.id,
+            itemId: i.item_id,
+            action: i.answer,
+            note: i.answer_note,
+            byName: i.answered_by_name,
+            byId: i.answered_by,
+            at: i.answered_at,
+            writtenBack: i.written_back_at !== null,
+            perPerson: false,
+          })),
+          ...(people ?? [])
+            .filter((a) => a.tray_items.tray_id === t.id)
+            .map((a) => ({
+              rowId: a.id,
+              itemId: a.tray_items.item_id,
+              action: a.answer,
+              note: a.answer_note,
+              byName: a.answered_by_name,
+              byId: a.answered_by,
+              at: a.answered_at,
+              writtenBack: a.written_back_at !== null,
+              perPerson: true,
+            })),
+        ],
       }));
     },
     async setTray(t) {
@@ -206,7 +252,19 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
       const { data, error } = await db
         .from('trays')
         .upsert(
-          { org_id: t.orgId, agent_id: t.agentId, name: t.name, title: t.title, explanation: t.explanation, actions: t.actions, skipped: t.skipped, sha: '', error: null, updated_at: new Date().toISOString() },
+          {
+            org_id: t.orgId,
+            agent_id: t.agentId,
+            name: t.name,
+            title: t.title,
+            explanation: t.explanation,
+            actions: t.actions,
+            skipped: t.skipped,
+            each_person: t.perPerson,
+            sha: '',
+            error: null,
+            updated_at: new Date().toISOString(),
+          },
           { onConflict: 'agent_id,name' },
         )
         .select('id')
@@ -236,6 +294,17 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
           .in('item_id', t.reopen);
         if (e3) throw e3;
       }
+      // Each person's answer the sync drops: the item waits for them again. The items are the tray's rows read above.
+      const rowOf = new Map((rows ?? []).map((r) => [r.item_id, r.id]));
+      const byItem = new Map<string, string[]>();
+      for (const x of t.reopenPerPerson) {
+        const row = rowOf.get(x.itemId);
+        if (row) byItem.set(row, [...(byItem.get(row) ?? []), x.byId]);
+      }
+      for (const [row, people] of byItem) {
+        const { error: e5 } = await db.from('tray_item_answers').delete().eq('tray_item_id', row).in('answered_by', people);
+        if (e5) throw e5;
+      }
       const { error: e4 } = await db.from('trays').update({ sha: t.sha }).eq('id', trayId);
       if (e4) throw e4;
     },
@@ -252,7 +321,12 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
       // having it), and one given again since stays pending, so the record wins with no answer marked that it lacks.
       const now = new Date().toISOString();
       for (const w of written) {
-        const { error } = await db.from('tray_items').update({ written_back_at: now }).eq('id', w.rowId).eq('answered_at', w.at);
+        // Each person's answer is its own row, in its own table.
+        const { error } = await db
+          .from(w.perPerson ? 'tray_item_answers' : 'tray_items')
+          .update({ written_back_at: now })
+          .eq('id', w.rowId)
+          .eq('answered_at', w.at);
         if (error) throw error;
       }
     },

@@ -1,3 +1,4 @@
+import { readTray } from '@ghostaff/shared/record';
 import { describe, expect, it } from 'vitest';
 import type { RecordRepo } from '../src/recordSync';
 import { projectTrays, type StoredTray, type StoredTrayAnswer, TRAY_VIEW, TRAY_WRITE, trayLines, type TrayProjection, trayTools } from '../src/trays';
@@ -68,15 +69,19 @@ function store(stored: StoredTray[] = [], agents = [{ id: 'a-com', slug: 'comerc
   const failed: Array<[string, string, string]> = [];
   const removed: string[] = [];
   const marked: string[] = [];
+  const markedPerPerson: boolean[] = [];
   const s = {
     instructedAgents: async () => agents,
     trays: async () => stored,
     setTray: async (t: TrayProjection) => void set.push(t),
     failTray: async (id: string, sha: string, why: string) => void failed.push([id, sha, why]),
     removeTray: async (id: string) => void removed.push(id),
-    markTrayWrittenBack: async (w: Array<{ rowId: string; at: string }>) => void marked.push(...w.map((x) => x.rowId)),
+    markTrayWrittenBack: async (w: Array<{ rowId: string; at: string; perPerson: boolean }>) => {
+      marked.push(...w.map((x) => x.rowId));
+      markedPerPerson.push(...w.map((x) => x.perPerson));
+    },
   };
-  return { s, set, failed, removed, marked };
+  return { s, set, failed, removed, marked, markedPerPerson };
 }
 
 const answer = (itemId: string, more: Partial<StoredTrayAnswer> = {}): StoredTrayAnswer => ({
@@ -85,8 +90,10 @@ const answer = (itemId: string, more: Partial<StoredTrayAnswer> = {}): StoredTra
   action: 'embudo',
   note: null,
   byName: 'Jaime Rubio',
+  byId: 'u-jaime',
   at: '2026-12-09T17:02:00Z',
   writtenBack: false,
+  perPerson: false,
   ...more,
 });
 
@@ -98,7 +105,7 @@ describe('projectTrays', () => {
     const { r } = repo({ [PATH]: RADAR, 'agentes/comercial/foto.yaml': 'bloques: []\n', 'agentes/comercial/bandejas/notas.md': 'x' });
     const out = await projectTrays(db.s, r, 'org-1', 'head0');
     expect(db.set).toHaveLength(1);
-    expect(db.set[0]).toMatchObject({ orgId: 'org-1', agentId: 'a-com', name: 'radar', title: 'Radar', explanation: null, reopen: [] });
+    expect(db.set[0]).toMatchObject({ orgId: 'org-1', agentId: 'a-com', name: 'radar', title: 'Radar', explanation: null, perPerson: false, reopen: [], reopenPerPerson: [] });
     expect(db.set[0]!.actions).toEqual([
       { id: 'embudo', label: 'Al embudo' },
       { id: 'descartar', label: 'Descartar' },
@@ -127,8 +134,8 @@ describe('projectTrays', () => {
     const out = await projectTrays(db.s, r, 'org-1', 'head0');
     expect(db.set).toEqual([]);
     expect(out.written).toEqual([
-      { rowId: 'row-asesmus', at: '2026-12-09T17:02:00Z' },
-      { rowId: 'row-club-norte', at: '2026-12-09T17:02:00Z' },
+      { rowId: 'row-asesmus', at: '2026-12-09T17:02:00Z', perPerson: false },
+      { rowId: 'row-club-norte', at: '2026-12-09T17:02:00Z', perPerson: false },
     ]);
     expect(out.trays).toEqual(['comercial/radar']);
     expect(out.changes).toHaveLength(1);
@@ -205,6 +212,153 @@ describe('projectTrays', () => {
   });
 });
 
+// A tray where each person answers for themselves (docs/plans/ready/tray-answers-per-person.md).
+const NOVEDADES = `titulo: Novedades
+cada_uno: true
+acciones:
+  - { id: visto, etiqueta: Visto }
+  - { id: comentar, etiqueta: Comentar, pide_nota: true }
+elementos:
+  - id: pantalla-1
+    titulo: Pantalla nueva
+  - id: pantalla-2
+    titulo: Otra pantalla
+    respuestas:
+      - { accion: visto, por: Ana, fecha: '2026-12-08T10:00:00+01:00' }
+`;
+
+const NOV = 'agentes/comercial/bandejas/novedades.yaml';
+
+/** One person's answer, a row of tray_item_answers. */
+const mine = (itemId: string, byName: string | null, more: Partial<StoredTrayAnswer> = {}): StoredTrayAnswer =>
+  answer(itemId, { rowId: `row-${itemId}-${byName}`, byName, byId: `u-${byName}`, action: 'visto', perPerson: true, ...more });
+
+describe('projectTrays, a tray where each person answers', () => {
+  it('writes every person’s answer to one item into its respuestas, in the order they answered, in one change', async () => {
+    const { r, shaOf } = repo({ [NOV]: NOVEDADES });
+    const db = store([
+      {
+        id: 't1',
+        agentId: 'a-com',
+        name: 'novedades',
+        sha: shaOf(NOV, NOVEDADES),
+        answers: [mine('pantalla-1', 'Álvaro', { action: 'comentar', note: 'Me gusta', at: '2026-12-09T17:05:00Z' }), mine('pantalla-1', ' Jaime Rubio ', { at: '2026-12-09T17:02:00Z' })],
+      },
+    ]);
+    const out = await projectTrays(db.s, r, 'org-1', 'head0');
+    expect(db.set).toEqual([]);
+    expect(out.notes).toEqual([]);
+    expect(out.trays).toEqual(['comercial/novedades']);
+    expect(out.written).toEqual([
+      { rowId: 'row-pantalla-1- Jaime Rubio ', at: '2026-12-09T17:02:00Z', perPerson: true },
+      { rowId: 'row-pantalla-1-Álvaro', at: '2026-12-09T17:05:00Z', perPerson: true },
+    ]);
+    expect(out.changes).toHaveLength(1);
+    const written = out.changes[0]!.content!;
+    expect(written).toContain('  - id: pantalla-1\n    titulo: Pantalla nueva\n    respuestas:\n      - accion: visto\n        por: Jaime Rubio\n');
+    expect(written).not.toContain('respuesta:');
+    expect(readTray(written).items.map((i) => [i.id, i.answers])).toEqual([
+      [
+        'pantalla-1',
+        [
+          { accion: 'visto', por: 'Jaime Rubio', fecha: '2026-12-09T18:02:00+01:00' },
+          { accion: 'comentar', nota: 'Me gusta', por: 'Álvaro', fecha: '2026-12-09T18:05:00+01:00' },
+        ],
+      ],
+      ['pantalla-2', [{ accion: 'visto', por: 'Ana', fecha: '2026-12-08T10:00:00+01:00' }]],
+    ]);
+  });
+
+  it('keeps the record’s answer of a person already in the file, and marks theirs as the agent’s', async () => {
+    const { r, shaOf } = repo({ [NOV]: NOVEDADES });
+    const db = store([{ id: 't1', agentId: 'a-com', name: 'novedades', sha: shaOf(NOV, NOVEDADES), answers: [mine('pantalla-2', 'Ana', { action: 'comentar', note: 'Otra vez' })] }]);
+    const out = await projectTrays(db.s, r, 'org-1', 'head0');
+    expect(out.changes).toEqual([]);
+    expect(out.written).toEqual([]);
+    expect(out.notes).toEqual(["conflict on comercial/novedades/pantalla-2: Ana said comentar in the app, the record has their answer; kept the record's"]);
+    // In the file already: it stays hidden from her, and is never written twice.
+    expect(db.marked).toEqual(['row-pantalla-2-Ana']);
+    expect(db.markedPerPerson).toEqual([true]);
+  });
+
+  it('asks again whoever the agent took out of respuestas, and keeps whoever it left', async () => {
+    const { r } = repo({ [NOV]: NOVEDADES });
+    const db = store([
+      {
+        id: 't1',
+        agentId: 'a-com',
+        name: 'novedades',
+        sha: 'old',
+        answers: [mine('pantalla-1', 'Jaime Rubio', { writtenBack: true }), mine('pantalla-2', 'Ana', { writtenBack: true })],
+      },
+    ]);
+    const out = await projectTrays(db.s, r, 'org-1', 'head0');
+    expect(db.set).toHaveLength(1);
+    expect(db.set[0]).toMatchObject({ name: 'novedades', perPerson: true, reopen: [], reopenPerPerson: [{ itemId: 'pantalla-1', byId: 'u-Jaime Rubio' }] });
+    expect(db.set[0]!.items.map((i) => i.content)).toEqual([
+      { title: 'Pantalla nueva', detail: null, text: null, link: null, tags: [] },
+      { title: 'Otra pantalla', detail: null, text: null, link: null, tags: [] },
+    ]);
+    expect(out.changes).toEqual([]);
+    expect(out.notes).toEqual(['comercial/novedades: tray, 2 waiting']);
+  });
+
+  it('drops the answers to an item that left the file, saying whose', async () => {
+    const { r } = repo({ [NOV]: NOVEDADES });
+    const db = store([{ id: 't1', agentId: 'a-com', name: 'novedades', sha: 'old', answers: [mine('se-fue', 'Jaime Rubio'), mine('se-fue', 'Ana', { writtenBack: true })] }]);
+    const out = await projectTrays(db.s, r, 'org-1', 'head0');
+    // The item's row goes with its answers (on delete cascade): nothing to reopen.
+    expect(db.set[0]).toMatchObject({ reopen: [], reopenPerPerson: [] });
+    expect(db.set[0]!.items.map((i) => i.itemId)).toEqual(['pantalla-1', 'pantalla-2']);
+    expect(out.changes).toEqual([]);
+    expect(out.notes).toEqual(["comercial/novedades: Jaime Rubio's answer to se-fue dropped: the item left the file", 'comercial/novedades: tray, 2 waiting']);
+  });
+
+  it('never signs for someone with no name, and asks again an answer whose action is gone', async () => {
+    const { r, shaOf } = repo({ [NOV]: NOVEDADES });
+    const db = store([
+      { id: 't1', agentId: 'a-com', name: 'novedades', sha: shaOf(NOV, NOVEDADES), answers: [mine('pantalla-1', null, { byId: 'u-nadie' }), mine('pantalla-1', 'Bea', { action: 'descartar' })] },
+    ]);
+    const out = await projectTrays(db.s, r, 'org-1', 'head0');
+    expect(out.changes).toEqual([]);
+    expect(db.set).toHaveLength(1);
+    expect(db.set[0]!.reopenPerPerson).toEqual([
+      { itemId: 'pantalla-1', byId: 'u-nadie' },
+      { itemId: 'pantalla-1', byId: 'u-Bea' },
+    ]);
+    expect(out.notes).toEqual([
+      'comercial/novedades: an answer to pantalla-1 dropped: its person has no name to sign it with',
+      "comercial/novedades: Bea's answer to pantalla-1 asked again: the tray no longer has descartar",
+      'comercial/novedades: tray, 2 waiting',
+    ]);
+  });
+
+  it('asks again an item answered once for everyone when the tray starts asking each person', async () => {
+    const { r } = repo({ [NOV]: NOVEDADES });
+    const db = store([{ id: 't1', agentId: 'a-com', name: 'novedades', sha: 'old', answers: [answer('pantalla-1', { action: 'visto' })] }]);
+    const out = await projectTrays(db.s, r, 'org-1', 'head0');
+    expect(db.set[0]).toMatchObject({ perPerson: true, reopen: ['pantalla-1'], reopenPerPerson: [] });
+    expect(out.changes).toEqual([]);
+    expect(out.notes).toEqual(['comercial/novedades: answer to pantalla-1 asked again: the tray now asks each person', 'comercial/novedades: tray, 2 waiting']);
+  });
+
+  it('drops each person’s answers when the tray stops asking each person, and the item waits for one answer again', async () => {
+    const { r } = repo({ [PATH]: RADAR });
+    const db = store([{ id: 't1', agentId: 'a-com', name: 'radar', sha: 'old', answers: [mine('asesmus', 'Jaime Rubio', { action: 'embudo' }), mine('club-norte', 'Ana', { action: 'embudo', writtenBack: true })] }]);
+    const out = await projectTrays(db.s, r, 'org-1', 'head0');
+    expect(db.set[0]).toMatchObject({
+      perPerson: false,
+      reopen: [],
+      reopenPerPerson: [
+        { itemId: 'asesmus', byId: 'u-Jaime Rubio' },
+        { itemId: 'club-norte', byId: 'u-Ana' },
+      ],
+    });
+    expect(out.changes).toEqual([]);
+    expect(out.notes).toEqual(["comercial/radar: Jaime Rubio's answer to asesmus dropped: the tray no longer asks each person", 'comercial/radar: tray, 2 waiting, 1 skipped']);
+  });
+});
+
 describe('trayTools', () => {
   const ctx = { orgId: 'org-1', agentId: 'a-com', agentName: 'Comercial', slug: 'comercial', userId: 'u-ana' };
   const deps = (db: ReturnType<typeof store>) => ({ store: db.s, memberName: async () => 'Ana' });
@@ -267,5 +421,30 @@ describe('trayTools', () => {
     const huge = await t.run(TRAY_WRITE, { nombre: 'grande', yaml: `${NEW}  - { id: largo, titulo: '${'x'.repeat(590)}', texto: '${'y'.repeat(590)}' }\n`.repeat(1) + Array.from({ length: 30 }, (_, i) => `  - { id: e${i}, titulo: '${'z'.repeat(500)}' }`).join('\n') });
     expect(huge.content).toContain('demasiado grande');
     expect(commits).toEqual([]);
+  });
+
+  it('saves nothing that drops or adds someone’s entry in respuestas, and saves an item taken out whole', async () => {
+    const { r, commits } = repo({ [NOV]: NOVEDADES });
+    const t = trayTools(deps(store()), r, ctx, waits);
+    const head = NOVEDADES.slice(0, NOVEDADES.indexOf('  - id: pantalla-2'));
+    const dropped = await t.run(TRAY_WRITE, { nombre: 'novedades', yaml: `${head}  - id: pantalla-2\n    titulo: Otra pantalla\n` });
+    expect(dropped).toEqual({
+      content: `No la guardo: faltan respuestas que ya estaban (en «pantalla-2», la de Ana). Léela otra vez con ${TRAY_VIEW}: deja las respuestas como están, o quita el elemento entero cuando hayas hecho lo que piden.`,
+      isError: true,
+    });
+    const forged = await t.run(TRAY_WRITE, { nombre: 'novedades', yaml: `${NOVEDADES}      - { accion: visto, por: Jaime, fecha: '2026-12-09T10:00:00+01:00' }\n` });
+    expect(forged).toEqual({ content: 'No la guardo: las respuestas las escribe Ghostaff cuando alguien responde, nunca tú (en «pantalla-2», la de Jaime).', isError: true });
+    const turnedOff = await t.run(TRAY_WRITE, { nombre: 'novedades', yaml: NOVEDADES.replace('cada_uno: true\n', '') });
+    expect(turnedOff.content).toContain('la de Ana');
+    expect(commits).toEqual([]);
+    // The same answers, or the answered item gone: saved.
+    expect((await t.run(TRAY_WRITE, { nombre: 'novedades', yaml: NOVEDADES })).isError).toBe(false);
+    expect((await t.run(TRAY_WRITE, { nombre: 'novedades', yaml: head })).isError).toBe(false);
+    expect(commits).toHaveLength(2);
+  });
+
+  it('tells the agent not to touch respuestas either', () => {
+    const write = trayTools(deps(store()), repo({}).r, ctx, waits).specs.find((s) => s.name === TRAY_WRITE)!;
+    expect(write.description).toContain('`respuestas`');
   });
 });

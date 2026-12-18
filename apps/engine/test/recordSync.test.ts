@@ -198,7 +198,7 @@ describe('syncOrg', () => {
     const db = store([appAnswered('seo-a')], [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false }]);
     const marked: string[] = [];
     db.s.trays = async () => [
-      { id: 't1', agentId: 'a-com', name: 'radar', sha: 'old', answers: [{ rowId: 'item-1', itemId: 'asesmus', action: 'descartar', note: null, byName: 'Álvaro', at: '2026-12-09T09:00:00Z', writtenBack: false }] },
+      { id: 't1', agentId: 'a-com', name: 'radar', sha: 'old', answers: [{ rowId: 'item-1', itemId: 'asesmus', action: 'descartar', note: null, byName: 'Álvaro', byId: 'u-alvaro', at: '2026-12-09T09:00:00Z', writtenBack: false, perPerson: false }] },
     ];
     db.s.markTrayWrittenBack = async (w) => void marked.push(...w.map((x) => x.rowId));
     const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
@@ -217,7 +217,7 @@ describe('syncOrg', () => {
       const gh = fakeGithub({ 'agentes/comercial/bandejas/radar.yaml': tray }, { moved });
       const db = store([], [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false }]);
       const marked: string[] = [];
-      db.s.trays = async () => [{ id: 't1', agentId: 'a-com', name: 'radar', sha: 'old', answers: [{ rowId: 'item-1', itemId: 'asesmus', action: 'embudo', note: 'Llámale', byName: 'Ana', at: '2026-12-09T09:00:00Z', writtenBack: false }] }];
+      db.s.trays = async () => [{ id: 't1', agentId: 'a-com', name: 'radar', sha: 'old', answers: [{ rowId: 'item-1', itemId: 'asesmus', action: 'embudo', note: 'Llámale', byName: 'Ana', byId: 'u-ana', at: '2026-12-09T09:00:00Z', writtenBack: false, perPerson: false }] }];
       db.s.markTrayWrittenBack = async (w) => void marked.push(...w.map((x) => x.rowId));
       const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
       expect(r.ok).toBe(true);
@@ -232,13 +232,34 @@ describe('syncOrg', () => {
     }
   });
 
+  it('writes each person’s answer to a cada_uno tray in one commit, then marks each row (tray-answers-per-person.md)', async () => {
+    const tray = 'titulo: Novedades\ncada_uno: true\nacciones: [{ id: visto, etiqueta: Visto }, { id: comentar, etiqueta: Comentar }]\nelementos:\n  - id: pantalla\n    titulo: Pantalla nueva\n';
+    const gh = fakeGithub({ 'agentes/comercial/bandejas/novedades.yaml': tray });
+    const db = store([], [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false }]);
+    const marked: Array<{ rowId: string; at: string; perPerson: boolean }> = [];
+    const person = (rowId: string, byName: string, at: string) => ({ rowId, itemId: 'pantalla', action: 'visto', note: null, byName, byId: `u-${rowId}`, at, writtenBack: false, perPerson: true });
+    db.s.trays = async () => [{ id: 't1', agentId: 'a-com', name: 'novedades', sha: 'old', answers: [person('ans-ana', 'Ana', '2026-12-09T09:00:00Z'), person('ans-alvaro', 'Álvaro', '2026-12-09T09:05:00Z')] }];
+    db.s.markTrayWrittenBack = async (w) => void marked.push(...w);
+    const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
+    expect(r.ok).toBe(true);
+    expect(gh.commits.map((c) => c.message)).toEqual(['bandejas: respuestas desde Ghostaff (comercial/novedades)']);
+    expect(gh.commits[0]!.files['agentes/comercial/bandejas/novedades.yaml']).toContain(
+      '    respuestas:\n      - accion: visto\n        por: Ana\n        fecha: 2026-12-09T10:00:00+01:00\n      - accion: visto\n        por: Álvaro\n        fecha: 2026-12-09T10:05:00+01:00\n',
+    );
+    expect(marked).toEqual([
+      { rowId: 'ans-ana', at: '2026-12-09T09:00:00Z', perPerson: true },
+      { rowId: 'ans-alvaro', at: '2026-12-09T09:05:00Z', perPerson: true },
+    ]);
+    expect(r.summary).toContain('2 tray answers written back: comercial/novedades');
+  });
+
   it('writes the collections’ moves in the same commit as the trays’ answers, then marks them (sede-and-trays.md)', async () => {
     const tray = 'titulo: Radar\nacciones: [{ id: embudo, etiqueta: Al embudo }, { id: descartar, etiqueta: Descartar }]\nelementos:\n  - { id: asesmus, titulo: Asesmus }\n';
     const col = 'titulo: Organizadores\nfases: [{ id: identificado, nombre: Identificado }, { id: activo, nombre: Activo }]\nelementos:\n  - id: club\n    titulo: Club\n    fase: identificado\n';
     const gh = fakeGithub({ 'agentes/comercial/bandejas/radar.yaml': tray, 'agentes/comercial/colecciones/organizadores.yaml': col });
     const db = store([], [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false }]);
     const marked: string[] = [];
-    db.s.trays = async () => [{ id: 't1', agentId: 'a-com', name: 'radar', sha: 'old', answers: [{ rowId: 'item-1', itemId: 'asesmus', action: 'embudo', note: null, byName: 'Ana', at: '2026-12-09T09:00:00Z', writtenBack: false }] }];
+    db.s.trays = async () => [{ id: 't1', agentId: 'a-com', name: 'radar', sha: 'old', answers: [{ rowId: 'item-1', itemId: 'asesmus', action: 'embudo', note: null, byName: 'Ana', byId: 'u-ana', at: '2026-12-09T09:00:00Z', writtenBack: false, perPerson: false }] }];
     db.s.collections = async () => [
       { id: 'c1', agentId: 'a-com', name: 'organizadores', sha: 'old', moves: [{ rowId: 'ci-1', itemId: 'club', from: 'identificado', to: 'activo', byName: 'Ana', at: '2026-12-09T09:00:00Z', writtenBack: false }] },
     ];
