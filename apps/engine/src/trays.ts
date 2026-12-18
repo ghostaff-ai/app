@@ -375,7 +375,7 @@ export function trayTools(
       .map((f) => {
         try {
           const t = readTray(f.content);
-          return `- ${f.name}: «${t.title}», ${t.items.length} esperan, ${t.answered.length} con respuesta${t.skipped.length ? `, ${t.skipped.length} mal escritos` : ''}`;
+          return `- ${f.name}: «${t.title}», ${t.items.length} esperan, ${t.perPerson ? `${t.items.filter((i) => i.answers.length > 0).length} con respuestas de alguien` : `${t.answered.length} con respuesta`}${t.skipped.length ? `, ${t.skipped.length} mal escritos` : ''}`;
         } catch (e) {
           return `- ${f.name}: no se puede leer (${why(e)})`;
         }
@@ -403,6 +403,7 @@ export function trayTools(
       // The answers already in the file: an answer is Ghostaff's to write, and one given is never dropped.
       let answered: string[] = [];
       let people = new Map<string, TrayFileAnswer[]>();
+      let wasPerPerson = false;
       if (current === null) {
         const others = (await repo.files(dir, head.sha)).filter((f) => trayNameOf(f.name)).length;
         if (others >= TRAY_LIMITS.trays) throw new TrayRefusal(`No la guardo: ya tienes ${TRAY_LIMITS.trays} bandejas.`);
@@ -412,6 +413,7 @@ export function trayTools(
           const was = readTray(current);
           answered = was.answered;
           people = new Map(was.items.map((i) => [i.id, i.answers]));
+          wasPerPerson = was.perPerson;
         } catch {
           // A file that can't be read holds no answer worth keeping: it is replaced whole.
         }
@@ -423,6 +425,9 @@ export function trayTools(
       // In a cada_uno tray, per person: an item kept keeps everyone's entry as it was, and no entry appears. Taking the item out is the agent's.
       const now = new Map(next.items.map((i) => [i.id, i.answers]));
       const gone = [...people].flatMap(([id, was]) => (now.has(id) ? peopleLine(id, was.filter((a) => !now.get(id)!.some((b) => sameAnswer(a, b)))) : []));
+      if (gone.length && wasPerPerson && !next.perPerson && /^\s*respuestas:/m.test(content)) {
+        throw new TrayRefusal(`No la guardo: la bandeja deja de ser \`cada_uno\` pero estos elementos aún llevan \`respuestas\` (${gone.join('; ')}). Quita esos elementos o deja \`cada_uno: true\`.`);
+      }
       if (gone.length) throw new TrayRefusal(`No la guardo: faltan respuestas que ya estaban, o las has cambiado (${gone.join('; ')}). Léela otra vez con ${TRAY_VIEW}: deja las respuestas tal cual, o quita el elemento entero cuando hayas hecho lo que piden.`);
       const forged = [...now].flatMap(([id, is]) => peopleLine(id, is.filter((a) => !(people.get(id) ?? []).some((b) => b.por === a.por))));
       if (forged.length) throw new TrayRefusal(`No la guardo: las respuestas las escribe Ghostaff cuando alguien responde, nunca tú (${forged.join('; ')}).`);

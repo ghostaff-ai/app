@@ -444,12 +444,22 @@ describe('trayTools', () => {
     const forged = await t.run(TRAY_WRITE, { nombre: 'novedades', yaml: `${NOVEDADES}      - { accion: visto, por: Jaime, fecha: '2026-12-09T10:00:00+01:00' }\n` });
     expect(forged).toEqual({ content: 'No la guardo: las respuestas las escribe Ghostaff cuando alguien responde, nunca tú (en «pantalla-2», la de Jaime).', isError: true });
     const turnedOff = await t.run(TRAY_WRITE, { nombre: 'novedades', yaml: NOVEDADES.replace('cada_uno: true\n', '') });
-    expect(turnedOff.content).toContain('la de Ana');
+    expect(turnedOff).toEqual({ content: expect.stringContaining('uita esos elementos o deja `cada_uno: true`'), isError: true });
+    expect(turnedOff.content).toContain('«pantalla-2»');
+    expect(turnedOff.content).not.toContain('faltan respuestas que ya estaban');
     expect(commits).toEqual([]);
     // The same answers, or the answered item gone: saved.
     expect((await t.run(TRAY_WRITE, { nombre: 'novedades', yaml: NOVEDADES })).isError).toBe(false);
     expect((await t.run(TRAY_WRITE, { nombre: 'novedades', yaml: head })).isError).toBe(false);
     expect(commits).toHaveLength(2);
+  });
+
+  it('counts, in a cada_uno tray, the items someone answered', async () => {
+    const t = trayTools(deps(store()), repo({ [NOV]: NOVEDADES }).r, ctx, waits);
+    const out = (await t.run(TRAY_VIEW, {})).content;
+    expect(out).toContain('con respuestas de alguien');
+    expect(out).not.toContain('0 con respuesta,');
+    expect(out).toMatch(/- novedades: «[^»]*», 2 esperan, 1 con respuestas de alguien/);
   });
 
   it('saves nothing that keeps someone’s entry in respuestas but changes it', async () => {
