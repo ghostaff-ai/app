@@ -408,6 +408,7 @@ const touchesThrough = StyleSheet.create({ all: { pointerEvents: 'none' }, self:
 export function ListRow({
   title,
   subtitle,
+  below,
   leading,
   value,
   trailing,
@@ -426,6 +427,8 @@ export function ListRow({
 }: {
   title: string;
   subtitle?: string | null;
+  /** Something drawn under the subtitle, such as a bar; it reads out as part of the row. */
+  below?: ReactNode;
   /** An icon, a logo or a ghost, left of the text. */
   leading?: ReactNode;
   /** A short value on the right, in muted text. */
@@ -482,6 +485,7 @@ export function ListRow({
               {subtitle}
             </Text>
           ) : null}
+          {below}
         </View>
         {value ? (
           <Text className="ml-3 text-base text-muted" numberOfLines={1} style={through}>

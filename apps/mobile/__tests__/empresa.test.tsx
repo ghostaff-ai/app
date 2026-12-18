@@ -363,6 +363,23 @@ describe('Herramientas and IA', () => {
     expect(mockPush).toHaveBeenCalledWith('/empresa/conexiones/ia/anthropic?id=b');
   });
 
+  it('shows under each AI account its week as a bar, or what a key cost this month', async () => {
+    mockConnections = [
+      conn({ id: 'a', kind: 'ai', provider: 'claude', method: 'subscription', position: 1, limits: { sevenDay: { utilization: 0.62, resetsAt: '2999-01-01T00:00:00Z', status: 'allowed' } } }),
+      conn({ id: 'n', kind: 'ai', provider: 'claude', method: 'subscription', position: 2 }),
+      conn({ id: 'b', kind: 'ai', provider: 'anthropic', method: 'api_key', position: 3 }),
+    ];
+    mockUsage.rows = [day({ connectionId: 'b', costUsd: 2.5 }), day({ connectionId: 'b', day: '2020-01-01', costUsd: 99 })];
+    await render(<Empresa />);
+    await open('ai');
+    expect(screen.getByTestId('ai-account-a')).toHaveTextContent(/62 % de la semana · Se renueva/);
+    expect(screen.getByTestId('ai-week-a')).toBeOnTheScreen();
+    expect(screen.getByTestId('ai-account-n')).toHaveTextContent(/verás su semana tras la primera respuesta/);
+    expect(screen.queryByTestId('ai-week-n')).toBeNull();
+    expect(screen.getByTestId('ai-account-b')).toHaveTextContent(/2,50 \$ este mes/);
+    expect(screen.queryByTestId('ai-week-b')).toBeNull();
+  });
+
   it('adds a tool or a key from one place', async () => {
     await render(<Empresa />);
     await open('tools');

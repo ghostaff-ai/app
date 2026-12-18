@@ -32,14 +32,48 @@ export function LimitBars({ connection }: { connection: Connection }) {
   );
 }
 
-export function LimitBar({ name, window: w, testID }: { name: string; window: LimitWindow; testID: string }) {
+/** How full a limit window is, and the colour that says so: the accent, amber near the end, red at it. */
+function useWindowLook(w: LimitWindow) {
   const c = usePalette();
   // Renewed since it was read: what it used then no longer counts.
   const fresh = renewed(w);
   const p = fresh ? null : percent(w);
   const full = !fresh && w.status === 'rejected';
   const close = !fresh && (w.status === 'allowed_warning' || (p !== null && p >= 80));
-  const color = full ? c.no : close ? c.waiting : c.accent;
+  return { p, full, width: full ? 100 : (p ?? 0), color: full ? c.no : close ? c.waiting : c.accent };
+}
+
+/**
+ * A subscription's week as a thin bar, under its name in a list (Empresa › IA), with what it says in
+ * words: «62 % de la semana · Se renueva el jueves a las 6:00». Null when it never said.
+ */
+export function WeekBar({ connection, testID }: { connection: Connection; testID?: string }) {
+  const week = connection.limits.sevenDay;
+  if (!week) return null;
+  return <ThinBar window={week} testID={testID} />;
+}
+
+function ThinBar({ window: w, testID }: { window: LimitWindow; testID?: string }) {
+  const { width, color } = useWindowLook(w);
+  return (
+    <View testID={testID} className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-sunk">
+      <View style={{ width: `${width}%`, backgroundColor: color }} className="h-1.5 rounded-full" />
+    </View>
+  );
+}
+
+/** What a subscription's week says in words, beside its bar. */
+export function weekText(connection: Connection, now = new Date()): string {
+  const week = connection.limits.sevenDay;
+  if (!week) return 'Suscripción · verás su semana tras la primera respuesta';
+  if (renewed(week, now)) return `Semana nueva · ${resetText(week.resetsAt!, now)}`;
+  const p = percent(week);
+  const used = week.status === 'rejected' ? 'Semana agotada' : p === null ? 'Dentro del límite de la semana' : `${p} % de la semana`;
+  return week.resetsAt ? `${used} · ${resetText(week.resetsAt, now)}` : used;
+}
+
+export function LimitBar({ name, window: w, testID }: { name: string; window: LimitWindow; testID: string }) {
+  const { p, full, width, color } = useWindowLook(w);
   const value = full ? 'Límite alcanzado' : p === null ? 'Dentro del límite' : `${p} %`;
   return (
     <View testID={testID} className="px-4 py-3" accessible accessibilityLabel={`${name}: ${value}`}>
@@ -48,7 +82,7 @@ export function LimitBar({ name, window: w, testID }: { name: string; window: Li
         <Text className={`text-base ${full ? 'text-no' : 'text-muted'}`}>{value}</Text>
       </View>
       <View className="mt-2 h-2 overflow-hidden rounded-full bg-sunk">
-        <View style={{ width: `${full ? 100 : (p ?? 0)}%`, backgroundColor: color }} className="h-2 rounded-full" />
+        <View style={{ width: `${width}%`, backgroundColor: color }} className="h-2 rounded-full" />
       </View>
       {w.resetsAt ? <Text className="mt-1.5 text-footnote text-muted">{resetText(w.resetsAt)}</Text> : null}
     </View>

@@ -1,16 +1,17 @@
-import { type KeyRow, keyRows, MAIN_AGENT_NAME } from '@ghostaff/shared';
+import { type KeyRow, keyRows, MAIN_AGENT_NAME, spendUse } from '@ghostaff/shared';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useCallback, useMemo } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Avatar } from '@/components/chat/Message';
 import { AiSpend } from '@/components/connections/AiSpend';
+import { WeekBar, weekText } from '@/components/connections/AiUsage';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { KeyListRow } from '@/components/connections/ConnectionsList';
 import { Brain, ChatCircleDots, FolderSimple, Handshake, LinkSimple, PencilSimple, Plus, Tray, UserPlus } from '@/components/icons';
 import { SpaceButton } from '@/components/SpacesMenu';
 import { ListRow, ListSection, RowIcon, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
-import { aiAccountName, failingText, toolRows } from '@/lib/connections';
+import { aiAccountName, failingText, toolRows, usdLabel } from '@/lib/connections';
 import { selection } from '@/lib/haptics';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { useMembers } from '@/lib/hooks/useChat';
@@ -78,6 +79,16 @@ export default function Empresa() {
   if (!active) return null;
   const owner = active.role === 'owner';
   const aiFailing = aiAccounts.some((a) => a.status === 'failing');
+  // Under each AI account's name, how far into its week a subscription is (a bar), or what a key cost this month.
+  const monthCost = new Map(spendUse(usage.rows, usage.month).byAccount.map((a) => [a.connectionId, a.costUsd ?? 0]));
+  const aiLine = (a: (typeof aiAccounts)[number]) =>
+    a.status === 'failing'
+      ? failingText(a.statusReason)
+      : a.provider === 'claude'
+        ? weekText(a)
+        : usage.loaded
+          ? `${usdLabel(monthCost.get(a.id) ?? 0)} este mes`
+          : undefined;
   // A key an agent needs and nobody stored, or one its service stopped taking, is as broken as a failing account.
   const keyBroken = (k: KeyRow) => !k.secret || (!k.secret.pendingAt && k.secret.status === 'missing');
   const toolsFailing = tools.some((t) => (t.kind === 'account' ? t.account.failing : keyBroken(t.key))) || keys.other.some(keyBroken);
@@ -122,9 +133,11 @@ export default function Empresa() {
         {aiAccounts.map((a) => (
           <ListRow
             key={a.id}
+            testID={`ai-account-${a.id}`}
             leading={<ConnectorLogo id={`ai-${a.provider}`} name={aiAccountName(a)} size={32} />}
             title={aiAccountName(a)}
-            subtitle={a.status === 'failing' ? failingText(a.statusReason) : undefined}
+            subtitle={aiLine(a)}
+            below={a.provider === 'claude' ? <WeekBar connection={a} testID={`ai-week-${a.id}`} /> : undefined}
             trailing={a.status === 'failing' ? <Text className="text-footnote font-medium text-no">Revisar</Text> : undefined}
             chevron
             onPress={() => router.push(`/empresa/conexiones/ia/${a.provider}?id=${a.id}` as never)}
