@@ -14,6 +14,8 @@
 //   collections, `agentes/<slug>/colecciones/`, only that agent (agent-photo.md, sede-and-trays.md);
 // - `externos/` no agent: who the organisation works with is added or confirmed by a person
 //   (external-parties.md, decision 1); an agent proposes one with a settings tool;
+// - `plan/` no agent: people change the plan from the app and agents through the engine's tools, and the
+//   engine commits for both, signed (roadmap.md, «The record: plan/»);
 // - only `main`, never deleted.
 //
 // - an agent given company paths (agents.company_paths, browser-on-the-runner.md) writes those of
@@ -88,6 +90,7 @@ while read -r old new ref; do
       memoria/agentes/*) deny "esa memoria ($f) es de otro agente." ;;
       memoria/*) deny "en memoria/ solo escribes en memoria/agentes/$own/ ($f)." ;;
       externos/*) deny "con quién trabaja la organización ($f) lo añade o confirma una persona desde Ghostaff. Propónlo en tu respuesta." ;;
+      plan/*) deny "el plan ($f) se cambia desde Ghostaff: propón tareas e hitos, o pon al día las tuyas, con tus herramientas del plan." ;;
     esac
   done || exit 1
 done

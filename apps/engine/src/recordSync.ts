@@ -43,6 +43,7 @@ import { projectRecord, type RecordFilesStore } from './recordFiles';
 import { GITHUB_API, githubHeaders, type RepoTokens } from './githubApp';
 import { projectTrays, type TrayStore } from './trays';
 import { type CollectionStore, projectCollections } from './collections';
+import { type PlanStore, projectPlan } from './plan';
 
 type Fetch = typeof fetch;
 
@@ -84,8 +85,8 @@ export interface InstructedAgent {
   taskInRecord: boolean;
 }
 
-/** The database as the sync needs it (service role); each agent's trays among it (trays.ts). */
-export interface RecordSyncStore extends TrayStore, CollectionStore {
+/** The database as the sync needs it (service role); each agent's trays (trays.ts), collections (collections.ts) and the plan (plan.ts) among it. */
+export interface RecordSyncStore extends TrayStore, CollectionStore, PlanStore {
   orgsWithRecord(): Promise<RecordOrg[]>;
   orgWithRecord(orgId: string): Promise<RecordOrg | null>;
   orgsWithoutRecord(): Promise<OrgWithoutRecord[]>;
@@ -433,6 +434,13 @@ export async function syncOrg(deps: RecordSyncDeps, org: RecordOrg): Promise<Org
     instructions.push(...trays.notes);
     const collections = await projectCollections(deps.store, gh, org.id, head.sha);
     instructions.push(...collections.notes);
+    // The plan (plan.ts): a failure costs its projection, never the write-back below it.
+    instructions.push(
+      ...(await projectPlan(deps.store, gh, org.id, head.sha).catch((e: unknown) => {
+        log.error('engine.sync.plan.failed', { org: org.slug, error: e });
+        return [`plan: not read (${e instanceof Error ? e.message : String(e)})`];
+      })),
+    );
 
     // What people did in the app, decisions' and trays' answers and collections' moves, in one commit on the head read above.
     const written: string[] = [];

@@ -138,6 +138,9 @@ describe('which records this engine reaches', () => {
         removeCollection: async () => {},
         markCollectionWrittenBack: async () => {},
         clearCollectionMoves: async () => {},
+        planFiles: async () => ({ milestones: [], tasks: [] }),
+        planMembers: async () => [],
+        applyPlan: async () => {},
       },
     });
     expect(r).toEqual([]);
@@ -199,6 +202,9 @@ describe('the sync on a record in our record store', () => {
         removeCollection: async () => {},
         markCollectionWrittenBack: async () => {},
         clearCollectionMoves: async () => {},
+        planFiles: async () => ({ milestones: [], tasks: [] }),
+        planMembers: async () => [],
+        applyPlan: async () => {},
           setInstructions: async (id, change) => void instructed.push([id, change]),
         },
       },

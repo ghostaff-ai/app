@@ -142,6 +142,9 @@ function store(rows: DecisionRow[] = [], agents: InstructedAgent[] = [], externa
     removeCollection: async () => {},
     markCollectionWrittenBack: async () => {},
     clearCollectionMoves: async () => {},
+    planFiles: async () => ({ milestones: [], tasks: [] }),
+    planMembers: async () => [],
+    applyPlan: async () => {},
   };
   return { s, applied, written, states, instructions, appliedExternal, externalWritten };
 }

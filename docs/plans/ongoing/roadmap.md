@@ -2,7 +2,7 @@
 
 **Priority:** medium — Jaime decided the shape and Álvaro agreed to a fourth tab (2026-12-18)
 **Gate:** none
-**Next:** pull request 1, the data (`feat/plan-data`), as «Build» below says
+**Next:** pull requests 2 (the tab) and 3 (the agents), side by side
 
 **Goal:** Each space has a simple tab that shows what the company will do in the coming months (milestones) and what is being done now (tasks). Tasks are written by hand or proposed by Dirección from what people say. A task can be given to a person or to an agent, and an agent given one works on it.
 
@@ -143,6 +143,15 @@ Ids are the title in kebab case, `-2`, `-3`… when taken (`[a-z0-9][a-z0-9-]{0,
 - `recordHook.ts`: no agent pushes `plan/`.
 - `packages/shared/src/services`: `listPlan(orgId)` (both tables) and the calls to those routes (`callEngine`).
 - Not settings, so rule 6 does not apply; no `security definer` function is added (the engine writes with its own key after checking the member, as photo.ts does).
+
+Built (2026-12-18), where it differs from the above:
+
+- **Milestones can be proposals too** (`propuesta`, `propone`, `duda` in `plan/hitos/*.yaml`), since `proponer_plan` proposes them. `POST …/plan/proposals` also takes `acceptMilestones: [id]` and `discardMilestones: [id]`; discarding a proposal deletes its file, and a discarded milestone is taken from the tasks that name it.
+- **Ids in the app are the files' ids** (`PlanTask.id`, `PlanMilestone.id`), what the routes name; rows' uuids stay in the database. An agent owner is `{ kind: 'agent', agentId: string | null, slug }`: `agentId` is null while no agent has that folder.
+- **`origen.tarjeta`**: a Trello card's id, so a second import brings nothing twice. A person's task gets `origen: { tipo: app, por, fecha }`.
+- **Giving a task to an agent takes `talk` on it** (creating, changing the owner, or accepting a proposal for it), as «A task given to an agent» says.
+- **For PR 3** `apps/engine/src/plan.ts` exports `proposePlan`, `setMilestoneNote` (the `nota`) and `updateOwnTask`, signed with the agent's name; the tools only wire them. The database clears `agent_told_at` itself (trigger `plan_tasks_agent_changed`) when a task's agent changes.
+- **A projection that fails after a commit is logged, not returned as an error**: the record has the change, and the push's sync shows it. A milestone is closed, never deleted, from the app.
 
 ### Pull request 2 — the tab (`feat/plan-tab`)
 

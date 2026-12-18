@@ -12,3 +12,5 @@ export * from './media';
 export * from './collections';
 export { madridInstant } from './fields';
 export * from './keyKnowledge';
+export * from './plan';
+export * from './trello';
