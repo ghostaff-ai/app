@@ -30,6 +30,8 @@ import { fakeWaysIn } from './fixtures/fakeWaysIn';
 import { nudgeInterviews } from '../src/interviewTurns';
 import { type AnsweredDecision, type DecisionWakeStore, wakeAnswered } from '../src/decisionWakes';
 import { BOSS_WAKES_PER_DAY, type BossWakeStore, type HelperAsk, wakeBosses } from '../src/bossWakes';
+import { type AgentPlanDeps, PLAN_PROPOSE_TOOL, PLAN_UPDATE_TOOL } from '../src/planTools';
+import { type PlanWakeStore, type TaskToTell, TASKS_PER_TURN, wakeTasked } from '../src/planWakes';
 import { guidedSecretName, MemoryVault } from '../src/vault';
 import type { StepItem } from '@ghostaff/shared';
 import { step, WORKING } from '../src/tools';
@@ -108,6 +110,8 @@ function setup(
     recordReader?: RecordReader;
     /** The other agent of the organisation, Redes (a chat agent) unless given. */
     other?: ChatAgent;
+    /** The organisation's plan (planTools.ts). */
+    plan?: AgentPlanDeps;
   } = {},
 ) {
   const threadAgent = opts.agent ?? finanzas;
@@ -251,6 +255,7 @@ function setup(
       interviews: opts.interviews,
       waysIn: opts.waysIn,
       recordReader: opts.recordReader,
+      plan: opts.plan,
     };
   const app = createApp({
     store: {} as never,
@@ -2788,6 +2793,199 @@ describe('waking an agent when a decision it asked is answered (decision-model.m
     const { chatDeps } = setup({ expose: holder, write: async ({ onText }) => onText('SIN NOVEDAD') });
     expect(await wakeAnswered(chatDeps, store)).toBe(0);
     expect(agentMessages(holder)).toHaveLength(0);
+  });
+});
+
+describe('the plan in an agent’s turn (roadmap.md, PR 3)', () => {
+  const memStore = { memoryIndex: async () => [], memory: async () => null, latestMemory: async () => [], searchMemory: async () => [], saveMemory: async () => {}, forgetMemory: async () => {} };
+  const memory = (reached: boolean): MemoryDeps => ({ store: memStore, repoFor: async () => (reached ? ({} as RecordRepo) : null), memberName: async () => 'Ana' });
+  const toolNames = (asked: Array<{ system: string }>) => (asked[0] as unknown as { tools: AgentTools }).tools.specs.map((x) => x.name);
+  const plan = (read: AgentPlanDeps['read']): AgentPlanDeps => ({ store: {} as never, read });
+  const withTask = plan(async () => ({
+    milestones: [{ id: 'cierre', title: 'Cierre del año', month: '2026-12', due: null, explanation: null, closed: false, note: null, proposal: false, proposedBy: null, doubt: null, origin: null, updatedAt: '' }],
+    tasks: [
+      {
+        id: 'iva',
+        title: 'Presentar el IVA',
+        state: 'todo',
+        owner: { kind: 'agent', agentId: AGENT, slug: 'finanzas' },
+        milestone: 'cierre',
+        due: '2026-12-30',
+        notes: null,
+        proposal: false,
+        proposedBy: null,
+        doubt: null,
+        origin: null,
+        created: null,
+        done: null,
+        agentToldAt: null,
+        updatedAt: '',
+      },
+    ],
+  }));
+  const withSlug = { ...finanzas, slug: 'finanzas' };
+
+  it('tells every agent the open milestones and its own tasks, and gives one with a folder and a record the tools', async () => {
+    const { call, asked } = setup({ agent: withSlug, memory: memory(true), plan: withTask });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(asked[0]!.system).toContain('- «Cierre del año» [cierre], diciembre 2026: 0 de 1 hechas.');
+    expect(asked[0]!.system).toContain('- [iva] «Presentar el IVA»: por hacer, para el 30 dic, del hito «Cierre del año».');
+    expect(asked[0]!.system).toContain(`díselo al plan con ${PLAN_UPDATE_TOOL}`);
+    expect(asked[0]!.system).not.toContain('nota_hito');
+    expect(toolNames(asked)).toEqual(expect.arrayContaining([PLAN_PROPOSE_TOOL, PLAN_UPDATE_TOOL]));
+  });
+
+  it('without a record or a folder: the plan, but no tools; without a plan, nothing', async () => {
+    for (const opts of [
+      { agent: withSlug, memory: memory(false) },
+      { agent: finanzas, memory: memory(true) },
+    ]) {
+      const { call, asked } = setup({ ...opts, plan: withTask });
+      await call('ana', `/threads/${THREAD}/reply`);
+      expect(asked[0]!.system).toContain('Presentar el IVA');
+      expect(asked[0]!.system).not.toContain(PLAN_UPDATE_TOOL);
+      expect(toolNames(asked)).not.toContain(PLAN_PROPOSE_TOOL);
+    }
+    const none = setup({ agent: withSlug, memory: memory(true), plan: plan(async () => ({ milestones: [], tasks: [] })) });
+    await none.call('ana', `/threads/${THREAD}/reply`);
+    expect(none.asked[0]!.system).not.toContain('El plan de la organización');
+  });
+
+  it('a plan that can’t be read costs the block, not the reply', async () => {
+    const { call, asked, updates } = setup({ agent: withSlug, memory: memory(true), plan: plan(async () => Promise.reject(new Error('db down'))) });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(asked[0]!.system).not.toContain('El plan de la organización');
+    expect(updates.at(-1)).toMatchObject({ state: 'done', text: 'Vamos bien.' });
+  });
+
+  it('tells the main agent it writes its line on a milestone', async () => {
+    const { call, asked } = setup({ agent: { ...withSlug, isMain: true }, memory: memory(true), plan: withTask });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(asked[0]!.system).toContain('nota_hito');
+  });
+});
+
+describe('waking an agent given a task of the plan (roadmap.md, PR 3)', () => {
+  const lastTurn = (a: unknown) => {
+    const turns = (a as { messages: ModelTurn[] }).messages;
+    return turns[turns.length - 1]!.content;
+  };
+  const given = (p: Partial<TaskToTell> = {}): TaskToTell => ({
+    rowId: 'row-1',
+    id: 'iva',
+    orgId: ORG,
+    agentId: AGENT,
+    title: 'Presentar el IVA',
+    state: 'todo',
+    notes: 'El modelo 303.',
+    due: '2026-12-30',
+    milestone: 'cierre',
+    by: 'Bea',
+    ...p,
+  });
+  /** The tasks as the database keeps them: claimed once, in one statement, for the agent that holds them. */
+  const fakeTasks = (rows: TaskToTell[], members = [{ userId: 'ana', name: 'Ana', owner: true }, { userId: 'bea', name: 'Bea', owner: false }]) => {
+    const told = new Set<string>();
+    const store: PlanWakeStore = {
+      due: async () => rows.filter((r) => !told.has(r.rowId)),
+      milestones: async () => new Map([['cierre', 'Cierre del año']]),
+      members: async () => members,
+      claim: async (agentId, ids) => {
+        const mine = ids.filter((id) => !told.has(id) && rows.find((r) => r.rowId === id)?.agentId === agentId);
+        for (const id of mine) told.add(id);
+        return mine;
+      },
+    };
+    return { store, told };
+  };
+  const agentMessages = (h: { messages?: ChatMessage[] }) => h.messages?.filter((m) => m.authorKind === 'agent') ?? [];
+
+  it('gives the agent one turn in its own chat with what the task is, and only one', async () => {
+    const { store, told } = fakeTasks([given()]);
+    const holder: { messages?: ChatMessage[] } = {};
+    const { chatDeps, asked, threads } = setup({ expose: holder, levels: { ana: 'talk', bea: 'talk' }, write: async ({ onText }) => onText('Me pongo con el IVA hoy.') });
+    expect(await wakeTasked(chatDeps, store)).toBe(1);
+    const said = lastTurn(asked[0]);
+    expect(said).toContain('te han dado una tarea del plan');
+    expect(said).toContain('«Presentar el IVA» (id iva), de Bea, del hito «Cierre del año», para el miércoles, 30 de diciembre. Notas: El modelo 303.');
+    expect(said).toContain(PLAN_UPDATE_TOOL);
+    expect(told).toEqual(new Set(['row-1']));
+    // In the agent's own chat, everyone's with it.
+    expect(threads.some((t) => t.agentId === AGENT && t.id !== THREAD)).toBe(true);
+    expect(agentMessages(holder)).toHaveLength(1);
+    expect(await wakeTasked(chatDeps, store)).toBe(0);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('speaks as who gave it while they can talk there, else as an owner; with nobody, passes it over', async () => {
+    const speaking = (chatDeps: ChatDeps) => {
+      const asked: string[] = [];
+      const level = chatDeps.chat.threadLevelFor;
+      chatDeps.chat.threadLevelFor = async (t, u) => (asked.push(u), level(t, u));
+      return asked;
+    };
+    // Bea gave it and can talk there: the turn is hers.
+    const both = setup({ levels: { ana: 'talk', bea: 'talk' } });
+    const askedBoth = speaking(both.chatDeps);
+    expect(await wakeTasked(both.chatDeps, fakeTasks([given()]).store)).toBe(1);
+    expect(askedBoth).toEqual(['bea']);
+    // Bea only reads: Ana, an owner, gives the turn.
+    const a = setup();
+    const askedA = speaking(a.chatDeps);
+    expect(await wakeTasked(a.chatDeps, fakeTasks([given()]).store)).toBe(1);
+    expect(askedA).toEqual(['bea', 'ana']);
+
+    const nobody = fakeTasks([given()], [{ userId: 'bea', name: 'Bea', owner: false }]);
+    const b = setup();
+    expect(await wakeTasked(b.chatDeps, nobody.store)).toBe(0);
+    expect(b.asked).toHaveLength(0);
+    expect(nobody.told).toEqual(new Set(['row-1']));
+  });
+
+  it('several tasks of one agent are one turn, a few at a time', async () => {
+    const rows = Array.from({ length: TASKS_PER_TURN + 2 }, (_, i) => given({ rowId: `row-${i}`, id: `t${i}`, title: `Tarea ${i}` }));
+    const { store, told } = fakeTasks(rows);
+    const { chatDeps, asked } = setup();
+    expect(await wakeTasked(chatDeps, store)).toBe(1);
+    expect(asked).toHaveLength(1);
+    expect(lastTurn(asked[0])).toContain(`te han dado ${TASKS_PER_TURN} tareas del plan`);
+    expect(told.size).toBe(TASKS_PER_TURN);
+    expect(await wakeTasked(chatDeps, store)).toBe(1);
+    expect(told.size).toBe(TASKS_PER_TURN + 2);
+  });
+
+  it('a busy chat claims nothing: the next tick tries again', async () => {
+    const { store, told } = fakeTasks([given()]);
+    const { chatDeps } = setup();
+    const start = chatDeps.chat.startReply;
+    chatDeps.chat.startReply = async () => null;
+    expect(await wakeTasked(chatDeps, store)).toBe(0);
+    expect(told.size).toBe(0);
+    chatDeps.chat.startReply = start;
+    expect(await wakeTasked(chatDeps, store)).toBe(1);
+  });
+
+  it('a task another path claimed first wakes nobody, and leaves no empty message', async () => {
+    const holder: { messages?: ChatMessage[] } = {};
+    const { chatDeps, asked } = setup({ expose: holder });
+    const store: PlanWakeStore = { ...fakeTasks([given()]).store, claim: async () => [] };
+    expect(await wakeTasked(chatDeps, store)).toBe(0);
+    expect(asked).toHaveLength(0);
+    expect(agentMessages(holder)).toHaveLength(0);
+  });
+
+  it('a job agent, or one of another organisation, is passed over', async () => {
+    const job = fakeTasks([given()]);
+    const a = setup({ agent: { ...finanzas, runner: 'ordago_job' } });
+    expect(await wakeTasked(a.chatDeps, job.store)).toBe(0);
+    expect(a.asked).toHaveLength(0);
+    expect(job.told.size).toBe(1);
+
+    const elsewhere = fakeTasks([given({ orgId: '10000000-0000-0000-0000-000000000009' })]);
+    const b = setup();
+    expect(await wakeTasked(b.chatDeps, elsewhere.store)).toBe(0);
+    expect(b.asked).toHaveLength(0);
+    expect(elsewhere.told.size).toBe(1);
   });
 });
 

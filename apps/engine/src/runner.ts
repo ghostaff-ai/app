@@ -41,6 +41,7 @@ import type { PastRun, TranscriptStore } from './transcripts';
 import type { RecordOrg } from './recordSync';
 import { agentSecretName, readAiSecret, type Vault } from './vault';
 import { log, nameOnly } from './log';
+import { readPlanBlock } from './planTools';
 import { runToolsLine, waitsFor } from './runTools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, type MemoryPlace, readOwnMemory, runMemoryLines } from './memory';
 import { type NoSpare, SPARE, type SpareStore, spareOf } from './spareCredit';
@@ -1134,6 +1135,8 @@ export function composePrompt(p: {
   brief?: { text: string } | null;
   /** Both its memories (memory.ts runMemoryLines), or none. */
   memory?: string[];
+  /** The plan as it reads it (planTools.ts planBlock), or empty. */
+  plan?: string;
   /** The organisation's Google Cloud account, when the run has a token for it. */
   google?: { account: string; project: string | null; own?: boolean } | null;
   /** The other repos it has, and the ones it should have and could not get. */
@@ -1329,6 +1332,7 @@ export function composePrompt(p: {
   if (avisos) parts.push(avisos);
   if (p.heard) parts.push(p.heard);
   if (p.memory?.length) parts.push(p.memory.join('\n'));
+  if (p.plan) parts.push(p.plan);
   if (p.resumed) parts.push(RESUMED_AFRESH);
   parts.push(
     agent.taskInRecord
@@ -1562,6 +1566,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       secrets,
       heard,
       memory: await runMemory(chat, agent),
+      plan: chat.plan ? await readPlanBlock(chat.plan, run.orgId, agent.id) : '',
       toolsLine,
       // Read only when the runner could not carry on the conversation: then it starts over, told so.
       resumed: (run.resumes ?? 0) > 0,

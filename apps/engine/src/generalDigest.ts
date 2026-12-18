@@ -6,7 +6,8 @@
 //
 // The summaries live in `general_digests` (engine only). A day is summarised
 // once; a failed one is tried again on the next tick; a tick catches up on the
-// last week at most, a few days at a time.
+// last week at most, a few days at a time. Once summarised, generalPlan.ts reads
+// the day again for what people agreed to do, as proposals for the plan.
 
 import type { ChatMessage } from '@ghostaff/shared';
 import { messageFromRow } from '@ghostaff/shared/services';

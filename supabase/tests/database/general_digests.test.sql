@@ -2,7 +2,7 @@
 -- engine reads and writes them; the days due are each organisation's finished
 -- Madrid days with messages in General and no summary yet.
 begin;
-select plan(7);
+select plan(9);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com');
@@ -44,9 +44,13 @@ select throws_ok(
   $$ insert into public.general_digests (org_id, day, summary, through_message) values ('10000000-0000-0000-0000-000000000001', '2026-11-25', 'x', gen_random_uuid()) $$,
   '42501', null, '... nor writes one');
 select throws_ok($$ select * from public.general_digests_due(now() - interval '7 days', now()) $$, '42501', null, '... nor asks which days are due');
+select throws_ok(
+  $$ update public.general_digests set plan_read_at = now() $$,
+  '42501', null, '... nor claims a day for the plan (20261218950000_general_plan_reads.sql)');
 reset role;
 
 select is((select count(*) from public.general_digests), 1::bigint, 'the engine reads them');
+select ok((select plan_read_at is null from public.general_digests where day = '2026-11-24'), 'a new summary waits to be read for the plan');
 
 select * from finish();
 rollback;

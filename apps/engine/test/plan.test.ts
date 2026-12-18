@@ -18,10 +18,7 @@ import {
   type PersonAuthor,
   type PlanDeps,
   type PlanMember,
-  type PlanMilestoneRow,
-  type PlanProjection,
   PlanRefusal,
-  type PlanTaskRow,
   projectPlan,
   proposePlan,
   setMilestoneNote,
@@ -33,6 +30,7 @@ import type { RecordRepo } from '../src/recordSync';
 import { NO_TOOLS } from '../src/tools';
 import { MemoryVault } from '../src/vault';
 import { fakeRepo } from './fakeMemory';
+import { fakePlanStore } from './fixtures/fakePlan';
 
 // The organisation's plan (docs/plans/ongoing/roadmap.md, PR 1): its record's files into the database, and
 // each change a person or an agent makes, committed signed and projected at once.
@@ -63,28 +61,7 @@ const BUILD = 'titulo: Build\nestado: en-marcha\nquien: { agente: desarrollo }\n
 const PROPOSED = 'titulo: Llamar a la gestoría\nestado: por-hacer\nquien: { persona: alvaro perez }\npropuesta: true\npropone: Dirección\nduda: Lo dijo con un «igual».\n';
 
 /** The database's two tables in memory, kept as applyPlan writes them. */
-function planStore() {
-  const milestones = new Map<string, PlanMilestoneRow>();
-  const tasks = new Map<string, PlanTaskRow>();
-  const applied: PlanProjection[] = [];
-  const store = {
-    agents: async () => AGENTS,
-    planMembers: async () => MEMBERS,
-    planFiles: async () => ({
-      milestones: [...milestones.values()].map((m) => ({ recordId: m.recordId, sha: m.sha })),
-      tasks: [...tasks.values()].map((t) => ({ recordId: t.recordId, sha: t.sha, owner: t.owner, agentId: t.agentId, personId: t.personId, milestone: t.milestone, card: t.origin?.card ?? null })),
-    }),
-    applyPlan: async (_org: string, p: PlanProjection) => {
-      applied.push(p);
-      for (const m of p.milestones) milestones.set(m.recordId, m);
-      for (const t of p.tasks) tasks.set(t.recordId, t);
-      for (const o of p.owners) Object.assign(tasks.get(o.recordId)!, { agentId: o.agentId, personId: o.personId });
-      for (const id of p.goneMilestones) milestones.delete(id);
-      for (const id of p.goneTasks) tasks.delete(id);
-    },
-  };
-  return { store, milestones, tasks, applied };
-}
+const planStore = () => fakePlanStore(AGENTS, MEMBERS);
 
 const NOW = new Date('2026-12-18T23:30:00Z'); // already the 19th in Madrid
 

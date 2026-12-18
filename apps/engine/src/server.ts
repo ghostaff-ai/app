@@ -21,6 +21,7 @@ import { costOf, supabaseChatStore, writerFactory } from './chatStore';
 import { previewConnectors, supabaseStore } from './connections';
 import { spawnSetupToken } from './claudeCode';
 import { CONNECTORS } from '@ghostaff/shared';
+import { listPlan } from '@ghostaff/shared/services';
 import { googleOAuth, googleTools } from './google';
 import { guidedToolsFor, supabaseGuidedStore } from './guidedAccounts';
 import { supabaseGuidedSecretOrphans, supabaseGuideStore, sweepGuidedSecrets } from './guides';
@@ -51,6 +52,9 @@ import { canReach, chatMemory, openDecision, recordRepoOf, removeDecisionFile, t
 import { cloudTasksQueue, ensurePushHooks, inlineQueue, type RecordPushDeps } from './recordPush';
 import { decisionBriefs, decisionWithdrawer } from './decisionAsks';
 import { supabaseRunWakeStore, supabaseWakeStore, wakeAnswered } from './decisionWakes';
+import { proposeFromGeneral, supabaseGeneralPlanStore } from './generalPlan';
+import { type AgentPlanDeps } from './planTools';
+import { supabasePlanWakeStore, wakeTasked } from './planWakes';
 import { supabaseBossWakeStore, wakeBosses } from './bossWakes';
 import { markProposalOrigin } from './photo';
 import { expireRuns } from './jobs';
@@ -389,6 +393,8 @@ const fileStore = supabaseFileStore(admin);
 const logoStore = supabaseLogoStore(admin);
 // Dirección's interview of each space (interview.ts, direccion-goes-after-you.md).
 const interviewStore = supabaseInterviewStore(admin);
+// The plan (planTools.ts, roadmap.md PR 3): every agent reads it, and proposes to it and moves its own tasks in the record.
+const planDeps: AgentPlanDeps = { store: recordSync.store, read: (orgId) => listPlan(admin, orgId) };
 const chatDeps: ChatDeps = {
   logos: logoStore,
   interviews: interviewStore,
@@ -444,6 +450,7 @@ const chatDeps: ChatDeps = {
   links: linkTools(),
   autonomy: supabaseAutonomyStore(admin),
   general: generalStore,
+  plan: planDeps,
 };
 // Voice notes' transcripts: Gemini on Vertex AI in the EU, billed to Ghostaff's own project (transcribe.ts).
 const gcpProject = process.env.GCP_PROJECT;
@@ -480,6 +487,7 @@ const githubRecordToken = githubAppId && githubAppKey ? freshRepoToken(async () 
 const routineStore = supabaseRoutineStore(admin);
 const wakeStore = supabaseWakeStore(admin);
 const bossWakeStore = supabaseBossWakeStore(admin);
+const planWakeStore = supabasePlanWakeStore(admin);
 const runWakeStore = supabaseRunWakeStore(admin);
 const eventWakeStore = supabaseEventWakeStore(admin, afterAgentWrite);
 const spareStore = supabaseSpareStore(admin);
@@ -548,6 +556,8 @@ const cron = {
       interviews: { run: () => nudgeInterviews(chatDeps, interviewStore), fallback: 0 },
       // After the sync wrote this tick's answers into the record: the agents that asked them go on (decisionWakes.ts).
       decisionsWoken: { run: () => wakeAnswered(chatDeps, wakeStore), fallback: 0 },
+      // A task given to an agent: one turn in its chat to take it up (planWakes.ts, roadmap.md PR 3).
+      tasksWoken: { run: () => wakeTasked(chatDeps, planWakeStore), fallback: 0 },
       // What a helper needs reaches its boss first, in the helper's chat (bossWakes.ts, agents-under-agents.md).
       bossesWoken: { run: () => wakeBosses(chatDeps, bossWakeStore), fallback: 0 },
       // The same for agents on our runner that opened theirs in the record: a run with the answers (agent-wake-ups.md).
@@ -558,6 +568,20 @@ const cron = {
       eventRuns: { run: () => startOnEvents(chatDeps, jobs, eventWakeStore), fallback: 0 },
       // Yesterday's General, summarised for the agents once the day is over (general-chat.md).
       digests: { run: () => digestDue({ chat: chatStore, writerFor: chatDeps.writerFor, costOf, general: generalStore }), fallback: 0 },
+      // Then what people agreed in those days, as Dirección's proposals for the plan (generalPlan.ts).
+      generalPlan: {
+        run: () =>
+          proposeFromGeneral({
+            chat: chatStore,
+            writerFor: chatDeps.writerFor,
+            costOf,
+            general: generalStore,
+            store: supabaseGeneralPlanStore(admin),
+            plan: planDeps,
+            repoFor: (orgId) => recordRepoOf(recordSync, orgId),
+          }),
+        fallback: 0,
+      },
       // A bank's consent that ends within a week: whoever connected it is told once, by day; one over turns failing (banks.ts).
       bankConsents: { run: () => warnExpiringBanks({ store: banks.store, notices }, new Date()), fallback: null },
       // Trade Republic logins nobody confirmed in ten minutes, and their secret half in the vault (brokers.ts).
@@ -669,7 +693,7 @@ const app = createApp({
   avatars: supabaseAvatarStore(admin),
   logos: logoStore,
   photoRecord: (orgId) => recordRepoOf(recordSync, orgId),
-  plan: { store: recordSync.store, repoFor: (orgId) => recordRepoOf(recordSync, orgId) },
+  plan: { ...planDeps, repoFor: (orgId) => recordRepoOf(recordSync, orgId) },
   transcriber,
   pushes: pushDrain,
   accounts,
