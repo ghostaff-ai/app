@@ -1,7 +1,7 @@
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useEffect } from 'react';
 import { Pressable, Text } from 'react-native';
-import { LISTENING } from '@/components/chat/AudioClip';
+import { LISTENING } from '@/lib/player';
 import { claimPlayback, releasePlayback } from '@/lib/playback';
 
 /** «Escuchar» next to a voice note that didn't go: its recording on the phone, before sending or discarding it. */

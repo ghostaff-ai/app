@@ -26,6 +26,7 @@ jest.mock('@/components/Sidebar', () => ({ Sidebar: () => null }));
 jest.mock('@/components/DesktopListColumn', () => ({ DesktopListColumn: ({ children }: { children: ReactNode }) => children }));
 jest.mock('@/components/CloseButton', () => ({ CloseButton: () => null }));
 jest.mock('@/components/ui', () => ({ Loading: () => null, Notice: () => null, Button: () => null }));
+jest.mock('@/components/player/NowPlaying', () => ({ NowPlayingTop: ({ children }: { children: ReactNode }) => children, NowPlayingBand: () => null }));
 jest.mock('expo-router', () => {
   const Stack = ({ children }: { children: ReactNode }) => children;
   Stack.Protected = ({ children }: { children: ReactNode }) => children;

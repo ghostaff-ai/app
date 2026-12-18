@@ -1,7 +1,17 @@
 import type { ChatMessage, VoicePart } from '@ghostaff/shared';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react-native';
+import type { ReactElement } from 'react';
 import { MessageView } from '@/components/chat/Message';
 import { VoiceNote } from '@/components/chat/VoiceNote';
+import { player, PlayerProvider } from '@/lib/player';
+
+/** Drawn inside the app's player (lib/player.tsx), with nothing playing from an earlier test. */
+const render = async (ui: ReactElement) => {
+  const r = await rtlRender(ui, { wrapper: PlayerProvider });
+  await act(async () => player.close());
+  jest.clearAllMocks();
+  return r;
+};
 
 // The decision card reads the database; these tests are about other parts.
 jest.mock('@/components/chat/DecisionInChat', () => ({ DecisionInChat: () => null, DecisionQuote: () => null }));

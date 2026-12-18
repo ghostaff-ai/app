@@ -17,6 +17,7 @@ const TONES = { mine: { clip: 'mine' }, theirs: { clip: 'card' } } as const;
 
 export function VoiceNote({
   part,
+  author,
   messageId: _messageId,
   transcript,
   createdAt,
@@ -27,6 +28,8 @@ export function VoiceNote({
   stamp,
 }: {
   part: VoicePart;
+  /** Who recorded it: the bar on top says so while it plays. */
+  author?: string;
   messageId: string;
   /** The text part after the audio; null keeps the transcript out of sight (General). */
   transcript: string | null;
@@ -63,7 +66,7 @@ export function VoiceNote({
 
   return (
     <View style={{ minWidth: 230 }}>
-      <AudioClip path={part.path} durationMs={part.durationMs} labels={LABELS} tone={t.clip} waveform={part.waveform} unplayed={unplayed} stamp={stamp} />
+      <AudioClip path={part.path} durationMs={part.durationMs} labels={LABELS} tone={t.clip} waveform={part.waveform} unplayed={unplayed} stamp={stamp} author={author} />
       {transcript !== null || failed ? (
         <View aria-live="polite">
           {failed ? (

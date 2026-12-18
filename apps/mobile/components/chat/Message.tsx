@@ -695,7 +695,7 @@ export function MessageView({
         <MessageBlocks blocks={drawn} />
         {sources ? <MessageSources paths={sources.paths} missing={sources.missing} /> : null}
         {audio.map((a) => (
-          <AgentAudio key={a.path} part={a} />
+          <AgentAudio key={a.path} part={a} author={message.authorName} />
         ))}
         {files.map((f) => (
           <FileBubble key={f.path} part={f} mine={false} />
@@ -736,6 +736,7 @@ export function MessageView({
       {voice.tags ? <Body text={voice.tags} names={names} className={`mb-1 text-footnote text-ink`} /> : null}
       <VoiceNote
         part={voice.part}
+        author={message.authorName}
         messageId={message.id}
         transcript={transcript === 'none' ? null : voice.transcript}
         createdAt={message.createdAt}
