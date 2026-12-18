@@ -2,7 +2,8 @@
 
 **Priority:** medium — Jaime decided the shape and Álvaro agreed to a fourth tab (2026-12-18)
 **Gate:** none
-**Next:** pull requests 2 (the tab) and 3 (the agents), side by side
+**Next:** pull requests 2 (the tab, `feat/plan-tab`) and 3 (the agents, `feat/plan-agents`), being built side by side
+**Landed:** pull request 1, the data (#337)
 
 **Goal:** Each space has a simple tab that shows what the company will do in the coming months (milestones) and what is being done now (tasks). Tasks are written by hand or proposed by Dirección from what people say. A task can be given to a person or to an agent, and an agent given one works on it.
 
