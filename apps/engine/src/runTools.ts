@@ -210,8 +210,13 @@ export async function runToolsLine(chat: ChatDeps, agent: ChatAgent, waits = fal
   }
   const images = chat.images ? `${imageLines().join(' ')} La imagen generada te llega como archivo (\`mcp__ghostaff__generar_imagen\`); un collage lo haces tú con chromium, como dice el skill \`diseno\`.` : null;
   const covers = chat.covers ? `${coverLines().join(' ')} (\`mcp__ghostaff__poner_portada\`; la imagen se pone en tu chat copiándola a ~/outbox/, y en un trabajo la pides en \`por-decidir/\` con el mismo \`medios\`.)` : null;
-  // The same condition as its tools (runPlanTools); the record a run works in is always there by now.
-  const plan = chat.plan && chat.memory && agent.slug ? planToolLines((tool) => `\`mcp__ghostaff__${tool}\``, isMainAgent(agent)).join(' ') : null;
+  // Told only when it has them (runPlanTools); not reaching the record costs the run the line, and is logged.
+  let plan: string | null = null;
+  try {
+    if ((await runPlanTools(chat, agent)).specs.length) plan = planToolLines((tool) => `\`mcp__ghostaff__${tool}\``, isMainAgent(agent)).join(' ');
+  } catch (e) {
+    log.error('engine.run.tools.plan.failed', { error: nameOnly(e) });
+  }
   const lines = [accounts, waits ? WAIT_LINE : null, ci, images, covers, plan].filter((l): l is string => l !== null);
   return lines.length ? lines.join('\n') : null;
 }

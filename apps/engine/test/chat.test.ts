@@ -2918,9 +2918,22 @@ describe('waking an agent given a task of the plan (roadmap.md, PR 3)', () => {
   });
 
   it('speaks as who gave it while they can talk there, else as an owner; with nobody, passes it over', async () => {
+    const speaking = (chatDeps: ChatDeps) => {
+      const asked: string[] = [];
+      const level = chatDeps.chat.threadLevelFor;
+      chatDeps.chat.threadLevelFor = async (t, u) => (asked.push(u), level(t, u));
+      return asked;
+    };
+    // Bea gave it and can talk there: the turn is hers.
+    const both = setup({ levels: { ana: 'talk', bea: 'talk' } });
+    const askedBoth = speaking(both.chatDeps);
+    expect(await wakeTasked(both.chatDeps, fakeTasks([given()]).store)).toBe(1);
+    expect(askedBoth).toEqual(['bea']);
     // Bea only reads: Ana, an owner, gives the turn.
     const a = setup();
+    const askedA = speaking(a.chatDeps);
     expect(await wakeTasked(a.chatDeps, fakeTasks([given()]).store)).toBe(1);
+    expect(askedA).toEqual(['bea', 'ana']);
 
     const nobody = fakeTasks([given()], [{ userId: 'bea', name: 'Bea', owner: false }]);
     const b = setup();

@@ -8,15 +8,16 @@
 // (readAgreed: nothing it can't trace to a message, at most MAX_PER_DAY) and writes it through plan.ts's
 // `proposePlan`, signed by the main agent: proposals a person accepts in «Revisar», never tasks.
 //
-// A day is read once: claimed in `general_digests.plan_read_at` before the call. Only a day no account could read is
-// given back for the next tick, which spends nothing; one whose answer was unreadable or whose write failed is not
-// read again. A day with nothing said (the summary's NOTHING) is never read; nor one of an organisation without a
-// record this engine reaches, or without a main agent with a folder.
+// A day is read once: claimed in `general_digests.plan_read_at` just before the call. Only a day no account could
+// read is given back, for a later tick, nothing spent; one whose answer was unreadable or whose write failed is not
+// read again. A day with nothing said (the summary's NOTHING) is never read; one of an organisation without a record
+// this engine reaches, or without a main agent with a folder, is marked read without a call. A failure before the
+// call leaves the day for the next tick.
 
 import { type ChatMessage, isPlanDay, isPlanMonth, isVoicePart, PLAN_LIMITS, type Plan } from '@ghostaff/shared';
 import { isMainAgent } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { ChatDeps, ChatStore } from './chat';
+import type { AiUse, ChatDeps, ChatStore } from './chat';
 import { bodyOf, jsonIn, madridDayStart, writeOnce } from './context';
 import { CATCH_UP_DAYS, dayName, type GeneralStore, madridToday, NOTHING } from './generalDigest';
 import { log } from './log';
@@ -26,8 +27,9 @@ import type { RecordRepo } from './recordSync';
 
 /** The most proposals one day of General brings. */
 export const MAX_PER_DAY = 10;
-/** Days one tick reads at most. */
+/** Days one tick reads at most, of the ones it lists. */
 export const PLAN_DAYS_PER_TICK = 3;
+const DUE_LISTED = 30;
 /** The plan's open tasks the reader is shown, not to propose them again. */
 const KNOWN_TASKS = 80;
 
@@ -94,8 +96,10 @@ export interface AgreedContext {
   /** The messages as numbered in the prompt. */
   messages: ChatMessage[];
   plan: Plan;
-  /** The organisation's agents: a `quien` that names one gives it to that agent. */
+  /** The organisation's agents: a `quien` that names one gives it to that agent, unless a member has that name too. */
   agents: Array<{ slug?: string | null; name: string }>;
+  /** The members' display names. */
+  members?: string[];
 }
 
 const text = (v: unknown, max: number): string | null => {
@@ -124,7 +128,7 @@ export function readAgreed(answer: string, ctx: AgreedContext): { milestones: Pr
   };
 
   const knownMilestones = new Map(ctx.plan.milestones.filter((m) => !m.closed).map((m) => [fold(m.title), m.id]));
-  const ids = new Set(ctx.plan.milestones.map((m) => m.id));
+  const ids = new Set(ctx.plan.milestones.filter((m) => !m.closed).map((m) => m.id));
   const milestones: ProposedMilestone[] = [];
   for (const m of list(said.hitos)) {
     const title = text(m.titulo, PLAN_LIMITS.milestoneTitle);
@@ -135,7 +139,9 @@ export function readAgreed(answer: string, ctx: AgreedContext): { milestones: Pr
   milestones.splice(MAX_PER_DAY);
 
   const newTitles = new Map(milestones.map((m) => [fold(m.title), m.title]));
-  const agents = new Map(ctx.agents.flatMap((a) => (a.slug ? [[fold(a.name), a.slug] as const, [fold(a.slug), a.slug] as const] : [])));
+  // A name a member and an agent share is the member's: a person is who agrees to do things in General.
+  const people = new Set((ctx.members ?? []).map(fold));
+  const agents = new Map(ctx.agents.flatMap((a) => (a.slug ? [[fold(a.name), a.slug] as const, [fold(a.slug), a.slug] as const] : [])).filter(([name]) => !people.has(name)));
   const knownTasks = new Set(ctx.plan.tasks.filter((t) => t.state !== 'done').map((t) => fold(t.title)));
   const tasks: ProposedTask[] = [];
   for (const t of list(said.tareas)) {
@@ -166,11 +172,16 @@ export function readAgreed(answer: string, ctx: AgreedContext): { milestones: Pr
  */
 export async function proposeFromGeneral(deps: GeneralPlanDeps): Promise<number> {
   const today = madridToday(deps.now ? deps.now() : new Date());
-  const due = await deps.store.due(shiftDay(today, -CATCH_UP_DAYS), PLAN_DAYS_PER_TICK);
+  // More than it reads: a day given back (no account could read it) stays first, and must not hold the others back.
+  const due = await deps.store.due(shiftDay(today, -CATCH_UP_DAYS), DUE_LISTED);
   let written = 0;
+  let read = 0;
   for (const d of due) {
+    if (read >= PLAN_DAYS_PER_TICK) break;
     try {
-      written += await proposeDay(deps, d.orgId, d.day);
+      const done = await proposeDay(deps, d.orgId, d.day);
+      if (done.read) read += 1;
+      written += done.proposed;
     } catch (e) {
       log.error('engine.general.plan.failed', { orgId: d.orgId, day: d.day, error: e });
     }
@@ -178,13 +189,22 @@ export async function proposeFromGeneral(deps: GeneralPlanDeps): Promise<number>
   return written;
 }
 
-async function proposeDay(deps: GeneralPlanDeps, orgId: string, day: string): Promise<number> {
-  if (!(await deps.store.claim(orgId, day))) return 0;
-  const skip = (reason: string) => {
-    log.info('engine.general.plan.skipped', { orgId, day, reason });
-    return 0;
+/** What one day came to: whether the model read it, and the proposals written. */
+interface DayDone {
+  read: boolean;
+  proposed: number;
+}
+
+async function proposeDay(deps: GeneralPlanDeps, orgId: string, day: string): Promise<DayDone> {
+  const none: DayDone = { read: false, proposed: 0 };
+  // What makes reading it pointless is settled for good: the day is marked read. A failure to find out throws, and
+  // leaves it for the next tick, nothing spent.
+  const skip = async (reason: string): Promise<DayDone> => {
+    if (await deps.store.claim(orgId, day)) log.info('engine.general.plan.skipped', { orgId, day, reason });
+    return none;
   };
-  const main = (await deps.chat.orgAgents(orgId)).find((a) => isMainAgent(a) && a.slug);
+  const agents = await deps.chat.orgAgents(orgId);
+  const main = agents.find((a) => isMainAgent(a) && a.slug);
   if (!main?.slug) return skip('no main agent with a folder');
   const repo = await deps.repoFor(orgId);
   if (!repo) return skip('no record');
@@ -192,23 +212,38 @@ async function proposeDay(deps: GeneralPlanDeps, orgId: string, day: string): Pr
   if (!threadId) return skip('no General');
   const messages = readableMessages(await deps.general.messagesBetween(threadId, madridDayStart(day), madridDayStart(shiftDay(day, 1))));
   if (!messages.length) return skip('nothing said');
-  const plan = await deps.plan.read(orgId);
-  const answer = await writeOnce(deps, { orgId, agentId: null }, AGREED_SYSTEM, agreedPrompt(day, messages, plan));
+  const [plan, members] = await Promise.all([deps.plan.read(orgId), deps.plan.store.planMembers(orgId)]);
+  // Claimed just before it spends: from here on the day is never read again, whatever happens.
+  if (!(await deps.store.claim(orgId, day))) return none;
+  let spent = false;
+  const chat = {
+    aiAccounts: deps.chat.aiAccounts.bind(deps.chat),
+    recordAiUse: (use: AiUse) => {
+      if (use.outcome === 'ok') spent = true;
+      return deps.chat.recordAiUse(use);
+    },
+  };
+  const answer = await writeOnce({ ...deps, chat }, { orgId, agentId: null }, AGREED_SYSTEM, agreedPrompt(day, messages, plan));
   if (!answer) {
-    // No account could read it: nothing spent, so the next tick tries again.
+    if (spent) {
+      log.warn('engine.general.plan.unreadable', { orgId, day, reason: 'an empty answer' });
+      return { read: true, proposed: 0 };
+    }
+    // No account could read it: nothing spent, so a later tick tries again.
     await deps.store.release(orgId, day);
-    return 0;
+    return none;
   }
-  const agreed = readAgreed(answer, { day, messages, plan, agents: await deps.chat.orgAgents(orgId) });
+  const agreed = readAgreed(answer, { day, messages, plan, agents, members: members.map((m) => m.name) });
   if (agreed === 'unreadable') {
-    log.warn('engine.general.plan.unreadable', { orgId, day });
-    return 0;
+    log.warn('engine.general.plan.unreadable', { orgId, day, reason: 'no JSON' });
+    return { read: true, proposed: 0 };
   }
   const count = agreed.milestones.length + agreed.tasks.length;
-  if (!count) return skip('nothing agreed');
-  await proposePlan(deps.plan, repo, { orgId, agentId: main.id, slug: main.slug, name: main.name }, agreed);
-  log.info('engine.general.plan.proposed', { orgId, day, milestones: agreed.milestones.length, tasks: agreed.tasks.length });
-  return count;
+  if (count) {
+    await proposePlan(deps.plan, repo, { orgId, agentId: main.id, slug: main.slug, name: main.name }, agreed);
+    log.info('engine.general.plan.proposed', { orgId, day, milestones: agreed.milestones.length, tasks: agreed.tasks.length });
+  } else log.info('engine.general.plan.nothing', { orgId, day });
+  return { read: true, proposed: count };
 }
 
 /** The store over Supabase with the service role (general_digests.plan_read_at). */

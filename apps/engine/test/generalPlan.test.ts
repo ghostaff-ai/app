@@ -149,6 +149,17 @@ describe('readAgreed', () => {
     ]);
   });
 
+  it('gives a name a member and an agent share to the member, and no task to a closed milestone', () => {
+    const closed: Plan = {
+      milestones: [{ id: 'viejo', title: 'Viejo', month: '2026-11', due: null, explanation: null, closed: true, note: null, proposal: false, proposedBy: null, doubt: null, origin: null, updatedAt: '' }],
+      tasks: [],
+    };
+    const answer = JSON.stringify({ tareas: [{ titulo: 'Preparar el post', quien: 'Marketing', hito: 'viejo', mensaje: 1 }] });
+    const got = readAgreed(answer, { ...ctx, plan: closed, members: ['Marketing'] });
+    if (got === 'unreadable') throw new Error('unreadable');
+    expect(got.tasks[0]).toMatchObject({ owner: { kind: 'person', name: 'Marketing' }, milestone: null });
+  });
+
   it(`keeps at most ${MAX_PER_DAY} a day, milestones first`, () => {
     const answer = JSON.stringify({
       hitos: Array.from({ length: 3 }, (_, i) => ({ titulo: `Hito ${i}`, mes: '2027-01', mensaje: 1 })),
@@ -174,7 +185,7 @@ describe('proposeFromGeneral', () => {
     const released: string[] = [];
     const days = opts.days ?? [{ orgId: ORG, day: DAY }];
     const store: GeneralPlanStore = {
-      due: async () => days.filter((d) => !read.has(`${d.orgId}/${d.day}`)),
+      due: async (_since, limit) => days.filter((d) => !read.has(`${d.orgId}/${d.day}`)).slice(0, limit),
       claim: async (orgId, day) => {
         const key = `${orgId}/${day}`;
         if (read.has(key)) return false;
@@ -255,13 +266,47 @@ describe('proposeFromGeneral', () => {
     expect(s.state.commits).toEqual([]);
   });
 
-  it('skips, without a call, an organisation without a main agent with a folder or without a record', async () => {
+  it('marks read, without a call, the day of an organisation without a main agent with a folder or without a record', async () => {
     for (const opts of [{ agents: [CHAT_AGENTS[1]!] }, { agents: [{ ...CHAT_AGENTS[0]!, slug: null }] }, { record: false }]) {
       const s = setup({ answer: AGREED, ...opts });
       expect(await proposeFromGeneral(s.deps)).toBe(0);
       expect(s.prompts).toEqual([]);
       expect(s.state.commits).toEqual([]);
+      expect(s.read.has(`${ORG}/${DAY}`)).toBe(true);
     }
+  });
+
+  it('leaves the day for the next tick when finding out fails before the call', async () => {
+    const s = setup({ answer: AGREED });
+    const reach = s.deps.repoFor;
+    s.deps.repoFor = async () => Promise.reject(new Error('forgejo down'));
+    const error = console.error;
+    console.error = () => {};
+    try {
+      expect(await proposeFromGeneral(s.deps)).toBe(0);
+    } finally {
+      console.error = error;
+    }
+    expect(s.read.size).toBe(0);
+    s.deps.repoFor = reach;
+    expect(await proposeFromGeneral(s.deps)).toBe(1);
+  });
+
+  it('an empty answer was paid for: the day is not given back', async () => {
+    const s = setup({ answer: '   ' });
+    expect(await proposeFromGeneral(s.deps)).toBe(0);
+    expect(s.released).toEqual([]);
+    expect(await proposeFromGeneral(s.deps)).toBe(0);
+    expect(s.prompts).toHaveLength(1);
+  });
+
+  it('days given back hold no other organisation’s day up', async () => {
+    const others = ['2', '3', '4', '5'].map((d) => ({ orgId: `10000000-0000-0000-0000-00000000000${d}`, day: DAY }));
+    const s = setup({ answer: AGREED, days: others });
+    // The first three organisations have no account that can read; the fourth has.
+    s.deps.chat.aiAccounts = async (orgId) => (orgId.endsWith('5') ? [{ id: 'key-1', provider: 'anthropic' }] : []);
+    expect(await proposeFromGeneral(s.deps)).toBe(1);
+    expect(s.released).toHaveLength(3);
   });
 
   it('a write the plan refuses is logged, and the next day still goes', async () => {

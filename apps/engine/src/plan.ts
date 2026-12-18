@@ -748,11 +748,9 @@ export async function proposePlan(
     for (const t of ts) {
       let milestone: string | null = null;
       if (t.milestone) {
-        milestone = byTitle.get(fold(t.milestone)) ?? null;
-        if (!milestone) {
-          if (!PLAN_ID.test(t.milestone) || !milestoneIds.has(t.milestone)) throw new PlanRefusal(404, 'no_milestone', `«${t.title}»: no hay ningún hito «${t.milestone}» (da su id, o el título de uno que propones ahora).`);
-          milestone = t.milestone;
-        }
+        // An id the plan has wins over the title of one proposed now: «ios» named by id is not a new «iOS».
+        milestone = PLAN_ID.test(t.milestone) && milestoneIds.has(t.milestone) ? t.milestone : (byTitle.get(fold(t.milestone)) ?? null);
+        if (!milestone) throw new PlanRefusal(404, 'no_milestone', `«${t.title}»: no hay ningún hito «${t.milestone}» (da su id, o el título de uno que propones ahora).`);
       }
       const id = planIdFor(t.title, taskIds, 'tarea');
       taskIds.add(id);

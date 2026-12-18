@@ -219,6 +219,20 @@ describe('the plan’s tools', () => {
     expect(readPlanMilestone(s.state.files['plan/hitos/android.yaml']!).note).toBe('Llega si firmamos el lunes.');
   });
 
+  it('settles where a note goes before writing anything: the record’s id first, then a title proposed now', async () => {
+    const s = setup({ 'plan/hitos/ios.yaml': 'titulo: La app de iOS\nmes: 2027-01\n' });
+    const main = planTools(s.deps, s.repo, DIRECCION, true);
+    const unknown = await main.run(PLAN_PROPOSE_TOOL, { tareas: [{ titulo: 'Probar', origen: { tipo: 'audio' } }], nota_hito: { hito: 'no-existe', nota: 'Bien.' } });
+    expect(unknown).toEqual({ isError: true, content: 'No hay ningún hito «no-existe»: da el id de uno del plan, o el título de uno que propones ahora.' });
+    expect(s.state.commits).toEqual([]);
+
+    // «iOS» proposed now takes `ios-2`; the note named `ios`, the record's.
+    await main.run(PLAN_PROPOSE_TOOL, { hitos: [{ titulo: 'iOS', mes: '2027-02', origen: { tipo: 'audio' } }], tareas: [{ titulo: 'Probar', hito: 'ios', origen: { tipo: 'audio' } }], nota_hito: { hito: 'ios', nota: 'Va bien.' } });
+    expect(readPlanMilestone(s.state.files['plan/hitos/ios.yaml']!).note).toBe('Va bien.');
+    expect(readPlanMilestone(s.state.files['plan/hitos/ios-2.yaml']!).note).toBeNull();
+    expect(readPlanTask(s.state.files['plan/tareas/probar.yaml']!).milestone).toBe('ios');
+  });
+
   it('throws what it can’t answer for: the record failing is not the agent’s to fix', async () => {
     const s = setup({ 'plan/tareas/build.yaml': BUILD });
     s.repo.head = async () => Promise.reject(new Error('forgejo down'));

@@ -7,10 +7,10 @@
 // plan.ts's, signed with the agent's name; what they refuse reaches the agent as the tool's error, in Spanish.
 
 import { milestoneProgress, PLAN_LIMITS, type Plan, type PlanMilestone, type PlanState, type PlanTask, stripMilestones } from '@ghostaff/shared';
-import { ESTADOS } from '@ghostaff/shared/record';
+import { ESTADOS, PLAN_ID, planFilePath } from '@ghostaff/shared/record';
 import { madridToday } from './generalDigest';
 import { log, nameOnly } from './log';
-import { type AgentAuthor, type PlanDeps, PlanRefusal, proposePlan, type ProposedMilestone, type ProposedOrigin, type ProposedTask, setMilestoneNote, updateOwnTask } from './plan';
+import { type AgentAuthor, fold, type PlanDeps, PlanRefusal, proposePlan, type ProposedMilestone, type ProposedOrigin, type ProposedTask, setMilestoneNote, updateOwnTask } from './plan';
 import type { RecordRepo } from './recordSync';
 import { type AgentTools, step, type ToolOutcome, type ToolSpec } from './tools';
 
@@ -311,6 +311,17 @@ async function answering(work: () => Promise<string>): Promise<ToolOutcome> {
 }
 
 /**
+ * The milestone a note names: the record's milestone with that id, or else one proposed in the same call by its
+ * title. Neither is refused before anything is written.
+ */
+async function noteTarget(repo: RecordRepo, named: string, proposing: readonly ProposedMilestone[]): Promise<{ id: string } | { proposed: number }> {
+  if (PLAN_ID.test(named) && (await repo.file(planFilePath('milestone', named), (await repo.head()).sha)) !== null) return { id: named };
+  const i = proposing.findIndex((m) => fold(m.title) === fold(named));
+  if (i >= 0) return { proposed: i };
+  throw new BadInput(`No hay ningún hito «${named}»: da el id de uno del plan, o el título de uno que propones ahora.`);
+}
+
+/**
  * The plan's tools for one agent of one organisation, whose record is `repo`. `main`: the organisation's main agent,
  * which also writes its line on a milestone. They change nothing outside Ghostaff, so no approval card: a proposal is
  * already one, and a task the agent changes is its own.
@@ -328,6 +339,8 @@ export function planTools(deps: PlanDeps, repo: RecordRepo, author: AgentAuthor,
       if (name === PLAN_PROPOSE_TOOL) {
         return answering(async () => {
           const p = readProposal(input, today(), main);
+          // Where the note goes, settled before anything is written: an id the record has wins over a title proposed now.
+          const noteTo = p.note ? await noteTarget(repo, p.note.milestone, p.milestones) : null;
           const said: string[] = [];
           let proposed: { milestones: string[]; tasks: string[] } = { milestones: [], tasks: [] };
           if (p.milestones.length || p.tasks.length) {
@@ -335,12 +348,16 @@ export function planTools(deps: PlanDeps, repo: RecordRepo, author: AgentAuthor,
             const ids = [...proposed.milestones.map((id) => `hito ${id}`), ...proposed.tasks.map((id) => `tarea ${id}`)];
             said.push(`Propuesto: ${ids.join(', ')}. Una persona lo revisa en la pestaña Plan («Revisar»); hasta que lo acepte no está en el plan. Dilo así.`);
           }
-          if (p.note) {
-            // A milestone proposed in this same call may be named by its title.
-            const i = p.milestones.findIndex((m) => m.title.toLowerCase() === p.note!.milestone.toLowerCase());
-            const id = i >= 0 ? proposed.milestones[i]! : p.note.milestone;
-            await setMilestoneNote(deps, repo, author, id, p.note.note);
-            said.push(p.note.note ? `Nota escrita en el hito ${id}.` : `Nota quitada del hito ${id}.`);
+          if (p.note && noteTo) {
+            const id = 'id' in noteTo ? noteTo.id : proposed.milestones[noteTo.proposed]!;
+            try {
+              await setMilestoneNote(deps, repo, author, id, p.note.note);
+              said.push(p.note.note ? `Nota escrita en el hito ${id}.` : `Nota quitada del hito ${id}.`);
+            } catch (e) {
+              // The proposals are written: saying the call failed would have them proposed twice.
+              if (!(e instanceof PlanRefusal) || !said.length) throw e;
+              said.push(`La nota del hito no se ha escrito: ${e.message} Lo propuesto sí está guardado; no lo propongas otra vez.`);
+            }
           }
           return said.join(' ');
         });

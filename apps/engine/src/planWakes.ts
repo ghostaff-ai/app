@@ -48,8 +48,11 @@ export interface PlanWakeStore {
   claim(agentId: string, rowIds: string[]): Promise<string[]>;
 }
 
-/** Tasks one tick looks at, and how many one turn tells. */
-const BATCH = 50;
+/**
+ * Tasks one tick looks at, and how many one turn tells. Wide, so one agent with many tasks waiting (a busy chat, a
+ * big import accepted for it) leaves the others in reach: each agent's group is tried, a few tasks at a time.
+ */
+const BATCH = 500;
 export const TASKS_PER_TURN = 5;
 const STEP = step('Mirando una tarea nueva', 'tasks');
 
@@ -126,24 +129,32 @@ async function wake(deps: ChatDeps, store: PlanWakeStore, tasks: TaskToTell[]): 
   }
   if (!who) return pass('nobody who can talk there');
 
+  const milestones = await store.milestones(agent.orgId);
   const replyId = await deps.chat.startReply(thread, agent, [STEP]);
   // The agent is answering in that chat right now: the next tick tries again.
   if (!replyId) return false;
-  const claimed = new Set(await store.claim(agent.id, rowIds));
+  let claimed: Set<string>;
+  try {
+    claimed = new Set(await store.claim(agent.id, rowIds));
+  } catch (e) {
+    // Nothing was said: the empty reply goes, so it holds no chat, and the tasks wait for the next tick.
+    await deps.chat.deleteMessage(replyId).catch((f: unknown) => log.warn('engine.plan.wake.release.failed', { error: nameOnly(f) }));
+    throw e;
+  }
   if (!claimed.size) {
     await deps.chat.deleteMessage(replyId);
     return false;
   }
   const line = taskWakeLine(
     tasks.filter((t) => claimed.has(t.rowId)),
-    await store.milestones(agent.orgId),
+    milestones,
   );
   let said: { text: string; ok: boolean };
   try {
     said = await speakUnasked(deps, thread, agent, replyId, line, who, STEP);
   } catch (e) {
     // Claimed: a reply left «working» would hold the chat.
-    await deps.chat.updateReply(replyId, { state: 'failed' }).catch(() => {});
+    await deps.chat.updateReply(replyId, { state: 'failed' }).catch((f: unknown) => log.warn('engine.plan.wake.release.failed', { error: nameOnly(f) }));
     throw e;
   }
   if (said.ok && tellsNothing(said.text)) {
@@ -151,7 +162,7 @@ async function wake(deps: ChatDeps, store: PlanWakeStore, tasks: TaskToTell[]): 
     return false;
   }
   await deps.chat.touchThread(thread.id).catch((e: unknown) => log.warn('engine.plan.wake.touch.failed', { error: nameOnly(e) }));
-  log.info('engine.plan.wake.done', { agentId: agent.id, tasks: [...claimed].length, ok: said.ok });
+  log.info('engine.plan.wake.done', { agentId: agent.id, ok: said.ok });
   return said.ok;
 }
 

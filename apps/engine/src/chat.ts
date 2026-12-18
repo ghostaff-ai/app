@@ -611,11 +611,11 @@ export function systemPrompt(
     images?: boolean;
     /** It changes the plan with its tools (planTools.ts); `main`, the main agent, also writes its line on a milestone. */
     planTools?: 'agent' | 'main';
-    /** The plan as it reads it (planTools.ts planBlock), after its memory: it changes as the board does. */
+    /** The plan as it reads it (planTools.ts planBlock), last: it changes as the board does, more often than the memory. */
     plan?: string;
     /** The organisation's memory as `companyMemoryLines` gives it (memory.ts); near the end, so the rest stays cached when it changes. */
     companyMemory?: string[];
-    /** The agent's own store as `ownMemoryLines` gives it (memory.ts); last, so the rest stays the same when it changes. */
+    /** The agent's own store as `ownMemoryLines` gives it (memory.ts); near the end, so the rest stays the same when it changes. */
     ownMemory?: string[];
     /** The main agent leading the team from its chat, with delegation.ts's tools. */
     leads?: boolean;
