@@ -101,6 +101,10 @@ beforeEach(() => {
   };
 });
 
+// The file's first render loads the board's whole module tree: about 1 s on a laptop, past jest's 5 s default on a
+// slow CI runner (flaky-ci-lanes.md). A slow machine is not a failure; a hang still is, at 30 s.
+jest.setTimeout(30_000);
+
 describe('TeamBoard', () => {
   it('puts General first, then the agents and «Contratar»', async () => {
     await render(<TeamBoard />);
