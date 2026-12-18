@@ -234,4 +234,26 @@ describe.skipIf(!url || !key)('a tray where each person answers, on Postgres', (
     const { data: after } = await admin.from('trays').select('each_person').eq('agent_id', agentId).single();
     expect(after).toEqual({ each_person: false });
   });
+
+  it('reads every person’s answer, past the thousand rows a request gives', async () => {
+    const store = supabaseRecordStore(admin);
+    // 501 items × 2 people: 1002 rows, past the 1000 one request gives (max_rows).
+    const ids = Array.from({ length: 501 }, (_, i) => `n${i}`);
+    await store.setTray(
+      projection({ name: 'muchas', sha: 'sha-many', items: ids.map((id, position) => ({ itemId: id, position, content: { title: id, detail: null, text: null, link: null, tags: [] } })) }),
+    );
+    const { data: tray } = await admin.from('trays').select('id').eq('agent_id', agentId).eq('name', 'muchas').single();
+    const { data: items, error } = await admin.from('tray_items').select('id').eq('tray_id', tray!.id).range(0, 999);
+    if (error) throw error;
+    expect(items).toHaveLength(501);
+    const rows = people.flatMap((p) => items!.map((i) => ({ org_id: orgId, tray_item_id: i.id, agent_id: agentId, answer: 'visto', answered_by: p.id, answered_by_name: p.name })));
+    for (let i = 0; i < rows.length; i += 500) {
+      const { error: e } = await admin.from('tray_item_answers').insert(rows.slice(i, i + 500));
+      if (e) throw e;
+    }
+    const many = (await store.trays(orgId)).find((t) => t.name === 'muchas')!;
+    expect(many.answers).toHaveLength(1002);
+    expect(new Set(many.answers.map((x) => x.rowId)).size).toBe(1002);
+    expect(many.answers.every((x) => x.perPerson && !x.writtenBack)).toBe(true);
+  });
 });

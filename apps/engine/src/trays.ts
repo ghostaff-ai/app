@@ -13,7 +13,7 @@
 // reader, committed signed with who it works for, and projected at once.
 
 import { type AutonomyLevel, type SkippedBlock, TRAY_LIMITS, type TrayAction, type TrayItemContent } from '@ghostaff/shared';
-import { agentTraysDir, type ReadTray, readTray, TRAY_NAME, trayAnswerTime, trayFormat, trayNameOf, trayPath, writeTrayAnswer } from '@ghostaff/shared/record';
+import { agentTraysDir, type ReadTray, readTray, TRAY_NAME, type TrayFileAnswer, trayAnswerTime, trayFormat, trayNameOf, trayPath, writeTrayAnswer } from '@ghostaff/shared/record';
 import { dontWait } from './autonomy';
 import { log } from './log';
 import { skippedLine, viewNote } from './unreadFiles';
@@ -235,12 +235,11 @@ function singleAnswers(label: string, read: ReadTray, stored: StoredTrayAnswer[]
   const single = stored.filter((x) => !x.perPerson);
   const people = stored.filter((x) => x.perPerson);
   const notes: string[] = [];
-  if (changed) {
-    for (const x of single.filter((y) => !y.writtenBack)) {
-      if (read.answered.includes(x.itemId)) notes.push(`conflict on ${label}/${x.itemId}: app said ${x.action}, the record has its answer; kept the record's`);
-      else if (!open.has(x.itemId)) notes.push(`${label}: answer to ${x.itemId} dropped: the item left the file`);
-      else if (!actions.has(x.action)) notes.push(`${label}: answer to ${x.itemId} asked again: the tray no longer has ${x.action}`);
-    }
+  for (const x of single.filter((y) => !y.writtenBack)) {
+    if (changed && read.answered.includes(x.itemId)) notes.push(`conflict on ${label}/${x.itemId}: app said ${x.action}, the record has its answer; kept the record's`);
+    else if (changed && !open.has(x.itemId)) notes.push(`${label}: answer to ${x.itemId} dropped: the item left the file`);
+    // Asked again whenever it is reopened, with the same file too.
+    else if (open.has(x.itemId) && !actions.has(x.action)) notes.push(`${label}: answer to ${x.itemId} asked again: the tray no longer has ${x.action}`);
   }
   for (const x of people.filter((y) => !y.writtenBack)) {
     notes.push(`${label}: ${whose(x)} to ${x.itemId} dropped: ${open.has(x.itemId) ? 'the tray no longer asks each person' : 'the item left the file'}`);
@@ -336,7 +335,10 @@ const STEPS: Record<string, string> = { [TRAY_VIEW]: 'Mirando sus bandejas', [TR
 class TrayRefusal extends Error {}
 
 /** `en «pantalla», la de Ana y la de Álvaro`: whose entries in an item's respuestas; nothing for nobody. */
-const peopleLine = (id: string, by: string[]) => (by.length ? [`en «${id}», ${by.map((p) => `la de ${p}`).join(' y ')}`] : []);
+const peopleLine = (id: string, by: TrayFileAnswer[]) => (by.length ? [`en «${id}», ${by.map((a) => `la de ${a.por}`).join(' y ')}`] : []);
+
+/** The same entry of respuestas, field by field: an agent rewriting the file must not change, nor lose, what a person said. */
+const sameAnswer = (a: TrayFileAnswer, b: TrayFileAnswer) => a.por === b.por && a.accion === b.accion && a.fecha === b.fecha && (a.nota ?? null) === (b.nota ?? null);
 
 /** What a chat agent with trays reads in its system prompt. */
 export function trayLines(): string[] {
@@ -400,7 +402,7 @@ export function trayTools(
       const current = await repo.file(path, head.sha);
       // The answers already in the file: an answer is Ghostaff's to write, and one given is never dropped.
       let answered: string[] = [];
-      let people = new Map<string, string[]>();
+      let people = new Map<string, TrayFileAnswer[]>();
       if (current === null) {
         const others = (await repo.files(dir, head.sha)).filter((f) => trayNameOf(f.name)).length;
         if (others >= TRAY_LIMITS.trays) throw new TrayRefusal(`No la guardo: ya tienes ${TRAY_LIMITS.trays} bandejas.`);
@@ -409,7 +411,7 @@ export function trayTools(
         try {
           const was = readTray(current);
           answered = was.answered;
-          people = new Map(was.items.map((i) => [i.id, i.answers.map((a) => a.por)]));
+          people = new Map(was.items.map((i) => [i.id, i.answers]));
         } catch {
           // A file that can't be read holds no answer worth keeping: it is replaced whole.
         }
@@ -418,11 +420,11 @@ export function trayTools(
       if (lost.length) throw new TrayRefusal(`No la guardo: ${lost.map((id) => `«${id}»`).join(', ')} ya tiene respuesta. Léela otra vez con ${TRAY_VIEW}: haz lo que piden y quita esos elementos.`);
       const added = next.answered.filter((id) => !answered.includes(id));
       if (added.length) throw new TrayRefusal(`No la guardo: la respuesta la escribe Ghostaff cuando alguien responde, nunca tú (${added.map((id) => `«${id}»`).join(', ')}).`);
-      // In a cada_uno tray, per person: an item kept keeps everyone's entry, and no entry appears. Taking the item out is the agent's.
-      const now = new Map(next.items.map((i) => [i.id, i.answers.map((a) => a.por)]));
-      const gone = [...people].flatMap(([id, by]) => (now.has(id) ? peopleLine(id, by.filter((p) => !now.get(id)!.includes(p))) : []));
-      if (gone.length) throw new TrayRefusal(`No la guardo: faltan respuestas que ya estaban (${gone.join('; ')}). Léela otra vez con ${TRAY_VIEW}: deja las respuestas como están, o quita el elemento entero cuando hayas hecho lo que piden.`);
-      const forged = [...now].flatMap(([id, by]) => peopleLine(id, by.filter((p) => !(people.get(id) ?? []).includes(p))));
+      // In a cada_uno tray, per person: an item kept keeps everyone's entry as it was, and no entry appears. Taking the item out is the agent's.
+      const now = new Map(next.items.map((i) => [i.id, i.answers]));
+      const gone = [...people].flatMap(([id, was]) => (now.has(id) ? peopleLine(id, was.filter((a) => !now.get(id)!.some((b) => sameAnswer(a, b)))) : []));
+      if (gone.length) throw new TrayRefusal(`No la guardo: faltan respuestas que ya estaban, o las has cambiado (${gone.join('; ')}). Léela otra vez con ${TRAY_VIEW}: deja las respuestas tal cual, o quita el elemento entero cuando hayas hecho lo que piden.`);
+      const forged = [...now].flatMap(([id, is]) => peopleLine(id, is.filter((a) => !(people.get(id) ?? []).some((b) => b.por === a.por))));
       if (forged.length) throw new TrayRefusal(`No la guardo: las respuestas las escribe Ghostaff cuando alguien responde, nunca tú (${forged.join('; ')}).`);
       if (await repo.commit(head, [{ path, content }], `bandejas: ${path} (${by})`)) {
         const synced = await projectTrays(deps.store, repo, ctx.orgId, (await repo.head()).sha);

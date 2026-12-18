@@ -170,6 +170,15 @@ describe('projectTrays', () => {
     ]);
   });
 
+  it('says why it asks again an answer whose action is gone, also with the same file', async () => {
+    const { r, shaOf } = repo({ [PATH]: RADAR });
+    const db = store([{ id: 't1', agentId: 'a-com', name: 'radar', sha: shaOf(PATH, RADAR), answers: [answer('asesmus', { action: 'archivar' })] }]);
+    const out = await projectTrays(db.s, r, 'org-1', 'head0');
+    expect(db.set[0]!.reopen).toEqual(['asesmus']);
+    expect(out.changes).toEqual([]);
+    expect(out.notes).toEqual(['comercial/radar: answer to asesmus asked again: the tray no longer has archivar', 'comercial/radar: tray, 2 waiting, 1 skipped']);
+  });
+
   it('removes a tray whose file is gone, or whose agent has no folder any more', async () => {
     const db = store([
       { id: 't1', agentId: 'a-com', name: 'radar', sha: 's', answers: [] },
@@ -429,7 +438,7 @@ describe('trayTools', () => {
     const head = NOVEDADES.slice(0, NOVEDADES.indexOf('  - id: pantalla-2'));
     const dropped = await t.run(TRAY_WRITE, { nombre: 'novedades', yaml: `${head}  - id: pantalla-2\n    titulo: Otra pantalla\n` });
     expect(dropped).toEqual({
-      content: `No la guardo: faltan respuestas que ya estaban (en «pantalla-2», la de Ana). Léela otra vez con ${TRAY_VIEW}: deja las respuestas como están, o quita el elemento entero cuando hayas hecho lo que piden.`,
+      content: `No la guardo: faltan respuestas que ya estaban, o las has cambiado (en «pantalla-2», la de Ana). Léela otra vez con ${TRAY_VIEW}: deja las respuestas tal cual, o quita el elemento entero cuando hayas hecho lo que piden.`,
       isError: true,
     });
     const forged = await t.run(TRAY_WRITE, { nombre: 'novedades', yaml: `${NOVEDADES}      - { accion: visto, por: Jaime, fecha: '2026-12-09T10:00:00+01:00' }\n` });
@@ -441,6 +450,24 @@ describe('trayTools', () => {
     expect((await t.run(TRAY_WRITE, { nombre: 'novedades', yaml: NOVEDADES })).isError).toBe(false);
     expect((await t.run(TRAY_WRITE, { nombre: 'novedades', yaml: head })).isError).toBe(false);
     expect(commits).toHaveLength(2);
+  });
+
+  it('saves nothing that keeps someone’s entry in respuestas but changes it', async () => {
+    const withNote = NOVEDADES.replace("{ accion: visto, por: Ana, fecha: '2026-12-08T10:00:00+01:00' }", "{ accion: comentar, nota: 'Me encanta', por: Ana, fecha: '2026-12-08T10:00:00+01:00' }");
+    const { r, commits } = repo({ [NOV]: withNote });
+    const t = trayTools(deps(store()), r, ctx, waits);
+    for (const changed of [
+      withNote.replace('accion: comentar', 'accion: visto'),
+      withNote.replace("nota: 'Me encanta', ", ''),
+      withNote.replace("fecha: '2026-12-08T10:00:00+01:00'", "fecha: '2026-12-09T10:00:00+01:00'"),
+    ]) {
+      const out = await t.run(TRAY_WRITE, { nombre: 'novedades', yaml: changed });
+      expect(out).toEqual({ content: expect.stringContaining('faltan respuestas que ya estaban, o las has cambiado (en «pantalla-2», la de Ana)'), isError: true });
+    }
+    expect(commits).toEqual([]);
+    // Written another way, the same entry: saved.
+    const same = withNote.replace("{ accion: comentar, nota: 'Me encanta', por: Ana, fecha: '2026-12-08T10:00:00+01:00' }", "{ por: Ana, accion: comentar, fecha: '2026-12-08T10:00:00+01:00', nota: Me encanta }");
+    expect((await t.run(TRAY_WRITE, { nombre: 'novedades', yaml: same })).isError).toBe(false);
   });
 
   it('tells the agent not to touch respuestas either', () => {

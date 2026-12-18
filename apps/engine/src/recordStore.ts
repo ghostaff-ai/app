@@ -207,13 +207,15 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
         .returns<TrayRow[]>();
       if (error) throw error;
       // Each person's answers, in whatever tray: one left in a tray that no longer asks each person is the sync's to drop.
-      const { data: people, error: e1 } = await db
-        .from('tray_item_answers')
-        .select('id, answer, answer_note, answered_by, answered_by_name, answered_at, written_back_at, tray_items!inner(item_id, tray_id)')
-        .eq('org_id', orgId)
-        .order('answered_at')
-        .returns<TrayPersonRow[]>();
-      if (e1) throw e1;
+      // A page at a time: a tray of 300 items and four people already passes the 1000 rows a request gives.
+      const people = await allRows<TrayPersonRow>((from, to) =>
+        db
+          .from('tray_item_answers')
+          .select('id, answer, answer_note, answered_by, answered_by_name, answered_at, written_back_at, tray_items!inner(item_id, tray_id)')
+          .eq('org_id', orgId)
+          .order('id')
+          .range(from, to),
+      );
       return (data ?? []).map((t) => ({
         id: t.id,
         agentId: t.agent_id,
@@ -231,7 +233,7 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
             writtenBack: i.written_back_at !== null,
             perPerson: false,
           })),
-          ...(people ?? [])
+          ...people
             .filter((a) => a.tray_items.tray_id === t.id)
             .map((a) => ({
               rowId: a.id,
