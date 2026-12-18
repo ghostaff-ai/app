@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-18): «we should wire the agents to an image generation service, and to images so he is able to do a cover for the podcast for example, doesnt need to be always generating it could be doing a collage over the pictures»
 **Gate:** none
-**Next:** slice 2 (the `diseño` skill and Órdago's brand)
+**Next:** slice 3's app part (the cover on Escuchar's rows and page)
 
 Álvaro, 2026-12-18, after the Escuchar design ([escuchar.md](escuchar.md)): a programme needs a cover, and agents can't make images. He asked whether a designer agent is needed. What exists: runner agents have chromium and ffmpeg (`apps/runner/Dockerfile`), so a run can already lay out a page and save it as a PNG through the outbox. There is no way to find the organisation's pictures as such, no guidance for a good cover, and no image generation at all.
 
@@ -39,5 +39,5 @@
 ## Progress
 
 - [x] Slice 1: `generar_imagen` in chats and runs, `image_settings` / `image_generations`, `settings_images` (`apps/engine/src/images.ts`)
-- [ ] Slice 2
+- [x] Slice 2: the platform's `diseno` skill in every runner (`apps/runner/skills/`), read by Claude Code and our harness; each organisation's brand in its record's `identidad.md` (Órdago's from its app's colours and fonts)
 - [ ] Slice 3
