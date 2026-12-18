@@ -1,4 +1,4 @@
--- Programme covers (20261218600000_program_covers.sql, docs/plans/ongoing/agent-images.md slice 3): a person who
+-- Programme covers (20261218900001_program_covers.sql, docs/plans/ongoing/agent-images.md slice 3): a person who
 -- may talk to the agent gives its programme one of the agent's images as cover; anyone else is refused; the cover
 -- is an image the programme's agent posted in its organisation; whoever sees the agent reads the cover, even when
 -- it was posted in a chat they don't see; another organisation reads nothing.
