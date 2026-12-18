@@ -37,7 +37,7 @@ const episode = (id: string, heard: boolean | null): Episode => ({
   decisionRecordId: null,
   progress: heard === null ? null : { positionMs: 0, heard, lang: 'es' },
 });
-const program = (episodes: Episode[]): Program => ({ id: 'p1', orgId: 'o', agentId: 'a-prod', agent: { name: 'Productor', ghost: 'base' }, name: 'La Mesa', description: null, episodes });
+const program = (episodes: Episode[]): Program => ({ id: 'p1', orgId: 'o', agentId: 'a-prod', agent: { name: 'Productor', ghost: 'base' }, name: 'La Mesa', description: null, cover: null, episodes });
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices(
