@@ -1,19 +1,24 @@
 import type { ChatMessage, VoicePart } from '@ghostaff/shared';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react-native';
+import type { ReactElement } from 'react';
 import { AppState } from 'react-native';
-import { AudioClip, KEEP_EVERY_MS } from '@/components/chat/AudioClip';
+import { AudioClip } from '@/components/chat/AudioClip';
 import { ChatList } from '@/components/chat/ChatList';
 import { MessageView } from '@/components/chat/Message';
 import { loadPosition, MAX_KEPT, savePosition } from '@/lib/audioPositions';
+import { KEEP_EVERY_MS, player, PlayerProvider } from '@/lib/player';
 
 // Audios that go on, as in WhatsApp (chat-like-whatsapp.md, Álvaro, 2026-12-12, second round): one
 // voice note after another, and an audio left halfway picks up where it was, even after the app closed.
+// They play in the app's one player (lib/player.tsx), which goes on when the chat is left (escuchar.md).
 
-/** A player per audio, as expo-audio gives each bubble its own, with a status the test moves. */
+/** The app's player, as expo-audio gives it, with a status the test moves and what it played. */
 type MockPlayer = {
   status: { playing: boolean; currentTime: number; duration: number; didJustFinish: boolean };
   uri: string | null;
+  /** The audio loaded at each play. */
+  plays: Array<string | null>;
   listeners: Set<() => void>;
   set: (s: Partial<MockPlayer['status']>) => void;
   replace: jest.Mock;
@@ -30,6 +35,7 @@ jest.mock('expo-audio', () => {
     const p: MockPlayer = {
       status: { playing: false, currentTime: 0, duration: 0, didJustFinish: false },
       uri: null,
+      plays: [],
       listeners: new Set(),
       set: (s) => {
         p.status = { ...p.status, ...s };
@@ -39,7 +45,10 @@ jest.mock('expo-audio', () => {
         p.uri = src.uri;
         p.set({ duration: 84 });
       }),
-      play: jest.fn(() => p.set({ playing: true, didJustFinish: false })),
+      play: jest.fn(() => {
+        p.plays.push(p.uri);
+        p.set({ playing: true, didJustFinish: false });
+      }),
       pause: jest.fn(() => p.set({ playing: false })),
       seekTo: jest.fn(async (t: number) => p.set({ currentTime: t })),
       setPlaybackRate: jest.fn(),
@@ -76,8 +85,16 @@ jest.mock('@legendapp/list/react-native', () => {
   };
 });
 
-/** The player that loaded `path`. */
-const playerOf = (path: string) => mockPlayers.find((p) => p.uri === `https://storage.test/${path}`);
+/** The app's one player. */
+const the = () => mockPlayers.at(-1)!;
+/** How many times `path` started playing. */
+const playsOf = (path: string) => the().plays.filter((u) => u === `https://storage.test/${path}`).length;
+/** Drawn inside the app's player, with nothing playing from an earlier test. */
+const render = async (ui: ReactElement) => {
+  const r = await rtlRender(ui, { wrapper: PlayerProvider });
+  await act(async () => player.close());
+  return r;
+};
 const stored = async () => JSON.parse((await AsyncStorage.getItem('ghostaff.audio-positions')) ?? '[]') as Array<[string, number]>;
 const settle = () => act(async () => {});
 
@@ -108,28 +125,27 @@ describe('voice notes one after another', () => {
   it('starts the very next note when one ends, and stops at a message that isn\'t one', async () => {
     await render(chat([msg('1', [voice('a')]), msg('2', [voice('b')]), msg('3', [{ type: 'text', text: 'vale' }]), msg('4', [voice('c')])]));
     await fireEvent.press(screen.getAllByLabelText('Escuchar nota de voz')[0]!);
-    await waitFor(() => expect(playerOf('a')?.play).toHaveBeenCalled());
-    await act(async () => playerOf('a')!.set({ playing: false, didJustFinish: true }));
-    await waitFor(() => expect(playerOf('b')?.play).toHaveBeenCalledTimes(1));
-    expect(playerOf('a')!.status.playing).toBe(false);
-    await act(async () => playerOf('b')!.set({ playing: false, didJustFinish: true }));
+    await waitFor(() => expect(playsOf('a')).toBe(1));
+    await act(async () => the().set({ playing: false, didJustFinish: true }));
+    await waitFor(() => expect(playsOf('b')).toBe(1));
+    await act(async () => the().set({ playing: false, didJustFinish: true }));
     await settle();
-    expect(playerOf('c')).toBeUndefined();
+    expect(playsOf('c')).toBe(0);
   });
 
   it('starts the next one once per end, not again as new messages arrive', async () => {
     const messages = [msg('1', [voice('a')]), msg('2', [voice('b')])];
     await render(chat(messages));
     await fireEvent.press(screen.getAllByLabelText('Escuchar nota de voz')[0]!);
-    await waitFor(() => expect(playerOf('a')?.play).toHaveBeenCalled());
-    await act(async () => playerOf('a')!.set({ playing: false, didJustFinish: true }));
-    await waitFor(() => expect(playerOf('b')?.play).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(playsOf('a')).toBe(1));
+    await act(async () => the().set({ playing: false, didJustFinish: true }));
+    await waitFor(() => expect(playsOf('b')).toBe(1));
     // The person pauses it; then someone writes.
     await fireEvent.press(screen.getAllByLabelText('Pausar nota de voz')[0]!);
     await screen.rerender(chat([...messages, msg('3', [{ type: 'text', text: 'ya lo oigo' }])]));
     await settle();
-    expect(playerOf('b')!.play).toHaveBeenCalledTimes(1);
-    expect(playerOf('a')!.play).toHaveBeenCalledTimes(1);
+    expect(playsOf('b')).toBe(1);
+    expect(playsOf('a')).toBe(1);
   });
 
   it('plays nothing next outside a chat\'s list', async () => {
@@ -140,10 +156,10 @@ describe('voice notes one after another', () => {
       </>,
     );
     await fireEvent.press(screen.getByLabelText('uno'));
-    await waitFor(() => expect(playerOf('x')?.play).toHaveBeenCalled());
-    await act(async () => playerOf('x')!.set({ playing: false, didJustFinish: true }));
+    await waitFor(() => expect(playsOf('x')).toBe(1));
+    await act(async () => the().set({ playing: false, didJustFinish: true }));
     await settle();
-    expect(playerOf('y')).toBeUndefined();
+    expect(playsOf('y')).toBe(0);
   });
 });
 
@@ -151,14 +167,14 @@ describe('an audio picks up where it was left', () => {
   const clip = (path = 'org/a.m4a') => <AudioClip path={path} durationMs={84_000} labels={{ play: 'Escuchar', pause: 'Pausar', position: 'Posición' }} />;
   const play = async (path = 'org/a.m4a') => {
     await fireEvent.press(screen.getByLabelText('Escuchar'));
-    await waitFor(() => expect(playerOf(path)?.play).toHaveBeenCalled());
+    await waitFor(() => expect(playsOf(path)).toBe(1));
   };
 
   it('keeps its place while it plays, every couple of seconds, and when paused', async () => {
     const now = jest.spyOn(Date, 'now').mockReturnValue(10_000);
     await render(clip());
     await play();
-    const p = playerOf('org/a.m4a')!;
+    const p = the();
     now.mockReturnValue(10_000 + KEEP_EVERY_MS);
     await act(async () => p.set({ currentTime: 3 }));
     await settle();
@@ -179,7 +195,7 @@ describe('an audio picks up where it was left', () => {
     now.mockRestore();
   });
 
-  it('keeps it when the chat is left, and when the app goes to the background', async () => {
+  it('goes on when the chat is left, and keeps its place when the app goes to the background', async () => {
     let onChange: (s: string) => void = () => {};
     jest.spyOn(AppState, 'addEventListener').mockImplementationOnce(((_: string, h: (s: string) => void) => {
       onChange = h;
@@ -187,16 +203,21 @@ describe('an audio picks up where it was left', () => {
     }) as never);
     await render(clip());
     await play();
-    const p = playerOf('org/a.m4a')!;
+    const p = the();
     // Between two of its regular saves.
     jest.spyOn(Date, 'now').mockReturnValue(0);
     await act(async () => p.set({ currentTime: 20.5 }));
     await act(async () => onChange('background'));
     await settle();
     expect(await stored()).toEqual([['org/a.m4a', 20.5]]);
+    // The bubble goes (the chat is left): the audio plays on; closing the player keeps where it got to.
     await act(async () => p.set({ currentTime: 31 }));
-    await screen.unmount();
+    p.pause.mockClear();
+    await screen.rerender(<></>);
     await settle();
+    expect(p.pause).not.toHaveBeenCalled();
+    expect(p.status.playing).toBe(true);
+    await act(async () => player.close());
     expect(await stored()).toEqual([['org/a.m4a', 31]]);
     jest.mocked(Date.now).mockRestore();
   });
@@ -208,7 +229,7 @@ describe('an audio picks up where it was left', () => {
     expect(screen.getByText('0:30')).toBeTruthy();
     expect(screen.getByLabelText('Posición').props.accessibilityValue).toEqual({ text: '0:30 de 1:24' });
     await play();
-    const p = playerOf('org/a.m4a')!;
+    const p = the();
     expect(p.seekTo).toHaveBeenCalledWith(30);
     expect(p.seekTo.mock.invocationCallOrder[0]!).toBeLessThan(p.play.mock.invocationCallOrder[0]!);
   });
@@ -220,9 +241,9 @@ describe('an audio picks up where it was left', () => {
     // The player gets there a moment after it starts playing.
     let land: () => void = () => {};
     const seeking = (p: MockPlayer) => p.seekTo.mockImplementationOnce((t: number) => new Promise<void>((done) => (land = () => (p.set({ currentTime: t }), done()))));
-    for (const p of mockPlayers) seeking(p);
+    seeking(the());
     await fireEvent.press(screen.getByLabelText('Escuchar'));
-    const p = playerOf('org/a.m4a')!;
+    const p = the();
     await waitFor(() => expect(p.seekTo).toHaveBeenCalledWith(30));
     // Playing (as a fast player may report before its seek) at 0:00, more than KEEP_EVERY_MS since nothing.
     await act(async () => p.set({ playing: true, currentTime: 0 }));
@@ -237,14 +258,14 @@ describe('an audio picks up where it was left', () => {
     expect(screen.getByText('0:31')).toBeTruthy();
   });
 
-  it('leaving before the seek back lands keeps the place it had', async () => {
+  it('closing the player before the seek back lands keeps the place it had', async () => {
     await savePosition('org/a.m4a', 30);
     await render(clip());
     await settle();
-    for (const p of mockPlayers) p.seekTo.mockImplementationOnce(() => new Promise<void>(() => {}));
+    the().seekTo.mockImplementationOnce(() => new Promise<void>(() => {}));
     await fireEvent.press(screen.getByLabelText('Escuchar'));
-    await waitFor(() => expect(playerOf('org/a.m4a')?.seekTo).toHaveBeenCalledWith(30));
-    await screen.unmount();
+    await waitFor(() => expect(the().seekTo).toHaveBeenCalledWith(30));
+    await act(async () => player.close());
     await settle();
     expect(await stored()).toEqual([['org/a.m4a', 30]]);
   });
@@ -254,7 +275,7 @@ describe('an audio picks up where it was left', () => {
     await savePosition('org/b.m4a', 12);
     await render(clip());
     await play();
-    await act(async () => playerOf('org/a.m4a')!.set({ playing: false, currentTime: 84, didJustFinish: true }));
+    await act(async () => the().set({ playing: false, currentTime: 84, didJustFinish: true }));
     await settle();
     expect(await stored()).toEqual([['org/b.m4a', 12]]);
     expect(await loadPosition('org/a.m4a')).toBeNull();
@@ -265,7 +286,7 @@ describe('an audio picks up where it was left', () => {
     await settle();
     expect(screen.getByText('1:24')).toBeTruthy();
     await play();
-    expect(playerOf('org/a.m4a')!.seekTo).not.toHaveBeenCalled();
+    expect(the().seekTo).not.toHaveBeenCalled();
   });
 
   it('keeps the places of the last 50 audios only', async () => {

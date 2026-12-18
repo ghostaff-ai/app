@@ -10,6 +10,7 @@ import { Loading, Notice } from '@/components/ui';
 import { AuthProvider, useAuth } from '@/lib/auth/AuthContext';
 import { KeyboardRoot } from '@/lib/keyboard';
 import { ActiveOrgProvider } from '@/lib/org/ActiveOrgContext';
+import { PlayerProvider } from '@/lib/player';
 import { ProfileProvider } from '@/lib/profile/ProfileContext';
 import { PushProvider } from '@/lib/push/PushProvider';
 import { ShareTargetsSync } from '@/lib/share/ShareTargetsSync';
@@ -53,9 +54,11 @@ export default function RootLayout() {
           <ProfileProvider>
             <ActiveOrgProvider>
               <ShareTargetsSync />
-              <PushProvider>
-                <Routes />
-              </PushProvider>
+              <PlayerProvider>
+                <PushProvider>
+                  <Routes />
+                </PushProvider>
+              </PlayerProvider>
             </ActiveOrgProvider>
           </ProfileProvider>
         </AuthProvider>

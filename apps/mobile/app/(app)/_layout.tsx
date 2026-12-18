@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { CloseButton } from '@/components/CloseButton';
 import { CrashScreen } from '@/components/CrashScreen';
 import { DesktopListColumn } from '@/components/DesktopListColumn';
+import { NowPlayingBand, NowPlayingTop } from '@/components/player/NowPlaying';
 import { Sidebar } from '@/components/Sidebar';
 import { Button, Loading, Notice } from '@/components/ui';
 import { hasAiAccount } from '@/lib/connections';
@@ -151,12 +152,21 @@ export default function AppLayout() {
   // the way in keeps the whole window.
   // Every face drawn inside an organisation can find its photo (lib/avatars.tsx).
   const orgId = org.active?.id ?? null;
-  if (!desktop || !inOrg || needsAi) return <AvatarsProvider orgId={orgId}>{stack}</AvatarsProvider>;
+  // What plays (escuchar.md) sits on top of every screen: a bar on a phone, a band across a computer's window.
+  if (!desktop || !inOrg || needsAi)
+    return (
+      <AvatarsProvider orgId={orgId}>
+        <NowPlayingTop>{stack}</NowPlayingTop>
+      </AvatarsProvider>
+    );
   return (
     <AvatarsProvider orgId={orgId}>
-      <View className="flex-1 flex-row bg-surface">
-        <Sidebar />
-        <DesktopListColumn>{stack}</DesktopListColumn>
+      <View className="flex-1 bg-surface">
+        <NowPlayingBand />
+        <View className="flex-1 flex-row">
+          <Sidebar />
+          <DesktopListColumn>{stack}</DesktopListColumn>
+        </View>
       </View>
     </AvatarsProvider>
   );

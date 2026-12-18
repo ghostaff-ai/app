@@ -1,11 +1,11 @@
-import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, type LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, type LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { clock } from '@/components/chat/RecordingBar';
 import { Icon, Pause, Play } from '@/components/icons';
-import { voiceNoteLink } from '@/lib/hooks/useChat';
-import { clearPosition, loadPosition, savePosition } from '@/lib/audioPositions';
-import { claimPlayback, NextAudio, registerAudio, releasePlayback, startAudio } from '@/lib/playback';
+import { loadPosition, savePosition } from '@/lib/audioPositions';
+import { personColour } from '@/lib/chat';
+import { NextAudio, registerAudio } from '@/lib/playback';
+import { player, rateLabel, type Track, usePlayer } from '@/lib/player';
 import { usePalette } from '@/lib/theme';
 
 // An audio in the chat, whoever made it (voice.md, agent-audio.md), as in
@@ -15,30 +15,15 @@ import { usePalette } from '@/lib/theme';
 // through a short-lived link to the private bucket; one plays at a time
 // (lib/playback.ts), and recording a voice note pauses it. A
 // person's voice note wraps it with its transcript (VoiceNote), an agent's
-// audio with its title (AgentAudio). It goes on playing with the app in the
-// background or the phone locked, with its controls on the lock screen
-// (Jaime, 2026-12-09). When it ends and the very next message is an audio too,
-// that one plays (NextAudio, as WhatsApp does). Left halfway, closing the chat
-// or the app, it keeps its place (lib/audioPositions.ts): opened again it shows
+// audio with its title (AgentAudio). It plays in the app's one player
+// (lib/player.tsx, escuchar.md), so it goes on with the chat closed, under the
+// bar on top, and with the app in the background or the phone locked, with its
+// controls on the lock screen (Jaime, 2026-12-09). When it ends and the very
+// next message is an audio too, that one plays (NextAudio, as WhatsApp does).
+// Left halfway it keeps its place (lib/audioPositions.ts): opened again it shows
 // where it was and goes on from there (Álvaro, 2026-12-12).
 
-/** While it plays, its place is kept at least this often, for an app killed in the background. */
-export const KEEP_EVERY_MS = 2000;
-
-/** The speed chosen, for every audio this session, as WhatsApp keeps it. */
-let speed = 1;
-const SPEEDS = [1, 1.5, 2];
-/** Audios played this session: their dot goes. */
-const played = new Set<string>();
 const BARS = 36;
-
-/**
- * Listening to an audio: heard with the iPhone's ringer switched off, as an
- * audio one chose to play; it goes on with the app in the background or the
- * phone locked; and it pauses other apps' audio while it plays (the lock
- * screen's controls need that too).
- */
-export const LISTENING = { playsInSilentMode: true, allowsRecording: false, shouldPlayInBackground: true, interruptionMode: 'doNotMix' } as const;
 
 /** In your own bubble, or on a card in the page's colours. Both draw in the chat's violet. */
 export type AudioTone = 'mine' | 'card';
@@ -73,6 +58,7 @@ export function AudioClip({
   unplayed = false,
   stamp,
   title = 'Nota de voz',
+  author,
 }: {
   /** In the «voice-notes» bucket; also what the steady shape and «played» go by. */
   path: string;
@@ -87,173 +73,89 @@ export function AudioClip({
   unplayed?: boolean;
   /** The bubble's time and ticks: drawn at the right end of the length's row. */
   stamp?: ReactNode;
-  /** What the lock screen and the notification call it while it plays. */
+  /** What the bar on top, the lock screen and the notification call it while it plays. */
   title?: string;
+  /** Who made it: under the title in the bar, and its cover's colour. */
+  author?: string;
 }) {
   const c = usePalette();
   const t = TONES[tone];
-  const player = useAudioPlayer(null, { updateInterval: 100 });
-  const status = useAudioPlayerStatus(player);
-  const [source, setSource] = useState<'none' | 'loading' | 'ready' | 'failed'>('none');
-  const [rate, setRate] = useState(speed);
-  const [heard, setHeard] = useState(played.has(path));
+  const mine = usePlayer((s) => s.track?.path === path);
+  const playing = usePlayer((s) => s.track?.path === path && s.playing);
+  const liveAt = usePlayer((s) => (s.track?.path === path ? s.at : 0));
+  const liveTotal = usePlayer((s) => (s.track?.path === path ? s.duration : 0));
+  const load = usePlayer((s) => (s.track?.path === path ? s.load : null));
+  const rate = usePlayer((s) => s.rate);
+  const heard = usePlayer((s) => s.played.has(path));
   const width = useRef(0);
-  const pending = useRef(false);
   const bars = useMemo(() => barsOf(waveform, path), [waveform, path]);
-  const nextAudio = useContext(NextAudio);
-  // Where it was left in an earlier visit: shown, and played from, until the player has got there (or it
-  // is moved by hand). Until then the player's own time (0 while it loads and seeks) is neither shown nor kept.
-  const [resumeAt, setResumeAt] = useState<number | null>(null);
-  const resuming = useRef<number | null>(null);
-  resuming.current = resumeAt;
-  const touched = useRef(false);
+  const next = useContext(NextAudio).get(path) ?? null;
 
+  // Where it was left, while it isn't the one playing: read when the bubble shows, and again when it stops being it.
+  const [saved, setSaved] = useState<number | null>(null);
   useEffect(() => {
+    if (mine) return;
     let live = true;
     void loadPosition(path).then((at) => {
-      if (live && at !== null && !touched.current) setResumeAt(at);
+      if (live) setSaved(at);
     });
     return () => {
       live = false;
     };
-  }, [path]);
+  }, [path, mine]);
+  // Its length, once the player has known it.
+  const known = useRef(0);
+  if (liveTotal > 0) known.current = liveTotal;
 
-  const total = status.duration > 0 ? status.duration : (durationMs ?? 0) / 1000;
-  const at = resumeAt ?? Math.min(status.currentTime, total);
-  const started = status.playing || at > 0;
+  const total = known.current > 0 ? known.current : (durationMs ?? 0) / 1000;
+  const at = mine ? liveAt : Math.min(saved ?? 0, total || Infinity);
+  const started = playing || at > 0;
   const progress = total > 0 ? Math.min(1, at / total) : 0;
 
-  // Its place, kept: once loaded, where the player is; heard to (almost) the end, forgotten.
-  const ready = useRef(false);
-  const now = useRef({ at: 0, total: 0 });
-  now.current = { at: status.currentTime, total };
-  const keep = useRef(() => {});
-  keep.current = () => {
-    if (!ready.current || resuming.current !== null) return;
-    const { at: here, total: length } = now.current;
-    void (here > 0 && (length <= 0 || here < length - 0.5) ? savePosition(path, here) : clearPosition(path));
+  const track = (): Track => {
+    const who = author ?? title;
+    const subtitle = !author ? 'Ghostaff' : title === 'Nota de voz' ? `Nota de voz · ${author}` : author;
+    return { path, title, subtitle, coverName: who, coverColour: personColour(who), durationMs };
   };
 
-  // The seek back to where it was left has landed (or that place isn't in this audio): its own time from now on.
-  useEffect(() => {
-    if (resumeAt === null || source !== 'ready') return;
-    if (status.currentTime >= resumeAt - 0.5 || (status.duration > 0 && resumeAt >= status.duration)) setResumeAt(null);
-  }, [resumeAt, source, status.currentTime, status.duration]);
-
-  // An audio that played to the end starts over on the next tap, and the next one in the chat plays.
-  // Once per end: the chat's order changing as messages arrive must not start the next one again.
-  const after = useRef({ path, nextAudio });
-  after.current = { path, nextAudio };
-  useEffect(() => {
-    if (status.didJustFinish) {
-      player.pause();
-      void player.seekTo(0);
-      player.setActiveForLockScreen(false);
-      const { path: here, nextAudio: chain } = after.current;
-      void clearPosition(here);
-      const next = chain.get(here);
-      if (next) startAudio(next);
-    }
-  }, [status.didJustFinish, player]);
-
-  // Kept every couple of seconds while it plays, and whenever it stops short of the end (paused here,
-  // by another audio, by a voice note being recorded).
-  const lastKept = useRef(0);
-  const wasPlaying = useRef(false);
-  useEffect(() => {
-    if (status.playing && Date.now() - lastKept.current >= KEEP_EVERY_MS) {
-      lastKept.current = Date.now();
-      keep.current();
-    }
-    if (wasPlaying.current && !status.playing && !status.didJustFinish) keep.current();
-    wasPlaying.current = status.playing;
-  }, [status.playing, status.currentTime, status.didJustFinish]);
-
-  // And when the chat is left or the app goes to the background, where it may be killed.
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') keep.current();
-    });
-    return () => {
-      sub.remove();
-      keep.current();
-    };
-  }, []);
-
-  useEffect(() => () => releasePlayback(player), [player]);
-
-  /** Loads the audio once, through a link valid for an hour. */
-  const load = async (): Promise<boolean> => {
-    if (source === 'ready') return true;
-    if (pending.current) return false;
-    pending.current = true;
-    setSource('loading');
-    try {
-      player.replace({ uri: await voiceNoteLink(path) });
-      ready.current = true;
-      setSource('ready');
-      return true;
-    } catch {
-      setSource('failed');
-      return false;
-    } finally {
-      pending.current = false;
-    }
+  const toggle = () => {
+    if (playing) player.pause();
+    else void player.play(track());
   };
 
-  const toggle = async () => {
-    if (status.playing) {
-      player.pause();
+  // Moved by hand: while it plays, the player goes there; otherwise its place is kept, for when it plays.
+  const seekTo = (fraction: number) => {
+    if (total <= 0) return;
+    const to = Math.max(0, Math.min(1, fraction)) * total;
+    if (mine) {
+      player.seek(to);
       return;
     }
-    touched.current = true;
-    claimPlayback(player);
-    if (!(await load())) return;
-    await setAudioModeAsync(LISTENING).catch(() => {});
-    // Back where it was left, the first time it plays this visit.
-    if (resumeAt !== null) await player.seekTo(resumeAt);
-    player.setPlaybackRate(speed);
-    player.play();
-    // Android stops an audio in the background after about three minutes unless
-    // it is the lock screen's; on both it puts play and pause there.
-    player.setActiveForLockScreen(true, { title, artist: 'Ghostaff' });
-    played.add(path);
-    setHeard(true);
-  };
-
-  const seekTo = async (fraction: number) => {
-    touched.current = true;
-    if (total <= 0 || !(await load())) return;
-    setResumeAt(null);
-    void player.seekTo(Math.max(0, Math.min(1, fraction)) * total);
+    setSaved(to);
+    void savePosition(path, to);
   };
 
   // The audio before it in the chat, when it ends, starts this one (if it isn't playing already).
   const start = useRef(() => {});
   start.current = () => {
-    if (!status.playing) void toggle();
+    if (!playing) void player.play(track());
   };
-  useEffect(() => registerAudio(path, () => start.current()), [path]);
+  useEffect(() => registerAudio(path, () => start.current(), next), [path, next]);
 
   // Drag along the waveform to jump, as in WhatsApp.
+  const seek = useRef(seekTo);
+  seek.current = seekTo;
   const drag = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 4,
         onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: (e) => void seekTo(e.nativeEvent.locationX / (width.current || 1)),
-        onPanResponderMove: (e) => void seekTo(e.nativeEvent.locationX / (width.current || 1)),
+        onPanResponderGrant: (e) => seek.current(e.nativeEvent.locationX / (width.current || 1)),
+        onPanResponderMove: (e) => seek.current(e.nativeEvent.locationX / (width.current || 1)),
       }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [total, source],
+    [],
   );
-
-  const nextSpeed = () => {
-    speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1;
-    setRate(speed);
-    if (status.playing) player.setPlaybackRate(speed);
-  };
 
   const showDot = unplayed && !heard;
 
@@ -261,12 +163,12 @@ export function AudioClip({
     <View className="flex-row items-center gap-2">
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={status.playing ? labels.pause : labels.play}
-        onPress={() => void toggle()}
+        accessibilityLabel={playing ? labels.pause : labels.play}
+        onPress={toggle}
         hitSlop={8}
         className="h-10 w-10 items-center justify-center rounded-full bg-chat-accent active:opacity-70"
       >
-        {source === 'loading' ? <ActivityIndicator color={c.onChatAccent} /> : <Icon icon={status.playing ? Pause : Play} size={18} color={c.onChatAccent} weight="fill" />}
+        {load === 'loading' ? <ActivityIndicator color={c.onChatAccent} /> : <Icon icon={playing ? Pause : Play} size={18} color={c.onChatAccent} weight="fill" />}
       </Pressable>
       <View className="flex-1">
         <View
@@ -276,7 +178,7 @@ export function AudioClip({
           accessibilityLabel={labels.position}
           accessibilityValue={{ text: `${clock(Math.floor(at))} de ${clock(Math.round(total))}` }}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-          onAccessibilityAction={(e) => void seekTo((at + (e.nativeEvent.actionName === 'increment' ? 5 : -5)) / (total || 1))}
+          onAccessibilityAction={(e) => seekTo((at + (e.nativeEvent.actionName === 'increment' ? 5 : -5)) / (total || 1))}
           onLayout={(e: LayoutChangeEvent) => {
             width.current = e.nativeEvent.layout.width;
           }}
@@ -294,16 +196,16 @@ export function AudioClip({
         </View>
         <View testID="voice-meta" className="mt-0.5 flex-row items-center">
           <Text className={`text-[11px] ${t.text}`} style={{ fontVariant: ['tabular-nums'] }}>
-            {source === 'failed' ? 'No se puede reproducir aquí' : total > 0 ? clock(Math.round(started ? at : total)) : '–:––'}
+            {load === 'failed' ? 'No se puede reproducir aquí' : total > 0 ? clock(Math.round(started ? at : total)) : '–:––'}
           </Text>
           {showDot ? <View testID="voice-unplayed" className="ml-1.5 h-2 w-2 rounded-full bg-chat-accent" /> : null}
           {stamp ? <View className="ml-auto pl-2">{stamp}</View> : null}
         </View>
       </View>
       {started ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Velocidad ${rate}×, cambiar`} onPress={nextSpeed} hitSlop={8} className="min-w-9 items-center overflow-hidden rounded-full px-2 py-0.5 active:opacity-70">
+        <Pressable accessibilityRole="button" accessibilityLabel={`Velocidad ${rateLabel(rate)}, cambiar`} onPress={player.nextRate} hitSlop={8} className="min-w-9 items-center overflow-hidden rounded-full px-2 py-0.5 active:opacity-70">
           <View style={[StyleSheet.absoluteFill, { backgroundColor: c.chatAccent, opacity: 0.15 }]} />
-          <Text className={`text-[12px] font-semibold text-chat-accent`}>{rate === 1.5 ? '1,5×' : `${rate}×`}</Text>
+          <Text className={`text-[12px] font-semibold text-chat-accent`}>{rateLabel(rate)}</Text>
         </Pressable>
       ) : null}
     </View>

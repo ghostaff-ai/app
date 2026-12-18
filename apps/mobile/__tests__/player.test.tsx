@@ -1,0 +1,274 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { type ReactElement, useEffect } from 'react';
+import { Text } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AudioClip } from '@/components/chat/AudioClip';
+import { NowPlayingBand, NowPlayingTop } from '@/components/player/NowPlaying';
+import { KEEP_EPISODE_EVERY_MS, player, PlayerProvider, type Track } from '@/lib/player';
+
+// One player for the whole app, on top (escuchar.md, decision 3): an episode starts where the person left it,
+// its place is kept in the database, it changes language from the same place, and the bar on top of every
+// screen plays, pauses, closes and opens the full player, with what the episode asks for (decision 4).
+
+type MockPlayer = {
+  status: { playing: boolean; currentTime: number; duration: number; didJustFinish: boolean };
+  uri: string | null;
+  listeners: Set<() => void>;
+  set: (s: Partial<MockPlayer['status']>) => void;
+  replace: jest.Mock;
+  play: jest.Mock;
+  pause: jest.Mock;
+  seekTo: jest.Mock;
+  setPlaybackRate: jest.Mock;
+  setActiveForLockScreen: jest.Mock;
+};
+let mockPlayer: MockPlayer;
+jest.mock('expo-audio', () => {
+  const React = require('react');
+  const make = (): MockPlayer => {
+    const p: MockPlayer = {
+      status: { playing: false, currentTime: 0, duration: 0, didJustFinish: false },
+      uri: null,
+      listeners: new Set(),
+      set: (s) => {
+        p.status = { ...p.status, ...s };
+        p.listeners.forEach((l) => l());
+      },
+      replace: jest.fn((src: { uri: string }) => {
+        p.uri = src.uri;
+        p.set({ duration: 1320, currentTime: 0 });
+      }),
+      play: jest.fn(() => p.set({ playing: true, didJustFinish: false })),
+      pause: jest.fn(() => p.set({ playing: false })),
+      seekTo: jest.fn(async (t: number) => p.set({ currentTime: t })),
+      setPlaybackRate: jest.fn(),
+      setActiveForLockScreen: jest.fn(),
+    };
+    mockPlayer = p;
+    return p;
+  };
+  return {
+    useAudioPlayer: () => React.useState(make)[0],
+    useAudioPlayerStatus: (p: MockPlayer) =>
+      React.useSyncExternalStore(
+        (cb: () => void) => {
+          p.listeners.add(cb);
+          return () => p.listeners.delete(cb);
+        },
+        () => p.status,
+      ),
+    setAudioModeAsync: async () => {},
+  };
+});
+jest.mock('@/lib/hooks/useChat', () => ({ voiceNoteLink: async (path: string) => `https://storage.test/${path}` }));
+const mockSave = jest.fn(async (..._: unknown[]) => ({ positionMs: 0, heard: false, lang: null }));
+const mockDecision = jest.fn(async (..._: unknown[]) => ({ id: 'd1', question: '¿Qué hacemos con los torneos con premio?' }));
+jest.mock('@ghostaff/shared/services', () => ({
+  saveEpisodeProgress: (...a: unknown[]) => mockSave(...a),
+  episodeDecision: (...a: unknown[]) => mockDecision(...a),
+}));
+jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1' } }) }));
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p) } }));
+
+const episode = (p: Partial<NonNullable<Track['episode']>> = {}): Track => ({
+  path: 'o1/t/es.mp3',
+  title: 'La semana floja de torneos',
+  subtitle: 'La Mesa · Productor',
+  coverName: 'La Mesa',
+  coverColour: '#4B3FC7',
+  durationMs: null,
+  episode: {
+    id: 'e1',
+    programId: 'p1',
+    programName: 'La Mesa',
+    publishedOn: '2026-12-14',
+    audios: [
+      { lang: 'es', path: 'o1/t/es.mp3', mediaType: 'audio/mpeg' },
+      { lang: 'en', path: 'o1/t/en.mp3', mediaType: 'audio/mpeg' },
+    ],
+    lang: 'es',
+    scriptPath: 'podcast/episodes/2026-12-14.md',
+    decisionRecordId: 'productor-torneos',
+    startAt: 0,
+    ...p,
+  },
+});
+
+const settle = () => act(async () => {});
+const app = (screenText = 'Equipo') => (
+  <PlayerProvider>
+    <NowPlayingTop>
+      <Text>{screenText}</Text>
+    </NowPlayingTop>
+  </PlayerProvider>
+);
+const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } };
+const mount = async (ui: ReactElement = app()) => {
+  await render(<SafeAreaProvider initialMetrics={METRICS}>{ui}</SafeAreaProvider>);
+  await act(async () => player.close());
+  jest.clearAllMocks();
+};
+
+describe('an episode in the app’s player', () => {
+  it('starts where the person left it, and keeps its place in the database as it plays and when paused', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(100_000);
+    await mount();
+    await act(async () => player.play(episode({ startAt: 501 })));
+    expect(mockPlayer.uri).toBe('https://storage.test/o1/t/es.mp3');
+    expect(mockPlayer.seekTo).toHaveBeenCalledWith(501);
+    expect(mockPlayer.seekTo.mock.invocationCallOrder[0]!).toBeLessThan(mockPlayer.play.mock.invocationCallOrder[0]!);
+    expect(mockPlayer.setActiveForLockScreen).toHaveBeenCalledWith(true, { title: 'La semana floja de torneos', artist: 'La Mesa · Productor' });
+
+    now.mockReturnValue(100_000 + KEEP_EPISODE_EVERY_MS);
+    await act(async () => mockPlayer.set({ currentTime: 503.2 }));
+    expect(mockSave).toHaveBeenLastCalledWith(expect.anything(), 'e1', 503_200, false, 'es');
+    mockSave.mockClear();
+    // Sooner than that again: not yet.
+    await act(async () => mockPlayer.set({ currentTime: 504 }));
+    expect(mockSave).not.toHaveBeenCalled();
+    await act(async () => player.pause());
+    expect(mockSave).toHaveBeenLastCalledWith(expect.anything(), 'e1', 504_000, false, 'es');
+    now.mockRestore();
+  });
+
+  it('heard to the end: kept as heard, from the start; and nothing plays next', async () => {
+    await mount();
+    await act(async () => player.play(episode()));
+    await act(async () => mockPlayer.set({ playing: false, currentTime: 1320, didJustFinish: true }));
+    expect(mockSave).toHaveBeenLastCalledWith(expect.anything(), 'e1', 0, true, 'es');
+    expect(mockPlayer.seekTo).toHaveBeenLastCalledWith(0);
+    expect(mockPlayer.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('changes language from the same place, keeping where it was in the other', async () => {
+    await mount();
+    await act(async () => player.play(episode()));
+    await act(async () => mockPlayer.set({ currentTime: 300 }));
+    await act(async () => player.setLang('en'));
+    expect(mockSave).toHaveBeenCalledWith(expect.anything(), 'e1', 300_000, false, 'es');
+    expect(mockPlayer.uri).toBe('https://storage.test/o1/t/en.mp3');
+    expect(mockPlayer.seekTo).toHaveBeenLastCalledWith(300);
+    expect(mockPlayer.status.playing).toBe(true);
+  });
+
+  it('a chat’s audio started takes over from the episode, which keeps its place', async () => {
+    await mount(
+      <PlayerProvider>
+        <NowPlayingTop>
+          <AudioClip path="o1/t/nota.m4a" durationMs={20_000} author="Ana" labels={{ play: 'Escuchar nota', pause: 'Pausar nota', position: 'Posición' }} />
+        </NowPlayingTop>
+      </PlayerProvider>,
+    );
+    await act(async () => player.play(episode()));
+    await act(async () => mockPlayer.set({ currentTime: 42 }));
+    await fireEvent.press(screen.getByLabelText('Escuchar nota'));
+    await waitFor(() => expect(mockPlayer.uri).toBe('https://storage.test/o1/t/nota.m4a'));
+    expect(mockSave).toHaveBeenCalledWith(expect.anything(), 'e1', 42_000, false, 'es');
+    expect(screen.getByText('Nota de voz · Ana')).toBeTruthy();
+  });
+});
+
+describe('the bar on top', () => {
+  it('is there only while something plays or is paused, and pauses, plays and closes it', async () => {
+    await mount();
+    expect(screen.queryByTestId('now-playing')).toBeNull();
+    await act(async () => player.play(episode()));
+    expect(screen.getByTestId('now-playing')).toBeTruthy();
+    expect(screen.getByText('La semana floja de torneos')).toBeTruthy();
+    expect(screen.getByText('La Mesa · Productor')).toBeTruthy();
+    expect(screen.getByText('Equipo')).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText('Pausar'));
+    expect(mockPlayer.status.playing).toBe(false);
+    expect(screen.getByTestId('now-playing')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Reproducir'));
+    expect(mockPlayer.status.playing).toBe(true);
+
+    await act(async () => mockPlayer.set({ currentTime: 61 }));
+    await fireEvent.press(screen.getByLabelText('Cerrar el reproductor'));
+    expect(screen.queryByTestId('now-playing')).toBeNull();
+    expect(mockPlayer.status.playing).toBe(false);
+    expect(mockSave).toHaveBeenLastCalledWith(expect.anything(), 'e1', 61_000, false, 'es');
+  });
+
+  it('takes the top of the screen: the screens under it no longer touch the clock', async () => {
+    let mounted = 0;
+    const Top = () => {
+      useEffect(() => {
+        mounted++;
+      }, []);
+      return <Text>{`arriba ${useSafeAreaInsets().top}`}</Text>;
+    };
+    await mount(
+      <PlayerProvider>
+        <NowPlayingTop>
+          <Top />
+        </NowPlayingTop>
+      </PlayerProvider>,
+    );
+    expect(screen.getByText('arriba 47')).toBeTruthy();
+    await act(async () => player.play(episode()));
+    expect(screen.getByText('arriba 0')).toBeTruthy();
+    await act(async () => player.close());
+    expect(screen.getByText('arriba 47')).toBeTruthy();
+    // The screen under it stayed as it was, not drawn anew.
+    expect(mounted).toBe(1);
+  });
+
+  it('opens the full player: its day, −15 / +30, speed, language, and the decision it asks for', async () => {
+    await mount();
+    await act(async () => player.play(episode()));
+    await act(async () => mockPlayer.set({ currentTime: 100 }));
+    await fireEvent.press(screen.getByLabelText('Abrir el reproductor: La semana floja de torneos'));
+    await settle();
+    expect(screen.getByText('Lunes 14 de diciembre')).toBeTruthy();
+    expect(screen.getByLabelText('Posición').props.accessibilityValue).toEqual({ text: '1:40 de 22:00' });
+
+    await fireEvent.press(screen.getByLabelText('Atrás 15 segundos'));
+    expect(mockPlayer.seekTo).toHaveBeenLastCalledWith(85);
+    await fireEvent.press(screen.getByLabelText('Adelante 30 segundos'));
+    expect(mockPlayer.seekTo).toHaveBeenLastCalledWith(115);
+
+    await fireEvent.press(screen.getByLabelText('Velocidad 1×, cambiar'));
+    expect(mockPlayer.setPlaybackRate).toHaveBeenLastCalledWith(1.5);
+    await fireEvent.press(screen.getByLabelText('Velocidad 1,5×, cambiar'));
+    await fireEvent.press(screen.getByLabelText('Velocidad 2×, cambiar'));
+    expect(mockPlayer.setPlaybackRate).toHaveBeenLastCalledWith(1);
+
+    await fireEvent.press(screen.getByLabelText('Idioma ES, cambiar a EN'));
+    await waitFor(() => expect(mockPlayer.uri).toBe('https://storage.test/o1/t/en.mp3'));
+
+    expect(mockDecision).toHaveBeenCalledWith(expect.anything(), 'o1', 'productor-torneos');
+    expect(screen.getByText('¿Qué hacemos con los torneos con premio?')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Ver la decisión'));
+    expect(mockPush).toHaveBeenCalledWith('/decision/d1');
+    expect(screen.queryByText('Lunes 14 de diciembre')).toBeNull();
+    // The audio plays on under the bar.
+    expect(screen.getByTestId('now-playing')).toBeTruthy();
+  });
+
+  it('opens the episode’s script from the full player', async () => {
+    await mount();
+    await act(async () => player.play(episode({ decisionRecordId: null })));
+    await fireEvent.press(screen.getByLabelText('Abrir el reproductor: La semana floja de torneos'));
+    await settle();
+    expect(screen.queryByText('Ver la decisión')).toBeNull();
+    await fireEvent.press(screen.getByText('Guion'));
+    expect(mockPush).toHaveBeenCalledWith('/cerebro/archivo/podcast/episodes/2026-12-14.md');
+  });
+
+  it('on a computer is a band with the controls in line', async () => {
+    await mount(
+      <PlayerProvider>
+        <NowPlayingBand />
+      </PlayerProvider>,
+    );
+    expect(screen.queryByTestId('now-playing')).toBeNull();
+    await act(async () => player.play(episode()));
+    expect(screen.getByLabelText('Atrás 15 segundos')).toBeTruthy();
+    expect(screen.getByLabelText('Idioma ES, cambiar a EN')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Cerrar el reproductor'));
+    expect(screen.queryByTestId('now-playing')).toBeNull();
+  });
+});

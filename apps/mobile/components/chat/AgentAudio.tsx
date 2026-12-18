@@ -6,7 +6,7 @@ import { AudioClip } from '@/components/chat/AudioClip';
 // Productor draft. Its title over the chat's player, inside the agent's bubble
 // (chat-like-whatsapp.md); a steady waveform, since it carries no levels.
 
-export function AgentAudio({ part }: { part: AudioPart }) {
+export function AgentAudio({ part, author }: { part: AudioPart; author?: string }) {
   return (
     <View className="mt-1.5" style={{ minWidth: 240, maxWidth: 420 }}>
       <Text className="mb-1 text-footnote font-semibold text-ink" numberOfLines={2}>
@@ -17,6 +17,7 @@ export function AgentAudio({ part }: { part: AudioPart }) {
         durationMs={part.durationMs}
         tone="card"
         title={part.title}
+        author={author}
         labels={{ play: `Escuchar «${part.title}»`, pause: `Pausar «${part.title}»`, position: 'Posición en el audio' }}
       />
     </View>

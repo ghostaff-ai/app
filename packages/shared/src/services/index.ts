@@ -2957,11 +2957,11 @@ export async function deleteEpisode(client: SupabaseClient, episodeId: string): 
   if (error) throw error;
 }
 
-/** The decision an episode ends with, by its file name, if the person may see it: its id, to open it. */
-export async function episodeDecisionId(client: SupabaseClient, orgId: string, recordId: string): Promise<string | null> {
-  const { data, error } = await client.from('decisions').select('id').eq('org_id', orgId).eq('record_id', recordId).maybeSingle<{ id: string }>();
+/** The decision an episode ends with, by its file name, if the person may see it: its question, and its id to open it. */
+export async function episodeDecision(client: SupabaseClient, orgId: string, recordId: string): Promise<{ id: string; question: string } | null> {
+  const { data, error } = await client.from('decisions').select('id, question').eq('org_id', orgId).eq('record_id', recordId).maybeSingle<{ id: string; question: string }>();
   if (error) throw error;
-  return data?.id ?? null;
+  return data ?? null;
 }
 
 /** How many items wait in the trays of the agents this person may talk to: the badges' count, without the items. */
