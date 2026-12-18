@@ -1,0 +1,69 @@
+appId: ${APP_ID}
+name: An owner plays a programme's episode, and it goes on playing on top as she moves through the app
+---
+# docs/plans/ongoing/escuchar.md. Her main agent has published an episode (scripts/publish-episode.js does what the
+# engine does). She opens the programme, plays the episode, and leaves for Equipo: the bar on top is still there,
+# and closing it takes it away. The programme is opened by its link, as Decisiones may still show the decisions
+# in focus here, depending on which flow ran first; its row in Escuchar is covered by DecisionesTrays.test.tsx.
+- evalScript: ${output.run = Date.now().toString().slice(-6)}
+- evalScript: ${output.program = 'La Mesa ' + output.run}
+- evalScript: ${output.title = 'La semana floja ' + output.run}
+- runScript:
+    file: ../../scripts/connect-ai.js
+    env:
+      COMPANY: ${SEED_COMPANY}
+      SUPABASE_URL: ${SUPABASE_URL}
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+- runScript:
+    file: ../../scripts/publish-episode.js
+    env:
+      COMPANY: ${SEED_COMPANY}
+      PROGRAM: ${output.program}
+      TITLE: ${output.title}
+      FILE: ../fixtures/silence.mp3
+      SUPABASE_URL: ${SUPABASE_URL}
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+- runFlow:
+    file: ../subflows/sign-in-email.yaml
+    env:
+      EMAIL: ${DECIDER_EMAIL}
+- extendedWaitUntil:
+    visible:
+      id: "agent-secretaria"
+    timeout: 60000
+- openLink: "ghostaff:///programa/${output.programId}"
+# An emulator with the beta app installed too asks which one opens it, with the last one picked already chosen.
+- runFlow:
+    when:
+      visible: "Just once"
+    commands:
+      - tapOn:
+          text: "Dev"
+          optional: true
+      - tapOn:
+          text: "Just once"
+          optional: true
+- extendedWaitUntil:
+    visible: ${output.program}
+    timeout: 20000
+- assertVisible: ".*${output.title}.*"
+- assertVisible: ".*Lo que pasó esta semana, en dos minutos.*"
+- tapOn: ".*${output.title}.*"
+- extendedWaitUntil:
+    visible:
+      id: "now-playing"
+    timeout: 20000
+# Back to the team: the bar is still on top, with the episode.
+- back
+- extendedWaitUntil:
+    visible:
+      id: "agent-secretaria"
+    timeout: 20000
+- assertVisible:
+    id: "now-playing"
+- assertVisible: ".*${output.title}.*"
+- tapOn: "Cerrar el reproductor"
+- extendedWaitUntil:
+    notVisible:
+      id: "now-playing"
+    timeout: 10000

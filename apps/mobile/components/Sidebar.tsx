@@ -1,13 +1,14 @@
 import { Link, router, useGlobalSearchParams, usePathname, type Href } from 'expo-router';
 import { type ReactNode, useEffect } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
-import { spaceLook } from '@ghostaff/shared';
+import { spaceLook, unheardCount } from '@ghostaff/shared';
 import { Buildings, CaretDown, Icon, SealCheck, SidebarSimple, User, UsersThree, type IconComponent } from '@/components/icons';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { useSidebarFolded } from '@/lib/desktopPrefs';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { teamTree } from '@/lib/team/filters';
 import { useInbox } from '@/lib/hooks/useDecisions';
+import { usePrograms } from '@/lib/hooks/usePrograms';
 import { useTrayCount, useTrays } from '@/lib/hooks/useTrays';
 import { desktopSection, EMPRESA_SECTIONS, type DesktopNav } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
@@ -71,13 +72,16 @@ export function Sidebar() {
   // Each tree is read only while it is open.
   const agents = useAgents(current === 'equipo' ? (active?.id ?? null) : null);
   const openTrays = useTrays(current === 'decisiones' ? (active?.id ?? null) : null);
+  const openPrograms = usePrograms(current === 'decisiones' ? (active?.id ?? null) : null);
   const { reload: reloadAgents } = agents;
   const { reload: reloadOpenTrays } = openTrays;
+  const { reload: reloadOpenPrograms } = openPrograms;
   // An agent hired, a tray emptied: both happen on another route.
   useEffect(() => {
     void reloadAgents();
     void reloadOpenTrays();
-  }, [path, reloadAgents, reloadOpenTrays]);
+    void reloadOpenPrograms();
+  }, [path, reloadAgents, reloadOpenTrays, reloadOpenPrograms]);
 
   const items: Item[] = [
     { nav: 'equipo', href: '/', label: 'Equipo', icon: UsersThree },
@@ -88,7 +92,11 @@ export function Sidebar() {
   const trees: Record<DesktopNav, Sub[]> = {
     // A helper sits under the agent it answers to (agents-under-agents.md, decision 10).
     equipo: teamTree(agents.items).map(({ agent: a, depth }) => ({ key: a.id, href: `/chat/${a.id}`, label: a.name, leading: ghost(a.ghost), depth })),
-    decisiones: openTrays.trays.map((t) => ({ key: t.id, href: `/bandeja/${t.id}`, label: t.title, leading: ghost(t.agent?.ghost), count: t.items.length })),
+    // Escuchar's programmes (escuchar.md) first, as the band above shows what plays; then the trays.
+    decisiones: [
+      ...openPrograms.programs.map((p) => ({ key: p.id, href: `/programa/${p.id}` as Href, label: p.name, leading: null, count: unheardCount(p) })),
+      ...openTrays.trays.map((t) => ({ key: t.id, href: `/bandeja/${t.id}` as Href, label: t.title, leading: ghost(t.agent?.ghost), count: t.items.length })),
+    ],
     empresa: EMPRESA_SECTIONS.map((s) => ({ key: s.id, href: `/empresa?seccion=${s.slug}`, label: s.label, leading: null })),
   };
 

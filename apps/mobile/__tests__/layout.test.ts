@@ -35,6 +35,7 @@ describe('desktopSection', () => {
 
   it('opens a tray under Decisiones', () => {
     expect(desktopSection('/bandeja/t1')).toEqual({ nav: 'decisiones', sub: 't1', list: null, open: null });
+    expect(desktopSection('/programa/p1')).toEqual({ nav: 'decisiones', sub: 'p1', list: null, open: null });
   });
 
   it('keeps Conexiones’ list beside a connection, not beside the catalogue', () => {

@@ -1,0 +1,102 @@
+import { audioIn, describeError, type Episode, type Program, withTimeout } from '@ghostaff/shared';
+import { deleteEpisode, listPrograms, renameProgram } from '@ghostaff/shared/services';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { personColour } from '@/lib/chat';
+import type { Track } from '@/lib/player';
+import { supabase } from '../supabase';
+import { LIST_GRACE_MS } from './useDecisions';
+
+// Escuchar (escuchar.md): the programmes the agents this person sees publish, with their episodes and where
+// the person is in each. Decisiones lists them below Bandejas; a programme's page plays them.
+
+/** The organisation's programmes with an episode, with a reload, renaming and deleting. */
+export function usePrograms(orgId: string | null) {
+  const [programs, setPrograms] = useState<Program[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  // Only the latest read sets state: one for an organisation left behind, or overtaken, is dropped.
+  const seq = useRef(0);
+
+  const reload = useCallback(async () => {
+    const mine = ++seq.current;
+    if (!orgId) {
+      setPrograms([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const list = await withTimeout(LIST_GRACE_MS, listPrograms(supabase, orgId));
+      if (mine !== seq.current) return;
+      setPrograms(list);
+      setError(null);
+    } catch (e) {
+      if (mine === seq.current) setError(describeError(e).text);
+    } finally {
+      if (mine === seq.current) setLoading(false);
+    }
+  }, [orgId]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  /** Renames a programme; the error said when the database says no. */
+  const rename = useCallback(
+    async (programId: string, name: string): Promise<boolean> => {
+      try {
+        await renameProgram(supabase, programId, name);
+        await reload();
+        return true;
+      } catch (e) {
+        setError(describeError(e).text);
+        return false;
+      }
+    },
+    [reload],
+  );
+
+  /** Deletes an episode; the error said when the database says no. */
+  const remove = useCallback(
+    async (episodeId: string): Promise<boolean> => {
+      try {
+        await deleteEpisode(supabase, episodeId);
+        await reload();
+        return true;
+      } catch (e) {
+        setError(describeError(e).text);
+        return false;
+      }
+    },
+    [reload],
+  );
+
+  return { programs, loading, error, reload, rename, remove };
+}
+
+/** An episode as the app's player plays it: in `lang` if it has it, from where the person left it. */
+export function episodeTrack(program: Program, episode: Episode, lang: string | null): Track {
+  const audio = audioIn(episode, lang);
+  // The same place in either language, as the player's language switch does: the episode says the same in both.
+  const startAt = episode.progress && !episode.progress.heard ? episode.progress.positionMs / 1000 : 0;
+  const agent = program.agent?.name ?? null;
+  return {
+    path: audio.path,
+    title: episode.title,
+    subtitle: agent ? `${program.name} · ${agent}` : program.name,
+    coverName: program.name,
+    coverColour: personColour(program.agentId),
+    durationMs: null,
+    episode: {
+      id: episode.id,
+      programId: program.id,
+      programName: program.name,
+      publishedOn: episode.publishedOn,
+      audios: episode.audios,
+      lang: audio.lang,
+      scriptPath: episode.scriptPath,
+      decisionRecordId: episode.decisionRecordId,
+      startAt,
+    },
+  };
+}

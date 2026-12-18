@@ -1,13 +1,16 @@
-import type { Tray } from '@ghostaff/shared';
+import { type Program, type Tray, unheardCount } from '@ghostaff/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { Image, ScrollView, View } from 'react-native';
 import { DecisionDeck, DeckToast } from '@/components/DecisionDeck';
 import { SealCheck, WarningCircle } from '@/components/icons';
+import { Cover } from '@/components/player/NowPlaying';
 import { SpaceButton } from '@/components/SpacesMenu';
 import { Button, EmptyState, ErrorText, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { personColour } from '@/lib/chat';
 import { useDeck } from '@/lib/hooks/useDecisions';
+import { usePrograms } from '@/lib/hooks/usePrograms';
 import { useTrays } from '@/lib/hooks/useTrays';
 import { useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
@@ -21,7 +24,8 @@ import { GHOSTS, isGhostId } from '@/lib/team';
 // with the agents' trays (sede-and-trays.md, decision 3: a decision is answered alone, a tray's items in
 // a row), one row each, or the empty state when there are none either. What you put aside comes back
 // tomorrow morning, or now if you ask; what was decided is in Empresa, Registro, where an answer can
-// still be changed until the agent has it.
+// still be changed until the agent has it. Below the trays, Escuchar (escuchar.md, decision 1): the
+// programmes the agents publish, one row each, drawn as the trays are.
 
 export default function Decisiones() {
   const top = useTabScreenTop();
@@ -31,8 +35,10 @@ export default function Decisiones() {
   const { session } = useAuth();
   const deck = useDeck(active?.id ?? null, session?.user.id ?? null);
   const trays = useTrays(active?.id ?? null);
+  const programs = usePrograms(active?.id ?? null);
   const { reload, clearLast } = deck;
   const { reload: reloadTrays } = trays;
+  const { reload: reloadPrograms } = programs;
   const count = deck.cards.length;
   // On a desktop the sidebar switches the space.
   const space = desktop ? null : <SpaceButton />;
@@ -43,7 +49,8 @@ export default function Decisiones() {
     useCallback(() => {
       void reload();
       void reloadTrays();
-    }, [reload, reloadTrays]),
+      void reloadPrograms();
+    }, [reload, reloadTrays, reloadPrograms]),
   );
   // On view, Decisiones clears the daily push that points at it.
   const { setOnScreen, leaveScreen } = usePush();
@@ -61,7 +68,8 @@ export default function Decisiones() {
     }, [focus]),
   );
 
-  if ((deck.loading || trays.loading) && count === 0 && !trays.trays.length && !deck.last) return <Loading />;
+  const lists = trays.trays.length > 0;
+  if ((deck.loading || trays.loading || programs.loading) && count === 0 && !lists && !programs.programs.length && !deck.last) return <Loading />;
   if (deck.loadError)
     return (
       <Notice
@@ -90,6 +98,13 @@ export default function Decisiones() {
     deck.asideTotal > 0 ? (
       <Button testID="deck-show-aside" label="Verlas ahora" variant="secondary" onPress={() => deck.setShowAside(true)} />
     ) : null;
+  const listen = programs.programs.length ? (
+    <ListSection header="Escuchar" footer="Los programas que publican tus agentes.">
+      {programs.programs.map((p) => (
+        <ProgramRow key={p.id} program={p} />
+      ))}
+    </ListSection>
+  ) : null;
   const asideLine = `Dejaste ${deck.asideTotal === 1 ? 'una' : deck.asideTotal} para más tarde. Vuelven mañana por la mañana.`;
   return (
     <View className="flex-1 bg-surface">
@@ -98,14 +113,18 @@ export default function Decisiones() {
         style={{ paddingTop: (desktop ? 40 : 12) + top, paddingBottom: 24 + bottom, maxWidth: 480, width: '100%', alignSelf: 'center' }}
       >
         <ScreenTitle right={space}>Decisiones</ScreenTitle>
-        <ErrorText>{deck.error ?? (trays.error ? `No hemos podido cargar las bandejas: ${trays.error}` : null)}</ErrorText>
-        {trays.trays.length ? (
+        <ErrorText>
+          {deck.error ??
+            (trays.error ? `No hemos podido cargar las bandejas: ${trays.error}` : programs.error ? `No hemos podido cargar los programas: ${programs.error}` : null)}
+        </ErrorText>
+        {lists ? (
           <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>
             <ListSection header="Bandejas" footer="Lo que tus agentes te dejan para responder en fila.">
               {trays.trays.map((t) => (
                 <TrayRow key={t.id} tray={t} />
               ))}
             </ListSection>
+            {listen}
             {deck.asideTotal > 0 ? (
               <EmptyState icon={SealCheck} title="Ninguna decisión ahora" body={asideLine} action={aside} />
             ) : (
@@ -126,6 +145,8 @@ export default function Decisiones() {
             {toast}
           </View>
         )}
+        {/* With nothing to decide, «Nada que decidir» stays the screen's message, and Escuchar waits below it. */}
+        {!lists ? listen : null}
       </View>
     </View>
   );
@@ -145,6 +166,23 @@ function TrayRow({ tray }: { tray: Tray }) {
       accessibilityLabel={`${tray.title}, de ${tray.agent?.name ?? 'un agente'}: ${n === 1 ? 'uno espera' : `${n} esperan`}`}
       chevron
       href={`/bandeja/${tray.id}`}
+    />
+  );
+}
+
+/** A programme with episodes: its cover, its name, its agent and how many you haven't heard. */
+function ProgramRow({ program }: { program: Program }) {
+  const n = unheardCount(program);
+  return (
+    <ListRow
+      testID={`program-row-${program.name}`}
+      title={program.name}
+      subtitle={program.agent?.name ?? null}
+      leading={<Cover name={program.name} colour={personColour(program.agentId)} size={36} />}
+      value={n ? String(n) : undefined}
+      accessibilityLabel={`${program.name}, de ${program.agent?.name ?? 'un agente'}: ${n === 0 ? 'todo escuchado' : n === 1 ? 'uno sin escuchar' : `${n} sin escuchar`}`}
+      chevron
+      href={`/programa/${program.id}`}
     />
   );
 }
