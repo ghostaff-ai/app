@@ -3,6 +3,7 @@
 **Priority:** high — the shape of the whole app
 **Gate:** blocked:ghostaff-ai/app:decision-model
 **Next:** retire this plan once decision-model.md's last item lands: steps 1 and 2 are in `develop`, step 3 is that plan
+**Since:** a fourth tab, Plan, goes third (Equipo · Decisiones · Plan · Empresa): roadmap.md, pull request 2.
 
 Álvaro asked (2026-11-23) to reorganise the app: no Hoy; **Equipo** as one row per agent that opens a single long chat with it, as in WhatsApp; **Decisiones** in the middle as one card at a time, Tinder style, to answer or leave for later; and decisions properly modelled. He then changed the third tab from Conexiones to **Empresa**, the organisation's own page with Conexiones one tap away. He took all my picks («go», 2026-11-23).
 

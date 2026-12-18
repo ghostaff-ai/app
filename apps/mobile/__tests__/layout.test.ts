@@ -24,6 +24,11 @@ describe('desktopSection', () => {
     expect(desktopSection('/general')).toEqual({ nav: 'equipo', sub: 'general', list: null, open: 'general' });
   });
 
+  it('puts Plan and every page of it (a task, the proposals, a milestone, Trello) under Plan', () => {
+    expect(desktopSection('/plan')).toEqual({ nav: 'plan', sub: null, list: null, open: null });
+    for (const path of ['/plan/tarea/web-nueva', '/plan/propuestas', '/plan/nueva', '/plan/hito', '/plan/trello']) expect(desktopSection(path).nav).toBe('plan');
+  });
+
   it('gives creating an agent a page of its own, under Equipo', () => {
     expect(desktopSection('/nuevo-agente')).toEqual({ nav: 'equipo', sub: null, list: null, open: null });
   });

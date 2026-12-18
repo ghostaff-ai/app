@@ -11,16 +11,20 @@ export interface SpaceLook {
   tab: string;
   /** Its icon: the app maps it to the tab's system symbol and the sidebar's drawing. */
   icon: 'person' | 'building';
+  /** Plan's first day (roadmap.md, design 8): what the tab is for, in the space's words. */
+  plan: { title: string; body: string };
 }
 
 export const SPACE_LOOKS: Record<OrganizationKind, SpaceLook> = {
   personal: {
     tab: 'Perfil',
     icon: 'person',
+    plan: { title: 'Aquí verás hacia dónde vas', body: 'Lo que quieres conseguir los próximos meses y quién hace cada cosa: tú o tus agentes.' },
   },
   company: {
     tab: 'Empresa',
     icon: 'building',
+    plan: { title: 'Aquí verás hacia dónde va tu empresa', body: 'Los hitos de los próximos meses y quién hace cada cosa: tú, tu equipo o tus agentes.' },
   },
 };
 

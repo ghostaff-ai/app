@@ -21,6 +21,10 @@ describe('the screen a path is', () => {
     expect(usageScreenOf('/decision/accion/9')).toBe('decision');
     expect(usageScreenOf('/tarea-programada')).toBe('tareas_programadas');
     expect(usageScreenOf('/decisiones/')).toBe('decisiones');
+    expect(usageScreenOf('/plan')).toBe('plan');
+    expect(usageScreenOf('/plan/tarea/build-de-android')).toBe('plan_tarea');
+    expect(usageScreenOf('/plan/propuestas')).toBe('plan_propuestas');
+    expect(usageScreenOf('/plan/nueva')).toBe('plan_nueva');
   });
 
   it('counts nothing on the way in', () => {

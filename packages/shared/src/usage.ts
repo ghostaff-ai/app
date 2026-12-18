@@ -7,6 +7,13 @@
 export const USAGE_SCREENS = [
   'equipo',
   'decisiones',
+  /** Plan, the tab, and its pages (roadmap.md), since 2026-12-18. */
+  'plan',
+  'plan_tarea',
+  'plan_propuestas',
+  'plan_nueva',
+  'plan_hito',
+  'plan_trello',
   'empresa',
   'empresa_conexiones',
   'empresa_memoria',
@@ -89,6 +96,12 @@ export type UsageAttrs<E extends UsageEvent> = { [K in keyof (typeof USAGE_EVENT
 const SCREEN_RULES: [RegExp, UsageScreen][] = [
   [/^\/$/, 'equipo'],
   [/^\/decisiones$/, 'decisiones'],
+  [/^\/plan$/, 'plan'],
+  [/^\/plan\/tarea\//, 'plan_tarea'],
+  [/^\/plan\/propuestas$/, 'plan_propuestas'],
+  [/^\/plan\/nueva$/, 'plan_nueva'],
+  [/^\/plan\/hito$/, 'plan_hito'],
+  [/^\/plan\/trello$/, 'plan_trello'],
   [/^\/empresa\/conexiones(\/|$)/, 'empresa_conexiones'],
   [/^\/empresa\/claves-lectura$/, 'empresa_conexiones'],
   [/^\/empresa\/memoria$/, 'empresa_memoria'],

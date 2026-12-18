@@ -22,7 +22,7 @@ import { usePalette } from '@/lib/theme';
 // Signed in. The way in has four steps, each a guard: a profile first
 // (bienvenida), then an organisation (empezar: create one or join one), then,
 // for an owner, an AI account the agents can run on (conectar-ia), then the
-// tabs (Equipo, Decisiones, Empresa: three-tabs.md). A chat, a decision, an
+// tabs (Equipo, Decisiones, Plan, Empresa: three-tabs.md, roadmap.md). A chat, a decision, an
 // agent and the sheets open over the tabs. Creating and joining stay reachable
 // later, from «Tus espacios», the sheet behind the space's name in
 // Empresa. A member who isn't an owner can't connect one, so they get in and
@@ -129,6 +129,12 @@ export default function AppLayout() {
           options={{ title: 'Tus espacios', presentation: 'formSheet', sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true, headerShown: false }}
         />
         <Stack.Screen name="invitar" options={{ ...modal, title: 'Invitar' }} />
+        {/* Plan's pages (roadmap.md, PR 2): a task and the proposals over the tab; writing one, a milestone or Trello as a sheet. */}
+        <Stack.Screen name="plan/tarea/[id]" options={{ title: '' }} />
+        <Stack.Screen name="plan/propuestas" options={{ title: 'Propuestas' }} />
+        <Stack.Screen name="plan/nueva" options={{ ...modal, title: 'Nueva tarea' }} />
+        <Stack.Screen name="plan/hito" options={{ ...modal, title: 'Nuevo hito' }} />
+        <Stack.Screen name="plan/trello" options={{ ...modal, title: 'Traer de Trello' }} />
       </Stack.Protected>
       <Stack.Protected guard={needsAi} redirectTo={step}>
         <Stack.Screen name="conectar-ia" options={{ headerShown: false }} />

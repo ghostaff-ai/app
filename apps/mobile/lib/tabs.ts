@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsDesktop } from './layout';
 
-// The tab bar is ours (components/TabBar.tsx): a pill floating over the bottom of the three main
+// The tab bar is ours (components/TabBar.tsx): a pill floating over the bottom of the four main
 // screens, the same on a phone and on a narrow web window, so each of them clears the status bar and
 // leaves the pill its room itself. A page opened from Empresa has no bar: its header holds the way back.
 // On a desktop there is none either: the sidebar sits beside the screen (lib/layout.ts).
@@ -34,8 +34,8 @@ export function tabStackScreenTop(os: string, desktop: boolean, insets: Insets):
   return os === 'android' ? insets.top : 0;
 }
 
-/** Whether the bar shows: on the three main screens. A page open over Empresa has its way back in its header. */
-export const tabBarShown = (path: string): boolean => path === '/' || path === '/decisiones' || path === '/empresa';
+/** Whether the bar shows: on the four main screens. A page open over Empresa has its way back in its header. */
+export const tabBarShown = (path: string): boolean => path === '/' || path === '/decisiones' || path === '/plan' || path === '/empresa';
 
 export function useTabScreenTop(): number {
   return tabScreenTop(useIsDesktop(), useSafeAreaInsets());
