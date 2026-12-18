@@ -4,12 +4,14 @@ import type { MyOrganization } from '@ghostaff/shared';
 import { listMyOrganizations } from '@ghostaff/shared/services';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import { readCache, writeCache } from '../cache';
 import { supabase } from '../supabase';
 
 // Which organisation the person is looking at. Remembered on the device, so
 // the app reopens where they left it; falls back to the first one they belong to.
 
 const STORAGE_KEY = 'ghostaff.activeOrgId';
+const ORGS_KEY = 'organizations';
 
 interface ActiveOrgValue {
   organizations: MyOrganization[];
@@ -50,14 +52,34 @@ export function ActiveOrgProvider({ children }: { children: ReactNode }) {
       return;
     }
     let alive = true;
-    Promise.all([listMyOrganizations(supabase, userId), AsyncStorage.getItem(STORAGE_KEY)])
-      .then(([orgs, stored]) => {
+    const stored = AsyncStorage.getItem(STORAGE_KEY).catch(() => null);
+    const open = (orgs: MyOrganization[], id: string | null) => {
+      setOrganizations(orgs);
+      setActiveId(orgs.some((o) => o.id === id) ? id : (orgs[0]?.id ?? null));
+    };
+    // The organisations kept on the phone from last time let the app in at once (cache.ts); the read below
+    // replaces them. Only a list with one in it is kept: someone with none waits for the database.
+    let answered = false;
+    let shown = false;
+    void Promise.all([readCache<MyOrganization[]>(ORGS_KEY), stored]).then(([kept, id]) => {
+      if (!alive || answered || !kept?.length) return;
+      shown = true;
+      open(kept, id);
+      setSettledFor(userId);
+    });
+    Promise.all([listMyOrganizations(supabase, userId), stored])
+      .then(([orgs, id]) => {
+        answered = true;
         if (!alive) return;
-        setOrganizations(orgs);
-        setActiveId(orgs.some((o) => o.id === stored) ? stored : (orgs[0]?.id ?? null));
+        open(orgs, id);
         setError(null);
+        writeCache(ORGS_KEY, orgs);
       })
-      .catch((e: unknown) => alive && setError(describeError(e).text))
+      // With what was kept on screen, a failed refresh leaves it there: the screens below say when they can't read.
+      .catch((e: unknown) => {
+        answered = true;
+        if (alive && !shown) setError(describeError(e).text);
+      })
       .finally(() => alive && setSettledFor(userId));
     return () => {
       alive = false;
@@ -80,6 +102,7 @@ export function ActiveOrgProvider({ children }: { children: ReactNode }) {
       await AsyncStorage.setItem(STORAGE_KEY, orgId).catch(() => {});
       setOrganizations(orgs);
       setActiveId(orgs.some((o) => o.id === orgId) ? orgId : (orgs[0]?.id ?? null));
+      writeCache(ORGS_KEY, orgs);
     },
     [userId],
   );

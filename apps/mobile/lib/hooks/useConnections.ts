@@ -2,6 +2,7 @@ import { describeError, madridMonth } from '@ghostaff/shared';
 import type { AiPick, AiUsageDay, Connection } from '@ghostaff/shared';
 import { type EngineAccess, getAiPick, listAiUsage, listConnections, setAiPick } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCached } from '../cache';
 import { accessToken, useAuth } from '../auth/AuthContext';
 import { engineUrl } from '../env';
 import { supabase } from '../supabase';
@@ -16,34 +17,16 @@ export async function reloadConnections(): Promise<void> {
   await Promise.all([...mounted].map((l) => l()));
 }
 
-/** An organisation's connections, read from the database as the signed-in person. */
+/**
+ * An organisation's connections, read from the database as the signed-in person: shown at once from what was read
+ * last (cache.ts). `loaded` is true once something is known for this organisation, kept or read, so the way in
+ * (the layout's AI gate) doesn't wait for the network on every launch.
+ */
 export function useConnections(orgId: string | null) {
-  const [items, setItems] = useState<Connection[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  // Which organisation the items belong to, once a first read has finished.
-  const [loadedFor, setLoadedFor] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    if (!orgId) {
-      setItems([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      setItems(await listConnections(supabase, orgId));
-      setError(null);
-    } catch (e) {
-      setError(describeError(e).text);
-    } finally {
-      setLoading(false);
-      setLoadedFor(orgId);
-    }
-  }, [orgId]);
+  const fetch = useCallback(() => listConnections(supabase, orgId!), [orgId]);
+  const { data, loading, error, ready, reload: load } = useCached<Connection[]>(orgId ? `connections:${orgId}` : null, orgId ? fetch : null, []);
 
   useEffect(() => {
-    void load();
     mounted.add(load);
     return () => {
       mounted.delete(load);
@@ -53,7 +36,7 @@ export function useConnections(orgId: string | null) {
   /** Read again, here and in every other screen showing connections. */
   const reload = useCallback(() => reloadConnections(), []);
 
-  return { items, loading, loaded: !!orgId && loadedFor === orgId, error, reload };
+  return { items: data, loading, loaded: ready, error, reload };
 }
 
 /** How to call the engine as the signed-in person; null when not signed in. */
