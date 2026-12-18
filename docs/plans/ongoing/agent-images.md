@@ -40,4 +40,4 @@
 
 - [x] Slice 1: `generar_imagen` in chats and runs, `image_settings` / `image_generations`, `settings_images` (`apps/engine/src/images.ts`)
 - [x] Slice 2: the platform's `diseno` skill in every runner (`apps/runner/skills/`), read by Claude Code and our harness; each organisation's brand in its record's `identidad.md` (Órdago's from its app's colours and fonts)
-- [ ] Slice 3
+- [x] Slice 3 (engine and data): `programs.cover`, `set_program_cover`, the agent's `poner_portada` (`apps/engine/src/covers.ts`), and a card's `medios: imagen:<name>` (an image the card's agent posted, signed from Ghostaff's bucket). Left: the app draws the cover on Escuchar's rows and the programme's page, and lets a person pick another (`setProgramCover`), once Escuchar's slice 3 has landed

@@ -2009,6 +2009,8 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   mark_collection_moves_written: { reach: 'not_a_setting' },
   rename_program: { reach: 'never', why: "an agent names its programme when it publishes; renaming it is the people's, as answering its tray" },
   delete_episode: { reach: 'never', why: 'an agent never deletes an episode it published; a person does' },
+  set_program_cover: { reach: 'never', why: "a programme's agent asks for its cover as a decision and sets it with poner_portada once a person says yes; changing it after is the people's" },
+  agent_image_path: { reach: 'not_a_setting' },
   save_episode_progress: { reach: 'not_a_setting' },
   publish_episode: { reach: 'not_a_setting' },
   move_collection_item: { reach: 'never', why: "an item of an agent's collection is the person's to move, as a tray's item is to answer" },

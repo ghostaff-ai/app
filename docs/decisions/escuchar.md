@@ -18,5 +18,5 @@
 
 - **An episode's audio is heard through its chat message.** The `voice-notes` bucket's read rule (`can_hear_voice_note`) goes by the message a file is named after, so deleting that message leaves the episode silent, and a run launched from someone's own conversation stores its audios there, heard only by who reads it. If it bites, episodes get their own read rule.
 - **A deleted episode's audios stay in storage**, as a chat's audios do.
-- **No cover yet**: the programme's name on its agent's colour, until [agent-images](../plans/ongoing/agent-images.md) lets agents make one.
+- **The cover**: the data is there ([agent-images](../plans/ongoing/agent-images.md), slice 3: `programs.cover`, `set_program_cover`, the agent's `poner_portada`); the app still draws the programme's name on its agent's colour until its rows and page show the cover.
 - **No «Fuentes» on the player**: an episode carries no sources of its own; its script has them.

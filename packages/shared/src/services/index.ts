@@ -2881,6 +2881,7 @@ interface ProgramRow {
   agent_id: string;
   name: string;
   description: string | null;
+  cover: string | null;
   agents: { name: string; ghost: string } | null;
   episodes: EpisodeRow[];
 }
@@ -2910,7 +2911,7 @@ export async function listPrograms(client: SupabaseClient, orgId: string): Promi
   const [{ data, error }, mine] = await Promise.all([
     client
       .from('programs')
-      .select('id, org_id, agent_id, name, description, agents(name, ghost), episodes(id, program_id, title, published_on, summary, audios, script_path, decision_record_id)')
+      .select('id, org_id, agent_id, name, description, cover, agents(name, ghost), episodes(id, program_id, title, published_on, summary, audios, script_path, decision_record_id)')
       .eq('org_id', orgId)
       .returns<ProgramRow[]>(),
     client.from('episode_progress').select('episode_id, position_ms, heard, lang').eq('org_id', orgId),
@@ -2931,6 +2932,7 @@ export async function listPrograms(client: SupabaseClient, orgId: string): Promi
       agent: r.agents,
       name: r.name,
       description: r.description,
+      cover: r.cover ?? null,
       episodes: (r.episodes ?? [])
         .map((e): Episode => ({
           id: e.id,
@@ -2963,6 +2965,12 @@ export async function saveEpisodeProgress(client: SupabaseClient, episodeId: str
 /** Renames a programme; who may talk to its agent. */
 export async function renameProgram(client: SupabaseClient, programId: string, name: string): Promise<void> {
   const { error } = await client.rpc('rename_program', { program: programId, new_name: name });
+  if (error) throw error;
+}
+
+/** Gives a programme another of its agent's images (a message of the agent's) as cover; who may talk to its agent. */
+export async function setProgramCover(client: SupabaseClient, programId: string, imageMessageId: string): Promise<void> {
+  const { error } = await client.rpc('set_program_cover', { program: programId, image_message: imageMessageId });
   if (error) throw error;
 }
 

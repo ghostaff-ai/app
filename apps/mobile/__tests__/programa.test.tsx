@@ -56,6 +56,7 @@ const laMesa = (): Program => ({
   agent: { name: 'Productor', ghost: 'base' },
   name: 'La Mesa',
   description: 'La semana de la empresa, contada por dos voces.',
+  cover: null,
   episodes: [
     episode('e3', '2026-12-14', null),
     episode('e2', '2026-12-07', { positionMs: 501_000, heard: false, lang: 'en' }),

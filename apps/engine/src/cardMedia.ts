@@ -5,7 +5,7 @@
 // card is read as the person, under its row's own policy. An Instagram post needs no link.
 
 import { createHash } from 'node:crypto';
-import { bucketObject, playableMedia } from '@ghostaff/shared';
+import { bucketObject, ownImageName, playableMedia } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CloudAccountDeps } from './cloudAccounts';
 import { Refusal } from './connections';
@@ -19,6 +19,11 @@ export interface CardMediaDeps {
   asPerson(accessToken: string): SupabaseClient;
   /** The organisations' Google Cloud accounts; null when off. */
   cloud: CloudAccountDeps | null;
+  /**
+   * A link to the newest image named `name` that the agent `agentSlug` posted in its chats (an `imagen:` address,
+   * agent-images.md); null when there is none. Kept in Ghostaff's own bucket, so it needs no Google Cloud account.
+   */
+  ownImage?(orgId: string, agentSlug: string, name: string): Promise<string | null>;
   now?(): Date;
 }
 
@@ -40,19 +45,27 @@ export async function cardMediaLinks(deps: CardMediaDeps, accessToken: string, c
   const { data, error } = await deps
     .asPerson(accessToken)
     .from(at.table)
-    .select(`org_id, value:${at.column}`)
+    .select(`org_id, ${card === 'decision' ? 'agent:proposed_by, ' : ''}value:${at.column}`)
     .eq('id', id)
-    .maybeSingle<{ org_id: string; value: unknown }>();
+    .maybeSingle<{ org_id: string; agent?: string; value: unknown }>();
   if (error) throw error;
   if (!data) throw new Refusal(404, 'not_found', 'card not found');
   const media = playableMedia(at.column === 'content' ? (data.value as { media?: unknown } | null)?.media : data.value);
-  const files = media.filter((m) => m.kind !== 'instagram');
-  if (!files.length) return { links: [] };
+  // An agent's own image is a decision's only: a tray item's agent is not on its row. Left without a link, it shows as not opened.
+  const own = media.flatMap((m) => {
+    const name = m.kind === 'image' ? ownImageName(m.url) : null;
+    return name && data.agent ? [{ url: m.url, name, agent: data.agent }] : [];
+  });
+  const files = media.filter((m) => m.kind !== 'instagram' && bucketObject(m.url));
+  const ownLinks = deps.ownImage
+    ? (await Promise.all(own.map(async (m) => ({ url: m.url, link: await deps.ownImage!(data.org_id, m.agent, m.name) })))).filter((l): l is MediaLink => l.link !== null)
+    : [];
+  if (!files.length) return { links: ownLinks };
   const account = deps.cloud && (await deps.cloud.store.get({ orgId: data.org_id, agentId: null }));
   if (!deps.cloud || !account) throw new Refusal(409, 'no_cloud_account', 'the organisation has no Google Cloud account connected');
   const cloud = deps.cloud;
   const now = deps.now?.() ?? new Date();
-  return { links: await Promise.all(files.map(async (m) => ({ url: m.url, link: await signedLink(cloud, account.email, m.url, now) }))) };
+  return { links: [...ownLinks, ...(await Promise.all(files.map(async (m) => ({ url: m.url, link: await signedLink(cloud, account.email, m.url, now) }))))] };
 }
 
 const hex = (s: string) => createHash('sha256').update(s).digest('hex');

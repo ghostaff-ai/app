@@ -12,7 +12,7 @@ const EMAIL = 'org-7f3a9c1e12344abc8def0123@ghostaff-tenants-beta.iam.gserviceac
 const NOW = new Date('2026-12-12T10:00:00.000Z');
 
 /** The database as a person: the rows they see, by table. What row-level security hides isn't in it. */
-const seen = (rows: Record<string, { org_id: string; value: unknown } | undefined>, tokens: string[] = []) => (token: string) => {
+const seen = (rows: Record<string, { org_id: string; agent?: string; value: unknown } | undefined>, tokens: string[] = []) => (token: string) => {
   tokens.push(token);
   return { from: (table: string) => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: rows[table] ?? null, error: null }) }) }) }) } as unknown as SupabaseClient;
 };
@@ -43,6 +43,23 @@ describe('cardMediaLinks', () => {
     expect(links[0]!.link).toContain(`&X-Goog-Expires=3600&`);
     expect(links[0]!.link.endsWith(`&X-Goog-Signature=${Buffer.from('firma').toString('hex')}`)).toBe(true);
     expect(g.calls.map((c) => c.url)).toEqual([`https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${EMAIL}:signBlob`]);
+  });
+
+  it('links the decision agent’s own image (imagen:) without Google, and leaves one it can’t find unopened', async () => {
+    const g = cloud(200, null);
+    const asked: string[] = [];
+    const ownImage = async (orgId: string, slug: string, name: string) => (asked.push(`${orgId}:${slug}:${name}`), name === 'Portada.png' ? 'https://supabase/portada' : null);
+    const media = [
+      { kind: 'image', url: 'imagen:Portada.png' },
+      { kind: 'image', url: 'imagen:Otra.png' },
+    ];
+    const { links } = await cardMediaLinks(deps({ asPerson: seen({ decisions: { org_id: ORG, agent: 'productor', value: media } }), cloud: g.deps, ownImage }), 'ana', 'decision', CARD);
+    expect(links).toEqual([{ url: 'imagen:Portada.png', link: 'https://supabase/portada' }]);
+    expect(asked).toEqual([`${ORG}:productor:Portada.png`, `${ORG}:productor:Otra.png`]);
+    expect(g.calls).toEqual([]);
+    // A tray item names no agent: its own image stays unopened.
+    const tray = await cardMediaLinks(deps({ asPerson: seen({ tray_items: { org_id: ORG, value: { media } } }), ownImage }), 't', 'tray-item', CARD);
+    expect(tray).toEqual({ links: [] });
   });
 
   it('reads a tray item’s from its content, and asks Google nothing for Instagram alone', async () => {
