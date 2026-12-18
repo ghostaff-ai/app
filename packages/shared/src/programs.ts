@@ -13,6 +13,8 @@ export interface EpisodeProgress {
   positionMs: number;
   heard: boolean;
   lang: string | null;
+  /** How long the episode is, in the language last heard; null until the player has loaded it once. */
+  durationMs: number | null;
 }
 
 export interface Episode {
@@ -51,6 +53,10 @@ export const isHalfHeard = (e: Episode): boolean => !!e.progress && !e.progress.
 
 /** How many episodes of a programme the person hasn't heard: the row's count. */
 export const unheardCount = (p: Program): number => p.episodes.filter((e) => !e.progress?.heard).length;
+
+/** How far the person got, 0 to 1, while halfway and its length is known; else null. */
+export const heardFraction = (e: Episode): number | null =>
+  isHalfHeard(e) && e.progress!.durationMs ? Math.min(1, e.progress!.positionMs / e.progress!.durationMs) : null;
 
 /** The episode «Seguir» resumes: the newest one left halfway, else the newest not heard. */
 export const episodeToResume = (p: Program): Episode | null => p.episodes.find(isHalfHeard) ?? p.episodes.find((e) => !e.progress?.heard) ?? null;

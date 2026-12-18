@@ -101,12 +101,12 @@ describe.skipIf(!url || !key)('Escuchar, on Postgres', () => {
     ]);
     const [two, one] = program!.episodes;
 
-    expect(await saveEpisodeProgress(person, one!.id, 61_400.6, false, 'en')).toEqual({ positionMs: 61_401, heard: false, lang: 'en' });
-    await saveEpisodeProgress(person, two!.id, 0, true, null);
+    expect(await saveEpisodeProgress(person, one!.id, 61_400.6, false, 'en', 1_320_000.4)).toEqual({ positionMs: 61_401, heard: false, lang: 'en', durationMs: 1_320_000 });
+    await saveEpisodeProgress(person, two!.id, 0, true, null, null);
     const after = (await listPrograms(person, orgId))[0]!;
     expect(after.episodes.map((e) => e.progress)).toEqual([
-      { positionMs: 0, heard: true, lang: null },
-      { positionMs: 61_401, heard: false, lang: 'en' },
+      { positionMs: 0, heard: true, lang: null, durationMs: null },
+      { positionMs: 61_401, heard: false, lang: 'en', durationMs: 1_320_000 },
     ]);
 
     await renameProgram(person, program!.id, 'La Mesa de Órdago');

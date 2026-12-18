@@ -2933,14 +2933,14 @@ export async function listPrograms(client: SupabaseClient, orgId: string): Promi
       .select('id, org_id, agent_id, name, description, cover, agents(name, ghost), episodes(id, program_id, title, published_on, summary, audios, script_path, decision_record_id)')
       .eq('org_id', orgId)
       .returns<ProgramRow[]>(),
-    client.from('episode_progress').select('episode_id, position_ms, heard, lang').eq('org_id', orgId),
+    client.from('episode_progress').select('episode_id, position_ms, heard, lang, duration_ms').eq('org_id', orgId),
   ]);
   if (error) throw error;
   if (mine.error) throw mine.error;
   const progress = new Map<string, EpisodeProgress>(
-    ((mine.data ?? []) as { episode_id: string; position_ms: number; heard: boolean; lang: string | null }[]).map((r) => [
+    ((mine.data ?? []) as { episode_id: string; position_ms: number; heard: boolean; lang: string | null; duration_ms: number | null }[]).map((r) => [
       r.episode_id,
-      { positionMs: r.position_ms, heard: r.heard, lang: r.lang },
+      { positionMs: r.position_ms, heard: r.heard, lang: r.lang, durationMs: r.duration_ms },
     ]),
   );
   return (data ?? [])
@@ -2971,14 +2971,25 @@ export async function listPrograms(client: SupabaseClient, orgId: string): Promi
     .sort((a, b) => b.episodes[0]!.publishedOn.localeCompare(a.episodes[0]!.publishedOn) || a.name.localeCompare(b.name, 'es'));
 }
 
-/** Where the person is in an episode, saved while it plays; heard stays heard. The database checks who may. */
-export async function saveEpisodeProgress(client: SupabaseClient, episodeId: string, positionMs: number, heard: boolean, lang: string | null): Promise<EpisodeProgress> {
+/**
+ * Where the person is in an episode, saved while it plays, with its length once the player knows it (null keeps the
+ * one kept); heard stays heard. The database checks who may.
+ */
+export async function saveEpisodeProgress(
+  client: SupabaseClient,
+  episodeId: string,
+  positionMs: number,
+  heard: boolean,
+  lang: string | null,
+  durationMs: number | null,
+): Promise<EpisodeProgress> {
+  const length = durationMs && durationMs > 0 ? Math.round(durationMs) : null;
   const { data, error } = await client
-    .rpc('save_episode_progress', { episode: episodeId, position_ms: Math.max(0, Math.round(positionMs)), heard, lang })
-    .select('position_ms, heard, lang')
-    .single<{ position_ms: number; heard: boolean; lang: string | null }>();
+    .rpc('save_episode_progress', { episode: episodeId, position_ms: Math.max(0, Math.round(positionMs)), heard, lang, duration_ms: length })
+    .select('position_ms, heard, lang, duration_ms')
+    .single<{ position_ms: number; heard: boolean; lang: string | null; duration_ms: number | null }>();
   if (error) throw error;
-  return { positionMs: data.position_ms, heard: data.heard, lang: data.lang };
+  return { positionMs: data.position_ms, heard: data.heard, lang: data.lang, durationMs: data.duration_ms };
 }
 
 /** Renames a programme; who may talk to its agent. */

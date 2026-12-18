@@ -117,7 +117,7 @@ export function AudioClip({
   const track = (): Track => {
     const who = author ?? title;
     const subtitle = !author ? 'Ghostaff' : title === 'Nota de voz' ? `Nota de voz · ${author}` : author;
-    return { path, title, subtitle, coverName: who, coverColour: personColour(who), durationMs };
+    return { path, title, subtitle, coverColour: personColour(who), durationMs };
   };
 
   const toggle = () => {

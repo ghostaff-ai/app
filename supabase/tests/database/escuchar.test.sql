@@ -2,7 +2,7 @@
 -- programmes and episodes, another organisation never does; whoever may talk to it renames a programme and deletes
 -- an episode; each person's place in an episode is theirs alone; only the engine writes programmes and episodes.
 begin;
-select plan(31);
+select plan(37);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -77,11 +77,19 @@ select is((select heard from public.save_episode_progress('50000000-0000-0000-00
 select is((select lang from public.episode_progress where episode_id = '50000000-0000-0000-0000-000000000001'), 'es', '... with the language last chosen');
 select throws_ok($$ select public.save_episode_progress('50000000-0000-0000-0000-000000000001', -1) $$, '22023', null, 'a place is 0 or more');
 
+-- With its length (20261219100000_episode_length.sql), kept by the four-argument save that doesn't send it.
+select is((select duration_ms from public.save_episode_progress('50000000-0000-0000-0000-000000000001', 7000, false, 'es', 1320000)), 1320000, 'the place is kept with the episode''s length');
+select is((select duration_ms from public.save_episode_progress('50000000-0000-0000-0000-000000000001', 8000, false, 'es')), 1320000, '... which a save without it keeps');
+select is((select duration_ms from public.save_episode_progress('50000000-0000-0000-0000-000000000001', 9000, false, 'es', null)), 1320000, '... as does one that does not know it yet');
+select throws_ok($$ select public.save_episode_progress('50000000-0000-0000-0000-000000000001', 10, false, 'es', 0) $$, '22023', null, 'a length is more than 0');
+select throws_ok($$ select public.save_episode_progress('50000000-0000-0000-0000-000000000003', 10, false, 'es', 1000) $$, 'P0002', null, 'a member keeps no place nor length in an episode of an agent they may not see');
+
 -- Another organisation's owner sees none of it and changes none of it.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000c", "role": "authenticated"}';
 select is((select array_agg(name) from public.programs), array['La Radio'], 'another organisation''s owner reads only her own programmes');
 select throws_ok($$ select public.rename_program('40000000-0000-0000-0000-000000000001', 'Mía') $$, 'P0002', null, '... renames none of another organisation''s');
 select throws_ok($$ select public.save_episode_progress('50000000-0000-0000-0000-000000000001', 10) $$, 'P0002', null, '... and keeps no place in its episodes');
+select throws_ok($$ select public.save_episode_progress('50000000-0000-0000-0000-000000000001', 10, false, 'es', 1000) $$, 'P0002', null, '... nor a length');
 
 -- Dani doesn't see Beto's place; she renames the programme and deletes an episode.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000d", "role": "authenticated"}';
