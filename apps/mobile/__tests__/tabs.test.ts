@@ -1,12 +1,12 @@
 import { act, renderHook } from '@testing-library/react-native';
-import { setTabBarHidden, TAB_BAR_HEIGHT, TAB_BAR_MARGIN, tabBarBottom, tabBarShown, tabBarSpace, tabScreenTop, tabStackScreenTop, useTabBarHidden } from '@/lib/tabs';
+import { setTabBarHidden, TAB_BAR_HEIGHT, TAB_BAR_LIFT, TAB_BAR_MARGIN, tabBarBottom, tabBarShown, tabBarSpace, tabScreenTop, tabStackScreenTop, useTabBarHidden } from '@/lib/tabs';
 
 const insets = { top: 47, bottom: 34 };
 const none = { top: 0, bottom: 0 };
 
 describe('the floating bar', () => {
   it('floats over the home indicator, and a little above the edge where there is none', () => {
-    expect(tabBarBottom(insets)).toBe(34);
+    expect(tabBarBottom(insets)).toBe(34 + TAB_BAR_LIFT);
     expect(tabBarBottom(none)).toBe(TAB_BAR_MARGIN);
   });
 

@@ -8,7 +8,9 @@ import { AgentPage } from '@/components/agent/AgentPage';
 import { type SwapHandle, SwapPanes, type SwapSide } from '@/components/agent/SwapPanes';
 import { OtherSideBar } from '@/components/chat/OtherSideBar';
 import { Wallpaper } from '@/components/chat/Wallpaper';
+import { ChatDock } from '@/components/chat/ChatDock';
 import { ChatList } from '@/components/chat/ChatList';
+import { ChatMenu } from '@/components/chat/ChatMenu';
 import { Composer, ReadOnlyComposer } from '@/components/chat/Composer';
 import { MessageView } from '@/components/chat/Message';
 import { ChartLineUp, ChatsCircle, Clock, Icon, MagnifyingGlass } from '@/components/icons';
@@ -114,6 +116,8 @@ export default function Chat() {
   const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFile, stop, loading, error, send, sendVoice, retryTranscript } = useAgentChat(orgId, agentId ?? null, openAt, onWidgets);
   const [actionError, setActionError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
+  // How tall the composer and what floats with it is, for the messages to end above it.
+  const [dock, setDock] = useState(0);
   const jump = useRef<((id: string) => void) | null>(null);
   const { items: routines, reload: reloadRoutines } = useRoutines(orgId, agentId ?? null);
   const palette = usePalette();
@@ -300,90 +304,98 @@ export default function Chat() {
       <Wallpaper />
       {ma.pinnedBar}
       <KeyboardColumn offset={headerHeight}>
-        {searching ? (
-          <ChatSearch
-            messages={messages}
-            onClose={() => setSearching(false)}
-            onPick={(id) => {
-              setSearching(false);
-              setTimeout(() => jump.current?.(id), 300);
-            }}
-          />
-        ) : loading ? (
-          <Loading />
-        ) : messages.length === 0 ? (
-          <View className="flex-1 items-center justify-center px-8">
-            <Image source={g.picture} style={{ width: 120, height: 120 }} resizeMode="contain" />
-            <Text className="mt-3 font-display text-title2 text-ink">{agent.name}</Text>
-            <Text className="mt-1 text-center text-base text-muted">{agentJob(agent)}</Text>
-            <Text className="mt-6 text-center text-footnote text-muted">La ve todo el que tiene acceso a {agent.name}.</Text>
-          </View>
-        ) : (
-          <ChatList
-            messages={messages}
-            me={me}
-            openedAt={openedAt}
-            readByAll={readByAll}
-            extraData={[cardState, reactions, lastId, canTalk, waysIn, quick.controls, stop]}
-            jumpRef={jump}
-            startAt={openAt}
-            renderMessage={(row, ticks) => (
-              <MessageView
-                message={row.message}
-                mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
-                ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
-                showAuthor={row.first}
-                ticks={ticks}
-                unplayed={row.unread}
-                names={names}
-                canDecide={isOwner}
-                onDecide={decide}
-                onUndo={undo}
-                asks={asks}
-                guides={guides}
-                waysIn={waysIn}
-                onRetryTranscript={retryTranscript}
-                routineTitle={row.message.routineId ? routineTitles[row.message.routineId] : null}
-                routineQuestion={!!row.message.routineId && questions.has(row.message.routineId)}
+        {/* The keyboard's room is padding on the column, which a floating child's `bottom` doesn't see: the dock goes by this one, which shrinks. */}
+        <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, paddingBottom: !searching && !loading && messages.length > 0 ? 0 : dock }}>
+            {searching ? (
+              <ChatSearch
+                messages={messages}
+                onClose={() => setSearching(false)}
+                onPick={(id) => {
+                  setSearching(false);
+                  setTimeout(() => jump.current?.(id), 300);
+                }}
+              />
+            ) : loading ? (
+              <Loading />
+            ) : messages.length === 0 ? (
+              <View className="flex-1 items-center justify-center px-8">
+                <Image source={g.picture} style={{ width: 120, height: 120 }} resizeMode="contain" />
+                <Text className="mt-3 font-display text-title2 text-ink">{agent.name}</Text>
+                <Text className="mt-1 text-center text-base text-muted">{agentJob(agent)}</Text>
+                <Text className="mt-6 text-center text-footnote text-muted">La ve todo el que tiene acceso a {agent.name}.</Text>
+              </View>
+            ) : (
+              <ChatList
+                bottomInset={dock}
+                messages={messages}
                 me={me}
-                quickPicks={canTalk && row.message.id === lastId ? quick.controls : undefined}
-                onStop={canTalk && row.message.id === writingReply(messages)?.id ? stop : undefined}
-                {...ma.itemProps(row.message)}
+                openedAt={openedAt}
+                readByAll={readByAll}
+                extraData={[cardState, reactions, lastId, canTalk, waysIn, quick.controls, stop]}
+                jumpRef={jump}
+                startAt={openAt}
+                renderMessage={(row, ticks) => (
+                  <MessageView
+                    message={row.message}
+                    mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
+                    ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
+                    showAuthor={row.first}
+                    ticks={ticks}
+                    unplayed={row.unread}
+                    names={names}
+                    canDecide={isOwner}
+                    onDecide={decide}
+                    onUndo={undo}
+                    asks={asks}
+                    guides={guides}
+                    waysIn={waysIn}
+                    onRetryTranscript={retryTranscript}
+                    routineTitle={row.message.routineId ? routineTitles[row.message.routineId] : null}
+                    routineQuestion={!!row.message.routineId && questions.has(row.message.routineId)}
+                    me={me}
+                    quickPicks={canTalk && row.message.id === lastId ? quick.controls : undefined}
+                    onStop={canTalk && row.message.id === writingReply(messages)?.id ? stop : undefined}
+                    {...ma.itemProps(row.message)}
+                  />
+                )}
               />
             )}
-          />
-        )}
-        <ChatError text={error ?? actionError} />
-        {!desktop && canTalk && overview.photo?.proposal ? (
-          <OtherSideBar
-            testID="widget-proposal-bar"
-            icon={ChartLineUp}
-            lead="Te propone un widget"
-            text={overview.photo.proposal.title}
-            hint="Lo abre para añadirlo o no"
-            onPress={() => swap.current?.go('widgets')}
-          />
-        ) : null}
-        {showPushAsk ? <PushAsk onAnswered={() => setAsked(true)} /> : null}
-        {canTalk ? (
-          <Composer
-            placeholder={quick.pending ? 'Añade algo, o envía lo marcado' : `Escribe a ${agent.name}`}
-            names={names}
-            onSend={quick.send}
-            onVoiceNote={quick.sendVoice}
-            above={ma.above}
-            prefill={ma.prefill}
-            focusKey={ma.focusKey}
-            maxLength={ma.maxLength}
-            onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
-            attaching={ma.sendingFiles}
-            onTyping={typing.say}
-            draftKey={me && orgId && agentId ? draftKey(me, orgId, `agent:${agentId}`) : null}
-            onPassword={asks.offerPassword}
-          />
-        ) : (
-          <ReadOnlyComposer note={owner ? `Pide acceso a ${owner}` : null} />
-        )}
+          </View>
+          <ChatDock onHeight={setDock}>
+            <ChatError text={error ?? actionError} />
+            {!desktop && canTalk && overview.photo?.proposal ? (
+              <OtherSideBar
+                testID="widget-proposal-bar"
+                icon={ChartLineUp}
+                lead="Te propone un widget"
+                text={overview.photo.proposal.title}
+                hint="Lo abre para añadirlo o no"
+                onPress={() => swap.current?.go('widgets')}
+              />
+            ) : null}
+            {showPushAsk ? <PushAsk onAnswered={() => setAsked(true)} /> : null}
+            {canTalk ? (
+              <Composer
+                placeholder={quick.pending ? 'Añade algo, o envía lo marcado' : `Escribe a ${agent.name}`}
+                names={names}
+                onSend={quick.send}
+                onVoiceNote={quick.sendVoice}
+                above={ma.above}
+                prefill={ma.prefill}
+                focusKey={ma.focusKey}
+                maxLength={ma.maxLength}
+                onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
+                attaching={ma.sendingFiles}
+                onTyping={typing.say}
+                draftKey={me && orgId && agentId ? draftKey(me, orgId, `agent:${agentId}`) : null}
+                onPassword={asks.offerPassword}
+              />
+            ) : (
+              <ReadOnlyComposer note={owner ? `Pide acceso a ${owner}` : null} />
+            )}
+          </ChatDock>
+        </View>
       </KeyboardColumn>
       {ma.overlays}
     </ChatAgentContext.Provider>
@@ -450,26 +462,22 @@ export default function Chat() {
                   {waits && !onWidgets ? <View className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-waiting" /> : null}
                 </Pressable>
               )}
-              {onWidgets ? null : (
-                <Pressable accessibilityRole="button" accessibilityLabel="Buscar en el chat" onPress={() => setSearching(true)} hitSlop={6} className="min-h-11 min-w-11 items-center justify-center active:opacity-60">
-                  <Icon icon={MagnifyingGlass} size={22} color={palette.ink} />
-                </Pressable>
-              )}
-              {showClock ? (
-                <Pressable
-                  testID="chat-routines"
-                  accessibilityRole="button"
-                  accessibilityLabel={nextLabel ? `Tareas programadas. La próxima: ${nextLabel}` : 'Tareas programadas'}
-                  accessibilityHint={`Lo que ${agent.name} hace solo, a su hora`}
-                  onPress={() => router.push(`/tareas-programadas/${agent.id}`)}
-                  hitSlop={10}
-                  className="min-h-11 min-w-11 flex-row items-center justify-center px-2.5 active:opacity-60"
-                >
-                  <Icon icon={Clock} size={22} color={nextLabel ? palette.ink : palette.muted} weight={nextLabel ? 'regular' : 'light'} />
-                  {/* On a phone the title needs the room: the filled clock says there is one, and the label reads its hour. */}
-                  {nextLabel && desktop ? <Text className="ml-1 text-footnote font-medium text-ink">{nextLabel}</Text> : null}
-                </Pressable>
-              ) : null}
+              <ChatMenu
+                items={[
+                  {
+                    key: 'search',
+                    title: 'Buscar en el chat',
+                    icon: MagnifyingGlass,
+                    onPress: () => {
+                      if (onWidgets) swap.current?.go('chat');
+                      setSearching(true);
+                    },
+                  },
+                  ...(showClock
+                    ? [{ key: 'routines', title: 'Tareas programadas', subtitle: nextLabel ? `La próxima: ${nextLabel}` : null, icon: Clock, onPress: () => router.push(`/tareas-programadas/${agent.id}`) }]
+                    : []),
+                ]}
+              />
             </View>
           ),
         }}

@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import { decideAction, dictateNote, isMainAgent, undoSettingChange } from '@ghostaff/shared/services';
 import { GroupFace } from '@/components/chat/GroupFace';
 import { Wallpaper } from '@/components/chat/Wallpaper';
+import { ChatDock } from '@/components/chat/ChatDock';
 import { ChatList } from '@/components/chat/ChatList';
 import { Composer } from '@/components/chat/Composer';
 import { MessageView } from '@/components/chat/Message';
@@ -48,6 +49,8 @@ export default function General() {
   const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFile, stop, loadOlder, loading, missing, error, send, sendVoice, retryTranscript } = useGeneralChat(orgId);
   const [actionError, setActionError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
+  // How tall the composer and what floats with it is, for the messages to end above it.
+  const [dock, setDock] = useState(0);
   const myName = members.find((m) => m.userId === me)?.displayName ?? '';
   const typing = useTyping(chatId, me ? { userId: me, name: myName } : null);
   const typingNow = typingLine(typing.others);
@@ -163,70 +166,78 @@ export default function General() {
       />
       {ma.pinnedBar}
       <KeyboardColumn offset={headerHeight}>
-        {searching ? (
-          <ChatSearch
-            messages={messages}
-            onClose={() => setSearching(false)}
-            onPick={(id) => {
-              setSearching(false);
-              setTimeout(() => jump.current?.(id), 300);
-            }}
-          />
-        ) : messages.length === 0 ? (
-          <View className="flex-1 items-center justify-center px-8">
-            <Text className="font-display text-title2 text-ink">Habla con tu equipo</Text>
-            <Text className="mt-2 text-center text-base text-muted">
-              Mándale un audio a quien está en {active?.name ?? 'la empresa'}. Los agentes no contestan aquí, salvo que los menciones con @, pero cada día leen lo que habláis.
-            </Text>
-          </View>
-        ) : (
-          <ChatList
-            messages={messages}
-            me={me}
-            openedAt={openedAt}
-            readByAll={readByAll}
-            extraData={[cardState, reactions, stop]}
-            jumpRef={jump}
-            onReachStart={loadOlder}
-            renderMessage={(row, ticks) => (
-              <MessageView
-                message={row.message}
-                mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
-                ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
-                showAuthor={row.first}
-                ticks={ticks}
-                unplayed={row.unread}
-                names={shown}
-                canDecide={isOwner}
-                onDecide={decide}
-                onUndo={undo}
-                asks={asks}
-                guides={guides}
-                onRetryTranscript={retryTranscript}
+        {/* The keyboard's room is padding on the column, which a floating child's `bottom` doesn't see: the dock goes by this one, which shrinks. */}
+        <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, paddingBottom: !searching && messages.length > 0 ? 0 : dock }}>
+            {searching ? (
+              <ChatSearch
+                messages={messages}
+                onClose={() => setSearching(false)}
+                onPick={(id) => {
+                  setSearching(false);
+                  setTimeout(() => jump.current?.(id), 300);
+                }}
+              />
+            ) : messages.length === 0 ? (
+              <View className="flex-1 items-center justify-center px-8">
+                <Text className="font-display text-title2 text-ink">Habla con tu equipo</Text>
+                <Text className="mt-2 text-center text-base text-muted">
+                  Mándale un audio a quien está en {active?.name ?? 'la empresa'}. Los agentes no contestan aquí, salvo que los menciones con @, pero cada día leen lo que habláis.
+                </Text>
+              </View>
+            ) : (
+              <ChatList
+                bottomInset={dock}
+                messages={messages}
                 me={me}
-                transcript="none"
-                onStop={row.message.id === writingReply(messages)?.id ? stop : undefined}
-                {...ma.itemProps(row.message)}
+                openedAt={openedAt}
+                readByAll={readByAll}
+                extraData={[cardState, reactions, stop]}
+                jumpRef={jump}
+                onReachStart={loadOlder}
+                renderMessage={(row, ticks) => (
+                  <MessageView
+                    message={row.message}
+                    mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
+                    ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
+                    showAuthor={row.first}
+                    ticks={ticks}
+                    unplayed={row.unread}
+                    names={shown}
+                    canDecide={isOwner}
+                    onDecide={decide}
+                    onUndo={undo}
+                    asks={asks}
+                    guides={guides}
+                    onRetryTranscript={retryTranscript}
+                    me={me}
+                    transcript="none"
+                    onStop={row.message.id === writingReply(messages)?.id ? stop : undefined}
+                    {...ma.itemProps(row.message)}
+                  />
+                )}
               />
             )}
-          />
-        )}
-        <ChatError text={error ?? actionError} />
-        <Composer
-          placeholder="Mensaje"
-          names={names}
-          onSend={ma.send}
-          onVoiceNote={ma.sendVoice}
-          above={ma.above}
-          prefill={ma.prefill}
-          focusKey={ma.focusKey}
-          maxLength={ma.maxLength}
-          onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
-          attaching={ma.sendingFiles}
-          onTyping={typing.say}
-          draftKey={me && orgId ? draftKey(me, orgId, 'general') : null}
-          onPassword={asks.offerPassword}
-        />
+          </View>
+          <ChatDock onHeight={setDock}>
+            <ChatError text={error ?? actionError} />
+            <Composer
+              placeholder="Mensaje"
+              names={names}
+              onSend={ma.send}
+              onVoiceNote={ma.sendVoice}
+              above={ma.above}
+              prefill={ma.prefill}
+              focusKey={ma.focusKey}
+              maxLength={ma.maxLength}
+              onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
+              attaching={ma.sendingFiles}
+              onTyping={typing.say}
+              draftKey={me && orgId ? draftKey(me, orgId, 'general') : null}
+              onPassword={asks.offerPassword}
+            />
+          </ChatDock>
+        </View>
       </KeyboardColumn>
       {ma.overlays}
     </View>

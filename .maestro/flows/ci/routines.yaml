@@ -47,10 +47,16 @@ name: An owner gives Dirección a routine from the clock on her chat
     id: "agent-secretaria"
 - extendedWaitUntil:
     visible:
-      id: "chat-routines"
+      id: "chat-menu"
     timeout: 20000
 - tapOn:
-    id: "chat-routines"
+    id: "chat-menu"
+- extendedWaitUntil:
+    visible:
+      id: "chat-menu-routines"
+    timeout: 5000
+- tapOn:
+    id: "chat-menu-routines"
 - extendedWaitUntil:
     visible: "Repasos del equipo"
     timeout: 20000
@@ -83,8 +89,14 @@ name: An owner gives Dirección a routine from the clock on her chat
     visible: "Dime qué decisiones me esperan hoy"
     timeout: 20000
 - assertVisible: "De lunes a viernes, 9:00"
-# Back on the chat, the clock says when the next one fires: the daily review's or this one's.
+# Back on the chat, its menu says when the next one fires: the daily review's or this one's.
 - back
+- extendedWaitUntil:
+    visible:
+      id: "chat-menu"
+    timeout: 15000
+- tapOn:
+    id: "chat-menu"
 - extendedWaitUntil:
     visible: ".*(8:30|9:00|9:30)"
     timeout: 15000

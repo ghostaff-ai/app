@@ -292,7 +292,7 @@ export function Composer({
   const lockedUnderFinger = mode === 'locked' && fingerDown;
   const showHolding = mode === 'holding' || lockedUnderFinger;
   return (
-    <View testID="composer" className="px-2 pt-2" style={{ paddingBottom: Math.max(10, insets.bottom) }}>
+    <View testID="composer" className="px-2 pt-2" style={{ paddingBottom: Math.max(12, insets.bottom + 8) }}>
       {suggestions.length > 0 ? (
         <View className="mb-2 flex-row flex-wrap gap-2 px-1" accessibilityLabel="Mencionar a">
           {suggestions.map((n) => (

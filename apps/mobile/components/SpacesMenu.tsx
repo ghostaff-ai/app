@@ -64,7 +64,7 @@ export function SpacesMenu({ open, onClose, place }: { open: boolean; onClose: (
   );
 }
 
-/** The space's logo with its arrow, at the top right of a main screen: opens the menu under itself. */
+/** The space's logo with its arrow on its left, at the top right of a main screen: opens the menu under itself. */
 export function SpaceButton() {
   const c = usePalette();
   const { active } = useActiveOrg();
@@ -87,10 +87,10 @@ export function SpaceButton() {
         hitSlop={6}
         className="min-h-11 flex-row items-center active:opacity-60"
       >
-        <SpaceAvatar space={active} size={36} />
-        <View className="ml-1.5">
+        <View className="mr-1.5">
           <Icon icon={CaretDown} size={14} color={c.muted} weight="bold" />
         </View>
+        <SpaceAvatar space={active} size={36} />
       </Pressable>
       <SpacesMenu open={open} onClose={() => setOpen(false)} place={place} />
     </>
