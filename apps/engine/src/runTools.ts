@@ -20,6 +20,7 @@
 // agent's row instead of an approval each time.
 
 import { ciTools, mayStartCi } from './ci';
+import { coverLines, coverTools } from './covers';
 import { imageLines, runImageTools } from './images';
 import { Refusal } from './connections';
 import type { ChatAgent, ChatDeps } from './chat';
@@ -112,8 +113,10 @@ async function toolsOfRun(chat: ChatDeps, deps: JobDeps, run: RunRecord, agent: 
       : NO_TOOLS;
   // Images (agent-images.md): a generated one is handed over as a file, so only to a runner that takes files.
   const images = chat.images && files ? runImageTools(chat.images, agent, run.id) : NO_TOOLS;
-  const tools = mergeAll(accounts, waits ? waitTools(waits, agent.id, repos.map((r) => r.repo), nowOf, madridDayStart) : NO_TOOLS, ci, images);
-  if (!accountsRead && !waits && !ci.specs.length && !images.specs.length) throw new Error('the run’s tools could not be read');
+  // Its programmes' covers (covers.ts): a run publishes episodes through its outbox, and sets a cover here.
+  const covers = chat.covers ? coverTools(chat.covers, agent) : NO_TOOLS;
+  const tools = mergeAll(accounts, waits ? waitTools(waits, agent.id, repos.map((r) => r.repo), nowOf, madridDayStart) : NO_TOOLS, ci, images, covers);
+  if (!accountsRead && !waits && !ci.specs.length && !images.specs.length && !covers.specs.length) throw new Error('the run’s tools could not be read');
   if (accountsRead && reposRead) kept.set(key, { tools, at: now });
   return tools;
 }
@@ -187,6 +190,7 @@ export async function runToolsLine(chat: ChatDeps, agent: ChatAgent, waits = fal
     log.error('engine.run.tools.read.failed', { error: nameOnly(e) });
   }
   const images = chat.images ? `${imageLines().join(' ')} La imagen generada te llega como archivo (\`mcp__ghostaff__generar_imagen\`); un collage lo haces tú con chromium, como dice el skill \`diseno\`.` : null;
-  const lines = [accounts, waits ? WAIT_LINE : null, ci, images].filter((l): l is string => l !== null);
+  const covers = chat.covers ? `${coverLines().join(' ')} (\`mcp__ghostaff__poner_portada\`; la imagen se pone en tu chat copiándola a ~/outbox/, y en un trabajo la pides en \`por-decidir/\` con el mismo \`medios\`.)` : null;
+  const lines = [accounts, waits ? WAIT_LINE : null, ci, images, covers].filter((l): l is string => l !== null);
   return lines.length ? lines.join('\n') : null;
 }

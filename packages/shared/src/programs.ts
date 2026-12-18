@@ -37,6 +37,8 @@ export interface Program {
   agent: { name: string; ghost: string } | null;
   name: string;
   description: string | null;
+  /** The cover's path in the «documents» bucket, an image its agent posted; null until it has one (agent-images.md). */
+  cover: string | null;
   /** Newest first. */
   episodes: Episode[];
 }

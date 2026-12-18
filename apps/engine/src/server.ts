@@ -76,6 +76,7 @@ import { supabaseImportStore } from './importNotes';
 import { supabaseVoiceNoteStore } from './voiceNotes';
 import { supabaseRunOutboxStore } from './runOutbox';
 import { supabaseEpisodeStore } from './episodes';
+import { ownImageLinks, supabaseCoverStore } from './covers';
 import { OPENAI_IMAGE_MODEL, supabaseImageStore } from './images';
 import { imapSenderMail, type MailboxDeps, mailboxTools, supabaseMailboxStore } from './mailboxes';
 import { type MyInvestorDeps, myInvestorTools, supabaseMailSourceStore } from './myInvestorTools';
@@ -298,6 +299,8 @@ const runner: RunnerDeps | undefined = runnerIdentity
 const runOutbox = supabaseRunOutboxStore(admin, { afterAgentWrite });
 // The programmes agents publish (episodes.ts, escuchar.md): from a run's outbox and from the chat's tool.
 const episodes = supabaseEpisodeStore(admin, { afterAgentWrite });
+// Programmes' covers (covers.ts): set by their agent, and an agent's own image on a decision's card.
+const covers = supabaseCoverStore(admin);
 // The organisation's mailboxes (mailboxes.ts): a laptop's engine may also reach a local test server.
 const local = isLocalEngine(publicUrl);
 const mailboxes: MailboxDeps = {
@@ -425,6 +428,7 @@ const chatDeps: ChatDeps = {
   // Each agent's collections (collections.ts), the same way.
   collections: { store: recordSync.store, memberName },
   episodes,
+  covers,
   // Generated images (images.ts, agent-images.md): Google's model as the organisation, or its own OpenAI key.
   images: {
     store: supabaseImageStore(
@@ -661,7 +665,7 @@ const app = createApp({
   voice: supabaseVoiceNoteStore(admin),
   imports: supabaseImportStore(admin),
   files: fileStore,
-  cardMedia: { asPerson, cloud },
+  cardMedia: { asPerson, cloud, ownImage: ownImageLinks(covers) },
   avatars: supabaseAvatarStore(admin),
   logos: logoStore,
   photoRecord: (orgId) => recordRepoOf(recordSync, orgId),

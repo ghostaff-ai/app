@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bucketObject, faceOf, mediaFrom, playableMedia } from '../src';
+import { bucketObject, faceOf, mediaFrom, ownImageName, playableMedia } from '../src';
 import { decisionGuide, decisionProblems, readDecision, writeDecision } from '../src/record';
 
 describe('mediaFrom', () => {
@@ -14,6 +14,13 @@ describe('mediaFrom', () => {
     for (const a of ['https://evil.com/www.instagram.com/reel/DfqkDKXRWe5/', 'https://www.instagram.com.evil.com/reel/DfqkDKXRWe5/', 'http://www.instagram.com/reel/DfqkDKXRWe5/', 'https://www.instagram.com/ordago/', 'gs://b/x.mp4', 'gs://bucket/x.pdf', 'file:///x.mp4', 'javascript:alert(1)']) {
       expect(() => mediaFrom(a), a).toThrow();
     }
+  });
+
+  it('reads an image of the card’s agent by its name, and refuses one that is not an image or has a folder', () => {
+    expect(mediaFrom('imagen:Portada La Mesa.png')).toEqual({ kind: 'image', url: 'imagen:Portada La Mesa.png' });
+    expect(ownImageName('imagen:Portada La Mesa.png')).toBe('Portada La Mesa.png');
+    for (const a of ['imagen:guion.pdf', 'imagen:a/b.png', 'imagen:', 'imagen:x.mp4']) expect(() => mediaFrom(a), a).toThrow(/imagen:/);
+    expect(ownImageName('gs://b/a.png')).toBeNull();
   });
 
   it('splits a bucket address, keeping the object as it is', () => {

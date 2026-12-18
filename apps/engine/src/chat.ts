@@ -51,6 +51,7 @@ import { PHOTO_WRITE, type PhotoDeps, photoLines, photoTools } from './photo';
 import { type AutonomyStore, levelOf, readAutonomy } from './autonomy';
 import { type TrayDeps, trayLines, trayTools } from './trays';
 import { type EpisodeStore, episodeLines, episodeTools } from './episodes';
+import { type CoverStore, coverLines, coverTools } from './covers';
 import { type ImageDeps, imageLines, imageTools } from './images';
 import { type CollectionDeps, collectionLines, collectionTools } from './collections';
 import { givenByPerson, READ_LINK } from './links';
@@ -334,6 +335,8 @@ export interface ChatDeps {
   episodes?: EpisodeStore;
   /** Generated images (images.ts, agent-images.md): the cap, the makers, the chat. */
   images?: ImageDeps;
+  /** Programmes' covers (covers.ts, agent-images.md slice 3): with episodes, an agent sets its programme's cover. */
+  covers?: CoverStore;
   /** How much each agent decides alone, as an owner chose (autonomy.ts): told in its chat turns and its runs. */
   autonomy?: AutonomyStore;
   /** Reading a link someone pastes (links.ts); without it agents cannot. */
@@ -599,6 +602,8 @@ export function systemPrompt(
     collections?: boolean;
     /** It may publish episodes (episodes.ts). */
     episodes?: boolean;
+    /** It sets its programmes' covers (covers.ts). */
+    covers?: boolean;
     /** It may generate images (images.ts). */
     images?: boolean;
     /** The organisation's memory as `companyMemoryLines` gives it (memory.ts); near the end, so the rest stays cached when it changes. */
@@ -659,6 +664,7 @@ export function systemPrompt(
     ...(opts.trays ? trayLines() : []),
     ...(opts.collections ? collectionLines() : []),
     ...(opts.episodes ? episodeLines() : []),
+    ...(opts.covers ? coverLines() : []),
     ...(opts.images ? imageLines() : []),
     'No inventes datos de la organización. Si no sabes algo, pregúntalo.',
     opts.canDecide
@@ -1477,6 +1483,8 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     }
     // Its programmes in Escuchar (escuchar.md): it publishes audios already in its chat as an episode.
     if (deps.episodes) mine = mergeTools(mine, episodeTools(deps.episodes, who));
+    const covers = !!deps.episodes && !!deps.covers;
+    if (deps.episodes && deps.covers) mine = mergeTools(mine, coverTools(deps.covers, who));
     // Images (agent-images.md): one generated lands in this conversation as the agent's picture.
     const images = !!deps.images && !!thread;
     if (deps.images && thread) mine = mergeTools(mine, imageTools(deps.images, who, thread.id));
@@ -1504,6 +1512,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       trays,
       collections,
       episodes: !!deps.episodes,
+      covers,
       images,
       autonomy: await readAutonomy(deps.autonomy, who.id),
       quick: interviewing,
