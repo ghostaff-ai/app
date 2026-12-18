@@ -304,95 +304,98 @@ export default function Chat() {
       <Wallpaper />
       {ma.pinnedBar}
       <KeyboardColumn offset={headerHeight}>
-        <View style={{ flex: 1, paddingBottom: !searching && !loading && messages.length > 0 ? 0 : dock }}>
-          {searching ? (
-            <ChatSearch
-              messages={messages}
-              onClose={() => setSearching(false)}
-              onPick={(id) => {
-                setSearching(false);
-                setTimeout(() => jump.current?.(id), 300);
-              }}
-            />
-          ) : loading ? (
-            <Loading />
-          ) : messages.length === 0 ? (
-            <View className="flex-1 items-center justify-center px-8">
-              <Image source={g.picture} style={{ width: 120, height: 120 }} resizeMode="contain" />
-              <Text className="mt-3 font-display text-title2 text-ink">{agent.name}</Text>
-              <Text className="mt-1 text-center text-base text-muted">{agentJob(agent)}</Text>
-              <Text className="mt-6 text-center text-footnote text-muted">La ve todo el que tiene acceso a {agent.name}.</Text>
-            </View>
-          ) : (
-            <ChatList
-              bottomInset={dock}
-              messages={messages}
-              me={me}
-              openedAt={openedAt}
-              readByAll={readByAll}
-              extraData={[cardState, reactions, lastId, canTalk, waysIn, quick.controls, stop]}
-              jumpRef={jump}
-              startAt={openAt}
-              renderMessage={(row, ticks) => (
-                <MessageView
-                  message={row.message}
-                  mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
-                  ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
-                  showAuthor={row.first}
-                  ticks={ticks}
-                  unplayed={row.unread}
-                  names={names}
-                  canDecide={isOwner}
-                  onDecide={decide}
-                  onUndo={undo}
-                  asks={asks}
-                  guides={guides}
-                  waysIn={waysIn}
-                  onRetryTranscript={retryTranscript}
-                  routineTitle={row.message.routineId ? routineTitles[row.message.routineId] : null}
-                  routineQuestion={!!row.message.routineId && questions.has(row.message.routineId)}
-                  me={me}
-                  quickPicks={canTalk && row.message.id === lastId ? quick.controls : undefined}
-                  onStop={canTalk && row.message.id === writingReply(messages)?.id ? stop : undefined}
-                  {...ma.itemProps(row.message)}
-                />
-              )}
-            />
-          )}
+        {/* The keyboard's room is padding on the column, which a floating child's `bottom` doesn't see: the dock goes by this one, which shrinks. */}
+        <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, paddingBottom: !searching && !loading && messages.length > 0 ? 0 : dock }}>
+            {searching ? (
+              <ChatSearch
+                messages={messages}
+                onClose={() => setSearching(false)}
+                onPick={(id) => {
+                  setSearching(false);
+                  setTimeout(() => jump.current?.(id), 300);
+                }}
+              />
+            ) : loading ? (
+              <Loading />
+            ) : messages.length === 0 ? (
+              <View className="flex-1 items-center justify-center px-8">
+                <Image source={g.picture} style={{ width: 120, height: 120 }} resizeMode="contain" />
+                <Text className="mt-3 font-display text-title2 text-ink">{agent.name}</Text>
+                <Text className="mt-1 text-center text-base text-muted">{agentJob(agent)}</Text>
+                <Text className="mt-6 text-center text-footnote text-muted">La ve todo el que tiene acceso a {agent.name}.</Text>
+              </View>
+            ) : (
+              <ChatList
+                bottomInset={dock}
+                messages={messages}
+                me={me}
+                openedAt={openedAt}
+                readByAll={readByAll}
+                extraData={[cardState, reactions, lastId, canTalk, waysIn, quick.controls, stop]}
+                jumpRef={jump}
+                startAt={openAt}
+                renderMessage={(row, ticks) => (
+                  <MessageView
+                    message={row.message}
+                    mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
+                    ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
+                    showAuthor={row.first}
+                    ticks={ticks}
+                    unplayed={row.unread}
+                    names={names}
+                    canDecide={isOwner}
+                    onDecide={decide}
+                    onUndo={undo}
+                    asks={asks}
+                    guides={guides}
+                    waysIn={waysIn}
+                    onRetryTranscript={retryTranscript}
+                    routineTitle={row.message.routineId ? routineTitles[row.message.routineId] : null}
+                    routineQuestion={!!row.message.routineId && questions.has(row.message.routineId)}
+                    me={me}
+                    quickPicks={canTalk && row.message.id === lastId ? quick.controls : undefined}
+                    onStop={canTalk && row.message.id === writingReply(messages)?.id ? stop : undefined}
+                    {...ma.itemProps(row.message)}
+                  />
+                )}
+              />
+            )}
+          </View>
+          <ChatDock onHeight={setDock}>
+            <ChatError text={error ?? actionError} />
+            {!desktop && canTalk && overview.photo?.proposal ? (
+              <OtherSideBar
+                testID="widget-proposal-bar"
+                icon={ChartLineUp}
+                lead="Te propone un widget"
+                text={overview.photo.proposal.title}
+                hint="Lo abre para añadirlo o no"
+                onPress={() => swap.current?.go('widgets')}
+              />
+            ) : null}
+            {showPushAsk ? <PushAsk onAnswered={() => setAsked(true)} /> : null}
+            {canTalk ? (
+              <Composer
+                placeholder={quick.pending ? 'Añade algo, o envía lo marcado' : `Escribe a ${agent.name}`}
+                names={names}
+                onSend={quick.send}
+                onVoiceNote={quick.sendVoice}
+                above={ma.above}
+                prefill={ma.prefill}
+                focusKey={ma.focusKey}
+                maxLength={ma.maxLength}
+                onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
+                attaching={ma.sendingFiles}
+                onTyping={typing.say}
+                draftKey={me && orgId && agentId ? draftKey(me, orgId, `agent:${agentId}`) : null}
+                onPassword={asks.offerPassword}
+              />
+            ) : (
+              <ReadOnlyComposer note={owner ? `Pide acceso a ${owner}` : null} />
+            )}
+          </ChatDock>
         </View>
-        <ChatDock onHeight={setDock}>
-          <ChatError text={error ?? actionError} />
-          {!desktop && canTalk && overview.photo?.proposal ? (
-            <OtherSideBar
-              testID="widget-proposal-bar"
-              icon={ChartLineUp}
-              lead="Te propone un widget"
-              text={overview.photo.proposal.title}
-              hint="Lo abre para añadirlo o no"
-              onPress={() => swap.current?.go('widgets')}
-            />
-          ) : null}
-          {showPushAsk ? <PushAsk onAnswered={() => setAsked(true)} /> : null}
-          {canTalk ? (
-            <Composer
-              placeholder={quick.pending ? 'Añade algo, o envía lo marcado' : `Escribe a ${agent.name}`}
-              names={names}
-              onSend={quick.send}
-              onVoiceNote={quick.sendVoice}
-              above={ma.above}
-              prefill={ma.prefill}
-              focusKey={ma.focusKey}
-              maxLength={ma.maxLength}
-              onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
-              attaching={ma.sendingFiles}
-              onTyping={typing.say}
-              draftKey={me && orgId && agentId ? draftKey(me, orgId, `agent:${agentId}`) : null}
-              onPassword={asks.offerPassword}
-            />
-          ) : (
-            <ReadOnlyComposer note={owner ? `Pide acceso a ${owner}` : null} />
-          )}
-        </ChatDock>
       </KeyboardColumn>
       {ma.overlays}
     </ChatAgentContext.Provider>
