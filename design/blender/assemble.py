@@ -94,11 +94,13 @@ AGENTS = {
     'creator': {
         'arms': [(0, 0), (0, 0)],
         'props': [
-            ('put', 'bun', {'size': 0.24, 'at': (0.0, 0.04, 1.0), 'turn': (0, 0, 0)}),
+            # as on Secretaría (Drive ghosts/4-app/secretaria.png): on the crown's
+            # slope to the ghost's left, leaning out with it
+            ('perch', 'bun', {'size': 0.27, 'toward': (0.55, 0.12, 1.0), 'sink': 0.3}),
             # drooping to one side, its band hugging the crown above the eyes
             ('cap', 'beret', {'size': 0.5, 'at': (0.03, 0.04), 'bottom': 0.80, 'turn': (0, -8, 0), 'spin': 90}),
-            ('ears', 'headphones', {'size': 0.8, 'at': 0.70}),
-            ('wear', 'collar-tie', {'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006}),
+            ('ears', 'headphones', {'size': 0.55, 'at': 0.70}),
+            ('wear', 'collar-tie', {'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006, 'tie': 2.5}),
             ('wear', 'scarf', {'top': 0.6, 'fit': 1.0, 'sz': 0.8, 'ring': 0.4, 'hug': 0.006}),
             ('wear', 'jacket', {'top': 0.62, 'fit': 1.08, 'sz': 1.0, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'sleeves': 0.3}),
         ],
@@ -288,12 +290,13 @@ def sm_array(a, b, x):
     return t * t * (3 - 2 * t)
 
 
-def hug(o, body, centre, axis, gap=0.006, keep=1.0, smooth=2, nth=72, nt=40):
+def hug(o, body, centre, axis, gap=0.006, keep=1.0, smooth=2, nth=72, nt=40, depth=1.0):
     """Wrap a worn part round the body. In cylinder coordinates about the line
     through `centre` along `axis`, every point keeps its angle, its height and
     its depth within the part, and the part's inner face moves onto the body's
     surface plus `gap`. `keep` (a number, or a function of the points) says how
-    much each point follows: 0 leaves it where it is."""
+    much each point follows: 0 leaves it where it is. `depth` (likewise) scales
+    each point's depth within the part."""
     from mathutils.bvhtree import BVHTree
     tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
     c = np.array(centre, float)
@@ -349,9 +352,23 @@ def hug(o, body, centre, axis, gap=0.006, keep=1.0, smooth=2, nth=72, nt=40):
                  np.vstack([g[:1], g[:-1]]) + np.vstack([g[1:], g[-1:]])) / 5
         return g
 
-    shift = soften(fill(surf)) + gap - soften(fill(inner))
+    inner = soften(fill(inner))
+    shift = soften(fill(surf)) + gap - inner
+    # read between bin centres: a whole bin moving as one leaves steps (2026-12-18)
+    tf = np.clip((t - t0) / (t1 - t0 + 1e-9) * nt - 0.5, 0, nt - 1)
+    hf = (th + np.pi) / (2 * np.pi) * nth - 0.5
+    i0 = np.minimum(np.floor(tf).astype(int), nt - 2) if nt > 1 else np.zeros(len(tf), int)
+    j0 = np.floor(hf).astype(int)
+    u, v = tf - i0, hf - j0
+    j0, j1 = j0 % nth, (j0 + 1) % nth
+    move = ((1 - u) * ((1 - v) * shift[i0, j0] + v * shift[i0, j1]) +
+            u * ((1 - v) * shift[i0 + 1, j0] + v * shift[i0 + 1, j1]))
     k = keep(co) if callable(keep) else keep
-    nr = np.maximum(r + shift[ti, hi] * k, 1e-4)
+    # depth within the part, scaled (a paper-thin tie made thicker)
+    deep = depth(co) if callable(depth) else depth
+    base = r - ((1 - u) * ((1 - v) * inner[i0, j0] + v * inner[i0, j1]) +
+                u * ((1 - v) * inner[i0 + 1, j0] + v * inner[i0 + 1, j1]))
+    nr = np.maximum(r + (move + base * (deep - 1)) * k, 1e-4)
     co = c + ax * t[:, None] + (np.cos(th) * nr)[:, None] * e1 + (np.sin(th) * nr)[:, None] * e2
     me.vertices.foreach_set('co', co.ravel())
     me.update()
@@ -401,6 +418,21 @@ def ears(o, body, size, at):
     co[:, 2] += np.where(co[:, 2] > top - 0.05, (1 - k) * (top - co[:, 2]) * w, 0)
     o.data.vertices.foreach_set('co', co.ravel())
     o.data.update()
+
+
+def perch(o, body, size, toward, sink):
+    """Sit a small thing on the head where a line from the head's middle in
+    direction `toward` meets the surface, standing along the surface there,
+    sunk into it by `sink` of its height."""
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    c = Vector(body_axis(body, 0.72))
+    d = Vector(toward).normalized()
+    hit, n, _, _ = tree.ray_cast(c + d * 2, -d, 2)
+    o.data.transform(Matrix.Scale(size, 4))
+    lo, hi = bounds([o])
+    o.data.transform(Matrix.Translation((0, 0, -lo.z - sink * (hi.z - lo.z))))
+    o.data.transform(Matrix.Translation(hit) @ n.to_track_quat('Z', 'Y').to_matrix().to_4x4())
 
 
 def split_sleeves(p, g, lim):
@@ -500,11 +532,16 @@ def build(src, name):
             wear(p, body, o['top'], o['fit'], o.get('sz', 1.0), o.get('ring', 0.18), o.get('height'))
             bpy.context.view_layer.update()
             if 'hug' in o:
-                hug(p, body, body_axis(body, 0.5), (0, 0, 1), gap=o['hug'], smooth=o.get('smooth', 2))
+                # a tie hanging below the collar is a thin sheet: made `tie` times deeper
+                below = o['top'] - 0.07
+                deep = (lambda c, k=o['tie']: 1 + (k - 1) * sm_array(below, below - 0.03, c[:, 2])) if 'tie' in o else 1.0
+                hug(p, body, body_axis(body, 0.5), (0, 0, 1), gap=o['hug'], smooth=o.get('smooth', 2), depth=deep)
                 if 'sleeves' in o:
                     split_sleeves(p, g, o['sleeves'])
             else:
                 print('pushed', pname, push_out(p, body))
+        elif kind == 'perch':
+            perch(p, body, o['size'], o['toward'], o['sink'])
         elif kind == 'cap':
             cap(p, body, o['size'], o['at'], o['bottom'], o['turn'], o['spin'])
         elif kind == 'ears':

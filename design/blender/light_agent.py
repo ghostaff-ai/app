@@ -36,6 +36,8 @@ CUT_ONLY = {'collar-tie': 20000, 'scarf': 20000, 'jacket': 20000, 'beret': 20000
 # taken from the light assembly: cut first, too few points are pushed onto the
 # body and it shows through.
 NO_SHELL = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R'}
+# Parts cut from one: their shared open edge is kept point for point.
+KEEP_EDGES = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R'}
 # Tripo paints highlights into the base ghost's colour, one with a hard edge
 # across the head that reads as a line (Álvaro, 2026-12-18): smoothed away.
 SOFTEN = {'body'}
@@ -83,10 +85,25 @@ for high in parts:
         m = low.modifiers.new('cut', 'DECIMATE')
         m.ratio = tris / n
         m.use_collapse_triangulate = True
+        if name in KEEP_EDGES:
+            # the open edge where a sleeve meets its jacket stays exactly as it
+            # was on both, or the two cuts leave a crack between them
+            bm = bmesh.new()
+            bm.from_mesh(low.data)
+            edge = [v.index for v in bm.verts if v.is_boundary]
+            bm.free()
+            vg = low.vertex_groups.new(name='edge')
+            vg.add(edge, 1.0, 'REPLACE')
+            m.vertex_group = 'edge'
+            m.invert_vertex_group = True
+            m.vertex_group_factor = 1000
         bpy.ops.object.modifier_apply(modifier='cut')
     low.name = name + '-light'
     if name in CUT_ONLY:
         for slot in low.material_slots:
+            # both sides drawn: a few of Tripo's faces point inward, and the app
+            # would show holes there (Álvaro saw the ghost through the beret)
+            slot.material.use_backface_culling = False
             for node in slot.material.node_tree.nodes:
                 if node.type == 'TEX_IMAGE' and node.image and node.image.size[0] > tex:
                     node.image.scale(tex, tex * node.image.size[1] // node.image.size[0])

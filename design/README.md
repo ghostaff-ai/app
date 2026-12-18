@@ -217,7 +217,7 @@ cut after fitting, or the body shows through.
 ```bash
 O=<originals>; F=<fine dir>; L=<light dir>
 ASSEMBLE_DRACO=0 ASSEMBLE_OUT=$F ASSEMBLE_BODY_TRIS=99000000 ASSEMBLE_ARM_TRIS=99000000 ASSEMBLE_PROP_TRIS=99000000 blender -b -P design/blender/assemble.py -- $O creator
-ASSEMBLE_DRACO=0 ASSEMBLE_OUT=$L ASSEMBLE_BODY_TRIS=8000 ASSEMBLE_ARM_TRIS=1200 ASSEMBLE_PROP_TRIS=3000 ASSEMBLE_PROP_TRIS_EACH=jacket:12000,scarf:8000,collar-tie:8000,headphones:5000 blender -b -P design/blender/assemble.py -- $O creator
+ASSEMBLE_DRACO=0 ASSEMBLE_OUT=$L ASSEMBLE_BODY_TRIS=8000 ASSEMBLE_ARM_TRIS=1200 ASSEMBLE_PROP_TRIS=3000 ASSEMBLE_PROP_TRIS_EACH=jacket:12000,scarf:8000,collar-tie:8000,headphones:5000,beret:6000 blender -b -P design/blender/assemble.py -- $O creator
 blender -b -P design/blender/light_agent.py -- $F/creator.glb <out.glb> $L/creator.glb
 COMPARE_REF_AS_IS=1 COMPARE_ONLY=body,arm_L,arm_R,beret blender -b -P design/blender/compare.py -- <dir> $F/creator.glb light=<out.glb>
 ```
@@ -247,3 +247,12 @@ awkward line on its head, like a reflection.
 
 Same three commands as round 2. Result: base 0.9 MB, jacket with sleeves 1.1 MB,
 other parts 0.2-0.4 MB.
+
+Then, after Álvaro's look: `hug` reads its grid between bin centres (a whole bin
+moving as one left the jacket and the beret's band stepped); the jacket and its
+sleeves keep their shared open edge through the cut (`KEEP_EDGES`), so no crack;
+the tie is 2.5 times deeper; worn parts kept with Tripo's picture are drawn from
+both sides (inward faces showed as holes in the beret); the headphones are smaller
+(0.55); the bun sits as on Secretaría (`perch`). The light assembly takes
+`beret:6000`. Run the fine assembly alone with `TMPDIR` on disk: two at once
+filled `/tmp` and the export silently dropped every picture.
