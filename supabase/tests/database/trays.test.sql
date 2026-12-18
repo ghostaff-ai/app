@@ -4,7 +4,7 @@
 -- it; and only the engine writes the rows. In a tray where each person answers for themselves
 -- (20261219000000_tray_answers_per_person.sql) all of that holds per person.
 begin;
-select plan(48);
+select plan(51);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -229,6 +229,8 @@ select throws_ok(
   $$ insert into public.tray_item_answers (org_id, tray_item_id, agent_id, answer, answered_by)
      values ('10000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000006', '30000000-0000-0000-0000-000000000001', 'visto', '00000000-0000-0000-0000-00000000000b') $$,
   '42501', null, '... nor writes a row');
+select throws_ok($$ update public.tray_item_answers set answer = 'comentar' $$, '42501', null, '... nor changes one');
+select throws_ok($$ delete from public.tray_item_answers $$, '42501', null, '... nor deletes one');
 
 -- Another organisation sees none of it and answers none of it.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000c", "role": "authenticated"}';
@@ -240,6 +242,14 @@ select throws_ok(
   $$ select public.answer_tray_item('50000000-0000-0000-0000-000000000006', 'visto') $$,
   'P0002', 'tray item not found', '... and answers none of its items');
 reset role;
+
+-- The view's `select i.*` is frozen when it is made: a column added to tray_items later must be added to it too.
+select is(
+  (select array_agg(column_name::text order by ordinal_position) from information_schema.columns
+   where table_schema = 'public' and table_name = 'my_waiting_tray_items'),
+  (select array_agg(column_name::text order by ordinal_position) from information_schema.columns
+   where table_schema = 'public' and table_name = 'tray_items'),
+  'what waits for a person has every column of tray_items, in order');
 
 select * from finish();
 rollback;
