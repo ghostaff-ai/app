@@ -55,8 +55,8 @@ export interface Track {
   title: string;
   /** Under the title: «La Mesa · Productor», «Nota de voz · Ana». */
   subtitle: string;
-  /** What the cover says, on `coverColour`. */
-  coverName: string;
+  /** The programme's cover picture in the «documents» bucket, else none: headphones on `coverColour`. */
+  coverPath?: string | null;
   coverColour: string;
   /** Until the audio knows its own. */
   durationMs: number | null;
@@ -159,7 +159,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const { time, duration } = now.current;
     const atEnd = heardNow || (duration > 0 && time >= duration - 0.5);
     if (t.episode) {
-      saveEpisodeProgress(supabase, t.episode.id, atEnd ? 0 : time * 1000, atEnd, t.episode.lang).catch((e: unknown) =>
+      saveEpisodeProgress(supabase, t.episode.id, atEnd ? 0 : time * 1000, atEnd, t.episode.lang, status.duration > 0 ? status.duration * 1000 : null).catch((e: unknown) =>
         console.warn('[player] place not kept', e),
       );
       return;

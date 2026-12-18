@@ -60,8 +60,8 @@ const laMesa = (): Program => ({
   cover: null,
   episodes: [
     episode('e3', '2026-12-14', null),
-    episode('e2', '2026-12-07', { positionMs: 501_000, heard: false, lang: 'en' }),
-    episode('e1', '2026-11-30', { positionMs: 0, heard: true, lang: 'es' }),
+    episode('e2', '2026-12-07', { positionMs: 501_000, heard: false, lang: 'en', durationMs: 1_002_000 }),
+    episode('e1', '2026-11-30', { positionMs: 0, heard: true, lang: 'es', durationMs: 1_000_000 }),
   ],
 });
 
@@ -84,7 +84,16 @@ describe('a programme’s page', () => {
     expect(screen.getByLabelText('Escuchar «Episodio e1», 30 nov, escuchado')).toBeTruthy();
     expect(screen.queryByText('Lo que cuenta e3.')).toBeNull();
     expect(screen.getAllByTestId('episode-new')).toHaveLength(1);
+    // Halfway: a line of how far, from its kept length.
+    expect(screen.getByTestId('episode-progress-fill').props.style).toMatchObject({ width: '50%' });
     expect(screen.queryByTestId('cover-picture')).toBeNull();
+  });
+
+  it('says «A medias» in words for a place kept before its length was', async () => {
+    mockPrograms = [{ ...laMesa(), episodes: [episode('e2', '2026-12-07', { positionMs: 501_000, heard: false, lang: 'en', durationMs: null })] }];
+    await render(<ProgramScreen />);
+    expect(await screen.findByText('7 dic · A medias')).toBeTruthy();
+    expect(screen.queryByTestId('episode-progress')).toBeNull();
   });
 
   it('draws the cover its agent made, when it has one', async () => {

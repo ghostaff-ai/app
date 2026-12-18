@@ -76,7 +76,7 @@ const episode = (p: Partial<NonNullable<Track['episode']>> = {}): Track => ({
   path: 'o1/t/es.mp3',
   title: 'La semana floja de torneos',
   subtitle: 'La Mesa · Productor',
-  coverName: 'La Mesa',
+  coverPath: null,
   coverColour: '#4B3FC7',
   durationMs: null,
   episode: {
@@ -123,13 +123,13 @@ describe('an episode in the app’s player', () => {
 
     now.mockReturnValue(100_000 + KEEP_EPISODE_EVERY_MS);
     await act(async () => mockPlayer.set({ currentTime: 503.2 }));
-    expect(mockSave).toHaveBeenLastCalledWith(expect.anything(), 'e1', 503_200, false, 'es');
+    expect(mockSave).toHaveBeenLastCalledWith(expect.anything(), 'e1', 503_200, false, 'es', 1_320_000);
     mockSave.mockClear();
     // Sooner than that again: not yet.
     await act(async () => mockPlayer.set({ currentTime: 504 }));
     expect(mockSave).not.toHaveBeenCalled();
     await act(async () => player.pause());
-    expect(mockSave).toHaveBeenLastCalledWith(expect.anything(), 'e1', 504_000, false, 'es');
+    expect(mockSave).toHaveBeenLastCalledWith(expect.anything(), 'e1', 504_000, false, 'es', 1_320_000);
     now.mockRestore();
   });
 
@@ -137,7 +137,7 @@ describe('an episode in the app’s player', () => {
     await mount();
     await act(async () => player.play(episode()));
     await act(async () => mockPlayer.set({ playing: false, currentTime: 1320, didJustFinish: true }));
-    expect(mockSave).toHaveBeenLastCalledWith(expect.anything(), 'e1', 0, true, 'es');
+    expect(mockSave).toHaveBeenLastCalledWith(expect.anything(), 'e1', 0, true, 'es', 1_320_000);
     expect(mockPlayer.seekTo).toHaveBeenLastCalledWith(0);
     expect(mockPlayer.play).toHaveBeenCalledTimes(1);
   });
@@ -147,7 +147,7 @@ describe('an episode in the app’s player', () => {
     await act(async () => player.play(episode()));
     await act(async () => mockPlayer.set({ currentTime: 300 }));
     await act(async () => player.setLang('en'));
-    expect(mockSave).toHaveBeenCalledWith(expect.anything(), 'e1', 300_000, false, 'es');
+    expect(mockSave).toHaveBeenCalledWith(expect.anything(), 'e1', 300_000, false, 'es', 1_320_000);
     expect(mockPlayer.uri).toBe('https://storage.test/o1/t/en.mp3');
     expect(mockPlayer.seekTo).toHaveBeenLastCalledWith(300);
     expect(mockPlayer.status.playing).toBe(true);
@@ -165,7 +165,7 @@ describe('an episode in the app’s player', () => {
     await act(async () => mockPlayer.set({ currentTime: 42 }));
     await fireEvent.press(screen.getByLabelText('Escuchar nota'));
     await waitFor(() => expect(mockPlayer.uri).toBe('https://storage.test/o1/t/nota.m4a'));
-    expect(mockSave).toHaveBeenCalledWith(expect.anything(), 'e1', 42_000, false, 'es');
+    expect(mockSave).toHaveBeenCalledWith(expect.anything(), 'e1', 42_000, false, 'es', 1_320_000);
     expect(screen.getByText('Nota de voz · Ana')).toBeTruthy();
   });
 });
@@ -193,7 +193,7 @@ describe('the bar on top', () => {
     await fireEvent.press(screen.getByLabelText('Cerrar el reproductor'));
     expect(screen.queryByTestId('now-playing')).toBeNull();
     expect(mockPlayer.status.playing).toBe(false);
-    expect(mockSave).toHaveBeenLastCalledWith(expect.anything(), 'e1', 61_000, false, 'es');
+    expect(mockSave).toHaveBeenLastCalledWith(expect.anything(), 'e1', 61_000, false, 'es', 1_320_000);
   });
 
   it('says so when the audio can’t be loaded', async () => {

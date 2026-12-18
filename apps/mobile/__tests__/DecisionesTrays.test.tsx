@@ -35,7 +35,7 @@ const episode = (id: string, heard: boolean | null): Episode => ({
   audios: [{ lang: 'es', path: `o/t/${id}.mp3`, mediaType: 'audio/mpeg' }],
   scriptPath: null,
   decisionRecordId: null,
-  progress: heard === null ? null : { positionMs: 0, heard, lang: 'es' },
+  progress: heard === null ? null : { positionMs: 0, heard, lang: 'es', durationMs: null },
 });
 const program = (episodes: Episode[]): Program => ({ id: 'p1', orgId: 'o', agentId: 'a-prod', agent: { name: 'Productor', ghost: 'base' }, name: 'La Mesa', description: null, cover: null, episodes });
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));

@@ -1,4 +1,4 @@
-import { type Episode, episodeToResume, isHalfHeard, isNewEpisode, type Program } from '@ghostaff/shared';
+import { type Episode, episodeToResume, heardFraction, isHalfHeard, isNewEpisode, type Program } from '@ghostaff/shared';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -130,7 +130,8 @@ function useEpisodeState(e: Episode): { playing: boolean; state: 'playing' | 'ha
   if (mine && fraction) return { playing, state: 'half', fraction };
   if (e.progress?.heard) return { playing, state: 'heard', fraction: null };
   if (isNewEpisode(e)) return { playing, state: 'new', fraction: null };
-  if (isHalfHeard(e)) return { playing, state: 'half', fraction };
+  // Left halfway before: the line from its kept length; a place kept before lengths were, «A medias» in words.
+  if (isHalfHeard(e)) return { playing, state: 'half', fraction: heardFraction(e) };
   return { playing, state: 'none', fraction: null };
 }
 
@@ -169,7 +170,7 @@ function EpisodeRow({ episode: e, onPlay, onDelete }: { episode: Episode; onPlay
             </Text>
             {(state === 'half' || state === 'playing') && fraction !== null ? (
               <View testID="episode-progress" className="ml-1 h-1 flex-1 overflow-hidden rounded-full bg-sunk" style={{ maxWidth: 140 }}>
-                <View className="h-1 rounded-full bg-ink" style={{ width: `${Math.max(4, fraction * 100)}%` }} />
+                <View testID="episode-progress-fill" className="h-1 rounded-full bg-ink" style={{ width: `${Math.max(4, Math.round(fraction * 100))}%` }} />
               </View>
             ) : null}
           </View>

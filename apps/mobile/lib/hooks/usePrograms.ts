@@ -84,7 +84,7 @@ export function episodeTrack(program: Program, episode: Episode, lang: string | 
     path: audio.path,
     title: episode.title,
     subtitle: agent ? `${program.name} · ${agent}` : program.name,
-    coverName: program.name,
+    coverPath: program.cover,
     coverColour: personColour(program.agentId),
     durationMs: null,
     episode: {

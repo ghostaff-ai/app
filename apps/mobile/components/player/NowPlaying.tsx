@@ -316,7 +316,7 @@ export function FullPlayer({ open, onClose }: { open: boolean; onClose: () => vo
             <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: P.raised }} />
           </View>
           <View className="flex-row items-center gap-3">
-            <Cover colour={track.coverColour} size={56} />
+            <Cover path={track.coverPath} colour={track.coverColour} size={56} />
             <View className="flex-1">
               <Text accessibilityRole="header" numberOfLines={2} style={{ color: P.ink, fontSize: 17, lineHeight: 22, fontWeight: '700' }}>
                 {track.title}
@@ -385,7 +385,7 @@ function Bar({ track, onOpen }: { track: Track; onOpen: () => void }) {
           onPress={onOpen}
           className="min-h-11 flex-1 flex-row items-center gap-2.5 active:opacity-80"
         >
-          <Cover colour={track.coverColour} size={36} />
+          <Cover path={track.coverPath} colour={track.coverColour} size={36} />
           <View className="flex-1">
             <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '600' }}>
               {track.title}
@@ -448,7 +448,7 @@ export function NowPlayingBand() {
   return (
     <View testID="now-playing" className="min-h-16 flex-row items-center gap-4 px-5 py-1" style={{ backgroundColor: '#16151E' }}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Abrir el reproductor: ${track.title}`} onPress={() => setOpen(true)} className="flex-row items-center gap-3 active:opacity-80" style={{ width: 300 }}>
-        <Cover colour={track.coverColour} size={40} />
+        <Cover path={track.coverPath} colour={track.coverColour} size={40} />
         <View className="flex-1">
           <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '600' }}>
             {track.title}
