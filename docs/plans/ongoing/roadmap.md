@@ -2,7 +2,7 @@
 
 **Priority:** medium — Jaime decided the shape and Álvaro agreed to a fourth tab (2026-12-18)
 **Gate:** none
-**Next:** check the record store takes a commit per change of state, then write the record format for `tareas/` and `hitos/` beside `por-decidir/` (`packages/shared/src/record/`) and the File Structure and Tasks against that day's code
+**Next:** pull request 1, the data (`feat/plan-data`), as «Build» below says
 
 **Goal:** Each space has a simple tab that shows what the company will do in the coming months (milestones) and what is being done now (tasks). Tasks are written by hand or proposed by Dirección from what people say. A task can be given to a person or to an agent, and an agent given one works on it.
 
@@ -92,3 +92,74 @@ Every agent gets the open milestones and its own open tasks in its context, next
 ## Out of scope
 
 Sprints, story points, custom columns, labels, task dependencies beyond «waits on a decision», time tracking and Gantt charts.
+
+## Build (2026-12-18)
+
+Jaime: «escribe ya todo, todo tuyo, hazlo realidad». Built in three pull requests, in order; the second and third can run side by side once the first has landed. The mocks are the look; this section is the shape.
+
+### The record: `plan/`
+
+The organisation's plan is a folder of its record, like `por-decidir/`: one file per milestone and one per task, so an agent and a person never edit the same file at once. Spanish keys, as the agents write them. **No agent pushes into `plan/`** (the record's hook, as for `externos/`): people change it from the app and agents through the engine's tools, and the engine commits for both, signed in the message.
+
+`plan/hitos/<id>.yaml`:
+
+```yaml
+titulo: Android en la tienda          # 1–120 characters
+mes: 2026-12                          # the month it belongs to
+para: 2026-12-24                      # optional: the day it should be done by
+explica: Que quien tenga Android pueda usar Ghostaff desde Google Play.   # optional, ≤ 600
+cerrado: false                        # optional: true once closed; it leaves the strip
+nota: Va bien si la ficha está el viernes.   # optional, ≤ 300: Dirección's line, written only by the main agent
+origen: { tipo: audio, mensaje: <uuid>, por: Jaime Rubio, fecha: 2026-12-02 }   # optional
+```
+
+`plan/tareas/<id>.yaml`:
+
+```yaml
+titulo: Build de Android para la tienda   # 1–200 characters
+estado: en-marcha                          # por-hacer | en-marcha | hecha
+quien: { agente: desarrollo }              # or { persona: Álvaro Pérez } (their display name); optional
+hito: android-en-la-tienda                 # optional: a milestone's id
+fecha: 2026-12-20                          # optional
+notas: …                                   # optional, ≤ 2000
+propuesta: true                            # optional: proposed, not accepted yet
+propone: Dirección                         # optional: who proposed it
+duda: Lo dijo con un «igual» y un «no sé».  # optional: a proposal that comes unticked, and why
+origen: { tipo: audio, mensaje: <uuid>, por: Álvaro, fecha: 2026-12-17 }   # tipo: audio | mensaje | trello | app
+creada: 2026-12-18
+hecha: 2026-12-19                          # set when estado becomes hecha
+```
+
+Ids are the title in kebab case, `-2`, `-3`… when taken (`[a-z0-9][a-z0-9-]{0,79}`). A file that can't be read is skipped and named in the sync's summary; the others still show. An unknown key is ignored and kept when the engine rewrites the file.
+
+### Pull request 1 — the data (`feat/plan-data`)
+
+- `packages/shared/src/plan.ts`: the app's words (`PlanTask`, `PlanMilestone`, `PlanState` = `todo | doing | done`, the owner as `{ kind: 'agent', agentId } | { kind: 'person', userId | null, name }`), limits, and the board's pure helpers the app and the engine share: progress of a milestone (done of non-proposal tasks), tasks by milestone and state, the proposals, the strip's months. Vitest.
+- `packages/shared/src/record/plan.ts`: read and write both files (`yaml`'s `parseDocument`, so comments and unknown keys survive an edit), ids from titles, the Spanish ↔ app mapping of states. Pure, vitest.
+- `packages/shared/src/record/trello.ts`: a Trello board's JSON export (Menú › Imprimir, exportar y compartir › Exportar como JSON) into proposals: open cards only; a list whose name reads done (`hecho`, `hecha`, `done`, `terminado`…) gives `hecha`, one that reads doing (`en curso`, `haciendo`, `doing`, `en marcha`…) `en-marcha`, the rest `por-hacer`; `due` gives `fecha`; `origen: { tipo: trello }`. Vitest with a fixture.
+- Migration `plan`: `plan_milestones` and `plan_tasks` (columns as the files, plus `org_id`, `record_id`, `agent_id` / `person_id` resolved by the sync, `owner_name` as written, `sha`, and `agent_told_at` for the wake in PR 3, reset when the agent changes). Row-level security: members of the organisation read (`public.is_member`); nobody but the engine writes. pgTAP: another organisation's member reads nothing; a member can't insert or update.
+- `apps/engine/src/plan.ts`: `projectPlan(store, repo, orgId, head)` (called from `syncOrg`, beside trays and collections; reads `plan/hitos` and `plan/tareas`, resolves `agente` by `agents.slug` and `persona` by the members' display names, upserts by `record_id`, deletes rows whose file went) and the writes, each one read-change-commit on the head (three tries when the record moves) and then `projectPlan` at once, so the app sees its change on return: create, update (title, state, owner, milestone, date, notes), delete a task; accept or discard proposals (accepting takes the person's edits of owner, milestone and date); create, update and close a milestone; import a Trello export as proposals. Commit messages like `plan: Jaime Rubio mueve «Ficha de Google Play» a en marcha`.
+- Routes in `app.ts`, all for a member of the organisation (`Refusal` otherwise), all through the record (409 `no_record` when the engine doesn't reach it): `POST /orgs/:orgId/plan/tasks`, `PATCH /orgs/:orgId/plan/tasks/:id`, `DELETE /orgs/:orgId/plan/tasks/:id`, `POST /orgs/:orgId/plan/proposals` (`{ accept: [{ id, owner?, milestone?, due? }], discard: [id] }`), `POST /orgs/:orgId/plan/milestones`, `PATCH /orgs/:orgId/plan/milestones/:id`, `POST /orgs/:orgId/plan/trello`.
+- `recordHook.ts`: no agent pushes `plan/`.
+- `packages/shared/src/services`: `listPlan(orgId)` (both tables) and the calls to those routes (`callEngine`).
+- Not settings, so rule 6 does not apply; no `security definer` function is added (the engine writes with its own key after checking the member, as photo.ts does).
+
+### Pull request 2 — the tab (`feat/plan-tab`)
+
+The mocks' page «Propuesta», on the app's own components and tokens:
+
+- The fourth tab, third in the bar: Equipo · Decisiones · Plan · Empresa, the same in a personal space; an icon (a folded map) in `components/icons`; the desktop sidebar the same.
+- `(tabs)/plan.tsx`: the strip (Todo, then each open milestone with its month and a ring of progress; a tap filters), the milestone's line when one is picked (due date, «N de M hechas», a bar; the last line Dirección wrote about it is PR 3), Por hacer · En marcha · Hechas, Dirección's proposals as one card at the top of Por hacer with «Revisar» and an orange dot on Por hacer, and the tasks: title, who, milestone when not filtered, and on the right «Trabajando» (violet, an agent's task while its agent works), «Te espera» (orange: the agent has a decision open) or the date. Empty: the first day (Cuéntaselo a Dirección, which opens her chat with the mic; Traer de Trello; Escribir un hito). On a desktop: the strip, then three columns.
+- `plan/nueva` (a sheet): what, who (people and agents in one list), milestone, date; with an agent the button reads «Dársela a …».
+- `plan/tarea/[id]`: change its state, owner, milestone, date, notes; where it came from (the voice note plays); for an agent's task «Abrir el chat con …»; delete.
+- `plan/propuestas`: what came from each voice note, its transcript, each proposal ticked or not (unticked when it has `duda`), with owner, milestone and date to change; «Guardar N».
+- `plan/hito` (new and edit), `plan/trello` (pick the JSON export; its proposals land in Revisar).
+- Jest for the board's view model; a Maestro flow `plan` (create a task, move it to En marcha, see it under the filter).
+
+### Pull request 3 — the agents (`feat/plan-agents`)
+
+- Context: every agent's turn (chat and runner) gets the open milestones and its own open tasks, next to its memory, in a few lines.
+- Tools, for chat agents and through the runner's tool server: `proponer_plan` (milestones and tasks as proposals, each with its `origen` and an optional `duda`; any agent, the main agent above all), `actualizar_tarea` (an agent changes the state and notes of a task that is its own, and marks it done). No tool creates an accepted task: a person accepts.
+- The wake: a task that is not a proposal, given to an agent and not done, gives that agent one turn in its chat (claimed once by `agent_told_at`, as `decisionWakes.ts` does), saying what the task is and that it says when it is done with `actualizar_tarea`. Its tasks show «Trabajando» while that turn or a run of the agent is going.
+- From General: once a day's digest is written (`generalDigest.ts`), one more call with the organisation's AI reads that day's messages and returns what people agreed to do, each with the message it came from and `duda` when it was said loosely; the engine writes them as Dirección's proposals. At most 10 a day; nothing when nothing was agreed.
+- Dirección's line on a milestone: `nota` in the milestone's file (optional, ≤ 300), which only the main agent writes, through `proponer_plan`'s `nota_hito`; the tab shows it under the milestone's line when there is one.
