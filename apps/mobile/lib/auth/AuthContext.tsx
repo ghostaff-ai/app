@@ -5,6 +5,7 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Linking from 'expo-linking';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
+import { clearCache, setCacheOwner } from '../cache';
 import { googleClientIds } from '../env';
 import { clearRegisteredToken, registeredToken } from '../push/registeredToken';
 import { supabase } from '../supabase';
@@ -55,10 +56,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let alive = true;
     supabase.auth.getSession().then(({ data }) => {
       if (!alive) return;
+      setCacheOwner(data.session?.user.id ?? null);
       setSession(data.session);
       setLoading(false);
     });
-    const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    const { data } = supabase.auth.onAuthStateChange((_event, s) => {
+      setCacheOwner(s?.user.id ?? null);
+      setSession(s);
+    });
     // On a phone, refresh the session only while the app is in front.
     const front =
       Platform.OS === 'web'
@@ -114,6 +119,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // sign-out on the web left the phone with a token the engine refused (2026-12-11).
         const { error } = await supabase.auth.signOut({ scope: 'local' });
         if (error) throw error;
+        // What this person's screens read stays on the phone until they sign out (cache.ts).
+        await clearCache().catch(() => undefined);
       },
       async outsideRequest(authorizationId) {
         const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);

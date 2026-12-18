@@ -41,6 +41,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { onReplyFailed } from '../replyFailures';
+import { peekCache, readCache, useCached, writeCache } from '../cache';
 import { supabase } from '../supabase';
 import { useEngine } from './useConnections';
 import type { RecordedNote } from './useVoiceNote';
@@ -50,61 +51,31 @@ import type { RecordedNote } from './useVoiceNote';
 // each person gets.
 
 
-function useLoad<T>(fetch: (() => Promise<T>) | null, empty: T) {
-  const [data, setData] = useState<T>(empty);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const emptyRef = useRef(empty);
-
-  const load = useCallback(async () => {
-    if (!fetch) {
-      setData(emptyRef.current);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      setData(await fetch());
-      setError(null);
-    } catch (e) {
-      setError(describeError(e).text);
-    } finally {
-      setLoading(false);
-    }
-  }, [fetch]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  return { data, loading, error, reload: load };
-}
-
 /** The agents' chats the person may see in the organisation, newest first; with `agentId`, that agent's. */
 export function useThreads(orgId: string | null, agentId?: string) {
   const fetch = useCallback(() => listThreads(supabase, orgId!, agentId), [orgId, agentId]);
-  const { data, ...rest } = useLoad<ChatThread[]>(orgId ? fetch : null, []);
+  const { data, ...rest } = useCached<ChatThread[]>(orgId ? `threads:${orgId}:${agentId ?? ''}` : null, orgId ? fetch : null, []);
   return { threads: data, ...rest };
 }
 
 /** The organisation's members, by name. */
 export function useMembers(orgId: string | null) {
   const fetch = useCallback(() => listMembers(supabase, orgId!), [orgId]);
-  const { data, ...rest } = useLoad<OrgMember[]>(orgId ? fetch : null, []);
+  const { data, ...rest } = useCached<OrgMember[]>(orgId ? `members:${orgId}` : null, orgId ? fetch : null, []);
   return { members: data, ...rest };
 }
 
 /** Who is in an agent's chat (its info screen): everyone who may see it, owners first. */
 export function useChatMembers(agentId: string | null) {
   const fetch = useCallback(() => listChatMembers(supabase, agentId!), [agentId]);
-  const { data, ...rest } = useLoad<ChatMember[]>(agentId ? fetch : null, []);
+  const { data, ...rest } = useCached<ChatMember[]>(agentId ? `chatMembers:${agentId}` : null, agentId ? fetch : null, []);
   return { members: data, ...rest };
 }
 
 /** The person's level on each agent they may see, by agent id. */
 export function useMyLevels(orgId: string | null) {
   const fetch = useCallback(() => myAgentLevels(supabase, orgId!), [orgId]);
-  const { data, ...rest } = useLoad<Record<string, AgentLevel>>(orgId ? fetch : null, {});
+  const { data, ...rest } = useCached<Record<string, AgentLevel>>(orgId ? `levels:${orgId}` : null, orgId ? fetch : null, {});
   return { levels: data, ...rest };
 }
 
@@ -165,6 +136,13 @@ const CATCH_UP_MS = [2_000, 5_000, 10_000, 20_000, 40_000, 80_000];
 /** How long an import (chat-import.md) is quiet before the chat reads again what it brought: it writes hundreds a second. */
 const IMPORT_SETTLES_MS = 2_000;
 
+/** How many of a chat's latest messages stay on the phone, so it opens with them at once (cache.ts). */
+const KEPT_MESSAGES = 40;
+/** A chat's messages are written to the phone this long after they last changed: a reply being written changes many times. */
+const KEEP_AFTER_MS = 1_000;
+const keptMessages = (threadId: string) => `messages:${threadId}`;
+const keptHead = (threadId: string) => `head:${threadId}`;
+
 /** Two stretches of a chat as one, each message once, in its later version, in the order they were written. */
 function merge(more: ChatMessage[], live: ChatMessage[]): ChatMessage[] {
   const all = new Map(live.map((m) => [m.id, m]));
@@ -196,6 +174,16 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
   const messagesNow = useRef(messages);
   messagesNow.current = messages;
   const [hasOlder, setHasOlder] = useState(false);
+  /** The chat the database has answered for: only then is what is on screen kept on the phone. */
+  const [fresh, setFresh] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!threadId || fresh !== threadId) return;
+    const ms = messages.filter((m) => m.threadId === threadId);
+    if (!ms.length) return;
+    const t = setTimeout(() => writeCache(keptMessages(threadId), ms.slice(-KEPT_MESSAGES)), KEEP_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [threadId, fresh, messages]);
 
   useEffect(() => {
     if (!threadId) return;
@@ -205,6 +193,18 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     let first = true;
     setHasOlder(false);
     setOpenedAt(undefined);
+    // What the phone kept of this chat, shown until the database answers; then whatever of it that answer lacks goes.
+    let kept = new Set<string>();
+    const show = (ms: ChatMessage[] | undefined, h: ThreadHead | undefined) => {
+      if (!alive || !first) return;
+      if (h) setHead((now) => now ?? h);
+      if (!ms?.length) return;
+      kept = new Set(ms.map((m) => m.id));
+      setMessages((live) => (live.length ? live : ms));
+    };
+    const peeked = peekCache<ChatMessage[]>(keptMessages(threadId));
+    if (peeked) show(peeked, peekCache<ThreadHead>(keptHead(threadId)));
+    else void Promise.all([readCache<ChatMessage[]>(keptMessages(threadId)), readCache<ThreadHead>(keptHead(threadId))]).then(([ms, h]) => show(ms, h));
     // Read once, before the chat is marked read (the first load's markRead.found()).
     let mark: Promise<string | null> | null = myReadMark(supabase, threadId).catch(() => null);
     const load = () =>
@@ -216,9 +216,14 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
             mark = null;
           }
           setHead(h);
-          setMessages((live) => ms.reduce(addMessage, live));
+          if (first && kept.size) {
+            const fetched = new Set(ms.map((m) => m.id));
+            setMessages((live) => ms.reduce(addMessage, live.filter((m) => !kept.has(m.id) || fetched.has(m.id))));
+          } else setMessages((live) => ms.reduce(addMessage, live));
           if (first) setHasOlder(ms.length >= CHAT_PAGE);
+          if (h) writeCache(keptHead(threadId), h);
           first = false;
+          setFresh(threadId);
           if (h) markRead.found();
         })
         .catch((e: unknown) => {
@@ -560,7 +565,7 @@ export function letAgentAnswer(engine: EngineAccess, threadId: string, onError?:
  */
 export function useAgentChat(orgId: string | null, agentId: string | null, reachBack?: string, hidden = false) {
   const fetch = useCallback(() => listThreads(supabase, orgId!, agentId!), [orgId, agentId]);
-  const { data: threads, loading, reload } = useLoad<ChatThread[]>(orgId && agentId ? fetch : null, []);
+  const { data: threads, loading, reload } = useCached<ChatThread[]>(orgId && agentId ? `threads:${orgId}:${agentId}` : null, orgId && agentId ? fetch : null, []);
   const [opened, setOpened] = useState<string | null>(null);
   const chatId = threads[0]?.id ?? opened;
   const chat = useThread(chatId, reachBack, hidden);
@@ -608,7 +613,8 @@ export function useAgentChat(orgId: string | null, agentId: string | null, reach
 
   return {
     chatId,
-    loading: loading && threads.length === 0,
+    // Until its messages are in (or the phone's copy of them), not the empty chat's welcome.
+    loading: (loading && threads.length === 0) || (chatId !== null && chat.head === undefined),
     messages: chat.messages,
     openedAt: chat.openedAt,
     readByAll: chat.readByAll,
@@ -633,7 +639,7 @@ export function useAgentChat(orgId: string | null, agentId: string | null, reach
  */
 export function useGeneralChat(orgId: string | null) {
   const fetch = useCallback(async () => (await listThreads(supabase, orgId!)).find((t) => t.kind === 'general') ?? null, [orgId]);
-  const { data: general, loading } = useLoad<ChatThread | null>(orgId ? fetch : null, null);
+  const { data: general, loading } = useCached<ChatThread | null>(orgId ? `general:${orgId}` : null, orgId ? fetch : null, null);
   const chatId = general?.id ?? null;
   const chat = useThread(chatId);
   const engine = useEngine();
@@ -659,7 +665,7 @@ export function useGeneralChat(orgId: string | null) {
 
   return {
     chatId,
-    loading: loading || (chatId !== null && chat.head === undefined),
+    loading: (loading && !general) || (chatId !== null && chat.head === undefined),
     missing: !loading && general === null,
     messages: chat.messages,
     openedAt: chat.openedAt,
