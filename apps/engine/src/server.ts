@@ -75,6 +75,7 @@ import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, liveFirst, vertexTranscri
 import { supabaseImportStore } from './importNotes';
 import { supabaseVoiceNoteStore } from './voiceNotes';
 import { supabaseRunOutboxStore } from './runOutbox';
+import { supabaseEpisodeStore } from './episodes';
 import { imapSenderMail, type MailboxDeps, mailboxTools, supabaseMailboxStore } from './mailboxes';
 import { type MyInvestorDeps, myInvestorTools, supabaseMailSourceStore } from './myInvestorTools';
 import { yahooFundPrices } from './fundPrices';
@@ -294,6 +295,8 @@ const runner: RunnerDeps | undefined = runnerIdentity
     }
   : undefined;
 const runOutbox = supabaseRunOutboxStore(admin, { afterAgentWrite });
+// The programmes agents publish (episodes.ts, escuchar.md): from a run's outbox and from the chat's tool.
+const episodes = supabaseEpisodeStore(admin, { afterAgentWrite });
 // The organisation's mailboxes (mailboxes.ts): a laptop's engine may also reach a local test server.
 const local = isLocalEngine(publicUrl);
 const mailboxes: MailboxDeps = {
@@ -356,6 +359,7 @@ const jobs = {
   runner,
   jobs: supabaseJobStore(admin, { afterAgentWrite }),
   outbox: runOutbox,
+  episodes,
   launch: cloudRunLauncher(auth),
   async syncOrg(orgId: string) {
     const org = await recordSync.store.orgWithRecord(orgId);
@@ -419,6 +423,7 @@ const chatDeps: ChatDeps = {
   trays: { store: recordSync.store, memberName },
   // Each agent's collections (collections.ts), the same way.
   collections: { store: recordSync.store, memberName },
+  episodes,
   links: linkTools(),
   autonomy: supabaseAutonomyStore(admin),
   general: generalStore,

@@ -50,6 +50,7 @@ import { KEYS_LINES, keyKnowledgeTools } from './keyKnowledge';
 import { PHOTO_WRITE, type PhotoDeps, photoLines, photoTools } from './photo';
 import { type AutonomyStore, levelOf, readAutonomy } from './autonomy';
 import { type TrayDeps, trayLines, trayTools } from './trays';
+import { type EpisodeStore, episodeLines, episodeTools } from './episodes';
 import { type CollectionDeps, collectionLines, collectionTools } from './collections';
 import { givenByPerson, READ_LINK } from './links';
 import { type Interview, interviewNote, type InterviewStore, interviewTools, openingTurn, QUICK_TOOL, quickReplies } from './interview';
@@ -328,6 +329,8 @@ export interface ChatDeps {
   trays?: TrayDeps;
   /** Each agent's collections, in the same record (collections.ts, sede-and-trays.md); needs `memory`'s record. */
   collections?: CollectionDeps;
+  /** The programmes agents publish in Escuchar (episodes.ts, escuchar.md). */
+  episodes?: EpisodeStore;
   /** How much each agent decides alone, as an owner chose (autonomy.ts): told in its chat turns and its runs. */
   autonomy?: AutonomyStore;
   /** Reading a link someone pastes (links.ts); without it agents cannot. */
@@ -591,6 +594,8 @@ export function systemPrompt(
     trays?: boolean;
     /** It keeps collections with its tools (collections.ts). */
     collections?: boolean;
+    /** It may publish episodes (episodes.ts). */
+    episodes?: boolean;
     /** The organisation's memory as `companyMemoryLines` gives it (memory.ts); near the end, so the rest stays cached when it changes. */
     companyMemory?: string[];
     /** The agent's own store as `ownMemoryLines` gives it (memory.ts); last, so the rest stays the same when it changes. */
@@ -648,6 +653,7 @@ export function systemPrompt(
     ...(opts.photo ? photoLines() : []),
     ...(opts.trays ? trayLines() : []),
     ...(opts.collections ? collectionLines() : []),
+    ...(opts.episodes ? episodeLines() : []),
     'No inventes datos de la organización. Si no sabes algo, pregúntalo.',
     opts.canDecide
       ? `Cuando algo sea de una persona decidirlo (dinero, algo que se publica, un cliente, un cambio de plan), pídeselo con ${DECISION_TOOL} en vez de preguntarlo en el texto, y no actúes hasta que conteste. Lo que ya respondió no lo vuelvas a preguntar. Si te escriben sobre una decisión tuya sin responder y lo que dicen la deja mal planteada o innecesaria, retírala con ${WITHDRAW_TOOL} y, si aún tienen que decidir algo, pide la nueva.`
@@ -1463,6 +1469,8 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     if (deps.collections && record && who.slug) {
       mine = mergeTools(mine, collectionTools(deps.collections, record, { orgId, agentId: who.id, agentName: who.name, slug: who.slug, userId }));
     }
+    // Its programmes in Escuchar (escuchar.md): it publishes audios already in its chat as an episode.
+    if (deps.episodes) mine = mergeTools(mine, episodeTools(deps.episodes, who));
     // What the people said in General (general-chat.md, decision 2); answering there, the agent reads General itself.
     const inGeneral = place?.general === true;
     if (general.chatId && deps.general && !inGeneral) mine = mergeTools(mine, generalTools(deps.general, general.chatId, who.id));
@@ -1486,6 +1494,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       photo,
       trays,
       collections,
+      episodes: !!deps.episodes,
       autonomy: await readAutonomy(deps.autonomy, who.id),
       quick: interviewing,
       ways: proposing,

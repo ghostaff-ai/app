@@ -12,12 +12,16 @@
 // its report (agent_runs.outbox), which posts them as messages of the agent
 // (jobs.ts, reportRun); a run that never reports has them removed when the tick
 // closes it (expireRuns).
+//
+// An episode (escuchar.md, decision 5) comes as `<nombre>.episodio.json` beside its audios: at the report, the
+// audios it names become the episode in Escuchar (episodes.ts), and the chat gets one line instead of the loose audios.
 
 import { randomUUID } from 'node:crypto';
 import type { AudioPart, DocumentPart } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ChatAgent, ChatDeps } from './chat';
 import { Refusal } from './connections';
+import { announcement, EpisodeRefusal, type EpisodeFields, type EpisodeStore, matchAudios, readEpisodeFields, audioTitle } from './episodes';
 import { FILES_BUCKET, keyName, safeName } from './files';
 import type { JobDeps } from './jobs';
 import { checkRunner, nonceMatches } from './runner';
@@ -30,7 +34,12 @@ export const MAX_OUTBOX_BYTES = 25 * 1024 * 1024;
 /** La Mesa's two episodes a week, or a report's picture and its PDF, with room. */
 export const MAX_OUTBOX_FILES = 4;
 
-type Kind = 'audio' | 'document';
+type Kind = 'audio' | 'document' | 'episode';
+
+/** An episode's fields, as the runner sends `<nombre>.episodio.json` (runner/src/outbox.ts). */
+export const EPISODE_TYPE = 'application/vnd.ghostaff.episode+json';
+/** An episode's fields are a few lines of JSON. */
+const MAX_EPISODE_BYTES = 64 * 1024;
 
 /** What an outbox may hold: its type, the extensions it goes by, and what it becomes in the chat. */
 export const OUTBOX_TYPES: Record<string, { kind: Kind; exts: string[] }> = {
@@ -39,19 +48,32 @@ export const OUTBOX_TYPES: Record<string, { kind: Kind; exts: string[] }> = {
   'image/png': { kind: 'document', exts: ['png'] },
   'image/jpeg': { kind: 'document', exts: ['jpg', 'jpeg'] },
   'application/pdf': { kind: 'document', exts: ['pdf'] },
+  [EPISODE_TYPE]: { kind: 'episode', exts: ['episodio.json'] },
 };
 
 /** Where each kind is stored; read when used, since files.ts and voiceNotes.ts are in an import cycle with this file. */
-const bucketOf = (kind: Kind): string => (kind === 'audio' ? VOICE_BUCKET : FILES_BUCKET);
+const bucketOf = (kind: 'audio' | 'document'): string => (kind === 'audio' ? VOICE_BUCKET : FILES_BUCKET);
 
 /** One file a run uploaded, waiting for its report: the message that will hold it, named before it exists so the path can carry it. */
-export interface OutboxItem {
+export interface OutboxFileItem {
   id: string;
   threadId: string;
   /** `voice-notes` for an audio, `documents` for an image or a PDF. */
   bucket: string;
   part: AudioPart | DocumentPart;
 }
+
+/** An episode's fields, waiting for its audios at the report. */
+export interface OutboxEpisodeItem {
+  id: string;
+  threadId: string;
+  episode: EpisodeFields;
+}
+
+export type OutboxItem = OutboxFileItem | OutboxEpisodeItem;
+
+const isEpisode = (i: OutboxItem): i is OutboxEpisodeItem => 'episode' in i;
+const filesOf = (items: OutboxItem[]): OutboxFileItem[] => items.filter((i): i is OutboxFileItem => !isEpisode(i));
 
 /** The buckets, the runs' outbox lists and the agents' messages, with the service role. */
 export interface RunOutboxStore {
@@ -64,7 +86,7 @@ export interface RunOutboxStore {
   /** Forgets a run's list once posted or removed. */
   clear(runId: string): Promise<void>;
   /** The agent's finished message holding the file, in its chat. */
-  post(agent: ChatAgent, item: OutboxItem): Promise<void>;
+  post(agent: ChatAgent, item: OutboxFileItem): Promise<void>;
 }
 
 /**
@@ -77,9 +99,9 @@ export function outboxName(raw: unknown, mediaType: string): { name: string; tit
   if (typeof raw !== 'string' || !type) return null;
   const name = raw.normalize('NFC').replace(/\s+/g, ' ').trim();
   if (/[\u0000-\u001f\u007f/\\]/.test(name)) return null;
-  const dot = name.lastIndexOf('.');
-  if (dot < 0 || !type.exts.includes(name.slice(dot + 1).toLowerCase())) return null;
-  const title = name.slice(0, dot).trim();
+  const ext = type.exts.find((e) => name.toLowerCase().endsWith(`.${e}`));
+  if (!ext) return null;
+  const title = name.slice(0, name.length - ext.length - 1).trim();
   if (!title || title.length > 120) return null;
   return { name, title };
 }
@@ -157,6 +179,7 @@ export async function receiveOutboxFile(
   if (Number(upload.contentLength) > MAX_OUTBOX_BYTES) throw new Refusal(413, 'too_large', `over ${MAX_OUTBOX_BYTES} bytes`);
   const bytes = await readAtMost(upload.body, MAX_OUTBOX_BYTES, () => new Refusal(413, 'too_large', `over ${MAX_OUTBOX_BYTES} bytes`));
   if (bytes.byteLength === 0) throw new Refusal(400, 'bad_request', 'empty file');
+  if (type.kind === 'episode') return addEpisode(chat, store, run, bytes);
   if (!looksLike(bytes, mediaType)) throw new Refusal(415, 'unsupported_media', `not a .${type.exts[0]} file`);
   const size = mediaType.startsWith('image/') ? imageSize(bytes, mediaType) : null;
   if (mediaType.startsWith('image/') && !size) throw new Refusal(415, 'unsupported_media', 'an image without its size');
@@ -166,7 +189,7 @@ export async function receiveOutboxFile(
   const threadId = run.threadId ?? (await chat.chat.agentChat(agent.id));
   const id = randomUUID();
   const folder = `${run.orgId}/${threadId}`;
-  const item: OutboxItem =
+  const item: OutboxFileItem =
     type.kind === 'audio'
       ? { id, threadId, bucket: bucketOf('audio'), part: { type: 'audio', path: `${folder}/${id}.${type.exts[0]}`, mediaType, durationMs: null, title: named.title } }
       : {
@@ -185,9 +208,26 @@ export async function receiveOutboxFile(
   return { id };
 }
 
+/** An episode's fields, read and checked now, so a mistake is the runner's to report while the agent can still hear it. */
+async function addEpisode(chat: ChatDeps, store: RunOutboxStore, run: { id: string; agentId: string; orgId: string; threadId: string | null }, bytes: Uint8Array): Promise<{ id: string }> {
+  if (bytes.byteLength > MAX_EPISODE_BYTES) throw new Refusal(413, 'too_large', `an episode's fields are over ${MAX_EPISODE_BYTES} bytes`);
+  let episode: EpisodeFields;
+  try {
+    episode = readEpisodeFields(JSON.parse(new TextDecoder().decode(bytes)));
+  } catch (e) {
+    throw new Refusal(400, 'bad_episode', e instanceof EpisodeRefusal ? e.message : 'no es JSON');
+  }
+  const agent = await chat.chat.agent(run.agentId);
+  if (!agent || agent.orgId !== run.orgId) throw new Refusal(403, 'not_allowed', 'not this run');
+  const threadId = run.threadId ?? (await chat.chat.agentChat(agent.id));
+  const id = randomUUID();
+  await store.add(run.id, { id, threadId, episode });
+  return { id };
+}
+
 /** An image is what is seen in the chat, so it goes first; the rest keep the order they were uploaded in (their names'). */
-export const inPostingOrder = (items: OutboxItem[]): OutboxItem[] => {
-  const isImage = (i: OutboxItem) => i.part.mediaType.startsWith('image/');
+export const inPostingOrder = (items: OutboxFileItem[]): OutboxFileItem[] => {
+  const isImage = (i: OutboxFileItem) => i.part.mediaType.startsWith('image/');
   return [...items.filter(isImage), ...items.filter((i) => !isImage(i))];
 };
 
@@ -195,7 +235,9 @@ export const inPostingOrder = (items: OutboxItem[]): OutboxItem[] => {
 export async function postOutbox(deps: JobDeps, agent: ChatAgent, runId: string, waiting?: OutboxItem[]): Promise<number> {
   const store = deps.outbox;
   if (!store) return 0;
-  const items = inPostingOrder(waiting ?? (await store.list(runId)));
+  const all = waiting ?? (await store.list(runId));
+  const published = await publishEpisodes(deps.episodes, agent, all);
+  const items = inPostingOrder(filesOf(all).filter((i) => !published.has(i.id)));
   let posted = 0;
   for (const item of items) {
     try {
@@ -206,16 +248,52 @@ export async function postOutbox(deps: JobDeps, agent: ChatAgent, runId: string,
       await store.remove(item.bucket, [item.part.path]).catch(() => {});
     }
   }
-  if (items.length) await store.clear(runId).catch(() => {});
+  if (all.length) await store.clear(runId).catch(() => {});
   return posted;
+}
+
+/**
+ * Each episode the run left, with the audios it names (by their titles): published, and announced in the chat with
+ * one line. Returns the audio items it took, which are not posted loose. An episode whose audios are missing, or that
+ * fails to publish, leaves its audios loose in the chat with a line saying why: nothing is lost.
+ */
+async function publishEpisodes(episodes: EpisodeStore | undefined, agent: ChatAgent, all: OutboxItem[]): Promise<Set<string>> {
+  const taken = new Set<string>();
+  const wanted = all.filter(isEpisode);
+  if (!wanted.length) return taken;
+  const audios = filesOf(all).filter((i) => i.part.type === 'audio');
+  for (const item of wanted) {
+    const f = item.episode;
+    const byTitle = new Map(audios.filter((a) => !taken.has(a.id)).map((a) => [audioTitle((a.part as AudioPart).title), a] as const));
+    const { audios: matched, missing } = matchAudios(f, new Map([...byTitle].map(([t, a]) => [t, { path: a.part.path, mediaType: a.part.mediaType }])));
+    const say = (text: string) => episodes?.announce(agent, item.threadId, text).catch((e) => log.error('engine.episodes.announce.failed', { agentId: agent.id, error: e }));
+    if (!episodes) {
+      log.error('engine.episodes.off', { agentId: agent.id });
+      continue;
+    }
+    if (missing.length) {
+      await say(`No he podido publicar «${f.title}» en Escuchar: faltan ${missing.map((t) => `«${t}»`).join(', ')} en ~/outbox/. Dejo aquí los audios que sí han llegado.`);
+      continue;
+    }
+    try {
+      const { created } = await episodes.publish(agent, f, matched);
+      for (const a of f.audios) taken.add(byTitle.get(a.title)!.id);
+      await say(announcement(f, created));
+    } catch (e) {
+      log.error('engine.episodes.publish.failed', { agentId: agent.id, error: e });
+      await say(`No he podido publicar «${f.title}» en Escuchar ahora; dejo aquí sus audios.`);
+    }
+  }
+  return taken;
 }
 
 /** A run closed without its report: what it uploaded goes, since nobody said it was ready. */
 export async function dropOutbox(deps: JobDeps, runId: string): Promise<void> {
   const store = deps.outbox;
   if (!store) return;
-  const items = await store.list(runId);
-  if (!items.length) return;
+  const listed = await store.list(runId);
+  if (!listed.length) return;
+  const items = filesOf(listed);
   for (const bucket of new Set(items.map((i) => i.bucket))) {
     await store.remove(
       bucket,
@@ -226,15 +304,10 @@ export async function dropOutbox(deps: JobDeps, runId: string): Promise<void> {
 }
 
 const isOutboxItem = (x: unknown): x is OutboxItem => {
-  const i = x as Partial<OutboxItem> | null;
-  return (
-    !!i &&
-    typeof i.id === 'string' &&
-    typeof i.threadId === 'string' &&
-    (i.bucket === bucketOf('audio') || i.bucket === bucketOf('document')) &&
-    !!i.part &&
-    typeof i.part.path === 'string'
-  );
+  const i = x as Partial<OutboxFileItem & OutboxEpisodeItem> | null;
+  if (!i || typeof i.id !== 'string' || typeof i.threadId !== 'string') return false;
+  if (i.episode !== undefined) return typeof i.episode === 'object' && i.episode !== null && typeof i.episode.title === 'string' && Array.isArray(i.episode.audios);
+  return (i.bucket === bucketOf('audio') || i.bucket === bucketOf('document')) && !!i.part && typeof i.part.path === 'string';
 };
 
 /** `afterAgentWrite` runs after each post, as in `supabaseChatStore`: the pushes go out. */

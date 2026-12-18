@@ -24,8 +24,14 @@ The cover: until the images work lands (a separate plan), a programme's cover is
 2. **The global player** (PR, native: a new beta build if `expo-audio`'s background session needs it): playback lifted from the chat bubble into one provider at the app's root (`lib/playback.ts` grows into it), the top bar on every screen and the full player, the chat's audios through it, progress saved to `episode_progress` (local `audioPositions` kept for the chat's voice notes).
 3. **Escuchar in Decisiones and the programme's page** (Visual): the section under Bandejas, the page, the desktop band and sidebar entry. Maestro: open the programme, play, leave to Equipo, the bar is still there.
 
+## Known gaps
+
+- **The cover.** No `set_program_cover` yet: a programme's cover is its name on a colour until the images work (its own plan) gives agents a way to make one and people a way to pick it.
+- **An episode's audios are files of the chat the run answered in.** A run launched from someone's own conversation stores them there, and only who may read that conversation can hear them. Routines (La Mesa's case) answer in the agent's chat, which everyone who sees the agent reads.
+- **A deleted episode's audios stay in storage**, as a chat's audios do when a message goes.
+
 ## Progress
 
-- [ ] Slice 1
+- [x] Slice 1 — `20261218400000_escuchar.sql`: `programs` (keyed by the name the agent publishes under, lower-cased, so a person's rename keeps the agent's next episode in it), `episodes` (one row per date and title, published again = replaced), `episode_progress` (per person; heard stays heard); `rename_program`, `delete_episode`, `save_episode_progress` for people, `publish_episode` for the engine only; pgTAP `escuchar.test.sql`. The engine's `episodes.ts`: the fields checked once for both doors; a runner agent leaves `<nombre>.episodio.json` in ~/outbox/ (the runner sends it as `application/vnd.ghostaff.episode+json`, the engine checks it on upload and tells the chat what to fix), and at the report the audios it names become the episode, with one line in the chat; a missing audio or a failed publish leaves the audios loose with a line saying why. A chat agent publishes audios already in its chat with `publicar_episodio`, found by their titles. The app's services: `listPrograms`, `saveEpisodeProgress`, `renameProgram`, `deleteEpisode`, `episodeDecisionId` (`packages/shared/src/programs.ts`).
 - [ ] Slice 2
 - [ ] Slice 3

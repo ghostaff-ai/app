@@ -202,7 +202,7 @@ async function report(r: Omit<Report, 'run' | 'nonce'>): Promise<void> {
  * (apps/engine/src/runOutbox.ts), which posts it in the agent's chat after the report. False when it didn't go: the
  * report then says so.
  */
-async function sendOutboxFile(file: { name: string; mediaType: string; bytes: Buffer }): Promise<boolean> {
+async function sendOutboxFile(file: { name: string; mediaType: string; bytes: Buffer }): Promise<true | { why: string | null }> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await fetch(`${engine}/runs/${run}/outbox?${new URLSearchParams({ name: file.name })}`, {
@@ -213,19 +213,29 @@ async function sendOutboxFile(file: { name: string; mediaType: string; bytes: Bu
       });
       if (res.ok) return true;
       console.error(`the engine refused ${file.name}: ${res.status}`);
-      if (res.status < 500) return false;
+      // An episode's fields the engine can't publish: its words say what to fix, for the people in the chat.
+      if (res.status === 400) {
+        const body = (await res.json().catch(() => null)) as { error?: string; message?: string } | null;
+        if (body?.error === 'bad_episode' && typeof body.message === 'string') return { why: `el episodio no vale: ${body.message.slice(0, 300)}` };
+      }
+      if (res.status < 500) return { why: null };
     } catch (e) {
       console.error('outbox file not sent', file.name, crashText(e, secrets));
     }
   }
-  return false;
+  return { why: null };
 }
 
 /** Uploads what the agent left in ~/outbox/; what didn't go out, as a line for the report. */
 async function sendOutbox(home: string, uid: number): Promise<string | null> {
   const { files, skipped } = readOutbox(outboxDir(home), uid);
   const failed: string[] = [];
-  for (const f of files) if (!(await sendOutboxFile(f))) failed.push(f.name);
+  for (const f of files) {
+    const sent = await sendOutboxFile(f);
+    if (sent === true) continue;
+    if (sent.why) skipped.push({ name: f.name, why: sent.why });
+    else failed.push(f.name);
+  }
   return outboxNote(skipped, failed);
 }
 
