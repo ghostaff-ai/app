@@ -13,6 +13,7 @@ import { supabaseAnswersStore } from './answers';
 import { supabaseOutsideAvisosStore } from './outsideAvisos';
 import { forgetOldLeads, supabaseLeadsStore } from './leads';
 import { supabaseEventWakeStore, supabaseOutsideEventsStore } from './outsideEvents';
+import { ownSpaceAsPerson, supabaseHealthIngestStore } from './healthIngest';
 import { GoogleAuth } from 'google-auth-library';
 import { supabaseAskStore } from './accountAsks';
 import { type AccountDeps, accessTokens, isLocalEngine, NotConfigured, supabaseAccountStore, supabaseRefreshLeases, timedFetch, toolsFor } from './accounts';
@@ -718,6 +719,7 @@ const app = createApp({
   banks,
   myInvestor,
   brokers,
+  healthIngest: { store: supabaseHealthIngestStore(admin), isOwnSpace: ownSpaceAsPerson(asPerson) },
   guides: { chat: chatDeps, store: guideStore, accesses: guided, vault },
   orgSecrets: supabaseOrgSecretStore(admin),
   keyCheck: makerKeyCheck(),

@@ -1,0 +1,122 @@
+// Veepoo bands' records, as the bridge app sends them (docs/plans/ongoing/band-bridge.md),
+// and the daily metrics they give. Every record carries the band's local day and minute
+// (`payload.date` «YYYY-MM-DD», `payload.time` «HH:MM»): that is the day it counts for.
+//
+// - `sample`: Veepoo's «original data», one every 5 or 10 minutes: `heart_rate_bpm`,
+//   `steps`, `calories_kcal`, `distance_m`.
+// - `rr`: one block of beat-to-beat intervals a minute: `rr_ms`, in the order the band
+//   measured them, and `block`, the band's own number for it.
+//
+// Per day:
+// - `avg_hr_bpm` (rounded) and `max_hr_bpm` from the samples' non-zero heart rates (0 is
+//   «not worn»);
+// - `steps`, `distance_m` and `energy_kj` (`calories_kcal` × 4.184, to 0.1) summed over the
+//   samples that have them;
+// - `hrv_ms` (to 0.1): the RMSSD of successive RR intervals from 00:00 to 06:59, like
+//   Veepoo's own Lorenz plot and like Whoop's `hrv_ms`, an RMSSD in sleep. Successive means
+//   next to each other in a block, or the last of a block and the first of the next one
+//   when that block is from the same or the next minute (a gap, or an empty block, breaks
+//   the chain). An interval outside 300–2,000 ms is noise, and so is a pair whose second
+//   interval differs from the first by more than 20 %: neither counts. Fewer than 100
+//   valid pairs, no value.
+// A field that isn't a number is skipped, never read as 0.
+
+import { type DailyMetric, dailyMetric, type HealthRecord, type MetricName } from './metrics';
+
+const KCAL_TO_KJ = 4.184;
+const RR_MIN_MS = 300;
+const RR_MAX_MS = 2000;
+const RR_MAX_CHANGE = 0.2;
+const HRV_MIN_PAIRS = 100;
+/** The night's window: minutes from 00:00 up to, not including, 07:00. */
+const NIGHT_END_MINUTE = 7 * 60;
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+function num(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+}
+
+function dayOf(r: HealthRecord): string | null {
+  const d = r.payload.date;
+  return typeof d === 'string' && DAY.test(d) ? d : null;
+}
+
+function minuteOf(r: HealthRecord): number | null {
+  const m = typeof r.payload.time === 'string' ? TIME.exec(r.payload.time) : null;
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+function groupByDay(records: HealthRecord[], kind: HealthRecord['kind']): Map<string, HealthRecord[]> {
+  const out = new Map<string, HealthRecord[]>();
+  for (const r of records) {
+    if (r.kind !== kind) continue;
+    const day = dayOf(r);
+    if (day) out.set(day, [...(out.get(day) ?? []), r]);
+  }
+  return out;
+}
+
+function sampleMetrics(day: string, samples: HealthRecord[]): DailyMetric[] {
+  const out: DailyMetric[] = [];
+  const beats = samples.map((s) => num(s.payload.heart_rate_bpm)).filter((n): n is number => n !== undefined && n > 0);
+  if (beats.length > 0) {
+    out.push(dailyMetric(day, 'avg_hr_bpm', Math.round(beats.reduce((a, b) => a + b, 0) / beats.length)));
+    out.push(dailyMetric(day, 'max_hr_bpm', Math.max(...beats)));
+  }
+  const sum = (field: string): number | undefined => {
+    const values = samples.map((s) => num(s.payload[field])).filter((n): n is number => n !== undefined);
+    return values.length > 0 ? values.reduce((a, b) => a + b, 0) : undefined;
+  };
+  const totals: [MetricName, number | undefined][] = [
+    ['steps', sum('steps')],
+    ['distance_m', sum('distance_m')],
+    ['energy_kj', (() => {
+      const kcal = sum('calories_kcal');
+      return kcal === undefined ? undefined : round1(kcal * KCAL_TO_KJ);
+    })()],
+  ];
+  for (const [metric, value] of totals) if (value !== undefined) out.push(dailyMetric(day, metric, value));
+  return out;
+}
+
+/** The night's RR blocks in order, each as its minute and its intervals. */
+function nightBlocks(blocks: HealthRecord[]): { minute: number; rr: (number | undefined)[] }[] {
+  return blocks
+    .map((r) => ({ minute: minuteOf(r), block: num(r.payload.block) ?? 0, rr: Array.isArray(r.payload.rr_ms) ? r.payload.rr_ms.map(num) : [] }))
+    .filter((b): b is { minute: number; block: number; rr: (number | undefined)[] } => b.minute !== null && b.minute < NIGHT_END_MINUTE)
+    .sort((a, b) => a.minute - b.minute || a.block - b.block);
+}
+
+const validInterval = (n: number | undefined): n is number => n !== undefined && n >= RR_MIN_MS && n <= RR_MAX_MS;
+
+/** RMSSD of one day's night: its valid successive pairs, or undefined below the minimum. */
+function nightRmssd(blocks: HealthRecord[]): number | undefined {
+  const diffs: number[] = [];
+  let previous: { minute: number; last: number | undefined } | null = null;
+  for (const b of nightBlocks(blocks)) {
+    // The chain carries over from the previous block only when no minute is missing between them.
+    let last: number | undefined = previous && b.minute - previous.minute <= 1 ? previous.last : undefined;
+    for (const rr of b.rr) {
+      if (validInterval(last) && validInterval(rr) && Math.abs(rr - last) <= RR_MAX_CHANGE * last) diffs.push(rr - last);
+      last = rr;
+    }
+    // A block with no intervals is a minute with no beats: nothing chains across it.
+    previous = { minute: b.minute, last: b.rr.length > 0 ? last : undefined };
+  }
+  if (diffs.length < HRV_MIN_PAIRS) return undefined;
+  return round1(Math.sqrt(diffs.reduce((sum, d) => sum + d * d, 0) / diffs.length));
+}
+
+export function veepooDailyMetrics(records: HealthRecord[]): DailyMetric[] {
+  const out: DailyMetric[] = [];
+  for (const [day, samples] of groupByDay(records, 'sample')) out.push(...sampleMetrics(day, samples));
+  for (const [day, blocks] of groupByDay(records, 'rr')) {
+    const hrv = nightRmssd(blocks);
+    if (hrv !== undefined) out.push(dailyMetric(day, 'hrv_ms', hrv));
+  }
+  return out.sort((a, b) => (a.day + a.metric).localeCompare(b.day + b.metric));
+}
