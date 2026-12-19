@@ -116,6 +116,35 @@ AGENTS = {
             ('ears', 'headphones', {'as': 'headphones--lower', 'size': 0.55, 'at': 0.64}),
         ],
     },
+    # Things held in the hands, to see on the creator page how they look
+    # (Álvaro, 2026-12-19): the base ghost, arms posed, nothing worn.
+    'hands-phone': {
+        'arms': [(20, 60), (105, 25)],
+        'props': [
+            ('hold', 'phone', {'arm': 'arm_R', 'size': 0.34, 'at': (0.05, 0.0, 0.02), 'turn': (0, 0, -15)}),
+            ('hold', 'notepad', {'arm': 'arm_L', 'size': 0.26, 'at': (-0.04, 0.03, 0.12), 'turn': (0, 0, 8)}),
+        ],
+    },
+    'hands-calculator': {
+        'arms': [(25, 55), (25, 55)],
+        'props': [
+            ('hold', 'calculator', {'arm': 'arm_R', 'size': 0.28, 'at': (0.04, 0.03, 0.12), 'turn': (0, 0, -12)}),
+            ('hold', 'clipboard', {'arm': 'arm_L', 'size': 0.34, 'at': (-0.05, 0.03, 0.15), 'turn': (0, 0, 10)}),
+        ],
+    },
+    'hands-walkie': {
+        'arms': [(25, 55), (30, 55)],
+        'props': [
+            ('hold', 'walkie', {'arm': 'arm_R', 'size': 0.24, 'at': (0.02, 0.03, 0.1), 'turn': (0, 0, -10)}),
+            ('hold', 'clapperboard', {'arm': 'arm_L', 'size': 0.32, 'at': (-0.05, 0.03, 0.13), 'turn': (0, 0, 8)}),
+        ],
+    },
+    'hands-selfie': {
+        'arms': [(80, 15), (110, 35)],
+        'props': [
+            ('hold', 'selfie-phone', {'arm': 'arm_R', 'size': 0.26, 'at': (0.02, -0.01, 0.1), 'turn': (0, 0, 10)}),
+        ],
+    },
     'finanzas': {
         'arms': [(25, 55), (25, 55)],
         'props': [

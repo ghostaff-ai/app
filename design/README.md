@@ -299,3 +299,7 @@ a way to place the bun himself.
 - Keep the Tripo originals outside the session's scratch folder (e.g.
   `~/.cache/ghostaff-tripo`): it gets cleaned and the build then fails with
   "Please select a file".
+
+## Round 9: things in the hands, on the wrist
+
+To judge held objects against worn ones, `assemble.py` has four `hands-*` agents: the base ghost, arms raised, holding Tripo's phone and notepad, calculator and clipboard, walkie and clapperboard, or the selfie phone, made light like the creator (`light_agent.py` with a light assembly). With no fingers, each object is fixed to the end of an arm and hides it. On the creator page, "In the hands" swaps the base ghost for one of them, and the jacket's sleeves follow the raised arms: each sleeve gets its arm's change from rest. "On the wrist" (watch, beads, sweatband) are shapes drawn on the page, only to see the idea. The page now shows only each part's latest version.
