@@ -4,7 +4,7 @@
 **Gate:** none
 **Next:** PR 1: the two files read, the engine endpoint, the hook, the sync restore and the agent's prompt
 
-Jaime, 2026-12-19: «necesito que los widget tengan más profundidad, cópiate de los widget de iOS y hazlo más molones, más editables, más movibles… tienen que tener más estilo y ser más guapos». Asked what fails today: «me parecen planos y feos, me cuesta encontrar lo importante con tantos, me gustaría poder cambiar de gráficos sabiendo los datos y de colores y de títulos». It builds on [agent-photo.md](../ongoing/agent-photo.md): the blocks, the file, the proposal and PR 5's «Widgets» side stay as they are.
+Jaime, 2026-12-19: «necesito que los widget tengan más profundidad, cópiate de los widget de iOS y hazlo más molones, más editables, más movibles… tienen que tener más estilo y ser más guapos». Asked what fails today: «me parecen planos y feos, me cuesta encontrar lo importante con tantos, me gustaría poder cambiar de gráficos sabiendo los datos y de colores y de títulos». It builds on [agent-photo.md](agent-photo.md): the blocks, the file, the proposal and PR 5's «Widgets» side stay as they are.
 
 The mockups he chose from are pictures, not in the repo: three directions (A, iOS grid; B, colour-filled tiles; C, what matters first with a stack), then three mixes of A and B. He picked **AB3**: A's grid and sizes, B's colour, and each widget's style chosen per widget.
 
@@ -98,7 +98,7 @@ A size a kind can't take isn't offered either.
 
 ## Colour
 
-The app keeps orange for «te espera», green for earned autonomy and red for errors ([app-design.md](../ongoing/app-design.md), decision 21). Widgets get **a palette of their own without them**: violeta, azul, turquesa, rosa, celeste and tinta, each with values for light and dark, for the three styles (accent, wash, gradient). A goal's verdict keeps its own colours, in its pill, whatever the widget's colour.
+The app keeps orange for «te espera», green for earned autonomy and red for errors ([app-design.md](app-design.md), decision 21). Widgets get **a palette of their own without them**: violeta, azul, turquesa, rosa, celeste and tinta, each with values for light and dark, for the three styles (accent, wash, gradient). A goal's verdict keeps its own colours, in its pill, whatever the widget's colour.
 
 ## How it is edited
 
@@ -120,7 +120,7 @@ In `photoFormat` (chat agents) and `photoGuide` (runner agents):
 ## Goals, non-goals, anti-goals
 
 - **Goals:** widgets that look good on their own; what matters found at a glance; a person arranges and restyles them without waiting for the agent.
-- **Non-goals:** a layout per person; iOS home-screen widgets ([app-design.md](../ongoing/app-design.md), decision 16, later); new block kinds; changing a widget's data from the sheet (that stays the agent's).
+- **Non-goals:** a layout per person; iOS home-screen widgets ([app-design.md](app-design.md), decision 16, later); new block kinds; changing a widget's data from the sheet (that stays the agent's).
 - **Anti-goals:** a rainbow of filled tiles where nothing stands out; an agent run silently undoing what a person set; a chart that misrepresents its data (hence only the compatible ones).
 
 ## Constraints
@@ -137,3 +137,21 @@ In `photoFormat` (chat agents) and `photoGuide` (runner agents):
 - How many widgets may be pinned (I'd cap it at three).
 - How the record's hook and the runner's guard name the new file, and the endpoint's shape (next to `POST /agents/:id/photo/block`).
 - How the work splits into PRs: likely (1) the files, their reading, the engine endpoint, the hook and the agent's prompt; (2) the new look and the grid; (3) edit mode and the sheet.
+
+## Tasks
+
+Two deliveries: PR 1 (shared, engine, database) lands with `pnpm pr:land`; PR 2 is app UI only, a Visual change pushed to `develop` once PR 1 is merged and the app's gates pass. Names below are the ones the code uses.
+
+**PR 1, the look in the files, the engine and the database**
+- [ ] `packages/shared/src/widgets.ts` (pure): `WidgetSize` (`small|medium|large`), `WidgetStyle` (`plain|tint|fill`), `WidgetColor` (`violet|blue|teal|pink|sky|ink`), `WidgetChart` (`path|ring|progress|figure|lines|bars|area|horizontal|heatmap|table|list|headlines`), `BlockLook` (all optional, plus `pinned`), `WidgetSettings` (`order: BlockRef[]`, `widgets: WidgetEntry[]`, an entry a `BlockRef` with `name` and any look key), `chartsFor(kind)`, `sizesFor(kind, chart)`, `MAX_PINNED = 3`, and `arrangeWidgets(blocks, settings): Widget[]` (a widget: block, ref, name, and every look key resolved: person, then agent, then the kind's default; a size the chart can't take moves to the smallest it can; pinned capped at three; pinned first, then `order`, then the agent's order). `Block` gets an optional `look`. Vitest.
+- [ ] `record/blocks.ts`: `aspecto` read strictly into `look` (Spanish values: `pequeno|mediano|grande`, `claro|tinte|color`, `violeta|azul|turquesa|rosa|celeste|tinta`, `camino|anillo|progreso|cifra|lineas|barras|area|horizontales|calor|tabla|lista|titulares`, `fijado`), a chart or size its kind can't take refused naming the allowed ones; a series' `forma` read as its `look.chart` when there is no `grafico`; the agents' format says it. `record/widgetSettings.ts`: `WIDGET_SETTINGS_FILE`, `widgetSettingsPath(slug)`, `readWidgetSettings(raw)` (lenient: an entry it can't read is dropped), `writeWidgetSettings(s)` (the file, with its header comment), `WidgetChange` (`look` with a patch, `reset`, `order`), `readWidgetChange(body)` and `applyWidgetChange(settings, change, blocks, archived)` (Spanish errors: a chart or size the kind can't take, a fourth pinned, a block that isn't there; entries of blocks gone dropped). Vitest.
+- [ ] Migration: `agent_photos.settings` (jsonb, `{order, widgets}`) and `settings_sha` (the blob of the file the engine last wrote or adopted). Who reads and writes the row doesn't change. pgTAP.
+- [ ] Engine: `changeWidgets` in `photo.ts` (reads both files at the head, applies, commits only `foto-ajustes.yaml` signed «foto: Ana cambia «TikTok» (Orgánico)», «ordena los widgets», «restablece», and projects at once with `setSettings`); `POST /agents/:id/photo/settings` for whoever may talk to the agent (409 with the reason on a refusal); `photo_view` shows the settings file after the photo; the store's `photoShas` also gives `settingsSha`, and `setPhotoSettings`. The sync, per agent with a photo: settings file blob equal to `settings_sha`, nothing; `settings_sha` null and a file, adopt it; otherwise commit `writeWidgetSettings(row.settings)` back, «foto: Ghostaff restaura los ajustes de <agente>». The hook denies `agentes/*/foto-ajustes.yaml` to every agent. `widgetCare.ts`: a new need, `unstyled`, the lowest, while a block has no `look`. Tests for each.
+- [ ] Shared services: `AgentPhoto.settings`, read from the row; `changeWidgets(engine, agentId, change)`. Usage: `widget_edited` (`what`: `look`, `order`, `reset`).
+
+**PR 2, the grid, the tiles and edit mode** (Visual)
+- [ ] `lib/palette.ts`: `WIDGET_COLORS`, per scheme and colour: accent, wash (from, to) and fill (from, to, shadow).
+- [ ] `components/photo/widget/`: `WidgetTile` (the style frame: Claro, Tinte, Color with its gradient and glow), the compact charts (`Ring`, `Progress`, `Area`, `Horizontal`, `Heatmap`, a figure, a sparkline), and `WidgetGrid` (two columns; small 1×1, medium 2×1, large 2×2).
+- [ ] `Widgets.tsx`: the grid instead of the list; a tap opens `WidgetDetail` (the block whole, as today's card, with «Editar widget»); «Editar» on the header: wobble, drag to reorder, «–» to archive, «Listo» saves the order once; `WidgetEditSheet` (preview, Título, Estilo, Color, Gráfico, Tamaño, Fijar, Restablecer, «Pedir a <agente>…»), saved on close, shown at once and put back with why on a failure; the held menu gains «Editar widget». Jest.
+- [ ] Equipo's card (`lib/team/card.ts`) and «Cómo va cada área» take the first goal of `arrangeWidgets`, with its `name`.
+- [ ] Tried on the simulator and on the web, light and dark.

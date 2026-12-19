@@ -13,6 +13,7 @@ import {
   type TableBlock,
 } from '../blocks';
 import type { SkippedBlock } from '../photo';
+import { readAspecto } from './look';
 
 // One block as an agent writes it, in Spanish, read into the app's blocks (../blocks.ts): the same
 // reader for a photo's `bloques` (photo.ts), a decision's (decisionBlocks.ts) and a chat message's
@@ -216,7 +217,9 @@ export function readBlock(b: unknown): Block {
   // Own keys only: «constructor» or «toString» are no type.
   const read = Object.prototype.hasOwnProperty.call(READERS, tipo) ? READERS[tipo as keyof typeof READERS] : undefined;
   if (!read) throw new Error(`tipo «${String(b.tipo)}» no existe; los tipos son ${BLOCK_TYPES.join(', ')}`);
-  return read(b);
+  const block = read(b);
+  const look = readAspecto(b.aspecto, block.kind);
+  return look ? { ...block, look } : block;
 }
 
 /**
