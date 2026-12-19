@@ -2,7 +2,7 @@
 
 **Priority:** high — Órdago's Releaser does a whole release alone except the device QA, so every release still waits for a person's computer (Álvaro, 2026-12-16)
 **Gate:** none
-**Next:** slice 4, the proof against 0.51.0's known answer (run `d3b494ab`, started 2026-12-19), then 0.52.0 alone
+**Next:** slice 5, 0.52.0 alone; before it, keep an agent's screenshots out of its transcript (slice 4)
 
 Decided by Álvaro, 2026-12-16: «it's not okay that the releaser agent cannot run emulator tests […] I wanted to be fully autonomous», then «ok, lets go to google cloud», with the temporary machine of «Approaches» C. It replaces, for device QA, the 2026-12-12 choice of a dispatched desktop session (`ordago-app/ordago-apps`, `docs/plans/ongoing/release-runner.md` § 5.3), which needs his PC on.
 
@@ -89,6 +89,10 @@ One VM in `ordago-agents`, resized between rounds, then deleted with its network
    - **Daily cap:** the platform's 6 hours a day per agent (`take_emulator`), nothing of its own.
    - `hacer` now shows a whole flow, `appId:` first (#358).
 4. **Proof against a known answer:** it repeats the QA of 0.51.0, and its report is compared with the one on `ordago-app/ordago-apps#2176`. It must also catch the bug that QA found: on `f68238287`, after «Iniciar Torneo» the view jumps back from «Partidas» to «Parejas» (fixed by #2192; intermittent, so start several tournaments).
+   **Done 2026-12-19:** a copy of the Releaser on beta (`releaser-qa-prueba`, Opus 5.5, no schedule, nothing to write), on an APK built at `f68238287` by a manual `mobile-e2e.yml` run. Run `d3b494ab`: 54 minutes, its machine deleted by the run's end (about 0.40 € of machine). **It caught the bug:** in 1 of 4 starts the tournament stayed on «Parejas». Of 12 entries, 9 ✅ (several partial, saying what was not seen), 2 ❌, 1 ⏭ (private history: its accounts have no casual matches or posts to show). The person's pass on the next head had 12 ✅. The agent's other ❌, the incidents tutorial's guide card covering the row it names, is something the person checked through a Maestro flow, which cannot see it; and outside the entries it found the create form left between steps 1 and 2 after picking a poster (2 of 2). Both are for 0.52.0's pass to confirm on today's code. What the run lacked:
+   - **Its screenshots fill its transcript.** Each `captura` goes into it whole; at 51 the transcript reached its 20 MB cap and lost its end, the written report with it. Keep them as files beside the transcript.
+   - `~/outbox/` takes no Markdown, so the report could not reach a person (the real Releaser posts it on the release PR, so only a copy needs it).
+
 5. **0.52.0 alone.** What it missed or wrongly blocked goes in a decision here, and this plan is retired.
 
 ## Done when
