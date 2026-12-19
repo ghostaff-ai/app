@@ -13,14 +13,19 @@ jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({}));
-jest.mock('@/lib/avatars', () => ({ usePhotoUrl: () => null }));
+jest.mock('@/lib/avatars', () => ({ usePhotoUrl: (path: string | null) => (path ? `https://photos/${path}` : null), useAvatars: () => ({ pathOf: () => null }) }));
+let mockProfile: { fullName: string | null; avatarPath: string | null } | null = null;
+jest.mock('@/lib/profile/ProfileContext', () => ({ useProfile: () => ({ profile: mockProfile }) }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { email: 'jaime@example.com' } } }) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({
   useActiveOrg: () => ({ organizations: [mockOrdago, mockCultuvilla], active: mockOrdago, choose: mockChoose, enter: jest.fn() }),
 }));
 jest.mock('@/lib/hooks/useDecisions', () => ({ useWaitingCounts: () => ({}) }));
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockProfile = null;
+});
 
 it('the logo opens it, and picking a space switches and closes without going anywhere', async () => {
   await render(<SpaceButton />);
@@ -54,4 +59,13 @@ it('closes before opening a screen of its own', async () => {
   await fireEvent.press(screen.getByText('Crear una empresa'));
   expect(onClose).toHaveBeenCalled();
   expect(mockPush).toHaveBeenCalledWith('/crear-empresa');
+});
+
+it('shows your own photo on «Tu cuenta» when you have one, and none when you do not', async () => {
+  const shown = () => JSON.stringify(screen.toJSON()).includes('https://photos/me.jpg');
+  await render(<SpacesMenu open onClose={jest.fn()} />);
+  expect(shown()).toBe(false);
+  mockProfile = { fullName: 'Jaime', avatarPath: 'me.jpg' };
+  await screen.rerender(<SpacesMenu open onClose={jest.fn()} />);
+  expect(shown()).toBe(true);
 });

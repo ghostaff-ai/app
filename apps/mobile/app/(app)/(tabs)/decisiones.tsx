@@ -99,7 +99,7 @@ export default function Decisiones() {
       <Button testID="deck-show-aside" label="Verlas ahora" variant="secondary" onPress={() => deck.setShowAside(true)} />
     ) : null;
   const listen = programs.programs.length ? (
-    <ListSection header="Escuchar" footer="Los programas que publican tus agentes.">
+    <ListSection header="Escuchar">
       {programs.programs.map((p) => (
         <ProgramRow key={p.id} program={p} />
       ))}
@@ -119,7 +119,7 @@ export default function Decisiones() {
         </ErrorText>
         {lists ? (
           <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>
-            <ListSection header="Bandejas" footer="Lo que tus agentes te dejan para responder en fila.">
+            <ListSection header="Bandejas">
               {trays.trays.map((t) => (
                 <TrayRow key={t.id} tray={t} />
               ))}

@@ -2,17 +2,19 @@ import { router } from 'expo-router';
 import { type ComponentRef, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Avatar } from '@/components/chat/Message';
 import { CaretDown, Icon, User } from '@/components/icons';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { SpacesList } from '@/components/SpacesList';
 import { ListRow, ListSection, RowIcon } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
+import { useProfile } from '@/lib/profile/ProfileContext';
 import { useColorVars, usePalette } from '@/lib/theme';
 
 // Where you are and who you are (empresa-sections.md, decision 3): the space's logo at the top right of
-// every main screen opens a menu with your spaces, one tap to switch where you stand, then «Tu cuenta»,
-// where signing out is. A hold on the space's tab opens the same menu (app/(app)/(tabs)/_layout.tsx).
+// every main screen opens a menu with your spaces, one tap to switch where you stand, then «Tu cuenta»
+// (with your photo, when you have one), where signing out is. A hold on the space's tab opens the same menu (app/(app)/(tabs)/_layout.tsx).
 
 const WIDTH = 304;
 const EDGE = 12;
@@ -25,6 +27,7 @@ export function SpacesMenu({ open, onClose, place }: { open: boolean; onClose: (
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const { session } = useAuth();
+  const { profile } = useProfile();
   const top = place?.top ?? insets.top + 64;
   return (
     <Modal visible={open} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={onClose}>
@@ -47,7 +50,14 @@ export function SpacesMenu({ open, onClose, place }: { open: boolean; onClose: (
             <ListSection flat>
               <ListRow
                 testID="open-account"
-                leading={<RowIcon icon={User} />}
+                leading={
+                  // Your own photo when you have one; the generic icon otherwise, rather than initials.
+                  profile?.avatarPath ? (
+                    <Avatar name={profile.fullName ?? ''} id={session?.user.id ?? ''} size={32} path={profile.avatarPath} />
+                  ) : (
+                    <RowIcon icon={User} />
+                  )
+                }
                 title="Tu cuenta"
                 subtitle={session?.user.email}
                 onPress={() => {
