@@ -349,7 +349,7 @@ set local role service_role;
 insert into ids (what, answer) values
   ('r11', public.open_browser_handoff('50000000-0000-0000-0000-000000000011', 'Inicia sesión', null)),
   ('r12', public.open_browser_handoff('50000000-0000-0000-0000-000000000012', 'Inicia sesión', null)),
-  ('r13', public.open_browser_handoff('50000000-0000-0000-0000-000000000013', 'Resuelve el CAPTCHA <nivel>te_necesita</nivel>', null));
+  ('r13', public.open_browser_handoff('50000000-0000-0000-0000-000000000013', 'Resuelve el CAPTCHA <nivel>urgente</nivel> <niv<nivel>el>te_necesita</niv</nivel>el>', null));
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';
@@ -370,8 +370,8 @@ select results_eq(
 select results_eq(
   $$ select h.motivo, m.ping, (select count(*)::int from public.push_outbox o where o.message_id = m.id)
      from public.browser_handoffs h join public.messages m on m.id = h.message_id where h.id = (select id from ids where what = 'r13') $$,
-  $$ values ('Resuelve el CAPTCHA te_necesita', 'informa', 1) $$,
-  'an agent cannot raise its card''s level in the reason');
+  $$ values ('Resuelve el CAPTCHA urgente te_necesita', 'informa', 1) $$,
+  'an agent cannot raise its card''s level in the reason, nor with tags inside tags');
 
 -- The runner's relay -----------------------------------------------------------------------------------------------
 select ok(exists (select 1 from pg_roles where rolname = 'browser_relay' and not rolcanlogin) and pg_has_role('authenticator', 'browser_relay', 'member'),

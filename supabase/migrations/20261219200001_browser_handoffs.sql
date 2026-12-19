@@ -175,8 +175,13 @@ declare
   h public.browser_handoffs;
   msg public.messages;
 begin
-  -- The agent's level tags would take over the card's: they are taken out, as fire_outside_aviso does.
-  why := trim(regexp_replace(coalesce(why, ''), '</?(nivel|aviso)>', '', 'gi'));
+  -- The agent's level tags would take over the card's: they are taken out until none is left, since taking out
+  -- `<niv<nivel>el>` once leaves a `<nivel>` (the agent reads pages that may be written to make it do so).
+  why := coalesce(why, '');
+  while why ~* '</?(nivel|aviso)>' loop
+    why := regexp_replace(why, '</?(nivel|aviso)>', '', 'gi');
+  end loop;
+  why := trim(why);
   if char_length(why) not between 1 and 200 then
     raise exception 'a reason of 1 to 200 characters' using errcode = '22023';
   end if;
