@@ -124,7 +124,7 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
     expect((await store.unreadFiles(agents.busy)).widgets).toBe('unread');
     expect(await store.unreadFiles(agents.unread)).toEqual({
       photo: { skipped: [proposal], error: null },
-      widgets: { count: 1, updatedAt: expect.stringMatching(/^2026-12-01T08:00:00/), proposing: false },
+      widgets: { count: 1, updatedAt: expect.stringMatching(/^2026-12-01T08:00:00/), proposing: false, unstyled: true },
       trays: [{ name: 'radar', skipped: [], error: 'no es YAML válido' }],
       collections: [{ name: 'organizadores', skipped: [{ index: 0, reason: 'falta fase' }], error: null }],
       decisions: [{ recordId: 'redes-mala', reason: 'la pregunta es larga' }],
