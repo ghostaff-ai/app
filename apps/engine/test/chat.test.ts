@@ -32,6 +32,10 @@ import { type AnsweredDecision, type DecisionWakeStore, wakeAnswered } from '../
 import { BOSS_WAKES_PER_DAY, type BossWakeStore, type HelperAsk, wakeBosses } from '../src/bossWakes';
 import { type AgentPlanDeps, PLAN_PROPOSE_TOOL, PLAN_UPDATE_TOOL } from '../src/planTools';
 import { type PlanWakeStore, type TaskToTell, TASKS_PER_TURN, wakeTasked } from '../src/planWakes';
+import { projectPlan } from '../src/plan';
+import { readPlanTask } from '@ghostaff/shared/record';
+import { fakeRepo } from './fakeMemory';
+import { fakePlanStore } from './fixtures/fakePlan';
 import { guidedSecretName, MemoryVault } from '../src/vault';
 import type { StepItem } from '@ghostaff/shared';
 import { step, WORKING } from '../src/tools';
@@ -2972,6 +2976,52 @@ describe('waking an agent given a task of the plan (roadmap.md, PR 3)', () => {
     expect(await wakeTasked(chatDeps, store)).toBe(0);
     expect(asked).toHaveLength(0);
     expect(agentMessages(holder)).toHaveLength(0);
+  });
+
+  // plan-tab-v2.md, decision 5: the engine moves the task, rather than trusting the agent to say so.
+  const IVA = 'titulo: Presentar el IVA\nestado: por-hacer\nquien: { agente: finanzas }\n';
+  const memStore = { memoryIndex: async () => [], memory: async () => null, latestMemory: async () => [], searchMemory: async () => [], saveMemory: async () => {}, forgetMemory: async () => {} };
+  async function withRecord(files: Record<string, string>) {
+    const r = fakeRepo(files);
+    const db = fakePlanStore([{ id: AGENT, slug: 'finanzas', name: 'Finanzas', ghost: 'finanzas' }], []);
+    await projectPlan(db.store, r.repo, ORG, (await r.repo.head()).sha);
+    const memory: MemoryDeps = { store: memStore, repoFor: async () => r.repo, memberName: async () => 'Ana' };
+    return { ...r, ...db, memory, plan: { store: db.store, read: db.read } };
+  }
+
+  it('puts a task still to do in progress as it wakes the agent, signed by Ghostaff, and tells the agent so', async () => {
+    const rec = await withRecord({ 'plan/tareas/iva.yaml': IVA });
+    const { chatDeps, asked } = setup({ agent: { ...finanzas, slug: 'finanzas' }, memory: rec.memory, plan: rec.plan });
+    const { store } = fakeTasks([given()]);
+    expect(await wakeTasked(chatDeps, store)).toBe(1);
+    expect(rec.state.commits.map((c) => c.message)).toEqual(['plan: Ghostaff pone en marcha «Presentar el IVA» al avisar a Finanzas']);
+    expect(readPlanTask(rec.state.files['plan/tareas/iva.yaml']!)).toMatchObject({ state: 'doing', done: null });
+    const said = lastTurn(asked[0]);
+    expect(said).toContain('«Presentar el IVA» (id iva, ya en marcha)');
+    expect(said).toContain('Ya está en marcha en el plan');
+    expect(said).not.toContain('en-marcha,');
+    // The agent reads its task in progress in the same turn.
+    expect(asked[0]!.system).toContain('- [iva] «Presentar el IVA»: en marcha');
+    // Moved, not woken again: the task was claimed before it moved.
+    expect(await wakeTasked(chatDeps, store)).toBe(0);
+  });
+
+  it('a move that fails costs the move, not the wake: the agent is told to put it in progress itself', async () => {
+    const rec = await withRecord({ 'plan/tareas/iva.yaml': IVA });
+    rec.repo.commit = async () => Promise.reject(new Error('forgejo down'));
+    const { chatDeps, asked } = setup({ agent: { ...finanzas, slug: 'finanzas' }, memory: rec.memory, plan: rec.plan });
+    const errors: unknown[] = [];
+    const error = console.error;
+    console.error = (...a: unknown[]) => void errors.push(a);
+    try {
+      expect(await wakeTasked(chatDeps, fakeTasks([given()]).store)).toBe(1);
+    } finally {
+      console.error = error;
+    }
+    expect(JSON.stringify(errors)).toContain('engine.plan.wake.start.failed');
+    const said = lastTurn(asked[0]);
+    expect(said).toContain('«Presentar el IVA» (id iva)');
+    expect(said).toContain('(en-marcha, hecha, y una línea con lo que hiciste)');
   });
 
   it('a job agent, or one of another organisation, is passed over', async () => {

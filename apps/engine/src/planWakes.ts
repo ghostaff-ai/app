@@ -5,12 +5,16 @@
 // goes with `actualizar_tarea`. Each task is claimed once (`agent_told_at`, set in one statement that checks it still
 // holds); the database clears it when the task goes to another agent (plan_tasks_agent_changed), which is then told.
 // Mirrors decisionWakes.ts: the turn is as a person who can talk in that chat, and a busy chat waits for the next tick.
+//
+// The tasks it is told that are still to do move to «en marcha» first (plan.ts startTasks; plan-tab-v2.md, decision
+// 5), a record write signed by Ghostaff, so the board shows the work started without trusting the agent to say so; it
+// still marks them done. They were claimed before they moved, and the projection keeps `agent_told_at`: no new wake.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { tellsNothing } from '@ghostaff/shared/services';
-import { type ChatDeps, speakUnasked } from './chat';
+import { type ChatAgent, type ChatDeps, speakUnasked } from './chat';
 import { log, nameOnly } from './log';
-import { fold } from './plan';
+import { fold, startTasks } from './plan';
 import { PLAN_UPDATE_TOOL } from './planTools';
 import { step } from './tools';
 
@@ -70,17 +74,42 @@ function taskWords(t: TaskToTell, milestones: ReadonlyMap<string, string>): stri
   );
 }
 
-/** The engine's words to the agent: the tasks it was given, and how it says how they go. Pure. */
+/**
+ * The engine's words to the agent: the tasks it was given, and how it says how they go. Those already in progress
+ * (moved by the engine as it wakes it) need only their progress and their end. Pure.
+ */
 export function taskWakeLine(tasks: TaskToTell[], milestones: ReadonlyMap<string, string>): string {
   const one = tasks.length === 1;
+  const started = tasks.every((t) => t.state === 'doing');
   return (
     `[Ghostaff: te han dado ${one ? 'una tarea' : `${tasks.length} tareas`} del plan de la organización: ` +
     tasks.map((t) => taskWords(t, milestones)).join('; ') +
     '. Ponte con ' +
     (one ? 'ella' : 'ellas') +
     ': hazla ahora si puedes, o di en una o dos frases cómo y cuándo la harás, y qué necesitas si te falta algo. ' +
-    `Al empezar, al avanzar y al acabar, díselo al plan con ${PLAN_UPDATE_TOOL} (en-marcha, hecha, y una línea con lo que hiciste).]`
+    (started
+      ? `Ya ${one ? 'está' : 'están'} en marcha en el plan. Al avanzar y al acabar, díselo al plan con ${PLAN_UPDATE_TOOL} (hecha al acabar, y una línea con lo que hiciste).]`
+      : `Al empezar, al avanzar y al acabar, díselo al plan con ${PLAN_UPDATE_TOOL} (en-marcha, hecha, y una línea con lo que hiciste).]`)
   );
+}
+
+/**
+ * The claimed tasks still to do, put in progress before the agent hears of them (plan.ts startTasks), as they will be
+ * told. Without the plan, a folder or a record, they stay as they are. A failure costs the move, not the wake, which
+ * is claimed already: it is logged, and the agent is told to move them itself.
+ */
+async function startClaimed(deps: ChatDeps, agent: ChatAgent, tasks: TaskToTell[]): Promise<TaskToTell[]> {
+  const todo = tasks.filter((t) => t.state === 'todo').map((t) => t.id);
+  if (!todo.length || !deps.plan || !deps.memory || !agent.slug) return tasks;
+  try {
+    const repo = await deps.memory.repoFor(agent.orgId);
+    if (!repo) return tasks;
+    const moved = new Set(await startTasks(deps.plan, repo, { orgId: agent.orgId, agentId: agent.id, slug: agent.slug, name: agent.name }, todo));
+    return tasks.map((t) => (moved.has(t.id) ? { ...t, state: 'doing' as const } : t));
+  } catch (e) {
+    log.error('engine.plan.wake.start.failed', { agentId: agent.id, tasks: todo, error: e });
+    return tasks;
+  }
 }
 
 /**
@@ -146,7 +175,11 @@ async function wake(deps: ChatDeps, store: PlanWakeStore, tasks: TaskToTell[]): 
     return false;
   }
   const line = taskWakeLine(
-    tasks.filter((t) => claimed.has(t.rowId)),
+    await startClaimed(
+      deps,
+      agent,
+      tasks.filter((t) => claimed.has(t.rowId)),
+    ),
     milestones,
   );
   let said: { text: string; ok: boolean };

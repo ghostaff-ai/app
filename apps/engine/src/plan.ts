@@ -11,6 +11,7 @@ import {
   isPlanState,
   type NewPlanMilestone,
   type NewPlanTask,
+  type Plan,
   PLAN_LIMITS,
   type PlanMilestonePatch,
   type PlanOrigin,
@@ -43,6 +44,7 @@ import {
   writePlanTask,
 } from '@ghostaff/shared/record';
 import { log } from './log';
+import { findDuplicate } from './planDuplicates';
 import type { RecordChange, RecordRepo, RecordSyncStore } from './recordSync';
 
 // ---------------------------------------------------------------------------------------------------
@@ -191,6 +193,11 @@ export async function projectPlan(store: Store, repo: RecordRepo, orgId: string,
 export interface PlanDeps {
   store: Store;
   now?: () => Date;
+}
+
+/** The plan for the agents: the writes, and the rows the app reads (listPlan), which proposals are checked against. */
+export interface AgentPlanDeps extends PlanDeps {
+  read(orgId: string): Promise<Plan>;
 }
 
 /** Who changes the plan, by the name its commit is signed with. */
@@ -708,30 +715,78 @@ export interface ProposedTask {
   origin: ProposedOrigin;
 }
 
+/** What a proposal repeats: an open task or milestone, or a proposal waiting in «Revisar» (`id` null: one of the same call). */
+export interface PlanDuplicate {
+  kind: 'task' | 'milestone';
+  /** The proposal's title, as given. */
+  title: string;
+  of: { id: string | null; title: string; proposal: boolean };
+}
+
+/** What `proposePlan` did. */
+export interface Proposed {
+  /** The ids written. */
+  milestones: string[];
+  tasks: string[];
+  /** For each milestone given, in order: the id it was written with, or of the one it repeats. */
+  milestoneOf: string[];
+  /** What was not written, as near-identical to what the plan has (planDuplicates.ts). */
+  duplicates: PlanDuplicate[];
+}
+
 /**
- * An agent proposes milestones and tasks (`proponer_plan`): written as proposals, signed with its name,
- * for a person to accept in «Revisar». No agent creates an accepted task. Returns the ids written.
+ * An agent proposes milestones and tasks (`proponer_plan`, and Dirección from General): written as proposals, signed
+ * with its name, for a person to accept in «Revisar». No agent creates an accepted task. A proposal whose title is
+ * near-identical to an open task or milestone, a waiting proposal, or one before it in the same call is not written
+ * (plan-tab-v2.md, B.5), and is returned in `duplicates`; a task naming a milestone dropped so goes to the one it
+ * repeats. Returns the ids written; nothing is committed when everything was already there.
  */
 export async function proposePlan(
-  deps: PlanDeps,
+  deps: AgentPlanDeps,
   repo: RecordRepo,
   author: AgentAuthor,
   proposal: { milestones?: ProposedMilestone[]; tasks?: ProposedTask[] },
-): Promise<{ milestones: string[]; tasks: string[] }> {
-  const ms = (proposal.milestones ?? []).map((m) => ({ ...m, title: oneLine(m.title) }));
-  const ts = (proposal.tasks ?? []).map((t) => ({ ...t, title: oneLine(t.title) }));
-  if (!ms.length && !ts.length) throw new PlanRefusal(400, 'empty', 'No hay nada que proponer.');
-  if (ms.length + ts.length > PLAN_LIMITS.batch) throw new PlanRefusal(400, 'too_many', `Propón hasta ${PLAN_LIMITS.batch} cosas de una vez.`);
+): Promise<Proposed> {
+  const given = {
+    milestones: (proposal.milestones ?? []).map((m) => ({ ...m, title: oneLine(m.title) })),
+    tasks: (proposal.tasks ?? []).map((t) => ({ ...t, title: oneLine(t.title) })),
+  };
+  if (!given.milestones.length && !given.tasks.length) throw new PlanRefusal(400, 'empty', 'No hay nada que proponer.');
+  if (given.milestones.length + given.tasks.length > PLAN_LIMITS.batch) throw new PlanRefusal(400, 'too_many', `Propón hasta ${PLAN_LIMITS.batch} cosas de una vez.`);
   const slugs = new Set((await deps.store.agents(author.orgId)).flatMap((a) => (a.slug ? [a.slug] : [])));
-  for (const t of ts) {
+  for (const t of given.tasks) {
     if (t.owner?.kind === 'agent' && !slugs.has(t.owner.slug)) throw new PlanRefusal(404, 'no_agent', `No hay ningún agente con la carpeta «${t.owner.slug}».`);
   }
+
+  const plan = await deps.read(author.orgId);
+  const duplicates: PlanDuplicate[] = [];
+  /** What a proposal is checked against: the plan's open ones, then those of this call kept before it. */
+  const unique = <T extends { title: string }>(kind: PlanDuplicate['kind'], list: T[], open: Array<{ id: string; title: string; proposal: boolean }>) => {
+    const kept: T[] = [];
+    const repeats = new Map<T, PlanDuplicate['of']>();
+    for (const x of list) {
+      const inPlan = findDuplicate(x.title, open);
+      const inCall = inPlan ? undefined : findDuplicate(x.title, kept);
+      const of = inPlan ? { id: inPlan.id, title: inPlan.title, proposal: inPlan.proposal } : inCall ? { id: null, title: inCall.title, proposal: true } : null;
+      if (!of) {
+        kept.push(x);
+        continue;
+      }
+      repeats.set(x, of);
+      duplicates.push({ kind, title: x.title, of });
+    }
+    return { kept, repeats };
+  };
+  const ms = unique('milestone', given.milestones, plan.milestones.filter((m) => !m.closed));
+  const ts = unique('task', given.tasks, plan.tasks.filter((t) => t.state !== 'done'));
+  if (duplicates.length) log.info('engine.plan.propose.duplicates', { orgId: author.orgId, by: author.slug, of: duplicates.map((d) => `${d.kind}:${d.of.id ?? 'same-call'}`) });
+
   return commitPlan(deps, repo, author.orgId, async (at) => {
     const day = today(deps);
-    const out = { milestones: [] as string[], tasks: [] as string[] };
+    const out: Proposed = { milestones: [], tasks: [], milestoneOf: [], duplicates };
     const byTitle = new Map<string, string>();
     const milestoneIds = await at.ids('milestone');
-    for (const m of ms) {
+    for (const m of ms.kept) {
       const id = planIdFor(m.title, milestoneIds, 'hito');
       milestoneIds.add(id);
       byTitle.set(fold(m.title), id);
@@ -744,8 +799,14 @@ export async function proposePlan(
       );
       out.milestones.push(id);
     }
+    // A milestone not written stands for the one it repeats: the plan's, or the one of this call it repeats.
+    for (const [m, of] of ms.repeats) {
+      const id = of.id ?? byTitle.get(fold(of.title));
+      if (id && !byTitle.has(fold(m.title))) byTitle.set(fold(m.title), id);
+    }
+    out.milestoneOf = given.milestones.map((m) => byTitle.get(fold(m.title))!);
     const taskIds = await at.ids('task');
-    for (const t of ts) {
+    for (const t of ts.kept) {
       let milestone: string | null = null;
       if (t.milestone) {
         // An id the plan has wins over the title of one proposed now: «ios» named by id is not a new «iOS».
@@ -777,7 +838,7 @@ export async function proposePlan(
       );
       out.tasks.push(id);
     }
-    return { message: `plan: ${author.name} propone ${titles([...ms, ...ts].map((x) => x.title), 'cosas')}`, result: out };
+    return { message: `plan: ${author.name} propone ${titles([...ms.kept, ...ts.kept].map((x) => x.title), 'cosas')}`, result: out };
   });
 }
 
@@ -821,6 +882,32 @@ export async function updateOwnTask(
     const next: PlanTaskFileChange = { notes, ...stateChange(task, change.state, day) };
     if (!putChanged(at, 'task', id, raw, written(`«${task.title}»`, () => writePlanTask(raw, next)), readPlanTask)) return { message: '', result: undefined };
     return { message: `plan: ${author.name} ${next.state ? `mueve «${task.title}» a ${ESTADO_WORDS[next.state]}` : `apunta en «${task.title}»`}`, result: undefined };
+  });
+}
+
+/**
+ * The engine puts in progress the tasks it wakes an agent for (planWakes.ts; plan-tab-v2.md, decision 5), rather than
+ * trusting the agent to say so; the agent still marks them done. Only those still to do, accepted and the agent's:
+ * one a person moved or gave away meanwhile is left as it is. One commit, signed by Ghostaff, which moved them. The
+ * projection keeps `agent_told_at`, so this wakes nobody again. Returns the ids moved.
+ */
+export async function startTasks(deps: PlanDeps, repo: RecordRepo, agent: AgentAuthor, ids: readonly string[]): Promise<string[]> {
+  return commitPlan(deps, repo, agent.orgId, async (at) => {
+    const moved: Array<{ id: string; title: string }> = [];
+    for (const id of ids) {
+      const raw = PLAN_ID.test(id) ? await at.file('task', id) : null;
+      if (raw === null) continue;
+      let task: ReadPlanTask;
+      try {
+        task = readPlanTask(raw);
+      } catch {
+        continue; // the sync names a file it can't read; there is no task here to start
+      }
+      if (task.proposal || task.state !== 'todo' || task.owner?.kind !== 'agent' || task.owner.slug !== agent.slug) continue;
+      at.put('task', id, written(`«${task.title}»`, () => writePlanTask(raw, { state: 'doing', done: null })));
+      moved.push({ id, title: task.title });
+    }
+    return { message: `plan: Ghostaff pone en marcha ${titles(moved.map((t) => t.title), 'tareas')} al avisar a ${agent.name}`, result: moved.map((t) => t.id) };
   });
 }
 
