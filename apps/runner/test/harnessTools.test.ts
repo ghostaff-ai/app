@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -8,6 +9,10 @@ import { recordInstructions, runSkills, skillsIn } from '../src/harness/instruct
 import { builtInTools, type JobTools, MAX_OUTPUT } from '../src/harness/tools';
 
 // The tools of a long job on real files and commands.
+
+// Glob and Grep run ripgrep, as the runner's image has it. A machine without an `rg` binary skips their tests;
+// CI never does, so a runner image without ripgrep fails there instead of passing quietly.
+const hasRg = !!process.env.CI || spawnSync('rg', ['--version']).status === 0;
 
 let home: string;
 let cwd: string;
@@ -41,7 +46,8 @@ describe('Bash', () => {
     expect((await t.run('Bash', { command: 'pwd' })).content).toBe(cwd);
     await t.run('Bash', { command: 'mkdir wt && cd wt' });
     rmSync(join(cwd, 'wt'), { recursive: true });
-    expect(await t.run('Glob', { pattern: '*.ts' })).toEqual({ content: 'Ningún fichero.', isError: false });
+    // Glob, run from a folder that is gone, finds nothing rather than failing (it needs ripgrep: see hasRg).
+    if (hasRg) expect(await t.run('Glob', { pattern: '*.ts' })).toEqual({ content: 'Ningún fichero.', isError: false });
     expect((await t.run('Bash', { command: 'pwd' })).content).toBe(cwd);
   });
 
@@ -115,7 +121,7 @@ describe('files', () => {
     expect((await t.run('Read', { file_path: 'nada' })).isError).toBe(true);
   });
 
-  it('finds files by name and by what they say, never reading a pattern as an option', async () => {
+  it.runIf(hasRg)('finds files by name and by what they say, never reading a pattern as an option', async () => {
     writeFileSync(file(), 'La factura\n--files\n');
     mkdirSync(join(cwd, 'sub'));
     writeFileSync(join(cwd, 'sub', 'b.ts'), 'nada\n');
@@ -128,7 +134,7 @@ describe('files', () => {
   });
 });
 
-it('finds by a pattern with a folder in it, from wherever it is told to look', async () => {
+it.runIf(hasRg)('finds by a pattern with a folder in it, from wherever it is told to look', async () => {
   const t = tools();
   const a = join(cwd, 'sub', 'src', 'a.ts');
   for (const f of [a, join(cwd, 'sub', 'node_modules', 'x', 'b.ts')]) await t.run('Write', { file_path: f, content: 'factura' });

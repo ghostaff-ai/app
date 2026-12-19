@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -10,7 +10,8 @@ const WRAPPER = join(__dirname, '../src/pnpm.mjs');
 
 /** A clone that pins pnpm, with a package inside that does not, beside a folder that pins nothing. */
 function folders(pin: string) {
-  const root = mkdtempSync(join(tmpdir(), 'pnpm-'));
+  // Resolved, as the shell's $PWD is: on a Mac the temporary folder is /var/…, a link to /private/var/….
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'pnpm-')));
   const clone = join(root, 'clone');
   const pkg = join(clone, 'packages/shared');
   const record = join(root, 'record');
