@@ -45,6 +45,36 @@ describe('the run’s transcript', () => {
     expect(lines[2]).toBe(last);
   });
 
+  it('keeps a screenshot only as its size, so dozens of them do not cut the run', () => {
+    const out: string[] = [];
+    const sink = transcriptSink((t) => out.push(t), 20_000);
+    const shot = (n: number) =>
+      JSON.stringify({
+        type: 'user',
+        message: { content: [{ type: 'tool_result', tool_use_id: `t${n}`, content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'A'.repeat(50_000) } }, { type: 'text', text: 'Guardada' }] }] },
+      });
+    for (let n = 0; n < 60; n++) sink.line(shot(n));
+    const last = result('Hecho.');
+    sink.line(last);
+    sink.end(last);
+    const lines = out.join('').trimEnd().split('\n');
+    expect(lines).toHaveLength(61);
+    expect(lines.some((l) => l.includes(CUT_EVENT))).toBe(false);
+    expect(JSON.parse(lines[0]!).message.content[0].content).toEqual([
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: '', omitted_bytes: 50_000 } },
+      { type: 'text', text: 'Guardada' },
+    ]);
+  });
+
+  it('leaves a line that only talks about images as it was', () => {
+    const out: string[] = [];
+    const sink = transcriptSink((t) => out.push(t));
+    const line = assistant({ type: 'text', text: 'Un "image" sin datos' });
+    sink.line(line);
+    sink.line('{"type":"image" no es json');
+    expect(out).toEqual([`${line}\n`, '{"type":"image" no es json\n']);
+  });
+
   it('within its size, the final event is not written twice', () => {
     const out: string[] = [];
     const sink = transcriptSink((t) => out.push(t));

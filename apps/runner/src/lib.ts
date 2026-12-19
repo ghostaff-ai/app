@@ -575,8 +575,32 @@ export const MAX_TRANSCRIPT_BYTES = 20 * 1024 * 1024;
 /** The line a transcript cut at its size ends with, before the run's final `result` event. */
 export const CUT_EVENT = 'ghostaff_cut';
 
+/** An image the transcript keeps only the size of: the agent saw it, and a screenshot is also a file of its run. */
+function withoutImages(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutImages);
+  if (!value || typeof value !== 'object') return value;
+  const o = value as Record<string, unknown>;
+  const source = o.source as { data?: unknown } | undefined;
+  if (o.type === 'image' && typeof source?.data === 'string')
+    return { ...o, source: { ...source, data: '', omitted_bytes: Buffer.byteLength(source.data) } };
+  return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, withoutImages(v)]));
+}
+
 /**
- * Where a run's stream-json goes, line by line, already redacted: up to `max` bytes. Past it, one
+ * A stream-json line without the images in it. A QA pass takes dozens of screenshots, and kept whole they
+ * filled the transcript and cut its end (Órdago's, 2026-12-19).
+ */
+export function imagesLeftOut(line: string): string {
+  if (!line.includes('"image"')) return line;
+  try {
+    return JSON.stringify(withoutImages(JSON.parse(line)));
+  } catch {
+    return line;
+  }
+}
+
+/**
+ * Where a run's stream-json goes, line by line, already redacted and without its images: up to `max` bytes. Past it, one
  * `ghostaff_cut` line and nothing more, but the final event (`end`), so a cut transcript still says how
  * the run ended.
  */
@@ -587,7 +611,7 @@ export function transcriptSink(write: (text: string) => void, max = MAX_TRANSCRI
   return {
     line(redacted: string) {
       if (cut || !redacted.trim()) return;
-      const text = `${redacted}\n`;
+      const text = `${imagesLeftOut(redacted)}\n`;
       const size = Buffer.byteLength(text);
       if (bytes + size > max) {
         cut = true;
