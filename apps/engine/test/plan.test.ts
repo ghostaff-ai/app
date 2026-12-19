@@ -194,6 +194,16 @@ describe('a person’s changes', () => {
     expect(s.tasks.get('ficha')!.state).toBe('todo');
   });
 
+  it('puts back the day a task was done when «Deshacer» says it, and never a day still to come', async () => {
+    const s = setup({ [`${TASKS}/ficha.yaml`]: 'titulo: Ficha\nestado: hecha\nhecha: 2026-12-09\n' });
+    await updateTask(s.deps, s.repo, ANA, 'ficha', { state: 'todo' });
+    await updateTask(s.deps, s.repo, ANA, 'ficha', { state: 'done', done: '2026-12-09' });
+    expect(readPlanTask(s.state.files[`${TASKS}/ficha.yaml`]!)).toMatchObject({ state: 'done', done: '2026-12-09' });
+    await updateTask(s.deps, s.repo, ANA, 'ficha', { state: 'todo' });
+    await expect(updateTask(s.deps, s.repo, ANA, 'ficha', { state: 'done', done: '2026-12-20' })).rejects.toMatchObject({ code: 'bad_done', status: 400 });
+    expect(readPlanTask(s.state.files[`${TASKS}/ficha.yaml`]!)).toMatchObject({ state: 'todo', done: null });
+  });
+
   it('gives a task to someone, renames it, takes its date away, and says each in the commit', async () => {
     const s = setup({ [`${TASKS}/ficha.yaml`]: 'titulo: Ficha\nestado: por-hacer\nfecha: 2026-12-20\n' });
     await updateTask(s.deps, s.repo, ANA, 'ficha', { owner: { kind: 'agent', agentId: 'a-dev' }, title: 'Ficha de Play', due: null });
@@ -590,6 +600,10 @@ describe('the routes’ input', () => {
   it('takes a change with only what it changes, null to take something away', () => {
     expect(parseTaskPatch({ state: 'done', owner: null, due: null })).toEqual({ state: 'done', owner: null, due: null });
     refuses(() => parseTaskPatch({}), /nothing to change/);
+    expect(parseTaskPatch({ state: 'done', done: '2026-12-09' })).toEqual({ state: 'done', done: '2026-12-09' });
+    refuses(() => parseTaskPatch({ done: '2026-12-09' }), /done/);
+    refuses(() => parseTaskPatch({ state: 'todo', done: '2026-12-09' }), /done/);
+    refuses(() => parseTaskPatch({ state: 'done', done: '9 dic' }), /done/);
     refuses(() => parseMilestonePatch({ closed: 'yes' }), /closed/);
     expect(parseMilestonePatch({ closed: true, month: '2027-01' })).toEqual({ closed: true, month: '2027-01' });
   });

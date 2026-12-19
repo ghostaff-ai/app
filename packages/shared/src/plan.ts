@@ -109,6 +109,11 @@ export interface PlanTaskPatch {
   milestone?: string | null;
   due?: string | null;
   notes?: string | null;
+  /**
+   * With `state: 'done'` only: the day it was done, not today. «Deshacer» sends it, so a task taken out of
+   * Hechas and put back keeps the day it had. Never a day still to come.
+   */
+  done?: string;
 }
 
 /** A proposal a person accepts, with the owner, milestone and date they changed first. */

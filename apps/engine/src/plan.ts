@@ -414,10 +414,13 @@ async function mayGive(author: PersonAuthor, before: PlanFileOwner | null, owner
   if (!(await author.mayGive(owner.agentId))) throw new PlanRefusal(403, 'not_allowed', `No puedes darle tareas a ${owner.label}: no puedes hablar con ese agente.`);
 }
 
-/** A task's new state, with `hecha` set the day it is done and taken away when it is not. */
-function stateChange(before: ReadPlanTask, state: PlanState | undefined, day: string): PlanTaskFileChange {
+/**
+ * A task's new state, with `hecha` set the day it is done and taken away when it is not. The day is today
+ * unless the change names the day it was done («Deshacer» putting a task back in Hechas).
+ */
+function stateChange(before: ReadPlanTask, state: PlanState | undefined, day: string, doneOn?: string): PlanTaskFileChange {
   if (state === undefined || state === before.state) return {};
-  return { state, done: state === 'done' ? day : null };
+  return { state, done: state === 'done' ? (doneOn ?? day) : null };
 }
 
 const ownerWords = (o: ResolvedOwner | null) => (o ? ` para ${o.label}` : '');
@@ -469,6 +472,8 @@ export async function createTask(deps: PlanDeps, repo: RecordRepo, author: Perso
 /** A person changes a task: its title, state, owner, milestone, date or notes. */
 export async function updateTask(deps: PlanDeps, repo: RecordRepo, author: PersonAuthor, id: string, patch: PlanTaskPatch): Promise<void> {
   planId(id, 'task');
+  const day = today(deps);
+  if (patch.done !== undefined && patch.done > day) throw new PlanRefusal(400, 'bad_done', 'Una tarea no puede estar hecha un día que aún no ha llegado.');
   const owner = patch.owner === undefined || patch.owner === null ? patch.owner : await resolveOwner(deps, author.orgId, patch.owner);
   const agents = await deps.store.agents(author.orgId);
   await commitPlan(deps, repo, author.orgId, async (at) => {
@@ -482,7 +487,7 @@ export async function updateTask(deps: PlanDeps, repo: RecordRepo, author: Perso
       due: patch.due,
       notes: patch.notes,
       ...(owner === undefined ? {} : { owner: owner?.file ?? null }),
-      ...stateChange(task, patch.state, today(deps)),
+      ...stateChange(task, patch.state, day, patch.done),
     };
     if (!putChanged(at, 'task', id, raw, written(`«${task.title}»`, () => writePlanTask(raw, change)), readPlanTask)) return { message: '', result: undefined };
     const said: string[] = [];
@@ -981,8 +986,9 @@ export function parseNewTask(v: unknown): NewPlanTask {
 }
 
 export function parseTaskPatch(v: unknown): PlanTaskPatch {
-  const o = body(v, ['title', 'state', 'owner', 'milestone', 'due', 'notes']);
+  const o = body(v, ['title', 'state', 'owner', 'milestone', 'due', 'notes', 'done']);
   if (!Object.keys(o).length) throw bad('nothing to change');
+  if (o.done !== undefined && o.state !== 'done') throw bad('done goes only with state done');
   const patch: PlanTaskPatch = {
     title: o.title === undefined ? undefined : title(o.title, PLAN_LIMITS.taskTitle),
     state: o.state === undefined ? undefined : stateOf(o.state),
@@ -990,6 +996,7 @@ export function parseTaskPatch(v: unknown): PlanTaskPatch {
     milestone: optional(o.milestone, (x) => planRecordId(x, 'milestone')),
     due: optional(o.due, dayOf('due')),
     notes: emptied(optional(o.notes, words('notes', PLAN_LIMITS.notes))),
+    done: o.done === undefined ? undefined : dayOf('done')(o.done),
   };
   return Object.fromEntries(Object.entries(patch).filter(([, x]) => x !== undefined)) as PlanTaskPatch;
 }
