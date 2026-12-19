@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from normalise import only
 from shell import unwrap, bake_onto, soften
 from assemble import push_out, HEM
+from joint import blend_joint
 
 # Triangles and texture size per part; anything not named gets DEFAULT.
 TRIS = {'body': (8000, 2048), 'arm_L': (1200, 1024), 'arm_R': (1200, 1024),
@@ -65,6 +66,14 @@ if lights:
         else:
             bpy.data.objects.remove(o)
 bpy.ops.import_scene.gltf(filepath=src)
+
+
+def centre(o):
+    from mathutils import Vector
+    ps = [o.matrix_world @ Vector(c) for c in o.bound_box]
+    return sum(ps, Vector()) / 8
+
+
 parts = [o for o in bpy.context.scene.objects if o.type == 'MESH' and not o.name.startswith('label-') and not o.name.endswith('-shell')]
 for high in parts:
     name = high.name
@@ -74,6 +83,16 @@ for high in parts:
         tris = CUT_ONLY[kind]
     if kind in NO_SHELL and name in shells:
         bpy.data.objects.remove(shells.pop(name))
+    if kind in ('arm_L', 'arm_R') and name in shells and (centre(shells[name]) - centre(high)).length > 0.005:
+        # a raised arm: its shoulder is found on each copy's own points, a little
+        # apart, so the turned shell misses the original and bakes black
+        print('shell off by', round((centre(shells[name]) - centre(high)).length, 4), name)
+        shell = shells.pop(name)
+        for child in list(shell.children):   # the held object's shell stays where it is
+            mw = child.matrix_world.copy()
+            child.parent = None
+            child.matrix_world = mw
+        bpy.data.objects.remove(shell)
     if name in shells:
         low = shells[name]   # already in place: its own pivot, same spot in the world
         mw = low.matrix_world.copy()
@@ -129,6 +148,11 @@ for high in parts:
     bpy.data.objects.remove(high)
     low.name = name
     print('part', name, n, '->', sum(len(p.vertices) - 2 for p in low.data.polygons), 'tris', round(time.time() - t0), 's')
+# the arms take the body's colour where they go into it, so no line shows there
+if 'body' in bpy.data.objects:
+    for arm in ('arm_L', 'arm_R'):
+        if arm in bpy.data.objects:
+            blend_joint(bpy.data.objects[arm], bpy.data.objects['body'])
 for o in list(bpy.context.scene.objects):
     kind = o.name.split('--')[0]
     if o.type == 'MESH' and kind in WRAPPED:

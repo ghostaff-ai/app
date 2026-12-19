@@ -303,3 +303,10 @@ a way to place the bun himself.
 ## Round 9: things in the hands, on the wrist
 
 To judge held objects against worn ones, `assemble.py` has four `hands-*` agents: the base ghost, arms raised, holding Tripo's phone and notepad, calculator and clipboard, walkie and clapperboard, or the selfie phone, made light like the creator (`light_agent.py` with a light assembly). With no fingers, each object is fixed to the end of an arm and hides it. On the creator page, "In the hands" swaps the base ghost for one of them, and the jacket's sleeves follow the raised arms: each sleeve gets its arm's change from rest. "On the wrist" (watch, beads, sweatband) are shapes drawn on the page, only to see the idea. The page now shows only each part's latest version.
+
+## Round 10: shoulders, raised arms, cups by hand
+
+- **The line where an arm meets the body** (Álvaro: "like a scar"): the arms are their own meshes, baked on their own, so colour and shine jumped there. `joint.py` gives the arm the body's colour and shine near the body, fading over 3.5 cm; `light_agent.py` runs it on every agent. The corner itself stays: flaring the arm or bending its normals into the body's left a lip. Only one mesh for body and arms would remove it (Berto's brief).
+- **Raised arms baked black**: the shoulder is found on each copy's own points, so the light assembly's turned arm sat 3 to 6 cm off the original and the bake's rays missed it. `light_agent.py` now drops an arm's shell that is more than 5 mm off and cuts the original instead. Held objects keep their shells.
+- **The creator page** no longer turns by itself. The jacket's sleeves sat too low there for a while: the page read each sleeve's position before three.js had worked it out.
+- **Headphone cups placed one by one** on the page: each cup moves with its handle and the band bends between them (each point follows the cups, weighted by how far across the head it is). Saved as `placements/<headphones key>-L` and `-R`; the build will bend the band the same way.
