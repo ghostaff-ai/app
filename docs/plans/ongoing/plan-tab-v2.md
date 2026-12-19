@@ -89,6 +89,17 @@ To do:
 
 The legal example is B's test case: the three proposals become one milestone «Base legal» with two tasks.
 
+Built (#355, 2026-12-19), where it differs from the above:
+
+- **What they see** (`openPlanLines` in `planTools.ts`): open milestones, accepted then proposed, each with its open tasks, then the other open tasks; each with its state («propuesta, espera en «Revisar»»), owner and day. An agent's turn shows up to 8 milestones, 8 tasks each and 40 in all (`BLOCK_PLAN`, the knob if it costs too much); the General reader up to 30, 20 and 80.
+- **A new milestone** when three or more things *said* share a goal, counted before merging: the legal example is three things that end as two tasks.
+- **`agente` is certain** when the agent was named or the proposing agent will do it itself.
+- **Titles** say what has to be done, no longer «starting with a verb» («Asesoría legal: …»).
+- **The engine's check** (`planDuplicates.ts`, inside `proposePlan`, so both proposers): titles folded (case, accents, punctuation, small words, plurals) and compared by shared words, Jaccard ≥ 0.8, against open tasks and milestones, waiting proposals and the same call. Milestones too: a task naming a dropped milestone goes to the one it repeats. A drop is logged (`engine.plan.propose.duplicates`) and `proponer_plan`'s answer names it. It catches near-duplicates only; the legal pair («contratar asesoría legal» / «conseguir documento firmado por abogado») rests on the prompt.
+- **The wake** moves the agent's accepted tasks still «por hacer» to «en marcha» (`startTasks`) before its turn, in one commit signed «Ghostaff pone en marcha…». A move that fails is logged and the agent is told to do it itself.
+
+Left: whether the prompts merge what means the same in other words shows only with real General audios on beta.
+
 ## C — state that changes from what people say
 
 Not designed yet. The idea: when General or a chat shows a task moved on («ya tengo el documento firmado»), Dirección proposes the change of state, and a person accepts it as today's proposals are. To design with Jaime once A and B have landed.
