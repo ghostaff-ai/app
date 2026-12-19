@@ -1,8 +1,8 @@
 # The website: ghostaff.ai, what it is, and the pages the platforms ask for
 
-**Priority:** high — the founders are starting the automation consultancy for small companies now (2026-12-15), and the live page still sells the self-serve product they moved away from
-**Gate:** none
-**Next:** rebuild the home on `ghostaff-ai/web` as «The page» below, on a branch with a local preview for Jaime before it merges (a merge to `develop` publishes ghostaff.ai)
+**Priority:** high — the founders are starting the automation consultancy for small companies now (2026-12-15)
+**Gate:** Álvaro — his read of the rebuilt home (live on ghostaff.ai since 2026-12-19, web #8–#11; Jaime's mock: claude.ai/artifact/2f25vrJ42Xd4FQeqzR9ag8); the founders' photos and one line each
+**Next:** what Álvaro asks after looking at the live home; then «Open decisions» 1 and 2
 
 Jaime's request (2026-11-19), with foundable.com/es as a loose visual reference («salvando las distancias»). The direction changed on 2026-12-11 → 16 in the founders' voice notes in the General chat of space «Ghostaff» (beta); «Direction» is that, and it wins over the decisions of 2026-11-21 wherever they differ.
 
