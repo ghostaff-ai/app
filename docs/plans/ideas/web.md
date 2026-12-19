@@ -33,7 +33,7 @@ Out of the page: the film, the long FAQ (two or three questions at most, folded)
 ## Open decisions
 
 1. **Prices on the page?** My pick: no figures yet, only «pagas cuando notas el ahorro»; the price is said in the first conversation until the first four customers set it. Dirección is drafting a pricing proposal (2026-12-16).
-2. **Where «Cuéntanos tu empresa» goes.** My pick: a short form on the page (name, company, what takes most time, a phone or mail) posted to the engine in `europe-west1`, which opens a thread for Dirección in space Ghostaff, so a lead is handled in Ghostaff like any other work («Ghostaff uses Ghostaff»). Alternatives: a mail to `hola@ghostaff.ai` (today), or a booking calendar (needs an EU-hosted one). Until it is built the button keeps writing to `hola@ghostaff.ai`.
+2. ~~**Where «Cuéntanos tu empresa» goes.**~~ Decided (Jaime, 2026-12-19): a form at `/empieza` (`/en/start`), four questions one at a time (what the company does, how many they are, what takes their time, how to reach them), posted to the engine's `POST /leads` on beta (`apps/engine/src/leads.ts`, `LEADS_ORG=ghostaff`), which keeps the lead for 180 days and posts it as Dirección in space Ghostaff, at `te_necesita`. The mail stays in the footer.
 3. **Customer cases.** Gonzalo's company as the first one once it runs, with his yes.
 4. **A moving hero, and Higgsfield.** The page works without it (the live 3D ghosts). If wanted: Higgsfield Starter (about 19 $, 270 credits a month, no watermark on any paid plan) buys one hero shot in two or three takes; Plus (about 59 $, 1,200 credits) a short sequence. Pay one month, spend it, cancel: credits expire monthly. Nothing paid yet (Álvaro, 2026-12-15).
 5. **«Entrar»** in the header (to `/app`) stays for customers, quieter than the main call.
@@ -73,5 +73,5 @@ Research of 2026-11-19 (list prices):
 
 1. ~~Legal and home, plain~~ — built (ghostaff-ai/web #1–#7); the legal pages wait for review before `LEGAL_PUBLISHED`.
 2. **The consultancy home** («The page»), on a branch, previewed by Jaime, then merged.
-3. **The form** behind «Cuéntanos tu empresa», once open decision 2 is taken (engine route + a thread in space Ghostaff).
+3. ~~**The form** behind «Cuéntanos tu empresa»~~ — built: ghostaff-ai/app #363 (engine), ghostaff-ai/web #13 (page).
 4. **Domain verification**: ghostaff.ai in Google Search Console for the OAuth consent screen; the same pages linked from Google's, Meta's and TikTok's app settings, once the legal pages are published.
