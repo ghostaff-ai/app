@@ -42,8 +42,8 @@ function record(files: Record<string, string>, opts: { moves?: number } = {}) {
 }
 
 function deps() {
-  const saved: Array<[string, WidgetSettings, string]> = [];
-  return { saved, d: { setPhoto: async () => {}, setSettings: async (a: string, s: WidgetSettings, sha: string) => void saved.push([a, s, sha]), memberName: async () => 'Ana' } };
+  const saved: Array<[string, WidgetSettings, string | null]> = [];
+  return { saved, d: { setPhoto: async () => {}, setSettings: async (a: string, s: WidgetSettings, sha: string | null) => void saved.push([a, s, sha]), memberName: async () => 'Ana' } };
 }
 
 describe('changeWidgets', () => {
@@ -58,6 +58,7 @@ describe('changeWidgets', () => {
     const written = readWidgetSettings(r.files[SETTINGS]!);
     expect(written.widgets).toEqual([{ kind: 'figure', title: 'Seguidores', style: 'fill', name: 'Fans' }]);
     expect(saved).toEqual([['a-redes', written, gitBlobSha(r.files[SETTINGS]!)]]);
+    // Only once, and before the commit: no sync in between mistakes it for an agent's.
   });
 
   it('names the widget as people see it, and says when it orders or resets', async () => {
@@ -67,6 +68,13 @@ describe('changeWidgets', () => {
     await changeWidgets(d, r.repo, CTX, { op: 'reset', ref: { kind: 'figure', title: 'Seguidores' } });
     await changeWidgets(d, r.repo, CTX, { op: 'order', order: [{ kind: 'series', title: 'Alcance' }] });
     expect(r.commits.map((c) => c.message)).toEqual(['foto: Ana cambia «Seguidores» (Redes)', 'foto: Ana restablece «Fans» (Redes)', 'foto: Ana ordena los widgets (Redes)']);
+  });
+
+  it('keeps the row as the file is when the record keeps moving, so the sync never writes a change that failed', async () => {
+    const r = record({ [PHOTO]: FILE }, { moves: 2 });
+    const { d, saved } = deps();
+    await expect(changeWidgets(d, r.repo, CTX, { op: 'look', ref: { kind: 'figure', title: 'Seguidores' }, patch: { color: 'pink' } })).rejects.toThrow('ha cambiado');
+    expect(saved.at(-1)).toEqual(['a-redes', { order: [], widgets: [] }, null]);
   });
 
   it('reads again when the record moved, and refuses in words what it cannot apply', async () => {

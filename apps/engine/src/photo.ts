@@ -34,8 +34,8 @@ export const PHOTO_WRITE = 'photo_write';
 export interface PhotoDeps {
   /** Writes the projection the app reads (`agent_photos`), as the sync does. */
   setPhoto(photo: PhotoRow): Promise<void>;
-  /** Writes people's widget settings beside the photo (widget-look.md), with the blob of the file just committed. */
-  setSettings(agentId: string, settings: WidgetSettings, sha: string): Promise<void>;
+  /** Writes people's widget settings beside the photo (widget-look.md), with the blob of their file; null when there is none. */
+  setSettings(agentId: string, settings: WidgetSettings, sha: string | null): Promise<void>;
   /** How a member signs, for the commit («Cuentas (por Ana)»). */
   memberName(orgId: string, userId: string): Promise<string | null>;
   /**
@@ -181,7 +181,8 @@ export async function changeWidgets(
     } catch (e) {
       throw new ProposalRefusal(`No se ha podido: ${e instanceof Error ? e.message : String(e)}.`);
     }
-    const before = readWidgetSettings(await repo.file(path, head.sha));
+    const beforeRaw = await repo.file(path, head.sha);
+    const before = readWidgetSettings(beforeRaw);
     let after: WidgetSettings;
     try {
       after = applyWidgetChange(before, change, photo.blocks, photo.archived);
@@ -189,10 +190,16 @@ export async function changeWidgets(
       throw new ProposalRefusal(`No se ha podido: ${e instanceof Error ? e.message : String(e)}.`);
     }
     const content = writeWidgetSettings(after);
-    if (await repo.commit(head, [{ path, content }], `foto: ${who} ${widgetVerb(change, photo.blocks, before)} (${ctx.agentName})`)) {
-      await deps.setSettings(ctx.agentId, after, gitBlobSha(content));
-      return;
+    // The row first: a sync between the commit and the row would take this file for an agent's and put the old one back.
+    await deps.setSettings(ctx.agentId, after, gitBlobSha(content));
+    let committed = false;
+    try {
+      committed = await repo.commit(head, [{ path, content }], `foto: ${who} ${widgetVerb(change, photo.blocks, before)} (${ctx.agentName})`);
+    } finally {
+      // Not written: the row goes back to the file as it is, or the sync would write a change the person was told failed.
+      if (!committed) await deps.setSettings(ctx.agentId, before, beforeRaw === null ? null : gitBlobSha(beforeRaw));
     }
+    if (committed) return;
   }
   throw new ProposalRefusal('El registro ha cambiado mientras guardaba; inténtalo otra vez.');
 }
