@@ -104,7 +104,7 @@ AGENTS = {
             ('cap', 'beret', {'size': 0.5, 'at': (0.03, 0.04), 'bottom': 0.80, 'turn': (0, -8, 0), 'spin': 90}),
             # each cup then placed by hand by Álvaro on the creator page (2026-12-19;
             # he moved the one on the ghost's left); the band follows (`cups`)
-            ('ears', 'headphones', {'size': 0.55, 'at': 0.70, 'shrink': 0.85, 'rise': 0.75, 'cups': {'L': [0.95300, 0.30291, -0.00572, 0, -0.30296, 0.95270, -0.02385, 0, -0.00177, 0.02446, 0.99970, 0, 0.19093, -0.02400, 0.01923, 1],
+            ('ears', 'headphones', {'size': 0.55, 'at': 0.70, 'shrink': 0.85, 'band_gap': 0.006, 'cups': {'L': [0.95300, 0.30291, -0.00572, 0, -0.30296, 0.95270, -0.02385, 0, -0.00177, 0.02446, 0.99970, 0, 0.19093, -0.02400, 0.01923, 1],
                 # Álvaro placed the left cup; the right is its mirror (2026-12-19)
                 'R': [0.95300, -0.30291, 0.00572, 0, 0.30296, 0.95270, -0.02385, 0, 0.00177, 0.02446, 0.99970, 0, -0.19093, -0.02400, 0.01923, 1]}}),
             ('wear', 'collar-tie', {'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006, 'smooth': 8, 'tie': 'drape', 'tie_len': 1.25}),
@@ -585,7 +585,7 @@ def placed(o, m):
     o.matrix_world = C @ G @ C.inverted() @ o.matrix_world
 
 
-def cups(o, moves, shrink=1.0, rise=0.0):
+def cups(o, moves, shrink=1.0, rise=0.0, hug=0.0):
     """Headphones with each cup moved by hand (`moves`: 'L' and/or 'R', the 16
     numbers the creator page saves for that cup, as for `placed`). Each cup moves
     as one piece; the band only slides, by a mix of the two cups' moves, so it
@@ -614,7 +614,7 @@ def cups(o, moves, shrink=1.0, rise=0.0):
         q = p + t['L'] * w + t['R'] * (1 - w)
         v.co = Wi @ q.lerp(D[s] @ p, k)
     o.data.update()
-    round_band(o, shrink, rise)
+    round_band(o, shrink, rise, hug)
 
 
 def seg_dist(q, a, b):
@@ -623,7 +623,7 @@ def seg_dist(q, a, b):
     return (a + d * u - q).length
 
 
-def round_band(o, shrink, rise=0.0):
+def round_band(o, shrink, rise=0.0, hug=0.0):
     """Each cup made `shrink` times its size, about the face it presses on the
     head, and the band between them bent into a circle's arc (Álvaro,
     2026-12-19: the cups looked big, the band a boxy shape)."""
@@ -632,7 +632,7 @@ def round_band(o, shrink, rise=0.0):
     pts = [W @ v.co for v in o.data.vertices]
     a = 0.55 * max(abs(p.x) for p in pts)
     weight = [0.0] * len(pts)
-    cs, rs = {}, {}
+    cs, rs, tops = {}, {}, {}
     for sgn in (1, -1):
         side = [i for i, p in enumerate(pts) if sgn * p.x > a]
         c = sum((pts[i] for i in side), Vector()) / len(side)
@@ -640,6 +640,15 @@ def round_band(o, shrink, rise=0.0):
         pivot = c.copy()
         pivot.x = sgn * min(sgn * pts[i].x for i in side)
         cs[sgn], rs[sgn] = pivot + (c - pivot) * shrink, r * shrink
+        # where the cup ends and the band's post begins: the first slice above
+        # the middle that is under half as wide (across x) as the middle
+        def wide(z):
+            xs = [pts[i].x for i in side if z <= pts[i].z < z + 0.01]
+            return max(xs) - min(xs) if len(xs) > 2 else 0.0
+        z = c.z
+        while z < c.z + 0.4 and wide(z) > 0.5 * wide(c.z):
+            z += 0.005
+        tops[sgn] = c.z + (z - c.z) * shrink
         for i, p in enumerate(pts):
             if sgn * p.x <= 0:
                 continue
@@ -653,7 +662,7 @@ def round_band(o, shrink, rise=0.0):
     # off the line, so its own detail and picture go with it
     zc = sum(cs[s].z for s in cs) / 2
     xa = sum(abs(cs[s].x) for s in cs) / 2
-    za = zc + sum(rs[s] for s in rs) / 2 * 1.8
+    za = max(tops.values())
     band = [i for i, p in enumerate(pts) if p.z > za]
     ang = lambda p: math.atan2(p.x, p.z - zc)
     lo, hi = min(ang(pts[i]) for i in band), max(ang(pts[i]) for i in band)
@@ -684,6 +693,38 @@ def round_band(o, shrink, rise=0.0):
         return ps, [d / acc[-1] for d in acc]
 
     new, ns = lengths(arch, 400)
+    head = bpy.data.objects.get('body')
+    if head is not None and hug:
+        # a band worn on a head lies on it (Álvaro, 2026-12-19): the arch is the
+        # head's own outline, seen from the front, just outside it, joined to the
+        # cups by the arch above where the head is narrower
+        yb = sum(pts[i].y for i in band) / len(band)
+        mid = [pts[i] for i in band if abs(pts[i].x) < 0.03]
+        half = (max(q.z for q in mid) - min(q.z for q in mid)) / 2
+        zo = max(er.y, el.y)
+        hw = head.matrix_world
+        rim = [hw @ v.co for v in head.data.vertices]
+        rim = [Vector((q.x, q.z - zo)) for q in rim if abs(q.y - yb) < 0.05 and q.z > zo]
+        n = 90
+        out = [0.0] * n
+        for q in rim:
+            k = min(n - 1, int((math.atan2(q.x, q.y) + math.pi / 2) / math.pi * n))
+            out[k] = max(out[k], q.length)
+        have = [k for k in range(n) if out[k] > 0]
+        out = [out[k] if out[k] > 0 else np.interp(k, have, [out[h] for h in have]) for k in range(n)]
+        for _ in range(4):
+            out = [out[0]] + [(out[k - 1] + out[k] * 2 + out[k + 1]) / 4 for k in range(1, n - 1)] + [out[-1]]
+        ps = []
+        for j in range(400):
+            a = arch(j / 399)
+            th = math.atan2(a.x, a.y - zo)
+            r_head = float(np.interp((th + math.pi / 2) / math.pi * n - 0.5, range(n), out)) + half + hug
+            # near the cups the band climbs from where it leaves them to the head
+            w = sm(math.radians(55), math.radians(88), abs(th))
+            r = r_head + ((a - Vector((0, zo))).length - r_head) * w
+            ps.append(Vector((0, zo)) + Vector((math.sin(th), math.cos(th))) * r)
+        new, ns = lengths(lambda t: ps[min(399, int(round(t * 399)))], 400)
+        print('band hugs the head:', len(rim), 'outline points, radius', [round(x, 3) for x in out[::10]], 'half', round(half, 3), 'from', round(zo, 3))
     old_s = [0.0]
     for j in range(1, len(line)):
         old_s.append(old_s[-1] + (line[j] - line[j - 1]).length)
@@ -872,7 +913,7 @@ def build(src, name):
         if 'place' in o:
             placed(p, o['place'])
         if 'cups' in o:
-            cups(p, o['cups'], o.get('shrink', 1.0), o.get('rise', 0.0))
+            cups(p, o['cups'], o.get('shrink', 1.0), o.get('rise', 0.0), o.get('band_gap', 0.0))
         if 'as' in o:   # one of several tries of the same part, e.g. bun--b
             for q in [p] + [c for c in bpy.context.scene.objects if c.name.startswith(pname + '-sleeve')]:
                 q.name = q.name.replace(pname, o['as'], 1)
