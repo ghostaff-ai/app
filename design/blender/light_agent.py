@@ -32,12 +32,15 @@ DEFAULT = (2000, 1024)
 # a beret's brim; headphones' rims)
 # come out smeared when baked, whatever the rays' reach: they are only cut,
 # keeping Tripo's own texture coordinates and picture (shrunk to their size).
-CUT_ONLY = {'collar-tie': 20000, 'scarf': 20000, 'jacket': 20000, 'beret': 20000, 'headphones': 20000,
+CUT_ONLY = {'collar-tie': 20000, 'scarf': 20000, 'jacket': 20000, 'beret': 20000, 'headphones': 8000,
             'jacket-sleeve_L': 6000, 'jacket-sleeve_R': 6000}
 # Worn things that wrap the body (a jacket, a scarf) are cut after being fitted, never
 # taken from the light assembly: cut first, too few points are pushed onto the
 # body and it shows through.
-NO_SHELL = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R', 'scarf'}
+# Headphones too: the band is bent into a clean curve on the fine points, and the
+# light assembly's few points bent the same way showed as a wobbly path
+# (Álvaro, 2026-12-19).
+NO_SHELL = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R', 'scarf', 'headphones'}
 # Parts cut from one: their shared open edge is kept point for point.
 KEEP_EDGES = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R'}
 # Tripo paints highlights into the base ghost's colour, one with a hard edge

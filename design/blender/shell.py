@@ -20,7 +20,9 @@ def use_gpu(sc):
     sc.render.engine = 'CYCLES'
     sc.cycles.samples = 4
     prefs = bpy.context.preferences.addons['cycles'].preferences
-    for kind in ('OPTIX', 'CUDA'):
+    # BAKE_CPU=1 when something else holds the graphics card's memory: out of
+    # memory, Cycles bakes white without failing
+    for kind in () if os.environ.get('BAKE_CPU') else ('OPTIX', 'CUDA'):
         try:
             prefs.compute_device_type = kind
             prefs.get_devices()

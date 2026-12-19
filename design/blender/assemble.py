@@ -673,7 +673,7 @@ def round_band(o, shrink, rise=0.0, hug=0.0):
         e[0] += Vector((pts[i].x, pts[i].z))
         e[1] += 1
     line = [e[0] / e[1] for e in acc if e[1]]
-    for _ in range(3):
+    for _ in range(12):
         line = [line[0]] + [(line[j - 1] + line[j] * 2 + line[j + 1]) / 4 for j in range(1, len(line) - 1)] + [line[-1]]
     er, el = line[0], line[-1]
     top = max(q.y for q in line)
@@ -705,26 +705,35 @@ def round_band(o, shrink, rise=0.0, hug=0.0):
         hw = head.matrix_world
         rim = [hw @ v.co for v in head.data.vertices]
         rim = [Vector((q.x, q.z - zo)) for q in rim if abs(q.y - yb) < 0.05 and q.z > zo]
-        n = 90
+        # a clean curve, not the head's own bumps (Álvaro, 2026-12-19: the path
+        # was not regular, so not credible): an ellipse round the head's outline,
+        # just outside it, met by a smooth bend from each cup's post
+        n = 36
         out = [0.0] * n
         for q in rim:
             k = min(n - 1, int((math.atan2(q.x, q.y) + math.pi / 2) / math.pi * n))
             out[k] = max(out[k], q.length)
-        have = [k for k in range(n) if out[k] > 0]
-        out = [out[k] if out[k] > 0 else np.interp(k, have, [out[h] for h in have]) for k in range(n)]
-        for _ in range(4):
-            out = [out[0]] + [(out[k - 1] + out[k] * 2 + out[k + 1]) / 4 for k in range(1, n - 1)] + [out[-1]]
-        ps = []
-        for j in range(400):
-            a = arch(j / 399)
-            th = math.atan2(a.x, a.y - zo)
-            r_head = float(np.interp((th + math.pi / 2) / math.pi * n - 0.5, range(n), out)) + half + hug
-            # near the cups the band climbs from where it leaves them to the head
-            w = sm(math.radians(55), math.radians(88), abs(th))
-            r = r_head + ((a - Vector((0, zo))).length - r_head) * w
-            ps.append(Vector((0, zo)) + Vector((math.sin(th), math.cos(th))) * r)
-        new, ns = lengths(lambda t: ps[min(399, int(round(t * 399)))], 400)
-        print('band hugs the head:', len(rim), 'outline points, radius', [round(x, 3) for x in out[::10]], 'half', round(half, 3), 'from', round(zo, 3))
+        env = [Vector((math.sin(th), math.cos(th))) * out[k]
+               for k in range(n) if out[k] > 0 and abs(th := (k + 0.5) / n * math.pi - math.pi / 2) < math.radians(70)]
+        M = np.array([[q.x ** 2, q.y ** 2] for q in env])
+        u, w = np.linalg.lstsq(M, np.ones(len(env)), rcond=None)[0]
+        ax, bz = 1 / math.sqrt(u) + half + hug, 1 / math.sqrt(w) + half + hug
+        reach = max((q.x / (ax - half - hug)) ** 2 + (q.y / (bz - half - hug)) ** 2 for q in env)
+        ax, bz = ax + (math.sqrt(reach) - 1) * (ax - half - hug), bz + (math.sqrt(reach) - 1) * (bz - half - hug)
+        E = lambda th: Vector((ax * math.sin(th), zo + bz * math.cos(th)))
+        dE = lambda th: Vector((ax * math.cos(th), -bz * math.sin(th)))
+        th0 = math.radians(55)
+
+        def bend(p0, th):  # from the post, straight up, into the ellipse at th
+            p3, d3 = E(th), dE(th).normalized() * (1 if th < 0 else -1)
+            L = (p3 - p0).length / 2.5
+            p1, p2 = p0 + Vector((0, L)), p3 - d3 * L
+            return lambda t: p0 * (1 - t) ** 3 + p1 * 3 * t * (1 - t) ** 2 + p2 * 3 * t * t * (1 - t) + p3 * t ** 3
+
+        br, bl = bend(er, -th0), bend(el, th0)
+        ps = [br(j / 99) for j in range(100)] + [E(-th0 + 2 * th0 * j / 199) for j in range(1, 199)] + [bl(1 - j / 99) for j in range(100)]
+        new, ns = lengths(lambda t: ps[min(len(ps) - 1, int(round(t * (len(ps) - 1))))], len(ps))
+        print('band hugs the head: ellipse', round(ax, 3), 'by', round(bz, 3), 'from', round(zo, 3), 'half', round(half, 3))
     old_s = [0.0]
     for j in range(1, len(line)):
         old_s.append(old_s[-1] + (line[j] - line[j - 1]).length)
@@ -737,19 +746,50 @@ def round_band(o, shrink, rise=0.0, hug=0.0):
         d = (ps[j] - ps[j - 1]).normalized()
         return q, Vector((d.y, -d.x))  # the side away from the head
 
+    where = {}
     for i in band:
-        p = pts[i]
-        q2 = Vector((p.x, p.z))
+        q2 = Vector((pts[i].x, pts[i].z))
         j = min(range(len(line) - 1), key=lambda k: seg_dist(q2, line[k], line[k + 1]))
         seg = line[j + 1] - line[j]
         u = max(0.0, min(1.0, (q2 - line[j]).dot(seg) / seg.length_squared))
         t = old_s[j] + (old_s[j + 1] - old_s[j]) * u
         base, nrm = at(line, old_s, t)
-        off = (q2 - base).dot(nrm)
+        where[i] = (t, (q2 - base).dot(nrm))
+    # the band made as even as a made thing (Álvaro, 2026-12-19: not regular,
+    # not credible): each point put on one rounded cross-section, the same all
+    # the way along, at its own angle round the band's middle, so Tripo's lumps
+    # and wobbles don't come along; its picture goes with each point
+    nb_ = 40
+    def along(vals):
+        acc = [[0.0, 0] for _ in range(nb_)]
+        for t, v in vals:
+            e = acc[min(nb_ - 1, int(t * nb_))]
+            e[0] += v
+            e[1] += 1
+        have = [k for k in range(nb_) if acc[k][1]]
+        m = [float(np.interp(k, have, [acc[h][0] / acc[h][1] for h in have])) for k in range(nb_)]
+        for _ in range(8):
+            m = [m[0]] + [(m[k - 1] + m[k] * 2 + m[k + 1]) / 4 for k in range(1, nb_ - 1)] + [m[-1]]
+        return lambda t: float(np.interp(t * nb_ - 0.5, range(nb_), m))
+    inner = [i for i in band if 0.12 < where[i][0] < 0.88]
+    mo = along([(where[i][0], where[i][1]) for i in inner])
+    my = along([(where[i][0], pts[i].y) for i in inner])
+    sz = lambda vs: sorted(vs)[int(len(vs) * 0.97)]
+    thick = sz([abs(where[i][1] - mo(where[i][0])) for i in inner])
+    depth = sz([abs(pts[i].y - my(where[i][0])) for i in inner])
+    for i in band:
+        p = pts[i]
+        t, off = where[i]
+        k = sm(0.04, 0.14, min(t, 1 - t))
+        a = math.atan2((off - mo(t)) / thick, (p.y - my(t)) / depth)
+        c, s_ = math.cos(a), math.sin(a)
+        r = (abs(c) ** 4 + abs(s_) ** 4) ** -0.25  # a rounded box
+        off += (mo(t) + thick * r * s_ - off) * k
+        y = p.y + (my(t) + depth * r * c - p.y) * k
         nb, nn = at(new, ns, t)
         w = sm(za, za + 0.02, p.z)
         dst = nb + nn * off
-        pts[i] = Vector((p.x + (dst.x - p.x) * w, p.y, p.z + (dst.y - p.z) * w))
+        pts[i] = Vector((p.x + (dst.x - p.x) * w, p.y + (y - p.y) * w, p.z + (dst.y - p.z) * w))
     A = (el.x - er.x) / 2
     for v, p in zip(o.data.vertices, pts):
         v.co = Wi @ p
