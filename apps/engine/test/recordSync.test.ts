@@ -128,6 +128,8 @@ function store(rows: DecisionRow[] = [], agents: InstructedAgent[] = [], externa
       externalWritten.push(...w);
     },
     photoShas: async () => new Map(),
+    photoSettings: async () => new Map(),
+    setPhotoSettings: async () => {},
     setPhoto: async () => {},
     failPhoto: async () => {},
     removePhoto: async () => {},

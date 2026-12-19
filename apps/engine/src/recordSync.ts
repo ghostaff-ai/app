@@ -9,7 +9,7 @@
 // refuses the fast-forward and the next tick tries again on the new head.
 
 import { createHash } from 'node:crypto';
-import type { Block, PhotoProposal, SkippedBlock } from '@ghostaff/shared';
+import type { Block, PhotoProposal, SkippedBlock, WidgetSettings } from '@ghostaff/shared';
 import {
   AGENT_PHOTO_FILE,
   agentInstructionsPath,
@@ -29,12 +29,17 @@ import {
   planSync,
   readDecision,
   readPhoto,
+  readWidgetSettings,
   type RecordFile,
   recordIdFromPath,
   type SyncAgent,
   type SyncPlan,
+  WIDGET_SETTINGS_FILE,
+  widgetSettingsPath,
   writeAnswer,
+  writeWidgetSettings,
 } from '@ghostaff/shared/record';
+import { gitBlobSha } from './memory';
 import type { DecisionRow } from '@ghostaff/shared/services';
 import { type ForgejoConfig, forgejoRepo, type ListedCommit, recordCommits } from './forgejo';
 import { log } from './log';
@@ -63,6 +68,12 @@ export interface OrgWithoutRecord {
 }
 
 /** An agent as the sync projects its instructions (agentInstructionsPath). */
+/** People's widget settings as the database keeps them: what they are, and the blob of the file they came from. */
+export interface KnownWidgetSettings {
+  settings: WidgetSettings;
+  sha: string | null;
+}
+
 /** An agent's photo as the sync writes it (`agent_photos`). */
 export interface PhotoRow {
   orgId: string;
@@ -110,6 +121,10 @@ export interface RecordSyncStore extends TrayStore, CollectionStore, PlanStore {
   photoShas(orgId: string): Promise<Map<string, string>>;
   /** An agent's photo read from its file, replacing the last. */
   setPhoto(photo: PhotoRow): Promise<void>;
+  /** People's widget settings of each agent with a photo (widget-look.md), and the blob of the file the engine last wrote or adopted. */
+  photoSettings(orgId: string): Promise<Map<string, KnownWidgetSettings>>;
+  /** People's widget settings as the engine wrote them, or adopted them from the record, with that file's blob. */
+  setPhotoSettings(agentId: string, settings: WidgetSettings, sha: string | null): Promise<void>;
   /** Its file could not be read: say why and keep the last good blocks (none when there were none). */
   failPhoto(orgId: string, agentId: string, sha: string, error: string): Promise<void>;
   /** Its file is gone from the record. */
@@ -370,10 +385,43 @@ export async function projectPhotos(store: RecordSyncStore, repo: RecordRepo, or
         notes.push(`${a.slug}: photo not read (${why})`);
       }
     }
+    notes.push(...(await guardWidgetSettings(store, repo, orgId, ref, agents, blobs)));
     return notes;
   } catch (e) {
     return [`photos not read: ${e instanceof Error ? e.message : String(e)}`];
   }
+}
+
+/**
+ * People's widget settings, `agentes/<slug>/foto-ajustes.yaml` (widget-look.md): only the engine writes the file, so a
+ * version it didn't write (an agent's push; on a record on GitHub no hook stops one) is put back, committed and
+ * projected. A file the engine never saw (no blob kept) is adopted. Only for agents with a photo: the settings live on
+ * its row. `blobs` is the tree of `agentes/` at the ref being synced.
+ */
+async function guardWidgetSettings(store: RecordSyncStore, repo: RecordRepo, orgId: string, ref: string, agents: InstructedAgent[], blobs: Map<string, string>): Promise<string[]> {
+  const known = await store.photoSettings(orgId);
+  const notes: string[] = [];
+  for (const a of agents) {
+    const row = known.get(a.id);
+    if (!row) continue;
+    const path = widgetSettingsPath(a.slug);
+    const blob = blobs.get(`${a.slug}/${WIDGET_SETTINGS_FILE}`) ?? null;
+    if (blob === row.sha) continue;
+    if (row.sha === null) {
+      const raw = await repo.file(path, ref);
+      if (raw === null) continue;
+      await store.setPhotoSettings(a.id, readWidgetSettings(raw), gitBlobSha(raw));
+      notes.push(`${a.slug}: widget settings adopted`);
+      continue;
+    }
+    const content = writeWidgetSettings(row.settings);
+    const head = await repo.head();
+    // The record moved under us: the next tick sees it again.
+    if (!(await repo.commit(head, [{ path, content }], `foto: Ghostaff restaura los ajustes de los widgets (${a.slug})`))) continue;
+    await store.setPhotoSettings(a.id, row.settings, gitBlobSha(content));
+    notes.push(`${a.slug}: widget settings put back`);
+  }
+  return notes;
 }
 
 const sha256 = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');

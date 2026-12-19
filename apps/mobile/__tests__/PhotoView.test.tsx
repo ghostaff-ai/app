@@ -25,6 +25,7 @@ const photo = (blocks: Block[], extra: Partial<AgentPhoto> = {}): AgentPhoto => 
   skipped: [],
   updatedAt: '2026-11-27T08:12:00Z',
   error: null,
+  settings: { order: [], widgets: [] },
   ...extra,
 });
 

@@ -23,6 +23,7 @@ import { OUTSIDE_EVENTS_PER_HOUR, type OutsideEventsDeps, queueOutsideEvent } fr
 import { fireOutsideAviso, MAX_AVISO_BODY, OUTSIDE_AVISOS_PER_HOUR, type OutsideAvisosDeps } from './outsideAvisos';
 import { handleLead, LEADS_OVERALL, LEADS_PER_SENDER, type LeadsDeps, MAX_LEAD_BODY } from './leads';
 import { CONNECTORS, isBlockKind, PLAN_LIMITS } from '@ghostaff/shared';
+import { readWidgetChange, type WidgetChange } from '@ghostaff/shared/record';
 import { agentHello, answerWaiting, type ChatDeps, replyInThread, resumeInThread } from './chat';
 import { offerInterview } from './interviewTurns';
 import { approveGuide, checkGuide, type GuideDeps, getGuide, guidedAccessUndo, guideStep, MAX_STEP_BODY, pendingGuides, rejectGuide, removeGuidedAccess } from './guides';
@@ -46,7 +47,7 @@ import type { PushDrain } from './notify';
 import { NoteLimiter, type Transcriber } from './transcribe';
 import { type AvatarStore, removeAvatar, setAvatar } from './avatars';
 import { type LogoStore, removeLogo, setLogo } from './orgLogos';
-import { answerPhotoProposal, movePhotoBlock, ProposalRefusal } from './photo';
+import { answerPhotoProposal, changeWidgets, movePhotoBlock, ProposalRefusal } from './photo';
 import {
   answerProposals,
   createMilestone,
@@ -1043,6 +1044,26 @@ export function createApp(deps: AppDeps) {
     const { photos, repo, agent } = await photoOf(agentId, userId);
     try {
       await movePhotoBlock(photos, repo, { orgId: agent.orgId, agentId, agentName: agent.name, slug: agent.slug, userId }, { title, kind: body.kind }, move);
+    } catch (e) {
+      if (e instanceof ProposalRefusal) throw new Refusal(409, 'photo_changed', e.message);
+      throw e;
+    }
+    return c.json({ ok: true });
+  });
+
+  // A person changes how an agent's widgets look, or their order (photo.ts, widget-look.md): whoever may talk to the agent.
+  app.post('/agents/:id/photo/settings', async (c) => {
+    const userId = c.get('userId');
+    const agentId = c.req.param('id');
+    let change: WidgetChange;
+    try {
+      change = readWidgetChange(await c.req.json().catch(() => null));
+    } catch (e) {
+      throw new Refusal(400, 'bad_request', e instanceof Error ? e.message : String(e));
+    }
+    const { photos, repo, agent } = await photoOf(agentId, userId);
+    try {
+      await changeWidgets(photos, repo, { orgId: agent.orgId, agentId, agentName: agent.name, slug: agent.slug, userId }, change);
     } catch (e) {
       if (e instanceof ProposalRefusal) throw new Refusal(409, 'photo_changed', e.message);
       throw e;

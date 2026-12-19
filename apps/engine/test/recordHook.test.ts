@@ -88,6 +88,9 @@ describe('the record’s pre-receive hook', () => {
     expect(push(FINANZAS, { 'agentes/finanzas/foto.yaml': 'bloques: []\n' })).toBeNull();
     expect(push(FINANZAS, { 'agentes/secretaria/foto.yaml': 'bloques: []\n' })).toContain('esa foto');
     expect(push(ADMIN, { 'agentes/secretaria/foto.yaml': 'bloques: []\n' })).toBeNull();
+    // People's widget settings (widget-look.md): only the engine, for people; not even the agent they are of.
+    expect(push(FINANZAS, { 'agentes/finanzas/foto-ajustes.yaml': 'widgets: []\n' })).toContain('lo escribe Ghostaff');
+    expect(push(ADMIN, { 'agentes/finanzas/foto-ajustes.yaml': 'widgets: []\n' })).toBeNull();
   });
 
   it('lets an agent write its own trays, and no other agent’s (sede-and-trays.md)', () => {

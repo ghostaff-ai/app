@@ -54,7 +54,7 @@ const mark = (agentId: string | null, m: Partial<ChatMark>): ChatMark => ({ agen
 
 let mockCards: { photos: Map<string, AgentPhoto>; runs: Map<string, AgentRun>; failed: boolean; loaded: boolean; reload: () => Promise<void> };
 
-const photo = (agentId: string, blocks: AgentPhoto['blocks']): AgentPhoto => ({ agentId, blocks, proposal: null, archived: [], skipped: [], updatedAt: '2026-12-09T00:00:00Z', error: null }) as AgentPhoto;
+const photo = (agentId: string, blocks: AgentPhoto['blocks']): AgentPhoto => ({ agentId, blocks, proposal: null, archived: [], skipped: [], updatedAt: '2026-12-09T00:00:00Z', error: null, settings: { order: [], widgets: [] } }) as AgentPhoto;
 
 const space: Space = { id: 'o', slug: 'ordago', name: 'Órdago', kind: 'company', role: 'owner', displayName: 'Jaime' };
 const secretaria = agent('s', 'Secretaría', 'secretaria', 'direccion', true);

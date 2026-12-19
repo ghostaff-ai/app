@@ -428,6 +428,7 @@ const chatDeps: ChatDeps = {
   // Each agent's photo (photo.ts, agent-photo.md): written into the record and projected at once, as the sync does.
   photos: {
     setPhoto: (p) => recordSync.store.setPhoto(p),
+    setSettings: (agentId, settings, sha) => recordSync.store.setPhotoSettings(agentId, settings, sha),
     memberName,
     proposalFrom: (agentId, messageId) => markProposalOrigin(admin, agentId, messageId),
   },

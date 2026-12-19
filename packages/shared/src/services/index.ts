@@ -72,6 +72,8 @@ import type { ImportPlan } from '../chatImport';
 import { AGENT_MEMORY_DIR, agentMemoryDir, COMPANY_MEMORY_DIR, memoryPath } from '../memory';
 import { groupRecordFolder, type RecordEntry, type RecordRow } from '../recordBrowse';
 import { KEY_KNOWLEDGE_PATH, type KeyKnowledge, parseKeyKnowledge } from '../record/keyKnowledge';
+import type { WidgetChange } from '../record/widgetSettings';
+import { drawableWidgetSettings } from '../widgets';
 
 export type { KeyItem, KeyKnowledge } from '../record/keyKnowledge';
 import type { UsageAttrs, UsageEvent } from '../usage';
@@ -2682,9 +2684,10 @@ interface AgentPhotoRow {
   skipped: SkippedBlock[];
   updated_at: string;
   error: string | null;
+  settings: unknown;
 }
 
-const AGENT_PHOTO_COLUMNS = 'agent_id, drawn_blocks, drawn_proposal, archived, skipped, updated_at, error';
+const AGENT_PHOTO_COLUMNS = 'agent_id, drawn_blocks, drawn_proposal, archived, skipped, updated_at, error, settings';
 
 /** A stored proposal, if this app can draw its block: what the row holds was written by an engine that may be newer. */
 export function drawableProposal(v: unknown): PhotoProposal | null {
@@ -2696,7 +2699,16 @@ export function drawableProposal(v: unknown): PhotoProposal | null {
 }
 
 function agentPhotoFromRow(r: AgentPhotoRow): AgentPhoto {
-  return { agentId: r.agent_id, blocks: drawableBlocks(r.drawn_blocks), proposal: drawableProposal(r.drawn_proposal), archived: drawableBlocks(r.archived), skipped: r.skipped, updatedAt: r.updated_at, error: r.error };
+  return {
+    agentId: r.agent_id,
+    blocks: drawableBlocks(r.drawn_blocks),
+    proposal: drawableProposal(r.drawn_proposal),
+    archived: drawableBlocks(r.archived),
+    skipped: r.skipped,
+    updatedAt: r.updated_at,
+    error: r.error,
+    settings: drawableWidgetSettings(r.settings),
+  };
 }
 
 /** Every photo of the organisation's agents the person may see: Empresa's «Cómo va cada área» (agent-photo.md PR 4). */
@@ -2781,6 +2793,11 @@ export async function answerPhotoProposal(engine: EngineAccess, agentId: string,
 /** Puts one of an agent's blocks away, or brings it back: the engine writes it into its record, as this person. */
 export async function movePhotoBlock(engine: EngineAccess, agentId: string, block: Block, move: 'archive' | 'restore'): Promise<void> {
   await callEngine(engine, 'POST', `/agents/${encodeURIComponent(agentId)}/photo/block`, { title: blockTitle(block), kind: block.kind, move }, ENGINE_TIMEOUT_MS.slow);
+}
+
+/** A person changes how an agent's widgets look, or their order: the engine writes it into its record, as this person (widget-look.md). */
+export async function changeWidgets(engine: EngineAccess, agentId: string, change: WidgetChange): Promise<void> {
+  await callEngine(engine, 'POST', `/agents/${encodeURIComponent(agentId)}/photo/settings`, change, ENGINE_TIMEOUT_MS.slow);
 }
 
 // Each agent's trays (sede-and-trays.md, decision 6): items it leaves for a person to answer in a row.

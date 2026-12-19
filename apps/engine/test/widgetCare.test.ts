@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CROWDED, widgetLine, widgetNeed, type WidgetsNow } from '../src/widgetCare';
+import { CROWDED, widgetLine, widgetNeed, widgetsNow, type WidgetsNow } from '../src/widgetCare';
 
 const now = new Date('2026-12-17T08:00:00Z');
-const has = (over: Partial<WidgetsNow> = {}): WidgetsNow => ({ count: 3, updatedAt: '2026-12-16T08:00:00Z', proposing: false, ...over });
+const has = (over: Partial<WidgetsNow> = {}): WidgetsNow => ({ count: 3, updatedAt: '2026-12-16T08:00:00Z', proposing: false, unstyled: false, ...over });
 
 describe('what an agent’s widgets need', () => {
   it('is nothing with a few, up to date', () => {
@@ -26,5 +26,14 @@ describe('what an agent’s widgets need', () => {
     expect(widgetNeed(has({ count: 1, proposing: true }), now)).toBeNull();
     // Old numbers are old all the same.
     expect(widgetNeed(has({ updatedAt: '2026-12-01T08:00:00Z', proposing: true }), now)).toBe('out_of_date');
+  });
+
+  it('asks for a look of its own, last of all, while some widget has none (widget-look.md)', () => {
+    expect(widgetNeed(has({ unstyled: true }), now)).toBe('unstyled');
+    expect(widgetLine(has({ unstyled: true }), now)).toContain('`aspecto`');
+    expect(widgetNeed(has({ unstyled: true, updatedAt: '2026-12-01T08:00:00Z' }), now)).toBe('out_of_date');
+    const row = { drawn_proposal: null, updated_at: '2026-12-16T08:00:00Z' };
+    expect(widgetsNow({ ...row, drawn_blocks: [{ kind: 'figure', look: { size: 'small' } }, { kind: 'list' }] }).unstyled).toBe(true);
+    expect(widgetsNow({ ...row, drawn_blocks: [{ kind: 'figure', look: { size: 'small' } }] }).unstyled).toBe(false);
   });
 });

@@ -2,7 +2,7 @@
 // a look by default (`aspecto` in its photo), people change it on top (`foto-ajustes.yaml`, WidgetSettings), and
 // the app falls back on a default per kind. arrangeWidgets resolves the three into what is drawn. Pure, no I/O.
 
-import { type Block, type BlockKind, type BlockRef, blockTitle } from './blocks';
+import { type Block, type BlockKind, type BlockRef, blockTitle, isBlockKind } from './blocks';
 
 export const WIDGET_SIZES = ['small', 'medium', 'large'] as const;
 /** Small is a square, half a row; medium a whole row; large a whole row twice as tall. */
@@ -151,4 +151,30 @@ export function arrangeWidgets(blocks: Block[], settings: WidgetSettings = NO_WI
     .map((w, i) => ({ w, i, rank: rank(w) }))
     .sort((a, b) => Number(b.w.pinned) - Number(a.w.pinned) || a.rank - b.rank || a.i - b.i)
     .map((x) => x.w);
+}
+
+const isRef = (v: unknown): v is BlockRef => !!v && typeof v === 'object' && typeof (v as BlockRef).title === 'string' && isBlockKind((v as BlockRef).kind);
+const pickOf = <T extends string>(list: readonly T[], v: unknown): T | undefined => (typeof v === 'string' && (list as readonly string[]).includes(v) ? (v as T) : undefined);
+
+/** Stored settings (`agent_photos.settings`), what this app can use of them: written by an engine that may be newer. */
+export function drawableWidgetSettings(v: unknown): WidgetSettings {
+  if (!v || typeof v !== 'object') return NO_WIDGET_SETTINGS;
+  const s = v as { order?: unknown; widgets?: unknown };
+  const order = Array.isArray(s.order) ? s.order.filter(isRef).map((r) => ({ title: r.title, kind: r.kind })) : [];
+  const widgets = (Array.isArray(s.widgets) ? s.widgets.filter(isRef) : []).map((e) => {
+    const x = e as WidgetEntry;
+    const entry: WidgetEntry = { title: x.title, kind: x.kind };
+    const size = pickOf(WIDGET_SIZES, x.size);
+    const style = pickOf(WIDGET_STYLES, x.style);
+    const color = pickOf(WIDGET_COLORS, x.color);
+    const chart = pickOf(WIDGET_CHARTS, x.chart);
+    if (size) entry.size = size;
+    if (style) entry.style = style;
+    if (color) entry.color = color;
+    if (chart) entry.chart = chart;
+    if (typeof x.pinned === 'boolean') entry.pinned = x.pinned;
+    if (typeof x.name === 'string' && x.name.trim()) entry.name = x.name;
+    return entry;
+  });
+  return { order, widgets };
 }

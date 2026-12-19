@@ -4,6 +4,7 @@
 // database's `agent_photos` holds what the app draws. Pure, no I/O.
 
 import { type Block, forOlderApps, type GoalBlock } from './blocks';
+import type { WidgetSettings } from './widgets';
 
 /** A block the file had and Ghostaff could not draw: its place in the file and why. */
 export interface SkippedBlock {
@@ -36,6 +37,8 @@ export interface AgentPhoto {
   updatedAt: string;
   /** Why the last version of the file could not be read: the blocks are those of the last good one. */
   error: string | null;
+  /** What people changed of the widgets: title, look and order (widget-look.md). */
+  settings: WidgetSettings;
 }
 
 /** `bytesWithArchived`: archiving drops the oldest archived blocks past this, so what is put away never fills the agent's file. */
