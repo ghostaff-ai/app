@@ -53,7 +53,7 @@ export interface Track {
   /** In the «voice-notes» bucket: what a bubble and its place go by. */
   path: string;
   title: string;
-  /** Under the title: «La Mesa · Productor», «Nota de voz · Ana». */
+  /** Under the title: «La Mesa · Productor», «Ana». */
   subtitle: string;
   /** The programme's cover picture in the «documents» bucket, else none: headphones on `coverColour`. */
   coverPath?: string | null;

@@ -166,7 +166,9 @@ describe('an episode in the app’s player', () => {
     await fireEvent.press(screen.getByLabelText('Escuchar nota'));
     await waitFor(() => expect(mockPlayer.uri).toBe('https://storage.test/o1/t/nota.m4a'));
     expect(mockSave).toHaveBeenCalledWith(expect.anything(), 'e1', 42_000, false, 'es', 1_320_000);
-    expect(screen.getByText('Nota de voz · Ana')).toBeTruthy();
+    expect(screen.getByText('Nota de voz')).toBeTruthy();
+    expect(screen.getByText('Ana')).toBeTruthy();
+    expect(screen.queryByText('Nota de voz · Ana')).toBeNull();
   });
 });
 
