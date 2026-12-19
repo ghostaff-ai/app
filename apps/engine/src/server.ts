@@ -11,6 +11,7 @@ import { createClient } from '@supabase/supabase-js';
 import { asPersonFactory } from './settings';
 import { supabaseAnswersStore } from './answers';
 import { supabaseOutsideAvisosStore } from './outsideAvisos';
+import { forgetOldLeads, supabaseLeadsStore } from './leads';
 import { supabaseEventWakeStore, supabaseOutsideEventsStore } from './outsideEvents';
 import { GoogleAuth } from 'google-auth-library';
 import { supabaseAskStore } from './accountAsks';
@@ -593,6 +594,8 @@ const cron = {
         run: () => reviewDue({ store: supabaseLessonStore(admin), chat: chatStore, writerFor: chatDeps.writerFor, costOf, memory: chatDeps.memory }, lessonOrgs(process.env.LESSON_REVIEWS)),
         fallback: 0,
       },
+      // ghostaff.ai's leads, 180 days after they came (leads.ts).
+      leadsForgotten: { run: () => forgetOldLeads(admin), fallback: 0 },
       // After the runs and routines, so what they just posted goes out in this tick.
       pushes: { run: () => pushTick(outbox, pushTransport), fallback: null },
       // Last: the days that ended, to BigQuery for Ghostaff's own Producto (usage-data.md).
@@ -650,8 +653,13 @@ if (whatsappEnv || instagramEnv) {
   };
 }
 
+// ghostaff.ai's «Cuéntanos tu empresa» goes to this organisation's Dirección (leads.ts): Ghostaff, on beta.
+const leadsOrg = process.env.LEADS_ORG?.trim();
+if (!leadsOrg) log.warn('engine.config.leads.off', { reason: 'POST /leads off: set LEADS_ORG to the slug of the organisation that hears of them.' });
+
 const app = createApp({
   store: supabaseStore(admin),
+  ...(leadsOrg ? { leads: { store: supabaseLeadsStore(admin, leadsOrg, afterAgentWrite) } } : {}),
   answers: { store: supabaseAnswersStore(admin) },
   outsideEvents: { store: supabaseOutsideEventsStore(admin, supabaseAnswersStore(admin)) },
   outsideAvisos: { store: supabaseOutsideAvisosStore(admin, supabaseAnswersStore(admin), afterAgentWrite) },
