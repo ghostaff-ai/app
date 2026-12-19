@@ -27,13 +27,15 @@ export const METRICS = {
   workout_count: { unit: 'count' },
   weight_kg: { unit: 'kg' },
   height_m: { unit: 'm' },
+  steps: { unit: 'count' },
+  distance_m: { unit: 'm' },
 } as const satisfies Record<string, { unit: string }>;
 
 export type MetricName = keyof typeof METRICS;
 
 /** A maker's record as it came, ready for `health.records`. */
 export interface HealthRecord {
-  kind: 'cycle' | 'recovery' | 'sleep' | 'workout' | 'body';
+  kind: 'cycle' | 'recovery' | 'sleep' | 'workout' | 'body' | 'sample' | 'rr' | 'device';
   externalId: string;
   startsAt: string | null;
   endsAt: string | null;

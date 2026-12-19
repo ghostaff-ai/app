@@ -35,6 +35,7 @@ import { MAX_TRANSCRIPT_BYTES, pastRuns, pastTranscript, runTranscript } from '.
 import { MAX_RESUME_STATE_BYTES, readResumeState, receiveResumeState } from './runResume';
 import { clientMetadataDocument } from './mcp';
 import { connectAi, type Deps, disconnectAi, Refusal, requireMember, requireOwner } from './connections';
+import { type HealthIngestDeps, ingestHealth, MAX_INGEST_BYTES } from './healthIngest';
 import { COMPANY_STORE, type MemoryPlace } from './memory';
 import { editMemory, MemoryEditRefusal, memoryHistory, memoryVersion } from './memoryEdits';
 import { handleOwnTools, oauthClientOf, OWN_TOOLS_PATH, type OwnToolsDeps, resourceMetadata } from './ownTools';
@@ -170,6 +171,8 @@ export interface AppDeps extends Deps {
   myInvestor?: MyInvestorDeps;
   /** Brokers signed in with the person's login, Trade Republic (brokers.ts); off when not configured. */
   brokers?: BrokerDeps;
+  /** A band's records sent by its person's bridge app (healthIngest.ts); off when not configured. */
+  healthIngest?: HealthIngestDeps;
 }
 
 /** What both of Ghostaff's Meta channels have: the webhook's keys and the calls back. */
@@ -826,6 +829,13 @@ export function createApp(deps: AppDeps) {
   });
 
   // Answers when the action has run: Cloud Run keeps the CPU only while a request is open.
+  // A band's records from its person's own bridge app, into their own personal space (healthIngest.ts, band-bridge.md).
+  app.post('/health/ingest', bodyLimit({ maxSize: MAX_INGEST_BYTES, onError: (c) => c.json({ error: 'too_big', message: 'too big' }, 413) }), async (c) => {
+    if (!deps.healthIngest) throw new Refusal(503, 'unavailable', 'health ingest is off here');
+    const body = await c.req.json().catch(() => null);
+    return c.json(await ingestHealth(deps.healthIngest, c.get('accessToken'), body));
+  });
+
   app.post('/actions/:id/approve', async (c) => {
     // «Editar»: the person's changes to the action's text, if any (docs/plans/ongoing/model-routing.md).
     const body = (await c.req.json().catch(() => null)) as { edits?: unknown } | null;
