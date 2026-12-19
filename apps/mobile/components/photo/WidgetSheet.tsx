@@ -2,12 +2,13 @@ import { type Block, blockTitle, describeError } from '@ghostaff/shared';
 import { type ReactNode, useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { ModalTouch } from '@/components/ModalTouch';
-import { Archive, Icon, type IconComponent, PencilSimple } from '@/components/icons';
+import { Archive, Icon, type IconComponent, PencilSimple, SquaresFour } from '@/components/icons';
 import { Button, ErrorText, Field } from '@/components/ui';
 import { useColorVars } from '@/lib/theme';
 
-// What a held widget offers (agent-photo.md, PR 5), as a held message does (MessageMenu): ask its agent for
-// a change in your own words, or put it away. And «+»: a new one, also in your own words.
+// What a held widget offers (agent-photo.md, PR 5), as a held message does (MessageMenu): edit how it looks
+// (widget-look.md), ask its agent for a change in your own words, or put it away. And «+»: a new one, also in
+// your own words.
 
 export type WidgetSheetFor = { kind: 'menu' | 'change'; block: Block } | { kind: 'create' };
 
@@ -17,6 +18,7 @@ export function WidgetSheet({
   onAsk,
   onArchive,
   onChange,
+  onEdit,
   onClose,
 }: {
   open: WidgetSheetFor | null;
@@ -25,6 +27,8 @@ export function WidgetSheet({
   onAsk: (title: string | null, words: string) => Promise<void>;
   onArchive: (block: Block) => Promise<void>;
   onChange: (next: WidgetSheetFor) => void;
+  /** Opens its look to edit, by hand (WidgetEditSheet). */
+  onEdit?: (block: Block) => void;
   onClose: () => void;
 }) {
   // A Modal on the web renders outside the root view, where the colour classes' variables live.
@@ -61,6 +65,18 @@ export function WidgetSheet({
         <Text className="px-1 pb-1 text-footnote text-muted" numberOfLines={2}>
           {blockTitle(open.block)}
         </Text>
+        {onEdit ? (
+          <Row
+            testID="widget-edit"
+            icon={SquaresFour}
+            label="Editar widget"
+            disabled={busy}
+            onPress={() => {
+              onClose();
+              onEdit(open.block);
+            }}
+          />
+        ) : null}
         <Row testID="widget-change" icon={PencilSimple} label="Pedir un cambio" disabled={busy} onPress={() => onChange({ kind: 'change', block: open.block })} />
         <Row testID="widget-archive" icon={Archive} label={busy ? 'Archivando…' : 'Archivar'} disabled={busy} onPress={() => void run(() => onArchive(open.block))} />
       </>

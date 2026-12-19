@@ -1,4 +1,4 @@
-import { type Agent, type AgentPhoto, type AgentRun, type ChatMark, type ChatThread, type Decision, type GoalBlock, goalPathAt, markOf } from '@ghostaff/shared';
+import { type Agent, type AgentPhoto, type AgentRun, arrangeWidgets, type ChatMark, type ChatThread, type Decision, type GoalBlock, goalPathAt, markOf } from '@ghostaff/shared';
 import { isMainAgent, tellsNothing } from '@ghostaff/shared/services';
 import { firstSentence, plainLine } from '@/lib/chat';
 import { shortDate, todayIso } from '@/lib/format';
@@ -9,9 +9,15 @@ import { type AgentTag, agentTag, waitingByAgent } from '@/lib/team/status';
 // What each agent's card on Equipo says besides its name (empresa-equipo-decision.md, decision 12): the
 // one thing it has for the person, its goal, and the order of the cards. Pure, so the tests read it.
 
-/** The photo's first goal; null for an agent without one. */
+/**
+ * The photo's first goal in the order people see its widgets (pinned first, widget-look.md), with the title they gave
+ * it; null for an agent without one.
+ */
 export function cardGoal(photo: AgentPhoto | undefined): GoalBlock | null {
-  return photo?.blocks.find((b): b is GoalBlock => b.kind === 'goal') ?? null;
+  const w = photo && arrangeWidgets(photo.blocks, photo.settings).find((x) => x.block.kind === 'goal');
+  if (!w) return null;
+  const goal = w.block as GoalBlock;
+  return w.name === goal.title ? goal : { ...goal, title: w.name };
 }
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));

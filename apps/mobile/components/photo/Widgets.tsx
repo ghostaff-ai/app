@@ -1,19 +1,25 @@
-import { type AgentPhoto, type Block, blockTitle, describeError, PHOTO_LIMITS } from '@ghostaff/shared';
-import { movePhotoBlock } from '@ghostaff/shared/services';
-import { useState } from 'react';
+import { type AgentPhoto, arrangeWidgets, type Block, blockTitle, describeError, PHOTO_LIMITS, sameRef, type Widget, type WidgetSettings } from '@ghostaff/shared';
+import type { WidgetChange, WidgetPatch } from '@ghostaff/shared/record';
+import { changeWidgets, movePhotoBlock } from '@ghostaff/shared/services';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { CaretDown, CaretRight, Icon, Plus } from '@/components/icons';
-import { PhotoView } from '@/components/photo/PhotoView';
 import { ProposalView } from '@/components/photo/ProposalView';
+import { withChange } from '@/components/photo/widget/grid';
+import { WidgetDetail } from '@/components/photo/widget/WidgetDetail';
+import { WidgetEditSheet } from '@/components/photo/widget/WidgetEditSheet';
+import { WidgetGrid } from '@/components/photo/widget/WidgetGrid';
 import { WidgetBeingMade } from '@/components/photo/WidgetBeingMade';
 import { WidgetSheet, type WidgetSheetFor } from '@/components/photo/WidgetSheet';
 import { Button, ErrorText } from '@/components/ui';
+import { shortTime } from '@/lib/chat';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { asksAbout, type WidgetAsk } from '@/lib/widgetAsks';
 
-// An agent's widgets, where a person changes them too (agent-photo.md, PR 5): what it proposes on top, with
-// its «Añadir» and «Ahora no»; its widgets, each held to ask for a change or put it away; the ones being
-// made; and those put away, folded at the end, to bring back.
+// An agent's widgets, where a person changes them too (agent-photo.md, PR 5; widget-look.md): what it proposes on
+// top, with its «Añadir» and «Ahora no»; its widgets on an iOS grid, pinned first, each opened whole with a tap and
+// held to ask for a change or put it away; «Editar», where they wobble, move, and are restyled by hand; the ones being
+// made; and those put away, folded at the end, to bring back. A change by hand shows at once and is written behind.
 
 export function Widgets({
   photo,
@@ -27,6 +33,8 @@ export function Widgets({
   answerError,
   onChanged,
   onMoved,
+  onEdited,
+  onDragging,
 }: {
   photo: AgentPhoto | null;
   agentId: string;
@@ -39,21 +47,37 @@ export function Widgets({
   onAnswer: (answer: 'add' | 'decline') => void;
   answering: boolean;
   answerError: string | null;
-  /** A widget was put away or brought back: read the photo again. */
+  /** A widget was put away, brought back or changed by hand: read the photo again. */
   onChanged: () => Promise<void>;
   /** The same, said once it is done, to count it. */
   onMoved?: (move: 'archive' | 'restore') => void;
+  /** A change by hand, once written, to count it. */
+  onEdited?: (what: WidgetChange['op']) => void;
+  /** One is carried in edit mode: the page around should hold still. */
+  onDragging?: (dragging: boolean) => void;
 }) {
   const engine = useEngine();
   const [sheet, setSheet] = useState<WidgetSheetFor | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [detail, setDetail] = useState<Widget | null>(null);
+  const [editingOne, setEditingOne] = useState<Widget | null>(null);
+  // What a change by hand leaves, shown until the photo read again says it (or the engine refuses it).
+  const [pending, setPending] = useState<WidgetSettings | null>(null);
   const blocks = photo?.blocks ?? [];
   const archived = photo?.archived ?? [];
   const proposal = photo?.proposal ?? null;
   const making = asks.filter((a) => a.title === null);
   const full = blocks.length >= PHOTO_LIMITS.blocks;
+  const settings = pending ?? photo?.settings;
+  const widgets = useMemo(() => arrangeWidgets(blocks, settings), [blocks, settings]);
+  const pinned = widgets.filter((w) => w.pinned).length;
+  useEffect(() => setPending(null), [photo]);
+  useEffect(() => {
+    if (!blocks.length) setEditing(false);
+  }, [blocks.length]);
 
   const move = async (block: Block, to: 'archive' | 'restore') => {
     if (!engine) throw new Error('No hay conexión con Ghostaff.');
@@ -72,6 +96,26 @@ export function Widgets({
       setRestoring(false);
     }
   };
+  /** A change by hand: shown at once, written by the engine, put back with why if it refuses. */
+  const change = async (c: WidgetChange) => {
+    if (!engine) throw new Error('No hay conexión con Ghostaff.');
+    setPending(withChange(settings ?? { order: [], widgets: [] }, c));
+    try {
+      await changeWidgets(engine, agentId, c);
+    } catch (e) {
+      setPending(null);
+      throw new Error(describeError(e).text);
+    }
+    onEdited?.(c.op);
+    await onChanged();
+  };
+  const quietly = (c: WidgetChange) =>
+    void change(c).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  const widgetOf = (block: Block) => widgets.find((w) => sameRef(w.ref, { title: blockTitle(block), kind: block.kind })) ?? null;
+  const archive = (w: Widget) =>
+    void move(w.block, 'archive').catch((e: unknown) => setError(describeError(e).text));
+  const changingOf = (w: Widget) => asks.some((a) => asksAbout(a, w.ref.title));
+  const skipped = photo?.skipped.filter((s) => s.index >= 0).length ?? 0;
 
   return (
     <View testID="agent-widgets" className="mt-4">
@@ -80,21 +124,35 @@ export function Widgets({
           Widgets
         </Text>
         {canEdit ? (
-          <Pressable
-            testID="widget-new"
-            accessibilityRole="button"
-            accessibilityLabel="Nuevo widget"
-            disabled={full}
-            accessibilityState={{ disabled: full }}
-            onPress={() => setSheet({ kind: 'create' })}
-            className={`h-11 w-11 items-center justify-center rounded-full bg-card active:opacity-60 ${full ? 'opacity-40' : ''}`}
-          >
-            <Icon icon={Plus} size={22} />
-          </Pressable>
+          <View className="flex-row items-center gap-2">
+            {blocks.length ? (
+              <Pressable
+                testID="widgets-edit"
+                accessibilityRole="button"
+                onPress={() => setEditing((v) => !v)}
+                className={`h-9 justify-center rounded-full px-4 active:opacity-60 ${editing ? 'bg-accent' : 'bg-card'}`}
+              >
+                <Text className={`text-[15px] font-semibold ${editing ? 'text-on-accent' : 'text-ink'}`}>{editing ? 'Listo' : 'Editar'}</Text>
+              </Pressable>
+            ) : null}
+            {editing ? null : (
+              <Pressable
+                testID="widget-new"
+                accessibilityRole="button"
+                accessibilityLabel="Nuevo widget"
+                disabled={full}
+                accessibilityState={{ disabled: full }}
+                onPress={() => setSheet({ kind: 'create' })}
+                className={`h-11 w-11 items-center justify-center rounded-full bg-card active:opacity-60 ${full ? 'opacity-40' : ''}`}
+              >
+                <Icon icon={Plus} size={22} />
+              </Pressable>
+            )}
+          </View>
         ) : null}
       </View>
 
-      {proposal ? (
+      {proposal && !editing ? (
         <View className="mb-4">
           <ProposalView proposal={proposal} agentName={agentName} canAnswer={canEdit} busy={answering} error={answerError} onAnswer={onAnswer} />
         </View>
@@ -102,9 +160,20 @@ export function Widgets({
       {making.map((a) => (
         <WidgetBeingMade key={a.id} agentName={agentName} words={a.words} />
       ))}
-      {photo && (blocks.length > 0 || photo.error) ? (
-        <PhotoView photo={photo} agentName={agentName} onHold={canEdit ? (block) => setSheet({ kind: 'menu', block }) : undefined} changing={(block) => asks.some((a) => asksAbout(a, blockTitle(block)))} />
-      ) : !proposal && !making.length ? (
+      {editing ? <Text className="mb-3 ml-1 text-footnote text-muted">Toca uno para cambiar cómo se ve. Mantén y arrastra para moverlo.</Text> : null}
+      {widgets.length ? (
+        <WidgetGrid
+          widgets={widgets}
+          editing={editing}
+          changing={changingOf}
+          onOpen={setDetail}
+          onHold={canEdit ? (w) => setSheet({ kind: 'menu', block: w.block }) : undefined}
+          onEdit={setEditingOne}
+          onRemove={archive}
+          onReorder={(order) => quietly({ op: 'order', order: order.map((w) => w.ref) })}
+          onDragging={onDragging}
+        />
+      ) : !proposal && !making.length && !photo?.error ? (
         <View className="items-center rounded-2xl bg-card px-5 py-6">
           <Text className="text-center text-base text-muted">{canEdit ? `Dile a ${agentName} qué quieres tener siempre a la vista.` : `${agentName} aún no tiene widgets.`}</Text>
           {canEdit ? (
@@ -114,8 +183,14 @@ export function Widgets({
           ) : null}
         </View>
       ) : null}
+      {photo && blocks.length ? (
+        <Text className="ml-1 mt-3 text-caption text-muted">
+          Actualizados por {agentName}, {shortTime(photo.updatedAt)}.
+          {skipped ? ` ${skipped === 1 ? 'Un widget no se puede' : `${skipped} widgets no se pueden`} dibujar.` : ''}
+        </Text>
+      ) : null}
+      {photo?.error ? <Text className="ml-1 mt-1 text-caption text-muted">No he podido leer su última versión: {photo.error}</Text> : null}
       {canEdit && full ? <Text className="ml-1 mt-1 text-caption text-muted">Ya hay {PHOTO_LIMITS.blocks}, el máximo: archiva uno para crear otro.</Text> : null}
-      {canEdit && blocks.length ? <Text className="ml-1 mt-1 text-caption text-muted">Mantén pulsado un widget para cambiarlo o archivarlo.</Text> : null}
 
       {canEdit && archived.length ? (
         <View className="mt-4">
@@ -142,7 +217,55 @@ export function Widgets({
         </View>
       ) : null}
       <ErrorText>{error}</ErrorText>
-      <WidgetSheet open={sheet} agentName={agentName} onAsk={onAsk} onArchive={(b) => move(b, 'archive')} onChange={setSheet} onClose={() => setSheet(null)} />
+      <WidgetSheet
+        open={sheet}
+        agentName={agentName}
+        onAsk={onAsk}
+        onArchive={(b) => move(b, 'archive')}
+        onChange={setSheet}
+        onEdit={(b) => setEditingOne(widgetOf(b))}
+        onClose={() => setSheet(null)}
+      />
+      <WidgetDetail
+        widget={detail}
+        onEdit={
+          canEdit
+            ? (w) => {
+                setDetail(null);
+                setEditingOne(w);
+              }
+            : undefined
+        }
+        onAskChange={
+          canEdit
+            ? (w) => {
+                setDetail(null);
+                setSheet({ kind: 'change', block: w.block });
+              }
+            : undefined
+        }
+        onArchive={
+          canEdit
+            ? (w) => {
+                setDetail(null);
+                archive(w);
+              }
+            : undefined
+        }
+        onClose={() => setDetail(null)}
+      />
+      <WidgetEditSheet
+        widget={editingOne}
+        pinnedCount={pinned}
+        agentName={agentName}
+        onSave={(w, patch: WidgetPatch) => change({ op: 'look', ref: w.ref, patch })}
+        onReset={(w) => change({ op: 'reset', ref: w.ref })}
+        onAskAgent={(w) => {
+          setEditingOne(null);
+          setSheet({ kind: 'change', block: w.block });
+        }}
+        onClose={() => setEditingOne(null)}
+      />
     </View>
   );
 }
