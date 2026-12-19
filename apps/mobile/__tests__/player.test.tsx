@@ -3,7 +3,7 @@ import { type ReactElement, useEffect } from 'react';
 import { Text } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AudioClip } from '@/components/chat/AudioClip';
-import { NowPlayingBand, NowPlayingTop } from '@/components/player/NowPlaying';
+import { NowPlayingBand, NowPlayingTop, openFullPlayer } from '@/components/player/NowPlaying';
 import { KEEP_EPISODE_EVERY_MS, player, PlayerProvider, type Track } from '@/lib/player';
 
 // One player for the whole app, on top (escuchar.md, decision 3): an episode starts where the person left it,
@@ -70,7 +70,24 @@ jest.mock('@ghostaff/shared/services', () => ({
 }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1' } }) }));
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p) } }));
+// The screen open: the bar stays off the one its audio was started on.
+const mockRoute = { at: '/chat/a1', listeners: new Set<() => void>() };
+jest.mock('expo-router', () => ({
+  router: { push: (p: string) => mockPush(p) },
+  usePathname: () =>
+    require('react').useSyncExternalStore(
+      (l: () => void) => {
+        mockRoute.listeners.add(l);
+        return () => mockRoute.listeners.delete(l);
+      },
+      () => mockRoute.at,
+    ),
+}));
+const go = (at: string) =>
+  act(async () => {
+    mockRoute.at = at;
+    for (const l of mockRoute.listeners) l();
+  });
 
 const episode = (p: Partial<NonNullable<Track['episode']>> = {}): Track => ({
   path: 'o1/t/es.mp3',
@@ -106,6 +123,7 @@ const app = (screenText = 'Equipo') => (
 );
 const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } };
 const mount = async (ui: ReactElement = app()) => {
+  mockRoute.at = '/chat/a1';
   await render(<SafeAreaProvider initialMetrics={METRICS}>{ui}</SafeAreaProvider>);
   await act(async () => player.close());
   jest.clearAllMocks();
@@ -166,17 +184,50 @@ describe('an episode in the app’s player', () => {
     await fireEvent.press(screen.getByLabelText('Escuchar nota'));
     await waitFor(() => expect(mockPlayer.uri).toBe('https://storage.test/o1/t/nota.m4a'));
     expect(mockSave).toHaveBeenCalledWith(expect.anything(), 'e1', 42_000, false, 'es', 1_320_000);
+    // Played in the chat, the chat shows it: the bar comes once you leave.
+    expect(screen.queryByTestId('now-playing')).toBeNull();
+    await go('/equipo');
     expect(screen.getByText('Nota de voz')).toBeTruthy();
     expect(screen.getByText('Ana')).toBeTruthy();
     expect(screen.queryByText('Nota de voz · Ana')).toBeNull();
   });
 });
 
+/** Starts it, then goes to another screen, where the bar shows. */
+const playAndLeave = async (t: Track) => {
+  await act(async () => player.play(t));
+  await go('/equipo');
+};
+
 describe('the bar on top', () => {
+  it('stays off the screen the audio started on, and comes once you leave it', async () => {
+    await mount();
+    await act(async () => player.play(episode()));
+    expect(mockPlayer.status.playing).toBe(true);
+    expect(screen.queryByTestId('now-playing')).toBeNull();
+    await go('/equipo');
+    expect(screen.getByTestId('now-playing')).toBeTruthy();
+    // Back where it started: that screen shows it again itself.
+    await go('/chat/a1');
+    expect(screen.queryByTestId('now-playing')).toBeNull();
+  });
+
+  it('rises the full player from the bottom when a screen asks, with no bar while on it', async () => {
+    await mount();
+    await act(async () => player.play(episode()));
+    await act(async () => openFullPlayer());
+    await settle();
+    expect(screen.getByTestId('full-player')).toBeTruthy();
+    expect(screen.queryByTestId('now-playing')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Bajar el reproductor'));
+    await waitFor(() => expect(screen.queryByTestId('full-player')).toBeNull());
+    expect(mockPlayer.status.playing).toBe(true);
+  });
+
   it('is there only while something plays or is paused, and pauses, plays and closes it', async () => {
     await mount();
     expect(screen.queryByTestId('now-playing')).toBeNull();
-    await act(async () => player.play(episode()));
+    await playAndLeave(episode());
     expect(screen.getByTestId('now-playing')).toBeTruthy();
     expect(screen.getByText('La semana floja de torneos')).toBeTruthy();
     expect(screen.getByText('La Mesa · Productor')).toBeTruthy();
@@ -201,7 +252,7 @@ describe('the bar on top', () => {
   it('says so when the audio can’t be loaded', async () => {
     await mount();
     mockLink.mockRejectedValueOnce(new Error('Object not found'));
-    await act(async () => player.play(episode()));
+    await playAndLeave(episode());
     expect(screen.getByText('No se ha podido cargar el audio')).toBeTruthy();
     expect(mockPlayer.play).not.toHaveBeenCalled();
   });
@@ -222,7 +273,7 @@ describe('the bar on top', () => {
       </PlayerProvider>,
     );
     expect(screen.getByText('arriba 47')).toBeTruthy();
-    await act(async () => player.play(episode()));
+    await playAndLeave(episode());
     expect(screen.getByText('arriba 0')).toBeTruthy();
     await act(async () => player.close());
     expect(screen.getByText('arriba 47')).toBeTruthy();
@@ -232,7 +283,7 @@ describe('the bar on top', () => {
 
   it('opens the full player: its day, −15 / +30, speed, language, and the decision it asks for', async () => {
     await mount();
-    await act(async () => player.play(episode()));
+    await playAndLeave(episode());
     await act(async () => mockPlayer.set({ currentTime: 100 }));
     await fireEvent.press(screen.getByLabelText('Abrir el reproductor: La semana floja de torneos'));
     await settle();
@@ -263,12 +314,13 @@ describe('the bar on top', () => {
     expect(screen.getByTestId('now-playing')).toBeTruthy();
   });
 
-  it('the full player goes back down with its ⌄, and the audio plays on', async () => {
+  it('the full player goes back down from its line, with no ⌄, and the audio plays on', async () => {
     await mount();
-    await act(async () => player.play(episode()));
+    await playAndLeave(episode());
     await fireEvent.press(screen.getByLabelText('Abrir el reproductor: La semana floja de torneos'));
     await settle();
-    await fireEvent.press(screen.getByLabelText('Bajar el reproductor'));
+    expect(screen.getAllByLabelText('Bajar el reproductor')).toHaveLength(1);
+    await fireEvent.press(screen.getByTestId('full-player-handle'));
     await waitFor(() => expect(screen.queryByTestId('full-player')).toBeNull());
     expect(screen.getByTestId('now-playing')).toBeTruthy();
     expect(mockPlayer.status.playing).toBe(true);
@@ -276,7 +328,7 @@ describe('the bar on top', () => {
 
   it('opens the episode’s script from the full player', async () => {
     await mount();
-    await act(async () => player.play(episode({ decisionRecordId: null })));
+    await playAndLeave(episode({ decisionRecordId: null }));
     await fireEvent.press(screen.getByLabelText('Abrir el reproductor: La semana floja de torneos'));
     await settle();
     expect(screen.queryByText('Ver la decisión')).toBeNull();
@@ -291,7 +343,7 @@ describe('the bar on top', () => {
       </PlayerProvider>,
     );
     expect(screen.queryByTestId('now-playing')).toBeNull();
-    await act(async () => player.play(episode()));
+    await playAndLeave(episode());
     expect(screen.getByLabelText('Atrás 15 segundos')).toBeTruthy();
     expect(screen.getByLabelText('Idioma ES, cambiar a EN')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Cerrar el reproductor'));

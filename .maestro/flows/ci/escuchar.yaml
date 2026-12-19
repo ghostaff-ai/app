@@ -1,8 +1,8 @@
 appId: ${APP_ID}
-name: An owner plays a programme's episode, and it goes on playing on top as she moves through the app
+name: An owner plays a programme's episode in the full player, and it goes on playing on top as she moves through the app
 ---
 # docs/plans/ongoing/escuchar.md. Her main agent has published an episode (scripts/publish-episode.js does what the
-# engine does). She opens the programme, plays the episode, and leaves for Equipo: the bar on top is still there,
+# engine does). She opens the programme, plays the episode in the full player, lowers it, and leaves for Equipo: the bar comes on top,
 # and closing it takes it away. The programme is opened by its link, as Decisiones may still show the decisions
 # in focus here, depending on which flow ran first; its row in Escuchar is covered by DecisionesTrays.test.tsx.
 - evalScript: ${output.run = Date.now().toString().slice(-6)}
@@ -48,11 +48,20 @@ name: An owner plays a programme's episode, and it goes on playing on top as she
     timeout: 20000
 - assertVisible: ".*${output.title}.*"
 - tapOn: ".*${output.title}.*"
+# The full player rises from the bottom; the bar stays off the programme's page, where it started.
 - extendedWaitUntil:
     visible:
-      id: "now-playing"
+      id: "full-player"
     timeout: 20000
-# Back to the team: the bar is still on top, with the episode.
+- tapOn:
+    id: "full-player-handle"
+- extendedWaitUntil:
+    notVisible:
+      id: "full-player"
+    timeout: 10000
+- assertNotVisible:
+    id: "now-playing"
+# Back to the team: the bar comes on top, with the episode.
 - back
 - extendedWaitUntil:
     visible:

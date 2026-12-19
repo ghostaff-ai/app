@@ -1,10 +1,10 @@
 import { episodeDecision, fileUrl } from '@ghostaff/shared/services';
-import { router } from 'expo-router';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { router, usePathname } from 'expo-router';
+import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Animated, Image, type LayoutChangeEvent, Modal, PanResponder, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clock } from '@/components/chat/RecordingBar';
-import { ArrowClockwise, ArrowCounterClockwise, CaretDown, Headphones, Icon, Pause, Play, X } from '@/components/icons';
+import { ArrowClockwise, ArrowCounterClockwise, Headphones, Icon, Pause, Play, X } from '@/components/icons';
 import { useScrub } from '@/components/player/useScrub';
 import { MONTHS_LONG } from '@/lib/format';
 import { useReducedMotion } from '@/lib/motion';
@@ -15,9 +15,11 @@ import { supabase } from '@/lib/supabase';
 
 // What plays, on top (escuchar.md, decision 3; artboards «Viaja contigo», «El
 // reproductor», «En el ordenador»). On a phone, a dark bar at the top of every
-// screen while something plays or is paused halfway: its cover, title, pause and
+// screen while something plays or is paused halfway, except the screen it was started on, which shows it itself
+// (a chat's audio, a programme's episodes): the bar comes once you leave it (Álvaro, 2026-12-19): its cover, title, pause and
 // close, and a thin line of how far it is; tapped, the full player rises from the bottom as a sheet
-// as tall as what it holds, dragged down to close (Álvaro, 2026-12-18, like Órdago's profile sheets).
+// as tall as what it holds, dragged down by its line to close (Álvaro, 2026-12-18, like Órdago's profile sheets;
+// no ⌄ of its own, 2026-12-19). An episode tapped on its programme's page opens the sheet too (openFullPlayer).
 // On a computer, a band across the top with the controls in line. The player is
 // dark in both schemes, as a stage the page sits under.
 
@@ -236,13 +238,39 @@ function EpisodeAsks({ recordId, onOpen }: { recordId: string; onOpen: () => voi
   );
 }
 
+// Whether the full player is up: one for the app, so a programme's page can open it with the episode it starts.
+let sheetOpen = false;
+const sheetListeners = new Set<() => void>();
+function setSheetOpen(open: boolean) {
+  if (sheetOpen === open) return;
+  sheetOpen = open;
+  for (const l of sheetListeners) l();
+}
+const subscribeSheet = (l: () => void) => {
+  sheetListeners.add(l);
+  return () => {
+    sheetListeners.delete(l);
+  };
+};
+/** Raises the full player from the bottom, over whatever screen is open. */
+export const openFullPlayer = () => setSheetOpen(true);
+function useSheet(): [boolean, () => void, () => void] {
+  const open = useSyncExternalStore(subscribeSheet, () => sheetOpen, () => sheetOpen);
+  // Nothing left to play: the sheet is down, so the next audio doesn't start with it up.
+  const playing = usePlayer((s) => s.track !== null);
+  useEffect(() => {
+    if (!playing) setSheetOpen(false);
+  }, [playing]);
+  return [open, openFullPlayer, () => setSheetOpen(false)];
+}
+
 /** How far a sheet is dragged down before letting go closes it, in points; or this fast, in points per millisecond. */
 const CLOSE_DISTANCE = 100;
 const CLOSE_VELOCITY = 0.8;
 
 /**
  * The full player, opened from the bar: a sheet that rises from the bottom, as tall as what it holds, and goes back
- * down when dragged, when the dim behind it is tapped or with its ⌄ (a screen reader can't drag).
+ * down when dragged, when the dim behind it is tapped or when its line is tapped (a screen reader can't drag).
  */
 export function FullPlayer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const track = usePlayer((s) => s.track);
@@ -312,9 +340,9 @@ export function FullPlayer({ open, onClose }: { open: boolean; onClose: () => vo
             transform: [{ translateY: y }],
           }}
         >
-          <View className="items-center pb-2 pt-2.5">
-            <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: P.raised }} />
-          </View>
+          <Pressable testID="full-player-handle" accessibilityRole="button" accessibilityLabel="Bajar el reproductor" onPress={dismiss} className="h-7 items-center justify-center">
+            <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: P.raised }} />
+          </Pressable>
           <View className="flex-row items-center gap-3">
             <Cover path={track.coverPath} colour={track.coverColour} size={56} />
             <View className="flex-1">
@@ -325,9 +353,6 @@ export function FullPlayer({ open, onClose }: { open: boolean; onClose: () => vo
                 {ep ? `${ep.programName} · ${episodeDay(ep.publishedOn)}` : track.subtitle}
               </Text>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Bajar el reproductor" onPress={dismiss} className="h-11 w-11 items-center justify-center active:opacity-70">
-              <Icon icon={CaretDown} size={22} color={P.ink} weight="bold" />
-            </Pressable>
           </View>
           <View className="mt-4">
             <Scrubber />
@@ -411,9 +436,15 @@ function Bar({ track, onOpen }: { track: Track; onOpen: () => void }) {
  * there the screens keep their inset and start that much higher, under the bar, which is drawn over them.
  */
 export function NowPlayingTop({ children }: { children: ReactNode }) {
-  const track = usePlayer((s) => s.track);
+  const playing = usePlayer((s) => s.track);
+  const pathname = usePathname();
+  // The screen each audio was started on, noted as it starts (an episode keeps its own across its languages).
+  const origin = useRef<{ key: string; screen: string } | null>(null);
+  const key = playing ? (playing.episode?.id ?? playing.path) : null;
+  if (key !== (origin.current?.key ?? null)) origin.current = key ? { key, screen: pathname } : null;
+  const track = playing && origin.current?.screen !== pathname ? playing : null;
   const insets = useSafeAreaInsets();
-  const [open, setOpen] = useState(false);
+  const [open, show, hide] = useSheet();
   const [barHeight, setBarHeight] = useState(0);
   const android = Platform.OS === 'android';
   // The same tree with or without the bar: the screens under it must not be drawn anew when it comes or goes.
@@ -432,10 +463,10 @@ export function NowPlayingTop({ children }: { children: ReactNode }) {
           style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: insets.top + 4 }}
           className="bg-surface"
         >
-          <Bar track={track} onOpen={() => setOpen(true)} />
+          <Bar track={track} onOpen={show} />
         </View>
       ) : null}
-      <FullPlayer open={open} onClose={() => setOpen(false)} />
+      <FullPlayer open={open} onClose={hide} />
     </View>
   );
 }
@@ -443,11 +474,11 @@ export function NowPlayingTop({ children }: { children: ReactNode }) {
 /** On a computer: a band across the top of the window with the controls in line. */
 export function NowPlayingBand() {
   const track = usePlayer((s) => s.track);
-  const [open, setOpen] = useState(false);
+  const [open, show, hide] = useSheet();
   if (!track) return null;
   return (
     <View testID="now-playing" className="min-h-16 flex-row items-center gap-4 px-5 py-1" style={{ backgroundColor: '#16151E' }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Abrir el reproductor: ${track.title}`} onPress={() => setOpen(true)} className="flex-row items-center gap-3 active:opacity-80" style={{ width: 300 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Abrir el reproductor: ${track.title}`} onPress={show} className="flex-row items-center gap-3 active:opacity-80" style={{ width: 300 }}>
         <Cover path={track.coverPath} colour={track.coverColour} size={40} />
         <View className="flex-1">
           <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '600' }}>
@@ -467,7 +498,7 @@ export function NowPlayingBand() {
       <Speed />
       <LangPill track={track} />
       <CloseButton colour="#B9B7C8" />
-      <FullPlayer open={open} onClose={() => setOpen(false)} />
+      <FullPlayer open={open} onClose={hide} />
     </View>
   );
 }

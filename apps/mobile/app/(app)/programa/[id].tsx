@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { ChatMenu } from '@/components/chat/ChatMenu';
 import { Icon, Pause, PencilSimple, Play, Trash } from '@/components/icons';
-import { Cover } from '@/components/player/NowPlaying';
+import { Cover, openFullPlayer } from '@/components/player/NowPlaying';
 import { Button, ErrorText, Field, ListSection, Loading, Notice, Segmented } from '@/components/ui';
 import { personColour } from '@/lib/chat';
 import { shortDate } from '@/lib/format';
@@ -16,9 +16,10 @@ import { player, usePlayer } from '@/lib/player';
 import { usePalette } from '@/lib/theme';
 
 // A programme's page (escuchar.md, decision 2; drawn closer to Spotify's show page, Álvaro 2026-12-18):
-// its cover with its name and agent beside it, its description under them, and the episodes newest first,
+// its cover with its name and description beside it (Álvaro, 2026-12-19), and the episodes newest first,
 // with the language as a filter beside «Episodios» when they come in more than one (Álvaro, 2026-12-19).
-// Each episode: its title, under it a dot while new, a line of how far you got while halfway or «Escuchado»
+// An episode tapped starts playing and raises the full player from the bottom; the one already playing just
+// raises it. Each episode: its title, under it a dot while new, a line of how far you got while halfway or «Escuchado»
 // once heard, and its day at the far right. An episode plays in the app's one player, on top. Who may talk
 // to its agent may rename it and delete an episode (decision 6), from the three dots at the top; the agent
 // never deletes one.
@@ -71,8 +72,11 @@ function ProgramPage({
   const [lang, setLang] = useState<string>(() => program.episodes.find((e) => e.progress?.lang)?.progress?.lang ?? program.episodes[0]!.audios[0]!.lang);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const agent = program.agent?.name ?? 'Un agente';
-  const play = (e: Episode) => player.toggle(episodeTrack(program, e, lang));
+  // The same episode again goes on from where it is (player.play).
+  const play = (e: Episode) => {
+    void player.play(episodeTrack(program, e, lang));
+    openFullPlayer();
+  };
 
   return (
     <ScrollView
@@ -111,21 +115,20 @@ function ProgramPage({
             : undefined,
         }}
       />
-      {/* The cover with its name and agent beside it, as Spotify's show page, so the episodes start higher (Álvaro, 2026-12-18). */}
+      {/* The cover with its name and description beside it, as Spotify's show page, so the episodes start higher (Álvaro, 2026-12-18 and 12-19). */}
       <View className={`flex-row items-center ${desktop ? 'gap-7' : 'gap-4'}`}>
         <Cover path={program.cover} colour={personColour(program.agentId)} size={desktop ? 180 : 112} />
         <View className="flex-1">
           <Text accessibilityRole="header" numberOfLines={3} className={`font-display text-ink ${desktop ? 'text-[30px] leading-9' : 'text-[24px] leading-7'}`}>
             {program.name}
           </Text>
-          <Text className="mt-1 text-footnote font-semibold text-muted">{agent}</Text>
+          {program.description ? (
+            <Text testID="program-description" numberOfLines={4} className={`mt-2 text-muted ${desktop ? 'text-[15px] leading-5' : 'text-footnote'}`}>
+              {program.description}
+            </Text>
+          ) : null}
         </View>
       </View>
-      {program.description ? (
-        <Text testID="program-description" numberOfLines={3} className="mt-4 text-[15px] leading-5 text-muted">
-          {program.description}
-        </Text>
-      ) : null}
       {renaming ? <Rename name={program.name} onRename={onRename} onDone={() => setRenaming(false)} /> : null}
       <ErrorText>{error}</ErrorText>
       <ListSection
@@ -196,8 +199,8 @@ function EpisodeRow({ episode: e, onPlay, onDelete }: { episode: Episode; onPlay
       <View className="flex-row items-center gap-1">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${playing ? 'Pausar' : 'Escuchar'} «${e.title}», ${shortDate(e.publishedOn)}${spoken ? `, ${spoken}` : ''}`}
-          onPress={onPlay}
+          accessibilityLabel={`${playing ? 'Abrir' : 'Escuchar'} «${e.title}», ${shortDate(e.publishedOn)}${spoken ? `, ${spoken}` : ''}`}
+          onPress={playing ? openFullPlayer : onPlay}
           className="flex-1 flex-row items-center gap-3.5 active:opacity-70"
         >
           <View className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: playing ? c.ink : c.sunk }}>

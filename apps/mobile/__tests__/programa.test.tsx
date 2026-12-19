@@ -46,10 +46,11 @@ jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o' } }) }));
 jest.mock('@/lib/layout', () => ({ ...jest.requireActual('@/lib/layout'), useIsDesktop: () => false }));
 const mockPlay = jest.fn(async (_: Track) => {});
-const mockToggle = jest.fn((_?: Track) => {});
+const mockOpenSheet = jest.fn();
+jest.mock('@/components/player/NowPlaying', () => ({ ...jest.requireActual('@/components/player/NowPlaying'), openFullPlayer: () => mockOpenSheet() }));
 jest.mock('@/lib/player', () => ({
   ...jest.requireActual('@/lib/player'),
-  player: { play: (t: Track) => mockPlay(t), toggle: (t?: Track) => mockToggle(t) },
+  player: { play: (t: Track) => mockPlay(t) },
 }));
 
 const laMesa = (): Program => ({
@@ -76,9 +77,10 @@ beforeEach(() => {
 describe('a programme’s page', () => {
   it('shows its description, and its episodes newest first, each with its title, day and whether it was heard; no summaries', async () => {
     await render(<ProgramScreen />);
-    expect(await screen.findByText('Productor')).toBeTruthy();
-    // Its name once: the cover draws no words.
+    expect(await screen.findByText('La Mesa')).toBeTruthy();
+    // Its name once: the cover draws no words. Its agent isn't named (Álvaro, 2026-12-19).
     expect(screen.getAllByText('La Mesa')).toHaveLength(1);
+    expect(screen.queryByText('Productor')).toBeNull();
     expect(screen.getByTestId('program-description')).toHaveTextContent('La semana de la empresa, contada por dos voces.');
     // No «Seguir» button, and no hint to hold an episode: deleting is in the three dots.
     expect(screen.queryByTestId('program-resume')).toBeNull();
@@ -109,17 +111,18 @@ describe('a programme’s page', () => {
     expect(picture.props.source).toEqual({ uri: 'https://files.test/o/t/m/portada.png' });
   });
 
-  it('plays an episode in the language chosen, from its start when it was heard', async () => {
+  it('plays an episode in the language chosen, from its start when it was heard, and raises the full player', async () => {
     await render(<ProgramScreen />);
     await fireEvent.press(await screen.findByLabelText('Escuchar en ES'));
     await fireEvent.press(screen.getByLabelText('Escuchar «Episodio e1», 30 nov, escuchado'));
-    expect(mockToggle).toHaveBeenCalledWith(expect.objectContaining({ path: 'o/t/e1-es.mp3', episode: expect.objectContaining({ lang: 'es', startAt: 0 }) }));
+    expect(mockPlay).toHaveBeenCalledWith(expect.objectContaining({ path: 'o/t/e1-es.mp3', episode: expect.objectContaining({ lang: 'es', startAt: 0 }) }));
+    expect(mockOpenSheet).toHaveBeenCalledTimes(1);
   });
 
   it('has no language switch when its episodes come in one', async () => {
     mockPrograms = [{ ...laMesa(), episodes: [episode('e3', '2026-12-14', null, ['es'])] }];
     await render(<ProgramScreen />);
-    await screen.findByText('Productor');
+    await screen.findByText('La Mesa');
     expect(screen.queryByLabelText('Idioma')).toBeNull();
   });
 
@@ -144,7 +147,7 @@ describe('a programme’s page', () => {
   it('shows who may only see it neither renaming nor deleting', async () => {
     mockLevel = 'read';
     await render(<ProgramScreen />);
-    await screen.findByText('Productor');
+    await screen.findByText('La Mesa');
     await waitFor(() => expect(screen.queryByTestId('chat-menu')).toBeNull());
     expect(screen.queryByTestId('episode-delete-2026-11-30')).toBeNull();
   });
