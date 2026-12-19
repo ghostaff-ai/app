@@ -96,9 +96,10 @@ AGENTS = {
     'creator': {
         'arms': [(0, 0), (0, 0)],
         'props': [
-            # as on Secretaría (Drive ghosts/4-app/secretaria.png): small, on the
-            # crown behind and to the ghost's left, leaning out with it
-            ('perch', 'bun', {'size': 0.19, 'toward': (0.35, 0.45, 0.85), 'sink': 0.3}),
+            # perched as on Secretaría, then moved by hand by Álvaro on the creator
+            # page (2026-12-19)
+            ('perch', 'bun', {'size': 0.19, 'toward': (0.35, 0.45, 0.85), 'sink': 0.3,
+                              'place': [0.79301, 0.56461, 0.22881, 0, -0.56273, 0.53499, 0.63017, 0, 0.2334, -0.62849, 0.74198, 0, 0.53739, 0.34012, -0.58898, 1]}),
             # drooping to one side, its band hugging the crown above the eyes
             ('cap', 'beret', {'size': 0.5, 'at': (0.03, 0.04), 'bottom': 0.80, 'turn': (0, -8, 0), 'spin': 90}),
             ('ears', 'headphones', {'size': 0.55, 'at': 0.70}),
@@ -547,7 +548,8 @@ def placed(o, m):
     the page saves (column by column, in glTF's axes, y up)."""
     G = Matrix([m[0:4], m[4:8], m[8:12], m[12:16]]).transposed()
     C = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))   # glTF to Blender
-    o.data.transform(C @ G @ C.inverted())
+    bpy.context.view_layer.update()
+    o.matrix_world = C @ G @ C.inverted() @ o.matrix_world
 
 
 def split_sleeves(p, g, lim):
