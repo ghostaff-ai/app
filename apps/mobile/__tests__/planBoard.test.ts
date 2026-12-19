@@ -61,10 +61,15 @@ describe('a move', () => {
     expect(undoPatch(t, { state: 'done' })).toEqual({ state: 'doing' });
     expect(undoPatch(t, { milestone: null })).toEqual({ milestone: 'android' });
     expect(undoPatch(t, { state: 'todo', milestone: 'legal' })).toEqual({ state: 'doing', milestone: 'android' });
+    // A task that was done goes back to done on the day it was, not today.
+    const finished = task('x', { state: 'done', done: '2026-12-09' });
+    expect(undoPatch(finished, { state: 'todo' })).toEqual({ state: 'done', done: '2026-12-09' });
+    expect(undoPatch(finished, { milestone: 'legal' })).toEqual({ milestone: null });
   });
 
   it('shows at once as the engine will write it: done today, or no longer done', () => {
     expect(applyMove(t, { state: 'done' }, TODAY)).toMatchObject({ state: 'done', done: TODAY, milestone: 'android' });
+    expect(applyMove(t, { state: 'done', done: '2026-12-09' }, TODAY)).toMatchObject({ state: 'done', done: '2026-12-09' });
     const finished = task('x', { state: 'done', done: '2026-12-09' });
     expect(applyMove(finished, { state: 'todo' }, TODAY)).toMatchObject({ state: 'todo', done: null });
     // Moved only to another milestone: its done day stays.

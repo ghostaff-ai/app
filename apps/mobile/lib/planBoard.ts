@@ -35,20 +35,21 @@ export function movePatch(task: PlanTask, target: MoveTarget): PlanTaskPatch | n
   return Object.keys(patch).length ? patch : null;
 }
 
-/** «Deshacer»: what was there before, for each thing the move changed. */
+/** «Deshacer»: what was there before, for each thing the move changed; a task that was done, on the day it was. */
 export function undoPatch(before: PlanTask, patch: PlanTaskPatch): PlanTaskPatch {
   return {
     ...(patch.state !== undefined ? { state: before.state } : {}),
+    ...(patch.state !== undefined && before.state === 'done' && before.done ? { done: before.done } : {}),
     ...('milestone' in patch ? { milestone: before.milestone } : {}),
   };
 }
 
-/** A task as the engine will leave it after a move: done today when it becomes done, no done day when it no longer is. */
+/** A task as the engine will leave it after a move: done today (or on the day the move names) when it becomes done, no done day when it no longer is. */
 export function applyMove(task: PlanTask, patch: PlanTaskPatch, today: string): PlanTask {
   const next = { ...task };
   if (patch.state !== undefined && patch.state !== task.state) {
     next.state = patch.state;
-    next.done = patch.state === 'done' ? today : null;
+    next.done = patch.state === 'done' ? (patch.done ?? today) : null;
   }
   if (patch.milestone !== undefined) next.milestone = patch.milestone;
   return next;
