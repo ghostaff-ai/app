@@ -2,8 +2,8 @@
 
 **Priority:** medium — Jaime's feedback on the Plan tab after using it (2026-12-19)
 **Gate:** none
-**Next:** land A on `feat/plan-board-v2` and B on `feat/plan-proposals-v2` (built in parallel, 2026-12-19), then see both on beta with a real record
-**Landed:** none
+**Next:** see A and B on beta with Ghostaff's real plan: drag on the web, the Mover sheet on a phone, and a day of General audios whose proposals don't repeat; then design C with Jaime
+**Landed:** none — A (#356) and B (#355) merged to develop on 2026-12-19; beta once develop's CI passes
 
 **Goal:** The Plan tab ([roadmap.md](roadmap.md)) becomes a board people actually work on: tasks move by dragging, milestones are made from the board and can be the way you look at it, and what Dirección proposes doesn't repeat what is already there.
 
@@ -69,6 +69,23 @@ What the mocks show, and how it maps onto the app.
 - **«Vencida»** is computed in the app: a date before today, on a task that isn't done.
 - **Drag on the web without a new library**: pointer events, which react-native-web passes through (the chat list already uses `onPointerDown`), with drop zones measured on layout. This is the builder's call. If it doesn't hold up, the alternative is `react-native-reanimated` (already a dependency) with `react-native-gesture-handler`.
 - **Tests**: jest for the view model (lanes, overdue, the move's patch, the undo), and the Maestro flow `plan` opens the phone's «Mover» sheet and sees its options (no engine runs in e2e, so it doesn't write).
+
+Built (#356, 2026-12-19), where it differs from the above:
+
+- **Drag is web only**, with pointer events and drop zones measured while dragging (`components/plan/BoardDrag.tsx`, `Board.tsx`). `useIsDesktop` is true only on the web at 1024 px or more, so a native iPad gets the phone's layout and its Mover sheet. A small copy of the card (title and owner) follows the pointer rather than the whole card, so it doesn't hide the milestone it is dropped on. Escape cancels. In «Por hito», a card dropped on a block (not a column) changes only its milestone.
+- **Cards open with `router.push`, no longer `<Link>`**: on the web an `<a>` starts the browser's own drag. Cmd-click no longer opens a task in a new tab.
+- **«…» on each desktop card** opens «Mover a…» as a dialog; on a phone, the state icon and a long press open the sheet (`MoveSheet.tsx`), whose «Cambiar de hito» lists the milestones.
+- **The milestone form** is one component (`MilestoneForm.tsx`) for the route and the desktop dialog.
+- **The view and the folded blocks** are kept per person and organisation in AsyncStorage (`usePlanBoardPrefs.ts`), as Equipo's filter is.
+- **In «Por hito»** the proposals stay on top; tasks of a closed milestone show only in «Por estado»; a task whose milestone is gone goes to «Sin hito».
+- **Red** is the theme token `late` (`#B3261E` light, `#FF7B6E` dark).
+
+Left from A:
+
+- «Deshacer» on a task that was done gives it today as its done day: `PlanTaskPatch` has no `done`. An engine change.
+- No scrolling by itself while dragging near the window's edge (the wheel works).
+- With many milestones the «Nuevo hito» tile can end alone on a second row of the strip.
+- The first day's «Escribir un hito» still opens the page on a desktop, not the dialog.
 
 ## B — proposals without repeats
 
