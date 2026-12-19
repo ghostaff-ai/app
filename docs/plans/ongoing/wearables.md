@@ -15,7 +15,7 @@ A person connects their band in Conexiones with one button, and from then on the
 - **What the agent does with the data.** A metrics agent is a task, a timetable and tools, written in plain language (`agents.task`, schedule, `tools`); nothing here is specific to it.
 - **Hosting the pages agents build.** Where a page an agent made lives and is served is its own feature. This design only guarantees the data can be read by such a page without the agent (Readers, below).
 - **Company wellness.** Health data in a company space, seen by colleagues, is out (decision 2).
-- **Raw streams.** Second-by-second heart rate or HRV: no wearable API here gives them (Whoop's API gives aggregates only).
+- **Raw streams.** Second-by-second heart rate or HRV: no wearable API here gives them (Whoop's API gives aggregates only). A band read over Bluetooth can: Jaime's Veepoo band sends beat-to-beat RR through its own bridge app ([band-bridge.md](band-bridge.md)).
 - **Advice.** No diagnosis or medical claims in tools or prompts; the agent reports numbers and trends.
 
 ## Anti-goals
