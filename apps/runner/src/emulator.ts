@@ -79,8 +79,8 @@ const TOOLS = [
   {
     name: 'hacer',
     description:
-      'Toca, escribe, desliza o comprueba, con órdenes de Maestro en YAML. Ejemplo:\n- launchApp: com.ejemplo.app\n- tapOn: "Entrar"\n- inputText: "hola"\n- swipe: { direction: UP }\n- back\n- assertVisible: "Bienvenido"\nTodas las órdenes están en `ayuda`.',
-    inputSchema: object({ yaml: { type: 'string', description: 'Las órdenes, o un flujo entero con su `appId`.' }, variables: VARIABLES }, ['yaml']),
+      'Toca, escribe, desliza o comprueba, con órdenes de Maestro en YAML. Empieza siempre por la línea `appId:` de la app y `---`, o Maestro no lo acepta. Ejemplo entero:\nappId: com.ejemplo.app\n---\n- launchApp\n- tapOn: "Entrar"\n- inputText: "hola"\n- swipe: { direction: UP }\n- back\n- assertVisible: "Bienvenido"\nTodas las órdenes están en `ayuda`.',
+    inputSchema: object({ yaml: { type: 'string', description: 'El flujo: `appId:`, `---` y las órdenes.' }, variables: VARIABLES }, ['yaml']),
   },
   {
     name: 'flujos',

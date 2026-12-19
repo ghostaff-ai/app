@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { parseAllDocuments } from 'yaml';
 import { mcpServersConfig } from '../src/browser';
 import { serveEmulator } from '../src/emulator';
 import { mcpTools } from '../src/harness/mcp';
@@ -136,6 +137,15 @@ describe('the phone of a run (emulator.ts)', () => {
     await Promise.all([t.call('ver_pantalla'), t.call('ayuda'), t.call('registro')]);
     expect(t.asked).toEqual(['/emulator']);
     expect(t.secrets).toEqual([SECRET]);
+  });
+
+  it('shows `hacer` a whole flow, with its appId, as Maestro takes it', async () => {
+    const t = await run();
+    const hacer = (await t.client.listTools()).tools.find((x) => x.name === 'hacer');
+    const example = String(hacer?.description).split('Ejemplo entero:\n')[1]?.split('\nTodas')[0] ?? '';
+    const [header, orders] = parseAllDocuments(example).map((d) => d.toJS());
+    expect(header).toEqual({ appId: 'com.ejemplo.app' });
+    expect(orders).toContain('launchApp');
   });
 
   it('gives Maestro the orders and always this phone, and says when they failed', async () => {
