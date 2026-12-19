@@ -15,13 +15,14 @@ import {
   parseNewTask,
   parseProposalAnswer,
   parseTaskPatch,
+  type AgentPlanDeps,
   type PersonAuthor,
-  type PlanDeps,
   type PlanMember,
   PlanRefusal,
   projectPlan,
   proposePlan,
   setMilestoneNote,
+  startTasks,
   updateMilestone,
   updateOwnTask,
   updateTask,
@@ -68,7 +69,7 @@ const NOW = new Date('2026-12-18T23:30:00Z'); // already the 19th in Madrid
 function setup(files: Record<string, string> = {}) {
   const r = fakeRepo(files);
   const db = planStore();
-  const deps: PlanDeps = { store: db.store, now: () => NOW };
+  const deps: AgentPlanDeps = { store: db.store, read: db.read, now: () => NOW };
   return { ...r, ...db, deps };
 }
 
@@ -436,7 +437,7 @@ describe('an agent’s changes', () => {
         { title: 'Capturas', milestone: 'android-en-la-tienda', owner: { kind: 'agent', slug: 'marketing' }, doubt: 'Lo dijo con un «igual».', origin },
       ],
     });
-    expect(out).toEqual({ milestones: ['feria-de-bilbao'], tasks: ['reservar-stand', 'capturas'] });
+    expect(out).toEqual({ milestones: ['feria-de-bilbao'], tasks: ['reservar-stand', 'capturas'], milestoneOf: ['feria-de-bilbao'], duplicates: [] });
     expect(s.state.commits.map((c) => c.message)).toEqual(['plan: Dirección propone «Feria de Bilbao», «Reservar stand» y «Capturas»']);
     expect(readPlanMilestone(s.state.files[`${MILESTONES}/feria-de-bilbao.yaml`]!)).toMatchObject({ proposal: true, proposedBy: 'Dirección', origin });
     expect(readPlanTask(s.state.files[`${TASKS}/reservar-stand.yaml`]!)).toMatchObject({ proposal: true, milestone: 'feria-de-bilbao', created: '2026-12-19', origin });
@@ -452,6 +453,82 @@ describe('an agent’s changes', () => {
     const many = Array.from({ length: 51 }, (_, i) => ({ title: `T${i}`, origin }));
     await expect(proposePlan(s.deps, s.repo, DIRECCION, { tasks: many })).rejects.toMatchObject({ code: 'too_many' });
     expect(s.state.commits).toEqual([]);
+  });
+
+  // plan-tab-v2.md, B.5: the engine checks too, not only the prompt.
+  const LEGAL = 'titulo: Contratar asesoría legal\nestado: por-hacer\npropuesta: true\npropone: Dirección\n';
+  const BASE_LEGAL = 'titulo: Base legal\nmes: 2027-01\npropuesta: true\npropone: Dirección\n';
+  async function projected(files: Record<string, string>) {
+    const s = setup(files);
+    await projectPlan(s.store, s.repo, ORG, (await s.repo.head()).sha);
+    return s;
+  }
+
+  it('drops a task near-identical to an open one or to a proposal waiting in «Revisar», and says which', async () => {
+    const s = await projected({ [`${TASKS}/contratar-asesoria-legal.yaml`]: LEGAL, [`${TASKS}/ficha.yaml`]: FICHA, [`${TASKS}/build.yaml`]: BUILD });
+    const out = await proposePlan(s.deps, s.repo, DIRECCION, {
+      tasks: [
+        { title: 'Contratar una asesoría legal', origin },
+        { title: 'Subir ficha de Google Play', origin },
+        { title: 'Ficha de Google Play', origin },
+        // Jaime's example: one piece of work in other words passes the engine; merging it is the prompt's.
+        { title: 'Conseguir documento firmado por abogado', origin },
+      ],
+    });
+    expect(out.tasks).toEqual(['subir-ficha-de-google-play', 'conseguir-documento-firmado-por-abogado']);
+    expect(out.duplicates).toEqual([
+      { kind: 'task', title: 'Contratar una asesoría legal', of: { id: 'contratar-asesoria-legal', title: 'Contratar asesoría legal', proposal: true } },
+      { kind: 'task', title: 'Ficha de Google Play', of: { id: 'ficha', title: 'Ficha de Google Play', proposal: false } },
+    ]);
+    expect(s.state.commits.map((c) => c.message)).toEqual(['plan: Dirección propone «Subir ficha de Google Play» y «Conseguir documento firmado por abogado»']);
+    expect(s.state.files[`${TASKS}/contratar-una-asesoria-legal.yaml`]).toBeUndefined();
+  });
+
+  it('drops the second of two near-identical in one call, and lets a done task be proposed again', async () => {
+    const s = await projected({ [`${TASKS}/build.yaml`]: 'titulo: Pagar el IVA\nestado: hecha\nhecha: 2026-10-20\n' });
+    const out = await proposePlan(s.deps, s.repo, DIRECCION, { tasks: [{ title: 'Pagar el IVA', origin }, { title: 'Llamar a la gestoría', origin }, { title: 'Llamar a la gestoria', origin }] });
+    expect(out.tasks).toEqual(['pagar-el-iva', 'llamar-a-la-gestoria']);
+    expect(out.duplicates).toEqual([{ kind: 'task', title: 'Llamar a la gestoria', of: { id: null, title: 'Llamar a la gestoría', proposal: true } }]);
+  });
+
+  it('drops a milestone the plan has, and gives the tasks that name it by title the plan’s', async () => {
+    const s = await projected({ [`${MILESTONES}/base-legal.yaml`]: BASE_LEGAL, [`${MILESTONES}/android-en-la-tienda.yaml`]: ANDROID });
+    const out = await proposePlan(s.deps, s.repo, DIRECCION, {
+      milestones: [{ title: 'La base legal', month: '2027-01', origin }],
+      tasks: [{ title: 'Asesoría legal: contratarla y firmar los términos', milestone: 'La base legal', origin }],
+    });
+    expect(out).toMatchObject({ milestones: [], tasks: ['asesoria-legal-contratarla-y-firmar-los-terminos'], milestoneOf: ['base-legal'] });
+    expect(out.duplicates).toEqual([{ kind: 'milestone', title: 'La base legal', of: { id: 'base-legal', title: 'Base legal', proposal: true } }]);
+    expect(readPlanTask(s.state.files[`${TASKS}/asesoria-legal-contratarla-y-firmar-los-terminos.yaml`]!).milestone).toBe('base-legal');
+  });
+
+  it('commits nothing when everything was in the plan already', async () => {
+    const s = await projected({ [`${TASKS}/contratar-asesoria-legal.yaml`]: LEGAL });
+    const out = await proposePlan(s.deps, s.repo, DIRECCION, { tasks: [{ title: 'Contratar asesoría legal', origin }] });
+    expect(out).toMatchObject({ milestones: [], tasks: [], duplicates: [expect.objectContaining({ title: 'Contratar asesoría legal' })] });
+    expect(s.state.commits).toEqual([]);
+  });
+
+  it('puts an agent’s tasks it is woken for in progress, signed by Ghostaff, and only those still to do', async () => {
+    const todo = (title: string, extra = '') => `titulo: ${title}\nestado: por-hacer\nquien: { agente: desarrollo }\n${extra}`;
+    const s = await projected({
+      [`${TASKS}/iconos.yaml`]: todo('Iconos'),
+      [`${TASKS}/capturas.yaml`]: todo('Capturas'),
+      [`${TASKS}/build.yaml`]: BUILD,
+      [`${TASKS}/hecha.yaml`]: 'titulo: Hecha\nestado: hecha\nquien: { agente: desarrollo }\n',
+      [`${TASKS}/ajena.yaml`]: 'titulo: Ajena\nestado: por-hacer\nquien: { agente: marketing }\n',
+      [`${TASKS}/p.yaml`]: todo('P', 'propuesta: true\n'),
+    });
+    expect(await startTasks(s.deps, s.repo, DESARROLLO, ['iconos', 'capturas', 'build', 'hecha', 'ajena', 'p', 'no-existe'])).toEqual(['iconos', 'capturas']);
+    expect(s.state.commits.map((c) => c.message)).toEqual(['plan: Ghostaff pone en marcha «Iconos» y «Capturas» al avisar a Desarrollo']);
+    expect(readPlanTask(s.state.files[`${TASKS}/iconos.yaml`]!)).toMatchObject({ state: 'doing', done: null });
+    expect(s.tasks.get('capturas')).toMatchObject({ state: 'doing' });
+    expect(readPlanTask(s.state.files[`${TASKS}/hecha.yaml`]!).state).toBe('done');
+    expect(readPlanTask(s.state.files[`${TASKS}/ajena.yaml`]!).state).toBe('todo');
+    expect(readPlanTask(s.state.files[`${TASKS}/p.yaml`]!).state).toBe('todo');
+    // Nothing left to start commits nothing.
+    expect(await startTasks(s.deps, s.repo, DESARROLLO, ['iconos', 'build'])).toEqual([]);
+    expect(s.state.commits).toHaveLength(1);
   });
 
   it('writes the main agent’s line on a milestone, and takes it away', async () => {

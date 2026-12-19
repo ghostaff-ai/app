@@ -4,9 +4,12 @@
 // Once a day of General has its summary (generalDigest.ts), the tick reads that day's messages once more, voice
 // notes' transcripts included, with the organisation's own AI accounts (writeOnce, as the summary), and asks what the
 // people agreed to do: tasks, each with the message it came from, the owner, milestone and day only when said, and
-// `duda` when it was said loosely; and milestones only when clearly stated. The engine checks the answer
+// `duda` when it was said loosely; and milestones when clearly stated or to group related tasks. It is shown the whole
+// open plan (planTools.ts openPlanLines), proposals waiting in «Revisar» included, and asked not to repeat it, to merge
+// what is one piece of work and to group under a milestone (plan-tab-v2.md, B). The engine checks the answer
 // (readAgreed: nothing it can't trace to a message, at most MAX_PER_DAY) and writes it through plan.ts's
-// `proposePlan`, signed by the main agent: proposals a person accepts in «Revisar», never tasks.
+// `proposePlan`, signed by the main agent: proposals a person accepts in «Revisar», never tasks, and none
+// near-identical to what the plan has.
 //
 // A day is read once: claimed in `general_digests.plan_read_at` just before the call. Only a day no account could
 // read is given back, for a later tick, nothing spent; one whose answer was unreadable or whose write failed is not
@@ -22,7 +25,7 @@ import { bodyOf, jsonIn, madridDayStart, writeOnce } from './context';
 import { CATCH_UP_DAYS, dayName, type GeneralStore, madridToday, NOTHING } from './generalDigest';
 import { log } from './log';
 import { fold, proposePlan, type ProposedMilestone, type ProposedTask } from './plan';
-import type { AgentPlanDeps } from './planTools';
+import { type AgentPlanDeps, openPlanLines, type OpenPlanCaps } from './planTools';
 import type { RecordRepo } from './recordSync';
 
 /** The most proposals one day of General brings. */
@@ -30,8 +33,8 @@ export const MAX_PER_DAY = 10;
 /** Days one tick reads at most, of the ones it lists. */
 export const PLAN_DAYS_PER_TICK = 3;
 const DUE_LISTED = 30;
-/** The plan's open tasks the reader is shown, not to propose them again. */
-const KNOWN_TASKS = 80;
+/** How much of the open plan the reader is shown, not to propose it again: more than an agent's turn, read once a day. */
+export const AGREED_PLAN: OpenPlanCaps = { milestones: 30, tasks: 80, perMilestone: 20 };
 
 export interface GeneralPlanStore {
   /** Summarised days since `since` (YYYY-MM-DD) with something said and not read for the plan yet, oldest first. */
@@ -59,10 +62,14 @@ export const AGREED_SYSTEM = [
   'Lees lo que hablaron un día las personas de una organización en General, su chat interno (casi siempre notas de voz transcritas), y sacas lo que acordaron hacer, para proponerlo en el plan de la organización. Una persona revisará cada propuesta antes de que entre en el plan.',
   '- Una tarea es algo concreto que alguien dijo que va a hacer o que hay que hacer. No lo es una idea al aire, una opinión, una pregunta, una queja ni algo ya hecho.',
   '- Si se dijo sin seguridad («igual deberíamos», «a lo mejor», «no sé si»), inclúyela con `duda`: en pocas palabras, por qué no es seguro.',
-  '- Un hito es una meta con un mes («Android en la tienda», 2026-12). Propón uno solo si se dijo claramente.',
-  '- `quien`: el nombre de quien la hará, solo si se dijo. `fecha` (YYYY-MM-DD): solo si se dijo un día; calcúlalo desde el día de la conversación. `hito`: el id de uno de los hitos que te doy, o el título de uno de los que propones, solo si encaja claramente.',
-  '- `mensaje`: el número del mensaje de donde sale. Títulos cortos, en español, empezando por un verbo.',
-  `- No propongas lo que ya está en el plan. Como mucho ${MAX_PER_DAY} en total, lo más claro primero.`,
+  '- Antes de proponer, mira el plan que te doy: los hitos con sus tareas, y lo que ya espera en «Revisar». No propongas lo que ya está, ni lo que cubre una tarea que ya hay.',
+  '- Junta en una sola tarea lo que es un mismo trabajo, con un título que diga las dos cosas. Por ejemplo, «contratar asesoría legal» y «conseguir documento firmado por abogado» son una: «Asesoría legal: contratarla y firmar los términos».',
+  '- Pon las tareas relacionadas en un hito: en uno abierto del plan si encaja (su id en `hito`). Si ninguno encaja y tres o más cosas de las que se dijeron comparten una meta, propón un hito para ellas, aunque al juntarlas queden menos tareas: la asesoría, el documento firmado y «preparar guía legal para los organizadores» son un hito «Base legal» con dos tareas.',
+  '- Un hito es una meta con un mes («Android en la tienda», 2026-12). Propón uno si se dijo claramente, o para agrupar así; nunca uno que ya está en el plan. `mes`: el que se dijo; si no, el de su tarea con fecha más tardía, o el mes siguiente.',
+  '- `quien`: el nombre de quien la hará, solo si se dijo («que lo haga Marketing»; «lo hago yo», dicho por Álvaro, es Álvaro). Nunca porque la tarea parezca del trabajo de alguien o de un agente: ante la duda, null, y una persona la asignará.',
+  '- `fecha` (YYYY-MM-DD): solo si se dijo un día; calcúlalo desde el día de la conversación. `hito`: el id de uno de los hitos que te doy, o el título de uno de los que propones.',
+  '- `mensaje`: el número del mensaje de donde sale (en un hito que agrupa, el de la primera de sus tareas). Títulos cortos, en español, que digan qué hay que hacer.',
+  `- Como mucho ${MAX_PER_DAY} en total, lo más claro primero.`,
   'Contesta solo con un JSON, sin nada más: {"hitos": [{"titulo": "", "mes": "YYYY-MM", "para": null, "mensaje": 1, "duda": null}], "tareas": [{"titulo": "", "quien": null, "hito": null, "fecha": null, "mensaje": 1, "duda": null}]}. Si no se acordó nada, las dos listas vacías.',
 ].join('\n');
 
@@ -75,16 +82,14 @@ export function readableMessages(messages: ChatMessage[]): ChatMessage[] {
 export function agreedPrompt(day: string, messages: ChatMessage[], plan: Plan): string {
   const time = (iso: string) => new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
   const lines = messages.map((m, i) => `#${i + 1} ${m.authorName} (${time(m.createdAt)}${m.parts.some(isVoicePart) ? ', nota de voz' : ''}): ${bodyOf(m)}`);
-  const milestones = plan.milestones.filter((m) => !m.closed);
-  const tasks = plan.tasks.filter((t) => t.state !== 'done').slice(0, KNOWN_TASKS);
+  const openPlan = openPlanLines(plan, AGREED_PLAN);
   return [
     `Lo que se habló en General el ${dayName(day)} (${day}), en orden:`,
     '<general>',
     lines.join('\n\n'),
     '</general>',
     '',
-    milestones.length ? `Los hitos abiertos del plan (id: título, mes):\n${milestones.map((m) => `- ${m.id}: ${m.title}, ${m.month}${m.proposal ? ' (propuesto)' : ''}`).join('\n')}` : 'El plan no tiene hitos abiertos.',
-    tasks.length ? `Las tareas que ya están en el plan, o propuestas:\n${tasks.map((t) => `- ${t.title}`).join('\n')}` : 'El plan no tiene tareas abiertas.',
+    ...(openPlan.length ? ['El plan como está ahora: los hitos abiertos (su id entre corchetes) con sus tareas abiertas, y lo que ya espera en «Revisar».', ...openPlan] : ['El plan no tiene hitos ni tareas abiertas.']),
     '',
     '¿Qué acordaron hacer? Contesta solo con el JSON.',
   ].join('\n');
@@ -115,8 +120,8 @@ const loose = (v: unknown, max: number): string | null => {
 
 /**
  * The proposals in the reader's answer, or `unreadable` when it isn't one. Each comes from a message the reader was
- * shown, or is dropped; one with a field it can't use keeps the rest without it; none repeats what the plan has. At
- * most MAX_PER_DAY, milestones first. Pure.
+ * shown, or is dropped; one with a field it can't use keeps the rest without it. At most MAX_PER_DAY, milestones
+ * first. What repeats the plan, or the answer itself, is proposePlan's to drop. Pure.
  */
 export function readAgreed(answer: string, ctx: AgreedContext): { milestones: ProposedMilestone[]; tasks: ProposedTask[] } | 'unreadable' {
   const said = jsonIn(answer);
@@ -133,7 +138,7 @@ export function readAgreed(answer: string, ctx: AgreedContext): { milestones: Pr
   for (const m of list(said.hitos)) {
     const title = text(m.titulo, PLAN_LIMITS.milestoneTitle);
     const from = origin(m.mensaje);
-    if (!title || !from || !isPlanMonth(m.mes) || knownMilestones.has(fold(title)) || milestones.some((x) => fold(x.title) === fold(title))) continue;
+    if (!title || !from || !isPlanMonth(m.mes)) continue;
     milestones.push({ title, month: m.mes, due: isPlanDay(m.para) ? m.para : null, doubt: loose(m.duda, PLAN_LIMITS.doubt), origin: from });
   }
   milestones.splice(MAX_PER_DAY);
@@ -142,12 +147,11 @@ export function readAgreed(answer: string, ctx: AgreedContext): { milestones: Pr
   // A name a member and an agent share is the member's: a person is who agrees to do things in General.
   const people = new Set((ctx.members ?? []).map(fold));
   const agents = new Map(ctx.agents.flatMap((a) => (a.slug ? [[fold(a.name), a.slug] as const, [fold(a.slug), a.slug] as const] : [])).filter(([name]) => !people.has(name)));
-  const knownTasks = new Set(ctx.plan.tasks.filter((t) => t.state !== 'done').map((t) => fold(t.title)));
   const tasks: ProposedTask[] = [];
   for (const t of list(said.tareas)) {
     const title = text(t.titulo, PLAN_LIMITS.taskTitle);
     const from = origin(t.mensaje);
-    if (!title || !from || knownTasks.has(fold(title)) || tasks.some((x) => fold(x.title) === fold(title))) continue;
+    if (!title || !from) continue;
     const who = text(t.quien, PLAN_LIMITS.name);
     const slug = who ? agents.get(fold(who)) : undefined;
     const hito = typeof t.hito === 'string' ? t.hito.trim() : '';
@@ -238,12 +242,13 @@ async function proposeDay(deps: GeneralPlanDeps, orgId: string, day: string): Pr
     log.warn('engine.general.plan.unreadable', { orgId, day, reason: 'no JSON' });
     return { read: true, proposed: 0 };
   }
-  const count = agreed.milestones.length + agreed.tasks.length;
-  if (count) {
-    await proposePlan(deps.plan, repo, { orgId, agentId: main.id, slug: main.slug, name: main.name }, agreed);
-    log.info('engine.general.plan.proposed', { orgId, day, milestones: agreed.milestones.length, tasks: agreed.tasks.length });
-  } else log.info('engine.general.plan.nothing', { orgId, day });
-  return { read: true, proposed: count };
+  if (!agreed.milestones.length && !agreed.tasks.length) {
+    log.info('engine.general.plan.nothing', { orgId, day });
+    return { read: true, proposed: 0 };
+  }
+  const out = await proposePlan(deps.plan, repo, { orgId, agentId: main.id, slug: main.slug, name: main.name }, agreed);
+  log.info('engine.general.plan.proposed', { orgId, day, milestones: out.milestones.length, tasks: out.tasks.length, duplicates: out.duplicates.length });
+  return { read: true, proposed: out.milestones.length + out.tasks.length };
 }
 
 /** The store over Supabase with the service role (general_digests.plan_read_at). */

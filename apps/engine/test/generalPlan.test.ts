@@ -2,8 +2,8 @@ import type { ChatMessage, Plan } from '@ghostaff/shared';
 import { readPlanTask, type SyncAgent } from '@ghostaff/shared/record';
 import { describe, expect, it } from 'vitest';
 import type { AiAccount, AiUse, ChatAgent, Writer } from '../src/chat';
-import { type GeneralPlanDeps, type GeneralPlanStore, MAX_PER_DAY, proposeFromGeneral, readAgreed, readableMessages } from '../src/generalPlan';
-import type { PlanMember } from '../src/plan';
+import { AGREED_SYSTEM, agreedPrompt, type GeneralPlanDeps, type GeneralPlanStore, MAX_PER_DAY, proposeFromGeneral, readAgreed, readableMessages } from '../src/generalPlan';
+import { type PlanMember, projectPlan } from '../src/plan';
 import { fakeRepo } from './fakeMemory';
 import { fakePlanStore } from './fixtures/fakePlan';
 
@@ -51,6 +51,23 @@ const voice = (transcript: string, by = 'Jaime') =>
   });
 
 const EMPTY: Plan = { milestones: [], tasks: [] };
+const openTask = (id: string, title: string): Plan['tasks'][number] => ({
+  id,
+  title,
+  state: 'todo',
+  owner: null,
+  milestone: null,
+  due: null,
+  notes: null,
+  proposal: false,
+  proposedBy: null,
+  doubt: null,
+  origin: null,
+  created: null,
+  done: null,
+  agentToldAt: null,
+  updatedAt: '',
+});
 
 describe('readAgreed', () => {
   const messages = [msg('Mañana subo la ficha de Google Play'), voice('Igual deberíamos llamar a la gestoría, no sé'), msg('Que Marketing prepare el post del lanzamiento para el viernes 19')];
@@ -107,45 +124,25 @@ describe('readAgreed', () => {
     });
   });
 
-  it('proposes nothing the plan has, nor twice, and names a milestone the plan has by its id', () => {
+  it('names a milestone the plan has by its id or its title, and one proposed in the answer by its title', () => {
     const plan: Plan = {
       milestones: [{ id: 'android', title: 'Android en la tienda', month: '2026-12', due: null, explanation: null, closed: false, note: null, proposal: false, proposedBy: null, doubt: null, origin: null, updatedAt: '' }],
-      tasks: [
-        {
-          id: 'ficha',
-          title: 'Subir la ficha de Google Play',
-          state: 'todo',
-          owner: null,
-          milestone: null,
-          due: null,
-          notes: null,
-          proposal: true,
-          proposedBy: null,
-          doubt: null,
-          origin: null,
-          created: null,
-          done: null,
-          agentToldAt: null,
-          updatedAt: '',
-        },
-      ],
+      tasks: [],
     };
     const answer = JSON.stringify({
-      hitos: [{ titulo: 'android en la tienda', mes: '2026-12', mensaje: 1 }],
+      hitos: [{ titulo: 'Base legal', mes: '2027-01', mensaje: 1 }],
       tareas: [
-        { titulo: 'Subir la ficha de google play', mensaje: 1 },
         { titulo: 'Hacer capturas', hito: 'Android en la tienda', mensaje: 1 },
-        { titulo: 'Hacer capturas', mensaje: 1 },
         { titulo: 'Probar la build', hito: 'android', mensaje: 1 },
+        { titulo: 'Asesoría legal: contratarla y firmar los términos', hito: 'base legal', mensaje: 1 },
       ],
     });
     const got = readAgreed(answer, { ...ctx, plan });
-    expect(got).not.toBe('unreadable');
-    if (got === 'unreadable') return;
-    expect(got.milestones).toEqual([]);
+    if (got === 'unreadable') throw new Error('unreadable');
     expect(got.tasks.map((t) => [t.title, t.milestone])).toEqual([
       ['Hacer capturas', 'android'],
       ['Probar la build', 'android'],
+      ['Asesoría legal: contratarla y firmar los términos', 'Base legal'],
     ]);
   });
 
@@ -169,6 +166,37 @@ describe('readAgreed', () => {
     if (got === 'unreadable') throw new Error('unreadable');
     expect(got.milestones).toHaveLength(3);
     expect(got.tasks).toHaveLength(MAX_PER_DAY - 3);
+  });
+
+  it('asks to look at the plan, merge one piece of work, group under a milestone, and give an owner only when named', () => {
+    expect(AGREED_SYSTEM).toContain('lo que ya espera en «Revisar». No propongas lo que ya está, ni lo que cubre una tarea que ya hay.');
+    expect(AGREED_SYSTEM).toContain('«Asesoría legal: contratarla y firmar los términos»');
+    expect(AGREED_SYSTEM).toContain('tres o más cosas');
+    expect(AGREED_SYSTEM).toContain('«que lo haga Marketing»');
+    expect(AGREED_SYSTEM).toContain('Nunca porque la tarea parezca del trabajo de alguien');
+  });
+
+  it('shows the reader the whole open plan: milestones with their tasks, and what waits in «Revisar»', () => {
+    const legal: Plan = {
+      milestones: [{ id: 'base-legal', title: 'Base legal', month: '2027-01', due: null, explanation: null, closed: false, note: null, proposal: true, proposedBy: 'Dirección', doubt: null, origin: null, updatedAt: '' }],
+      tasks: [
+        { ...openTask('asesoria', 'Asesoría legal: contratarla y firmar los términos'), milestone: 'base-legal', proposal: true },
+        { ...openTask('ficha', 'Subir la ficha de Google Play'), state: 'doing', owner: { kind: 'person', userId: 'u-alv', name: 'Álvaro' } },
+        { ...openTask('vieja', 'Ya hecha'), state: 'done' },
+      ],
+    };
+    const prompt = agreedPrompt(DAY, messages, legal);
+    expect(prompt).toContain(
+      [
+        'Hitos abiertos, con sus tareas abiertas:',
+        '- «Base legal» [base-legal], enero 2027: propuesto, espera en «Revisar».',
+        '  - «Asesoría legal: contratarla y firmar los términos»: propuesta, espera en «Revisar».',
+        'Otras tareas abiertas:',
+        '- «Subir la ficha de Google Play»: en marcha, de Álvaro.',
+      ].join('\n'),
+    );
+    expect(prompt).not.toContain('Ya hecha');
+    expect(agreedPrompt(DAY, messages, EMPTY)).toContain('El plan no tiene hitos ni tareas abiertas.');
   });
 
   it('numbers only what was said: not a reply still being written, nor an empty message', () => {
@@ -242,6 +270,22 @@ describe('proposeFromGeneral', () => {
     expect(await proposeFromGeneral(s.deps)).toBe(0);
     expect(s.prompts).toHaveLength(1);
     expect(s.state.commits).toHaveLength(1);
+  });
+
+  it('writes nothing the plan has, nor the same twice: the engine checks, not only the prompt', async () => {
+    const answer = JSON.stringify({
+      tareas: [
+        { titulo: 'Subir la ficha de google play', mensaje: 1 },
+        { titulo: 'Hacer capturas', mensaje: 1 },
+        { titulo: 'Hacer las capturas', mensaje: 1 },
+      ],
+    });
+    const s = setup({ answer });
+    // Proposed the day before, waiting in «Revisar».
+    s.state.files['plan/tareas/ficha.yaml'] = 'titulo: Subir la ficha de Google Play\nestado: por-hacer\npropuesta: true\npropone: Dirección\n';
+    await projectPlan(s.store, s.repo, ORG, (await s.repo.head()).sha);
+    expect(await proposeFromGeneral(s.deps)).toBe(1);
+    expect(s.state.commits.map((c) => c.message)).toEqual(['plan: Dirección propone «Hacer capturas»']);
   });
 
   it('writes nothing when nothing was agreed, and doesn’t read that day again', async () => {

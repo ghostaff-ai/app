@@ -1,8 +1,10 @@
 // What every agent reads of the organisation's plan, and the two tools it changes it with (roadmap.md, PR 3).
 //
-// Each agent's turn, in chat and in a run, carries a few lines of the plan next to its memory: the open milestones
-// with their progress, and its own open tasks (planBlock). With `proponer_plan` it proposes milestones and tasks,
-// which a person accepts in «Revisar»: no tool creates an accepted task. With `actualizar_tarea` it moves a task of
+// Each agent's turn, in chat and in a run, carries the plan next to its memory (planBlock): the open plan, milestones
+// with their open tasks and what waits in «Revisar» (openPlanLines, which Dirección's reader of General sees too, so
+// neither proposes what is there), and its own open tasks with their ids. With `proponer_plan` it proposes milestones
+// and tasks, which a person accepts in «Revisar»: no tool creates an accepted task, and the engine drops a proposal
+// near-identical to what the plan has (plan.ts proposePlan, planDuplicates.ts). With `actualizar_tarea` it moves a task of
 // its own and writes in its notes. The main agent also writes its line on a milestone (`nota_hito`). The writes are
 // plan.ts's, signed with the agent's name; what they refuse reaches the agent as the tool's error, in Spanish.
 
@@ -10,20 +12,24 @@ import { milestoneProgress, PLAN_LIMITS, type Plan, type PlanMilestone, type Pla
 import { ESTADOS, PLAN_ID, planFilePath } from '@ghostaff/shared/record';
 import { madridToday } from './generalDigest';
 import { log, nameOnly } from './log';
-import { type AgentAuthor, fold, type PlanDeps, PlanRefusal, proposePlan, type ProposedMilestone, type ProposedOrigin, type ProposedTask, setMilestoneNote, updateOwnTask } from './plan';
+import { type AgentAuthor, type AgentPlanDeps, fold, type PlanDuplicate, PlanRefusal, type Proposed, proposePlan, type ProposedMilestone, type ProposedOrigin, type ProposedTask, setMilestoneNote, updateOwnTask } from './plan';
 import type { RecordRepo } from './recordSync';
 import { type AgentTools, step, type ToolOutcome, type ToolSpec } from './tools';
 
 export const PLAN_PROPOSE_TOOL = 'proponer_plan';
 export const PLAN_UPDATE_TOOL = 'actualizar_tarea';
 
-/** The plan for the agents: plan.ts's writes, and the rows the app reads (listPlan) for what each turn is told. */
-export interface AgentPlanDeps extends PlanDeps {
-  read(orgId: string): Promise<Plan>;
+export type { AgentPlanDeps } from './plan';
+
+/** How much of the open plan a prompt shows at most: milestones, tasks in all, and tasks under one milestone. */
+export interface OpenPlanCaps {
+  milestones: number;
+  tasks: number;
+  perMilestone: number;
 }
 
-/** What a turn is told at most: the strip's first milestones, and the agent's own open tasks. */
-export const BLOCK_MILESTONES = 8;
+/** What a turn is told at most: the open plan, and the agent's own open tasks. */
+export const BLOCK_PLAN: OpenPlanCaps = { milestones: 8, tasks: 40, perMilestone: 8 };
 export const BLOCK_TASKS = 10;
 /** A task's notes in the block, cut. */
 export const BLOCK_NOTES = 200;
@@ -62,6 +68,65 @@ function taskLine(t: PlanTask, milestones: ReadonlyMap<string, PlanMilestone>): 
   );
 }
 
+/** A title as the open plan lists it. */
+const OPEN_TITLE = 120;
+const WAITING = 'espera en «Revisar»';
+
+/** A milestone proposed and not accepted yet. */
+const proposedMilestoneLine = (m: PlanMilestone) => `- «${cut(m.title, OPEN_TITLE)}» [${m.id}], ${monthName(m.month)}${m.due ? `, para el ${dayName(m.due)}` : ''}: propuesto, ${WAITING}.`;
+
+/** One open task as the open plan lists it: its state, or that it waits in «Revisar», who has it and its day. */
+function openTaskLine(t: PlanTask, milestone: PlanMilestone | undefined): string {
+  const owner = t.owner ? (t.owner.kind === 'agent' ? t.owner.slug : t.owner.name) : null;
+  return (
+    `«${cut(t.title, OPEN_TITLE)}»: ${t.proposal ? `propuesta, ${WAITING}` : STATE_WORDS[t.state]}` +
+    (owner ? `, de ${owner}` : '') +
+    (milestone ? `, del hito «${cut(milestone.title, OPEN_TITLE)}»` : '') +
+    (t.due ? `, para el ${dayName(t.due)}` : '') +
+    '.'
+  );
+}
+
+/** In progress first, then to do, then what waits in «Revisar»; each by date (none last), then title. */
+const openOrder = (t: PlanTask) => (t.proposal ? 2 : t.state === 'doing' ? 0 : 1);
+const byOpenOrder = (a: PlanTask, b: PlanTask) => openOrder(a) - openOrder(b) || (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.title.localeCompare(b.title, 'es');
+
+/**
+ * The open plan, as whoever proposes to it reads it (plan-tab-v2.md, B.1): the open milestones, accepted then
+ * proposed, each with its open tasks, then the other open tasks; what waits in «Revisar» said so. Within the caps,
+ * saying how many more. Empty when nothing is open. Pure.
+ */
+export function openPlanLines(plan: Plan, caps: OpenPlanCaps): string[] {
+  const open = plan.tasks.filter((t) => t.state !== 'done').sort(byOpenOrder);
+  const byWhen = (a: PlanMilestone, b: PlanMilestone) => a.month.localeCompare(b.month) || (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.title.localeCompare(b.title, 'es');
+  const milestones = [...stripMilestones(plan.milestones), ...plan.milestones.filter((m) => m.proposal && !m.closed).sort(byWhen)];
+  if (!milestones.length && !open.length) return [];
+  const shown = milestones.slice(0, caps.milestones);
+  const shownIds = new Set(shown.map((m) => m.id));
+  const byId = new Map(plan.milestones.map((m) => [m.id, m]));
+  let budget = caps.tasks;
+  const listed = (tasks: PlanTask[], max: number, indent: string, line: (t: PlanTask) => string) => {
+    const n = Math.min(tasks.length, max, budget);
+    budget -= n;
+    return [...tasks.slice(0, n).map((t) => `${indent}- ${line(t)}`), ...(tasks.length > n ? [`${indent}- …y ${tasks.length - n} más.`] : [])];
+  };
+  const lines: string[] = [];
+  if (milestones.length) {
+    lines.push('Hitos abiertos, con sus tareas abiertas:');
+    for (const m of shown) {
+      lines.push(m.proposal ? proposedMilestoneLine(m) : milestoneLine(m, plan.tasks));
+      lines.push(...listed(open.filter((t) => t.milestone === m.id), caps.perMilestone, '  ', (t) => openTaskLine(t, undefined)));
+    }
+    if (milestones.length > shown.length) lines.push(`- …y ${milestones.length - shown.length} hitos más.`);
+  }
+  const others = open.filter((t) => !t.milestone || !shownIds.has(t.milestone));
+  if (others.length) {
+    lines.push('Otras tareas abiertas:');
+    lines.push(...listed(others, others.length, '', (t) => openTaskLine(t, t.milestone ? byId.get(t.milestone) : undefined)));
+  }
+  return lines;
+}
+
 /** Its open tasks, accepted: what is in progress first, then by date (none last). */
 const ownOpen = (plan: Plan, agentId: string) =>
   plan.tasks
@@ -69,19 +134,18 @@ const ownOpen = (plan: Plan, agentId: string) =>
     .sort((a, b) => (a.state === b.state ? 0 : a.state === 'doing' ? -1 : 1) || (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.title.localeCompare(b.title, 'es'));
 
 /**
- * The plan as one agent reads it in its turn: the open milestones the board shows, with their progress, and its own
- * open tasks with their ids. Empty when there is neither. Pure.
+ * The plan as one agent reads it in its turn: the open plan (openPlanLines), and its own open tasks with their ids.
+ * Empty when there is neither. Pure.
  */
 export function planBlock(plan: Plan, agentId: string): string {
-  const strip = stripMilestones(plan.milestones);
+  const openPlan = openPlanLines(plan, BLOCK_PLAN);
   const mine = ownOpen(plan, agentId);
-  if (!strip.length && !mine.length) return '';
+  if (!openPlan.length && !mine.length) return '';
   const byId = new Map(plan.milestones.map((m) => [m.id, m]));
-  const more = (n: number, shown: number, what: string) => (n > shown ? [`- …y ${n - shown} ${what} más.`] : []);
   return [
-    'El plan de la organización (su pestaña Plan): lo que importa ahora y lo que viene. Tenlo en cuenta en lo que hagas.',
-    ...(strip.length ? ['Hitos abiertos:', ...strip.slice(0, BLOCK_MILESTONES).map((m) => milestoneLine(m, plan.tasks)), ...more(strip.length, BLOCK_MILESTONES, 'hitos')] : []),
-    ...(mine.length ? ['Tus tareas abiertas:', ...mine.slice(0, BLOCK_TASKS).map((t) => taskLine(t, byId)), ...more(mine.length, BLOCK_TASKS, 'tareas')] : []),
+    'El plan de la organización (su pestaña Plan): lo que importa ahora, lo que viene y lo que espera en «Revisar». Tenlo en cuenta en lo que hagas, y no propongas lo que ya está en él.',
+    ...openPlan,
+    ...(mine.length ? ['Tus tareas abiertas:', ...mine.slice(0, BLOCK_TASKS).map((t) => taskLine(t, byId)), ...(mine.length > BLOCK_TASKS ? [`- …y ${mine.length - BLOCK_TASKS} tareas más.`] : [])] : []),
   ].join('\n');
 }
 
@@ -99,7 +163,7 @@ export async function readPlanBlock(deps: Pick<AgentPlanDeps, 'read'>, orgId: st
 export function planToolLines(name: (tool: string) => string, main: boolean): string[] {
   return [
     `La organización lleva su plan en Ghostaff (la pestaña Plan): hitos por meses y tareas, cada una de una persona o de un agente. No escribas tú en la carpeta plan/ del registro: cámbialo con estas herramientas.`,
-    `Cuando alguien diga que hay que hacer algo, o tu trabajo lo necesite, propónlo con ${name(PLAN_PROPOSE_TOOL)}: queda como propuesta hasta que una persona la acepta. Nunca creas una tarea aceptada. Un «igual deberíamos…» no es una tarea: si se dijo así, ponle \`duda\`.`,
+    `Cuando alguien diga que hay que hacer algo, o tu trabajo lo necesite, propónlo con ${name(PLAN_PROPOSE_TOOL)}: queda como propuesta hasta que una persona la acepta. Nunca creas una tarea aceptada. Antes mira el plan de arriba: no repitas lo que ya está o espera en «Revisar», junta en una tarea lo que es un mismo trabajo y pon en un hito lo relacionado. Un «igual deberíamos…» no es una tarea: si se dijo así, ponle \`duda\`.`,
     `Cuando avances o acabes una tarea tuya, díselo al plan con ${name(PLAN_UPDATE_TOOL)} (en-marcha, hecha, y una línea en sus notas con lo que hiciste).`,
     ...(main ? [`Como agente principal, escribe en ${name(PLAN_PROPOSE_TOOL)} con \`nota_hito\` una línea sobre si un hito llega a tiempo, cuando lo sepas.`] : []),
   ];
@@ -125,7 +189,12 @@ export function proposeToolSpec(main: boolean): ToolSpec {
     name: PLAN_PROPOSE_TOOL,
     description:
       'Propón hitos y tareas para el plan de la organización (la pestaña Plan). Van como propuestas: una persona las revisa y las acepta con un toque; nunca creas una tarea aceptada. ' +
-      'Propón solo lo que alguien ha dicho que hay que hacer, o lo que tu trabajo necesita, y no lo que ya está en el plan. ' +
+      'Propón solo lo que alguien ha dicho que hay que hacer, o lo que tu trabajo necesita. Antes, mira el plan que tienes arriba: los hitos con sus tareas, y lo que ya espera en «Revisar». ' +
+      'No propongas lo que ya está, ni lo que cubre una tarea que ya hay. ' +
+      'Junta en una sola tarea lo que es un mismo trabajo, con un título que diga las dos cosas: no «Contratar asesoría legal» y «Conseguir documento firmado por abogado», sino «Asesoría legal: contratarla y firmar los términos». ' +
+      'Pon las tareas relacionadas en un hito: en uno abierto del plan si encaja (su id en `hito`); si no, propón uno cuando tres o más cosas comparten una meta (la asesoría, el documento firmado y «Preparar guía legal para los organizadores» van en un hito «Base legal», con dos tareas). ' +
+      'Lo que sea casi igual a una tarea o un hito del plan, o a una propuesta en «Revisar», no se escribe, y la respuesta te dice cuál. ' +
+      '`agente` solo cuando es seguro: se nombró al agente que la hará («que lo haga Marketing»), o la harás tú. Nunca porque la tarea parezca de su trabajo. Ante la duda, sin dueño: una persona lo elige al aceptarla. ' +
       'Cada una lleva su `origen`. Si se dijo sin seguridad («igual deberíamos…», «no sé si…»), ponle `duda` con por qué: llega sin marcar. ' +
       `Un hito es una meta con un mes («Android en la tienda», 2026-12); una tarea se hace una vez y puede ir a un hito: su id, o el título de uno que propones en la misma llamada. Hasta ${PLAN_LIMITS.batch} de una vez. Todo en español.` +
       (main ? ' Como agente principal, con `nota_hito` escribes tu línea sobre si un hito llega a tiempo (vacía, la quita); puede ir sola.' : ''),
@@ -152,10 +221,10 @@ export function proposeToolSpec(main: boolean): ToolSpec {
           items: {
             type: 'object',
             properties: {
-              titulo: { type: 'string', description: `Hasta ${PLAN_LIMITS.taskTitle} caracteres, empezando por un verbo.` },
-              agente: { type: 'string', description: 'Si es de un agente: su carpeta (como «marketing»).' },
-              persona: { type: 'string', description: 'Si es de una persona: su nombre, como lo firma.' },
-              hito: { type: 'string', description: 'El id de un hito, o el título de uno que propones ahora.' },
+              titulo: { type: 'string', description: `Hasta ${PLAN_LIMITS.taskTitle} caracteres: qué hay que hacer.` },
+              agente: { type: 'string', description: 'Su carpeta (como «marketing»), solo si es seguro que es de ese agente: se le nombró, o eres tú. Ante la duda, nada.' },
+              persona: { type: 'string', description: 'Si se dijo que la hará una persona: su nombre, como lo firma.' },
+              hito: { type: 'string', description: 'El id de un hito abierto o en «Revisar», o el título de uno que propones ahora.' },
               fecha: { type: 'string', description: 'YYYY-MM-DD, si se dijo.' },
               notas: { type: 'string', description: 'Lo que hace falta saber para hacerla.' },
               duda: { type: 'string', description: 'Por qué no es seguro, si se dijo sin seguridad.' },
@@ -300,6 +369,13 @@ export function readTaskUpdate(input: unknown): { id: string; change: { state?: 
 
 const refused = (content: string): ToolOutcome => ({ content, isError: true });
 
+/** A proposal not written for repeating what is there, as the agent is told it. */
+function repeatWords(d: PlanDuplicate): string {
+  const what = `«${d.title}» (${d.kind === 'milestone' ? 'hito' : 'tarea'}) repite`;
+  if (!d.of.id) return `${what} «${d.of.title}», de esta misma llamada`;
+  return `${what} «${d.of.title}» [${d.of.id}], que ${d.of.proposal ? 'ya espera en «Revisar»' : 'ya está en el plan'}${d.kind === 'milestone' ? ': las tareas que lo nombran van a ese' : ''}`;
+}
+
 /** What a write refused, or the input it couldn't take, as the tool's error; anything else is thrown, as it failed. */
 async function answering(work: () => Promise<string>): Promise<ToolOutcome> {
   try {
@@ -326,7 +402,7 @@ async function noteTarget(repo: RecordRepo, named: string, proposing: readonly P
  * which also writes its line on a milestone. They change nothing outside Ghostaff, so no approval card: a proposal is
  * already one, and a task the agent changes is its own.
  */
-export function planTools(deps: PlanDeps, repo: RecordRepo, author: AgentAuthor, main: boolean): AgentTools {
+export function planTools(deps: AgentPlanDeps, repo: RecordRepo, author: AgentAuthor, main: boolean): AgentTools {
   const today = () => madridToday(deps.now?.() ?? new Date());
   return {
     specs: [proposeToolSpec(main), updateToolSpec()],
@@ -342,14 +418,15 @@ export function planTools(deps: PlanDeps, repo: RecordRepo, author: AgentAuthor,
           // Where the note goes, settled before anything is written: an id the record has wins over a title proposed now.
           const noteTo = p.note ? await noteTarget(repo, p.note.milestone, p.milestones) : null;
           const said: string[] = [];
-          let proposed: { milestones: string[]; tasks: string[] } = { milestones: [], tasks: [] };
+          let proposed: Proposed = { milestones: [], tasks: [], milestoneOf: [], duplicates: [] };
           if (p.milestones.length || p.tasks.length) {
             proposed = await proposePlan(deps, repo, author, { milestones: p.milestones, tasks: p.tasks });
             const ids = [...proposed.milestones.map((id) => `hito ${id}`), ...proposed.tasks.map((id) => `tarea ${id}`)];
-            said.push(`Propuesto: ${ids.join(', ')}. Una persona lo revisa en la pestaña Plan («Revisar»); hasta que lo acepte no está en el plan. Dilo así.`);
+            if (ids.length) said.push(`Propuesto: ${ids.join(', ')}. Una persona lo revisa en la pestaña Plan («Revisar»); hasta que lo acepte no está en el plan. Dilo así.`);
+            if (proposed.duplicates.length) said.push(`${ids.length ? 'No propuesto' : 'Nada propuesto'}: ${proposed.duplicates.map(repeatWords).join('; ')}. No lo vuelvas a proponer.`);
           }
           if (p.note && noteTo) {
-            const id = 'id' in noteTo ? noteTo.id : proposed.milestones[noteTo.proposed]!;
+            const id = 'id' in noteTo ? noteTo.id : proposed.milestoneOf[noteTo.proposed]!;
             try {
               await setMilestoneNote(deps, repo, author, id, p.note.note);
               said.push(p.note.note ? `Nota escrita en el hito ${id}.` : `Nota quitada del hito ${id}.`);

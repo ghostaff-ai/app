@@ -2,7 +2,7 @@ import type { Plan, PlanMilestone, PlanTask } from '@ghostaff/shared';
 import { readPlanMilestone, readPlanTask, type SyncAgent } from '@ghostaff/shared/record';
 import { describe, expect, it } from 'vitest';
 import type { AgentAuthor, PlanMember } from '../src/plan';
-import { BLOCK_TASKS, PLAN_PROPOSE_TOOL, PLAN_UPDATE_TOOL, planBlock, planToolLines, planTools, readPlanBlock, readProposal, readTaskUpdate } from '../src/planTools';
+import { BLOCK_PLAN, BLOCK_TASKS, openPlanLines, PLAN_PROPOSE_TOOL, PLAN_UPDATE_TOOL, planBlock, planToolLines, planTools, proposeToolSpec, readPlanBlock, readProposal, readTaskUpdate } from '../src/planTools';
 import { fakeRepo } from './fakeMemory';
 import { fakePlanStore } from './fixtures/fakePlan';
 
@@ -65,17 +65,61 @@ describe('planBlock', () => {
     ],
   };
 
-  it('tells the open milestones with their progress and the agent’s own open tasks, and nothing else', () => {
+  it('tells the open milestones with their progress and open tasks, what waits in «Revisar», and the agent’s own tasks', () => {
     const block = planBlock(plan, 'a-dev');
-    expect(block).toContain('- «Android en la tienda» [android], diciembre 2026, para el 24 dic: 1 de 3 hechas. Nota de Dirección: «Llega si la ficha está el viernes.».');
-    expect(block).toContain('- «Primeros 10 clientes» [clientes], febrero 2027: sin tareas aún.');
+    expect(block).toContain(
+      [
+        'Hitos abiertos, con sus tareas abiertas:',
+        '- «Android en la tienda» [android], diciembre 2026, para el 24 dic: 1 de 3 hechas. Nota de Dirección: «Llega si la ficha está el viernes.».',
+        '  - «Build de Android»: en marcha, de desarrollo, para el 20 dic.',
+        '  - «Iconos»: por hacer, de desarrollo.',
+        '- «Primeros 10 clientes» [clientes], febrero 2027: sin tareas aún.',
+        '- «Propuesto» [propuesto], diciembre 2026: propuesto, espera en «Revisar».',
+        'Otras tareas abiertas:',
+        '- «Una propuesta»: propuesta, espera en «Revisar», de desarrollo.',
+      ].join('\n'),
+    );
     expect(block).not.toContain('Cerrado');
-    expect(block).not.toContain('Propuesto');
     // In progress first; the notes on one line, cut.
     expect(block).toMatch(/Tus tareas abiertas:\n- \[build\] «Build de Android»: en marcha, para el 20 dic, del hito «Android en la tienda»\. Notas: Falta firmar\. x+…\n- \[iconos\] «Iconos»: por hacer, del hito «Android en la tienda»\.$/);
+    // What is done is not open.
     expect(block).not.toContain('Ya hecha');
-    expect(block).not.toContain('Una propuesta');
     expect(block).not.toContain('Ficha de Google Play');
+  });
+
+  it('shows the whole open plan as both proposers see it: Jaime’s legal example, waiting in «Revisar»', () => {
+    const legal: Plan = {
+      milestones: [milestone({ id: 'base-legal', title: 'Base legal', month: '2027-01', proposal: true })],
+      tasks: [
+        task({ id: 'asesoria', title: 'Asesoría legal: contratarla y firmar los términos', milestone: 'base-legal', proposal: true }),
+        task({ id: 'guia', title: 'Preparar guía legal para los organizadores', milestone: 'base-legal', proposal: true }),
+        task({ id: 'logo', title: 'Diseñar el logo', owner: { kind: 'person', userId: null, name: 'Jaime' }, milestone: 'cerrado' }),
+      ],
+    };
+    expect(openPlanLines(legal, BLOCK_PLAN)).toEqual([
+      'Hitos abiertos, con sus tareas abiertas:',
+      '- «Base legal» [base-legal], enero 2027: propuesto, espera en «Revisar».',
+      '  - «Asesoría legal: contratarla y firmar los términos»: propuesta, espera en «Revisar».',
+      '  - «Preparar guía legal para los organizadores»: propuesta, espera en «Revisar».',
+      'Otras tareas abiertas:',
+      '- «Diseñar el logo»: por hacer, de Jaime.',
+    ]);
+    expect(openPlanLines({ milestones: [], tasks: [] }, BLOCK_PLAN)).toEqual([]);
+  });
+
+  it('keeps the open plan within its caps, saying how many more', () => {
+    const many: Plan = {
+      milestones: Array.from({ length: BLOCK_PLAN.milestones + 2 }, (_, i) => milestone({ id: `h${i}`, title: `Hito ${i}`, month: '2027-01' })),
+      tasks: Array.from({ length: BLOCK_PLAN.perMilestone + 3 }, (_, i) => task({ id: `t${i}`, title: `Tarea ${String(i).padStart(2, '0')}`, milestone: 'h0' })),
+    };
+    const lines = openPlanLines(many, BLOCK_PLAN);
+    expect(lines.filter((l) => l.startsWith('  - «Tarea'))).toHaveLength(BLOCK_PLAN.perMilestone);
+    expect(lines).toContain('  - …y 3 más.');
+    expect(lines.filter((l) => l.startsWith('- «Hito'))).toHaveLength(BLOCK_PLAN.milestones);
+    expect(lines).toContain('- …y 2 hitos más.');
+    const flat: Plan = { milestones: [], tasks: Array.from({ length: BLOCK_PLAN.tasks + 5 }, (_, i) => task({ id: `t${i}`, title: `Tarea ${i}` })) };
+    expect(openPlanLines(flat, BLOCK_PLAN).filter((l) => l.startsWith('- «Tarea'))).toHaveLength(BLOCK_PLAN.tasks);
+    expect(openPlanLines(flat, BLOCK_PLAN).at(-1)).toBe('- …y 5 más.');
   });
 
   it('is only the milestones for an agent without tasks, and empty with no plan', () => {
@@ -93,6 +137,16 @@ describe('planBlock', () => {
 
   it('costs the turn the block, not the turn, when the plan can’t be read', async () => {
     expect(await readPlanBlock({ read: async () => Promise.reject(new Error('db down')) }, ORG, 'a-dev')).toBe('');
+  });
+
+  it('tells the proposer to look at the plan, merge one piece of work, group under a milestone, and name an owner only when sure', () => {
+    const said = proposeToolSpec(false).description;
+    expect(said).toContain('mira el plan que tienes arriba');
+    expect(said).toContain('«Asesoría legal: contratarla y firmar los términos»');
+    expect(said).toContain('tres o más');
+    expect(said).toContain('«que lo haga Marketing»');
+    expect(said).toContain('Ante la duda, sin dueño');
+    expect(planToolLines((t) => t, false).join(' ')).toContain('no repitas lo que ya está o espera en «Revisar»');
   });
 
   it('names the tools as the agent calls them, and the milestone’s line only to the main agent', () => {
@@ -151,7 +205,7 @@ describe('the plan’s tools', () => {
   function setup(files: Record<string, string> = {}) {
     const r = fakeRepo(files);
     const db = fakePlanStore(AGENTS, MEMBERS);
-    const deps = { store: db.store, now: () => NOW };
+    const deps = { store: db.store, read: db.read, now: () => NOW };
     return { ...r, ...db, deps };
   }
   const BUILD = 'titulo: Build\nestado: por-hacer\nquien: { agente: desarrollo }\n';
@@ -231,6 +285,34 @@ describe('the plan’s tools', () => {
     expect(readPlanMilestone(s.state.files['plan/hitos/ios.yaml']!).note).toBe('Va bien.');
     expect(readPlanMilestone(s.state.files['plan/hitos/ios-2.yaml']!).note).toBeNull();
     expect(readPlanTask(s.state.files['plan/tareas/probar.yaml']!).milestone).toBe('ios');
+  });
+
+  it('tells the agent what it didn’t write for repeating the plan, so it doesn’t try again', async () => {
+    const s = setup({ 'plan/tareas/build.yaml': BUILD, 'plan/hitos/base-legal.yaml': 'titulo: Base legal\nmes: 2027-01\npropuesta: true\n' });
+    const tools = planTools(s.deps, s.repo, DIRECCION, true);
+    // Projected, as the record's files are once synced: what the proposals are checked against.
+    await tools.run(PLAN_PROPOSE_TOOL, { tareas: [{ titulo: 'Contratar asesoría legal', origen: { tipo: 'audio' } }] });
+    const out = await tools.run(PLAN_PROPOSE_TOOL, {
+      hitos: [{ titulo: 'La base legal', mes: '2027-01', origen: { tipo: 'audio' } }],
+      tareas: [
+        { titulo: 'Contratar una asesoría legal', origen: { tipo: 'audio' } },
+        { titulo: 'Preparar guía legal para los organizadores', hito: 'La base legal', origen: { tipo: 'audio' } },
+        { titulo: 'Preparar la guía legal para organizadores', origen: { tipo: 'audio' } },
+      ],
+      nota_hito: { hito: 'La base legal', nota: 'Depende del abogado.' },
+    });
+    expect(out.isError).toBe(false);
+    expect(out.content).toContain('Propuesto: tarea preparar-guia-legal-para-los-organizadores.');
+    expect(out.content).toContain('«La base legal» (hito) repite «Base legal» [base-legal], que ya espera en «Revisar»');
+    expect(out.content).toContain('«Contratar una asesoría legal» (tarea) repite «Contratar asesoría legal» [contratar-asesoria-legal], que ya espera en «Revisar»');
+    expect(out.content).toContain('«Preparar la guía legal para organizadores» (tarea) repite «Preparar guía legal para los organizadores», de esta misma llamada');
+    expect(out.content).toContain('No lo vuelvas a proponer.');
+    // The task and the note go to the milestone the dropped one repeats.
+    expect(readPlanTask(s.state.files['plan/tareas/preparar-guia-legal-para-los-organizadores.yaml']!).milestone).toBe('base-legal');
+    expect(readPlanMilestone(s.state.files['plan/hitos/base-legal.yaml']!).note).toBe('Depende del abogado.');
+
+    const nothing = await tools.run(PLAN_PROPOSE_TOOL, { tareas: [{ titulo: 'contratar asesoria legal', origen: { tipo: 'audio' } }] });
+    expect(nothing).toEqual({ isError: false, content: expect.stringMatching(/^Nada propuesto: «contratar asesoria legal» \(tarea\) repite/) });
   });
 
   it('throws what it can’t answer for: the record failing is not the agent’s to fix', async () => {
