@@ -104,7 +104,9 @@ AGENTS = {
             ('cap', 'beret', {'size': 0.5, 'at': (0.03, 0.04), 'bottom': 0.80, 'turn': (0, -8, 0), 'spin': 90}),
             # each cup then placed by hand by Álvaro on the creator page (2026-12-19;
             # he moved the one on the ghost's left); the band follows (`cups`)
-            ('ears', 'headphones', {'size': 0.55, 'at': 0.70, 'cups': {'L': [0.95300, 0.30291, -0.00572, 0, -0.30296, 0.95270, -0.02385, 0, -0.00177, 0.02446, 0.99970, 0, 0.19093, -0.02400, 0.01923, 1]}}),
+            ('ears', 'headphones', {'size': 0.55, 'at': 0.70, 'cups': {'L': [0.95300, 0.30291, -0.00572, 0, -0.30296, 0.95270, -0.02385, 0, -0.00177, 0.02446, 0.99970, 0, 0.19093, -0.02400, 0.01923, 1],
+                # Álvaro placed the left cup; the right is its mirror (2026-12-19)
+                'R': [0.95300, -0.30291, 0.00572, 0, 0.30296, 0.95270, -0.02385, 0, 0.00177, 0.02446, 0.99970, 0, -0.19093, -0.02400, 0.01923, 1]}}),
             ('wear', 'collar-tie', {'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006, 'smooth': 8, 'tie': 'drape', 'tie_len': 1.25}),
             ('wear', 'scarf', {'top': 0.6, 'fit': 1.0, 'sz': 0.8, 'ring': 0.4, 'hug': 0.006, 'smooth': 8}),
             ('wear', 'jacket', {'top': 0.62, 'fit': 1.08, 'sz': 1.0, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'hem': True, 'sleeves': 0.3}),
