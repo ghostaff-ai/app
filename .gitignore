@@ -26,3 +26,4 @@ google-play-service-account.json
 # Supabase local state
 supabase/.branches/
 supabase/.temp/
+__pycache__/

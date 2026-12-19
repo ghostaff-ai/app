@@ -4,7 +4,7 @@ import bpy, os, math
 from normalise import only
 
 
-def unwrap(low):
+def unwrap(low, angle=60, margin=0.004):
     only(low)
     bpy.ops.object.shade_smooth()
     for uv in list(low.data.uv_layers):
@@ -12,7 +12,7 @@ def unwrap(low):
     low.data.uv_layers.new(name='UVMap')
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.004)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(angle), island_margin=margin)
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
@@ -36,7 +36,9 @@ def use_gpu(sc):
 
 
 def bake_onto(high, low, TEX=2048):
-    """light.py's bake: colour and shine through emission, then tangent normals."""
+    """light.py's bake: colour and shine through emission, then tangent normals.
+    `high` is the original, or a list of originals (a body and its arms made one)."""
+    highs = list(high) if isinstance(high, (list, tuple)) else [high]
     sc = bpy.context.scene
     print('bake on', use_gpu(sc))
 
@@ -75,7 +77,8 @@ def bake_onto(high, low, TEX=2048):
         node.select = True
         nt.nodes.active = node
         bpy.ops.object.select_all(action='DESELECT')
-        high.select_set(True)
+        for h in highs:
+            h.select_set(True)
         low.select_set(True)
         bpy.context.view_layer.objects.active = low
         sc.render.bake.use_selected_to_active = True
@@ -83,28 +86,32 @@ def bake_onto(high, low, TEX=2048):
         # a rebuilt surface strays further from it than a cut one
         sc.render.bake.cage_extrusion = float(os.environ.get('RETOPO_CAGE', 0.01))
         sc.render.bake.max_ray_distance = float(os.environ.get('RETOPO_RAY', 0.03))
-        sc.render.bake.margin = 8
+        sc.render.bake.margin = int(os.environ.get('RETOPO_MARGIN', 8))
         bpy.ops.object.bake(type=kind, **kw)
 
-    hm = high.data.materials[0]
-    hn = hm.node_tree
-    hb = hn.nodes['Principled BSDF']
-    outn = next(n for n in hn.nodes if n.type == 'OUTPUT_MATERIAL')
-    surface = outn.inputs['Surface'].links[0].from_socket
-    emit = hn.nodes.new('ShaderNodeEmission')
-    hn.links.new(emit.outputs['Emission'], outn.inputs['Surface'])
-    hn.links.new(hb.inputs['Base Color'].links[0].from_socket, emit.inputs['Color'])
+    swaps = []
+    for h in highs:
+        hn = h.data.materials[0].node_tree
+        hb = hn.nodes['Principled BSDF']
+        outn = next(n for n in hn.nodes if n.type == 'OUTPUT_MATERIAL')
+        surface = outn.inputs['Surface'].links[0].from_socket
+        emit = hn.nodes.new('ShaderNodeEmission')
+        hn.links.new(emit.outputs['Emission'], outn.inputs['Surface'])
+        hn.links.new(hb.inputs['Base Color'].links[0].from_socket, emit.inputs['Color'])
+        swaps.append((hn, hb, outn, surface, emit))
     bake(colour, 'EMIT')
-    rs = hb.inputs['Roughness']
-    rough_src = rs.links[0].from_node if rs.links else None
-    if rough_src is not None and rough_src.type == 'SEPARATE_COLOR':
-        hn.links.new(rough_src.inputs['Color'].links[0].from_socket, emit.inputs['Color'])
-    else:
-        for l in list(emit.inputs['Color'].links):
-            hn.links.remove(l)
-        emit.inputs['Color'].default_value = (0, rs.default_value, hb.inputs['Metallic'].default_value, 1)
+    for hn, hb, outn, surface, emit in swaps:
+        rs = hb.inputs['Roughness']
+        rough_src = rs.links[0].from_node if rs.links else None
+        if rough_src is not None and rough_src.type == 'SEPARATE_COLOR':
+            hn.links.new(rough_src.inputs['Color'].links[0].from_socket, emit.inputs['Color'])
+        else:
+            for l in list(emit.inputs['Color'].links):
+                hn.links.remove(l)
+            emit.inputs['Color'].default_value = (0, rs.default_value, hb.inputs['Metallic'].default_value, 1)
     bake(shine, 'EMIT')
-    hn.links.new(surface, outn.inputs['Surface'])
+    for hn, hb, outn, surface, emit in swaps:
+        hn.links.new(surface, outn.inputs['Surface'])
     bake(normal, 'NORMAL', normal_space='TANGENT')
     for img in (colour, normal, shine):
         img.pack()

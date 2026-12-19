@@ -102,7 +102,9 @@ AGENTS = {
                               'place': [0.79301, 0.56461, 0.22881, 0, -0.56273, 0.53499, 0.63017, 0, 0.2334, -0.62849, 0.74198, 0, 0.53739, 0.34012, -0.58898, 1]}),
             # drooping to one side, its band hugging the crown above the eyes
             ('cap', 'beret', {'size': 0.5, 'at': (0.03, 0.04), 'bottom': 0.80, 'turn': (0, -8, 0), 'spin': 90}),
-            ('ears', 'headphones', {'size': 0.55, 'at': 0.70}),
+            # each cup then placed by hand by Álvaro on the creator page (2026-12-19;
+            # he moved the one on the ghost's left); the band follows (`cups`)
+            ('ears', 'headphones', {'size': 0.55, 'at': 0.70, 'cups': {'L': [0.95300, 0.30291, -0.00572, 0, -0.30296, 0.95270, -0.02385, 0, -0.00177, 0.02446, 0.99970, 0, 0.19093, -0.02400, 0.01923, 1]}}),
             ('wear', 'collar-tie', {'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006, 'smooth': 8, 'tie': 'drape', 'tie_len': 1.25}),
             ('wear', 'scarf', {'top': 0.6, 'fit': 1.0, 'sz': 0.8, 'ring': 0.4, 'hug': 0.006, 'smooth': 8}),
             ('wear', 'jacket', {'top': 0.62, 'fit': 1.08, 'sz': 1.0, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'hem': True, 'sleeves': 0.3}),
@@ -581,6 +583,37 @@ def placed(o, m):
     o.matrix_world = C @ G @ C.inverted() @ o.matrix_world
 
 
+def cups(o, moves):
+    """Headphones with each cup moved by hand (`moves`: 'L' and/or 'R', the 16
+    numbers the creator page saves for that cup, as for `placed`). Each cup moves
+    as one piece; the band only slides, by a mix of the two cups' moves, so it
+    stays a smooth arch, and bends into each cup over a short stretch above it.
+    The page bends it the same way while he drags."""
+    C = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+    D = {}
+    for s in ('L', 'R'):
+        m = moves.get(s)
+        D[s] = C @ Matrix([m[0:4], m[4:8], m[8:12], m[12:16]]).transposed() @ C.inverted() if m else Matrix()
+    bpy.context.view_layer.update()
+    W = o.matrix_world
+    pts = [W @ v.co for v in o.data.vertices]
+    a = 0.55 * max(abs(p.x) for p in pts)
+    c, r, t = {}, {}, {}
+    for s, sgn in (('L', 1), ('R', -1)):
+        side = [p for p in pts if sgn * p.x > a]
+        c[s] = sum(side, Vector()) / len(side)
+        r[s] = 0.3 * (max(p.z for p in side) - min(p.z for p in side))
+        t[s] = D[s] @ c[s] - c[s]
+    Wi = W.inverted()
+    for v, p in zip(o.data.vertices, pts):
+        s = 'L' if p.x > 0 else 'R'
+        w = sm(-a, a, p.x)
+        k = 1 - sm(r[s], r[s] * 1.8, (p - c[s]).length)
+        q = p + t['L'] * w + t['R'] * (1 - w)
+        v.co = Wi @ q.lerp(D[s] @ p, k)
+    o.data.update()
+
+
 def split_sleeves(p, g, lim):
     """Sleeves (|x| > lim) as their own parts, hanging from the arms."""
     for arm, side in (('arm_L', 1), ('arm_R', -1)):
@@ -736,6 +769,8 @@ def build(src, name):
             p.matrix_world = W
         if 'place' in o:
             placed(p, o['place'])
+        if 'cups' in o:
+            cups(p, o['cups'])
         if 'as' in o:   # one of several tries of the same part, e.g. bun--b
             for q in [p] + [c for c in bpy.context.scene.objects if c.name.startswith(pname + '-sleeve')]:
                 q.name = q.name.replace(pname, o['as'], 1)

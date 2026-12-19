@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from normalise import only
 from shell import unwrap, bake_onto, soften
 from assemble import push_out, HEM
-from joint import blend_joint
+from fuse import fuse, arm_nodes, flatten_corners
 
 # Triangles and texture size per part; anything not named gets DEFAULT.
 TRIS = {'body': (8000, 2048), 'arm_L': (1200, 1024), 'arm_R': (1200, 1024),
@@ -75,6 +75,33 @@ def centre(o):
 
 
 parts = [o for o in bpy.context.scene.objects if o.type == 'MESH' and not o.name.startswith('label-') and not o.name.endswith('-shell')]
+# The body and arms become one surface (fuse.py): baked apart, a line showed
+# where each arm goes in (Álvaro, 2026-12-19).
+ARMS = ('arm_L', 'arm_R')
+at_rest = lambda n: bpy.data.objects[n].matrix_world.to_quaternion().angle < 0.02
+if 'body' in [o.name for o in parts] and all(a in [o.name for o in parts] and at_rest(a) for a in ARMS):
+    body = bpy.data.objects['body']
+    arms = [bpy.data.objects[a] for a in ARMS]
+    for n in ('body',) + ARMS:
+        if n in shells:
+            bpy.data.objects.remove(shells.pop(n))
+    low = fuse(body, arms, TRIS['body'][0] + sum(TRIS[a][0] for a in ARMS))
+    # fewer, wider pieces in its picture: many small ones round the arms left
+    # specks along their edges
+    unwrap(low, angle=80, margin=0.012)
+    os.environ['RETOPO_MARGIN'] = '24'
+    bake_onto([body] + arms, low, TRIS['body'][1])
+    del os.environ['RETOPO_MARGIN']
+    flatten_corners(low, body, arms)
+    soften(low)
+    nodes = arm_nodes(arms)
+    parts = [o for o in parts if o.name not in ('body',) + ARMS]
+    for o in [body] + arms:
+        bpy.data.objects.remove(o)
+    low.name = 'body'
+    for e in nodes:
+        e.name = e.name[:-len('-node')]
+    print('part body+arms', round(time.time() - t0), 's')
 for high in parts:
     name = high.name
     kind = name.split('--')[0]   # a try of a part (bun--smaller) is cut like the part
@@ -148,16 +175,11 @@ for high in parts:
     bpy.data.objects.remove(high)
     low.name = name
     print('part', name, n, '->', sum(len(p.vertices) - 2 for p in low.data.polygons), 'tris', round(time.time() - t0), 's')
-# the arms take the body's colour where they go into it, so no line shows there
-if 'body' in bpy.data.objects:
-    for arm in ('arm_L', 'arm_R'):
-        if arm in bpy.data.objects:
-            blend_joint(bpy.data.objects[arm], bpy.data.objects['body'])
 for o in list(bpy.context.scene.objects):
     kind = o.name.split('--')[0]
     if o.type == 'MESH' and kind in WRAPPED:
         print('pushed', o.name, push_out(o, bpy.data.objects['body'], 0.004, WRAPPED[kind]))
 bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_image_format='JPEG',
-                          export_jpeg_quality=85, export_apply=True)
+                          export_jpeg_quality=85, export_apply=True, export_extras=True)
 tris = sum(len(p.vertices) - 2 for o in bpy.context.scene.objects if o.type == 'MESH' for p in o.data.polygons)
 print('RESULT', os.path.basename(out), tris, 'tris', os.path.getsize(out) // 1024, 'KB', round(time.time() - t0), 's')
