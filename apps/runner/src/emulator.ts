@@ -154,6 +154,9 @@ const agentProcess = (ids: Ids, command: string, args: string[]) =>
     stdio: ['ignore', 'pipe', 'ignore'],
   });
 
+/** `stat`'s arguments for a file's size in bytes, following a link: GNU's on the runner (Linux), BSD's on a Mac running the tests. */
+const STAT_SIZE = process.platform === 'darwin' ? ['-L', '-f', '%z'] : ['-L', '-c', '%s'];
+
 /** What a command run as the agent printed; a Told with `why` when it fails or prints more than `limit`. */
 function readAsAgent(ids: Ids, command: string, args: string[], why: string, limit: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -280,7 +283,7 @@ export async function serveEmulator(o: EmulatorOptions): Promise<{ url: string; 
   const tools: Record<(typeof TOOLS)[number]['name'], (i: Input) => Promise<CallToolResult>> = {
     async instalar(i) {
       const apk = need(i.apk, 'la ruta del .apk');
-      const size = Number((await readAsAgent(o.ids, 'stat', ['-L', '-c', '%s', '--', apk], `No puedo leer ${apk}`, 100)).toString());
+      const size = Number((await readAsAgent(o.ids, 'stat', [...STAT_SIZE, '--', apk], `No puedo leer ${apk}`, 100)).toString());
       if (!size) throw new Told(`${apk} está vacío.`);
       if (size > MAX_APK) throw new Told(`${apk} pasa de 600 MB.`);
       await phone();
