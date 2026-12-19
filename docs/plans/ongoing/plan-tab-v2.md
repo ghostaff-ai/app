@@ -2,7 +2,7 @@
 
 **Priority:** medium — Jaime's feedback on the Plan tab after using it (2026-12-19)
 **Gate:** none
-**Next:** write the implementation plan for part A (the board) and build it on a branch `feat/plan-board-v2`
+**Next:** land A on `feat/plan-board-v2` and B on `feat/plan-proposals-v2` (built in parallel, 2026-12-19), then see both on beta with a real record
 **Landed:** none
 
 **Goal:** The Plan tab ([roadmap.md](roadmap.md)) becomes a board people actually work on: tasks move by dragging, milestones are made from the board and can be the way you look at it, and what Dirección proposes doesn't repeat what is already there.
@@ -68,7 +68,7 @@ What the mocks show, and how it maps onto the app.
 - **Views and folded blocks are the person's**, kept on the device, not in the record.
 - **«Vencida»** is computed in the app: a date before today, on a task that isn't done.
 - **Drag on the web without a new library**: pointer events, which react-native-web passes through (the chat list already uses `onPointerDown`), with drop zones measured on layout. This is the builder's call. If it doesn't hold up, the alternative is `react-native-reanimated` (already a dependency) with `react-native-gesture-handler`.
-- **Tests**: jest for the view model (lanes, overdue, the move's patch, the undo), and the Maestro flow `plan` gains a move through the phone's sheet.
+- **Tests**: jest for the view model (lanes, overdue, the move's patch, the undo), and the Maestro flow `plan` opens the phone's «Mover» sheet and sees its options (no engine runs in e2e, so it doesn't write).
 
 ## B — proposals without repeats
 
