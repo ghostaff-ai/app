@@ -1,8 +1,9 @@
-import { type Episode, episodeToResume, heardFraction, isHalfHeard, isNewEpisode, type Program } from '@ghostaff/shared';
+import { type Episode, heardFraction, isHalfHeard, isNewEpisode, type Program } from '@ghostaff/shared';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { Icon, Pause, Play } from '@/components/icons';
+import { ChatMenu } from '@/components/chat/ChatMenu';
+import { Icon, Pause, PencilSimple, Play, Trash } from '@/components/icons';
 import { Cover } from '@/components/player/NowPlaying';
 import { Button, ErrorText, Field, ListSection, Loading, Notice, Segmented } from '@/components/ui';
 import { personColour } from '@/lib/chat';
@@ -15,10 +16,12 @@ import { player, usePlayer } from '@/lib/player';
 import { usePalette } from '@/lib/theme';
 
 // A programme's page (escuchar.md, decision 2; drawn closer to Spotify's show page, Álvaro 2026-12-18):
-// its cover with its name and agent beside it, «Seguir» to go on with the one left halfway, the language
-// when its episodes come in more than one, and the episodes newest first: each its title and day, a dot
-// while new, a line of how far you got while halfway, and «Escuchado» once heard. An episode plays in the app's one player, on top. Who may talk
-// to its agent may rename it and delete an episode (decision 6); the agent never deletes one.
+// its cover with its name and agent beside it, its description under them, and the episodes newest first,
+// with the language as a filter beside «Episodios» when they come in more than one (Álvaro, 2026-12-19).
+// Each episode: its title, under it a dot while new, a line of how far you got while halfway or «Escuchado»
+// once heard, and its day at the far right. An episode plays in the app's one player, on top. Who may talk
+// to its agent may rename it and delete an episode (decision 6), from the three dots at the top; the agent
+// never deletes one.
 
 export default function ProgramScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -45,16 +48,7 @@ export default function ProgramScreen() {
       />
     );
   }
-  return (
-    <ProgramPage
-      program={program}
-      canEdit={levels[program.agentId] === 'talk'}
-      desktop={desktop}
-      error={error}
-      onRename={(name) => rename(program.id, name)}
-      onDelete={remove}
-    />
-  );
+  return <ProgramPage program={program} canEdit={levels[program.agentId] === 'talk'} desktop={desktop} error={error} onRename={(name) => rename(program.id, name)} onDelete={remove} />;
 }
 
 function ProgramPage({
@@ -75,13 +69,48 @@ function ProgramPage({
   const langs = useMemo(() => [...new Set(program.episodes.flatMap((e) => e.audios.map((a) => a.lang)))], [program]);
   // The language last heard in it, else its newest episode's first.
   const [lang, setLang] = useState<string>(() => program.episodes.find((e) => e.progress?.lang)?.progress?.lang ?? program.episodes[0]!.audios[0]!.lang);
-  const resume = episodeToResume(program);
+  const [renaming, setRenaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const agent = program.agent?.name ?? 'Un agente';
   const play = (e: Episode) => player.toggle(episodeTrack(program, e, lang));
 
   return (
-    <ScrollView className="flex-1 bg-surface" contentContainerStyle={{ paddingHorizontal: 20, paddingTop: desktop ? 32 : 8, paddingBottom: 48, maxWidth: 880, width: '100%', alignSelf: 'center' }}>
-      <Stack.Screen options={{ title: '' }} />
+    <ScrollView
+      className="flex-1 bg-surface"
+      contentContainerStyle={{
+        paddingHorizontal: 20,
+        paddingTop: desktop ? 32 : 8,
+        paddingBottom: 48,
+        maxWidth: 880,
+        width: '100%',
+        alignSelf: 'center',
+      }}
+    >
+      <Stack.Screen
+        options={{
+          title: '',
+          headerRight: canEdit
+            ? () => (
+                <ChatMenu
+                  items={[
+                    {
+                      key: 'rename',
+                      title: 'Cambiar el nombre',
+                      icon: PencilSimple,
+                      onPress: () => setRenaming(true),
+                    },
+                    {
+                      key: 'delete',
+                      title: 'Borrar episodios',
+                      icon: Trash,
+                      onPress: () => setDeleting(true),
+                    },
+                  ]}
+                />
+              )
+            : undefined,
+        }}
+      />
       {/* The cover with its name and agent beside it, as Spotify's show page, so the episodes start higher (Álvaro, 2026-12-18). */}
       <View className={`flex-row items-center ${desktop ? 'gap-7' : 'gap-4'}`}>
         <Cover path={program.cover} colour={personColour(program.agentId)} size={desktop ? 180 : 112} />
@@ -92,37 +121,50 @@ function ProgramPage({
           <Text className="mt-1 text-footnote font-semibold text-muted">{agent}</Text>
         </View>
       </View>
-      <View className="mt-5 flex-row flex-wrap items-center gap-3">
-        {resume ? (
-          <Button
-            testID="program-resume"
-            size="small"
-            label={`${isHalfHeard(resume) ? 'Seguir' : 'Escuchar'}: ${shortDate(resume.publishedOn)}`}
-            onPress={() => void player.play(episodeTrack(program, resume, lang))}
-          />
-        ) : null}
-        {langs.length > 1 ? (
-          <Segmented
-            label="Idioma"
-            value={lang}
-            onChange={setLang}
-            options={langs.map((l) => ({ value: l, label: l.toUpperCase(), accessibilityLabel: `Escuchar en ${l.toUpperCase()}` }))}
-          />
-        ) : null}
-      </View>
+      {program.description ? (
+        <Text testID="program-description" numberOfLines={3} className="mt-4 text-[15px] leading-5 text-muted">
+          {program.description}
+        </Text>
+      ) : null}
+      {renaming ? <Rename name={program.name} onRename={onRename} onDone={() => setRenaming(false)} /> : null}
       <ErrorText>{error}</ErrorText>
-      <ListSection header="Episodios" footer={canEdit ? 'Mantén pulsado un episodio para borrarlo.' : undefined}>
+      <ListSection
+        header={
+          <View className="mb-3 flex-row items-center justify-between gap-3 px-1">
+            <Text accessibilityRole="header" className="font-display text-title3 text-ink">
+              Episodios
+            </Text>
+            {deleting ? (
+              <Button testID="episodes-done" label="Hecho" variant="plain" size="small" onPress={() => setDeleting(false)} />
+            ) : langs.length > 1 ? (
+              <Segmented
+                label="Idioma"
+                value={lang}
+                onChange={setLang}
+                options={langs.map((l) => ({
+                  value: l,
+                  label: l.toUpperCase(),
+                  accessibilityLabel: `Escuchar en ${l.toUpperCase()}`,
+                }))}
+              />
+            ) : null}
+          </View>
+        }
+      >
         {program.episodes.map((e) => (
-          <EpisodeRow key={e.id} episode={e} onPlay={() => play(e)} onDelete={canEdit ? () => onDelete(e.id) : undefined} />
+          <EpisodeRow key={e.id} episode={e} onPlay={() => play(e)} onDelete={canEdit && deleting ? () => onDelete(e.id) : undefined} />
         ))}
       </ListSection>
-      {canEdit ? <Rename name={program.name} onRename={onRename} /> : null}
     </ScrollView>
   );
 }
 
 /** Where the person is in it: from the player while it is the one playing, else as it was kept. */
-function useEpisodeState(e: Episode): { playing: boolean; state: 'playing' | 'half' | 'heard' | 'new' | 'none'; fraction: number | null } {
+function useEpisodeState(e: Episode): {
+  playing: boolean;
+  state: 'playing' | 'half' | 'heard' | 'new' | 'none';
+  fraction: number | null;
+} {
   const mine = usePlayer((s) => s.track?.episode?.id === e.id);
   const playing = usePlayer((s) => s.track?.episode?.id === e.id && s.playing);
   const fraction = usePlayer((s) => (s.track?.episode?.id === e.id && s.duration > 0 ? Math.min(1, s.at / s.duration) : null));
@@ -135,7 +177,13 @@ function useEpisodeState(e: Episode): { playing: boolean; state: 'playing' | 'ha
   return { playing, state: 'none', fraction: null };
 }
 
-const SPOKEN = { playing: 'sonando', half: 'a medias', heard: 'escuchado', new: 'nuevo', none: '' } as const;
+const SPOKEN = {
+  playing: 'sonando',
+  half: 'a medias',
+  heard: 'escuchado',
+  new: 'nuevo',
+  none: '',
+} as const;
 
 function EpisodeRow({ episode: e, onPlay, onDelete }: { episode: Episode; onPlay: () => void; onDelete?: () => Promise<boolean> }) {
   const c = usePalette();
@@ -145,37 +193,67 @@ function EpisodeRow({ episode: e, onPlay, onDelete }: { episode: Episode; onPlay
   const spoken = SPOKEN[state];
   return (
     <View className="border-b border-line px-4 py-3.5" testID={`episode-row-${e.publishedOn}`}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${playing ? 'Pausar' : 'Escuchar'} «${e.title}», ${shortDate(e.publishedOn)}${spoken ? `, ${spoken}` : ''}`}
-        accessibilityActions={onDelete ? [{ name: 'delete', label: 'Borrar el episodio' }] : undefined}
-        onAccessibilityAction={(ev) => ev.nativeEvent.actionName === 'delete' && setAsking(true)}
-        onPress={onPlay}
-        onLongPress={onDelete ? () => setAsking(true) : undefined}
-        className="flex-row items-center gap-3.5 active:opacity-70"
-      >
-        <View className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: playing ? c.ink : c.sunk }}>
-          <Icon icon={playing ? Pause : Play} size={16} color={playing ? c.surface : c.ink} weight="fill" />
-        </View>
-        <View className="flex-1">
-          <Text className={`text-[15px] font-semibold ${state === 'heard' ? 'text-muted' : 'text-ink'}`} numberOfLines={2}>
-            {e.title}
-          </Text>
-          <View className="mt-1 flex-row items-center gap-2">
-            {state === 'new' ? <View testID="episode-new" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.accent }} /> : null}
-            <Text className="text-footnote text-muted">
-              {shortDate(e.publishedOn)}
-              {state === 'heard' ? ' · Escuchado' : ''}
-              {state === 'half' && fraction === null ? ' · A medias' : ''}
+      <View className="flex-row items-center gap-1">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${playing ? 'Pausar' : 'Escuchar'} «${e.title}», ${shortDate(e.publishedOn)}${spoken ? `, ${spoken}` : ''}`}
+          onPress={onPlay}
+          className="flex-1 flex-row items-center gap-3.5 active:opacity-70"
+        >
+          <View className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: playing ? c.ink : c.sunk }}>
+            <Icon icon={playing ? Pause : Play} size={16} color={playing ? c.surface : c.ink} weight="fill" />
+          </View>
+          <View className="flex-1">
+            <Text className={`text-[15px] font-semibold ${state === 'heard' ? 'text-muted' : 'text-ink'}`} numberOfLines={2}>
+              {e.title}
             </Text>
-            {(state === 'half' || state === 'playing') && fraction !== null ? (
-              <View testID="episode-progress" className="ml-1 h-1 flex-1 overflow-hidden rounded-full bg-sunk" style={{ maxWidth: 140 }}>
-                <View testID="episode-progress-fill" className="h-1 rounded-full bg-ink" style={{ width: `${Math.max(4, Math.round(fraction * 100))}%` }} />
+            {/* Where you are in it, on the left under its title; nothing while untouched. */}
+            {state === 'new' || state === 'heard' || state === 'half' || (state === 'playing' && fraction !== null) ? (
+              <View className="mt-1.5 flex-row items-center gap-2">
+                {state === 'new' ? (
+                  <View
+                    testID="episode-new"
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: 4,
+                      backgroundColor: c.accent,
+                    }}
+                  />
+                ) : null}
+                {state === 'heard' ? <Text className="text-footnote text-muted">Escuchado</Text> : null}
+                {state === 'half' && fraction === null ? <Text className="text-footnote text-muted">A medias</Text> : null}
+                {(state === 'half' || state === 'playing') && fraction !== null ? (
+                  <View testID="episode-progress" className="h-1 flex-1 overflow-hidden rounded-full bg-sunk" style={{ maxWidth: 140 }}>
+                    <View
+                      testID="episode-progress-fill"
+                      className="h-1 rounded-full bg-ink"
+                      style={{
+                        width: `${Math.max(4, Math.round(fraction * 100))}%`,
+                      }}
+                    />
+                  </View>
+                ) : null}
               </View>
             ) : null}
           </View>
-        </View>
-      </Pressable>
+          <Text testID="episode-date" className="text-footnote text-muted">
+            {shortDate(e.publishedOn)}
+          </Text>
+        </Pressable>
+        {onDelete ? (
+          <Pressable
+            testID={`episode-delete-${e.publishedOn}`}
+            accessibilityRole="button"
+            accessibilityLabel={`Borrar «${e.title}»`}
+            onPress={() => setAsking(true)}
+            hitSlop={6}
+            className="min-h-11 min-w-11 items-center justify-center active:opacity-60"
+          >
+            <Icon icon={Trash} size={20} color={c.no} />
+          </Pressable>
+        ) : null}
+      </View>
       {asking && onDelete ? (
         <View className="mt-3 flex-row flex-wrap items-center gap-3">
           <Text className="flex-1 text-footnote text-ink">¿Borrar este episodio? Desaparece para todos.</Text>
@@ -198,34 +276,20 @@ function EpisodeRow({ episode: e, onPlay, onDelete }: { episode: Episode; onPlay
   );
 }
 
-function Rename({ name, onRename }: { name: string; onRename: (name: string) => Promise<boolean> }) {
-  const [editing, setEditing] = useState(false);
+function Rename({ name, onRename, onDone }: { name: string; onRename: (name: string) => Promise<boolean>; onDone: () => void }) {
   const [value, setValue] = useState(name);
   const [busy, setBusy] = useState(false);
-  if (!editing)
-    return (
-      <View className="mt-6 items-center">
-        <Button
-          label="Cambiar el nombre"
-          variant="plain"
-          onPress={() => {
-            setValue(name);
-            setEditing(true);
-          }}
-        />
-      </View>
-    );
   const save = async () => {
     setBusy(true);
     const ok = await onRename(value);
     setBusy(false);
-    if (ok) setEditing(false);
+    if (ok) onDone();
   };
   return (
-    <View className="mt-4">
+    <View className="mt-5">
       <Field label="Nombre del programa" value={value} onChangeText={setValue} maxLength={80} autoFocus onSubmitEditing={() => void save()} returnKeyType="done" />
       <View className="mt-3 flex-row justify-end gap-3">
-        <Button label="Cancelar" variant="plain" size="small" onPress={() => setEditing(false)} />
+        <Button label="Cancelar" variant="plain" size="small" onPress={onDone} />
         <Button label="Guardar" size="small" disabled={busy || !value.trim() || value.trim() === name} onPress={() => void save()} />
       </View>
     </View>

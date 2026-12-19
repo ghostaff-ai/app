@@ -3,9 +3,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import ProgramScreen from '@/app/(app)/programa/[id]';
 import type { Track } from '@/lib/player';
 
-// A programme's page (escuchar.md, decision 2): its cover, its episodes newest first, each with its title, day
-// and state; «Seguir» goes on with the one left halfway, in the language chosen; who may talk to its agent may
-// rename it and delete an episode (decision 6), and who may only see it can't.
+// A programme's page (escuchar.md, decision 2): its cover and description, its episodes newest first, each with
+// its title, state and day, played in the language chosen beside «Episodios»; who may talk to its agent may
+// rename it and delete an episode from the three dots (decision 6), and who may only see it can't.
 
 const episode = (id: string, day: string, progress: Episode['progress'], langs = ['es', 'en']): Episode => ({
   id,
@@ -38,9 +38,11 @@ jest.mock('expo-router', () => {
     useLocalSearchParams: () => ({ id: 'p1' }),
     useFocusEffect: (f: () => void | (() => void)) => useEffect(f, [f]),
     router: { push: jest.fn(), navigate: jest.fn(), back: jest.fn(), canGoBack: () => true },
-    Stack: { Screen: () => null },
+    // The header's right side, drawn in place so its three dots can be pressed.
+    Stack: { Screen: ({ options }: { options?: { headerRight?: () => unknown } }) => options?.headerRight?.() ?? null },
   };
 });
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o' } }) }));
 jest.mock('@/lib/layout', () => ({ ...jest.requireActual('@/lib/layout'), useIsDesktop: () => false }));
 const mockPlay = jest.fn(async (_: Track) => {});
@@ -72,12 +74,16 @@ beforeEach(() => {
 });
 
 describe('a programme’s page', () => {
-  it('shows its episodes newest first, each with its title, day and whether it was heard; no summaries', async () => {
+  it('shows its description, and its episodes newest first, each with its title, day and whether it was heard; no summaries', async () => {
     await render(<ProgramScreen />);
     expect(await screen.findByText('Productor')).toBeTruthy();
     // Its name once: the cover draws no words.
     expect(screen.getAllByText('La Mesa')).toHaveLength(1);
-    expect(screen.queryByText('La semana de la empresa, contada por dos voces.')).toBeNull();
+    expect(screen.getByTestId('program-description')).toHaveTextContent('La semana de la empresa, contada por dos voces.');
+    // No «Seguir» button, and no hint to hold an episode: deleting is in the three dots.
+    expect(screen.queryByTestId('program-resume')).toBeNull();
+    expect(screen.queryByText('Mantén pulsado un episodio para borrarlo.')).toBeNull();
+    expect(screen.getAllByTestId('episode-date').map((n) => n.props.children)).toEqual(['14 dic', '7 dic', '30 nov']);
     expect(screen.getAllByTestId(/^episode-row-/).map((n) => n.props.testID)).toEqual(['episode-row-2026-12-14', 'episode-row-2026-12-07', 'episode-row-2026-11-30']);
     expect(screen.getByLabelText('Escuchar «Episodio e3», 14 dic, nuevo')).toBeTruthy();
     expect(screen.getByLabelText('Escuchar «Episodio e2», 7 dic, a medias')).toBeTruthy();
@@ -92,7 +98,7 @@ describe('a programme’s page', () => {
   it('says «A medias» in words for a place kept before its length was', async () => {
     mockPrograms = [{ ...laMesa(), episodes: [episode('e2', '2026-12-07', { positionMs: 501_000, heard: false, lang: 'en', durationMs: null })] }];
     await render(<ProgramScreen />);
-    expect(await screen.findByText('7 dic · A medias')).toBeTruthy();
+    expect(await screen.findByText('A medias')).toBeTruthy();
     expect(screen.queryByTestId('episode-progress')).toBeNull();
   });
 
@@ -101,19 +107,6 @@ describe('a programme’s page', () => {
     await render(<ProgramScreen />);
     const picture = await screen.findByTestId('cover-picture');
     expect(picture.props.source).toEqual({ uri: 'https://files.test/o/t/m/portada.png' });
-  });
-
-  it('«Seguir» goes on with the one left halfway, where it was, in the language last heard', async () => {
-    await render(<ProgramScreen />);
-    await fireEvent.press(await screen.findByText('Seguir: 7 dic'));
-    expect(mockPlay).toHaveBeenCalledWith(
-      expect.objectContaining({
-        path: 'o/t/e2-en.mp3',
-        title: 'Episodio e2',
-        subtitle: 'La Mesa · Productor',
-        episode: expect.objectContaining({ id: 'e2', lang: 'en', startAt: 501, programId: 'p1' }),
-      }),
-    );
   });
 
   it('plays an episode in the language chosen, from its start when it was heard', async () => {
@@ -126,18 +119,23 @@ describe('a programme’s page', () => {
   it('has no language switch when its episodes come in one', async () => {
     mockPrograms = [{ ...laMesa(), episodes: [episode('e3', '2026-12-14', null, ['es'])] }];
     await render(<ProgramScreen />);
-    await screen.findByText('Escuchar: 14 dic');
+    await screen.findByText('Productor');
     expect(screen.queryByLabelText('Idioma')).toBeNull();
   });
 
   it('lets who may talk to its agent rename it and delete an episode', async () => {
     await render(<ProgramScreen />);
-    await fireEvent.press(await screen.findByText('Cambiar el nombre'));
+    await fireEvent.press(await screen.findByTestId('chat-menu'));
+    await fireEvent.press(screen.getByTestId('chat-menu-rename'));
     await fireEvent.changeText(screen.getByLabelText('Nombre del programa'), 'La Mesa de los lunes');
     await fireEvent.press(screen.getByText('Guardar'));
     await waitFor(() => expect(mockRename).toHaveBeenCalledWith({}, 'p1', 'La Mesa de los lunes'));
+    await waitFor(() => expect(screen.queryByLabelText('Nombre del programa')).toBeNull());
 
-    await fireEvent(screen.getByLabelText('Escuchar «Episodio e1», 30 nov, escuchado'), 'longPress');
+    expect(screen.queryByTestId('episode-delete-2026-11-30')).toBeNull();
+    await fireEvent.press(screen.getByTestId('chat-menu'));
+    await fireEvent.press(screen.getByTestId('chat-menu-delete'));
+    await fireEvent.press(screen.getByTestId('episode-delete-2026-11-30'));
     expect(screen.getByText('¿Borrar este episodio? Desaparece para todos.')).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByText('Borrar')));
     expect(mockDelete).toHaveBeenCalledWith({}, 'e1');
@@ -147,9 +145,8 @@ describe('a programme’s page', () => {
     mockLevel = 'read';
     await render(<ProgramScreen />);
     await screen.findByText('Productor');
-    await waitFor(() => expect(screen.queryByText('Cambiar el nombre')).toBeNull());
-    await fireEvent(screen.getByLabelText('Escuchar «Episodio e1», 30 nov, escuchado'), 'longPress');
-    expect(screen.queryByText('Borrar')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('chat-menu')).toBeNull());
+    expect(screen.queryByTestId('episode-delete-2026-11-30')).toBeNull();
   });
 
   it('says so when the programme is gone', async () => {
