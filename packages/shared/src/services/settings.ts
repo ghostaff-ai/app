@@ -1948,6 +1948,8 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   take_emulator: { reach: 'never', why: 'the engine notes a machine for a run before it creates it, within the agent\'s day' },
   queue_outside_event: { reach: 'never', why: 'the engine keeps what a system outside Ghostaff sent, with the key an owner gave it' },
   hand_over_outside_events: { reach: 'not_a_setting' },
+  receive_lead: { reach: 'never', why: 'the engine keeps what a visitor of ghostaff.ai sent and tells the founders, with no one signed in' },
+  forget_old_leads: { reach: 'not_a_setting' },
   queue_lesson_reviews: { reach: 'never', why: 'the engine\'s own queue of people\'s corrections to review' },
   claim_lesson_reviews: { reach: 'never', why: 'the engine takes a review from its own queue, within the day\'s caps' },
   finish_lesson_review: { reach: 'never', why: 'the engine closes a review of its own queue' },

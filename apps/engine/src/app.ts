@@ -21,6 +21,7 @@ import { type ActionDeps, approveAction, rejectAction, undoAction } from './acti
 import { type AnswersDeps, readAnswers } from './answers';
 import { OUTSIDE_EVENTS_PER_HOUR, type OutsideEventsDeps, queueOutsideEvent } from './outsideEvents';
 import { fireOutsideAviso, MAX_AVISO_BODY, OUTSIDE_AVISOS_PER_HOUR, type OutsideAvisosDeps } from './outsideAvisos';
+import { handleLead, LEADS_OVERALL, LEADS_PER_SENDER, type LeadsDeps, MAX_LEAD_BODY } from './leads';
 import { CONNECTORS, isBlockKind, PLAN_LIMITS } from '@ghostaff/shared';
 import { agentHello, answerWaiting, type ChatDeps, replyInThread, resumeInThread } from './chat';
 import { offerInterview } from './interviewTurns';
@@ -147,6 +148,8 @@ export interface AppDeps extends Deps {
   outsideAvisos?: OutsideAvisosDeps;
   /** What happened in a system outside, for an agent's run to look at (outsideEvents.ts). */
   outsideEvents?: OutsideEventsDeps;
+  /** ghostaff.ai's «Cuéntanos tu empresa», for the organisation LEADS_ORG names (leads.ts); off when not configured. */
+  leads?: LeadsDeps;
   /** Guides an agent starts to get an access (guides.ts); off when not configured. */
   guides?: GuideDeps;
   /** The drain of pushes the engine's own writes queued (notify.ts); off when push is. */
@@ -645,6 +648,19 @@ export function createApp(deps: AppDeps) {
   app.post('/events', bodyLimit({ maxSize: MAX_AVISO_BODY, onError: (c) => c.json({ error: 'too_big' }, 413) }), async (c) => {
     if (!events) return c.json({ error: 'not_found' }, 404);
     return c.json(await queueOutsideEvent(events, c.req.header('Authorization'), await c.req.json().catch(() => null)));
+  });
+
+  // ghostaff.ai's «Cuéntanos tu empresa», from anyone: no key, so limited per sender and for everyone (leads.ts).
+  const leads = deps.leads
+    ? {
+        ...deps.leads,
+        perSender: deps.leads.perSender ?? new NoteLimiter({ max: LEADS_PER_SENDER }),
+        overall: deps.leads.overall ?? new NoteLimiter({ max: LEADS_OVERALL }),
+      }
+    : null;
+  app.post('/leads', bodyLimit({ maxSize: MAX_LEAD_BODY, onError: (c) => c.json({ error: 'too_big' }, 413) }), (c) => {
+    if (!leads) return c.json({ error: 'not_found' }, 404);
+    return handleLead(leads, c.req.raw);
   });
 
   // A person's own tools (Claude Code…), signed in through Supabase's OAuth server (ownTools.ts).

@@ -32,6 +32,9 @@ case "${1:-}" in
     # The organisations whose people's corrections become lessons their agents keep (apps/engine/src/lessons.ts): slugs
     # or ids separated by spaces, or `all`; empty is off. On since Álvaro read the test lessons (2026-12-16).
     export LESSON_REVIEWS="ghostaff ordago"
+    # The organisation whose Dirección hears of each «Cuéntanos tu empresa» sent from ghostaff.ai (apps/engine/src/leads.ts),
+    # by slug: the founders' own space. Empty turns POST /leads off.
+    export LEADS_ORG=ghostaff
     ;;
   prod)
     export P=ghostaff-prod PROJECT_NUMBER=664656500315
@@ -47,6 +50,8 @@ case "${1:-}" in
     export HARNESS_TRIAL_AGENTS=
     # Off: beta first (learning-from-finished-work.md).
     export LESSON_REVIEWS=
+    # Off: the site posts to beta, where the founders' space is, while production is paused.
+    export LEADS_ORG=
     ;;
   *)
     echo "usage: source scripts/env.sh beta|prod (got '${1:-}')" >&2

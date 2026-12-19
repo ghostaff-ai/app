@@ -23,22 +23,33 @@ export const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
  * Cost guard: each person gets `max` notes per rolling `windowMs`, counted in
  * memory (a restarted or second instance counts again from zero; it is a guard
  * against a runaway client, not an accounting). Clock and limits are injectable.
+ * Past `maxKeys` keys (an address per sender, for a route anyone may call), those with nothing left in the window go.
  */
 export class NoteLimiter {
   private readonly sent = new Map<string, number[]>();
   private readonly max: number;
   private readonly windowMs: number;
+  private readonly maxKeys: number;
   private readonly now: () => number;
 
-  constructor(opts: { max?: number; windowMs?: number; now?: () => number } = {}) {
+  constructor(opts: { max?: number; windowMs?: number; maxKeys?: number; now?: () => number } = {}) {
     this.max = opts.max ?? 30;
     this.windowMs = opts.windowMs ?? 3_600_000;
+    this.maxKeys = opts.maxKeys ?? 10_000;
     this.now = opts.now ?? Date.now;
+  }
+
+  /** How many keys it holds now. */
+  get size(): number {
+    return this.sent.size;
   }
 
   /** Counts one note for `userId`; false when they are over the limit. */
   take(userId: string): boolean {
     const t = this.now();
+    if (this.sent.size >= this.maxKeys && !this.sent.has(userId)) {
+      for (const [key, times] of this.sent) if (!times.some((at) => at > t - this.windowMs)) this.sent.delete(key);
+    }
     const recent = (this.sent.get(userId) ?? []).filter((at) => at > t - this.windowMs);
     if (recent.length >= this.max) {
       this.sent.set(userId, recent);
