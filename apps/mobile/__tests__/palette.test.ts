@@ -12,6 +12,12 @@ describe('palette', () => {
     expect(COLOR_NAMES).toContain('surface');
   });
 
+  it('has a red for a date that has passed, apart from the errors’ (plan-tab-v2.md)', () => {
+    expect(COLOR_NAMES).toContain('late');
+    expect(LIGHT.late).toBe('#B3261E');
+    expect(DARK.late).toBe('#FF7B6E');
+  });
+
   it('has the chat colours of chat-look.md', () => {
     expect(COLOR_NAMES).toEqual(
       expect.arrayContaining([

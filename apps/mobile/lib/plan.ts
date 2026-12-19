@@ -190,14 +190,17 @@ export interface AgentsNow {
   waiting: Readonly<Record<string, number>>;
 }
 
-/** «Te espera» (orange), «Trabajando» (violet), or the task's day, the most pressing first. */
-export type TaskSignal = { kind: 'waiting' } | { kind: 'working' } | { kind: 'day'; text: string } | null;
+/** «Te espera» (orange), «Trabajando» (violet), or the task's day, in red when it has passed: the most pressing first. */
+export type TaskSignal = { kind: 'waiting' } | { kind: 'working' } | { kind: 'day'; text: string } | { kind: 'late'; text: string } | null;
+
+/** A task past its day (plan-tab-v2.md, «Vencida»): a due day before today, on a task that isn't done. Worked out here, not kept. */
+export const isOverdue = (task: Pick<PlanTask, 'state' | 'due'>, today: string) => task.state !== 'done' && task.due !== null && task.due < today;
 
 /**
  * What the right of a task's row says. An agent's open task waits on you while the agent has a decision open,
  * and is being worked on while the agent is at work; only a task the agent has taken up says so (in progress,
  * or one it was told about), so an agent at work on one thing doesn't light up all its tasks. Otherwise its
- * day: the day it was done, or the one it is for.
+ * day: the day it was done, or the one it is for, said as late once it has passed.
  */
 export function taskSignal(task: PlanTask, now: AgentsNow, today: string): TaskSignal {
   const agentId = takenUpBy(task);
@@ -206,7 +209,8 @@ export function taskSignal(task: PlanTask, now: AgentsNow, today: string): TaskS
     if (now.working.has(agentId)) return { kind: 'working' };
   }
   const day = task.state === 'done' ? task.done : task.due;
-  return day ? { kind: 'day', text: dayLabel(day, today) } : null;
+  if (!day) return null;
+  return { kind: isOverdue(task, today) ? 'late' : 'day', text: dayLabel(day, today) };
 }
 
 /** The agent that has taken this task up (in progress, or told about it), whose state the task then shows. */

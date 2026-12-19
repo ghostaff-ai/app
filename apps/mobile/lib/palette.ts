@@ -3,7 +3,8 @@
 // docs/plans/ongoing/app-design.md, decisions 21–22: by day a calm desk, ink
 // and greys tinted toward the ghost's violet; after dark a night studio, deep
 // ink with the ghost glowing. The app follows the phone. Orange only for what
-// waits for you, green only for earned autonomy, red only for errors.
+// waits for you, green only for earned autonomy, red only for errors and for a
+// date that has passed (plan-tab-v2.md, Jaime 2026-12-19).
 
 export type Palette = {
   surface: string;
@@ -20,6 +21,8 @@ export type Palette = {
   ok: string;
   no: string;
   waiting: string;
+  /** A date that has passed on what isn't done (Plan's «vencida»): text and its clock, never a fill. */
+  late: string;
   /** The chat's background, behind the messages. */
   chat: string;
   /** The faint pattern drawn on the chat's background. */
@@ -55,6 +58,7 @@ export const LIGHT: Palette = {
   ok: '#2F7D4F',
   no: '#A23B2C',
   waiting: '#D9622B',
+  late: '#B3261E',
   chat: '#ECEAF3',
   chatPattern: '#D6D2E6',
   mine: '#E4DFFB',
@@ -80,6 +84,7 @@ export const DARK: Palette = {
   ok: '#3A9A62',
   no: '#C4503F',
   waiting: '#FF8A4C',
+  late: '#FF7B6E',
   chat: '#0E0F16',
   chatPattern: '#1C1E29',
   mine: '#352F63',

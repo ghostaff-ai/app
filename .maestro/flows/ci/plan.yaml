@@ -5,8 +5,10 @@ name: An owner finds the company's plan in its tab and opens a task
 # in e2e, and every change to the plan goes through it, so only reading is
 # tried here: scripts/plan-seed.js writes a milestone of this month and three
 # tasks into the seeded company the way the sync leaves them. The owner opens
-# Plan, sees the loose task in Por hacer, picks the milestone on the strip, finds
-# its task in En marcha and opens it.
+# Plan, sees the loose task in Por hacer, opens its «Mover» sheet from the state
+# icon and sees the three states and «Cambiar de hito» with the milestones
+# (plan-tab-v2.md; choosing one would write, so the flow goes back instead),
+# picks the milestone on the strip, finds its task in En marcha and opens it.
 - runScript:
     file: ../../scripts/connect-ai.js
     env:
@@ -32,6 +34,25 @@ name: An owner finds the company's plan in its tab and opens a task
 - extendedWaitUntil:
     visible: "Revisar la carta E2E"
     timeout: 20000
+- tapOn:
+    id: "plan-move-e2e-carta"
+- assertVisible:
+    id: "plan-move-sheet"
+- assertVisible:
+    id: "plan-move-state-todo"
+- assertVisible:
+    id: "plan-move-state-doing"
+- assertVisible:
+    id: "plan-move-state-done"
+- tapOn:
+    id: "plan-move-milestone"
+- assertVisible:
+    id: "plan-milestone-e2e-lanzamiento"
+- assertVisible:
+    id: "plan-milestone-none"
+- back
+- assertNotVisible:
+    id: "plan-move-sheet"
 - tapOn:
     id: "plan-strip-e2e-lanzamiento"
 - assertVisible: "1 de 2 hechas"
