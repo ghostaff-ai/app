@@ -22,7 +22,7 @@ import { type AnswersDeps, readAnswers } from './answers';
 import { OUTSIDE_EVENTS_PER_HOUR, type OutsideEventsDeps, queueOutsideEvent } from './outsideEvents';
 import { fireOutsideAviso, MAX_AVISO_BODY, OUTSIDE_AVISOS_PER_HOUR, type OutsideAvisosDeps } from './outsideAvisos';
 import { handleLead, LEADS_OVERALL, LEADS_PER_SENDER, type LeadsDeps, MAX_LEAD_BODY } from './leads';
-import { CONNECTORS, isBlockKind, PLAN_LIMITS } from '@ghostaff/shared';
+import { CONNECTORS, isBlockKind, type Limits, PLAN_LIMITS } from '@ghostaff/shared';
 import { readWidgetChange, type WidgetChange } from '@ghostaff/shared/record';
 import { agentHello, answerWaiting, type ChatDeps, replyInThread, resumeInThread } from './chat';
 import { offerInterview } from './interviewTurns';
@@ -118,6 +118,8 @@ export interface AppDeps extends Deps {
   cron?: CronDeps;
   /** Checks the Google ID token of a job reporting its run (jobs.ts); off when not configured. */
   reports?: { callerFromToken: CallerFromToken; audience: string };
+  /** A Claude subscription's limits, read with a tiny call when nobody knows them (claudeLimits.ts). */
+  claudeLimits?(orgId: string, connectionId: string): Promise<Limits | null>;
   /** Connecting a Claude subscription through Claude Code's own sign-in (claudeSession.ts). */
   claudeSignIn?: Omit<ClaudeSessionDeps, 'store' | 'vault' | 'userFromToken' | 'now'>;
   /** Voice notes: the bucket and the person's messages (voiceNotes.ts). */
@@ -712,6 +714,16 @@ export function createApp(deps: AppDeps) {
     const body = await c.req.json().catch(() => null);
     const connection = await connectAi(deps, c.get('userId'), body);
     return c.json({ connection }, 201);
+  });
+
+  // A Claude subscription's limits for its bar in Empresa › IA, read now if nobody knows them (claudeLimits.ts). Any member.
+  app.post('/connections/ai/:id/limits', async (c) => {
+    const { orgId } = ((await c.req.json().catch(() => null)) ?? {}) as { orgId?: unknown };
+    await requireMember(deps.store, orgId, c.get('userId'));
+    if (!deps.claudeLimits) throw new Refusal(503, 'claude_unavailable', 'claude code is not available on this engine');
+    const id = c.req.param('id');
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Refusal(400, 'bad_request', 'name the connection');
+    return c.json({ read: (await deps.claudeLimits(orgId as string, id)) !== null });
   });
 
   // By the connection's id; an app from before several AI accounts names the provider (connections.ts).

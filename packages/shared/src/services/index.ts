@@ -1198,6 +1198,14 @@ export async function disconnectLogin(engine: EngineAccess, orgId: string, provi
   await callEngine(engine, 'DELETE', `/connections/logins/${encodeURIComponent(provider)}?org=${encodeURIComponent(orgId)}`);
 }
 
+/**
+ * Asks the engine to read a Claude subscription's limits when nobody knows them yet: a tiny call on it, at most
+ * every few minutes. `read` says whether it got them; the connection's row carries them after.
+ */
+export async function readClaudeLimits(engine: EngineAccess, orgId: string, connectionId: string): Promise<{ read: boolean }> {
+  return callEngine<{ read: boolean }>(engine, 'POST', `/connections/ai/${encodeURIComponent(connectionId)}/limits`, { orgId }, ENGINE_TIMEOUT_MS.slow);
+}
+
 /** Removes one AI account and deletes its key or token from the vault. */
 export async function disconnectAi(engine: EngineAccess, orgId: string, connectionId: string): Promise<void> {
   await callEngine(engine, 'DELETE', `/connections/ai/${encodeURIComponent(connectionId)}?org=${encodeURIComponent(orgId)}`);
