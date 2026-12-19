@@ -2,7 +2,7 @@
 
 **Priority:** high — Órdago's Releaser does a whole release alone except the device QA, so every release still waits for a person's computer (Álvaro, 2026-12-16)
 **Gate:** none
-**Next:** slice 3, Órdago: first the Releaser's move ([agents-run-ci.md](../ready/agents-run-ci.md)), then its APK, accounts and instructions
+**Next:** slice 4, the proof against 0.51.0's known answer (run `d3b494ab`, started 2026-12-19), then 0.52.0 alone
 
 Decided by Álvaro, 2026-12-16: «it's not okay that the releaser agent cannot run emulator tests […] I wanted to be fully autonomous», then «ok, lets go to google cloud», with the temporary machine of «Approaches» C. It replaces, for device QA, the 2026-12-12 choice of a dispatched desktop session (`ordago-app/ordago-apps`, `docs/plans/ongoing/release-runner.md` § 5.3), which needs his PC on.
 
@@ -82,7 +82,12 @@ One VM in `ordago-agents`, resized between rounds, then deleted with its network
 0. **The numbers (done 2026-12-16, above).** One VM by hand, the emulator, an Órdago APK, one tutorial flow. Measure: create to booted, the flow's time against the desktop's (about 4 minutes), hours a whole QA pass takes, and the price from Google's calculator. Delete it. **Stop and tell Álvaro if a release would cost over 10 €, or if it is too slow to be useful.**
 1. **The machine as a service (done 2026-12-16):** the image script, create and delete in the engine, the three ways it dies, each with a test that fails without it ([architecture.md](../../architecture.md#an-android-emulator-for-a-run)). Each was also seen on a real machine, with a temporary account holding the engine's role: deleted by the run's end, by the sweep, and by Google at its limit. From the saved image: 7 to 34 s to create, and the phone ready about 41 s after the machine starts, 27 s of it reading the saved boot from a new disk. The image is 6.8 GB stored. The tick runs every 5 minutes and a silent run loses its machine at 15, so a killed run leaves none past about 20.
 2. **The tools (done 2026-12-16):** the door in the image, the MCP server in the runner, which renews the machine every 4 minutes, the networks peered with one port open, and `emulador: true` in an agent's yaml. Proven on beta by a throwaway agent on Sonnet 5.5, since deleted: in 10 minutes and 10 turns it downloaded F-Droid, installed and opened it, posted a screenshot in its chat, and made one call silent for 400 s without it being cut; the run's end deleted its machine in 2 s. Its first order failed for lacking the `appId:` line, so `hacer` now shows a whole flow as its example. Not yet seen: the deployed tick deleting the machine of a run killed half-way.
-3. **Órdago:** the APK, the accounts, the Releaser's instructions, its daily cap.
+3. **Órdago (done 2026-12-19):** the APK, the accounts, the Releaser's instructions, its daily cap.
+   - **APK:** `mobile-e2e.yml` keeps the release APK it tests as the artifact `release-apk` for 7 days, before its suite starts, on pull requests and manual runs (ordago-apps#2228). The run downloads it with `gh` (its token has Actions: read).
+   - **Accounts:** an organizer with its club and two players on DEV, its own (`scripts/lib/release-qa-logins.js`): the Auth seed creates them, the e2e reset creates their documents only when missing and sweeps what a pass left after 48 hours. Created on DEV the same day.
+   - **Instructions:** `release-qa` Part B § «On an agent's emulator» and the `beta-qa` row of `release/unattended.md` in ordago-apps; the record's `agentes/releaser/` says the phone is its. `emulator` is on in its row on beta.
+   - **Daily cap:** the platform's 6 hours a day per agent (`take_emulator`), nothing of its own.
+   - `hacer` now shows a whole flow, `appId:` first (#358).
 4. **Proof against a known answer:** it repeats the QA of 0.51.0, and its report is compared with the one on `ordago-app/ordago-apps#2176`. It must also catch the bug that QA found: on `f68238287`, after «Iniciar Torneo» the view jumps back from «Partidas» to «Parejas» (fixed by #2192; intermittent, so start several tournaments).
 5. **0.52.0 alone.** What it missed or wrongly blocked goes in a decision here, and this plan is retired.
 
