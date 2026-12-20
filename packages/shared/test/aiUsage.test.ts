@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aiPickFrom, atLimit, estimateCostUsd, freshWindow, weeklyUseScore, limitsFromEvent, limitsFromRow, limitsToRow, madridMonth, mergeLimits, spendUse, summarizeUsage, type AiUsageDay } from '../src/aiUsage';
+import { aiPickFrom, atLimit, creditPace, creditPeriod, estimateCostUsd, freshWindow, weeklyUseScore, limitsFromEvent, limitsFromRow, limitsToRow, madridMonth, mergeLimits, spendUse, summarizeUsage, type AiUsageDay } from '../src/aiUsage';
 
 // The line Claude Code 2.1.330 wrote on 2026-11-22, session id left out.
 const EVENT = {
@@ -237,5 +237,36 @@ describe('the month’s spending, for Empresa', () => {
       { model: null, value: 5 },
       { model: 'claude-opus-5-5', value: 3 },
     ]);
+  });
+});
+
+describe('a monthly credit on a key', () => {
+  // Granted 2026-12-20 at 00:14 Madrid, 2026-12-19 23:14 UTC: it renews the same time every month.
+  const RENEWS = '2026-12-19T23:14:00.000Z';
+
+  it('runs from its last renewal to its next, whichever month the stored one is', () => {
+    expect(creditPeriod(RENEWS, new Date('2026-12-25T00:00:00Z'))).toEqual({ start: new Date(RENEWS), end: new Date('2027-01-19T23:14:00Z') });
+    expect(creditPeriod(RENEWS, new Date('2027-03-01T00:00:00Z'))).toEqual({ start: new Date('2027-02-19T23:14:00Z'), end: new Date('2027-03-19T23:14:00Z') });
+    // A renewal stored ahead of now: the month before it.
+    expect(creditPeriod('2027-01-19T23:14:00Z', new Date('2026-12-25T00:00:00Z')).start).toEqual(new Date(RENEWS));
+    // At the renewal itself a new month starts.
+    expect(creditPeriod(RENEWS, new Date('2027-01-19T23:14:00Z')).start).toEqual(new Date('2027-01-19T23:14:00Z'));
+  });
+
+  it('keeps a day the month lacks at its last', () => {
+    expect(creditPeriod('2027-01-31T10:00:00Z', new Date('2027-02-15T00:00:00Z'))).toEqual({
+      start: new Date('2027-01-31T10:00:00Z'),
+      end: new Date('2027-02-28T10:00:00Z'),
+    });
+  });
+
+  it('is behind its pace while it spent less than the share of its month gone by', () => {
+    // 2026-12-19 23:14 to 2027-01-19 23:14 is 31 days; 2027-01-04 11:14 is half of it.
+    const now = new Date('2027-01-04T11:14:00Z');
+    expect(creditPace({ usd: 200, renewsAt: RENEWS, usedUsd: 50 }, now)).toEqual({ used: 0.25, budget: 0.5 });
+  });
+
+  it('refuses a renewal that is not a time', () => {
+    expect(() => creditPeriod('soon', new Date())).toThrow(/not a time/);
   });
 });

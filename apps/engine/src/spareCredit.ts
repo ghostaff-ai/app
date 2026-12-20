@@ -8,7 +8,7 @@
 // keeps a reserve for people's chats; the 5-hour window and a ceiling on the week keep extra runs from
 // pushing the subscription to a limit people would then meet.
 
-import type { Limits } from '@ghostaff/shared';
+import { type ApiCredit, creditPace, type Limits } from '@ghostaff/shared';
 import type { RunnerAgent } from './runner';
 
 const HOUR_MS = 3_600_000;
@@ -64,6 +64,20 @@ export function spareOf(limits: Limits | null | undefined, now: Date): SpareVerd
   const used = week.utilization + (age > SPARE.maxReadingAgeMs ? age / WEEK_MS : 0);
   const budget = Math.min(1, Math.max(0, 1 - (resetsAt - now.getTime()) / WEEK_MS));
   if (used >= SPARE.maxWeek) return { spare: false, why: 'week_high', used, budget };
+  if (budget - used < SPARE.margin) return { spare: false, why: 'on_pace', used, budget };
+  return { spare: true, used, budget };
+}
+
+/**
+ * Whether a key's monthly credit (own-harness.md, «The Claude Team plan's API credit») leaves spare use now: the
+ * share of its month gone by less what it spent, at least SPARE.margin, as a subscription's week. What it spent is
+ * our own count (chatStore.ts aiAccounts), so it is never stale; it misses what others spend of a shared credit,
+ * which Anthropic then refuses, and the run moves on to a subscription. No ceiling but the credit itself: what is
+ * left at the renewal is lost, and the margin keeps the last of it for people's chats.
+ */
+export function creditSpareOf(credit: ApiCredit, now: Date): SpareVerdict {
+  const { used, budget } = creditPace(credit, now);
+  if (used >= 1) return { spare: false, why: 'at_limit', used, budget };
   if (budget - used < SPARE.margin) return { spare: false, why: 'on_pace', used, budget };
   return { spare: true, used, budget };
 }

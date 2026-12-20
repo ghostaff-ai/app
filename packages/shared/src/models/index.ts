@@ -275,6 +275,8 @@ export interface Connection {
   lastUsedAt: string | null;
   /** Whether the agents use an AI account; off, it is only kept. */
   forAgents: boolean;
+  /** A monthly credit an Anthropic key carries, lost unused at its renewal (set_ai_credit); null for none. */
+  credit?: { usd: number; renewsAt: string } | null;
 }
 
 /** What the app sends the engine to connect an AI account. */

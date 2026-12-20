@@ -111,6 +111,44 @@ describe.skipIf(!url || !key)('the chat’s store, on Postgres', () => {
     expect((await chat.aiAccounts(orgId)).map((a) => a.id)).toEqual([first, second]);
   });
 
+  it('a key with a monthly credit carries what it spent since it last renewed, and goes before the subscriptions while behind its month', async () => {
+    const chat = supabaseChatStore(admin);
+    const key = randomUUID();
+    const day = 86_400_000;
+    // Renewed ten days ago, of a month: about a third of it gone.
+    const renewed = new Date(Date.now() - 10 * day);
+    check(
+      await admin.from('connections').insert({
+        id: key,
+        org_id: orgId,
+        kind: 'ai',
+        provider: 'anthropic',
+        method: 'api_key',
+        hint: 'cred',
+        connected_by_name: 'Ana',
+        for_agents: true,
+        position: 3,
+        credit_usd: 200,
+        credit_renews_at: renewed.toISOString(),
+      }),
+    );
+    const spend = (costUsd: number, at: Date) => ({ org_id: orgId, connection_id: key, source: 'chat', outcome: 'ok', cost_usd: costUsd, at: at.toISOString() });
+    try {
+      check(await admin.from('organizations').update({ ai_pick: 'most_left' }).eq('id', orgId));
+      // Spent 30 this month, and 150 the month before, which no longer counts.
+      check(await admin.from('ai_usage').insert([spend(10, new Date(Date.now() - day)), spend(20, new Date(Date.now() - 2 * day)), spend(150, new Date(renewed.getTime() - day))]));
+      const accounts = await chat.aiAccounts(orgId);
+      expect(accounts[0]).toEqual({ id: key, provider: 'anthropic', credit: { usd: 200, renewsAt: expect.any(String), usedUsd: 30 } });
+      expect(Date.parse((accounts[0] as { credit: { renewsAt: string } }).credit.renewsAt)).toBe(renewed.getTime());
+      // Ahead of its month: after the subscriptions.
+      check(await admin.from('ai_usage').insert(spend(100, new Date())));
+      expect((await chat.aiAccounts(orgId)).map((a) => a.id).at(-1)).toBe(key);
+    } finally {
+      await admin.from('connections').delete().eq('id', key);
+      check(await admin.from('organizations').update({ ai_pick: 'order' }).eq('id', orgId));
+    }
+  });
+
   it('a new account starts deactivated and is left out until activated, except for an agent given a model of OpenAI’s', async () => {
     const chat = supabaseChatStore(admin);
     const key = randomUUID();

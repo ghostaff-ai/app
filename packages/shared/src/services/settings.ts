@@ -78,6 +78,7 @@ import {
   setAgentKeys,
   listOrgSecrets,
   setAiConnectionForAgents,
+  setAiCredit,
   setAiOrder,
   setAiPick,
 } from './index';
@@ -810,6 +811,40 @@ export const SETTING_TOOLS: SettingTool[] = [
     async current(ctx, input) {
       const c = await aiAccount(ctx, input);
       return { connection_id: c.id, enabled: c.forAgents };
+    },
+  },
+  {
+    name: 'settings_ai_credit',
+    description:
+      'Propose the monthly credit an Anthropic API key carries, lost unused when it renews (such as the one a Claude Team plan grants): ' +
+      'how many dollars a month and when it renews (an ISO time; it renews the same day and time every month after). ' +
+      "With it, and the accounts picked by 'most_left', the engine spends the key at the month's pace, and agents on our own harness that fill spare credit may use it. " +
+      'Give usd and renews_at as null to say it carries none.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        connection_id: { type: 'string' },
+        usd: { type: ['number', 'null'], description: 'Dollars a month, more than 0.' },
+        renews_at: { type: ['string', 'null'], description: 'When it next renews, or last did: an ISO time such as 2026-12-20T00:14:00+01:00.' },
+      },
+      required: ['connection_id', 'usd', 'renews_at'],
+    },
+    writes: true,
+    step: 'Preparando el crédito de la cuenta de IA',
+    async describe(ctx, input) {
+      const c = await aiAccount(ctx, input);
+      return { label: `Cambiar el crédito mensual de «${aiName(c)}»`, preview: `Ahora: ${creditWords(c.credit ?? null)}\nDespués: ${creditWords(creditOf(input))}` };
+    },
+    async run(ctx, input) {
+      const c = await aiAccount(ctx, input);
+      if (c.provider !== 'anthropic') throw new SettingError('Solo una clave de Anthropic tiene crédito mensual.');
+      const credit = creditOf(input);
+      await setAiCredit(ctx.client, c.id, credit);
+      return credit ? `Guardado: ${creditWords(credit)}.` : 'Guardado: sin crédito mensual.';
+    },
+    async current(ctx, input) {
+      const c = await aiAccount(ctx, input);
+      return { connection_id: c.id, usd: c.credit?.usd ?? null, renews_at: c.credit?.renewsAt ?? null };
     },
   },
   {
@@ -1936,6 +1971,24 @@ async function aiOrder(ctx: SettingsContext, input: Record<string, unknown>) {
   return { now, next: ids.map((id) => now.find((c) => c.id === id)!) };
 }
 
+/** A credit as the tool takes it: both null for none. */
+function creditOf(input: Record<string, unknown>): { usd: number; renewsAt: string } | null {
+  const usd = input.usd;
+  const at = input.renews_at;
+  if (usd === null && at === null) return null;
+  if (typeof usd !== 'number' || !Number.isFinite(usd) || usd <= 0 || usd > 100000) throw new SettingError('usd tiene que ser un número de dólares, más de 0 y hasta 100000, o null.');
+  if (typeof at !== 'string' || !Number.isFinite(Date.parse(at))) throw new SettingError('renews_at tiene que ser una fecha y hora ISO, o null.');
+  return { usd: Math.round(usd * 100) / 100, renewsAt: new Date(at).toISOString() };
+}
+
+function creditWords(c: { usd: number; renewsAt: string } | null): string {
+  if (!c) return 'sin crédito mensual';
+  const at = new Date(c.renewsAt);
+  const day = at.toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric' });
+  const time = at.toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit' });
+  return `${c.usd} $ al mes, se renueva el día ${day} de cada mes a las ${time}`;
+}
+
 function enabledOf(input: Record<string, unknown>): boolean {
   if (typeof input.enabled !== 'boolean') throw new SettingError('enabled tiene que ser true o false.');
   return input.enabled;
@@ -2054,6 +2107,8 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   set_ai_order: { reach: 'agent', tool: 'settings_ai_order' },
   set_ai_pick: { reach: 'agent', tool: 'settings_ai_pick' },
   set_ai_connection_for_agents: { reach: 'agent', tool: 'settings_ai_account_for_agents' },
+  set_ai_credit: { reach: 'agent', tool: 'settings_ai_credit' },
+  ai_credit_spent: { reach: 'not_a_setting' },
   rename_ai_connection: { reach: 'agent', tool: 'settings_rename_ai_account' },
   rename_organization: { reach: 'agent', tool: 'settings_rename_organization' },
   set_organization_logo: { reach: 'agent', tool: 'settings_set_logo' },
