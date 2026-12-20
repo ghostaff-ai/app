@@ -44,7 +44,7 @@ import { log, nameOnly } from './log';
 import { readPlanBlock } from './planTools';
 import { runToolsLine, waitsFor } from './runTools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, type MemoryPlace, readOwnMemory, runMemoryLines } from './memory';
-import { type NoSpare, SPARE, type SpareStore, spareOf } from './spareCredit';
+import { creditSpareOf, type NoSpare, SPARE, type SpareStore, spareOf } from './spareCredit';
 import { autonomyLines, readLevels, resumedAutonomyLines } from './autonomy';
 import { decisionLine } from './decisionAsks';
 import type { AnsweredInRecord, RunWakeStore } from './decisionWakes';
@@ -496,7 +496,7 @@ class RunnerFailure extends Error {
  * again once REFUSED_RETRY_MS has passed. Claude Code takes only subscriptions.
  * An agent in our harness's trial (`trialAgents`) also takes a key, in the same
  * order, when its maker is the one of the agent's model. `chosen` goes before the others unless it is at a limit:
- * the subscription an extra run was started to use up. Without any, why, said to people.
+ * the subscription, or the key with a monthly credit, an extra run was started to use up. Without any, why, said to people.
  */
 export async function pickAccount(
   chat: ChatDeps,
@@ -509,7 +509,7 @@ export async function pickAccount(
   const maker = model ? (isOpenAiModel(model) ? 'openai' : 'anthropic') : null;
   let refused = false;
   const all = await chat.chat.aiAccounts(orgId);
-  const first = all.filter((a) => a.id === chosen && a.provider === 'claude' && !a.limited);
+  const first = all.filter((a) => a.id === chosen && (a.provider === 'claude' || a.provider === maker) && !a.limited);
   for (const a of [...first, ...all.filter((x) => !first.includes(x))]) {
     if (a.provider === 'vertex' || (a.provider !== 'claude' && a.provider !== maker)) continue;
     if (a.refused) {
@@ -826,7 +826,7 @@ async function fillHeld(chat: ChatDeps, runner: RunnerDeps, spare: SpareStore, a
   const changed = await spare.fillsChanged(a.id, madridWeekStart(now), SPARE.maxFruitless);
   if (changed.length >= SPARE.maxFruitless && !changed.includes(true)) return { held: 'no_change' };
   if (a.schedule && firedBetween(a.schedule, now, new Date(now.getTime() + SPARE.quietBeforeFireMs))) return { held: 'fire_soon' };
-  const account = await spareAccount(chat, runner, spare, a.orgId, now);
+  const account = await spareAccount(chat, runner, spare, a, now);
   if ('held' in account) return account;
   if (!(await runner.record(a.orgId))) return { held: 'no_record' };
   const ci = await ciHold(runner, a);
@@ -836,21 +836,25 @@ async function fillHeld(chat: ChatDeps, runner: RunnerDeps, spare: SpareStore, a
 
 /**
  * The organisation's subscription with the most spare weekly use, or why none has any (the first one's reason). Every
- * one counts, not only the one the owner's order would use: one further down loses its week just the same. A key has
- * no week to use up: what it spends is money.
+ * one counts, not only the one the owner's order would use: one further down loses its week just the same. A key
+ * spends money, so only one with a monthly credit that would be lost unused counts (creditSpareOf), and only for an
+ * agent that may work on a key (pickAccount: in our harness's trial, with a model of Anthropic's).
  */
 async function spareAccount(
   chat: ChatDeps,
   runner: RunnerDeps,
   spare: SpareStore,
-  orgId: string,
+  agent: RunnerAgent,
   now: Date,
 ): Promise<{ held: NoSpare | 'no_subscription' } | { connectionId: string; used: number; budget: number }> {
+  const orgId = agent.orgId;
+  const onKey = !!runner.trialAgents?.has(agent.id) && !isOpenAiModel(agent.model);
   let held: NoSpare | null = null;
   let best: { connectionId: string; used: number; budget: number } | null = null;
   for (const a of await chat.chat.aiAccounts(orgId)) {
-    if (a.provider !== 'claude' || a.refused || !(await readAiSecret(runner.vault, orgId, a))) continue;
-    const v = spareOf(await spare.connectionLimits(a.id), now);
+    const credit = a.provider === 'anthropic' && onKey ? a.credit : undefined;
+    if ((a.provider !== 'claude' && !credit) || a.refused || !(await readAiSecret(runner.vault, orgId, a))) continue;
+    const v = credit ? creditSpareOf(credit, now) : spareOf(await spare.connectionLimits(a.id), now);
     if (!v.spare) held ??= v.why;
     else if (!best || v.budget - v.used > best.budget - best.used) best = { connectionId: a.id, used: v.used, budget: v.budget };
   }

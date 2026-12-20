@@ -132,6 +132,10 @@ function setup(
     now?: Date;
     cloud?: boolean | 'not_ready';
     vertexProject?: string;
+    /** A monthly credit the organisation's key carries (spareCredit.ts creditSpareOf). */
+    keyCredit?: { usd: number; renewsAt: string; usedUsd: number };
+    /** The key after the subscriptions in the owner's order. */
+    keyLast?: boolean;
     /** How many runs the CI queue has, or that it cannot be read; absent, the engine cannot read any. */
     ciQueued?: number | 'unreadable';
     /** The check of a run going misses it (a race): only the database's insert holds. */
@@ -232,11 +236,13 @@ function setup(
     // As orderAccounts: one at a limit that has not reset goes last, and after it one Anthropic refused lately.
     aiAccounts: async (orgId) => {
       const rank = (id: string) => (refusedNow(id) ? 2 : atLimit(limits.get(id), now) ? 1 : 0);
+      const key = orgId === ORG ? [{ id: 'key-1', provider: 'anthropic' as const, ...(opts.keyCredit ? { credit: opts.keyCredit } : {}) }] : [];
       return [
-        ...(orgId === ORG ? [{ id: 'key-1', provider: 'anthropic' as const }] : []),
+        ...(opts.keyLast ? [] : key),
         ...(orgId === ORG && opts.vertexProject ? [{ id: 'vx-1', provider: 'vertex' as const, project: opts.vertexProject, region: 'europe-west1' }] : []),
         { id: subscriptionOf(orgId), provider: 'claude' as const },
         ...(orgId === ORG ? spares.map((id) => ({ id, provider: 'claude' as const })) : []),
+        ...(opts.keyLast ? key : []),
       ]
         .sort((a, b) => rank(a.id) - rank(b.id))
         .map((a) => (refusedNow(a.id) ? { ...a, refused: true as const } : atLimit(limits.get(a.id), now) ? { ...a, limited: true as const } : a));
@@ -2755,6 +2761,38 @@ describe('extra runs from spare weekly use', () => {
     t.agents.set(LEGAL, spec(legal, { schedule: '0 12 * * *', lastScheduledAt: '2026-12-06T11:00:00.000Z' }));
     expect(await tick('2026-12-07T10:31:00Z')).toBe(0); // 11:31 in Madrid
     expect(await tick('2026-12-07T10:29:00Z')).toBe(1);
+  });
+
+  describe('on a key with a monthly credit (own-harness.md, «The Claude Team plan\'s API credit»)', () => {
+    // A month from 2026-11-20 10:00 to 2026-12-20 10:00: 17 of 30 days gone by NOW.
+    const credit = (usedUsd: number) => ({ usd: 200, renewsAt: '2026-11-20T10:00:00Z', usedUsd });
+    const onKey = (usedUsd: number | null, trial = [LEGAL]) => {
+      // Listed after the subscription: the extra run still works on the key it was started to spend.
+      const t = setup({ now: NOW, keyLast: true, ...(usedUsd === null ? {} : { keyCredit: credit(usedUsd) }) });
+      Object.assign(t.jobDeps.runner!, { trialAgents: new Set(trial) });
+      void t.vault.put(aiSecretName(ORG, 'key-1'), 'sk-ant-api-org1', {});
+      t.limits.set(t.subscriptionOf(ORG), week(0.7)); // the subscription on pace
+      return t;
+    };
+
+    it('an agent in our harness’s trial works on it while it is behind its month', async () => {
+      const t = onKey(20);
+      expect(await startFills(t.chatDeps, t.jobDeps, spareStore(t, [LEGAL]))).toBe(1);
+      const env = t.launched[0]!.env;
+      expect(t.runs.get(env.GHOSTAFF_RUN!)).toMatchObject({ origin: 'fill', connectionId: 'key-1' });
+      const s = (await (await t.fetchSpec(env.GHOSTAFF_RUN!, env.GHOSTAFF_NONCE!)).json()) as { ai?: unknown; claudeToken?: string };
+      expect(s.ai).toEqual({ provider: 'anthropic', key: 'sk-ant-api-org1' });
+      expect(s).not.toHaveProperty('claudeToken');
+    });
+
+    it('none on its pace, none on a key without a credit, and none for an agent that only works on subscriptions', async () => {
+      const t1 = onKey(110);
+      expect(await startFills(t1.chatDeps, t1.jobDeps, spareStore(t1, [LEGAL]))).toBe(0);
+      const t2 = onKey(null);
+      expect(await startFills(t2.chatDeps, t2.jobDeps, spareStore(t2, [LEGAL]))).toBe(0);
+      const t3 = onKey(20, [DIRECCION]);
+      expect(await startFills(t3.chatDeps, t3.jobDeps, spareStore(t3, [LEGAL]))).toBe(0);
+    });
   });
 
   it('held by the CI its pull requests share, as its timetable is', async () => {

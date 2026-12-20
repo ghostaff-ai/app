@@ -593,6 +593,47 @@ describe('whether the agents use an AI account', () => {
   });
 });
 
+describe('the monthly credit a key carries (own-harness.md)', () => {
+  const tool = SETTING_TOOLS.find((t) => t.name === 'settings_ai_credit')!;
+  const key = '20000000-0000-4000-8000-000000000002';
+  const sub = '20000000-0000-4000-8000-000000000003';
+  const calls: unknown[] = [];
+  const rows = [
+    { id: key, org_id: 'o', kind: 'ai', provider: 'anthropic', method: 'api_key', hint: '1234', status: 'ok', position: 1, label: 'Team', for_agents: true, credit_usd: null, credit_renews_at: null },
+    { id: sub, org_id: 'o', kind: 'ai', provider: 'claude', method: 'subscription', hint: 'x', status: 'ok', position: 2, label: 'Plan', for_agents: true },
+  ];
+  const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data: rows, error: null }) };
+  const client = { from: () => q, rpc: async (...a: unknown[]) => (calls.push(a), { data: null, error: null }) } as unknown as SupabaseClient;
+  const ctx = { client, orgId: 'o', agentId: 'a' } as SettingsContext;
+
+  it('is proposed by the main agent and approved by an owner; the engine’s sum is no setting', () => {
+    expect(DATABASE_FUNCTIONS.set_ai_credit).toEqual({ reach: 'agent', tool: 'settings_ai_credit' });
+    expect(DATABASE_FUNCTIONS.ai_credit_spent).toEqual({ reach: 'not_a_setting' });
+    expect(tool.writes).toBe(true);
+  });
+
+  it('shows it now and after in Madrid time, and sets it through the function the screen calls', async () => {
+    const input = { connection_id: key, usd: 200, renews_at: '2026-12-20T00:14:00+01:00' };
+    expect(await tool.describe!(ctx, input)).toEqual({
+      label: 'Cambiar el crédito mensual de «Team»',
+      preview: 'Ahora: sin crédito mensual\nDespués: 200 $ al mes, se renueva el día 20 de cada mes a las 00:14',
+    });
+    await tool.run(ctx, input);
+    await tool.run(ctx, { connection_id: key, usd: null, renews_at: null });
+    expect(calls).toEqual([
+      ['set_ai_credit', { target: key, usd: 200, renews_at: '2026-12-19T23:14:00.000Z' }],
+      ['set_ai_credit', { target: key, usd: null, renews_at: null }],
+    ]);
+  });
+
+  it('refuses half a credit, nothing, a time that is not one, and a subscription', async () => {
+    await expect(tool.run(ctx, { connection_id: key, usd: 200, renews_at: null })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.run(ctx, { connection_id: key, usd: 0, renews_at: '2026-12-20T00:14:00+01:00' })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.run(ctx, { connection_id: key, usd: 200, renews_at: 'el 20' })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.run(ctx, { connection_id: sub, usd: 200, renews_at: '2026-12-20T00:14:00+01:00' })).rejects.toBeInstanceOf(SettingError);
+  });
+});
+
 describe('how the AI accounts are picked (multiple-ai-accounts.md, decision 2)', () => {
   const tool = SETTING_TOOLS.find((t) => t.name === 'settings_ai_pick')!;
   const ctxWith = (aiPick: unknown) => {

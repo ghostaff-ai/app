@@ -920,6 +920,8 @@ interface ConnectionRow {
   last_used_at?: string | null;
   agent_id?: string | null;
   for_agents?: boolean;
+  credit_usd?: number | string | null;
+  credit_renews_at?: string | null;
 }
 
 export function connectionFromRow(r: ConnectionRow): Connection {
@@ -942,11 +944,12 @@ export function connectionFromRow(r: ConnectionRow): Connection {
     lastUsedAt: r.last_used_at ?? null,
     agentId: r.agent_id ?? null,
     forAgents: r.for_agents ?? true,
+    credit: r.credit_usd != null && r.credit_renews_at ? { usd: Number(r.credit_usd), renewsAt: r.credit_renews_at } : null,
   };
 }
 
 export const CONNECTION_COLUMNS =
-  'id, org_id, kind, provider, method, hint, settings, status, status_reason, checked_at, connected_by_name, updated_at, position, label, limits, last_used_at, agent_id, for_agents';
+  'id, org_id, kind, provider, method, hint, settings, status, status_reason, checked_at, connected_by_name, updated_at, position, label, limits, last_used_at, agent_id, for_agents, credit_usd, credit_renews_at';
 
 /** The organisation's connections. Every member sees them; only owners change them. */
 export async function listConnections(client: SupabaseClient, orgId: string): Promise<Connection[]> {
@@ -983,6 +986,12 @@ export async function setAiPick(client: SupabaseClient, orgId: string, pick: AiP
 /** Whether the agents use an AI account; off, it is only kept. Owners only. */
 export async function setAiConnectionForAgents(client: SupabaseClient, connectionId: string, enabled: boolean): Promise<void> {
   const { error } = await client.rpc('set_ai_connection_for_agents', { target: connectionId, enabled });
+  if (error) throw error;
+}
+
+/** The monthly credit an Anthropic key carries, or none (null). Owners only. */
+export async function setAiCredit(client: SupabaseClient, connectionId: string, credit: { usd: number; renewsAt: string } | null): Promise<void> {
+  const { error } = await client.rpc('set_ai_credit', { target: connectionId, usd: credit?.usd ?? null, renews_at: credit?.renewsAt ?? null });
   if (error) throw error;
 }
 

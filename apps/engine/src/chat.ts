@@ -19,7 +19,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { AiFailure, type Effort, type FailureKind, failureKind, type ModelTurn } from '@ghostaff/harness';
 import { type AgentGhost, atLimit, type ChatMessage, interviewProgress, isDocumentPart, isForwardPart, isVoicePart, type Limits, MAIN_AGENT_NAME, messageText, type OrganizationKind, splitMentions, type TokenUsage } from '@ghostaff/shared';
 import type { AccountAskPart, ActionPart, BlocksPart, DecisionPart, EditableField, GuidePart, KeyAskPart, QuickRepliesPart, SourcesPart, WayInPart } from '@ghostaff/shared';
-import { type CheckInKey, type StepItem, stepDetail, type TeamDuty, tookStep, WRITING_STEP } from '@ghostaff/shared';
+import { type ApiCredit, type CheckInKey, type StepItem, stepDetail, type TeamDuty, tookStep, WRITING_STEP } from '@ghostaff/shared';
 import { checkInLine } from './checkIns';
 import { type AgentHealth, checkProposal, dutyLine, type TeamReport, type TeamStore, unearnedRaise } from './teamReview';
 import { wayTools, type WaysInStore, WAYS_LINE } from './waysIn';
@@ -117,7 +117,8 @@ function placeIn(thread: ChatThreadHead, who: ChatAgent, threadAgent: ChatAgent 
  * not reset, so it comes after the free ones.
  */
 export type AiAccount = (
-  | { id: string; provider: 'anthropic' }
+  /** `credit`: a monthly credit it carries, with what it spent this month by our own count (chatStore.ts aiAccounts). */
+  | { id: string; provider: 'anthropic'; credit?: ApiCredit }
   | { id: string; provider: 'openai' }
   | { id: string; provider: 'vertex'; project: string; region: string }
   /** A Claude subscription, through Claude Code. */

@@ -302,3 +302,40 @@ export function spendUse(rows: readonly AiUsageDay[], month: string | null): Spe
     unpriced,
   };
 }
+
+/**
+ * A monthly credit on an API key that is lost unused at its renewal, such as the one a Claude Team plan grants
+ * (own-harness.md, «The Claude Team plan's API credit»): `usd` a month, renewed at `renewsAt` and the same day
+ * and time of every month after (UTC; a day the month lacks is its last). Our own count of what the key spent is
+ * `usedUsd`; it misses what other users of the same credit spend.
+ */
+export interface ApiCredit {
+  usd: number;
+  renewsAt: string;
+  usedUsd: number;
+}
+
+/** `at` moved by whole months, UTC, the day kept or the month's last. */
+function addMonths(at: Date, months: number): Date {
+  const y = at.getUTCFullYear();
+  const m = at.getUTCMonth() + months;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(at.getUTCDate(), last), at.getUTCHours(), at.getUTCMinutes(), at.getUTCSeconds()));
+}
+
+/** The month of a credit `now` falls in: from its last renewal to its next. */
+export function creditPeriod(renewsAt: string, now: Date): { start: Date; end: Date } {
+  const anchor = new Date(renewsAt);
+  if (!Number.isFinite(anchor.getTime())) throw new Error(`a credit's renewal is not a time: ${renewsAt}`);
+  let k = (now.getUTCFullYear() - anchor.getUTCFullYear()) * 12 + (now.getUTCMonth() - anchor.getUTCMonth());
+  while (addMonths(anchor, k).getTime() > now.getTime()) k -= 1;
+  while (addMonths(anchor, k + 1).getTime() <= now.getTime()) k += 1;
+  return { start: addMonths(anchor, k), end: addMonths(anchor, k + 1) };
+}
+
+/** How a credit stands now, as shares of it: `used`, what it spent; `budget`, how much of its month has gone by. */
+export function creditPace(credit: ApiCredit, now: Date): { used: number; budget: number } {
+  const { start, end } = creditPeriod(credit.renewsAt, now);
+  const budget = (now.getTime() - start.getTime()) / (end.getTime() - start.getTime());
+  return { used: credit.usd > 0 ? credit.usedUsd / credit.usd : 1, budget };
+}

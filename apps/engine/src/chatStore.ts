@@ -7,7 +7,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { AnthropicVertex } from '@anthropic-ai/vertex-sdk';
 import OpenAI from 'openai';
 import { anthropicMaker, isOpenAiModel, openaiMaker } from '@ghostaff/harness';
-import { type AiPick, aiPickFrom, atLimit, type ChatMessage, estimateCostUsd, limitsFromRow, limitsToRow, mergeLimits, type TokenUsage, type StepItem, weeklyUseScore } from '@ghostaff/shared';
+import { type AiPick, type ApiCredit, aiPickFrom, atLimit, creditPace, creditPeriod, type ChatMessage, estimateCostUsd, limitsFromRow, limitsToRow, mergeLimits, type TokenUsage, type StepItem, weeklyUseScore } from '@ghostaff/shared';
 import { MESSAGE_COLUMNS, messageFromRow } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CloudAccountNotReady } from './cloudAccounts';
@@ -250,7 +250,11 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
       return check(await admin.rpc('agent_chat', { target_agent: agentId })) as string;
     },
     async aiAccounts(orgId, model): Promise<AiAccount[]> {
-      const accounts = admin.from('connections').select('id, provider, settings, limits, status_reason, checked_at').eq('org_id', orgId).eq('kind', 'ai');
+      const accounts = admin
+        .from('connections')
+        .select('id, provider, settings, limits, status_reason, checked_at, credit_usd, credit_renews_at')
+        .eq('org_id', orgId)
+        .eq('kind', 'ai');
       const [rows, org] = await Promise.all([
         (isOpenAiModel(model) ? accounts.eq('provider', 'openai') : accounts.eq('for_agents', true))
           .order('position')
@@ -258,7 +262,16 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
           .then(check),
         admin.from('organizations').select('ai_pick').eq('id', orgId).maybeSingle().then(check),
       ]);
-      return orderAccounts(rows ?? [], new Date(), aiPickFrom((org as { ai_pick?: unknown } | null)?.ai_pick));
+      const now = new Date();
+      const withCredit = await Promise.all(
+        ((rows ?? []) as AccountRow[]).map(async (r) => {
+          if (r.credit_usd == null || !r.credit_renews_at) return r;
+          const { start } = creditPeriod(r.credit_renews_at, now);
+          const spent = check(await admin.rpc('ai_credit_spent', { target: r.id, since: start.toISOString() })) as number | string | null;
+          return { ...r, credit: { usd: Number(r.credit_usd), renewsAt: r.credit_renews_at, usedUsd: Number(spent ?? 0) } };
+        }),
+      );
+      return orderAccounts(withCredit, now, aiPickFrom((org as { ai_pick?: unknown } | null)?.ai_pick));
     },
     async recordAiUse(use) {
       check(
@@ -313,17 +326,28 @@ export function refusedLately(row: { status_reason?: string | null; checked_at?:
  * within each of those groups the Claude subscriptions come first, the one with
  * the most weekly use to lose at its reset first (weeklyUseScore), and then the
  * keys and Google Cloud, which cost per use, in the owner's order. One the owner lists above every
- * subscription goes before them: a credit that would expire unused. Ties keep the owner's order.
+ * subscription goes before them: a credit that would expire unused. So does a key with a monthly credit
+ * (`credit`) while it is behind its month's pace (creditPace: less spent than the share of the month gone by),
+ * the furthest behind first; on pace or spent, it waits after the subscriptions. Ties keep the owner's order.
  */
+/** A row of `connections` as the engine orders accounts from it; `credit` with what it spent this month added. */
+interface AccountRow {
+  id: string;
+  provider: string;
+  settings: { project?: string; region?: string } | null;
+  limits?: unknown;
+  status_reason?: string | null;
+  checked_at?: string | null;
+  credit_usd?: number | string | null;
+  credit_renews_at?: string | null;
+  credit?: ApiCredit;
+}
+
+/** The score of a key whose monthly credit is behind its month's pace: before every subscription, the furthest behind first. */
+const CREDIT_BEHIND = 1e9;
+
 export function orderAccounts(
-  rows: {
-    id: string;
-    provider: string;
-    settings: { project?: string; region?: string } | null;
-    limits?: unknown;
-    status_reason?: string | null;
-    checked_at?: string | null;
-  }[],
+  rows: AccountRow[],
   now: Date = new Date(),
   pick: AiPick = 'order',
 ): AiAccount[] {
@@ -335,16 +359,25 @@ export function orderAccounts(
     const limits = limitsFromRow(r.limits);
     const rank = refused ? 2 : atLimit(limits, now) ? 1 : 0;
     // Only subscriptions have a weekly limit to spend; the others go after them (-1), or before if listed so.
-    const score = pick === 'order' ? 0 : r.provider === 'claude' ? weeklyUseScore(limits, now) : aboveSubscriptions ? Number.MAX_VALUE : -1;
+    const score = pick === 'order' ? 0 : r.provider === 'claude' ? weeklyUseScore(limits, now) : aboveSubscriptions ? Number.MAX_VALUE : creditScore(r, now);
     const marked = refused ? { refused: true as const } : rank === 1 ? { limited: true as const } : {};
     if (r.provider === 'vertex' && r.settings?.project && r.settings.region) {
       usable.push({ account: { id: r.id, provider: 'vertex', project: r.settings.project, region: r.settings.region, ...marked }, rank, score });
-    } else if (r.provider === 'claude' || r.provider === 'anthropic' || r.provider === 'openai') {
+    } else if (r.provider === 'anthropic') {
+      usable.push({ account: { id: r.id, provider: 'anthropic', ...(r.credit ? { credit: r.credit } : {}), ...marked }, rank, score });
+    } else if (r.provider === 'claude' || r.provider === 'openai') {
       usable.push({ account: { id: r.id, provider: r.provider, ...marked }, rank, score });
     }
   }
   // A stable sort: the owner's order within each rank and score.
   return usable.sort((a, b) => a.rank - b.rank || b.score - a.score).map((u) => u.account);
+}
+
+/** A key's place under `most_left` when the owner did not list it above the subscriptions: see orderAccounts. */
+function creditScore(r: AccountRow, now: Date): number {
+  if (r.provider !== 'anthropic' || !r.credit) return -1;
+  const { used, budget } = creditPace(r.credit, now);
+  return used < 1 && budget > used ? CREDIT_BEHIND + (budget - used) : -1;
 }
 
 /** What tokens cost on an account: list price for a key or Google Cloud; nothing per token on a subscription. */

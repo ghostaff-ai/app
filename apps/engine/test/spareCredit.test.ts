@@ -1,6 +1,6 @@
 import type { Limits } from '@ghostaff/shared';
 import { describe, expect, it } from 'vitest';
-import { SPARE, spareOf } from '../src/spareCredit';
+import { creditSpareOf, SPARE, spareOf } from '../src/spareCredit';
 
 // 2026-12-07 10:00 UTC, with a week that resets on 2026-12-09 at 05:00: 43 of its 168 hours left,
 // so 125/168 = 0.744 of it gone by, the budget so far.
@@ -78,5 +78,25 @@ describe('spare weekly use: the week spent evenly, day by day', () => {
     expect(spareOf(old, new Date('2026-12-10T15:00:00Z'))).toMatchObject({ spare: true, used: 0 }); // 34 h: 0.202
     // Weeks later, by the week then going.
     expect(spareOf(old, new Date('2026-12-16T06:00:00Z'))).toMatchObject({ spare: false, why: 'new_week' });
+  });
+});
+
+describe('spare monthly credit on a key: the month spent evenly', () => {
+  // 2026-12-07 10:00 UTC in a month from 2026-11-20 10:00 to 2026-12-20 10:00: 17 of 30 days gone.
+  const credit = (usedUsd: number) => ({ usd: 200, renewsAt: '2026-11-20T10:00:00Z', usedUsd });
+  const gone = 17 / 30;
+
+  it('spares what the month has gone by and the key has not spent, past the margin', () => {
+    const v = creditSpareOf(credit(40), NOW);
+    expect(v).toMatchObject({ spare: true, used: 0.2 });
+    expect(v.budget).toBeCloseTo(gone, 5);
+  });
+
+  it('keeps the margin, and stops once the credit is spent, with no ceiling below it', () => {
+    expect(creditSpareOf(credit(200 * (gone - SPARE.margin) + 1), NOW)).toMatchObject({ spare: false, why: 'on_pace' });
+    expect(creditSpareOf(credit(200 * (gone - SPARE.margin) - 1), NOW).spare).toBe(true);
+    expect(creditSpareOf(credit(200), NOW)).toMatchObject({ spare: false, why: 'at_limit' });
+    // An hour before it renews, 85% spent: spare, where a subscription's week would stop there.
+    expect(creditSpareOf({ usd: 200, renewsAt: '2026-11-07T11:00:00Z', usedUsd: 170 }, NOW).spare).toBe(true);
   });
 });

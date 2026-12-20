@@ -520,6 +520,22 @@ describe("the order the organisation's AI accounts are tried in", () => {
       const reset = [row('s1', 'claude', atFive('2026-11-22T11:00:00Z')), row('k', 'anthropic'), row('s2', 'claude', week(0.5, '2026-11-25T12:00:00Z'))];
       expect(orderAccounts(reset, now, 'most_left').map((a) => a.id)).toEqual(['s1', 's2', 'k']);
     });
+    it('puts a key with a monthly credit before the subscriptions while it is behind its month’s pace, and after them once on pace or spent', () => {
+      // now is 2026-11-22 12:00 UTC; this credit renewed on 2026-11-07 12:00 and renews on 2026-12-07 12:00: half its month gone.
+      const credit = (usedUsd: number) => ({ ...row('k', 'anthropic'), credit: { usd: 200, renewsAt: '2026-11-07T12:00:00Z', usedUsd } });
+      const subs = [row('s1', 'claude', week(0.9, '2026-11-22T14:00:00Z'))];
+      expect(orderAccounts([...subs, credit(40)], now, 'most_left')).toEqual([
+        { id: 'k', provider: 'anthropic', credit: { usd: 200, renewsAt: '2026-11-07T12:00:00Z', usedUsd: 40 } },
+        { id: 's1', provider: 'claude' },
+      ]);
+      expect(orderAccounts([...subs, credit(120)], now, 'most_left').map((a) => a.id)).toEqual(['s1', 'k']);
+      expect(orderAccounts([...subs, credit(200)], now, 'most_left').map((a) => a.id)).toEqual(['s1', 'k']);
+      // The furthest behind first; a key without a credit still after the subscriptions; the owner's order untouched.
+      const other = { ...row('k2', 'anthropic'), credit: { usd: 100, renewsAt: '2026-11-07T12:00:00Z', usedUsd: 0 } };
+      expect(orderAccounts([row('k0', 'anthropic'), ...subs, credit(40), other], now, 'most_left').map((a) => a.id)).toEqual(['k0', 'k2', 'k', 's1']);
+      expect(orderAccounts([...subs, row('k0', 'anthropic'), credit(40)], now, 'most_left').map((a) => a.id)).toEqual(['k', 's1', 'k0']);
+      expect(orderAccounts([...subs, credit(40)], now, 'order').map((a) => a.id)).toEqual(['s1', 'k']);
+    });
   });
 
   it('a subscription costs nothing per token; a key or Google Cloud at list price', () => {
