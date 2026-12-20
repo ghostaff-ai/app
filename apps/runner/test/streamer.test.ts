@@ -405,6 +405,49 @@ describe('startStreamer', () => {
     expect(cdp.calls.length).toBe(before);
   });
 
+  it('stop ends even when the page never answers an input', async () => {
+    const { cdp, link, streamer } = await started();
+    const send = cdp.send.bind(cdp);
+    cdp.send = (method, params, sessionId) => (method === 'Input.insertText' ? new Promise(() => {}) : send(method, params, sessionId));
+    link.emit('input', { kind: 'text', text: 'a' });
+    await vi.advanceTimersByTimeAsync(0);
+
+    let done = false;
+    const stopping = streamer.stop().then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await stopping;
+    expect(cdp.calls.slice(-4).map((c) => c.method)).toEqual([
+      'Page.stopScreencast',
+      'Emulation.clearDeviceMetricsOverride',
+      'Emulation.setTouchEmulationEnabled',
+      'Target.detachFromTarget',
+    ]);
+  });
+
+  it('stop still detaches when one of its own calls never answers, and says which', async () => {
+    const { cdp, streamer } = await started();
+    const send = cdp.send.bind(cdp);
+    cdp.send = (method, params, sessionId) => {
+      if (method === 'Page.stopScreencast') {
+        cdp.calls.push({ method, params, sessionId });
+        return new Promise(() => {});
+      }
+      return send(method, params, sessionId);
+    };
+    const stopping = streamer.stop();
+    const failed = expect(stopping).rejects.toThrow(/^Page\.stopScreencast: no answer within 2000 ms/);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await failed;
+    expect(cdp.calls.slice(-4).map((c) => c.method)).toEqual([
+      'Page.stopScreencast',
+      'Emulation.clearDeviceMetricsOverride',
+      'Emulation.setTouchEmulationEnabled',
+      'Target.detachFromTarget',
+    ]);
+  });
+
   it('stop lifts a press still held', async () => {
     const { cdp, link, streamer } = await started();
     link.emit('input', { kind: 'press', x: 50, y: 60 });

@@ -16,6 +16,11 @@ const JPEG_QUALITY = 60;
 /** The screencast's largest frame, per CSS pixel of the phone (plan's call: a 3× phone gets 2×). */
 const FRAME_SCALE = 2;
 const MAX_TOUCH_POINTS = 5;
+/**
+ * How long `stop` waits for the input in play, and for each of its own calls. A call that waits on the page's main
+ * thread (a touch, the focus check) never settles while the page hangs; `stop` ends every hand-off, so it is bounded.
+ */
+const STOP_WAIT_MS = 2_000;
 
 const KEYS: Record<Extract<InputMessage, { kind: 'key' }>['key'], { code: number; text?: string }> = {
   Enter: { code: 13, text: '\r' },
@@ -241,7 +246,7 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
         offFrame();
         if (tick) clearTimeout(tick);
         liftPress?.();
-        await queue;
+        await withinTime(queue, STOP_WAIT_MS).catch(() => {});
         const failures: unknown[] = [];
         for (const [method, params, session] of [
           ['Page.stopScreencast', {}, sessionId],
@@ -249,13 +254,22 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
           ['Emulation.setTouchEmulationEnabled', { enabled: false }, sessionId],
           ['Target.detachFromTarget', { sessionId }, undefined],
         ] as const) {
-          await cdp.send(method, params, session).catch((e: unknown) => failures.push(e));
+          await withinTime(cdp.send(method, params, session), STOP_WAIT_MS, method).catch((e: unknown) => failures.push(e));
         }
         if (failures.length) throw failures[0];
       })();
       return stopping;
     },
   };
+}
+
+/** `work`, or a rejection naming `what` once `ms` have passed without it settling. */
+function withinTime<T>(work: Promise<T>, ms: number, what = 'the input in play'): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what}: no answer within ${ms} ms`)), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 function isHello(v: unknown): v is HelloMessage {
