@@ -11,6 +11,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AGENT_OR_SKILL } from '../agentShape';
+import { type AgentAppearance, APPEARANCE_SLOTS, appearanceWords, partsOfSlot } from '../appearance';
 import { AI_PICKS, type AiPick, aiPickFrom } from '../aiUsage';
 import { type AgentAutonomy, AUTONOMY_LEVELS, AUTONOMY_NAMES, type AutonomyLevel } from '../autonomy';
 import { ACCOUNT_PROVIDERS, type AccountProvider, connectorFor, grantedByDefault } from '../connectors';
@@ -66,6 +67,7 @@ import {
   setAgentAccess,
   setAgentAccounts,
   setAgentFillsSpare,
+  setAgentAppearance,
   setAgentReportsTo,
   setAgentReportsToAgent,
   setAgentSchedule,
@@ -281,6 +283,7 @@ export const SETTING_TOOLS: SettingTool[] = [
           name: a.name,
           department: a.department,
           ghost: a.ghost,
+          appearance: a.appearance,
           job: a.description,
           you: a.id === ctx.agentId,
           runs: a.runner === 'chat' ? 'chat_only' : 'own_runner',
@@ -316,6 +319,7 @@ export const SETTING_TOOLS: SettingTool[] = [
         open_invitations: invitations?.map((i) => ({ id: i.id, email: i.email, role: i.role })) ?? 'only owners see them',
         routines: routines.map((r) => routineForModel(r, agents.find((a) => a.id === r.agentId)?.name)),
         ghosts: AGENT_GHOSTS,
+        ghost_parts: Object.fromEntries(APPEARANCE_SLOTS.map((slot) => [slot, partsOfSlot(slot)])),
         departments: DEPARTMENTS,
       });
     },
@@ -534,6 +538,43 @@ export const SETTING_TOOLS: SettingTool[] = [
     async current(ctx, input) {
       const agent = await agentOf(ctx, uuid(input, 'agent_id'));
       return { agent_id: agent.id, fills: agent.fillsSpare === true };
+    },
+  },
+  {
+    name: 'settings_agent_appearance',
+    description:
+      "Propose how an agent's ghost is dressed: the base ghost with at most one part in each slot (ghost_parts in settings_read gives the slots and their parts). " +
+      'Give only the slots to change: a part, or "none" to take that slot\'s part off; the slots left out keep what they wear now. ' +
+      'An agent nobody dressed is drawn as its own ghost (appearance null in settings_read); dressing it starts from the bare base ghost. ' +
+      'own_ghost: true draws it as its own ghost again, wearing nothing of this. It only changes how it looks, never what it does.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        agent_id: { type: 'string', description: 'From settings_read.' },
+        ...Object.fromEntries(APPEARANCE_SLOTS.map((slot) => [slot, { type: 'string', enum: [...partsOfSlot(slot), 'none'] }])),
+        own_ghost: { type: 'boolean', description: 'True to draw it as its own ghost again; then give no slot.' },
+      },
+      required: ['agent_id'],
+    },
+    writes: true,
+    step: 'Preparando el cambio de aspecto',
+    async describe(ctx, input) {
+      const { agent, appearance } = await agentAppearance(ctx, input);
+      return {
+        label: `Cambiar el aspecto de ${agent.name}`,
+        preview: `Ahora: ${lookWords(agent.appearance)}\nDespués: ${lookWords(appearance)}`,
+      };
+    },
+    async run(ctx, input) {
+      const { agent, appearance } = await agentAppearance(ctx, input);
+      await setAgentAppearance(ctx.client, agent.id, appearance);
+      return `${agent.name}: ${lookWords(appearance).toLowerCase()}.`;
+    },
+    async current(ctx, input) {
+      const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+      if (!agent.appearance) return { agent_id: agent.id, own_ghost: true };
+      const parts = agent.appearance.parts;
+      return { agent_id: agent.id, ...Object.fromEntries(APPEARANCE_SLOTS.map((slot) => [slot, parts[slot] ?? 'none'])) };
     },
   },
   {
@@ -1758,6 +1799,28 @@ async function agentGoogle(ctx: SettingsContext, input: Record<string, unknown>)
 const fillsWords = (on: boolean) =>
   on ? 'aprovecha el crédito que sobra, con turnos extra cuando la suscripción va por debajo del ritmo de la semana' : 'trabaja solo en su horario y cuando se lo piden';
 
+/** How an agent looks, in words: its own ghost, or what the base ghost wears. */
+const lookWords = (a: AgentAppearance | null) => (a ? `el fantasma base, ${appearanceWords(a).toLowerCase()}` : 'su fantasma de siempre');
+
+/** settings_agent_appearance's input, checked, as the appearance it sets: the slots it names change, the rest stay. */
+async function agentAppearance(ctx: SettingsContext, input: Record<string, unknown>) {
+  const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+  const named = APPEARANCE_SLOTS.filter((slot) => input[slot] !== undefined && input[slot] !== null);
+  if (input.own_ghost === true) {
+    if (named.length) throw new SettingError('own_ghost va solo, sin partes.');
+    return { agent, appearance: null };
+  }
+  if (input.own_ghost !== undefined && input.own_ghost !== false) throw new SettingError('own_ghost tiene que ser true o false.');
+  if (!named.length) throw new SettingError(`Di qué cambia en alguno de: ${APPEARANCE_SLOTS.join(', ')}; o own_ghost: true.`);
+  const parts: AgentAppearance['parts'] = { ...agent.appearance?.parts };
+  for (const slot of named) {
+    const part = oneOf(input, slot, [...partsOfSlot(slot), 'none'] as const);
+    if (part === 'none') delete parts[slot];
+    else parts[slot] = part;
+  }
+  return { agent, appearance: { parts } };
+}
+
 async function agentFillsSpare(ctx: SettingsContext, input: Record<string, unknown>) {
   const agent = await agentOf(ctx, uuid(input, 'agent_id'));
   if (agent.runner !== 'ghostaff' && !agent.isMain) throw new SettingError(`${agent.name} solo contesta en el chat: los turnos extra son para un agente con su propio runner.`);
@@ -1966,6 +2029,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   image_day_start: { reach: 'not_a_setting' },
   set_agent_access: { reach: 'agent', tool: 'settings_agent_access' },
   set_agent_fills_spare: { reach: 'agent', tool: 'settings_agent_fills_spare' },
+  set_agent_appearance: { reach: 'agent', tool: 'settings_agent_appearance' },
   set_agent_reports_to: { reach: 'agent', tool: 'settings_agent_reports_to' },
   set_agent_reports_to_agent: { reach: 'agent', tool: 'settings_agent_reports_to' },
   agent_person: { reach: 'not_a_setting' },

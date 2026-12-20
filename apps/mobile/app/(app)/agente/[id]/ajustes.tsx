@@ -3,7 +3,7 @@ import type { Agent, AgentAccess, AgentAutonomy, OrgMember, Routine } from '@gho
 import { agentJob, deleteAgent, getAgent, listAgentAccess, listAgentAutonomy, listAgents, listMembers, listRoutines, setAgentFillsSpare } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, ScrollView, Switch, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { Avatar } from '@/components/chat/Message';
 import { Bell, Brain, Clock, Eye, FolderSimple, Lightning, LinkSimple, Plus, Prohibit, SealCheck, Target, User } from '@/components/icons';
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice, RowIcon } from '@/components/ui';
@@ -26,7 +26,8 @@ import { helpersOf } from '@/lib/team/filters';
 // agente/[id].tsx; on a desktop they stand beside the chat instead; its memory, its chat's files), whether
 // it tells the person what it says (on by default only when it answers to them, switched right here), who
 // is in its chat and how each takes part, as in a WhatsApp group's info (everyone who sees the agent sees
-// them), extra runs and removing it, which deletes its chat too (two taps, so not by accident).
+// them), extra runs and removing it, which deletes its chat too (two taps, so not by accident). Under its job, an owner
+// changes how its ghost looks (agente/[id]/aspecto.tsx); the picture here stays its ghost's for now.
 // `?thread=<chat>` is its chat, for the files; without it that row isn't there.
 
 export default function AjustesDelAgente() {
@@ -146,6 +147,18 @@ export default function AjustesDelAgente() {
           {agent.name}
         </Text>
         <Text className="mt-1 text-center text-base text-muted">{agentJob(agent)}</Text>
+        {owner ? (
+          // How its ghost looks (ghost-creator.md): quiet, one tap away, never in the way of the work.
+          <Pressable
+            testID="agent-appearance"
+            accessibilityRole="button"
+            onPress={() => router.push(`/agente/${agent.id}/aspecto`)}
+            hitSlop={6}
+            className="mt-1 min-h-11 justify-center px-3 active:opacity-60"
+          >
+            <Text className="text-[15px] font-medium text-accent">Cambiar su aspecto</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       <ListSection

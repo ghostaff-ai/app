@@ -7,6 +7,7 @@ const agent = (id: string, ghost: Agent['ghost'], isMain = ghost === 'secretaria
   orgId: 'o',
   name: id,
   ghost,
+  appearance: null,
   isMain,
   department: 'direccion',
   runner: 'chat',

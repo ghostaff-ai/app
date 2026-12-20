@@ -27,6 +27,8 @@ export const USAGE_SCREENS = [
   'general',
   'agente',
   'agente_ajustes',
+  /** How its ghost looks (ghost-creator.md), since 2026-12-20. */
+  'agente_aspecto',
   'agente_memoria',
   'archivos',
   'memoria',
@@ -122,6 +124,7 @@ const SCREEN_RULES: [RegExp, UsageScreen][] = [
   // Bringing another app's chat into General is part of it.
   [/^\/(general|importar-chat)$/, 'general'],
   [/^\/agente\/[^/]+\/ajustes$/, 'agente_ajustes'],
+  [/^\/agente\/[^/]+\/aspecto$/, 'agente_aspecto'],
   [/^\/agente\/[^/]+\/memoria(\/|$)/, 'agente_memoria'],
   [/^\/agente\/[^/]+\/notificaciones$/, 'notificaciones'],
   [/^\/agente\/[^/]+$/, 'agente'],

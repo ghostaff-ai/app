@@ -136,6 +136,12 @@ describe('what settings_read tells the main agent about each agent', () => {
     return JSON.parse(await tool.run({ client: client(), orgId: 'o', agentId: secretaria }, {}));
   };
 
+  it('gives how each looks, and the parts it can be dressed in (ghost-creator.md)', async () => {
+    const r = await read();
+    expect(r.agents.map((a: { appearance: unknown }) => a.appearance)).toEqual([null, null]);
+    expect(r.ghost_parts).toEqual({ head: ['bun', 'beret', 'headphones'], neck: ['collar-tie', 'scarf'], body: ['jacket'] });
+  });
+
   it('gives its job, so two agents drawn alike are not taken for the same work', async () => {
     const { agents } = await read();
     expect(agents[1]).toMatchObject({ name: 'Correo', job: 'Lee cada día los buzones de Órdago' });
@@ -655,6 +661,66 @@ describe('extra runs from spare weekly use (spareCredit.ts)', () => {
     await expect(tool.describe!(ctx, { agent_id: comercial, fills: true })).rejects.toBeInstanceOf(SettingError);
     await expect(tool.run(ctx, { agent_id: desarrollo, fills: 'yes' })).rejects.toBeInstanceOf(SettingError);
     expect(calls).toEqual([]);
+  });
+});
+
+describe('how an agent looks (ghost-creator.md)', () => {
+  const tool = SETTING_TOOLS.find((t) => t.name === 'settings_agent_appearance')!;
+  const main = '20000000-0000-0000-0000-000000000001';
+  const finanzas = '20000000-0000-0000-0000-000000000002';
+  const redes = '20000000-0000-0000-0000-000000000003';
+  const rows = [
+    { id: main, org_id: 'o', name: 'Dirección', ghost: 'secretaria', is_main: true, department: 'direccion', member_default: 'talk', runner: 'chat', accounts: null, created_at: '' },
+    { id: finanzas, org_id: 'o', name: 'Finanzas', ghost: 'finanzas', appearance: null, department: 'finanzas', member_default: 'read', runner: 'chat', accounts: null, created_at: '' },
+    { id: redes, org_id: 'o', name: 'Redes', ghost: 'redes', appearance: { parts: { head: 'bun', neck: 'scarf' } }, department: 'marketing', member_default: 'read', runner: 'chat', accounts: null, created_at: '' },
+  ];
+  const ctxWith = () => {
+    const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: rows, error: null }) };
+    const calls: unknown[] = [];
+    const client = { from: () => query, rpc: async (...a: unknown[]) => (calls.push(a), { data: null, error: null }) } as unknown as SupabaseClient;
+    return { ctx: { client, orgId: 'o', agentId: main } as SettingsContext, calls };
+  };
+
+  it('is a setting the main agent proposes and an owner approves', () => {
+    expect(DATABASE_FUNCTIONS.set_agent_appearance).toEqual({ reach: 'agent', tool: 'settings_agent_appearance' });
+    expect(tool.writes).toBe(true);
+  });
+
+  it('puts the beret on an agent nobody dressed, from the bare base, through the function the screen calls', async () => {
+    const { ctx, calls } = ctxWith();
+    const card = await tool.describe!(ctx, { agent_id: finanzas, head: 'beret' });
+    expect(card.label).toBe('Cambiar el aspecto de Finanzas');
+    expect(card.preview).toBe('Ahora: su fantasma de siempre\nDespués: el fantasma base, boina');
+    await tool.run(ctx, { agent_id: finanzas, head: 'beret' });
+    expect(calls).toEqual([['set_agent_appearance', { target_agent: finanzas, appearance: { parts: { head: 'beret' } } }]]);
+  });
+
+  it('changes only the slots it names, and takes one off with none', async () => {
+    const { ctx, calls } = ctxWith();
+    await tool.run(ctx, { agent_id: redes, neck: 'none', body: 'jacket' });
+    expect(calls).toEqual([['set_agent_appearance', { target_agent: redes, appearance: { parts: { head: 'bun', body: 'jacket' } } }]]);
+  });
+
+  it('draws it as its own ghost again, and undoes to what it wore', async () => {
+    const { ctx, calls } = ctxWith();
+    await tool.run(ctx, { agent_id: redes, own_ghost: true });
+    expect(calls).toEqual([['set_agent_appearance', { target_agent: redes, appearance: null }]]);
+    expect(await tool.current!(ctx, { agent_id: redes, own_ghost: true })).toEqual({ agent_id: redes, head: 'bun', neck: 'scarf', body: 'none' });
+    expect(await tool.current!(ctx, { agent_id: finanzas, head: 'beret' })).toEqual({ agent_id: finanzas, own_ghost: true });
+  });
+
+  it('refuses a part there is not, one in another slot, nothing to change, and own_ghost with parts', async () => {
+    const { ctx, calls } = ctxWith();
+    await expect(tool.describe!(ctx, { agent_id: finanzas, head: 'crown' })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.describe!(ctx, { agent_id: finanzas, neck: 'beret' })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.describe!(ctx, { agent_id: finanzas })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.run(ctx, { agent_id: finanzas, own_ghost: true, head: 'bun' })).rejects.toBeInstanceOf(SettingError);
+    expect(calls).toEqual([]);
+  });
+
+  it('offers each slot its own parts, or none', () => {
+    expect(tool.input_schema.properties.head).toEqual({ type: 'string', enum: ['bun', 'beret', 'headphones', 'none'] });
+    expect(tool.input_schema.properties.body).toEqual({ type: 'string', enum: ['jacket', 'none'] });
   });
 });
 

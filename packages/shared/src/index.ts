@@ -31,3 +31,4 @@ export * from './pushSettings';
 export * from './chatMarks';
 export * from './autonomy';
 export * from './chatImport';
+export * from './appearance';
