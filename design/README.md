@@ -207,8 +207,12 @@ To add a part:
 4. **How light**: its triangles and texture in `light_agent.py`'s `TRIS`; thin
    things (a card, a brim) in `CUT_ONLY`, which keeps Tripo's own picture instead of baking.
 5. **Run `creator.sh`, look at `views/`**, and on the creator page if it needs
-   moving by hand; then copy the parts to the app (`apps/mobile/assets/ghosts/parts/`)
-   and to Drive `ghosts/5-creador`.
+   moving by hand.
+6. **Into the app**: the GLB in `apps/mobile/assets/ghosts/parts/` and its
+   `require` in `apps/mobile/lib/team/parts.ts`; the part and its slot in
+   `packages/shared/src/appearance.ts`; its row in `public.ghost_parts`, in a
+   migration of its own (`apps/engine/test/ghostParts.db.test.ts` fails if the
+   two lists differ). Then to Drive `ghosts/5-creador`.
 
 ## Light copies by rebuilding or cutting, measured (2026-12-17)
 
