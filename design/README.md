@@ -198,54 +198,102 @@ read from `apps/mobile/node_modules`, so run `pnpm install` first; a second argu
 stops the run instead of shipping a white ghost; `BAKE_CPU=1` bakes on the
 processor when the graphics card's memory is taken.
 
-To add a part:
+To add a part, follow «Adding a new object» below.
 
-1. **A Tripo model of it alone**, made on the base ghost's style, into Drive
-   `ghosts/2-tripo/<part>.glb` (and the originals folder).
-2. **Square it up**: `blender -b -P design/blender/assemble.py -- <originals> props <part>`
+## Adding a new object (2026-12-20)
+
+From an idea to a part in the app, the same steps for every object (Álvaro,
+2026-12-20: «add more and more objects into these three sections … generating
+through an image model, then converting into 3D, then a pass that cleans the
+model»). The `add-ghost-part` skill walks an agent through it when Álvaro says
+"add a straw hat" or "suggest more hats". The scripts are in `design/parts/`,
+need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts/`.
+
+1. **Ideas** (`design/parts/ideas.json`): one entry per idea, with its slot
+   (head, neck, body), its name in the app, the object described for the image
+   model, who it suits, how it goes on (below) and a status: `suggested`,
+   `picked`, `3d`, `in-app` or `dropped`. Álvaro's own idea is added by hand
+   (`"from": "alvaro"`). For more ideas from the machine,
+   `python3 design/parts/suggest.py [per slot] [theme]` asks Gemini (on Vertex AI,
+   project ghostaff-prod) for new ones that repeat neither the app's parts
+   (`public.ghost_parts`) nor any idea already in the list, a dropped one included.
+2. **Pictures**: `python3 design/parts/picture.py [ids…]` draws each idea's
+   object alone, twice, with Gemini on Vertex AI, sent the beret's and the
+   scarf's pictures (Drive `ghosts/1-referencias/objetos/`) as the style: the
+   glossy iridescent toy look, on white, three-quarter view, no text. The default
+   is `gemini-3.1-flash-image` (about $0.07 a picture); `PARTS_IMAGE_MODEL=gemini-3-pro-image`
+   ($0.13) drew the first round's first 23 and looked no better, and its quota let
+   about one a minute through. Both answer "busy" after a burst, and the script
+   waits; a batch of 50 takes 20-45 minutes. A picture already drawn is skipped.
+3. **Álvaro picks**: `python3 design/parts/review_page.py build <dir>`, published
+   as a Claude artifact with `db` declared (first round:
+   https://claude.ai/artifact/S3ZHZYtxFuhGMjsD1wVvqG). He taps the picture to make in 3D and
+   can leave a note; `db_list` of its `picks` collection, saved to a file, then
+   `review_page.py apply <file>` marks them `picked` (with the picture) or `dropped`.
+4. **3D**: `python3 design/parts/tripo_api.py <id>` sends the picked picture to
+   Tripo's API (image to model, `v3.1-20260211`, detailed texture) and writes
+   `~/.cache/ghostaff-tripo/<id>.glb` beside the other originals, about $0.25 a
+   model. The key is Tripo's API key (platform.tripo3d.ai, API Keys; its credits
+   are paid apart from the Studio plan) in Secret Manager, ghostaff-prod, secret
+   `tripo-api-key`; without it the script says how to store it. Copy the model to
+   Drive `ghosts/2-tripo/` too (Tripo deletes it after 7 days). Mark the idea `3d`.
+5. **Square it up**: `blender -b -P design/blender/assemble.py -- ~/.cache/ghostaff-tripo props <id>`
    renders it from the front; if it doesn't face front standing up, add its turn to `FIX`.
-3. **One line in `AGENTS['creator']`**, with the way it goes on:
+6. **One line in `AGENTS['creator']`** (`assemble.py`), with the way it goes on,
+   starting from the part most like it:
    - `wear`: wraps the body (`hug` gap, `smooth`), a collar, scarf or jacket; `tie`
-     for something hanging from it, `sleeves` for a jacket's;
-   - `cap`: sits on the crown (beret); `perch`: rests on the head (bun);
-     `ears`: headphones, each cup placed (`cups`) and the band rebuilt round the head;
-   - `put`: placed at a point on the front, pushed out of the body (pocket);
-   - `lanyard`: the badge made anew, a card holder on the chest and a strap round the
-     body, clean shapes in Tripo's own look: `badge_look.py` takes the holder's, clip's
-     and strap's pictures from Tripo's badge into `<originals>/badge-look/` (`creator.sh`
-     does it once; delete that folder to take them again);
+     for something hanging from it, `sleeves` for a jacket's. Bow tie, lei, pearls,
+     bandana, waistcoat, hoodie, cape, apron, tool belt, sash, lab coat;
+   - `cap`: sits on the crown (beret): visor, crown, hard hat, caps, top hat;
+     `perch`: rests on the head (bun): party hat;
+     `ears`: headphones, each cup placed (`cups`) and the band rebuilt round the
+     head: the headset;
+   - `put`: placed at a point on the front, pushed out of the body (pocket). Things
+     hanging on a cord (medal, camera, whistle, glasses) go on this way for now,
+     Tripo's cord cut off with `keep_below`;
+   - `lanyard`: only the badge, made anew with a strap round the body in Tripo's
+     look (`badge_look.py`, which `creator.sh` runs once into `<originals>/badge-look/`).
+     A strap for any hanging thing would generalise it;
    - `place`: the 16 numbers the creator page saves when it is moved by hand.
-4. **How light**: its triangles and texture in `light_agent.py`'s `TRIS`; thin
-   things (a card, a brim) in `CUT_ONLY`, which keeps Tripo's own picture instead of baking.
-5. **Run `creator.sh`, look at `views/` and `pairs/`** (every two parts that can
-   be worn together; the slots come from `public.ghost_parts`' migrations, and a
-   part not in one yet from `PART_SLOTS=<part>=<slot>`), and on the creator page
-   if it needs moving by hand.
-6. **Into the app, with no new build** (2026-12-20): the parts are downloaded,
-   not bundled, so the app doesn't grow with them.
-   `bash scripts/ghost-parts.sh squeeze <out>/parts/<part>.glb` squeezes it for phones
-   (geometry quantized and reordered, pictures at most 512 pixels in JPEG; nothing
-   the phone must decode, since Draco, meshopt and KTX2 all need WebAssembly,
-   which the phone's JavaScript lacks), names the file after its content
-   (`<part>-<sha256's first 12>.glb`) in `supabase/storage/ghost-parts/` and prints
-   its row. That row goes into `public.ghost_parts` in a migration of its own,
-   with its slot, its name in Spanish and its place in the row (`position`);
-   a changed part is the same: a new file, the row's `model` and `model_bytes`
-   updated, the old file deleted from the folder (but never from the buckets: a
-   phone with an older list may still ask for it). Before merging,
-   `bash scripts/ghost-parts.sh upload beta` puts the folder into beta's public
-   bucket `ghost-parts` (`upload prod` before the release, on a founder's word);
-   each deploy checks every file is served (`check`) before its migrations and
-   stops if one isn't. Then the app, the screen and the main agent's tool read the row.
-   `apps/engine/test/ghostParts.db.test.ts` fails if the rows and the folder
-   differ. `letters.glb` and `name-tags.json` stay bundled in
-   `apps/mobile/assets/ghosts/parts/`, as does `base.glb`, so a fresh install
-   shows a ghost at once: copy them again when the badge, the pocket or the base
-   changed (that one needs a new app release). Then to Drive `ghosts/5-creador`.
+   A backpack or cape sits on the back: `wear` with its `top` and `fit`, checked
+   from behind in `views/`.
+7. **How light**: its triangles and texture in `light_agent.py`'s `TRIS`; thin
+   things (a card, a brim) in `CUT_ONLY`, which keeps Tripo's own picture instead
+   of baking; wraps that smear when baked in `NO_SHELL`.
+8. **Its slot for the checks**: until its row is in `public.ghost_parts`, give it
+   to the run, `PART_SLOTS=<id>=<slot>` (`combos.py` stops on a part with no slot).
+9. **Run `PART_SLOTS=<id>=<slot> design/blender/creator.sh <out>`, look at
+   `views/<id>.png` and every `pairs/*<id>*.png`** (every two parts that can be worn
+   together), and on the creator page if it needs moving by hand. Put the pictures
+   in front of Álvaro, the bad ones too, with your pick.
+10. **Into the app, with no new build** (2026-12-20): the parts are downloaded,
+    not bundled, so the app doesn't grow with them.
+    `bash scripts/ghost-parts.sh squeeze <out>/parts/<part>.glb` squeezes it for phones
+    (geometry quantized and reordered, pictures at most 512 pixels in JPEG; nothing
+    the phone must decode, since Draco, meshopt and KTX2 all need WebAssembly,
+    which the phone's JavaScript lacks), names the file after its content
+    (`<part>-<sha256's first 12>.glb`) in `supabase/storage/ghost-parts/` and prints
+    its row. That row goes into `public.ghost_parts` in a migration of its own,
+    with its slot, its name in Spanish and its place in the row (`position`);
+    a changed part is the same: a new file, the row's `model` and `model_bytes`
+    updated, the old file deleted from the folder (but never from the buckets: a
+    phone with an older list may still ask for it). Before merging,
+    `bash scripts/ghost-parts.sh upload beta` puts the folder into beta's public
+    bucket `ghost-parts` (`upload prod` before the release, on a founder's word);
+    each deploy checks every file is served (`check`) before its migrations and
+    stops if one isn't. Then the app, the screen and the main agent's tool read the row.
+    `apps/engine/test/ghostParts.db.test.ts` fails if the rows and the folder
+    differ. `letters.glb` and `name-tags.json` stay bundled in
+    `apps/mobile/assets/ghosts/parts/`, as does `base.glb`, so a fresh install
+    shows a ghost at once: copy them again when the badge, the pocket or the base
+    changed (that one needs a new app release). Then to Drive `ghosts/5-creador`, and the idea to `in-app`.
 
-   Squeezed, the first eight parts went from 4.1 MB to 2.3 MB (jacket 1.2 MB →
-   0.7, scarf 0.7 → 0.4, the rest 0.13–0.26), with no difference to see side by
-   side on the ghost from four sides.
+    Squeezed, the first eight parts went from 4.1 MB to 2.3 MB (jacket 1.2 MB →
+    0.7, scarf 0.7 → 0.4, the rest 0.13–0.26), with no difference to see side by
+    side on the ghost from four sides.
+
+**Size**: parts are downloaded, not bundled (step 10), so new ones don't grow the
+app: a squeezed part is 0.13-0.7 MB, fetched only when a ghost wears it.
 
 ## Light copies by rebuilding or cutting, measured (2026-12-17)
 
