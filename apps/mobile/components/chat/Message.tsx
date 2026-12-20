@@ -1,10 +1,11 @@
-import { type ActionPart, type BlockKind, blockTitle, type ChatMessage, type Decision, type EditableField, type ForwardPart, importedFrom, isAccountAskPart, isActionPart, isAudioPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isProposalQuotePart, isForwardPart, isGuidePart, isKeyAskPart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageBlocks, messageSources, messageText, type QuotePart, type Reaction, reactionChips, splitMentions, stepsOf } from '@ghostaff/shared';
+import { type ActionPart, type BlockKind, blockTitle, type ChatMessage, type Decision, type EditableField, type ForwardPart, importedFrom, isAccountAskPart, isActionPart, isAudioPart, isBrowserPart, isDecisionPart, isDecisionQuotePart, isDocumentPart, isProposalQuotePart, isForwardPart, isGuidePart, isKeyAskPart, isQuickRepliesPart, isQuotePart, isVoicePart, isWayInPart, MAIN_AGENT_NAME, messageBlocks, messageSources, messageText, type QuotePart, type Reaction, reactionChips, splitMentions, stepsOf } from '@ghostaff/shared';
 import { describeError } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, PanResponder, Platform, Pressable, Text, View } from 'react-native';
 import { AccountAskCard } from '@/components/chat/AccountAskCard';
+import { BrowserCard } from '@/components/chat/BrowserCard';
 import { KeyAskCard } from '@/components/chat/KeyAskCard';
 import { Bubble, HugText, Stamp, StampRoom, type Ticks, useDoubleTap } from '@/components/chat/Bubble';
 import { FileBubble } from '@/components/chat/FileBubble';
@@ -579,7 +580,9 @@ export function MessageView({
 }) {
   const inChatOf = useChatAgent();
   const c = usePalette();
-  const text = messageText(message.parts);
+  // A hand-off's card replaces its text part, which is only there for builds that do not know the card.
+  const browser = message.parts.find(isBrowserPart);
+  const text = browser ? '' : messageText(message.parts);
   const actions = message.parts.filter(isActionPart);
   const accountAsks = message.parts.filter(isAccountAskPart);
   const keyAsks = message.parts.filter(isKeyAskPart);
@@ -652,7 +655,7 @@ export function MessageView({
     // Its words end the bubble when nothing is drawn under them: the time sits on their last line.
     const quickShown = !!quick && !!quickPicks && message.state === 'done';
     const textLast =
-      !!text && !drawn.length && !sources && !audio.length && !files.length && !actions.length && !accountAsks.length && !keyAsks.length && !guideParts.length && !decisions.length && !wayIns.length && !quickShown;
+      !!text && !drawn.length && !sources && !audio.length && !files.length && !actions.length && !accountAsks.length && !keyAsks.length && !browser && !guideParts.length && !decisions.length && !wayIns.length && !quickShown;
     // Alive while it works (agent-working-look.md, decision 1).
     const picture = <WorkingFace ghost={ghost ?? 'base'} state={message.state} paused={paused} writing={working && !paused && !!text.trim()} />;
     // Its ghost opens its chat, from any other; in its own chat, its sheet, as the header does.
@@ -716,6 +719,7 @@ export function MessageView({
         {keyAsks.map((k) => (
           <KeyAskCard key={k.name} ask={k} />
         ))}
+        {browser ? <BrowserCard part={browser} me={me} /> : null}
         {guideParts.map((g) => (
           <GuideCard key={g.guideId} guide={g} controls={guides} writing={message.state === 'working'} />
         ))}
