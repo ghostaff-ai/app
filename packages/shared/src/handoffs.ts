@@ -2,6 +2,8 @@
 // Realtime broadcast channel `handoff:<id>`. One broadcast event per message; the runner (apps/runner/src/relay.ts)
 // and the app both import this file.
 
+import type { MessagePart } from './chat';
+
 /** Phone → runner: the phone's screen, once per (re)join, so the runner sends a full frame at once. */
 export interface HelloMessage {
   width: number;
@@ -67,4 +69,30 @@ export const MAX_UNSEEN = 2;
 /** The Realtime channel of one hand-off. */
 export function handoffTopic(id: string): string {
   return `handoff:${id}`;
+}
+
+/** What a hand-off's row says: `waiting` to be opened, `live` while the person drives, then how it ended. */
+export type HandoffStatus = 'waiting' | 'live' | 'done' | 'cancelled' | 'expired';
+
+/**
+ * The card an agent's `necesito_persona` posts in its chat, kept in step with the row by the database
+ * (`browser_handoff_parts`, supabase/migrations/20261219200001_browser_handoffs.sql): who is asked, why, and how it stands.
+ */
+export interface BrowserPart {
+  type: 'navegador';
+  handoffId: string;
+  /** Why the agent needs a person, in Spanish. */
+  motivo: string;
+  /** The person asked: the card's button is theirs alone. */
+  personId: string;
+  personName: string | null;
+  status: HandoffStatus;
+  /** The instant after which it can no longer be opened. */
+  openBy: string;
+  /** The end of the person's control so far; null until they join. */
+  controlUntil: string | null;
+}
+
+export function isBrowserPart(p: MessagePart): p is BrowserPart & MessagePart {
+  return p.type === 'navegador' && typeof (p as { handoffId?: unknown }).handoffId === 'string';
 }
