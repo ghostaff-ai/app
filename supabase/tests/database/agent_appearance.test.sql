@@ -34,7 +34,7 @@ select is(
   (select appearance from public.agents where id = '20000000-0000-0000-0000-000000000001'),
   '{"parts": {"head": "beret", "neck": "badge", "body": "pocket"}}'::jsonb,
   '... and the agent wears what she chose');
--- The first day's build sends a badge or pocket in a «chest» slot there no longer is (20261220200000).
+-- The first day's build sends a badge or pocket in a «chest» slot there no longer is (20261220200001).
 select lives_ok(
   $$ select public.set_agent_appearance('20000000-0000-0000-0000-000000000001', '{"parts": {"head": "bun", "chest": "badge"}}') $$,
   'a badge sent in the old chest slot is taken');
