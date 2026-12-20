@@ -27,10 +27,18 @@ if [ -n "$USAGE_DATASET" ]; then ENV_VARS="$ENV_VARS,USAGE_DATASET=$USAGE_DATASE
 if [ -n "$HARNESS_TRIAL_AGENTS" ]; then ENV_VARS="$ENV_VARS,HARNESS_TRIAL_AGENTS=$HARNESS_TRIAL_AGENTS"; fi
 if [ -n "$APP_RETURN_ORIGINS" ]; then ENV_VARS="$ENV_VARS,APP_RETURN_ORIGINS=$APP_RETURN_ORIGINS"; fi
 
+# Whether this project's secret has an enabled version. gcloud's list is read whole: under pipefail, a reader that
+# stops early (grep -q) breaks gcloud's pipe and the check fails though the secret is there.
+has_enabled_version() { # secret-name
+  local versions
+  versions=$(gcloud secrets versions list "$1" --project "$P" --filter 'state=ENABLED' --format 'value(name)' 2>/dev/null) || return 1
+  [ -n "$versions" ]
+}
+
 # The browser's live view (the engine's /runs/:id/handoffs routes) turns on when the public anon key is in
 # scripts/env.sh and the project's JWT secret, which signs the relay's token, is in Secret Manager
 # (SUPABASE_JWT_SECRET: the project's Settings, API, JWT Secret). The engine needs both; it takes none alone.
-if [ -n "$SUPABASE_ANON_KEY" ] && gcloud secrets versions list SUPABASE_JWT_SECRET --project "$P" --filter 'state=ENABLED' --format 'value(name)' 2>/dev/null | grep -q .; then
+if [ -n "$SUPABASE_ANON_KEY" ] && has_enabled_version SUPABASE_JWT_SECRET; then
   ENV_VARS="$ENV_VARS,SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"
   SECRETS="$SECRETS,SUPABASE_JWT_SECRET=SUPABASE_JWT_SECRET:latest"
 else
@@ -79,7 +87,7 @@ meta_channel Instagram "INSTAGRAM_ACCOUNT_ID=$INSTAGRAM_ACCOUNT_ID INSTAGRAM_USE
 # alone syncs.
 SYNC_QUEUE=record-sync
 ENV_VARS="$ENV_VARS,RECORD_SYNC_QUEUE=projects/$P/locations/$R/queues/$SYNC_QUEUE"
-if gcloud secrets versions list RECORD_WEBHOOK_SECRET --project "$P" --filter 'state=ENABLED' --format 'value(name)' 2>/dev/null | grep -q .; then
+if has_enabled_version RECORD_WEBHOOK_SECRET; then
   SECRETS="$SECRETS,RECORD_WEBHOOK_SECRET=RECORD_WEBHOOK_SECRET:latest"
 else
   echo "== Pushes to records off: no RECORD_WEBHOOK_SECRET in $P (scripts/setup-env.sh)"
@@ -89,7 +97,7 @@ fi
 # reaches Forgejo over the VPC. Only private ranges go through it; everything else leaves as before.
 NETWORK_FLAGS=()
 RECORD_STORE_IP=$(gcloud compute addresses describe record-store --region "$R" --project "$P" --format 'value(address)' 2>/dev/null || true)
-if [ -n "$RECORD_STORE_IP" ] && gcloud secrets versions list FORGEJO_ADMIN_TOKEN --project "$P" --filter 'state=ENABLED' --format 'value(name)' 2>/dev/null | grep -q .; then
+if [ -n "$RECORD_STORE_IP" ] && has_enabled_version FORGEJO_ADMIN_TOKEN; then
   ENV_VARS="$ENV_VARS,FORGEJO_URL=http://$RECORD_STORE_IP:3000"
   SECRETS="$SECRETS,FORGEJO_ADMIN_TOKEN=FORGEJO_ADMIN_TOKEN:latest"
   NETWORK_FLAGS=(--network default --subnet default --vpc-egress private-ranges-only)
