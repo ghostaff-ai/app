@@ -26,13 +26,13 @@ from fuse import fuse, arm_nodes, flatten_corners
 # Triangles and texture size per part; anything not named gets DEFAULT.
 TRIS = {'body': (8000, 2048), 'arm_L': (1200, 1024), 'arm_R': (1200, 1024),
         'jacket': (4000, 1024), 'headphones': (3000, 1024), 'scarf': (3000, 1024),
-        'collar-tie': (2500, 1024)}
+        'collar-tie': (2500, 1024), 'pocket': (3000, 1024)}
 DEFAULT = (2000, 1024)
 # Thin worn things (a collar is two sheets close together, pushed onto the body;
-# a beret's brim; headphones' rims)
+# a beret's brim; headphones' rims; a badge's card)
 # come out smeared when baked, whatever the rays' reach: they are only cut,
 # keeping Tripo's own texture coordinates and picture (shrunk to their size).
-CUT_ONLY = {'collar-tie': 20000, 'scarf': 20000, 'jacket': 20000, 'beret': 20000, 'headphones': 8000,
+CUT_ONLY = {'collar-tie': 20000, 'scarf': 20000, 'jacket': 20000, 'beret': 20000, 'headphones': 8000, 'badge': 6000,
             'jacket-sleeve_L': 6000, 'jacket-sleeve_R': 6000}
 # Worn things that wrap the body (a jacket, a scarf) are cut after being fitted, never
 # taken from the light assembly: cut first, too few points are pushed onto the

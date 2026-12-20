@@ -1,6 +1,7 @@
 """Shared by retopo.py and light_agent.py: give a light shell new texture
 coordinates and bake a detailed model's colour, shine and relief onto it."""
 import bpy, os, math
+import numpy as np
 from normalise import only
 
 
@@ -102,6 +103,12 @@ def bake_onto(high, low, TEX=2048):
         hn.links.new(hb.inputs['Base Color'].links[0].from_socket, emit.inputs['Color'])
         swaps.append((hn, hb, outn, surface, emit))
     bake(colour, 'EMIT')
+    px = np.empty(colour.size[0] * colour.size[1] * 4, np.float32)
+    colour.pixels.foreach_get(px)
+    if px.reshape(-1, 4)[:, :3].std(0).max() < 0.01:
+        # Cycles out of the graphics card's memory bakes nothing and says only
+        # so in its log (2026-12-19)
+        raise RuntimeError(f'{tag}: the colour bake came out blank; if the log says the GPU is out of memory, run with BAKE_CPU=1')
     for hn, hb, outn, surface, emit in swaps:
         rs = hb.inputs['Roughness']
         rough_src = rs.links[0].from_node if rs.links else None

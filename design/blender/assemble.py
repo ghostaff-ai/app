@@ -110,6 +110,11 @@ AGENTS = {
             ('wear', 'collar-tie', {'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006, 'smooth': 8, 'tie': 'drape', 'tie_len': 1.25}),
             ('wear', 'scarf', {'top': 0.6, 'fit': 1.0, 'sz': 0.8, 'ring': 0.4, 'hug': 0.006, 'smooth': 8}),
             ('wear', 'jacket', {'top': 0.62, 'fit': 1.08, 'sz': 1.0, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'hem': True, 'sleeves': 0.3}),
+            # on the chest (2026-12-20): the card on its strap, made anew round
+            # the body (`lanyard`), and a pocket with a calculator and a pen on
+            # the ghost's left
+            ('lanyard', 'badge', {'size': 0.62, 'card': 0.36, 'ring': 0.60}),
+            ('put', 'pocket', {'size': 0.2, 'at': (0.15, None, 0.47), 'turn': (0, 0, 22)}),
         ],
     },
     # Other tries of the creator's parts, for Álvaro to compare on the page
@@ -495,6 +500,94 @@ def body_axis(body, z):
     """Centre of the body's section at height z."""
     x0, x1, y0, y1 = section(body, z)
     return ((x0 + x1) / 2, (y0 + y1) / 2, z)
+
+
+def lanyard(o, body, size, card_z, ring_z, gap=0.004, keep_below=0.2, width=0.03, thick=0.003):
+    """A badge on its strap: the card (the lowest `keep_below` of the model)
+    hangs on the front of the chest, its centre at `card_z`. Tripo's strap is a
+    loop drawn flat, and bent round the ghost it crumpled, so it is made anew:
+    a ribbon `width` wide from the card's clip up the chest and round the back
+    at `ring_z`, lying on the body, painted from Tripo's strap at the same
+    share of the way round."""
+    from mathutils.bvhtree import BVHTree
+    o.data.transform(Matrix.Scale(size, 4))
+    b = bmesh.new()
+    b.from_mesh(o.data)
+    uv = b.loops.layers.uv.active
+    z0 = min(v.co.z for v in b.verts)
+    z1 = max(v.co.z for v in b.verts)
+    cut_z = z0 + keep_below * (z1 - z0)
+    zc = (cut_z + z1) / 2
+    ang = lambda p: math.atan2(p.x, p.z - zc)   # 0 at the loop's top, +-pi at the clip
+    # the strap's picture by angle round the loop: the point nearest its middle line
+    nb = 180
+    best = [None] * nb
+    for f in b.faces:
+        if f.calc_center_median().z <= cut_z:
+            continue
+        for l in f.loops:
+            p = l.vert.co
+            k = min(nb - 1, int((ang(p) + math.pi) / (2 * math.pi) * nb))
+            score = p.y   # the strap's front face
+            if best[k] is None or score < best[k][0]:
+                best[k] = (score, l[uv].uv.copy())
+    # only bins painted like a strap: a highlight or the card's white caught by
+    # the pick paints the ribbon in stripes
+    img = next(n.image for n in o.data.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE' and n.image)
+    W_, H_ = img.size
+    px = np.array(img.pixels[:], np.float32).reshape(H_, W_, -1)
+
+    def strap_like(u):
+        r, g, b_ = px[min(H_ - 1, int(u.y % 1 * H_)), min(W_ - 1, int(u.x % 1 * W_)), :3]
+        return b_ > r + 0.05 and min(r, g, b_) < 0.5
+
+    have = [k for k in range(nb) if best[k] and strap_like(best[k][1])]
+    paint = lambda a: best[min(have, key=lambda k: min(abs(k - (a + math.pi) / (2 * math.pi) * nb), nb - abs(k - (a + math.pi) / (2 * math.pi) * nb)))][1]
+    bmesh.ops.delete(b, geom=[f for f in b.faces if f.calc_center_median().z > cut_z], context='FACES')
+    bmesh.ops.delete(b, geom=[v for v in b.verts if not v.link_faces], context='VERTS')
+    # the card: on the chest, facing front, just off the body
+    cc = sum((v.co for v in b.verts), Vector()) / len(b.verts)
+    back = max(v.co.y for v in b.verts)
+    top = max(v.co.z for v in b.verts)
+    front_y = surface_y(body, 0.0, card_z)
+    move = Vector((-cc.x, front_y - gap - back, card_z - cc.z))
+    for v in b.verts:
+        v.co += move
+    clip = Vector((0.0, front_y - gap - thick, top + move.z - 0.004))
+    # the ribbon's path round the body
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    allv = np.array([v.co[:] for v in body.data.vertices])
+    n = 241
+    P, Nr = [], []
+    for j in range(n):
+        phi = math.pi * (2 * j / (n - 1) - 1)   # round the body, 0 at the front
+        z = clip.z + (ring_z - clip.z) * sm(0.0, 1.2, abs(phi))
+        a_ = allv[np.abs(allv[:, 2] - z) < 0.012]
+        c = Vector(((a_[:, 0].min() + a_[:, 0].max()) / 2, (a_[:, 1].min() + a_[:, 1].max()) / 2, z))
+        d = Vector((math.sin(phi), -math.cos(phi), 0))
+        hit = tree.ray_cast(c + d, -d)[0]
+        r = (hit - c).length if hit else 0.3
+        # near the clip the ribbon leaves the body to meet it
+        P.append((c + d * (r + gap + thick / 2)).lerp(clip, 1 - sm(0.0, 0.3, abs(phi))))
+        Nr.append(d)
+    rings = []
+    for j in range(n):
+        t = (P[min(n - 1, j + 1)] - P[max(0, j - 1)]).normalized()
+        w = Nr[j].cross(t).normalized()
+        w = w if w.z >= 0 else -w
+        rings.append([b.verts.new(P[j] + w * sw * width / 2 + Nr[j] * st * thick / 2) for sw, st in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+    for j in range(n - 1):
+        phi = math.pi * (2 * (j + 0.5) / (n - 1) - 1)
+        col = paint(math.copysign(math.pi - abs(phi), phi))
+        for k in range(4):
+            f = b.faces.new((rings[j][k], rings[j][(k + 1) % 4], rings[j + 1][(k + 1) % 4], rings[j + 1][k]))
+            for l in f.loops:
+                l[uv].uv = col
+    bmesh.ops.recalc_face_normals(b, faces=b.faces)
+    b.to_mesh(o.data)
+    b.free()
+    o.data.update()
+    print('lanyard card at', round(card_z, 3), 'clip', [round(x, 3) for x in clip], 'ring', ring_z)
 
 
 def cap(o, body, size, at, bottom, turn, spin):
@@ -914,6 +1007,8 @@ def build(src, name):
                 print('pushed', pname, push_out(p, body))
         elif kind == 'perch':
             perch(p, body, o['size'], o['toward'], o['sink'], o.get('lean', 1.0))
+        elif kind == 'lanyard':
+            lanyard(p, body, o['size'], o['card'], o['ring'], keep_below=o.get('keep_below', 0.2))
         elif kind == 'cap':
             cap(p, body, o['size'], o['at'], o['bottom'], o['turn'], o['spin'])
         elif kind == 'ears':

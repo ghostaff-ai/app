@@ -171,6 +171,45 @@ entry; `FIX` squares up an object Tripo made turned. Worn things are fitted roun
 body and pushed out of it, so nothing passes through. Out: `design/tripo/agents/<agent>.glb`
 (what the app loads) and a picture of each in `design/tripo/agents/renders/`.
 
+## The character creator's parts: one process (2026-12-20)
+
+Every worn part of the creator goes through the same steps, in one command
+(Álvaro, 2026-12-20: «standardize the process of reducing size and cleaning»):
+
+```bash
+rclone copy drive-ghostaff:ghosts/2-tripo ~/.cache/ghostaff-tripo   # Tripo's originals, once
+design/blender/creator.sh <out dir>                                  # about 15 minutes
+FROM=bake design/blender/creator.sh <out dir>                        # again from the bake, assemblies kept
+```
+
+It fits every part of `AGENTS['creator']` (in `assemble.py`) on the detailed
+ghost and on a light one, cuts and bakes the light pieces (`light_agent.py`),
+writes each part alone (`split_parts.py`: `<out>/parts/<part>.glb`, `base.glb`
+is the body with its arm nodes) and a picture of each on the ghost from four
+sides (`part_views.py`: `<out>/views/<part>.png`). A bake that comes out blank
+stops the run instead of shipping a white ghost; `BAKE_CPU=1` bakes on the
+processor when the graphics card's memory is taken.
+
+To add a part:
+
+1. **A Tripo model of it alone**, made on the base ghost's style, into Drive
+   `ghosts/2-tripo/<part>.glb` (and the originals folder).
+2. **Square it up**: `blender -b -P design/blender/assemble.py -- <originals> props <part>`
+   renders it from the front; if it doesn't face front standing up, add its turn to `FIX`.
+3. **One line in `AGENTS['creator']`**, with the way it goes on:
+   - `wear`: wraps the body (`hug` gap, `smooth`), a collar, scarf or jacket; `tie`
+     for something hanging from it, `sleeves` for a jacket's;
+   - `cap`: sits on the crown (beret); `perch`: rests on the head (bun);
+     `ears`: headphones, each cup placed (`cups`) and the band rebuilt round the head;
+   - `put`: placed at a point on the front, pushed out of the body (pocket);
+   - `lanyard`: a card hanging on the chest on a strap made round the body (badge);
+   - `place`: the 16 numbers the creator page saves when it is moved by hand.
+4. **How light**: its triangles and texture in `light_agent.py`'s `TRIS`; thin
+   things (a card, a brim) in `CUT_ONLY`, which keeps Tripo's own picture instead of baking.
+5. **Run `creator.sh`, look at `views/`**, and on the creator page if it needs
+   moving by hand; then copy the parts to the app (`apps/mobile/assets/ghosts/parts/`)
+   and to Drive `ghosts/5-creador`.
+
 ## Light copies by rebuilding or cutting, measured (2026-12-17)
 
 `retopo.py` makes a light copy straight from one of Tripo's originals, in one of
