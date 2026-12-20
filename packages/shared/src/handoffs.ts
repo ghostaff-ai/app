@@ -76,7 +76,7 @@ export type HandoffStatus = 'waiting' | 'live' | 'done' | 'cancelled' | 'expired
 
 /**
  * The card an agent's `necesito_persona` posts in its chat, kept in step with the row by the database
- * (`browser_handoff_parts`, supabase/migrations/20261219200001_browser_handoffs.sql): who is asked, why, and how it stands.
+ * (`browser_handoff_parts`, supabase/migrations/20261220000001_browser_handoffs.sql): who is asked, why, and how it stands.
  */
 export interface BrowserPart {
   type: 'navegador';

@@ -1,4 +1,4 @@
--- A person takes the agent's browser (20261219200001_browser_handoffs.sql): who is asked and when, the card and the
+-- A person takes the agent's browser (20261220000001_browser_handoffs.sql): who is asked and when, the card and the
 -- push, joining and ending, the deadlines, the tick, and who may hear the hand-off's Realtime channel.
 begin;
 select plan(71);

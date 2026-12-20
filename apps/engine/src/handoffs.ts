@@ -1,5 +1,5 @@
 // An agent on our runner asks a person to take over its headless browser tab (browser-live-view). The database decides
-// who is asked and when (open_browser_handoff, 20261219200001_browser_handoffs.sql) and holds the deadlines; this is
+// who is asked and when (open_browser_handoff, 20261220000001_browser_handoffs.sql) and holds the deadlines; this is
 // the runner's way in: open one, poll it while the person has the tab, close it. The runner then streams the tab over
 // a private Realtime channel with the relay token minted here. Nothing of a motivo, a frame or a keystroke is logged.
 

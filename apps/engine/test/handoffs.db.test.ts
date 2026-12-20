@@ -1,4 +1,4 @@
-// A hand-off against a real Postgres (handoffs.ts, 20261219200001_browser_handoffs.sql), skipped unless one is given;
+// A hand-off against a real Postgres (handoffs.ts, 20261220000001_browser_handoffs.sql), skipped unless one is given;
 // CI's database lane gives one (`pnpm test:db`). It makes its own organisation, agent, run and person, and removes them.
 
 import { randomUUID } from 'node:crypto';
