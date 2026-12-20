@@ -941,13 +941,12 @@ def round_band(o, shrink, rise=0.0, hug=0.0):
     # the two sides made one shape: Tripo's band meets each cup a little
     # differently, and the join on the ghost's left (the right seen from the
     # front) came out bent (Álvaro, 2026-12-20); the side on the ghost's right
-    # is kept and mirrored. The cup on the ghost's left then goes back where it
-    # was (Álvaro, 2026-12-20: mirrored, it sank into the head), carrying the
-    # band's end with it and bending the band's middle a little to meet it
-    o.data.transform(W)
+    # is kept and mirrored, about the middle of the head, not of the world: the
+    # ghost's head is a little off to its left, and mirrored about the world's
+    # middle that cup sank into it (Álvaro, the same day)
+    hx = sum(section(head, zc)[:2]) / 2 if head is not None else 0.0
+    o.data.transform(Matrix.Translation((-hx, 0, 0)) @ W)
     o.matrix_world = Matrix()
-    cup = lambda: [v.co.copy() for v in o.data.vertices if v.co.x > a]
-    was = sum(cup(), Vector()) / len(cup())
     b = bmesh.new()
     b.from_mesh(o.data)
     geom = b.verts[:] + b.edges[:] + b.faces[:]
@@ -955,11 +954,9 @@ def round_band(o, shrink, rise=0.0, hug=0.0):
     bmesh.ops.mirror(b, geom=b.verts[:] + b.edges[:] + b.faces[:], matrix=Matrix(), axis='X', merge_dist=1e-5)
     b.to_mesh(o.data)
     b.free()
-    shift = was - sum(cup(), Vector()) / len(cup())
-    for v in o.data.vertices:
-        v.co += shift * sm(0.2 * a, a, v.co.x)
+    o.data.transform(Matrix.Translation((hx, 0, 0)))
     o.data.update()
-    print('cup on the ghost\'s left put back by', tuple(round(c, 3) for c in shift))
+    print('mirrored about the head\'s middle, x', round(hx, 4))
     print('band', 'leaves the cups at', round(za, 3), 'arch', round(A, 3), 'wide', round(B, 3), 'tall')
 
 
