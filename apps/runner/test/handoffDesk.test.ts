@@ -56,6 +56,19 @@ describe('the hand-off desk', () => {
     expect(desk.held()).toBe(true);
   });
 
+  it('a second hold joins the first, and release settles it at once', async () => {
+    const { desk, post } = await setup();
+    await post('/begin');
+    const first = desk.hold(60_000);
+    const second = desk.hold(60_000);
+    expect(second).toBe(first);
+    const t0 = Date.now();
+    desk.release();
+    await Promise.all([first, second]);
+    expect(Date.now() - t0).toBeLessThan(1_000);
+    expect(desk.held()).toBe(false);
+  });
+
   it('an /end with an unknown ticket changes nothing', async () => {
     const { desk, post } = await setup();
     await post('/begin');

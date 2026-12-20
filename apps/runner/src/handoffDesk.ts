@@ -20,29 +20,38 @@ export interface HandoffDesk {
 export function createDesk(): HandoffDesk {
   let isHeld = false;
   const inFlight = new Set<string>();
-  let drained: (() => void) | null = null;
+  /** The pending `hold`, if any: its promise, and what settles it early. */
+  let pending: { promise: Promise<void>; settle(): void } | null = null;
 
   const settle = () => {
-    if (inFlight.size === 0) drained?.();
+    if (inFlight.size === 0) pending?.settle();
   };
 
   return {
     held: () => isHeld,
     release() {
       isHeld = false;
+      pending?.settle();
     },
     hold(maxWaitMs) {
       isHeld = true;
       if (inFlight.size === 0) return Promise.resolve();
-      return new Promise<void>((resolve) => {
-        const done = () => {
-          clearTimeout(timer);
-          drained = null;
-          resolve();
-        };
-        const timer = setTimeout(done, maxWaitMs);
-        drained = done;
+      if (pending) return pending.promise;
+      let finish!: () => void;
+      const promise = new Promise<void>((resolve) => {
+        finish = resolve;
       });
+      const timer = setTimeout(() => pending?.settle(), maxWaitMs);
+      const mine = {
+        promise,
+        settle() {
+          clearTimeout(timer);
+          if (pending === mine) pending = null;
+          finish();
+        },
+      };
+      pending = mine;
+      return promise;
     },
     async serveGate() {
       const server = createServer((req, res) => {

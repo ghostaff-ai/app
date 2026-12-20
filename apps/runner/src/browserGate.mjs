@@ -21,6 +21,16 @@ export function gateDecision(line) {
   }
 }
 
+/** The request id a `notifications/cancelled` line is about, else undefined. */
+function cancelledId(line) {
+  try {
+    const m = JSON.parse(line);
+    return m?.method === 'notifications/cancelled' ? m.params?.requestId : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const refusal = (id) => ({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: REFUSAL }], isError: true } });
 
 /** Ask the desk; `{ ticket }` when the call may go, null when it may not or the desk cannot be asked. */
@@ -63,6 +73,13 @@ function main() {
     .on('line', (line) => {
       chain = chain.then(async () => {
         const { call, id } = gateDecision(line);
+        const cancelled = cancelledId(line);
+        if (cancelled !== undefined && tickets.has(key(cancelled))) {
+          // A cancelled request gets no answer from the child, so its ticket would never close.
+          const ticket = tickets.get(key(cancelled));
+          tickets.delete(key(cancelled));
+          void ask('/end', { ticket });
+        }
         if (!call) return void child.stdin.write(`${line}\n`);
         const begun = await ask('/begin', {});
         if (!begun?.ticket) return void (id !== undefined && out(refusal(id)));

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -33,6 +33,7 @@ const fs = require('node:fs');
 require('node:readline').createInterface({ input: process.stdin }).on('line', (l) => {
   fs.appendFileSync(${JSON.stringify(log)}, l + '\\n');
   const m = JSON.parse(l);
+  if (m.params?.name === 'hang') return;
   if (m.id !== undefined) process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { saw: m.method, args: process.argv.slice(2) } }) + '\\n');
 });
 `,
@@ -119,5 +120,22 @@ describe('the browser gate', () => {
     const { answers, seen } = await through(gate.url, [init, list], 2);
     expect(answers.map((a) => a.result.saw).sort()).toEqual(['initialize', 'tools/list']);
     expect(seen).toHaveLength(2);
+  });
+
+  it('a cancelled call closes its ticket, so a hand-off does not wait for it', async () => {
+    const desk = createDesk();
+    const gate = await desk.serveGate();
+    open.push(gate);
+    const dir = mkdtempSync(join(tmpdir(), 'gate-'));
+    const child = fakeChild(dir);
+    const p = spawn('node', [GATE, child.file], { env: { ...process.env, GHOSTAFF_GATE: gate.url }, stdio: ['pipe', 'pipe', 'inherit'] });
+    p.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'hang' } })}\n`);
+    for (let i = 0; i < 100 && !existsSync(child.log); i++) await new Promise((r) => setTimeout(r, 20));
+    p.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 9 } })}\n`);
+    const t0 = Date.now();
+    await desk.hold(5_000);
+    expect(Date.now() - t0).toBeLessThan(2_500);
+    p.stdin.end();
+    await new Promise((r) => p.on('close', r));
   });
 });
