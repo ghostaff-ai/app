@@ -13,7 +13,7 @@
 3. **Telegram goes off as soon as Ghostaff works**: once every agent's replies and reports are checked arriving in the app on the beta.
 4. **Five departments**: Dirección (Dirección, Correo), Finanzas (Finanzas), **Legal** (Legal), **Producto** (Producto, Desarrollo), Marketing (Comercial, Orgánico, SEO, Productor, La Mesa). `prueba` stays out.
 5. **The first agent to move is Legal**: no outside account, no secret, only the record and the web, so it tests exactly the core (our runner, the org's Claude subscription, the record, decisions). Finanzas next, with the mail connector.
-6. **Subscriptions in Conexiones**: «Claude · tu suscripción» first, by hosting the unmodified Claude Code's own sign-in (the narrow reading of Anthropic's terms, [llm-connectors.md](llm-connectors.md)); «ChatGPT · tu suscripción» through Codex next, only if OpenAI's terms allow hosting it for someone else. A warning when connecting; falling back to an API key when a subscription is refused.
+6. **Subscriptions in Conexiones**: «Claude con tu suscripción» first, by hosting the unmodified Claude Code's own sign-in (the narrow reading of Anthropic's terms, [llm-connectors.md](llm-connectors.md)); «ChatGPT · tu suscripción» through Codex next, only if OpenAI's terms allow hosting it for someone else. Falling back to an API key when a subscription is refused.
 7. **A job proves who it is with its own Google identity** (an ID token from Cloud Run for the engine's URL, checked against the agent's registered service account): no new key anywhere.
 
 ## How it fits together

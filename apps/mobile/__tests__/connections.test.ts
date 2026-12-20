@@ -39,11 +39,9 @@ describe('what the connections screen says when the engine refuses', () => {
 });
 
 describe('the Claude subscription card', () => {
-  it('warns that Anthropic can cut it off, and what happens then', () => {
-    expect(PROVIDERS.claude.title).toBe('Claude · tu suscripción');
-    expect(PROVIDERS.claude.warning).toContain('sin aviso');
-    expect(PROVIDERS.claude.warning).toContain('siguiente cuenta de IA');
-    expect(PROVIDERS.claude.warning).toContain('varias personas');
+  it('says where the data goes, with no warning about Anthropic', () => {
+    expect(PROVIDERS.claude.dataNote).toContain('Estados Unidos');
+    expect(PROVIDERS.claude).not.toHaveProperty('warning');
     // Agents on a subscription use the connected apps too (subscription-tools.md): nothing to warn about.
     expect(PROVIDERS.claude.limit).toBeUndefined();
   });

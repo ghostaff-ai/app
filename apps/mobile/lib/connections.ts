@@ -23,14 +23,11 @@ export interface ProviderCopy {
   name: string;
   /** Under the name: where the data goes, in a few words. */
   short: string;
-  title: string;
   /** Where the organisation's data goes with this option (invariant 2: say it plainly). */
   dataNote: string;
   /** Where to find a key, for the key providers. */
   keyHelp?: string;
   keyPlaceholder?: string;
-  /** What the person risks with this option, said before they connect. */
-  warning?: string;
   /** What this option cannot do yet. */
   limit?: string;
 }
@@ -42,7 +39,6 @@ export const PROVIDERS: Record<AiProvider, ProviderCopy> = {
   anthropic: {
     name: 'Claude con tu clave',
     short: 'Anthropic, en Estados Unidos',
-    title: 'Claude, con tu clave de Anthropic',
     dataNote: 'Lo que hagan los agentes pasa por Anthropic, en Estados Unidos. La factura de la IA llega a tu nombre.',
     limit: KEYS_LIMIT,
     keyHelp: 'Créala en console.anthropic.com, en API Keys. Empieza por sk-ant-.',
@@ -51,7 +47,6 @@ export const PROVIDERS: Record<AiProvider, ProviderCopy> = {
   openai: {
     name: 'OpenAI con tu clave',
     short: 'OpenAI, en Estados Unidos',
-    title: 'OpenAI, con tu clave',
     dataNote: 'Lo que hagan los agentes pasa por OpenAI, en Estados Unidos. La factura de la IA llega a tu nombre.',
     limit: KEYS_LIMIT,
     keyHelp: 'Créala en platform.openai.com, en API keys. Empieza por sk-.',
@@ -60,18 +55,13 @@ export const PROVIDERS: Record<AiProvider, ProviderCopy> = {
   vertex: {
     name: 'Claude en tu Google Cloud',
     short: 'En Europa, dentro de tu proyecto',
-    title: 'Claude en tu Google Cloud, en Europa',
     dataNote: 'Los datos se quedan en la región europea que elijas, dentro de tu propio proyecto. La factura la pasa Google.',
     limit: KEYS_LIMIT,
   },
   claude: {
     name: 'Claude con tu suscripción',
     short: 'Tu plan de Claude, en Estados Unidos',
-    title: 'Claude · tu suscripción',
-    dataNote:
-      'Tus agentes usan tu plan de Claude (Pro, Max…) a través de Claude Code, el programa de Anthropic. Lo que hagan pasa por Anthropic, en Estados Unidos, y cuenta en los límites de tu plan.',
-    warning:
-      'Anthropic puede cortar sin aviso una suscripción usada así, y más si la usa un equipo entero o si juntas las de varias personas. Si pasa, tus agentes siguen con tu siguiente cuenta de IA; si no tienes otra, dejan de contestar hasta que conectes una.',
+    dataNote: 'Tus agentes usan tu plan de Claude (Pro, Max…). Pasa por Anthropic, en Estados Unidos, y cuenta en los límites de tu plan.',
   },
 };
 
