@@ -80,7 +80,8 @@ select throws_ok(
   $$ select public.set_agent_appearance('20000000-0000-0000-0000-000000000001', '{"parts": {"head": "bun"}}') $$,
   '42501', null, 'a member who is not an owner cannot');
 select throws_ok($$ update public.agents set appearance = null $$, '42501', null, 'nobody writes the column directly');
-select throws_ok($$ select * from public.ghost_parts $$, '42501', null, 'the list of parts is the function''s, not the app''s');
+-- The list is read by everyone signed in since the parts are downloaded (20261220300000), and written by no one here.
+select throws_ok($$ delete from public.ghost_parts $$, '42501', null, 'the list of parts is the migrations'', not the app''s');
 
 -- Ana again: back to its own ghost.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';

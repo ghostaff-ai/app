@@ -1,4 +1,4 @@
-import { APPEARANCE_PARTS, APPEARANCE_SLOT_NAMES, APPEARANCE_SLOTS, type AgentAppearance, type AppearanceSlot, describeError, partsOfSlot } from '@ghostaff/shared';
+import { APPEARANCE_SLOT_NAMES, APPEARANCE_SLOTS, type AgentAppearance, type AppearanceSlot, describeError, partsOfSlot, wornOf } from '@ghostaff/shared';
 import type { Agent } from '@ghostaff/shared';
 import { getAgent, setAgentAppearance } from '@ghostaff/shared/services';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -7,6 +7,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { GhostViewer } from '@/components/ghost/GhostViewer';
 import { Button, Chip, ErrorText, Loading, Notice } from '@/components/ui';
 import { refreshAgents } from '@/lib/hooks/useAgents';
+import { useGhostParts } from '@/lib/hooks/useGhostParts';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 
@@ -14,7 +15,9 @@ import { supabase } from '@/lib/supabase';
 // chosen so far, and one short row of choices per slot below, each with «Nada» and its parts. «Guardar» keeps it
 // (set_agent_appearance, owners only; the main agent can propose the same change, rule 6). An agent nobody dressed
 // is drawn as its own ghost until then, and one that was dressed can go back to it. No colour, every part free
-// (Álvaro, 2026-12-20).
+// (Álvaro, 2026-12-20). The parts are the database's list (useGhostParts), so a new one shows here with no new build;
+// a stored part no longer on it is left off. Each part's model downloads when first picked, the ghost shown without
+// it meanwhile; one that doesn't come is said under the ghost.
 
 type Parts = AgentAppearance['parts'];
 
@@ -27,6 +30,8 @@ export default function Aspecto() {
   const [parts, setParts] = useState<Parts>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'save' | 'reset' | null>(null);
+  const [missing, setMissing] = useState<string | null>(null);
+  const known = useGhostParts();
   // A late answer about another agent is dropped, and a save that ends after the person left doesn't go back again.
   const current = useRef(id);
   current.current = id;
@@ -57,7 +62,12 @@ export default function Aspecto() {
     void load();
   }, [load]);
 
-  const appearance = useMemo<AgentAppearance>(() => ({ parts }), [parts]);
+  // Only parts there are: what is shown, drawn and saved (the database refuses any other).
+  const appearance = useMemo<AgentAppearance>(
+    () => (known.parts.length ? { parts: Object.fromEntries(wornOf({ parts }, known.parts).map((w) => [w.slot, w.part.part])) } : { parts }),
+    [parts, known.parts],
+  );
+  const worn = appearance.parts;
 
   if (agent === undefined) return <Loading />;
   if (!agent) return <Notice title="No encontramos este agente" body={error ?? undefined} />;
@@ -65,7 +75,7 @@ export default function Aspecto() {
   if (!owner) return <Notice title="Lo cambia quien es propietario" body={`El aspecto de ${agent.name} lo elige quien es propietario de la empresa, o Dirección con su permiso.`} />;
 
   // Nobody dressed it: saving, even with nothing on, swaps its own ghost for the base one, so it is always a change.
-  const changed = !agent.appearance || !sameParts(agent.appearance.parts, parts);
+  const changed = !agent.appearance || !sameParts(agent.appearance.parts, worn);
 
   const pick = (slot: AppearanceSlot, part: Parts[AppearanceSlot] | null) => {
     setError(null);
@@ -96,25 +106,43 @@ export default function Aspecto() {
     <ScrollView testID="agent-appearance-screen" className="flex-1 bg-surface" contentContainerClassName="pb-12">
       <Stack.Screen options={{ title: 'Su aspecto' }} />
       <View style={{ height: 300 }} accessible accessibilityLabel={`${agent.name}, como quedará`}>
-        <GhostViewer ghost={agent.ghost} appearance={appearance} name={agent.name} />
+        <GhostViewer ghost={agent.ghost} appearance={appearance} name={agent.name} onMissing={setMissing} />
       </View>
       <View className="px-5">
+        <ErrorText>{missing}</ErrorText>
         {agent.appearance ? null : (
           <Text className="text-center text-footnote text-muted">Hasta que guardes, {agent.name} sigue con su fantasma de siempre.</Text>
         )}
-        {APPEARANCE_SLOTS.map((slot) => (
-          <View key={slot} className="mt-5">
-            <Text className="text-footnote font-medium text-ink">{APPEARANCE_SLOT_NAMES[slot]}</Text>
-            <View accessibilityRole="radiogroup" accessibilityLabel={APPEARANCE_SLOT_NAMES[slot]} className="mt-2 flex-row flex-wrap gap-2">
-              <Chip testID={`appearance-${slot}-none`} label="Nada" on={!parts[slot]} onPress={() => pick(slot, null)} />
-              {partsOfSlot(slot).map((part) => (
-                <Chip key={part} testID={`appearance-${slot}-${part}`} label={APPEARANCE_PARTS[part].name} on={parts[slot] === part} onPress={() => pick(slot, part)} />
-              ))}
+        {known.parts.length ? (
+          APPEARANCE_SLOTS.map((slot) => (
+            <View key={slot} className="mt-5">
+              <Text className="text-footnote font-medium text-ink">{APPEARANCE_SLOT_NAMES[slot]}</Text>
+              <View accessibilityRole="radiogroup" accessibilityLabel={APPEARANCE_SLOT_NAMES[slot]} className="mt-2 flex-row flex-wrap gap-2">
+                <Chip testID={`appearance-${slot}-none`} label="Nada" on={!worn[slot]} onPress={() => pick(slot, null)} />
+                {partsOfSlot(known.parts, slot).map(({ part, name }) => (
+                  <Chip key={part} testID={`appearance-${slot}-${part}`} label={name} on={worn[slot] === part} onPress={() => pick(slot, part)} />
+                ))}
+              </View>
             </View>
+          ))
+        ) : !known.loading && !known.error ? (
+          <Text className="mt-5 text-center text-footnote text-muted">Todavía no hay partes que ponerle.</Text>
+        ) : known.error && !known.loading ? (
+          <View className="mt-5 items-center">
+            <ErrorText>{`No hemos podido traer las partes. ${known.error}`}</ErrorText>
+            <Button testID="appearance-parts-retry" label="Reintentar" variant="plain" size="small" onPress={() => void known.reload()} />
           </View>
-        ))}
+        ) : (
+          <Text className="mt-5 text-center text-footnote text-muted">Trayendo las partes…</Text>
+        )}
         <View className="mt-8">
-          <Button testID="appearance-save" label="Guardar" disabled={!changed || busy !== null} busy={busy === 'save'} onPress={() => void save(appearance)} />
+          <Button
+            testID="appearance-save"
+            label="Guardar"
+            disabled={!changed || busy !== null || !known.parts.length}
+            busy={busy === 'save'}
+            onPress={() => void save(appearance)}
+          />
         </View>
         <ErrorText>{error}</ErrorText>
         {agent.appearance ? (

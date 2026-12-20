@@ -7,7 +7,7 @@ module.exports = {
   watchman: process.env.JEST_WATCHMAN !== 'false',
   setupFilesAfterEnv: ['<rootDir>/test/setup.ts'],
   transformIgnorePatterns: [
-    '/node_modules/(?!(.pnpm|react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|react-navigation|@react-navigation/.*|nativewind|react-native-css-interop|@ghostaff|@supabase|phosphor-react-native|standard-navigation))',
+    '/node_modules/(?!(.pnpm|react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|react-navigation|@react-navigation/.*|nativewind|react-native-css-interop|@ghostaff|@supabase|phosphor-react-native|standard-navigation|three))',
   ],
   moduleNameMapper: {
     '\\.glb$': '<rootDir>/test/glbStub.js',
@@ -16,6 +16,9 @@ module.exports = {
     // emphasis after a code span. Metro (Hermes) leaves them alone, so jest loads the
     // package's own CommonJS build untouched.
     '^marked$': path.join(path.dirname(require.resolve('marked/package.json')), 'lib/marked.umd.js'),
+    // three's CommonJS entry only re-exports its ES module build, which jest can't require: hand every `three`
+    // import that build, transformed like the app's own code (as metro.config.js does for the app).
+    '^three$': path.join(path.dirname(require.resolve('three')), 'three.module.js'),
     '^@/(.*)$': '<rootDir>/$1',
   },
 };

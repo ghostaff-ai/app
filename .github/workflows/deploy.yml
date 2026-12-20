@@ -1,6 +1,6 @@
 name: Deploy
 
-# Deploys one environment: Supabase migrations, then the runner and the engine
+# Deploys one environment: the ghost's parts and Supabase migrations, then the runner and the engine
 # (docs/plans/ongoing/environments.md). Called by CI once everything passed on
 # develop (beta) or main (production). Google decides what a run may touch: each
 # project's Workload Identity provider accepts only ghostaff-ai/app on its own
@@ -72,6 +72,14 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.1.0
+
+      # The ghost's worn parts (ghost-creator.md): every file of supabase/storage/ghost-parts/ must be served by the
+      # environment's public bucket before the migrations whose rows name them, or the deploy stops here. Public URLs
+      # only, no credentials; `bash scripts/ghost-parts.sh upload <env>` puts them there.
+      - name: Ghost parts
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: bash scripts/ghost-parts.sh check "$ENVIRONMENT"
 
       - name: Migrations
         env:

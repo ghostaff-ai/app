@@ -1,0 +1,34 @@
+-- The parts a ghost can wear (ghost-creator.md): one list for everyone, read by anyone signed in and written only by
+-- migrations; each part's model in the public bucket `ghost-parts`, which only the service role writes.
+begin;
+select plan(8);
+
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000a', 'ana@example.com');
+
+select is((select public from storage.buckets where id = 'ghost-parts'), true, 'the parts'' bucket is public to read');
+
+set local role anon;
+select throws_ok($$ select * from public.ghost_parts $$, '42501', null, 'nobody signed out reads the list');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
+select results_eq(
+  $$ select part, slot, name from public.ghost_parts where part in ('beret', 'badge') order by position $$,
+  $$ values ('beret', 'head', 'Boina'), ('badge', 'neck', 'Acreditación') $$,
+  'anyone signed in reads the parts, with their slot and name');
+select throws_ok(
+  $$ insert into public.ghost_parts (part, slot, name, position, model, model_bytes) values ('crown', 'head', 'Corona', 999, 'crown-0123456789ab.glb', 1) $$,
+  '42501', null, 'nor adds a part');
+select throws_ok($$ update public.ghost_parts set name = 'Corona' where part = 'beret' $$, '42501', null, 'nor renames one');
+select throws_ok($$ delete from public.ghost_parts where part = 'beret' $$, '42501', null, 'nor takes one away');
+select throws_ok(
+  $$ insert into storage.objects (bucket_id, name) values ('ghost-parts', 'beret-0123456789ab.glb') $$,
+  '42501', null, 'nor uploads a model to the bucket');
+
+reset role;
+select throws_ok(
+  $$ insert into public.ghost_parts (part, slot, name, position, model, model_bytes) values ('crown', 'head', 'Corona', 999, 'beret-0123456789ab.glb', 1) $$,
+  '23514', null, 'a part''s model is named after the part');
+
+select * from finish();
+rollback;

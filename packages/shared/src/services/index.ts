@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { normalizeLink } from './links';
-import { type AgentAppearance, appearanceFrom } from '../appearance';
+import { type AgentAppearance, appearanceFrom, GHOST_PARTS_BUCKET, type GhostPart, ghostPartsFrom } from '../appearance';
 import { keepSubscribed, type RealtimeTrouble } from './realtime';
 import { type AiPick, aiPickFrom, type AiUsageDay, limitsFromRow } from '../aiUsage';
 import type { AccountProvider } from '../connectors';
@@ -1998,6 +1998,18 @@ export async function setAgentFillsSpare(client: SupabaseClient, agentId: string
 export async function setAgentAppearance(client: SupabaseClient, agentId: string, appearance: AgentAppearance | null): Promise<void> {
   const { error } = await client.rpc('set_agent_appearance', { target_agent: agentId, appearance });
   if (error) throw error;
+}
+
+/** The parts a ghost can wear (public.ghost_parts), in the screen's order: the one list, read by anyone signed in. */
+export async function listGhostParts(client: SupabaseClient): Promise<GhostPart[]> {
+  const { data, error } = await client.from('ghost_parts').select('part, slot, name, model, model_bytes').order('position');
+  if (error) throw error;
+  return ghostPartsFrom(data);
+}
+
+/** Where a part's model is downloaded from: the public bucket, no sign-in needed. */
+export function ghostPartUrl(client: SupabaseClient, part: GhostPart): string {
+  return client.storage.from(GHOST_PARTS_BUCKET).getPublicUrl(part.model).data.publicUrl;
 }
 
 /** Who an agent answers to: one member who may see it, who then gets everything it says in its chat. Owners only. */

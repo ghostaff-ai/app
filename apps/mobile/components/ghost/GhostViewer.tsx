@@ -21,6 +21,7 @@ export function GhostViewer({
   ghost,
   appearance = null,
   name = null,
+  onMissing,
   active = true,
   zoom = 1,
   halo = false,
@@ -30,6 +31,8 @@ export function GhostViewer({
   appearance?: AgentAppearance | null;
   /** The agent's name, written on its badge or pocket when it wears one. */
   name?: string | null;
+  /** Told what of a dressed look couldn't come, in words, or null once it all has. */
+  onMissing?: (words: string | null) => void;
   active?: boolean;
   zoom?: number;
   /** The soft glow behind it: Hoy only. */
@@ -66,7 +69,7 @@ export function GhostViewer({
   return (
     <View style={{ flex: 1 }}>
       <GhostCanvas frameloop={!active ? 'never' : isE2E ? 'demand' : 'always'} camera={{ position: [0, 0.15, 6.2 / zoom], fov: 40 }}>
-        <GhostScene spin={spin} ghost={ghost} appearance={appearance} name={name} halo={halo} />
+        <GhostScene spin={spin} ghost={ghost} appearance={appearance} name={name} halo={halo} onMissing={onMissing} />
       </GhostCanvas>
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} {...responder.panHandlers} />
     </View>

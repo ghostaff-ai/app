@@ -218,14 +218,34 @@ To add a part:
 4. **How light**: its triangles and texture in `light_agent.py`'s `TRIS`; thin
    things (a card, a brim) in `CUT_ONLY`, which keeps Tripo's own picture instead of baking.
 5. **Run `creator.sh`, look at `views/` and `pairs/`** (every two parts that can
-   be worn together, from the slots in `appearance.ts`), and on the creator page
+   be worn together; the slots come from `public.ghost_parts`' migrations, and a
+   part not in one yet from `PART_SLOTS=<part>=<slot>`), and on the creator page
    if it needs moving by hand.
-6. **Into the app**: the GLB in `apps/mobile/assets/ghosts/parts/` (with `letters.glb` and
-   `name-tags.json` again when the badge or pocket changed) and its
-   `require` in `apps/mobile/lib/team/parts.ts`; the part and its slot in
-   `packages/shared/src/appearance.ts`; its row in `public.ghost_parts`, in a
-   migration of its own (`apps/engine/test/ghostParts.db.test.ts` fails if the
-   two lists differ). Then to Drive `ghosts/5-creador`.
+6. **Into the app, with no new build** (2026-12-20): the parts are downloaded,
+   not bundled, so the app doesn't grow with them.
+   `bash scripts/ghost-parts.sh squeeze <out>/parts/<part>.glb` squeezes it for phones
+   (geometry quantized and reordered, pictures at most 512 pixels in JPEG; nothing
+   the phone must decode, since Draco, meshopt and KTX2 all need WebAssembly,
+   which the phone's JavaScript lacks), names the file after its content
+   (`<part>-<sha256's first 12>.glb`) in `supabase/storage/ghost-parts/` and prints
+   its row. That row goes into `public.ghost_parts` in a migration of its own,
+   with its slot, its name in Spanish and its place in the row (`position`);
+   a changed part is the same: a new file, the row's `model` and `model_bytes`
+   updated, the old file deleted from the folder (but never from the buckets: a
+   phone with an older list may still ask for it). Before merging,
+   `bash scripts/ghost-parts.sh upload beta` puts the folder into beta's public
+   bucket `ghost-parts` (`upload prod` before the release, on a founder's word);
+   each deploy checks every file is served (`check`) before its migrations and
+   stops if one isn't. Then the app, the screen and the main agent's tool read the row.
+   `apps/engine/test/ghostParts.db.test.ts` fails if the rows and the folder
+   differ. `letters.glb` and `name-tags.json` stay bundled in
+   `apps/mobile/assets/ghosts/parts/`, as does `base.glb`, so a fresh install
+   shows a ghost at once: copy them again when the badge, the pocket or the base
+   changed (that one needs a new app release). Then to Drive `ghosts/5-creador`.
+
+   Squeezed, the first eight parts went from 4.1 MB to 2.3 MB (jacket 1.2 MB →
+   0.7, scarf 0.7 → 0.4, the rest 0.13–0.26), with no difference to see side by
+   side on the ghost from four sides.
 
 ## Light copies by rebuilding or cutting, measured (2026-12-17)
 

@@ -11,7 +11,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AGENT_OR_SKILL } from '../agentShape';
-import { type AgentAppearance, APPEARANCE_PARTS, APPEARANCE_SLOTS, appearanceWords, chestPart, partsOfSlot } from '../appearance';
+import { type AgentAppearance, APPEARANCE_SLOTS, appearanceWords, chestPart, type GhostPart, partsOfSlot, wornOf } from '../appearance';
 import { AI_PICKS, type AiPick, aiPickFrom } from '../aiUsage';
 import { type AgentAutonomy, AUTONOMY_LEVELS, AUTONOMY_NAMES, type AutonomyLevel } from '../autonomy';
 import { ACCOUNT_PROVIDERS, type AccountProvider, connectorFor, grantedByDefault } from '../connectors';
@@ -68,6 +68,7 @@ import {
   setAgentAccounts,
   setAgentFillsSpare,
   setAgentAppearance,
+  listGhostParts,
   setAgentReportsTo,
   setAgentReportsToAgent,
   setAgentSchedule,
@@ -264,7 +265,7 @@ export const SETTING_TOOLS: SettingTool[] = [
     step: 'Mirando la configuración',
     async run(ctx) {
       const visible = agentsOf(ctx);
-      const [org, agents, setups, connections, keys, members, invitations, routines, autonomy] = await Promise.all([
+      const [org, agents, setups, connections, keys, members, invitations, routines, autonomy, ghostParts] = await Promise.all([
         organizationOf(ctx),
         visible,
         listAgentRunnerSetup(ctx.client, ctx.orgId),
@@ -274,6 +275,7 @@ export const SETTING_TOOLS: SettingTool[] = [
         ownerOnly(ctx, () => listPendingInvitations(ctx.client, ctx.orgId)),
         routinesOf(ctx, visible),
         listAgentAutonomy(ctx.client, ctx.orgId),
+        listGhostParts(ctx.client),
       ]);
       const access = await Promise.all(agents.map((a) => ownerOnly(ctx, () => listAgentAccess(ctx.client, a.id))));
       const connected = connections.filter((c) => c.kind === 'account').map((c) => c.provider);
@@ -320,7 +322,7 @@ export const SETTING_TOOLS: SettingTool[] = [
         open_invitations: invitations?.map((i) => ({ id: i.id, email: i.email, role: i.role })) ?? 'only owners see them',
         routines: routines.map((r) => routineForModel(r, agents.find((a) => a.id === r.agentId)?.name)),
         ghosts: AGENT_GHOSTS,
-        ghost_parts: Object.fromEntries(APPEARANCE_SLOTS.map((slot) => [slot, partsOfSlot(slot)])),
+        ghost_parts: Object.fromEntries(APPEARANCE_SLOTS.map((slot) => [slot, partsOfSlot(ghostParts, slot).map((p) => ({ part: p.part, name: p.name }))])),
         departments: DEPARTMENTS,
       });
     },
@@ -552,7 +554,9 @@ export const SETTING_TOOLS: SettingTool[] = [
       type: 'object',
       properties: {
         agent_id: { type: 'string', description: 'From settings_read.' },
-        ...Object.fromEntries(APPEARANCE_SLOTS.map((slot) => [slot, { type: 'string', enum: [...partsOfSlot(slot), 'none'] }])),
+        // The parts come and go with public.ghost_parts, so no list here: settings_read gives them, and a part that isn't
+        // there is refused when the change is checked.
+        ...Object.fromEntries(APPEARANCE_SLOTS.map((slot) => [slot, { type: 'string', description: `A part of ghost_parts.${slot} in settings_read, or "none".` }])),
         own_ghost: { type: 'boolean', description: 'True to draw it as its own ghost again; then give no slot.' },
       },
       required: ['agent_id'],
@@ -560,16 +564,16 @@ export const SETTING_TOOLS: SettingTool[] = [
     writes: true,
     step: 'Preparando el cambio de aspecto',
     async describe(ctx, input) {
-      const { agent, appearance } = await agentAppearance(ctx, input);
+      const { agent, appearance, parts } = await agentAppearance(ctx, input);
       return {
         label: `Cambiar el aspecto de ${agent.name}`,
-        preview: `Ahora: ${lookWords(agent.appearance)}\nDespués: ${lookWords(appearance)}`,
+        preview: `Ahora: ${lookWords(agent.appearance, parts)}\nDespués: ${lookWords(appearance, parts)}`,
       };
     },
     async run(ctx, input) {
-      const { agent, appearance } = await agentAppearance(ctx, input);
+      const { agent, appearance, parts } = await agentAppearance(ctx, input);
       await setAgentAppearance(ctx.client, agent.id, appearance);
-      return `${agent.name}: ${lookWords(appearance).toLowerCase()}.`;
+      return `${agent.name}: ${lookWords(appearance, parts).toLowerCase()}.`;
     },
     async current(ctx, input) {
       const agent = await agentOf(ctx, uuid(input, 'agent_id'));
@@ -1835,31 +1839,33 @@ const fillsWords = (on: boolean) =>
   on ? 'aprovecha el crédito que sobra, con turnos extra cuando la suscripción va por debajo del ritmo de la semana' : 'trabaja solo en su horario y cuando se lo piden';
 
 /** How an agent looks, in words: its own ghost, or what the base ghost wears. */
-const lookWords = (a: AgentAppearance | null) => (a ? `el fantasma base, ${appearanceWords(a).toLowerCase()}` : 'su fantasma de siempre');
+const lookWords = (a: AgentAppearance | null, parts: readonly GhostPart[]) =>
+  a ? `el fantasma base, ${appearanceWords(a, parts).toLowerCase()}` : 'su fantasma de siempre';
 
 /** settings_agent_appearance's input, checked, as the appearance it sets: the slots it names change, the rest stay. */
 async function agentAppearance(ctx: SettingsContext, given: Record<string, unknown>) {
   let input = given;
-  const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+  const [agent, ghostParts] = await Promise.all([agentOf(ctx, uuid(input, 'agent_id')), listGhostParts(ctx.client)]);
   // a proposal or «Deshacer» saved while the «chest» slot lived names a badge or pocket there: its own slot now
   const chest = chestPart(input.chest);
-  if (chest && (input[APPEARANCE_PARTS[chest].slot] === undefined || input[APPEARANCE_PARTS[chest].slot] === 'none')) {
-    input = { ...input, [APPEARANCE_PARTS[chest].slot]: chest };
+  if (chest && (input[chest.slot] === undefined || input[chest.slot] === 'none')) {
+    input = { ...input, [chest.slot]: chest.part };
   }
   const named = APPEARANCE_SLOTS.filter((slot) => input[slot] !== undefined && input[slot] !== null);
   if (input.own_ghost === true) {
     if (named.length) throw new SettingError('own_ghost va solo, sin partes.');
-    return { agent, appearance: null };
+    return { agent, appearance: null, parts: ghostParts };
   }
   if (input.own_ghost !== undefined && input.own_ghost !== false) throw new SettingError('own_ghost tiene que ser true o false.');
   if (!named.length) throw new SettingError(`Di qué cambia en alguno de: ${APPEARANCE_SLOTS.join(', ')}; o own_ghost: true.`);
-  const parts: AgentAppearance['parts'] = { ...agent.appearance?.parts };
+  // What it wears that the list still has: a part taken off the list since would be refused with the whole change.
+  const parts: AgentAppearance['parts'] = Object.fromEntries(agent.appearance ? wornOf(agent.appearance, ghostParts).map((w) => [w.slot, w.part.part]) : []);
   for (const slot of named) {
-    const part = oneOf(input, slot, [...partsOfSlot(slot), 'none'] as const);
+    const part = oneOf(input, slot, [...partsOfSlot(ghostParts, slot).map((p) => p.part), 'none']);
     if (part === 'none') delete parts[slot];
     else parts[slot] = part;
   }
-  return { agent, appearance: { parts } };
+  return { agent, appearance: { parts }, parts: ghostParts };
 }
 
 async function agentFillsSpare(ctx: SettingsContext, input: Record<string, unknown>) {

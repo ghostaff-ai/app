@@ -8,6 +8,22 @@ import { DATABASE_FUNCTIONS, SETTING_TOOLS, SettingError, type SettingsContext }
 
 const MIGRATIONS = fileURLToPath(new URL('../../../supabase/migrations', import.meta.url));
 
+// public.ghost_parts as listGhostParts reads it (select … order by position): the one list of parts.
+const GHOST_PART_ROWS = [
+  ['bun', 'head', 'Moño'],
+  ['beret', 'head', 'Boina'],
+  ['headphones', 'head', 'Cascos'],
+  ['collar-tie', 'neck', 'Cuello y corbata'],
+  ['scarf', 'neck', 'Bufanda'],
+  ['badge', 'neck', 'Acreditación'],
+  ['jacket', 'body', 'Chaqueta'],
+  ['pocket', 'body', 'Bolsillo'],
+].map(([part, slot, name]) => ({ part, slot, name, model: `${part}-0123456789ab.glb`, model_bytes: 1000 }));
+const ghostPartsQuery = () => {
+  const q = { select: () => q, order: async () => ({ data: GHOST_PART_ROWS, error: null }) };
+  return q;
+};
+
 function databaseFunctions(): Set<string> {
   const names = new Set<string>();
   for (const f of readdirSync(MIGRATIONS).filter((x) => x.endsWith('.sql')).sort()) {
@@ -113,18 +129,20 @@ describe('what settings_read tells the main agent about each agent', () => {
     };
     return {
       from: (t: string) =>
-        query(
-          t === 'agents'
-            ? rows
-            : t === 'organizations'
-              ? [{ name: 'Órdago', kind: 'company', logo_path: null }]
-              : t === 'org_secrets'
-                ? [
-                    { id: 'k1', org_id: 'o', name: 'correo-info', label: 'Contraseña de info@', stored_by_name: 'Ana', stored_at: 'x', status: 'ok', pending_by_name: null, pending_at: null },
-                    { id: 'k2', org_id: 'o', name: 'meta-token', label: 'Meta', stored_by_name: null, stored_at: null, status: 'ok', pending_by_name: 'Bea', pending_at: 'x' },
-                  ]
-                : [],
-        ),
+        t === 'ghost_parts'
+          ? ghostPartsQuery()
+          : query(
+              t === 'agents'
+                ? rows
+                : t === 'organizations'
+                  ? [{ name: 'Órdago', kind: 'company', logo_path: null }]
+                  : t === 'org_secrets'
+                    ? [
+                        { id: 'k1', org_id: 'o', name: 'correo-info', label: 'Contraseña de info@', stored_by_name: 'Ana', stored_at: 'x', status: 'ok', pending_by_name: null, pending_at: null },
+                        { id: 'k2', org_id: 'o', name: 'meta-token', label: 'Meta', stored_by_name: null, stored_at: null, status: 'ok', pending_by_name: 'Bea', pending_at: 'x' },
+                      ]
+                    : [],
+            ),
       rpc: (fn: string) =>
         fn === 'list_agent_autonomy'
           ? Promise.resolve({ data: [{ agent_id: correo, kind: 'tray:avisos', title: 'Avisos', level: null, current: true }, { agent_id: correo, kind: 'tray:vieja', title: 'vieja', level: 'asks', current: false }], error: null })
@@ -139,7 +157,11 @@ describe('what settings_read tells the main agent about each agent', () => {
   it('gives how each looks, and the parts it can be dressed in (ghost-creator.md)', async () => {
     const r = await read();
     expect(r.agents.map((a: { appearance: unknown }) => a.appearance)).toEqual([null, null]);
-    expect(r.ghost_parts).toEqual({ head: ['bun', 'beret', 'headphones'], neck: ['collar-tie', 'scarf', 'badge'], body: ['jacket', 'pocket'] });
+    expect(r.ghost_parts).toEqual({
+      head: [{ part: 'bun', name: 'Moño' }, { part: 'beret', name: 'Boina' }, { part: 'headphones', name: 'Cascos' }],
+      neck: [{ part: 'collar-tie', name: 'Cuello y corbata' }, { part: 'scarf', name: 'Bufanda' }, { part: 'badge', name: 'Acreditación' }],
+      body: [{ part: 'jacket', name: 'Chaqueta' }, { part: 'pocket', name: 'Bolsillo' }],
+    });
   });
 
   it('gives its job, so two agents drawn alike are not taken for the same work', async () => {
@@ -718,7 +740,10 @@ describe('how an agent looks (ghost-creator.md)', () => {
   const ctxWith = () => {
     const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: rows, error: null }) };
     const calls: unknown[] = [];
-    const client = { from: () => query, rpc: async (...a: unknown[]) => (calls.push(a), { data: null, error: null }) } as unknown as SupabaseClient;
+    const client = {
+      from: (t: string) => (t === 'ghost_parts' ? ghostPartsQuery() : query),
+      rpc: async (...a: unknown[]) => (calls.push(a), { data: null, error: null }),
+    } as unknown as SupabaseClient;
     return { ctx: { client, orgId: 'o', agentId: main } as SettingsContext, calls };
   };
 
@@ -765,11 +790,36 @@ describe('how an agent looks (ghost-creator.md)', () => {
     expect(calls).toEqual([]);
   });
 
-  it('offers each slot its own parts, or none', () => {
-    expect(tool.input_schema.properties.head).toEqual({ type: 'string', enum: ['bun', 'beret', 'headphones', 'none'] });
-    expect(tool.input_schema.properties.body).toEqual({ type: 'string', enum: ['jacket', 'pocket', 'none'] });
-    expect(tool.input_schema.properties.neck).toEqual({ type: 'string', enum: ['collar-tie', 'scarf', 'badge', 'none'] });
+  it("takes each slot as a part from settings_read, the database's list, so a new part needs no new engine", () => {
+    for (const slot of ['head', 'neck', 'body']) {
+      expect(tool.input_schema.properties[slot]).toEqual({ type: 'string', description: `A part of ghost_parts.${slot} in settings_read, or "none".` });
+    }
     expect(tool.input_schema.properties).not.toHaveProperty('chest');
+  });
+
+  it('drops a part taken off the list since, so changing another slot is not refused', async () => {
+    const { ctx, calls } = ctxWith();
+    const redesRow = rows.find((r) => r.id === redes)!;
+    const before = redesRow.appearance;
+    redesRow.appearance = { parts: { head: 'crown', neck: 'scarf' } };
+    try {
+      await tool.run(ctx, { agent_id: redes, body: 'jacket' });
+    } finally {
+      redesRow.appearance = before;
+    }
+    expect(calls).toEqual([['set_agent_appearance', { target_agent: redes, appearance: { parts: { neck: 'scarf', body: 'jacket' } } }]]);
+  });
+
+  it('takes a part the database lists that no code knows', async () => {
+    const { ctx, calls } = ctxWith();
+    GHOST_PART_ROWS.push({ part: 'crown', slot: 'head', name: 'Corona', model: 'crown-0123456789ab.glb', model_bytes: 1000 });
+    try {
+      expect((await tool.describe!(ctx, { agent_id: finanzas, head: 'crown' })).preview).toBe('Ahora: su fantasma de siempre\nDespués: el fantasma base, corona');
+      await tool.run(ctx, { agent_id: finanzas, head: 'crown' });
+    } finally {
+      GHOST_PART_ROWS.pop();
+    }
+    expect(calls).toEqual([['set_agent_appearance', { target_agent: finanzas, appearance: { parts: { head: 'crown' } } }]]);
   });
 });
 
