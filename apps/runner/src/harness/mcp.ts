@@ -9,7 +9,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { clipMiddle, type JobTools } from './tools';
 
-type ServerConfig = { type: 'http'; url: string; headers?: Record<string, string>; timeout?: number } | { type: 'stdio'; command: string; args?: string[] };
+type ServerConfig = { type: 'http'; url: string; headers?: Record<string, string>; timeout?: number } | { type: 'stdio'; command: string; args?: string[]; env?: Record<string, string> };
 
 /** As long as the engine's slowest tool may take, which is waiting for something (`esperar`); a server's own `timeout` in the config goes first. */
 const CALL_MS = 15 * 60_000;
@@ -36,7 +36,7 @@ export async function mcpTools(configPath: string, allowed: string[], cwd: strin
       const transport =
         config.type === 'http'
           ? new StreamableHTTPClientTransport(new URL(config.url), { requestInit: { headers: config.headers ?? {} } })
-          : new StdioClientTransport({ command: config.command, args: config.args ?? [], env: getDefaultEnvironment(), cwd, stderr: 'inherit' });
+          : new StdioClientTransport({ command: config.command, args: config.args ?? [], env: { ...getDefaultEnvironment(), ...(config.env ?? {}) }, cwd, stderr: 'inherit' });
       await client.connect(transport as Transport);
       clients.push(client);
       let cursor: string | undefined;
