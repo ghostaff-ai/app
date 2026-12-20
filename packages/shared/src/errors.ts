@@ -106,7 +106,7 @@ const KNOWN: readonly { match: RegExp; text: string }[] = [
 const NETWORK = /failed to fetch|network request failed|load failed|networkerror|^(typeerror|fetcherror|aborterror): |timed out|internet connection appears to be offline|conexi[oó]n a internet parece estar desactivada/i;
 
 /** Spanish written for a person: an accent, ¿¡ or a common Spanish word. */
-const SPANISH = /[áéíóúñ¿¡]|\b(no se|no hay|no ha|vuelve|prueba|el|la|los|las|una|del|tu|tus|con|para)\b/i;
+const SPANISH = /[áéíóúñ¿¡]|\b(no se|hay|no ha|vuelve|prueba|el|la|los|las|una|del|tu|tus|con|para)\b/i;
 
 type Shape = { name?: unknown; message?: unknown; code?: unknown; status?: unknown };
 

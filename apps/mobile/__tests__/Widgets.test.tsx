@@ -1,10 +1,12 @@
 import type { AgentPhoto, Block } from '@ghostaff/shared';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { EngineError } from '@ghostaff/shared/services';
 import { Widgets } from '@/components/photo/Widgets';
 
 const mockMove = jest.fn(async (..._: unknown[]) => {});
+const mockChange = jest.fn(async (..._: unknown[]) => {});
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'e' }) }));
-jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({ movePhotoBlock: (...a: unknown[]) => mockMove(...a) }));
+jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({ movePhotoBlock: (...a: unknown[]) => mockMove(...a), changeWidgets: (...a: unknown[]) => mockChange(...a) }));
 jest.mock('expo-haptics', () => ({ impactAsync: jest.fn(async () => {}), selectionAsync: jest.fn(async () => {}), ImpactFeedbackStyle: { Light: 'light' } }));
 
 const figure = (title: string): Block => ({ kind: 'figure', title, value: 1, unit: null, change: null, period: null });
@@ -14,8 +16,9 @@ const onAsk = jest.fn(async () => {});
 const onAnswer = jest.fn();
 const onMoved = jest.fn();
 const onChanged = jest.fn(async () => {});
+const onEdited = jest.fn();
 const draw = (over: Partial<Parameters<typeof Widgets>[0]> = {}) =>
-  render(<Widgets photo={photo()} agentId="a" agentName="Cuentas" canEdit asks={[]} onAsk={onAsk} onAnswer={onAnswer} answering={false} answerError={null} onChanged={onChanged} onMoved={onMoved} {...over} />);
+  render(<Widgets photo={photo()} agentId="a" agentName="Cuentas" canEdit asks={[]} onAsk={onAsk} onAnswer={onAnswer} answering={false} answerError={null} onChanged={onChanged} onMoved={onMoved} onEdited={onEdited} {...over} />);
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -78,12 +81,89 @@ describe('an agent’s widgets', () => {
   it('who only reads sees them and changes nothing', async () => {
     await draw({ canEdit: false, photo: photo({ archived: [figure('Viejo')] }) });
     expect(screen.getByText('Saldo')).toBeOnTheScreen();
-    for (const id of ['widget', 'widget-new', 'widgets-archived']) expect(screen.queryByTestId(id)).toBeNull();
+    for (const id of ['widget-new', 'widgets-edit', 'widgets-archived']) expect(screen.queryByTestId(id)).toBeNull();
+    // A tap opens it whole, to read: nothing in it to change.
+    await fireEvent(screen.getByTestId('widget'), 'longPress');
+    expect(screen.queryByTestId('widget-sheet')).toBeNull();
+    await fireEvent.press(screen.getByTestId('widget'));
+    expect(screen.getByTestId('widget-detail')).toBeOnTheScreen();
+    expect(screen.queryByTestId('widget-detail-edit')).toBeNull();
   });
 
   it('at twelve there is no room for another', async () => {
     await draw({ photo: photo({ blocks: Array.from({ length: 12 }, (_, i) => figure(`C${i}`)) }) });
     expect(screen.getByTestId('widget-new')).toBeDisabled();
     expect(screen.getByText(/archiva uno para crear otro/)).toBeOnTheScreen();
+  });
+
+  it('a tap opens one whole, and from there it is edited', async () => {
+    await draw();
+    await fireEvent.press(screen.getByTestId('widget'));
+    expect(screen.getByTestId('widget-detail')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('widget-detail-edit'));
+    expect(screen.queryByTestId('widget-detail')).toBeNull();
+    expect(screen.getByTestId('widget-edit-sheet')).toBeOnTheScreen();
+  });
+
+  it('in edit mode, one is restyled by hand and the engine writes it', async () => {
+    await draw();
+    await fireEvent.press(screen.getByTestId('widgets-edit'));
+    expect(screen.getByText('Listo')).toBeOnTheScreen();
+    expect(screen.queryByTestId('widget-new')).toBeNull();
+    // A tap on a wobbling one, as the screen reader does it.
+    await fireEvent(screen.getByTestId('widget'), 'accessibilityTap');
+    await fireEvent.changeText(screen.getByTestId('widget-edit-name'), 'Lo que hay');
+    await fireEvent.press(screen.getByTestId('widget-color-pink'));
+    await fireEvent.press(screen.getByTestId('widget-style-fill'));
+    await fireEvent.press(screen.getByTestId('widget-edit-done'));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(mockChange).toHaveBeenCalledWith({ url: 'e' }, 'a', { op: 'look', ref: { title: 'Saldo', kind: 'figure' }, patch: { name: 'Lo que hay', color: 'pink', style: 'fill' } });
+    expect(onEdited).toHaveBeenCalledWith('look');
+    expect(screen.queryByTestId('widget-edit-sheet')).toBeNull();
+    // Shown at once, before the photo is read again.
+    expect(screen.getByText('Lo que hay')).toBeOnTheScreen();
+  });
+
+  it('a change the engine refuses says why, and the widget stays as it was', async () => {
+    mockChange.mockRejectedValueOnce(new EngineError('photo_changed', 409, 'ya hay 3 widgets fijados: quita uno antes'));
+    await draw();
+    await fireEvent.press(screen.getByTestId('widget'));
+    await fireEvent.press(screen.getByTestId('widget-detail-edit'));
+    await fireEvent.changeText(screen.getByTestId('widget-edit-name'), 'Otro');
+    await fireEvent.press(screen.getByTestId('widget-edit-done'));
+    expect(await screen.findByText('ya hay 3 widgets fijados: quita uno antes')).toBeOnTheScreen();
+    expect(screen.getByTestId('widget-edit-sheet')).toBeOnTheScreen();
+    expect(screen.getByTestId('widget').props.accessibilityLabel).toBe('Saldo');
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it('nothing changed, nothing is written', async () => {
+    await draw();
+    await fireEvent.press(screen.getByTestId('widget'));
+    await fireEvent.press(screen.getByTestId('widget-detail-edit'));
+    await fireEvent.press(screen.getByTestId('widget-edit-done'));
+    expect(screen.queryByTestId('widget-edit-sheet')).toBeNull();
+    expect(mockChange).not.toHaveBeenCalled();
+  });
+
+  it('only the charts its data can draw are offered', async () => {
+    await draw({ photo: photo({ blocks: [{ kind: 'series', title: 'Pedidos', unit: null, shape: 'lines', points: [['lun', 1], ['mar', 2]] }] }) });
+    await fireEvent.press(screen.getByTestId('widget'));
+    await fireEvent.press(screen.getByTestId('widget-detail-edit'));
+    for (const c of ['lines', 'bars', 'area', 'figure']) expect(screen.getByTestId(`widget-chart-${c}`)).toBeOnTheScreen();
+    for (const c of ['ring', 'heatmap', 'table']) expect(screen.queryByTestId(`widget-chart-${c}`)).toBeNull();
+  });
+
+  it('in edit mode «–» puts one away', async () => {
+    await draw();
+    await fireEvent.press(screen.getByTestId('widgets-edit'));
+    await fireEvent.press(screen.getByTestId('widget-remove'));
+    await waitFor(() => expect(onMoved).toHaveBeenCalledWith('archive'));
+    expect(mockMove).toHaveBeenCalledWith({ url: 'e' }, 'a', figure('Saldo'), 'archive');
+  });
+
+  it('pinned ones come first, with the title people gave them', async () => {
+    await draw({ photo: photo({ blocks: [figure('Saldo'), figure('Caja')], settings: { order: [], widgets: [{ title: 'Caja', kind: 'figure', pinned: true, name: 'Lo de caja' }] } }) });
+    expect(screen.getAllByTestId('widget').map((w) => w.props.accessibilityLabel)).toEqual(['Lo de caja', 'Saldo']);
   });
 });

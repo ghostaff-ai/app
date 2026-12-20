@@ -74,6 +74,8 @@ describe('describeError', () => {
     expect(describeError(new EngineError('still_writing', 409, 'busy')).text).toBe(TEXTS.busy);
     expect(describeError(new EngineError('rate_limited', 429, 'slow down')).kind).toBe('limit');
     expect(describeError(new EngineError('failed', 500, 'engine answered 500'))).toEqual({ kind: 'engine', text: TEXTS.engine, retry: true });
+    // A refusal the engine words for people is shown as it comes, even without an accent (widget-look.md).
+    expect(describeError(new EngineError('photo_changed', 409, 'ya hay 3 widgets fijados: quita uno antes'))).toEqual({ kind: 'engine', text: 'ya hay 3 widgets fijados: quita uno antes', retry: false });
     expect(describeError(new EngineError('too_big', 413, 'La foto pesa demasiado: hazla más pequeña.')).text).toBe(
       'La foto pesa demasiado: hazla más pequeña.',
     );

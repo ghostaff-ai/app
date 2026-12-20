@@ -59,6 +59,8 @@ export function AgentPage({
   const engine = useEngine();
   const [answering, setAnswering] = useState(false);
   const [answerError, setAnswerError] = useState<string | null>(null);
+  // While a widget is carried in edit mode the page holds still, so the finger moves the widget, not the page.
+  const [scrolls, setScrolls] = useState(true);
   const collections = useCollections(agent.id);
   const desktop = useIsDesktop();
   const { reload: reloadOverview } = overview;
@@ -108,7 +110,7 @@ export function AgentPage({
   };
 
   return (
-    <ScrollView testID="agent-page" className="flex-1 bg-surface" contentContainerClassName="px-5 pb-12">
+    <ScrollView testID="agent-page" className="flex-1 bg-surface" contentContainerClassName="px-5 pb-12" scrollEnabled={scrolls}>
       {desktop ? (
         <>
           {/* The ghost scrolls away with the page, so a long page isn't half ghost (Jaime, 2026-11-27).
@@ -137,6 +139,8 @@ export function AgentPage({
           count(agent.orgId, 'widget_asked', { what: title === null ? 'create' : 'change' });
         }}
         onMoved={(move) => count(agent.orgId, 'widget_moved', { move })}
+        onEdited={(what) => count(agent.orgId, 'widget_edited', { what })}
+        onDragging={(d) => setScrolls(!d)}
         onAnswer={(a) => void answer(a)}
         answering={answering}
         answerError={answerError}

@@ -6,6 +6,7 @@ import { Image, Pressable, Text, View } from 'react-native';
 import { GoalSpark } from '@/components/photo/GoalSpark';
 import { formatNumber } from '@/components/photo/PhotoView';
 import { supabase } from '@/lib/supabase';
+import { cardGoal } from '@/lib/team/card';
 import { GHOSTS } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
 
@@ -13,11 +14,11 @@ import { usePalette } from '@/lib/theme';
 // keeps on its photo, one row each, against its path, the way the panel's
 // Dirección showed every area at once. A tap opens the agent's page.
 
-/** Each agent with a goal on its photo: its first one, in the order the agents come. */
+/** Each agent with a goal on its photo: its first one as its widgets show them (cardGoal), in the order the agents come. */
 export function areaGoals(agents: Agent[], photos: AgentPhoto[]): Array<{ agent: Agent; goal: GoalBlock }> {
   const byAgent = new Map(photos.map((p) => [p.agentId, p]));
   return agents.flatMap((agent) => {
-    const goal = byAgent.get(agent.id)?.blocks.find((b): b is GoalBlock => b.kind === 'goal');
+    const goal = cardGoal(byAgent.get(agent.id));
     return goal ? [{ agent, goal }] : [];
   });
 }
