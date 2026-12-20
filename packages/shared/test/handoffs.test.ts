@@ -136,6 +136,21 @@ describe('openHandoffRelay', () => {
     expect(sent(send, 'hello')).toHaveLength(4);
   });
 
+  it('after a rejoin, re-sends hello every 2 s again until a frame arrives on it', () => {
+    const { send, report, hear } = open();
+    report('SUBSCRIBED');
+    hear('frame', FRAME);
+    report('CHANNEL_ERROR');
+    report('SUBSCRIBED');
+    expect(sent(send, 'hello')).toHaveLength(2);
+    // The rejoin's hello may be lost as the first one could: it is repeated.
+    vi.advanceTimersByTime(4000);
+    expect(sent(send, 'hello')).toHaveLength(4);
+    hear('frame', FRAME);
+    vi.advanceTimersByTime(10_000);
+    expect(sent(send, 'hello')).toHaveLength(4);
+  });
+
   it('stops re-sending hello on leave()', () => {
     const { send, report, relay, client } = open();
     report('SUBSCRIBED');

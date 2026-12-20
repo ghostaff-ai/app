@@ -1,7 +1,8 @@
 // Streams the agent's tab to the person's phone and plays the phone's touches and keys back into it, over CDP.
 // The tab is sized to the phone's screen, so a point the phone sends is a CSS pixel of the tab. Frames come from
 // Chromium's screencast, which sends only on repaint; at most one goes out per FRAME_INTERVAL_MS (the newest), and
-// never more than MAX_UNSEEN of them wait for the phone's `seen`: a slow phone skips frames, nothing queues.
+// never more than MAX_UNSEEN of them wait for the phone's `seen`: a slow phone skips frames, nothing queues. A frame
+// unseen for UNSEEN_FOR_MS stops counting: the broadcast delivers at most once, and a lost `seen` must not freeze it.
 // Nothing of a frame or a keystroke is logged or kept beyond the newest frame, held to re-send on a rejoin.
 
 import { MAX_TEXT_INPUT, MAX_UNSEEN, type HelloMessage, type InputMessage, type SeenMessage } from '@ghostaff/shared';
@@ -16,6 +17,11 @@ const JPEG_QUALITY = 60;
 /** The screencast's largest frame, per CSS pixel of the phone (plan's call: a 3× phone gets 2×). */
 const FRAME_SCALE = 2;
 const MAX_TOUCH_POINTS = 5;
+/** How long a frame counts as waiting for the phone's `seen`. */
+const UNSEEN_FOR_MS = 3_000;
+/** The largest phone screen a hello may name, in CSS pixels, and its largest pixel ratio: anything past is not a phone. */
+const MAX_SCREEN = 2_000;
+const MAX_DPR = 4;
 /**
  * How long `stop` waits for the input in play, and for each of its own calls. A call that waits on the page's main
  * thread (a touch, the focus check) never settles while the page hangs; `stop` ends every hand-off, so it is bounded.
@@ -83,6 +89,7 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
   const call = <T = unknown>(method: string, params: object = {}) => cdp.send<T>(method, params, sessionId);
 
   let stopped = false;
+  /** The phone's screen the tab is emulating, once that succeeded: until then no input is played. */
   let viewport: { width: number; height: number; dpr: number } | null = null;
   let lastInput: number | null = null;
 
@@ -93,32 +100,44 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
   let seq = 0;
   let epoch = 0;
   let inFlight = 0;
-  let unseen: number[] = [];
+  let unseen: { seq: number; sentAt: number }[] = [];
   let lastSeen = 0;
   let tick: ReturnType<typeof setTimeout> | null = null;
+  let tickDue = 0;
+
+  /** Flushes again in `wait` ms, or sooner if a flush is already due sooner. */
+  const flushIn = (wait: number) => {
+    const due = now() + wait;
+    if (tick && tickDue <= due) return;
+    if (tick) clearTimeout(tick);
+    tickDue = due;
+    tick = setTimeout(() => {
+      tick = null;
+      flush();
+    }, wait);
+  };
 
   const flush = () => {
     if (stopped || !pending || !latest) return;
-    if (inFlight + unseen.length >= MAX_UNSEEN) return;
-    const wait = lastSentAt + FRAME_INTERVAL_MS - now();
-    if (wait > 0) {
-      tick ??= setTimeout(() => {
-        tick = null;
-        flush();
-      }, wait);
+    const at = now();
+    unseen = unseen.filter((u) => at - u.sentAt < UNSEEN_FOR_MS);
+    if (inFlight + unseen.length >= MAX_UNSEEN) {
+      if (unseen.length) flushIn(Math.min(...unseen.map((u) => u.sentAt)) + UNSEEN_FOR_MS - at);
       return;
     }
+    const wait = lastSentAt + FRAME_INTERVAL_MS - at;
+    if (wait > 0) return flushIn(wait);
     const frame = latest;
     const sentIn = epoch;
     const sentSeq = ++seq;
     pending = false;
-    lastSentAt = now();
+    lastSentAt = at;
     inFlight++;
     link.send('frame', { seq: sentSeq, ...frame }).then(
       () => {
         if (sentIn !== epoch) return;
         inFlight--;
-        if (sentSeq > lastSeen) unseen.push(sentSeq);
+        if (sentSeq > lastSeen) unseen.push({ seq: sentSeq, sentAt: at });
       },
       () => {
         // Not delivered: not unseen either. The newest frame goes on the next tick.
@@ -156,7 +175,7 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
     }
     const same = viewport && viewport.width === hello.width && viewport.height === hello.height && viewport.dpr === hello.dpr;
     if (same) return;
-    viewport = { width: hello.width, height: hello.height, dpr: hello.dpr };
+    // Noted only once Chromium took it all: an emulation that failed is tried again on the next hello.
     enqueue('emulating the phone', async () => {
       await call('Emulation.setDeviceMetricsOverride', { width: hello.width, height: hello.height, deviceScaleFactor: hello.dpr, mobile: true });
       await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: MAX_TOUCH_POINTS });
@@ -166,13 +185,14 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
         maxWidth: hello.width * FRAME_SCALE,
         maxHeight: hello.height * FRAME_SCALE,
       });
+      viewport = { width: hello.width, height: hello.height, dpr: hello.dpr };
     });
   });
 
   link.on('seen', (seen) => {
     if (stopped || !isSeen(seen)) return;
     lastSeen = Math.max(lastSeen, seen.seq);
-    unseen = unseen.filter((s) => s > seen.seq);
+    unseen = unseen.filter((u) => u.seq > seen.seq);
     flush();
   });
 
@@ -274,7 +294,13 @@ function withinTime<T>(work: Promise<T>, ms: number, what = 'the input in play')
 
 function isHello(v: unknown): v is HelloMessage {
   const h = v as HelloMessage | null;
-  return !!h && [h.width, h.height, h.dpr].every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0);
+  return (
+    !!h &&
+    [h.width, h.height, h.dpr].every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0) &&
+    h.width <= MAX_SCREEN &&
+    h.height <= MAX_SCREEN &&
+    h.dpr <= MAX_DPR
+  );
 }
 
 function isSeen(v: unknown): v is SeenMessage {

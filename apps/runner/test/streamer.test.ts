@@ -183,6 +183,43 @@ describe('startStreamer', () => {
     expect(link.frames().map((f) => f.jpeg)).toEqual(['f1', 'f2', 'f6', 'f7']);
   });
 
+  it('a lost seen does not freeze the stream: a frame unseen for 3 s stops counting', async () => {
+    const { cdp, link } = await started();
+    cdp.frame('f1', 1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    cdp.frame('f2', 2);
+    await vi.advanceTimersByTimeAsync(200);
+    // The page stops repainting: f3 waits, and no `seen` ever comes back.
+    cdp.frame('f3', 3);
+    await vi.advanceTimersByTimeAsync(1_799);
+    expect(link.frames().map((f) => f.jpeg)).toEqual(['f1', 'f2']);
+    // f1 was sent 3 s ago.
+    await vi.advanceTimersByTimeAsync(1);
+    expect(link.frames().map((f) => f.jpeg)).toEqual(['f1', 'f2', 'f3']);
+    // f2 (sent at 1 s) still counts, with f3: two unseen until it too is 3 s old.
+    cdp.frame('f4', 4);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(link.frames()).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(link.frames().map((f) => f.jpeg)).toEqual(['f1', 'f2', 'f3', 'f4']);
+  });
+
+  it('a seen that comes while waiting on an old frame sends the newest at the next 200 ms, not when the old one goes stale', async () => {
+    const { cdp, link } = await started();
+    cdp.frame('f1', 1);
+    await vi.advanceTimersByTimeAsync(100);
+    cdp.frame('f2', 2);
+    await vi.advanceTimersByTimeAsync(100);
+    cdp.frame('f3', 3);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(link.frames().map((f) => f.jpeg)).toEqual(['f1', 'f2']);
+    link.emit('seen', { seq: 2 });
+    await vi.advanceTimersByTimeAsync(199);
+    expect(link.frames()).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(link.frames().map((f) => f.jpeg)).toEqual(['f1', 'f2', 'f3']);
+  });
+
   it('drops a frame whose send failed, without counting it unseen, and sends the latest on the next tick', async () => {
     const { cdp, link } = await started();
     link.fail = true;
@@ -240,6 +277,44 @@ describe('startStreamer', () => {
     expect(link.frames().map((f) => f.jpeg)).toEqual(['f3']);
   });
 
+  it('takes the largest phone screen it allows', async () => {
+    const { cdp, link } = await start();
+    link.emit('hello', { width: 2000, height: 2000, dpr: 4 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cdp.methods('Emulation.setDeviceMetricsOverride')).toHaveLength(1);
+  });
+
+  it('a phone emulation that failed is tried again on the next hello, and plays no input meanwhile', async () => {
+    const cdp = new FakeCdp();
+    const link = new FakeLink();
+    const onError = vi.fn();
+    const send = cdp.send.bind(cdp);
+    let failOnce = true;
+    cdp.send = async (method, params, sessionId) => {
+      if (method === 'Emulation.setDeviceMetricsOverride' && failOnce) {
+        failOnce = false;
+        cdp.calls.push({ method, params, sessionId });
+        throw new Error('Emulation.setDeviceMetricsOverride: Target closed');
+      }
+      return send(method, params, sessionId);
+    };
+    await startStreamer(cdp, link, { onError });
+    link.emit('hello', HELLO);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onError).toHaveBeenCalledTimes(1);
+    link.emit('input', { kind: 'tap', x: 10, y: 10 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cdp.methods('Input.')).toEqual([]);
+
+    link.emit('hello', HELLO);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cdp.methods('Emulation.setDeviceMetricsOverride')).toHaveLength(2);
+    expect(cdp.methods('Page.startScreencast')).toHaveLength(1);
+    link.emit('input', { kind: 'tap', x: 10, y: 10 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cdp.methods('Input.')).toHaveLength(2);
+  });
+
   it('resizes the tab when a hello brings another screen', async () => {
     const { cdp, link } = await started();
     link.emit('hello', { width: 844, height: 390, dpr: 3 });
@@ -250,7 +325,18 @@ describe('startStreamer', () => {
 
   it('drops a malformed hello', async () => {
     const { cdp, link } = await start();
-    for (const bad of [{ width: 0, height: 844, dpr: 3 }, { width: 390, height: 'x', dpr: 3 }, { width: 390, height: 844, dpr: Infinity }, null]) link.emit('hello', bad);
+    for (const bad of [
+      { width: 0, height: 844, dpr: 3 },
+      { width: 390, height: 'x', dpr: 3 },
+      { width: 390, height: 844, dpr: Infinity },
+      null,
+      // No phone is this big: a screencast of 4002×1688 or a tab of 5× would only cost the runner.
+      { width: 2001, height: 844, dpr: 3 },
+      { width: 390, height: 2001, dpr: 3 },
+      { width: 390, height: 844, dpr: 4.5 },
+    ]) {
+      link.emit('hello', bad);
+    }
     await vi.advanceTimersByTimeAsync(0);
     expect(cdp.methods('Emulation')).toEqual([]);
   });

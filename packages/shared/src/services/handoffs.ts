@@ -61,13 +61,14 @@ export async function endHandoff(client: SupabaseClient, id: string, o: { done: 
   return handoffFromRow(data);
 }
 
-/** How often `hello` is repeated while no frame has arrived: the runner may start listening well after the phone subscribes. */
+/** How often `hello` is repeated while no frame has arrived since joining: a broadcast may be lost, or come before the runner listens. */
 const HELLO_RETRY_MS = 2000;
 
 /**
  * The phone's end of the relay. `hello` tells the runner the phone's screen and is sent on every SUBSCRIBED (a rejoin
- * after the network drops needs a full frame at once), and every 2 s until the first frame arrives, since one sent before
- * the runner listens is lost. Nothing of a frame or an input is logged. `leave` closes the channel.
+ * after the network drops needs a full frame at once), then every 2 s until a frame arrives on that subscription, since
+ * one sent before the runner listens, or dropped on the way, is lost. Nothing of a frame or an input is logged. `leave`
+ * closes the channel.
  */
 export function openHandoffRelay(
   client: SupabaseClient,
@@ -107,8 +108,9 @@ export function openHandoffRelay(
     {
       params: { config: { private: true, broadcast: { self: false } } },
       onLive: () => {
+        gotFrame = false;
         sayHello();
-        if (!gotFrame && !retry) retry = setInterval(sayHello, HELLO_RETRY_MS);
+        retry ??= setInterval(sayHello, HELLO_RETRY_MS);
       },
       onTrouble: on.trouble,
     },

@@ -63,7 +63,10 @@ export const HANDOFF_EVENTS = {
 /** The most characters one `text` input carries. */
 export const MAX_TEXT_INPUT = 1000;
 
-/** Frames the runner has sent that the phone has not acknowledged with `seen`: past this, older ones are dropped. */
+/**
+ * Frames the runner has sent that the phone has not acknowledged with `seen`: past this, newer ones are dropped. One
+ * unacknowledged for 3 seconds stops counting (apps/runner/src/streamer.ts): a broadcast, or its `seen`, may be lost.
+ */
 export const MAX_UNSEEN = 2;
 
 /** The Realtime channel of one hand-off. */
