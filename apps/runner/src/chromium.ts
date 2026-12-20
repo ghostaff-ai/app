@@ -78,13 +78,17 @@ export async function launchChromium(ids: { uid: number; gid: number }, onExit: 
   }
 }
 
-/** Chromium writes the port it bound as the first line of `<profile>/DevToolsActivePort` once it listens. */
+/**
+ * Chromium writes the port it bound, then its browser's path (`/devtools/browser/<id>`), as the two lines of
+ * `<profile>/DevToolsActivePort` once it listens. Read only whole: a file caught mid-write may hold part of the port.
+ */
 async function readDevToolsPort(profileDir: string): Promise<number> {
   const deadline = Date.now() + READY_TIMEOUT_MS;
   while (Date.now() < deadline) {
     try {
-      const port = Number(readFileSync(join(profileDir, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
-      if (Number.isInteger(port) && port > 0) return port;
+      const [first, second] = readFileSync(join(profileDir, 'DevToolsActivePort'), 'utf8').split('\n');
+      const port = Number(first);
+      if (Number.isInteger(port) && port > 0 && second?.startsWith('/devtools/browser/')) return port;
     } catch {
       // not written yet
     }
