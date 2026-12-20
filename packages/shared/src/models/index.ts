@@ -1,3 +1,4 @@
+import type { AgentAppearance } from '../appearance';
 import type { Block } from '../blocks';
 import type { CardMedia } from '../media';
 import type { AccountProvider } from '../connectors';
@@ -361,6 +362,11 @@ export interface Agent {
   orgId: string;
   name: string;
   ghost: AgentGhost;
+  /**
+   * How its ghost is dressed (agents.appearance, ghost-creator.md): the base ghost and the parts it wears. Null when
+   * nobody dressed it: it is drawn as its `ghost`, as before. The small pictures stay its `ghost`'s for now.
+   */
+  appearance: AgentAppearance | null;
   /** The organisation's main agent (one per organisation, never removed): it changes settings and builds the team. A role, not a ghost. */
   isMain: boolean;
   department: Department;

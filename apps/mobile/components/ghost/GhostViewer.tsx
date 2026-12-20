@@ -1,3 +1,4 @@
+import type { AgentAppearance } from '@ghostaff/shared';
 import { useMemo, useRef } from 'react';
 import { PanResponder, View } from 'react-native';
 import { isE2E } from '@/lib/env';
@@ -18,11 +19,14 @@ const RADIANS_PER_PIXEL = 0.012;
 
 export function GhostViewer({
   ghost,
+  appearance = null,
   active = true,
   zoom = 1,
   halo = false,
 }: {
   ghost: GhostId;
+  /** How it is dressed (agents.appearance); null draws `ghost` as it is. */
+  appearance?: AgentAppearance | null;
   active?: boolean;
   zoom?: number;
   /** The soft glow behind it: Hoy only. */
@@ -59,7 +63,7 @@ export function GhostViewer({
   return (
     <View style={{ flex: 1 }}>
       <GhostCanvas frameloop={!active ? 'never' : isE2E ? 'demand' : 'always'} camera={{ position: [0, 0.15, 6.2 / zoom], fov: 40 }}>
-        <GhostScene spin={spin} ghost={ghost} halo={halo} />
+        <GhostScene spin={spin} ghost={ghost} appearance={appearance} halo={halo} />
       </GhostCanvas>
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} {...responder.panHandlers} />
     </View>

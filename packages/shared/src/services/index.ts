@@ -1,5 +1,6 @@
 import type { RealtimeChannel, RealtimeChannelOptions, SupabaseClient } from '@supabase/supabase-js';
 import { normalizeLink } from './links';
+import { type AgentAppearance, appearanceFrom } from '../appearance';
 import { type AiPick, aiPickFrom, type AiUsageDay, limitsFromRow } from '../aiUsage';
 import type { AccountProvider } from '../connectors';
 import type { ConnectMailboxInput, MailServerLookup } from '../mail';
@@ -1785,6 +1786,7 @@ interface AgentRow {
   org_id: string;
   name: string;
   ghost: AgentGhost;
+  appearance?: unknown;
   is_main?: boolean;
   department: Department;
   member_default: AgentLevel;
@@ -1806,6 +1808,7 @@ export function agentFromRow(r: AgentRow): Agent {
     orgId: r.org_id,
     name: r.name,
     ghost: r.ghost,
+    appearance: appearanceFrom(r.appearance),
     isMain: r.is_main ?? false,
     department: r.department,
     memberDefault: r.member_default,
@@ -1822,7 +1825,7 @@ export function agentFromRow(r: AgentRow): Agent {
   };
 }
 
-const AGENT_COLUMNS = 'id, org_id, name, ghost, is_main, department, member_default, runner, description, schedule, accounts, secrets, fills_spare, google_access, reports_to, reports_to_agent, created_at';
+const AGENT_COLUMNS = 'id, org_id, name, ghost, appearance, is_main, department, member_default, runner, description, schedule, accounts, secrets, fills_spare, google_access, reports_to, reports_to_agent, created_at';
 
 /** The organisation's agents, oldest first. */
 export async function listAgents(client: SupabaseClient, orgId: string): Promise<Agent[]> {
@@ -1975,6 +1978,15 @@ export async function setAgentGoogle(client: SupabaseClient, agentId: string, ac
  */
 export async function setAgentFillsSpare(client: SupabaseClient, agentId: string, fills: boolean): Promise<void> {
   const { error } = await client.rpc('set_agent_fills_spare', { target_agent: agentId, fills });
+  if (error) throw error;
+}
+
+/**
+ * How an agent's ghost is dressed (set_agent_appearance, ghost-creator.md): the part in each slot, or null for its own
+ * ghost again. Owners only; the database refuses a part it doesn't know or one in the wrong slot.
+ */
+export async function setAgentAppearance(client: SupabaseClient, agentId: string, appearance: AgentAppearance | null): Promise<void> {
+  const { error } = await client.rpc('set_agent_appearance', { target_agent: agentId, appearance });
   if (error) throw error;
 }
 

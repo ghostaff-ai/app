@@ -18,7 +18,7 @@ The product plan already gives each agent a log of what it learns and a goal it 
 1. **Each agent has a level** that grows as it does new work and learns new things.
 2. **Agents are equipped with tools.** The tools are real (email, bank, social media accounts), but connecting one could feel like equipping an item, with its own visualisation.
 3. **The company has milestones to reach:** first customer, first invoice, first X € invoiced, and so on.
-4. **Each agent has a 3D character** in the app, and the owner can dress it like a game's character creator ([ghost-creator.md](ghost-creator.md)).
+4. **Each agent has a 3D character** in the app, and the owner can dress it like a game's character creator ([ghost-creator.md](../ongoing/ghost-creator.md)).
 
 ## First notes on the 3D characters
 

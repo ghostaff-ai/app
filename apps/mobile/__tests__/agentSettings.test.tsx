@@ -113,6 +113,21 @@ describe('an agent’s sheet', () => {
     expect(jest.requireMock('expo-router').router.push).not.toHaveBeenCalled();
   });
 
+  it('lets an owner change how it looks, quietly, under its job (ghost-creator.md)', async () => {
+    mockRole = 'owner';
+    await render(<AjustesDelAgente />);
+    fireEvent.press(await screen.findByText('Cambiar su aspecto'));
+    expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/agente/a1/aspecto');
+  });
+
+  it('gives a member no way to change how it looks', async () => {
+    mockRole = 'member';
+    mockLevel = 'read';
+    await render(<AjustesDelAgente />);
+    expect(await screen.findByText('Bea')).toBeOnTheScreen();
+    expect(screen.queryByText('Cambiar su aspecto')).toBeNull();
+  });
+
   it('gives anyone who sees it their own notifications from it', async () => {
     mockRole = 'member';
     mockLevel = 'read';

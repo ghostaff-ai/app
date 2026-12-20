@@ -3,8 +3,10 @@ import { Asset } from 'expo-asset';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { APPEARANCE_SLOTS, type AgentAppearance, type AppearancePart } from '@ghostaff/shared';
 import eyesJson from '@/assets/ghosts/eyes.json';
 import { GHOSTS, type GhostId } from '@/lib/team';
+import { DRESSED_BASE_MODEL, PART_MODELS } from '@/lib/team/parts';
 import { usePalette, useScheme } from '@/lib/theme';
 import { type SpinState, StudioLight } from './stage';
 
@@ -14,6 +16,10 @@ import { type SpinState, StudioLight } from './stage';
 // hem, so what it holds sways with it), the hem ripples, the chest breathes, it
 // squashes and stretches as it hops, and its painted eyes blink (found in the
 // texture by the pipeline, eyes.json).
+//
+// A dressed ghost (agents.appearance, ghost-creator.md) is the base ghost and the parts it wears, each its own
+// model made in the base's space: they load side by side at the origin and come alive the same way, so what it
+// wears sways, breathes and ripples with it. The base is the same shape as base.glb, with its eyes where base's are.
 
 // Below HEM (the model is 1 unit tall) a wave travels round the skirt, growing to
 // the edge. One time and one breath shared by every ghost; each has its own blink.
@@ -30,12 +36,13 @@ function alive(material: THREE.MeshStandardMaterial, eyes: Eye[], blink: { value
   const [a, b] = [eyes[0], eyes[1]];
   const v3 = (e: Eye | undefined, k: 'center' | 'lid') =>
     e ? new THREE.Vector3(...(k === 'lid' ? (e.lid.map(toLinear) as [number, number, number]) : e.center)) : new THREE.Vector3(0, -9, 0);
+  // No eye (a part a ghost wears): a box far below it, never a zero size to divide by.
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = time;
     shader.uniforms.uBreath = breath;
     shader.uniforms.uBlink = blink;
     shader.uniforms.uEyeC = { value: [v3(a, 'center'), v3(b, 'center')] };
-    shader.uniforms.uEyeR = { value: [new THREE.Vector2(...(a?.radius ?? [0, 0])), new THREE.Vector2(...(b?.radius ?? [0, 0]))] };
+    shader.uniforms.uEyeR = { value: [new THREE.Vector2(...(a?.radius ?? [1, 1])), new THREE.Vector2(...(b?.radius ?? [1, 1]))] };
     shader.uniforms.uLid = { value: [v3(a, 'lid'), v3(b, 'lid')] };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uBreath;\nvarying vec3 vObj;')
@@ -86,8 +93,13 @@ function alive(material: THREE.MeshStandardMaterial, eyes: Eye[], blink: { value
   };
 }
 
-const blinks = new Map<GhostId, { value: number }>();
-const blinkOf = (g: GhostId) => blinks.get(g) ?? blinks.set(g, { value: 0 }).get(g)!;
+/** What is drawn: one of the six whole ghosts, or the base ghost dressed (its own blink, its own cache). */
+type Look = { ghost: GhostId } | { dressed: AgentAppearance };
+const lookKey = (l: Look) =>
+  'ghost' in l ? l.ghost : `dressed:${APPEARANCE_SLOTS.map((s) => l.dressed.parts[s] ?? '').join(',')}`;
+
+const blinks = new Map<string, { value: number }>();
+const blinkOf = (key: string) => blinks.get(key) ?? blinks.set(key, { value: 0 }).get(key)!;
 
 // The models are 1 unit tall, standing on 0; on stage they are 2 tall, on FLOOR.
 const HEIGHT = 2.0;
@@ -98,16 +110,17 @@ const FLOOR = -1.04;
 // about 60,000 triangles instead, 2 to 3 MB each (2026-11-17).
 const loader = new GLTFLoader();
 
-const cache = new Map<GhostId, Promise<THREE.Group>>();
-function load(ghost: GhostId) {
-  let p = cache.get(ghost);
+// One model, ready to come alive: every mesh in the model's own space, so the chest swells the same on the body and
+// on what is pinned to it. Kept as a template; each scene draws a clone (sharing its geometry and materials), since
+// one object can be in only one scene and the same ghost may be on two screens of the stack at once.
+const cache = new Map<string, Promise<THREE.Group>>();
+function load(key: string, model: number, eyes: Eye[], blink: { value: number }) {
+  let p = cache.get(key);
   if (!p) {
     p = (async () => {
-      const asset = Asset.fromModule(GHOSTS[ghost].model);
+      const asset = Asset.fromModule(model);
       await asset.downloadAsync();
       const gltf = await loader.loadAsync(asset.localUri ?? asset.uri);
-      // Every mesh in the model's own space, so the chest swells the same on the
-      // body and on what is pinned to it.
       gltf.scene.updateMatrixWorld(true);
       const meshes: THREE.Mesh[] = [];
       gltf.scene.traverse((o) => {
@@ -120,14 +133,35 @@ function load(ghost: GhostId) {
         o.quaternion.identity();
         o.scale.set(1, 1, 1);
         group.add(o);
-        alive(o.material as THREE.MeshStandardMaterial, EYES[ghost] ?? [], blinkOf(ghost));
+        alive(o.material as THREE.MeshStandardMaterial, eyes, blink);
       }
       return group;
     })();
-    cache.set(ghost, p);
-    p.catch(() => cache.delete(ghost));
+    cache.set(key, p);
+    p.catch(() => cache.delete(key));
   }
   return p;
+}
+
+const DRESSED_BLINK = 'dressed';
+
+/** The look's models, put together: a whole ghost, or the base and each part it wears (a part that fails is left off). */
+async function build(look: Look): Promise<THREE.Group> {
+  if ('ghost' in look) return (await load(`ghost:${look.ghost}`, GHOSTS[look.ghost].model, EYES[look.ghost] ?? [], blinkOf(look.ghost))).clone();
+  const worn = APPEARANCE_SLOTS.flatMap((s) => (look.dressed.parts[s] ? [look.dressed.parts[s] as AppearancePart] : []));
+  const [base, ...parts] = await Promise.all([
+    load('dressed:base', DRESSED_BASE_MODEL, EYES.base ?? [], blinkOf(DRESSED_BLINK)),
+    ...worn.map((part) =>
+      load(`part:${part}`, PART_MODELS[part], [], blinkOf(DRESSED_BLINK)).catch((e) => {
+        console.warn('[ghost] could not load part', part, e);
+        return null;
+      }),
+    ),
+  ]);
+  const group = new THREE.Group();
+  group.add(base.clone());
+  for (const part of parts) if (part) group.add(part.clone());
+  return group;
 }
 
 // The halo behind the ghost on Hoy (app-design.md, decision 21): soft spots of
@@ -186,7 +220,18 @@ function Halo() {
   );
 }
 
-export function GhostScene({ spin, ghost, halo = false }: { spin: React.RefObject<SpinState>; ghost: GhostId; halo?: boolean }) {
+export function GhostScene({
+  spin,
+  ghost,
+  appearance = null,
+  halo = false,
+}: {
+  spin: React.RefObject<SpinState>;
+  ghost: GhostId;
+  /** How it is dressed; null draws `ghost` whole, as before. */
+  appearance?: AgentAppearance | null;
+  halo?: boolean;
+}) {
   const root = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const shadow = useRef<THREE.Mesh>(null);
@@ -196,17 +241,27 @@ export function GhostScene({ spin, ghost, halo = false }: { spin: React.RefObjec
   const blinkAt = useRef(-9);
   const nextBlink = useRef(1.5);
 
+  const look: Look = appearance ? { dressed: appearance } : { ghost };
+  const key = lookKey(look);
+  const blink = appearance ? DRESSED_BLINK : ghost;
+  // The look, read once per key: a new appearance object with the same parts loads nothing again.
+  const lookRef = useRef(look);
+  lookRef.current = look;
+
   useEffect(() => {
     let live = true;
-    setScene(null);
-    load(ghost).then(
+    build(lookRef.current).then(
       (s) => live && setScene(s),
-      (e) => console.warn('[ghost] could not load', ghost, e),
+      (e) => {
+        // Not the previous look standing in for this one: nothing, as before it loaded.
+        if (live) setScene(null);
+        console.warn('[ghost] could not load', key, e);
+      },
     );
     return () => {
       live = false;
     };
-  }, [ghost]);
+  }, [key]);
 
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
@@ -245,7 +300,7 @@ export function GhostScene({ spin, ghost, halo = false }: { spin: React.RefObjec
       nextBlink.current = t + (Math.random() < 0.2 ? 0.3 : 2.2 + Math.random() * 3);
     }
     const q = (t - blinkAt.current) / 0.18;
-    blinkOf(ghost).value = q >= 0 && q < 1 ? Math.sin(Math.PI * q) : 0;
+    blinkOf(blink).value = q >= 0 && q < 1 ? Math.sin(Math.PI * q) : 0;
     if (stretch.current) stretch.current.scale.set(1 - squash * 0.5, 1 + squash, 1 - squash * 0.5);
     const float = Math.sin(t * 1.6) * 0.08;
     root.current.rotation.y = s.yaw;

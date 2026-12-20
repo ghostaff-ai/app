@@ -9,6 +9,7 @@ describe('the screen a path is', () => {
     expect(usageScreenOf('/decisiones')).toBe('decisiones');
     expect(usageScreenOf('/chat/5b2c0d1e-aaaa')).toBe('chat');
     expect(usageScreenOf('/agente/5b2c/ajustes')).toBe('agente_ajustes');
+    expect(usageScreenOf('/agente/5b2c/aspecto')).toBe('agente_aspecto');
     expect(usageScreenOf('/agente/5b2c/memoria/notas/x.md')).toBe('agente_memoria');
     expect(usageScreenOf('/cerebro/notas')).toBe('cerebro_notas');
     expect(usageScreenOf('/cerebro/archivos')).toBe('cerebro_archivos');
