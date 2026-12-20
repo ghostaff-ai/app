@@ -126,6 +126,13 @@ file_size_limit = "50MiB"
 # allowed_mime_types = ["image/png", "image/jpeg"]
 # objects_path = "./images"
 
+# The ghost's worn parts (ghost-creator.md): public, uploaded from storage/ghost-parts/ by `supabase start` here
+# and by each deploy (`supabase seed buckets`). The bucket is also made by 20261220300000_ghost_parts_downloaded.sql.
+[storage.buckets.ghost-parts]
+public = true
+file_size_limit = "5MiB"
+objects_path = "./storage/ghost-parts"
+
 # Allow connections via S3 compatible clients
 [storage.s3_protocol]
 enabled = true

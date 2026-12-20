@@ -4,11 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { APPEARANCE_SLOTS, type AgentAppearance, type AppearancePart } from '@ghostaff/shared';
+import { APPEARANCE_SLOTS, type AgentAppearance, type GhostPart, wornOf } from '@ghostaff/shared';
 import eyesJson from '@/assets/ghosts/eyes.json';
 import { GHOSTS, type GhostId } from '@/lib/team';
 import { layoutName, NAME_TAG_PARTS, NAME_TAGS, type NameTagPart } from '@/lib/team/nameTag';
-import { DRESSED_BASE_MODEL, NAME_LETTERS_MODEL, PART_MODELS } from '@/lib/team/parts';
+import { ghostPartsKnown, ghostPartsNow } from '@/lib/hooks/useGhostParts';
+import { intoModelSpace } from '@/lib/team/modelSpace';
+import { partModelUri } from '@/lib/team/partModel';
+import { DRESSED_BASE_MODEL, NAME_LETTERS_MODEL } from '@/lib/team/parts';
 import { usePalette, useScheme } from '@/lib/theme';
 import { type SpinState, StudioLight } from './stage';
 
@@ -22,6 +25,8 @@ import { type SpinState, StudioLight } from './stage';
 // A dressed ghost (agents.appearance, ghost-creator.md) is the base ghost and the parts it wears, each its own
 // model made in the base's space: they load side by side at the origin and come alive the same way, so what it
 // wears sways, breathes and ripples with it. The base is the same shape as base.glb, with its eyes where base's are.
+// The base is bundled; each part is downloaded the first time it is worn (partModel.ts), and until it comes the
+// ghost shows without it.
 // A badge or a pocket carries the agent's name in real 3D letters (nameTag.ts), made in the same space, so they move
 // with what they are written on.
 
@@ -101,6 +106,7 @@ function alive(material: THREE.MeshStandardMaterial, eyes: Eye[], blink: { value
 type Look = { ghost: GhostId } | { dressed: AgentAppearance; name: string | null };
 /** The worn parts that carry the name. */
 const tagged = (a: AgentAppearance): NameTagPart[] => NAME_TAG_PARTS.filter((p) => APPEARANCE_SLOTS.some((s) => a.parts[s] === p));
+const isTagged = (part: string): part is NameTagPart => (NAME_TAG_PARTS as readonly string[]).includes(part);
 const lookKey = (l: Look) =>
   'ghost' in l
     ? l.ghost
@@ -122,13 +128,18 @@ const loader = new GLTFLoader();
 // on what is pinned to it. Kept as a template; each scene draws a clone (sharing its geometry and materials), since
 // one object can be in only one scene and the same ghost may be on two screens of the stack at once.
 const cache = new Map<string, Promise<THREE.Group>>();
-function load(key: string, model: number, eyes: Eye[], blink: { value: number }) {
+/** The models loaded already, by key: what a look can show at once while the rest comes. */
+const ready = new Map<string, THREE.Group>();
+const bundled = (model: number) => async () => {
+  const asset = Asset.fromModule(model);
+  await asset.downloadAsync();
+  return asset.localUri ?? asset.uri;
+};
+function load(key: string, uri: () => Promise<string>, eyes: Eye[], blink: { value: number }) {
   let p = cache.get(key);
   if (!p) {
     p = (async () => {
-      const asset = Asset.fromModule(model);
-      await asset.downloadAsync();
-      const gltf = await loader.loadAsync(asset.localUri ?? asset.uri);
+      const gltf = await loader.loadAsync(await uri());
       gltf.scene.updateMatrixWorld(true);
       const meshes: THREE.Mesh[] = [];
       gltf.scene.traverse((o) => {
@@ -136,13 +147,11 @@ function load(key: string, model: number, eyes: Eye[], blink: { value: number })
       });
       const group = new THREE.Group();
       for (const o of meshes) {
-        o.geometry.applyMatrix4(o.matrixWorld);
-        o.position.set(0, 0, 0);
-        o.quaternion.identity();
-        o.scale.set(1, 1, 1);
+        intoModelSpace(o);
         group.add(o);
         alive(o.material as THREE.MeshStandardMaterial, eyes, blink);
       }
+      ready.set(key, group);
       return group;
     })();
     cache.set(key, p);
@@ -215,36 +224,71 @@ async function nameTag(part: NameTagPart, name: string | null): Promise<THREE.Me
   return new THREE.Mesh(merged, inkOf(part));
 }
 
-/** The look's models, put together: a whole ghost, or the base and each part it wears (a part that fails is left off). */
-async function build(look: Look): Promise<THREE.Group> {
-  if ('ghost' in look) return (await load(`ghost:${look.ghost}`, GHOSTS[look.ghost].model, EYES[look.ghost] ?? [], blinkOf(look.ghost))).clone();
-  const worn = APPEARANCE_SLOTS.flatMap((s) => (look.dressed.parts[s] ? [look.dressed.parts[s] as AppearancePart] : []));
-  const [base, ...parts] = await Promise.all([
-    load('dressed:base', DRESSED_BASE_MODEL, EYES.base ?? [], blinkOf(DRESSED_BLINK)),
-    ...worn.map((part) =>
-      load(`part:${part}`, PART_MODELS[part], [], blinkOf(DRESSED_BLINK)).catch((e) => {
-        console.warn('[ghost] could not load part', part, e);
+/** A look put together, and what of it couldn't come (said to the person, never only logged). */
+type Built = { group: THREE.Group; missing: string[] };
+const partKey = (p: GhostPart) => `part:${p.model}`;
+const loadPart = (p: GhostPart) => load(partKey(p), () => partModelUri(p), [], blinkOf(DRESSED_BLINK));
+
+/**
+ * The look's models, put together: a whole ghost, or the base and each part it wears. `now` puts together only what
+ * is loaded already (the base is bundled), to show while the rest downloads. A part that fails is left off and named
+ * in `missing`; the list of parts failing leaves the base on its own.
+ */
+async function build(look: Look, now = false): Promise<Built> {
+  if ('ghost' in look) {
+    const ghost = await load(`ghost:${look.ghost}`, bundled(GHOSTS[look.ghost].model), EYES[look.ghost] ?? [], blinkOf(look.ghost));
+    return { group: ghost.clone(), missing: [] };
+  }
+  const base = load('dressed:base', bundled(DRESSED_BASE_MODEL), EYES.base ?? [], blinkOf(DRESSED_BLINK));
+  const missing: string[] = [];
+  const known = now
+    ? (ghostPartsKnown() ?? [])
+    : await ghostPartsNow().catch((e) => {
+        console.warn('[ghost] could not read the parts there are', e);
+        missing.push('las partes');
+        return [] as GhostPart[];
+      });
+  const worn = wornOf(look.dressed, known).map((w) => w.part);
+  const parts = await Promise.all(
+    worn.map(async (part) => {
+      if (now) return ready.get(partKey(part)) ?? null;
+      try {
+        return await loadPart(part);
+      } catch (e) {
+        console.warn('[ghost] could not load part', part.part, e);
+        missing.push(part.name.toLowerCase());
         return null;
-      }),
-    ),
-  ]);
-  // A name only on a part that loaded, never floating where a badge failed to come.
+      }
+    }),
+  );
+  // A name only on a part that is there, never floating where a badge failed to come.
   const names = await Promise.all(
-    tagged(look.dressed)
-      .filter((part) => parts[worn.indexOf(part)])
+    worn
+      .filter((part, i) => parts[i] && isTagged(part.part))
       .map((part) =>
-        nameTag(part, look.name).catch((e) => {
-          console.warn('[ghost] could not write the name on', part, e);
+        nameTag(part.part as NameTagPart, look.name).catch((e) => {
+          console.warn('[ghost] could not write the name on', part.part, e);
           return null;
         }),
       ),
   );
   const group = new THREE.Group();
-  group.add(base.clone());
+  group.add((await base).clone());
   for (const part of parts) if (part) group.add(part.clone());
   for (const name of names) if (name) group.add(name);
-  return group;
+  return { group, missing };
 }
+
+/** Whether every part a look wears is loaded already, so there is nothing to show while the rest comes. */
+function whole(look: Look): boolean {
+  if ('ghost' in look) return true;
+  const known = ghostPartsKnown();
+  return known !== undefined && wornOf(look.dressed, known).every((w) => ready.has(partKey(w.part)));
+}
+
+/** What couldn't come, in words, for the person looking at it. */
+export const missingWords = (missing: string[]) =>
+  missing.length ? `No ha llegado: ${missing.join(', ')}. Revisa la conexión y vuelve a abrirlo.` : null;
 
 // The halo behind the ghost on Hoy (app-design.md, decision 21): soft spots of
 // the ghost's own lilac, teal and pink. By day a faint tint on the page; after
@@ -308,6 +352,7 @@ export function GhostScene({
   appearance = null,
   name = null,
   halo = false,
+  onMissing,
 }: {
   spin: React.RefObject<SpinState>;
   ghost: GhostId;
@@ -316,6 +361,8 @@ export function GhostScene({
   /** The agent's name, written on a badge or pocket it wears. */
   name?: string | null;
   halo?: boolean;
+  /** Told what of a dressed look couldn't come, in words, or null once it all has. */
+  onMissing?: (words: string | null) => void;
 }) {
   const root = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
@@ -333,16 +380,29 @@ export function GhostScene({
   const lookRef = useRef(look);
   lookRef.current = look;
 
+  const onMissingRef = useRef(onMissing);
+  onMissingRef.current = onMissing;
+
   useEffect(() => {
     let live = true;
-    build(lookRef.current).then(
-      (s) => live && setScene(s),
-      (e) => {
-        // Not the previous look standing in for this one: nothing, as before it loaded.
-        if (live) setScene(null);
-        console.warn('[ghost] could not load', key, e);
-      },
-    );
+    const look = lookRef.current;
+    const failed = (e: unknown) => {
+      // Not the previous look standing in for this one: nothing, as before it loaded.
+      if (live) setScene(null);
+      console.warn('[ghost] could not load', key, e);
+    };
+    void (async () => {
+      // What is loaded already shows at once (the bare base, the parts worn before); the rest joins as it comes.
+      if (!whole(look)) {
+        const first = await build(look, true);
+        if (!live) return;
+        setScene(first.group);
+      }
+      const all = await build(look);
+      if (!live) return;
+      setScene(all.group);
+      onMissingRef.current?.(missingWords(all.missing));
+    })().catch(failed);
     return () => {
       live = false;
     };
