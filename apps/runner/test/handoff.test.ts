@@ -259,9 +259,11 @@ describe('necesito_persona (handoff.ts)', () => {
     expect(answerOf(await answer).resultado).toBe('caducado');
   });
 
-  it('a relay that cannot be joined closes the hand-off, gives the tab back and fails the call', async () => {
-    const e = engine({ '/handoffs': [() => json(OPENED)], '/handoffs/h1/close': [() => json({ ok: true })] });
+  /** The tool, with a relay that cannot be joined (the person said «No puedo» first, or the network failed). */
+  function unjoinable(answers: Record<string, Array<(body: Record<string, unknown>) => Response>>) {
+    const e = engine(answers);
     const d = fakeDesk();
+    const errors: unknown[] = [];
     const tool = necesitoPersona({
       ask: e.ask,
       desk: d.desk,
@@ -271,11 +273,69 @@ describe('necesito_persona (handoff.ts)', () => {
       }) as typeof joinRelay,
       stream: fakeStreamer().stream,
       onSecret: () => {},
-      onError: () => {},
+      onError: (x) => errors.push(x),
     });
-    await expect(tool.run({ motivo: 'Inicia sesión' })).rejects.toThrow(/relay/);
-    expect(e.asked.map((a) => a.path)).toEqual(['/handoffs', '/handoffs/h1/close']);
+    return { tool, e, d, errors };
+  }
+
+  it('a relay that cannot be joined because the person already ended it answers how they ended it', async () => {
+    const { tool, e, d, errors } = unjoinable({
+      '/handoffs': [() => json(OPENED)],
+      '/handoffs/h1': [() => json({ status: 'cancelled', reason: 'no tengo la contraseña' })],
+    });
+    expect(answerOf(await tool.run({ motivo: 'Inicia sesión' }))).toEqual({
+      resultado: 'cancelado',
+      motivo: 'no tengo la contraseña',
+      url: 'https://portal.example/login',
+      titulo: 'Entrar',
+    });
+    expect(e.asked).toEqual([
+      { path: '/handoffs', body: { motivo: 'Inicia sesión' } },
+      { path: '/handoffs/h1', body: { active: false } },
+    ]);
     expect(d.calls).toEqual(['hold 30000', 'release']);
+    expect(String(errors[0])).toMatch(/CHANNEL_ERROR/);
+  });
+
+  it('a relay that cannot be joined while the hand-off is still open closes it and answers cancelado, never a failure', async () => {
+    const { tool, e, d } = unjoinable({
+      '/handoffs': [() => json(OPENED)],
+      '/handoffs/h1': [() => json({ status: 'waiting', reason: null })],
+      '/handoffs/h1/close': [() => json({ ok: true })],
+    });
+    expect(answerOf(await tool.run({ motivo: 'Inicia sesión' }))).toEqual({
+      resultado: 'cancelado',
+      motivo: 'no se pudo abrir el navegador',
+      url: 'https://portal.example/login',
+      titulo: 'Entrar',
+    });
+    expect(e.asked.map((a) => a.path)).toEqual(['/handoffs', '/handoffs/h1', '/handoffs/h1/close']);
+    expect(d.calls).toEqual(['hold 30000', 'release']);
+  });
+
+  it('a stream that cannot start, and a poll that fails after it, still close the hand-off and answer cancelado', async () => {
+    const e = engine({
+      '/handoffs': [() => json(OPENED)],
+      '/handoffs/h1': [() => json({ error: 'boom' }, 500)],
+      '/handoffs/h1/close': [() => json({ ok: true })],
+    });
+    const r = fakeRelay();
+    const errors: unknown[] = [];
+    const tool = necesitoPersona({
+      ask: e.ask,
+      desk: fakeDesk().desk,
+      cdp: fakeCdp(),
+      join: r.join,
+      stream: (async () => {
+        throw new Error('Page.startScreencast: no answer within 2000 ms');
+      }) as unknown as typeof startStreamer,
+      onSecret: () => {},
+      onError: (x) => errors.push(x),
+    });
+    expect(answerOf(await tool.run({ motivo: 'Inicia sesión' }))).toMatchObject({ resultado: 'cancelado', motivo: 'no se pudo abrir el navegador' });
+    expect(e.asked.map((a) => a.path)).toEqual(['/handoffs', '/handoffs/h1', '/handoffs/h1/close']);
+    expect(r.closed()).toBe(1);
+    expect(errors.map(String)).toEqual([expect.stringMatching(/startScreencast/), expect.stringMatching(/poll: 500/)]);
   });
 
   it('a tab that does not say its URL in time still gets the outcome to the agent', async () => {

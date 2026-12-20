@@ -133,6 +133,14 @@ export function necesitoPersona(deps: HandoffToolDeps): LocalTool & { close(): P
     return { content: JSON.stringify({ resultado, ...(motivo ? { motivo } : {}), url, titulo: title }), isError: false };
   };
 
+  /** The hand-off's status at the engine, null while it is still open; `active` says the person touched it since. */
+  const poll = async (id: string, active: boolean): Promise<Ended | null> => {
+    const r = await ask(`/handoffs/${encodeURIComponent(id)}`, { active });
+    if (!r.ok) throw new Error(`the engine refused a hand-off poll: ${r.status}`);
+    const polled = readPoll(await r.json());
+    return polled.status === 'waiting' || polled.status === 'live' ? null : (polled as Ended);
+  };
+
   /** Polls until the engine says the hand-off ended; null when the run closes it or it outlives MAX_HANDOFF_MS. */
   const waitForEnd = async (id: string, streamer: Streamer, w: Waiter): Promise<Ended | null> => {
     const startedAt = Date.now();
@@ -142,17 +150,19 @@ export function necesitoPersona(deps: HandoffToolDeps): LocalTool & { close(): P
       if (w.closing) return null;
       const lastInput = streamer.lastInputAt();
       try {
-        const r = await ask(`/handoffs/${encodeURIComponent(id)}`, { active: lastInput !== null && lastInput !== inputPolled });
-        if (!r.ok) throw new Error(`the engine refused a hand-off poll: ${r.status}`);
-        const polled = readPoll(await r.json());
+        const ended = await poll(id, lastInput !== null && lastInput !== inputPolled);
         inputPolled = lastInput;
-        if (polled.status !== 'waiting' && polled.status !== 'live') return polled as Ended;
+        if (ended) return ended;
       } catch (e) {
         onError(e);
       }
     }
     return null;
   };
+
+  /** The agent's answer for how the hand-off ended: hecho, cancelado (with the person's reason) or caducado. */
+  const outcome = (ended: Ended, streamer: Streamer | null) =>
+    ended.status === 'done' ? answer('hecho', null, streamer) : ended.status === 'cancelled' ? answer('cancelado', ended.reason, streamer) : answer('caducado', null, streamer);
 
   const handOff = async (asked: { motivo: string; que_hacer?: string }, w: Waiter) => {
     const r = await ask('/handoffs', asked);
@@ -165,17 +175,26 @@ export function necesitoPersona(deps: HandoffToolDeps): LocalTool & { close(): P
     let streamer: Streamer | null = null;
     let ended: Ended | null = null;
     try {
-      await desk.hold(HOLD_WAIT_MS);
-      link = await join(opened.relay, (kind) => onError(new Error(`hand-off relay: ${kind}`)));
-      link.on('end', () => w.wake());
-      streamer = await stream(cdp, link, {
-        onError: (what, e) => onError(new Error(`hand-off stream: ${what} failed: ${e instanceof Error ? e.message : String(e)}`)),
-      });
+      try {
+        await desk.hold(HOLD_WAIT_MS);
+        link = await join(opened.relay, (kind) => onError(new Error(`hand-off relay: ${kind}`)));
+        link.on('end', () => w.wake());
+        streamer = await stream(cdp, link, {
+          onError: (what, e) => onError(new Error(`hand-off stream: ${what} failed: ${e instanceof Error ? e.message : String(e)}`)),
+        });
+      } catch (e) {
+        // The hand-off is open and the person pushed: the agent gets one of its three outcomes, never a failure that
+        // invites it to ask again. The person may have ended it already (the relay refuses a channel once it isn't
+        // open); otherwise it is closed below and the agent told why.
+        onError(e);
+        ended = await poll(opened.handoff, false).catch((pollFailed: unknown) => {
+          onError(pollFailed);
+          return null;
+        });
+        return await (ended ? outcome(ended, streamer) : answer('cancelado', 'no se pudo abrir el navegador', streamer));
+      }
       ended = await waitForEnd(opened.handoff, streamer, w);
-      if (!ended) return await answer('caducado', null, streamer);
-      if (ended.status === 'done') return await answer('hecho', null, streamer);
-      if (ended.status === 'cancelled') return await answer('cancelado', ended.reason, streamer);
-      return await answer('caducado', null, streamer);
+      return await (ended ? outcome(ended, streamer) : answer('caducado', null, streamer));
     } finally {
       // The tab goes back to the agent only once the phone's emulation is undone; a step that fails skips none after it.
       await streamer?.stop().catch(onError);
