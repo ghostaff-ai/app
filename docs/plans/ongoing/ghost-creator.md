@@ -1,15 +1,15 @@
 # Dress your ghost: a character creator for each agent
 
 **Priority:** medium — Álvaro (2026-12-13): «that would be amazing … really, really good»; it makes each agent feel like the organisation's own, not a stock figure
-**Gate:** soak:Álvaro dresses an agent on the beta app (first slice built 2026-12-20); badge and pocket wait for their models
-**Next:** Álvaro tries «Cambiar su aspecto» on the beta app; then the small pictures (below), and badge and pocket when their models come
+**Gate:** soak:Álvaro dresses an agent on the beta app (first slice built 2026-12-20)
+**Next:** Álvaro tries «Cambiar su aspecto» on the beta app; then the small pictures (below)
 
 Álvaro, 2026-12-13: like a video game's character creator, you change how an agent's ghost looks and give it a look and style of its own, with many options to pick from.
 
 ## Built: the first slice (2026-12-20)
 
-- **One base ghost and six worn parts**, each its own model made on the base, in `apps/mobile/assets/ghosts/parts/` (base 0.8 MB; bun, beret, headphones, collar and tie, scarf, jacket, 0.3–1.2 MB each; `light_agent.py` on `spike/ghost-retopo`). Bundled for now. The base is the same shape and size as `base.glb`, its eyes where base's are, so it blinks with eyes.json's `base` entry (checked on its texture).
-- **Slots, as data in one place**: `packages/shared/src/appearance.ts` (`APPEARANCE_PARTS`): head (Moño, Boina, Cascos), neck (Cuello y corbata, Bufanda), body (Chaqueta), at most one part a slot. The database keeps the same list in `public.ghost_parts`; `apps/engine/test/ghostParts.db.test.ts` fails when the two differ. **A new part** is a line in `APPEARANCE_PARTS`, a row in `ghost_parts` (a migration of its own) and its model in `apps/mobile/lib/team/parts.ts`, which doesn't typecheck without it. Nothing else changes: not the screen, the tool or the renderer.
+- **One base ghost and eight worn parts**, each its own model made on the base, in `apps/mobile/assets/ghosts/parts/` (base 0.8 MB; bun, beret, headphones, collar and tie, scarf, badge, pocket, jacket, 0.3–1.2 MB each; `light_agent.py` on `spike/ghost-retopo`). Bundled for now. The base is the same shape and size as `base.glb`, its eyes where base's are, so it blinks with eyes.json's `base` entry (checked on its texture).
+- **Slots, as data in one place**: `packages/shared/src/appearance.ts` (`APPEARANCE_PARTS`): head (Moño, Boina, Cascos), neck (Cuello y corbata, Bufanda), chest (Acreditación, Bolsillo; added the same day as data and assets only), body (Chaqueta), at most one part a slot. The database keeps the same list in `public.ghost_parts`; `apps/engine/test/ghostParts.db.test.ts` fails when the two differ. **A new part** is a line in `APPEARANCE_PARTS`, a row in `ghost_parts` (a migration of its own) and its model in `apps/mobile/lib/team/parts.ts`, which doesn't typecheck without it. Nothing else changes: not the screen, the tool or the renderer.
 - **Stored beside `ghost`**: `agents.appearance jsonb`, `{"parts": {"head": "beret", "neck": "scarf"}}` (migration `20261220100000_agent_appearance.sql`). Null is today's behaviour, the agent drawn as its `ghost`; `{"parts": {}}` is the bare base ghost. Readers are tolerant (`appearanceFrom`): an unknown slot or part, or a part in the wrong slot, is left off. Written only by `set_agent_appearance`, owners only, which refuses (22023) an unknown part, a part in another slot or anything but `parts` (pgTAP `agent_appearance.test.sql`).
 - **The main agent can propose it** (rule 6): `settings_agent_appearance` («ponle la boina a Finanzas»), only the slots it names, `none` to take one off, `own_ghost` to go back; an owner approves it and it runs as that owner, with «Deshacer». `settings_read` gives each agent's appearance and the parts there are.
 - **The screen**: on the agent's sheet, under its job, «Cambiar su aspecto» (owners only) opens `agente/[id]/aspecto`: the live ghost on top, dressed as chosen so far, one row of choices per slot with «Nada», «Guardar», and «Volver a su fantasma de siempre» once it is dressed. Counted as `agente_aspecto` in usage data.
@@ -18,11 +18,10 @@
 ## Next
 
 1. **The small pictures.** A dressed agent still shows its `ghost`'s PNG wherever it is small. Either the app draws a snapshot of the live ghost once and caches it, or the small ghost is layered 2D pieces: to decide in that slice.
-2. **Badge and pocket**, when their models come: a data change and an asset each, as above.
-3. **Berto's clean base** replaces the base body later (`parts/base.glb`) without changing the screen; the parts are remade on it if it moves.
-4. **Load parts on demand** instead of bundling them, once there are enough that the app's size feels it.
-5. **Small debts of the slice**: every dressed ghost shares one blink (its materials are loaded once), so two dressed ghosts live at once blink on each other's beat; and a look approved from the main agent's card reaches the agent's page only when the team is read again (the screen's «Guardar» reads it at once).
-6. Then the rest of the idea below (eyes, glow, signature move, a random button, the six ghosts as presets).
+2. **Berto's clean base** replaces the base body later (`parts/base.glb`) without changing the screen; the parts are remade on it if it moves.
+3. **Load parts on demand** instead of bundling them, once there are enough that the app's size feels it.
+4. **Small debts of the slice**: every dressed ghost shares one blink (its materials are loaded once), so two dressed ghosts live at once blink on each other's beat; and a look approved from the main agent's card reaches the agent's page only when the team is read again (the screen's «Guardar» reads it at once).
+5. Then the rest of the idea below (eyes, glow, signature move, a random button, the six ghosts as presets).
 
 ## Before this slice
 

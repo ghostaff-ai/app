@@ -42,5 +42,6 @@ describe('the parts there are', () => {
     expect(appearanceWords({ parts: {} })).toBe('Nada encima');
     expect(appearanceWords({ parts: { head: 'beret' } })).toBe('Boina');
     expect(appearanceWords({ parts: { head: 'beret', neck: 'scarf', body: 'jacket' } })).toBe('Boina, bufanda y chaqueta');
+    expect(appearanceWords({ parts: { chest: 'badge', body: 'jacket' } })).toBe('Acreditación y chaqueta');
   });
 });

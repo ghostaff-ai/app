@@ -1,5 +1,5 @@
 -- Dress your ghost (docs/plans/ongoing/ghost-creator.md): an agent's ghost can be the base ghost wearing parts, at
--- most one in each slot (head, neck, body), set by an owner on its sheet or by approving its main agent's proposal
+-- most one in each slot (head, neck, chest, body), set by an owner on its sheet or by approving its main agent's proposal
 -- (settings_agent_appearance, rule 6), through set_agent_appearance.
 --
 -- - agents.appearance, beside `ghost`, not instead of it: null is the agent drawn as its `ghost`, as before, so the
@@ -11,7 +11,7 @@
 
 create table public.ghost_parts (
   part text primary key,
-  slot text not null check (slot in ('head', 'neck', 'body'))
+  slot text not null check (slot in ('head', 'neck', 'chest', 'body'))
 );
 alter table public.ghost_parts enable row level security;
 revoke all on public.ghost_parts from anon, authenticated;
@@ -22,6 +22,8 @@ insert into public.ghost_parts (part, slot) values
   ('headphones', 'head'),
   ('collar-tie', 'neck'),
   ('scarf', 'neck'),
+  ('badge', 'chest'),
+  ('pocket', 'chest'),
   ('jacket', 'body');
 
 alter table public.agents add column appearance jsonb;

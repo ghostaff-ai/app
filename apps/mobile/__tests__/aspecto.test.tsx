@@ -54,7 +54,7 @@ describe('an agent’s look', () => {
   it('dresses an agent nobody dressed, from the bare base, and saves what it shows', async () => {
     await render(<Aspecto />);
     expect(await screen.findByText('Hasta que guardes, Finanzas sigue con su fantasma de siempre.')).toBeOnTheScreen();
-    for (const slot of ['Cabeza', 'Cuello', 'Cuerpo']) expect(screen.getByText(slot)).toBeOnTheScreen();
+    for (const slot of ['Cabeza', 'Cuello', 'Pecho', 'Cuerpo']) expect(screen.getByText(slot)).toBeOnTheScreen();
     expect(screen.getByTestId('appearance-head-none').props.accessibilityState).toEqual({ checked: true });
     await fireEvent.press(screen.getByText('Boina'));
     await fireEvent.press(screen.getByText('Bufanda'));

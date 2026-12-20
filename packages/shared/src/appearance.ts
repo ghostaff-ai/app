@@ -3,11 +3,11 @@
 // app's renderer; the database keeps the same list in public.ghost_parts, and apps/engine/test/ghostParts.db.test.ts
 // fails when the two differ. A new part is a line here, a row there and its model in apps/mobile/assets/ghosts/parts/.
 
-export const APPEARANCE_SLOTS = ['head', 'neck', 'body'] as const;
+export const APPEARANCE_SLOTS = ['head', 'neck', 'chest', 'body'] as const;
 export type AppearanceSlot = (typeof APPEARANCE_SLOTS)[number];
 
 /** Each slot as people read it, in Spanish. */
-export const APPEARANCE_SLOT_NAMES: Record<AppearanceSlot, string> = { head: 'Cabeza', neck: 'Cuello', body: 'Cuerpo' };
+export const APPEARANCE_SLOT_NAMES: Record<AppearanceSlot, string> = { head: 'Cabeza', neck: 'Cuello', chest: 'Pecho', body: 'Cuerpo' };
 
 /** Every part there is: its slot and its name in Spanish, in the order the screen shows them. */
 export const APPEARANCE_PARTS = {
@@ -16,6 +16,8 @@ export const APPEARANCE_PARTS = {
   headphones: { slot: 'head', name: 'Cascos' },
   'collar-tie': { slot: 'neck', name: 'Cuello y corbata' },
   scarf: { slot: 'neck', name: 'Bufanda' },
+  badge: { slot: 'chest', name: 'Acreditación' },
+  pocket: { slot: 'chest', name: 'Bolsillo' },
   jacket: { slot: 'body', name: 'Chaqueta' },
 } as const satisfies Record<string, { slot: AppearanceSlot; name: string }>;
 export type AppearancePart = keyof typeof APPEARANCE_PARTS;

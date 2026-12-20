@@ -28,11 +28,11 @@ set local role authenticated;
 -- Ana, owner of the bakery.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
 select lives_ok(
-  $$ select public.set_agent_appearance('20000000-0000-0000-0000-000000000001', '{"parts": {"head": "beret", "neck": "scarf"}}') $$,
+  $$ select public.set_agent_appearance('20000000-0000-0000-0000-000000000001', '{"parts": {"head": "beret", "neck": "scarf", "chest": "badge"}}') $$,
   'an owner dresses it');
 select is(
   (select appearance from public.agents where id = '20000000-0000-0000-0000-000000000001'),
-  '{"parts": {"head": "beret", "neck": "scarf"}}'::jsonb,
+  '{"parts": {"head": "beret", "neck": "scarf", "chest": "badge"}}'::jsonb,
   '... and the agent wears what she chose');
 select lives_ok(
   $$ select public.set_agent_appearance('20000000-0000-0000-0000-000000000001', '{"parts": {}}') $$,

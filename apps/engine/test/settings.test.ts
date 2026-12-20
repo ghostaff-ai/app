@@ -139,7 +139,7 @@ describe('what settings_read tells the main agent about each agent', () => {
   it('gives how each looks, and the parts it can be dressed in (ghost-creator.md)', async () => {
     const r = await read();
     expect(r.agents.map((a: { appearance: unknown }) => a.appearance)).toEqual([null, null]);
-    expect(r.ghost_parts).toEqual({ head: ['bun', 'beret', 'headphones'], neck: ['collar-tie', 'scarf'], body: ['jacket'] });
+    expect(r.ghost_parts).toEqual({ head: ['bun', 'beret', 'headphones'], neck: ['collar-tie', 'scarf'], chest: ['badge', 'pocket'], body: ['jacket'] });
   });
 
   it('gives its job, so two agents drawn alike are not taken for the same work', async () => {
@@ -705,7 +705,7 @@ describe('how an agent looks (ghost-creator.md)', () => {
     const { ctx, calls } = ctxWith();
     await tool.run(ctx, { agent_id: redes, own_ghost: true });
     expect(calls).toEqual([['set_agent_appearance', { target_agent: redes, appearance: null }]]);
-    expect(await tool.current!(ctx, { agent_id: redes, own_ghost: true })).toEqual({ agent_id: redes, head: 'bun', neck: 'scarf', body: 'none' });
+    expect(await tool.current!(ctx, { agent_id: redes, own_ghost: true })).toEqual({ agent_id: redes, head: 'bun', neck: 'scarf', chest: 'none', body: 'none' });
     expect(await tool.current!(ctx, { agent_id: finanzas, head: 'beret' })).toEqual({ agent_id: finanzas, own_ghost: true });
   });
 

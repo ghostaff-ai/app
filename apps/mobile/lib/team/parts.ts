@@ -12,5 +12,7 @@ export const PART_MODELS: Record<AppearancePart, number> = {
   headphones: require('../../assets/ghosts/parts/headphones.glb'),
   'collar-tie': require('../../assets/ghosts/parts/collar-tie.glb'),
   scarf: require('../../assets/ghosts/parts/scarf.glb'),
+  badge: require('../../assets/ghosts/parts/badge.glb'),
+  pocket: require('../../assets/ghosts/parts/pocket.glb'),
   jacket: require('../../assets/ghosts/parts/jacket.glb'),
 };
