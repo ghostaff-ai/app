@@ -223,7 +223,7 @@ To add a part:
    if it needs moving by hand.
 6. **Into the app, with no new build** (2026-12-20): the parts are downloaded,
    not bundled, so the app doesn't grow with them.
-   `bash scripts/ghost-parts.sh <out>/parts/<part>.glb` squeezes it for phones
+   `bash scripts/ghost-parts.sh squeeze <out>/parts/<part>.glb` squeezes it for phones
    (geometry quantized and reordered, pictures at most 512 pixels in JPEG; nothing
    the phone must decode, since Draco, meshopt and KTX2 all need WebAssembly,
    which the phone's JavaScript lacks), names the file after its content
@@ -231,9 +231,12 @@ To add a part:
    its row. That row goes into `public.ghost_parts` in a migration of its own,
    with its slot, its name in Spanish and its place in the row (`position`);
    a changed part is the same: a new file, the row's `model` and `model_bytes`
-   updated, the old file deleted. On merge, each deploy uploads the folder to its
-   environment's public bucket `ghost-parts` (`supabase seed buckets`, before the
-   migrations) and the app, the screen and the main agent's tool read the row.
+   updated, the old file deleted from the folder (but never from the buckets: a
+   phone with an older list may still ask for it). Before merging,
+   `bash scripts/ghost-parts.sh upload beta` puts the folder into beta's public
+   bucket `ghost-parts` (`upload prod` before the release, on a founder's word);
+   each deploy checks every file is served (`check`) before its migrations and
+   stops if one isn't. Then the app, the screen and the main agent's tool read the row.
    `apps/engine/test/ghostParts.db.test.ts` fails if the rows and the folder
    differ. `letters.glb` and `name-tags.json` stay bundled in
    `apps/mobile/assets/ghosts/parts/`, as does `base.glb`, so a fresh install

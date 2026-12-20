@@ -3,7 +3,8 @@
 -- the main agent's settings tool and set_agent_appearance all read. Each row carries what the screen shows (its
 -- name, its place in its slot's row) and its model: a file in the public bucket `ghost-parts`, named after its
 -- content (<part>-<sha256's first 12>.glb, scripts/ghost-parts.sh), so a name never serves two contents and no cache
--- ever holds a stale part. Deploys upload supabase/storage/ghost-parts/ there (`supabase seed buckets`).
+-- ever holds a stale part. `scripts/ghost-parts.sh upload` puts supabase/storage/ghost-parts/ there, and each
+-- deploy checks every file is served before its migrations run.
 --
 -- Not an organisation's data: one list for everyone, readable by anyone signed in, written only by migrations. The
 -- bucket is public to read (a part is no secret) and has no write policy: only the service role uploads.

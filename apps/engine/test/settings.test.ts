@@ -797,6 +797,19 @@ describe('how an agent looks (ghost-creator.md)', () => {
     expect(tool.input_schema.properties).not.toHaveProperty('chest');
   });
 
+  it('drops a part taken off the list since, so changing another slot is not refused', async () => {
+    const { ctx, calls } = ctxWith();
+    const redesRow = rows.find((r) => r.id === redes)!;
+    const before = redesRow.appearance;
+    redesRow.appearance = { parts: { head: 'crown', neck: 'scarf' } };
+    try {
+      await tool.run(ctx, { agent_id: redes, body: 'jacket' });
+    } finally {
+      redesRow.appearance = before;
+    }
+    expect(calls).toEqual([['set_agent_appearance', { target_agent: redes, appearance: { parts: { neck: 'scarf', body: 'jacket' } } }]]);
+  });
+
   it('takes a part the database lists that no code knows', async () => {
     const { ctx, calls } = ctxWith();
     GHOST_PART_ROWS.push({ part: 'crown', slot: 'head', name: 'Corona', model: 'crown-0123456789ab.glb', model_bytes: 1000 });

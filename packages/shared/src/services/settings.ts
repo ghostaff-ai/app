@@ -11,7 +11,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AGENT_OR_SKILL } from '../agentShape';
-import { type AgentAppearance, APPEARANCE_SLOTS, appearanceWords, chestPart, type GhostPart, partsOfSlot } from '../appearance';
+import { type AgentAppearance, APPEARANCE_SLOTS, appearanceWords, chestPart, type GhostPart, partsOfSlot, wornOf } from '../appearance';
 import { AI_PICKS, type AiPick, aiPickFrom } from '../aiUsage';
 import { type AgentAutonomy, AUTONOMY_LEVELS, AUTONOMY_NAMES, type AutonomyLevel } from '../autonomy';
 import { ACCOUNT_PROVIDERS, type AccountProvider, connectorFor, grantedByDefault } from '../connectors';
@@ -1858,7 +1858,8 @@ async function agentAppearance(ctx: SettingsContext, given: Record<string, unkno
   }
   if (input.own_ghost !== undefined && input.own_ghost !== false) throw new SettingError('own_ghost tiene que ser true o false.');
   if (!named.length) throw new SettingError(`Di qué cambia en alguno de: ${APPEARANCE_SLOTS.join(', ')}; o own_ghost: true.`);
-  const parts: AgentAppearance['parts'] = { ...agent.appearance?.parts };
+  // What it wears that the list still has: a part taken off the list since would be refused with the whole change.
+  const parts: AgentAppearance['parts'] = Object.fromEntries(agent.appearance ? wornOf(agent.appearance, ghostParts).map((w) => [w.slot, w.part.part]) : []);
   for (const slot of named) {
     const part = oneOf(input, slot, [...partsOfSlot(ghostParts, slot).map((p) => p.part), 'none']);
     if (part === 'none') delete parts[slot];

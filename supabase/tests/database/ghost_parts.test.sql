@@ -1,15 +1,11 @@
 -- The parts a ghost can wear (ghost-creator.md): one list for everyone, read by anyone signed in and written only by
 -- migrations; each part's model in the public bucket `ghost-parts`, which only the service role writes.
 begin;
-select plan(9);
+select plan(8);
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000a', 'ana@example.com');
 
 select is((select public from storage.buckets where id = 'ghost-parts'), true, 'the parts'' bucket is public to read');
-select is(
-  (select count(*) from public.ghost_parts where model !~ ('^' || part || '-[0-9a-f]{12}\.glb$') or model_bytes <= 0),
-  0::bigint,
-  'every part names its model by its content, with its size');
 
 set local role anon;
 select throws_ok($$ select * from public.ghost_parts $$, '42501', null, 'nobody signed out reads the list');

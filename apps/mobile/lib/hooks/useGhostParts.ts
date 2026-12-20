@@ -18,8 +18,12 @@ export function useGhostParts() {
 /** The parts there are if this session read them already, without waiting: undefined if not. */
 export const ghostPartsKnown = (): GhostPart[] | undefined => peekCache<GhostPart[]>(KEY);
 
-/** The parts there are, for the renderer: what was read last if anything was, else read now. */
-export async function ghostPartsNow(): Promise<GhostPart[]> {
+/**
+ * The parts there are, for the renderer: what was read last if it has every part in `wanted`, else read now (a part
+ * added since the list was kept, which only a fresh read knows).
+ */
+export async function ghostPartsNow(wanted: readonly string[] = []): Promise<GhostPart[]> {
   const known = peekCache<GhostPart[]>(KEY) ?? (await readCache<GhostPart[]>(KEY));
-  return known?.length ? known : fetchShared(KEY, fetch);
+  if (known?.length && wanted.every((w) => known.some((p) => p.part === w))) return known;
+  return fetchShared(KEY, fetch);
 }

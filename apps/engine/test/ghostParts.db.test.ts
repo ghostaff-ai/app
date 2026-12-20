@@ -63,7 +63,7 @@ describe.skipIf(!url || !key)('the parts a ghost can wear, on Postgres', () => {
 
   it('cannot be changed by a member, only by a migration', async () => {
     const changed = await owner.from('ghost_parts').update({ name: 'Corona' }).eq('part', 'beret').select();
-    expect(changed.data ?? []).toEqual([]);
+    expect(changed.error?.code).toBe('42501');
     const { data } = await admin.from('ghost_parts').select('name').eq('part', 'beret').single();
     expect(data?.name).toBe('Boina');
   });

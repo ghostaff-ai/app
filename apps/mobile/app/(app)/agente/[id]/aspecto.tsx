@@ -125,6 +125,8 @@ export default function Aspecto() {
               </View>
             </View>
           ))
+        ) : !known.loading && !known.error ? (
+          <Text className="mt-5 text-center text-footnote text-muted">Todavía no hay partes que ponerle.</Text>
         ) : known.error && !known.loading ? (
           <View className="mt-5 items-center">
             <ErrorText>{`No hemos podido traer las partes. ${known.error}`}</ErrorText>

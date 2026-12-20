@@ -243,7 +243,7 @@ async function build(look: Look, now = false): Promise<Built> {
   const missing: string[] = [];
   const known = now
     ? (ghostPartsKnown() ?? [])
-    : await ghostPartsNow().catch((e) => {
+    : await ghostPartsNow(APPEARANCE_SLOTS.flatMap((s) => look.dressed.parts[s] ?? [])).catch((e) => {
         console.warn('[ghost] could not read the parts there are', e);
         missing.push('las partes');
         return [] as GhostPart[];
@@ -387,9 +387,11 @@ export function GhostScene({
     let live = true;
     const look = lookRef.current;
     const failed = (e: unknown) => {
-      // Not the previous look standing in for this one: nothing, as before it loaded.
-      if (live) setScene(null);
       console.warn('[ghost] could not load', key, e);
+      if (!live) return;
+      // Not the previous look standing in for this one: nothing, as before it loaded.
+      setScene(null);
+      onMissingRef.current?.('No se ha podido dibujar. Revisa la conexión y vuelve a abrirlo.');
     };
     void (async () => {
       // What is loaded already shows at once (the bare base, the parts worn before); the rest joins as it comes.
