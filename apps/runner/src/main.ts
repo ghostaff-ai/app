@@ -21,8 +21,9 @@
 // secrets its agent row names (every one of them hidden from what this process prints, keeps and reports).
 // It keeps Claude Code's stream-json, redacted, in a file of its own, and serves the agent its earlier runs
 // on 127.0.0.1 (pastRuns.ts), and its organisation's connected accounts' tools as an MCP server there
-// (accountTools.ts). At the end, or on any crash before it, it sends the transcript and reports to
-// the engine (best effort).
+// (accountTools.ts). For an agent with a browser it launches Chromium as `agente` and, when the agent calls
+// `necesito_persona`, hands its tab to the run's person (handoff.ts). At the end, or on any crash before it, it
+// sends the transcript and reports to the engine (best effort).
 
 import { spawn } from 'node:child_process';
 import { chmodSync, chownSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
@@ -31,16 +32,22 @@ import { createInterface } from 'node:readline';
 import { gzipSync } from 'node:zlib';
 import { fileSaver, MCP_SERVER_NAME, serveAccountTools } from './accountTools';
 import { BROWSER_SERVER_NAME, mcpServersConfig } from './browser';
+import { connectCdp } from './cdp';
+import { launchChromium } from './chromium';
 import { type ClaudeProxy, serveClaudeProxy, serveKeyProxy } from './claudeProxy';
 import { serveGoogleMetadata } from './googleMetadata';
 import { EMULATOR_SERVER_NAME, serveEmulator } from './emulator';
 import { output, run as runCommand } from './exec';
 import { PUSH_RULES, recordDir } from './guard';
+import { necesitoPersona } from './handoff';
+import { createDesk } from './handoffDesk';
 import { outboxDir, outboxNote, readOutbox } from './outbox';
 import { servePastRuns } from './pastRuns';
+import { joinRelay } from './relay';
 import { notRestoredNote, restoreState, savesFor, saveState, sessionIdOf } from './resume';
 import { asUsage, type Used, usedBy, usedSince, usedTogether } from './usage';
 import { buildView, type Replay, replayAsRoot, replayNote, type RootGit } from './sparse';
+import { startStreamer } from './streamer';
 import { type RepoCredential, serveTokens } from './tokens';
 import {
   accountRefused,
@@ -340,7 +347,7 @@ function runClaude(
       uid: ids.uid,
       gid: ids.gid,
       cwd,
-      env: agentEnv(claude, ids.home, google, pastRuns, spec.secrets, tokens, !!spec.ai, spec.slug),
+      env: agentEnv(claude, ids.home, google, pastRuns, spec.secrets, tokens, !!spec.ai, spec.slug, !!spec.browser),
       stdio: ['pipe', 'pipe', 'inherit'],
     });
     let last = '';
@@ -440,26 +447,60 @@ async function main(): Promise<number> {
     (path, body) => callEngine(`/runs/${run}${path}`, { ...body, nonce }),
     (e) => console.error('earlier runs not read', crashText(e, secrets)),
   );
-  // The connected accounts' tools, asked of the engine with this run's nonce (accountTools.ts). Their config is
-  // in a folder of root's the agent can read, not change: a run without them, or whose list failed, has none.
-  const filesDir = spec.accountTools || spec.emulator ? mkdtempSync('/tmp/ghostaff-adjuntos-') : null;
-  if (filesDir) {
-    chownSync(filesDir, 0, ids.gid);
-    chmodSync(filesDir, 0o750);
-  }
-  const accountTools = filesDir && spec.accountTools
-    ? await serveAccountTools(
-        (path, body) => callEngine(`/runs/${run}${path}`, { ...body, nonce }),
-        (e) => console.error('account tools', crashText(e, secrets)),
-        fileSaver(filesDir, ids.gid),
-      )
-    : null;
-  // The browser (browser.ts): Claude Code starts its server as the agent; what it saves goes to ~/navegador/.
+  // The browser (browser.ts): Chromium launched here as the agent, in a fresh profile deleted at the end (chromium.ts);
+  // Claude Code starts Playwright's server, attached to it behind the desk's gate; what it saves goes to ~/navegador/.
+  // `necesito_persona` hands its tab to the run's person (handoff.ts) over the runner's own DevTools connection.
   const browserDir = spec.browser ? join(ids.home, 'navegador') : null;
   if (browserDir) {
     mkdirSync(browserDir, { recursive: true });
     chownSync(browserDir, ids.uid, ids.gid);
   }
+  const chromium = spec.browser ? await launchChromium(ids, (code) => console.error(`chromium exited on its own (${code})`)) : null;
+  const desk = chromium ? createDesk() : null;
+  const gate = desk ? await desk.serveGate() : null;
+  const cdp = chromium ? await connectCdp(chromium.cdpUrl) : null;
+  const handoff = desk && cdp
+    ? necesitoPersona({
+        ask: (path, body) => callEngine(`/runs/${run}${path}`, { ...body, nonce }),
+        desk,
+        cdp,
+        join: joinRelay,
+        stream: startStreamer,
+        onSecret: (s) => secrets.push(s),
+        onError: (e) => console.error('hand-off', crashText(e, secrets)),
+      })
+    : null;
+  /** Ends a hand-off still open (at the engine, before the report), then the browser and its profile. Once. */
+  let browserClosed: Promise<void> | null = null;
+  const closeBrowser = () =>
+    (browserClosed ??= (async () => {
+      const failed = (what: string) => (e: unknown) => console.error(what, crashText(e, secrets));
+      await handoff?.close().catch(failed('hand-off not closed'));
+      await cdp?.close().catch(failed('devtools not closed'));
+      gate?.close();
+      await chromium?.close().catch(failed('chromium not closed'));
+    })());
+  // The connected accounts' tools, asked of the engine with this run's nonce (accountTools.ts), and the runner's own
+  // (`necesito_persona`). Their config is in a folder of root's the agent can read, not change: a run with neither, or
+  // whose list failed and that has no browser, has none.
+  const filesDir = spec.accountTools || spec.emulator ? mkdtempSync('/tmp/ghostaff-adjuntos-') : null;
+  if (filesDir) {
+    chownSync(filesDir, 0, ids.gid);
+    chmodSync(filesDir, 0o750);
+  }
+  const accountTools = (filesDir && spec.accountTools) || handoff
+    ? await serveAccountTools({
+        ask: (path, body) => callEngine(`/runs/${run}${path}`, { ...body, nonce }),
+        onError: (e) => console.error('account tools', crashText(e, secrets)),
+        saveFile: filesDir
+          ? fileSaver(filesDir, ids.gid)
+          : () => {
+              throw new Error('this run has no folder for files');
+            },
+        fromEngine: !!spec.accountTools,
+        local: handoff ? [handoff] : [],
+      })
+    : null;
   // The Android phone (emulator.ts). Creating its machine can take minutes, through every zone.
   const emulator = filesDir && spec.emulator
     ? await serveEmulator({
@@ -470,9 +511,10 @@ async function main(): Promise<number> {
         onError: (e) => console.error('emulator', crashText(e, secrets)),
       })
     : null;
+  const browser = browserDir && chromium && gate ? { outputDir: browserDir, cdpUrl: chromium.cdpUrl, gateUrl: gate.url } : null;
   const mcpServers = [
     ...(accountTools ? [MCP_SERVER_NAME] : []),
-    ...(browserDir ? [BROWSER_SERVER_NAME] : []),
+    ...(browser ? [BROWSER_SERVER_NAME] : []),
     ...(emulator ? [EMULATOR_SERVER_NAME] : []),
   ];
   let mcpConfigPath: string | null = null;
@@ -482,7 +524,7 @@ async function main(): Promise<number> {
     if (emulator) secrets.push(emulator.token);
     chmodSync(mcpDir, 0o711);
     mcpConfigPath = join(mcpDir, 'mcp.json');
-    writeFileSync(mcpConfigPath, mcpServersConfig(accountTools, null /* Task 9: { outputDir: browserDir, cdpUrl, gateUrl } */, emulator), { mode: 0o640 });
+    writeFileSync(mcpConfigPath, mcpServersConfig(accountTools, browser, emulator), { mode: 0o640 });
     chownSync(mcpConfigPath, 0, ids.gid);
     chmodSync(mcpConfigPath, 0o640);
   }
@@ -619,6 +661,9 @@ async function main(): Promise<number> {
         if (fix && fix.code !== 0) console.error(`decisions not fixed: Claude Code ended with ${fix.code}`);
       }
     }
+    // Claude Code is done with the browser: a hand-off still open is closed now, while the engine still takes the
+    // run's calls, and Chromium goes before anything reads what the agent left.
+    await closeBrowser();
     // Only the ones someone will see count as opened.
     const unseen = new Set((await wrongDecisions(ownNewDecisionFiles(decisionFiles(decisions), before, spec.slug))).map((w) => w.name));
     const opened = newDecisions(
@@ -701,6 +746,7 @@ async function main(): Promise<number> {
     });
     return ok && !pushNote ? 0 : 1;
   } finally {
+    await closeBrowser();
     ai.close();
     tokens.close();
     google?.close();

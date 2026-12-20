@@ -285,6 +285,12 @@ export function claudeArgs(
 }
 
 /**
+ * Claude Code's limit on one MCP tool call in a run with a browser: 45 minutes, past the longest hand-off (10 to
+ * open, 30 of control: the engine's open_browser_handoff), so the person's time runs out before the call does.
+ */
+export const BROWSER_TOOL_TIMEOUT_MS = 45 * 60_000;
+
+/**
  * Claude Code's whole environment: its credential, its home, PATH and LANG, the organisation's Google Cloud
  * and the organisation's secrets its agent row names. Nothing of the runner's. The secrets go in first, so
  * that nothing the runner sets can be replaced by one, even past readSpec's check.
@@ -316,6 +322,8 @@ export function agentEnv(
    * alone (Órdago's `release:merge` refuses production). Reserved, so no secret can take its name.
    */
   agent: string | null = null,
+  /** The run has a browser: a call to `necesito_persona` (handoff.ts) waits for a person up to 40 minutes. */
+  browser = false,
 ): Record<string, string> {
   return {
     ...Object.fromEntries(secrets.filter((s) => isSecretEnv(s.env)).map((s) => [s.env, s.value])),
@@ -331,6 +339,7 @@ export function agentEnv(
     PATH: '/usr/local/bin:/usr/bin:/bin',
     LANG: 'C.UTF-8',
     ...(agent ? { GHOSTAFF_AGENT: agent } : {}),
+    ...(browser ? { MCP_TOOL_TIMEOUT: String(BROWSER_TOOL_TIMEOUT_MS) } : {}),
     ...(pastRuns ? { GHOSTAFF_RUNS: pastRuns } : {}),
     ...(tokens ? { GHOSTAFF_TOKENS: tokens } : {}),
     ...(google

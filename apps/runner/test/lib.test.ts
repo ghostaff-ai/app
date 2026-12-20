@@ -156,6 +156,13 @@ describe('the spec', () => {
     expect(agentEnv(CLAUDE, '/home/agente').GHOSTAFF_TOKENS).toBeUndefined();
   });
 
+  it('gives a run with a browser 45 minutes for a tool call, longer than the longest hand-off (40)', () => {
+    expect(agentEnv(CLAUDE, '/home/agente', null, null, [], null, false, null, true).MCP_TOOL_TIMEOUT).toBe('2700000');
+    expect(agentEnv(CLAUDE, '/home/agente').MCP_TOOL_TIMEOUT).toBeUndefined();
+    // Not a secret's to change.
+    expect(agentEnv(CLAUDE, '/home/agente', null, null, [{ env: 'MCP_TOOL_TIMEOUT', value: '10000000' }], null, false, null, true).MCP_TOOL_TIMEOUT).toBe('2700000');
+  });
+
   it('names the agent, so its organisation\'s scripts can refuse what no agent may do alone', () => {
     expect(agentEnv(CLAUDE, '/home/agente', null, null, [], null, false, 'releaser').GHOSTAFF_AGENT).toBe('releaser');
     expect(agentEnv(CLAUDE, '/home/agente').GHOSTAFF_AGENT).toBeUndefined();
