@@ -94,6 +94,10 @@ RUN curl -fsSL -o /tmp/gh.deb "https://github.com/cli/cli/releases/download/v${G
  && dpkg -i /tmp/gh.deb && rm /tmp/gh.deb \
  && printf '#!/bin/sh\nexec node /opt/runner/apps/runner/src/gh.mjs /usr/bin/gh "$@"\n' > /usr/local/bin/gh \
  && chmod 755 /usr/local/bin/gh
+# `ghostaff-gate`: what starts Playwright's MCP server (src/browser.ts), so the agent's browser calls wait while a
+# person has the tab (src/browserGate.mjs asks the runner's desk). Plain node, as `gh`.
+RUN printf '#!/bin/sh\nexec node /opt/runner/apps/runner/src/browserGate.mjs "$@"\n' > /usr/local/bin/ghostaff-gate \
+ && chmod 755 /usr/local/bin/ghostaff-gate
 # `pnpm -C <clone>` with the version that clone pins, wherever it is run from (src/pnpm.mjs). In place of corepack's
 # shim, which is a link: removed first, or this would write over corepack's own file.
 RUN rm /usr/local/bin/pnpm \
