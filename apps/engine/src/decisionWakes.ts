@@ -202,6 +202,8 @@ export function supabaseWakeStore(admin: SupabaseClient): DecisionWakeStore {
 export interface AnsweredInRecord {
   id: string;
   agentId: string;
+  /** Who answered it in the app: the person a hand-off of the run it wakes asks, when nobody launched it. */
+  answeredBy: string | null;
   brief: DecisionBrief;
 }
 
@@ -220,7 +222,7 @@ export function supabaseRunWakeStore(admin: SupabaseClient): RunWakeStore {
     async due(limit) {
       const { data, error } = await admin
         .from('decisions')
-        .select('id, agent_id, question, recommendation, options, recommended_option, answer, answer_option, answered_by_name, answer_note, closed_at, to_do')
+        .select('id, agent_id, question, recommendation, options, recommended_option, answer, answer_option, answered_by, answered_by_name, answer_note, closed_at, to_do')
         .not('answer', 'is', null)
         .not('answered_by', 'is', null)
         .not('written_back_at', 'is', null)
@@ -229,9 +231,9 @@ export function supabaseRunWakeStore(admin: SupabaseClient): RunWakeStore {
         .is('agent_woken_at', null)
         .order('answered_at', { ascending: true })
         .limit(limit)
-        .returns<Omit<DueRow, 'origin' | 'answered_by'>[]>();
+        .returns<Omit<DueRow, 'origin'>[]>();
       if (error) throw error;
-      return (data ?? []).map((r) => ({ id: r.id, agentId: r.agent_id, brief: briefOf(r) }));
+      return (data ?? []).map((r) => ({ id: r.id, agentId: r.agent_id, answeredBy: r.answered_by, brief: briefOf(r) }));
     },
     claim: (ids) => claimDecisions(admin, ids),
     async release(ids) {

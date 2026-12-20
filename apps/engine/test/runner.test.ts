@@ -25,6 +25,7 @@ import {
   askRunner,
   busyText,
   composePrompt,
+  HANDOFF_LINE,
   delegateRun,
   withTeamRepos,
   firedBetween,
@@ -1446,6 +1447,13 @@ describe('the timetable', () => {
 });
 
 describe('composePrompt', () => {
+  it('an agent with a browser is told how to ask a person to take over its tab, and one without is not', () => {
+    const base = { orgName: 'Órdago', repo: 'ordago-app/business', now: new Date('2027-01-15T08:00:00Z'), request: null };
+    expect(HANDOFF_LINE).toContain('mcp__ghostaff__necesito_persona');
+    expect(composePrompt({ ...base, agent: spec(legal, { browser: true }) })).toContain(HANDOFF_LINE);
+    expect(composePrompt({ ...base, agent: spec(legal) })).not.toContain('necesito_persona');
+  });
+
   it('tells the agent where its photo is and how to keep it (agent-photo.md)', () => {
     const p = composePrompt({ agent: spec(legal), orgName: 'Órdago', repo: 'ordago-app/business', now: new Date('2027-01-15T08:00:00Z'), request: null });
     expect(p).toContain(`agentes/${spec(legal).slug}/foto.yaml`);
@@ -2760,9 +2768,10 @@ describe('extra runs from spare weekly use', () => {
 
 
 describe('a person’s answer wakes the agent that asked (agent-wake-ups.md, step 1)', () => {
-  const answer = (id: string, agentId: string, over: Partial<AnsweredInRecord['brief']> = {}): AnsweredInRecord => ({
+  const answer = (id: string, agentId: string, over: Partial<AnsweredInRecord['brief']> = {}, answeredBy: string | null = null): AnsweredInRecord => ({
     id,
     agentId,
+    answeredBy,
     brief: { id, question: '¿Publico la 0.50.0?', choices: ['Publicarla', 'No'], answer: { what: 'no', by: 'Ana', note: 'Mañana, que hoy hay partido' }, closed: false, ...over },
   });
   /** The decisions answered and not yet woken, as decisions.agent_woken_at keeps them. */
@@ -2781,6 +2790,13 @@ describe('a person’s answer wakes the agent that asked (agent-wake-ups.md, ste
       },
     };
   }
+
+  it('the run row keeps who answered last, and leaves requested_by empty', async () => {
+    const t = setup();
+    const store = wakeStore([answer('d1', LEGAL, {}, 'user-ana'), answer('d2', LEGAL, {}, 'user-bea'), answer('d3', LEGAL, {}, null)]);
+    expect(await startAnswered(t.chatDeps, t.jobDeps, store)).toBe(1);
+    expect(t.runs.get(t.launched[0]!.env.GHOSTAFF_RUN!)).toMatchObject({ answeredBy: 'user-bea', requestedBy: null });
+  });
 
   it('starts one run of the agent with every answer it had, apart from its timetable, and claims them', async () => {
     const t = setup();

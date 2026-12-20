@@ -27,6 +27,16 @@ if [ -n "$USAGE_DATASET" ]; then ENV_VARS="$ENV_VARS,USAGE_DATASET=$USAGE_DATASE
 if [ -n "$HARNESS_TRIAL_AGENTS" ]; then ENV_VARS="$ENV_VARS,HARNESS_TRIAL_AGENTS=$HARNESS_TRIAL_AGENTS"; fi
 if [ -n "$APP_RETURN_ORIGINS" ]; then ENV_VARS="$ENV_VARS,APP_RETURN_ORIGINS=$APP_RETURN_ORIGINS"; fi
 
+# The browser's live view (the engine's /runs/:id/handoffs routes) turns on when the public anon key is in
+# scripts/env.sh and the project's JWT secret, which signs the relay's token, is in Secret Manager
+# (SUPABASE_JWT_SECRET: the project's Settings, API, JWT Secret). The engine needs both; it takes none alone.
+if [ -n "$SUPABASE_ANON_KEY" ] && gcloud secrets versions list SUPABASE_JWT_SECRET --project "$P" --filter 'state=ENABLED' --format 'value(name)' 2>/dev/null | grep -q .; then
+  ENV_VARS="$ENV_VARS,SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"
+  SECRETS="$SECRETS,SUPABASE_JWT_SECRET=SUPABASE_JWT_SECRET:latest"
+else
+  echo "== Browser live view off: no SUPABASE_ANON_KEY in scripts/env.sh or no SUPABASE_JWT_SECRET in $P"
+fi
+
 # A connector turns on when its app's id is in scripts/env.sh and its secret is in this project.
 connector() { # name id-variable id secret-variable secret-name
   if [ -n "$3" ] && gcloud secrets describe "$5" --project "$P" >/dev/null 2>&1; then
