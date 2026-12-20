@@ -116,7 +116,7 @@ export function AgentPage({
           {/* The ghost scrolls away with the page, so a long page isn't half ghost (Jaime, 2026-11-27).
               Its viewer tells the drags apart: sideways spins it, up and down scrolls the page. */}
           <View className="-mx-5" style={{ height: 190 }}>
-            <GhostViewer ghost={agent.ghost} appearance={agent.appearance} active={focused} halo />
+            <GhostViewer ghost={agent.ghost} appearance={agent.appearance} name={agent.name} active={focused} halo />
             {tag ? (
               <View pointerEvents="none" className="absolute left-0 right-0 top-2 items-center">
                 <StageTag tag={tag} />

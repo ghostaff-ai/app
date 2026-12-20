@@ -96,7 +96,7 @@ export default function Aspecto() {
     <ScrollView testID="agent-appearance-screen" className="flex-1 bg-surface" contentContainerClassName="pb-12">
       <Stack.Screen options={{ title: 'Su aspecto' }} />
       <View style={{ height: 300 }} accessible accessibilityLabel={`${agent.name}, como quedará`}>
-        <GhostViewer ghost={agent.ghost} appearance={appearance} />
+        <GhostViewer ghost={agent.ghost} appearance={appearance} name={agent.name} />
       </View>
       <View className="px-5">
         {agent.appearance ? null : (

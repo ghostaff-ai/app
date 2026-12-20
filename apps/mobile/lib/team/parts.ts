@@ -16,3 +16,6 @@ export const PART_MODELS: Record<AppearancePart, number> = {
   pocket: require('../../assets/ghosts/parts/pocket.glb'),
   jacket: require('../../assets/ghosts/parts/jacket.glb'),
 };
+
+/** The letters an agent's name is written in on its badge and pocket: one flat mesh per character (letters.py). */
+export const NAME_LETTERS_MODEL: number = require('../../assets/ghosts/parts/letters.glb');
