@@ -263,6 +263,18 @@ it('a hand-off already over when opened says so at once', async () => {
   expect(relay.opened).toEqual([]);
 });
 
+it.each([
+  ['waiting past its time to open', { status: 'waiting', openBy: new Date(NOW.getTime() - 1_000).toISOString(), controlUntil: null }],
+  ['live past its control', { status: 'live', controlUntil: new Date(NOW.getTime() - 1_000).toISOString() }],
+])('a hand-off %s, not yet closed by the tick, is over: no «Reintentar» that never works', async (_, row) => {
+  services.joinHandoff.mockRejectedValue(new Error('this hand-off is over'));
+  services.readHandoff.mockResolvedValue({ ...LIVE, ...row });
+  await render(<Navegador />);
+  await act(async () => {});
+  expect(screen.getByText('Ya ha terminado')).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+});
+
 it('a join that fails for the network says so and tries again', async () => {
   services.joinHandoff.mockRejectedValueOnce(new Error('network'));
   services.readHandoff.mockRejectedValueOnce(new Error('network'));

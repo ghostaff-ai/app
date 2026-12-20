@@ -30,6 +30,13 @@ type Key = 'Enter' | 'Backspace' | 'Tab';
 
 const isOpen = (h: Handoff) => h.status === 'waiting' || h.status === 'live';
 
+/**
+ * Whether it can still be joined: open, and within its time to open (`waiting`) or its control (`live`). One past
+ * them is over though the tick has not closed it yet: joining it again would only be refused again.
+ */
+const joinable = (h: Handoff, now: number) =>
+  h.status === 'waiting' ? Date.parse(h.openBy) >= now : h.status === 'live' && h.controlUntil !== null && Date.parse(h.controlUntil) >= now;
+
 /** `text` in pieces the runner accepts (at most MAX_TEXT_INPUT UTF-16 units), never splitting a character. */
 export function textPieces(text: string): string[] {
   const pieces: string[] = [];
@@ -68,7 +75,7 @@ export function useHandoff(id: string) {
         try {
           const row = await readHandoff(supabase, id);
           if (!current) return;
-          setState(!row ? { kind: 'notYours' } : isOpen(row) ? { kind: 'failed' } : { kind: 'over', handoff: row });
+          setState(!row ? { kind: 'notYours' } : joinable(row, Date.now()) ? { kind: 'failed' } : { kind: 'over', handoff: row });
         } catch {
           if (current) setState({ kind: 'failed' });
         }
