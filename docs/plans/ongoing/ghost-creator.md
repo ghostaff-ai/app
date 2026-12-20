@@ -21,7 +21,8 @@
 2. **Badge and pocket**, when their models come: a data change and an asset each, as above.
 3. **Berto's clean base** replaces the base body later (`parts/base.glb`) without changing the screen; the parts are remade on it if it moves.
 4. **Load parts on demand** instead of bundling them, once there are enough that the app's size feels it.
-5. Then the rest of the idea below (eyes, glow, signature move, a random button, the six ghosts as presets).
+5. **Small debts of the slice**: every dressed ghost shares one blink (its materials are loaded once), so two dressed ghosts live at once blink on each other's beat; and a look approved from the main agent's card reaches the agent's page only when the team is read again (the screen's «Guardar» reads it at once).
+6. Then the rest of the idea below (eyes, glow, signature move, a random button, the six ghosts as presets).
 
 ## Before this slice
 

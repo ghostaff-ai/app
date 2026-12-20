@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { GhostViewer } from '@/components/ghost/GhostViewer';
 import { Button, Chip, ErrorText, Loading, Notice } from '@/components/ui';
+import { refreshAgents } from '@/lib/hooks/useAgents';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 
@@ -26,9 +27,16 @@ export default function Aspecto() {
   const [parts, setParts] = useState<Parts>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'save' | 'reset' | null>(null);
-  // A late answer about another agent is dropped.
+  // A late answer about another agent is dropped, and a save that ends after the person left doesn't go back again.
   const current = useRef(id);
   current.current = id;
+  const shown = useRef(true);
+  useEffect(
+    () => () => {
+      shown.current = false;
+    },
+    [],
+  );
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -74,7 +82,10 @@ export default function Aspecto() {
     setError(null);
     try {
       await setAgentAppearance(supabase, agent.id, to);
-      router.back();
+      // The agent's page under this one draws it from the team it read before: read again, so it shows the new look.
+      // Saved already: a failed read only leaves the old look until the next one, so it is told, not thrown.
+      refreshAgents(agent.orgId).catch((e) => console.warn('[aspecto] could not read the team again', e));
+      if (shown.current) router.back();
     } catch (e) {
       setError(`No se ha guardado. ${describeError(e).text}`);
       setBusy(null);

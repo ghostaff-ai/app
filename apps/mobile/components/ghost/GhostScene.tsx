@@ -252,7 +252,11 @@ export function GhostScene({
     let live = true;
     build(lookRef.current).then(
       (s) => live && setScene(s),
-      (e) => console.warn('[ghost] could not load', key, e),
+      (e) => {
+        // Not the previous look standing in for this one: nothing, as before it loaded.
+        if (live) setScene(null);
+        console.warn('[ghost] could not load', key, e);
+      },
     );
     return () => {
       live = false;

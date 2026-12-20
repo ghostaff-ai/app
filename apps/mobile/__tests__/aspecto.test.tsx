@@ -22,6 +22,12 @@ jest.mock('@/components/ghost/GhostViewer', () => ({
 }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', role: mockRole } }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+const mockRefreshed: string[] = [];
+jest.mock('@/lib/hooks/useAgents', () => ({
+  refreshAgents: async (orgId: string) => {
+    mockRefreshed.push(orgId);
+  },
+}));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices({
     getAgent: async () => ({ id: 'a1', orgId: 'o1', name: 'Finanzas', ghost: 'finanzas', appearance: mockAppearance }),
@@ -41,6 +47,7 @@ describe('an agent’s look', () => {
     mockSaveFails = false;
     mockSaved.length = 0;
     mockViewed.length = 0;
+    mockRefreshed.length = 0;
     back().mockClear();
   });
 
@@ -54,6 +61,8 @@ describe('an agent’s look', () => {
     expect(mockViewed.at(-1)).toEqual({ parts: { head: 'beret', neck: 'scarf' } });
     await fireEvent.press(screen.getByText('Guardar'));
     expect(mockSaved).toEqual([['a1', { parts: { head: 'beret', neck: 'scarf' } }]]);
+    // The agent's page underneath reads the team again, so it shows the new look.
+    expect(mockRefreshed).toEqual(['o1']);
     expect(back()).toHaveBeenCalled();
   });
 
@@ -83,6 +92,7 @@ describe('an agent’s look', () => {
     await fireEvent.press(await screen.findByText('Moño'));
     await fireEvent.press(screen.getByText('Guardar'));
     expect(screen.getByText(/^No se ha guardado\./)).toBeOnTheScreen();
+    expect(mockRefreshed).toEqual([]);
     expect(back()).not.toHaveBeenCalled();
   });
 
