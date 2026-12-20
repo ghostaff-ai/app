@@ -2,7 +2,7 @@
 
 **Priority:** high. Jaime (2026-12-15): Empleo stopped at a login and told him to apply himself. «Esto lo tenemos que arreglar», and it has to scale: from his phone, for any agent and any organisation.
 **Gate:** [browser-on-the-runner.md](browser-on-the-runner.md) slice 1 live on beta (it is: Empleo has run on it since 2026-12-14).
-**Next:** slice 1 below. Álvaro to see it (product decided by both since 2026-11-21).
+**Next:** slice 1 is built on `feat/browser-live-view` and waits to land and be tried on beta (open items below), then slice 2. Álvaro to see it (product decided by both since 2026-11-21).
 
 ## Why (Jaime, 2026-12-15)
 
@@ -47,7 +47,7 @@
 
 Today Claude Code starts Playwright's MCP server, which launches Chromium itself (`apps/runner/src/browser.ts`, `--isolated`). For a live view the runner needs its own handle on the same browser:
 
-- **The runner (root) launches Chromium** for a run with `browser`: headless, `--no-sandbox` as today, `--remote-debugging-pipe` or a debugging port on 127.0.0.1 only, and a fresh profile directory deleted when the run ends (same isolation as `--isolated`: nothing reaches the next run).
+- **The runner (root) launches Chromium** for a run with `browser`: headless, `--no-sandbox` as today, a debugging port on 127.0.0.1 only (built with a port: a pipe has one reader, and Playwright and the streamer both attach), and a fresh profile directory deleted when the run ends (same isolation as `--isolated`: nothing reaches the next run).
 - **Playwright's MCP server attaches to it** (`--cdp-endpoint`) instead of launching its own. The agent's tools don't change: still `mcp__playwright__…`.
 - **The live-view streamer** is a module of the runner, as root, attached to the same browser over CDP. It is idle until a hand-off opens.
 
@@ -66,7 +66,7 @@ Today Claude Code starts Playwright's MCP server, which launches Chromium itself
 - **`POST /runs/:id/handoffs`** (runner, ID token + nonce, like every run call): opens a hand-off. The engine checks the run works and has `browser`, writes a `browser_handoffs` row (id, org, agent, run, person, `motivo`, status `waiting|live|done|cancelled|expired`, deadlines, who joined), and returns the hand-off id plus what the runner needs to join the relay.
 - **Who is asked:** the person behind the run: who wrote the chat message that launched it, or who answered the decision that woke it (Empleo's «Enviar»). For a run with nobody behind it (a timetable's, a wait's), only the person the agent answers to (`agents.reports_to`). With nobody set, no hand-off: the tool answers `cancelado` at once and the work goes to «Para terminar tú». Never the owners as a fallback: a login is one person's own account (Jaime, 2026-12-15). Only that person may join.
 - **Quiet hours:** from 22:00 to 08:00 in the person's time zone (the phone's, as the daily push uses) no hand-off is pushed: the tool answers `cancelado` at once with the reason «fuera de horario», the work goes to «Para terminar tú», and the morning's daily push names what waits (Jaime, 2026-12-15).
-- **Where it shows:** the engine posts a message in the agent's chat for that person, with no model run, the way an outside aviso does today (`outsideAvisos.ts`). The message carries a `navegador` part: the reason, the time left and an «Abrir navegador» button. The push is `te_necesita` («Empleo te necesita»); as always, only names travel in the payload. The card updates with its status: «Abierto en tu móvil», «Hecho», «Caducado».
+- **Where it shows:** the engine posts a message in the agent's chat for that person, with no model run, the way an outside aviso does today (`outsideAvisos.ts`). The message carries a `navegador` part: the reason, the time left and an «Abrir navegador» button. The push is written by `open_browser_handoff` for that person alone, at once, titled with the agent's name and «Te necesita» (built that way, rather than through the `te_necesita` level, so no follower is told); as always, only names travel in the payload. The card updates with its status: «Abierto en tu móvil», «Hecho», «Caducado».
 - **Status** is in the database, so the runner, the app and the tick read one truth. The tick closes any hand-off past its deadline whose run stopped reporting, as `expired`.
 
 ### 4. The relay
@@ -129,6 +129,27 @@ The runner takes no inbound connection, the engine runs up to 3 instances (`scri
 - A login lasts the rest of the run; «No puedo» takes an optional reason.
 - The app's screen ships as JavaScript (over-the-air update) unless the hidden keyboard input needs native code; a phone without the screen sees the card's text and «Ábrelo en la web» instead.
 
+Calls made while building slice 1:
+
+- **Realtime limits were measured locally, not on beta.** Frames were measured with a local Chromium, the limits read from Supabase's public documentation and the probe run against the local Supabase stack; the beta probe moved into the acceptance on beta. Reaching beta's secrets and landing on `develop` are not the builder's to do alone.
+- **Control extends, never shortens.** While the person is active, the polled `control_until` becomes the later of itself and 2 minutes from now, capped at 30 minutes from joining. The longest hand-off is then 40 minutes (10 to open, 30 of control), so the runner sets `MCP_TOOL_TIMEOUT` to 45 minutes for a run with `browser`.
+- **The runner reads the wire protocol from `@ghostaff/shared`**, which it already depends on, rather than keeping a copy and a test that they match: one source per fact. The tool's description keeps its own copy of the prompt line's first sentence (`HANDOFF_LINE` in the engine), as the runner does not depend on the engine; a comment names the twin.
+- **A closed channel is reported, not reopened.** Realtime's client rejoins on its own after an error or timeout, so a `closed` channel means the token or the hand-off ended; it goes to the run's trouble handler and the stream ends at the next poll.
+- **The phone re-sends `hello` every 2 seconds until the first frame arrives.** The desk may hold the runner up to 30 seconds while a browser call finishes, and a `hello` sent in that time would be lost; the side that knows it has no frame is the cheapest place to repeat it.
+- **Known gaps, left out of slice 1** because it proves the login path: our own harness's 15-minute cut of an MCP call (`CALL_MS`), the viewport not following the keyboard or a rotation, and a long press or scroll reaching the page only when the finger lifts. All three are in [architecture.md](../../architecture.md#known-gaps).
+- **The Vercel web-guidelines review of the screen** runs once, over the whole branch, as a cross-screen check; any polish it finds is a later fix.
+
+## Open before beta (for the land step)
+
+Not done: each one needs Jaime's go or a real device.
+
+- **`SUPABASE_ANON_KEY`** has no value in `scripts/env.sh` (an empty one, with a TODO, keeps the live view off in `deploy-engine.sh`): copy beta's and prod's from the dashboard or EAS.
+- **`SUPABASE_JWT_SECRET`** per project in Secret Manager, with the engine's service account allowed to read it, then the engine redeployed.
+- **Hosted Realtime must accept the HS256 token with role `browser_relay`.** Beta's JWKS lists one ES256 key, so it works only if beta still accepts the legacy secret; if not, import a signing key (`relayToken` is the only place that signs).
+- **The Free plan's 100 messages a second** fits one or two hand-offs at a time; 20 at once need Pro (or the Redis seam).
+- **A pass on a real phone:** frame flicker, fast typing, and Backspace on Android.
+- **Acceptance on beta** (Task 13's steps 3 and 4): two hand-offs (a canary typed and left unsent, then a real login), a third left unopened that ends `caducado`, the cost of the turn after a long hand-off, and the frame sizes seen, written here.
+
 ## Left to the builder
 
 - Pipe vs. port for CDP, and how the runner and Playwright share it.
@@ -143,7 +164,7 @@ The runner takes no inbound connection, the engine runs up to 3 instances (`scri
 
 - **Google sign-in refuses automated browsers** («This browser or app may not be secure»). Portals that only offer «Entrar con Google» may not pass; email and password, or a mailed code, do. Recorded per portal (Empleo's `portales.md`).
 - **reCAPTCHA may still score the session as a bot** after the person solves it. If so, that portal stays in «Para terminar tú». No evasion is added.
-- **Realtime limits** (checked 2026-12-19; decision: Realtime). Largest measured frame (390×844, scale 2, JPEG q60, three login pages): 50,368 base64 characters (~49 KB; 2× = ~100 KB). Supabase's documented limits ([Realtime limits](https://supabase.com/docs/guides/realtime/limits)): broadcast payload 256 KB on Free and 3,000 KB on Pro (fits both); messages per second 100 on Free and 2,500 on Pro; 200 / 10,000 concurrent connections. At 5 frames a second, 20 hand-offs at once are 100 frames/s: that needs Pro (or the Redis seam); one or two at a time on Free is fine. Probed on the local stack (not beta): a private channel `handoff:<uuid>` with a custom role `browser_relay` JWT (HS256, `handoff` claim, policy comparing the topic with the claim) joins, delivers a 100 KB frame in under 10 ms and 600 of 600 frames (50 KB, 10 a second for 60 s); the same with role `authenticated` plus the `handoff` claim; a JWT for another hand-off is refused. Both projects are in Frankfurt. **Pending for Task 13's beta acceptance:** beta's JWKS lists one ES256 key (asymmetric signing), so HS256 minting works only if beta still accepts the legacy secret (else import a signing key); beta's Realtime node and plan are unchecked. Prod's hostname did not resolve on 2026-12-19 (project probably paused).
+- **Realtime limits** (checked 2026-12-19; decision: Realtime). Largest measured frame (390×844, scale 2, JPEG q60, three login pages): 50,368 base64 characters (~49 KB; 2× = ~100 KB). Supabase's documented limits ([Realtime limits](https://supabase.com/docs/guides/realtime/limits)): broadcast payload 256 KB on Free and 3,000 KB on Pro (fits both); messages per second 100 on Free and 2,500 on Pro; 200 / 10,000 concurrent connections. At 5 frames a second, 20 hand-offs at once are 100 frames/s: that needs Pro (or the Redis seam); one or two at a time on Free is fine. Probed on the local stack (not beta): a private channel `handoff:<uuid>` with a custom role `browser_relay` JWT (HS256, `handoff` claim, policy comparing the topic with the claim) joins, delivers a 100 KB frame in under 10 ms and 600 of 600 frames (50 KB, 10 a second for 60 s); the same with role `authenticated` plus the `handoff` claim; a JWT for another hand-off is refused. Both projects are in Frankfurt. **Still open (see «Open before beta»):** beta's JWKS lists one ES256 key (asymmetric signing), so HS256 minting works only if beta still accepts the legacy secret (else import a signing key); beta's Realtime node and plan are unchecked. Prod's hostname did not resolve on 2026-12-19 (project probably paused).
 
 ## Answered by Jaime (2026-12-15)
 
