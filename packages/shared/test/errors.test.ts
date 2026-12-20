@@ -19,6 +19,15 @@ describe('describeError', () => {
     expect(describeError(new EngineError('timeout', 0, 'engine did not answer GET /x within 30000 ms'))).toEqual({ kind: 'network', text: TEXTS.timeout, retry: true });
   });
 
+  it('never shows the raw rows of a reply cut short, even when they are in Spanish', () => {
+    // postgrest-js turns a 200 whose body fails JSON.parse (the connection dropped mid-download) into an error whose
+    // message is the whole body: the chat's messages, accents and all.
+    const cut = '[{"id":"b04e","author_name":"Jaime Rubio Díaz","parts":[{"text": "Buenos días:\\n\\nSoy Jaime, cofundador de Órdago';
+    expect(describeError(pg('', cut))).toEqual({ kind: 'network', text: TEXTS.network, retry: true });
+    expect(describeError(pg('', '{"id":"b04e","author_name":"Díaz"')).kind).toBe('network');
+    expect(describeError(pg('', '<html><body>Página no disponible</body></html>')).kind).toBe('network');
+  });
+
   it('does not call a programming TypeError the network', () => {
     expect(describeError(new TypeError("undefined is not an object (evaluating 'x.y')")).kind).toBe('unknown');
   });
