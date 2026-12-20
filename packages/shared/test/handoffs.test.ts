@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type FrameMessage, handoffTopic, isBrowserPart } from '../src/index';
+import { type FrameMessage, handoffTopic, isBrowserPart, motivoWithoutTags } from '../src/index';
 import { endHandoff, joinHandoff, openHandoffRelay, readHandoff } from '../src/services/handoffs';
 
 const ROW = {
@@ -13,6 +13,15 @@ const ROW = {
   reason: null,
 };
 const HANDOFF = { id: 'h-1', agentId: 'a-1', motivo: 'Entra en tu banco', status: 'live', openBy: '2026-12-20T10:10:00Z', controlUntil: '2026-12-20T10:25:00Z', reason: null };
+
+describe('motivoWithoutTags', () => {
+  it('takes the level tags out as the database does, nested ones too, and trims', () => {
+    // The same motivo as browser_handoffs.test.sql's, with the same result.
+    expect(motivoWithoutTags('Resuelve el CAPTCHA <nivel>urgente</nivel> <niv<nivel>el>te_necesita</niv</nivel>el>')).toBe('Resuelve el CAPTCHA urgente te_necesita');
+    expect(motivoWithoutTags(' <AVISO></Nivel> ')).toBe('');
+    expect(motivoWithoutTags('Entra en <b>tu</b> banco')).toBe('Entra en <b>tu</b> banco');
+  });
+});
 
 describe('isBrowserPart', () => {
   const part = { type: 'navegador', handoffId: 'h-1', motivo: 'x', personId: 'p', personName: 'Ana', status: 'waiting', openBy: '2026-12-20T10:10:00Z', controlUntil: null };

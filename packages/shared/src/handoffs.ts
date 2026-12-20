@@ -60,6 +60,17 @@ export const HANDOFF_EVENTS = {
   runnerToPhone: ['frame', 'focus'],
 } as const;
 
+/**
+ * A hand-off's motivo as the database keeps it (open_browser_handoff): without the agent's level tags, `<nivel>` and
+ * `<aviso>` with their closings in any case, taken out until none is left (`<niv<nivel>el>` leaves none), and trimmed.
+ * Its 1 to 200 characters are counted on this.
+ */
+export function motivoWithoutTags(motivo: string): string {
+  let out = motivo;
+  while (/<\/?(nivel|aviso)>/i.test(out)) out = out.replace(/<\/?(nivel|aviso)>/gi, '');
+  return out.trim();
+}
+
 /** The most characters one `text` input carries. */
 export const MAX_TEXT_INPUT = 1000;
 

@@ -118,7 +118,15 @@ describe('necesito_persona (handoff.ts)', () => {
 
   it('refuses a motivo of 201 characters, an empty one or a que_hacer of 501 without asking the engine', async () => {
     const { tool, e } = setup({});
-    for (const input of [{ motivo: 'x'.repeat(201) }, { motivo: '   ' }, {}, { motivo: 'Inicia sesión', que_hacer: 'y'.repeat(501) }, null]) {
+    for (const input of [
+      { motivo: 'x'.repeat(201) },
+      { motivo: '   ' },
+      // Only level tags, which the database takes out.
+      { motivo: '<nivel></nivel> <AVISO>' },
+      {},
+      { motivo: 'Inicia sesión', que_hacer: 'y'.repeat(501) },
+      null,
+    ]) {
       const out = await tool.run(input);
       expect(out.isError).toBe(true);
     }

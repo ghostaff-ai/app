@@ -80,6 +80,8 @@ describe('opening a hand-off', () => {
     ['no motivo', { motivo: '' }],
     ['a blank motivo', { motivo: '   ' }],
     ['a motivo of 201 characters', { motivo: 'a'.repeat(201) }],
+    // The database takes the level tags out, even nested, and would then refuse it: refused here first, as the rest.
+    ['a motivo of level tags alone', { motivo: ' <nivel></NIVEL> <niv<aviso>el></nivel> ' }],
     ['a que_hacer of 501 characters', { motivo: 'x', que_hacer: 'a'.repeat(501) }],
   ])('refuses %s with 400 before the store', async (_, body) => {
     const t = setup();
@@ -91,6 +93,12 @@ describe('opening a hand-off', () => {
     const t = setup();
     await openHandoff(t.chat, t.jobs, t.hand, RUNNER, RUN, { nonce: NONCE, motivo: 'a'.repeat(200), que_hacer: 'b'.repeat(500) });
     expect(t.calls).toHaveLength(1);
+  });
+
+  it('counts a motivo as the database will, without its level tags', async () => {
+    const t = setup();
+    await openHandoff(t.chat, t.jobs, t.hand, RUNNER, RUN, { nonce: NONCE, motivo: `<nivel>${'a'.repeat(200)}</nivel>` });
+    expect(t.calls).toEqual([`open ${RUN} ${'a'.repeat(200)} null`]);
   });
 
   it("refuses another run's nonce and another account with 403, before the store", async () => {

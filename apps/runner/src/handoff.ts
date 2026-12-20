@@ -6,6 +6,7 @@
 // gives up or runs out of time. The call blocks all along: a blocked call costs the agent no tokens.
 // Nothing of the motivo, the relay token, a frame or a keystroke is printed here; the token goes to the run's redact list.
 
+import { motivoWithoutTags } from '@ghostaff/shared';
 import type { LocalTool } from './accountTools';
 import type { Cdp } from './cdp';
 import type { HandoffDesk } from './handoffDesk';
@@ -242,7 +243,7 @@ export function necesitoPersona(deps: HandoffToolDeps): LocalTool & { close(): P
 /** The agent's input, checked as the engine will (handoffs.ts): the motivo and what «done» means, trimmed; or why not. */
 function readInput(input: unknown): { motivo: string; que_hacer?: string } | string {
   const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
-  const motivo = typeof i.motivo === 'string' ? i.motivo.trim() : '';
+  const motivo = typeof i.motivo === 'string' ? motivoWithoutTags(i.motivo) : '';
   if (motivo.length < 1 || motivo.length > MAX_MOTIVO) return `El \`motivo\` es una línea de 1 a ${MAX_MOTIVO} caracteres.`;
   if (i.que_hacer !== undefined && i.que_hacer !== null && typeof i.que_hacer !== 'string') return 'El `que_hacer` es un texto.';
   const queHacer = typeof i.que_hacer === 'string' ? i.que_hacer.trim() : '';

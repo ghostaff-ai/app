@@ -4,6 +4,7 @@
 // a private Realtime channel with the relay token minted here. Nothing of a motivo, a frame or a keystroke is logged.
 
 import { createHmac } from 'node:crypto';
+import { motivoWithoutTags } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Refusal } from './connections';
 import type { ChatDeps } from './chat';
@@ -92,7 +93,8 @@ async function inRun<T>(call: () => Promise<T>): Promise<T> {
 export async function openHandoff(chat: ChatDeps, jobs: JobDeps, hand: HandoffDeps, caller: string | null, runId: string, body: unknown): Promise<HandoffOpen> {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const { run, agent } = await workingRun(chat, jobs, caller, runId, b.nonce);
-  const motivo = textOf(b.motivo, 'motivo', 1, MAX_MOTIVO)!;
+  // Counted as the database counts it, so a motivo it would refuse is a 400 here, not its error.
+  const motivo = textOf(typeof b.motivo === 'string' ? motivoWithoutTags(b.motivo) : b.motivo, 'motivo', 1, MAX_MOTIVO)!;
   const queHacer = textOf(b.que_hacer, 'que_hacer', 0, MAX_QUE_HACER);
 
   if (!hand.relay) {
