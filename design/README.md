@@ -185,8 +185,9 @@ FROM=bake design/blender/creator.sh <out dir>                        # again fro
 It fits every part of `AGENTS['creator']` (in `assemble.py`) on the detailed
 ghost and on a light one, cuts and bakes the light pieces (`light_agent.py`),
 writes each part alone (`split_parts.py`: `<out>/parts/<part>.glb`, `base.glb`
-is the body with its arm nodes) and a picture of each on the ghost from four
-sides (`part_views.py`: `<out>/views/<part>.png`). A bake that comes out blank
+is the body with its arm nodes), a picture of each on the ghost from four
+sides (`part_views.py`: `<out>/views/<part>.png`) and one of every two parts
+that can be worn together (`combos.py`: `<out>/pairs/`). A bake that comes out blank
 stops the run instead of shipping a white ghost; `BAKE_CPU=1` bakes on the
 processor when the graphics card's memory is taken.
 
@@ -206,8 +207,9 @@ To add a part:
    - `place`: the 16 numbers the creator page saves when it is moved by hand.
 4. **How light**: its triangles and texture in `light_agent.py`'s `TRIS`; thin
    things (a card, a brim) in `CUT_ONLY`, which keeps Tripo's own picture instead of baking.
-5. **Run `creator.sh`, look at `views/`**, and on the creator page if it needs
-   moving by hand.
+5. **Run `creator.sh`, look at `views/` and `pairs/`** (every two parts that can
+   be worn together, from the slots in `appearance.ts`), and on the creator page
+   if it needs moving by hand.
 6. **Into the app**: the GLB in `apps/mobile/assets/ghosts/parts/` and its
    `require` in `apps/mobile/lib/team/parts.ts`; the part and its slot in
    `packages/shared/src/appearance.ts`; its row in `public.ghost_parts`, in a

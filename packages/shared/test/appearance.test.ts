@@ -19,6 +19,19 @@ describe('how an agent is dressed, as stored (ghost-creator.md)', () => {
     expect(appearanceFrom({ parts: { head: 'toString' } })).toEqual({ parts: {} });
   });
 
+  it('has three slots: a badge at the neck, a pocket on the body (Álvaro, 2026-12-20)', () => {
+    expect(APPEARANCE_SLOTS).toEqual(['head', 'neck', 'body']);
+    expect(partsOfSlot('neck')).toEqual(['collar-tie', 'scarf', 'badge']);
+    expect(partsOfSlot('body')).toEqual(['jacket', 'pocket']);
+  });
+
+  it('moves a badge or pocket saved in the first day\'s «chest» slot to its own, when that one is free', () => {
+    expect(appearanceFrom({ parts: { head: 'bun', chest: 'badge' } })).toEqual({ parts: { head: 'bun', neck: 'badge' } });
+    expect(appearanceFrom({ parts: { chest: 'pocket' } })).toEqual({ parts: { body: 'pocket' } });
+    expect(appearanceFrom({ parts: { neck: 'scarf', chest: 'badge' } })).toEqual({ parts: { neck: 'scarf' } });
+    expect(appearanceFrom({ parts: { chest: 'crown' } })).toEqual({ parts: {} });
+  });
+
   it('keeps the bare base ghost apart from no appearance', () => {
     expect(appearanceFrom({ parts: {} })).toEqual({ parts: {} });
     expect(appearanceFrom({})).toEqual({ parts: {} });
@@ -42,6 +55,6 @@ describe('the parts there are', () => {
     expect(appearanceWords({ parts: {} })).toBe('Nada encima');
     expect(appearanceWords({ parts: { head: 'beret' } })).toBe('Boina');
     expect(appearanceWords({ parts: { head: 'beret', neck: 'scarf', body: 'jacket' } })).toBe('Boina, bufanda y chaqueta');
-    expect(appearanceWords({ parts: { chest: 'badge', body: 'jacket' } })).toBe('Acreditación y chaqueta');
+    expect(appearanceWords({ parts: { neck: 'badge', body: 'pocket' } })).toBe('Acreditación y bolsillo');
   });
 });

@@ -110,11 +110,12 @@ AGENTS = {
             ('wear', 'collar-tie', {'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006, 'smooth': 8, 'tie': 'drape', 'tie_len': 1.25}),
             ('wear', 'scarf', {'top': 0.6, 'fit': 1.0, 'sz': 0.8, 'ring': 0.4, 'hug': 0.006, 'smooth': 8}),
             ('wear', 'jacket', {'top': 0.62, 'fit': 1.08, 'sz': 1.0, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'hem': True, 'sleeves': 0.3}),
-            # on the chest (2026-12-20): the card on its strap, made anew round
-            # the body (`lanyard`), and a pocket with a calculator and a pen on
-            # the ghost's left
-            ('lanyard', 'badge', {'size': 0.62, 'card': 0.36, 'ring': 0.60}),
-            ('put', 'pocket', {'size': 0.2, 'at': (0.15, None, 0.47), 'turn': (0, 0, 22)}),
+            # 2026-12-20: the card on its strap, made anew round the body
+            # (`lanyard`; at the neck in the app), and a pocket with a calculator
+            # and a pen on the ghost's left (on the body). Álvaro: the card hung
+            # too low, the pocket too high; both clear each other and a jacket
+            ('lanyard', 'badge', {'size': 0.56, 'card': 0.42, 'ring': 0.60}),
+            ('put', 'pocket', {'size': 0.2, 'at': (0.17, None, 0.36), 'turn': (0, 0, 24)}),
         ],
     },
     # Other tries of the creator's parts, for Álvaro to compare on the page

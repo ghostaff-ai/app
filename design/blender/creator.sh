@@ -10,6 +10,7 @@
 #   creator.glb        the base ghost wearing every part, each its own node
 #   parts/<part>.glb   each part alone (base.glb: body with its arm nodes)
 #   views/<part>.png   each part on the ghost from four sides, to check by eye
+#   pairs/<a>+<b>.png  every two parts that can be worn together (combos.py)
 # About 15 minutes. BAKE_CPU=1 bakes on the processor (when another program
 # holds the graphics card's memory, the bake stops with that hint).
 # FROM=bake starts again at step 3, keeping the two assemblies already in <out dir>.
@@ -39,4 +40,5 @@ grep RESULT "$out/logs/bake.log"
 LOG=split step "one file per part" blender -b -P split_parts.py -- "$out/creator.glb" "$out/parts"
 grep '^PART' "$out/logs/split.log"
 LOG=views step "pictures of each part" blender -b -P part_views.py -- "$out/parts" "$out/views"
+LOG=pairs step "pictures of every two parts worn together" blender -b -P combos.py -- "$out/parts" "$out/pairs"
 echo "done: $out"
