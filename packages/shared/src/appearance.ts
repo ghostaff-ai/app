@@ -3,11 +3,12 @@
 // app's renderer; the database keeps the same list in public.ghost_parts, and apps/engine/test/ghostParts.db.test.ts
 // fails when the two differ. A new part is a line here, a row there and its model in apps/mobile/assets/ghosts/parts/.
 
-export const APPEARANCE_SLOTS = ['head', 'neck', 'chest', 'body'] as const;
+// Three slots, no more (Álvaro, 2026-12-20): a badge goes at the neck, a pocket on the body.
+export const APPEARANCE_SLOTS = ['head', 'neck', 'body'] as const;
 export type AppearanceSlot = (typeof APPEARANCE_SLOTS)[number];
 
 /** Each slot as people read it, in Spanish. */
-export const APPEARANCE_SLOT_NAMES: Record<AppearanceSlot, string> = { head: 'Cabeza', neck: 'Cuello', chest: 'Pecho', body: 'Cuerpo' };
+export const APPEARANCE_SLOT_NAMES: Record<AppearanceSlot, string> = { head: 'Cabeza', neck: 'Cuello', body: 'Cuerpo' };
 
 /** Every part there is: its slot and its name in Spanish, in the order the screen shows them. */
 export const APPEARANCE_PARTS = {
@@ -16,9 +17,9 @@ export const APPEARANCE_PARTS = {
   headphones: { slot: 'head', name: 'Cascos' },
   'collar-tie': { slot: 'neck', name: 'Cuello y corbata' },
   scarf: { slot: 'neck', name: 'Bufanda' },
-  badge: { slot: 'chest', name: 'Acreditación' },
-  pocket: { slot: 'chest', name: 'Bolsillo' },
+  badge: { slot: 'neck', name: 'Acreditación' },
   jacket: { slot: 'body', name: 'Chaqueta' },
+  pocket: { slot: 'body', name: 'Bolsillo' },
 } as const satisfies Record<string, { slot: AppearanceSlot; name: string }>;
 export type AppearancePart = keyof typeof APPEARANCE_PARTS;
 
@@ -34,6 +35,13 @@ export const partsOfSlot = (slot: AppearanceSlot): AppearancePart[] =>
   (Object.keys(APPEARANCE_PARTS) as AppearancePart[]).filter((p) => APPEARANCE_PARTS[p].slot === slot);
 
 /**
+ * A part in the «chest» slot that lived one day (2026-12-20): only the badge or the pocket was ever there, and each
+ * now has its own slot (neck, body). Stored looks, old builds and saved «Deshacer» inputs may still name it; the
+ * database's set_agent_appearance takes the same two.
+ */
+export const chestPart = (v: unknown): 'badge' | 'pocket' | null => (v === 'badge' || v === 'pocket' ? v : null);
+
+/**
  * agents.appearance as stored, read tolerantly: null (or anything that is not an object) is no appearance, so the
  * agent is drawn as its own ghost, as before. A slot or part this build doesn't know, or a part in the wrong slot,
  * is left off, so a newer app's parts never break an older one.
@@ -47,6 +55,8 @@ export function appearanceFrom(raw: unknown): AgentAppearance | null {
       const part = (stored as Record<string, unknown>)[slot];
       if (isAppearancePart(part) && APPEARANCE_PARTS[part].slot === slot) parts[slot] = part;
     }
+    const chest = chestPart((stored as Record<string, unknown>).chest);
+    if (chest && !parts[APPEARANCE_PARTS[chest].slot]) parts[APPEARANCE_PARTS[chest].slot] = chest;
   }
   return { parts };
 }

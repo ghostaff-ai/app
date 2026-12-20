@@ -11,7 +11,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AGENT_OR_SKILL } from '../agentShape';
-import { type AgentAppearance, APPEARANCE_SLOTS, appearanceWords, partsOfSlot } from '../appearance';
+import { type AgentAppearance, APPEARANCE_PARTS, APPEARANCE_SLOTS, appearanceWords, chestPart, partsOfSlot } from '../appearance';
 import { AI_PICKS, type AiPick, aiPickFrom } from '../aiUsage';
 import { type AgentAutonomy, AUTONOMY_LEVELS, AUTONOMY_NAMES, type AutonomyLevel } from '../autonomy';
 import { ACCOUNT_PROVIDERS, type AccountProvider, connectorFor, grantedByDefault } from '../connectors';
@@ -1838,8 +1838,14 @@ const fillsWords = (on: boolean) =>
 const lookWords = (a: AgentAppearance | null) => (a ? `el fantasma base, ${appearanceWords(a).toLowerCase()}` : 'su fantasma de siempre');
 
 /** settings_agent_appearance's input, checked, as the appearance it sets: the slots it names change, the rest stay. */
-async function agentAppearance(ctx: SettingsContext, input: Record<string, unknown>) {
+async function agentAppearance(ctx: SettingsContext, given: Record<string, unknown>) {
+  let input = given;
   const agent = await agentOf(ctx, uuid(input, 'agent_id'));
+  // a proposal or «Deshacer» saved while the «chest» slot lived names a badge or pocket there: its own slot now
+  const chest = chestPart(input.chest);
+  if (chest && (input[APPEARANCE_PARTS[chest].slot] === undefined || input[APPEARANCE_PARTS[chest].slot] === 'none')) {
+    input = { ...input, [APPEARANCE_PARTS[chest].slot]: chest };
+  }
   const named = APPEARANCE_SLOTS.filter((slot) => input[slot] !== undefined && input[slot] !== null);
   if (input.own_ghost === true) {
     if (named.length) throw new SettingError('own_ghost va solo, sin partes.');

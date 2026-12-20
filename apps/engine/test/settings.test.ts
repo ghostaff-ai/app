@@ -139,7 +139,7 @@ describe('what settings_read tells the main agent about each agent', () => {
   it('gives how each looks, and the parts it can be dressed in (ghost-creator.md)', async () => {
     const r = await read();
     expect(r.agents.map((a: { appearance: unknown }) => a.appearance)).toEqual([null, null]);
-    expect(r.ghost_parts).toEqual({ head: ['bun', 'beret', 'headphones'], neck: ['collar-tie', 'scarf'], chest: ['badge', 'pocket'], body: ['jacket'] });
+    expect(r.ghost_parts).toEqual({ head: ['bun', 'beret', 'headphones'], neck: ['collar-tie', 'scarf', 'badge'], body: ['jacket', 'pocket'] });
   });
 
   it('gives its job, so two agents drawn alike are not taken for the same work', async () => {
@@ -742,11 +742,17 @@ describe('how an agent looks (ghost-creator.md)', () => {
     expect(calls).toEqual([['set_agent_appearance', { target_agent: redes, appearance: { parts: { head: 'bun', body: 'jacket' } } }]]);
   });
 
+  it('takes a badge or pocket named in the old chest slot as its own slot, as a saved «Deshacer» does', async () => {
+    const { ctx, calls } = ctxWith();
+    await tool.run(ctx, { agent_id: redes, head: 'bun', neck: 'none', chest: 'badge', body: 'none' });
+    expect(calls).toEqual([['set_agent_appearance', { target_agent: redes, appearance: { parts: { head: 'bun', neck: 'badge' } } }]]);
+  });
+
   it('draws it as its own ghost again, and undoes to what it wore', async () => {
     const { ctx, calls } = ctxWith();
     await tool.run(ctx, { agent_id: redes, own_ghost: true });
     expect(calls).toEqual([['set_agent_appearance', { target_agent: redes, appearance: null }]]);
-    expect(await tool.current!(ctx, { agent_id: redes, own_ghost: true })).toEqual({ agent_id: redes, head: 'bun', neck: 'scarf', chest: 'none', body: 'none' });
+    expect(await tool.current!(ctx, { agent_id: redes, own_ghost: true })).toEqual({ agent_id: redes, head: 'bun', neck: 'scarf', body: 'none' });
     expect(await tool.current!(ctx, { agent_id: finanzas, head: 'beret' })).toEqual({ agent_id: finanzas, own_ghost: true });
   });
 
@@ -761,7 +767,9 @@ describe('how an agent looks (ghost-creator.md)', () => {
 
   it('offers each slot its own parts, or none', () => {
     expect(tool.input_schema.properties.head).toEqual({ type: 'string', enum: ['bun', 'beret', 'headphones', 'none'] });
-    expect(tool.input_schema.properties.body).toEqual({ type: 'string', enum: ['jacket', 'none'] });
+    expect(tool.input_schema.properties.body).toEqual({ type: 'string', enum: ['jacket', 'pocket', 'none'] });
+    expect(tool.input_schema.properties.neck).toEqual({ type: 'string', enum: ['collar-tie', 'scarf', 'badge', 'none'] });
+    expect(tool.input_schema.properties).not.toHaveProperty('chest');
   });
 });
 
