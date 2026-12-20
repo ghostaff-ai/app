@@ -110,11 +110,12 @@ AGENTS = {
             ('wear', 'collar-tie', {'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006, 'smooth': 8, 'tie': 'drape', 'tie_len': 1.25}),
             ('wear', 'scarf', {'top': 0.6, 'fit': 1.0, 'sz': 0.8, 'ring': 0.4, 'hug': 0.006, 'smooth': 8}),
             ('wear', 'jacket', {'top': 0.62, 'fit': 1.08, 'sz': 1.0, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'hem': True, 'sleeves': 0.3}),
-            # 2026-12-20: the card on its strap, made anew round the body
-            # (`lanyard`; at the neck in the app), and a pocket with a calculator
-            # and a pen on the ghost's left (on the body). Álvaro: the card hung
-            # too low, the pocket too high; both clear each other and a jacket
-            ('lanyard', 'badge', {'size': 0.56, 'card': 0.42, 'ring': 0.60}),
+            # 2026-12-20: the card on its strap, made anew round the body in
+            # Tripo's look (`lanyard`; at the neck in the app), and a pocket with
+            # a calculator and a pen on the ghost's left (on the body). Álvaro:
+            # the card hung too low, the pocket too high; both clear each other
+            # and a jacket
+            ('lanyard', 'badge', {'size': 0.13, 'card': 0.42, 'ring': 0.60}),
             ('put', 'pocket', {'size': 0.2, 'at': (0.17, None, 0.36), 'turn': (0, 0, 24)}),
         ],
     },
@@ -503,62 +504,96 @@ def body_axis(body, z):
     return ((x0 + x1) / 2, (y0 + y1) / 2, z)
 
 
-def lanyard(o, body, size, card_z, ring_z, gap=0.004, keep_below=0.2, width=0.03, thick=0.003):
-    """A badge on its strap: the card (the lowest `keep_below` of the model)
-    hangs on the front of the chest, its centre at `card_z`. Tripo's strap is a
-    loop drawn flat, and bent round the ghost it crumpled, so it is made anew:
-    a ribbon `width` wide from the card's clip up the chest and round the back
-    at `ring_z`, lying on the body, painted from Tripo's strap at the same
-    share of the way round."""
+def flat_material(name, colour, metal=0.0, rough=0.5):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes['Principled BSDF']
+    bsdf.inputs['Base Color'].default_value = colour
+    bsdf.inputs['Metallic'].default_value = metal
+    bsdf.inputs['Roughness'].default_value = rough
+    return m
+
+
+def rounded_rect(w, h, r, n=6):
+    """The outline of a w x h rectangle with corners rounded by r, centred."""
+    pts = []
+    for cx, cz, a0 in ((w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180), (w / 2 - r, -h / 2 + r, 270)):
+        for k in range(n + 1):
+            t = math.radians(a0 + 90 * k / n)
+            pts.append((cx + r * math.cos(t), cz + r * math.sin(t)))
+    return pts
+
+
+def plate(b, outline, y0, y1, centre, mat):
+    """A flat plate: `outline` (x, z pairs round `centre`) from depth y0 to y1."""
+    cx, cz = centre
+    front = [b.verts.new((cx + x, y0, cz + z)) for x, z in outline]
+    back = [b.verts.new((cx + x, y1, cz + z)) for x, z in outline]
+    faces = [b.faces.new(front[::-1]), b.faces.new(back)]
+    n = len(outline)
+    faces += [b.faces.new((front[i], front[(i + 1) % n], back[(i + 1) % n], back[i])) for i in range(n)]
+    for f in faces:
+        f.material_index = mat
+    return faces
+
+
+def image_material(name, path, metal=0.0, rough=0.5):
+    """A material showing the picture at `path` (one of badge_look.py's)."""
+    if not os.path.exists(path):
+        raise FileNotFoundError(f'{path}: make it with badge_look.py (creator.sh does)')
+    m = flat_material(name, (1, 1, 1, 1), metal, rough)
+    t = m.node_tree.nodes.new('ShaderNodeTexImage')
+    t.image = bpy.data.images.load(path)
+    t.image.pack()
+    m.node_tree.links.new(t.outputs['Color'], m.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
+    return m
+
+
+def lanyard(o, body, size, card_z, ring_z, look, gap=0.004, width=0.024, thick=0.003):
+    """A badge on its strap, its shape made here rather than taken from Tripo
+    (Álvaro, 2026-12-20: it should be smooth and well defined; Tripo's card
+    came out crumpled and its strap, a loop drawn flat, in stripes once bent),
+    its look Tripo's own: the pictures in `look`, from badge_look.py (Álvaro,
+    the same day: in plain colours it "doesn't look with the textures" of the
+    other parts). A card holder `size` wide hangs on the front of the chest,
+    its centre at `card_z`, a metal clip at its top. Its strap goes from the
+    clip up the chest and round the back at `ring_z`, lying on the body."""
     from mathutils.bvhtree import BVHTree
-    o.data.transform(Matrix.Scale(size, 4))
+    mats = [image_material('badge-holder', os.path.join(look, 'holder.png'), 0.1, 0.2),
+            image_material('badge-clip', os.path.join(look, 'clip.png'), 0.8, 0.3),
+            image_material('badge-strap', os.path.join(look, 'strap.png'), 0.1, 0.35)]
+    o.data.clear_geometry()
+    o.data.materials.clear()
+    for m in mats:
+        o.data.materials.append(m)
     b = bmesh.new()
-    b.from_mesh(o.data)
-    uv = b.loops.layers.uv.active
-    z0 = min(v.co.z for v in b.verts)
-    z1 = max(v.co.z for v in b.verts)
-    cut_z = z0 + keep_below * (z1 - z0)
-    zc = (cut_z + z1) / 2
-    ang = lambda p: math.atan2(p.x, p.z - zc)   # 0 at the loop's top, +-pi at the clip
-    # the strap's picture by angle round the loop: the point nearest its middle line
-    nb = 180
-    best = [None] * nb
-    for f in b.faces:
-        if f.calc_center_median().z <= cut_z:
-            continue
-        for l in f.loops:
-            p = l.vert.co
-            k = min(nb - 1, int((ang(p) + math.pi) / (2 * math.pi) * nb))
-            score = p.y   # the strap's front face
-            if best[k] is None or score < best[k][0]:
-                best[k] = (score, l[uv].uv.copy())
-    # only bins painted like a strap: a highlight or the card's white caught by
-    # the pick paints the ribbon in stripes
-    img = next(n.image for n in o.data.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE' and n.image)
-    W_, H_ = img.size
-    px = np.array(img.pixels[:], np.float32).reshape(H_, W_, -1)
+    uv = b.loops.layers.uv.new('UVMap')
 
-    def strap_like(u):
-        r, g, b_ = px[min(H_ - 1, int(u.y % 1 * H_)), min(W_ - 1, int(u.x % 1 * W_)), :3]
-        return b_ > r + 0.05 and min(r, g, b_) < 0.5
-
-    have = [k for k in range(nb) if best[k] and strap_like(best[k][1])]
-    paint = lambda a: best[min(have, key=lambda k: min(abs(k - (a + math.pi) / (2 * math.pi) * nb), nb - abs(k - (a + math.pi) / (2 * math.pi) * nb)))][1]
-    bmesh.ops.delete(b, geom=[f for f in b.faces if f.calc_center_median().z > cut_z], context='FACES')
-    bmesh.ops.delete(b, geom=[v for v in b.verts if not v.link_faces], context='VERTS')
-    # the card: on the chest, facing front, just off the body
-    cc = sum((v.co for v in b.verts), Vector()) / len(b.verts)
-    back = max(v.co.y for v in b.verts)
-    top = max(v.co.z for v in b.verts)
-    front_y = surface_y(body, 0.0, card_z)
-    move = Vector((-cc.x, front_y - gap - back, card_z - cc.z))
-    for v in b.verts:
-        v.co += move
-    clip = Vector((0.0, front_y - gap - thick, top + move.z - 0.004))
-    # the ribbon's path round the body
+    def picture(faces, w, h, centre, edge_uv):
+        """The front (facing -y) shows the whole picture; the rest one spot of it."""
+        for f in faces:
+            front = f.normal.y < -0.5
+            for l in f.loops:
+                p = l.vert.co
+                l[uv].uv = ((p.x - centre[0]) / w + 0.5, (p.z - centre[1]) / h + 0.5) if front else edge_uv
+    W, H = size, size * 690 / 900   # the picture's own proportions
+    front_y = min(surface_y(body, x, z) for x in (-W / 2, 0, W / 2) for z in (card_z - H / 2, card_z + H / 2))
+    y_back = front_y - gap
+    faces = plate(b, rounded_rect(W, H, 0.045 * W), y_back - 0.006, y_back, (0, card_z), 0)
+    bmesh.ops.recalc_face_normals(b, faces=faces)
+    picture(faces, W, H, (0, card_z), (0.5, 0.02))
+    # the clip, over the one in the holder's picture
+    top = card_z + H / 2
+    cw = 0.16 * W
+    ch = cw * 135 / 160
+    faces = plate(b, rounded_rect(cw, ch, 0.15 * cw), y_back - 0.008, y_back + 0.001, (0, top + 0.002), 1)
+    bmesh.ops.recalc_face_normals(b, faces=faces)
+    picture(faces, cw, ch, (0, top + 0.002), (0.5, 0.5))
+    clip = Vector((0.0, y_back - 0.0035, top + 0.002 + ch / 2 - 0.002))
+    # the strap's path round the body
     tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
     allv = np.array([v.co[:] for v in body.data.vertices])
-    n = 241
+    n = 481
     P, Nr = [], []
     for j in range(n):
         phi = math.pi * (2 * j / (n - 1) - 1)   # round the body, 0 at the front
@@ -568,27 +603,42 @@ def lanyard(o, body, size, card_z, ring_z, gap=0.004, keep_below=0.2, width=0.03
         d = Vector((math.sin(phi), -math.cos(phi), 0))
         hit = tree.ray_cast(c + d, -d)[0]
         r = (hit - c).length if hit else 0.3
-        # near the clip the ribbon leaves the body to meet it
-        P.append((c + d * (r + gap + thick / 2)).lerp(clip, 1 - sm(0.0, 0.3, abs(phi))))
+        # near the clip the strap leaves the body and comes down into the clip, each side to its own edge
+        end = clip + Vector((math.copysign(0.006, phi), 0, 0))
+        P.append((c + d * (r + gap + thick / 2)).lerp(end, 1 - sm(0.0, 0.3, abs(phi))))
         Nr.append(d)
+    # smoothed a few times so its curve is even where the body's outline is not
+    for _ in range(6):
+        P = [P[0]] + [(P[j - 1] + P[j] * 2 + P[j + 1]) / 4 for j in range(1, n - 1)] + [P[-1]]
+    ring = [(math.cos(2 * math.pi * k / 10), math.sin(2 * math.pi * k / 10)) for k in range(10)]
     rings = []
     for j in range(n):
         t = (P[min(n - 1, j + 1)] - P[max(0, j - 1)]).normalized()
         w = Nr[j].cross(t).normalized()
         w = w if w.z >= 0 else -w
-        rings.append([b.verts.new(P[j] + w * sw * width / 2 + Nr[j] * st * thick / 2) for sw, st in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+        nn = t.cross(w).normalized()
+        rings.append([b.verts.new(P[j] + w * cx * width / 2 + nn * cz * thick / 2) for cx, cz in ring])
+    # along the strap the picture repeats every `tile`, stretched three times
+    # its own proportions so its shine changes slowly, not in stripes; across,
+    # its width maps onto the strap's
+    tile = 3 * width * 1666 / 367
+    s_ = [0.0]
+    for j in range(1, n):
+        s_.append(s_[-1] + (P[j] - P[j - 1]).length)
+    strap = []
     for j in range(n - 1):
-        phi = math.pi * (2 * (j + 0.5) / (n - 1) - 1)
-        col = paint(math.copysign(math.pi - abs(phi), phi))
-        for k in range(4):
-            f = b.faces.new((rings[j][k], rings[j][(k + 1) % 4], rings[j + 1][(k + 1) % 4], rings[j + 1][k]))
-            for l in f.loops:
-                l[uv].uv = col
-    bmesh.ops.recalc_face_normals(b, faces=b.faces)
+        for k in range(10):
+            f = b.faces.new((rings[j][k], rings[j][(k + 1) % 10], rings[j + 1][(k + 1) % 10], rings[j + 1][k]))
+            f.material_index = 2
+            f.smooth = True
+            strap.append(f)
+            for l, (jj, kk) in zip(f.loops, ((j, k), (j, k + 1), (j + 1, k + 1), (j + 1, k))):
+                l[uv].uv = (s_[jj] / tile, (ring[kk % 10][0] + 1) / 2)
+    bmesh.ops.recalc_face_normals(b, faces=strap)
     b.to_mesh(o.data)
     b.free()
     o.data.update()
-    print('lanyard card at', round(card_z, 3), 'clip', [round(x, 3) for x in clip], 'ring', ring_z)
+    print('lanyard card at', round(card_z, 3), size, 'wide; clip', [round(x, 3) for x in clip], 'ring', ring_z)
 
 
 def cap(o, body, size, at, bottom, turn, spin):
@@ -888,6 +938,28 @@ def round_band(o, shrink, rise=0.0, hug=0.0):
     for v, p in zip(o.data.vertices, pts):
         v.co = Wi @ p
     o.data.update()
+    # the two sides made one shape: Tripo's band meets each cup a little
+    # differently, and the join on the ghost's left (the right seen from the
+    # front) came out bent (Álvaro, 2026-12-20); the side on the ghost's right
+    # is kept and mirrored. The cup on the ghost's left then goes back where it
+    # was (Álvaro, 2026-12-20: mirrored, it sank into the head), carrying the
+    # band's end with it and bending the band's middle a little to meet it
+    o.data.transform(W)
+    o.matrix_world = Matrix()
+    cup = lambda: [v.co.copy() for v in o.data.vertices if v.co.x > a]
+    was = sum(cup(), Vector()) / len(cup())
+    b = bmesh.new()
+    b.from_mesh(o.data)
+    geom = b.verts[:] + b.edges[:] + b.faces[:]
+    bmesh.ops.bisect_plane(b, geom=geom, plane_co=(0, 0, 0), plane_no=(1, 0, 0), clear_outer=True)
+    bmesh.ops.mirror(b, geom=b.verts[:] + b.edges[:] + b.faces[:], matrix=Matrix(), axis='X', merge_dist=1e-5)
+    b.to_mesh(o.data)
+    b.free()
+    shift = was - sum(cup(), Vector()) / len(cup())
+    for v in o.data.vertices:
+        v.co += shift * sm(0.2 * a, a, v.co.x)
+    o.data.update()
+    print('cup on the ghost\'s left put back by', tuple(round(c, 3) for c in shift))
     print('band', 'leaves the cups at', round(za, 3), 'arch', round(A, 3), 'wide', round(B, 3), 'tall')
 
 
@@ -1009,7 +1081,7 @@ def build(src, name):
         elif kind == 'perch':
             perch(p, body, o['size'], o['toward'], o['sink'], o.get('lean', 1.0))
         elif kind == 'lanyard':
-            lanyard(p, body, o['size'], o['card'], o['ring'], keep_below=o.get('keep_below', 0.2))
+            lanyard(p, body, o['size'], o['card'], o['ring'], os.path.join(src, 'badge-look'))
         elif kind == 'cap':
             cap(p, body, o['size'], o['at'], o['bottom'], o['turn'], o['spin'])
         elif kind == 'ears':

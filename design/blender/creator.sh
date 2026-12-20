@@ -22,6 +22,9 @@ mkdir -p "$out/fine" "$out/light" "$out/logs"
 cd "$here"
 step() { echo "== $1"; shift; "$@" > "$out/logs/$LOG.log" 2>&1 || { tail -30 "$out/logs/$LOG.log"; exit 1; }; }
 if [ "${FROM:-}" != bake ]; then
+# 0. the badge's pictures, from Tripo's badge, for the badge assemble.py makes anew
+[ -f "$src/badge-look/strap.png" ] || LOG=badge-look step "taking the badge's look from Tripo's" \
+  blender -b -P badge_look.py -- "$src/badge.glb" "$src/badge-look"
 # 1. the fine assembly: every part fitted on the full-detail ghost, to bake from
 LOG=fine step "fitting the parts on the detailed ghost" env ASSEMBLE_DRACO=0 ASSEMBLE_OUT="$out/fine" \
   ASSEMBLE_BODY_TRIS=99000000 ASSEMBLE_ARM_TRIS=99000000 ASSEMBLE_PROP_TRIS=99000000 \
