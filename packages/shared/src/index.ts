@@ -18,6 +18,7 @@ export * from './blocks';
 export * from './decisionFace';
 export * from './media';
 export * from './photo';
+export * from './widgets';
 export * from './trays';
 export * from './programs';
 export * from './collections';

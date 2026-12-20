@@ -76,6 +76,8 @@ export const USAGE_EVENTS = {
   widget_asked: { what: ['create', 'change'] },
   /** A widget was put away, or brought back. */
   widget_moved: { move: ['archive', 'restore'] },
+  /** Since 2026-12-19. A widget's look changed, the widgets reordered, or one reset to its agent's look (widget-look.md). */
+  widget_edited: { what: ['look', 'order', 'reset'] },
   /** Since 2026-12-18. A choice in Equipo's filters (agents-under-agents.md, decision 11): which pills earn the row. */
   team_filtered: { filter: ['mine', 'all', 'waiting', 'working', 'unread', 'failing', 'quiet', 'person', 'area', 'clear'] },
   /**

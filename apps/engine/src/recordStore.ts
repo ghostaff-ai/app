@@ -3,7 +3,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { applySync, type ExternalSyncRow, markWrittenBack, setDecisionProblems, type SyncAgent } from '@ghostaff/shared/record';
 import type { DecisionRow } from '@ghostaff/shared/services';
-import { memoryPath, photoForOlderApps } from '@ghostaff/shared';
+import { memoryPath, photoForOlderApps, type WidgetSettings } from '@ghostaff/shared';
 import { type MemoryPlace, type MemoryStore, placeDir } from './memory';
 import type { RecordFilesStore } from './recordFiles';
 import type { RecordReader } from './recordTools';
@@ -184,6 +184,19 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
         error: null,
         updated_at: p.updatedAt,
       });
+      if (error) throw error;
+    },
+    async photoSettings(orgId) {
+      const { data, error } = await db
+        .from('agent_photos')
+        .select('agent_id, settings, settings_sha')
+        .eq('org_id', orgId)
+        .returns<Array<{ agent_id: string; settings: WidgetSettings; settings_sha: string | null }>>();
+      if (error) throw error;
+      return new Map((data ?? []).map((r) => [r.agent_id, { settings: r.settings, sha: r.settings_sha }]));
+    },
+    async setPhotoSettings(agentId, settings, sha) {
+      const { error } = await db.from('agent_photos').update({ settings, settings_sha: sha }).eq('agent_id', agentId);
       if (error) throw error;
     },
     async failPhoto(orgId, agentId, sha, why) {

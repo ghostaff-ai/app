@@ -5,8 +5,22 @@
 // and projected at once, so the person sees it on the agent's page as soon as
 // the reply ends. Nothing outside Ghostaff changes: no approval card.
 
-import { blockTitle } from '@ghostaff/shared';
-import { agentPhotoPath, answerProposal, type BlockMove, type BlockRef, moveBlock, photoFormat, type ProposalAnswer, readPhoto } from '@ghostaff/shared/record';
+import { arrangeWidgets, blockTitle, sameRef, type WidgetSettings } from '@ghostaff/shared';
+import {
+  agentPhotoPath,
+  answerProposal,
+  applyWidgetChange,
+  type BlockMove,
+  type BlockRef,
+  moveBlock,
+  photoFormat,
+  type ProposalAnswer,
+  readPhoto,
+  readWidgetSettings,
+  type WidgetChange,
+  widgetSettingsPath,
+  writeWidgetSettings,
+} from '@ghostaff/shared/record';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { gitBlobSha } from './memory';
 import type { PhotoRow, RecordRepo } from './recordSync';
@@ -20,6 +34,8 @@ export const PHOTO_WRITE = 'photo_write';
 export interface PhotoDeps {
   /** Writes the projection the app reads (`agent_photos`), as the sync does. */
   setPhoto(photo: PhotoRow): Promise<void>;
+  /** Writes people's widget settings beside the photo (widget-look.md), with the blob of their file; null when there is none. */
+  setSettings(agentId: string, settings: WidgetSettings, sha: string | null): Promise<void>;
   /** How a member signs, for the commit («Cuentas (por Ana)»). */
   memberName(orgId: string, userId: string): Promise<string | null>;
   /**
@@ -142,6 +158,59 @@ export async function movePhotoBlock(
   }
 }
 
+/**
+ * A person changes how an agent's widgets look or their order (widget-look.md): `foto-ajustes.yaml` rewritten from
+ * the head, committed signed with who changed it, and projected at once. Only that file: the agent's photo is read,
+ * never written. Throws ProposalRefusal, in Spanish, when the change can't be applied.
+ */
+export async function changeWidgets(
+  deps: PhotoDeps,
+  repo: RecordRepo,
+  ctx: { orgId: string; agentId: string; agentName: string; slug: string; userId: string },
+  change: WidgetChange,
+): Promise<void> {
+  const who = (await deps.memberName(ctx.orgId, ctx.userId).catch(() => null)) ?? 'alguien del equipo';
+  const path = widgetSettingsPath(ctx.slug);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const head = await repo.head();
+    const raw = await repo.file(agentPhotoPath(ctx.slug), head.sha);
+    if (raw === null) throw new ProposalRefusal('Este agente ya no tiene widgets.');
+    let photo: ReturnType<typeof readPhoto>;
+    try {
+      photo = readPhoto(raw);
+    } catch (e) {
+      throw new ProposalRefusal(`No se ha podido: ${e instanceof Error ? e.message : String(e)}.`);
+    }
+    const beforeRaw = await repo.file(path, head.sha);
+    const before = readWidgetSettings(beforeRaw);
+    let after: WidgetSettings;
+    try {
+      after = applyWidgetChange(before, change, photo.blocks, photo.archived);
+    } catch (e) {
+      throw new ProposalRefusal(`No se ha podido: ${e instanceof Error ? e.message : String(e)}.`);
+    }
+    const content = writeWidgetSettings(after);
+    // The row first: a sync between the commit and the row would take this file for an agent's and put the old one back.
+    await deps.setSettings(ctx.agentId, after, gitBlobSha(content));
+    let committed = false;
+    try {
+      committed = await repo.commit(head, [{ path, content }], `foto: ${who} ${widgetVerb(change, photo.blocks, before)} (${ctx.agentName})`);
+    } finally {
+      // Not written: the row goes back to the file as it is, or the sync would write a change the person was told failed.
+      if (!committed) await deps.setSettings(ctx.agentId, before, beforeRaw === null ? null : gitBlobSha(beforeRaw));
+    }
+    if (committed) return;
+  }
+  throw new ProposalRefusal('El registro ha cambiado mientras guardaba; inténtalo otra vez.');
+}
+
+/** What the commit says a person did: «cambia «TikTok»», «restablece «TikTok»», «ordena los widgets». */
+function widgetVerb(change: WidgetChange, blocks: ReturnType<typeof readPhoto>['blocks'], before: WidgetSettings): string {
+  if (change.op === 'order') return 'ordena los widgets';
+  const name = arrangeWidgets(blocks, before).find((w) => sameRef(w.ref, change.ref))?.name ?? change.ref.title;
+  return `${change.op === 'reset' ? 'restablece' : 'cambia'} «${name}»`;
+}
+
 /** What a chat agent with a photo reads in its system prompt. */
 export function photoLines(): string[] {
   return [
@@ -198,7 +267,11 @@ export function photoTools(
     if (name === PHOTO_VIEW) {
       const head = await repo.head();
       const file = await repo.file(path, head.sha);
-      return file === null ? `Aún no tienes foto (\`${path}\`).` : `\`${path}\`:\n\n${file}${viewNote(() => readPhoto(file), 'el bloque')}`;
+      if (file === null) return `Aún no tienes foto (\`${path}\`).`;
+      const settingsPath = widgetSettingsPath(ctx.slug);
+      const settings = await repo.file(settingsPath, head.sha);
+      const people = settings === null ? '' : `\n\nLo que el equipo ha cambiado de tus widgets, \`${settingsPath}\` (solo lo lees):\n\n${settings}`;
+      return `\`${path}\`:\n\n${file}${viewNote(() => readPhoto(file), 'el bloque')}${people}`;
     }
     if (typeof input.yaml !== 'string' || !input.yaml.trim()) throw new PhotoRefusal('Falta `yaml`, el fichero entero como texto.');
     return write(input.yaml);

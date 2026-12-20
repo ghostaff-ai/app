@@ -4,6 +4,8 @@ export * from './sync';
 export * from './agents';
 export * from './externos';
 export * from './photo';
+export * from './look';
+export * from './widgetSettings';
 export * from './decisionBlocks';
 export * from './trays';
 export * from './blocks';

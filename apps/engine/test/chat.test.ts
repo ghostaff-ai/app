@@ -2047,7 +2047,7 @@ describe("the organisation's memory in the chat (business-brain.md)", () => {
   });
 
   it("gives an agent with a slug its photo tools when its record is reached, and none otherwise (agent-photo.md PR 2)", async () => {
-    const photos = { setPhoto: async () => {}, memberName: async () => 'Ana' };
+    const photos = { setPhoto: async () => {}, setSettings: async () => {}, memberName: async () => 'Ana' };
     const withSlug: ChatAgent = { ...finanzas, slug: 'finanzas' };
     const reached = setup({ agent: withSlug, memory: memory(true), photos });
     await reached.call('ana', `/threads/${THREAD}/reply`);
@@ -2063,6 +2063,7 @@ describe("the organisation's memory in the chat (business-brain.md)", () => {
     const origins: string[] = [];
     const photos = {
       setPhoto: async () => {},
+      setSettings: async () => {},
       memberName: async () => 'Ana',
       proposalFrom: async (agentId: string, messageId: string) => {
         origins.push(`${agentId}:${messageId}`);

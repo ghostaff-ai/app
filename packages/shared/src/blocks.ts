@@ -3,11 +3,18 @@
 // a chat message. The agent chooses which and gives the data, in Spanish (record/blocks.ts reads it);
 // the app draws each with its own components, never free HTML. Pure, no I/O.
 
+import type { BlockLook } from './widgets';
+
+/** How the agent wants a block drawn among its widgets (widget-look.md); a person's changes go on top (WidgetSettings). Decisions and messages ignore it. */
+interface WithLook {
+  look?: BlockLook;
+}
+
 /** A point of a series: its day (`YYYY-MM-DD`) or a label, and its value. */
 export type PhotoPoint = [string, number];
 
 /** A goal: where it started, where it is, where it has to get and by when. Its verdict is ours (goalVerdict). */
-export interface GoalBlock {
+export interface GoalBlock extends WithLook {
   kind: 'goal';
   title: string;
   unit: string | null;
@@ -22,7 +29,7 @@ export interface GoalBlock {
 }
 
 /** A number with how it moved against its last period. */
-export interface FigureBlock {
+export interface FigureBlock extends WithLook {
   kind: 'figure';
   title: string;
   value: number;
@@ -32,7 +39,7 @@ export interface FigureBlock {
   period: string | null;
 }
 
-export interface SeriesBlock {
+export interface SeriesBlock extends WithLook {
   kind: 'series';
   title: string;
   unit: string | null;
@@ -41,7 +48,7 @@ export interface SeriesBlock {
 }
 
 /** What the agent did last, in three lines: did, found, changes. */
-export interface HeadlinesBlock {
+export interface HeadlinesBlock extends WithLook {
   kind: 'headlines';
   did: string | null;
   found: string | null;
@@ -50,14 +57,14 @@ export interface HeadlinesBlock {
 
 export type ListItemState = 'waiting' | 'done' | 'planned' | 'failed';
 
-export interface ListBlock {
+export interface ListBlock extends WithLook {
   kind: 'list';
   title: string;
   items: { title: string; detail: string | null; state: ListItemState | null }[];
 }
 
 /** A few values side by side, one of them marked (the one the agent proposes, or yours). */
-export interface BarsBlock {
+export interface BarsBlock extends WithLook {
   kind: 'bars';
   title: string;
   unit: string | null;
@@ -65,7 +72,7 @@ export interface BarsBlock {
 }
 
 /** A comparison: a header and rows of cells, each row as long as the header. */
-export interface TableBlock {
+export interface TableBlock extends WithLook {
   kind: 'table';
   title: string;
   header: string[];
@@ -77,7 +84,7 @@ export interface TableBlock {
  * started (month 0, 1, 2…), oldest cohort first. Drawn as one line per cohort, `highlight` in the
  * accent (the newest when none is named) and the rest muted.
  */
-export interface CohortsBlock {
+export interface CohortsBlock extends WithLook {
   kind: 'cohorts';
   title: string;
   unit: string | null;
@@ -95,6 +102,15 @@ export type BlockKind = Block['kind'];
 
 /** What one block may hold. A block over them is skipped and named. */
 export const BLOCK_LIMITS = { text: 200, points: 200, items: 20, bars: 12, columns: 5, rows: 12, cohorts: 12, periods: 24 } as const;
+
+/** Which block a person touched: two may share a title (a figure and its series), not a title and a kind. */
+export interface BlockRef {
+  title: string;
+  kind: BlockKind;
+}
+
+/** A block's ref, as archiving and a person's widget settings name it. */
+export const blockRef = (b: Block): BlockRef => ({ title: blockTitle(b), kind: b.kind });
 
 /** How a block is named: its title, or «Titulares», which has none. */
 export const blockTitle = (b: Block): string => (b.kind === 'headlines' ? 'Titulares' : b.title);

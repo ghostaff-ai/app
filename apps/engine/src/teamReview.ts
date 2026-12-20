@@ -703,7 +703,8 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
             widgets,
             // Old numbers are a runner agent's fault only if it ran. One that answers in chat leaves no run, and the main
             // agent keeps its own in this very review: theirs are old all the same.
-            widgetsNeed: need === 'out_of_date' && !ran.length && a.runner !== 'chat' && !a.is_main ? null : need,
+            // Widgets without their own look are the agent's to fix in its next run, not news for people (widget-look.md).
+            widgetsNeed: need === 'unstyled' || (need === 'out_of_date' && !ran.length && a.runner !== 'chat' && !a.is_main) ? null : need,
           };
         });
       const accountRows = (accounts ?? []) as Array<{ id: string; provider: string; hint: string; label: string | null; status: string; status_reason: string | null; limits: unknown }>;

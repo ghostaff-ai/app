@@ -28,7 +28,7 @@ function repo(files: Record<string, string> = {}, opts: { moves?: number } = {})
 
 function deps() {
   const set: PhotoRow[] = [];
-  return { set, d: { setPhoto: async (p: PhotoRow) => void set.push(p), memberName: async () => 'Ana', now: () => new Date('2026-11-28T10:00:00Z') } };
+  return { set, d: { setPhoto: async (p: PhotoRow) => void set.push(p), setSettings: async () => {}, memberName: async () => 'Ana', now: () => new Date('2026-11-28T10:00:00Z') } };
 }
 
 const ctx = { orgId: 'org-1', agentId: 'a-cuentas', agentName: 'Cuentas', slug: 'cuentas', userId: 'u-ana' };

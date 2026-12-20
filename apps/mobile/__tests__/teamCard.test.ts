@@ -3,7 +3,7 @@ import { agoLabel, cardGoal, goalProgress, lastNews, teamCards } from '@/lib/tea
 
 const figure = (title: string): FigureBlock => ({ kind: 'figure', title, value: 1, unit: null, change: null, period: null });
 const goal: GoalBlock = { kind: 'goal', title: 'Ventas', unit: '€', base: 0, from: '2026-12-01', target: 100, by: '2026-12-11', points: [['2026-12-06', 60]] };
-const photo = (blocks: AgentPhoto['blocks']): AgentPhoto => ({ agentId: 'a', blocks, proposal: null, archived: [], skipped: [], updatedAt: '2026-12-09T00:00:00Z', error: null }) as AgentPhoto;
+const photo = (blocks: AgentPhoto['blocks']): AgentPhoto => ({ agentId: 'a', blocks, proposal: null, archived: [], skipped: [], updatedAt: '2026-12-09T00:00:00Z', error: null, settings: { order: [], widgets: [] } }) as AgentPhoto;
 
 describe('cardGoal', () => {
   it('takes the photo’s first goal, wherever it is, and nothing else', () => {

@@ -10,6 +10,7 @@
 //   chat agent, so no agent can: people change it from Ghostaff);
 // - in `memoria/agentes/`, each agent only its own folder, and never its `lecciones.md`: a lesson has a person
 //   behind it (learning-from-finished-work.md, decision 6);
+// - people's widget settings, `agentes/<slug>/foto-ajustes.yaml`, no agent: Ghostaff writes them for people (widget-look.md);
 // - an agent's photo, `agentes/<slug>/foto.yaml`, its trays, `agentes/<slug>/bandejas/`, and its
 //   collections, `agentes/<slug>/colecciones/`, only that agent (agent-photo.md, sede-and-trays.md);
 // - `externos/` no agent: who the organisation works with is added or confirmed by a person
@@ -79,6 +80,7 @@ while read -r old new ref; do
       '') ;;
       AGENTS.md|*/AGENTS.md) deny "las instrucciones ($f) solo las cambia una persona desde Ghostaff. Propón el cambio en tu respuesta." ;;
       memoria/empresa/*) [ "$company" = yes ] || company_ok "$f" || deny "la memoria de la empresa ($f) la cambian las personas desde Ghostaff." ;;
+      agentes/*/foto-ajustes.yaml) deny "lo que el equipo cambia de los widgets ($f) lo escribe Ghostaff: léelo, pero no lo cambies." ;;
       agentes/"$own"/foto.yaml) ;;
       agentes/*/foto.yaml) deny "esa foto ($f) es de otro agente." ;;
       agentes/"$own"/bandejas/*) ;;

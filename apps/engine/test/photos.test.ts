@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { type PhotoRow, projectPhotos, type RecordRepo, type RecordSyncStore } from '../src/recordSync';
+import type { WidgetSettings } from '@ghostaff/shared';
+import { writeWidgetSettings } from '@ghostaff/shared/record';
+import { gitBlobSha } from '../src/memory';
+import { type KnownWidgetSettings, type PhotoRow, projectPhotos, type RecordChange, type RecordRepo, type RecordSyncStore } from '../src/recordSync';
 
 // Each agent's photo from its record into `agent_photos` (docs/plans/ongoing/agent-photo.md).
 
@@ -24,8 +27,9 @@ function repo(files: Record<string, string>, opts: { treeFails?: boolean } = {})
   } as unknown as RecordRepo & { reads: string[] };
 }
 
-function store(known: Record<string, string> = {}) {
+function store(known: Record<string, string> = {}, settings: Record<string, KnownWidgetSettings> = {}) {
   const set: PhotoRow[] = [];
+  const settingsSet: Array<[string, WidgetSettings, string | null]> = [];
   const failed: Array<[string, string]> = [];
   const removed: string[] = [];
   const s = {
@@ -34,11 +38,13 @@ function store(known: Record<string, string> = {}) {
       { id: 'a-seo', slug: 'seo', task: null, taskInRecord: false },
     ],
     photoShas: async () => new Map(Object.entries(known)),
+    photoSettings: async () => new Map(Object.entries(settings)),
+    setPhotoSettings: async (agentId: string, w: WidgetSettings, sha: string | null) => void settingsSet.push([agentId, w, sha]),
     setPhoto: async (p: PhotoRow) => void set.push(p),
     failPhoto: async (_o: string, agentId: string, _sha: string, why: string) => void failed.push([agentId, why]),
     removePhoto: async (agentId: string) => void removed.push(agentId),
   } as unknown as RecordSyncStore;
-  return { s, set, failed, removed };
+  return { s, set, failed, removed, settingsSet };
 }
 
 describe('projectPhotos', () => {
@@ -79,5 +85,67 @@ describe('projectPhotos', () => {
   it('never fails the sync: a record it can’t list is one line of the summary', async () => {
     const db = store();
     expect(await projectPhotos(db.s, repo({}, { treeFails: true }), 'org-1', 'head1', NOW)).toEqual(['photos not read: tree agentes (too many files)']);
+  });
+});
+
+describe('people’s widget settings in the sync (widget-look.md)', () => {
+  const SETTINGS: WidgetSettings = { order: [], widgets: [{ kind: 'figure', title: 'Activos', color: 'pink' }] };
+  const FILE = writeWidgetSettings(SETTINGS);
+
+  /** A record whose blobs are git's, that takes commits on its head. */
+  function gitRepo(files: Record<string, string>) {
+    const commits: Array<{ files: RecordChange[]; message: string }> = [];
+    const r = {
+      async tree(dir: string) {
+        return Object.entries(files)
+          .filter(([p]) => p.startsWith(`${dir}/`))
+          .map(([p, c]) => ({ path: p.slice(dir.length + 1), sha: gitBlobSha(c) }));
+      },
+      async file(path: string) {
+        return files[path] ?? null;
+      },
+      async head() {
+        return { branch: 'main', sha: 'head1' };
+      },
+      async commit(_h: unknown, changes: RecordChange[], message: string) {
+        for (const c of changes) if (c.content !== null) files[c.path] = c.content;
+        commits.push({ files: changes, message });
+        return true;
+      },
+    } as unknown as RecordRepo;
+    return { r, commits, files };
+  }
+  const photo = { 'agentes/producto/foto.yaml': GOOD };
+  const known = { 'a-prod': gitBlobSha(GOOD) };
+
+  it('leaves alone the file the engine wrote', async () => {
+    const g = gitRepo({ ...photo, 'agentes/producto/foto-ajustes.yaml': FILE });
+    const db = store(known, { 'a-prod': { settings: SETTINGS, sha: gitBlobSha(FILE) } });
+    expect(await projectPhotos(db.s, g.r, 'org-1', 'head1', NOW)).toEqual([]);
+    expect(g.commits).toEqual([]);
+  });
+
+  it('puts back a version an agent pushed, committed and projected', async () => {
+    const g = gitRepo({ ...photo, 'agentes/producto/foto-ajustes.yaml': 'widgets: []\n' });
+    const db = store(known, { 'a-prod': { settings: SETTINGS, sha: gitBlobSha(FILE) } });
+    expect(await projectPhotos(db.s, g.r, 'org-1', 'head1', NOW)).toEqual(['producto: widget settings put back']);
+    expect(g.commits[0]!.message).toBe('foto: Ghostaff restaura los ajustes de los widgets (producto)');
+    expect(g.files['agentes/producto/foto-ajustes.yaml']).toBe(FILE);
+    expect(db.settingsSet).toEqual([['a-prod', SETTINGS, gitBlobSha(FILE)]]);
+  });
+
+  it('puts back a file an agent deleted', async () => {
+    const g = gitRepo({ ...photo });
+    const db = store(known, { 'a-prod': { settings: SETTINGS, sha: gitBlobSha(FILE) } });
+    expect(await projectPhotos(db.s, g.r, 'org-1', 'head1', NOW)).toEqual(['producto: widget settings put back']);
+    expect(g.files['agentes/producto/foto-ajustes.yaml']).toBe(FILE);
+  });
+
+  it('adopts a file it never saw, and does nothing for an agent without a photo row', async () => {
+    const g = gitRepo({ ...photo, 'agentes/producto/foto-ajustes.yaml': FILE, 'agentes/seo/foto-ajustes.yaml': FILE });
+    const db = store(known, { 'a-prod': { settings: { order: [], widgets: [] }, sha: null } });
+    expect(await projectPhotos(db.s, g.r, 'org-1', 'head1', NOW)).toEqual(['producto: widget settings adopted']);
+    expect(db.settingsSet).toEqual([['a-prod', SETTINGS, gitBlobSha(FILE)]]);
+    expect(g.commits).toEqual([]);
   });
 });

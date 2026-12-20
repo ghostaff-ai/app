@@ -358,7 +358,7 @@ function setup(
       for (const name of names) if ((await vault.get(agentSecretName(orgId, name))) === null) out.push({ name, label: `Clave ${name}` });
       return out;
     },
-    unreadFiles: async (agentId) => unread.get(agentId) ?? { photo: null, widgets: { count: 3, updatedAt: '2999-01-01T00:00:00Z', proposing: false }, trays: [], collections: [], decisions: [] },
+    unreadFiles: async (agentId) => unread.get(agentId) ?? { photo: null, widgets: { count: 3, updatedAt: '2999-01-01T00:00:00Z', proposing: false, unstyled: false }, trays: [], collections: [], decisions: [] },
   };
   // The buckets, the runs' lists and the posted messages, in memory (runOutbox.ts); a stored file's key is <bucket>:<path>.
   const bucket = new Map<string, { bytes: number; mediaType: string }>();
@@ -960,7 +960,7 @@ describe('the organisation’s secrets in a run', () => {
   it('tells the run what the sync could not read of its photo, trays and collections, to fix it', async () => {
     const t = setup();
     t.unread.set(LEGAL, {
-      widgets: { count: 1, updatedAt: '2000-01-01T00:00:00Z', proposing: false },
+      widgets: { count: 1, updatedAt: '2000-01-01T00:00:00Z', proposing: false, unstyled: false },
       photo: { skipped: [{ index: -1, reason: 'la propuesta: motivo pasa de 200 caracteres' }, { index: 2, reason: 'elementos[0].detalle\npasa de 200 caracteres' }], error: null },
       trays: [{ name: 'radar', skipped: [], error: 'no es YAML válido: línea 3' }],
       collections: [{ name: 'organizadores', skipped: [{ index: 0, reason: '«x»: falta fase' }], error: null }],

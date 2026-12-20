@@ -8,7 +8,7 @@ jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fake
 jest.mock('expo-haptics', () => ({ impactAsync: jest.fn(async () => {}), selectionAsync: jest.fn(async () => {}), ImpactFeedbackStyle: { Light: 'light' } }));
 
 const figure = (title: string): Block => ({ kind: 'figure', title, value: 1, unit: null, change: null, period: null });
-const photo = (over: Partial<AgentPhoto> = {}): AgentPhoto => ({ agentId: 'a', blocks: [figure('Saldo')], proposal: null, archived: [], skipped: [], updatedAt: '2026-12-17T08:00:00Z', error: null, ...over });
+const photo = (over: Partial<AgentPhoto> = {}): AgentPhoto => ({ agentId: 'a', blocks: [figure('Saldo')], proposal: null, archived: [], skipped: [], updatedAt: '2026-12-17T08:00:00Z', error: null, settings: { order: [], widgets: [] }, ...over });
 
 const onAsk = jest.fn(async () => {});
 const onAnswer = jest.fn();

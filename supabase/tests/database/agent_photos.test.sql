@@ -2,7 +2,7 @@
 -- may see the agent reads it, nobody else does, another organisation never does, and only the
 -- engine writes it.
 begin;
-select plan(21);
+select plan(24);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -51,6 +51,13 @@ select throws_ok(
   $$ update public.agent_photos set drawn_proposal = '[]' where agent_id = '30000000-0000-0000-0000-000000000001' $$,
   '23514', null, '... and its proposal is one block');
 
+select is(
+  (select settings from public.agent_photos where agent_id = '30000000-0000-0000-0000-000000000001'),
+  '{"order": [], "widgets": []}'::jsonb,
+  'a photo starts with no widget settings');
+select throws_ok(
+  $$ update public.agent_photos set settings = '{"order": []}' where agent_id = '30000000-0000-0000-0000-000000000001' $$,
+  '23514', null, 'settings keep their order and their widgets');
 select throws_ok(
   $$ update public.agent_photos set archived = (select jsonb_agg(x) from generate_series(1, 31) x) where agent_id = '30000000-0000-0000-0000-000000000001' $$,
   '23514', null, 'at most thirty blocks put away');
@@ -98,6 +105,9 @@ select throws_ok(
 select throws_ok(
   $$ update public.agent_photos set sha = 'x' $$,
   '42501', null, '... and changes none');
+select throws_ok(
+  $$ update public.agent_photos set settings = '{"order": [], "widgets": []}' $$,
+  '42501', null, '... nor the widgets'' look people chose: only the engine writes it');
 select throws_ok(
   $$ update public.agent_photos set proposal = null $$,
   '42501', null, '... nor answers a proposal: only the engine writes it');

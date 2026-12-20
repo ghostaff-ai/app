@@ -19,7 +19,7 @@ const quiet: AgentHealth = {
   decisionsWaiting: 0,
   oldestWaitingDays: null,
   earned: [],
-  widgets: { count: 3, updatedAt: '2026-12-11T07:00:00Z', proposing: false },
+  widgets: { count: 3, updatedAt: '2026-12-11T07:00:00Z', proposing: false, unstyled: false },
   widgetsNeed: null,
 };
 const report = (agents: AgentHealth[], ai: TeamReport['aiAccounts'] = [{ name: 'Claude', status: 'ok', why: null, limits: null }], proposals: PastProposal[] = []): TeamReport => ({ agents, strays: [], aiAccounts: ai, proposals, credit: { weeks: [], agents: [] }, knowledge: { listed: true, unanswered: [] } });

@@ -22,7 +22,7 @@ const goal = (title: string, last: number): Block => ({
     ['2026-07-02', last],
   ],
 });
-const photo = (agentId: string, blocks: Block[]): AgentPhoto => ({ agentId, blocks, proposal: null, archived: [], skipped: [], updatedAt: '2026-11-28T08:00:00Z', error: null });
+const photo = (agentId: string, blocks: Block[]): AgentPhoto => ({ agentId, blocks, proposal: null, archived: [], skipped: [], updatedAt: '2026-11-28T08:00:00Z', error: null, settings: { order: [], widgets: [] } });
 
 const cuentas = agent('c', 'Cuentas', 'finanzas');
 const redes = agent('r', 'Redes', 'redes');

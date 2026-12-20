@@ -1,7 +1,9 @@
 import { isMap as isYamlMap, isNode, isSeq, parse, parseDocument } from 'yaml';
-import { type Block, BLOCK_LIMITS, type BlockKind, blockTitle } from '../blocks';
+import { type Block, BLOCK_LIMITS, type BlockRef, blockTitle } from '../blocks';
 import { PHOTO_LIMITS, type PhotoProposal, type SkippedBlock } from '../photo';
 import { blockTypesFormat, optText, readBlock, readBlocks } from './blocks';
+import { aspectoFormat } from './look';
+import { WIDGET_SETTINGS_FILE } from './widgetSettings';
 
 // An agent's photo as a file of its record, `agentes/<slug>/foto.yaml`
 // (docs/plans/ongoing/agent-photo.md, «The file»): Spanish keys, the way the
@@ -93,6 +95,8 @@ export function photoFormat(): string[] {
     `Hasta ${PHOTO_LIMITS.blocks} bloques.`,
     'Nunca inventes una cifra: si no la tienes, no la pongas. Cambia qué bloques hay solo cuando te lo pidan o lo hayan aceptado.',
     'En `archivados` están los bloques que una persona ha archivado desde la app: déjalos como están, no los actualices ni los vuelvas a poner o a proponer. Si te piden recuperar uno, pásalo a `bloques`.',
+    ...aspectoFormat(),
+    `Lo que el equipo cambia de tus widgets desde la app (título, aspecto, orden) lo guarda Ghostaff en \`${WIDGET_SETTINGS_FILE}\`, junto a tu foto: léelo para saber qué prefieren, pero no lo escribas nunca (Ghostaff deshace cualquier cambio tuyo). Manda sobre tu \`aspecto\`. No cambies el título de un bloque que aparezca ahí: perdería lo que eligieron.`,
     ...proposalFormat(),
   ];
 }
@@ -146,11 +150,7 @@ export function answerProposal(raw: string, title: string, answer: ProposalAnswe
 /** What a person does with a block from the app: puts it away, or brings it back. */
 export type BlockMove = 'archive' | 'restore';
 
-/** Which block the person touched: two may share a title (a figure and its series), not a title and a kind. */
-export interface BlockRef {
-  title: string;
-  kind: BlockKind;
-}
+export type { BlockRef } from '../blocks';
 
 /**
  * Moves one block between `bloques` and `archivados`, whole, keeping the rest of the file as the agent wrote

@@ -40,7 +40,7 @@ function record(files: Record<string, string>, opts: { moves?: number } = {}) {
 
 function deps() {
   const set: PhotoRow[] = [];
-  return { set, deps: { setPhoto: async (p: PhotoRow) => void set.push(p), memberName: async () => 'Ana' } };
+  return { set, deps: { setPhoto: async (p: PhotoRow) => void set.push(p), setSettings: async () => {}, memberName: async () => 'Ana' } };
 }
 
 describe('answerPhotoProposal', () => {
