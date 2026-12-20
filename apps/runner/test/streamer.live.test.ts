@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import type { FocusMessage, FrameMessage, PhoneToRunner, RunnerToPhone } from '@ghostaff/shared';
+import { connectCdp } from '../src/cdp';
+import { launchChromium } from '../src/chromium';
+import type { RelayLink } from '../src/relay';
+import { startStreamer } from '../src/streamer';
+
+// Needs a real Chromium: skipped unless CHROMIUM_PATH points at one.
+describe.skipIf(!process.env.CHROMIUM_PATH)('streaming a real tab', () => {
+  it('a tap on a field and a text make its value what was sent', async () => {
+    const chromium = await launchChromium({ uid: process.getuid!(), gid: process.getgid!() }, () => {});
+    const cdp = await connectCdp(chromium.cdpUrl);
+    try {
+      const page = `<meta name="viewport" content="width=device-width"><title>Entrar</title>
+        <input id="name" style="position:absolute;left:20px;top:40px;width:200px;height:40px">`;
+      const { targetId } = await cdp.send<{ targetId: string }>('Target.createTarget', { url: `data:text/html,${encodeURIComponent(page)}` });
+      expect((await cdp.pages())[0]!.id).toBe(targetId);
+      await expect(cdp.send('No.suchMethod')).rejects.toThrow(/^No\.suchMethod: /);
+
+      const link = new LoopbackLink();
+      const streamer = await startStreamer(cdp, link);
+      link.emit('hello', { width: 390, height: 844, dpr: 3 });
+      const frame = (await link.next('frame')) as FrameMessage;
+      expect(frame).toMatchObject({ seq: 1, width: 390, height: 844 });
+      expect(frame.jpeg.length).toBeGreaterThan(0);
+
+      link.emit('input', { kind: 'tap', x: 100, y: 60 });
+      expect((await link.next('focus')) as FocusMessage).toEqual({ editable: true, password: false });
+      link.emit('input', { kind: 'text', text: 'Hola, ñandú' });
+      link.emit('input', { kind: 'key', key: 'Backspace' });
+      await link.next('focus');
+
+      const session = await cdp.send<{ sessionId: string }>('Target.attachToTarget', { targetId, flatten: true });
+      const value = await cdp.send<{ result: { value: string } }>(
+        'Runtime.evaluate',
+        { expression: 'document.getElementById("name").value', returnByValue: true },
+        session.sessionId,
+      );
+      expect(value.result.value).toBe('Hola, ñand');
+      expect(await streamer.page()).toEqual({ url: expect.stringMatching(/^data:text\/html,/), title: 'Entrar' });
+      expect(streamer.lastInputAt()).not.toBeNull();
+      await streamer.stop();
+    } finally {
+      await cdp.close();
+      await chromium.close();
+    }
+  }, 30_000);
+});
+
+/** A RelayLink whose phone is the test: it emits the phone's events and awaits the runner's. */
+class LoopbackLink implements RelayLink {
+  private handlers = new Map<string, Array<(payload: any) => void>>();
+  private waiting = new Map<string, Array<(payload: unknown) => void>>();
+
+  async send<E extends keyof RunnerToPhone>(event: E, payload: RunnerToPhone[E]): Promise<void> {
+    const waiter = this.waiting.get(event)?.shift();
+    waiter?.(payload);
+  }
+
+  on<E extends keyof PhoneToRunner>(event: E, cb: (payload: PhoneToRunner[E]) => void): void {
+    this.handlers.set(event, [...(this.handlers.get(event) ?? []), cb]);
+  }
+
+  async close(): Promise<void> {}
+
+  emit<E extends keyof PhoneToRunner>(event: E, payload: PhoneToRunner[E]) {
+    for (const cb of this.handlers.get(event) ?? []) cb(payload);
+  }
+
+  next(event: keyof RunnerToPhone): Promise<unknown> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`no ${event} in time`)), 10_000);
+      this.waiting.set(event, [
+        ...(this.waiting.get(event) ?? []),
+        (payload) => {
+          clearTimeout(timer);
+          resolve(payload);
+        },
+      ]);
+    });
+  }
+}

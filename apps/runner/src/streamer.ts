@@ -1,0 +1,293 @@
+// Streams the agent's tab to the person's phone and plays the phone's touches and keys back into it, over CDP.
+// The tab is sized to the phone's screen, so a point the phone sends is a CSS pixel of the tab. Frames come from
+// Chromium's screencast, which sends only on repaint; at most one goes out per FRAME_INTERVAL_MS (the newest), and
+// never more than MAX_UNSEEN of them wait for the phone's `seen`: a slow phone skips frames, nothing queues.
+// Nothing of a frame or a keystroke is logged or kept beyond the newest frame, held to re-send on a rejoin.
+
+import { MAX_TEXT_INPUT, MAX_UNSEEN, type HelloMessage, type InputMessage, type SeenMessage } from '@ghostaff/shared';
+import type { Cdp } from './cdp';
+import type { RelayLink } from './relay';
+
+/** At most 5 frames a second. */
+const FRAME_INTERVAL_MS = 200;
+/** How long a long press holds the touch. */
+const PRESS_MS = 600;
+const JPEG_QUALITY = 60;
+/** The screencast's largest frame, per CSS pixel of the phone (plan's call: a 3× phone gets 2×). */
+const FRAME_SCALE = 2;
+const MAX_TOUCH_POINTS = 5;
+
+const KEYS: Record<Extract<InputMessage, { kind: 'key' }>['key'], { code: number; text?: string }> = {
+  Enter: { code: 13, text: '\r' },
+  Backspace: { code: 8 },
+  Tab: { code: 9 },
+};
+
+/**
+ * What the focused element is, without reading what it holds: into open shadow roots and same-origin frames; a
+ * cross-origin frame (a CAPTCHA) stays the frame itself, not editable, and the phone has a keyboard button for it.
+ */
+const FOCUS_EXPRESSION = `(() => {
+  let el = document.activeElement;
+  for (let depth = 0; el && depth < 32; depth++) {
+    if (el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; }
+    let inner = null;
+    if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') { try { inner = el.contentDocument && el.contentDocument.activeElement; } catch (e) {} }
+    if (inner) { el = inner; continue; }
+    break;
+  }
+  if (!el) return { editable: false, password: false };
+  if (el.tagName === 'TEXTAREA') return { editable: !el.disabled && !el.readOnly, password: false };
+  if (el.tagName === 'INPUT') {
+    const type = String(el.type || 'text').toLowerCase();
+    const notText = ['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit'];
+    return { editable: !notText.includes(type) && !el.disabled && !el.readOnly, password: type === 'password' };
+  }
+  return { editable: el.isContentEditable === true, password: false };
+})()`;
+
+export interface Streamer {
+  /** The streamed tab's URL and title now. */
+  page(): Promise<{ url: string; title: string }>;
+  /** When the last input the phone sent was played (by `now`), or null if none was. */
+  lastInputAt(): number | null;
+  /** Ends the screencast, undoes the tab's phone emulation and detaches; stops hearing the phone. */
+  stop(): Promise<void>;
+}
+
+export interface StreamerOptions {
+  now?: () => number;
+  /** A CDP call that failed while playing the phone's input. Gets the method's name and Chromium's error, never the input. */
+  onError?: (what: string, error: unknown) => void;
+}
+
+interface Frame {
+  jpeg: string;
+  width: number;
+  height: number;
+}
+
+/** Attaches to the newest open tab and streams it once the phone says `hello`. */
+export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOptions = {}): Promise<Streamer> {
+  const now = opts.now ?? Date.now;
+  const onError = opts.onError ?? ((what, error) => console.error(`hand-off stream: ${what} failed:`, error instanceof Error ? error.message : String(error)));
+
+  const [target] = await cdp.pages();
+  if (!target) throw new Error('no open tab to stream');
+  const { sessionId } = await cdp.send<{ sessionId: string }>('Target.attachToTarget', { targetId: target.id, flatten: true });
+  const call = <T = unknown>(method: string, params: object = {}) => cdp.send<T>(method, params, sessionId);
+
+  let stopped = false;
+  let viewport: { width: number; height: number; dpr: number } | null = null;
+  let lastInput: number | null = null;
+
+  // Frames. `epoch` grows on every hello: sends of an earlier connection no longer count against the phone.
+  let latest: Frame | null = null;
+  let pending = false;
+  let lastSentAt = -Infinity;
+  let seq = 0;
+  let epoch = 0;
+  let inFlight = 0;
+  let unseen: number[] = [];
+  let lastSeen = 0;
+  let tick: ReturnType<typeof setTimeout> | null = null;
+
+  const flush = () => {
+    if (stopped || !pending || !latest) return;
+    if (inFlight + unseen.length >= MAX_UNSEEN) return;
+    const wait = lastSentAt + FRAME_INTERVAL_MS - now();
+    if (wait > 0) {
+      tick ??= setTimeout(() => {
+        tick = null;
+        flush();
+      }, wait);
+      return;
+    }
+    const frame = latest;
+    const sentIn = epoch;
+    const sentSeq = ++seq;
+    pending = false;
+    lastSentAt = now();
+    inFlight++;
+    link.send('frame', { seq: sentSeq, ...frame }).then(
+      () => {
+        if (sentIn !== epoch) return;
+        inFlight--;
+        if (sentSeq > lastSeen) unseen.push(sentSeq);
+      },
+      () => {
+        // Not delivered: not unseen either. The newest frame goes on the next tick.
+        if (sentIn !== epoch) return;
+        inFlight--;
+        pending = true;
+        flush();
+      },
+    );
+  };
+
+  const offFrame = cdp.on('Page.screencastFrame', (params: { data: string; sessionId: number; metadata: { deviceWidth: number; deviceHeight: number } }, from) => {
+    if (stopped || from !== sessionId) return;
+    call('Page.screencastFrameAck', { sessionId: params.sessionId }).catch((e) => onError('Page.screencastFrameAck', e));
+    latest = { jpeg: params.data, width: params.metadata.deviceWidth, height: params.metadata.deviceHeight };
+    pending = true;
+    flush();
+  });
+
+  // The phone's screen. Calls to Chromium run one after another, in the order the phone sent them.
+  let queue: Promise<void> = Promise.resolve();
+  const enqueue = (what: string, work: () => Promise<void>) => {
+    queue = queue.then(work).catch((e) => onError(what, e));
+  };
+
+  link.on('hello', (hello) => {
+    if (stopped || !isHello(hello)) return;
+    epoch++;
+    inFlight = 0;
+    unseen = [];
+    if (latest) {
+      pending = true;
+      lastSentAt = -Infinity;
+      flush();
+    }
+    const same = viewport && viewport.width === hello.width && viewport.height === hello.height && viewport.dpr === hello.dpr;
+    if (same) return;
+    viewport = { width: hello.width, height: hello.height, dpr: hello.dpr };
+    enqueue('emulating the phone', async () => {
+      await call('Emulation.setDeviceMetricsOverride', { width: hello.width, height: hello.height, deviceScaleFactor: hello.dpr, mobile: true });
+      await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: MAX_TOUCH_POINTS });
+      await call('Page.startScreencast', {
+        format: 'jpeg',
+        quality: JPEG_QUALITY,
+        maxWidth: hello.width * FRAME_SCALE,
+        maxHeight: hello.height * FRAME_SCALE,
+      });
+    });
+  });
+
+  link.on('seen', (seen) => {
+    if (stopped || !isSeen(seen)) return;
+    lastSeen = Math.max(lastSeen, seen.seq);
+    unseen = unseen.filter((s) => s > seen.seq);
+    flush();
+  });
+
+  // A long press held now, and the way to lift it early (stop).
+  let liftPress: (() => void) | null = null;
+
+  const sendFocus = async () => {
+    const { result } = await call<{ result: { value?: unknown } }>('Runtime.evaluate', { expression: FOCUS_EXPRESSION, returnByValue: true });
+    const value = result.value as { editable?: unknown; password?: unknown } | undefined;
+    await link.send('focus', { editable: value?.editable === true, password: value?.password === true });
+  };
+
+  const touch = (type: 'touchStart' | 'touchEnd', point?: { x: number; y: number }) =>
+    call('Input.dispatchTouchEvent', { type, touchPoints: point ? [{ x: point.x, y: point.y }] : [] });
+
+  const play = async (input: InputMessage) => {
+    if (stopped) return;
+    switch (input.kind) {
+      case 'tap':
+        await touch('touchStart', input);
+        await touch('touchEnd');
+        await sendFocus();
+        return;
+      case 'press':
+        await touch('touchStart', input);
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, PRESS_MS);
+          liftPress = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+        liftPress = null;
+        await touch('touchEnd');
+        return;
+      case 'wheel':
+        await call('Input.dispatchMouseEvent', { type: 'mouseWheel', x: input.x, y: input.y, deltaX: input.dx, deltaY: input.dy });
+        return;
+      case 'text':
+        await call('Input.insertText', { text: input.text });
+        return;
+      case 'key': {
+        const { code, text } = KEYS[input.key];
+        const key = { key: input.key, code: input.key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code };
+        await call('Input.dispatchKeyEvent', { type: 'keyDown', ...key, ...(text ? { text } : {}) });
+        await call('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+        // Tab and Enter move the focus: the phone learns whether it now sits on a password field.
+        await sendFocus();
+        return;
+      }
+    }
+  };
+
+  link.on('input', (input) => {
+    if (stopped || !viewport || !isPlayable(input, viewport)) return;
+    lastInput = now();
+    enqueue(`playing a ${input.kind}`, () => play(input));
+  });
+
+  let stopping: Promise<void> | null = null;
+
+  return {
+    async page() {
+      const { targetInfo } = await cdp.send<{ targetInfo: { url: string; title: string } }>('Target.getTargetInfo', { targetId: target.id });
+      return { url: targetInfo.url, title: targetInfo.title };
+    },
+    lastInputAt: () => lastInput,
+    stop() {
+      stopping ??= (async () => {
+        stopped = true;
+        offFrame();
+        if (tick) clearTimeout(tick);
+        liftPress?.();
+        await queue;
+        const failures: unknown[] = [];
+        for (const [method, params, session] of [
+          ['Page.stopScreencast', {}, sessionId],
+          ['Emulation.clearDeviceMetricsOverride', {}, sessionId],
+          ['Emulation.setTouchEmulationEnabled', { enabled: false }, sessionId],
+          ['Target.detachFromTarget', { sessionId }, undefined],
+        ] as const) {
+          await cdp.send(method, params, session).catch((e: unknown) => failures.push(e));
+        }
+        if (failures.length) throw failures[0];
+      })();
+      return stopping;
+    },
+  };
+}
+
+function isHello(v: unknown): v is HelloMessage {
+  const h = v as HelloMessage | null;
+  return !!h && [h.width, h.height, h.dpr].every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0);
+}
+
+function isSeen(v: unknown): v is SeenMessage {
+  const s = v as SeenMessage | null;
+  return !!s && typeof s.seq === 'number' && Number.isFinite(s.seq);
+}
+
+function isPlayable(v: unknown, viewport: { width: number; height: number }): v is InputMessage {
+  const input = v as Record<string, unknown> | null;
+  if (!input) return false;
+  const inside = () =>
+    isNumber(input.x) && isNumber(input.y) && input.x >= 0 && input.y >= 0 && input.x < viewport.width && input.y < viewport.height;
+  switch (input.kind) {
+    case 'tap':
+    case 'press':
+      return inside();
+    case 'wheel':
+      return inside() && isNumber(input.dx) && isNumber(input.dy);
+    case 'text':
+      return typeof input.text === 'string' && input.text.length > 0 && input.text.length <= MAX_TEXT_INPUT;
+    case 'key':
+      return typeof input.key === 'string' && Object.hasOwn(KEYS, input.key);
+    default:
+      return false;
+  }
+}
+
+function isNumber(n: unknown): n is number {
+  return typeof n === 'number' && Number.isFinite(n);
+}
