@@ -1,0 +1,351 @@
+# Design
+
+Working files for the look of Ghostaff's characters. The decisions so far are in
+`docs/plans/` (`gamification.md`, and `ghost-creator.md` for the character creator).
+
+Only the scripts are on `develop` (2026-12-20). The models, renders and concept
+pictures they read and write stay out of the repo: in the Ghostaff Drive
+(`ghosts/`, its `README.md` says which folder is which step) and, for the
+history of each round, on the branch `spike/ghost-retopo`. The concept-picture
+script (`concepts.py`) is on that branch too.
+
+## The 3D ghost (Blender)
+
+The ghost the app shows is modelled by a script, not by hand: `design/blender/ghost.py`
+builds the body, the arms and the Secretaría's props in Blender, run headless, and writes
+the meshes the app loads (`apps/mobile/components/ghost/models/*.json`), plus
+`ghost.blend` and `ghost.glb` for opening in Blender or another 3D tool, and preview
+renders in `design/blender/renders/`.
+
+```bash
+blender -b -P design/blender/ghost.py -- --render
+```
+
+Blender 5.2 comes from the workstation setup (homelab `personal/workstation.yml`). The
+model has no colours: the glow is the app's own shader. Each prop follows a picture
+of it drawn alone (`design/concepts/props-round1/`), which shows its shape far more
+clearly than the full character does. Hunyuan3D is not an option for
+this: its licence excludes the EU (`docs/plans/ideas/gamification.md`).
+
+**Nothing passes through anything else** (Álvaro, 2026-11-14): a prop held against
+the head sits a small gap off it, a hand closes on what it holds without it coming
+out the other side, and props never cross one another. Props held in a hand are
+built in that arm's frame so they move with it, and an arm holding something to
+the body does not fling up on a hop. After changing a model or a pose, check it:
+
+```bash
+blender -b -P design/blender/clash.py -- secretaria,redes
+```
+
+## Tripo's models
+
+Since 2026-11-15 Álvaro also turns his pictures into 3D with Tripo
+(studio.tripo3d.ai, account ghostaff.ai, Pro plan: models made on it are private and
+ours to use; one coloured model costs 55 credits). Each ghost and each prop is made
+from one picture, exported as GLB and dropped in the Ghostaff Drive; the originals
+(about 1.2 million vertices, 50-70 MB each) stay there, in `ghosts/2-tripo/`.
+`design/blender/tripo.py` makes the light copies the app loads, in `design/tripo/`:
+turned to face the front, 1 unit tall standing on the ground, about 150,000
+triangles (60,000 left the collar edges ragged), 2048 px textures. Fine places stay
+at full detail (`KEEP` in `tripo.py`: the eyes, and the shirt collars of Finanzas and
+Incorporación), because cutting them turned a collar's thin top edge into a fringe of
+spikes and the eye rims ragged; those models end up at 200,000 to 520,000 triangles.
+Where Tripo's views of a ghost meet on its head, the colour (and its normal map) jumped
+in a hard line from front to back; `touchup.py` finds that jump and repaints a band
+about 3.5 cm wide round it with colours that run smoothly across (`SEAMS`: where to
+look per model, minus the bun and the hands, above Productor's headphones; Redes' beret covers the place).
+The objects painted into a whole ghost come out soft, with crooked letters, so
+`swap.py` also makes a second copy, `<name>-swap.glb`, with Tripo's own model of each
+object (the lone ones assemble.py uses, in the same Drive folder) in its place: same
+spot, size and turn, measured from the old object's front face. The old one never
+shows next to the new: one held in a hand (calculator, clipboard) or as thin as a
+badge is pushed back inside the new one (the fingers in front stay); a worn one with
+a different outline (the pocket and its pen) is pressed flat into the body and painted
+over in the body's colours round it (Tripo's mesh is in loose pieces, so "round it" is
+found by distance). Real letters go on top ("HOLA / Soy Gus", "1.250,00",
+"FINANZAS"). Done for Incorporación and Finanzas (`SWAPS`); the app's "Objetos" switch
+shows either copy. The ties and collars stay Tripo's.
+
+Where each new object sits can also be set by hand (Álvaro, 2026-11-16) on the
+placing page (the Taller; its first tab, "Ver resultado", shows every finished
+ghost with the app's own shader, lights and movement, with switches for the
+objects, the tone and the smoothing; the models without smoothing come from
+`TRIPO_NO_MARKS=1 TRIPO_OUT=<dir> blender -b -P design/blender/tripo.py -- <src>`), a Claude artifact (https://claude.ai/artifact/So36Lc9dohc8gz2i7JDgin):
+each ghost as Tripo made it with the new objects where `swap.py` puts them, to move,
+turn and size, plus two boxes drawn from the front: fingers that stay in front, and
+more of the old object to hide. `placing.py` makes its files (the page serves no
+`.glb`, so each model goes as a script holding it in base64); what is saved there is
+fetched as JSON and turned into `design/blender/place.json` by `place_from_page.py`,
+which `swap.py` reads before its own guess. Finanzas' three objects, placed by hand over the old ones, already hide them, so the old ones stay as they are (`keep_old`; pushing and pressing them away spoilt it). The same page has a second tab,
+"Marcar fallos", with all six ghosts: Álvaro paints over flaws, each stroke tagged
+line, smudge, spikes or other, with a note, and saved as points in Blender's space
+(`marks` in the page's store). Each kind gets its own fix (blend the colours across,
+repaint from round it, smooth the shape, look by hand); a kind that keeps coming
+back gets a finder of its own, as the head line did. First round (2026-11-16, Finanzas' collar edges and eye
+rims, one spot on Incorporación): the roughness was Tripo's normal map, not the
+shape, so `tripo.py` flattens the bumps under each stroke (`marks.json`, from the
+page's saved marks; `touchup.smooth_marks`). Other tries (more detail kept, the colour blended, the shape
+smoothed gently or freely) are made with `TRIPO_FIX` and shown side by side on the
+Taller page's "Arreglo de tus marcas" switch. Álvaro picked **Más detalle**
+(`detail`, now the default): what he saw as rough was our cutting of triangles
+on the collar and round the eyes, so those keep their full detail.
+
+**Lighter copies** (`design/blender/light.py`, 2026-11-16): Tripo's ghosts are a
+dense, even mesh with the detail in the shape; an artist would use a simple shell
+and put the detail in pictures. `light.py` does that to a built model: the body
+cut evenly to N triangles, unwrapped afresh, and the full model's colour, relief
+and shine baked onto it (the swapped objects cut to a quarter). Incorporación goes
+from 820,000 triangles to 25,000 or 60,000; the file only from 2.2 to about 1.3 MB,
+since the pictures are most of it then. On the Taller page's "Peso" switch for him to judge.
+
+**More movement to try** (2026-11-16): the Taller page's "Animación" switch bends
+the head (looks round, nods, tilts) and the hands (up and down, or a wave every
+6 s, with what they hold moving whole) and swells the chest, all in the vertex
+shader with no rig: the hands are found as the body's farthest points to each side
+between hem and collar, the neck a little below the eyes. Álvaro picked only
+the breathing (2026-11-16); it is in the app's `TripoScene`.
+
+```bash
+blender -b -P design/blender/light.py -- design/tripo/incorporacion.glb <out.glb> 25000
+```
+
+**Visual tries go to Álvaro, not the bin** (2026-11-16): every attempt at a visual
+fix is put in front of him to compare, the ones that look worse included; say
+which you'd pick and why, and let him decide.
+
+```bash
+blender -b -P design/blender/placing.py -- ~/Downloads/tripo/originals <out>
+blender -b -P design/blender/place_from_page.py -- <folder of saved placements>
+```
+Geometry is Draco-compressed (Blender's own encoder; the app decodes it with three.js's decoder in `apps/mobile/public/draco/`), 0.9 to 2.3 MB a model.
+
+```bash
+rclone copy drive-ghostaff:ghosts/2-tripo ~/Downloads/tripo/originals
+blender -b -P design/blender/tripo.py -- ~/Downloads/tripo/originals
+```
+
+The app lights them with softer reflections than our own ghost (`StudioLight
+blur`): sharp, the studio's light panels showed as a white stripe down every head.
+
+The app's `/fantasma` screen shows them with a Tripo / Nuestro switch
+(`TripoScene.tsx`). A Tripo model is one solid piece, so it comes alive as a whole,
+in the shader: it sways like jelly (the top more than the hem, so what it holds sways
+with it), the hem ripples, it breathes, squashes and stretches as it hops, and its
+painted eyes blink. `design/blender/eyes.py` finds each model's eyes in its texture
+(two dark ovals on the front of the head) and writes `design/tripo/eyes.json`, which
+the app reads; a new model needs one run of it. A "Tono" switch tries it darker (A as
+Tripo made it, B and C darker).
+
+```bash
+blender -b -P design/blender/eyes.py -- base,secretaria,redes,incorporacion,finanzas,productor
+```
+
+Since 2026-11-15 (Álvaro: the assembled ones "don't look that good") the app shows
+the whole models again, all six (Productor's whole model came on 2026-11-16; Tripo
+made it looking along -Y, so `TURN` in `tripo.py` turns it to the front). The arms of
+a whole model don't move on their own.
+
+### Where this is going (Álvaro, 2026-11-15: "the best option for long term")
+
+Every agent is assembled from the same parts instead of being one Tripo model each:
+Tripo's bare base ghost, cut by Tripo's Segment tool into body and two arms (holes
+closed with Fill Parts, Quick Cap), plus each agent's objects, each made alone by
+Tripo from a Gemini picture of just that object (`concepts/agents-props-round1/`,
+drawn with no text). Blender puts them together per agent: objects held in a hand
+hang from that arm, so they move with it; worn ones (collar, scarf, jacket) sit on
+the body. Labels and digits (calculator keys, badge, pocket plate) are added in
+Blender as real text, since Tripo paints letters crooked. The arms then swing and
+the eyes blink in the app as on our own ghost.
+
+Built (2026-11-15) by `design/blender/assemble.py`, then set aside the same day for the
+whole models, which look better (see above):
+
+```bash
+rclone copy drive-ghostaff:ghosts/2-tripo ~/Downloads/tripo/originals
+blender -b -P design/blender/assemble.py -- ~/Downloads/tripo/originals            # all agents
+blender -b -P design/blender/assemble.py -- ~/Downloads/tripo/originals try finanzas   # just renders
+```
+
+Each agent's arm poses, objects, where they sit and their text are in its `AGENTS`
+entry; `FIX` squares up an object Tripo made turned. Worn things are fitted round the
+body and pushed out of it, so nothing passes through. Out: `design/tripo/agents/<agent>.glb`
+(what the app loads) and a picture of each in `design/tripo/agents/renders/`.
+
+## The character creator's parts: one process (2026-12-20)
+
+Every worn part of the creator goes through the same steps, in one command
+(Álvaro, 2026-12-20: «standardize the process of reducing size and cleaning»):
+
+```bash
+rclone copy drive-ghostaff:ghosts/2-tripo ~/.cache/ghostaff-tripo   # Tripo's originals, once
+design/blender/creator.sh <out dir>                                  # about 15 minutes
+FROM=bake design/blender/creator.sh <out dir>                        # again from the bake, assemblies kept
+```
+
+It fits every part of `AGENTS['creator']` (in `assemble.py`) on the detailed
+ghost and on a light one, cuts and bakes the light pieces (`light_agent.py`),
+writes each part alone (`split_parts.py`: `<out>/parts/<part>.glb`, `base.glb`
+is the body with its arm nodes) and a picture of each on the ghost from four
+sides (`part_views.py`: `<out>/views/<part>.png`). A bake that comes out blank
+stops the run instead of shipping a white ghost; `BAKE_CPU=1` bakes on the
+processor when the graphics card's memory is taken.
+
+To add a part:
+
+1. **A Tripo model of it alone**, made on the base ghost's style, into Drive
+   `ghosts/2-tripo/<part>.glb` (and the originals folder).
+2. **Square it up**: `blender -b -P design/blender/assemble.py -- <originals> props <part>`
+   renders it from the front; if it doesn't face front standing up, add its turn to `FIX`.
+3. **One line in `AGENTS['creator']`**, with the way it goes on:
+   - `wear`: wraps the body (`hug` gap, `smooth`), a collar, scarf or jacket; `tie`
+     for something hanging from it, `sleeves` for a jacket's;
+   - `cap`: sits on the crown (beret); `perch`: rests on the head (bun);
+     `ears`: headphones, each cup placed (`cups`) and the band rebuilt round the head;
+   - `put`: placed at a point on the front, pushed out of the body (pocket);
+   - `lanyard`: a card hanging on the chest on a strap made round the body (badge);
+   - `place`: the 16 numbers the creator page saves when it is moved by hand.
+4. **How light**: its triangles and texture in `light_agent.py`'s `TRIS`; thin
+   things (a card, a brim) in `CUT_ONLY`, which keeps Tripo's own picture instead of baking.
+5. **Run `creator.sh`, look at `views/`**, and on the creator page if it needs
+   moving by hand; then copy the parts to the app (`apps/mobile/assets/ghosts/parts/`)
+   and to Drive `ghosts/5-creador`.
+
+## Light copies by rebuilding or cutting, measured (2026-12-17)
+
+`retopo.py` makes a light copy straight from one of Tripo's originals, in one of
+two ways, and bakes the original's colour, relief and shine onto it (as `light.py`):
+
+- `decimate`: the even cut, as before;
+- `quadriflow`: a voxel skin closes Tripo's loose pieces, then Blender's QuadriFlow
+  lays an even grid of quads over it (what a rig needs to bend cleanly). QuadriFlow
+  refuses any edge shorter than 1e-4, which a fine voxel skin always has, so the
+  skin's coincident points are welded first.
+
+`compare.py` renders the original and each copy from 8 sides and 2 close-ups (face,
+collar) under the same light, and writes a difference picture, a sheet and
+`scores.json` (mean difference, and its 98th percentile for small bad spots).
+
+```bash
+blender -b -P design/blender/retopo.py -- <original.glb> <out.glb> decimate 8000
+blender -b -P design/blender/compare.py -- <dir> <original.glb> cut8k=<out.glb>
+```
+
+First run, Finanzas and its three objects (results page:
+https://claude.ai/artifact/NiVzRGYckAQZeDoqmtBYzY): **cut + bake at 8,000
+triangles, 1.1 MB, is closer to the original than today's 60,000-triangle, 3.2 MB
+phone copy**; past 15,000 nothing improves. QuadriFlow's even grid tears the eye
+rims and the thin collar until about 58,000 triangles; the bake's reach and
+snapping onto the original made no difference, so the cause is the grid's size.
+Objects at 1,500 triangles (250-350 KB) look right. Each try takes about 20-35 s
+(the bake runs on the GPU).
+
+### Round 2: the base ghost dressed in worn parts (2026-12-17)
+
+The creator takes only worn parts, nothing held in the hands (Álvaro, 2026-12-17:
+hand-held objects need hand poses and their own animation). `assemble.py`'s
+`creator` entry puts the base ghost and six worn parts (bun, beret, headphones,
+collar and tie, scarf, jacket) in one file, each part its own node.
+
+`light_agent.py` makes the light copy part by part, from two assemblies of the
+same agent: a fine one to bake from (every part uncut, without Draco) and a light
+one whose parts were cut before being fitted and pushed onto the body (a pushed
+part can't be cut afterwards). Solid parts are baked; thin ones (collar, scarf,
+beret, headphones) smear when baked and keep Tripo's own picture; the jacket is
+cut after fitting, or the body shows through.
+
+```bash
+O=<originals>; F=<fine dir>; L=<light dir>
+ASSEMBLE_DRACO=0 ASSEMBLE_OUT=$F ASSEMBLE_BODY_TRIS=99000000 ASSEMBLE_ARM_TRIS=99000000 ASSEMBLE_PROP_TRIS=99000000 blender -b -P design/blender/assemble.py -- $O creator
+ASSEMBLE_DRACO=0 ASSEMBLE_OUT=$L ASSEMBLE_BODY_TRIS=8000 ASSEMBLE_ARM_TRIS=1200 ASSEMBLE_PROP_TRIS=3000 ASSEMBLE_PROP_TRIS_EACH=jacket:12000,scarf:8000,collar-tie:8000,headphones:5000,beret:6000 blender -b -P design/blender/assemble.py -- $O creator
+blender -b -P design/blender/light_agent.py -- $F/creator.glb <out.glb> $L/creator.glb
+COMPARE_REF_AS_IS=1 COMPARE_ONLY=body,arm_L,arm_R,beret blender -b -P design/blender/compare.py -- <dir> $F/creator.glb light=<out.glb>
+```
+
+Result: the base ghost with arms is 0.9 MB; each part adds 0.2-0.8 MB. Placement
+still to fix: the headphones sit over the cheeks and the beret low over the eyes.
+
+### Round 3: parts wrap the body, the line on the head gone (2026-12-18)
+
+Álvaro: the parts didn't fit (only the scarf, a bit), and the bare ghost had an
+awkward line on its head, like a reflection.
+
+- **Parts hug the body.** `assemble.py`'s `hug` replaces pushing points out of
+  the body, which crushed them: in cylinder coordinates round the body, each point
+  keeps its angle, height and depth within the part, and the part's inner face
+  lands on the body's surface plus a small gap. Collar, scarf and jacket use it;
+  the beret (`cap`) hugs only with its band, so its top keeps its shape.
+- **Headphones (`ears`)** are made for a narrow, tall head: each cup moves
+  sideways onto the head, and the band comes down to rest on top.
+- **The jacket keeps its sleeves**, split off as `jacket-sleeve_L` and
+  `jacket-sleeve_R` and hung from the arms, so they swing with them; the hands
+  come out of the cuffs.
+- **The line was a highlight Tripo painted** into the base ghost's colour, with a
+  hard edge. `shell.py`'s `soften` smooths the baked colour over the surface (not
+  the picture, whose seams would show), except round the eyes. Difference scores
+  against Tripo rise from about 1 to about 4 because of it, on purpose.
+
+Same three commands as round 2. Result: base 0.9 MB, jacket with sleeves 1.1 MB,
+other parts 0.2-0.4 MB.
+
+Then, after Álvaro's look: `hug` reads its grid between bin centres (a whole bin
+moving as one left the jacket and the beret's band stepped); the jacket and its
+sleeves keep their shared open edge through the cut (`KEEP_EDGES`), so no crack;
+the tie is 2.5 times deeper; worn parts kept with Tripo's picture are drawn from
+both sides (inward faces showed as holes in the beret); the headphones are smaller
+(0.55); the bun sits as on Secretaría (`perch`). The light assembly takes
+`beret:6000`. Run the fine assembly alone with `TMPDIR` on disk: two at once
+filled `/tmp` and the export silently dropped every picture.
+
+The scarf then got the jacket's treatment (Álvaro, 2026-12-18: the jacket's
+smoothing was "perfect"): `smooth: 8` in its hug, and cut after fitting from the
+fine assembly (`NO_SHELL`) at 20,000 triangles. It is 0.7 MB.
+
+### Round 6: the tie hangs whole, the bun small and behind, every version side by side (2026-12-18)
+
+Álvaro: the tie still wasn't good, the bun still not placed as on Secretaría, and he
+wanted to see every version of each part.
+
+- **The tie is no longer wrapped.** Wrapped, it creased across its width, and
+  deepening it 2.5 times exaggerated those creases. Now the collar alone hugs
+  (`smooth: 8`, like the scarf); `untie` gives the tie back the length `wear`
+  squashed out of it (`tie_len`), and `drape` hangs it as one strip: `'drape'`
+  bends it along the belly, moving each height by the same amount across its
+  width; `'rigid'` keeps it straight and tilts it to rest on the belly.
+  Smoothing the tie's surface was tried and dropped: it bends the stripes.
+- **The bun** is smaller (0.19) and sits behind the crown, to the ghost's left,
+  leaning out with the surface, as Secretaría's does (measured on
+  `4-app/secretaria.glb`). `perch` takes `lean`: 0 stands it straight up.
+- **Tries of a part** are props with `'as': '<part>--<try>'` (agent
+  `creator-tries`); `light_agent.py` cuts each like its part.
+
+### Round 7: placing by hand, the jacket's hem, headphones on the head (2026-12-18)
+
+Álvaro kept the shorter tie (`tie_len` 1.25 is now the creator's), and asked for
+a way to place the bun himself.
+
+- **Placing by hand.** The page's "Place a part yourself" moves, turns and sizes
+  the chosen version of a worn part, and Save writes the change to the page's
+  database (`placements/<version key>`: 16 numbers, column by column, glTF axes).
+  A prop's `'place': [...]` applies those numbers after its fitting (`placed`).
+- **The jacket's hem.** Smoothed wraps ride over the bumps of the ghost's hem,
+  which poked through the jacket, seen from below. Below `HEM` (0.42) such a wrap
+  is pushed out of the body point by point, once after the hug on the fine body
+  and once in `light_agent.py` on the light one (`WRAPPED`), leaving the seam
+  with the sleeves alone. Higher up, pushing roughs the shoulders.
+- **Headphones** (`ears`): each cup is tilted to lie along the head, which
+  narrows going up, then moved in until its cushion sinks 6 mm into it; the band
+  rests on the head where it crosses. A lower try (`at` 0.64) is in `creator-tries`.
+- Keep the Tripo originals outside the session's scratch folder (e.g.
+  `~/.cache/ghostaff-tripo`): it gets cleaned and the build then fails with
+  "Please select a file".
+
+## Round 9: things in the hands, on the wrist
+
+To judge held objects against worn ones, `assemble.py` has four `hands-*` agents: the base ghost, arms raised, holding Tripo's phone and notepad, calculator and clipboard, walkie and clapperboard, or the selfie phone, made light like the creator (`light_agent.py` with a light assembly). With no fingers, each object is fixed to the end of an arm and hides it. On the creator page, "In the hands" swaps the base ghost for one of them, and the jacket's sleeves follow the raised arms: each sleeve gets its arm's change from rest. "On the wrist" (watch, beads, sweatband) are shapes drawn on the page, only to see the idea. The page now shows only each part's latest version.
+
+## Round 10: shoulders, raised arms, cups by hand
+
+- **The line where an arm meets the body** (Álvaro: "like a scar"): the arms are their own meshes, baked on their own, so colour and shine jumped there, and the corner between the two surfaces caught the light as a line. Matching the colour (a first try) left the corner; flaring the arm or bending its normals left a lip. Now `fuse.py` makes body and arms one surface for a ghost whose arms are at rest: a voxel remesh of the three, the shoulders rounded (only near the shoulders: lower down a hand nearly touches the body and rounding would web them), cut to the same triangles, baked from the three originals, the normal map flat over the rounded corners (it holds the originals' sharp corner) and the picture unwrapped in wider pieces (many small ones round the arms left specks along their edges). The arms stay as empty nodes, with their wrists for the page, so sleeves and held things still hang from them. A raised arm uncovers the flat socket Tripo cut where the arm hung, so posed agents (`hands-*`) keep their arms apart for now.
+- **Raised arms baked black**: the shoulder is found on each copy's own points, so the light assembly's turned arm sat 3 to 6 cm off the original and the bake's rays missed it. `light_agent.py` now drops an arm's shell that is more than 5 mm off and cuts the original instead. Held objects keep their shells.
+- **The creator page** no longer turns by itself. The jacket's sleeves sat too low there for a while: the page read each sleeve's position before three.js had worked it out.
+- **Headphone cups placed one by one** on the page: each cup moves with its handle as one piece; the band only slides, by a mix of the two cups' moves, so it stays an arch, and bends into each cup over a short stretch above it (blending whole turns along the band put a dip in it). Saved as `placements/<headphones key>-L` and `-R`; `assemble.py`'s `cups` bends it the same way. Álvaro placed the cup on the ghost's left; the right one is its mirror. Then (`round_band`) each cup is made 0.85 of its size, about the face on the head, and the band is carried along its own middle line onto an arch that leaves each cup straight up and is round over the top (`rise`: how tall for its width). Álvaro wanted it curved but close to the head, as on a person, and then a clean curve: tracing the head's own outline copied its bumps and read as not credible. So the arch is an ellipse fitted to the head's outline seen from the front, `band_gap` outside it, met by a smooth bend (a cubic curve) rising from each cup's post; and every band point is put on one rounded cross-section, the same all along, so Tripo's lumps don't come along. A free-standing round arch floated, because the head is short above the cups. The headphones are cut from the fine assembly (`NO_SHELL` in `light_agent.py`): bent on the light assembly's few points the clean curve still came out wobbly. `BAKE_CPU=1` bakes on the processor when another program holds the graphics card's memory; out of memory, Cycles bakes white without failing. Bending the band by angle round a centre left kinks where it leaves the cups; carrying it along its line keeps its detail and picture.

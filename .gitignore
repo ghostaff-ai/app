@@ -30,3 +30,8 @@ supabase/.temp/
 
 # Agents' worktrees (AGENTS.md, Branches)
 .claude/worktrees/
+
+# design/blender scripts write models and renders here; they live in the Drive (design/README.md)
+design/tripo/
+design/blender/renders/
+design/**/__pycache__/

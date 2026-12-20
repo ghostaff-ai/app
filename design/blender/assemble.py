@@ -1,0 +1,1148 @@
+"""Put each agent together from Tripo's parts.
+
+    blender -b -P design/blender/assemble.py -- <folder with Tripo's originals> [agent,...]
+
+The originals are in the Ghostaff Drive, ghosts/tripo/ (rclone copy
+drive-ghostaff:ghosts/tripo <folder>). Every agent is the same base ghost
+(base-parts.glb: Tripo's Segment tool cut it into body and two arms, Fill Parts
+closed the cuts) plus its objects, each made alone by Tripo. An object held in a
+hand hangs from that arm, so it moves with it; a worn one sits on the body.
+
+Writes design/tripo/agents/<agent>.glb, with nodes `body`, `arm_L` (the ghost's
+left, +x) and `arm_R`, each arm's origin at its shoulder and its pose in the
+node's rotation, so the app can swing it from there. Plus a render per agent in
+design/tripo/agents/renders/.
+"""
+import bpy, bmesh, sys, os, math
+import numpy as np
+from mathutils import Vector, Matrix, Euler
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.environ.get('ASSEMBLE_OUT', os.path.join(HERE, '..', 'tripo', 'agents'))
+TEX = 2048
+# Below this height the ghost's hem has bumps that smoothed wraps must clear.
+HEM = 0.42
+# How finely each part is kept. The defaults make the app-ready copies; light.py
+# and light_agent.py bake from a finer one (ASSEMBLE_BODY_TRIS=500000 and so on).
+BODY_TRIS = int(os.environ.get('ASSEMBLE_BODY_TRIS', 120000))
+ARM_TRIS = int(os.environ.get('ASSEMBLE_ARM_TRIS', 15000))
+PROP_TRIS = int(os.environ.get('ASSEMBLE_PROP_TRIS', 30000))
+# per object, over PROP_TRIS: ASSEMBLE_PROP_TRIS_EACH=jacket:12000,scarf:8000
+PROP_TRIS_EACH = {k: int(v) for k, v in (kv.split(':') for kv in filter(None, os.environ.get('ASSEMBLE_PROP_TRIS_EACH', '').split(',')))}
+
+# Tripo's single-object exports look along +X; the segmented base looks along -Y.
+TURN = Matrix.Rotation(-math.pi / 2, 4, 'Z')
+
+# How each object sits once squared up (see `square`): extra turn in degrees,
+# found by looking at design/tripo/agents/renders/props.png.
+FIX = {
+    'badge': (0, 180, 0),
+    'beret': (90, 0, 0),
+    'bun': (90, 0, 0),
+    'calculator': (180, 0, 0),
+    'clipboard': (180, 0, 0),
+}
+
+# Each agent: arm poses (raise, forward) in degrees for arm_L, arm_R, and its
+# objects: (name, on, size, where, turn). `on` is 'body', 'arm_L' or 'arm_R';
+# size is the object's longest side; where is its centre, in the ghost's frame
+# (1 tall, standing on z=0, looking along -y) for 'body', or relative to the
+# hand for an arm, with the arm already posed; turn is XYZ degrees after FIX.
+INK = (0.06, 0.07, 0.16, 1)
+INK_WHITE = (0.95, 0.96, 1, 1)
+INK_GOLD = (0.35, 0.18, 0.12, 1)
+
+AGENTS = {
+    'base': {'arms': [(0, 0), (0, 0)], 'props': []},
+    'secretaria': {
+        'arms': [(20, 60), (105, 25)],
+        'props': [
+            ('put', 'bun', {'size': 0.24, 'at': (0.0, 0.04, 1.0), 'turn': (0, 0, 0)}),
+            ('wear', 'scarf', {'top': 0.62, 'fit': 1.0, 'sz': 0.8, 'ring': 0.4}),
+            ('hold', 'phone', {'arm': 'arm_R', 'size': 0.34, 'at': (0.05, 0.0, 0.02), 'turn': (0, 0, -15)}),
+            ('hold', 'notepad', {'arm': 'arm_L', 'size': 0.26, 'at': (-0.04, 0.03, 0.12), 'turn': (0, 0, 8)}),
+        ],
+    },
+    'redes': {
+        'arms': [(80, 15), (110, 35)],
+        'props': [
+            ('put', 'beret', {'size': 0.44, 'at': (0.03, 0.02, 0.95), 'turn': (0, -12, 0)}),
+            ('hold', 'selfie-phone', {'arm': 'arm_R', 'size': 0.26, 'at': (0.02, -0.01, 0.1), 'turn': (0, 0, 10)}),
+        ],
+    },
+    'incorporacion': {
+        'arms': [(10, 25), (125, 10)],
+        'props': [
+            ('wear', 'collar-tie', {'top': 0.63, 'fit': 1.0, 'sz': 0.6}),
+            ('put', 'badge', {'size': 0.2, 'at': (0.1, None, 0.38), 'turn': (0, 0, 4), 'keep_below': 0.34,
+                              'labels': [('HOLA', 0.5, 0.6, 0.032, INK_WHITE), ('Soy Gus', 0.5, 0.33, 0.036, INK)]}),
+        ],
+    },
+    'productor': {
+        'arms': [(25, 55), (30, 55)],
+        'props': [
+            ('wear', 'jacket', {'top': 0.6, 'fit': 1.08, 'sz': 1.0, 'ring': 0.3, 'sleeveless': 0.3}),
+            ('wear', 'headphones', {'top': 0.6, 'fit': 0.98, 'sz': 0.7, 'ring': 1.0, 'turn': (-90, 0, 0)}),
+            ('hold', 'walkie', {'arm': 'arm_R', 'size': 0.24, 'at': (0.02, 0.03, 0.1), 'turn': (0, 0, -10)}),
+            ('hold', 'clapperboard', {'arm': 'arm_L', 'size': 0.32, 'at': (-0.05, 0.03, 0.13), 'turn': (0, 0, 8)}),
+        ],
+    },
+    # The character creator's test (Álvaro, 2026-12-17): the base ghost with every
+    # worn part at once, each its own node for the page to switch on and off. Only
+    # worn things, no objects in the hands: those need hand poses and animation.
+    # Worn parts hug the body (`hug`) instead of being pushed out of it: pushing
+    # crushed them (2026-12-18). A jacket's sleeves hang from the arms, as
+    # jacket-sleeve_L and jacket-sleeve_R, so they swing with them.
+    'creator': {
+        'arms': [(0, 0), (0, 0)],
+        'props': [
+            # perched as on Secretaría, then moved by hand by Álvaro on the creator
+            # page (2026-12-19)
+            ('perch', 'bun', {'size': 0.19, 'toward': (0.35, 0.45, 0.85), 'sink': 0.3,
+                              'place': [0.79301, 0.56461, 0.22881, 0, -0.56273, 0.53499, 0.63017, 0, 0.2334, -0.62849, 0.74198, 0, 0.53739, 0.34012, -0.58898, 1]}),
+            # drooping to one side, its band hugging the crown above the eyes
+            ('cap', 'beret', {'size': 0.5, 'at': (0.03, 0.04), 'bottom': 0.80, 'turn': (0, -8, 0), 'spin': 90}),
+            # each cup then placed by hand by Álvaro on the creator page (2026-12-19;
+            # he moved the one on the ghost's left); the band follows (`cups`)
+            ('ears', 'headphones', {'size': 0.55, 'at': 0.70, 'shrink': 0.85, 'band_gap': 0.006, 'cups': {'L': [0.95300, 0.30291, -0.00572, 0, -0.30296, 0.95270, -0.02385, 0, -0.00177, 0.02446, 0.99970, 0, 0.19093, -0.02400, 0.01923, 1],
+                # Álvaro placed the left cup; the right is its mirror (2026-12-19)
+                'R': [0.95300, -0.30291, 0.00572, 0, 0.30296, 0.95270, -0.02385, 0, 0.00177, 0.02446, 0.99970, 0, -0.19093, -0.02400, 0.01923, 1]}}),
+            ('wear', 'collar-tie', {'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006, 'smooth': 8, 'tie': 'drape', 'tie_len': 1.25}),
+            ('wear', 'scarf', {'top': 0.6, 'fit': 1.0, 'sz': 0.8, 'ring': 0.4, 'hug': 0.006, 'smooth': 8}),
+            ('wear', 'jacket', {'top': 0.62, 'fit': 1.08, 'sz': 1.0, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'hem': True, 'sleeves': 0.3}),
+            # on the chest (2026-12-20): the card on its strap, made anew round
+            # the body (`lanyard`), and a pocket with a calculator and a pen on
+            # the ghost's left
+            ('lanyard', 'badge', {'size': 0.62, 'card': 0.36, 'ring': 0.60}),
+            ('put', 'pocket', {'size': 0.2, 'at': (0.15, None, 0.47), 'turn': (0, 0, 22)}),
+        ],
+    },
+    # Other tries of the creator's parts, for Álvaro to compare on the page
+    # (2026-12-18); each node is named <part>--<try>.
+    'creator-tries': {
+        'arms': [(0, 0), (0, 0)],
+        'props': [
+            ('ears', 'headphones', {'as': 'headphones--lower', 'size': 0.55, 'at': 0.64}),
+        ],
+    },
+    # Things held in the hands, to see on the creator page how they look
+    # (Álvaro, 2026-12-19): the base ghost, arms posed, nothing worn.
+    'hands-phone': {
+        'arms': [(20, 60), (105, 25)],
+        'props': [
+            ('hold', 'phone', {'arm': 'arm_R', 'size': 0.34, 'at': (0.05, 0.0, 0.02), 'turn': (0, 0, -15)}),
+            ('hold', 'notepad', {'arm': 'arm_L', 'size': 0.26, 'at': (-0.04, 0.03, 0.12), 'turn': (0, 0, 8)}),
+        ],
+    },
+    'hands-calculator': {
+        'arms': [(25, 55), (25, 55)],
+        'props': [
+            ('hold', 'calculator', {'arm': 'arm_R', 'size': 0.28, 'at': (0.04, 0.03, 0.12), 'turn': (0, 0, -12)}),
+            ('hold', 'clipboard', {'arm': 'arm_L', 'size': 0.34, 'at': (-0.05, 0.03, 0.15), 'turn': (0, 0, 10)}),
+        ],
+    },
+    'hands-walkie': {
+        'arms': [(25, 55), (30, 55)],
+        'props': [
+            ('hold', 'walkie', {'arm': 'arm_R', 'size': 0.24, 'at': (0.02, 0.03, 0.1), 'turn': (0, 0, -10)}),
+            ('hold', 'clapperboard', {'arm': 'arm_L', 'size': 0.32, 'at': (-0.05, 0.03, 0.13), 'turn': (0, 0, 8)}),
+        ],
+    },
+    'hands-selfie': {
+        'arms': [(80, 15), (110, 35)],
+        'props': [
+            ('hold', 'selfie-phone', {'arm': 'arm_R', 'size': 0.26, 'at': (0.02, -0.01, 0.1), 'turn': (0, 0, 10)}),
+        ],
+    },
+    'finanzas': {
+        'arms': [(25, 55), (25, 55)],
+        'props': [
+            ('wear', 'collar-tie', {'top': 0.63, 'fit': 1.0, 'sz': 0.6}),
+            ('hold', 'calculator', {'arm': 'arm_R', 'size': 0.28, 'at': (0.04, 0.03, 0.12), 'turn': (0, 0, -12), 'labels': [('1.250,00', 0.5, 0.83, 0.09, INK)]}),
+            ('hold', 'clipboard', {'arm': 'arm_L', 'size': 0.34, 'at': (-0.05, 0.03, 0.15), 'turn': (0, 0, 10)}),
+            ('put', 'pocket', {'size': 0.17, 'at': (0.13, None, 0.4), 'turn': (0, 0, 0), 'labels': [('FINANZAS', 0.47, 0.46, 0.028, INK_GOLD)]}),
+        ],
+    },
+}
+
+
+def sm(a, b, x):
+    t = min(1, max(0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def import_meshes(path):
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    meshes = [o for o in new if o.type == 'MESH']
+    for o in meshes:
+        mw = o.matrix_world.copy()
+        o.parent = None
+        o.matrix_world = mw
+    for o in new:
+        if o.type != 'MESH':
+            bpy.data.objects.remove(o)
+    for o in meshes:
+        o.data.transform(o.matrix_world)
+        o.matrix_world = Matrix()
+    return meshes
+
+
+def weld(o):
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+    bm.to_mesh(o.data)
+    bm.free()
+
+
+def cut(o, tris):
+    n = sum(len(p.vertices) - 2 for p in o.data.polygons)
+    if n > tris:
+        weld(o)
+        bpy.context.view_layer.objects.active = o
+        m = o.modifiers.new('cut', 'DECIMATE')
+        m.ratio = tris / n
+        with bpy.context.temp_override(object=o):
+            bpy.ops.object.modifier_apply(modifier='cut')
+
+
+def bounds(objs):
+    pts = [o.matrix_world @ v.co for o in objs for v in o.data.vertices]
+    a = np.array([p[:] for p in pts])
+    return Vector(a.min(0)), Vector(a.max(0))
+
+
+def square(o):
+    """Turn an object so its thinnest side faces the front (-y) and its longest
+    stands up (z), from the spread of its points."""
+    a = np.array([v.co[:] for v in o.data.vertices])
+    c = a.mean(0)
+    w, v = np.linalg.eigh(np.cov((a - c).T))  # ascending spread
+    thin, mid, long = v[:, 0], v[:, 1], v[:, 2]
+    # rows: where each of the object's axes goes: long -> z, thin -> y, mid -> x
+    R = np.array([mid, thin, long])
+    if np.linalg.det(R) < 0:
+        R[0] = -R[0]
+    M = Matrix([list(R[0]) + [0], list(R[1]) + [0], list(R[2]) + [0], [0, 0, 0, 1]])
+    o.data.transform(M @ Matrix.Translation(-Vector(c)))
+
+
+def load_prop(src, name, tris=None):
+    ms = import_meshes(os.path.join(src, name + '.glb'))
+    for o in ms:
+        o.data.transform(TURN)
+    if len(ms) > 1:
+        with bpy.context.temp_override(active_object=ms[0], selected_editable_objects=ms):
+            bpy.ops.object.join()
+    o = ms[0]
+    o.name = name
+    cut(o, tris or PROP_TRIS_EACH.get(name, PROP_TRIS))
+    if name in SQUARE:
+        square(o)
+    lo, hi = bounds([o])
+    o.data.transform(Matrix.Scale(1 / max(hi - lo), 4) @ Matrix.Translation(-(lo + hi) / 2))
+    e = FIX.get(name)
+    if e:
+        o.data.transform(Euler([math.radians(x) for x in e]).to_matrix().to_4x4())
+    return o
+
+
+# Flat or long things squared up from their own shape; round or worn ones
+# (bun, beret, scarf, collar, jacket, headphones) keep Tripo's turn.
+SQUARE = {'calculator', 'clipboard', 'phone', 'selfie-phone', 'walkie', 'notepad', 'badge'}
+
+
+def load_ghost(src):
+    """The base ghost as body, arm_L and arm_R: 1 tall, standing on z=0, centred,
+    looking along -y, each arm's origin at its shoulder."""
+    ms = import_meshes(os.path.join(src, 'base-parts.glb'))
+    lo, hi = bounds(ms)
+    k = 1 / (hi.z - lo.z)
+    T = Matrix.Scale(k, 4) @ Matrix.Translation(-Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z)))
+    for o in ms:
+        o.data.transform(T)
+    ms.sort(key=lambda o: len(o.data.vertices), reverse=True)
+    body, arms = ms[0], ms[1:]
+    body.name = 'body'
+    cut(body, BODY_TRIS)
+    out = {'body': body}
+    for o in arms:
+        a, b = bounds([o])
+        side = 1 if (a.x + b.x) > 0 else -1
+        o.name = 'arm_L' if side > 0 else 'arm_R'
+        cut(o, ARM_TRIS)
+        # Shoulder: the arm's inner end, at the height of its top, a little inside.
+        pts = np.array([v.co[:] for v in o.data.vertices])
+        inner = pts[np.argsort(side * pts[:, 0])[:200]].mean(0)
+        pivot = Vector(inner) + Vector((-side * 0.02, 0, 0.0))
+        o.data.transform(Matrix.Translation(-pivot))
+        o.location = pivot
+        far = pts[np.argmax(((pts - np.array(pivot[:])) ** 2).sum(1))]
+        o['hand'] = list(Vector(far) - pivot)  # hand tip, in the arm's rest frame
+        out[o.name] = o
+    return out
+
+
+def section(body, z, dz=0.012):
+    """The body's extent at height z: (xmin, xmax, ymin, ymax)."""
+    a = np.array([v.co[:] for v in body.data.vertices])
+    a = a[np.abs(a[:, 2] - z) < dz]
+    return a[:, 0].min(), a[:, 0].max(), a[:, 1].min(), a[:, 1].max()
+
+
+def push_out(o, body, gap=0.006, skip=None):
+    """Move every point of `o` that is inside the body out to just above its
+    surface: worn things lie on the ghost instead of passing through it.
+    Points for which `skip(world point)` is true stay put."""
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    M = o.matrix_world
+    Mi = M.inverted()
+    moved = 0
+    for v in o.data.vertices:
+        p = M @ v.co
+        if skip and skip(p):
+            continue
+        hit, n, _, d = tree.find_nearest(p)
+        if hit is None:
+            continue
+        if (p - hit).dot(n) < gap:
+            v.co = Mi @ (hit + n * gap)
+            moved += 1
+    return moved
+
+
+def wear(o, body, top, fit, sz=1.0, ringfrac=0.18, height=None):
+    """Fit a ring-shaped thing (collar, scarf, lanyard, jacket) round the body:
+    its top at height `top`, its ring a little wider than the body there."""
+    a = np.array([v.co[:] for v in o.data.vertices])
+    h = a[:, 2].max() - a[:, 2].min()
+    ring = a[a[:, 2] > a[:, 2].max() - ringfrac * h]
+    x0, x1, y0, y1 = section(body, top - 0.05)
+    sx = fit * (x1 - x0) / (ring[:, 0].max() - ring[:, 0].min())
+    sy = fit * (y1 - y0) / (ring[:, 1].max() - ring[:, 1].min())
+    s = (sx + sy) / 2
+    if height:  # a set overall height (a lanyard's card hangs at a set depth)
+        sz = height / (h * s)
+    cx = (ring[:, 0].max() + ring[:, 0].min()) / 2
+    cy = (ring[:, 1].max() + ring[:, 1].min()) / 2
+    o.data.transform(Matrix.Translation(Vector(((x0 + x1) / 2, (y0 + y1) / 2, top))) @
+                     Matrix.Diagonal(Vector((sx, sy, s * sz, 1))) @
+                     Matrix.Translation(Vector((-cx, -cy, -a[:, 2].max()))))
+
+
+def sm_array(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def hug(o, body, centre, axis, gap=0.006, keep=1.0, smooth=2, nth=72, nt=40):
+    """Wrap a worn part round the body. In cylinder coordinates about the line
+    through `centre` along `axis`, every point keeps its angle, its height and
+    its depth within the part, and the part's inner face moves onto the body's
+    surface plus `gap`. `keep` (a number, or a function of the points) says how
+    much each point follows: 0 leaves it where it is."""
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    c = np.array(centre, float)
+    ax = np.array(axis, float)
+    ax /= np.linalg.norm(ax)
+    ref = np.array([0, 0, 1.]) if abs(ax[2]) < 0.9 else np.array([0, -1., 0])
+    e1 = ref - ax * ax.dot(ref)
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(ax, e1)
+    me = o.data
+    co = np.zeros(len(me.vertices) * 3)
+    me.vertices.foreach_get('co', co)
+    co = co.reshape(-1, 3)
+    d = co - c
+    t, x, y = d @ ax, d @ e1, d @ e2
+    r = np.hypot(x, y)
+    th = np.arctan2(y, x)
+    t0, t1 = t.min(), t.max()
+    ti = np.clip(((t - t0) / (t1 - t0 + 1e-9) * nt).astype(int), 0, nt - 1)
+    hi = ((th + np.pi) / (2 * np.pi) * nth).astype(int) % nth
+    inner = np.full((nt, nth), np.inf)   # the part's inner face, per bin
+    np.minimum.at(inner, (ti, hi), r)
+    surf = np.full((nt, nth), np.inf)    # the body's outer surface, per bin
+    for i in range(nt):
+        p = c + ax * (t0 + (i + 0.5) / nt * (t1 - t0))
+        for j in range(nth):
+            a = -np.pi + (j + 0.5) / nth * 2 * np.pi
+            dv = np.cos(a) * e1 + np.sin(a) * e2
+            hit = tree.ray_cast(Vector(p + dv * 2), Vector(-dv), 2)
+            if hit[0] is not None:
+                surf[i, j] = 2 - hit[3]
+
+    def fill(g):   # empty bins take their neighbours' mean
+        g = g.copy()
+        for _ in range(200):
+            bad = ~np.isfinite(g)
+            if not bad.any():
+                break
+            s, k = np.zeros_like(g), np.zeros_like(g)
+            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                h = np.roll(np.roll(g, di, 0), dj, 1)
+                ok = np.isfinite(h)
+                ok[0 if di == 1 else -1, :] &= di == 0
+                s += np.where(ok, h, 0)
+                k += ok
+            new = bad & (k > 0)
+            g[new] = s[new] / k[new]
+        return g
+
+    def soften(g):
+        for _ in range(smooth):
+            g = (g + np.roll(g, 1, 1) + np.roll(g, -1, 1) +
+                 np.vstack([g[:1], g[:-1]]) + np.vstack([g[1:], g[-1:]])) / 5
+        return g
+
+    inner = soften(fill(inner))
+    shift = soften(fill(surf)) + gap - inner
+    # read between bin centres: a whole bin moving as one leaves steps (2026-12-18)
+    tf = np.clip((t - t0) / (t1 - t0 + 1e-9) * nt - 0.5, 0, nt - 1)
+    hf = (th + np.pi) / (2 * np.pi) * nth - 0.5
+    i0 = np.minimum(np.floor(tf).astype(int), nt - 2) if nt > 1 else np.zeros(len(tf), int)
+    j0 = np.floor(hf).astype(int)
+    u, v = tf - i0, hf - j0
+    j0, j1 = j0 % nth, (j0 + 1) % nth
+    move = ((1 - u) * ((1 - v) * shift[i0, j0] + v * shift[i0, j1]) +
+            u * ((1 - v) * shift[i0 + 1, j0] + v * shift[i0 + 1, j1]))
+    k = keep(co) if callable(keep) else keep
+    nr = np.maximum(r + move * k, 1e-4)
+    co = c + ax * t[:, None] + (np.cos(th) * nr)[:, None] * e1 + (np.sin(th) * nr)[:, None] * e2
+    me.vertices.foreach_set('co', co.ravel())
+    me.update()
+
+
+def untie(o, body, below, length):
+    """The tie as long as Tripo made it: `wear` squashes the whole part to the
+    collar's height, which left the tie short and stubby. Its length below the
+    collar is set back to `length` times the squashed one. (Smoothing its
+    surface was tried too: it bends the stripes, 2026-12-18.)"""
+    cy = body_axis(body, below)[1]
+    for v in o.data.vertices:
+        if v.co.z < below and v.co.y < cy:
+            v.co.z = below - (below - v.co.z) * length
+    o.data.update()
+
+
+def drape(o, body, below, gap, mode):
+    """A tie hanging below the collar (points under `below`), kept flat and
+    whole instead of wrapped: wrapped, it creased across its width and read as
+    paper (Álvaro, 2026-12-18). 'drape' bends it along the belly as one strip,
+    each height moved forward or back by the same amount; 'rigid' keeps it
+    straight, tilted to rest on the belly. Both blend into the knot above."""
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    co = np.zeros(len(o.data.vertices) * 3)
+    o.data.vertices.foreach_get('co', co)
+    co = co.reshape(-1, 3)
+    # the tie: in front, below the collar (the collar's back may dip that low too)
+    w = sm_array(below, below - 0.04, co[:, 2]) * (co[:, 1] < body_axis(body, below)[1])
+    tie = w > 0
+
+    def front(p):   # the body's front (smallest y) at each point's x, z
+        out = np.full(len(p), np.nan)
+        for i, (x, _, z) in enumerate(p):
+            hit = tree.ray_cast(Vector((x, -2, z)), Vector((0, 1, 0)), 4)
+            if hit[0] is not None:
+                out[i] = hit[0].y
+        return out
+
+    p = co[tie]
+    if mode == 'rigid':
+        pivot = np.array([0, p[:, 1][p[:, 2] > below - 0.05].mean(), below])
+        best = None
+        for deg in np.arange(-30, 31, 1.0):
+            a = math.radians(deg)
+            R = np.array([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]])
+            q = (p - pivot) @ R.T + pivot
+            room = front(q) - gap - q[:, 1]   # how far each point may move back
+            ok = np.isfinite(room)
+            dy = room[ok].min()
+            score = (room[ok] - dy).mean()   # how far the tie stands off the body
+            if best is None or score < best[0]:
+                best = (score, deg, R, dy)
+        _, deg, R, dy = best
+        q = (p - pivot) @ R.T + pivot + [0, dy, 0]
+        print('drape rigid', deg, 'deg, moved', round(dy, 4))
+    else:
+        room = front(p) - gap - p[:, 1]
+        zs = np.arange(p[:, 2].min(), p[:, 2].max() + 0.01, 0.01)
+        need = np.full(len(zs), np.nan)
+        bin_ = np.clip(((p[:, 2] - zs[0]) / 0.01).astype(int), 0, len(zs) - 1)
+        for i in range(len(zs)):
+            r = room[(bin_ == i) & np.isfinite(room)]
+            if len(r):
+                need[i] = r.min()
+        ok = np.isfinite(need)
+        need = np.interp(np.arange(len(zs)), np.flatnonzero(ok), need[ok])
+        for _ in range(6):   # bent smoothly along its length, never creased
+            need = np.convolve(np.pad(need, 2, mode='edge'), np.ones(5) / 5, 'valid')
+        # the smoothing lifts some points into the body: move it all out by that much
+        lift = np.interp(p[:, 2], zs, need)
+        dy = lift + min(0, (room - lift)[np.isfinite(room)].min())
+        q = p + np.c_[np.zeros(len(p)), dy, np.zeros(len(p))]
+        print('drape bent, moved', round(dy.min(), 4), round(dy.max(), 4))
+    co[tie] = p + (q - p) * w[tie, None]
+    o.data.vertices.foreach_set('co', co.ravel())
+    o.data.update()
+
+
+def body_axis(body, z):
+    """Centre of the body's section at height z."""
+    x0, x1, y0, y1 = section(body, z)
+    return ((x0 + x1) / 2, (y0 + y1) / 2, z)
+
+
+def lanyard(o, body, size, card_z, ring_z, gap=0.004, keep_below=0.2, width=0.03, thick=0.003):
+    """A badge on its strap: the card (the lowest `keep_below` of the model)
+    hangs on the front of the chest, its centre at `card_z`. Tripo's strap is a
+    loop drawn flat, and bent round the ghost it crumpled, so it is made anew:
+    a ribbon `width` wide from the card's clip up the chest and round the back
+    at `ring_z`, lying on the body, painted from Tripo's strap at the same
+    share of the way round."""
+    from mathutils.bvhtree import BVHTree
+    o.data.transform(Matrix.Scale(size, 4))
+    b = bmesh.new()
+    b.from_mesh(o.data)
+    uv = b.loops.layers.uv.active
+    z0 = min(v.co.z for v in b.verts)
+    z1 = max(v.co.z for v in b.verts)
+    cut_z = z0 + keep_below * (z1 - z0)
+    zc = (cut_z + z1) / 2
+    ang = lambda p: math.atan2(p.x, p.z - zc)   # 0 at the loop's top, +-pi at the clip
+    # the strap's picture by angle round the loop: the point nearest its middle line
+    nb = 180
+    best = [None] * nb
+    for f in b.faces:
+        if f.calc_center_median().z <= cut_z:
+            continue
+        for l in f.loops:
+            p = l.vert.co
+            k = min(nb - 1, int((ang(p) + math.pi) / (2 * math.pi) * nb))
+            score = p.y   # the strap's front face
+            if best[k] is None or score < best[k][0]:
+                best[k] = (score, l[uv].uv.copy())
+    # only bins painted like a strap: a highlight or the card's white caught by
+    # the pick paints the ribbon in stripes
+    img = next(n.image for n in o.data.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE' and n.image)
+    W_, H_ = img.size
+    px = np.array(img.pixels[:], np.float32).reshape(H_, W_, -1)
+
+    def strap_like(u):
+        r, g, b_ = px[min(H_ - 1, int(u.y % 1 * H_)), min(W_ - 1, int(u.x % 1 * W_)), :3]
+        return b_ > r + 0.05 and min(r, g, b_) < 0.5
+
+    have = [k for k in range(nb) if best[k] and strap_like(best[k][1])]
+    paint = lambda a: best[min(have, key=lambda k: min(abs(k - (a + math.pi) / (2 * math.pi) * nb), nb - abs(k - (a + math.pi) / (2 * math.pi) * nb)))][1]
+    bmesh.ops.delete(b, geom=[f for f in b.faces if f.calc_center_median().z > cut_z], context='FACES')
+    bmesh.ops.delete(b, geom=[v for v in b.verts if not v.link_faces], context='VERTS')
+    # the card: on the chest, facing front, just off the body
+    cc = sum((v.co for v in b.verts), Vector()) / len(b.verts)
+    back = max(v.co.y for v in b.verts)
+    top = max(v.co.z for v in b.verts)
+    front_y = surface_y(body, 0.0, card_z)
+    move = Vector((-cc.x, front_y - gap - back, card_z - cc.z))
+    for v in b.verts:
+        v.co += move
+    clip = Vector((0.0, front_y - gap - thick, top + move.z - 0.004))
+    # the ribbon's path round the body
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    allv = np.array([v.co[:] for v in body.data.vertices])
+    n = 241
+    P, Nr = [], []
+    for j in range(n):
+        phi = math.pi * (2 * j / (n - 1) - 1)   # round the body, 0 at the front
+        z = clip.z + (ring_z - clip.z) * sm(0.0, 1.2, abs(phi))
+        a_ = allv[np.abs(allv[:, 2] - z) < 0.012]
+        c = Vector(((a_[:, 0].min() + a_[:, 0].max()) / 2, (a_[:, 1].min() + a_[:, 1].max()) / 2, z))
+        d = Vector((math.sin(phi), -math.cos(phi), 0))
+        hit = tree.ray_cast(c + d, -d)[0]
+        r = (hit - c).length if hit else 0.3
+        # near the clip the ribbon leaves the body to meet it
+        P.append((c + d * (r + gap + thick / 2)).lerp(clip, 1 - sm(0.0, 0.3, abs(phi))))
+        Nr.append(d)
+    rings = []
+    for j in range(n):
+        t = (P[min(n - 1, j + 1)] - P[max(0, j - 1)]).normalized()
+        w = Nr[j].cross(t).normalized()
+        w = w if w.z >= 0 else -w
+        rings.append([b.verts.new(P[j] + w * sw * width / 2 + Nr[j] * st * thick / 2) for sw, st in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+    for j in range(n - 1):
+        phi = math.pi * (2 * (j + 0.5) / (n - 1) - 1)
+        col = paint(math.copysign(math.pi - abs(phi), phi))
+        for k in range(4):
+            f = b.faces.new((rings[j][k], rings[j][(k + 1) % 4], rings[j + 1][(k + 1) % 4], rings[j + 1][k]))
+            for l in f.loops:
+                l[uv].uv = col
+    bmesh.ops.recalc_face_normals(b, faces=b.faces)
+    b.to_mesh(o.data)
+    b.free()
+    o.data.update()
+    print('lanyard card at', round(card_z, 3), 'clip', [round(x, 3) for x in clip], 'ring', ring_z)
+
+
+def cap(o, body, size, at, bottom, turn, spin):
+    """A hat on the crown: turned, its lowest point at `bottom`, and its lower
+    part (the band) hugging the head while the top keeps its shape."""
+    o.data.transform(Euler([math.radians(x) for x in turn]).to_matrix().to_4x4() @
+                     Matrix.Rotation(math.radians(spin), 4, 'Z') @ Matrix.Scale(size, 4))
+    lo, hi = bounds([o])
+    o.data.transform(Matrix.Translation((at[0], at[1], bottom - lo.z)))
+    zb, zt = bottom, hi.z - lo.z + bottom
+    hug(o, body, body_axis(body, 0.9), (0, 0, 1), gap=0.004,
+        keep=lambda c: 1 - sm_array(zb + 0.02, zb + 0.45 * (zt - zb), c[:, 2]))
+
+
+def ears(o, body, size, at):
+    """Headphones: each cup moved sideways onto the head at height `at`, the
+    band brought down to rest on its top. Tripo's headphones are made for a
+    narrow, tall head; the ghost's is wide and low."""
+    a = np.array([v.co[:] for v in o.data.vertices])
+    z0, z1 = a[:, 2].min(), a[:, 2].max()
+    cup = a[a[:, 2] < z0 + 0.4 * (z1 - z0)]
+    cz = (cup[:, 2].min() + cup[:, 2].max()) / 2
+    cy = (cup[:, 1].min() + cup[:, 1].max()) / 2
+    x0, x1, y0, y1 = section(body, at)
+    hx, hy = (x0 + x1) / 2, (y0 + y1) / 2
+    in_r = cup[cup[:, 0] > 0][:, 0].min() * size
+    in_l = cup[cup[:, 0] < 0][:, 0].max() * size
+    co = (a - [0, cy, cz]) * size
+    d_r, d_l = (x1 - hx + 0.004) - in_r, (x0 - hx - 0.004) - in_l
+    co[:, 0] += np.where(co[:, 0] > 0, d_r, d_l) * sm_array(0, 0.08, np.abs(co[:, 0]))
+    co += [hx, hy, at]
+    # the widest section can sit at another depth than the cups: each cup is
+    # brought in until its nearest point touches the head (Álvaro, 2026-12-18:
+    # "closer to the ears")
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    top = (cup[:, 2].max() - cz) * size + at
+    for side in (1, -1):
+        w = sm_array(0, 0.08, side * (co[:, 0] - hx))
+        # tilted to lie along the head, which narrows going up
+        xa = section(body, at + 0.05)[0 if side < 0 else 1]
+        xb = section(body, at - 0.05)[0 if side < 0 else 1]
+        th = math.atan2(side * (xb - xa), 0.1)
+        px = co[w > 0.5][:, 0].min() if side > 0 else co[w > 0.5][:, 0].max()
+        dx, dz = co[:, 0] - px, co[:, 2] - at
+        nx = px + dx * math.cos(th) - side * dz * math.sin(th)
+        nz = at + side * dx * math.sin(th) + dz * math.cos(th)
+        co[:, 0] += (nx - co[:, 0]) * w
+        co[:, 2] += (nz - co[:, 2]) * w
+        # then in until the cushion sinks a little into the head
+        on = (side * (co[:, 0] - hx) > 0.05) & (co[:, 2] < top)
+        gaps = [h[3] for h in (tree.ray_cast(Vector(q), Vector((-side, 0, 0)), 0.3) for q in co[on]) if h[0] is not None]
+        if gaps:
+            co[:, 0] -= side * (min(gaps) + 0.006) * w
+    under = co[np.abs(co[:, 0] - hx) < 0.03][:, 2].min()
+    head = tree.ray_cast(Vector((hx, hy, 2)), Vector((0, 0, -1)), 3)[0].z
+    k = (head + 0.006 - top) / (under - top)
+    print('ears', round(size, 3), 'cups', round(in_l, 3), round(in_r, 3), 'head', round(x0, 3), round(x1, 3), 'band', round(top, 3), round(under, 3), round(k, 3))
+    w = sm_array(top - 0.05, top + 0.02, co[:, 2])
+    co[:, 2] += np.where(co[:, 2] > top - 0.05, (1 - k) * (top - co[:, 2]) * w, 0)
+    o.data.vertices.foreach_set('co', co.ravel())
+    o.data.update()
+
+
+def perch(o, body, size, toward, sink, lean=1.0):
+    """Sit a small thing on the head where a line from the head's middle in
+    direction `toward` meets the surface, sunk into it by `sink` of its height,
+    standing between straight up (`lean` 0) and along the surface (`lean` 1)."""
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    c = Vector(body_axis(body, 0.72))
+    d = Vector(toward).normalized()
+    hit, n, _, _ = tree.ray_cast(c + d * 2, -d, 2)
+    up = Vector((0, 0, 1)).lerp(n, lean).normalized()
+    o.data.transform(Matrix.Scale(size, 4))
+    lo, hi = bounds([o])
+    o.data.transform(Matrix.Translation((0, 0, -lo.z - sink * (hi.z - lo.z))))
+    o.data.transform(Matrix.Translation(hit) @ up.to_track_quat('Z', 'Y').to_matrix().to_4x4())
+
+
+def placed(o, m):
+    """Move, turn and size a part as Álvaro placed it by hand on the creator
+    page ("Place a part yourself"): `m` is the change he made, the 16 numbers
+    the page saves (column by column, in glTF's axes, y up)."""
+    G = Matrix([m[0:4], m[4:8], m[8:12], m[12:16]]).transposed()
+    C = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))   # glTF to Blender
+    bpy.context.view_layer.update()
+    o.matrix_world = C @ G @ C.inverted() @ o.matrix_world
+
+
+def cups(o, moves, shrink=1.0, rise=0.0, hug=0.0):
+    """Headphones with each cup moved by hand (`moves`: 'L' and/or 'R', the 16
+    numbers the creator page saves for that cup, as for `placed`). Each cup moves
+    as one piece; the band only slides, by a mix of the two cups' moves, so it
+    stays a smooth arch, and bends into each cup over a short stretch above it.
+    The page bends it the same way while he drags."""
+    C = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+    D = {}
+    for s in ('L', 'R'):
+        m = moves.get(s)
+        D[s] = C @ Matrix([m[0:4], m[4:8], m[8:12], m[12:16]]).transposed() @ C.inverted() if m else Matrix()
+    bpy.context.view_layer.update()
+    W = o.matrix_world
+    pts = [W @ v.co for v in o.data.vertices]
+    a = 0.55 * max(abs(p.x) for p in pts)
+    c, r, t = {}, {}, {}
+    for s, sgn in (('L', 1), ('R', -1)):
+        side = [p for p in pts if sgn * p.x > a]
+        c[s] = sum(side, Vector()) / len(side)
+        r[s] = 0.3 * (max(p.z for p in side) - min(p.z for p in side))
+        t[s] = D[s] @ c[s] - c[s]
+    Wi = W.inverted()
+    for v, p in zip(o.data.vertices, pts):
+        s = 'L' if p.x > 0 else 'R'
+        w = sm(-a, a, p.x)
+        k = 1 - sm(r[s], r[s] * 1.8, (p - c[s]).length)
+        q = p + t['L'] * w + t['R'] * (1 - w)
+        v.co = Wi @ q.lerp(D[s] @ p, k)
+    o.data.update()
+    round_band(o, shrink, rise, hug)
+
+
+def seg_dist(q, a, b):
+    d = b - a
+    u = max(0.0, min(1.0, (q - a).dot(d) / d.length_squared))
+    return (a + d * u - q).length
+
+
+def round_band(o, shrink, rise=0.0, hug=0.0):
+    """Each cup made `shrink` times its size, about the face it presses on the
+    head, and the band between them bent into a circle's arc (Álvaro,
+    2026-12-19: the cups looked big, the band a boxy shape)."""
+    bpy.context.view_layer.update()
+    W, Wi = o.matrix_world, o.matrix_world.inverted()
+    pts = [W @ v.co for v in o.data.vertices]
+    a = 0.55 * max(abs(p.x) for p in pts)
+    weight = [0.0] * len(pts)
+    cs, rs, tops = {}, {}, {}
+    for sgn in (1, -1):
+        side = [i for i, p in enumerate(pts) if sgn * p.x > a]
+        c = sum((pts[i] for i in side), Vector()) / len(side)
+        r = 0.3 * (max(pts[i].z for i in side) - min(pts[i].z for i in side))
+        pivot = c.copy()
+        pivot.x = sgn * min(sgn * pts[i].x for i in side)
+        cs[sgn], rs[sgn] = pivot + (c - pivot) * shrink, r * shrink
+        # where the cup ends and the band's post begins: the first slice above
+        # the middle that is under half as wide (across x) as the middle
+        def wide(z):
+            xs = [pts[i].x for i in side if z <= pts[i].z < z + 0.01]
+            return max(xs) - min(xs) if len(xs) > 2 else 0.0
+        z = c.z
+        while z < c.z + 0.4 and wide(z) > 0.5 * wide(c.z):
+            z += 0.005
+        tops[sgn] = c.z + (z - c.z) * shrink
+        for i, p in enumerate(pts):
+            if sgn * p.x <= 0:
+                continue
+            k = 1 - sm(r, r * 1.8, (p - c).length)
+            weight[i] = k
+            pts[i] = p.lerp(pivot + (p - pivot) * shrink, k)
+    # the band's middle line, seen from the front: one point per slice of angle
+    # round the point between the cups. Each point of the band is then carried
+    # from that line to an arch that leaves each cup straight up and is round
+    # over the top, at the same share of the way along and the same distance
+    # off the line, so its own detail and picture go with it
+    zc = sum(cs[s].z for s in cs) / 2
+    xa = sum(abs(cs[s].x) for s in cs) / 2
+    za = max(tops.values())
+    band = [i for i, p in enumerate(pts) if p.z > za]
+    ang = lambda p: math.atan2(p.x, p.z - zc)
+    lo, hi = min(ang(pts[i]) for i in band), max(ang(pts[i]) for i in band)
+    bins = 60
+    acc = [[Vector((0, 0)), 0] for _ in range(bins)]
+    for i in band:
+        e = acc[min(bins - 1, int((ang(pts[i]) - lo) / (hi - lo) * bins))]
+        e[0] += Vector((pts[i].x, pts[i].z))
+        e[1] += 1
+    line = [e[0] / e[1] for e in acc if e[1]]
+    for _ in range(12):
+        line = [line[0]] + [(line[j - 1] + line[j] * 2 + line[j + 1]) / 4 for j in range(1, len(line) - 1)] + [line[-1]]
+    er, el = line[0], line[-1]
+    top = max(q.y for q in line)
+    B = max(top - max(er.y, el.y), rise * (el.x - er.x) / 2)
+    apex = max(er.y, el.y) + B
+
+    def arch(t):  # t from 0 (right cup) to 1 (left cup)
+        th = (t - 0.5) * math.pi
+        e = el if th > 0 else er
+        return Vector((abs(e.x) * math.sin(th), e.y + (apex - e.y) * math.cos(th)))
+
+    def lengths(f, n):
+        ps = [f(j / (n - 1)) for j in range(n)]
+        acc = [0.0]
+        for j in range(1, n):
+            acc.append(acc[-1] + (ps[j] - ps[j - 1]).length)
+        return ps, [d / acc[-1] for d in acc]
+
+    new, ns = lengths(arch, 400)
+    head = bpy.data.objects.get('body')
+    if head is not None and hug:
+        # a band worn on a head lies on it (Álvaro, 2026-12-19): the arch is the
+        # head's own outline, seen from the front, just outside it, joined to the
+        # cups by the arch above where the head is narrower
+        yb = sum(pts[i].y for i in band) / len(band)
+        mid = [pts[i] for i in band if abs(pts[i].x) < 0.03]
+        half = (max(q.z for q in mid) - min(q.z for q in mid)) / 2
+        zo = max(er.y, el.y)
+        hw = head.matrix_world
+        rim = [hw @ v.co for v in head.data.vertices]
+        rim = [Vector((q.x, q.z - zo)) for q in rim if abs(q.y - yb) < 0.05 and q.z > zo]
+        # a clean curve, not the head's own bumps (Álvaro, 2026-12-19: the path
+        # was not regular, so not credible): an ellipse round the head's outline,
+        # just outside it, met by a smooth bend from each cup's post
+        n = 36
+        out = [0.0] * n
+        for q in rim:
+            k = min(n - 1, int((math.atan2(q.x, q.y) + math.pi / 2) / math.pi * n))
+            out[k] = max(out[k], q.length)
+        env = [Vector((math.sin(th), math.cos(th))) * out[k]
+               for k in range(n) if out[k] > 0 and abs(th := (k + 0.5) / n * math.pi - math.pi / 2) < math.radians(70)]
+        M = np.array([[q.x ** 2, q.y ** 2] for q in env])
+        u, w = np.linalg.lstsq(M, np.ones(len(env)), rcond=None)[0]
+        ax, bz = 1 / math.sqrt(u) + half + hug, 1 / math.sqrt(w) + half + hug
+        reach = max((q.x / (ax - half - hug)) ** 2 + (q.y / (bz - half - hug)) ** 2 for q in env)
+        ax, bz = ax + (math.sqrt(reach) - 1) * (ax - half - hug), bz + (math.sqrt(reach) - 1) * (bz - half - hug)
+        E = lambda th: Vector((ax * math.sin(th), zo + bz * math.cos(th)))
+        dE = lambda th: Vector((ax * math.cos(th), -bz * math.sin(th)))
+        th0 = math.radians(55)
+
+        def bend(p0, th):  # from the post, straight up, into the ellipse at th
+            p3, d3 = E(th), dE(th).normalized() * (1 if th < 0 else -1)
+            L = (p3 - p0).length / 2.5
+            p1, p2 = p0 + Vector((0, L)), p3 - d3 * L
+            return lambda t: p0 * (1 - t) ** 3 + p1 * 3 * t * (1 - t) ** 2 + p2 * 3 * t * t * (1 - t) + p3 * t ** 3
+
+        br, bl = bend(er, -th0), bend(el, th0)
+        ps = [br(j / 99) for j in range(100)] + [E(-th0 + 2 * th0 * j / 199) for j in range(1, 199)] + [bl(1 - j / 99) for j in range(100)]
+        new, ns = lengths(lambda t: ps[min(len(ps) - 1, int(round(t * (len(ps) - 1))))], len(ps))
+        print('band hugs the head: ellipse', round(ax, 3), 'by', round(bz, 3), 'from', round(zo, 3), 'half', round(half, 3))
+    old_s = [0.0]
+    for j in range(1, len(line)):
+        old_s.append(old_s[-1] + (line[j] - line[j - 1]).length)
+    old_s = [d / old_s[-1] for d in old_s]
+
+    def at(ps, ss, t):
+        j = max(1, min(len(ps) - 1, next((k for k, v in enumerate(ss) if v >= t), len(ps) - 1)))
+        u = (t - ss[j - 1]) / max(1e-9, ss[j] - ss[j - 1])
+        q = ps[j - 1].lerp(ps[j], u)
+        d = (ps[j] - ps[j - 1]).normalized()
+        return q, Vector((d.y, -d.x))  # the side away from the head
+
+    where = {}
+    for i in band:
+        q2 = Vector((pts[i].x, pts[i].z))
+        j = min(range(len(line) - 1), key=lambda k: seg_dist(q2, line[k], line[k + 1]))
+        seg = line[j + 1] - line[j]
+        u = max(0.0, min(1.0, (q2 - line[j]).dot(seg) / seg.length_squared))
+        t = old_s[j] + (old_s[j + 1] - old_s[j]) * u
+        base, nrm = at(line, old_s, t)
+        where[i] = (t, (q2 - base).dot(nrm))
+    # the band made as even as a made thing (Álvaro, 2026-12-19: not regular,
+    # not credible): each point put on one rounded cross-section, the same all
+    # the way along, at its own angle round the band's middle, so Tripo's lumps
+    # and wobbles don't come along; its picture goes with each point
+    nb_ = 40
+    def along(vals):
+        acc = [[0.0, 0] for _ in range(nb_)]
+        for t, v in vals:
+            e = acc[min(nb_ - 1, int(t * nb_))]
+            e[0] += v
+            e[1] += 1
+        have = [k for k in range(nb_) if acc[k][1]]
+        m = [float(np.interp(k, have, [acc[h][0] / acc[h][1] for h in have])) for k in range(nb_)]
+        for _ in range(8):
+            m = [m[0]] + [(m[k - 1] + m[k] * 2 + m[k + 1]) / 4 for k in range(1, nb_ - 1)] + [m[-1]]
+        return lambda t: float(np.interp(t * nb_ - 0.5, range(nb_), m))
+    inner = [i for i in band if 0.12 < where[i][0] < 0.88]
+    mo = along([(where[i][0], where[i][1]) for i in inner])
+    my = along([(where[i][0], pts[i].y) for i in inner])
+    sz = lambda vs: sorted(vs)[int(len(vs) * 0.97)]
+    thick = sz([abs(where[i][1] - mo(where[i][0])) for i in inner])
+    depth = sz([abs(pts[i].y - my(where[i][0])) for i in inner])
+    for i in band:
+        p = pts[i]
+        t, off = where[i]
+        k = sm(0.04, 0.14, min(t, 1 - t))
+        a = math.atan2((off - mo(t)) / thick, (p.y - my(t)) / depth)
+        c, s_ = math.cos(a), math.sin(a)
+        r = (abs(c) ** 4 + abs(s_) ** 4) ** -0.25  # a rounded box
+        off += (mo(t) + thick * r * s_ - off) * k
+        y = p.y + (my(t) + depth * r * c - p.y) * k
+        nb, nn = at(new, ns, t)
+        w = sm(za, za + 0.02, p.z)
+        dst = nb + nn * off
+        pts[i] = Vector((p.x + (dst.x - p.x) * w, p.y + (y - p.y) * w, p.z + (dst.y - p.z) * w))
+    A = (el.x - er.x) / 2
+    for v, p in zip(o.data.vertices, pts):
+        v.co = Wi @ p
+    o.data.update()
+    print('band', 'leaves the cups at', round(za, 3), 'arch', round(A, 3), 'wide', round(B, 3), 'tall')
+
+
+def split_sleeves(p, g, lim):
+    """Sleeves (|x| > lim) as their own parts, hanging from the arms."""
+    for arm, side in (('arm_L', 1), ('arm_R', -1)):
+        s = p.copy()
+        s.data = p.data.copy()
+        bpy.context.scene.collection.objects.link(s)
+        b = bmesh.new()
+        b.from_mesh(s.data)
+        bmesh.ops.delete(b, geom=[f for f in b.faces if side * f.calc_center_median().x <= lim], context='FACES')
+        b.to_mesh(s.data)
+        b.free()
+        s.name = p.name + '-sleeve_' + arm[-1]
+        s.parent = g[arm]
+        s.matrix_parent_inverse = g[arm].matrix_world.inverted()
+    b = bmesh.new()
+    b.from_mesh(p.data)
+    bmesh.ops.delete(b, geom=[f for f in b.faces if abs(f.calc_center_median().x) > lim], context='FACES')
+    b.to_mesh(p.data)
+    b.free()
+
+
+def surface_y(body, x, z):
+    """The front of the body at (x, z): the smallest y there."""
+    a = np.array([v.co[:] for v in body.data.vertices])
+    m = (np.abs(a[:, 0] - x) < 0.02) & (np.abs(a[:, 2] - z) < 0.02)
+    return a[m, 1].min()
+
+
+def label(p, text, u, v, height, color, weight=1.0):
+    """Straight text on the front of object `p`: u, v place its centre across the
+    front (0..1, left to right and bottom to top), `height` is the letters' size
+    in the object's own units. Tripo paints letters crooked; these are real."""
+    lo, hi = bounds([p]) if p.parent is None and p.matrix_world == Matrix() else local_bounds(p)
+    x = lo.x + u * (hi.x - lo.x)
+    z = lo.z + v * (hi.z - lo.z)
+    ok, loc, n, _ = p.ray_cast(Vector((x, lo.y - 1, z)), Vector((0, 1, 0)))
+    y = (loc.y if ok else lo.y) - 0.004
+    cu = bpy.data.curves.new('label', 'FONT')
+    cu.body = text
+    cu.align_x = 'CENTER'
+    cu.align_y = 'CENTER'
+    cu.size = height
+    cu.extrude = 0.002
+    t = bpy.data.objects.new('label-' + text, cu)
+    bpy.context.scene.collection.objects.link(t)
+    t.rotation_euler = (math.pi / 2, 0, 0)
+    t.location = (x, y, z)
+    m = bpy.data.materials.new('ink')
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes['Principled BSDF']
+    bsdf.inputs['Base Color'].default_value = color
+    bsdf.inputs['Roughness'].default_value = 0.6
+    cu.materials.append(m)
+    bpy.context.view_layer.update()
+    with bpy.context.temp_override(active_object=t, selected_editable_objects=[t], object=t):
+        bpy.ops.object.convert(target='MESH')
+    t = bpy.context.scene.objects[t.name]
+    t.parent = p
+    t.matrix_parent_inverse = Matrix()
+    return t
+
+
+def local_bounds(o):
+    a = np.array([v.co[:] for v in o.data.vertices])
+    return Vector(a.min(0)), Vector(a.max(0))
+
+
+def build(src, name):
+    spec = AGENTS[name]
+    reset()
+    g = load_ghost(src)
+    body = g['body']
+    poses = {}
+    for (n, side), (r, f) in zip((('arm_L', 1), ('arm_R', -1)), spec['arms']):
+        R = arm_rotation(side, r, f)
+        g[n].rotation_mode = 'QUATERNION'
+        g[n].rotation_quaternion = R.to_quaternion()
+        poses[n] = R
+    bpy.context.view_layer.update()
+    for kind, pname, o in spec['props']:
+        p = load_prop(src, pname)
+        labels = o.get('labels', [])
+        if kind == 'wear':
+            if 'sleeveless' in o:
+                # Sleeves would hang where the arms are not: cut them off, the
+                # arms come out of the armholes.
+                lim = o['sleeveless']
+                b = bmesh.new()
+                b.from_mesh(p.data)
+                bmesh.ops.delete(b, geom=[f for f in b.faces if abs(f.calc_center_median().x) > lim], context='FACES')
+                b.to_mesh(p.data)
+                b.free()
+            if 'turn' in o:
+                p.data.transform(Euler([math.radians(x) for x in o['turn']]).to_matrix().to_4x4())
+            wear(p, body, o['top'], o['fit'], o.get('sz', 1.0), o.get('ring', 0.18), o.get('height'))
+            bpy.context.view_layer.update()
+            if 'hug' in o:
+                # a tie hanging below the collar is not wrapped: `drape` hangs it
+                below = o['top'] - 0.07
+                if 'tie' in o:
+                    untie(p, body, below, o.get('tie_len', 1.0))
+                cy = body_axis(body, below)[1]
+                keep = (lambda c: 1 - sm_array(below, below - 0.04, c[:, 2]) * (c[:, 1] < cy)) if 'tie' in o else 1.0
+                hug(p, body, body_axis(body, 0.5), (0, 0, 1), gap=o['hug'], smooth=o.get('smooth', 2), keep=keep)
+                if o.get('hem'):
+                    # a smoothed wrap reaching the ghost's hem rides over its
+                    # bumps, which then poke through it (Álvaro, 2026-12-18);
+                    # higher up, pushing points one by one roughs the shoulders
+                    print('pushed', pname, push_out(p, body, o['hug'], lambda q: q.z > HEM))
+                if 'tie' in o:
+                    drape(p, body, below, o['hug'], o['tie'])
+                if 'sleeves' in o:
+                    split_sleeves(p, g, o['sleeves'])
+            else:
+                print('pushed', pname, push_out(p, body))
+        elif kind == 'perch':
+            perch(p, body, o['size'], o['toward'], o['sink'], o.get('lean', 1.0))
+        elif kind == 'lanyard':
+            lanyard(p, body, o['size'], o['card'], o['ring'], keep_below=o.get('keep_below', 0.2))
+        elif kind == 'cap':
+            cap(p, body, o['size'], o['at'], o['bottom'], o['turn'], o['spin'])
+        elif kind == 'ears':
+            ears(p, body, o['size'], o['at'])
+        elif kind == 'put':
+            if 'keep_below' in o:
+                # Only the lower part (a badge's card, without its strap).
+                b = bmesh.new()
+                b.from_mesh(p.data)
+                zs = [v.co.z for v in b.verts]
+                cut_z = min(zs) + o['keep_below'] * (max(zs) - min(zs))
+                bmesh.ops.delete(b, geom=[f for f in b.faces if f.calc_center_median().z > cut_z], context='FACES')
+                b.to_mesh(p.data)
+                b.free()
+                lo, hi = bounds([p])
+                p.data.transform(Matrix.Scale(1 / max(hi - lo), 4) @ Matrix.Translation(-(lo + hi) / 2))
+            p.data.transform(Euler([math.radians(x) for x in o['turn']]).to_matrix().to_4x4() @ Matrix.Scale(o['size'], 4))
+            x, y, z = o['at']
+            if y is None:
+                lo, hi = bounds([p])
+                y = surface_y(body, x, z) - (hi.y - lo.y) / 2 + 0.01
+            p.location = (x, y, z)
+            bpy.context.view_layer.update()
+            print('pushed', pname, push_out(p, body))
+            for lb in labels:
+                label(p, *lb)
+        else:  # hold: centre at the posed hand plus `at`, then hang it from the arm
+            arm = g[o['arm']]
+            hand = arm.matrix_world @ Vector(arm['hand'])
+            W = (Matrix.Translation(hand + Vector(o['at'])) @
+                 Euler([math.radians(x) for x in o['turn']]).to_matrix().to_4x4() @
+                 Matrix.Scale(o['size'], 4))
+            for lb in labels:
+                label(p, *lb)
+            p.parent = arm
+            p.matrix_world = W
+        if 'place' in o:
+            placed(p, o['place'])
+        if 'cups' in o:
+            cups(p, o['cups'], o.get('shrink', 1.0), o.get('rise', 0.0), o.get('band_gap', 0.0))
+        if 'as' in o:   # one of several tries of the same part, e.g. bun--b
+            for q in [p] + [c for c in bpy.context.scene.objects if c.name.startswith(pname + '-sleeve')]:
+                q.name = q.name.replace(pname, o['as'], 1)
+    return g
+
+
+def export(name):
+    """design/tripo/agents/<name>.glb: body, arm_L and arm_R (each holding its
+    objects), textures at most TEX px, geometry Draco-compressed."""
+    for img in bpy.data.images:
+        if img.size[0] > TEX:
+            img.scale(TEX, TEX * img.size[1] // img.size[0])
+            img.pack()
+    for o in list(bpy.context.scene.objects):
+        if o.type not in ('MESH',):
+            bpy.data.objects.remove(o)
+    path = os.path.join(OUT, name + '.glb')
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_image_format='JPEG',
+                              export_jpeg_quality=85, export_apply=True,
+                              # a fine copy to bake from keeps exact points (ASSEMBLE_DRACO=0):
+                              # Draco's rounding scratches a baked relief
+                              export_draco_mesh_compression_enable=os.environ.get('ASSEMBLE_DRACO', '1') != '0',
+                              export_draco_mesh_compression_level=7,
+                              export_draco_position_quantization=14,
+                              export_draco_normal_quantization=10,
+                              export_draco_texcoord_quantization=12)
+    print('wrote', name, os.path.getsize(path) // 1024, 'KB')
+
+
+def arm_rotation(side, raise_, forward):
+    """Lift the arm out and up by `raise_` degrees, then swing it forward."""
+    return (Matrix.Rotation(math.radians(-forward), 4, 'X') @
+            Matrix.Rotation(math.radians(-side * raise_), 4, 'Y'))
+
+
+def render(objs, path, size=1.15, centre=(0, 0, 0.5), res=600, az=20):
+    sc = bpy.context.scene
+    sc.render.engine = 'BLENDER_EEVEE'
+    sc.render.resolution_x = sc.render.resolution_y = res
+    if not sc.world:
+        sc.world = bpy.data.worlds.new('w')
+        sc.world.use_nodes = True
+        sc.world.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1)
+    cam = bpy.data.objects.get('cam') or bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
+    if cam.name not in sc.collection.objects:
+        sc.collection.objects.link(cam)
+    cam.data.type = 'ORTHO'
+    cam.data.ortho_scale = size
+    t = Vector(centre)
+    d = Vector((math.sin(math.radians(az)), -math.cos(math.radians(az)), 0.12))
+    cam.location = t + d * 4
+    cam.rotation_euler = (t - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    cam.data.clip_end = 20
+    sc.camera = cam
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+
+
+def props_sheet(src, args):
+    """Every object squared up, from the front, to set FIX."""
+    os.makedirs(os.path.join(OUT, 'renders'), exist_ok=True)
+    names = args[2].split(',') if len(args) > 2 else sorted(SQUARE | {'bun', 'beret', 'scarf', 'collar-tie', 'jacket', 'headphones', 'clapperboard', 'pocket'})
+    for n in names:
+        reset()
+        o = load_prop(src, n, 20000)
+        render([o], os.path.join(OUT, 'renders', 'prop-' + n + '.png'), size=1.2, centre=(0, 0, 0), res=300, az=0)
+
+
+if __name__ == '__main__':
+    args = sys.argv[sys.argv.index('--') + 1:]
+    src = args[0]
+    if len(args) > 1 and args[1] == 'props':
+        props_sheet(src, args)
+    elif len(args) == 1 or args[1] not in ('try', 'arms'):
+        os.makedirs(os.path.join(OUT, 'renders'), exist_ok=True)
+        names = args[1].split(',') if len(args) > 1 else list(AGENTS)
+        for name in names:
+            build(src, name)
+            objs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+            render(objs, os.path.join(OUT, 'renders', f'{name}.png'), res=600, az=20)
+            export(name)
+    elif len(args) > 1 and args[1] == 'try':
+        os.makedirs(os.path.join(OUT, 'renders'), exist_ok=True)
+        for name in args[2].split(','):
+            g = build(src, name)
+            objs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+            for az in (0, 35):
+                render(objs, os.path.join(OUT, 'renders', f'{name}-{az}.png'), res=500, az=az)
+    elif len(args) > 1 and args[1] == 'arms':
+        # The arms at a few poses, to check the shoulders.
+        os.makedirs(os.path.join(OUT, 'renders'), exist_ok=True)
+        for i, (r, f) in enumerate([(0, 0), (60, 0), (100, 30), (30, 60)]):
+            reset()
+            g = load_ghost(src)
+            for n, side in (('arm_L', 1), ('arm_R', -1)):
+                g[n].matrix_world = Matrix.Translation(g[n].location) @ arm_rotation(side, r, f)
+            render(list(g.values()), os.path.join(OUT, 'renders', f'arms-{i}.png'), res=400)
