@@ -173,11 +173,13 @@ function AllMailboxes() {
         />
       ) : null}
 
-      <ListSection header="Qué podrán hacer tus agentes">
-        <View className="px-4 py-3.5">
-          <Text className="text-base leading-[22px] text-ink">{connector.reach}</Text>
-        </View>
-      </ListSection>
+      {mailboxes.length === 0 ? (
+        <ListSection header="Qué podrán hacer tus agentes">
+          <View className="px-4 py-3.5">
+            <Text className="text-base leading-[22px] text-ink">{connector.reach}</Text>
+          </View>
+        </ListSection>
+      ) : null}
 
       {owner ? (
         <ListSection header={form.address ? `Nueva contraseña de ${form.address}` : mailboxes.length > 0 ? 'Añadir otro buzón' : 'Conectar un buzón'}>
@@ -187,9 +189,9 @@ function AllMailboxes() {
               orgId={active.id}
               initialAddress={form.address}
               initialServer={form.server}
-              onConnected={async (address) => {
+              onConnected={async () => {
                 setForm((f) => ({ address: '', key: f.key + 1 }));
-                setNote(`Conectado. Tus agentes ya pueden leer ${address}.`);
+                setNote(null);
                 await reload();
               }}
             />
