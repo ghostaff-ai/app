@@ -55,6 +55,7 @@ export { HeadphonesIcon as Headphones } from 'phosphor-react-native/src/icons/He
 export { ImageSquareIcon as ImageSquare } from 'phosphor-react-native/src/icons/ImageSquare';
 export { InstagramLogoIcon as InstagramLogo } from 'phosphor-react-native/src/icons/InstagramLogo';
 export { KanbanIcon as Kanban } from 'phosphor-react-native/src/icons/Kanban';
+export { KeyboardIcon as Keyboard } from 'phosphor-react-native/src/icons/Keyboard';
 export { KeyIcon as Key } from 'phosphor-react-native/src/icons/Key';
 export { LightningIcon as Lightning } from 'phosphor-react-native/src/icons/Lightning';
 export { LinkSimpleIcon as LinkSimple } from 'phosphor-react-native/src/icons/LinkSimple';

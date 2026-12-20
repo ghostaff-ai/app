@@ -10,6 +10,7 @@ import { runAgentTools } from './runTools';
 import { createClient } from '@supabase/supabase-js';
 import { asPersonFactory } from './settings';
 import { supabaseAnswersStore } from './answers';
+import { supabaseHandoffStore } from './handoffs';
 import { supabaseOutsideAvisosStore } from './outsideAvisos';
 import { forgetOldLeads, supabaseLeadsStore } from './leads';
 import { supabaseEventWakeStore, supabaseOutsideEventsStore } from './outsideEvents';
@@ -303,6 +304,7 @@ const runner: RunnerDeps | undefined = runnerIdentity
       ...(cloud ? { cloudToken: (who: CloudIdentity) => mintCloudToken(cloud, who) } : {}),
     }
   : undefined;
+const handoffStore = supabaseHandoffStore(admin, afterAgentWrite);
 const runOutbox = supabaseRunOutboxStore(admin, { afterAgentWrite });
 // The programmes agents publish (episodes.ts, escuchar.md): from a run's outbox and from the chat's tool.
 const episodes = supabaseEpisodeStore(admin, { afterAgentWrite });
@@ -543,6 +545,8 @@ const cron = {
         fallback: false,
       },
       expired: { run: () => expireRuns(chatDeps, jobs), fallback: 0 },
+      // After the runs that died are closed: a hand-off whose run ended or stopped polling expires (handoffs.ts).
+      handoffs: { run: () => handoffStore.expire(), fallback: 0 },
       // After the runs that died are closed: their emulators, and any other machine nobody uses (emulators.ts).
       emulatorsSwept: { run: async () => (emulators ? sweepEmulators(emulators) : 0), fallback: 0 },
       transcriptsSwept: { run: () => sweepTranscripts(runner), fallback: 0 },
@@ -665,6 +669,11 @@ const app = createApp({
   ...(leadsOrg ? { leads: { store: supabaseLeadsStore(admin, leadsOrg, afterAgentWrite) } } : {}),
   answers: { store: supabaseAnswersStore(admin) },
   outsideEvents: { store: supabaseOutsideEventsStore(admin, supabaseAnswersStore(admin)) },
+  handoffs: {
+    store: handoffStore,
+    // Both are needed for the live view: the anon key is public (the channel's apikey), the JWT secret signs the relay token.
+    relay: process.env.SUPABASE_ANON_KEY && process.env.SUPABASE_JWT_SECRET ? { url: supabaseUrl, anonKey: process.env.SUPABASE_ANON_KEY, jwtSecret: process.env.SUPABASE_JWT_SECRET } : null,
+  },
   outsideAvisos: { store: supabaseOutsideAvisosStore(admin, supabaseAnswersStore(admin), afterAgentWrite) },
   vault,
   checks: {

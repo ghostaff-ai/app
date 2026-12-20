@@ -108,7 +108,7 @@ export interface JobStore {
    * going; `deadlineAt` is when the tick stops waiting for its report.
    */
   startRun(
-    r: Omit<RunRecord, 'id' | 'state' | 'nonceHash' | 'specFetched'> & { requestedBy: string | null; nonceHash?: string; deadlineAt?: string },
+    r: Omit<RunRecord, 'id' | 'state' | 'nonceHash' | 'specFetched'> & { requestedBy: string | null; answeredBy?: string | null; nonceHash?: string; deadlineAt?: string },
   ): Promise<string>;
   run(id: string): Promise<RunRecord | null>;
   /** Closes a run still «running»; false when it was already closed (a report sent twice, or expired). */

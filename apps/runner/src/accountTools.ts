@@ -7,6 +7,10 @@
 // A tool may answer with a file beside its text (a mail's attachment): `saveFile` writes it and the agent is told its
 // path. The runner says it takes files (`files`) on every request, or the engine offers no such tool.
 //
+// The runner's own tools (`local`, necesito_persona: handoff.ts) are served on the same server, beside the engine's,
+// and a run with no account tools still gets it for them. A call may wait for a person for many minutes, so answers
+// go as SSE, with a `: keepalive` comment every 30 s that keeps the connection from looking idle.
+//
 // Stateless: each request gets its own MCP server and transport, so Claude Code started again in the same run (a
 // session that did not resume) connects afresh.
 
@@ -37,6 +41,12 @@ export interface ListedTool {
   name: string;
   description: string;
   input_schema: Record<string, unknown>;
+}
+
+/** A tool the runner answers itself, without asking the engine. */
+export interface LocalTool {
+  spec: ListedTool;
+  run(input: unknown): Promise<{ content: string; isError: boolean }>;
 }
 
 /** The engine's list, checked: what does not have a name, a description and an object schema is left out. */
@@ -74,42 +84,63 @@ export function fileSaver(dir: string, gid: number): (name: string, bytes: Uint8
 
 const FAILED = 'La herramienta ha fallado. Prueba otra vez en un momento.';
 
+/** How often a call still running writes a `: keepalive` comment on its SSE answer. */
+const KEEPALIVE_MS = 30_000;
+
 /**
- * Serves the run's tools until closed. The list is asked of the engine once, at the start; null when the run
- * has none (or the engine could not list them), so Claude Code is not given an empty server.
+ * Serves the run's tools until closed: the engine's (`fromEngine`), asked for once, at the start, and the runner's
+ * own (`local`), which win a name both have. Null when there are none (or the engine could not list its own and the
+ * runner has none), so Claude Code is not given an empty server.
  */
-export async function serveAccountTools(
-  ask: AskEngine,
-  onError: (e: unknown) => void,
-  saveFile: (name: string, bytes: Uint8Array) => string,
-): Promise<{ url: string; token: string; close(): void } | null> {
-  let listed: ListedTool[];
-  try {
-    const r = await ask('/tools', { files: true });
-    if (!r.ok) throw new Error(`the engine refused the tool list: ${r.status}`);
-    listed = readToolList(await r.json());
-  } catch (e) {
-    onError(e);
-    return null;
+export async function serveAccountTools(o: {
+  ask: AskEngine;
+  onError: (e: unknown) => void;
+  saveFile: (name: string, bytes: Uint8Array) => string;
+  fromEngine: boolean;
+  local: LocalTool[];
+}): Promise<{ url: string; token: string; close(): void } | null> {
+  const { ask, onError, saveFile } = o;
+  let listed: ListedTool[] = [];
+  if (o.fromEngine) {
+    try {
+      const r = await ask('/tools', { files: true });
+      if (!r.ok) throw new Error(`the engine refused the tool list: ${r.status}`);
+      listed = readToolList(await r.json());
+    } catch (e) {
+      onError(e);
+    }
   }
-  if (listed.length === 0) return null;
-  const byExposed = new Map(listed.map((t) => [exposedName(t.name), t] as const));
+  type Served = { engine: ListedTool } | { local: LocalTool };
+  const byExposed = new Map<string, Served>([
+    ...listed.map((t) => [exposedName(t.name), { engine: t }] as const),
+    ...o.local.map((t) => [exposedName(t.spec.name), { local: t }] as const),
+  ]);
+  if (byExposed.size === 0) return null;
+
+  const callEngine = async (tool: ListedTool, input: unknown) => {
+    const r = await ask('/tools/call', { name: tool.name, input, files: true });
+    const out = (await r.json().catch(() => null)) as { content?: unknown; isError?: unknown; file?: { name?: unknown; base64?: unknown } } | null;
+    if (!r.ok || typeof out?.content !== 'string') throw new Error(`the engine refused a tool call: ${r.status}`);
+    const { name, base64 } = out.file ?? {};
+    const saved = typeof name === 'string' && typeof base64 === 'string' ? `\nGuardado en: ${saveFile(name, Buffer.from(base64, 'base64'))}` : '';
+    return { content: out.content + saved, isError: out.isError === true };
+  };
 
   const mcpServer = () => {
     const mcp = new Server({ name: MCP_SERVER_NAME, version: '1.0.0' }, { capabilities: { tools: {} } });
     mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
-      tools: [...byExposed].map(([name, t]) => ({ name, description: t.description, inputSchema: t.input_schema as { type: 'object' } })),
+      tools: [...byExposed].map(([name, s]) => {
+        const t = 'engine' in s ? s.engine : s.local.spec;
+        return { name, description: t.description, inputSchema: t.input_schema as { type: 'object' } };
+      }),
     }));
     mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
-      const tool = byExposed.get(req.params.name);
-      if (!tool) return { content: [{ type: 'text', text: `No existe la herramienta ${req.params.name}.` }], isError: true };
+      const served = byExposed.get(req.params.name);
+      if (!served) return { content: [{ type: 'text', text: `No existe la herramienta ${req.params.name}.` }], isError: true };
+      const input = req.params.arguments ?? {};
       try {
-        const r = await ask('/tools/call', { name: tool.name, input: req.params.arguments ?? {}, files: true });
-        const out = (await r.json().catch(() => null)) as { content?: unknown; isError?: unknown; file?: { name?: unknown; base64?: unknown } } | null;
-        if (!r.ok || typeof out?.content !== 'string') throw new Error(`the engine refused a tool call: ${r.status}`);
-        const { name, base64 } = out.file ?? {};
-        const saved = typeof name === 'string' && typeof base64 === 'string' ? `\nGuardado en: ${saveFile(name, Buffer.from(base64, 'base64'))}` : '';
-        return { content: [{ type: 'text', text: out.content + saved }], isError: out.isError === true };
+        const out = 'engine' in served ? await callEngine(served.engine, input) : await served.local.run(input);
+        return { content: [{ type: 'text', text: out.content }], isError: out.isError };
       } catch (e) {
         onError(e);
         return { content: [{ type: 'text', text: FAILED }], isError: true };
@@ -127,7 +158,7 @@ export async function serveAccountTools(
       return;
     }
     const mcp = mcpServer();
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, keepAliveMs: KEEPALIVE_MS });
     res.on('close', () => {
       void transport.close();
       void mcp.close();

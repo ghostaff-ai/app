@@ -92,12 +92,14 @@ describe.each([
     await new Promise<void>((r) => api.listen(0, '127.0.0.1', r));
     const ai: AiKey = { provider, key: KEY };
     const proxy = await serveKeyProxy(ai, () => {}, `http://127.0.0.1:${(api.address() as AddressInfo).port}`);
-    const accounts = await serveAccountTools(
-      async (path) =>
+    const accounts = await serveAccountTools({
+      ask: async (path) =>
         Response.json(path === '/tools' ? { tools: [{ name: 'correo_buscar', description: 'Busca.', input_schema: { type: 'object', properties: {} } }] } : { content: 'dos correos', isError: false }),
-      () => {},
-      () => '',
-    );
+      onError: () => {},
+      saveFile: () => '',
+      fromEngine: true,
+      local: [],
+    });
     closing.push(() => accounts!.close(), () => proxy.close(), () => api.close());
     const config = join(home, 'mcp.json');
     writeFileSync(config, mcpServersConfig(accounts, null));

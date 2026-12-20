@@ -141,7 +141,7 @@ async function runPlanTools(chat: ChatDeps, agent: ChatAgent): Promise<AgentTool
 }
 
 /** The run behind a call, checked: our runner, the run's nonce, still working with its spec, its agent still in its organisation. */
-async function workingRun(chat: ChatDeps, deps: JobDeps, caller: string | null, runId: string, nonce: unknown): Promise<{ run: RunRecord; agent: ChatAgent }> {
+export async function workingRun(chat: ChatDeps, deps: JobDeps, caller: string | null, runId: string, nonce: unknown): Promise<{ run: RunRecord; agent: ChatAgent }> {
   checkRunner(deps, caller);
   const run = /^[0-9a-f-]{36}$/i.test(runId) ? await deps.jobs.run(runId) : null;
   if (!run || !nonceMatches(nonce, run.nonceHash) || run.state !== 'running' || !run.specFetched) throw new Refusal(403, 'not_allowed', 'not this run');

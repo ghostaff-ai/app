@@ -80,6 +80,7 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
           agent_id: x.agentId,
           origin: x.origin,
           requested_by: x.requestedBy,
+          answered_by: x.answeredBy ?? null,
           thread_id: x.threadId,
           message_id: x.messageId,
           nonce_hash: x.nonceHash ?? null,

@@ -2205,6 +2205,18 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   imported_messages: { reach: 'not_a_setting' },
   agent_actions_not_on_stopped: { reach: 'not_a_setting' },
   agent_photos_keep_drawn: { reach: 'not_a_setting' },
+  // A person takes the agent's browser (browser-live-view.md): the engine opens, polls and closes it for the run.
+  join_browser_handoff: { reach: 'never', why: "a person's own login in the agent's browser" },
+  end_browser_handoff: { reach: 'never', why: "a person's own login in the agent's browser" },
+  open_browser_handoff: { reach: 'not_a_setting' },
+  poll_browser_handoff: { reach: 'not_a_setting' },
+  close_browser_handoff: { reach: 'not_a_setting' },
+  expire_browser_handoffs: { reach: 'not_a_setting' },
+  set_browser_handoff_status: { reach: 'not_a_setting' },
+  browser_handoff_parts: { reach: 'not_a_setting' },
+  handoff_topic: { reach: 'not_a_setting' },
+  handoff_is_open: { reach: 'not_a_setting' },
+  in_quiet_hours: { reach: 'not_a_setting' },
 };
 
 /**

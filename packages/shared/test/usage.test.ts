@@ -26,6 +26,7 @@ describe('the screen a path is', () => {
     expect(usageScreenOf('/plan/tarea/build-de-android')).toBe('plan_tarea');
     expect(usageScreenOf('/plan/propuestas')).toBe('plan_propuestas');
     expect(usageScreenOf('/plan/nueva')).toBe('plan_nueva');
+    expect(usageScreenOf('/navegador/5b2c0d1e-aaaa')).toBe('navegador');
   });
 
   it('counts nothing on the way in', () => {

@@ -31,6 +31,7 @@ import { PHOTO_TOO_BIG } from './guideModel';
 import { mayStart, reportRun } from './jobs';
 import { runCheckDecisions, runGoogleToken, runRepoToken, runRecordToken, runSpec } from './runner';
 import { renewEmulator, runEmulator } from './emulators';
+import { closeHandoff, type HandoffDeps, openHandoff, pollHandoff } from './handoffs';
 import { callRunTool, listRunTools, MAX_TOOL_CALL_BYTES } from './runTools';
 import { MAX_TRANSCRIPT_BYTES, pastRuns, pastTranscript, runTranscript } from './transcripts';
 import { MAX_RESUME_STATE_BYTES, readResumeState, receiveResumeState } from './runResume';
@@ -148,6 +149,8 @@ export interface AppDeps extends Deps {
   transcribeLimiter?: NoteLimiter;
   /** People's answers for a system outside Ghostaff, read with an owner's read key (answers.ts). */
   answers?: AnswersDeps;
+  /** A run asking a person to take over its browser (handoffs.ts); off when not configured. */
+  handoffs?: HandoffDeps;
   /** Agents' avisos fired by a system outside Ghostaff, with an owner's key (outsideAvisos.ts). */
   outsideAvisos?: OutsideAvisosDeps;
   /** What happened in a system outside, for an agent's run to look at (outsideEvents.ts). */
@@ -459,6 +462,21 @@ export function createApp(deps: AppDeps) {
     c.header('Cache-Control', 'no-store');
     return c.json(await callRunTool(deps.chat, deps.chat.jobs, caller, c.req.param('id'), body));
   });
+
+  // A run asking its person to take over its browser tab, polling while they have it, and closing (handoffs.ts): as our
+  // runner's account with the run's nonce. The relay token is secret: never cached.
+  const handoffRoute = async (c: Context, call: (hand: HandoffDeps, caller: string, body: unknown) => Promise<unknown>) => {
+    const reports = deps.reports;
+    const token = bearer(c.req.header('Authorization'));
+    const caller = reports && token ? await reports.callerFromToken(token, reports.audience) : null;
+    if (!reports || !caller || !deps.chat.jobs?.runner || !deps.handoffs) return c.json({ error: 'unauthorized' }, 401);
+    const body = await c.req.json().catch(() => null);
+    c.header('Cache-Control', 'no-store');
+    return c.json(await call(deps.handoffs, caller, body));
+  };
+  app.post('/runs/:id/handoffs', (c) => handoffRoute(c, (h, caller, body) => openHandoff(deps.chat, deps.chat.jobs!, h, caller, c.req.param('id'), body)));
+  app.post('/runs/:id/handoffs/:handoff', (c) => handoffRoute(c, (h, caller, body) => pollHandoff(deps.chat, deps.chat.jobs!, h, caller, c.req.param('id'), c.req.param('handoff'), body)));
+  app.post('/runs/:id/handoffs/:handoff/close', (c) => handoffRoute(c, (h, caller, body) => closeHandoff(deps.chat, deps.chat.jobs!, h, caller, c.req.param('id'), c.req.param('handoff'), body)));
 
   // A run's own transcript, gzipped, before it reports; and an agent reading earlier runs of its organisation through
   // its run (transcripts.ts). As our runner's account, with the run's nonce: in a header for the transcript, whose body

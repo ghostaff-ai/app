@@ -165,8 +165,8 @@ describe.skipIf(!url || !key)('decisions opened in the record that wake a run of
   it('finds only an answer given in the app, already in the record (synced again or not), to a decision not asked in a chat', async () => {
     const brief = (id: string) => ({ id, question: '¿Publico la versión?', choices: ['Publicarla', 'No'], answer: { what: 'no', by: 'Ana', note: 'Mañana' }, closed: false });
     expect(await mine()).toEqual([
-      { id: ids.ready, agentId: agent, brief: brief(ids.ready) },
-      { id: ids.resynced, agentId: agent, brief: brief(ids.resynced) },
+      { id: ids.ready, agentId: agent, answeredBy: ana, brief: brief(ids.ready) },
+      { id: ids.resynced, agentId: agent, answeredBy: ana, brief: brief(ids.resynced) },
     ]);
   });
 
@@ -180,8 +180,8 @@ describe.skipIf(!url || !key)('decisions opened in the record that wake a run of
     expect(await store.claim([ids.ready])).toEqual([ids.ready]);
   });
 
-  it('keeps the run it starts under its own origin', async () => {
-    const { error } = await admin.from('agent_runs').insert({ org_id: org, agent_id: agent, origin: 'answer', brief: '[Pedí decidir: «¿Publico la versión?»; respondida: no, por Ana.]' });
+  it('keeps the run it starts under its own origin, with who answered', async () => {
+    const { error } = await admin.from('agent_runs').insert({ org_id: org, agent_id: agent, origin: 'answer', answered_by: ana, brief: '[Pedí decidir: «¿Publico la versión?»; respondida: no, por Ana.]' });
     expect(error).toBeNull();
   });
 });

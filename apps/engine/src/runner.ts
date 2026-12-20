@@ -570,6 +570,8 @@ async function launch(
   r: {
     origin: 'person' | 'schedule' | 'routine' | 'fill' | 'answer' | 'wake' | 'event';
     requestedBy: string | null;
+    /** Who answered the decisions that woke it (`answer` runs): asked for a hand-off when nobody launched the run. */
+    answeredBy?: string | null;
     threadId: string | null;
     messageId: string | null;
     routineId?: string;
@@ -942,7 +944,9 @@ export async function startAnswered(chat: ChatDeps, deps: JobDeps, store: RunWak
       claimed = await store.claim(ids);
       if (!claimed.length) continue;
       const answered = group.filter((d) => claimed.includes(d.id));
-      await launch({ ...deps, runner }, a, { origin: 'answer', requestedBy: null, threadId: null, messageId: null, brief: answeredText(answered) });
+      // requested_by stays null: it drives the fail streak (agent_ping_levels), and nobody launched this run.
+      const answeredBy = [...answered].reverse().find((d) => d.answeredBy)?.answeredBy ?? null;
+      await launch({ ...deps, runner }, a, { origin: 'answer', requestedBy: null, answeredBy, threadId: null, messageId: null, brief: answeredText(answered) });
       log.info('engine.run.answer.started', { agentId, decisionIds: claimed });
       started += 1;
     } catch (e) {
@@ -1121,6 +1125,13 @@ async function finishedRun(runner: RunnerDeps, orgId: string, run: { repo: strin
   }
 }
 
+/** What an agent with a browser is told about asking a person to take over its tab (browser-live-view). */
+export const HANDOFF_LINE =
+  'Si una página te pide iniciar sesión, un código que no puedes leer o un CAPTCHA, llama a `mcp__ghostaff__necesito_persona` con un `motivo` de una línea para la persona ' +
+  '(«Inicia sesión en Mercor para enviar tu candidatura»). Espera a que termine. Nunca escribas una contraseña. ' +
+  'Si vuelve `caducado` o `cancelado`, sigue tus instrucciones para lo que tiene que terminar una persona. ' +
+  'Tras `hecho`, la sesión sirve para el resto de esta ejecución: no vuelvas a pedirla para el mismo portal.';
+
 /** The run's prompt, in the spirit of ghostaff-ai/agents' componer_prompt. */
 export function composePrompt(p: {
   agent: RunnerAgent;
@@ -1189,6 +1200,7 @@ export function composePrompt(p: {
     collectionGuide(agent.slug),
   ];
   if (p.autonomy?.length) parts.push(p.autonomy.join('\n'));
+  if (agent.browser) parts.push(HANDOFF_LINE);
   const unread = unreadLines(agent.slug, p.unread ?? null);
   if (unread) parts.push(unread);
   const widgets = p.unread && p.unread.widgets !== 'unread' ? widgetLine(p.unread.widgets, p.now) : null;

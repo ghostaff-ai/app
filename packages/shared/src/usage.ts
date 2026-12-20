@@ -47,6 +47,8 @@ export const USAGE_SCREENS = [
   'herramientas',
   /** A programme of Escuchar (escuchar.md), since 2026-12-18. */
   'programa',
+  /** The agent's browser, live, taken over from the phone (browser-live-view.md), since 2026-12-20. */
+  'navegador',
 ] as const;
 export type UsageScreen = (typeof USAGE_SCREENS)[number];
 
@@ -145,6 +147,7 @@ const SCREEN_RULES: [RegExp, UsageScreen][] = [
   [/^\/horario\//, 'horario'],
   [/^\/autonomia\//, 'autonomia'],
   [/^\/herramientas\//, 'herramientas'],
+  [/^\/navegador\//, 'navegador'],
 ];
 
 /** The counted screen an app path is, or null for one that isn't counted (sign-in, onboarding). */

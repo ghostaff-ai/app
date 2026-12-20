@@ -20,6 +20,11 @@ case "$*" in
   "run services describe"*) echo '{"status":{"traffic":[{"revisionName":"engine-00001","percent":100},{"revisionName":"engine-00002","tag":"'"$FAKE_TAG"'","url":"https://'"$FAKE_TAG"'---engine-1.europe-west1.run.app"}]}}' ;;
   # FAKE_SECRETS: the secrets this project holds, space-separated; none by default.
   "secrets describe"*) for s in ${FAKE_SECRETS:-}; do [ "$3" = "$s" ] && exit 0; done; exit 1 ;;
+  # FAKE_JWT_VERSIONS: how many enabled versions SUPABASE_JWT_SECRET has, one line each; many fill a pipe.
+  "secrets versions list SUPABASE_JWT_SECRET"*)
+    [ -n "${FAKE_JWT_VERSIONS:-}" ] || exit 1
+    for ((i = 1; i <= FAKE_JWT_VERSIONS; i++)); do echo "projects/1002624835789/secrets/SUPABASE_JWT_SECRET/versions/$i"; done
+    exit 0 ;;
   "compute addresses describe"* | "secrets versions list"*) exit 1 ;;
   "scheduler jobs describe"*) exit 0 ;;
 esac
@@ -89,6 +94,28 @@ FAKE_SECRETS="meta-app-secret whatsapp-token whatsapp-verify-token instagram-ver
 grep -q "Instagram off: no instagram-channel-token in ghostaff-beta" "$fakes/out" || fail "channels, no token: no reason printed"
 grep "run deploy engine" "$fakes/log" | grep -q "INSTAGRAM_" && fail "channels, no token: Instagram set anyway"
 grep "run deploy engine" "$fakes/log" | grep -q "WHATSAPP_TOKEN=" || fail "channels, no token: WhatsApp dropped"
+
+# The browser's live view: on with the anon key and an enabled JWT secret, however many versions gcloud lists. A
+# check that stops reading early (grep -q) breaks gcloud's pipe, and under pipefail would turn the view off.
+tree=$(mktemp -d)
+trap 'rm -rf "$fakes" "$tree"' EXIT
+mkdir "$tree/scripts"
+cp "$root/scripts/deploy-engine.sh" "$tree/scripts/"
+printf 'source "%s/scripts/env.sh" "$@"\nexport SUPABASE_ANON_KEY=anon-key\n' "$root" >"$tree/scripts/env.sh"
+live_view() { # versions
+  : >"$fakes/log"
+  GIT_DIR="$(git -C "$root" rev-parse --absolute-git-dir)" FAKE_JWT_VERSIONS="$1" FAKE_LOG="$fakes/log" FAKE_SERVICE=1 FAKE_READY='*' \
+    FAKE_TAG="$tag" READY_TRIES=2 READY_WAIT=0 PATH="$fakes/bin:$PATH" bash "$tree/scripts/deploy-engine.sh" beta >"$fakes/out" 2>&1
+}
+for versions in 1 20000; do
+  live_view "$versions" || fail "live view, $versions version(s): exited $? ($(tail -3 "$fakes/out"))"
+  deployed=$(grep "run deploy engine" "$fakes/log" || true)
+  [[ "$deployed" == *"SUPABASE_ANON_KEY=anon-key"* && "$deployed" == *"SUPABASE_JWT_SECRET=SUPABASE_JWT_SECRET:latest"* ]] ||
+    fail "live view, $versions version(s): not turned on ($(grep 'live view' "$fakes/out" || true))"
+done
+live_view "" || fail "live view, no secret: exited $?"
+grep -q "Browser live view off" "$fakes/out" || fail "live view, no secret: no reason printed"
+grep "run deploy engine" "$fakes/log" | grep -q "SUPABASE_JWT_SECRET" && fail "live view, no secret: turned on anyway"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failure(s)" >&2
