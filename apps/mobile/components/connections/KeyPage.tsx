@@ -2,7 +2,7 @@ import { type KeyRow, keyRows, type OrgSecret, secretLabelFromName } from '@ghos
 import { decideOrgSecret, removeOrgSecret, replaceOrgSecret, storeOrgSecret } from '@ghostaff/shared/services';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { KeyLogo } from '@/components/connections/ConnectorLogo';
 import { Icon, WarningCircle } from '@/components/icons';
 import { Button, ErrorText, Field, ListRow, ListSection, Notice } from '@/components/ui';
@@ -15,6 +15,7 @@ import { keyErrorMessage, namesList } from '@/lib/keys';
 import { DESKTOP_PAGE, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePalette } from '@/lib/theme';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // One of the organisation's keys or passwords (docs/plans/ongoing/secrets-from-the-app.md), opened from
 // Conexiones › Claves: `?name=` names it; without one, a new key. The value is typed once into a secure
@@ -39,7 +40,7 @@ export default function KeyPage() {
   if (name && secrets.loaded && !agents.loading && !row) return <Notice title="Esta clave ya no está" body="La quitaron. Vuelve a Conexiones para ver las que hay." />;
 
   return (
-    <ScrollView
+    <KeyboardScroll
       className="flex-1 bg-surface"
       contentContainerClassName="px-5 pb-16"
       contentContainerStyle={desktop ? DESKTOP_PAGE : undefined}
@@ -51,7 +52,7 @@ export default function KeyPage() {
       ) : (
         <NewKey orgId={active.id} name={name ?? null} users={row?.agents.map((a) => a.name) ?? []} owner={owner} reload={secrets.reload} />
       )}
-    </ScrollView>
+    </KeyboardScroll>
   );
 }
 

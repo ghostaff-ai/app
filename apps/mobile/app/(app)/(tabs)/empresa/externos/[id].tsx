@@ -2,7 +2,7 @@ import { DEPARTMENT_NAMES, DEPARTMENTS, type Department, EXTERNAL_KIND_NAMES, ty
 import { getExternalParty, invalidExternalParty, removeExternalParty, saveExternalParty } from '@ghostaff/shared/services';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, ScrollView, Text, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import { EnvelopeSimple, LinkSimple, Phone, WarningCircle } from '@/components/icons';
 import { Button, Chip, ErrorText, Field, ListRow, ListSection, Loading, Notice, RowIcon, ScreenTitle, Segmented } from '@/components/ui';
 import { externalRefusal } from '@/lib/externalParties';
@@ -10,6 +10,7 @@ import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 import { useTabStackScreenTop } from '@/lib/tabs';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // One party of «Con quién trabajáis» (external-parties.md, decisions 4 to 6):
 // an owner adds one (`nuevo`) or changes and removes it; anyone else reads it,
@@ -108,7 +109,7 @@ export default function Externo() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-surface" contentContainerStyle={padding} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
+    <KeyboardScroll className="flex-1 bg-surface" contentContainerStyle={padding} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
       <ScreenTitle>{party ? party.name : 'Añadir'}</ScreenTitle>
       <View className="mt-5">
         <Segmented<ExternalKind>
@@ -187,7 +188,7 @@ export default function Externo() {
         </View>
       ) : null}
       {party ? <Added party={party} /> : null}
-    </ScrollView>
+    </KeyboardScroll>
   );
 }
 
@@ -207,7 +208,7 @@ function ReadOnly({ party, style }: { party: ExternalParty; style: object }) {
     party.website ? { key: 'web', icon: LinkSimple, title: party.website, url: party.website } : null,
   ].filter((x) => x !== null);
   return (
-    <ScrollView className="flex-1 bg-surface" contentContainerStyle={style} contentInsetAdjustmentBehavior="automatic">
+    <KeyboardScroll className="flex-1 bg-surface" contentContainerStyle={style} contentInsetAdjustmentBehavior="automatic">
       <ScreenTitle subtitle={[EXTERNAL_KIND_NAMES[party.kind], ...party.departments.map((d) => DEPARTMENT_NAMES[d])].join(' · ')}>{party.name}</ScreenTitle>
       <Text className="mt-4 text-base leading-[22px] text-ink">{party.role}</Text>
       {contact.length ? (
@@ -218,6 +219,6 @@ function ReadOnly({ party, style }: { party: ExternalParty; style: object }) {
         </ListSection>
       ) : null}
       <Added party={party} />
-    </ScrollView>
+    </KeyboardScroll>
   );
 }

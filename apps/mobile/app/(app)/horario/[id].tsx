@@ -3,12 +3,13 @@ import type { Agent } from '@ghostaff/shared';
 import { getAgent, setAgentSchedule } from '@ghostaff/shared/services';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { DayPicker } from '@/components/DayPicker';
 import { Button, ErrorText, Field, ListRow, ListSection, Loading, Notice, Segmented } from '@/components/ui';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { parseClock } from '@/lib/routines';
 import { supabase } from '@/lib/supabase';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // An agent's own timetable (agent-sheet.md, slice 2), opened from «Cuándo trabaja» on its screen: when it
 // works on its own, on the work its job says, with nobody asking. The same choices as a routine (some days,
@@ -95,7 +96,7 @@ export default function Horario() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16" keyboardShouldPersistTaps="handled">
+    <KeyboardScroll className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16" keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: 'Cuándo trabaja' }} />
       <Text className="mt-4 text-base text-muted">
         {agent.name} se pone solo con su trabajo a estas horas, sin que nadie se lo pida. Hora de Madrid.
@@ -188,6 +189,6 @@ export default function Horario() {
           onPress={() => router.push(`/tareas-programadas/${agent.id}`)}
         />
       </ListSection>
-    </ScrollView>
+    </KeyboardScroll>
   );
 }

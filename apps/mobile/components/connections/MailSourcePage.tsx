@@ -2,7 +2,7 @@ import { type AccountProvider, connectorFor } from '@ghostaff/shared';
 import { connectMailSource, disconnectMailSource } from '@ghostaff/shared/services';
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { CheckCircle, Icon, LockSimple, WarningCircle } from '@/components/icons';
 import { Button, ErrorText, ListRow, ListSection, Notice } from '@/components/ui';
@@ -12,6 +12,7 @@ import { CONNECTED_NOTE, investmentErrorMessage, mailboxesOf, sourceMailbox } fr
 import { DESKTOP_PAGE, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePalette } from '@/lib/theme';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // A provider read from the mails it sends to a connected mailbox (docs/plans/ongoing/personal-finance.md):
 // Conexiones › MyInvestor. It has no sign-in of its own: «Conectar» asks the engine to pick the working mailbox
@@ -103,7 +104,7 @@ export default function MailSourcePage({ provider }: { provider: AccountProvider
   };
 
   return (
-    <ScrollView
+    <KeyboardScroll
       className="flex-1 bg-surface"
       contentContainerClassName="px-5 pb-16"
       contentContainerStyle={desktop ? DESKTOP_PAGE : undefined}
@@ -186,6 +187,6 @@ export default function MailSourcePage({ provider }: { provider: AccountProvider
           </View>
         </ListSection>
       ) : null}
-    </ScrollView>
+    </KeyboardScroll>
   );
 }

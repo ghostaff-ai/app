@@ -12,6 +12,7 @@ import { useConnections } from '@/lib/hooks/useConnections';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // Everything an organisation can connect, opened from «Añadir conexión» on
 // Conexiones (Álvaro, 2026-11-22: the tab shows only what is connected). The AI
@@ -58,7 +59,7 @@ export default function AddConnection() {
   const shown = search ? sections : sections.filter((s) => filter === 'all' || s.title === filter);
 
   return (
-    <ScrollView
+    <KeyboardScroll
       className="flex-1 bg-surface"
       contentContainerClassName={desktop ? 'px-5 pb-16 pt-8' : 'pb-16'}
       contentContainerStyle={desktop ? { maxWidth: DESKTOP_CONTENT_MAX_WIDTH, width: '100%', alignSelf: 'center' } : undefined}
@@ -147,6 +148,6 @@ export default function AddConnection() {
           : null}
         {sections.length > 0 && filter !== 'ai' ? <AskForConnector searched="" asked={asked} onAsk={ask} /> : null}
       </View>
-    </ScrollView>
+    </KeyboardScroll>
   );
 }

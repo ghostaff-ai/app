@@ -2,7 +2,7 @@ import { connectorFor } from '@ghostaff/shared';
 import { disconnectLogin } from '@ghostaff/shared/services';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { TradeRepublicForm } from '@/components/connections/TradeRepublicForm';
 import { CheckCircle, Icon, LockSimple, WarningCircle } from '@/components/icons';
@@ -12,6 +12,7 @@ import { CONNECTED_NOTE, investmentErrorMessage } from '@/lib/investments';
 import { DESKTOP_PAGE, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePalette } from '@/lib/theme';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // Conexiones › Trade Republic (docs/plans/ongoing/personal-finance.md): the broker, signed in with the owner's phone
 // and PIN (TradeRepublicForm, the same form an agent's card in a chat opens). Connected, it says so and can be taken
@@ -57,7 +58,7 @@ export default function TradeRepublicPage() {
   };
 
   return (
-    <ScrollView
+    <KeyboardScroll
       className="flex-1 bg-surface"
       contentContainerClassName="px-5 pb-16"
       contentContainerStyle={desktop ? DESKTOP_PAGE : undefined}
@@ -142,6 +143,6 @@ export default function TradeRepublicPage() {
           </View>
         </ListSection>
       ) : null}
-    </ScrollView>
+    </KeyboardScroll>
   );
 }

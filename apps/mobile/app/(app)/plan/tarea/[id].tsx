@@ -2,7 +2,7 @@ import { PLAN_LIMITS, type PlanState, type PlanTaskPatch, stripMilestones } from
 import { deletePlanTask, updatePlanTask } from '@ghostaff/shared/services';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { ChatCircleDots, WarningCircle } from '@/components/icons';
 import { OwnerFace } from '@/components/plan/OwnerFace';
 import { DueCalendar, dueValue, FoldRow, MilestoneChoices, OwnerPicker } from '@/components/plan/fields';
@@ -15,6 +15,7 @@ import { DESKTOP_PAGE } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { ownerKey, ownerLook, originLine, STATE_ONE, takenUpBy, taskSignal, UNREACHABLE } from '@/lib/plan';
 import { usePalette } from '@/lib/theme';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // A task, open (roadmap.md, design 7): its state, who does it, its milestone, its day and its notes, each
 // changed where it is shown; where it came from; for an agent's task, the decisions it waits on for you, in
@@ -75,7 +76,7 @@ export default function TaskScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16 pt-2" contentContainerStyle={DESKTOP_PAGE} keyboardShouldPersistTaps="handled">
+    <KeyboardScroll className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16 pt-2" contentContainerStyle={DESKTOP_PAGE} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: '' }} />
       {milestone ? <Text className="text-footnote text-muted">{milestone.title}</Text> : null}
       <TextInput
@@ -198,6 +199,6 @@ export default function TaskScreen() {
           <Button testID="plan-task-delete" label="Borrar la tarea" variant="plain" size="small" onPress={() => setConfirming(true)} />
         )}
       </View>
-    </ScrollView>
+    </KeyboardScroll>
   );
 }

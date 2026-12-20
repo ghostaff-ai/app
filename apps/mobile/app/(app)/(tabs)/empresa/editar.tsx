@@ -1,7 +1,7 @@
 import { renameOrganization } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { Camera, ImageSquare, Trash } from '@/components/icons';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { Button, ErrorText, Field, ListRow, ListSection, Notice, RowIcon, ScreenTitle } from '@/components/ui';
@@ -11,6 +11,7 @@ import { changeOrgLogo, removeOrgLogo } from '@/lib/myPhoto';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 import { useTabStackScreenTop } from '@/lib/tabs';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // «Nombre y logo», in Empresa (Álvaro, 2026-11-28): a company's owner changes
 // its name and its logo. A logo applies as soon as it is picked; the name when
@@ -78,7 +79,7 @@ export default function EditarEmpresa() {
   };
 
   return (
-    <ScrollView
+    <KeyboardScroll
       className="flex-1 bg-surface"
       contentContainerStyle={{
         paddingHorizontal: desktop ? 40 : 20,
@@ -117,6 +118,6 @@ export default function EditarEmpresa() {
         <ListRow leading={<RowIcon icon={Camera} />} title="Hacer una foto" onPress={() => void changeLogo('camera')} />
         {active.logoPath ? <ListRow leading={<RowIcon icon={Trash} tone="danger" />} title="Quitar el logo" tone="danger" onPress={() => void removeLogo()} /> : null}
       </ListSection>
-    </ScrollView>
+    </KeyboardScroll>
   );
 }

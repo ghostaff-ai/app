@@ -1,7 +1,7 @@
 import { type AnswerKey, type AnswerKeyScope, createAnswerKey, listAgentAvisos, listAnswerKeys, revokeAnswerKey, scopeText } from '@ghostaff/shared/services';
 import { type AgentAviso, describeError } from '@ghostaff/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { CopyValueBlock } from '@/components/guide/GuideBlocks';
 import { Button, Chip, ErrorText, Field, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
 import { useAgents } from '@/lib/hooks/useAgents';
@@ -10,6 +10,7 @@ import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 import { useTabStackScreenTop } from '@/lib/tabs';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // «Claves para vuestros sistemas», from Conexiones, for owners (approvals-and-autonomy.md PR 1): a key a system of
 // the company's own reads people's answers with (GET /answers: the decisions, or one agent's tray), fires an
@@ -128,7 +129,7 @@ export default function ClavesDeLectura() {
     </>
   );
   return (
-    <ScrollView
+    <KeyboardScroll
       className="flex-1 bg-surface"
       contentContainerStyle={{
         paddingHorizontal: desktop ? 40 : 20,
@@ -181,6 +182,6 @@ export default function ClavesDeLectura() {
         </View>
       </ListSection>
       <ErrorText>{error}</ErrorText>
-    </ScrollView>
+    </KeyboardScroll>
   );
 }

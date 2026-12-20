@@ -2,7 +2,7 @@ import { PLAN_LIMITS, type PlanMilestonePatch, planMonths } from '@ghostaff/shar
 import { createPlanMilestone, updatePlanMilestone } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, Text, View } from 'react-native';
 import { CloseButton } from '@/components/CloseButton';
 import { WarningCircle } from '@/components/icons';
 import { Button, Chip, ErrorText, Field, Loading, Notice } from '@/components/ui';
@@ -12,6 +12,7 @@ import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { monthLabel, UNREACHABLE } from '@/lib/plan';
 import { useColorVars } from '@/lib/theme';
 import { DueCalendar, dueValue, FoldRow } from './fields';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // A milestone (roadmap.md, «Words»): a named goal with a month that groups tasks, the roadmap's step. New, or one
 // to change; one already there can also be closed, which takes it off the strip (its tasks stay). A milestone is
@@ -72,7 +73,7 @@ export function MilestoneForm({ id, onDone, onCancel, dialog }: { id: string | n
 
   return (
     // In a dialog it is as tall as what it holds, up to the window: it scrolls past that.
-    <ScrollView className={`bg-surface ${dialog ? 'shrink grow-0' : 'flex-1'}`} contentContainerClassName={dialog ? 'px-5 pb-5' : 'px-5 pb-16'} keyboardShouldPersistTaps="handled">
+    <KeyboardScroll className={`bg-surface ${dialog ? 'shrink grow-0' : 'flex-1'}`} contentContainerClassName={dialog ? 'px-5 pb-5' : 'px-5 pb-16'} keyboardShouldPersistTaps="handled">
       <Field testID="plan-milestone-title" label="Qué queréis conseguir" value={shownTitle} onChangeText={setTitle} maxLength={PLAN_LIMITS.milestoneTitle} placeholder="Android en la tienda" autoFocus={!existing} />
       <Text className="mt-5 text-footnote font-medium text-ink">Para qué mes</Text>
       <View accessibilityRole="radiogroup" accessibilityLabel="Para qué mes" className="mt-2 flex-row flex-wrap gap-2">
@@ -118,7 +119,7 @@ export function MilestoneForm({ id, onDone, onCancel, dialog }: { id: string | n
           <Button label="Cancelar" variant="plain" onPress={onCancel} />
         ) : null}
       </View>
-    </ScrollView>
+    </KeyboardScroll>
   );
 }
 

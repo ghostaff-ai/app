@@ -12,7 +12,7 @@ import {
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { AppState, ScrollView, Switch, Text, View } from 'react-native';
+import { AppState, Switch, Text, View } from 'react-native';
 import { LimitBars, UsageDetail } from '@/components/connections/AiUsage';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { Icon, WarningCircle } from '@/components/icons';
@@ -36,6 +36,7 @@ import { supabase } from '@/lib/supabase';
 import { DESKTOP_PAGE, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePalette } from '@/lib/theme';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // One of the organisation's AI accounts (`?id=`), or a new one of a kind (no
 // id). A key is sent once to the engine, which checks it and keeps it in the
@@ -119,7 +120,7 @@ export default function AiPage() {
   };
 
   return (
-    <ScrollView
+    <KeyboardScroll
       className="flex-1 bg-surface"
       contentContainerClassName="px-5 pb-16"
       contentContainerStyle={desktop ? DESKTOP_PAGE : undefined}
@@ -193,7 +194,7 @@ export default function AiPage() {
       ) : null}
       {!canEdit ? <Text className="mt-6 px-1 text-footnote text-muted">Solo quien es propietario de la empresa puede cambiarla.</Text> : null}
       <ErrorText>{error}</ErrorText>
-    </ScrollView>
+    </KeyboardScroll>
   );
 }
 
