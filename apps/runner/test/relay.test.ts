@@ -82,6 +82,15 @@ describe('joinRelay', () => {
     expect(f.send).toHaveBeenCalledWith({ type: 'broadcast', event: 'focus', payload: { editable: true, password: false } });
   });
 
+  it('rejects a send that was not delivered', async () => {
+    const f = fake();
+    const { link } = await join(f);
+    f.send.mockResolvedValueOnce('timed out');
+    await expect(link.send('focus', { editable: true, password: false })).rejects.toThrow(/focus.*timed out/);
+    f.send.mockResolvedValueOnce('error');
+    await expect(link.send('focus', { editable: true, password: false })).rejects.toThrow(/error/);
+  });
+
   it('reports trouble, and a rejoin is not a new link', async () => {
     const f = fake();
     const { onTrouble } = await join(f);

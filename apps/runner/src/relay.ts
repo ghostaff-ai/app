@@ -11,6 +11,7 @@ export type RelayTrouble = 'error' | 'timeout' | 'closed';
  * Task 1) would replace: the streamer and the tool only see this.
  */
 export interface RelayLink {
+  /** Resolves once the message was delivered to the channel; rejects when it was not ('timed out' or 'error'), so a caller never counts a message that never left. */
   send<E extends keyof RunnerToPhone>(event: E, payload: RunnerToPhone[E]): Promise<void>;
   on<E extends keyof PhoneToRunner>(event: E, cb: (payload: PhoneToRunner[E]) => void): void;
   close(): Promise<void>;
@@ -19,7 +20,7 @@ export interface RelayLink {
 export interface RelayChannel {
   on(type: 'broadcast', filter: { event: string }, cb: (message: { payload: unknown }) => void): RelayChannel;
   subscribe(cb: (status: string, err?: Error) => void): RelayChannel;
-  send(message: { type: 'broadcast'; event: string; payload: unknown }): Promise<string>;
+  send(message: { type: 'broadcast'; event: string; payload: unknown }): Promise<'ok' | 'timed out' | 'error'>;
   unsubscribe(): Promise<string>;
 }
 
@@ -74,7 +75,8 @@ export async function joinRelay(
 
   return {
     async send(event, payload) {
-      await channel.send({ type: 'broadcast', event, payload });
+      const result = await channel.send({ type: 'broadcast', event, payload });
+      if (result !== 'ok') throw new Error(`relay send of ${event} failed: ${result}`);
     },
     on(event, cb) {
       handlers.set(event, [...(handlers.get(event) ?? []), cb as (payload: never) => void]);
