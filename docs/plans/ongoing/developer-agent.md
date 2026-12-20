@@ -1,7 +1,7 @@
 # A developer agent: Desarrollo
 
 **Priority:** high — Ghostaff's own agents build Ghostaff, and today they run outside the platform
-**Gate:** blocked:Álvaro connects organisation Ghostaff's Claude subscription in the app (Ghostaff → Conexiones → «Claude · tu suscripción») (recheck 2026-12-16)
+**Gate:** blocked:Álvaro connects organisation Ghostaff's Claude subscription in the app (Ghostaff → Conexiones → «Claude con tu suscripción») (recheck 2026-12-16)
 **Next:** then the first night (02:00 Madrid) or a spare-credit run, and read its line in the record. Its own ghost (Álvaro's picture → Tripo) does not hold this up
 
 Álvaro's idea (2026-11-20): add a developer agent to the team.

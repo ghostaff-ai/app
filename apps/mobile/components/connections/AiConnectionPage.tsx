@@ -129,15 +129,11 @@ export default function AiPage() {
       <Stack.Screen options={{ title: connection ? aiAccountName(connection) : copy.name }} />
       <View className="items-center pt-6">
         <ConnectorLogo id={`ai-${provider}`} name={copy.name} size={72} />
-        <Text accessibilityRole="header" className="mt-4 text-center font-display text-title2 text-ink">
-          {connection?.label ?? copy.title}
-        </Text>
-        <Text className="mt-2 text-center text-base leading-[22px] text-muted">{copy.dataNote}</Text>
+        <Text className="mt-4 text-center text-base leading-[22px] text-muted">{copy.dataNote}</Text>
         {copy.limit ? <Text className="mt-2 text-center text-footnote text-muted">{copy.limit}</Text> : null}
       </View>
 
       {connection?.status === 'failing' ? <Warning text={failingText(connection.statusReason)} /> : null}
-      {copy.warning && !connection ? <Warning text={copy.warning} /> : null}
       {!connection && hasActive ? (
         <Text testID="ai-starts-off" className="mt-6 px-1 text-footnote text-muted">
           {'Se añade desactivada: tus agentes no la usan hasta que la actives.' +
@@ -489,9 +485,6 @@ function ClaudeForm({ orgId, onDone, onCancel }: { orgId: string; onDone: (made:
         <Step n={1}>Abre Anthropic y entra con la cuenta de Claude de la empresa.</Step>
         <Step n={2}>Al terminar, Anthropic te enseña un código. Cópialo, vuelve aquí y pégalo debajo.</Step>
       </ListSection>
-      <Text className="mt-2 px-1 text-footnote text-muted">
-        Puedes salir de Ghostaff para entrar en Anthropic: el inicio de sesión te espera aquí unos minutos.
-      </Text>
       <View className="mt-4">
         <Button label="Abrir Anthropic" variant="secondary" onPress={() => url && void WebBrowser.openBrowserAsync(url)} />
       </View>
