@@ -1,4 +1,4 @@
-import { Stack, type ErrorBoundaryProps } from 'expo-router';
+import { Stack, usePathname, type ErrorBoundaryProps } from 'expo-router';
 import { AvatarsProvider } from '@/lib/avatars';
 import { useRef } from 'react';
 import { View } from 'react-native';
@@ -34,9 +34,12 @@ import { usePalette } from '@/lib/theme';
 export const unstable_settings = { anchor: '(tabs)' };
 
 // A render crash once signed in stays inside the signed-in providers, so
-// «Reintentar» draws the screens again without signing anyone out.
+// «Reintentar» draws the screens again without signing anyone out. Inside them, the crash is counted for the
+// organisation on screen (CrashScreen).
 export function ErrorBoundary(props: ErrorBoundaryProps) {
-  return <CrashScreen {...props} />;
+  const org = useActiveOrg();
+  const pathname = usePathname();
+  return <CrashScreen {...props} orgId={org.active?.id ?? null} pathname={pathname} />;
 }
 
 export default function AppLayout() {

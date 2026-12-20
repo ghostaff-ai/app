@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { USAGE_EVENTS, USAGE_SCREENS, usageScreenOf, waitOf } from '../src';
+import { crashReport, USAGE_EVENTS, USAGE_SCREENS, usageScreenOf, waitOf } from '../src';
 import { trackEvent } from '../src/services';
 
 describe('the screen a path is', () => {
@@ -71,5 +71,38 @@ describe('how long a wait was', () => {
     expect(waitOf(1000)).toBe('under_3s');
     expect(waitOf(3000)).toBe('under_10s');
     expect(waitOf(10_000)).toBe('over_10s');
+  });
+});
+
+describe('a crash, as it is kept', () => {
+  const id = /^[a-z][a-z0-9_]{0,39}$/;
+
+  it('keeps the kind and the words of the first line, which the database takes', () => {
+    const r = crashReport(new TypeError("Cannot read property 'name' of undefined\n    at Message (Message.tsx:12)"));
+    expect(r).toMatchObject({ error: 'type_error', message: 'cannot_read_property_of_undefined' });
+    for (const v of Object.values(r)) expect(v).toMatch(id);
+  });
+
+  it('tells a render loop apart', () => {
+    expect(crashReport(new Error('Maximum update depth exceeded. This can happen when a component calls setState')).error).toBe('render_loop');
+  });
+
+  it('drops what could be someone\'s data: quoted text, numbers, addresses, names, accents', () => {
+    const r = crashReport(new Error('No encontramos a Pepe «Hola» en ana@example.com ni https://x.es/a 1234 año "secreto"'));
+    expect(r.message).toBe('no_encontramos_a_en_ni');
+    expect(r.message).not.toMatch(/pepe|hola|ana|example|secreto|1234|https/);
+  });
+
+  it('gives the same line the same code, and another line another', () => {
+    expect(crashReport(new Error('boom')).code).toBe(crashReport(new Error('boom')).code);
+    expect(crashReport(new Error('boom')).code).not.toBe(crashReport(new Error('bang')).code);
+    expect(crashReport(new Error('boom')).code).toMatch(id);
+  });
+
+  it('cuts at a whole word within forty characters, and says unknown for nothing', () => {
+    const r = crashReport(new Error('one two three four five six seven eight nine ten eleven'));
+    expect(r.message.length).toBeLessThanOrEqual(40);
+    expect(r.message).toBe('one_two_three_four_five_six_seven_eight');
+    expect(crashReport(null)).toMatchObject({ error: 'other', message: 'unknown' });
   });
 });
