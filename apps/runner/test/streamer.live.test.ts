@@ -7,12 +7,13 @@ import { startStreamer } from '../src/streamer';
 
 // Needs a real Chromium: skipped unless CHROMIUM_PATH points at one.
 describe.skipIf(!process.env.CHROMIUM_PATH)('streaming a real tab', () => {
-  it('a tap on a field and a text make its value what was sent', async () => {
+  it('a tap on a field and a text make its value what was sent; a password typed is emptied when it ends', async () => {
     const chromium = await launchChromium({ uid: process.getuid!(), gid: process.getgid!() }, () => {});
     const cdp = await connectCdp(chromium.cdpUrl);
     try {
       const page = `<meta name="viewport" content="width=device-width"><title>Entrar</title>
-        <input id="name" style="position:absolute;left:20px;top:40px;width:200px;height:40px">`;
+        <input id="name" style="position:absolute;left:20px;top:40px;width:200px;height:40px">
+        <input id="pass" type="password" style="position:absolute;left:20px;top:100px;width:200px;height:40px">`;
       const { targetId } = await cdp.send<{ targetId: string }>('Target.createTarget', { url: `data:text/html,${encodeURIComponent(page)}` });
       expect((await cdp.pages())[0]!.id).toBe(targetId);
       await expect(cdp.send('No.suchMethod')).rejects.toThrow(/^No\.suchMethod: /);
@@ -39,7 +40,21 @@ describe.skipIf(!process.env.CHROMIUM_PATH)('streaming a real tab', () => {
       expect(value.result.value).toBe('Hola, ñand');
       expect(await streamer.page()).toEqual({ url: expect.stringMatching(/^data:text\/html,/), title: 'Entrar' });
       expect(streamer.lastInputAt()).not.toBeNull();
+
+      link.emit('input', { kind: 'tap', x: 100, y: 120 });
+      expect((await link.next('focus')) as FocusMessage).toEqual({ editable: true, password: true });
+      link.emit('input', { kind: 'text', text: 'contraseña' });
+      link.emit('input', { kind: 'key', key: 'Tab' });
+      await link.next('focus');
+      const values = () =>
+        cdp.send<{ result: { value: string[] } }>(
+          'Runtime.evaluate',
+          { expression: '[document.getElementById("name").value, document.getElementById("pass").value]', returnByValue: true },
+          session.sessionId,
+        );
+      expect((await values()).result.value).toEqual(['Hola, ñand', 'contraseña']);
       await streamer.stop();
+      expect((await values()).result.value).toEqual(['Hola, ñand', '']);
     } finally {
       await cdp.close();
       await chromium.close();

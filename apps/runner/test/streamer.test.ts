@@ -475,6 +475,7 @@ describe('startStreamer', () => {
     const { cdp, link, streamer } = await started();
     await streamer.stop();
     expect(cdp.calls.slice(4).map((c) => [c.method, c.params, c.sessionId])).toEqual([
+      ['Runtime.evaluate', { expression: expect.stringContaining('password') }, SESSION],
       ['Page.stopScreencast', {}, SESSION],
       ['Emulation.clearDeviceMetricsOverride', {}, SESSION],
       ['Emulation.setTouchEmulationEnabled', { enabled: false }, SESSION],
@@ -491,6 +492,63 @@ describe('startStreamer', () => {
     expect(cdp.calls.length).toBe(before);
   });
 
+  it('stop empties the page’s password fields, and only those that hold something, without reading any out', async () => {
+    const { cdp, streamer } = await started();
+    await streamer.stop();
+    const clearing = cdp.methods('Runtime.evaluate')[0]!.params as { expression: string; returnByValue?: boolean };
+    expect(clearing.returnByValue).toBeUndefined();
+
+    /** Just enough of a DOM for the expression: elements, their open shadow roots and frames. */
+    class El {
+      events: string[] = [];
+      shadowRoot: Root | null = null;
+      constructor(
+        public tagName: string,
+        public type = '',
+        public value = '',
+        private frame: (() => Root) | null = null,
+      ) {}
+      get contentDocument() {
+        return this.frame?.() ?? null;
+      }
+      dispatchEvent(e: { type: string }) {
+        this.events.push(e.type);
+      }
+    }
+    class Root {
+      constructor(public all: El[]) {}
+      querySelectorAll(selector: string) {
+        return selector === 'input' ? this.all.filter((e) => e.tagName === 'INPUT') : this.all;
+      }
+    }
+    const typed = new El('INPUT', 'password', 'secreto');
+    const empty = new El('INPUT', 'password', '');
+    const email = new El('INPUT', 'email', 'ana@example.com');
+    const shadowed = new El('INPUT', 'PASSWORD', 'otro');
+    const host = new El('DIV');
+    host.shadowRoot = new Root([shadowed]);
+    const framed = new El('INPUT', 'password', 'tercero');
+    const sameOrigin = new El('IFRAME', '', '', () => new Root([framed]));
+    const crossOrigin = new El('IFRAME', '', '', () => {
+      throw new Error('SecurityError: Blocked a frame from accessing a cross-origin frame.');
+    });
+    const document = new Root([typed, empty, email, host, sameOrigin, crossOrigin]);
+    const said = new Function('document', 'Event', `return ${clearing.expression}`)(
+      document,
+      class {
+        constructor(public type: string) {}
+      },
+    );
+
+    expect(said).toBeUndefined();
+    expect([typed, shadowed, framed].map((e) => [e.value, e.events])).toEqual([
+      ['', ['input', 'change']],
+      ['', ['input', 'change']],
+      ['', ['input', 'change']],
+    ]);
+    expect([empty.events, email.value, email.events]).toEqual([[], 'ana@example.com', []]);
+  });
+
   it('stop ends even when the page never answers an input', async () => {
     const { cdp, link, streamer } = await started();
     const send = cdp.send.bind(cdp);
@@ -504,7 +562,8 @@ describe('startStreamer', () => {
     expect(done).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     await stopping;
-    expect(cdp.calls.slice(-4).map((c) => c.method)).toEqual([
+    expect(cdp.calls.slice(-5).map((c) => c.method)).toEqual([
+      'Runtime.evaluate',
       'Page.stopScreencast',
       'Emulation.clearDeviceMetricsOverride',
       'Emulation.setTouchEmulationEnabled',

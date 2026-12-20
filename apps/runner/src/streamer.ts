@@ -57,12 +57,34 @@ const FOCUS_EXPRESSION = `(() => {
   return { editable: el.isContentEditable === true, password: false };
 })()`;
 
+/**
+ * Empties every password field that still holds something, in the page, its open shadow roots and same-origin frames,
+ * before the tab goes back to the agent: what the person typed there is not the agent's to read. Nothing is read out:
+ * it returns nothing. Other fields the person filled stay as they are.
+ */
+const CLEAR_PASSWORDS_EXPRESSION = `(() => {
+  const clear = (root, depth) => {
+    if (!root || depth > 8) return;
+    for (const el of root.querySelectorAll('input')) {
+      if (String(el.type || '').toLowerCase() !== 'password' || el.value === '') continue;
+      el.value = '';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    for (const el of root.querySelectorAll('*')) {
+      if (el.shadowRoot) clear(el.shadowRoot, depth + 1);
+      if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') { try { clear(el.contentDocument, depth + 1); } catch (e) {} }
+    }
+  };
+  clear(document, 0);
+})()`;
+
 export interface Streamer {
   /** The streamed tab's URL and title now. */
   page(): Promise<{ url: string; title: string }>;
   /** When the last input the phone sent was played (by `now`), or null if none was. */
   lastInputAt(): number | null;
-  /** Ends the screencast, undoes the tab's phone emulation and detaches; stops hearing the phone. */
+  /** Empties the page's password fields, ends the screencast, undoes the tab's phone emulation and detaches; stops hearing the phone. */
   stop(): Promise<void>;
 }
 
@@ -269,6 +291,7 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
         await withinTime(queue, STOP_WAIT_MS).catch(() => {});
         const failures: unknown[] = [];
         for (const [method, params, session] of [
+          ['Runtime.evaluate', { expression: CLEAR_PASSWORDS_EXPRESSION }, sessionId],
           ['Page.stopScreencast', {}, sessionId],
           ['Emulation.clearDeviceMetricsOverride', {}, sessionId],
           ['Emulation.setTouchEmulationEnabled', { enabled: false }, sessionId],
