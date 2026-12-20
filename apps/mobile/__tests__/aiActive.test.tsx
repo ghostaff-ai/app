@@ -21,6 +21,7 @@ jest.mock('@/lib/hooks/useConnections', () => ({
   useAiUsage: () => ({ rows: [] }),
   useAiPick: () => ({ pick: 'order' }),
   useEngine: () => null,
+  useClaudeLimits: () => new Set(),
 }));
 jest.mock('@ghostaff/shared/services', () => ({ setAiConnectionForAgents: (...a: unknown[]) => mockSet(...a) }));
 

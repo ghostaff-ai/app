@@ -1,8 +1,9 @@
 import { describeError, madridMonth } from '@ghostaff/shared';
 import type { AiPick, AiUsageDay, Connection } from '@ghostaff/shared';
-import { type EngineAccess, getAiPick, listAiUsage, listConnections, setAiPick } from '@ghostaff/shared/services';
+import { type EngineAccess, getAiPick, listAiUsage, listConnections, readClaudeLimits, setAiPick } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCached } from '../cache';
+import { renewed } from '../connections';
 import { accessToken, useAuth } from '../auth/AuthContext';
 import { engineUrl } from '../env';
 import { supabase } from '../supabase';
@@ -138,4 +139,42 @@ export function useAiPick(orgId: string | null) {
     [orgId],
   );
   return { pick, error, choose };
+}
+
+/** When this app last asked the engine for each subscription's limits: once per account a while, however often the screen opens. */
+const limitsAsked = new Map<string, number>();
+const ASK_EVERY_MS = 15 * 60_000;
+
+/** Whether nobody knows where a Claude subscription's week stands: it never said, or its week started again since. */
+export const weekUnknown = (c: Connection, now = new Date()) =>
+  c.kind === 'ai' && c.provider === 'claude' && c.status !== 'failing' && (!c.limits.sevenDay || renewed(c.limits.sevenDay, now));
+
+/**
+ * Asks the engine to read the limits of every Claude subscription whose week nobody knows (a tiny call on it,
+ * claudeLimits.ts), so each gets its bar without waiting for an agent to use it, then reads the connections
+ * again. `reading` holds the ones being read. A failure leaves the account as it was: the bar is a nicety.
+ */
+export function useClaudeLimits(orgId: string | null, accounts: readonly Connection[]) {
+  const engine = useEngine();
+  const [reading, setReading] = useState<ReadonlySet<string>>(new Set());
+  const unknown = accounts.filter((a) => weekUnknown(a)).map((a) => a.id);
+  const key = unknown.join(',');
+  useEffect(() => {
+    if (!orgId || !engine || !key) return;
+    const now = Date.now();
+    const ask = key.split(',').filter((id) => now - (limitsAsked.get(id) ?? 0) >= ASK_EVERY_MS);
+    if (ask.length === 0) return;
+    for (const id of ask) limitsAsked.set(id, now);
+    let current = true;
+    setReading((r) => new Set([...r, ...ask]));
+    void Promise.all(ask.map((id) => readClaudeLimits(engine, orgId, id).then((r) => r.read, () => false))).then(async (read) => {
+      if (read.some(Boolean)) await reloadConnections();
+      if (current) setReading((r) => new Set([...r].filter((id) => !ask.includes(id))));
+    });
+    return () => {
+      current = false;
+      setReading((r) => new Set([...r].filter((id) => !ask.includes(id))));
+    };
+  }, [orgId, engine, key]);
+  return reading;
 }

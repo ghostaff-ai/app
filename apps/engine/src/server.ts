@@ -21,7 +21,8 @@ import { supabaseActionStore } from './actions';
 import { type ChannelDeps, createApp } from './app';
 import { costOf, supabaseChatStore, writerFactory } from './chatStore';
 import { previewConnectors, supabaseStore } from './connections';
-import { spawnSetupToken } from './claudeCode';
+import { runClaudePrint, spawnSetupToken } from './claudeCode';
+import { claudeLimits, supabaseLimitsStore } from './claudeLimits';
 import { CONNECTORS } from '@ghostaff/shared';
 import { listPlan } from '@ghostaff/shared/services';
 import { googleOAuth, googleTools } from './google';
@@ -696,6 +697,7 @@ const app = createApp({
     authServer: `${supabaseUrl}/auth/v1`,
   },
   claudeSignIn: { spawn: spawnSetupToken },
+  claudeLimits: claudeLimits({ store: supabaseLimitsStore(admin), vault, run: runClaudePrint }),
   voice: supabaseVoiceNoteStore(admin),
   imports: supabaseImportStore(admin),
   files: fileStore,

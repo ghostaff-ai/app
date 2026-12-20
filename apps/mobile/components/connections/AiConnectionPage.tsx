@@ -31,7 +31,7 @@ import {
 import { shortDate } from '@/lib/format';
 import { success } from '@/lib/haptics';
 import { useAgents } from '@/lib/hooks/useAgents';
-import { useAiPick, useAiUsage, useConnections, useEngine } from '@/lib/hooks/useConnections';
+import { useAiPick, useAiUsage, useClaudeLimits, useConnections, useEngine } from '@/lib/hooks/useConnections';
 import { supabase } from '@/lib/supabase';
 import { DESKTOP_PAGE, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
@@ -63,6 +63,8 @@ export default function AiPage() {
   const agents = useAgents(active?.id ?? null);
   const desktop = useIsDesktop();
   const engine = useEngine();
+  // This subscription's limits, read now if nobody knows its week.
+  const readingLimits = useClaudeLimits(active?.id ?? null, items.filter((i) => i.id === id));
   const [busy, setBusy] = useState(false);
   const [moving, setMoving] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
@@ -159,7 +161,7 @@ export default function AiPage() {
 
       {connection && canEdit ? <ForAgents connection={connection} onSaved={reload} /> : null}
       {connection && canEdit ? <NameForm connection={connection} onSaved={reload} /> : null}
-      {connection?.provider === 'claude' ? <LimitBars connection={connection} /> : null}
+      {connection?.provider === 'claude' ? <LimitBars connection={connection} reading={readingLimits.has(connection.id)} /> : null}
 
       {connection ? (
         <ListSection header="Conectada">

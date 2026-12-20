@@ -46,7 +46,9 @@ jest.mock('@/lib/hooks/useConnections', () => ({
   useAiUsage: () => ({ rows: [], reload: jest.fn() }),
   useAiPick: () => ({ pick: null, choose: jest.fn() }),
   useEngine: () => null,
+  useClaudeLimits: () => mockReading,
 }));
+let mockReading: ReadonlySet<string> = new Set();
 jest.mock('@/lib/hooks/useOrgSecrets', () => ({ useOrgSecrets: () => ({ items: mockSecrets, loaded: true, error: null, reload: jest.fn() }) }));
 jest.mock('@/lib/hooks/useExternalParties', () => ({ useExternalParties: () => ({ items: [], loaded: true }) }));
 jest.mock('@/components/SpacesMenu', () => ({ SpaceButton: () => null }));
@@ -374,10 +376,19 @@ describe('Herramientas and IA', () => {
     await open('ai');
     expect(screen.getByTestId('ai-account-a')).toHaveTextContent(/62 % de la semana · Se renueva/);
     expect(screen.getByTestId('ai-week-a')).toBeOnTheScreen();
-    expect(screen.getByTestId('ai-account-n')).toHaveTextContent(/verás su semana tras la primera respuesta/);
+    expect(screen.getByTestId('ai-account-n')).toHaveTextContent(/aún sin datos de su semana/);
     expect(screen.queryByTestId('ai-week-n')).toBeNull();
     expect(screen.getByTestId('ai-account-b')).toHaveTextContent(/2,50 \$ este mes/);
     expect(screen.queryByTestId('ai-week-b')).toBeNull();
+  });
+
+  it('says a subscription whose week nobody knows is being asked', async () => {
+    mockConnections = [conn({ id: 'n', kind: 'ai', provider: 'claude', method: 'subscription', position: 1 })];
+    mockReading = new Set(['n']);
+    await render(<Empresa />);
+    await open('ai');
+    expect(screen.getByTestId('ai-account-n')).toHaveTextContent(/consultando su semana/);
+    mockReading = new Set();
   });
 
   it('adds a tool or a key from one place', async () => {

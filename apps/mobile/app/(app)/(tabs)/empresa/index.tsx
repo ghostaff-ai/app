@@ -15,7 +15,7 @@ import { aiAccountName, failingText, toolRows, usdLabel } from '@/lib/connection
 import { selection } from '@/lib/haptics';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { useMembers } from '@/lib/hooks/useChat';
-import { useConnections, useSpendUsage } from '@/lib/hooks/useConnections';
+import { useClaudeLimits, useConnections, useSpendUsage } from '@/lib/hooks/useConnections';
 import { useExternalParties } from '@/lib/hooks/useExternalParties';
 import { useOrgSecrets } from '@/lib/hooks/useOrgSecrets';
 import { keysByService } from '@/lib/keys';
@@ -67,6 +67,8 @@ export default function Empresa() {
     }, [reloadConnections, reloadMembers, reloadAgents, reloadUsage, reloadSecrets]),
   );
   const aiAccounts = useMemo(() => connections.items.filter((i) => i.kind === 'ai'), [connections.items]);
+  // A subscription whose week nobody knows is asked now, so every account shows its bar.
+  const readingLimits = useClaudeLimits(orgId, aiAccounts);
   const keys = useMemo(() => keysByService(keyRows(secrets.items, agents.items)), [secrets.items, agents.items]);
   const tools = useMemo(
     (): Tool[] =>
@@ -85,7 +87,9 @@ export default function Empresa() {
     a.status === 'failing'
       ? failingText(a.statusReason)
       : a.provider === 'claude'
-        ? weekText(a)
+        ? readingLimits.has(a.id)
+          ? 'Suscripción · consultando su semana…'
+          : weekText(a)
         : usage.loaded
           ? `${usdLabel(monthCost.get(a.id) ?? 0)} este mes`
           : undefined;

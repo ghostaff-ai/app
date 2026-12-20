@@ -6,18 +6,19 @@ import { shortDate, whenLabel } from '@/lib/format';
 import { usePalette } from '@/lib/theme';
 
 // What one AI account used (docs/plans/ready/multiple-ai-accounts.md): a Claude
-// subscription's 5-hour and weekly limits as Claude Code last reported them,
+// subscription's 5-hour and weekly limits as Claude Code last reported them (on an
+// agent's reply, or on a tiny call the engine makes when nobody knows them, claudeLimits.ts),
 // and every account's last 30 days, per day and per agent. Costs are our
 // estimate at list price; the bill is the provider's.
 
 /** A subscription's two windows as bars, with when each starts again. */
-export function LimitBars({ connection }: { connection: Connection }) {
+export function LimitBars({ connection, reading = false }: { connection: Connection; reading?: boolean }) {
   const { fiveHour, sevenDay, readAt } = connection.limits;
   if (!fiveHour && !sevenDay)
     return (
       <ListSection header="Límites de tu plan">
         <Text className="px-4 py-3 text-base leading-[22px] text-muted">
-          Los verás aquí después de la primera respuesta de un agente con esta suscripción.
+          {reading ? 'Consultándolos con tu suscripción…' : 'Aún no sabemos cuánto llevas usado. Vuelve a mirarlo en un rato.'}
         </Text>
       </ListSection>
     );
@@ -65,7 +66,7 @@ function ThinBar({ window: w, testID }: { window: LimitWindow; testID?: string }
 /** What a subscription's week says in words, beside its bar. */
 export function weekText(connection: Connection, now = new Date()): string {
   const week = connection.limits.sevenDay;
-  if (!week) return 'Suscripción · verás su semana tras la primera respuesta';
+  if (!week) return 'Suscripción · aún sin datos de su semana';
   if (renewed(week, now)) return `Semana nueva · ${resetText(week.resetsAt!, now)}`;
   const p = percent(week);
   const used = week.status === 'rejected' ? 'Semana agotada' : p === null ? 'Dentro del límite de la semana' : `${p} % de la semana`;

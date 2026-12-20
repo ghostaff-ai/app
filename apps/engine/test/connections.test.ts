@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createApp } from '../src/app';
+import { type AppDeps, createApp } from '../src/app';
 import type { CloudIdentity } from '../src/cloudAccounts';
 import type { Checks, ConnectionRecord, Membership, Store } from '../src/connections';
 import { checkAnthropicKey, checkVertexProject } from '../src/providers';
@@ -21,7 +21,7 @@ const tenants = {
   agentGoogleAccess: async (orgId: string, agentId: string) => (orgId !== ORG ? null : agentId === OWN ? ('own' as const) : agentId === SHARED ? ('shared' as const) : null),
 };
 
-function setup(checks: Partial<Checks> = {}, cloud: Partial<typeof tenants> = tenants) {
+function setup(checks: Partial<Checks> = {}, cloud: Partial<typeof tenants> & Pick<AppDeps, 'claudeLimits'> = tenants) {
   const members: Record<string, Membership> = {
     [`${ORG}/${ANA}`]: { role: 'owner', displayName: 'Ana' },
     [`${ORG}/${BEA}`]: { role: 'member', displayName: 'Bea' },
@@ -259,5 +259,27 @@ describe('provider checks', () => {
     expect(await checkVertexProject('p-ai-123', async () => ({ status: 200, data: { permissions: ['aiplatform.endpoints.predict'] } }))).toEqual({ ok: true });
     expect(await checkVertexProject('p-ai-123', async () => ({ status: 200, data: {} }))).toMatchObject({ ok: false, reason: 'no_access' });
     expect(await checkVertexProject('p-ai-123', async () => ({ status: 403, data: {} }))).toMatchObject({ ok: false, reason: 'no_access' });
+  });
+});
+
+describe('reading a Claude subscription’s limits from Empresa', () => {
+  const SUB = '40000000-0000-4000-8000-000000000001';
+  it('any member of the organisation asks; nobody else does, and only by an id', async () => {
+    const asked: string[] = [];
+    const { call } = setup({}, { claudeLimits: async (orgId, id) => (asked.push(`${orgId}/${id}`), { readAt: '2026-11-14T10:00:00Z' }) });
+    const res = await call(BEA, 'POST', `/connections/ai/${SUB}/limits`, { orgId: ORG });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ read: true });
+    expect(asked).toEqual([`${ORG}/${SUB}`]);
+    expect((await call(CARLA, 'POST', `/connections/ai/${SUB}/limits`, { orgId: ORG })).status).toBe(403);
+    expect((await call(ANA, 'POST', '/connections/ai/claude/limits', { orgId: ORG })).status).toBe(400);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('says when nothing was read, and when the engine cannot ask', async () => {
+    const none = setup({}, { claudeLimits: async () => null });
+    expect(await (await none.call(ANA, 'POST', `/connections/ai/${SUB}/limits`, { orgId: ORG })).json()).toEqual({ read: false });
+    const off = setup({}, {});
+    expect((await off.call(ANA, 'POST', `/connections/ai/${SUB}/limits`, { orgId: ORG })).status).toBe(503);
   });
 });
