@@ -117,6 +117,8 @@ export default function AppLayout() {
         <Stack.Screen name="herramientas/[id]" options={{ title: 'Herramientas' }} />
         <Stack.Screen name="conversacion/[id]" options={{ title: '' }} />
         <Stack.Screen name="chat/[agent]" options={{ title: '' }} />
+        {/* The agent's browser, live: the page fills the screen under its own bar (browser-live-view.md). */}
+        <Stack.Screen name="navegador/[handoff]" options={{ title: 'Navegador', headerShown: false }} />
         <Stack.Screen name="general" options={{ title: 'General' }} />
         <Stack.Screen name="archivos" options={{ title: 'Archivos' }} />
         <Stack.Screen name="info" options={{ title: 'Info. del chat' }} />
