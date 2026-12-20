@@ -46,3 +46,36 @@ export function mcpServersConfig(account: LocalServer | null, browser: { outputD
     },
   });
 }
+
+/** How long the run's end waits for its own DevTools connection to close before it stops Chromium anyway. */
+const CDP_CLOSE_WAIT_MS = 2_000;
+
+/**
+ * Ends the run's browser, once Claude Code is done with it: a hand-off still open (closed at the engine), the runner's
+ * DevTools connection, the gate, then Chromium and its profile. A step that fails or hangs is reported and skips none
+ * after it: a connection that never closes must not keep Chromium, and the agent's profile, alive.
+ */
+export async function closeBrowser(
+  browser: {
+    handoff: { close(): Promise<void> } | null;
+    cdp: { close(): Promise<void> } | null;
+    gate: { close(): void } | null;
+    chromium: { close(): Promise<void> } | null;
+  },
+  onError: (what: string, e: unknown) => void,
+): Promise<void> {
+  const failed = (what: string) => (e: unknown) => onError(what, e);
+  await browser.handoff?.close().catch(failed('hand-off not closed'));
+  if (browser.cdp) await within(browser.cdp.close(), CDP_CLOSE_WAIT_MS, 'closing the DevTools connection').catch(failed('devtools not closed'));
+  browser.gate?.close();
+  await browser.chromium?.close().catch(failed('chromium not closed'));
+}
+
+/** `work`, or a rejection naming `what` once `ms` have passed without it settling. */
+function within<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what}: no answer within ${ms} ms`)), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}

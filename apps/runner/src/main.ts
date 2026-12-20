@@ -31,7 +31,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { gzipSync } from 'node:zlib';
 import { fileSaver, MCP_SERVER_NAME, serveAccountTools } from './accountTools';
-import { BROWSER_SERVER_NAME, mcpServersConfig } from './browser';
+import { BROWSER_SERVER_NAME, closeBrowser, mcpServersConfig } from './browser';
 import { connectCdp } from './cdp';
 import { launchChromium } from './chromium';
 import { type ClaudeProxy, serveClaudeProxy, serveKeyProxy } from './claudeProxy';
@@ -472,14 +472,8 @@ async function main(): Promise<number> {
     : null;
   /** Ends a hand-off still open (at the engine, before the report), then the browser and its profile. Once. */
   let browserClosed: Promise<void> | null = null;
-  const closeBrowser = () =>
-    (browserClosed ??= (async () => {
-      const failed = (what: string) => (e: unknown) => console.error(what, crashText(e, secrets));
-      await handoff?.close().catch(failed('hand-off not closed'));
-      await cdp?.close().catch(failed('devtools not closed'));
-      gate?.close();
-      await chromium?.close().catch(failed('chromium not closed'));
-    })());
+  const endBrowser = () =>
+    (browserClosed ??= closeBrowser({ handoff, cdp, gate, chromium }, (what, e) => console.error(what, crashText(e, secrets))));
   // The connected accounts' tools, asked of the engine with this run's nonce (accountTools.ts), and the runner's own
   // (`necesito_persona`). Their config is in a folder of root's the agent can read, not change: a run with neither, or
   // whose list failed and that has no browser, has none.
@@ -663,7 +657,7 @@ async function main(): Promise<number> {
     }
     // Claude Code is done with the browser: a hand-off still open is closed now, while the engine still takes the
     // run's calls, and Chromium goes before anything reads what the agent left.
-    await closeBrowser();
+    await endBrowser();
     // Only the ones someone will see count as opened.
     const unseen = new Set((await wrongDecisions(ownNewDecisionFiles(decisionFiles(decisions), before, spec.slug))).map((w) => w.name));
     const opened = newDecisions(
@@ -746,7 +740,7 @@ async function main(): Promise<number> {
     });
     return ok && !pushNote ? 0 : 1;
   } finally {
-    await closeBrowser();
+    await endBrowser();
     ai.close();
     tokens.close();
     google?.close();
