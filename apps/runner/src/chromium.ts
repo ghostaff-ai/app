@@ -47,13 +47,16 @@ export async function launchChromium(ids: { uid: number; gid: number }, onExit: 
     env: { PATH: process.env.PATH ?? '', HOME: profileDir },
   });
   let closing = false;
+  // A failed spawn (ENOENT, EPERM on the uid/gid switch) emits 'error' and never 'exit'.
+  const spawnFailed = new Promise<never>((_, reject) => child.once('error', reject));
+  spawnFailed.catch(() => {});
   const exited = new Promise<number | null>((resolve) => child.once('exit', (code) => resolve(code)));
   void exited.then((code) => {
     if (!closing) onExit(code);
   });
   const close = async () => {
     closing = true;
-    if (child.exitCode === null && child.signalCode === null) {
+    if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
       child.kill('SIGKILL');
       await exited;
     }
@@ -63,6 +66,7 @@ export async function launchChromium(ids: { uid: number; gid: number }, onExit: 
   try {
     const port = await Promise.race([
       readDevToolsPort(profileDir),
+      spawnFailed,
       exited.then((code) => {
         throw new Error(`chromium exited (${code}) before it was ready`);
       }),
