@@ -8,8 +8,9 @@
       "object": "a small cone-shaped party hat with a little pompom on its tip and an elastic band at its base",
       "why": "Marketing on launch day, or any agent when a goal is reached",
       "how": "perch",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 1
     },
     {
       "id": "visor",
@@ -18,8 +19,9 @@
       "object": "a classic translucent green accountant's eyeshade visor on a headband",
       "why": "Finanzas, the old-school bookkeeper",
       "how": "cap",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 1
     },
     {
       "id": "crown",
@@ -28,8 +30,9 @@
       "object": "a small rounded golden crown with five soft points and three round gems",
       "why": "Dirección, the boss of the team",
       "how": "cap",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 1
     },
     {
       "id": "hard-hat",
@@ -38,8 +41,9 @@
       "object": "a yellow construction hard hat with a short front brim and a ridge on top",
       "why": "Operaciones or whoever is building something",
       "how": "cap",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 1
     },
     {
       "id": "propeller-cap",
@@ -48,8 +52,9 @@
       "object": "a striped propeller beanie cap with a small three-blade propeller on top",
       "why": "I+D and ideas people, the playful one",
       "how": "cap",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 2
     },
     {
       "id": "mortarboard",
@@ -58,8 +63,9 @@
       "object": "a graduation mortarboard cap with a square flat top and a tassel hanging to one side",
       "why": "Incorporación and training, or a new agent's first day",
       "how": "cap",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 2
     },
     {
       "id": "top-hat",
@@ -68,8 +74,9 @@
       "object": "a short rounded top hat with a ribbon band",
       "why": "Dirección at a formal event, or a magician of a salesperson",
       "how": "cap",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 1
     },
     {
       "id": "headset",
@@ -78,8 +85,9 @@
       "object": "a call-centre headset: a thin headband with one ear cushion and a small curved microphone arm",
       "why": "Atención al cliente and Ventas, always on a call",
       "how": "ears",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 2
     },
     {
       "id": "bow-tie",
@@ -88,8 +96,9 @@
       "object": "a puffy bow tie on a thin band that goes round the neck",
       "why": "Dirección, or anyone on a big day",
       "how": "wear",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 1
     },
     {
       "id": "medal",
@@ -98,8 +107,9 @@
       "object": "a round gold medal hanging from a ribbon loop, with a star embossed on it and no text",
       "why": "the agent of the month: a goal reached, a streak kept",
       "how": "put",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 1
     },
     {
       "id": "camera",
@@ -108,8 +118,9 @@
       "object": "a small rounded retro photo camera hanging from a strap loop",
       "why": "Redes and Marketing, always taking content",
       "how": "put",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 1
     },
     {
       "id": "lei",
@@ -138,8 +149,9 @@
       "object": "a short necklace of large round pearls forming a loop",
       "why": "Dirección or Legal, elegant",
       "how": "wear",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 1
     },
     {
       "id": "bandana",
@@ -158,8 +170,9 @@
       "object": "a pair of round reading glasses hanging from a thin chain loop",
       "why": "Legal and Finanzas, reading the small print",
       "how": "put",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 2
     },
     {
       "id": "waistcoat",
@@ -168,8 +181,9 @@
       "object": "a sleeveless suit waistcoat with a V neckline and four round buttons, open shoulders",
       "why": "Dirección and Finanzas, smart but not stiff",
       "how": "wear",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 2
     },
     {
       "id": "hoodie",
@@ -188,8 +202,9 @@
       "object": "a short superhero cape tied at the neck, flowing down the back",
       "why": "the agent who saved the day",
       "how": "wear",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 2
     },
     {
       "id": "apron",
@@ -198,8 +213,9 @@
       "object": "a bib apron with a neck loop, waist ties and a front pocket",
       "why": "Operaciones and anyone hands-on; a café or shop's agent",
       "how": "wear",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 2
     },
     {
       "id": "tool-belt",
@@ -218,8 +234,9 @@
       "object": "a small rounded backpack with two shoulder straps and a front pocket, seen from the back three-quarters",
       "why": "Incorporación and the new agent arriving",
       "how": "wear",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 2
     },
     {
       "id": "sash",
@@ -228,8 +245,9 @@
       "object": "a satin sash worn across the body from shoulder to hip, with a round prize rosette pinned on it, no text",
       "why": "the winner of the week",
       "how": "wear",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 1
     },
     {
       "id": "lab-coat",
@@ -238,8 +256,9 @@
       "object": "a short white lab coat with lapels, open front and a breast pocket with a pen",
       "why": "I+D and Datos, the analyst",
       "how": "wear",
-      "status": "suggested",
-      "from": "agent"
+      "status": "picked",
+      "from": "agent",
+      "picture": 1
     },
     {
       "id": "lightbulb",
@@ -248,8 +267,9 @@
       "object": "A chunky, opaque yellow stylized lightbulb with a silver metallic screw base.",
       "why": "Perfect for I+D or creative marketing agents who always have bright ideas.",
       "how": "perch",
-      "status": "suggested",
-      "from": "gemini"
+      "status": "picked",
+      "from": "gemini",
+      "picture": 1
     },
     {
       "id": "sprout",
@@ -258,8 +278,9 @@
       "object": "A small, vibrant green plant sprout with two leaves and a tiny clump of brown soil at its base.",
       "why": "Ideal for new hires in Onboarding or HR managers cultivating team growth.",
       "how": "perch",
-      "status": "suggested",
-      "from": "gemini"
+      "status": "picked",
+      "from": "gemini",
+      "picture": 1
     },
     {
       "id": "coffee-mug",
@@ -268,8 +289,9 @@
       "object": "A tiny, chunky ceramic red coffee mug filled with dark coffee, balanced perfectly.",
       "why": "For the tired customer support or operations agent fueled by pure caffeine.",
       "how": "perch",
-      "status": "suggested",
-      "from": "gemini"
+      "status": "picked",
+      "from": "gemini",
+      "picture": 1
     },
     {
       "id": "stethoscope",
@@ -278,8 +300,9 @@
       "object": "A simplified red medical stethoscope shaped to wrap around a neck.",
       "why": "Perfect for customer support agents diagnosing client problems.",
       "how": "wear",
-      "status": "suggested",
-      "from": "gemini"
+      "status": "picked",
+      "from": "gemini",
+      "picture": 1
     },
     {
       "id": "binoculars",
@@ -298,8 +321,9 @@
       "object": "A thick U-shaped travel neck pillow in solid bright blue.",
       "why": "For the hardworking support agents or developers working long night shifts.",
       "how": "wear",
-      "status": "suggested",
-      "from": "gemini"
+      "status": "picked",
+      "from": "gemini",
+      "picture": 1
     },
     {
       "id": "swim-ring",
@@ -328,8 +352,9 @@
       "object": "A pair of thick red elastic suspenders with metallic silver clips.",
       "why": "Suits the Finance and Legal departments looking for that classic Wall Street executive aesthetic.",
       "how": "wear",
-      "status": "suggested",
-      "from": "gemini"
+      "status": "picked",
+      "from": "gemini",
+      "picture": 1
     }
   ]
 }
