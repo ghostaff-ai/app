@@ -482,7 +482,7 @@ async function main(): Promise<number> {
     if (emulator) secrets.push(emulator.token);
     chmodSync(mcpDir, 0o711);
     mcpConfigPath = join(mcpDir, 'mcp.json');
-    writeFileSync(mcpConfigPath, mcpServersConfig(accountTools, browserDir, emulator), { mode: 0o640 });
+    writeFileSync(mcpConfigPath, mcpServersConfig(accountTools, null /* Task 9: { outputDir: browserDir, cdpUrl, gateUrl } */, emulator), { mode: 0o640 });
     chownSync(mcpConfigPath, 0, ids.gid);
     chmodSync(mcpConfigPath, 0o640);
   }
