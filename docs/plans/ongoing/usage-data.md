@@ -49,6 +49,11 @@ Production's Supabase was found paused on 2026-12-09: the prod dataset stays emp
 - [x] **PR 4, widgets and waits** (Álvaro, 2026-12-17). Four events (`widgets_viewed`, `widget_answered`, `widget_asked`,
   `widget_moved`) through `apps/mobile/lib/usage.ts`, and in the daily counts those, `decisions_waiting` at the day's end
   and `decision_wait_days_median`. Days, not hours: the record says the day a decision was opened.
+- [x] **Crashes** (2026-12-20, after a crash in Dirección's chat whose error was lost). `screen_crashed` when a
+  signed-in screen shows «Algo ha fallado»: the screen, the error's kind, its first line as a slug with anything that
+  could be data dropped, and a code (a hash of that line) that the crash screen also shows (`crashReport` in
+  `usage.ts`, `components/CrashScreen.tsx`). Still identifiers only: `track_event` is unchanged. Read on the beta with
+  `bash scripts/db-admin.sh beta GET '/rest/v1/product_events?select=org_id,attrs,at&name=eq.screen_crashed&order=at.desc'`.
 
 ## Later
 

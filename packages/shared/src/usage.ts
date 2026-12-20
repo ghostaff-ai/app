@@ -64,6 +64,16 @@ export function waitOf(ms: number): Exclude<UsageWait, 'left'> {
   return ms < 300 ? 'under_300ms' : ms < 1000 ? 'under_1s' : ms < 3000 ? 'under_3s' : ms < 10_000 ? 'under_10s' : 'over_10s';
 }
 
+/** What kind of error made a screen fail to draw (crashReport). */
+export const CRASH_ERRORS = ['type_error', 'reference_error', 'range_error', 'syntax_error', 'render_loop', 'error', 'other'] as const;
+export type CrashError = (typeof CRASH_ERRORS)[number];
+
+/**
+ * An attribute whose value the app derives itself (crashReport), rather than one picked from a list: still a short
+ * lowercase identifier the database checks, never what anyone wrote.
+ */
+const DERIVED: readonly string[] = [];
+
 /**
  * Every event the app may record, with the attributes each carries and the values each may take, and since when it is
  * counted: before that day there is no data, which is not the same as nobody doing it. The database takes a `*_viewed`
@@ -92,6 +102,11 @@ export const USAGE_EVENTS = {
   screen_waited: { screen: USAGE_SCREENS, wait: USAGE_WAITS },
   /** The app opened on a signed-in person's screens, this long after it started. */
   app_opened: { wait: USAGE_WAITS },
+  /**
+   * Since 2026-12-20. A screen failed to draw and showed «Algo ha fallado» (CrashScreen): where, what kind of error,
+   * its first line as a redacted slug and a code of that line, the one shown on the screen (crashReport).
+   */
+  screen_crashed: { screen: [...USAGE_SCREENS, 'other'], error: CRASH_ERRORS, message: DERIVED, code: DERIVED },
 } as const satisfies Record<string, Record<string, readonly string[]>>;
 export type UsageEvent = keyof typeof USAGE_EVENTS;
 /** The attributes an event carries. */
@@ -155,4 +170,59 @@ export function usageScreenOf(pathname: string): UsageScreen | null {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
   for (const [rule, screen] of SCREEN_RULES) if (rule.test(path)) return screen;
   return null;
+}
+
+/** What a crash records and shows: its kind, its first line made safe to keep, and a code to tell it by. */
+export interface CrashReport {
+  error: CrashError;
+  /** The message's first line with anything that could be data dropped: quoted text, numbers, addresses, names. */
+  message: string;
+  /** A hash of the first line, as written: the same error gives the same code, on the screen and in the event. */
+  code: string;
+}
+
+const ERROR_KINDS: Record<string, CrashError> = {
+  TypeError: 'type_error',
+  ReferenceError: 'reference_error',
+  RangeError: 'range_error',
+  SyntaxError: 'syntax_error',
+  Error: 'error',
+};
+
+/** 32-bit FNV-1a: short, stable, enough to tell a handful of crashes apart. */
+function fnv1a(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+/**
+ * A crash, as the usage data may keep it (usage-data.md: what happened, never what anyone wrote). The message keeps
+ * only plain lowercase-able words: quoted text, anything with a digit, an @, a slash, a colon or a dot inside, words
+ * with letters beyond a–z, and capitalised words after the first (likely a name) are dropped. The full line is in
+ * the code only, as a hash.
+ */
+export function crashReport(e: unknown): CrashReport {
+  const name = e instanceof Error ? e.name : '';
+  const raw = e instanceof Error ? e.message : typeof e === 'string' ? e : '';
+  const line = (raw.split('\n')[0] ?? '').trim();
+  const error: CrashError = /maximum update depth/i.test(line) ? 'render_loop' : (ERROR_KINDS[name] ?? (e instanceof Error ? 'error' : 'other'));
+  const words = line
+    .replace(/'[^']*'|"[^"]*"|`[^`]*`|«[^»]*»|“[^”]*”|‘[^’]*’/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.replace(/^[(\[]+|[)\],;:!?.]+$/g, ''))
+    .filter((w, i) => /^[A-Za-z]+$/.test(w) && (i === 0 || !/^[A-Z]/.test(w)))
+    .map((w) => w.toLowerCase());
+  // Whole words only, within the database's 40 characters.
+  let slug = '';
+  for (const w of words) {
+    const next = slug ? `${slug}_${w}` : w;
+    if (next.length > 40) break;
+    slug = next;
+  }
+  return { error, message: slug || 'unknown', code: `e${fnv1a(`${name}: ${line}`).toString(36)}` };
 }

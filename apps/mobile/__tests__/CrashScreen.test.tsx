@@ -5,7 +5,11 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Try } from 'expo-router/build/views/Try';
 import { Text } from 'react-native';
+import { crashReport } from '@ghostaff/shared';
 import { CrashScreen } from '@/components/CrashScreen';
+
+const mockCount = jest.fn();
+jest.mock('@/lib/usage', () => ({ count: (...a: unknown[]) => mockCount(...a) }));
 
 let mockShouldThrow = true;
 function Flaky() {
@@ -16,6 +20,7 @@ function Flaky() {
 let consoleError: jest.SpyInstance;
 beforeEach(() => {
   mockShouldThrow = true;
+  mockCount.mockClear();
   // React logs the caught error too; keep the test output quiet.
   consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -43,5 +48,26 @@ describe('CrashScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByText('La pantalla')).toBeTruthy();
     expect(screen.queryByText('Algo ha fallado')).toBeNull();
+  });
+
+  it('counts the crash for the organisation, where and what kind, and shows the code it counted', async () => {
+    const SignedIn = (props: Parameters<typeof CrashScreen>[0]) => <CrashScreen {...props} orgId="org-1" pathname="/chat/agent-1" />;
+    await render(
+      <Try catch={SignedIn}>
+        <Flaky />
+      </Try>,
+    );
+    const { code } = crashReport(new Error('boom'));
+    expect(mockCount).toHaveBeenCalledWith('org-1', 'screen_crashed', { screen: 'chat', error: 'error', message: 'boom', code });
+    expect(screen.getByTestId('crash-code')).toHaveTextContent(`Código ${code}`);
+  });
+
+  it('counts nothing before sign-in, with no organisation to count it for', async () => {
+    await render(
+      <Try catch={CrashScreen}>
+        <Flaky />
+      </Try>,
+    );
+    expect(mockCount).not.toHaveBeenCalled();
   });
 });
