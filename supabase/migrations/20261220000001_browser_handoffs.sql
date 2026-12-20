@@ -5,8 +5,9 @@
 --   control from joining, extended while the person is active, and never past 30 from joining. At most 6 per run, one
 --   open at a time.
 -- - Who is asked: whoever launched the run, else whoever answered the decisions that woke it (agent_runs.answered_by,
---   new here), else the person the agent answers to. Never the owners in their place (Jaime, 2026-12-15). Nobody, or
---   their night (22:00 to 08:00 on their phone), and it is refused: no row, no card, no push.
+--   new here), else the person the agent answers to (agent_person: a helper's is its boss's). Never the owners in their
+--   place (Jaime, 2026-12-15). Nobody, or their night (22:00 to 08:00 on their phone), and it is refused: no row, no
+--   card, no push.
 -- - The card: an informing message in the agent's chat with a `navegador` part, kept in step with the row; the push
 --   goes to that person only, at once.
 -- - The relay: a private Realtime broadcast channel `handoff:<id>` that only the hand-off's person (signed in) and the
@@ -203,14 +204,16 @@ begin
   end if;
 
   chat := public.agent_chat(a.id);
-  person := coalesce(r.requested_by, r.answered_by, a.reports_to);
+  person := coalesce(r.requested_by, r.answered_by, public.agent_person(a.id));
   if person is null or public.thread_level_for(chat, person) = 'none' then
     return jsonb_build_object('refused', 'nobody');
   end if;
   if public.in_quiet_hours(person) then
     return jsonb_build_object('refused', 'quiet_hours');
   end if;
-  if r.deadline_at < now() + interval '41 minutes' then
+  -- deadline_at is the job's own timeout plus the engine's margin for a late start (DEADLINE_MARGIN_SECONDS in
+  -- apps/engine/src/runner.ts, 15 minutes): the job itself stops that much earlier.
+  if r.deadline_at - interval '15 minutes' < now() + interval '41 minutes' then
     return jsonb_build_object('refused', 'no_time');
   end if;
   if (select count(*) from public.browser_handoffs x where x.run_id = r.id) >= 6 then

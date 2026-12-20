@@ -1,7 +1,7 @@
 -- A person takes the agent's browser (20261220000001_browser_handoffs.sql): who is asked and when, the card and the
 -- push, joining and ending, the deadlines, the tick, and who may hear the hand-off's Realtime channel.
 begin;
-select plan(71);
+select plan(72);
 
 -- The hour it is somewhere right now, so «day» and «night» hold whenever the test runs.
 create function pg_temp.zone_at(local_hour integer) returns text language sql stable as $$
@@ -27,12 +27,16 @@ insert into public.memberships (org_id, user_id, role, display_name) values
   ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000f', 'member', 'Fede'),
   ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000010', 'member', 'Gema'),
   ('10000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000000c', 'owner', 'Carla');
--- Empleo has a browser and answers to Dani, who therefore follows it; Nadie answers to nobody; Mesa has no browser.
+-- Empleo has a browser and answers to Dani, who therefore follows it; Nadie answers to nobody; Mesa has no browser;
+-- Ayudante is Empleo's helper, with no person of its own.
 insert into public.agents (id, org_id, name, ghost, department, member_default, browser, reports_to) values
   ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Empleo', 'base', 'direccion', 'talk', true,
    '00000000-0000-0000-0000-00000000000d'),
   ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'Nadie', 'base', 'direccion', 'talk', true, null),
   ('20000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', 'Mesa', 'base', 'direccion', 'talk', false, null);
+insert into public.agents (id, org_id, name, ghost, department, member_default, browser, reports_to_agent) values
+  ('20000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000001', 'Ayudante', 'base', 'direccion', 'talk', true,
+   '20000000-0000-0000-0000-000000000001');
 -- Everyone's phone is at noon, but Fede's, at three in the morning. Hugo's says a zone that doesn't exist.
 insert into public.device_tokens (token, user_id, platform, bundle_id, time_zone) values
   ('token-ana', '00000000-0000-0000-0000-00000000000a', 'android', 'ai.ghostaff', pg_temp.zone_at(12)),
@@ -57,13 +61,17 @@ insert into public.agent_runs (id, org_id, agent_id, origin, requested_by, answe
    null, null, null),
   ('50000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'person',
    '00000000-0000-0000-0000-00000000000f', null, null),
+  -- 55 minutes of deadline_at are 40 of the job's own timeout (deadline_at carries DEADLINE_MARGIN_SECONDS, 15 more).
   ('50000000-0000-0000-0000-000000000006', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'schedule',
-   null, null, now() + interval '30 minutes'),
+   null, null, now() + interval '55 minutes'),
   ('50000000-0000-0000-0000-000000000007', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000003', 'person',
    '00000000-0000-0000-0000-00000000000b', null, null),
   -- Someone of another organisation, as if the row said so.
   ('50000000-0000-0000-0000-000000000008', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'person',
    '00000000-0000-0000-0000-00000000000c', null, null),
+  -- The helper's timetable.
+  ('50000000-0000-0000-0000-000000000009', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000004', 'schedule',
+   null, null, null),
   ('50000000-0000-0000-0000-000000000010', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'person',
    '00000000-0000-0000-0000-00000000000b', null, null),
   ('50000000-0000-0000-0000-000000000011', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'person',
@@ -134,6 +142,7 @@ insert into ids (what, answer) values
   ('r6', public.open_browser_handoff('50000000-0000-0000-0000-000000000006', 'Inicia sesión', null)),
   ('r7', public.open_browser_handoff('50000000-0000-0000-0000-000000000007', 'Inicia sesión', null)),
   ('r8', public.open_browser_handoff('50000000-0000-0000-0000-000000000008', 'Inicia sesión', null)),
+  ('r9', public.open_browser_handoff('50000000-0000-0000-0000-000000000009', 'Inicia sesión', null)),
   ('r1-again', public.open_browser_handoff('50000000-0000-0000-0000-000000000001', 'Otra vez', null));
 reset role;
 
@@ -141,6 +150,8 @@ select is((select person_id from public.browser_handoffs where id = (select id f
   '00000000-0000-0000-0000-000000000010'::uuid, 'without one, whoever answered the decisions that woke it');
 select is((select person_id from public.browser_handoffs where id = (select id from ids where what = 'r3')),
   '00000000-0000-0000-0000-00000000000d'::uuid, 'with neither, the person the agent answers to');
+select is((select person_id from public.browser_handoffs where id = (select id from ids where what = 'r9')),
+  '00000000-0000-0000-0000-00000000000d'::uuid, '... for a helper, the person at the top of its chain');
 select is((select answer from ids where what = 'r4'), '{"refused": "nobody"}'::jsonb, 'with nobody to ask, it is refused');
 select is((select answer from ids where what = 'r8'), '{"refused": "nobody"}'::jsonb, '... as when that person is not in the organisation');
 select is(
@@ -162,13 +173,13 @@ select results_eq(
             public.in_quiet_hours('00000000-0000-0000-0000-000000000011', '2026-12-19 23:00 Europe/Madrid') $$,
   $$ values (true, false, true) $$,
   'without a phone, or with a zone that does not exist, it is Madrid''s time');
-select is((select answer from ids where what = 'r6'), '{"refused": "no_time"}'::jsonb, 'with under 41 minutes left in the run, it is refused');
+select is((select answer from ids where what = 'r6'), '{"refused": "no_time"}'::jsonb, 'with under 41 minutes left of the job''s own timeout (deadline_at less its 15 of margin), it is refused');
 select is((select answer from ids where what = 'r7'), '{"refused": "no_browser"}'::jsonb, 'an agent without a browser asks nobody');
 select is((select answer from ids where what = 'r1-again'), '{"refused": "one_open"}'::jsonb, 'one at a time in a run');
 select results_eq(
   $$ select (select count(*)::int from public.browser_handoffs), (select count(*)::int from public.messages),
             (select count(*)::int from public.push_outbox where user_id in ('00000000-0000-0000-0000-00000000000f', '00000000-0000-0000-0000-00000000000c')) $$,
-  $$ values (3, 3, 0) $$,
+  $$ values (4, 4, 0) $$,
   'what is refused leaves no hand-off, no card and no push');
 
 select throws_ok($$ select public.open_browser_handoff('50000000-0000-0000-0000-000000000010', '  ', null) $$, '22023', null, 'a reason is required');
