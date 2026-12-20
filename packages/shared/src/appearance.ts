@@ -35,6 +35,13 @@ export const partsOfSlot = (slot: AppearanceSlot): AppearancePart[] =>
   (Object.keys(APPEARANCE_PARTS) as AppearancePart[]).filter((p) => APPEARANCE_PARTS[p].slot === slot);
 
 /**
+ * A part in the «chest» slot that lived one day (2026-12-20): only the badge or the pocket was ever there, and each
+ * now has its own slot (neck, body). Stored looks, old builds and saved «Deshacer» inputs may still name it; the
+ * database's set_agent_appearance takes the same two.
+ */
+export const chestPart = (v: unknown): 'badge' | 'pocket' | null => (v === 'badge' || v === 'pocket' ? v : null);
+
+/**
  * agents.appearance as stored, read tolerantly: null (or anything that is not an object) is no appearance, so the
  * agent is drawn as its own ghost, as before. A slot or part this build doesn't know, or a part in the wrong slot,
  * is left off, so a newer app's parts never break an older one.
@@ -48,9 +55,8 @@ export function appearanceFrom(raw: unknown): AgentAppearance | null {
       const part = (stored as Record<string, unknown>)[slot];
       if (isAppearancePart(part) && APPEARANCE_PARTS[part].slot === slot) parts[slot] = part;
     }
-    // A badge or pocket saved in the «chest» slot of the first day goes to its own slot, if that one is free.
-    const chest = (stored as Record<string, unknown>).chest;
-    if (isAppearancePart(chest) && !parts[APPEARANCE_PARTS[chest].slot]) parts[APPEARANCE_PARTS[chest].slot] = chest;
+    const chest = chestPart((stored as Record<string, unknown>).chest);
+    if (chest && !parts[APPEARANCE_PARTS[chest].slot]) parts[APPEARANCE_PARTS[chest].slot] = chest;
   }
   return { parts };
 }

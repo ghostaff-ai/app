@@ -1,7 +1,7 @@
 -- Only an organisation's owners dress one of its agents' ghosts, through set_agent_appearance, and only with parts
 -- there are, each in its own slot (invariant 1; rule 6; ghost-creator.md).
 begin;
-select plan(19);
+select plan(20);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -45,6 +45,9 @@ select is(
 select throws_ok(
   $$ select public.set_agent_appearance('20000000-0000-0000-0000-000000000001', '{"parts": {"neck": "scarf", "chest": "badge"}}') $$,
   '22023', null, 'a badge in the old chest slot beside a scarf is two parts for the neck, refused');
+select throws_ok(
+  $$ select public.set_agent_appearance('20000000-0000-0000-0000-000000000001', '{"parts": {"chest": "jacket"}}') $$,
+  '22023', null, 'only a badge or a pocket was ever in the chest slot');
 select lives_ok(
   $$ select public.set_agent_appearance('20000000-0000-0000-0000-000000000001', '{"parts": {}}') $$,
   'the bare base ghost is an appearance too');

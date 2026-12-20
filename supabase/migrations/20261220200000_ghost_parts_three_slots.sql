@@ -2,9 +2,10 @@
 -- body; the «chest» slot of 20261220100000_agent_appearance.sql is gone. The same list as APPEARANCE_PARTS in
 -- packages/shared/src/appearance.ts.
 --
--- An app still on the first day's build may send {"chest": "badge"}: set_agent_appearance takes it as the part's own
--- slot, so that build keeps working; two parts for one slot are refused as before. Looks already saved with «chest»
--- are read the same way by appearanceFrom, so no stored row is rewritten.
+-- An app still on the first day's build (a beta, updated over the air) may send {"chest": "badge"}:
+-- set_agent_appearance takes it as the part's own slot, so its saves keep working, except a pairing that now shares a
+-- slot (a badge with a scarf, a pocket with a jacket), refused as two parts for one slot. Looks already saved with
+-- «chest» are read the same way by appearanceFrom, so no stored row is rewritten.
 
 update public.ghost_parts set slot = 'neck' where part = 'badge';
 update public.ghost_parts set slot = 'body' where part = 'pocket';

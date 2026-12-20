@@ -742,6 +742,12 @@ describe('how an agent looks (ghost-creator.md)', () => {
     expect(calls).toEqual([['set_agent_appearance', { target_agent: redes, appearance: { parts: { head: 'bun', body: 'jacket' } } }]]);
   });
 
+  it('takes a badge or pocket named in the old chest slot as its own slot, as a saved «Deshacer» does', async () => {
+    const { ctx, calls } = ctxWith();
+    await tool.run(ctx, { agent_id: redes, head: 'bun', neck: 'none', chest: 'badge', body: 'none' });
+    expect(calls).toEqual([['set_agent_appearance', { target_agent: redes, appearance: { parts: { head: 'bun', neck: 'badge' } } }]]);
+  });
+
   it('draws it as its own ghost again, and undoes to what it wore', async () => {
     const { ctx, calls } = ctxWith();
     await tool.run(ctx, { agent_id: redes, own_ghost: true });

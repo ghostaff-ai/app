@@ -30,6 +30,7 @@ describe('how an agent is dressed, as stored (ghost-creator.md)', () => {
     expect(appearanceFrom({ parts: { chest: 'pocket' } })).toEqual({ parts: { body: 'pocket' } });
     expect(appearanceFrom({ parts: { neck: 'scarf', chest: 'badge' } })).toEqual({ parts: { neck: 'scarf' } });
     expect(appearanceFrom({ parts: { chest: 'crown' } })).toEqual({ parts: {} });
+    expect(appearanceFrom({ parts: { chest: 'jacket' } })).toEqual({ parts: {} });
   });
 
   it('keeps the bare base ghost apart from no appearance', () => {
