@@ -23,7 +23,8 @@
 2. **Berto's clean base** replaces the base body later (`parts/base.glb`) without changing the screen; the parts are remade on it if it moves.
 3. **Small debts of the slice**: every dressed ghost shares one blink (its materials are loaded once), so two dressed ghosts live at once blink on each other's beat; and a look approved from the main agent's card reaches the agent's page only when the team is read again (the screen's «Guardar» reads it at once).
 4. **A name on a new part**: the spots the name goes on (`name-tags.json`) and the letters are bundled, so a new part that carries the agent's name still needs a build; any other part needs none.
-5. Then the rest of the idea below (eyes, glow, signature move, a random button, the six ghosts as presets).
+5. **More parts, many of them** (Álvaro, 2026-12-20): the process is in `design/README.md`, «Adding a new object», and the `add-ghost-part` skill: ideas (his, or Gemini's from `design/parts/suggest.py`) → two pictures each from Gemini → he picks on a review page → Tripo's API → `creator.sh`. First round: 33 ideas, 11 a slot ([review page](https://claude.ai/artifact/S3ZHZYtxFuhGMjsD1wVvqG)). Waits on a Tripo API key (secret `tripo-api-key`). Parts download from the server, so the app's size stays flat as they grow.
+6. Then the rest of the idea below (eyes, glow, signature move, a random button, the six ghosts as presets).
 
 ## Before this slice
 

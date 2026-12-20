@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New ghost parts</title>
+<meta name="claude:search" content="A picking sheet of suggested accessories for cute 3D ghost characters, grouped into head, neck and body. Each idea shows two generated pictures; tapping one marks it to be turned into a 3D model, with an optional note. Like a mood board or a shortlist of design candidates.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121218);--ink:light-dark(#111116,#f1f0f6);--mute:light-dark(#5c5b66,#a9a7b6);--band:light-dark(#d5dbe0,#1f2228);--acc:#6b3cf5;--card:light-dark(#f4f5f7,#1b1b23)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,48px)}
+h2{font-size:28px;margin:40px 0 4px}
+h3{font-size:19px}
+header{background:var(--band);padding:32px 16px 24px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+header .wrap{padding:0}
+header p{max-width:68ch;margin:12px 0 0;color:var(--ink)}
+.bar{position:sticky;top:0;z-index:2;background:var(--acc);color:#fff;padding:10px 16px;font-weight:500}
+.bar .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;padding:0}
+.sub{color:var(--mute);margin:0 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:20px}
+.card{background:var(--card);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.card.on{outline:3px solid var(--acc)}
+.why{color:var(--mute);font-size:14px;margin:0}
+.pics{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pics button{all:unset;cursor:pointer;border-radius:10px;overflow:hidden;background:#fff;position:relative;aspect-ratio:1;outline:2px solid transparent}
+.pics button:focus-visible{outline:3px solid var(--ink)}
+.pics button[aria-pressed=true]{outline:4px solid var(--acc)}
+.pics button[aria-pressed=true]::after{content:"Make this one";position:absolute;left:6px;bottom:6px;background:var(--acc);color:#fff;font-size:13px;font-weight:500;padding:3px 8px;border-radius:6px}
+.pics img{width:100%;height:100%;object-fit:contain;display:block}
+.meta{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+input{font:inherit;font-size:16px;width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--mute);background:var(--bg);color:var(--ink);min-height:44px}
+input:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+footer{color:var(--mute);font-size:14px;padding:40px 16px 60px}
+@media (prefers-reduced-motion:no-preference){.card{transition:outline-color .15s}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>New things for the ghosts to wear</h1>
+<p>Each idea has two pictures drawn by Gemini in the ghosts' style. Tap the picture you want turned into 3D; tap it again to unpick it. Leave both untapped to skip the idea. A note is optional (“smaller”, “for Finanzas”). Everything saves as you go.</p>
+<p>Under each card, which image model drew its pictures: Pro (Gemini 3 Pro Image, about $0.13 a picture) or Flash (Gemini 3.1 Flash Image, about half that and faster). If you can't tell them apart, Flash becomes the default.</p>
+</div></header>
+<div class="bar"><div class="wrap"><span id="count">Loading your picks…</span><span id="state"></span></div></div>
+<main class="wrap" id="main"><p class="sub">Loading ideas…</p></main>
+<footer class="wrap">Each pick costs about $0.25 in Tripo and about 15 minutes of Blender, then gets checked on the ghost next to every other part before it reaches the app.</footer>
+<script>
+{
+const SLOTS=[["head","Head","Cabeza"],["neck","Neck","Cuello"],["body","Body","Cuerpo"]];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const main=document.getElementById("main"),count=document.getElementById("count"),state=document.getElementById("state");
+let ideas=[],picks={},db=null;
+
+function card(i){
+  const p=picks[i.id]||{};
+  return `<article class="card${p.picture?" on":""}" id="c-${esc(i.id)}">
+  <h3>${esc(i.name)}</h3>
+  <p class="why">${esc(i.why)}</p>
+  <div class="pics">${i.pictures.map(n=>`<button type="button" data-id="${esc(i.id)}" data-n="${n}" aria-pressed="${p.picture===n}" aria-label="${esc(i.name)}, picture ${n}"><img src="pic/${esc(i.id)}-${n}.jpg" alt="" loading="lazy"></button>`).join("")}</div>
+  <input id="note-${esc(i.id)}" data-id="${esc(i.id)}" placeholder="Note (optional)" value="${esc(p.note)}" aria-label="Note on ${esc(i.name)}">
+  <div class="meta"><span>${esc(i.id)}${i.from==="gemini"?" · idea by Gemini":""}</span><span>${(i.models||[]).map(m=>m.includes("pro")?"Pro":m?"Flash":"").filter(Boolean).join(" · ")}</span></div>
+</article>`;
+}
+function render(){
+  main.innerHTML=SLOTS.map(([s,en,es])=>{
+    const list=ideas.filter(i=>i.slot===s);
+    return list.length?`<section><h2>${en}</h2><p class="sub">${es} in the app · ${list.length} ideas</p><div class="grid">${list.map(card).join("")}</div></section>`:"";
+  }).join("");
+  tally();
+}
+function tally(){
+  const n=ideas.filter(i=>picks[i.id]?.picture).length;
+  count.textContent=`${n} of ${ideas.length} picked for 3D`;
+}
+function refresh(id){
+  const p=picks[id]||{},c=document.getElementById("c-"+id);
+  if(!c)return;
+  c.classList.toggle("on",!!p.picture);
+  c.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.n===p.picture)));
+  const note=c.querySelector("input");
+  if(document.activeElement!==note)note.value=p.note||"";
+}
+async function save(id){
+  if(!db){state.textContent="Can't save here: open this page on claude.ai, signed in";return}
+  state.textContent="Saving…";
+  try{await db.doc("picks/"+id).set({picture:picks[id].picture||0,note:picks[id].note||""});state.textContent="Saved"}
+  catch(e){state.textContent="Not saved: "+(e?.message||e)}
+}
+main.addEventListener("click",e=>{
+  const b=e.target.closest("button[data-id]");if(!b)return;
+  const id=b.dataset.id,n=+b.dataset.n,p=picks[id]={...(picks[id]||{})};
+  p.picture=p.picture===n?0:n;refresh(id);tally();save(id);
+});
+main.addEventListener("change",e=>{
+  const t=e.target;if(!t.matches("input[data-id]"))return;
+  const id=t.dataset.id;picks[id]={...(picks[id]||{}),note:t.value.trim()};save(id);
+});
+addEventListener("claude:export",e=>e.detail.setRows("#main",ideas.map(i=>({Slot:i.slot,Idea:i.name,Id:i.id,"Picked picture":picks[i.id]?.picture||"",Note:picks[i.id]?.note||""}))));
+
+fetch("ideas.json").then(r=>r.json()).then(list=>{ideas=list;render()}).catch(()=>{main.innerHTML='<p class="sub">The ideas did not load. Reload the page.</p>'});
+
+(async()=>{
+  const timer=setTimeout(()=>{count.textContent="Your saved picks are taking long to load"},10000);
+  db=await window.claude?.use?.("db");
+  if(!db){clearTimeout(timer);count.textContent="Picks can't be saved in this view";return}
+  db.collection("picks").onSnapshot(snap=>{
+    clearTimeout(timer);
+    for(const d of snap.docs){const id=String(d.id).split("/").pop(),v=d.data();picks[id]={picture:+v.picture||0,note:v.note||""};refresh(id)}
+    tally();
+  },err=>{clearTimeout(timer);state.textContent="Couldn't load saved picks: "+(err?.message||err)});
+})();
+}
+</script>
+</body>
+</html>

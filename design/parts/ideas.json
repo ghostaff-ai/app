@@ -1,0 +1,335 @@
+{
+  "about": "Ideas for the character creator's worn parts (design/README.md, «Adding a new object»). One entry per idea: id (the part's id if it ships), slot (head, neck, body), name (as the app would show it, Spanish), object (what to draw, English, for the image model), why (who it suits), how (assemble.py's likely way of putting it on), status (suggested, picked, 3d, in-app, dropped), from (agent: written by a session; gemini: from suggest.py; alvaro: his own).",
+  "ideas": [
+    {
+      "id": "party-hat",
+      "slot": "head",
+      "name": "Gorro de fiesta",
+      "object": "a small cone-shaped party hat with a little pompom on its tip and an elastic band at its base",
+      "why": "Marketing on launch day, or any agent when a goal is reached",
+      "how": "perch",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "visor",
+      "slot": "head",
+      "name": "Visera de contable",
+      "object": "a classic translucent green accountant's eyeshade visor on a headband",
+      "why": "Finanzas, the old-school bookkeeper",
+      "how": "cap",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "crown",
+      "slot": "head",
+      "name": "Corona",
+      "object": "a small rounded golden crown with five soft points and three round gems",
+      "why": "Dirección, the boss of the team",
+      "how": "cap",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "hard-hat",
+      "slot": "head",
+      "name": "Casco de obra",
+      "object": "a yellow construction hard hat with a short front brim and a ridge on top",
+      "why": "Operaciones or whoever is building something",
+      "how": "cap",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "propeller-cap",
+      "slot": "head",
+      "name": "Gorra con hélice",
+      "object": "a striped propeller beanie cap with a small three-blade propeller on top",
+      "why": "I+D and ideas people, the playful one",
+      "how": "cap",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "mortarboard",
+      "slot": "head",
+      "name": "Birrete",
+      "object": "a graduation mortarboard cap with a square flat top and a tassel hanging to one side",
+      "why": "Incorporación and training, or a new agent's first day",
+      "how": "cap",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "top-hat",
+      "slot": "head",
+      "name": "Chistera",
+      "object": "a short rounded top hat with a ribbon band",
+      "why": "Dirección at a formal event, or a magician of a salesperson",
+      "how": "cap",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "headset",
+      "slot": "head",
+      "name": "Diadema con micro",
+      "object": "a call-centre headset: a thin headband with one ear cushion and a small curved microphone arm",
+      "why": "Atención al cliente and Ventas, always on a call",
+      "how": "ears",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "bow-tie",
+      "slot": "neck",
+      "name": "Pajarita",
+      "object": "a puffy bow tie on a thin band that goes round the neck",
+      "why": "Dirección, or anyone on a big day",
+      "how": "wear",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "medal",
+      "slot": "neck",
+      "name": "Medalla",
+      "object": "a round gold medal hanging from a ribbon loop, with a star embossed on it and no text",
+      "why": "the agent of the month: a goal reached, a streak kept",
+      "how": "put",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "camera",
+      "slot": "neck",
+      "name": "Cámara al cuello",
+      "object": "a small rounded retro photo camera hanging from a strap loop",
+      "why": "Redes and Marketing, always taking content",
+      "how": "put",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "lei",
+      "slot": "neck",
+      "name": "Collar de flores",
+      "object": "a Hawaiian flower lei: a ring of soft rounded flowers",
+      "why": "holidays, a Friday, a team celebrating",
+      "how": "wear",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "whistle",
+      "slot": "neck",
+      "name": "Silbato",
+      "object": "a coach's whistle hanging from a cord loop",
+      "why": "Recursos Humanos or a team lead coaching the others",
+      "how": "put",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "pearls",
+      "slot": "neck",
+      "name": "Collar de perlas",
+      "object": "a short necklace of large round pearls forming a loop",
+      "why": "Dirección or Legal, elegant",
+      "how": "wear",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "bandana",
+      "slot": "neck",
+      "name": "Pañuelo vaquero",
+      "object": "a cowboy bandana neckerchief folded into a triangle and knotted, forming a loop",
+      "why": "Ventas on the road, the adventurous one",
+      "how": "wear",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "glasses-chain",
+      "slot": "neck",
+      "name": "Gafas colgadas",
+      "object": "a pair of round reading glasses hanging from a thin chain loop",
+      "why": "Legal and Finanzas, reading the small print",
+      "how": "put",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "waistcoat",
+      "slot": "body",
+      "name": "Chaleco",
+      "object": "a sleeveless suit waistcoat with a V neckline and four round buttons, open shoulders",
+      "why": "Dirección and Finanzas, smart but not stiff",
+      "how": "wear",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "hoodie",
+      "slot": "body",
+      "name": "Sudadera",
+      "object": "a cosy short hoodie sweatshirt with the hood down, a front pocket and drawstrings",
+      "why": "the startup developer, Producto",
+      "how": "wear",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "cape",
+      "slot": "body",
+      "name": "Capa de héroe",
+      "object": "a short superhero cape tied at the neck, flowing down the back",
+      "why": "the agent who saved the day",
+      "how": "wear",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "apron",
+      "slot": "body",
+      "name": "Delantal",
+      "object": "a bib apron with a neck loop, waist ties and a front pocket",
+      "why": "Operaciones and anyone hands-on; a café or shop's agent",
+      "how": "wear",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "tool-belt",
+      "slot": "body",
+      "name": "Cinturón de herramientas",
+      "object": "a leather tool belt ring with pouches holding a small hammer, a ruler and a pencil",
+      "why": "Operaciones and Sistemas, the fixer",
+      "how": "wear",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "backpack",
+      "slot": "body",
+      "name": "Mochila",
+      "object": "a small rounded backpack with two shoulder straps and a front pocket, seen from the back three-quarters",
+      "why": "Incorporación and the new agent arriving",
+      "how": "wear",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "sash",
+      "slot": "body",
+      "name": "Banda con escarapela",
+      "object": "a satin sash worn across the body from shoulder to hip, with a round prize rosette pinned on it, no text",
+      "why": "the winner of the week",
+      "how": "wear",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "lab-coat",
+      "slot": "body",
+      "name": "Bata de laboratorio",
+      "object": "a short white lab coat with lapels, open front and a breast pocket with a pen",
+      "why": "I+D and Datos, the analyst",
+      "how": "wear",
+      "status": "suggested",
+      "from": "agent"
+    },
+    {
+      "id": "lightbulb",
+      "slot": "head",
+      "name": "Bombilla",
+      "object": "A chunky, opaque yellow stylized lightbulb with a silver metallic screw base.",
+      "why": "Perfect for I+D or creative marketing agents who always have bright ideas.",
+      "how": "perch",
+      "status": "suggested",
+      "from": "gemini"
+    },
+    {
+      "id": "sprout",
+      "slot": "head",
+      "name": "Brote",
+      "object": "A small, vibrant green plant sprout with two leaves and a tiny clump of brown soil at its base.",
+      "why": "Ideal for new hires in Onboarding or HR managers cultivating team growth.",
+      "how": "perch",
+      "status": "suggested",
+      "from": "gemini"
+    },
+    {
+      "id": "coffee-mug",
+      "slot": "head",
+      "name": "Taza de café",
+      "object": "A tiny, chunky ceramic red coffee mug filled with dark coffee, balanced perfectly.",
+      "why": "For the tired customer support or operations agent fueled by pure caffeine.",
+      "how": "perch",
+      "status": "suggested",
+      "from": "gemini"
+    },
+    {
+      "id": "stethoscope",
+      "slot": "neck",
+      "name": "Estetoscopio",
+      "object": "A simplified red medical stethoscope shaped to wrap around a neck.",
+      "why": "Perfect for customer support agents diagnosing client problems.",
+      "how": "wear",
+      "status": "suggested",
+      "from": "gemini"
+    },
+    {
+      "id": "binoculars",
+      "slot": "neck",
+      "name": "Prismáticos",
+      "object": "A pair of bulky black binoculars hanging from a thick black lanyard strap.",
+      "why": "Great for the marketing team searching for new market trends.",
+      "how": "put",
+      "status": "suggested",
+      "from": "gemini"
+    },
+    {
+      "id": "travel-pillow",
+      "slot": "neck",
+      "name": "Almohada de viaje",
+      "object": "A thick U-shaped travel neck pillow in solid bright blue.",
+      "why": "For the hardworking support agents or developers working long night shifts.",
+      "how": "wear",
+      "status": "suggested",
+      "from": "gemini"
+    },
+    {
+      "id": "swim-ring",
+      "slot": "body",
+      "name": "Flotador",
+      "object": "A chunky, bright red and white striped inflatable swim ring.",
+      "why": "Perfect for Customer Support agents who are always saving clients from drowning.",
+      "how": "wear",
+      "status": "suggested",
+      "from": "gemini"
+    },
+    {
+      "id": "fanny-pack",
+      "slot": "body",
+      "name": "Riñonera",
+      "object": "A chunky neon green retro fanny pack with a thick black strap and buckle.",
+      "why": "Ideal for the IT support or Event Planning teams who need all their tools handy.",
+      "how": "wear",
+      "status": "suggested",
+      "from": "gemini"
+    },
+    {
+      "id": "suspenders",
+      "slot": "body",
+      "name": "Tirantes",
+      "object": "A pair of thick red elastic suspenders with metallic silver clips.",
+      "why": "Suits the Finance and Legal departments looking for that classic Wall Street executive aesthetic.",
+      "how": "wear",
+      "status": "suggested",
+      "from": "gemini"
+    }
+  ]
+}
