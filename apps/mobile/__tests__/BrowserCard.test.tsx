@@ -67,6 +67,15 @@ it('another member sees who was asked and no button', async () => {
   expect(screen.queryByRole('button')).toBeNull();
 });
 
+it('tells a screen reader who is needed: its person, or the one asked', async () => {
+  const { rerender } = await render(<BrowserCard part={part()} me="u1" />);
+  expect(screen.getByLabelText('Te necesita para tomar su navegador')).toBeOnTheScreen();
+  await rerender(<BrowserCard part={part()} me="u2" />);
+  expect(screen.getByLabelText('Necesita que Ana tome su navegador')).toBeOnTheScreen();
+  await rerender(<BrowserCard part={part({ personName: null })} me="u2" />);
+  expect(screen.getByLabelText('Necesita que otra persona tome su navegador')).toBeOnTheScreen();
+});
+
 it('names nobody in particular when the person has no name', async () => {
   await render(<BrowserCard part={part({ personName: null })} me="u2" />);
   expect(screen.getByText('Se lo ha pedido a otra persona')).toBeOnTheScreen();

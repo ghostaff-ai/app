@@ -648,7 +648,7 @@ export function MessageView({
     const drawn = messageBlocks(message.parts);
     // The record's files its answer comes from (agent-memory.md decision 17).
     const sources = messageSources(message.parts);
-    const said = [text, ...drawn.map((b) => `${BLOCK_NOUNS[b.kind]} «${blockTitle(b)}»`), ...audio.map((a) => `audio «${a.title}»`), ...files.map((f) => f.name), ...(sources?.paths ?? [])].filter(Boolean).join(', ');
+    const said = [text, browser?.motivo, ...drawn.map((b) => `${BLOCK_NOUNS[b.kind]} «${blockTitle(b)}»`), ...audio.map((a) => `audio «${a.title}»`), ...files.map((f) => f.name), ...(sources?.paths ?? [])].filter(Boolean).join(', ');
     const working = message.state === 'working';
     // Waiting for an AI account, or a job paused at its limit: still «working», but nothing is being done meanwhile.
     const paused = isPausedReply(message);

@@ -20,9 +20,10 @@ export function BrowserCard({ part, me }: { part: BrowserPart; me?: string }) {
         : 'Abierto en tu móvil'
       : `Se lo ha pedido a ${part.personName ?? 'otra persona'}`
     : (ENDED[part.status] ?? null);
+  const asked = mine ? 'Te necesita para tomar su navegador' : `Necesita que ${part.personName ?? 'otra persona'} tome su navegador`;
 
   return (
-    <View className="mt-2 rounded-xl border border-line bg-card p-3" accessibilityLabel="Necesita que tomes el navegador">
+    <View className="mt-2 rounded-xl border border-line bg-card p-3" accessibilityLabel={asked}>
       <Text className="text-footnote font-semibold text-ink">{part.motivo}</Text>
       {status ? (
         <Text accessibilityLiveRegion="polite" className="mt-1.5 text-caption text-muted">
