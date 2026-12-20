@@ -161,6 +161,19 @@ describe.skipIf(!url || !key)('the runs’ stores, on Postgres', () => {
     expect(await jobs.finishRun(legacy, finished)).toBe(true);
   });
 
+  it('a run keeps who answered the decisions that woke it: the person a browser hand-off asks', async () => {
+    const jobs = supabaseJobStore(admin);
+    const { data, error } = await admin.auth.admin.createUser({ email: `gema-${orgId.slice(0, 8)}@example.test`, email_confirm: true });
+    if (error) throw error;
+    try {
+      const id = await jobs.startRun({ ...run(orgId, agents.chat), origin: 'answer', answeredBy: data.user.id });
+      const row = check(await admin.from('agent_runs').select('requested_by, answered_by').eq('id', id).single());
+      expect(row).toEqual({ requested_by: null, answered_by: data.user.id });
+    } finally {
+      await admin.auth.admin.deleteUser(data.user.id);
+    }
+  });
+
   it('a run’s spec goes out once, to its own nonce, while it runs', async () => {
     const jobs = supabaseJobStore(admin);
     const runner = supabaseRunnerStore(admin);
