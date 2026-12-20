@@ -2,7 +2,7 @@ import { type Connection, connectorFor } from '@ghostaff/shared';
 import { disconnectBank } from '@ghostaff/shared/services';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { BankPicker } from '@/components/connections/BankPicker';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { CheckCircle, Icon, LockSimple, WarningCircle } from '@/components/icons';
@@ -14,6 +14,7 @@ import { useConnections, useEngine } from '@/lib/hooks/useConnections';
 import { DESKTOP_PAGE, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePalette } from '@/lib/theme';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // The organisation's banks (docs/plans/ongoing/personal-finance.md): Conexiones › Banco. Each one is a connection of
 // the `banco` card, read over PSD2 through Enable Banking: its name, its accounts by their labels, and when the
@@ -55,7 +56,7 @@ export default function BanksPage() {
   };
 
   return (
-    <ScrollView
+    <KeyboardScroll
       className="flex-1 bg-surface"
       contentContainerClassName="px-5 pb-16"
       contentContainerStyle={desktop ? DESKTOP_PAGE : undefined}
@@ -121,7 +122,7 @@ export default function BanksPage() {
           {connector.before ? <Text className="mt-3 px-1 text-footnote text-muted">{connector.before}</Text> : null}
         </View>
       )}
-    </ScrollView>
+    </KeyboardScroll>
   );
 }
 

@@ -2,7 +2,7 @@ import { PLAN_LIMITS, stripMilestones } from '@ghostaff/shared';
 import { createPlanTask } from '@ghostaff/shared/services';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { DueCalendar, dueValue, FoldRow, MilestoneChoices, OwnerPicker } from '@/components/plan/fields';
 import { WarningCircle } from '@/components/icons';
 import { Button, ErrorText, Field, Loading, Notice } from '@/components/ui';
@@ -10,6 +10,7 @@ import { todayIso } from '@/lib/format';
 import { usePlan, usePlanPeople, usePlanWrite } from '@/lib/hooks/usePlan';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { type OwnerChoice, UNREACHABLE } from '@/lib/plan';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // A new task (roadmap.md, design 6): what, who (people and the agents you may talk to, in one list), its
 // milestone and its day. You by default; given to an agent, the button says so («Dársela a Marketing») and the
@@ -47,7 +48,7 @@ export default function NewTask() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16" keyboardShouldPersistTaps="handled">
+    <KeyboardScroll className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16" keyboardShouldPersistTaps="handled">
       <Field
         testID="plan-new-title"
         label="Qué hay que hacer"
@@ -100,6 +101,6 @@ export default function NewTask() {
       <View className="mt-6">
         <Button testID="plan-new-save" label={agent ? `Dársela a ${agent}` : 'Guardar tarea'} onPress={() => void save()} disabled={!ready} busy={write.busy} />
       </View>
-    </ScrollView>
+    </KeyboardScroll>
   );
 }

@@ -2,7 +2,7 @@ import { agentMemoryLink, MAIN_AGENT_NAME, memoryTitle } from '@ghostaff/shared'
 import type { LearnedEntry } from '@ghostaff/shared/services';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { RefreshControl, ScrollView, Text, View } from 'react-native';
+import { RefreshControl, Text, View } from 'react-native';
 import { Brain, FolderSimple, WarningCircle } from '@/components/icons';
 import { Button, ErrorText, Field, ListRow, ListSection, Loading, Notice, RowIcon, ScreenTitle } from '@/components/ui';
 import { KeyKnowledgeSection } from '@/components/memory/KeyKnowledgeSection';
@@ -11,6 +11,7 @@ import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useTabStackScreenTop } from '@/lib/tabs';
 import { usePullRefresh } from '@/lib/hooks/usePullRefresh';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // «Cerebro», in Empresa (agent-memory.md decisions 9–13): how much the organisation's record holds,
 // what the memory learned last (the organisation's notes and every agent's, lessons included), and
@@ -66,7 +67,7 @@ export default function Cerebro() {
 
   const { summary, learned } = home;
   return (
-    <ScrollView
+    <KeyboardScroll
       className="flex-1 bg-surface"
       contentContainerStyle={{
         paddingHorizontal: desktop ? 40 : 20,
@@ -152,6 +153,6 @@ export default function Cerebro() {
           onPress={() => router.push('/cerebro/archivos')}
         />
       </ListSection>
-    </ScrollView>
+    </KeyboardScroll>
   );
 }

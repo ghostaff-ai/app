@@ -2,7 +2,7 @@ import { describeError } from '@ghostaff/shared';
 import type { AgentLevel } from '@ghostaff/shared';
 import { inviteMember, revokeInvitation } from '@ghostaff/shared/services';
 import { useState } from 'react';
-import { Image, ScrollView, Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { CheckCircle, EnvelopeSimple, Icon, UserPlus } from '@/components/icons';
 import { Button, ErrorText, Field, LevelPicker, ListRow, ListSection, RowIcon } from '@/components/ui';
 import { useAgents } from '@/lib/hooks/useAgents';
@@ -10,6 +10,7 @@ import { usePendingInvitations } from '@/lib/hooks/useInvitations';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 import { GHOSTS } from '@/lib/team';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // An owner invites someone by email, choosing what they may do with each agent
 // (team-chat.md, decision 6): each starts at the agent's usual level (Hablar
@@ -58,7 +59,7 @@ export default function Invite() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pt-2 pb-16" keyboardShouldPersistTaps="handled">
+    <KeyboardScroll className="flex-1 bg-surface" contentContainerClassName="px-5 pt-2 pb-16" keyboardShouldPersistTaps="handled">
       <Field
         label={`Invitar a ${active.name}`}
         hint="Al entrar en Ghostaff con este correo verá la invitación."
@@ -114,6 +115,6 @@ export default function Invite() {
           ))}
         </ListSection>
       ) : null}
-    </ScrollView>
+    </KeyboardScroll>
   );
 }

@@ -12,13 +12,14 @@ import {
 import { createRoutine, deleteRoutine, listRoutines, setRoutinePaused, updateRoutine } from '@ghostaff/shared/services';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { DayPicker } from '@/components/DayPicker';
 import { Button, ErrorText, Field, Loading, Notice, Segmented } from '@/components/ui';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { parseClock, routineRefusal, titleFrom } from '@/lib/routines';
 import { supabase } from '@/lib/supabase';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // A new routine, or one to change (agent-routines.md): what the agent will
 // do, and when. Its answer lands in the agent's chat, which everyone with
@@ -117,7 +118,7 @@ export default function Routine() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16" keyboardShouldPersistTaps="handled">
+    <KeyboardScroll className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16" keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: question ? `Pregunta de ${MAIN_AGENT_NAME}` : existing ? 'Tarea programada' : 'Nueva tarea programada' }} />
       {question ? (
         <Text testID="routine-question" className="mt-4 text-title3 font-semibold text-ink">
@@ -203,6 +204,6 @@ export default function Routine() {
         </View>
       ) : null}
       <ErrorText>{error}</ErrorText>
-    </ScrollView>
+    </KeyboardScroll>
   );
 }

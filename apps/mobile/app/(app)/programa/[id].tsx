@@ -1,7 +1,7 @@
 import { type Episode, heardFraction, isHalfHeard, isNewEpisode, type Program } from '@ghostaff/shared';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { ChatMenu } from '@/components/chat/ChatMenu';
 import { Icon, Pause, PencilSimple, Play, Trash } from '@/components/icons';
 import { Cover, openFullPlayer } from '@/components/player/NowPlaying';
@@ -14,6 +14,7 @@ import { useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { player, usePlayer } from '@/lib/player';
 import { usePalette } from '@/lib/theme';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // A programme's page (escuchar.md, decision 2; drawn closer to Spotify's show page, Álvaro 2026-12-18):
 // its cover with its name and description beside it (Álvaro, 2026-12-19), and the episodes newest first,
@@ -79,7 +80,7 @@ function ProgramPage({
   };
 
   return (
-    <ScrollView
+    <KeyboardScroll
       className="flex-1 bg-surface"
       contentContainerStyle={{
         paddingHorizontal: 20,
@@ -158,7 +159,7 @@ function ProgramPage({
           <EpisodeRow key={e.id} episode={e} onPlay={() => play(e)} onDelete={canEdit && deleting ? () => onDelete(e.id) : undefined} />
         ))}
       </ListSection>
-    </ScrollView>
+    </KeyboardScroll>
   );
 }
 

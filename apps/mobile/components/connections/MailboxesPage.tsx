@@ -2,7 +2,7 @@ import { connectorFor, type Connection, MAIL_REVOKE } from '@ghostaff/shared';
 import { disconnectMailbox } from '@ghostaff/shared/services';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { MailboxForm, mailError } from '@/components/connections/MailboxForm';
 import { CheckCircle, Icon, WarningCircle } from '@/components/icons';
@@ -13,6 +13,7 @@ import { useConnections, useEngine } from '@/lib/hooks/useConnections';
 import { DESKTOP_PAGE, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePalette } from '@/lib/theme';
+import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // The organisation's mailboxes (docs/plans/ongoing/mail-from-direccion.md, slice 1): Conexiones › Correo.
 // Each one is a connection of the `correo` card, read over IMAP with an address and a password (MailboxForm,
@@ -47,7 +48,7 @@ function MailboxPage({ id }: { id: string }) {
   const { host, port } = mailbox.settings;
 
   return (
-    <ScrollView
+    <KeyboardScroll
       className="flex-1 bg-surface"
       contentContainerClassName="px-5 pb-16"
       contentContainerStyle={desktop ? DESKTOP_PAGE : undefined}
@@ -114,7 +115,7 @@ function MailboxPage({ id }: { id: string }) {
         />
       ) : null}
       {!owner ? <Text className="mt-6 px-1 text-footnote text-muted">Solo quien es propietario de la empresa puede cambiar su contraseña o quitarlo.</Text> : null}
-    </ScrollView>
+    </KeyboardScroll>
   );
 }
 
@@ -133,7 +134,7 @@ function AllMailboxes() {
   const selected = mailboxes.find((m) => m.id === chosen) ?? null;
 
   return (
-    <ScrollView
+    <KeyboardScroll
       className="flex-1 bg-surface"
       contentContainerClassName="px-5 pb-16"
       contentContainerStyle={desktop ? DESKTOP_PAGE : undefined}
@@ -200,7 +201,7 @@ function AllMailboxes() {
       ) : (
         <Text className="mt-6 px-1 text-footnote text-muted">Solo quien es propietario de la empresa puede conectar un buzón o quitarlo.</Text>
       )}
-    </ScrollView>
+    </KeyboardScroll>
   );
 }
 
