@@ -105,6 +105,9 @@ const KNOWN: readonly { match: RegExp; text: string }[] = [
 /** A fetch that never got an answer: the browser's, React Native's, iOS's own words, or supabase-js's wrapping of them. */
 const NETWORK = /failed to fetch|network request failed|load failed|networkerror|^(typeerror|fetcherror|aborterror): |timed out|internet connection appears to be offline|conexi[oó]n a internet parece estar desactivada/i;
 
+/** A response body, not words: what postgrest-js gives as the message when a reply is cut short (its JSON won't parse) or a proxy answers with a page. */
+const RAW_BODY = /^\s*[[{<]/;
+
 /** Spanish written for a person: an accent, ¿¡ or a common Spanish word. */
 const SPANISH = /[áéíóúñ¿¡]|\b(no se|hay|no ha|vuelve|prueba|el|la|los|las|una|del|tu|tus|con|para)\b/i;
 
@@ -162,7 +165,7 @@ export function describeError(e: unknown): DescribedError {
 
   if (e instanceof TimeoutError || name === 'TimeoutError') return said('network', TEXTS.timeout, true);
   if (name === 'EngineError' && typeof code === 'string') return describeEngine(code, typeof status === 'number' ? status : 0, message);
-  if (NETWORK.test(message)) return said('network', TEXTS.network, true);
+  if (NETWORK.test(message) || RAW_BODY.test(message)) return said('network', TEXTS.network, true);
 
   const known = KNOWN.find((k) => k.match.test(message));
   const pg = typeof code === 'string' ? code : '';
