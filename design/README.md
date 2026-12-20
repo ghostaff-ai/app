@@ -187,7 +187,14 @@ ghost and on a light one, cuts and bakes the light pieces (`light_agent.py`),
 writes each part alone (`split_parts.py`: `<out>/parts/<part>.glb`, `base.glb`
 is the body with its arm nodes), a picture of each on the ghost from four
 sides (`part_views.py`: `<out>/views/<part>.png`) and one of every two parts
-that can be worn together (`combos.py`: `<out>/pairs/`). A bake that comes out blank
+that can be worn together (`combos.py`: `<out>/pairs/`). Last, `letters.py` writes the letters the agent's
+name is written in on the badge and the pocket (`<out>/parts/letters.glb`, one flat mesh per character
+of Rubik Bold, the app's font) and `name-tags.json`: each letter's advance and ink as Blender lays text
+out, and the two spots, measured from `badge.glb`'s card and `pocket.glb`'s plate (the pocket's turn
+read from `assemble.py`). The app lays the name out with it (`apps/mobile/lib/team/nameTag.ts`): in
+capitals, navy on the card and dark on the plate, shrunk to fit the width, and a long name of two
+words on two tight lines that keep the spot's top and bottom room (Álvaro, 2026-12-20). The font is
+read from `apps/mobile/node_modules`, so run `pnpm install` first; a second argument takes another. A bake that comes out blank
 stops the run instead of shipping a white ghost; `BAKE_CPU=1` bakes on the
 processor when the graphics card's memory is taken.
 
@@ -213,7 +220,8 @@ To add a part:
 5. **Run `creator.sh`, look at `views/` and `pairs/`** (every two parts that can
    be worn together, from the slots in `appearance.ts`), and on the creator page
    if it needs moving by hand.
-6. **Into the app**: the GLB in `apps/mobile/assets/ghosts/parts/` and its
+6. **Into the app**: the GLB in `apps/mobile/assets/ghosts/parts/` (with `letters.glb` and
+   `name-tags.json` again when the badge or pocket changed) and its
    `require` in `apps/mobile/lib/team/parts.ts`; the part and its slot in
    `packages/shared/src/appearance.ts`; its row in `public.ghost_parts`, in a
    migration of its own (`apps/engine/test/ghostParts.db.test.ts` fails if the

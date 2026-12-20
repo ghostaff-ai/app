@@ -3,10 +3,12 @@ import { Asset } from 'expo-asset';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { APPEARANCE_SLOTS, type AgentAppearance, type AppearancePart } from '@ghostaff/shared';
 import eyesJson from '@/assets/ghosts/eyes.json';
 import { GHOSTS, type GhostId } from '@/lib/team';
-import { DRESSED_BASE_MODEL, PART_MODELS } from '@/lib/team/parts';
+import { layoutName, NAME_TAG_PARTS, NAME_TAGS, type NameTagPart } from '@/lib/team/nameTag';
+import { DRESSED_BASE_MODEL, NAME_LETTERS_MODEL, PART_MODELS } from '@/lib/team/parts';
 import { usePalette, useScheme } from '@/lib/theme';
 import { type SpinState, StudioLight } from './stage';
 
@@ -20,6 +22,8 @@ import { type SpinState, StudioLight } from './stage';
 // A dressed ghost (agents.appearance, ghost-creator.md) is the base ghost and the parts it wears, each its own
 // model made in the base's space: they load side by side at the origin and come alive the same way, so what it
 // wears sways, breathes and ripples with it. The base is the same shape as base.glb, with its eyes where base's are.
+// A badge or a pocket carries the agent's name in real 3D letters (nameTag.ts), made in the same space, so they move
+// with what they are written on.
 
 // Below HEM (the model is 1 unit tall) a wave travels round the skirt, growing to
 // the edge. One time and one breath shared by every ghost; each has its own blink.
@@ -94,9 +98,13 @@ function alive(material: THREE.MeshStandardMaterial, eyes: Eye[], blink: { value
 }
 
 /** What is drawn: one of the six whole ghosts, or the base ghost dressed (its own blink, its own cache). */
-type Look = { ghost: GhostId } | { dressed: AgentAppearance };
+type Look = { ghost: GhostId } | { dressed: AgentAppearance; name: string | null };
+/** The worn parts that carry the name. */
+const tagged = (a: AgentAppearance): NameTagPart[] => NAME_TAG_PARTS.filter((p) => APPEARANCE_SLOTS.some((s) => a.parts[s] === p));
 const lookKey = (l: Look) =>
-  'ghost' in l ? l.ghost : `dressed:${APPEARANCE_SLOTS.map((s) => l.dressed.parts[s] ?? '').join(',')}`;
+  'ghost' in l
+    ? l.ghost
+    : `dressed:${APPEARANCE_SLOTS.map((s) => l.dressed.parts[s] ?? '').join(',')}${tagged(l.dressed).length ? `:${l.name ?? ''}` : ''}`;
 
 const blinks = new Map<string, { value: number }>();
 const blinkOf = (key: string) => blinks.get(key) ?? blinks.set(key, { value: 0 }).get(key)!;
@@ -145,6 +153,68 @@ function load(key: string, model: number, eyes: Eye[], blink: { value: number })
 
 const DRESSED_BLINK = 'dressed';
 
+// The letters, one geometry per character in the glyph's own space (size 1, baseline on y = 0, facing +Z), and one
+// ink per spot; loaded once.
+let letters: Promise<Map<string, THREE.BufferGeometry>> | null = null;
+function loadLetters() {
+  if (!letters) {
+    letters = (async () => {
+      const asset = Asset.fromModule(NAME_LETTERS_MODEL);
+      await asset.downloadAsync();
+      const gltf = await loader.loadAsync(asset.localUri ?? asset.uri);
+      gltf.scene.updateMatrixWorld(true);
+      const glyphs = new Map<string, THREE.BufferGeometry>();
+      gltf.scene.traverse((o) => {
+        const code = /^glyph-(\d+)$/.exec(o.name)?.[1];
+        if (!(o instanceof THREE.Mesh) || !code) return;
+        const g = (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(o.matrixWorld);
+        // Flat letters: shipped without normals, every one faces +Z.
+        const n = g.getAttribute('position').count;
+        g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(n * 3).map((_, i) => (i % 3 === 2 ? 1 : 0)), 3));
+        glyphs.set(String.fromCodePoint(Number(code)), g);
+      });
+      return glyphs;
+    })();
+    letters.catch(() => {
+      letters = null;
+    });
+  }
+  return letters;
+}
+
+const inks = new Map<NameTagPart, THREE.MeshStandardMaterial>();
+function inkOf(part: NameTagPart) {
+  let m = inks.get(part);
+  if (!m) {
+    const [r, g, b] = NAME_TAGS.spots[part].color;
+    // Linear values, as letters.py gives them; a little in front of the card in depth too, so it never flickers.
+    m = new THREE.MeshStandardMaterial({ color: new THREE.Color(r, g, b), roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    alive(m, [], blinkOf(DRESSED_BLINK));
+    inks.set(part, m);
+  }
+  return m;
+}
+
+/** The name on one part, as one mesh in the model's space; null when there is nothing to write. */
+async function nameTag(part: NameTagPart, name: string | null): Promise<THREE.Mesh | null> {
+  const spot = NAME_TAGS.spots[part];
+  const layout = layoutName(name, spot);
+  if (!layout) return null;
+  const glyphs = await loadLetters();
+  const place = new THREE.Matrix4().makeBasis(new THREE.Vector3(...spot.right), new THREE.Vector3(...spot.up), new THREE.Vector3(...spot.normal));
+  place.setPosition(...spot.center);
+  const pieces = layout.glyphs.flatMap((g) => {
+    const glyph = glyphs.get(g.char);
+    if (!glyph) return [];
+    const at = new THREE.Matrix4().makeTranslation(g.x, g.y, 0).scale(new THREE.Vector3(layout.size, layout.size, layout.size));
+    return [glyph.clone().applyMatrix4(place.clone().multiply(at))];
+  });
+  if (!pieces.length) return null;
+  const merged = mergeGeometries(pieces);
+  if (!merged) throw new Error(`the letters of ${part}'s name could not be merged`);
+  return new THREE.Mesh(merged, inkOf(part));
+}
+
 /** The look's models, put together: a whole ghost, or the base and each part it wears (a part that fails is left off). */
 async function build(look: Look): Promise<THREE.Group> {
   if ('ghost' in look) return (await load(`ghost:${look.ghost}`, GHOSTS[look.ghost].model, EYES[look.ghost] ?? [], blinkOf(look.ghost))).clone();
@@ -158,9 +228,21 @@ async function build(look: Look): Promise<THREE.Group> {
       }),
     ),
   ]);
+  // A name only on a part that loaded, never floating where a badge failed to come.
+  const names = await Promise.all(
+    tagged(look.dressed)
+      .filter((part) => parts[worn.indexOf(part)])
+      .map((part) =>
+        nameTag(part, look.name).catch((e) => {
+          console.warn('[ghost] could not write the name on', part, e);
+          return null;
+        }),
+      ),
+  );
   const group = new THREE.Group();
   group.add(base.clone());
   for (const part of parts) if (part) group.add(part.clone());
+  for (const name of names) if (name) group.add(name);
   return group;
 }
 
@@ -224,12 +306,15 @@ export function GhostScene({
   spin,
   ghost,
   appearance = null,
+  name = null,
   halo = false,
 }: {
   spin: React.RefObject<SpinState>;
   ghost: GhostId;
   /** How it is dressed; null draws `ghost` whole, as before. */
   appearance?: AgentAppearance | null;
+  /** The agent's name, written on a badge or pocket it wears. */
+  name?: string | null;
   halo?: boolean;
 }) {
   const root = useRef<THREE.Group>(null);
@@ -241,7 +326,7 @@ export function GhostScene({
   const blinkAt = useRef(-9);
   const nextBlink = useRef(1.5);
 
-  const look: Look = appearance ? { dressed: appearance } : { ghost };
+  const look: Look = appearance ? { dressed: appearance, name } : { ghost };
   const key = lookKey(look);
   const blink = appearance ? DRESSED_BLINK : ghost;
   // The look, read once per key: a new appearance object with the same parts loads nothing again.
