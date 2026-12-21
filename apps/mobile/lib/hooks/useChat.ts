@@ -1,5 +1,5 @@
 import { describeError } from '@ghostaff/shared';
-import { type AgentLevel, type ChatMember, type ChatMessage, type ChatThread, isVoicePart, messageText, type OrgMember, type Reaction } from '@ghostaff/shared';
+import { type AgentLevel, type ChatMember, type ChatMessage, type ChatThread, isVoicePart, type MessagePart, messageText, type OrgMember, type Reaction } from '@ghostaff/shared';
 import type { Typing } from '@ghostaff/shared/services';
 import {
   askAgent,
@@ -122,13 +122,9 @@ export function addMessage(list: ChatMessage[], m: ChatMessage): ChatMessage[] {
 
 let sent = 0;
 
-/** Your words as they will show once stored, with the message they quote; last in the chat, whatever this phone's clock says. */
-export function sendingMessage(threadId: string, me: string | null, body: string, quoted: ChatMessage | null, after: ChatMessage | undefined): ChatMessage {
-  const now = Date.now();
+/** A message of yours with these parts as it will show once stored; last in the chat, whatever this phone's clock says. */
+export function pendingMessage(threadId: string, me: string | null, parts: MessagePart[], after: ChatMessage | undefined): ChatMessage {
   const last = after ? Date.parse(after.createdAt) + 1 : 0;
-  const quote = quoted
-    ? [{ type: 'quote', messageId: quoted.id, authorName: quoted.authorName, kind: transcription(quoted) ? 'voice' : 'text', text: messageText(quoted.parts) }]
-    : [];
   return {
     id: `${SENDING}${++sent}`,
     threadId,
@@ -136,11 +132,34 @@ export function sendingMessage(threadId: string, me: string | null, body: string
     authorUserId: me,
     authorAgentId: null,
     authorName: '',
-    parts: [...quote, { type: 'text', text: body }],
+    parts,
     state: 'done',
     steps: [],
-    createdAt: new Date(Math.max(now, last)).toISOString(),
+    createdAt: new Date(Math.max(Date.now(), last)).toISOString(),
   };
+}
+
+/** How a reply quotes `quoted`, as post_message writes it. */
+const quoteOf = (quoted: ChatMessage | null | undefined): MessagePart[] =>
+  quoted ? [{ type: 'quote', messageId: quoted.id, authorName: quoted.authorName, kind: transcription(quoted) ? 'voice' : 'text', text: messageText(quoted.parts) }] : [];
+
+/** Your words as they will show once stored, with the message they quote. */
+export function sendingMessage(threadId: string, me: string | null, body: string, quoted: ChatMessage | null, after: ChatMessage | undefined): ChatMessage {
+  return pendingMessage(threadId, me, [...quoteOf(quoted), { type: 'text', text: body }], after);
+}
+
+/** A voice note as it will show once stored: its length and waveform, not yet playable, its transcript to come. */
+export function sendingVoice(threadId: string, me: string | null, note: RecordedNote, quoted: ChatMessage | null, after: ChatMessage | undefined): ChatMessage {
+  const local = pendingMessage(threadId, me, [], after);
+  const voice = { type: 'voice', path: local.id, mediaType: note.mimeType, durationMs: note.durationMs, transcription: 'pending', waveform: note.waveform };
+  return { ...local, parts: [...quoteOf(quoted), voice] };
+}
+
+/** A photo or a document as it will show once stored, drawn from where it is on the phone (`local`) meanwhile. */
+export function sendingFile(threadId: string, me: string | null, file: OutgoingFile, local: string | null, quoted: ChatMessage | null, after: ChatMessage | undefined): ChatMessage {
+  const m = pendingMessage(threadId, me, [], after);
+  const doc = { type: 'document', path: local ?? m.id, mediaType: file.mediaType, name: file.name, size: file.data.size, ...(file.width && file.height ? { width: file.width, height: file.height } : {}) };
+  return { ...m, parts: [...quoteOf(quoted), doc, ...(file.caption ? [{ type: 'text', text: file.caption }] : [])] };
 }
 
 /**
@@ -446,15 +465,53 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     [threadId, me, engine, expectReply],
   );
 
-  /** A photo or a document to this chat (files.ts); the agent answers it as a message. */
-  const sendFile = useCallback(
-    async (file: OutgoingFile) => {
-      if (!engine || !threadId) throw new Error('not signed in');
-      const m = await sendFileToThread(engine, threadId, file);
-      setMessages((list) => addMessage(list, m));
-      expectReply();
+  /**
+   * Shows `local` at once while `store` stores it (AGENTS.md, «It feels instant»): the stored message takes its
+   * place, or it leaves the chat if storing fails, and the promise rejects.
+   */
+  const showWhile = useCallback(
+    async (local: ChatMessage, store: () => Promise<ChatMessage>): Promise<ChatMessage> => {
+      setMessages((list) => [...list, local]);
+      try {
+        const m = await store();
+        if (threadNow.current === local.threadId) setMessages((list) => addMessage(list.filter((x) => x.id !== local.id), m));
+        expectReply();
+        return m;
+      } catch (e) {
+        setMessages((list) => list.filter((x) => x.id !== local.id));
+        throw e;
+      }
     },
-    [engine, threadId, expectReply],
+    [expectReply],
+  );
+  const quoted = (id: string | null | undefined) => (id ? (messagesNow.current.find((m) => m.id === id) ?? null) : null);
+  const last = () => messagesNow.current[messagesNow.current.length - 1];
+
+  /**
+   * A photo or a document to this chat (files.ts); the agent answers it as a message. It shows at once, drawn
+   * from `localUri` (where it is on the phone) until it is uploaded.
+   */
+  const sendFile = useCallback(
+    async (file: OutgoingFile, localUri?: string) => {
+      if (!engine || !threadId) throw new Error('not signed in');
+      // On the web the picked file has no uri: drawn from its bytes, let go once the stored one shows.
+      const made = !localUri && file.mediaType.startsWith('image/') && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file.data) : null;
+      const local = sendingFile(threadId, me, file, localUri ?? made, quoted(file.quote), last());
+      try {
+        await showWhile(local, () => sendFileToThread(engine, threadId, file));
+      } finally {
+        if (made) URL.revokeObjectURL(made);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, threadId, me, showWhile],
+  );
+
+  /** A voice note recorded here, shown at once while `store` uploads it. */
+  const sendVoiceThrough = useCallback(
+    (note: RecordedNote, quote: string | null | undefined, store: () => Promise<ChatMessage>) => showWhile(sendingVoice(threadId ?? '', me, note, quoted(quote), last()), store),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [threadId, me, showWhile],
   );
 
   /**
@@ -543,7 +600,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
 
   const shown = useMemo(() => withOutgoing(messages, outgoing), [messages, outgoing]);
 
-  return { head, messages: shown, error, send, add, expectReply, openedAt, readByAll, reactions, actions, sendFile, stop, loadOlder: hasOlder ? loadOlder : undefined };
+  return { head, messages: shown, error, send, add, sendVoiceThrough, expectReply, openedAt, readByAll, reactions, actions, sendFile, stop, loadOlder: hasOlder ? loadOlder : undefined };
 }
 
 /**
@@ -722,15 +779,24 @@ export function useAgentChat(orgId: string | null, agentId: string | null, reach
   const sendVoice = useCallback(
     async (note: RecordedNote, mentions: string[] = [], quote?: string | null) => {
       if (!engine || !agentId) throw new Error('not signed in');
-      const m = await sendVoiceNote(engine, agentId, { ...note, mentions, quote });
-      if (chatId) chat.add(m);
+      const store = () => sendVoiceNote(engine, agentId, { ...note, mentions, quote });
+      let m: ChatMessage;
+      if (chatId) m = await chat.sendVoiceThrough(note, quote, store);
       else {
-        chat.expectReply();
-        setOpened(m.threadId);
+        // The first note opens the chat: shown meanwhile as the first message is.
+        const local = sendingVoice('', me, note, null, undefined);
+        setFirst(local);
+        try {
+          m = await store();
+          chat.add(m);
+          setOpened(m.threadId);
+        } finally {
+          setFirst((f) => (f === local ? null : f));
+        }
       }
       void transcribeVoiceNote(engine, m.id).catch(() => {});
     },
-    [engine, agentId, chatId, chat.add, chat.expectReply],
+    [engine, agentId, chatId, chat.sendVoiceThrough, chat.add, me],
   );
 
   const retryTranscript = useCallback(
@@ -778,11 +844,10 @@ export function useGeneralChat(orgId: string | null) {
     async (note: RecordedNote, mentions: string[], quote?: string | null) => {
       if (!engine || !chatId) throw new Error('not signed in');
       const outgoing: OutgoingNote = { ...note, mentions, quote };
-      const m = await sendVoiceNoteToThread(engine, chatId, outgoing);
-      chat.add(m);
+      const m = await chat.sendVoiceThrough(note, quote, () => sendVoiceNoteToThread(engine, chatId, outgoing));
       void transcribeVoiceNote(engine, m.id).catch(() => {});
     },
-    [engine, chatId, chat.add],
+    [engine, chatId, chat.sendVoiceThrough],
   );
 
   const retryTranscript = useCallback(
@@ -824,11 +889,10 @@ export function useDraftChat(threadId: string | null) {
   const sendVoice = useCallback(
     async (note: RecordedNote, quote?: string | null) => {
       if (!engine || !threadId) throw new Error('not signed in');
-      const m = await sendVoiceNoteToThread(engine, threadId, { ...note, mentions: [], quote });
-      chat.add(m);
+      const m = await chat.sendVoiceThrough(note, quote, () => sendVoiceNoteToThread(engine, threadId, { ...note, mentions: [], quote }));
       void transcribeVoiceNote(engine, m.id).catch(() => {});
     },
-    [engine, threadId, chat.add],
+    [engine, threadId, chat.sendVoiceThrough],
   );
 
   const retryTranscript = useCallback(

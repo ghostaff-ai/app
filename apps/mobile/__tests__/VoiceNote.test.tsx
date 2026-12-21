@@ -64,6 +64,15 @@ describe('a voice note', () => {
     expect(screen.queryByText('No se ha podido transcribir.')).toBeNull();
   });
 
+  it('shows its length while it is still being sent, and plays nothing until it is up', async () => {
+    await render(note({ part: part({ path: 'sending:7', transcription: 'pending' }), transcript: '' }));
+    expect(screen.getByText('1:24')).toBeTruthy();
+    const play = screen.getByLabelText('Escuchar nota de voz');
+    expect(play.props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.press(play);
+    expect(mockLink).not.toHaveBeenCalled();
+  });
+
   it('shows its length, with the transcript one tap away', async () => {
     await render(note());
     expect(screen.getByText('1:24')).toBeTruthy();

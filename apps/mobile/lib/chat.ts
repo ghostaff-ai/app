@@ -283,3 +283,9 @@ export function firstSentence(text: string): string {
  */
 export const SENDING = 'sending:';
 export const isSending = (m: ChatMessage) => m.id.startsWith(SENDING);
+
+/**
+ * A file or a voice note's path while it is still being sent: on the phone (a `file:`/`content:` uri, the web's
+ * `blob:`), or nowhere to show yet (`sending:`). A bubble draws it from there, never from the bucket.
+ */
+export const isLocalPath = (path: string) => /^(sending:|file:|content:|blob:|ph:|data:)/.test(path);

@@ -37,8 +37,9 @@ it('shows the photos picked, and sends them only with «Enviar», the words with
   await fireEvent.changeText(screen.getByLabelText('Comentario'), '  la factura de diciembre ');
   await fireEvent.press(screen.getByLabelText('Enviar'));
   expect(sendFile).toHaveBeenCalledTimes(2);
-  expect(sendFile.mock.calls[0]).toEqual([expect.objectContaining({ name: 'a.jpg', caption: 'la factura de diciembre', quote: null })]);
-  expect(sendFile.mock.calls[1]).toEqual([expect.objectContaining({ name: 'b.jpg', caption: undefined })]);
+  // Each with where it is on the phone, to show in the chat while it uploads.
+  expect(sendFile.mock.calls[0]).toEqual([expect.objectContaining({ name: 'a.jpg', caption: 'la factura de diciembre', quote: null }), 'file:///a.jpg']);
+  expect(sendFile.mock.calls[1]).toEqual([expect.objectContaining({ name: 'b.jpg', caption: undefined }), 'file:///b.jpg']);
   expect(sendFile.mock.calls[0]![0]).not.toHaveProperty('uri');
   expect(screen.queryByTestId('attach-preview-photo')).toBeNull();
 });
@@ -65,6 +66,26 @@ it('keeps what was picked when it could not be sent, to try again', async () => 
   expect(screen.getByTestId('attach-preview-photo')).toBeTruthy();
 });
 
+it('closes at once, before the files are up, and brings back the one that failed with those after it and the words', async () => {
+  jest.mocked(pickToAttach).mockResolvedValue({ files: [photo('a.jpg'), photo('b.jpg'), photo('c.jpg')] });
+  let fail: (e: Error) => void = () => {};
+  const sendFile = jest
+    .fn(async (_f: unknown, _uri?: string) => {})
+    .mockResolvedValueOnce(undefined)
+    .mockImplementationOnce(() => new Promise<void>((_, rej) => (fail = rej)));
+  await render(<Chat sendFile={sendFile} />);
+  await act(async () => attach!('photos'));
+  await fireEvent.changeText(screen.getByLabelText('Comentario'), 'las tres');
+  await fireEvent.press(screen.getByLabelText('Enviar'));
+  expect(screen.queryByTestId('attach-preview-photo')).toBeNull();
+  await act(async () => fail(new Error('offline')));
+  expect(sendFile).toHaveBeenCalledTimes(2);
+  expect(screen.getByTestId('attach-preview-photo').props.source).toEqual({ uri: 'file:///b.jpg' });
+  expect(screen.getByText('1 de 2')).toBeTruthy();
+  // The words went with the first, which did go.
+  expect(screen.getByLabelText('Comentario').props.value ?? '').toBe('');
+});
+
 describe('what another app shared (share-sheet.md, Android)', () => {
   let offer: ((files: ReadyFile[], text: string) => boolean) | undefined;
   let prefill: { key: string; text: string } | null = null;
@@ -84,7 +105,7 @@ describe('what another app shared (share-sheet.md, Android)', () => {
     expect(screen.getByLabelText('Comentario').props.value).toBe('mira esto');
     expect(sendFile).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByLabelText('Enviar'));
-    expect(sendFile).toHaveBeenCalledWith(expect.objectContaining({ name: 'captura.jpg', caption: 'mira esto' }));
+    expect(sendFile).toHaveBeenCalledWith(expect.objectContaining({ name: 'captura.jpg', caption: 'mira esto' }), 'file:///captura.jpg');
   });
 
   it('puts a link or a text alone in the box, to send or change', async () => {
