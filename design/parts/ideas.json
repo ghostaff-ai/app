@@ -355,6 +355,17 @@
       "status": "picked",
       "from": "gemini",
       "picture": 1
+    },
+    {
+      "id": "cape-back",
+      "slot": "body",
+      "name": "Capa de héroe",
+      "object": "a short superhero cape seen from behind, hanging from two small round clasps at its top corners, with a straight plain top edge and no knot, no bow, no collar and no ties in front",
+      "why": "the agent who saved the day; the first cape's knot covered the neck (Álvaro, 2026-12-21)",
+      "how": "wear",
+      "status": "picked",
+      "from": "alvaro",
+      "picture": 1
     }
   ]
 }

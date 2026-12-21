@@ -46,6 +46,8 @@ FIX = {
     'clipboard': (180, 0, 0),
     # Tripo tipped it back, its opening toward the camera
     'party-hat': (45, 0, 0),
+    # drawn from behind: its clasps and drape face the camera
+    'cape-back': (0, 0, 180),
 }
 
 # Each agent: arm poses (raise, forward) in degrees for arm_L, arm_R, and its
@@ -864,14 +866,16 @@ def trim(p, o):
     size: `keep_below` a badge's card without its strap, or a camera without
     its loop (and `keep_within` its width, without the loop's ends down its
     sides); `keep_above` a party hat without its chin elastic; `keep_front`
-    a bow without the band round the back. Then sized back to 1. For `cut_out`,
+    a bow without the band round the back; `keep_back` a cape without the
+    front Tripo closed it with. Then sized back to 1. For `cut_out`,
     a box ((x0, x1), (y0, y1), (z0, z1)) in the part's own frame as it is here
     (each side -0.5 to 0.5, front at -y; a cape's knot), each point's place here
     is kept, and `cut_out` cuts once the part is fitted: cut now, the part would
     be fitted to a different width."""
     cuts = [(2, 1, o['keep_below']) if 'keep_below' in o else None,
             (2, -1, o['keep_above']) if 'keep_above' in o else None,
-            (1, 1, o['keep_front']) if 'keep_front' in o else None]
+            (1, 1, o['keep_front']) if 'keep_front' in o else None,
+            (1, -1, o['keep_back']) if 'keep_back' in o else None]
     cuts = [c for c in cuts if c]
     if 'cut_out' in o:
         own = p.data.attributes.new('own', 'FLOAT_VECTOR', 'POINT')
