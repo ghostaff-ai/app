@@ -1,7 +1,7 @@
 # Band bridge: Jaime's Veepoo band into his personal space
 
 **Priority:** high for Jaime (2026-12-19): his band arrived and he wants its data in his space, not in the maker's app
-**Next:** Jaime runs the bridge app (`jaimerd43/band-bridge`, `scripts/run-mac.sh` on his Mac or Xcode on his iPhone) with the band nearby, signs in, accepts and connects; then read its log (model, firmware, whether the band gives RR) and beta's `health.*` for his source (phase 3). Phase 1 landed in #364 and is on beta (2026-12-19); phase 2, the app, is built and signed
+**Next:** the band's data is on beta (H7, firmware 00.72.01, samples since 2026-12-18; Jaime wore it from 2026-12-21) and agents read it since #384 (`health_sources`, `health_metrics`, `health_events`, `health_samples`). Still **0 RR records** at 2026-12-21: the bridge now turns the band's automatic measurement on at each connection (band-bridge 55bb99b); after a night worn, check whether RR arrives and confirm its resolution (phase 3). Production needs `health` in its exposed schemas first (environments.md)
 
 Jaime (2026-12-19): the sample band he bought (Shenzhen Tianpengyu / Spovan, sold with the «G band» app) arrived. He does not want the maker's app: «quiero que por su api / sdk desde mi espacio de ghostaff tengamos todo esto». The band has no cloud API: it talks Bluetooth to a phone only, through the maker's SDK, which is Veepoo's ([HBandSDK](https://github.com/HBandSDK), Apache-2.0, a closed static library). Context of the band hunt: Jaime's record, `memoria/empresa/wearable.md` and `wearable/sdk-spovan.md` in `jaimerd43/jaime`.
 
