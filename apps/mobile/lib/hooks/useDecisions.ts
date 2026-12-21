@@ -1,5 +1,5 @@
 import { describeError, withTimeout } from '@ghostaff/shared';
-import type { Answer, Decision } from '@ghostaff/shared';
+import type { Answer, Decision, DecisionAnswer } from '@ghostaff/shared';
 import { RULE_KIND } from '@ghostaff/shared';
 import {
   answerDecision,
@@ -27,6 +27,7 @@ import { ActionFailed } from '../answerCard';
 import { deckOf, asideCount, tomorrowMorning, withPassed } from '../deck';
 import { answerWithWords } from '../writeAboutCard';
 import { fetchShared, readCache, useCached } from '../cache';
+import { useActiveOrg } from '../org/ActiveOrgContext';
 import { supabase } from '../supabase';
 import { useEngine } from './useConnections';
 
@@ -156,15 +157,27 @@ export function useDecision(id: string | undefined) {
     // Refetch only when the agent or kind changes, or after an answer.
   }, [streakKey, decision?.answer?.at]);
 
-  // Refused, it may have been answered elsewhere meanwhile: read what it is now.
+  const me = useActiveOrg().active?.displayName ?? '';
+  const now = useRef(decision);
+  now.current = decision;
+  /**
+   * Shows the decision as `local` makes it at once (AGENTS.md, «It feels instant»), then as the database answers.
+   * Refused, it may have been answered elsewhere meanwhile: it goes back as it was, and is read again.
+   */
   const write = useCallback(
-    async (f: () => Promise<Decision>) => {
+    async (local: (d: Decision) => Decision, f: () => Promise<Decision>) => {
+      const before = now.current;
+      // A read already on its way is from before this: it would undo what is shown.
+      turn.current++;
+      if (before) setDecision(local(before));
       try {
         const d = await f();
         turn.current++;
         setDecision(d);
         inboxChanged();
       } catch (e) {
+        turn.current++;
+        setDecision(before);
         read();
         throw e;
       }
@@ -173,11 +186,23 @@ export function useDecision(id: string | undefined) {
   );
 
   const answer = useCallback(async (input: Omit<AnswerInput, 'decisionId'>) => {
-    if (id) await write(() => answerDecision(supabase, { ...input, decisionId: id }));
-  }, [id, write]);
+    if (!id) return;
+    const given: DecisionAnswer = {
+      // With options the database works out ok or no; the chosen option is what the card says.
+      answer: input.answer ?? 'ok',
+      byName: me,
+      at: new Date().toISOString(),
+      note: input.note ?? null,
+      signedText: input.signedText ?? null,
+      source: 'app',
+      option: input.option ?? null,
+      writtenBackAt: null,
+    };
+    await write((d) => ({ ...d, answer: given }), () => answerDecision(supabase, { ...input, decisionId: id }));
+  }, [id, me, write]);
 
   const takeBack = useCallback(async () => {
-    if (id) await write(() => unanswerDecision(supabase, id));
+    if (id) await write((d) => ({ ...d, answer: null }), () => unanswerDecision(supabase, id));
   }, [id, write]);
 
   return { decision, loading, error, answer, takeBack, streak };

@@ -1,6 +1,6 @@
 import { describeError } from '@ghostaff/shared';
 import { type ReactNode, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { FocusCard, FocusClose } from '@/components/decision/FocusCard';
 import { FocusTheme } from '@/components/FocusTheme';
 import { ErrorText, Loading, Notice } from '@/components/ui';
@@ -21,7 +21,6 @@ export function DecisionView({ id, onClose }: { id: string | undefined; onClose:
   const { decision, loading, error, answer, takeBack, streak } = useDecision(id);
   const { active } = useActiveOrg();
   const top = useFocusTop();
-  const [backBusy, setBackBusy] = useState(false);
   const [backError, setBackError] = useState<string | null>(null);
 
   // With no card to draw, the way out is still there: over a chat, nothing else closes this screen.
@@ -42,15 +41,13 @@ export function DecisionView({ id, onClose }: { id: string | undefined; onClose:
   const agent = askerOf(decision).name;
   const undoable = canTakeBack(decision, active?.displayName);
 
+  // At once (useDecision): refused, the answer comes back with why.
   const undo = async () => {
-    setBackBusy(true);
     setBackError(null);
     try {
       await takeBack();
     } catch (e) {
       setBackError(describeError(e).text);
-    } finally {
-      setBackBusy(false);
     }
   };
 
@@ -60,8 +57,8 @@ export function DecisionView({ id, onClose }: { id: string | undefined; onClose:
       {decision.answer.note ? <Text className="mt-2 text-base text-muted">Le dijiste: «{decision.answer.note}»</Text> : null}
       {decision.answer.signedText ? <Text className="mt-2 text-base text-ink">«{decision.answer.signedText}»</Text> : null}
       {undoable ? (
-        <Pressable accessibilityRole="button" onPress={backBusy ? undefined : () => void undo()} className="mt-3 min-h-11 justify-center self-start" hitSlop={8}>
-          {backBusy ? <ActivityIndicator /> : <Text className="text-base font-semibold text-ink">Cambiar la respuesta</Text>}
+        <Pressable accessibilityRole="button" onPress={() => void undo()} className="mt-3 min-h-11 justify-center self-start" hitSlop={8}>
+          <Text className="text-base font-semibold text-ink">Cambiar la respuesta</Text>
         </Pressable>
       ) : null}
       <ErrorText>{backError}</ErrorText>
