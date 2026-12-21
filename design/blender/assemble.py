@@ -348,31 +348,52 @@ def lift(o, body, gap=0.006, below=HEM, rounds=4, nth=90, nt=30):
     Mi = M.inverted()
     co = np.array([(M @ v.co)[:] for v in o.data.vertices])
     cx, cy, _ = body_axis(body, 0.3)
-    low = co[:, 2] < below + 0.04
+    low = co[:, 2] < below
     if not low.any():
         return 0
-    z0, z1 = co[low, 2].min(), below + 0.04
-    w = sm_array(below + 0.04, below, co[:, 2])   # full below `below`, none 4 cm above
+    z0, z1 = co[low, 2].min(), below
+    w = sm_array(below, below - 0.04, co[:, 2])   # none at `below`, full 4 cm under it
     moved = 0
     for _ in range(rounds):
         need = np.zeros(len(co))
         for i in np.flatnonzero(low):
-            hit, n, _, _ = tree.find_nearest(Vector(co[i]))
-            if hit is not None:
-                need[i] = max(0.0, gap - (Vector(co[i]) - hit).dot(n))
+            q = Vector(co[i])
+            hit, n, _, _ = tree.find_nearest(q)
+            # only the body's outer skin facing away from its axis counts: the
+            # full-detail ghost has faces inside it (where the arms were cut
+            # off), and pushing away from those threw the waistcoat out in spikes
+            out = Vector((co[i][0] - cx, co[i][1] - cy, 0))
+            if hit is not None and out.length > 1e-6 and n.dot(out.normalized()) > 0.3:
+                need[i] = min(0.03, max(0.0, gap - (q - hit).dot(n)))
         if need.max() < 1e-4:
             break
         th = np.arctan2(co[:, 1] - cy, co[:, 0] - cx)
-        ti = np.clip(((co[:, 2] - z0) / (z1 - z0 + 1e-9) * nt).astype(int), 0, nt - 1)
-        hi = ((th + np.pi) / (2 * np.pi) * nth).astype(int) % nth
+        tf = (co[:, 2] - z0) / (z1 - z0 + 1e-9) * nt
+        hf = (th + np.pi) / (2 * np.pi) * nth
+        ti = np.clip(tf.astype(int), 0, nt - 1)
+        hi = hf.astype(int) % nth
         grid = np.zeros((nt, nth))
         np.maximum.at(grid, (ti[low], hi[low]), need[low] * 1.3)
-        # each bin takes its neighbours' most too, so the faces round it rise with it
-        g = grid.copy()
-        for di in (-1, 0, 1):
-            for dj in (-1, 0, 1):
-                g = np.maximum(g, np.roll(np.roll(grid, dj, 1), di, 0))
-        d = g[ti, hi] * w * low
+        # each bin takes its neighbours' most too, then the whole is blurred and
+        # read between bin centres: moved bin by bin, a dense part showed steps
+        for _ in range(2):
+            g = grid.copy()
+            for di in (-1, 0, 1):
+                for dj in (-1, 0, 1):
+                    g = np.maximum(g, np.roll(np.roll(grid, dj, 1), di, 0))
+            grid = g
+        for _ in range(2):
+            grid = (grid + np.roll(grid, 1, 1) + np.roll(grid, -1, 1) +
+                    np.vstack([grid[:1], grid[:-1]]) + np.vstack([grid[1:], grid[-1:]])) / 5
+        tf = np.clip(tf - 0.5, 0, nt - 1)
+        hf = hf - 0.5
+        i0 = np.minimum(np.floor(tf).astype(int), nt - 2)
+        j0 = np.floor(hf).astype(int)
+        u, v = tf - i0, hf - j0
+        j0, j1 = j0 % nth, (j0 + 1) % nth
+        g = ((1 - u) * ((1 - v) * grid[i0, j0] + v * grid[i0, j1]) +
+             u * ((1 - v) * grid[i0 + 1, j0] + v * grid[i0 + 1, j1]))
+        d = g * w * low
         r = np.hypot(co[:, 0] - cx, co[:, 1] - cy)
         k = (r + d) / np.maximum(r, 1e-6)
         co[:, 0] = cx + (co[:, 0] - cx) * k
