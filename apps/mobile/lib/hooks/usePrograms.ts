@@ -44,12 +44,17 @@ export function usePrograms(orgId: string | null) {
   /** Renames a programme; the error said when the database says no. */
   const rename = useCallback(
     async (programId: string, name: string): Promise<boolean> => {
+      // On screen at once (AGENTS.md, «It feels instant»); a read already on its way is from before it.
+      seq.current++;
+      setPrograms((all) => all.map((p) => (p.id === programId ? { ...p, name } : p)));
       try {
         await renameProgram(supabase, programId, name);
         await reload();
         return true;
       } catch (e) {
+        // Refused: the stored name comes back, and why is said.
         setError(describeError(e).text);
+        void reload();
         return false;
       }
     },

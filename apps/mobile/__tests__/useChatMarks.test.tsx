@@ -84,4 +84,29 @@ describe('useChatMarks', () => {
     await act(async () => result.current.reload());
     expect(result.current.failed).toBe(true);
   });
+
+  it('changes one chat\'s marks at once, and a read from before the change does not undo it', async () => {
+    mockList.mockResolvedValueOnce([mark('a')]);
+    const { result } = await renderHook(() => useChatMarks('o1'));
+    await act(async () => result.current.reload());
+    const stale = deferred<ChatMark[]>();
+    mockList.mockReturnValueOnce(stale.promise);
+    let reading: Promise<void> = Promise.resolve();
+    await act(async () => {
+      reading = result.current.reload();
+    });
+    await act(async () => {
+      result.current.change('a', { pinnedAt: null, muted: 'always' });
+      result.current.change(null, { unread: true });
+    });
+    expect(result.current.marks).toEqual([
+      { agentId: 'a', pinnedAt: null, unread: false, muted: 'always' },
+      { agentId: null, pinnedAt: null, unread: true, muted: null },
+    ]);
+    await act(async () => {
+      stale.resolve([mark('a')]);
+      await reading;
+    });
+    expect(result.current.marks[0]).toMatchObject({ agentId: 'a', muted: 'always' });
+  });
 });

@@ -1,6 +1,6 @@
 import { CHAT_MUTE_LENGTHS, CHAT_MUTE_NAMES, type ChatMuteLength } from '@ghostaff/shared';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, Text, View } from 'react-native';
+import { Modal, Pressable, Text, View } from 'react-native';
 import { Bell, BellSlash, ChatCircleDots, Checks, Icon, PushPin } from '@/components/icons';
 import { useColorVars, usePalette } from '@/lib/theme';
 
@@ -29,15 +29,12 @@ export interface ChatMenuTarget {
 export function ChatMenu({
   target,
   error,
-  busy = false,
   onAction,
   onClose,
 }: {
   target: ChatMenuTarget | null;
   /** What went wrong with the last choice, said next to it. */
   error: string | null;
-  /** A choice is being saved: the rows wait, and a second tap does nothing. */
-  busy?: boolean;
   onAction: (a: ChatMenuAction) => void;
   onClose: () => void;
 }) {
@@ -75,7 +72,6 @@ export function ChatMenu({
               <Text accessibilityRole="header" className="text-footnote font-semibold text-muted">
                 {lengths ? `Silenciar ${target?.name ?? ''} durante…` : target?.name}
               </Text>
-              {busy ? <ActivityIndicator testID="chat-menu-busy" size="small" /> : null}
             </View>
             {rows.map((r) => (
               <Pressable
@@ -83,10 +79,8 @@ export function ChatMenu({
                 testID={`chat-menu-${r.key}`}
                 accessibilityRole="button"
                 accessibilityLabel={r.label}
-                accessibilityState={{ disabled: busy }}
-                disabled={busy}
                 onPress={r.run}
-                className={`min-h-12 flex-row items-center justify-between border-t border-line px-4 active:bg-sunk ${busy ? 'opacity-40' : ''}`}
+                className="min-h-12 flex-row items-center justify-between border-t border-line px-4 active:bg-sunk"
               >
                 <Text className="text-base text-ink">{r.label}</Text>
                 <Icon icon={r.icon} size={20} color={c.muted} />

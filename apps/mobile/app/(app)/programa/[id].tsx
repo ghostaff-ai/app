@@ -282,19 +282,18 @@ function EpisodeRow({ episode: e, onPlay, onDelete }: { episode: Episode; onPlay
 
 function Rename({ name, onRename, onDone }: { name: string; onRename: (name: string) => Promise<boolean>; onDone: () => void }) {
   const [value, setValue] = useState(name);
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    setBusy(true);
-    const ok = await onRename(value);
-    setBusy(false);
-    if (ok) onDone();
+  // The new name shows at once (usePrograms); refused, the old one comes back with why.
+  const save = () => {
+    if (!value.trim() || value.trim() === name) return;
+    onDone();
+    void onRename(value);
   };
   return (
     <View className="mt-5">
-      <Field label="Nombre del programa" value={value} onChangeText={setValue} maxLength={80} autoFocus onSubmitEditing={() => void save()} returnKeyType="done" />
+      <Field label="Nombre del programa" value={value} onChangeText={setValue} maxLength={80} autoFocus onSubmitEditing={save} returnKeyType="done" />
       <View className="mt-3 flex-row justify-end gap-3">
         <Button label="Cancelar" variant="plain" size="small" onPress={onDone} />
-        <Button label="Guardar" size="small" disabled={busy || !value.trim() || value.trim() === name} onPress={() => void save()} />
+        <Button label="Guardar" size="small" disabled={!value.trim() || value.trim() === name} onPress={save} />
       </View>
     </View>
   );

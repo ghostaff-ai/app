@@ -49,7 +49,7 @@ jest.mock('@ghostaff/shared/services', () =>
   ),
 );
 
-let mockMarks: { marks: ChatMark[]; failed: boolean; reload: jest.Mock };
+let mockMarks: { marks: ChatMark[]; failed: boolean; reload: jest.Mock; change: jest.Mock };
 const mark = (agentId: string | null, m: Partial<ChatMark>): ChatMark => ({ agentId, pinnedAt: null, unread: false, muted: null, ...m });
 
 let mockCards: { photos: Map<string, AgentPhoto>; runs: Map<string, AgentRun>; failed: boolean; loaded: boolean; reload: () => Promise<void> };
@@ -79,7 +79,7 @@ beforeEach(() => {
   jest.mocked(useFocusEffect).mockReset();
   jest.mocked(router.push).mockClear();
   mockCards = { photos: new Map(), runs: new Map(), failed: false, loaded: true, reload: jest.fn(async () => {}) };
-  mockMarks = { marks: [], failed: false, reload: jest.fn(async () => {}) };
+  mockMarks = { marks: [], failed: false, reload: jest.fn(async () => {}), change: jest.fn() };
   mockPin.mockClear();
   mockMute.mockClear();
   mockUnread.mockClear();
@@ -339,6 +339,23 @@ describe('TeamBoard', () => {
       await fireEvent.press(screen.getByText('Marcar como no leído'));
       expect(screen.getByTestId('chat-menu-error')).toHaveTextContent('Esto ya no existe. Vuelve atrás y actualiza.');
       expect(screen.getByTestId('chat-menu')).toBeOnTheScreen();
+      // What the screen showed at once goes back to what is stored.
+      expect(mockMarks.reload).toHaveBeenCalled();
+    });
+
+    it('changes the chat and closes the menu at once, before the database answers (AGENTS.md, «It feels instant»)', async () => {
+      mockPin.mockReturnValueOnce(new Promise(() => {}));
+      mockMute.mockReturnValueOnce(new Promise(() => {}));
+      await render(<TeamBoard />);
+      await fireEvent(screen.getByTestId('agent-finanzas'), 'longPress');
+      await fireEvent.press(screen.getByText('Fijar'));
+      expect(mockMarks.change).toHaveBeenCalledWith('c', { pinnedAt: expect.any(String) });
+      expect(screen.queryByTestId('chat-menu')).toBeNull();
+      await fireEvent(screen.getByTestId('agent-finanzas'), 'longPress');
+      await fireEvent.press(screen.getByText('Silenciar'));
+      await fireEvent.press(screen.getByText('Siempre'));
+      expect(mockMarks.change).toHaveBeenLastCalledWith('c', { muted: 'always' });
+      expect(screen.queryByTestId('chat-menu')).toBeNull();
     });
 
     it('opens the menu from the screen reader\'s action, which says the chat\'s state', async () => {
@@ -356,20 +373,6 @@ describe('TeamBoard', () => {
       await fireEvent(screen.getByTestId('agent-finanzas'), 'longPress');
       expect(screen.getByText('Silenciar')).toBeOnTheScreen();
       expect(screen.queryByText('Marcar como no leído')).toBeNull();
-    });
-
-    it('waits while a choice is saved, with a spinner, and ignores a second tap', async () => {
-      let finish: () => void = () => {};
-      mockPin.mockImplementationOnce(() => new Promise<void>((r) => (finish = r)));
-      await render(<TeamBoard />);
-      await fireEvent(screen.getByTestId('agent-finanzas'), 'longPress');
-      await fireEvent.press(screen.getByTestId('chat-menu-pin'));
-      expect(screen.getByTestId('chat-menu-busy')).toBeOnTheScreen();
-      expect(screen.getByTestId('chat-menu-pin').props.accessibilityState).toMatchObject({ disabled: true });
-      await fireEvent.press(screen.getByTestId('chat-menu-pin'));
-      expect(mockPin).toHaveBeenCalledTimes(1);
-      await act(async () => finish());
-      expect(screen.queryByTestId('chat-menu')).toBeNull();
     });
 
     it('says when the marks could not be read, and keeps the usual order', async () => {

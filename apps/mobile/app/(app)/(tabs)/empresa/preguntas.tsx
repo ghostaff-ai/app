@@ -30,7 +30,8 @@ export default function Preguntas() {
   const { items: agents, loading: agentsLoading } = useAgents(orgId);
   const main = agents.find(isMainAgent) ?? null;
   const { items, loading, error: readError, reload } = useRoutines(orgId, main?.id ?? null);
-  const [busy, setBusy] = useState<string | null>(null);
+  /** Switches turned and not yet stored: shown as turned at once (AGENTS.md, «It feels instant»), until read again. */
+  const [turned, setTurned] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
 
   if (active?.kind !== 'personal') return <Notice title="Solo en tu espacio personal" body={`En una empresa, el chat de ${MAIN_AGENT_NAME} es de todo el equipo.`} />;
@@ -44,18 +45,21 @@ export default function Preguntas() {
 
   const toggle = async (row: CheckInRow, on: boolean) => {
     selection();
-    setBusy(row.check.key);
+    const key = row.check.key;
+    setTurned((t) => ({ ...t, [key]: on }));
     setError(null);
     try {
       if (row.routine) await setRoutinePaused(supabase, row.routine.id, !on);
-      else if (on) await createCheckIn(supabase, main.id, row.check.key);
+      else if (on) await createCheckIn(supabase, main.id, key);
       await reload();
     } catch (e) {
+      // Refused, the switch goes back as it was, with why below.
       setError(routineRefusal(e));
     } finally {
-      setBusy(null);
+      setTurned(({ [key]: _, ...rest }) => rest);
     }
   };
+  const shown = (row: CheckInRow) => turned[row.check.key] ?? row.on;
 
   return (
     <ScrollView
@@ -79,15 +83,15 @@ export default function Preguntas() {
             key={row.check.key}
             testID={`check-in-${row.check.key}`}
             title={row.check.question}
-            subtitle={row.on ? row.when : `Apagada · ${row.when}`}
+            subtitle={shown(row) ? row.when : `Apagada · ${row.when}`}
             chevron={row.on}
             onPress={row.on && row.routine ? () => router.push({ pathname: '/tarea-programada', params: { agent: main.id, id: row.routine!.id } }) : undefined}
             controls={
               <Switch
                 testID={`check-in-${row.check.key}-switch`}
                 accessibilityLabel={`${MAIN_AGENT_NAME} te pregunta «${row.check.question}»`}
-                value={row.on}
-                disabled={busy !== null}
+                value={shown(row)}
+                disabled={row.check.key in turned}
                 onValueChange={(on) => void toggle(row, on)}
               />
             }
