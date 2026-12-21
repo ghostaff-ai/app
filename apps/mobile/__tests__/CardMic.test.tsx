@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { Text } from 'react-native';
 import { useCardMic } from '@/components/card/CardMic';
 import type { RecordedNote } from '@/lib/hooks/useVoiceNote';
-import { tapCardMic } from '@/test/cardMic';
 
 // A card's note, spoken: what is said comes back as text into the box (docs/plans/ongoing/card-media.md).
 
@@ -22,38 +21,39 @@ jest.mock('@/lib/hooks/useVoiceNote', () => ({
 
 function Card() {
   const [note, setNote] = useState('Ojo:');
-  const [open, setOpen] = useState(false);
-  const { mic, bar, live } = useCardMic({ orgId: 'o1', open, hasWords: !!note, label: 'Hablar a Orgánico', onTap: () => setOpen((o) => !o), onText: (t) => setNote((n) => `${n} ${t}`) });
+  const { mic, bar, live } = useCardMic({ orgId: 'o1', label: 'Hablar a Orgánico', onText: (t) => setNote((n) => `${n} ${t}`) });
   return (
     <>
-      {live ? null : <Text testID="box">caja</Text>}
       {bar}
-      {mic}
-      <Text testID="note">{open ? 'abierta' : 'cerrada'}: {note}</Text>
+      {live ? null : <Text testID="box">caja</Text>}
+      {live ? null : mic}
+      <Text testID="note">{note}</Text>
     </>
   );
 }
 
 beforeEach(() => jest.clearAllMocks());
 
-it('a tap opens the box to type, and records nothing', async () => {
+it('a tap records, and what was said goes into the note', async () => {
   await render(<Card />);
-  await act(async () => tapCardMic(screen.getByLabelText('Hablar a Orgánico')));
-  expect(screen.getByTestId('note')).toHaveTextContent('abierta: Ojo:');
-  expect(mockVoice.start).not.toHaveBeenCalled();
-});
-
-it('a long press records locked, and what was said goes into the note', async () => {
-  await render(<Card />);
-  const mic = screen.getByLabelText('Hablar a Orgánico');
-  await act(async () => fireEvent(mic, 'accessibilityAction', { nativeEvent: { actionName: 'longpress' } }));
+  await act(async () => fireEvent.press(screen.getByLabelText('Hablar a Orgánico')));
   expect(mockVoice.start).toHaveBeenCalledTimes(1);
   await act(async () => fireEvent.press(screen.getByTestId('card-mic-done')));
   expect(mockVoice.finish).toHaveBeenCalledTimes(1);
   const audio = new Blob(['x'], { type: 'audio/mp4' });
   await act(async () => mockSend!({ audio, mimeType: 'audio/mp4', durationMs: 2000, waveform: [] }));
   expect(mockDictate).toHaveBeenCalledWith(mockEngine, 'o1', audio, 'audio/mp4');
-  expect(screen.getByTestId('note')).toHaveTextContent('cerrada: Ojo: Este mejor el lunes');
+  expect(screen.getByTestId('note')).toHaveTextContent('Ojo: Este mejor el lunes');
+});
+
+it('throws the recording away with «Borrar», and nothing is passed to text', async () => {
+  await render(<Card />);
+  await act(async () => fireEvent.press(screen.getByTestId('card-mic')));
+  await act(async () => fireEvent.press(screen.getByLabelText('Borrar')));
+  expect(mockVoice.cancel).toHaveBeenCalledTimes(1);
+  expect(mockVoice.finish).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('card-mic-recording')).toBeNull();
+  expect(screen.getByTestId('note')).toHaveTextContent('Ojo:');
 });
 
 it('says so when nothing was heard, and leaves the note as it was', async () => {
@@ -61,24 +61,16 @@ it('says so when nothing was heard, and leaves the note as it was', async () => 
   await render(<Card />);
   await act(async () => mockSend!({ audio: new Blob(['x']), mimeType: 'audio/mp4', durationMs: 2000, waveform: [] }));
   expect(screen.getByText('No se ha oído nada. Prueba otra vez.')).toBeTruthy();
-  expect(screen.getByTestId('note')).toHaveTextContent('cerrada: Ojo:');
-});
-
-it('keeps a slide on the mic from swiping the card', async () => {
-  const { newTouch, onMedia } = jest.requireActual('@/lib/mediaTouch') as typeof import('@/lib/mediaTouch');
-  await render(<Card />);
-  newTouch();
-  screen.getByTestId('card-mic-area').props.onStartShouldSetResponderCapture();
-  expect(onMedia()).toBe(true);
+  expect(screen.getByTestId('note')).toHaveTextContent('Ojo:');
 });
 
 it('takes the box\'s place while it records, and gives it back when done', async () => {
   await render(<Card />);
   expect(screen.getByTestId('box')).toBeTruthy();
-  await act(async () => fireEvent(screen.getByLabelText('Hablar a Orgánico'), 'accessibilityAction', { nativeEvent: { actionName: 'longpress' } }));
-  expect(screen.getByTestId('card-mic-locked')).toBeTruthy();
+  await act(async () => fireEvent.press(screen.getByTestId('card-mic')));
+  expect(screen.getByTestId('card-mic-recording')).toBeTruthy();
   expect(screen.queryByTestId('box')).toBeNull();
   await act(async () => fireEvent.press(screen.getByTestId('card-mic-done')));
-  expect(screen.queryByTestId('card-mic-locked')).toBeNull();
+  expect(screen.queryByTestId('card-mic-recording')).toBeNull();
   expect(screen.getByTestId('box')).toBeTruthy();
 });

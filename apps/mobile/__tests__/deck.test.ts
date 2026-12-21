@@ -65,7 +65,7 @@ describe('the decision deck', () => {
     expect(pickLabel(d('r', { kind: 'regla' }))).toBe('Firmar la regla');
     expect(canSwipe(d('a'))).toBe(true);
     expect(canSwipe(d('r', { kind: 'regla' }))).toBe(false);
-    expect(canSwipe(d('x', { kind: 'accion', action: { id: 'x', threadId: 't' } }))).toBe(false); // it runs at once
+    expect(canSwipe(d('x', { kind: 'accion', action: { id: 'x', threadId: 't', messageId: 'm' } }))).toBe(false); // it runs at once
   });
 
   const options = {
@@ -164,7 +164,7 @@ describe('barOf', () => {
   it('signs a rule, approves an action and adds a photo proposal', () => {
     const rule = barOf(d('r', { kind: 'regla' }));
     expect([rule.left?.label, rule.right.label, rule.right.key]).toEqual(['No', 'Firmar', 'ok']);
-    const action = barOf(d('x', { kind: 'accion', action: { id: 'x', threadId: 't' } }));
+    const action = barOf(d('x', { kind: 'accion', action: { id: 'x', threadId: 't', messageId: 'm' } }));
     expect([action.left?.label, action.right.label]).toEqual(['No', 'Aprobar']);
     const proposal = barOf(d('p', { proposal: { agentId: 'g', title: 'T', block: { kind: 'list', title: 'T', items: [] } } } as unknown as Partial<Decision>));
     expect([proposal.left?.label, proposal.right.label]).toEqual(['Ahora no', 'Añadir']);

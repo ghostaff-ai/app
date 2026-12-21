@@ -50,7 +50,7 @@ describe('departmentLight', () => {
 
 describe('decisionHref', () => {
   it('opens every kind of card on its own screen (card-screen.md, decision 1)', () => {
-    expect(decisionHref({ id: 'x', action: { id: 'x', threadId: 't' } } as Decision)).toBe('/decision/accion/x');
+    expect(decisionHref({ id: 'x', action: { id: 'x', threadId: 't', messageId: 'm' } } as Decision)).toBe('/decision/accion/x');
     expect(decisionHref({ id: 'foto-g', proposal: { agentId: 'g' } } as unknown as Decision)).toBe('/decision/foto/g');
     expect(decisionHref({ id: 'x', action: null } as unknown as Decision)).toBe('/decision/x');
   });

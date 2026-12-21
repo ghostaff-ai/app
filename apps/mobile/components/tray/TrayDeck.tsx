@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Linking, PanResponder, Platform, Pressable, Text, TextInput, type TextInputInstance, View } from 'react-native';
 import { CardMediaView } from '@/components/card/CardMedia';
 import { useCardMic } from '@/components/card/CardMic';
+import { WriteButton } from '@/components/card/WriteButton';
 import { Round } from '@/components/decision/FocusCard';
 import { FocusTheme } from '@/components/FocusTheme';
 import { GlowingGhost } from '@/components/ghost/GlowingGhost';
@@ -171,13 +172,7 @@ export function TrayDeck({
 
   const { mic, bar: micBar, live } = useCardMic({
     orgId: tray.orgId,
-    open: writing,
-    hasWords: !!note.trim(),
     label: `Hablar a ${tray.agent?.name ?? 'el agente'}`,
-    onTap: () => {
-      setWriting((w) => !w);
-      setAsking(null);
-    },
     onText: (t) => {
       setNote((n) => (n.trim() ? `${n.trim()} ${t}` : t));
       setWriting(true);
@@ -200,29 +195,40 @@ export function TrayDeck({
       {/* While the mic records, its bar takes the note's place; the note stays mounted. */}
       {live ? micBar : null}
       {writing ? (
-        <TextInput
-          ref={noteBox}
-          testID="tray-note"
-          value={note}
-          onChangeText={setNote}
-          placeholder={asking ? `Escribe tu nota y vuelve a tocar «${asking.label}»` : `Una nota para ${tray.agent?.name ?? 'el agente'}…`}
-          placeholderTextColor={DARK.muted}
-          maxLength={2000}
-          multiline
-          autoFocus
-          accessibilityLabel="Nota"
-          style={live ? { display: 'none' } : undefined}
-          className="mb-3 max-h-32 min-h-11 rounded-2xl bg-card px-4 py-3 text-base text-ink"
-        />
+        // The note and, while it is empty, the mic to say it instead.
+        <View className="mb-3 min-h-11 flex-row items-end rounded-3xl bg-card py-1 pl-4 pr-1" style={live ? { display: 'none' } : undefined}>
+          <TextInput
+            ref={noteBox}
+            testID="tray-note"
+            value={note}
+            onChangeText={setNote}
+            placeholder={asking ? `Escribe tu nota y vuelve a tocar «${asking.label}»` : `Una nota para ${tray.agent?.name ?? 'el agente'}…`}
+            placeholderTextColor={DARK.muted}
+            maxLength={2000}
+            multiline
+            autoFocus
+            accessibilityLabel="Nota"
+            className="max-h-32 min-h-9 flex-1 py-2 text-base text-ink"
+          />
+          {note.trim() ? null : mic}
+        </View>
       ) : null}
       <ErrorText>{error}</ErrorText>
       {live ? null : micBar}
       <View className="mt-2 flex-row items-center justify-center gap-4">
-        {/* The yes on the right, under the thumb and where a swipe right sends it; the second on the left; the mic before the yes. */}
+        {/* The yes on the right, under the thumb and where a swipe right sends it; the second on the left; the write button before the yes. */}
         {[second, ...tray.actions.slice(2)].map((a) => (
           <Round key={a.id} button={{ key: a.id, label: a.label, accessibilityLabel: a.label, primary: false }} busy={false} disabled={busy} onPress={() => go(a)} />
         ))}
-        {mic}
+        <WriteButton
+          label={`Escribir a ${tray.agent?.name ?? 'el agente'}`}
+          open={writing}
+          hasWords={!!note.trim()}
+          onPress={() => {
+            setWriting((w) => !w);
+            setAsking(null);
+          }}
+        />
         <Round button={{ key: yes.id, label: yes.label, accessibilityLabel: yes.label, primary: true }} busy={false} disabled={busy} onPress={() => go(yes)} />
       </View>
       {toast ?? (hint && !last ? <Text className="mt-1 text-center text-caption text-muted">{hint}</Text> : null)}

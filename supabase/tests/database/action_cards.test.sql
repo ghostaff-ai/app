@@ -3,7 +3,7 @@
 -- agent has finished writing; puts one aside for themselves only; and the daily
 -- push leaves an aside card out. Nothing crosses organisations.
 begin;
-select plan(14);
+select plan(17);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -60,10 +60,22 @@ set local role authenticated;
 
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
 select results_eq(
-  $$ select id, agent_name, label, preview from public.my_pending_actions('10000000-0000-0000-0000-000000000001') order by label $$,
-  $$ values ('50000000-0000-0000-0000-000000000005'::uuid, 'Cuentas', 'Pagar la factura', ''),
-            ('50000000-0000-0000-0000-000000000001'::uuid, 'Redes', 'Publicar en Instagram', 'texto: Hola') $$,
-  'an owner lists the pending cards of finished messages, with their preview; not one being written, decided, or a member''s own');
+  $$ select id, agent_name, label, preview, message_id from public.my_pending_actions('10000000-0000-0000-0000-000000000001') order by label $$,
+  $$ values ('50000000-0000-0000-0000-000000000005'::uuid, 'Cuentas', 'Pagar la factura', '', '40000000-0000-0000-0000-000000000005'::uuid),
+            ('50000000-0000-0000-0000-000000000001'::uuid, 'Redes', 'Publicar en Instagram', 'texto: Hola', '40000000-0000-0000-0000-000000000001'::uuid) $$,
+  'an owner lists the pending cards of finished messages, with their preview and message; not one being written, decided, or a member''s own');
+-- Words written about the card quote that message (20261221100000_quote_action_card.sql).
+select is(
+  (select parts from public.post_message('30000000-0000-0000-0000-000000000001', 'Mejor mañana', '40000000-0000-0000-0000-000000000001')),
+  '[{"type": "quote", "messageId": "40000000-0000-0000-0000-000000000001", "authorName": "Redes", "kind": "text", "text": "Publicar"},
+    {"type": "text", "text": "Mejor mañana"}]'::jsonb,
+  'she writes about the card quoting its message, which with no text of its own is quoted by the action''s label');
+select throws_ok(
+  $$ select public.post_message('30000000-0000-0000-0000-000000000002', 'Mejor mañana', '40000000-0000-0000-0000-000000000001') $$,
+  '22023', null, '... but not in another conversation');
+select throws_ok(
+  $$ select public.post_message('30000000-0000-0000-0000-000000000001', 'Mejor mañana', 'Publicar en Instagram') $$,
+  '22P02', null, '... and the quote is a message, never the card''s words');
 select lives_ok(
   $$ select public.snooze_action('50000000-0000-0000-0000-000000000001', now() + interval '1 day') $$,
   'she puts it aside until tomorrow');

@@ -615,6 +615,7 @@ export interface PendingActionRow {
   label: string;
   preview: string;
   created_at: string;
+  message_id: string;
 }
 
 /** An action waiting for an OK, as a card of the deck: «Aprobar» or «No». Pure. */
@@ -643,7 +644,7 @@ export function actionCardFromRow(r: PendingActionRow, orgId: string): Decision 
     agent: r.agent_id && r.agent_name ? { id: r.agent_id, name: r.agent_name, ghost: r.agent_ghost ?? 'base' } : null,
     answer: null,
     closedAt: null,
-    action: { id: r.id, threadId: r.thread_id },
+    action: { id: r.id, threadId: r.thread_id, messageId: r.message_id },
     origin: { threadId: r.thread_id, before: r.created_at },
   };
 }
@@ -2320,8 +2321,8 @@ export async function listAskedDecisions(client: SupabaseClient, orgId: string, 
 }
 
 /** Writes in a chat as the signed-in person; with `quoted`, replying to that message of it. */
-export async function postMessage(client: SupabaseClient, threadId: string, body: string, quoted?: string | null): Promise<ChatMessage> {
-  const { data, error } = await client.rpc('post_message', { target_thread: threadId, body, quoted: quoted ?? null }).single<MessageRow>();
+export async function postMessage(client: SupabaseClient, threadId: string, body: string, quotedMessageId?: string | null): Promise<ChatMessage> {
+  const { data, error } = await client.rpc('post_message', { target_thread: threadId, body, quoted: quotedMessageId ?? null }).single<MessageRow>();
   if (error) throw error;
   return messageFromRow(data);
 }

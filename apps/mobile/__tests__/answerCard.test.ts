@@ -23,7 +23,7 @@ jest.mock('@ghostaff/shared/services', () =>
 // Only passed through: the engine's calls are faked.
 const engine = { url: 'http://engine' } as EngineAccess;
 const action = actionCardFromRow(
-  { id: 'a1', thread_id: 't1', agent_id: 'g1', agent_name: 'Redes', agent_ghost: 'redes', label: 'Publicar', preview: 'texto', created_at: '2026-12-02T10:00:00Z' },
+  { id: 'a1', thread_id: 't1', agent_id: 'g1', agent_name: 'Redes', agent_ghost: 'redes', label: 'Publicar', preview: 'texto', created_at: '2026-12-02T10:00:00Z', message_id: 'm1' },
   'o',
 );
 const proposal = proposalCardFromRow(

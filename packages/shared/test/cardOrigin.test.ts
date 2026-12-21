@@ -62,7 +62,7 @@ describe('where a card started', () => {
   });
 
   it('an action points at its conversation up to when it was proposed', () => {
-    const c = actionCardFromRow({ id: 'a1', thread_id: 't1', agent_id: 'g1', agent_name: 'Redes', agent_ghost: 'redes', label: 'Publicar', preview: 'x', created_at: '2026-12-07T10:00:00Z' }, 'o');
+    const c = actionCardFromRow({ id: 'a1', thread_id: 't1', agent_id: 'g1', agent_name: 'Redes', agent_ghost: 'redes', label: 'Publicar', preview: 'x', created_at: '2026-12-07T10:00:00Z', message_id: 'm1' }, 'o');
     expect(c.origin).toEqual({ threadId: 't1', before: '2026-12-07T10:00:00Z' });
   });
 });

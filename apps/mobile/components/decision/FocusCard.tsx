@@ -14,6 +14,7 @@ import type { AnswerWords } from '@/lib/hooks/useDecisions';
 import { KeyboardFloat } from '@/lib/keyboard';
 import type { Room, Scroller } from '@/lib/room';
 import { useCardMic } from '@/components/card/CardMic';
+import { WriteButton } from '@/components/card/WriteButton';
 import { askerOf } from '@/lib/team';
 import { DARK, usePalette } from '@/lib/theme';
 import { chatOf } from '@/lib/writeAboutCard';
@@ -29,7 +30,7 @@ export function FocusClose({ onPress }: { onPress: () => void }) {
 
 // A card in focus (empresa-equipo-decision.md, decisions 6 and 9; version C): dark whatever the
 // phone says, everything about it in one scroll (CardBody), and floating over it, always in reach of
-// the thumb, three round buttons: «No», write to the agent, and the pick, with «Saber más» under them. The page stays
+// the thumb, three round buttons: «No», write to the agent (its box has the mic), and the pick, with «Saber más» under them. The page stays
 // visible around them, with no band behind (Álvaro, 2026-12-09); only the words among them get a backdrop of their own. The same view in the deck
 // (DecisionDeck, which adds the gestures) and on a card's own screen (DecisionView, CardView).
 
@@ -169,10 +170,7 @@ export function FocusCard({
   const wide = [bar.left?.label, bar.right.label].some((l) => (l ?? '').length > 3);
   const { mic, bar: micBar, live } = useCardMic({
     orgId: card.orgId,
-    open: writing,
-    hasWords: !!note.trim(),
     label: `Hablar a ${name}`,
-    onTap: () => setWriting((w) => !w),
     onText: (t) => {
       setNote((n) => (n.trim() ? `${n.trim()} ${t}` : t));
       setWriting(true);
@@ -192,6 +190,7 @@ export function FocusCard({
             disabled={!!busy}
             onBusy={setSending}
             autoFocus
+            mic={mic}
             {...(inWords ? { onSend: () => send(IN_WORDS) } : {})}
           />
           {note.trim() && canAnswer ? (
@@ -219,12 +218,12 @@ export function FocusCard({
       ) : null}
       {held || !canWrite || live ? null : micBar}
       {held ? null : (
-        // The mic in the middle of the screen, and the answers either side of it the same size (Álvaro, 2026-12-13).
+        // The write button in the middle of the screen, and the answers either side of it the same size (Álvaro, 2026-12-13).
         <View pointerEvents="box-none" className="mt-2 flex-row items-center gap-5">
           <View pointerEvents="box-none" className="flex-1 items-end">
             {canAnswer && bar.left ? <Round button={bar.left} busy={busy === bar.left.key} disabled={off} wide={wide} onPress={() => press(bar.left!)} /> : null}
           </View>
-          {canWrite ? mic : null}
+          {canWrite ? <WriteButton label={`Escribir a ${name}`} open={writing} hasWords={!!note.trim()} onPress={() => setWriting((w) => !w)} /> : null}
           <View pointerEvents="box-none" className="flex-1 items-start">
             {canAnswer ? (
               <Round

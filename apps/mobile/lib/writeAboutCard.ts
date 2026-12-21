@@ -22,7 +22,7 @@ export function chatOf(card: About): Href | null {
 /**
  * Writes `body` to the agent about `card`, quoting it, and asks the agent to answer; returns the chat to
  * open, where the reply arrives, and the thread. A decision or a photo proposal is quoted as a part the engine
- * reads to the agent; an action is quoted by its question in the conversation where its card is. With `reply:
+ * reads to the agent; an action is quoted by the message its card is in, in that conversation. With `reply:
  * false` the agent isn't asked yet: words sent with an answer wait for the answer (`askToReply` after it).
  */
 export async function writeAboutCard(
@@ -36,7 +36,7 @@ export async function writeAboutCard(
   const m = card.proposal
     ? await askAboutProposal(supabase, card.proposal.agentId, card.proposal.title, body)
     : card.action
-      ? await postMessage(supabase, card.action.threadId, body, card.question)
+      ? await postMessage(supabase, card.action.threadId, body, card.action.messageId)
       : await askAboutDecision(supabase, card.id, body);
   if (opts.reply !== false) askToReply(engine, m.threadId);
   return { to, threadId: m.threadId };

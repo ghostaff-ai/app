@@ -26,7 +26,7 @@ jest.mock('@ghostaff/shared/services', () =>
 
 const engine = { url: 'http://engine' } as EngineAccess;
 const action = actionCardFromRow(
-  { id: 'a1', thread_id: 't1', agent_id: 'g1', agent_name: 'Redes', agent_ghost: 'redes', label: 'Publicar', preview: 'texto', created_at: '2026-12-02T10:00:00Z' },
+  { id: 'a1', thread_id: 't1', agent_id: 'g1', agent_name: 'Redes', agent_ghost: 'redes', label: 'Publicar', preview: 'texto', created_at: '2026-12-02T10:00:00Z', message_id: 'm1' },
   'o',
 );
 const proposal = proposalCardFromRow(
@@ -52,9 +52,9 @@ describe('writing about a card', () => {
     expect(mockAskAboutProposal).toHaveBeenCalledWith({ the: 'client' }, 'g2', 'Proveedores', '¿Qué es?');
   });
 
-  it('writes about an action in the conversation its card is in, quoting it', async () => {
+  it('writes about an action in the conversation its card is in, quoting the message that carries it', async () => {
     expect((await writeAboutCard(engine, action, 'Mejor mañana')).to).toBe('/conversacion/t1');
-    expect(mockPostMessage).toHaveBeenCalledWith({ the: 'client' }, 't1', 'Mejor mañana', action.question);
+    expect(mockPostMessage).toHaveBeenCalledWith({ the: 'client' }, 't1', 'Mejor mañana', 'm1');
   });
 
   it('posts without asking the agent yet when the words go with an answer', async () => {
@@ -103,7 +103,7 @@ describe('answering with your words', () => {
     mockLetAgentAnswer.mockImplementationOnce(() => void order.push('reply'));
     await answerWithWords(engine, action, 'ok', undefined, { note: 'Mejor mañana' });
     expect(order).toEqual(['post', 'answer', 'reply']);
-    expect(mockPostMessage).toHaveBeenCalledWith({ the: 'client' }, 't1', 'Mejor mañana', 'Publicar');
+    expect(mockPostMessage).toHaveBeenCalledWith({ the: 'client' }, 't1', 'Mejor mañana', 'm1');
   });
 
   it('still has the agent answer the words already posted when the answer fails', async () => {

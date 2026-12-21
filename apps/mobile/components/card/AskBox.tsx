@@ -1,6 +1,6 @@
 import { describeError, type Decision } from '@ghostaff/shared';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
 import { ArrowUp, Icon } from '@/components/icons';
 import { ErrorText } from '@/components/ui';
@@ -15,6 +15,7 @@ import { chatOf, writeAboutCard } from '@/lib/writeAboutCard';
  * (Álvaro, 2026-12-13). Without it, they go to the agent's chat with the card quoted, and the chat opens
  * for the reply. The words are the parent's, so an answer given with them takes them along. When no
  * agent row asked and nothing answers with them, there is nowhere to send: they only go with the answer.
+ * While the box is empty its round button is the mic, to say them instead, as in the chat (Jaime, 2026-12-21).
  */
 export function AskBox({
   card,
@@ -24,6 +25,7 @@ export function AskBox({
   onBusy,
   autoFocus,
   onSend,
+  mic,
 }: {
   card: Pick<Decision, 'id' | 'question' | 'agent' | 'action' | 'proposal' | 'proposedBy'>;
   text: string;
@@ -36,6 +38,8 @@ export function AskBox({
   autoFocus?: boolean;
   /** Sending answers with the words: the parent's to do, and to clear them once it is done. */
   onSend?: (text: string) => Promise<void>;
+  /** The mic that says the words (CardMic.tsx): in the send button's place while the box is empty. */
+  mic?: ReactNode;
 }) {
   const c = usePalette();
   const engine = useEngine();
@@ -81,7 +85,9 @@ export function AskBox({
           editable={!busy && !disabled}
           className="max-h-32 min-h-9 flex-1 py-2 text-base text-ink"
         />
-        {canSend ? (
+        {mic && !text.trim() && !busy && !disabled ? (
+          mic
+        ) : canSend ? (
           <Pressable
             testID="ask-send"
             accessibilityRole="button"

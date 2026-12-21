@@ -27,7 +27,7 @@ const card: Decision = {
   agent: { id: 'g1', name: 'Redes', ghost: 'redes' },
   answer: null,
   closedAt: null,
-  action: { id: 'a1', threadId: 't1' },
+  action: { id: 'a1', threadId: 't1', messageId: 'm1' },
 };
 
 jest.mock('expo-router', () => ({ useFocusEffect: () => {}, router: { push: jest.fn() } }));

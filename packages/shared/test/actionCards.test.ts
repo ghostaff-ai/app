@@ -11,6 +11,7 @@ const row = {
   label: 'Publicar en Instagram',
   preview: 'texto: Hola',
   created_at: '2026-11-25T09:30:00Z',
+  message_id: 'm1',
 };
 
 describe('an OK card for an agent action', () => {
@@ -28,7 +29,7 @@ describe('an OK card for an agent action', () => {
       highStakes: false,
       agent: { id: 'g1', name: 'Redes', ghost: 'redes' },
       answer: null,
-      action: { id: 'a1', threadId: 't1' },
+      action: { id: 'a1', threadId: 't1', messageId: 'm1' },
     });
   });
 

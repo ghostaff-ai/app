@@ -4,7 +4,7 @@ import { useCard } from '@/lib/hooks/useDecisions';
 
 // An action or a photo proposal opened by its route (card-screen.md, PR 1): the one card, or gone.
 const action = actionCardFromRow(
-  { id: 'a1', thread_id: 't1', agent_id: 'g1', agent_name: 'Redes', agent_ghost: 'redes', label: 'Publicar', preview: 'texto', created_at: '2026-12-02T10:00:00Z' },
+  { id: 'a1', thread_id: 't1', agent_id: 'g1', agent_name: 'Redes', agent_ghost: 'redes', label: 'Publicar', preview: 'texto', created_at: '2026-12-02T10:00:00Z', message_id: 'm1' },
   'o',
 );
 const proposal = proposalCardFromRow(

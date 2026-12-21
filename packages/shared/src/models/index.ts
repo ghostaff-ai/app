@@ -187,6 +187,8 @@ export type CardOrigin = { messageId: string } | { threadId: string; before: str
 export interface DecisionAction {
   id: string;
   threadId: string;
+  /** The agent's message its card is in: what words written about it quote. */
+  messageId: string;
 }
 
 export const RULE_KIND = 'regla';
