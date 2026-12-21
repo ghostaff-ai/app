@@ -6,7 +6,7 @@ import { type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable,
 import type { Ticks } from '@/components/chat/Bubble';
 import { DAY_PILL_MS, DayPill, FloatingDay, type FloatingDayHandle } from '@/components/chat/FloatingDay';
 import { CaretDoubleDown, Icon } from '@/components/icons';
-import { audioChain, audioTracks, type ChatRow, chatRows, dayOfRow } from '@/lib/chat';
+import { audioChain, audioTracks, type ChatRow, chatRows, dayOfRow, isSending } from '@/lib/chat';
 import { followAudios } from '@/lib/playback';
 import { usePalette } from '@/lib/theme';
 
@@ -179,6 +179,7 @@ export function ChatList({
 
   const ticksOf = (m: ChatMessage): Ticks | null => {
     if (m.authorKind !== 'person' || m.authorUserId !== me) return null;
+    if (isSending(m)) return 'sending';
     // Nobody else reads this chat (an agent's, with you alone): sent is all there is.
     if (readByAll === null) return 'sent';
     return Date.parse(readByAll) >= Date.parse(m.createdAt) ? 'read' : 'sent';

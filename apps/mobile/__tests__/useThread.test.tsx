@@ -11,6 +11,7 @@ const mockMark = jest.fn(async (..._a: unknown[]) => {});
 let mockOnMessage: (m: ChatMessage) => void = () => {};
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
 jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({
   getThread: async () => ({ id: 't1', agentId: 'a1' }),

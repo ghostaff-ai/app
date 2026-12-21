@@ -10,6 +10,7 @@ const mockStop = jest.fn();
 let mockMessages: ChatMessage[] = [];
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
 jest.mock('expo-router', () => ({ useFocusEffect: () => {} }));
 jest.mock('@/components/chat/DecisionInChat', () => ({ DecisionInChat: () => null, DecisionQuote: () => null }));

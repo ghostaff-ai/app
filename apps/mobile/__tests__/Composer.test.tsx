@@ -726,6 +726,8 @@ describe('Composer drafts (lib/drafts.ts)', () => {
     await fireEvent.changeText(box(), 'No se fue');
     await press('Enviar');
     await settle();
+    // Back in the box, and kept with the chat's draft.
+    expect(box().props.value).toBe('No se fue');
     await first.unmount();
     await render(withDraft('u:o:agent:e'));
     expect(box().props.value).toBe('No se fue');
@@ -799,5 +801,50 @@ describe('while an agent writes', () => {
     expect(screen.queryByLabelText('Detener la respuesta')).toBeNull();
     expect(screen.getByLabelText('Adjuntar')).toBeTruthy();
     expect(screen.getByLabelText('Grabar nota de voz')).toBeTruthy();
+  });
+});
+
+describe('a message leaves the box at once', () => {
+  const box = () => screen.getByLabelText('Escribe aquí');
+  const waiting = () => {
+    let reject!: (e: unknown) => void;
+    const send = jest.fn((_: string) => new Promise<void>((_res, rej) => (reject = rej)));
+    return { send, fail: (e: unknown) => act(async () => reject(e)) };
+  };
+
+  it('empties the box before the server answers, and another can be sent meanwhile', async () => {
+    const { send } = waiting();
+    await render(<Composer placeholder="Escribe aquí" names={names} onSend={send} />);
+    await fireEvent.changeText(box(), 'Hola');
+    await press('Enviar');
+    expect(send).toHaveBeenCalledWith('Hola');
+    expect(box().props.value).toBe('');
+    await fireEvent.changeText(box(), 'Otra');
+    await press('Enviar');
+    expect(send).toHaveBeenLastCalledWith('Otra');
+  });
+
+  it('gives the words back with what happened when it fails, unless something new is written', async () => {
+    const { send, fail } = waiting();
+    await render(<Composer placeholder="Escribe aquí" names={names} onSend={send} />);
+    await fireEvent.changeText(box(), 'Hola');
+    await press('Enviar');
+    await fail(new Error('Sin conexión'));
+    expect(box().props.value).toBe('Hola');
+    expect(screen.getByText(/Sin conexión/)).toBeTruthy();
+
+    await press('Enviar');
+    await fireEvent.changeText(box(), 'Lo nuevo');
+    await fail(new Error('Sin conexión'));
+    expect(box().props.value).toBe('Lo nuevo');
+  });
+
+  it('holds the words until sent where nothing else would show them (holdsUntilSent)', async () => {
+    const { send } = waiting();
+    await render(<Composer placeholder="Escribe aquí" names={names} onSend={send} holdsUntilSent />);
+    await fireEvent.changeText(box(), 'Un agente que lleve las facturas');
+    await press('Enviar');
+    expect(send).toHaveBeenCalled();
+    expect(box().props.value).toBe('Un agente que lleve las facturas');
   });
 });

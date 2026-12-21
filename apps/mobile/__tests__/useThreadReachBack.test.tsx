@@ -23,6 +23,7 @@ const mockOlder = [msg('m1', '2026-12-01T10:00:00Z'), msg('m2', '2026-12-02T10:0
 const mockBack = jest.fn(async (..._a: unknown[]): Promise<ChatMessage[] | null> => mockOlder);
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
 jest.mock('expo-router', () => ({ useFocusEffect: () => {} }));
 jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({
