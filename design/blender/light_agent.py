@@ -55,8 +55,11 @@ SOFTEN = {'body'}
 # Only below the hem line: higher up, pushing points one by one roughs the shoulders.
 seam = lambda p: p.z > HEM or abs(abs(p.x) - 0.3) < 0.012
 WRAPPED = {'jacket': seam, 'jacket-sleeve_L': seam, 'jacket-sleeve_R': seam}
-# Thinned wraps are lifted whole instead, or their inner face pokes through (assemble.py's `lift`).
+# Thinned wraps are lifted whole instead, or their inner face pokes through (assemble.py's `lift`),
+# and only below the arms: the light body has its arms fused on, and lifting off
+# them threw the waistcoat out in spikes (2026-12-21).
 LIFTED = {'waistcoat', 'cape'}
+LIFT_BELOW = 0.23   # the arms hang down to about 0.235
 
 args = sys.argv[sys.argv.index('--') + 1:]
 src, out = args[:2]
@@ -187,7 +190,7 @@ for o in list(bpy.context.scene.objects):
     if o.type == 'MESH' and kind in WRAPPED:
         print('pushed', o.name, push_out(o, bpy.data.objects['body'], 0.004, WRAPPED[kind]))
     if o.type == 'MESH' and kind in LIFTED:
-        print('lifted', o.name, lift(o, bpy.data.objects['body'], 0.004))
+        print('lifted', o.name, lift(o, bpy.data.objects['body'], 0.004, LIFT_BELOW))
 bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_image_format='JPEG',
                           export_jpeg_quality=85, export_apply=True, export_extras=True)
 tris = sum(len(p.vertices) - 2 for o in bpy.context.scene.objects if o.type == 'MESH' for p in o.data.polygons)
