@@ -4,6 +4,7 @@ import { Text } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AudioClip } from '@/components/chat/AudioClip';
 import { NowPlayingBand, NowPlayingTop, openFullPlayer } from '@/components/player/NowPlaying';
+import { followAudios } from '@/lib/playback';
 import { KEEP_EPISODE_EVERY_MS, player, PlayerProvider, type Track } from '@/lib/player';
 
 // One player for the whole app, on top (escuchar.md, decision 3): an episode starts where the person left it,
@@ -208,6 +209,23 @@ describe('the bar on top', () => {
     await go('/equipo');
     expect(screen.getByTestId('now-playing')).toBeTruthy();
     // Back where it started: that screen shows it again itself.
+    await go('/chat/a1');
+    expect(screen.queryByTestId('now-playing')).toBeNull();
+  });
+
+  it('stays on the screen the person went to when the chat\'s next audio starts by itself', async () => {
+    await mount();
+    const note = (path: string): Track => ({ path, title: 'Nota de voz', subtitle: 'Ana', coverColour: '#4B3FC7', durationMs: 84_000 });
+    followAudios(new Map([['o1/a.m4a', 'o1/b.m4a']]), new Map([['o1/a.m4a', note('o1/a.m4a')], ['o1/b.m4a', note('o1/b.m4a')]]));
+    await act(async () => player.play(note('o1/a.m4a')));
+    await go('/equipo');
+    expect(screen.getByTestId('now-playing')).toBeTruthy();
+    await act(async () => mockPlayer.set({ playing: false, didJustFinish: true }));
+    await waitFor(() => expect(mockPlayer.replace).toHaveBeenLastCalledWith({ uri: 'https://storage.test/o1/b.m4a' }));
+    await settle();
+    expect(mockPlayer.status.playing).toBe(true);
+    expect(screen.getByTestId('now-playing')).toBeTruthy();
+    // Back in the chat, the bubble shows it itself.
     await go('/chat/a1');
     expect(screen.queryByTestId('now-playing')).toBeNull();
   });

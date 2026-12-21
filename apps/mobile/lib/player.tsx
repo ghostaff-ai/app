@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useRef, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { clearPosition, loadPosition, savePosition } from '@/lib/audioPositions';
 import { voiceNoteLink } from '@/lib/hooks/useChat';
-import { claimPlayback, nextAudio, releasePlayback, startAudio } from '@/lib/playback';
+import { claimPlayback, nextAudio, releasePlayback } from '@/lib/playback';
 import { supabase } from '@/lib/supabase';
 
 // One player for the whole app (escuchar.md, decision 3): a programme's episode or
@@ -61,6 +61,8 @@ export interface Track {
   /** Until the audio knows its own. */
   durationMs: number | null;
   episode?: EpisodeTrack;
+  /** The audio it went on from by itself, its chat's audio before it: the bar stays where that one's was. */
+  after?: string;
 }
 
 export type Load = 'loading' | 'ready' | 'failed';
@@ -200,7 +202,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     wasPlaying.current = status.playing;
   }, [status.playing, status.currentTime, status.didJustFinish]);
 
-  // To the end: back to its start, heard; and in a chat, the next audio plays.
+  // To the end: back to its start, heard; and the next audio of its chat plays, whether the chat is open or not.
   useEffect(() => {
     if (!status.didJustFinish) return;
     const t = track.current;
@@ -210,7 +212,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!t) return;
     keep.current(true);
     const next = t.episode ? null : nextAudio(t.path);
-    if (next) startAudio(next);
+    if (next) void engine?.play({ ...next, after: t.path });
   }, [status.didJustFinish, audio]);
 
   // And when the app goes to the background, where it may be killed.

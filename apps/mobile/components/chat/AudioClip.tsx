@@ -1,11 +1,10 @@
-import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { clock } from '@/components/chat/RecordingBar';
 import { Icon, Pause, Play } from '@/components/icons';
 import { useScrub } from '@/components/player/useScrub';
 import { loadPosition, savePosition } from '@/lib/audioPositions';
-import { personColour } from '@/lib/chat';
-import { NextAudio, registerAudio } from '@/lib/playback';
+import { audioTrack } from '@/lib/chat';
 import { player, rateLabel, type Track, usePlayer } from '@/lib/player';
 import { usePalette } from '@/lib/theme';
 
@@ -20,7 +19,7 @@ import { usePalette } from '@/lib/theme';
 // (lib/player.tsx, escuchar.md), so it goes on with the chat closed, under the
 // bar on top, and with the app in the background or the phone locked, with its
 // controls on the lock screen (Jaime, 2026-12-09). When it ends and the very
-// next message is an audio too, that one plays (NextAudio, as WhatsApp does).
+// next message is an audio too, that one plays, the chat open or not (lib/playback.ts, as WhatsApp does).
 // Left halfway it keeps its place (lib/audioPositions.ts): opened again it shows
 // where it was and goes on from there (Álvaro, 2026-12-12).
 
@@ -89,7 +88,6 @@ export function AudioClip({
   const rate = usePlayer((s) => s.rate);
   const heard = usePlayer((s) => s.played.has(path));
   const bars = useMemo(() => barsOf(waveform, path), [waveform, path]);
-  const next = useContext(NextAudio).get(path) ?? null;
 
   // Where it was left, while it isn't the one playing: read when the bubble shows, and again when it stops being it.
   const [saved, setSaved] = useState<number | null>(null);
@@ -114,11 +112,7 @@ export function AudioClip({
   const started = playing || at > 0;
   const progress = total > 0 ? Math.min(1, at / total) : 0;
 
-  const track = (): Track => {
-    const who = author ?? title;
-    const subtitle = author ?? 'Ghostaff';
-    return { path, title, subtitle, coverColour: personColour(who), durationMs };
-  };
+  const track = (): Track => audioTrack({ path, durationMs, title, author });
 
   const toggle = () => {
     if (playing) player.pause();
@@ -136,13 +130,6 @@ export function AudioClip({
     setSaved(to);
     void savePosition(path, to);
   };
-
-  // The audio before it in the chat, when it ends, starts this one (if it isn't playing already).
-  const start = useRef(() => {});
-  start.current = () => {
-    if (!playing) void player.play(track());
-  };
-  useEffect(() => registerAudio(path, () => start.current(), next), [path, next]);
 
   // Drag along the waveform, or tap on it, to jump, as in WhatsApp.
   const scrub = useScrub(

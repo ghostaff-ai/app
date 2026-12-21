@@ -1,4 +1,4 @@
-import { createContext } from 'react';
+import type { Track } from '@/lib/player';
 
 // The audio playing in the app, if any: one at a time, as in any messenger.
 // The app's player (lib/player.tsx, which plays the chat's audios and the
@@ -30,35 +30,28 @@ export function pausePlayback(): void {
 }
 
 // Voice notes play one after another, as in WhatsApp: when one ends and the very
-// next message of the chat is an audio too, that one starts. The chat's list
-// says which audio follows which (NextAudio, from audioChain); each audio on
-// screen registers how to start it, and which audio follows it, by its path.
-// The app's player (lib/player.tsx) asks when one ends: leave the chat and the
-// audio playing ends there.
+// next message of its chat is an audio too, that one starts. Each chat's list
+// says which audio follows which (audioChain) and what each is (audioTrack), and
+// it is kept here after the chat closes or its bubble scrolls off, so the next
+// one plays on under the bar on top, on whatever screen the person has gone to
+// (Álvaro, 2026-12-21). The app's player (lib/player.tsx) asks when one ends.
 
-/** The audio that follows each one in the chat on screen, by path; none outside a chat. */
-export const NextAudio = createContext<ReadonlyMap<string, string>>(new Map());
+const following = new Map<string, Track>();
 
-const onScreen = new Map<string, { start: () => void; next: string | null }>();
-
-/** `path` is on screen, starts with `start`, and `next` follows it; the returned function takes it off. */
-export function registerAudio(path: string, start: () => void, next: string | null = null): () => void {
-  const entry = { start, next };
-  onScreen.set(path, entry);
-  return () => {
-    if (onScreen.get(path) === entry) onScreen.delete(path);
-  };
+/**
+ * A chat's audios, `tracks` by path, and which follows which (`chain`): what plays after each from now on.
+ * An audio of the chat that no longer has one after it (its next message deleted) loses it.
+ */
+export function followAudios(chain: ReadonlyMap<string, string>, tracks: ReadonlyMap<string, Track>): void {
+  for (const path of tracks.keys()) {
+    const next = chain.get(path);
+    const track = next === undefined ? undefined : tracks.get(next);
+    if (track) following.set(path, track);
+    else following.delete(path);
+  }
 }
 
-/** The audio that follows `path` in the chat on screen; null when it isn't on screen, or nothing follows. */
-export function nextAudio(path: string): string | null {
-  return onScreen.get(path)?.next ?? null;
-}
-
-/** Starts the audio at `path` if it is on screen; false when it isn't (scrolled far off, or gone). */
-export function startAudio(path: string): boolean {
-  const entry = onScreen.get(path);
-  if (!entry) return false;
-  entry.start();
-  return true;
+/** The audio that follows `path` in its chat; null when nothing does, or it was never in a chat. */
+export function nextAudio(path: string): Track | null {
+  return following.get(path) ?? null;
 }

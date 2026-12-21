@@ -148,6 +148,19 @@ describe('voice notes one after another', () => {
     expect(playsOf('a')).toBe(1);
   });
 
+  it('plays the next note on with the chat left, and stops at the end of the run', async () => {
+    await render(chat([msg('1', [voice('d')]), msg('2', [voice('e')]), msg('3', [{ type: 'text', text: 'vale' }]), msg('4', [voice('f')])]));
+    await fireEvent.press(screen.getAllByLabelText('Escuchar nota de voz')[0]!);
+    await waitFor(() => expect(playsOf('d')).toBe(1));
+    // The person goes to another screen: the chat and its bubbles are gone.
+    await screen.rerender(<></>);
+    await act(async () => the().set({ playing: false, didJustFinish: true }));
+    await waitFor(() => expect(playsOf('e')).toBe(1));
+    await act(async () => the().set({ playing: false, didJustFinish: true }));
+    await settle();
+    expect(playsOf('f')).toBe(0);
+  });
+
   it('plays nothing next outside a chat\'s list', async () => {
     await render(
       <>
