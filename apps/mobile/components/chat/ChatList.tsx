@@ -6,8 +6,8 @@ import { type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable,
 import type { Ticks } from '@/components/chat/Bubble';
 import { DAY_PILL_MS, DayPill, FloatingDay, type FloatingDayHandle } from '@/components/chat/FloatingDay';
 import { CaretDoubleDown, Icon } from '@/components/icons';
-import { audioChain, type ChatRow, chatRows, dayOfRow } from '@/lib/chat';
-import { NextAudio } from '@/lib/playback';
+import { audioChain, audioTracks, type ChatRow, chatRows, dayOfRow } from '@/lib/chat';
+import { followAudios } from '@/lib/playback';
 import { usePalette } from '@/lib/theme';
 
 // A chat's list, as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md),
@@ -18,7 +18,7 @@ import { usePalette } from '@/lib/theme';
 // where the person left it: at the newest, or where they were reading back.
 // While the person scrolls, the day of the topmost message floats at the top,
 // and fades a moment after they stop. It says which audio follows which, so
-// voice notes play one after another (NextAudio).
+// voice notes play one after another (followAudios).
 
 /** Further than this from the bottom, the person is reading back. */
 const AWAY = 160;
@@ -88,7 +88,8 @@ export function ChatList({
     // jumpTo is this render's, over these rows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startAt, rows]);
-  const nextAudio = useMemo(() => audioChain(messages), [messages]);
+  // Which audio follows which, kept by the player for when the chat is left (lib/playback.ts).
+  useEffect(() => followAudios(audioChain(messages), audioTracks(messages)), [messages]);
 
   // The floating day (FloatingDay), driven through its ref so the list doesn't render again as the
   // person scrolls. A scroll counts as theirs within DAY_PILL_MS of their finger, wheel or pointer on the
@@ -184,70 +185,68 @@ export function ChatList({
   };
 
   return (
-    <NextAudio.Provider value={nextAudio}>
-      <View testID="floating-day-area" className="flex-1" {...webInput}>
-        <LegendList
-          ref={list}
-          data={rows}
-          keyExtractor={(r) => r.key}
-          renderItem={({ item }) =>
-            item.kind === 'day' ? (
-              <View className="my-2 items-center" accessibilityRole="header">
-                <DayPill label={item.label} />
-              </View>
-            ) : item.kind === 'unread' ? (
-              <View testID="unread-divider" className="my-2 items-center bg-chip py-1">
-                <Text className="text-footnote font-medium text-muted">
-                  {item.count === 1 ? '1 mensaje sin leer' : `${item.count} mensajes sin leer`}
-                </Text>
-              </View>
-            ) : (
-              <View className={item.key === flash ? 'bg-sunk' : ''}>{renderMessage(item, ticksOf(item.message))}</View>
-            )
-          }
-          estimatedItemSize={64}
-          extraData={listExtra}
-          alignItemsAtEnd
-          initialScrollAtEnd
-          maintainScrollAtEnd
-          maintainVisibleContentPosition
-          onScroll={onScroll}
-          onStartReached={onReachStart}
-          onScrollBeginDrag={() => {
-            dragged.current = true;
-            touched();
+    <View testID="floating-day-area" className="flex-1" {...webInput}>
+      <LegendList
+        ref={list}
+        data={rows}
+        keyExtractor={(r) => r.key}
+        renderItem={({ item }) =>
+          item.kind === 'day' ? (
+            <View className="my-2 items-center" accessibilityRole="header">
+              <DayPill label={item.label} />
+            </View>
+          ) : item.kind === 'unread' ? (
+            <View testID="unread-divider" className="my-2 items-center bg-chip py-1">
+              <Text className="text-footnote font-medium text-muted">
+                {item.count === 1 ? '1 mensaje sin leer' : `${item.count} mensajes sin leer`}
+              </Text>
+            </View>
+          ) : (
+            <View className={item.key === flash ? 'bg-sunk' : ''}>{renderMessage(item, ticksOf(item.message))}</View>
+          )
+        }
+        estimatedItemSize={64}
+        extraData={listExtra}
+        alignItemsAtEnd
+        initialScrollAtEnd
+        maintainScrollAtEnd
+        maintainVisibleContentPosition
+        onScroll={onScroll}
+        onStartReached={onReachStart}
+        onScrollBeginDrag={() => {
+          dragged.current = true;
+          touched();
+        }}
+        onScrollEndDrag={touched}
+        onMomentumScrollBegin={touched}
+        onViewableItemsChanged={onViewableItemsChanged}
+        scrollEventThrottle={64}
+        // The web's list is a plain element that would print these as attributes.
+        {...(Platform.OS === 'web' ? {} : { keyboardDismissMode: 'interactive' as const, keyboardShouldPersistTaps: 'handled' as const })}
+        contentContainerStyle={{ paddingBottom: 12 + bottomInset, paddingTop: 8 }}
+        style={{ flex: 1 }}
+      />
+      <FloatingDay ref={day} />
+      {away ? (
+        <Pressable
+          testID="scroll-to-newest"
+          accessibilityRole="button"
+          accessibilityLabel={missed > 0 ? `Ir al final, ${missed} nuevos` : 'Ir al final'}
+          onPress={() => {
+            void list.current?.scrollToEnd({ animated: true });
+            setMissed(0);
           }}
-          onScrollEndDrag={touched}
-          onMomentumScrollBegin={touched}
-          onViewableItemsChanged={onViewableItemsChanged}
-          scrollEventThrottle={64}
-          // The web's list is a plain element that would print these as attributes.
-          {...(Platform.OS === 'web' ? {} : { keyboardDismissMode: 'interactive' as const, keyboardShouldPersistTaps: 'handled' as const })}
-          contentContainerStyle={{ paddingBottom: 12 + bottomInset, paddingTop: 8 }}
-          style={{ flex: 1 }}
-        />
-        <FloatingDay ref={day} />
-        {away ? (
-          <Pressable
-            testID="scroll-to-newest"
-            accessibilityRole="button"
-            accessibilityLabel={missed > 0 ? `Ir al final, ${missed} nuevos` : 'Ir al final'}
-            onPress={() => {
-              void list.current?.scrollToEnd({ animated: true });
-              setMissed(0);
-            }}
-            style={{ bottom: 12 + bottomInset }}
-            className="absolute right-3 h-10 w-10 items-center justify-center rounded-full border border-line bg-card active:opacity-70"
-          >
-            <Icon icon={CaretDoubleDown} size={18} color={c.ink} weight="bold" />
-            {missed > 0 ? (
-              <View className="absolute -top-1.5 -right-1 min-w-5 items-center rounded-full bg-chat-accent px-1">
-                <Text className="text-[11px] font-semibold" style={{ color: c.onChatAccent }}>{missed}</Text>
-              </View>
-            ) : null}
-          </Pressable>
-        ) : null}
-      </View>
-    </NextAudio.Provider>
+          style={{ bottom: 12 + bottomInset }}
+          className="absolute right-3 h-10 w-10 items-center justify-center rounded-full border border-line bg-card active:opacity-70"
+        >
+          <Icon icon={CaretDoubleDown} size={18} color={c.ink} weight="bold" />
+          {missed > 0 ? (
+            <View className="absolute -top-1.5 -right-1 min-w-5 items-center rounded-full bg-chat-accent px-1">
+              <Text className="text-[11px] font-semibold" style={{ color: c.onChatAccent }}>{missed}</Text>
+            </View>
+          ) : null}
+        </Pressable>
+      ) : null}
+    </View>
   );
 }

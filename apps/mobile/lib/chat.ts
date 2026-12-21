@@ -1,5 +1,6 @@
 import { type Agent, type ChatMessage, type ChatThread, isAudioPart, isVoicePart } from '@ghostaff/shared';
 import { MONTHS_LONG, shortDate, todayIso } from './format';
+import type { Track } from './player';
 
 // The team chat's small rules for the screens (docs/plans/ongoing/team-chat.md).
 
@@ -122,6 +123,24 @@ export function audioChain(messages: ChatMessage[]): Map<string, string> {
     before = paths[paths.length - 1] ?? null;
   }
   return next;
+}
+
+/** A chat's audio as the player shows it: its title (an agent's audio's own, else «Nota de voz») and who made it. */
+export function audioTrack({ path, durationMs, title = 'Nota de voz', author }: { path: string; durationMs: number | null; title?: string; author?: string }): Track {
+  return { path, title, subtitle: author ?? 'Ghostaff', coverColour: personColour(author ?? title), durationMs };
+}
+
+/** Every audio of a chat, by path, as the player shows it (the same as its bubble's, AudioClip). */
+export function audioTracks(messages: ChatMessage[]): Map<string, Track> {
+  const tracks = new Map<string, Track>();
+  for (const m of messages) {
+    if (m.deletedAt) continue;
+    for (const p of m.parts) {
+      if (isVoicePart(p)) tracks.set(p.path, audioTrack({ path: p.path, durationMs: p.durationMs, author: m.authorName }));
+      else if (isAudioPart(p)) tracks.set(p.path, audioTrack({ path: p.path, durationMs: p.durationMs, title: p.title, author: m.authorName }));
+    }
+  }
+  return tracks;
 }
 
 /** Whether each message shows its author: not when it follows the same author within five minutes. */

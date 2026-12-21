@@ -438,10 +438,14 @@ function Bar({ track, onOpen }: { track: Track; onOpen: () => void }) {
 export function NowPlayingTop({ children }: { children: ReactNode }) {
   const playing = usePlayer((s) => s.track);
   const pathname = usePathname();
-  // The screen each audio was started on, noted as it starts (an episode keeps its own across its languages).
+  // The screen each audio was started on, noted as it starts (an episode keeps its own across its languages, a
+  // chat's next audio the one before it had).
   const origin = useRef<{ key: string; screen: string } | null>(null);
   const key = playing ? (playing.episode?.id ?? playing.path) : null;
-  if (key !== (origin.current?.key ?? null)) origin.current = key ? { key, screen: pathname } : null;
+  if (key !== (origin.current?.key ?? null)) {
+    const goesOn = playing?.after !== undefined && playing.after === origin.current?.key;
+    origin.current = key ? { key, screen: goesOn ? origin.current!.screen : pathname } : null;
+  }
   const track = playing && origin.current?.screen !== pathname ? playing : null;
   const insets = useSafeAreaInsets();
   const [open, show, hide] = useSheet();
