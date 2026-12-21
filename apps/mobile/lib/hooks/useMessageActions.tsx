@@ -247,6 +247,17 @@ export function useMessageActions(opts: {
    */
   const [sending, setSending] = useState(false);
   const [picked, setPicked] = useState<ReadyFile[] | null>(null);
+  // Words already written for what is shown: what came shared with it (share-sheet.md, Android).
+  const [pickedCaption, setPickedCaption] = useState('');
+  const show = (files: ReadyFile[], caption = '') => {
+    const big = files.find((f) => f.data.size > MAX_FILE_BYTES);
+    if (big) {
+      onError(`«${big.name}» pasa de 25 MB.`);
+      return;
+    }
+    setPickedCaption(caption);
+    setPicked(files);
+  };
   const attach = useMemo(
     () =>
       opts.sendFile
@@ -263,14 +274,10 @@ export function useMessageActions(opts: {
               onError(CAMERA_DENIED);
               return;
             }
-            const big = got.files.find((f) => f.data.size > MAX_FILE_BYTES);
-            if (big) {
-              onError(`«${big.name}» pasa de 25 MB.`);
-              return;
-            }
-            setPicked(got.files);
+            show(got.files);
           }
         : undefined,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [opts.sendFile, onError],
   );
   const sendPicked = async (caption: string) => {
@@ -316,7 +323,7 @@ export function useMessageActions(opts: {
         onClose={() => setMenuFor(null)}
       />
       <SelectText text={selecting ? messageText(selecting.parts) : null} onClose={() => setSelecting(null)} />
-      {picked ? <AttachPreview files={picked} sending={sending} onSend={(caption) => void sendPicked(caption)} onClose={() => !sending && setPicked(null)} /> : null}
+      {picked ? <AttachPreview files={picked} initialCaption={pickedCaption} sending={sending} onSend={(caption) => void sendPicked(caption)} onClose={() => !sending && setPicked(null)} /> : null}
       <AgentPicker
         visible={forwarding !== null}
         agents={agents}
@@ -352,5 +359,18 @@ export function useMessageActions(opts: {
     // A file answers nothing.
     attach: answering ? undefined : attach,
     sendingFiles: sending,
+    /**
+     * What another app shared, ready to go as if picked here (share-sheet.md, Android): files shown before they go
+     * with the words as their caption, or the words alone in the box. False when this chat can't take files.
+     */
+    offer: (files: ReadyFile[], text: string): boolean => {
+      if (files.length) {
+        if (!opts.sendFile) return false;
+        show(files, text);
+      } else if (text) {
+        setDictated({ key: `shared-${Date.now()}`, text });
+      }
+      return true;
+    },
   };
 }

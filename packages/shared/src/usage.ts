@@ -135,6 +135,8 @@ const SCREEN_RULES: [RegExp, UsageScreen][] = [
   [/^\/bandeja\//, 'decision'],
   [/^\/programa\//, 'programa'],
   [/^\/chat\//, 'chat'],
+  // Where something shared from another app goes is the way into that chat (share-sheet.md, Android).
+  [/^\/compartir$/, 'chat'],
   // A chat's info is part of that chat.
   [/^\/info$/, 'chat'],
   [/^\/conversacion\//, 'conversacion'],

@@ -18,6 +18,7 @@ export * from './recordBrowse';
 export * from './blocks';
 export * from './decisionFace';
 export * from './media';
+export * from './chatFiles';
 export * from './photo';
 export * from './widgets';
 export * from './trays';

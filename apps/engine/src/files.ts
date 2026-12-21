@@ -10,7 +10,7 @@
 // (withFiles in chat.ts). The bytes are never logged.
 
 import { randomUUID } from 'node:crypto';
-import type { ChatMessage, DocumentPart, MessagePart } from '@ghostaff/shared';
+import { CHAT_FILE_TYPES, type ChatMessage, type DocumentPart, MAX_CHAT_FILE_BYTES, type MessagePart } from '@ghostaff/shared';
 import { messageFromRow } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type ChatDeps, replyInThread } from './chat';
@@ -19,12 +19,9 @@ import { NoteLimiter, readAtMost } from './transcribe';
 
 export const FILES_BUCKET = 'documents';
 
-/** Up to 25 MB, the bucket's own limit. */
-export const MAX_FILE_BYTES = 25 * 1024 * 1024;
-
-/** What people send in a chat: photos, documents, sheets, slides, text, a zip, a short video. */
-export const ACCEPTED = /^(image\/(jpeg|png|webp|heic|gif)|application\/(pdf|zip|msword|vnd\.ms-excel|vnd\.ms-powerpoint|vnd\.openxmlformats-officedocument\.[a-z.]+|vnd\.oasis\.opendocument\.[a-z.]+)|text\/(plain|csv)|video\/(mp4|quicktime))$/;
-
+/** Up to 25 MB, the bucket's own limit; what people send in a chat. One rule with the app (chatFiles.ts). */
+export const ACCEPTED = CHAT_FILE_TYPES;
+export const MAX_FILE_BYTES = MAX_CHAT_FILE_BYTES;
 
 export interface FileStore {
   put(path: string, bytes: Uint8Array, mediaType: string): Promise<void>;
