@@ -127,10 +127,13 @@ AGENTS = {
             # A small cone on the crown, its chin elastic cut off
             ('perch', 'party-hat', {'size': 0.28, 'toward': (0.15, 0.0, 1.0), 'sink': 0.12, 'lean': 0.6, 'keep_above': 0.8}),
             # the bow alone at the collar: Tripo's band round the back, cut off,
-            # would make the bow far too big if fitted to the ghost's width
-            ('put', 'bow-tie', {'size': 0.19, 'at': (0, None, 0.56), 'turn': (0, 0, 0), 'keep_front': 0.2}),
+            # would make the bow far too big if fitted to the ghost's width. Lower
+            # than first put (0.56), where a collar's bow sits (Álvaro, 2026-12-21)
+            ('put', 'bow-tie', {'size': 0.19, 'at': (0, None, 0.50), 'turn': (0, 0, 0), 'keep_front': 0.2}),
             # as the jacket, shorter and thinned (a thick slab, its top stood off the back)
-            ('wear', 'waistcoat', {'top': 0.6, 'fit': 1.0, 'sz': 0.62, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'hem': 'lift', 'depth': 0.3, 'armholes': 0.012}),
+            ('wear', 'waistcoat', {'top': 0.6, 'fit': 1.0, 'sz': 0.62, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'hem': 'lift', 'depth': 0.3,
+                                        # Tripo's armhole moved onto the arm, the shoulder closed (fit_armholes)
+                                        'armholes': {'fit': 0.06, 'snug': 0.004}}),
             # tied at the neck with its knot in front, hanging down the back to above
             # the hem: as first fitted, which Álvaro liked best once the neck became
             # part of the body slot (2026-12-21); a little shorter than then, its hem
@@ -1195,35 +1198,187 @@ def round_band(o, shrink, rise=0.0, hug=0.0):
     print('band', 'leaves the cups at', round(za, 3), 'arch', round(A, 3), 'wide', round(B, 3), 'tall')
 
 
-def armholes(p, g, gap):
-    """Holes where the arms come out of a wrap with no sleeves (a waistcoat):
-    its faces closer than `gap` to an arm, or inside one, are dropped, so an
-    arm comes out of an opening instead of through the cloth (Álvaro,
-    2026-12-21: «a bit weird how the arms go through it»)."""
+def fit_armholes(p, g, width, snug, contact, nbin=72, cell=0.01):
+    """Tripo's armhole, cut high for a person's arm, moved and shrunk onto the
+    ghost's (Álvaro, 2026-12-21: «the shoulder is open, it should be closed, and
+    the hole should be more into the arm»). On the body's surface unrolled (arc
+    length round the axis, and height): the hole is the largest patch the cloth
+    encloses near the arm; the cloth within `width` of its edge is drawn so the edge
+    lands `snug` outside the arm's footprint (where the arm is within `contact`
+    of the skin: its root and the length that lies along the body), and cloth
+    that lay over the arm is pushed off it. Each point keeps its distance from
+    the skin."""
     from mathutils.bvhtree import BVHTree
+    from collections import deque
+    body = g['body']
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    cx, cy, _ = body_axis(body, 0.45)
+
+    def skin(t, z):
+        d = Vector((math.cos(t), math.sin(t), 0))
+        hit = tree.ray_cast(Vector((cx, cy, z)) + d * 2, -d, 2)
+        return 2 - hit[3] if hit[0] is not None else None
+
+    M, Mi = p.matrix_world, p.matrix_world.inverted()
+    co = np.array([(M @ v.co)[:] for v in p.data.vertices])
+    th = np.arctan2(co[:, 1] - cy, co[:, 0] - cx)
+    r = np.hypot(co[:, 0] - cx, co[:, 1] - cy)
+    r0 = float(np.median(r))
+    ang = lambda V: (np.arctan2(V[:, 1], V[:, 0]) + np.pi) / (2 * np.pi) * nbin
+    moved = 0
+    for side in ('arm_L', 'arm_R'):
+        arm = g[side]
+        ac = np.array([(arm.matrix_world @ v.co)[:] for v in arm.data.vertices])
+        ath = np.arctan2(ac[:, 1] - cy, ac[:, 0] - cx)
+        ar = np.hypot(ac[:, 0] - cx, ac[:, 1] - cy)
+        sk = np.array([skin(t, z) or np.nan for t, z in zip(ath, ac[:, 2])])
+        foot = np.abs(ar - sk) < contact
+        if foot.sum() < 10:
+            continue
+        t0 = math.atan2(np.sin(ath[foot]).mean(), np.cos(ath[foot]).mean())
+        unroll = lambda t, z: np.stack([((t - t0 + np.pi) % (2 * np.pi) - np.pi) * r0, z], 1)
+        F = unroll(ath[foot], ac[foot, 2])
+        c = F.mean(0)
+        P = unroll(th, co[:, 2])
+        # the hole: empty cells of a grid round the arm that the cloth encloses
+        n = int(0.6 / cell)
+        lo = c - 0.3
+        ij = np.floor((P - lo) / cell).astype(int)
+        inwin = (ij >= 0).all(1) & (ij < n).all(1)
+        full = np.zeros((n, n), bool)
+        full[ij[inwin, 0], ij[inwin, 1]] = True
+        full = full | np.roll(full, 1, 0) | np.roll(full, -1, 0) | np.roll(full, 1, 1) | np.roll(full, -1, 1)
+        seen = np.zeros_like(full)
+        best = None
+        for i0 in range(n):
+            for j0 in range(n):
+                if full[i0, j0] or seen[i0, j0]:
+                    continue
+                comp, edge, q = [], False, deque([(i0, j0)])
+                seen[i0, j0] = True
+                while q:
+                    i, j = q.popleft()
+                    comp.append((i, j))
+                    edge |= i in (0, n - 1) or j in (0, n - 1)
+                    for a, b in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+                        if 0 <= a < n and 0 <= b < n and not full[a, b] and not seen[a, b]:
+                            seen[a, b] = True
+                            q.append((a, b))
+                # the largest enclosed one: the rest are gaps between the cloth's points
+                if not edge and (best is None or len(comp) > best[2]):
+                    best = (None, lo + (np.array(comp).mean(0) + 0.5) * cell, len(comp))
+        if best is None:
+            print('fit armholes: no hole near', side)
+            continue
+        h = best[1]
+        C = P - h
+        d = np.hypot(C[:, 0], C[:, 1])
+        bins = ang(C).astype(int) % nbin
+        near = d < 0.3
+        rh = np.full(nbin, np.inf)
+        np.minimum.at(rh, bins[near], d[near])
+        # the footprint's reach from its own middle, in each direction
+        Fc = F - c
+        ra = np.zeros(nbin)
+        np.maximum.at(ra, ang(Fc).astype(int) % nbin, np.hypot(Fc[:, 0], Fc[:, 1]))
+        for _ in range(3):   # neighbours agree, so the edge stays smooth
+            ra = np.maximum(ra, (np.roll(ra, 1) + np.roll(ra, -1)) / 2)
+            rh = np.minimum(rh, np.maximum(np.roll(rh, 1), np.roll(rh, -1)))
+        for _ in range(2):
+            ra = (np.roll(ra, 1) + 2 * ra + np.roll(ra, -1)) / 4
+            rh = (np.roll(rh, 1) + 2 * rh + np.roll(rh, -1)) / 4
+        # read between bins, not bin by bin: a step from one bin to the next
+        # would fray the edge into teeth
+        f = ang(C) - 0.5
+        i0 = np.floor(f).astype(int)
+        f -= i0
+        i0, i1 = i0 % nbin, (i0 + 1) % nbin
+        Rh = (1 - f) * rh[i0] + f * rh[i1]
+        Ra = (1 - f) * ra[i0] + f * ra[i1] + snug
+        t = np.clip((d - Rh) / width, 0, 1)
+        w = np.isfinite(Rh) & (t < 1)
+        u = C / np.maximum(d, 1e-9)[:, None]
+        nd = Ra + (d - Rh) * (Rh + width - Ra) / width
+        U = np.where(w[:, None], (c * (1 - t)[:, None] + h * t[:, None]) + u * nd[:, None], P)
+        nth = t0 + U[:, 0] / r0
+        for i in np.where(w)[0]:
+            s1, s2 = skin(th[i], co[i, 2]), skin(nth[i], U[i, 1])
+            if s1 is None or s2 is None:
+                continue
+            rr = s2 + r[i] - s1
+            co[i] = (cx + rr * math.cos(nth[i]), cy + rr * math.sin(nth[i]), U[i, 1])
+            th[i], r[i] = nth[i], rr
+            moved += 1
+        print('fit armholes', side, 'hole', best[2], 'cells at', np.round(h - c, 3), 'from the arm')
+    for v, q in zip(p.data.vertices, co):
+        v.co = Mi @ Vector(q)
+    p.data.update()
+    return moved
+
+
+def armholes(p, g, o):
+    """Holes where the arms come out of a wrap with no sleeves (a waistcoat), cut
+    to the arm (Álvaro, 2026-12-21: «a bit weird how the arms go through it»;
+    then «the shoulder is open, it should be closed, and the hole should be more
+    into the arm»). `o` is the gap (a number), or {'fit': …, 'cut': …, 'snug':
+    …, 'reach': …}: only faces inside an arm or within `cut` of it are dropped, so the cloth
+    over the shoulder stays; then the hole's edge is pulled onto the arm, `snug`
+    off its surface, each edge point within `reach` of it, so the opening fits
+    the arm with no gap. With a number, faces within it of an arm are dropped
+    and the edge stays where it is cut. `fit` first closes Tripo's armhole, cut
+    for a person's arm, round the ghost's (fit_armholes); with `fit` and no
+    `cut`, nothing is cut: the cloth left inside the arm is hidden by it."""
+    from mathutils.bvhtree import BVHTree
+    o = o if isinstance(o, dict) else {'cut': o}
+    cut, snug, reach = o.get('cut'), o.get('snug'), o.get('reach', 0.03)
+    if 'fit' in o:
+        moved = fit_armholes(p, g, o['fit'], o.get('snug', 0.004), o.get('contact', 0.03))
+        if cut is None:   # Tripo's own rim, moved: smooth, where a cut is ragged once baked
+            return 0, moved
     dg = bpy.context.evaluated_depsgraph_get()
     trees = [BVHTree.FromObject(g[a], dg) for a in ('arm_L', 'arm_R')]
-    inv = [g[a].matrix_world.inverted() for a in ('arm_L', 'arm_R')]
+    mats = [g[a].matrix_world for a in ('arm_L', 'arm_R')]
+    inv = [m.inverted() for m in mats]
+    M, Mi = p.matrix_world, p.matrix_world.inverted()
+
+    def nearest(c):
+        """(arm's nearest point in the world, its normal in the world, distance, inside) of the nearest arm."""
+        best = None
+        for t, m, mi in zip(trees, mats, inv):
+            q = mi @ c
+            hit = t.find_nearest(q)
+            if hit[0] is None:
+                continue
+            w = m @ hit[0]
+            n = (m.to_3x3() @ hit[1]).normalized()
+            d = (c - w).length
+            # inside only near the arm: farther off, the arm's nearest face can
+            # point away from a point on the back and call it inside
+            inside = d < 0.04 and (c - w).dot(n) < 0
+            if best is None or d < best[2]:
+                best = (w, n, d, inside)
+        return best
+
     b = bmesh.new()
     b.from_mesh(p.data)
     gone = []
     for f in b.faces:
-        c = p.matrix_world @ f.calc_center_median()
-        for t, m in zip(trees, inv):
-            q = m @ c
-            hit = t.find_nearest(q)
-            if hit[0] is None:
-                continue
-            # inside only near the arm: farther off, the arm's nearest face can
-            # point away from a point on the back and call it inside
-            inside = hit[3] < 0.04 and (q - hit[0]).dot(hit[1]) < 0
-            if inside or hit[3] < gap:
-                gone.append(f)
-                break
+        hit = nearest(M @ f.calc_center_median())
+        if hit and (hit[3] or hit[2] < cut):
+            gone.append(f)
     bmesh.ops.delete(b, geom=gone, context='FACES')
+    moved = 0
+    if snug is not None:
+        edge = {v for e in b.edges if e.is_boundary for v in e.verts}
+        for v in edge:
+            c = M @ v.co
+            hit = nearest(c)
+            if hit and (hit[3] or hit[2] < reach):
+                v.co = Mi @ (hit[0] + hit[1] * snug)
+                moved += 1
     b.to_mesh(p.data)
     b.free()
-    return len(gone)
+    return len(gone), moved
 
 
 def split_sleeves(p, g, lim):
@@ -1346,7 +1501,7 @@ def build(src, name):
                 if 'sleeves' in o:
                     split_sleeves(p, g, o['sleeves'])
                 if 'armholes' in o:
-                    print('armholes', pname, armholes(p, g, o['armholes']))
+                    print('armholes', pname, *armholes(p, g, o['armholes']))
                 if 'cut_out' in o:
                     print('cut out', pname, cut_out(p))
             else:
