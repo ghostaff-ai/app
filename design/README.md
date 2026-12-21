@@ -241,20 +241,24 @@ need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts
    renders it from the front; if it doesn't face front standing up, add its turn to `FIX`.
 6. **One line in `AGENTS['creator']`** (`assemble.py`), with the way it goes on,
    starting from the part most like it:
-   - `wear`: wraps the body (`hug` gap, `smooth`), a collar, scarf or jacket; `tie`
-     for something hanging from it, `sleeves` for a jacket's. Bow tie, lei, pearls,
-     bandana, waistcoat, hoodie, cape, apron, tool belt, sash, lab coat;
+   - `wear`: wraps the body (`hug` gap, `smooth`, `depth` to thin a thick slab), a
+     collar, scarf or jacket; `tie` for something hanging from it, `sleeves` for a
+     jacket's. Lei, pearls, bandana, waistcoat, hoodie, cape, apron, tool belt, sash,
+     lab coat;
    - `cap`: sits on the crown (beret): visor, crown, hard hat, caps, top hat;
-     `perch`: rests on the head (bun): party hat;
+     `perch`: rests on the head (bun, party hat);
      `ears`: headphones, each cup placed (`cups`) and the band rebuilt round the
      head: the headset;
-   - `put`: placed at a point on the front, pushed out of the body (pocket). Things
-     hanging on a cord (medal, camera, whistle, glasses) go on this way for now,
-     Tripo's cord cut off with `keep_below`;
+   - `put`: placed at a point on the front, pushed out of the body (pocket, bow
+     tie). Things hanging on a cord (camera, medal, whistle) get a strap round the
+     neck in the badge's strap look (`strap`: its height round the back), leaving
+     from the two stubs `keep_below` leaves of Tripo's cord, and stand off the chest
+     by `gap`, clear of a waistcoat;
    - `lanyard`: only the badge, made anew with a strap round the body in Tripo's
-     look (`badge_look.py`, which `creator.sh` runs once into `<originals>/badge-look/`).
-     A strap for any hanging thing would generalise it;
+     look (`badge_look.py`, which `creator.sh` runs once into `<originals>/badge-look/`);
    - `place`: the 16 numbers the creator page saves when it is moved by hand.
+   Any of them can first cut off what can't be worn (`trim`): `keep_below` a
+   cord, `keep_above` a hat's chin elastic, `keep_front` a band round the back.
    A backpack or cape sits on the back: `wear` with its `top` and `fit`, checked
    from behind in `views/`.
 7. **How light**: its triangles and texture in `light_agent.py`'s `TRIS`; thin

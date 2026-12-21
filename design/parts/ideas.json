@@ -8,7 +8,7 @@
       "object": "a small cone-shaped party hat with a little pompom on its tip and an elastic band at its base",
       "why": "Marketing on launch day, or any agent when a goal is reached",
       "how": "perch",
-      "status": "picked",
+      "status": "3d",
       "from": "agent",
       "picture": 1
     },
@@ -95,8 +95,8 @@
       "name": "Pajarita",
       "object": "a puffy bow tie on a thin band that goes round the neck",
       "why": "Dirección, or anyone on a big day",
-      "how": "wear",
-      "status": "picked",
+      "how": "put",
+      "status": "3d",
       "from": "agent",
       "picture": 1
     },
@@ -118,7 +118,7 @@
       "object": "a small rounded retro photo camera hanging from a strap loop",
       "why": "Redes and Marketing, always taking content",
       "how": "put",
-      "status": "picked",
+      "status": "3d",
       "from": "agent",
       "picture": 1
     },
@@ -181,7 +181,7 @@
       "object": "a sleeveless suit waistcoat with a V neckline and four round buttons, open shoulders",
       "why": "Dirección and Finanzas, smart but not stiff",
       "how": "wear",
-      "status": "picked",
+      "status": "3d",
       "from": "agent",
       "picture": 2
     },
@@ -202,7 +202,7 @@
       "object": "a short superhero cape tied at the neck, flowing down the back",
       "why": "the agent who saved the day",
       "how": "wear",
-      "status": "picked",
+      "status": "3d",
       "from": "agent",
       "picture": 2
     },

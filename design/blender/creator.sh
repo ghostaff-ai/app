@@ -33,7 +33,7 @@ LOG=fine step "fitting the parts on the detailed ghost" env ASSEMBLE_DRACO=0 ASS
 # 2. the light assembly: the same, on cut copies, for the light pieces' shape
 LOG=light step "fitting the parts on a light ghost" env ASSEMBLE_DRACO=0 ASSEMBLE_OUT="$out/light" \
   ASSEMBLE_BODY_TRIS=8000 ASSEMBLE_ARM_TRIS=1200 ASSEMBLE_PROP_TRIS=3000 \
-  ASSEMBLE_PROP_TRIS_EACH=jacket:12000,scarf:8000,collar-tie:8000,headphones:5000,beret:6000 \
+  ASSEMBLE_PROP_TRIS_EACH=jacket:12000,scarf:8000,collar-tie:8000,headphones:5000,beret:6000,camera:5000 \
   blender -b -P assemble.py -- "$src" creator
 fi
 # 3. light pieces: cut, unwrapped, the detail baked from the fine assembly

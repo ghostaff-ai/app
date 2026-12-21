@@ -20,27 +20,29 @@ import bpy, bmesh, sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from normalise import only
 from shell import unwrap, bake_onto, soften
-from assemble import push_out, HEM
+from assemble import push_out, lift, HEM
 from fuse import fuse, arm_nodes, flatten_corners
 
 # Triangles and texture size per part; anything not named gets DEFAULT.
 TRIS = {'body': (8000, 2048), 'arm_L': (1200, 1024), 'arm_R': (1200, 1024),
         'jacket': (4000, 1024), 'headphones': (3000, 1024), 'scarf': (3000, 1024),
-        'collar-tie': (2500, 1024), 'pocket': (3000, 1024)}
+        'collar-tie': (2500, 1024), 'pocket': (3000, 1024), 'waistcoat': (4000, 1024), 'cape': (3000, 1024)}
 DEFAULT = (2000, 1024)
 # Thin worn things (a collar is two sheets close together, pushed onto the body;
 # a beret's brim; headphones' rims; a badge's card)
 # come out smeared when baked, whatever the rays' reach: they are only cut,
 # keeping Tripo's own texture coordinates and picture (shrunk to their size).
 CUT_ONLY = {'collar-tie': 20000, 'scarf': 20000, 'jacket': 20000, 'beret': 20000, 'headphones': 8000, 'badge': 6000,
-            'jacket-sleeve_L': 6000, 'jacket-sleeve_R': 6000}
+            'jacket-sleeve_L': 6000, 'jacket-sleeve_R': 6000, 'waistcoat': 20000, 'cape': 20000,
+            # a camera on the badge's strap: the strap keeps its picture as the badge's does
+            'camera': 12000}
 # Worn things that wrap the body (a jacket, a scarf) are cut after being fitted, never
 # taken from the light assembly: cut first, too few points are pushed onto the
 # body and it shows through.
 # Headphones too: the band is bent into a clean curve on the fine points, and the
 # light assembly's few points bent the same way showed as a wobbly path
 # (Álvaro, 2026-12-19).
-NO_SHELL = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R', 'scarf', 'headphones'}
+NO_SHELL = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R', 'scarf', 'headphones', 'waistcoat', 'cape'}
 # Parts cut from one: their shared open edge is kept point for point.
 KEEP_EDGES = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R'}
 # Tripo paints highlights into the base ghost's colour, one with a hard edge
@@ -53,6 +55,8 @@ SOFTEN = {'body'}
 # Only below the hem line: higher up, pushing points one by one roughs the shoulders.
 seam = lambda p: p.z > HEM or abs(abs(p.x) - 0.3) < 0.012
 WRAPPED = {'jacket': seam, 'jacket-sleeve_L': seam, 'jacket-sleeve_R': seam}
+# Thinned wraps are lifted whole instead, or their inner face pokes through (assemble.py's `lift`).
+LIFTED = {'waistcoat', 'cape'}
 
 args = sys.argv[sys.argv.index('--') + 1:]
 src, out = args[:2]
@@ -182,6 +186,8 @@ for o in list(bpy.context.scene.objects):
     kind = o.name.split('--')[0]
     if o.type == 'MESH' and kind in WRAPPED:
         print('pushed', o.name, push_out(o, bpy.data.objects['body'], 0.004, WRAPPED[kind]))
+    if o.type == 'MESH' and kind in LIFTED:
+        print('lifted', o.name, lift(o, bpy.data.objects['body'], 0.004))
 bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_image_format='JPEG',
                           export_jpeg_quality=85, export_apply=True, export_extras=True)
 tris = sum(len(p.vertices) - 2 for o in bpy.context.scene.objects if o.type == 'MESH' for p in o.data.polygons)
