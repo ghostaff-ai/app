@@ -1,7 +1,7 @@
 -- The parts a ghost can wear (ghost-creator.md): one list for everyone, read by anyone signed in and written only by
 -- migrations; each part's model in the public bucket `ghost-parts`, which only the service role writes.
 begin;
-select plan(10);
+select plan(11);
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000a', 'ana@example.com');
 
@@ -23,8 +23,12 @@ select results_eq(
   $$ select part, slot from public.ghost_parts where part in ('party-hat', 'bow-tie', 'camera', 'waistcoat', 'cape') order by part $$,
   $$ values ('bow-tie', 'body'), ('camera', 'body'), ('cape', 'body'), ('party-hat', 'head'), ('waistcoat', 'body') $$,
   'the second batch''s five parts, each in its slot');
+select is(
+  (select count(*)::int from public.ghost_parts where slot = 'head' and part in ('crown', 'hard-hat', 'top-hat', 'propeller-cap',
+    'mortarboard', 'visor', 'lightbulb', 'sprout', 'headset', 'hair-bob', 'hair-curls', 'hair-quiff', 'hair-spiky', 'hair-pigtails')),
+  14, 'the head''s second batch, fourteen parts on the head (20261221200000)');
 select throws_ok(
-  $$ insert into public.ghost_parts (part, slot, name, position, model, model_bytes) values ('crown', 'head', 'Corona', 999, 'crown-0123456789ab.glb', 1) $$,
+  $$ insert into public.ghost_parts (part, slot, name, position, model, model_bytes) values ('tiara', 'head', 'Tiara', 999, 'tiara-0123456789ab.glb', 1) $$,
   '42501', null, 'nor adds a part');
 select throws_ok($$ update public.ghost_parts set name = 'Corona' where part = 'beret' $$, '42501', null, 'nor renames one');
 select throws_ok($$ delete from public.ghost_parts where part = 'beret' $$, '42501', null, 'nor takes one away');
@@ -34,7 +38,7 @@ select throws_ok(
 
 reset role;
 select throws_ok(
-  $$ insert into public.ghost_parts (part, slot, name, position, model, model_bytes) values ('crown', 'head', 'Corona', 999, 'beret-0123456789ab.glb', 1) $$,
+  $$ insert into public.ghost_parts (part, slot, name, position, model, model_bytes) values ('tiara', 'head', 'Tiara', 999, 'beret-0123456789ab.glb', 1) $$,
   '23514', null, 'a part''s model is named after the part');
 
 select * from finish();

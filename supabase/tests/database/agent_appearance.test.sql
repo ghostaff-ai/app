@@ -50,7 +50,7 @@ select lives_ok(
   $$ select public.set_agent_appearance('20000000-0000-0000-0000-000000000001', '{"parts": {}}') $$,
   'the bare base ghost is an appearance too');
 select throws_ok(
-  $$ select public.set_agent_appearance('20000000-0000-0000-0000-000000000001', '{"parts": {"head": "crown"}}') $$,
+  $$ select public.set_agent_appearance('20000000-0000-0000-0000-000000000001', '{"parts": {"head": "no-such-part"}}') $$,
   '22023', null, 'a part there is not is refused, not dropped');
 select throws_ok(
   $$ select public.set_agent_appearance('20000000-0000-0000-0000-000000000001', '{"parts": {"body": "beret"}}') $$,
