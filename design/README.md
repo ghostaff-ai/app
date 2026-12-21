@@ -268,7 +268,8 @@ need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts
      collar, scarf or jacket; `tie` for something hanging from it, `sleeves` for a
      jacket's, `armholes` for one without sleeves (a waistcoat: Tripo's armhole,
      cut high for a person, moved onto the ghost's arm and drawn in round it, so
-     the shoulder stays closed; `fit_armholes`). Lei, pearls, bandana, waistcoat, hoodie, cape, apron, tool belt, sash,
+     the shoulder stays closed; `fit_armholes`), `despike` to settle
+     points of Tripo's cloth that stand off the body beyond their neighbours. Lei, pearls, bandana, waistcoat, hoodie, cape, apron, tool belt, sash,
      lab coat;
    - `cap`: sits on the crown (beret): visor, crown, hard hat, caps, top hat;
      `perch`: rests on the head (bun, party hat);

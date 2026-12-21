@@ -20,7 +20,7 @@ insert into public.ghost_parts (part, slot, name, position, model, model_bytes) 
   ('party-hat', 'head', 'Gorro de fiesta', 35, 'party-hat-9871030165dc.glb', 139412),
   ('bow-tie', 'body', 'Pajarita', 85, 'bow-tie-50ea40abe1ba.glb', 130292),
   ('camera', 'body', 'Cámara', 90, 'camera-abc18430a55e.glb', 271592),
-  ('waistcoat', 'body', 'Chaleco', 95, 'waistcoat-5c30b2071d9b.glb', 380724),
+  ('waistcoat', 'body', 'Chaleco', 95, 'waistcoat-a305a0ad8097.glb', 380712),
   ('cape', 'body', 'Capa', 100, 'cape-105e763cfdbc.glb', 391916);
 
 -- A look as stored, in two slots: the head's part, and the body's, which is the body part when there is one, else the

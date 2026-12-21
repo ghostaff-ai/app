@@ -132,8 +132,9 @@ AGENTS = {
             ('put', 'bow-tie', {'size': 0.19, 'at': (0, None, 0.50), 'turn': (0, 0, 0), 'keep_front': 0.2}),
             # as the jacket, shorter and thinned (a thick slab, its top stood off the back)
             ('wear', 'waistcoat', {'top': 0.6, 'fit': 1.0, 'sz': 0.62, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'hem': 'lift', 'depth': 0.3,
-                                        # Tripo's armhole moved onto the arm, the shoulder closed (fit_armholes)
-                                        'armholes': {'fit': 0.06, 'snug': 0.004}}),
+                                        # Tripo's armhole moved onto the arm, the shoulder closed (fit_armholes),
+                                        # the sharp points beside the arms settled (despike)
+                                        'armholes': {'fit': 0.1, 'snug': 0.004}, 'despike': 0.004}),
             # tied at the neck with its knot in front, hanging down the back to above
             # the hem: as first fitted, which Álvaro liked best once the neck became
             # part of the body slot (2026-12-21); a little shorter than then, its hem
@@ -1207,7 +1208,8 @@ def fit_armholes(p, g, width, snug, contact, nbin=72, cell=0.01):
     lands `snug` outside the arm's footprint (where the arm is within `contact`
     of the skin: its root and the length that lies along the body), and cloth
     that lay over the arm is pushed off it. Each point keeps its distance from
-    the skin."""
+    the skin. Hole and arm are measured from one middle inside both, so each ray
+    from it is a plain stretch or squeeze and the cloth never folds over itself."""
     from mathutils.bvhtree import BVHTree
     from collections import deque
     body = g['body']
@@ -1266,27 +1268,52 @@ def fit_armholes(p, g, width, snug, contact, nbin=72, cell=0.01):
                             q.append((a, b))
                 # the largest enclosed one: the rest are gaps between the cloth's points
                 if not edge and (best is None or len(comp) > best[2]):
-                    best = (None, lo + (np.array(comp).mean(0) + 0.5) * cell, len(comp))
+                    best = (lo + (np.array(comp) + 0.5) * cell, lo + (np.array(comp).mean(0) + 0.5) * cell, len(comp))
         if best is None:
             print('fit armholes: no hole near', side)
             continue
         h = best[1]
-        C = P - h
+        # One middle for the hole and the arm both, inside each: the point of the
+        # hole nearest the arm's middle that is clear of the cloth. Measured from
+        # two middles (the hole's and the arm's, which sits at the hole's lower
+        # edge), the cloth under the hole was pushed down over itself in pleats
+        # that showed as spikes round the arm (Álvaro, 2026-12-21: «a few spikes
+        # next to the arms … more straight and smooth»).
+        cells = best[0]
+        near = np.hypot(*(P - h).T) < 0.3
+        clear = np.array([np.hypot(*(P[near] - q).T).min() for q in cells])
+        ok = clear >= min(0.02, clear.max() * 0.5)
+        o_ = cells[ok][np.argmin(np.hypot(*(cells[ok] - c).T))]
+        C = P - o_
         d = np.hypot(C[:, 0], C[:, 1])
         bins = ang(C).astype(int) % nbin
         near = d < 0.3
         rh = np.full(nbin, np.inf)
         np.minimum.at(rh, bins[near], d[near])
-        # the footprint's reach from its own middle, in each direction
-        Fc = F - c
+        ro = np.zeros(nbin)   # the cloth's far edge (the waistcoat's top, above the hole)
+        np.maximum.at(ro, bins[near], d[near])
+        # the footprint's reach from that middle, in each direction
+        Fc = F - o_
         ra = np.zeros(nbin)
         np.maximum.at(ra, ang(Fc).astype(int) % nbin, np.hypot(Fc[:, 0], Fc[:, 1]))
         for _ in range(3):   # neighbours agree, so the edge stays smooth
             ra = np.maximum(ra, (np.roll(ra, 1) + np.roll(ra, -1)) / 2)
             rh = np.minimum(rh, np.maximum(np.roll(rh, 1), np.roll(rh, -1)))
-        for _ in range(2):
+        for k in range(6):   # the arm's edge smoothed more: it is the line people see
             ra = (np.roll(ra, 1) + 2 * ra + np.roll(ra, -1)) / 4
-            rh = (np.roll(rh, 1) + 2 * rh + np.roll(rh, -1)) / 4
+            if k < 2:
+                rh = (np.roll(rh, 1) + 2 * rh + np.roll(rh, -1)) / 4
+        ra += snug
+        # the band the edge moves through is wide enough that the cloth in it is
+        # squeezed to no less than 0.4 of its width, never folded, and stretched
+        # to no more than 1.6, so the rim's own bumps aren't drawn out into teeth
+        wb = np.maximum(width, np.abs(ra - rh) / 0.6)
+        # where the hole closes in toward the arm, the band ends at the cloth's
+        # far edge at the latest: the strip over the shoulder is stretched down
+        # to the arm and the waistcoat's top edge stays straight (pulled down
+        # with it, it rose in a horn where the band ended)
+        ro = np.minimum(ro, np.minimum(np.roll(ro, 1), np.roll(ro, -1)))
+        wb = np.where(ra < rh, np.minimum(wb, np.maximum(ro - rh, 1e-3)), wb)
         # read between bins, not bin by bin: a step from one bin to the next
         # would fray the edge into teeth
         f = ang(C) - 0.5
@@ -1294,12 +1321,17 @@ def fit_armholes(p, g, width, snug, contact, nbin=72, cell=0.01):
         f -= i0
         i0, i1 = i0 % nbin, (i0 + 1) % nbin
         Rh = (1 - f) * rh[i0] + f * rh[i1]
-        Ra = (1 - f) * ra[i0] + f * ra[i1] + snug
-        t = np.clip((d - Rh) / width, 0, 1)
-        w = np.isfinite(Rh) & (t < 1)
+        Ra = (1 - f) * ra[i0] + f * ra[i1]
+        Wb = (1 - f) * wb[i0] + f * wb[i1]
+        # along each ray from the middle, the cloth from the hole's edge out to
+        # the band's end is laid evenly from the arm's edge out to the same end
+        w = np.isfinite(Rh) & (d < Rh + Wb)
         u = C / np.maximum(d, 1e-9)[:, None]
-        nd = Ra + (d - Rh) * (Rh + width - Ra) / width
-        U = np.where(w[:, None], (c * (1 - t)[:, None] + h * t[:, None]) + u * nd[:, None], P)
+        # Tripo's rim (the cloth's thickness, and its own small waves) is laid
+        # on the arm's edge as one smooth line
+        e = 0.008
+        nd = Ra + np.maximum(d - Rh - e, 0) * (Rh + Wb - Ra) / (Wb - e)
+        U = np.where(w[:, None], o_ + u * nd[:, None], P)
         nth = t0 + U[:, 0] / r0
         for i in np.where(w)[0]:
             s1, s2 = skin(th[i], co[i, 2]), skin(nth[i], U[i, 1])
@@ -1309,7 +1341,7 @@ def fit_armholes(p, g, width, snug, contact, nbin=72, cell=0.01):
             co[i] = (cx + rr * math.cos(nth[i]), cy + rr * math.sin(nth[i]), U[i, 1])
             th[i], r[i] = nth[i], rr
             moved += 1
-        print('fit armholes', side, 'hole', best[2], 'cells at', np.round(h - c, 3), 'from the arm')
+        print('fit armholes', side, 'hole', best[2], 'cells at', np.round(h - c, 3), 'from the arm, middle', np.round(o_ - c, 3))
     for v, q in zip(p.data.vertices, co):
         v.co = Mi @ Vector(q)
     p.data.update()
@@ -1379,6 +1411,44 @@ def armholes(p, g, o):
     b.to_mesh(p.data)
     b.free()
     return len(gone), moved
+
+
+def despike(p, body, rise, rounds=10):
+    """Points that stand off the body more than `rise` beyond their neighbours,
+    on the same side of the cloth, settled back to their neighbours' distance:
+    Tripo's waistcoat had sharp points beside and behind the arms (Álvaro,
+    2026-12-21: «a few spikes next to the arms … more straight and smooth»)."""
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    Mb, Mbi = body.matrix_world, body.matrix_world.inverted()
+    M, Mi = p.matrix_world, p.matrix_world.inverted()
+    E = np.array([e.vertices[:] for e in p.data.edges])
+    settled = set()
+    for _ in range(rounds):
+        co = [M @ v.co for v in p.data.vertices]
+        sk = [Mb @ tree.find_nearest(Mbi @ c)[0] for c in co]
+        off = np.array([(c - s).length for c, s in zip(co, sk)])
+        nrm = np.array([(M.to_3x3() @ v.normal)[:] for v in p.data.vertices])
+        away = np.array([(c - s)[:] for c, s in zip(co, sk)])
+        out = (nrm * away).sum(1) > 0
+        same = E[out[E[:, 0]] == out[E[:, 1]]]
+        nb = [[] for _ in co]
+        for i, j in same:
+            nb[i].append(j)
+            nb[j].append(i)
+        n = 0
+        for i, js in enumerate(nb):
+            if len(js) < 3:
+                continue
+            m = float(np.median(off[js]))
+            if off[i] - m > rise and off[i] > 1e-6:
+                p.data.vertices[i].co = Mi @ (sk[i] + (co[i] - sk[i]) * (m / off[i]))
+                settled.add(i)
+                n += 1
+        p.data.update()
+        if not n:
+            break
+    return len(settled)
 
 
 def split_sleeves(p, g, lim):
@@ -1502,6 +1572,8 @@ def build(src, name):
                     split_sleeves(p, g, o['sleeves'])
                 if 'armholes' in o:
                     print('armholes', pname, *armholes(p, g, o['armholes']))
+                if 'despike' in o:
+                    print('despiked', pname, despike(p, body, o['despike']))
                 if 'cut_out' in o:
                     print('cut out', pname, cut_out(p))
             else:
