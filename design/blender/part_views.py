@@ -1,13 +1,17 @@
 """Each part on the base ghost from four sides, one picture per part, to judge
 by eye before it goes anywhere.
 
-    blender -b -P design/blender/part_views.py -- <parts dir> <out dir>
+    blender -b -P design/blender/part_views.py -- <parts dir> <out dir> [part]
+
+With a part, only its picture (creator.sh's ONLY).
 """
 import bpy, sys, os, math, glob
 import numpy as np
 from mathutils import Vector
 
-src, out = sys.argv[sys.argv.index('--') + 1:][:2]
+args = sys.argv[sys.argv.index('--') + 1:]
+src, out = args[:2]
+only = args[2] if len(args) > 2 else None
 os.makedirs(out, exist_ok=True)
 RES = 400
 
@@ -35,6 +39,8 @@ def scene():
 
 for path in sorted(glob.glob(os.path.join(src, '*.glb'))):
     part = os.path.basename(path)[:-4]
+    if only and part != only:
+        continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=os.path.join(src, 'base.glb'))
     if part != 'base':

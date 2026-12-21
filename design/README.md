@@ -180,14 +180,37 @@ Every worn part of the creator goes through the same steps, in one command
 rclone copy drive-ghostaff:ghosts/2-tripo ~/.cache/ghostaff-tripo   # Tripo's originals, once
 design/blender/creator.sh <out dir>                                  # about 15 minutes
 FROM=bake design/blender/creator.sh <out dir>                        # again from the bake, assemblies kept
+ONLY=<part> PREV=<earlier out dir> design/blender/creator.sh <out dir>  # one part again, 2-3 minutes
+design/blender/preview.sh <part> <out dir> [spec.py]                 # one part to look at, under a minute
 ```
+
+**Faster tries** (Álvaro, 2026-12-21: «is there a way to iterate faster»). Two ways
+short of the full run:
+
+- `preview.sh` fits one part on a lighter ghost with no bake (it keeps Tripo's own
+  picture, so it looks a little less finished) and writes `<out>/parts/<part>.glb` in
+  the creator's frame and form, `<out>/views/<part>.png` and its zone check. A
+  `spec.py` with `PROPS = [<a line as in AGENTS['creator']>]` tries other numbers
+  without touching `assemble.py`; the line that wins goes into `assemble.py`.
+- `ONLY=<part> PREV=<earlier out dir>` runs `creator.sh` for one part: fitted, cut,
+  baked and split as in the full run, every other file copied from `PREV`, the body
+  and arms not baked again (`light_agent.py` takes `PREV`'s light body,
+  `LIGHT_BASE`), and only that part's views and pairs drawn. Its `<out>` is a whole
+  out dir, so it can be the next one's `PREV`. Run the full `creator.sh` before
+  shipping: a change to the ghost or to a shared function needs every part again.
+
+`design/blender/page_part.py <page dir> <part> <glb> [--label …] [--add]` puts a
+part's glb on the creator review page (a Claude artifact: `index.html`,
+`versions.json` and `m/<key>.js`) as its version, or `--add` beside the others for
+Álvaro to compare, and prints the files to publish and the ones to remove.
 
 It fits every part of `AGENTS['creator']` (in `assemble.py`) on the detailed
 ghost and on a light one, cuts and bakes the light pieces (`light_agent.py`),
 writes each part alone (`split_parts.py`: `<out>/parts/<part>.glb`, `base.glb`
 is the body with its arm nodes), a picture of each on the ghost from four
 sides (`part_views.py`: `<out>/views/<part>.png`) and one of every two parts
-that can be worn together (`combos.py`: `<out>/pairs/`). Last, `letters.py` writes the letters the agent's
+that can be worn together (`combos.py`: `<out>/pairs/`), and checks every part
+stays in its slot's space (`zones.py`, below). Last, `letters.py` writes the letters the agent's
 name is written in on the badge and the pocket (`<out>/parts/letters.glb`, one flat mesh per character
 of Rubik Bold, the app's font) and `name-tags.json`: each letter's advance and ink as Blender lays text
 out, and the two spots, measured from `badge.glb`'s card and `pocket.glb`'s plate (the pocket's turn
@@ -265,11 +288,15 @@ need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts
    things (a card, a brim) in `CUT_ONLY`, which keeps Tripo's own picture instead
    of baking; wraps that smear when baked in `NO_SHELL`.
 8. **Its slot for the checks**: until its row is in `public.ghost_parts`, give it
-   to the run, `PART_SLOTS=<id>=<slot>` (`combos.py` stops on a part with no slot).
+   to the run, `PART_SLOTS=<id>=<slot>` (`slots.py`; `combos.py` and `zones.py` stop
+   on a part with no slot). Try it first with `preview.sh` (a minute), then
+   `ONLY=<id> PREV=<last out>` (2-3 minutes), and the full run last.
 9. **Run `PART_SLOTS=<id>=<slot> design/blender/creator.sh <out>`, look at
    `views/<id>.png` and every `pairs/*<id>*.png`** (every two parts that can be worn
-   together), and on the creator page if it needs moving by hand. Put the pictures
-   in front of Álvaro, the bad ones too, with your pick.
+   together), and on the creator page if it needs moving by hand. The run fails if
+   the part leaves its slot's space (`logs/zones.log`, «Each slot's space» below):
+   change the part, never the zones to fit it. Put the pictures in front of
+   Álvaro, the bad ones too, with your pick.
 10. **Into the app, with no new build** (2026-12-20): the parts are downloaded,
     not bundled, so the app doesn't grow with them.
     `bash scripts/ghost-parts.sh squeeze <out>/parts/<part>.glb` squeezes it for phones
@@ -298,6 +325,31 @@ need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts
 
 **Size**: parts are downloaded, not bundled (step 10), so new ones don't grow the
 app: a squeezed part is 0.13-0.7 MB, fetched only when a ghost wears it.
+
+## Each slot's space (2026-12-21)
+
+One part per slot is worn at once, so any head, neck and body part must go together
+(Álvaro, 2026-12-21: «be more careful with the limits and boundaries to make sure
+that every combination works»; the cape's knot filled the neck). `zones.py` holds
+each slot's space on the creator ghost as data (`ZONES`) and measures every part
+against its own; `creator.sh` runs it on every part and stops above `TOLERANCE`:
+
+- **head**: above the neck band (z 0.64 on a ghost 1 tall). A head part may not
+  reach down into it.
+- **neck**: the neck band, z 0.50 to 0.64, at any distance from the skin, and the
+  front of the chest below it, where a tie, a badge or a camera hangs.
+- **body**: below the band. Inside the band only a layer 4 cm (0.04) out from the
+  skin, under where the neck parts sit, and 2 cm at the throat (its front middle,
+  where a bow, a knot or a buckle goes). Measured as the share of the band's skin a
+  body part covers beyond that layer, looking straight out (3% allowed).
+
+`blender -b -P design/blender/zones.py -- <out>/parts --picture <png>` draws the
+spaces on the ghost (head blue, neck orange, body green). A part that breaks the rule
+and is kept on purpose goes in `WAIVED`, with its measure as its ceiling, why, and
+who said yes; every run prints it. The jacket is there: its hood lies round the
+back of the neck (57% of the band's sides and back; the throat clear). A body part
+whose collar must sit in the band can be brought down to the layer with `collar:
+'thin'` (`assemble.py`'s `thin_collar`), as the cape is.
 
 ## Light copies by rebuilding or cutting, measured (2026-12-17)
 

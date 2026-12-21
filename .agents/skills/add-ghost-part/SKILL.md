@@ -37,7 +37,9 @@ it). Copy each model to Drive `ghosts/2-tripo/` and mark the idea `3d`.
 ## 4. Fit, check, ship
 
 README steps 5-10. Start each new line in `AGENTS['creator']` from the most similar existing part's
-numbers. Run `creator.sh`, look at its `views/` and every pair with the new part yourself, fix what
+numbers. Try numbers with `preview.sh <id> <out> [spec.py]` (under a minute), then
+`ONLY=<id> PREV=<last out> creator.sh` (2-3 minutes); `page_part.py` puts a try on the review page.
+A part that leaves its slot's space (`zones.py`) fails the run: change the part, not the zones. Run `creator.sh`, look at its `views/` and every pair with the new part yourself, fix what
 passes through anything, and put every try in front of him, the worse ones too, with your pick. A
 part he likes goes into the app as the README's last step says.
 

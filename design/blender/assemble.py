@@ -18,6 +18,7 @@ import numpy as np
 from mathutils import Vector, Matrix, Euler
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)   # zones.py, for thin_collar
 OUT = os.environ.get('ASSEMBLE_OUT', os.path.join(HERE, '..', 'tripo', 'agents'))
 TEX = 2048
 # Below this height the ghost's hem has bumps that smoothed wraps must clear.
@@ -29,6 +30,8 @@ ARM_TRIS = int(os.environ.get('ASSEMBLE_ARM_TRIS', 15000))
 PROP_TRIS = int(os.environ.get('ASSEMBLE_PROP_TRIS', 30000))
 # per object, over PROP_TRIS: ASSEMBLE_PROP_TRIS_EACH=jacket:12000,scarf:8000
 PROP_TRIS_EACH = {k: int(v) for k, v in (kv.split(':') for kv in filter(None, os.environ.get('ASSEMBLE_PROP_TRIS_EACH', '').split(',')))}
+# Only these parts, e.g. ASSEMBLE_ONLY=cape: creator.sh's one-part rebuild (ONLY=cape)
+ONLY = set(filter(None, os.environ.get('ASSEMBLE_ONLY', '').split(',')))
 
 # Tripo's single-object exports look along +X; the segmented base looks along -Y.
 TURN = Matrix.Rotation(-math.pi / 2, 4, 'Z')
@@ -127,8 +130,11 @@ AGENTS = {
             ('put', 'bow-tie', {'size': 0.19, 'at': (0, None, 0.56), 'turn': (0, 0, 0), 'keep_front': 0.2}),
             # as the jacket, shorter and thinned (a thick slab, its top stood off the back)
             ('wear', 'waistcoat', {'top': 0.6, 'fit': 1.0, 'sz': 0.62, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'hem': 'lift', 'depth': 0.3, 'armholes': 0.012}),
-            # tied at the neck, hanging down the back to above the hem
-            ('wear', 'cape', {'top': 0.62, 'fit': 0.95, 'sz': 0.78, 'ring': 0.2, 'hug': 0.008, 'smooth': 3, 'hem': 'lift', 'depth': 0.6}),
+            # tied at the neck, hanging down the back to above the hem. Its collar
+            # and knot are laid flat on the neck (`collar`: within the body's layer
+            # in zones.py), so a neck part sits over them: tied as Tripo made it,
+            # the knot hid a bow tie, a scarf's knot or a tie (Álvaro, 2026-12-21)
+            ('wear', 'cape', {'top': 0.62, 'fit': 0.95, 'sz': 0.78, 'ring': 0.2, 'hug': 0.008, 'smooth': 3, 'hem': 'lift', 'depth': 0.6, 'collar': 'thin'}),
             # on a strap round the neck like the badge's: Tripo's loop cut off,
             # the strap leaving from what is left of it
             ('put', 'camera', {'size': 0.16, 'at': (-0.02, None, 0.44), 'turn': (0, 0, 0), 'keep_below': 0.5, 'keep_within': 0.82, 'gap': 0.025, 'strap': 0.6, 'strap_width': 0.016, 'lug': 0.008, 'strap_reach': 0.8}),
@@ -512,6 +518,98 @@ def hug(o, body, centre, axis, gap=0.006, keep=1.0, smooth=2, nth=72, nt=40, dep
     me.update()
 
 
+def cut_out(p):
+    """Cut the faces `trim` marked: those whose middle, where the part was before it
+    was fitted, is inside its `cut_out` box. Returns how many."""
+    own = p.data.attributes['own']
+    pts = np.zeros(len(p.data.vertices) * 3)
+    own.data.foreach_get('vector', pts)
+    pts = pts.reshape(-1, 3)
+    box = np.array(list(p['cut_out']))
+    lo, hi = box[0::2], box[1::2]
+    b = bmesh.new()
+    b.from_mesh(p.data)
+    gone = [f for f in b.faces if np.all((lo <= (c := pts[[v.index for v in f.verts]].mean(0))) & (c <= hi))]
+    bmesh.ops.delete(b, geom=gone, context='FACES')
+    bmesh.ops.delete(b, geom=[v for v in b.verts if not v.link_faces], context='VERTS')
+    b.to_mesh(p.data)
+    b.free()
+    p.data.attributes.remove(p.data.attributes['own'])
+    del p['cut_out']
+    p.data.update()
+    return len(gone)
+
+
+def thin_collar(o, body, gap, nth=96, nz=30, margin=0.006):
+    """A body part's top inside the neck band (zones.py), brought down to the thin
+    layer a body part may have there, so the neck parts sit over it: Álvaro loved the
+    cape but its knot and thick collar filled the neck (2026-12-21). In cylinder
+    coordinates about the body's axis, each point's distance from the skin is scaled
+    so the part's outer face is at most the layer (the throat's, in front, is
+    thinner), keeping its shape as a flat band; under the band it eases back to the
+    part as it was over 4 cm."""
+    from mathutils.bvhtree import BVHTree
+    from zones import ZONES
+    lo, hi = ZONES['band']
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    M = o.matrix_world
+    Mi = M.inverted()
+    co = np.array([(M @ v.co)[:] for v in o.data.vertices])
+    z0 = lo - 0.04
+    if not (co[:, 2] > z0).any():
+        return 0
+    z1 = co[:, 2].max() + 1e-3
+    cx, cy, _ = body_axis(body, lo)
+    th = np.arctan2(co[:, 1] - cy, co[:, 0] - cx)
+    r = np.hypot(co[:, 0] - cx, co[:, 1] - cy)
+    # the body's surface and the layer allowed there, per (height, angle), from outside
+    surf = np.zeros((nz, nth))
+    lim = np.zeros((nz, nth))
+    for i in range(nz):
+        z = z0 + (i + 0.5) / nz * (z1 - z0)
+        for j in range(nth):
+            a = -np.pi + (j + 0.5) / nth * 2 * np.pi
+            dv = Vector((np.cos(a), np.sin(a), 0))
+            hit = tree.ray_cast(Vector((cx, cy, z)) + dv * 2, -dv, 2)
+            surf[i, j] = 2 - hit[3] if hit[0] is not None else np.nan
+            throat = hit[0] is not None and abs(hit[0].x) < ZONES['throat_half_width'] and hit[0].y < ZONES['throat_front']
+            lim[i, j] = (ZONES['throat_skin'] if throat else ZONES['skin']) - margin
+    for i in range(nz):   # a missed ray takes its row's mean
+        row = surf[i]
+        row[np.isnan(row)] = np.nanmean(row)
+    tf = np.clip((co[:, 2] - z0) / (z1 - z0) * nz - 0.5, 0, nz - 1)
+    hf = (th + np.pi) / (2 * np.pi) * nth - 0.5
+    i0 = np.minimum(np.floor(tf).astype(int), nz - 2)
+    j0 = np.floor(hf).astype(int)
+    u, v = tf - i0, hf - j0
+    j0, j1 = j0 % nth, (j0 + 1) % nth
+    at = lambda g: ((1 - u) * ((1 - v) * g[i0, j0] + v * g[i0, j1]) +
+                    u * ((1 - v) * g[i0 + 1, j0] + v * g[i0 + 1, j1]))
+    d = r - at(surf)
+    # the part's outermost point per bin, spread to its neighbours, then how much to squeeze
+    sel = co[:, 2] > z0
+    ti = np.clip(((co[:, 2] - z0) / (z1 - z0) * nz).astype(int), 0, nz - 1)
+    hj = ((th + np.pi) / (2 * np.pi) * nth).astype(int) % nth
+    top = np.full((nz, nth), gap)
+    np.maximum.at(top, (ti[sel], hj[sel]), d[sel])
+    for _ in range(2):
+        g = top.copy()
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                g = np.maximum(g, np.roll(np.roll(top, dj, 1), di, 0))
+        top = g
+    k = np.clip((lim - gap) / np.maximum(top - gap, 1e-6), 0, 1)
+    nd = np.where(d > gap, gap + (d - gap) * at(k), d)
+    w = sm_array(z0, lo, co[:, 2])
+    r2 = r + (nd - d) * w
+    co[:, 0] = cx + (co[:, 0] - cx) * r2 / np.maximum(r, 1e-6)
+    co[:, 1] = cy + (co[:, 1] - cy) * r2 / np.maximum(r, 1e-6)
+    for vv, q in zip(o.data.vertices, co):
+        vv.co = Mi @ Vector(q)
+    o.data.update()
+    return int(((nd < d - 1e-4) & (w > 0)).sum())
+
+
 def untie(o, body, below, length):
     """The tie as long as Tripo made it: `wear` squashes the whole part to the
     collar's height, which left the tie short and stubby. Its length below the
@@ -766,11 +864,19 @@ def trim(p, o):
     size: `keep_below` a badge's card without its strap, or a camera without
     its loop (and `keep_within` its width, without the loop's ends down its
     sides); `keep_above` a party hat without its chin elastic; `keep_front`
-    a bow without the band round the back. Then sized back to 1."""
+    a bow without the band round the back. Then sized back to 1. For `cut_out`,
+    a box ((x0, x1), (y0, y1), (z0, z1)) in the part's own frame as it is here
+    (each side -0.5 to 0.5, front at -y; a cape's knot), each point's place here
+    is kept, and `cut_out` cuts once the part is fitted: cut now, the part would
+    be fitted to a different width."""
     cuts = [(2, 1, o['keep_below']) if 'keep_below' in o else None,
             (2, -1, o['keep_above']) if 'keep_above' in o else None,
             (1, 1, o['keep_front']) if 'keep_front' in o else None]
     cuts = [c for c in cuts if c]
+    if 'cut_out' in o:
+        own = p.data.attributes.new('own', 'FLOAT_VECTOR', 'POINT')
+        own.data.foreach_set('vector', [c for v in p.data.vertices for c in v.co])
+        p['cut_out'] = [x for side in o['cut_out'] for x in side]
     if not cuts and 'keep_within' not in o:
         return
     b = bmesh.new()
@@ -1267,6 +1373,8 @@ def build(src, name):
         poses[n] = R
     bpy.context.view_layer.update()
     for kind, pname, o in spec['props']:
+        if ONLY and pname not in ONLY:
+            continue
         p = load_prop(src, pname)
         trim(p, o)
         labels = o.get('labels', [])
@@ -1306,6 +1414,10 @@ def build(src, name):
                     split_sleeves(p, g, o['sleeves'])
                 if 'armholes' in o:
                     print('armholes', pname, armholes(p, g, o['armholes']))
+                if 'cut_out' in o:
+                    print('cut out', pname, cut_out(p))
+                if o.get('collar') == 'thin':
+                    print('collar', pname, thin_collar(p, body, o['hug']))
             else:
                 print('pushed', pname, push_out(p, body))
         elif kind == 'perch':

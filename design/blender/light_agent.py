@@ -15,6 +15,9 @@ Bake from a finely assembled agent, not the app's copy:
   ASSEMBLE_OUT=<dir> ASSEMBLE_BODY_TRIS=600000 ASSEMBLE_ARM_TRIS=80000 \\
   ASSEMBLE_PROP_TRIS=300000 blender -b -P design/blender/assemble.py -- <originals> <agent>
 Printed letters (label-*) are kept as they are.
+
+LIGHT_BASE=<a previous run's parts/base.glb>: the body and arms are not cut and baked
+again, that light body stands in for them (creator.sh's one-part rebuild, ONLY).
 """
 import bpy, bmesh, sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -84,10 +87,23 @@ def centre(o):
     return sum(ps, Vector()) / 8
 
 
-parts = [o for o in bpy.context.scene.objects if o.type == 'MESH' and not o.name.startswith('label-') and not o.name.endswith('-shell')]
+ARMS = ('arm_L', 'arm_R')
+if os.environ.get('LIGHT_BASE'):
+    for n in ('body',) + ARMS:
+        o = bpy.data.objects.get(n)
+        for child in list(o.children):   # a jacket's sleeves hang from the arms
+            mw = child.matrix_world.copy()
+            child.parent = None
+            child.matrix_world = mw
+        bpy.data.objects.remove(o)
+        if n in shells:
+            bpy.data.objects.remove(shells.pop(n))
+    bpy.ops.import_scene.gltf(filepath=os.environ['LIGHT_BASE'])
+    print('part body+arms from', os.environ['LIGHT_BASE'])
+parts = [o for o in bpy.context.scene.objects if o.type == 'MESH' and not o.name.startswith('label-') and not o.name.endswith('-shell')
+         and not (os.environ.get('LIGHT_BASE') and o.name in ('body',) + ARMS)]
 # The body and arms become one surface (fuse.py): baked apart, a line showed
 # where each arm goes in (Álvaro, 2026-12-19).
-ARMS = ('arm_L', 'arm_R')
 at_rest = lambda n: bpy.data.objects[n].matrix_world.to_quaternion().angle < 0.02
 if 'body' in [o.name for o in parts] and all(a in [o.name for o in parts] and at_rest(a) for a in ARMS):
     body = bpy.data.objects['body']
@@ -162,6 +178,7 @@ for high in parts:
             m.vertex_group = 'edge'
             m.invert_vertex_group = True
             m.vertex_group_factor = 1000
+        only(low)   # the shell is not the active object, and apply works on that one
         bpy.ops.object.modifier_apply(modifier='cut')
     low.name = name + '-light'
     if kind in CUT_ONLY:
