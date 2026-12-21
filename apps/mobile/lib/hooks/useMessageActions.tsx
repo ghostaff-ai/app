@@ -361,16 +361,17 @@ export function useMessageActions(opts: {
     sendingFiles: sending,
     /**
      * What another app shared, ready to go as if picked here (share-sheet.md, Android): files shown before they go
-     * with the words as their caption, or the words alone in the box. False when this chat can't take files.
+     * with the words as their caption, or the words alone in the box. False when this chat can't take files (the
+     * words still go in the box).
      */
     offer: (files: ReadyFile[], text: string): boolean => {
-      if (files.length) {
-        if (!opts.sendFile) return false;
+      if (files.length && opts.sendFile) {
         show(files, text);
-      } else if (text) {
-        setDictated({ key: `shared-${Date.now()}`, text });
+        return true;
       }
-      return true;
+      // The words still go in the box when the files can't go.
+      if (text) setDictated({ key: `shared-${Date.now()}`, text });
+      return !files.length;
     },
   };
 }

@@ -54,7 +54,9 @@ export default function Compartir() {
   const pick = (t: ShareTarget) => {
     sendTo(t.agentId);
     if (t.orgId !== active?.id) choose(t.orgId);
-    router.replace(`/chat/${t.agentId}`);
+    // Back to that chat when it is already open under this one (two screens of one chat can't both
+    // listen to it), else in place of this one.
+    router.dismissTo(`/chat/${t.agentId}`);
   };
 
   const nothing = !share || (!share.files.length && !share.text);

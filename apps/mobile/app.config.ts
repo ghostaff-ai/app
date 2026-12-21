@@ -165,7 +165,8 @@ const config: ExpoConfig = {
     // screenshot, a video, a document, a link or text. modules/share-intent reads it.
     intentFilters: [
       { action: 'SEND', category: ['DEFAULT'], data: sharedTypes.map((mimeType) => ({ mimeType })) },
-      { action: 'SEND_MULTIPLE', category: ['DEFAULT'], data: sharedTypes.map((mimeType) => ({ mimeType })) },
+      // Several of different kinds (a photo and a PDF) come as */*: offered, and what doesn't go is named.
+      { action: 'SEND_MULTIPLE', category: ['DEFAULT'], data: [...sharedTypes, '*/*'].map((mimeType) => ({ mimeType })) },
     ],
   },
   web: {

@@ -33,14 +33,16 @@ export async function readyShared(shared: Shared): Promise<Pick<IncomingShare, '
   const refused: string[] = [];
   for (const f of shared.files) {
     const mediaType = f.mediaType.split(';')[0]!.trim().toLowerCase();
-    if (!CHAT_FILE_TYPES.test(mediaType) || f.size > MAX_CHAT_FILE_BYTES) {
+    // A photo is shrunk first, and the chat checks its size after (useMessageActions' show).
+    const shrunk = SHRUNK.test(mediaType);
+    if (!CHAT_FILE_TYPES.test(mediaType) || (!shrunk && f.size > MAX_CHAT_FILE_BYTES)) {
       refused.push(f.name);
       continue;
     }
-    if (SHRUNK.test(mediaType)) files.push(await readyPhoto(f.uri, files.length));
+    if (shrunk) files.push(await readyPhoto(f.uri, files.length));
     else files.push({ data: await (await fetch(f.uri)).blob(), mediaType, name: f.name, uri: f.uri });
   }
-  return { text: shared.text.trim(), files, refused };
+  return { text: shared.text.trim(), files, refused: [...refused, ...shared.refused] };
 }
 
 interface IncomingShareValue {
@@ -50,6 +52,7 @@ interface IncomingShareValue {
   clear: () => void;
   /** Reading what was shared failed. */
   error: string | null;
+  errorId: number | null;
 }
 
 const IncomingShareContext = createContext<IncomingShareValue | null>(null);
@@ -58,22 +61,30 @@ export const SHARE_FAILED = 'No se ha podido leer lo que has compartido. Prueba 
 
 export function IncomingShareProvider({ children }: { children: ReactNode }) {
   const [share, setShare] = useState<IncomingShare | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ id: number; text: string } | null>(null);
+  // Every share and every failure gets its own number: «Enviar a» opens once for each.
   const count = useRef(0);
   useEffect(() => {
     if (!shareIntent) return;
     const module = shareIntent;
     let alive = true;
+    // Only the newest share counts: one that arrives while another is read replaces it.
+    let latest = 0;
     const take = async () => {
+      const mine = ++latest;
+      const current = () => alive && mine === latest;
       try {
         const shared = await module.take();
-        if (!shared || !alive) return;
+        if (!shared || !current()) return;
         const ready = await readyShared(shared);
-        if (!alive) return;
+        if (!current()) return;
         setError(null);
         setShare({ id: ++count.current, ...ready, to: null });
-      } catch {
-        if (alive) setError(SHARE_FAILED);
+      } catch (e) {
+        if (!current()) return;
+        console.warn('share.read.failed', e instanceof Error ? e.name : typeof e);
+        setShare(null);
+        setError({ id: ++count.current, text: SHARE_FAILED });
       }
     };
     void take();
@@ -88,7 +99,7 @@ export function IncomingShareProvider({ children }: { children: ReactNode }) {
     setShare(null);
     setError(null);
   }, []);
-  const value = useMemo(() => ({ share, sendTo, clear, error }), [share, sendTo, clear, error]);
+  const value = useMemo(() => ({ share, sendTo, clear, error: error?.text ?? null, errorId: error?.id ?? null }), [share, sendTo, clear, error]);
   return <IncomingShareContext.Provider value={value}>{children}</IncomingShareContext.Provider>;
 }
 
@@ -100,12 +111,13 @@ export function useIncomingShare(): IncomingShareValue {
 
 /** Opens «Enviar a» for each new share (or its error), once the person is past the way in. */
 export function useOpenShare(ready: boolean): void {
-  const { share, error } = useIncomingShare();
-  const opened = useRef<number | string | null>(null);
-  const key = share && !share.to ? share.id : error;
+  const { share, errorId } = useIncomingShare();
+  const opened = useRef<number | null>(null);
+  const key = share && !share.to ? share.id : errorId;
   useEffect(() => {
     if (!ready || key === null || opened.current === key) return;
     opened.current = key;
-    router.push('/compartir');
+    // Already open for an earlier share: it shows this one instead of opening a second.
+    router.navigate('/compartir');
   }, [ready, key]);
 }

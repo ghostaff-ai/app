@@ -96,11 +96,28 @@ describe('what another app shared (share-sheet.md, Android)', () => {
     expect(screen.queryByTestId('attach-preview')).toBeNull();
   });
 
-  it('says so when the chat takes no files', async () => {
+  it('says so when the chat takes no files, and keeps the words in the box', async () => {
     await render(<Shared />);
     await act(async () => {
-      expect(offer!([photo('a.jpg')], '')).toBe(false);
+      expect(offer!([photo('a.jpg')], 'para ti')).toBe(false);
     });
+    expect(screen.queryByTestId('attach-preview')).toBeNull();
+    expect(prefill?.text).toBe('para ti');
+  });
+
+  it('refuses a file over 25 MB, as the clip does', async () => {
+    const onError = jest.fn();
+    function Big() {
+      const ma = useMessageActions({ messages: [], reactions: [], actions, me: 'ana', canWrite: true, pinned: null, agents: [], send: none, sendFile: jest.fn(), jumpTo: () => {}, onError });
+      offer = ma.offer;
+      return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } }}>{ma.overlays}</SafeAreaProvider>;
+    }
+    await render(<Big />);
+    const big = { ...photo('enorme.pdf'), mediaType: 'application/pdf', data: { size: 26 * 1024 * 1024 } as Blob };
+    await act(async () => {
+      offer!([big], '');
+    });
+    expect(onError).toHaveBeenCalledWith('«enorme.pdf» pasa de 25 MB.');
     expect(screen.queryByTestId('attach-preview')).toBeNull();
   });
 });
