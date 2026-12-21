@@ -29,6 +29,7 @@ import { builderLines, draftTools } from './agentDrafts';
 import { DIGESTS_READ, type GeneralDigest, type GeneralStore, generalTools, heardBlock } from './generalDigest';
 import { bodyOf, type ContextStore, CONVERSATION_TOOL, conversationTools, type ConversationSummary, personOf, stampOf, summarizeIfLong, summaryTurn, windowOf } from './context';
 import { GUIDE_TOOL, GUIDE_TOOLS, guideResumable, type GuideStore, proposeGuide } from './guides';
+import { healthTools } from './healthTools';
 import { editableOf, previewOf } from './actions';
 import { Refusal } from './connections';
 import { askJob, type JobDeps } from './jobs';
@@ -315,6 +316,12 @@ export interface ChatDeps {
    * given them by name. Without it no agent reads a bank.
    */
   financeToolsFor?(orgId: string): Promise<AgentTools>;
+  /**
+   * The read-only tools of the space's kept health history (healthTools.ts; wearables.md, Readers): the one seam the
+   * chat, a draft's trial and runs take them through. Only a personal space with nobody but its person gets any, and
+   * every agent there does: they are not a connected account, so restrictTo never applies. Without it no agent reads health.
+   */
+  healthToolsFor?(orgId: string): Promise<AgentTools>;
   /** An agent starting a guide to get an access (guides.ts); without it agents cannot. */
   guides?: GuideStore;
   /** An agent asking a person to decide (decisionAsks.ts); without it agents ask in their text. */
@@ -1352,9 +1359,9 @@ async function orgReach(deps: ChatDeps, orgId: string) {
   }> => {
     const accessToken = asker?.accessToken;
     const userId = asker?.userId ?? null;
-    // The mailboxes, with this reply's chat for a file saved from one, and the finance providers. Reading them failing
-    // must not cost the reply.
-    const [mail, finance] = await Promise.all([
+    // The mailboxes, with this reply's chat for a file saved from one, the finance providers and the health history.
+    // Reading them failing must not cost the reply.
+    const [mail, finance, health] = await Promise.all([
       deps.mailToolsFor
         ? deps.mailToolsFor(orgId, thread ? { threadId: thread.id, agent: who } : undefined).catch((e: unknown) => {
             log.error('engine.chat.mailTools.failed', { error: nameOnly(e) });
@@ -1362,9 +1369,10 @@ async function orgReach(deps: ChatDeps, orgId: string) {
           })
         : NO_TOOLS,
       financeTools(deps, orgId),
+      healthTools(deps, orgId),
     ]);
-    // Every agent may draw its numbers in its message (messageBlocks.ts).
-    let mine = mergeTools(BLOCKS_TOOLS, restrictTo(mergeAll(tools, mail, finance), who.accounts));
+    // Every agent may draw its numbers in its message (messageBlocks.ts), and read its person's health where it may.
+    let mine = mergeAll(mergeTools(BLOCKS_TOOLS, restrictTo(mergeAll(tools, mail, finance), who.accounts)), health);
     // A guided access is this agent's own identity in the app: only it gets the tool, whatever agents.accounts says.
     // Reading them failing must not cost the reply, which has already started.
     if (deps.guidedToolsFor) {
@@ -1937,8 +1945,8 @@ const TRIAL_LINES = [
  */
 export async function answerTrial(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, replyId: string, userId: string): Promise<{ text: string; ok: boolean }> {
   const [org, tools] = await Promise.all([deps.chat.org(agent.orgId), deps.toolsFor(agent.orgId)]);
-  // Reading the mailboxes or the finance providers failing costs the trial those tools, not the trial.
-  const [mail, finance] = await Promise.all([
+  // Reading the mailboxes, the finance providers or the health history failing costs the trial those tools, not the trial.
+  const [mail, finance, health] = await Promise.all([
     deps.mailToolsFor
       ? deps.mailToolsFor(agent.orgId).catch((e: unknown) => {
           log.error('engine.chat.mailTools.failed', { error: nameOnly(e) });
@@ -1946,8 +1954,9 @@ export async function answerTrial(deps: ChatDeps, thread: ChatThreadHead, agent:
         })
       : NO_TOOLS,
     financeTools(deps, agent.orgId),
+    healthTools(deps, agent.orgId),
   ]);
-  const mine = readOnly(restrictTo(mergeAll(tools, mail, finance), agent.accounts));
+  const mine = readOnly(mergeAll(restrictTo(mergeAll(tools, mail, finance), agent.accounts), health));
   const system = [systemPrompt(agent, org.name, { accounts: mine.accounts, space: org.kind }), ...TRIAL_LINES].join('\n\n');
   return writeReply(deps, replyId, agent, system, [{ role: 'user', content: TRIAL_ASK }], mine, { threadId: thread.id, userId }, TRYING_OUT);
 }

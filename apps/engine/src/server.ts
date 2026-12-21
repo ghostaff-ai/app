@@ -15,6 +15,7 @@ import { supabaseOutsideAvisosStore } from './outsideAvisos';
 import { forgetOldLeads, supabaseLeadsStore } from './leads';
 import { supabaseEventWakeStore, supabaseOutsideEventsStore } from './outsideEvents';
 import { ownSpaceAsPerson, supabaseHealthIngestStore } from './healthIngest';
+import { type HealthReadDeps, healthToolsOf, supabaseHealthReadStore } from './healthTools';
 import { GoogleAuth } from 'google-auth-library';
 import { supabaseAskStore } from './accountAsks';
 import { type AccountDeps, accessTokens, isLocalEngine, NotConfigured, supabaseAccountStore, supabaseRefreshLeases, timedFetch, toolsFor } from './accounts';
@@ -368,6 +369,10 @@ const financeToolsFor = financeToolsOf(
     ['traderepublic', (orgId) => tradeRepublicTools(brokers, orgId)],
   ],
 );
+// The space's kept health history (healthTools.ts, wearables.md Readers): read-only tools for every agent of a personal
+// space with nobody but its person in it (health.agents_may_read), in the chat, a draft's trial and runs.
+const healthRead: HealthReadDeps = { store: supabaseHealthReadStore(admin) };
+const healthToolsFor = (orgId: string) => healthToolsOf(healthRead, orgId);
 const jobs = {
   runner,
   jobs: supabaseJobStore(admin, { afterAgentWrite }),
@@ -417,6 +422,7 @@ const chatDeps: ChatDeps = {
   guidedToolsFor: guidedTools,
   mailToolsFor: (orgId, place) => mailboxTools(mailboxes, orgId, place),
   financeToolsFor,
+  healthToolsFor,
   guides: guideStore,
   decisions: {
     open: (a) => openDecision(recordSync, a),

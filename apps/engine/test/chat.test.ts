@@ -88,6 +88,7 @@ function setup(
     guidedToolsFor?: (orgId: string, agentId: string) => Promise<AgentTools>;
     mailToolsFor?: ChatDeps['mailToolsFor'];
     financeToolsFor?: ChatDeps['financeToolsFor'];
+    healthToolsFor?: ChatDeps['healthToolsFor'];
     decisions?: DecisionOpener;
     /** What the agent already summarised of the thread. */
     summary?: ConversationSummary;
@@ -249,6 +250,7 @@ function setup(
       guidedToolsFor: opts.guidedToolsFor,
       mailToolsFor: opts.mailToolsFor,
       financeToolsFor: opts.financeToolsFor,
+      healthToolsFor: opts.healthToolsFor,
       decisions: opts.decisions,
       memory: opts.memory,
       photos: opts.photos,
@@ -952,6 +954,25 @@ describe('a draft’s trial, «Probar» (agent-builder.md, slice 3)', () => {
     expect((await call('ana', `/agent-drafts/${DRAFT}/trial`)).status).toBe(200);
     expect(toolNames(asked[0])).toContain('banco_movimientos');
     expect(toolNames(asked[0])).not.toContain('google_calendar_list_events');
+  });
+
+  it('reads the health history in a trial too', async () => {
+    const db = fakeSupabase({ agent_drafts: [draft] });
+    const { call, asked } = setup({
+      agent: direccion,
+      tools,
+      asPerson: () => db.client,
+      healthToolsFor: async () => ({
+        ...NO_TOOLS,
+        specs: [{ name: 'health_metrics', description: '', input_schema: { type: 'object', properties: {} } }],
+        accounts: ['Salud'],
+        accountProviders: [''],
+        writes: () => false,
+      }),
+      write: async ({ onText }) => onText('Miraría tu pulso.'),
+    });
+    expect((await call('ana', `/agent-drafts/${DRAFT}/trial`)).status).toBe(200);
+    expect(toolNames(asked[0])).toContain('health_metrics');
   });
 
   it('refuses a draft without a name and instructions, before any turn', async () => {
@@ -1898,6 +1919,43 @@ describe('the finance tools in the chat (personal-finance.md)', () => {
     });
     await call('ana', `/threads/${THREAD}/reply`);
     expect(updates.at(-1)).toMatchObject({ state: 'done', text: 'Vamos bien.' });
+  });
+});
+
+describe('the health tools in the chat (wearables.md, Readers)', () => {
+  const health: ChatDeps['healthToolsFor'] = async () => ({
+    ...NO_TOOLS,
+    specs: [{ name: 'health_metrics', description: '', input_schema: { type: 'object', properties: {} } }],
+    accounts: ['Salud: el histórico guardado de tu pulsera (veepoo H7), solo leer (herramientas health_*)'],
+    accountProviders: [''],
+    writes: () => false,
+    run: async () => ({ content: '2026-12-21 veepoo: steps 18944', isError: false }),
+  });
+  const toolNames = (asked: Array<{ system: string }>) => (asked[0] as unknown as { tools: AgentTools }).tools.specs.map((x) => x.name);
+
+  it('reach every agent of the space, whatever accounts an owner gave it', async () => {
+    for (const accounts of [null, [], ['banco']]) {
+      const told: unknown[] = [];
+      const { call, asked } = setup({
+        agent: { ...finanzas, accounts },
+        healthToolsFor: health,
+        write: async ({ tools: t, onText }) => {
+          told.push(await t.run('health_metrics', {}));
+          onText('Has andado mucho.');
+        },
+      });
+      await call('ana', `/threads/${THREAD}/reply`);
+      expect(toolNames(asked)).toContain('health_metrics');
+      expect(asked[0]?.system).toContain('Salud: el histórico guardado de tu pulsera');
+      expect(told).toEqual([{ content: '2026-12-21 veepoo: steps 18944', isError: false }]);
+    }
+  });
+
+  it('that cannot be read cost the agent only those tools, not the reply', async () => {
+    const { call, updates, asked } = setup({ healthToolsFor: async () => Promise.reject(new Error('database down')) });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(updates.at(-1)).toMatchObject({ state: 'done', text: 'Vamos bien.' });
+    expect(toolNames(asked)).not.toContain('health_metrics');
   });
 });
 

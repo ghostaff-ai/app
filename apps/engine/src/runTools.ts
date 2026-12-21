@@ -23,6 +23,7 @@
 // nothing outside Ghostaff; every run of an agent with a folder has them while the organisation's record is reached.
 
 import { ciTools, mayStartCi } from './ci';
+import { healthTools } from './healthTools';
 import { coverLines, coverTools } from './covers';
 import { imageLines, runImageTools } from './images';
 import { Refusal } from './connections';
@@ -51,16 +52,19 @@ export const NO_WRITES_IN_RUN =
 
 /**
  * The tools of `agent`'s run: the organisation's connected accounts, mailboxes and finance providers, only the ones its agent may
- * use, and only those that read. A guided access is left out: whether one of its calls writes depends on its
- * input, so it cannot be listed as reading. `files`: the caller can take a tool's file.
+ * use, and its person's health history where the space may read it (healthTools.ts); only those that read. A guided
+ * access is left out: whether one of its calls writes depends on its input, so it cannot be listed as reading.
+ * `files`: the caller can take a tool's file.
  */
 export async function runAgentTools(chat: ChatDeps, agent: Pick<ChatAgent, 'orgId' | 'accounts'>, files = false): Promise<AgentTools> {
-  const [org, mail, finance] = await Promise.all([
+  const [org, mail, finance, health] = await Promise.all([
     chat.toolsFor(agent.orgId),
     chat.mailToolsFor ? chat.mailToolsFor(agent.orgId, files ? 'run' : undefined) : NO_TOOLS,
     financeTools(chat, agent.orgId),
+    healthTools(chat, agent.orgId),
   ]);
-  return readOnly(restrictTo(mergeAll(org, mail, finance), agent.accounts));
+  // The health history is no connected account: every agent of a space that may read it does (healthTools.ts).
+  return readOnly(mergeAll(restrictTo(mergeAll(org, mail, finance), agent.accounts), health));
 }
 
 /** Only the tools that read; any other call is refused, whatever the tool says of itself for that input. */
