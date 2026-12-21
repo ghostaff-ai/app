@@ -1,4 +1,4 @@
-// The agents' health reads against a real Postgres (healthTools.ts, 20261221100000_health_readers.sql), skipped
+// The agents' health reads against a real Postgres (healthTools.ts, 20261221100001_health_readers.sql), skipped
 // unless one is given; CI's database lane gives one (`pnpm test:db`). It makes two people, each with a personal space
 // and a band, and a company, and removes them after.
 
