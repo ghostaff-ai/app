@@ -918,7 +918,8 @@ def cap(o, body, size, at, bottom, turn, spin, hug_to=0.45, squash=1.0, rest=Non
     if rest is not None:
         # Tripo closes a hat's underside, which would sit on the crown like a lid:
         # only the faces that don't look down (the outside, the inner walls) must
-        # stay clear of the head; the closed underside ends up inside it, unseen
+        # stay clear of the head; the closed underside ends up inside it, unseen.
+        # Inside is read from the first face met going up, so the body must be one closed mesh
         from mathutils.bvhtree import BVHTree
         tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
         up = Vector((0, 0, 1))
@@ -932,6 +933,9 @@ def cap(o, body, size, at, bottom, turn, spin, hug_to=0.45, squash=1.0, rest=Non
                     return False
             return True
         lo_d, hi_d = 0.0, 0.6
+        # fail closed: the hat starts clear above the head (`bottom` high) and 0.6 lower is in it
+        if not pts or not clear(lo_d) or clear(hi_d):
+            raise SystemExit(f'{o.name}: `rest` needs the hat to start above the head (bottom 1.3) and reach it within {hi_d}')
         for _ in range(14):
             mid = (lo_d + hi_d) / 2
             lo_d, hi_d = (mid, hi_d) if clear(mid) else (lo_d, mid)
@@ -1638,8 +1642,6 @@ def build(src, name):
             lanyard(p, body, o['size'], o['card'], o['ring'], os.path.join(src, 'badge-look'))
         elif kind == 'cap':
             cap(p, body, o['size'], o['at'], o['bottom'], o['turn'], o['spin'], o.get('hug_to', 0.45), o.get('squash', 1.0), o.get('rest'))
-            if 'cut_out' in o:   # hair whose front would cover the eyes
-                print('cut out', pname, cut_out(p))
         elif kind == 'ears':
             ears(p, body, o['size'], o['at'], o.get('cup_min', 0.0))
         elif kind == 'put':

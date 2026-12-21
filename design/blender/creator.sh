@@ -43,7 +43,8 @@ if [ "${FROM:-}" != bake ]; then
 # 1. the fine assembly: every part fitted on the detailed ghost, to bake from. The
 # ghost keeps all of Tripo's detail; each part at most 400,000 triangles, ten times what
 # any light part keeps: with 27 parts uncut, the file was 1.3 GB and the bake was
-# killed for memory (2026-12-21)
+# killed for memory (2026-12-21). The parts already in the app were fitted from uncut
+# originals: rebuilt from here they come out a little different, so look at their views
 LOG=fine step "fitting the parts on the detailed ghost" env ASSEMBLE_DRACO=0 ASSEMBLE_OUT="$out/fine" \
   ASSEMBLE_BODY_TRIS=99000000 ASSEMBLE_ARM_TRIS=99000000 ASSEMBLE_PROP_TRIS=400000 \
   blender -b -P assemble.py -- "$src" creator

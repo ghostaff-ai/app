@@ -178,7 +178,7 @@ Every worn part of the creator goes through the same steps, in one command
 
 ```bash
 rclone copy drive-ghostaff:ghosts/2-tripo ~/.cache/ghostaff-tripo   # Tripo's originals, once
-design/blender/creator.sh <out dir>                                  # about 15 minutes
+design/blender/creator.sh <out dir>                                  # about 26 minutes
 FROM=bake design/blender/creator.sh <out dir>                        # again from the bake, assemblies kept
 ONLY=<part> PREV=<earlier out dir> design/blender/creator.sh <out dir>  # one part again, 2-3 minutes
 design/blender/preview.sh <part> <out dir> [spec.py]                 # one part to look at, under a minute
@@ -277,7 +277,7 @@ need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts
      with a brim (hard hat, top hat, propeller cap, mortarboard) takes `rest`:
      it keeps its shape and comes down until it rests on the head, since hugging
      rippled its brim (Tripo closes a hat's underside, which `rest` leaves inside
-     the head, unseen). `cut_out` cuts a box off, as for a cape;
+     the head, unseen);
      `perch`: rests on the head (bun, party hat, lightbulb, sprout);
      `ears`: headphones, each cup placed (`cups`) and the band rebuilt round the
      head; a headset's microphone arm is kept out of the cups with `cup_min`;
