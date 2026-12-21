@@ -126,12 +126,12 @@ AGENTS = {
             # would make the bow far too big if fitted to the ghost's width
             ('put', 'bow-tie', {'size': 0.19, 'at': (0, None, 0.56), 'turn': (0, 0, 0), 'keep_front': 0.2}),
             # as the jacket, shorter and thinned (a thick slab, its top stood off the back)
-            ('wear', 'waistcoat', {'top': 0.6, 'fit': 1.0, 'sz': 0.62, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'hem': 'lift', 'depth': 0.3}),
+            ('wear', 'waistcoat', {'top': 0.6, 'fit': 1.0, 'sz': 0.62, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'hem': 'lift', 'depth': 0.3, 'armholes': 0.012}),
             # tied at the neck, hanging down the back to above the hem
             ('wear', 'cape', {'top': 0.62, 'fit': 0.95, 'sz': 0.78, 'ring': 0.2, 'hug': 0.008, 'smooth': 3, 'hem': 'lift', 'depth': 0.6}),
             # on a strap round the neck like the badge's: Tripo's loop cut off,
             # the strap leaving from what is left of it
-            ('put', 'camera', {'size': 0.18, 'at': (-0.02, None, 0.44), 'turn': (0, 0, 0), 'keep_below': 0.62, 'gap': 0.025, 'strap': 0.6}),
+            ('put', 'camera', {'size': 0.16, 'at': (-0.02, None, 0.44), 'turn': (0, 0, 0), 'keep_below': 0.5, 'keep_within': 0.82, 'gap': 0.025, 'strap': 0.6, 'strap_width': 0.016, 'lug': 0.008, 'strap_reach': 0.8}),
         ],
     },
     # Other tries of the creator's parts, for Álvaro to compare on the page
@@ -688,7 +688,7 @@ def lanyard(o, body, size, card_z, ring_z, look, gap=0.004, width=0.024, thick=0
     print('lanyard card at', round(card_z, 3), size, 'wide; clip', [round(x, 3) for x in clip], 'ring', ring_z)
 
 
-def strap_faces(b, uv, body, ends, ring_z, mat, gap=0.004, width=0.024, thick=0.003, split=False):
+def strap_faces(b, uv, body, ends, ring_z, mat, gap=0.004, width=0.024, thick=0.003, split=False, reach=0.3):
     """A strap round the body, added to bmesh `b`: from `ends[0]` (on the ghost's
     right, -x) up the chest, round the back at height `ring_z`, lying on the body,
     and down to `ends[1]`, in strap.png's look (material `mat`). Ends close
@@ -709,7 +709,7 @@ def strap_faces(b, uv, body, ends, ring_z, mat, gap=0.004, width=0.024, thick=0.
         hit = tree.ray_cast(c + d, -d)[0]
         r = (hit - c).length if hit else 0.3
         # near the ends the strap leaves the body and comes down into them
-        P.append((c + d * (r + gap + thick / 2)).lerp(end, 1 - sm(0.0, 0.3, abs(phi))))
+        P.append((c + d * (r + gap + thick / 2)).lerp(end, 1 - sm(0.0, reach, abs(phi))))
         Nr.append(d)
     fixed = {0, n - 1}
     if split:   # the two halves end exactly at their ends, and are smoothed apart
@@ -729,7 +729,15 @@ def strap_faces(b, uv, body, ends, ring_z, mat, gap=0.004, width=0.024, thick=0.
             lo = j
         t = (P[hi] - P[lo]).normalized()
         w = Nr[j].cross(t).normalized()
-        w = w if w.z >= 0 else -w
+        # the strap's width keeps its side from one step to the next, so it
+        # turns smoothly where it twists, never flips over in one step: a
+        # camera's strap looked broken where it came down into its rings
+        # (Álvaro, 2026-12-21: «rotate it but never break the continuity»)
+        if j == 0:
+            w = w if w.z >= 0 else -w
+        elif w.dot(prev_w) < 0:
+            w = -w
+        prev_w = w
         nn = t.cross(w).normalized()
         rings.append([b.verts.new(P[j] + w * cx * width / 2 + nn * cz * thick / 2) for cx, cz in ring])
     # along the strap the picture repeats every `tile`, stretched three times
@@ -756,16 +764,23 @@ def strap_faces(b, uv, body, ends, ring_z, mat, gap=0.004, width=0.024, thick=0.
 def trim(p, o):
     """Drop what a part keeps from Tripo but can't wear, as fractions of its
     size: `keep_below` a badge's card without its strap, or a camera without
-    its loop; `keep_above` a party hat without its chin elastic; `keep_front`
+    its loop (and `keep_within` its width, without the loop's ends down its
+    sides); `keep_above` a party hat without its chin elastic; `keep_front`
     a bow without the band round the back. Then sized back to 1."""
     cuts = [(2, 1, o['keep_below']) if 'keep_below' in o else None,
             (2, -1, o['keep_above']) if 'keep_above' in o else None,
             (1, 1, o['keep_front']) if 'keep_front' in o else None]
     cuts = [c for c in cuts if c]
-    if not cuts:
+    if not cuts and 'keep_within' not in o:
         return
     b = bmesh.new()
     b.from_mesh(p.data)
+    if 'keep_within' in o:
+        # `keep_within`: only the middle of its width, as a fraction of it: a
+        # camera without the ends of its loop coming down its sides
+        xs = [v.co.x for v in b.verts]
+        mid, half = (min(xs) + max(xs)) / 2, (max(xs) - min(xs)) / 2
+        bmesh.ops.delete(b, geom=[f for f in b.faces if abs(f.calc_center_median().x - mid) > o['keep_within'] * half], context='FACES')
     for axis, sign, frac in cuts:
         cs = [v.co[axis] for v in b.verts]
         lo, hi = min(cs), max(cs)
@@ -777,7 +792,7 @@ def trim(p, o):
     p.data.transform(Matrix.Scale(1 / max(hi - lo), 4) @ Matrix.Translation(-(lo + hi) / 2))
 
 
-def hang(p, body, ring_z, look):
+def hang(p, body, ring_z, look, width=0.024, lug=0.0, reach=0.3):
     """A strap for a thing hanging on the chest (a camera), in the badge's
     strap look: from the tops of the two stubs `trim` left of Tripo's loop,
     up the chest and round the back at `ring_z`."""
@@ -796,7 +811,25 @@ def hang(p, body, ring_z, look):
     b = bmesh.new()
     b.from_mesh(p.data)
     uv = b.loops.layers.uv.active or b.loops.layers.uv.new('UVMap')
-    faces = strap_faces(b, uv, body, ends, ring_z, len(p.data.materials) - 1, split=True)
+    if lug:
+        # `lug`: a small metal ring on each top corner, the strap's end through
+        # it, as on a real camera, instead of growing out of the cut loop
+        p.data.materials.append(image_material(p.name + '-lug', os.path.join(look, 'clip.png'), 0.8, 0.3))
+        for i, e in enumerate(ends):
+            ring_c = e + Vector((0, 0, lug * 0.6))
+            rr = lug * 0.28
+            tube = []
+            for k_ in range(16):
+                a = 2 * math.pi * k_ / 16
+                rad = Vector((0, math.cos(a), math.sin(a)))
+                tube.append([b.verts.new(ring_c + rad * (lug + rr * math.cos(2 * math.pi * m / 8)) + Vector((rr * math.sin(2 * math.pi * m / 8), 0, 0))) for m in range(8)])
+            for k_ in range(16):
+                for m in range(8):
+                    f = b.faces.new((tube[k_][m], tube[k_][(m + 1) % 8], tube[(k_ + 1) % 16][(m + 1) % 8], tube[(k_ + 1) % 16][m]))
+                    f.material_index = len(p.data.materials) - 1
+                    f.smooth = True
+            ends[i] = ring_c + Vector((0, 0, lug))
+    faces = strap_faces(b, uv, body, ends, ring_z, len(p.data.materials) - (2 if lug else 1), width=width, split=True, reach=reach)
     bmesh.ops.recalc_face_normals(b, faces=faces)
     b.to_mesh(p.data)
     b.free()
@@ -1123,6 +1156,37 @@ def round_band(o, shrink, rise=0.0, hug=0.0):
     print('band', 'leaves the cups at', round(za, 3), 'arch', round(A, 3), 'wide', round(B, 3), 'tall')
 
 
+def armholes(p, g, gap):
+    """Holes where the arms come out of a wrap with no sleeves (a waistcoat):
+    its faces closer than `gap` to an arm, or inside one, are dropped, so an
+    arm comes out of an opening instead of through the cloth (Álvaro,
+    2026-12-21: «a bit weird how the arms go through it»)."""
+    from mathutils.bvhtree import BVHTree
+    dg = bpy.context.evaluated_depsgraph_get()
+    trees = [BVHTree.FromObject(g[a], dg) for a in ('arm_L', 'arm_R')]
+    inv = [g[a].matrix_world.inverted() for a in ('arm_L', 'arm_R')]
+    b = bmesh.new()
+    b.from_mesh(p.data)
+    gone = []
+    for f in b.faces:
+        c = p.matrix_world @ f.calc_center_median()
+        for t, m in zip(trees, inv):
+            q = m @ c
+            hit = t.find_nearest(q)
+            if hit[0] is None:
+                continue
+            # inside only near the arm: farther off, the arm's nearest face can
+            # point away from a point on the back and call it inside
+            inside = hit[3] < 0.04 and (q - hit[0]).dot(hit[1]) < 0
+            if inside or hit[3] < gap:
+                gone.append(f)
+                break
+    bmesh.ops.delete(b, geom=gone, context='FACES')
+    b.to_mesh(p.data)
+    b.free()
+    return len(gone)
+
+
 def split_sleeves(p, g, lim):
     """Sleeves (|x| > lim) as their own parts, hanging from the arms."""
     for arm, side in (('arm_L', 1), ('arm_R', -1)):
@@ -1240,6 +1304,8 @@ def build(src, name):
                     drape(p, body, below, o['hug'], o['tie'])
                 if 'sleeves' in o:
                     split_sleeves(p, g, o['sleeves'])
+                if 'armholes' in o:
+                    print('armholes', pname, armholes(p, g, o['armholes']))
             else:
                 print('pushed', pname, push_out(p, body))
         elif kind == 'perch':
@@ -1262,7 +1328,7 @@ def build(src, name):
             bpy.context.view_layer.update()
             print('pushed', pname, push_out(p, body, o.get('gap', 0.006)))
             if 'strap' in o:
-                hang(p, body, o['strap'], os.path.join(src, 'badge-look'))
+                hang(p, body, o['strap'], os.path.join(src, 'badge-look'), o.get('strap_width', 0.024), o.get('lug', 0.0), o.get('strap_reach', 0.3))
             for lb in labels:
                 label(p, *lb)
         else:  # hold: centre at the posed hand plus `at`, then hang it from the arm
