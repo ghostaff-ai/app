@@ -24,6 +24,6 @@ log="$out/logs/preview-$part.log"
 SECONDS=0
 ASSEMBLE_BODY_TRIS=40000 ASSEMBLE_ARM_TRIS=8000 ASSEMBLE_PROP_TRIS=20000 \
   blender -b -P preview.py -- "$src" "$out" "$part" $spec > "$log" 2>&1 || { tail -30 "$log"; exit 1; }
-grep -E '^(PART|VIEW|hang|lifted|armholes|collar)' "$log"
+grep -E '^(PART|VIEW|hang|lifted|armholes)' "$log"
 blender -b --python-exit-code 1 -P zones.py -- "$out/parts" "$part" 2>&1 | grep -E '^(ZONE|no slot|no )' || exit 1
 echo "preview of $part in ${SECONDS}s: $out/views/$part.png, $out/parts/$part.glb"

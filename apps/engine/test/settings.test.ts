@@ -13,9 +13,9 @@ const GHOST_PART_ROWS = [
   ['bun', 'head', 'Moño'],
   ['beret', 'head', 'Boina'],
   ['headphones', 'head', 'Cascos'],
-  ['collar-tie', 'neck', 'Cuello y corbata'],
-  ['scarf', 'neck', 'Bufanda'],
-  ['badge', 'neck', 'Acreditación'],
+  ['collar-tie', 'body', 'Cuello y corbata'],
+  ['scarf', 'body', 'Bufanda'],
+  ['badge', 'body', 'Acreditación'],
   ['jacket', 'body', 'Chaqueta'],
   ['pocket', 'body', 'Bolsillo'],
 ].map(([part, slot, name]) => ({ part, slot, name, model: `${part}-0123456789ab.glb`, model_bytes: 1000 }));
@@ -159,8 +159,13 @@ describe('what settings_read tells the main agent about each agent', () => {
     expect(r.agents.map((a: { appearance: unknown }) => a.appearance)).toEqual([null, null]);
     expect(r.ghost_parts).toEqual({
       head: [{ part: 'bun', name: 'Moño' }, { part: 'beret', name: 'Boina' }, { part: 'headphones', name: 'Cascos' }],
-      neck: [{ part: 'collar-tie', name: 'Cuello y corbata' }, { part: 'scarf', name: 'Bufanda' }, { part: 'badge', name: 'Acreditación' }],
-      body: [{ part: 'jacket', name: 'Chaqueta' }, { part: 'pocket', name: 'Bolsillo' }],
+      body: [
+        { part: 'collar-tie', name: 'Cuello y corbata' },
+        { part: 'scarf', name: 'Bufanda' },
+        { part: 'badge', name: 'Acreditación' },
+        { part: 'jacket', name: 'Chaqueta' },
+        { part: 'pocket', name: 'Bolsillo' },
+      ],
     });
   });
 
@@ -735,7 +740,7 @@ describe('how an agent looks (ghost-creator.md)', () => {
   const rows = [
     { id: main, org_id: 'o', name: 'Dirección', ghost: 'secretaria', is_main: true, department: 'direccion', member_default: 'talk', runner: 'chat', accounts: null, created_at: '' },
     { id: finanzas, org_id: 'o', name: 'Finanzas', ghost: 'finanzas', appearance: null, department: 'finanzas', member_default: 'read', runner: 'chat', accounts: null, created_at: '' },
-    { id: redes, org_id: 'o', name: 'Redes', ghost: 'redes', appearance: { parts: { head: 'bun', neck: 'scarf' } }, department: 'marketing', member_default: 'read', runner: 'chat', accounts: null, created_at: '' },
+    { id: redes, org_id: 'o', name: 'Redes', ghost: 'redes', appearance: { parts: { head: 'bun', body: 'scarf' } }, department: 'marketing', member_default: 'read', runner: 'chat', accounts: null, created_at: '' },
   ];
   const ctxWith = () => {
     const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: rows, error: null }) };
@@ -763,27 +768,57 @@ describe('how an agent looks (ghost-creator.md)', () => {
 
   it('changes only the slots it names, and takes one off with none', async () => {
     const { ctx, calls } = ctxWith();
-    await tool.run(ctx, { agent_id: redes, neck: 'none', body: 'jacket' });
-    expect(calls).toEqual([['set_agent_appearance', { target_agent: redes, appearance: { parts: { head: 'bun', body: 'jacket' } } }]]);
+    await tool.run(ctx, { agent_id: redes, body: 'jacket' });
+    await tool.run(ctx, { agent_id: redes, head: 'none' });
+    expect(calls).toEqual([
+      ['set_agent_appearance', { target_agent: redes, appearance: { parts: { head: 'bun', body: 'jacket' } } }],
+      ['set_agent_appearance', { target_agent: redes, appearance: { parts: { body: 'scarf' } } }],
+    ]);
   });
 
-  it('takes a badge or pocket named in the old chest slot as its own slot, as a saved «Deshacer» does', async () => {
+  it('takes a neck or chest part, named by a proposal or «Deshacer» saved before, as the body\'s, the body\'s own part winning', async () => {
     const { ctx, calls } = ctxWith();
     await tool.run(ctx, { agent_id: redes, head: 'bun', neck: 'none', chest: 'badge', body: 'none' });
-    expect(calls).toEqual([['set_agent_appearance', { target_agent: redes, appearance: { parts: { head: 'bun', neck: 'badge' } } }]]);
+    await tool.run(ctx, { agent_id: redes, neck: 'scarf', body: 'jacket' });
+    await tool.run(ctx, { agent_id: redes, neck: 'badge' });
+    await tool.run(ctx, { agent_id: redes, neck: 'none', body: 'none' });
+    expect(calls.map((c) => (c as [string, { appearance: unknown }])[1].appearance)).toEqual([
+      { parts: { head: 'bun', body: 'badge' } },
+      { parts: { head: 'bun', body: 'jacket' } },
+      { parts: { head: 'bun', body: 'badge' } },
+      { parts: { head: 'bun' } },
+    ]);
+  });
+
+  it('takes off with a neck «none» only what the neck held, never a jacket', async () => {
+    const { ctx, calls } = ctxWith();
+    const redesRow = rows.find((r) => r.id === redes)!;
+    const before = redesRow.appearance;
+    await tool.run(ctx, { agent_id: redes, neck: 'none' });
+    redesRow.appearance = { parts: { head: 'bun', body: 'jacket' } };
+    try {
+      await tool.run(ctx, { agent_id: redes, neck: 'none', head: 'beret' });
+    } finally {
+      redesRow.appearance = before;
+    }
+    expect(calls.map((c) => (c as [string, { appearance: unknown }])[1].appearance)).toEqual([
+      { parts: { head: 'bun' } },
+      { parts: { head: 'beret', body: 'jacket' } },
+    ]);
   });
 
   it('draws it as its own ghost again, and undoes to what it wore', async () => {
     const { ctx, calls } = ctxWith();
     await tool.run(ctx, { agent_id: redes, own_ghost: true });
     expect(calls).toEqual([['set_agent_appearance', { target_agent: redes, appearance: null }]]);
-    expect(await tool.current!(ctx, { agent_id: redes, own_ghost: true })).toEqual({ agent_id: redes, head: 'bun', neck: 'scarf', body: 'none' });
+    expect(await tool.current!(ctx, { agent_id: redes, own_ghost: true })).toEqual({ agent_id: redes, head: 'bun', body: 'scarf' });
     expect(await tool.current!(ctx, { agent_id: finanzas, head: 'beret' })).toEqual({ agent_id: finanzas, own_ghost: true });
   });
 
   it('refuses a part there is not, one in another slot, nothing to change, and own_ghost with parts', async () => {
     const { ctx, calls } = ctxWith();
     await expect(tool.describe!(ctx, { agent_id: finanzas, head: 'crown' })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.describe!(ctx, { agent_id: finanzas, body: 'beret' })).rejects.toBeInstanceOf(SettingError);
     await expect(tool.describe!(ctx, { agent_id: finanzas, neck: 'beret' })).rejects.toBeInstanceOf(SettingError);
     await expect(tool.describe!(ctx, { agent_id: finanzas })).rejects.toBeInstanceOf(SettingError);
     await expect(tool.run(ctx, { agent_id: finanzas, own_ghost: true, head: 'bun' })).rejects.toBeInstanceOf(SettingError);
@@ -791,23 +826,24 @@ describe('how an agent looks (ghost-creator.md)', () => {
   });
 
   it("takes each slot as a part from settings_read, the database's list, so a new part needs no new engine", () => {
-    for (const slot of ['head', 'neck', 'body']) {
+    for (const slot of ['head', 'body']) {
       expect(tool.input_schema.properties[slot]).toEqual({ type: 'string', description: `A part of ghost_parts.${slot} in settings_read, or "none".` });
     }
     expect(tool.input_schema.properties).not.toHaveProperty('chest');
+    expect(tool.input_schema.properties).not.toHaveProperty('neck');
   });
 
   it('drops a part taken off the list since, so changing another slot is not refused', async () => {
     const { ctx, calls } = ctxWith();
     const redesRow = rows.find((r) => r.id === redes)!;
     const before = redesRow.appearance;
-    redesRow.appearance = { parts: { head: 'crown', neck: 'scarf' } };
+    redesRow.appearance = { parts: { head: 'crown', body: 'scarf' } };
     try {
       await tool.run(ctx, { agent_id: redes, body: 'jacket' });
     } finally {
       redesRow.appearance = before;
     }
-    expect(calls).toEqual([['set_agent_appearance', { target_agent: redes, appearance: { parts: { neck: 'scarf', body: 'jacket' } } }]]);
+    expect(calls).toEqual([['set_agent_appearance', { target_agent: redes, appearance: { parts: { body: 'jacket' } } }]]);
   });
 
   it('takes a part the database lists that no code knows', async () => {

@@ -1,4 +1,4 @@
-"""Which slot each worn part is in: head, neck or body (one part per slot is worn at once).
+"""Which slot each worn part is in: head or body (one part per slot is worn at once).
 
 The slots come from public.ghost_parts, the one list of parts, as its migrations
 leave it (supabase/migrations/); a part not in a migration yet takes its slot from

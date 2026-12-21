@@ -8,7 +8,7 @@
       "object": "a small cone-shaped party hat with a little pompom on its tip and an elastic band at its base",
       "why": "Marketing on launch day, or any agent when a goal is reached",
       "how": "perch",
-      "status": "3d",
+      "status": "in-app",
       "from": "agent",
       "picture": 1
     },
@@ -91,18 +91,18 @@
     },
     {
       "id": "bow-tie",
-      "slot": "neck",
+      "slot": "body",
       "name": "Pajarita",
       "object": "a puffy bow tie on a thin band that goes round the neck",
       "why": "Dirección, or anyone on a big day",
       "how": "put",
-      "status": "3d",
+      "status": "in-app",
       "from": "agent",
       "picture": 1
     },
     {
       "id": "medal",
-      "slot": "neck",
+      "slot": "body",
       "name": "Medalla",
       "object": "a round gold medal hanging from a ribbon loop, with a star embossed on it and no text",
       "why": "the agent of the month: a goal reached, a streak kept",
@@ -113,18 +113,18 @@
     },
     {
       "id": "camera",
-      "slot": "neck",
+      "slot": "body",
       "name": "Cámara al cuello",
       "object": "a small rounded retro photo camera hanging from a strap loop",
       "why": "Redes and Marketing, always taking content",
       "how": "put",
-      "status": "3d",
+      "status": "in-app",
       "from": "agent",
       "picture": 1
     },
     {
       "id": "lei",
-      "slot": "neck",
+      "slot": "body",
       "name": "Collar de flores",
       "object": "a Hawaiian flower lei: a ring of soft rounded flowers",
       "why": "holidays, a Friday, a team celebrating",
@@ -134,7 +134,7 @@
     },
     {
       "id": "whistle",
-      "slot": "neck",
+      "slot": "body",
       "name": "Silbato",
       "object": "a coach's whistle hanging from a cord loop",
       "why": "Recursos Humanos or a team lead coaching the others",
@@ -144,7 +144,7 @@
     },
     {
       "id": "pearls",
-      "slot": "neck",
+      "slot": "body",
       "name": "Collar de perlas",
       "object": "a short necklace of large round pearls forming a loop",
       "why": "Dirección or Legal, elegant",
@@ -155,7 +155,7 @@
     },
     {
       "id": "bandana",
-      "slot": "neck",
+      "slot": "body",
       "name": "Pañuelo vaquero",
       "object": "a cowboy bandana neckerchief folded into a triangle and knotted, forming a loop",
       "why": "Ventas on the road, the adventurous one",
@@ -165,7 +165,7 @@
     },
     {
       "id": "glasses-chain",
-      "slot": "neck",
+      "slot": "body",
       "name": "Gafas colgadas",
       "object": "a pair of round reading glasses hanging from a thin chain loop",
       "why": "Legal and Finanzas, reading the small print",
@@ -181,7 +181,7 @@
       "object": "a sleeveless suit waistcoat with a V neckline and four round buttons, open shoulders",
       "why": "Dirección and Finanzas, smart but not stiff",
       "how": "wear",
-      "status": "3d",
+      "status": "in-app",
       "from": "agent",
       "picture": 2
     },
@@ -202,7 +202,7 @@
       "object": "a short superhero cape tied at the neck, flowing down the back",
       "why": "the agent who saved the day",
       "how": "wear",
-      "status": "3d",
+      "status": "in-app",
       "from": "agent",
       "picture": 2
     },
@@ -295,7 +295,7 @@
     },
     {
       "id": "stethoscope",
-      "slot": "neck",
+      "slot": "body",
       "name": "Estetoscopio",
       "object": "A simplified red medical stethoscope shaped to wrap around a neck.",
       "why": "Perfect for customer support agents diagnosing client problems.",
@@ -306,7 +306,7 @@
     },
     {
       "id": "binoculars",
-      "slot": "neck",
+      "slot": "body",
       "name": "Prismáticos",
       "object": "A pair of bulky black binoculars hanging from a thick black lanyard strap.",
       "why": "Great for the marketing team searching for new market trends.",
@@ -316,7 +316,7 @@
     },
     {
       "id": "travel-pillow",
-      "slot": "neck",
+      "slot": "body",
       "name": "Almohada de viaje",
       "object": "A thick U-shaped travel neck pillow in solid bright blue.",
       "why": "For the hardworking support agents or developers working long night shifts.",
@@ -361,9 +361,9 @@
       "slot": "body",
       "name": "Capa de héroe",
       "object": "a short superhero cape seen from behind, hanging from two small round clasps at its top corners, with a straight plain top edge and no knot, no bow, no collar and no ties in front",
-      "why": "the agent who saved the day; the first cape's knot covered the neck (Álvaro, 2026-12-21)",
+      "why": "the agent who saved the day; the first cape's knot covered the neck (Álvaro, 2026-12-21). Dropped the same day: with the neck part of the body, the first cape, knot and all, is the one (Álvaro)",
       "how": "wear",
-      "status": "picked",
+      "status": "dropped",
       "from": "alvaro",
       "picture": 1
     }

@@ -4,11 +4,10 @@ that they get along (Álvaro, 2026-12-20: «make sure all combinations work»).
     blender -b -P design/blender/combos.py -- <parts dir> <out dir> [part]
 
 The slots come from slots.py (public.ghost_parts, or PART_SLOTS for a part not in a
-migration yet). Two parts in different slots can be worn together; a part with no
-slot stops the run. With a part, only the pairs it is in (creator.sh's ONLY). One picture per pair,
-<out>/<a>+<b>.png, from the front, three-quarters and the side, close on the
-chest. Head parts with each other's slot only touch at the neck, so every pair
-is drawn, not only the ones that look risky.
+migration yet). Two slots, head and body, so the pairs are every head part with every
+body part; a part with no slot stops the run. With a part, only the pairs it is in
+(creator.sh's ONLY). One picture per pair, <out>/<a>+<b>.png, from the front,
+three-quarters and the side, close on the neck, where the two meet.
 """
 import bpy, sys, os, math, itertools
 import numpy as np

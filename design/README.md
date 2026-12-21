@@ -233,7 +233,7 @@ model»). The `add-ghost-part` skill walks an agent through it when Álvaro says
 need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts/`.
 
 1. **Ideas** (`design/parts/ideas.json`): one entry per idea, with its slot
-   (head, neck, body), its name in the app, the object described for the image
+   (head or body; the neck is the body's since 2026-12-21), its name in the app, the object described for the image
    model, who it suits, how it goes on (below) and a status: `suggested`,
    `picked`, `3d`, `in-app` or `dropped`. Álvaro's own idea is added by hand
    (`"from": "alvaro"`). For more ideas from the machine,
@@ -328,28 +328,21 @@ app: a squeezed part is 0.13-0.7 MB, fetched only when a ghost wears it.
 
 ## Each slot's space (2026-12-21)
 
-One part per slot is worn at once, so any head, neck and body part must go together
-(Álvaro, 2026-12-21: «be more careful with the limits and boundaries to make sure
-that every combination works»; the cape's knot filled the neck). `zones.py` holds
-each slot's space on the creator ghost as data (`ZONES`) and measures every part
-against its own; `creator.sh` runs it on every part and stops above `TOLERANCE`:
+Two slots, head and body (Álvaro, 2026-12-21: «the neck is also the body»; a third,
+the neck, lived two days and made the limits between three spaces fiddly: the cape's
+knot filled the neck). One part per slot is worn at once, so any head part must go
+with any body part, and they meet at the neck. `zones.py` measures every part
+against its slot's space; `creator.sh` and `preview.sh` run it on every part and
+stop above `TOLERANCE`:
 
-- **head**: above the neck band (z 0.64 on a ghost 1 tall). A head part may not
-  reach down into it.
-- **neck**: the neck band, z 0.50 to 0.64, at any distance from the skin, and the
-  front of the chest below it, where a tie, a badge or a camera hangs.
-- **body**: below the band. Inside the band only a layer 4 cm (0.04) out from the
-  skin, under where the neck parts sit, and 2 cm at the throat (its front middle,
-  where a bow, a knot or a buckle goes). Measured as the share of the band's skin a
-  body part covers beyond that layer, looking straight out (3% allowed).
+- **head**: above the top of the neck (`NECK_TOP`, z 0.64 on a ghost 1 tall, just
+  above every collar). At most 2% of a head part may reach below it.
+- **body**: below it: the neck, the chest and the back. At most 1% of a body part
+  may reach above it.
 
-`blender -b -P design/blender/zones.py -- <out>/parts --picture <png>` draws the
-spaces on the ghost (head blue, neck orange, body green). A part that breaks the rule
-and is kept on purpose goes in `WAIVED`, with its measure as its ceiling, why, and
-who said yes; every run prints it. The jacket is there: its hood lies round the
-back of the neck (57% of the band's sides and back; the throat clear). A body part
-whose collar must sit in the band can be brought down to the layer with `collar:
-'thin'` (`assemble.py`'s `thin_collar`), as the cape is.
+`blender -b -P design/blender/zones.py -- <out>/parts --picture <png>` draws the two
+spaces on the ghost (head blue, body green). A part over its tolerance is changed,
+never the zones to fit it.
 
 ## Light copies by rebuilding or cutting, measured (2026-12-17)
 

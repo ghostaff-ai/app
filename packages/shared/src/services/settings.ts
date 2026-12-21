@@ -11,7 +11,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AGENT_OR_SKILL } from '../agentShape';
-import { type AgentAppearance, APPEARANCE_SLOTS, appearanceWords, chestPart, type GhostPart, partsOfSlot, wornOf } from '../appearance';
+import { type AgentAppearance, APPEARANCE_SLOTS, appearanceWords, type GhostPart, partsOfSlot, wornOf } from '../appearance';
 import { AI_PICKS, type AiPick, aiPickFrom } from '../aiUsage';
 import { type AgentAutonomy, AUTONOMY_LEVELS, AUTONOMY_NAMES, type AutonomyLevel } from '../autonomy';
 import { ACCOUNT_PROVIDERS, type AccountProvider, connectorFor, grantedByDefault } from '../connectors';
@@ -1842,14 +1842,23 @@ const fillsWords = (on: boolean) =>
 const lookWords = (a: AgentAppearance | null, parts: readonly GhostPart[]) =>
   a ? `el fantasma base, ${appearanceWords(a, parts).toLowerCase()}` : 'su fantasma de siempre';
 
+/** The parts each slot that is gone held (20261220200001, 20261220100000). */
+const OLD_SLOT_PARTS: Record<string, readonly string[]> = { neck: ['collar-tie', 'scarf', 'badge'], chest: ['badge', 'pocket'] };
+
 /** settings_agent_appearance's input, checked, as the appearance it sets: the slots it names change, the rest stay. */
 async function agentAppearance(ctx: SettingsContext, given: Record<string, unknown>) {
   let input = given;
   const [agent, ghostParts] = await Promise.all([agentOf(ctx, uuid(input, 'agent_id')), listGhostParts(ctx.client)]);
-  // a proposal or «Deshacer» saved while the «chest» slot lived names a badge or pocket there: its own slot now
-  const chest = chestPart(input.chest);
-  if (chest && (input[chest.slot] === undefined || input[chest.slot] === 'none')) {
-    input = { ...input, [chest.slot]: chest.part };
+  // A proposal or «Deshacer» saved while there were more slots may name the neck (or the first day's «chest»): the
+  // body now, keeping the body's own part when it has one, as the saved looks were moved (20261221100000). Its «none»
+  // takes off only what was worn there then, never a jacket the old slot didn't hold.
+  if (['neck', 'chest'].some((gone) => input[gone] !== undefined && input[gone] !== null)) {
+    const sent = [input.body, input.neck, input.chest].filter((v) => v !== undefined && v !== null);
+    const part = sent.find((v) => v !== 'none');
+    const wore = agent.appearance?.parts.body;
+    const heldThere = (gone: string) => input[gone] === 'none' && wore !== undefined && OLD_SLOT_PARTS[gone]!.includes(wore);
+    if (part !== undefined) input = { ...input, body: part };
+    else if (input.body === 'none' || heldThere('neck') || heldThere('chest')) input = { ...input, body: 'none' };
   }
   const named = APPEARANCE_SLOTS.filter((slot) => input[slot] !== undefined && input[slot] !== null);
   if (input.own_ghost === true) {
@@ -2095,6 +2104,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   set_agent_access: { reach: 'agent', tool: 'settings_agent_access' },
   set_agent_fills_spare: { reach: 'agent', tool: 'settings_agent_fills_spare' },
   set_agent_appearance: { reach: 'agent', tool: 'settings_agent_appearance' },
+  appearance_in_two_slots: { reach: 'never', why: 'only a migration calls it, to move the looks saved with three slots into two' },
   set_agent_reports_to: { reach: 'agent', tool: 'settings_agent_reports_to' },
   set_agent_reports_to_agent: { reach: 'agent', tool: 'settings_agent_reports_to' },
   agent_person: { reach: 'not_a_setting' },
