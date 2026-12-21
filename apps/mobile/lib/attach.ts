@@ -1,6 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+import { Platform } from 'react-native';
 
 // What the clip and the camera hand to a chat, as in WhatsApp (docs/plans/
 // ready/chat-like-whatsapp.md, phase 3): photos (several at once) shrunk to
@@ -16,6 +17,8 @@ export interface ReadyFile {
   data: Blob;
   mediaType: string;
   name: string;
+  /** Where it is on the device, to show it before it goes; none on the web, where it is drawn from `data`. */
+  uri?: string;
   width?: number;
   height?: number;
 }
@@ -41,7 +44,7 @@ export async function readyPhoto(uri: string, n: number): Promise<ReadyFile> {
       : original;
   const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: PHOTO_QUALITY });
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
-  return { data: await blobOf(saved.uri), mediaType: 'image/jpeg', name: `foto-${stamp}${n ? `-${n + 1}` : ''}.jpg`, width: saved.width, height: saved.height };
+  return { data: await blobOf(saved.uri), mediaType: 'image/jpeg', name: `foto-${stamp}${n ? `-${n + 1}` : ''}.jpg`, uri: Platform.OS === 'web' ? undefined : saved.uri, width: saved.width, height: saved.height };
 }
 
 /** Opens the library (several photos), the camera, or the document picker. */

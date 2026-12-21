@@ -4,11 +4,12 @@ import { isDecisionPart, messageText } from '@ghostaff/shared';
 import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AttachPreview } from '@/components/chat/AttachPreview';
 import { AgentPicker, AnswerBar, PinnedBar, ReplyBar } from '@/components/chat/ChatBars';
 import { actionsFor, type MenuAction, MessageMenu } from '@/components/chat/MessageMenu';
 import { SelectText } from '@/components/chat/SelectText';
 import type { OutgoingFile } from '@ghostaff/shared/services';
-import { type Attached, type AttachKind, MAX_FILE_BYTES, pickToAttach } from '@/lib/attach';
+import { type Attached, type AttachKind, MAX_FILE_BYTES, pickToAttach, type ReadyFile } from '@/lib/attach';
 import { answersInChat } from '@/lib/deck';
 import { success, tap } from '@/lib/haptics';
 import { answerInWords, onInboxChange, openDecisionsOf } from './useDecisions';
@@ -240,43 +241,55 @@ export function useMessageActions(opts: {
     [opts.sendVoice, opts.dictate, replyTo, answering],
   );
 
-  /** The clip and the camera: picks, then sends each file, the first replying to what is quoted. */
+  /**
+   * The clip and the camera: picks, then shows what was picked with a line to write something (AttachPreview), as
+   * WhatsApp does; «Enviar» sends each file, the first with the words and replying to what is quoted.
+   */
   const [sending, setSending] = useState(false);
+  const [picked, setPicked] = useState<ReadyFile[] | null>(null);
   const attach = useMemo(
     () =>
       opts.sendFile
         ? async (kind: AttachKind) => {
-            let picked: Attached;
+            let got: Attached;
             try {
-              picked = await pickToAttach(kind);
+              got = await pickToAttach(kind);
             } catch {
               onError(ATTACH_FAILED);
               return;
             }
-            if (!picked) return;
-            if ('denied' in picked) {
+            if (!got) return;
+            if ('denied' in got) {
               onError(CAMERA_DENIED);
               return;
             }
-            const big = picked.files.find((f) => f.data.size > MAX_FILE_BYTES);
+            const big = got.files.find((f) => f.data.size > MAX_FILE_BYTES);
             if (big) {
               onError(`«${big.name}» pasa de 25 MB.`);
               return;
             }
-            setSending(true);
-            try {
-              for (const [i, f] of picked.files.entries()) await opts.sendFile!({ ...f, quote: i === 0 ? replyTo?.id ?? null : null });
-              setReplyTo(null);
-            } catch (e) {
-              fail(e);
-            } finally {
-              setSending(false);
-            }
+            setPicked(got.files);
           }
         : undefined,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [opts.sendFile, replyTo, fail, onError],
+    [opts.sendFile, onError],
   );
+  const sendPicked = async (caption: string) => {
+    const files = picked;
+    if (!files || !opts.sendFile || sending) return;
+    setSending(true);
+    try {
+      for (const [i, f] of files.entries()) {
+        const { uri: _uri, ...file } = f;
+        await opts.sendFile({ ...file, quote: i === 0 ? replyTo?.id ?? null : null, caption: i === 0 && caption ? caption : undefined });
+      }
+      setPicked(null);
+      setReplyTo(null);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setSending(false);
+    }
+  };
 
   const pinnedMessage = pinned ? messages.find((m) => m.id === pinned && !m.deletedAt) ?? null : null;
   const pinnedBar: ReactNode = pinnedMessage ? (
@@ -303,6 +316,7 @@ export function useMessageActions(opts: {
         onClose={() => setMenuFor(null)}
       />
       <SelectText text={selecting ? messageText(selecting.parts) : null} onClose={() => setSelecting(null)} />
+      {picked ? <AttachPreview files={picked} sending={sending} onSend={(caption) => void sendPicked(caption)} onClose={() => !sending && setPicked(null)} /> : null}
       <AgentPicker
         visible={forwarding !== null}
         agents={agents}
