@@ -62,7 +62,6 @@ export function KeyKnowledgeSection({
   error,
   onRetry,
   onTell,
-  busy,
   today = madridToday(),
 }: {
   orgName: string;
@@ -73,7 +72,6 @@ export function KeyKnowledgeSection({
   onRetry: () => void;
   /** Opens the main agent's chat with this message; null when there is no main agent to tell. */
   onTell: ((message: string) => void) | null;
-  busy: boolean;
   today?: string;
 }) {
   if (!knowledge) {
@@ -97,7 +95,6 @@ export function KeyKnowledgeSection({
               size="small"
               variant="secondary"
               label="Pedírsela"
-              busy={busy}
               onPress={() => onTell(`Haz la lista de las cosas clave que necesitas saber de ${orgName}, y dime cuáles te faltan.`)}
             />
           </View>
@@ -138,7 +135,6 @@ export function KeyKnowledgeSection({
                     size="small"
                     variant="secondary"
                     label="Contárselo"
-                    busy={busy}
                     testID={`cerebro-keys-tell-${item.title}`}
                     onPress={() => onTell(`Quiero contarte «${item.title}», que aún no sabes. Pregúntame lo que necesites.`)}
                   />

@@ -7,7 +7,10 @@ import { ErrorText } from '@/components/ui';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { askerOf } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
-import { chatOf, writeAboutCard } from '@/lib/writeAboutCard';
+import { useAuth } from '@/lib/auth/AuthContext';
+import { draftKey } from '@/lib/drafts';
+import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
+import { chatOf, sendAboutCard } from '@/lib/writeAboutCard';
 
 /**
  * What you write to the agent about a card, in your own words, above its answer (card-screen.md, PR 3).
@@ -39,6 +42,8 @@ export function AskBox({
 }) {
   const c = usePalette();
   const engine = useEngine();
+  const me = useAuth().session?.user.id ?? null;
+  const { active } = useActiveOrg();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canSend = !!onSend || !!chatOf(card);
@@ -54,7 +59,9 @@ export function AskBox({
         await onSend(text.trim());
         return;
       }
-      const { to } = await writeAboutCard(engine, card, text.trim());
+      // The chat opens at once with the words being sent (outbox.ts); if they fail, they go back to its box.
+      const to = sendAboutCard(engine, card, text.trim(), (chat) => (me && active ? draftKey(me, active.id, chat) : null));
+      if (!to) throw new Error('Nadie a quien escribir sobre esto.');
       onText('');
       router.push(to);
     } catch (e) {

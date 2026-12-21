@@ -31,17 +31,18 @@ const mockAnswerCard = jest.fn(async () => {});
 const mockInboxChanged = jest.fn();
 jest.mock('expo-router', () => ({ useFocusEffect: () => {}, router: { push: (...a: unknown[]) => mockPush(...a), back: () => mockBack(), canGoBack: () => true } }));
 jest.mock('expo-status-bar', () => ({ setStatusBarStyle: jest.fn() }));
+jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('expo-haptics', () => ({ notificationAsync: jest.fn(() => Promise.resolve()), NotificationFeedbackType: { Success: 'success' } }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o' } }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'http://engine' }) }));
 jest.mock('@/lib/hooks/useDecisions', () => ({ useCard: () => mockCard, inboxChanged: () => mockInboxChanged() }));
 
-const mockWrite = jest.fn(async (..._a: unknown[]) => ({ to: '/chat/g2', threadId: 'chat-2' }));
+const mockWrite = jest.fn((..._a: unknown[]): string | null => '/chat/g2');
 const mockAskToReply = jest.fn();
 jest.mock('@/lib/writeAboutCard', () => ({
   ...jest.requireActual('@/lib/writeAboutCard'),
-  writeAboutCard: (...a: unknown[]) => mockWrite(...a),
+  sendAboutCard: (...a: unknown[]) => mockWrite(...a),
   askToReply: (...a: unknown[]) => mockAskToReply(...a),
   // How the words and the answer go together has its own test (writeAboutCard.test.ts).
   answerWithWords: (...a: unknown[]) => mockAnswerCard(...(a as [])),
@@ -67,7 +68,7 @@ beforeEach(() => {
 
 describe('an action on its screen', () => {
   it('shows what it will do, and is written about in your own words, opening the conversation it came from', async () => {
-    mockWrite.mockResolvedValueOnce({ to: '/conversacion/t1', threadId: 't1' });
+    mockWrite.mockReturnValueOnce('/conversacion/t1');
     await render(<CardView kind="accion" id="a1" />);
     expect(screen.getByText('Publicar en Instagram')).toBeTruthy();
     expect(screen.getByText('texto: Hola a todos')).toBeTruthy();
@@ -77,7 +78,7 @@ describe('an action on its screen', () => {
     await fireEvent.changeText(footer.getByLabelText('Escríbele a Redes'), 'Mejor mañana');
     await fireEvent.press(footer.getByLabelText('Enviar a Redes'));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/conversacion/t1'));
-    expect(mockWrite).toHaveBeenCalledWith({ url: 'http://engine' }, action, 'Mejor mañana');
+    expect(mockWrite).toHaveBeenCalledWith({ url: 'http://engine' }, action, 'Mejor mañana', expect.any(Function));
     expect(mockAnswerCard).not.toHaveBeenCalled();
   });
 
@@ -135,7 +136,7 @@ describe('a photo proposal on its screen', () => {
     await fireEvent.changeText(screen.getByLabelText('Escríbele a Dirección'), '¿Qué es esto?');
     await fireEvent.press(screen.getByLabelText('Enviar a Dirección'));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/chat/g2'));
-    expect(mockWrite).toHaveBeenCalledWith({ url: 'http://engine' }, proposal, '¿Qué es esto?');
+    expect(mockWrite).toHaveBeenCalledWith({ url: 'http://engine' }, proposal, '¿Qué es esto?', expect.any(Function));
   });
 });
 

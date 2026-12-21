@@ -1,7 +1,8 @@
 import type { Decision } from '@ghostaff/shared';
 import { actionCardFromRow, type EngineAccess, proposalCardFromRow } from '@ghostaff/shared/services';
 import { onReplyFailed } from '@/lib/replyFailures';
-import { answerWithWords, chatOf, writeAboutCard } from '@/lib/writeAboutCard';
+import { onOutbox } from '@/lib/outbox';
+import { answerWithWords, chatOf, sendAboutCard, writeAboutCard } from '@/lib/writeAboutCard';
 
 // A card written about in the person's own words (card-screen.md, PR 3): the right quote, the right
 // chat, and the agent asked to answer.
@@ -110,5 +111,48 @@ describe('answering with your words', () => {
     mockAnswerCard.mockRejectedValueOnce(new Error('caído'));
     await expect(answerWithWords(engine, proposal, 'no', undefined, { note: 'No me convence' })).rejects.toThrow('caído');
     expect(mockLetAgentAnswer).toHaveBeenCalledWith(engine, 'chat-1', expect.any(Function));
+  });
+});
+
+describe('sendAboutCard: the chat opens at once (AGENTS.md, «It feels instant»)', () => {
+  const draft = (chat: string) => `me:o:${chat}`;
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it('gives the chat to open before the words are stored, shown there as being sent, then asks the agent', async () => {
+    let store: (m: unknown) => void = () => {};
+    mockAskAboutDecision.mockReturnValue(new Promise((r) => (store = r)));
+    const seen: string[][] = [];
+    const stop = onOutbox('agent:g3', { changed: (items) => seen.push(items.map((i) => i.body)), arrived: () => {}, failed: () => {} });
+    expect(sendAboutCard(engine, decision, '¿Seguro?', draft)).toBe('/chat/g3');
+    expect(mockAskAboutDecision).toHaveBeenCalledWith({ the: 'client' }, 'd1', '¿Seguro?');
+    expect(seen.at(-1)).toEqual(['¿Seguro?']);
+    expect(mockLetAgentAnswer).not.toHaveBeenCalled();
+    store({ threadId: 'chat-1' });
+    await settle();
+    expect(seen.at(-1)).toEqual([]);
+    expect(mockLetAgentAnswer).toHaveBeenCalledWith(engine, 'chat-1', expect.any(Function));
+    stop();
+  });
+
+  it("sends an action's words to the conversation it came from, and a proposal's to its agent", () => {
+    expect(sendAboutCard(engine, action, 'Mejor mañana', draft)).toBe('/conversacion/t1');
+    expect(mockPostMessage).toHaveBeenCalledWith({ the: 'client' }, 't1', 'Mejor mañana', action.question);
+    expect(sendAboutCard(engine, proposal, '¿Qué es?', draft)).toBe('/chat/g2');
+    expect(mockAskAboutProposal).toHaveBeenCalledWith({ the: 'client' }, 'g2', 'Proveedores', '¿Qué es?');
+  });
+
+  it('says so in the chat when they fail, even if it is not listening yet, and gives them back to its box', async () => {
+    mockAskAboutDecision.mockRejectedValue(new Error('sin red'));
+    sendAboutCard(engine, decision, '¿Seguro?', draft);
+    await settle();
+    const failed = jest.fn();
+    onOutbox('agent:g3', { changed: () => {}, arrived: () => {}, failed });
+    expect(failed).toHaveBeenCalledWith(expect.stringContaining('No se ha enviado «¿Seguro?»'));
+    expect(require('@/lib/drafts').peekDraft('me:o:agent:g3')).toBe('¿Seguro?');
+    expect(mockLetAgentAnswer).not.toHaveBeenCalled();
+  });
+
+  it('is null when no one asked: nowhere to write', () => {
+    expect(sendAboutCard(engine, { ...decision, agent: null } as Decision, 'Hola', draft)).toBeNull();
   });
 });

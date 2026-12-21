@@ -13,7 +13,7 @@ import { tap } from '@/lib/haptics';
 import { holdMove, holdRelease } from '@/lib/hold';
 import { useGrowingTextarea } from '@/lib/hooks/useGrowingTextarea';
 import { DENIED, type RecordedNote, useVoiceNote } from '@/lib/hooks/useVoiceNote';
-import { loadDraft, peekDraft, saveDraft } from '@/lib/drafts';
+import { loadDraft, onDraftGivenBack, peekDraft, saveDraft } from '@/lib/drafts';
 import { useColorVars, usePalette } from '@/lib/theme';
 
 // Where a person writes in a chat, as in WhatsApp (docs/plans/ready/
@@ -144,6 +144,14 @@ export function Composer({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill?.key]);
+  // Words sent from another screen that didn't go (outbox.ts): back in the box, unless something is being written.
+  useEffect(() => {
+    if (!draftKey) return;
+    return onDraftGivenBack(draftKey, (t) => {
+      if (!editing.current && !textNow.current.trim()) change(t);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey]);
   // Another chat, or this one opened again: its draft, read from the phone the first time.
   const typed = useRef(false);
   useEffect(() => {

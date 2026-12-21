@@ -43,13 +43,14 @@ jest.mock('expo-router', () => ({
   router: { push: (...a: unknown[]) => mockPush(...a), canGoBack: () => true, back: () => mockBack() },
 }));
 jest.mock('expo-status-bar', () => ({ setStatusBarStyle: jest.fn() }));
+jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('expo-haptics', () => ({ notificationAsync: jest.fn(), NotificationFeedbackType: { Success: 'success' } }));
 jest.mock('@/lib/hooks/useDecisions', () => ({
   useDecision: () => ({ loading: false, error: null, ...mockCurrent, answer: mockAnswer, takeBack: mockTakeBack }),
 }));
-const mockWrite = jest.fn(async (..._a: unknown[]) => ({ to: '/chat/g1', threadId: 'chat-1' }));
-jest.mock('@/lib/writeAboutCard', () => ({ ...jest.requireActual('@/lib/writeAboutCard'), writeAboutCard: (...a: unknown[]) => mockWrite(...a) }));
+const mockWrite = jest.fn((..._a: unknown[]): string | null => '/chat/g1');
+jest.mock('@/lib/writeAboutCard', () => ({ ...jest.requireActual('@/lib/writeAboutCard'), sendAboutCard: (...a: unknown[]) => mockWrite(...a) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'http://engine' }) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', displayName: 'Álvaro' } }) }));
 // The page under its floating footer, made visible to the test.
@@ -237,7 +238,7 @@ describe('DecisionScreen', () => {
     await fireEvent.changeText(screen.getByLabelText('Escríbele a Finanzas'), '¿Ya está?');
     await fireEvent.press(screen.getByLabelText('Enviar a Finanzas'));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/chat/g1'));
-    expect(mockWrite).toHaveBeenCalledWith({ url: 'http://engine' }, decision, '¿Ya está?');
+    expect(mockWrite).toHaveBeenCalledWith({ url: 'http://engine' }, decision, '¿Ya está?', expect.any(Function));
     expect(mockAnswer).not.toHaveBeenCalled();
   });
 

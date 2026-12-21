@@ -42,6 +42,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useAuth } from '../auth/AuthContext';
 import { isSending, SENDING } from '../chat';
+import { onOutbox, type Outgoing } from '../outbox';
 import { onReplyFailed } from '../replyFailures';
 import { peekCache, readCache, useCached, writeCache } from '../cache';
 import { supabase } from '../supabase';
@@ -153,6 +154,31 @@ export function settle(list: ChatMessage[], m: ChatMessage): ChatMessage[] {
     if (copy >= 0) list = list.filter((_, i) => i !== copy);
   }
   return addMessage(list, m);
+}
+
+/**
+ * What another screen is sending to `dest` (outbox.ts: a card's words, Cerebro's question), as messages being sent.
+ * Once stored, each is handed to `arrived`; a failure, to `failed`.
+ */
+function useOutgoing(dest: string | null, me: string | null, arrived: (m: ChatMessage) => void, failed: (message: string) => void): ChatMessage[] {
+  const [items, setItems] = useState<Outgoing[]>([]);
+  const on = useRef({ arrived, failed });
+  on.current = { arrived, failed };
+  useEffect(() => {
+    setItems([]);
+    if (!dest) return;
+    return onOutbox(dest, { changed: setItems, arrived: (m) => on.current.arrived(m), failed: (e) => on.current.failed(e) });
+  }, [dest]);
+  return useMemo(() => items.map((i) => ({ ...sendingMessage('', me, i.body, null, undefined), id: `${SENDING}${i.key}`, createdAt: i.at })), [items, me]);
+}
+
+/** The chat with what is on its way to it after it, each once: one Realtime already brought isn't shown twice. */
+export function withOutgoing(messages: ChatMessage[], outgoing: ChatMessage[]): ChatMessage[] {
+  if (!outgoing.length) return messages;
+  const waiting = outgoing.filter(
+    (o) => !messages.some((m) => m.authorKind === 'person' && m.authorUserId === o.authorUserId && !isSending(m) && messageText(m.parts) === messageText(o.parts) && Date.parse(m.createdAt) >= Date.parse(o.createdAt) - 60_000),
+  );
+  return waiting.length ? [...messages, ...waiting] : messages;
 }
 
 /** The agent's reply being written now, if any (the newest «working» one): the composer can stop it. */
@@ -495,6 +521,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     [expectReply],
   );
 
+  const outgoing = useOutgoing(threadId ? `thread:${threadId}` : null, me, add, setError);
   const readByAll = useReadByAll(threadId, messages.length, onScreen);
 
   /**
@@ -514,7 +541,9 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     [writingId],
   );
 
-  return { head, messages, error, send, add, expectReply, openedAt, readByAll, reactions, actions, sendFile, stop, loadOlder: hasOlder ? loadOlder : undefined };
+  const shown = useMemo(() => withOutgoing(messages, outgoing), [messages, outgoing]);
+
+  return { head, messages: shown, error, send, add, expectReply, openedAt, readByAll, reactions, actions, sendFile, stop, loadOlder: hasOlder ? loadOlder : undefined };
 }
 
 /**
@@ -657,6 +686,15 @@ export function useAgentChat(orgId: string | null, agentId: string | null, reach
   const [error, setError] = useState<string | null>(null);
   /** The first message, on screen while chat_with opens the chat with it. */
   const [first, setFirst] = useState<ChatMessage | null>(null);
+  // Written to this agent on another screen (a card, Cerebro): it may open the chat.
+  const arrived = useCallback(
+    (m: ChatMessage) => {
+      chat.add(m);
+      setOpened((o) => o ?? m.threadId);
+    },
+    [chat.add],
+  );
+  const outgoing = useOutgoing(agentId ? `agent:${agentId}` : null, me, arrived, setError);
 
   const send = useCallback(
     async (body: string, quoted?: string | null) => {
@@ -706,8 +744,8 @@ export function useAgentChat(orgId: string | null, agentId: string | null, reach
   return {
     chatId,
     // Until its messages are in (or the phone's copy of them, or the first one being sent), not the empty chat's welcome.
-    loading: !first && ((loading && threads.length === 0) || (chatId !== null && chat.head === undefined && chat.messages.length === 0)),
-    messages: first && !chatId ? [first] : chat.messages,
+    loading: !first && !outgoing.length && ((loading && threads.length === 0) || (chatId !== null && chat.head === undefined && chat.messages.length === 0)),
+    messages: withOutgoing(first && !chatId ? [first] : chat.messages, outgoing),
     openedAt: chat.openedAt,
     readByAll: chat.readByAll,
     reactions: chat.reactions,

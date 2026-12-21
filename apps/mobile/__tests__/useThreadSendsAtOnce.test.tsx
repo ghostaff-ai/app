@@ -266,3 +266,50 @@ describe('the first message to an agent', () => {
     expect(result.current.messages).toEqual([]);
   });
 });
+
+describe('words sent from another screen (outbox.ts)', () => {
+  const { sendThrough } = require('@/lib/outbox') as typeof import('@/lib/outbox');
+  const describe_ = (e: unknown) => (e as Error).message;
+
+  it("show in the agent's chat being sent, open it once stored, and show the stored one in their place", async () => {
+    mockHistory = [];
+    const stored = later<ChatMessage>();
+    const { result } = await renderHook(() => useAgentChat('o1', 'a1'));
+    await settle();
+    let sending!: Promise<unknown>;
+    await act(async () => {
+      sending = sendThrough('agent:a1', '¿Cuánto gastamos?', () => stored.promise, { describe: describe_ });
+    });
+    expect(result.current.loading).toBe(false);
+    expect(texts(result.current.messages)).toEqual(['¿Cuánto gastamos?']);
+    expect(isSending(result.current.messages[0]!)).toBe(true);
+    await act(async () => {
+      stored.resolve(message('m1', '¿Cuánto gastamos?', '2026-12-21T09:00:00Z'));
+      await sending;
+    });
+    expect(result.current.chatId).toBe('t1');
+    expect(result.current.messages.map((m) => m.id)).toEqual(['m1']);
+  });
+
+  it('say in the chat that they failed, and leave it', async () => {
+    const { result } = await renderHook(() => useAgentChat('o1', 'a1'));
+    await settle();
+    await act(async () => {
+      await sendThrough('agent:a1', 'Hola', () => Promise.reject(new Error('sin red')), { describe: describe_ });
+    });
+    expect(result.current.messages).toEqual([]);
+    expect(result.current.error).toBe('No se ha enviado «Hola». sin red');
+  });
+
+  it('show once when Realtime brings the stored one first', async () => {
+    const stored = later<ChatMessage>();
+    const { result } = await renderHook(() => useThread('t1'));
+    await settle();
+    await act(async () => {
+      void sendThrough('thread:t1', 'Mejor mañana', () => stored.promise, { describe: describe_ });
+    });
+    expect(texts(result.current.messages)).toEqual(['Buenos días', 'Mejor mañana']);
+    await act(async () => mockOnMessage(message('m9', 'Mejor mañana', new Date().toISOString())));
+    expect(result.current.messages.map((m) => m.id)).toEqual(['old', 'm9']);
+  });
+});
