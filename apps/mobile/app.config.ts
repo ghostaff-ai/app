@@ -56,6 +56,28 @@ const engineUrl = process.env[`ENGINE_URL_${suffix}`] || engineUrlPerEnv[env];
 // to share to in its defaults, the extension's uploads in its container.
 const shareGroup = `group.${bundleIdPerEnv[env]}`;
 
+// What the Android share menu offers Ghostaff for: what a chat takes as a file
+// (CHAT_FILE_TYPES in packages/shared/src/chatFiles.ts), and text or a link. A
+// photo of a kind the chat doesn't take is refused in the app, with its name.
+const sharedTypes = [
+  'image/*',
+  'video/mp4',
+  'video/quicktime',
+  'application/pdf',
+  'application/zip',
+  'application/msword',
+  'application/vnd.ms-excel',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.oasis.opendocument.text',
+  'application/vnd.oasis.opendocument.spreadsheet',
+  'application/vnd.oasis.opendocument.presentation',
+  'text/csv',
+  'text/plain',
+];
+
 // Where the web build is served from, when not at the root of its domain.
 const webBaseUrl = process.env.WEB_BASE_URL || '';
 
@@ -139,6 +161,13 @@ const config: ExpoConfig = {
       foregroundImage: './assets/icon/adaptive-foreground.png',
       backgroundColor: '#0b0b0f',
     },
+    // «Compartir» → Ghostaff from any app (share-sheet.md, Android): photos, a
+    // screenshot, a video, a document, a link or text. modules/share-intent reads it.
+    intentFilters: [
+      { action: 'SEND', category: ['DEFAULT'], data: sharedTypes.map((mimeType) => ({ mimeType })) },
+      // Several of different kinds (a photo and a PDF) come as */*: offered, and what doesn't go is named.
+      { action: 'SEND_MULTIPLE', category: ['DEFAULT'], data: [...sharedTypes, '*/*'].map((mimeType) => ({ mimeType })) },
+    ],
   },
   web: {
     bundler: 'metro',

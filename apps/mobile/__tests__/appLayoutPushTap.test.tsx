@@ -7,6 +7,8 @@ import AppLayout from '@/app/(app)/_layout';
 
 const mockOpenPushTap = jest.fn();
 jest.mock('@/lib/push/PushProvider', () => ({ useOpenPushTap: (ready: boolean) => mockOpenPushTap(ready) }));
+const mockOpenShare = jest.fn();
+jest.mock('@/lib/share/incoming', () => ({ useOpenShare: (ready: boolean) => mockOpenShare(ready) }));
 
 const mockState = {
   org: { loading: false, error: null as string | null, active: { id: 'org-1', name: 'Órdago', role: 'owner' } as object | null, organizations: [{}] },
@@ -87,4 +89,13 @@ describe('the (app) layout releasing a tapped push', () => {
     await render(<AppLayout />);
     expect(lastReady()).toBe(false);
   });
+});
+
+it('opens what another app shared at the same point as a tapped push', async () => {
+  mockState.me.profile = null;
+  await render(<AppLayout />);
+  expect(mockOpenShare.mock.calls.at(-1)?.[0]).toBe(false);
+  mockState.me.profile = { fullName: 'Jaime' };
+  await render(<AppLayout />);
+  expect(mockOpenShare.mock.calls.at(-1)?.[0]).toBe(true);
 });

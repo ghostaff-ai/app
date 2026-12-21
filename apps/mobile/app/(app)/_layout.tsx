@@ -17,6 +17,7 @@ import { headerFor } from '@/lib/header';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useProfile } from '@/lib/profile/ProfileContext';
 import { useOpenPushTap } from '@/lib/push/PushProvider';
+import { useOpenShare } from '@/lib/share/incoming';
 import { usePalette } from '@/lib/theme';
 
 // Signed in. The way in has four steps, each a guard: a profile first
@@ -66,6 +67,8 @@ export default function AppLayout() {
   // A tapped push opens only past every step, with this Stack mounted: any
   // earlier, a guard below would redirect it away.
   useOpenPushTap(!waiting && !error && inOrg && !needsAi);
+  // What another app shared into Ghostaff (Android) opens «Enviar a» at the same point.
+  useOpenShare(!waiting && !error && inOrg && !needsAi);
   // Usage data (usage-data.md): a visit to a screen of the organisation, once past the way in.
   useCountScreens(!waiting && !error && inOrg && !needsAi ? (org.active?.id ?? null) : null);
   // How long the app took to open on the person's screens (app-speed.md, step 3).
@@ -135,6 +138,7 @@ export default function AppLayout() {
           options={{ title: 'Tus espacios', presentation: 'formSheet', sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true, headerShown: false }}
         />
         <Stack.Screen name="invitar" options={{ ...modal, title: 'Invitar' }} />
+        <Stack.Screen name="compartir" options={{ title: 'Enviar a', presentation: 'modal', headerShown: false }} />
         {/* Plan's pages (roadmap.md, PR 2): a task and the proposals over the tab; writing one, a milestone or Trello as a sheet. */}
         <Stack.Screen name="plan/tarea/[id]" options={{ title: '' }} />
         <Stack.Screen name="plan/propuestas" options={{ title: 'Propuestas' }} />

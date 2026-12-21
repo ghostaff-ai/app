@@ -26,12 +26,12 @@ function usePreviewUri(file: ReadyFile | undefined): string | null {
   return file?.uri ?? made;
 }
 
-export function AttachPreview({ files, sending, onSend, onClose }: { files: ReadyFile[]; sending: boolean; onSend: (caption: string) => void; onClose: () => void }) {
+export function AttachPreview({ files, initialCaption = '', sending, onSend, onClose }: { files: ReadyFile[]; initialCaption?: string; sending: boolean; onSend: (caption: string) => void; onClose: () => void }) {
   const c = usePalette();
   const themed = useColorVars();
   const insets = useSafeAreaInsets();
   const [shown, setShown] = useState(0);
-  const [caption, setCaption] = useState('');
+  const [caption, setCaption] = useState(initialCaption);
   const file = files[shown] ?? files[0];
   const uri = usePreviewUri(file);
   const many = files.length > 1;

@@ -41,6 +41,7 @@ import { DESK_PANES, useIsDesktop } from '@/lib/layout';
 import { Pane, PaneGroup, PaneHandle } from '@/components/desktop/Panes';
 import { agentAtWork } from '@/components/chat/working/steps';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
+import { refusedLine, useIncomingShare } from '@/lib/share/incoming';
 import { usePush } from '@/lib/push/PushProvider';
 import { loadAskState, saveDecline, shouldAsk, type AskState } from '@/lib/push/softAsk';
 import { agentSubtitle, GHOSTS } from '@/lib/team';
@@ -239,6 +240,17 @@ export default function Chat() {
     sendFile: engine && messages.length > 0 ? sendFile : undefined,
   });
   const next = soonest(routines, new Date());
+
+  // What another app shared and the person sent here (compartir.tsx): ready to go, once the chat is loaded.
+  const incoming = useIncomingShare();
+  const shared = incoming.share?.to === agentId ? incoming.share : null;
+  useEffect(() => {
+    if (!shared || loading || !agent) return;
+    incoming.clear();
+    if (!ma.offer(shared.files, shared.text)) setActionError('Este chat aún no puede recibir archivos: escríbele algo primero.');
+    else if (shared.refused.length) setActionError(refusedLine(shared.refused));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shared, loading, agent]);
 
   // Dirección's interview of the space: its progress on top while it goes on, and offered once to a space
   // that never had one, the first time its chat is opened with something in it (a new space's starts with it).

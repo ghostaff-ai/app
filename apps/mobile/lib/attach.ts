@@ -10,7 +10,7 @@ import { Platform } from 'react-native';
 
 export const PHOTO_LONG_SIDE = 2048;
 export const PHOTO_QUALITY = 0.8;
-export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+export { MAX_CHAT_FILE_BYTES as MAX_FILE_BYTES } from '@ghostaff/shared';
 
 /** A file ready to send: its bytes, type, name and, for a photo, its size in pixels. */
 export interface ReadyFile {

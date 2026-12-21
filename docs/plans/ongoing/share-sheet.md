@@ -10,7 +10,7 @@ Jaime, 2026-11-30: «yo quiero que yo comparta y ahora mismo a la aplicación de
 
 1. **The final version, not the quick one.** A native sheet over the app you are in (Instagram, Fotos, Mail, Archivos, Safari, WhatsApp): you don't leave it. Rejected: `expo-share-intent`, which jumps to Ghostaff on every share.
 2. **It goes to Dirección**, the main agent, in its chat, as a message from you. Dirección files it and says where (business-brain.md decision 3). The space is chosen in the sheet, **Personal by default**.
-3. **iPhone first.** Android's share target is a later PR.
+3. **iPhone first.** Android's share target is a later PR (below).
 4. **The button is made by the app, never by the person.** PR 2 gives an App Intent «Nota de voz a Dirección» (Siri and Atajos with no setup) and a control for the Control Center and the Action button. iOS lets no app place itself on the Action button or in the Control Center: the person picks it once in Ajustes, and Dirección offers to guide them.
 
 ## Design
@@ -48,6 +48,13 @@ On iOS, the first read of the session after this build moves it from AsyncStorag
    - [x] Apple side (Álvaro, 2026-11-30): App Group `group.ai.ghostaff.app.beta` registered on team `8HWS4483VD` and assigned to `ai.ghostaff.app.beta` and `ai.ghostaff.app.beta.share`. Jaime was already Admin in App Store Connect (his invitation had been accepted); on an Individual team, Identifiers are likely reachable only by the Account Holder (not checked). The change invalidated both App IDs' provisioning profiles: the next beta build lets EAS regenerate them. Production (`group.<prod bundle id>`) still needs the same before its first build with the extension.
    - [x] Beta profiles (Álvaro, 2026-12-02): the share extension's profile `69TP95F6W2` is in EAS, on Beta's distribution certificate. Made with `npx eas-cli credentials -p ios`, profile `beta`, then Build Credentials → All; it needs the Account Holder's Apple ID on this Individual team. On Linux, `eas build -p ios --local` stops with «macOS is required» before it reaches the credentials step, and `npx eas` alone doesn't resolve (use `eas-cli`).
    - [x] On TestFlight (Jaime, 2026-12-02): sharing from other apps to Dirección «ya funciona perfecto».
+
+### PR 1b: Android (Álvaro, 2026-12-21)
+Álvaro: «if I take a screenshot in my Android … I can share into Ghostaff directly, or any image». Unlike the iPhone, **sharing opens Ghostaff** (Álvaro's pick); the rest as on the iPhone: Dirección of the space picked, Personal first, the same kinds of files.
+- **The intent filters** on the main activity (`android.intentFilters` in `app.config.ts`): `SEND` and `SEND_MULTIPLE` for images, the videos, PDFs and office files the chat takes, and text; `SEND_MULTIPLE` also `*/*`, which is how several files of different kinds arrive.
+- **`modules/share-intent`** (Kotlin): `take()` hands the shared text and files to JS once, each file copied into the cache (the sharing app's read permission ends with the activity that got it); a share while the app runs comes through `onNewIntent` as `onShare`. The launch intent is emptied as it is taken, and one reopened from Recents is ignored, so a share is never offered twice. Only another app's `content://` address is read (a `file://` one or Ghostaff's own provider would hand over its private files); past ten files, over 25 MB (100 MB for a photo, which the app shrinks) or unreadable, a file is named in `refused`, never dropped.
+- **In the app** (`lib/share/incoming.tsx`): photos shrunk as the clip shrinks them, what a chat doesn't take named (`CHAT_FILE_TYPES`, one rule with the engine). Past the way in, «Enviar a» (`compartir.tsx`) lists the spaces' Dirección, opening straight away when there is one. Picking opens that chat with the files in the clip's preview, the shared words as their caption, or the words alone in the box: nothing goes without «Enviar». It sends through the chat's own file route, not `/shares`, so the chat shows each file as it goes and its errors in its own line.
+- Later: Dirección as a Direct Share target in the menu's top row.
 
 ### PR 2: «Nota de voz a Dirección»
 App Intent and App Shortcut, a Control Center control, and Dirección offering to put it on the Action button.

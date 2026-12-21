@@ -13,6 +13,7 @@ import { ActiveOrgProvider } from '@/lib/org/ActiveOrgContext';
 import { PlayerProvider } from '@/lib/player';
 import { ProfileProvider } from '@/lib/profile/ProfileContext';
 import { PushProvider } from '@/lib/push/PushProvider';
+import { IncomingShareProvider } from '@/lib/share/incoming';
 import { ShareTargetsSync } from '@/lib/share/ShareTargetsSync';
 import { isConfigured } from '@/lib/supabase';
 import { colorVars, PALETTES, useScheme } from '@/lib/theme';
@@ -56,7 +57,9 @@ export default function RootLayout() {
               <ShareTargetsSync />
               <PlayerProvider>
                 <PushProvider>
-                  <Routes />
+                  <IncomingShareProvider>
+                    <Routes />
+                  </IncomingShareProvider>
                 </PushProvider>
               </PlayerProvider>
             </ActiveOrgProvider>

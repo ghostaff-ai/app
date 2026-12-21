@@ -64,3 +64,60 @@ it('keeps what was picked when it could not be sent, to try again', async () => 
   expect(sendFile).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId('attach-preview-photo')).toBeTruthy();
 });
+
+describe('what another app shared (share-sheet.md, Android)', () => {
+  let offer: ((files: ReadyFile[], text: string) => boolean) | undefined;
+  let prefill: { key: string; text: string } | null = null;
+  function Shared({ sendFile }: { sendFile?: jest.Mock }) {
+    const ma = useMessageActions({ messages: [], reactions: [], actions, me: 'ana', canWrite: true, pinned: null, agents: [], send: none, sendFile, jumpTo: () => {}, onError: () => {} });
+    offer = ma.offer;
+    prefill = ma.prefill;
+    return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } }}>{ma.overlays}</SafeAreaProvider>;
+  }
+
+  it('shows the files before they go, with what came with them as the words', async () => {
+    const sendFile = jest.fn(async (_f: unknown) => {});
+    await render(<Shared sendFile={sendFile} />);
+    await act(async () => {
+      expect(offer!([photo('captura.jpg')], 'mira esto')).toBe(true);
+    });
+    expect(screen.getByLabelText('Comentario').props.value).toBe('mira esto');
+    expect(sendFile).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByLabelText('Enviar'));
+    expect(sendFile).toHaveBeenCalledWith(expect.objectContaining({ name: 'captura.jpg', caption: 'mira esto' }));
+  });
+
+  it('puts a link or a text alone in the box, to send or change', async () => {
+    await render(<Shared sendFile={jest.fn()} />);
+    await act(async () => {
+      expect(offer!([], 'https://ghostaff.ai')).toBe(true);
+    });
+    expect(prefill).toEqual({ key: expect.stringMatching(/^shared-/), text: 'https://ghostaff.ai' });
+    expect(screen.queryByTestId('attach-preview')).toBeNull();
+  });
+
+  it('says so when the chat takes no files, and keeps the words in the box', async () => {
+    await render(<Shared />);
+    await act(async () => {
+      expect(offer!([photo('a.jpg')], 'para ti')).toBe(false);
+    });
+    expect(screen.queryByTestId('attach-preview')).toBeNull();
+    expect(prefill?.text).toBe('para ti');
+  });
+
+  it('refuses a file over 25 MB, as the clip does', async () => {
+    const onError = jest.fn();
+    function Big() {
+      const ma = useMessageActions({ messages: [], reactions: [], actions, me: 'ana', canWrite: true, pinned: null, agents: [], send: none, sendFile: jest.fn(), jumpTo: () => {}, onError });
+      offer = ma.offer;
+      return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } }}>{ma.overlays}</SafeAreaProvider>;
+    }
+    await render(<Big />);
+    const big = { ...photo('enorme.pdf'), mediaType: 'application/pdf', data: { size: 26 * 1024 * 1024 } as Blob };
+    await act(async () => {
+      offer!([big], '');
+    });
+    expect(onError).toHaveBeenCalledWith('«enorme.pdf» pasa de 25 MB.');
+    expect(screen.queryByTestId('attach-preview')).toBeNull();
+  });
+});
