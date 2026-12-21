@@ -11,7 +11,7 @@ the `creator` entry of `design/blender/assemble.py`. This skill is the order and
 ## 1. Ideas
 
 - **He named one** ("a straw hat"): add it to `design/parts/ideas.json` by hand: a short English id
-  (`straw-hat`), the slot (head, neck, body; ask nothing, pick the one where it is worn), its Spanish
+  (`straw-hat`), the slot (head or body: the neck is the body's; ask nothing, pick the one where it is worn), its Spanish
   name, one English sentence describing the object alone, who it suits, `how` (README «Adding a new object», step 6),
   `"status": "suggested"`, `"from": "alvaro"`.
 - **He asked for ideas**: `python3 design/parts/suggest.py [per slot] [theme]`. Read what it added and
@@ -37,7 +37,9 @@ it). Copy each model to Drive `ghosts/2-tripo/` and mark the idea `3d`.
 ## 4. Fit, check, ship
 
 README steps 5-10. Start each new line in `AGENTS['creator']` from the most similar existing part's
-numbers. Run `creator.sh`, look at its `views/` and every pair with the new part yourself, fix what
+numbers. Try numbers with `preview.sh <id> <out> [spec.py]` (under a minute), then
+`ONLY=<id> PREV=<last out> creator.sh` (2-3 minutes); `page_part.py` puts a try on the review page.
+A part that leaves its slot's space (`zones.py`: a head part above the neck's top, a body part below it) fails the run: change the part, not the zones. Run `creator.sh`, look at its `views/` and every pair with the new part yourself, fix what
 passes through anything, and put every try in front of him, the worse ones too, with your pick. A
 part he likes goes into the app as the README's last step says.
 

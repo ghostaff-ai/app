@@ -4,12 +4,12 @@
 // model is downloaded from the public bucket `ghost-parts` when it is first worn. A new part is a row there and its
 // file in supabase/storage/ghost-parts/ (scripts/ghost-parts.sh), with no new build of the app.
 
-// Three slots, no more (Álvaro, 2026-12-20): a badge goes at the neck, a pocket on the body.
-export const APPEARANCE_SLOTS = ['head', 'neck', 'body'] as const;
+// Two slots (Álvaro, 2026-12-21: «the neck is also the body»): any head part goes with any body part.
+export const APPEARANCE_SLOTS = ['head', 'body'] as const;
 export type AppearanceSlot = (typeof APPEARANCE_SLOTS)[number];
 
 /** Each slot as people read it, in Spanish. */
-export const APPEARANCE_SLOT_NAMES: Record<AppearanceSlot, string> = { head: 'Cabeza', neck: 'Cuello', body: 'Cuerpo' };
+export const APPEARANCE_SLOT_NAMES: Record<AppearanceSlot, string> = { head: 'Cabeza', body: 'Cuerpo' };
 
 export const isAppearanceSlot = (v: unknown): v is AppearanceSlot => typeof v === 'string' && (APPEARANCE_SLOTS as readonly string[]).includes(v);
 
@@ -35,7 +35,7 @@ export interface GhostPart {
 
 /**
  * public.ghost_parts' rows, read tolerantly and in their order: a row in a slot this build doesn't know (a later
- * fourth slot) or that is malformed is left off, never a crash.
+ * third slot) or that is malformed is left off, never a crash.
  */
 export function ghostPartsFrom(rows: unknown): GhostPart[] {
   if (!Array.isArray(rows)) return [];
@@ -58,15 +58,6 @@ export interface AgentAppearance {
 export const partsOfSlot = (parts: readonly GhostPart[], slot: AppearanceSlot): GhostPart[] => parts.filter((p) => p.slot === slot);
 
 /**
- * A part in the «chest» slot that lived one day (2026-12-20): only the badge or the pocket was ever there, and each
- * now has its own slot (neck, body). Stored looks, old builds and saved «Deshacer» inputs may still name it; the
- * database's set_agent_appearance takes the same two.
- */
-const CHEST_PARTS = { badge: 'neck', pocket: 'body' } as const satisfies Record<string, AppearanceSlot>;
-export const chestPart = (v: unknown): { part: keyof typeof CHEST_PARTS; slot: AppearanceSlot } | null =>
-  v === 'badge' || v === 'pocket' ? { part: v, slot: CHEST_PARTS[v] } : null;
-
-/**
  * agents.appearance as stored, read tolerantly: null (or anything that is not an object) is no appearance, so the
  * agent is drawn as its own ghost, as before. A slot this build doesn't know, or what is not a part's id, is left
  * off. Whether each part still exists is for the list of parts to say (wornOf), not for this.
@@ -80,8 +71,6 @@ export function appearanceFrom(raw: unknown): AgentAppearance | null {
       const part = (stored as Record<string, unknown>)[slot];
       if (isPartId(part)) parts[slot] = part;
     }
-    const chest = chestPart((stored as Record<string, unknown>).chest);
-    if (chest && !parts[chest.slot]) parts[chest.slot] = chest.part;
   }
   return { parts };
 }

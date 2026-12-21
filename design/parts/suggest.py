@@ -22,13 +22,13 @@ from vertex import answer_parts, generate
 HERE = Path(__file__).parent
 ROOT = HERE.parent.parent
 MODEL = os.environ.get("PARTS_TEXT_MODEL", "gemini-3.5-flash")
-SLOTS = {"head": "on the head", "neck": "round the neck or hanging from it onto the chest", "body": "on the body: worn on the torso, back or waist"}
+SLOTS = {"head": "on the head", "body": "on the body: round the neck, hanging from it onto the chest, or worn on the torso, back or waist"}
 
 BRIEF = """Ghostaff gives a small company a team of AI agents, each drawn as a cute, rounded, glossy ghost: a \
 dome-shaped head and body in one piece, two black oval eyes, two stubby arms, a wavy hem, no legs, no mouth, no \
 nose, no ears. Agents work in departments (Dirección, Finanzas, Marketing, Ventas, Atención al cliente, Recursos \
 Humanos, Legal, Operaciones, I+D, Incorporación…). A character creator lets the company dress each agent's ghost \
-with one worn part in each of three slots: head, neck, body. Nothing is held in the hands.
+with one worn part in each of two slots: head and body (the neck is the body's). Nothing is held in the hands.
 
 Parts the app already has: {have}.
 Ideas already made or rejected (do not repeat them or near copies): {ideas}.

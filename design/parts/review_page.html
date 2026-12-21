@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>New ghost parts</title>
-<meta name="claude:search" content="A picking sheet of suggested accessories for cute 3D ghost characters, grouped into head, neck and body. Each idea shows two generated pictures; tapping one marks it to be turned into a 3D model, with an optional note. Like a mood board or a shortlist of design candidates.">
+<meta name="claude:search" content="A picking sheet of suggested accessories for cute 3D ghost characters, grouped into head and body. Each idea shows two generated pictures; tapping one marks it to be turned into a 3D model, with an optional note. Like a mood board or a shortlist of design candidates.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -51,7 +51,7 @@ footer{color:var(--mute);font-size:14px;padding:40px 16px 60px}
 <footer class="wrap">Each pick costs about $0.25 in Tripo and about 15 minutes of Blender, then gets checked on the ghost next to every other part before it reaches the app.</footer>
 <script>
 {
-const SLOTS=[["head","Head","Cabeza"],["neck","Neck","Cuello"],["body","Body","Cuerpo"]];
+const SLOTS=[["head","Head","Cabeza"],["body","Body","Cuerpo"]];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const main=document.getElementById("main"),count=document.getElementById("count"),state=document.getElementById("state");
 let ideas=[],picks={},db=null;

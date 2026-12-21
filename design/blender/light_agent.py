@@ -15,32 +15,37 @@ Bake from a finely assembled agent, not the app's copy:
   ASSEMBLE_OUT=<dir> ASSEMBLE_BODY_TRIS=600000 ASSEMBLE_ARM_TRIS=80000 \\
   ASSEMBLE_PROP_TRIS=300000 blender -b -P design/blender/assemble.py -- <originals> <agent>
 Printed letters (label-*) are kept as they are.
+
+LIGHT_BASE=<a previous run's parts/base.glb>: the body and arms are not cut and baked
+again, that light body stands in for them (creator.sh's one-part rebuild, ONLY).
 """
 import bpy, bmesh, sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from normalise import only
 from shell import unwrap, bake_onto, soften
-from assemble import push_out, HEM
+from assemble import push_out, lift, HEM
 from fuse import fuse, arm_nodes, flatten_corners
 
 # Triangles and texture size per part; anything not named gets DEFAULT.
 TRIS = {'body': (8000, 2048), 'arm_L': (1200, 1024), 'arm_R': (1200, 1024),
         'jacket': (4000, 1024), 'headphones': (3000, 1024), 'scarf': (3000, 1024),
-        'collar-tie': (2500, 1024), 'pocket': (3000, 1024)}
+        'collar-tie': (2500, 1024), 'pocket': (3000, 1024), 'waistcoat': (4000, 1024), 'cape': (3000, 1024)}
 DEFAULT = (2000, 1024)
 # Thin worn things (a collar is two sheets close together, pushed onto the body;
 # a beret's brim; headphones' rims; a badge's card)
 # come out smeared when baked, whatever the rays' reach: they are only cut,
 # keeping Tripo's own texture coordinates and picture (shrunk to their size).
 CUT_ONLY = {'collar-tie': 20000, 'scarf': 20000, 'jacket': 20000, 'beret': 20000, 'headphones': 8000, 'badge': 6000,
-            'jacket-sleeve_L': 6000, 'jacket-sleeve_R': 6000}
+            'jacket-sleeve_L': 6000, 'jacket-sleeve_R': 6000, 'waistcoat': 20000, 'cape': 20000,
+            # a camera on the badge's strap: the strap keeps its picture as the badge's does
+            'camera': 12000}
 # Worn things that wrap the body (a jacket, a scarf) are cut after being fitted, never
 # taken from the light assembly: cut first, too few points are pushed onto the
 # body and it shows through.
 # Headphones too: the band is bent into a clean curve on the fine points, and the
 # light assembly's few points bent the same way showed as a wobbly path
 # (Álvaro, 2026-12-19).
-NO_SHELL = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R', 'scarf', 'headphones'}
+NO_SHELL = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R', 'scarf', 'headphones', 'waistcoat', 'cape'}
 # Parts cut from one: their shared open edge is kept point for point.
 KEEP_EDGES = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R'}
 # Tripo paints highlights into the base ghost's colour, one with a hard edge
@@ -53,6 +58,11 @@ SOFTEN = {'body'}
 # Only below the hem line: higher up, pushing points one by one roughs the shoulders.
 seam = lambda p: p.z > HEM or abs(abs(p.x) - 0.3) < 0.012
 WRAPPED = {'jacket': seam, 'jacket-sleeve_L': seam, 'jacket-sleeve_R': seam}
+# Thinned wraps are lifted whole instead, or their inner face pokes through (assemble.py's `lift`),
+# and only below the arms: the light body has its arms fused on, and lifting off
+# them threw the waistcoat out in spikes (2026-12-21).
+LIFTED = {'waistcoat', 'cape'}
+LIFT_BELOW = 0.23   # the arms hang down to about 0.235
 
 args = sys.argv[sys.argv.index('--') + 1:]
 src, out = args[:2]
@@ -77,10 +87,23 @@ def centre(o):
     return sum(ps, Vector()) / 8
 
 
-parts = [o for o in bpy.context.scene.objects if o.type == 'MESH' and not o.name.startswith('label-') and not o.name.endswith('-shell')]
+ARMS = ('arm_L', 'arm_R')
+if os.environ.get('LIGHT_BASE'):
+    for n in ('body',) + ARMS:
+        o = bpy.data.objects.get(n)
+        for child in list(o.children):   # a jacket's sleeves hang from the arms
+            mw = child.matrix_world.copy()
+            child.parent = None
+            child.matrix_world = mw
+        bpy.data.objects.remove(o)
+        if n in shells:
+            bpy.data.objects.remove(shells.pop(n))
+    bpy.ops.import_scene.gltf(filepath=os.environ['LIGHT_BASE'])
+    print('part body+arms from', os.environ['LIGHT_BASE'])
+parts = [o for o in bpy.context.scene.objects if o.type == 'MESH' and not o.name.startswith('label-') and not o.name.endswith('-shell')
+         and not (os.environ.get('LIGHT_BASE') and o.name in ('body',) + ARMS)]
 # The body and arms become one surface (fuse.py): baked apart, a line showed
 # where each arm goes in (Álvaro, 2026-12-19).
-ARMS = ('arm_L', 'arm_R')
 at_rest = lambda n: bpy.data.objects[n].matrix_world.to_quaternion().angle < 0.02
 if 'body' in [o.name for o in parts] and all(a in [o.name for o in parts] and at_rest(a) for a in ARMS):
     body = bpy.data.objects['body']
@@ -155,6 +178,7 @@ for high in parts:
             m.vertex_group = 'edge'
             m.invert_vertex_group = True
             m.vertex_group_factor = 1000
+        only(low)   # the shell is not the active object, and apply works on that one
         bpy.ops.object.modifier_apply(modifier='cut')
     low.name = name + '-light'
     if kind in CUT_ONLY:
@@ -182,6 +206,8 @@ for o in list(bpy.context.scene.objects):
     kind = o.name.split('--')[0]
     if o.type == 'MESH' and kind in WRAPPED:
         print('pushed', o.name, push_out(o, bpy.data.objects['body'], 0.004, WRAPPED[kind]))
+    if o.type == 'MESH' and kind in LIFTED:
+        print('lifted', o.name, lift(o, bpy.data.objects['body'], 0.004, LIFT_BELOW))
 bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_image_format='JPEG',
                           export_jpeg_quality=85, export_apply=True, export_extras=True)
 tris = sum(len(p.vertices) - 2 for o in bpy.context.scene.objects if o.type == 'MESH' for p in o.data.polygons)

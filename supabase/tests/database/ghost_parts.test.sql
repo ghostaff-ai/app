@@ -1,7 +1,7 @@
 -- The parts a ghost can wear (ghost-creator.md): one list for everyone, read by anyone signed in and written only by
 -- migrations; each part's model in the public bucket `ghost-parts`, which only the service role writes.
 begin;
-select plan(8);
+select plan(10);
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000a', 'ana@example.com');
 
@@ -14,8 +14,15 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
 select results_eq(
   $$ select part, slot, name from public.ghost_parts where part in ('beret', 'badge') order by position $$,
-  $$ values ('beret', 'head', 'Boina'), ('badge', 'neck', 'Acreditación') $$,
+  $$ values ('beret', 'head', 'Boina'), ('badge', 'body', 'Acreditación') $$,
   'anyone signed in reads the parts, with their slot and name');
+select is(
+  (select array_agg(distinct slot order by slot) from public.ghost_parts), array['body', 'head'],
+  'two slots: the neck is part of the body (20261221100000)');
+select results_eq(
+  $$ select part, slot from public.ghost_parts where part in ('party-hat', 'bow-tie', 'camera', 'waistcoat', 'cape') order by part $$,
+  $$ values ('bow-tie', 'body'), ('camera', 'body'), ('cape', 'body'), ('party-hat', 'head'), ('waistcoat', 'body') $$,
+  'the second batch''s five parts, each in its slot');
 select throws_ok(
   $$ insert into public.ghost_parts (part, slot, name, position, model, model_bytes) values ('crown', 'head', 'Corona', 999, 'crown-0123456789ab.glb', 1) $$,
   '42501', null, 'nor adds a part');

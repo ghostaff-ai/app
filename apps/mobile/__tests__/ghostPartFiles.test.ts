@@ -62,10 +62,12 @@ describe('the worn parts as downloaded', () => {
     expect(round(box.max)).toEqual([0.267, 0.612, 0.272]);
   });
 
-  it('each sit on the base ghost, no higher than a hat above its 1-unit height', async () => {
+  // A tall hat is a quarter of the ghost: the party hat's tip is at 1.24. GhostViewer's frame shows up to about 1.6 of
+  // a 1-unit ghost (at its closest, the onboarding's zoom 1.1), so 1.3 still keeps every part in view.
+  it('each sit on the base ghost, no higher than a tall hat above its 1-unit height', async () => {
     for (const f of files) {
       const box = await modelSpaceBox(f);
-      expect([f, box.min.y >= 0 && box.max.y <= 1.2 && box.max.x - box.min.x > 0.05]).toEqual([f, true]);
+      expect([f, box.min.y >= 0 && box.max.y <= 1.3 && box.max.x - box.min.x > 0.05]).toEqual([f, true]);
     }
   });
 });

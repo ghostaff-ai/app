@@ -180,14 +180,37 @@ Every worn part of the creator goes through the same steps, in one command
 rclone copy drive-ghostaff:ghosts/2-tripo ~/.cache/ghostaff-tripo   # Tripo's originals, once
 design/blender/creator.sh <out dir>                                  # about 15 minutes
 FROM=bake design/blender/creator.sh <out dir>                        # again from the bake, assemblies kept
+ONLY=<part> PREV=<earlier out dir> design/blender/creator.sh <out dir>  # one part again, 2-3 minutes
+design/blender/preview.sh <part> <out dir> [spec.py]                 # one part to look at, under a minute
 ```
+
+**Faster tries** (Álvaro, 2026-12-21: «is there a way to iterate faster»). Two ways
+short of the full run:
+
+- `preview.sh` fits one part on a lighter ghost with no bake (it keeps Tripo's own
+  picture, so it looks a little less finished) and writes `<out>/parts/<part>.glb` in
+  the creator's frame and form, `<out>/views/<part>.png` and its zone check. A
+  `spec.py` with `PROPS = [<a line as in AGENTS['creator']>]` tries other numbers
+  without touching `assemble.py`; the line that wins goes into `assemble.py`.
+- `ONLY=<part> PREV=<earlier out dir>` runs `creator.sh` for one part: fitted, cut,
+  baked and split as in the full run, every other file copied from `PREV`, the body
+  and arms not baked again (`light_agent.py` takes `PREV`'s light body,
+  `LIGHT_BASE`), and only that part's views and pairs drawn. Its `<out>` is a whole
+  out dir, so it can be the next one's `PREV`. Run the full `creator.sh` before
+  shipping: a change to the ghost or to a shared function needs every part again.
+
+`design/blender/page_part.py <page dir> <part> <glb> [--label …] [--add]` puts a
+part's glb on the creator review page (a Claude artifact: `index.html`,
+`versions.json` and `m/<key>.js`) as its version, or `--add` beside the others for
+Álvaro to compare, and prints the files to publish and the ones to remove.
 
 It fits every part of `AGENTS['creator']` (in `assemble.py`) on the detailed
 ghost and on a light one, cuts and bakes the light pieces (`light_agent.py`),
 writes each part alone (`split_parts.py`: `<out>/parts/<part>.glb`, `base.glb`
 is the body with its arm nodes), a picture of each on the ghost from four
 sides (`part_views.py`: `<out>/views/<part>.png`) and one of every two parts
-that can be worn together (`combos.py`: `<out>/pairs/`). Last, `letters.py` writes the letters the agent's
+that can be worn together (`combos.py`: `<out>/pairs/`), and checks every part
+stays in its slot's space (`zones.py`, below). Last, `letters.py` writes the letters the agent's
 name is written in on the badge and the pocket (`<out>/parts/letters.glb`, one flat mesh per character
 of Rubik Bold, the app's font) and `name-tags.json`: each letter's advance and ink as Blender lays text
 out, and the two spots, measured from `badge.glb`'s card and `pocket.glb`'s plate (the pocket's turn
@@ -210,7 +233,7 @@ model»). The `add-ghost-part` skill walks an agent through it when Álvaro says
 need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts/`.
 
 1. **Ideas** (`design/parts/ideas.json`): one entry per idea, with its slot
-   (head, neck, body), its name in the app, the object described for the image
+   (head or body; the neck is the body's since 2026-12-21), its name in the app, the object described for the image
    model, who it suits, how it goes on (below) and a status: `suggested`,
    `picked`, `3d`, `in-app` or `dropped`. Álvaro's own idea is added by hand
    (`"from": "alvaro"`). For more ideas from the machine,
@@ -241,31 +264,42 @@ need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts
    renders it from the front; if it doesn't face front standing up, add its turn to `FIX`.
 6. **One line in `AGENTS['creator']`** (`assemble.py`), with the way it goes on,
    starting from the part most like it:
-   - `wear`: wraps the body (`hug` gap, `smooth`), a collar, scarf or jacket; `tie`
-     for something hanging from it, `sleeves` for a jacket's. Bow tie, lei, pearls,
-     bandana, waistcoat, hoodie, cape, apron, tool belt, sash, lab coat;
+   - `wear`: wraps the body (`hug` gap, `smooth`, `depth` to thin a thick slab), a
+     collar, scarf or jacket; `tie` for something hanging from it, `sleeves` for a
+     jacket's, `armholes` for one without sleeves (a waistcoat: Tripo's armhole,
+     cut high for a person, moved onto the ghost's arm and drawn in round it, so
+     the shoulder stays closed; `fit_armholes`), `despike` to settle
+     points of Tripo's cloth that stand off the body beyond their neighbours. Lei, pearls, bandana, waistcoat, hoodie, cape, apron, tool belt, sash,
+     lab coat;
    - `cap`: sits on the crown (beret): visor, crown, hard hat, caps, top hat;
-     `perch`: rests on the head (bun): party hat;
+     `perch`: rests on the head (bun, party hat);
      `ears`: headphones, each cup placed (`cups`) and the band rebuilt round the
      head: the headset;
-   - `put`: placed at a point on the front, pushed out of the body (pocket). Things
-     hanging on a cord (medal, camera, whistle, glasses) go on this way for now,
-     Tripo's cord cut off with `keep_below`;
+   - `put`: placed at a point on the front, pushed out of the body (pocket, bow
+     tie). Things hanging on a cord (camera, medal, whistle) get a strap round the
+     neck in the badge's strap look (`strap`: its height round the back), leaving
+     from the two stubs `keep_below` leaves of Tripo's cord, and stand off the chest
+     by `gap`, clear of a waistcoat;
    - `lanyard`: only the badge, made anew with a strap round the body in Tripo's
-     look (`badge_look.py`, which `creator.sh` runs once into `<originals>/badge-look/`).
-     A strap for any hanging thing would generalise it;
+     look (`badge_look.py`, which `creator.sh` runs once into `<originals>/badge-look/`);
    - `place`: the 16 numbers the creator page saves when it is moved by hand.
+   Any of them can first cut off what can't be worn (`trim`): `keep_below` a
+   cord, `keep_above` a hat's chin elastic, `keep_front` a band round the back.
    A backpack or cape sits on the back: `wear` with its `top` and `fit`, checked
    from behind in `views/`.
 7. **How light**: its triangles and texture in `light_agent.py`'s `TRIS`; thin
    things (a card, a brim) in `CUT_ONLY`, which keeps Tripo's own picture instead
    of baking; wraps that smear when baked in `NO_SHELL`.
 8. **Its slot for the checks**: until its row is in `public.ghost_parts`, give it
-   to the run, `PART_SLOTS=<id>=<slot>` (`combos.py` stops on a part with no slot).
+   to the run, `PART_SLOTS=<id>=<slot>` (`slots.py`; `combos.py` and `zones.py` stop
+   on a part with no slot). Try it first with `preview.sh` (a minute), then
+   `ONLY=<id> PREV=<last out>` (2-3 minutes), and the full run last.
 9. **Run `PART_SLOTS=<id>=<slot> design/blender/creator.sh <out>`, look at
    `views/<id>.png` and every `pairs/*<id>*.png`** (every two parts that can be worn
-   together), and on the creator page if it needs moving by hand. Put the pictures
-   in front of Álvaro, the bad ones too, with your pick.
+   together), and on the creator page if it needs moving by hand. The run fails if
+   the part leaves its slot's space (`logs/zones.log`, «Each slot's space» below):
+   change the part, never the zones to fit it. Put the pictures in front of
+   Álvaro, the bad ones too, with your pick.
 10. **Into the app, with no new build** (2026-12-20): the parts are downloaded,
     not bundled, so the app doesn't grow with them.
     `bash scripts/ghost-parts.sh squeeze <out>/parts/<part>.glb` squeezes it for phones
@@ -294,6 +328,24 @@ need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts
 
 **Size**: parts are downloaded, not bundled (step 10), so new ones don't grow the
 app: a squeezed part is 0.13-0.7 MB, fetched only when a ghost wears it.
+
+## Each slot's space (2026-12-21)
+
+Two slots, head and body (Álvaro, 2026-12-21: «the neck is also the body»; a third,
+the neck, lived two days and made the limits between three spaces fiddly: the cape's
+knot filled the neck). One part per slot is worn at once, so any head part must go
+with any body part, and they meet at the neck. `zones.py` measures every part
+against its slot's space; `creator.sh` and `preview.sh` run it on every part and
+stop above `TOLERANCE`:
+
+- **head**: above the top of the neck (`NECK_TOP`, z 0.64 on a ghost 1 tall, just
+  above every collar). At most 2% of a head part may reach below it.
+- **body**: below it: the neck, the chest and the back. At most 1% of a body part
+  may reach above it.
+
+`blender -b -P design/blender/zones.py -- <out>/parts --picture <png>` draws the two
+spaces on the ghost (head blue, body green). A part over its tolerance is changed,
+never the zones to fit it.
 
 ## Light copies by rebuilding or cutting, measured (2026-12-17)
 

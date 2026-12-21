@@ -29,6 +29,8 @@ ARM_TRIS = int(os.environ.get('ASSEMBLE_ARM_TRIS', 15000))
 PROP_TRIS = int(os.environ.get('ASSEMBLE_PROP_TRIS', 30000))
 # per object, over PROP_TRIS: ASSEMBLE_PROP_TRIS_EACH=jacket:12000,scarf:8000
 PROP_TRIS_EACH = {k: int(v) for k, v in (kv.split(':') for kv in filter(None, os.environ.get('ASSEMBLE_PROP_TRIS_EACH', '').split(',')))}
+# Only these parts, e.g. ASSEMBLE_ONLY=cape: creator.sh's one-part rebuild (ONLY=cape)
+ONLY = set(filter(None, os.environ.get('ASSEMBLE_ONLY', '').split(',')))
 
 # Tripo's single-object exports look along +X; the segmented base looks along -Y.
 TURN = Matrix.Rotation(-math.pi / 2, 4, 'Z')
@@ -41,6 +43,10 @@ FIX = {
     'bun': (90, 0, 0),
     'calculator': (180, 0, 0),
     'clipboard': (180, 0, 0),
+    # Tripo tipped it back, its opening toward the camera
+    'party-hat': (45, 0, 0),
+    # drawn from behind: its clasps and drape face the camera
+    'cape-back': (0, 0, 180),
 }
 
 # Each agent: arm poses (raise, forward) in degrees for arm_L, arm_R, and its
@@ -117,6 +123,26 @@ AGENTS = {
             # and a jacket
             ('lanyard', 'badge', {'size': 0.13, 'card': 0.42, 'ring': 0.60}),
             ('put', 'pocket', {'size': 0.2, 'at': (0.17, None, 0.36), 'turn': (0, 0, 24)}),
+            # 2026-12-21, Álvaro's first picks from the parts review page.
+            # A small cone on the crown, its chin elastic cut off
+            ('perch', 'party-hat', {'size': 0.28, 'toward': (0.15, 0.0, 1.0), 'sink': 0.12, 'lean': 0.6, 'keep_above': 0.8}),
+            # the bow alone at the collar: Tripo's band round the back, cut off,
+            # would make the bow far too big if fitted to the ghost's width. Lower
+            # than first put (0.56), where a collar's bow sits (Álvaro, 2026-12-21)
+            ('put', 'bow-tie', {'size': 0.19, 'at': (0, None, 0.50), 'turn': (0, 0, 0), 'keep_front': 0.2}),
+            # as the jacket, shorter and thinned (a thick slab, its top stood off the back)
+            ('wear', 'waistcoat', {'top': 0.6, 'fit': 1.0, 'sz': 0.62, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'hem': 'lift', 'depth': 0.3,
+                                        # Tripo's armhole moved onto the arm, the shoulder closed (fit_armholes),
+                                        # the sharp points beside the arms settled (despike)
+                                        'armholes': {'fit': 0.1, 'snug': 0.004}, 'despike': 0.004}),
+            # tied at the neck with its knot in front, hanging down the back to above
+            # the hem: as first fitted, which Álvaro liked best once the neck became
+            # part of the body slot (2026-12-21); a little shorter than then, its hem
+            # above the ground (0.78 reached 8 mm below it)
+            ('wear', 'cape', {'top': 0.62, 'fit': 0.95, 'sz': 0.765, 'ring': 0.2, 'hug': 0.008, 'smooth': 3, 'hem': 'lift', 'depth': 0.6}),
+            # on a strap round the neck like the badge's: Tripo's loop cut off,
+            # the strap leaving from what is left of it
+            ('put', 'camera', {'size': 0.16, 'at': (-0.02, None, 0.44), 'turn': (0, 0, 0), 'keep_below': 0.5, 'keep_within': 0.82, 'gap': 0.025, 'strap': 0.6, 'strap_width': 0.016, 'lug': 0.008, 'strap_reach': 0.8}),
         ],
     },
     # Other tries of the creator's parts, for Álvaro to compare on the page
@@ -320,6 +346,76 @@ def push_out(o, body, gap=0.006, skip=None):
     return moved
 
 
+def lift(o, body, gap=0.006, below=HEM, rounds=4, nth=90, nt=30):
+    """Lift a thin wrap off the body's hem bumps whole: `push_out` moves points
+    one by one, so on a thin part (`depth`) the inner face went out past the
+    outer and showed as dark specks, and on the cape the body came through
+    (2026-12-21). Here every point below `below` moves out from the body's axis
+    by the most any point at its height and angle needs, inner and outer faces
+    together."""
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    M = o.matrix_world
+    Mi = M.inverted()
+    co = np.array([(M @ v.co)[:] for v in o.data.vertices])
+    cx, cy, _ = body_axis(body, 0.3)
+    low = co[:, 2] < below
+    if not low.any():
+        return 0
+    z0, z1 = co[low, 2].min(), below
+    w = sm_array(below, below - 0.04, co[:, 2])   # none at `below`, full 4 cm under it
+    moved = 0
+    for _ in range(rounds):
+        need = np.zeros(len(co))
+        for i in np.flatnonzero(low):
+            q = Vector(co[i])
+            hit, n, _, _ = tree.find_nearest(q)
+            # only the body's outer skin facing away from its axis counts: the
+            # full-detail ghost has faces inside it (where the arms were cut
+            # off), and pushing away from those threw the waistcoat out in spikes
+            out = Vector((co[i][0] - cx, co[i][1] - cy, 0))
+            if hit is not None and out.length > 1e-6 and n.dot(out.normalized()) > 0.3:
+                need[i] = min(0.03, max(0.0, gap - (q - hit).dot(n)))
+        if need.max() < 1e-4:
+            break
+        th = np.arctan2(co[:, 1] - cy, co[:, 0] - cx)
+        tf = (co[:, 2] - z0) / (z1 - z0 + 1e-9) * nt
+        hf = (th + np.pi) / (2 * np.pi) * nth
+        ti = np.clip(tf.astype(int), 0, nt - 1)
+        hi = hf.astype(int) % nth
+        grid = np.zeros((nt, nth))
+        np.maximum.at(grid, (ti[low], hi[low]), need[low] * 1.3)
+        # each bin takes its neighbours' most too, then the whole is blurred and
+        # read between bin centres: moved bin by bin, a dense part showed steps
+        for _ in range(2):
+            g = grid.copy()
+            for di in (-1, 0, 1):
+                for dj in (-1, 0, 1):
+                    g = np.maximum(g, np.roll(np.roll(grid, dj, 1), di, 0))
+            grid = g
+        for _ in range(2):
+            grid = (grid + np.roll(grid, 1, 1) + np.roll(grid, -1, 1) +
+                    np.vstack([grid[:1], grid[:-1]]) + np.vstack([grid[1:], grid[-1:]])) / 5
+        tf = np.clip(tf - 0.5, 0, nt - 1)
+        hf = hf - 0.5
+        i0 = np.minimum(np.floor(tf).astype(int), nt - 2)
+        j0 = np.floor(hf).astype(int)
+        u, v = tf - i0, hf - j0
+        j0, j1 = j0 % nth, (j0 + 1) % nth
+        g = ((1 - u) * ((1 - v) * grid[i0, j0] + v * grid[i0, j1]) +
+             u * ((1 - v) * grid[i0 + 1, j0] + v * grid[i0 + 1, j1]))
+        d = g * w * low
+        r = np.hypot(co[:, 0] - cx, co[:, 1] - cy)
+        k = (r + d) / np.maximum(r, 1e-6)
+        co[:, 0] = cx + (co[:, 0] - cx) * k
+        co[:, 1] = cy + (co[:, 1] - cy) * k
+        moved = max(moved, int((d > 0).sum()))
+    for v, q in zip(o.data.vertices, co):
+        v.co = Mi @ Vector(q)
+    o.data.update()
+    return moved
+
+
 def wear(o, body, top, fit, sz=1.0, ringfrac=0.18, height=None):
     """Fit a ring-shaped thing (collar, scarf, lanyard, jacket) round the body:
     its top at height `top`, its ring a little wider than the body there."""
@@ -344,12 +440,14 @@ def sm_array(a, b, x):
     return t * t * (3 - 2 * t)
 
 
-def hug(o, body, centre, axis, gap=0.006, keep=1.0, smooth=2, nth=72, nt=40):
+def hug(o, body, centre, axis, gap=0.006, keep=1.0, smooth=2, nth=72, nt=40, depth=1.0):
     """Wrap a worn part round the body. In cylinder coordinates about the line
     through `centre` along `axis`, every point keeps its angle, its height and
     its depth within the part, and the part's inner face moves onto the body's
     surface plus `gap`. `keep` (a number, or a function of the points) says how
-    much each point follows: 0 leaves it where it is."""
+    much each point follows: 0 leaves it where it is. `depth` thins the part:
+    Tripo's waistcoat is a thick slab whose top edge stood off the back like a
+    shelf (2026-12-21)."""
     from mathutils.bvhtree import BVHTree
     tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
     c = np.array(centre, float)
@@ -414,13 +512,37 @@ def hug(o, body, centre, axis, gap=0.006, keep=1.0, smooth=2, nth=72, nt=40):
     j0 = np.floor(hf).astype(int)
     u, v = tf - i0, hf - j0
     j0, j1 = j0 % nth, (j0 + 1) % nth
-    move = ((1 - u) * ((1 - v) * shift[i0, j0] + v * shift[i0, j1]) +
-            u * ((1 - v) * shift[i0 + 1, j0] + v * shift[i0 + 1, j1]))
+    at = lambda g: ((1 - u) * ((1 - v) * g[i0, j0] + v * g[i0, j1]) +
+                    u * ((1 - v) * g[i0 + 1, j0] + v * g[i0 + 1, j1]))
+    move = at(shift)
     k = keep(co) if callable(keep) else keep
-    nr = np.maximum(r + move * k, 1e-4)
+    thin = (1 - depth) * np.maximum(r - at(inner), 0)
+    nr = np.maximum(r + (move - thin) * k, 1e-4)
     co = c + ax * t[:, None] + (np.cos(th) * nr)[:, None] * e1 + (np.sin(th) * nr)[:, None] * e2
     me.vertices.foreach_set('co', co.ravel())
     me.update()
+
+
+def cut_out(p):
+    """Cut the faces `trim` marked: those whose middle, where the part was before it
+    was fitted, is inside its `cut_out` box. Returns how many."""
+    own = p.data.attributes['own']
+    pts = np.zeros(len(p.data.vertices) * 3)
+    own.data.foreach_get('vector', pts)
+    pts = pts.reshape(-1, 3)
+    box = np.array(list(p['cut_out']))
+    lo, hi = box[0::2], box[1::2]
+    b = bmesh.new()
+    b.from_mesh(p.data)
+    gone = [f for f in b.faces if np.all((lo <= (c := pts[[v.index for v in f.verts]].mean(0))) & (c <= hi))]
+    bmesh.ops.delete(b, geom=gone, context='FACES')
+    bmesh.ops.delete(b, geom=[v for v in b.verts if not v.link_faces], context='VERTS')
+    b.to_mesh(p.data)
+    b.free()
+    p.data.attributes.remove(p.data.attributes['own'])
+    del p['cut_out']
+    p.data.update()
+    return len(gone)
 
 
 def untie(o, body, below, length):
@@ -558,7 +680,6 @@ def lanyard(o, body, size, card_z, ring_z, look, gap=0.004, width=0.024, thick=0
     other parts). A card holder `size` wide hangs on the front of the chest,
     its centre at `card_z`, a metal clip at its top. Its strap goes from the
     clip up the chest and round the back at `ring_z`, lying on the body."""
-    from mathutils.bvhtree import BVHTree
     mats = [image_material('badge-holder', os.path.join(look, 'holder.png'), 0.1, 0.2),
             image_material('badge-clip', os.path.join(look, 'clip.png'), 0.8, 0.3),
             image_material('badge-strap', os.path.join(look, 'strap.png'), 0.1, 0.35)]
@@ -590,32 +711,66 @@ def lanyard(o, body, size, card_z, ring_z, look, gap=0.004, width=0.024, thick=0
     bmesh.ops.recalc_face_normals(b, faces=faces)
     picture(faces, cw, ch, (0, top + 0.002), (0.5, 0.5))
     clip = Vector((0.0, y_back - 0.0035, top + 0.002 + ch / 2 - 0.002))
-    # the strap's path round the body
+    # the strap comes down into the clip, each side to its own edge
+    strap = strap_faces(b, uv, body, (clip - Vector((0.006, 0, 0)), clip + Vector((0.006, 0, 0))), ring_z, 2,
+                        gap, width, thick)
+    bmesh.ops.recalc_face_normals(b, faces=strap)
+    b.to_mesh(o.data)
+    b.free()
+    o.data.update()
+    print('lanyard card at', round(card_z, 3), size, 'wide; clip', [round(x, 3) for x in clip], 'ring', ring_z)
+
+
+def strap_faces(b, uv, body, ends, ring_z, mat, gap=0.004, width=0.024, thick=0.003, split=False, reach=0.3):
+    """A strap round the body, added to bmesh `b`: from `ends[0]` (on the ghost's
+    right, -x) up the chest, round the back at height `ring_z`, lying on the body,
+    and down to `ends[1]`, in strap.png's look (material `mat`). Ends close
+    together (a badge's clip) are joined through the middle; `split` ends far
+    apart (a camera's two lugs) are two straps meeting at the back."""
+    from mathutils.bvhtree import BVHTree
     tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
     allv = np.array([v.co[:] for v in body.data.vertices])
     n = 481
     P, Nr = [], []
     for j in range(n):
         phi = math.pi * (2 * j / (n - 1) - 1)   # round the body, 0 at the front
-        z = clip.z + (ring_z - clip.z) * sm(0.0, 1.2, abs(phi))
+        end = ends[1] if phi >= 0 else ends[0]
+        z = end.z + (ring_z - end.z) * sm(0.0, 1.2, abs(phi))
         a_ = allv[np.abs(allv[:, 2] - z) < 0.012]
         c = Vector(((a_[:, 0].min() + a_[:, 0].max()) / 2, (a_[:, 1].min() + a_[:, 1].max()) / 2, z))
         d = Vector((math.sin(phi), -math.cos(phi), 0))
         hit = tree.ray_cast(c + d, -d)[0]
         r = (hit - c).length if hit else 0.3
-        # near the clip the strap leaves the body and comes down into the clip, each side to its own edge
-        end = clip + Vector((math.copysign(0.006, phi), 0, 0))
-        P.append((c + d * (r + gap + thick / 2)).lerp(end, 1 - sm(0.0, 0.3, abs(phi))))
+        # near the ends the strap leaves the body and comes down into them
+        P.append((c + d * (r + gap + thick / 2)).lerp(end, 1 - sm(0.0, reach, abs(phi))))
         Nr.append(d)
+    fixed = {0, n - 1}
+    if split:   # the two halves end exactly at their ends, and are smoothed apart
+        k = next(j for j in range(n) if math.pi * (2 * j / (n - 1) - 1) >= 0)
+        P[k - 1], P[k] = ends[0].copy(), ends[1].copy()
+        fixed |= {k - 1, k}
     # smoothed a few times so its curve is even where the body's outline is not
     for _ in range(6):
-        P = [P[0]] + [(P[j - 1] + P[j] * 2 + P[j + 1]) / 4 for j in range(1, n - 1)] + [P[-1]]
-    ring = [(math.cos(2 * math.pi * k / 10), math.sin(2 * math.pi * k / 10)) for k in range(10)]
+        P = [P[j] if j in fixed else (P[j - 1] + P[j] * 2 + P[j + 1]) / 4 for j in range(n)]
+    ring = [(math.cos(2 * math.pi * k_ / 10), math.sin(2 * math.pi * k_ / 10)) for k_ in range(10)]
     rings = []
     for j in range(n):
-        t = (P[min(n - 1, j + 1)] - P[max(0, j - 1)]).normalized()
+        lo, hi = max(0, j - 1), min(n - 1, j + 1)
+        if split and j == k - 1:
+            hi = j
+        if split and j == k:
+            lo = j
+        t = (P[hi] - P[lo]).normalized()
         w = Nr[j].cross(t).normalized()
-        w = w if w.z >= 0 else -w
+        # the strap's width keeps its side from one step to the next, so it
+        # turns smoothly where it twists, never flips over in one step: a
+        # camera's strap looked broken where it came down into its rings
+        # (Álvaro, 2026-12-21: «rotate it but never break the continuity»)
+        if j == 0:
+            w = w if w.z >= 0 else -w
+        elif w.dot(prev_w) < 0:
+            w = -w
+        prev_w = w
         nn = t.cross(w).normalized()
         rings.append([b.verts.new(P[j] + w * cx * width / 2 + nn * cz * thick / 2) for cx, cz in ring])
     # along the strap the picture repeats every `tile`, stretched three times
@@ -627,18 +782,102 @@ def lanyard(o, body, size, card_z, ring_z, look, gap=0.004, width=0.024, thick=0
         s_.append(s_[-1] + (P[j] - P[j - 1]).length)
     strap = []
     for j in range(n - 1):
-        for k in range(10):
-            f = b.faces.new((rings[j][k], rings[j][(k + 1) % 10], rings[j + 1][(k + 1) % 10], rings[j + 1][k]))
-            f.material_index = 2
+        if split and j == k - 1:
+            continue
+        for k_ in range(10):
+            f = b.faces.new((rings[j][k_], rings[j][(k_ + 1) % 10], rings[j + 1][(k_ + 1) % 10], rings[j + 1][k_]))
+            f.material_index = mat
             f.smooth = True
             strap.append(f)
-            for l, (jj, kk) in zip(f.loops, ((j, k), (j, k + 1), (j + 1, k + 1), (j + 1, k))):
+            for l, (jj, kk) in zip(f.loops, ((j, k_), (j, k_ + 1), (j + 1, k_ + 1), (j + 1, k_))):
                 l[uv].uv = (s_[jj] / tile, (ring[kk % 10][0] + 1) / 2)
-    bmesh.ops.recalc_face_normals(b, faces=strap)
-    b.to_mesh(o.data)
+    return strap
+
+
+def trim(p, o):
+    """Drop what a part keeps from Tripo but can't wear, as fractions of its
+    size: `keep_below` a badge's card without its strap, or a camera without
+    its loop (and `keep_within` its width, without the loop's ends down its
+    sides); `keep_above` a party hat without its chin elastic; `keep_front`
+    a bow without the band round the back; `keep_back` a cape without the
+    front Tripo closed it with. Then sized back to 1. For `cut_out`,
+    a box ((x0, x1), (y0, y1), (z0, z1)) in the part's own frame as it is here
+    (each side -0.5 to 0.5, front at -y; a cape's knot), each point's place here
+    is kept, and `cut_out` cuts once the part is fitted: cut now, the part would
+    be fitted to a different width."""
+    cuts = [(2, 1, o['keep_below']) if 'keep_below' in o else None,
+            (2, -1, o['keep_above']) if 'keep_above' in o else None,
+            (1, 1, o['keep_front']) if 'keep_front' in o else None,
+            (1, -1, o['keep_back']) if 'keep_back' in o else None]
+    cuts = [c for c in cuts if c]
+    if 'cut_out' in o:
+        own = p.data.attributes.new('own', 'FLOAT_VECTOR', 'POINT')
+        own.data.foreach_set('vector', [c for v in p.data.vertices for c in v.co])
+        p['cut_out'] = [x for side in o['cut_out'] for x in side]
+    if not cuts and 'keep_within' not in o:
+        return
+    b = bmesh.new()
+    b.from_mesh(p.data)
+    if 'keep_within' in o:
+        # `keep_within`: only the middle of its width, as a fraction of it: a
+        # camera without the ends of its loop coming down its sides
+        xs = [v.co.x for v in b.verts]
+        mid, half = (min(xs) + max(xs)) / 2, (max(xs) - min(xs)) / 2
+        bmesh.ops.delete(b, geom=[f for f in b.faces if abs(f.calc_center_median().x - mid) > o['keep_within'] * half], context='FACES')
+    for axis, sign, frac in cuts:
+        cs = [v.co[axis] for v in b.verts]
+        lo, hi = min(cs), max(cs)
+        at = lo + frac * (hi - lo) if sign > 0 else hi - frac * (hi - lo)
+        bmesh.ops.delete(b, geom=[f for f in b.faces if sign * (f.calc_center_median()[axis] - at) > 0], context='FACES')
+    b.to_mesh(p.data)
     b.free()
-    o.data.update()
-    print('lanyard card at', round(card_z, 3), size, 'wide; clip', [round(x, 3) for x in clip], 'ring', ring_z)
+    lo, hi = bounds([p])
+    p.data.transform(Matrix.Scale(1 / max(hi - lo), 4) @ Matrix.Translation(-(lo + hi) / 2))
+
+
+def hang(p, body, ring_z, look, width=0.024, lug=0.0, reach=0.3):
+    """A strap for a thing hanging on the chest (a camera), in the badge's
+    strap look: from the tops of the two stubs `trim` left of Tripo's loop,
+    up the chest and round the back at `ring_z`."""
+    p.data.transform(p.matrix_world)
+    p.matrix_world = Matrix()
+    co = np.array([v.co[:] for v in p.data.vertices])
+    cx, cy = (co[:, 0].min() + co[:, 0].max()) / 2, (co[:, 1].min() + co[:, 1].max()) / 2
+    w = co[:, 0].max() - co[:, 0].min()
+    ends = []
+    for side in (-1, 1):
+        # each stub's own top: on a cut copy the two stop at different heights
+        q = co[side * (co[:, 0] - cx) > 0.3 * w]
+        q = q[q[:, 2] > q[:, 2].max() - 0.02 * w]
+        ends.append(Vector((q[:, 0].mean(), cy, q[:, 2].max() - 0.004)))
+    p.data.materials.append(image_material(p.name + '-strap', os.path.join(look, 'strap.png'), 0.1, 0.35))
+    b = bmesh.new()
+    b.from_mesh(p.data)
+    uv = b.loops.layers.uv.active or b.loops.layers.uv.new('UVMap')
+    if lug:
+        # `lug`: a small metal ring on each top corner, the strap's end through
+        # it, as on a real camera, instead of growing out of the cut loop
+        p.data.materials.append(image_material(p.name + '-lug', os.path.join(look, 'clip.png'), 0.8, 0.3))
+        for i, e in enumerate(ends):
+            ring_c = e + Vector((0, 0, lug * 0.6))
+            rr = lug * 0.28
+            tube = []
+            for k_ in range(16):
+                a = 2 * math.pi * k_ / 16
+                rad = Vector((0, math.cos(a), math.sin(a)))
+                tube.append([b.verts.new(ring_c + rad * (lug + rr * math.cos(2 * math.pi * m / 8)) + Vector((rr * math.sin(2 * math.pi * m / 8), 0, 0))) for m in range(8)])
+            for k_ in range(16):
+                for m in range(8):
+                    f = b.faces.new((tube[k_][m], tube[k_][(m + 1) % 8], tube[(k_ + 1) % 16][(m + 1) % 8], tube[(k_ + 1) % 16][m]))
+                    f.material_index = len(p.data.materials) - 1
+                    f.smooth = True
+            ends[i] = ring_c + Vector((0, 0, lug))
+    faces = strap_faces(b, uv, body, ends, ring_z, len(p.data.materials) - (2 if lug else 1), width=width, split=True, reach=reach)
+    bmesh.ops.recalc_face_normals(b, faces=faces)
+    b.to_mesh(p.data)
+    b.free()
+    p.data.update()
+    print('hang', p.name, 'ends', [[round(x, 3) for x in e] for e in ends], 'ring', ring_z)
 
 
 def cap(o, body, size, at, bottom, turn, spin):
@@ -960,6 +1199,258 @@ def round_band(o, shrink, rise=0.0, hug=0.0):
     print('band', 'leaves the cups at', round(za, 3), 'arch', round(A, 3), 'wide', round(B, 3), 'tall')
 
 
+def fit_armholes(p, g, width, snug, contact, nbin=72, cell=0.01):
+    """Tripo's armhole, cut high for a person's arm, moved and shrunk onto the
+    ghost's (Álvaro, 2026-12-21: «the shoulder is open, it should be closed, and
+    the hole should be more into the arm»). On the body's surface unrolled (arc
+    length round the axis, and height): the hole is the largest patch the cloth
+    encloses near the arm; the cloth within `width` of its edge is drawn so the edge
+    lands `snug` outside the arm's footprint (where the arm is within `contact`
+    of the skin: its root and the length that lies along the body), and cloth
+    that lay over the arm is pushed off it. Each point keeps its distance from
+    the skin. Hole and arm are measured from one middle inside both, so each ray
+    from it is a plain stretch or squeeze and the cloth never folds over itself."""
+    from mathutils.bvhtree import BVHTree
+    from collections import deque
+    body = g['body']
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    cx, cy, _ = body_axis(body, 0.45)
+
+    def skin(t, z):
+        d = Vector((math.cos(t), math.sin(t), 0))
+        hit = tree.ray_cast(Vector((cx, cy, z)) + d * 2, -d, 2)
+        return 2 - hit[3] if hit[0] is not None else None
+
+    M, Mi = p.matrix_world, p.matrix_world.inverted()
+    co = np.array([(M @ v.co)[:] for v in p.data.vertices])
+    th = np.arctan2(co[:, 1] - cy, co[:, 0] - cx)
+    r = np.hypot(co[:, 0] - cx, co[:, 1] - cy)
+    r0 = float(np.median(r))
+    ang = lambda V: (np.arctan2(V[:, 1], V[:, 0]) + np.pi) / (2 * np.pi) * nbin
+    moved = 0
+    for side in ('arm_L', 'arm_R'):
+        arm = g[side]
+        ac = np.array([(arm.matrix_world @ v.co)[:] for v in arm.data.vertices])
+        ath = np.arctan2(ac[:, 1] - cy, ac[:, 0] - cx)
+        ar = np.hypot(ac[:, 0] - cx, ac[:, 1] - cy)
+        sk = np.array([skin(t, z) or np.nan for t, z in zip(ath, ac[:, 2])])
+        foot = np.abs(ar - sk) < contact
+        if foot.sum() < 10:
+            continue
+        t0 = math.atan2(np.sin(ath[foot]).mean(), np.cos(ath[foot]).mean())
+        unroll = lambda t, z: np.stack([((t - t0 + np.pi) % (2 * np.pi) - np.pi) * r0, z], 1)
+        F = unroll(ath[foot], ac[foot, 2])
+        c = F.mean(0)
+        P = unroll(th, co[:, 2])
+        # the hole: empty cells of a grid round the arm that the cloth encloses
+        n = int(0.6 / cell)
+        lo = c - 0.3
+        ij = np.floor((P - lo) / cell).astype(int)
+        inwin = (ij >= 0).all(1) & (ij < n).all(1)
+        full = np.zeros((n, n), bool)
+        full[ij[inwin, 0], ij[inwin, 1]] = True
+        full = full | np.roll(full, 1, 0) | np.roll(full, -1, 0) | np.roll(full, 1, 1) | np.roll(full, -1, 1)
+        seen = np.zeros_like(full)
+        best = None
+        for i0 in range(n):
+            for j0 in range(n):
+                if full[i0, j0] or seen[i0, j0]:
+                    continue
+                comp, edge, q = [], False, deque([(i0, j0)])
+                seen[i0, j0] = True
+                while q:
+                    i, j = q.popleft()
+                    comp.append((i, j))
+                    edge |= i in (0, n - 1) or j in (0, n - 1)
+                    for a, b in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+                        if 0 <= a < n and 0 <= b < n and not full[a, b] and not seen[a, b]:
+                            seen[a, b] = True
+                            q.append((a, b))
+                # the largest enclosed one: the rest are gaps between the cloth's points
+                if not edge and (best is None or len(comp) > best[2]):
+                    best = (lo + (np.array(comp) + 0.5) * cell, lo + (np.array(comp).mean(0) + 0.5) * cell, len(comp))
+        if best is None:
+            print('fit armholes: no hole near', side)
+            continue
+        h = best[1]
+        # One middle for the hole and the arm both, inside each: the point of the
+        # hole nearest the arm's middle that is clear of the cloth. Measured from
+        # two middles (the hole's and the arm's, which sits at the hole's lower
+        # edge), the cloth under the hole was pushed down over itself in pleats
+        # that showed as spikes round the arm (Álvaro, 2026-12-21: «a few spikes
+        # next to the arms … more straight and smooth»).
+        cells = best[0]
+        near = np.hypot(*(P - h).T) < 0.3
+        clear = np.array([np.hypot(*(P[near] - q).T).min() for q in cells])
+        ok = clear >= min(0.02, clear.max() * 0.5)
+        o_ = cells[ok][np.argmin(np.hypot(*(cells[ok] - c).T))]
+        C = P - o_
+        d = np.hypot(C[:, 0], C[:, 1])
+        bins = ang(C).astype(int) % nbin
+        near = d < 0.3
+        rh = np.full(nbin, np.inf)
+        np.minimum.at(rh, bins[near], d[near])
+        ro = np.zeros(nbin)   # the cloth's far edge (the waistcoat's top, above the hole)
+        np.maximum.at(ro, bins[near], d[near])
+        # the footprint's reach from that middle, in each direction
+        Fc = F - o_
+        ra = np.zeros(nbin)
+        np.maximum.at(ra, ang(Fc).astype(int) % nbin, np.hypot(Fc[:, 0], Fc[:, 1]))
+        for _ in range(3):   # neighbours agree, so the edge stays smooth
+            ra = np.maximum(ra, (np.roll(ra, 1) + np.roll(ra, -1)) / 2)
+            rh = np.minimum(rh, np.maximum(np.roll(rh, 1), np.roll(rh, -1)))
+        for k in range(6):   # the arm's edge smoothed more: it is the line people see
+            ra = (np.roll(ra, 1) + 2 * ra + np.roll(ra, -1)) / 4
+            if k < 2:
+                rh = (np.roll(rh, 1) + 2 * rh + np.roll(rh, -1)) / 4
+        ra += snug
+        # the band the edge moves through is wide enough that the cloth in it is
+        # squeezed to no less than 0.4 of its width, never folded, and stretched
+        # to no more than 1.6, so the rim's own bumps aren't drawn out into teeth
+        wb = np.maximum(width, np.abs(ra - rh) / 0.6)
+        # where the hole closes in toward the arm, the band ends at the cloth's
+        # far edge at the latest: the strip over the shoulder is stretched down
+        # to the arm and the waistcoat's top edge stays straight (pulled down
+        # with it, it rose in a horn where the band ended)
+        ro = np.minimum(ro, np.minimum(np.roll(ro, 1), np.roll(ro, -1)))
+        wb = np.where(ra < rh, np.minimum(wb, np.maximum(ro - rh, 1e-3)), wb)
+        # read between bins, not bin by bin: a step from one bin to the next
+        # would fray the edge into teeth
+        f = ang(C) - 0.5
+        i0 = np.floor(f).astype(int)
+        f -= i0
+        i0, i1 = i0 % nbin, (i0 + 1) % nbin
+        Rh = (1 - f) * rh[i0] + f * rh[i1]
+        Ra = (1 - f) * ra[i0] + f * ra[i1]
+        Wb = (1 - f) * wb[i0] + f * wb[i1]
+        # along each ray from the middle, the cloth from the hole's edge out to
+        # the band's end is laid evenly from the arm's edge out to the same end
+        w = np.isfinite(Rh) & (d < Rh + Wb)
+        u = C / np.maximum(d, 1e-9)[:, None]
+        # Tripo's rim (the cloth's thickness, and its own small waves) is laid
+        # on the arm's edge as one smooth line
+        e = 0.008
+        nd = Ra + np.maximum(d - Rh - e, 0) * (Rh + Wb - Ra) / (Wb - e)
+        U = np.where(w[:, None], o_ + u * nd[:, None], P)
+        nth = t0 + U[:, 0] / r0
+        for i in np.where(w)[0]:
+            s1, s2 = skin(th[i], co[i, 2]), skin(nth[i], U[i, 1])
+            if s1 is None or s2 is None:
+                continue
+            rr = s2 + r[i] - s1
+            co[i] = (cx + rr * math.cos(nth[i]), cy + rr * math.sin(nth[i]), U[i, 1])
+            th[i], r[i] = nth[i], rr
+            moved += 1
+        print('fit armholes', side, 'hole', best[2], 'cells at', np.round(h - c, 3), 'from the arm, middle', np.round(o_ - c, 3))
+    for v, q in zip(p.data.vertices, co):
+        v.co = Mi @ Vector(q)
+    p.data.update()
+    return moved
+
+
+def armholes(p, g, o):
+    """Holes where the arms come out of a wrap with no sleeves (a waistcoat), cut
+    to the arm (Álvaro, 2026-12-21: «a bit weird how the arms go through it»;
+    then «the shoulder is open, it should be closed, and the hole should be more
+    into the arm»). `o` is the gap (a number), or {'fit': …, 'cut': …, 'snug':
+    …, 'reach': …}: only faces inside an arm or within `cut` of it are dropped, so the cloth
+    over the shoulder stays; then the hole's edge is pulled onto the arm, `snug`
+    off its surface, each edge point within `reach` of it, so the opening fits
+    the arm with no gap. With a number, faces within it of an arm are dropped
+    and the edge stays where it is cut. `fit` first closes Tripo's armhole, cut
+    for a person's arm, round the ghost's (fit_armholes); with `fit` and no
+    `cut`, nothing is cut: the cloth left inside the arm is hidden by it."""
+    from mathutils.bvhtree import BVHTree
+    o = o if isinstance(o, dict) else {'cut': o}
+    cut, snug, reach = o.get('cut'), o.get('snug'), o.get('reach', 0.03)
+    if 'fit' in o:
+        moved = fit_armholes(p, g, o['fit'], o.get('snug', 0.004), o.get('contact', 0.03))
+        if cut is None:   # Tripo's own rim, moved: smooth, where a cut is ragged once baked
+            return 0, moved
+    dg = bpy.context.evaluated_depsgraph_get()
+    trees = [BVHTree.FromObject(g[a], dg) for a in ('arm_L', 'arm_R')]
+    mats = [g[a].matrix_world for a in ('arm_L', 'arm_R')]
+    inv = [m.inverted() for m in mats]
+    M, Mi = p.matrix_world, p.matrix_world.inverted()
+
+    def nearest(c):
+        """(arm's nearest point in the world, its normal in the world, distance, inside) of the nearest arm."""
+        best = None
+        for t, m, mi in zip(trees, mats, inv):
+            q = mi @ c
+            hit = t.find_nearest(q)
+            if hit[0] is None:
+                continue
+            w = m @ hit[0]
+            n = (m.to_3x3() @ hit[1]).normalized()
+            d = (c - w).length
+            # inside only near the arm: farther off, the arm's nearest face can
+            # point away from a point on the back and call it inside
+            inside = d < 0.04 and (c - w).dot(n) < 0
+            if best is None or d < best[2]:
+                best = (w, n, d, inside)
+        return best
+
+    b = bmesh.new()
+    b.from_mesh(p.data)
+    gone = []
+    for f in b.faces:
+        hit = nearest(M @ f.calc_center_median())
+        if hit and (hit[3] or hit[2] < cut):
+            gone.append(f)
+    bmesh.ops.delete(b, geom=gone, context='FACES')
+    moved = 0
+    if snug is not None:
+        edge = {v for e in b.edges if e.is_boundary for v in e.verts}
+        for v in edge:
+            c = M @ v.co
+            hit = nearest(c)
+            if hit and (hit[3] or hit[2] < reach):
+                v.co = Mi @ (hit[0] + hit[1] * snug)
+                moved += 1
+    b.to_mesh(p.data)
+    b.free()
+    return len(gone), moved
+
+
+def despike(p, body, rise, rounds=10):
+    """Points that stand off the body more than `rise` beyond their neighbours,
+    on the same side of the cloth, settled back to their neighbours' distance:
+    Tripo's waistcoat had sharp points beside and behind the arms (Álvaro,
+    2026-12-21: «a few spikes next to the arms … more straight and smooth»)."""
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    Mb, Mbi = body.matrix_world, body.matrix_world.inverted()
+    M, Mi = p.matrix_world, p.matrix_world.inverted()
+    E = np.array([e.vertices[:] for e in p.data.edges])
+    settled = set()
+    for _ in range(rounds):
+        co = [M @ v.co for v in p.data.vertices]
+        sk = [Mb @ tree.find_nearest(Mbi @ c)[0] for c in co]
+        off = np.array([(c - s).length for c, s in zip(co, sk)])
+        nrm = np.array([(M.to_3x3() @ v.normal)[:] for v in p.data.vertices])
+        away = np.array([(c - s)[:] for c, s in zip(co, sk)])
+        out = (nrm * away).sum(1) > 0
+        same = E[out[E[:, 0]] == out[E[:, 1]]]
+        nb = [[] for _ in co]
+        for i, j in same:
+            nb[i].append(j)
+            nb[j].append(i)
+        n = 0
+        for i, js in enumerate(nb):
+            if len(js) < 3:
+                continue
+            m = float(np.median(off[js]))
+            if off[i] - m > rise and off[i] > 1e-6:
+                p.data.vertices[i].co = Mi @ (sk[i] + (co[i] - sk[i]) * (m / off[i]))
+                settled.add(i)
+                n += 1
+        p.data.update()
+        if not n:
+            break
+    return len(settled)
+
+
 def split_sleeves(p, g, lim):
     """Sleeves (|x| > lim) as their own parts, hanging from the arms."""
     for arm, side in (('arm_L', 1), ('arm_R', -1)):
@@ -1040,7 +1531,10 @@ def build(src, name):
         poses[n] = R
     bpy.context.view_layer.update()
     for kind, pname, o in spec['props']:
+        if ONLY and pname not in ONLY:
+            continue
         p = load_prop(src, pname)
+        trim(p, o)
         labels = o.get('labels', [])
         if kind == 'wear':
             if 'sleeveless' in o:
@@ -1063,8 +1557,11 @@ def build(src, name):
                     untie(p, body, below, o.get('tie_len', 1.0))
                 cy = body_axis(body, below)[1]
                 keep = (lambda c: 1 - sm_array(below, below - 0.04, c[:, 2]) * (c[:, 1] < cy)) if 'tie' in o else 1.0
-                hug(p, body, body_axis(body, 0.5), (0, 0, 1), gap=o['hug'], smooth=o.get('smooth', 2), keep=keep)
-                if o.get('hem'):
+                hug(p, body, body_axis(body, 0.5), (0, 0, 1), gap=o['hug'], smooth=o.get('smooth', 2), keep=keep,
+                    depth=o.get('depth', 1.0))
+                if o.get('hem') == 'lift':
+                    print('lifted', pname, lift(p, body, o['hug']))
+                elif o.get('hem'):
                     # a smoothed wrap reaching the ghost's hem rides over its
                     # bumps, which then poke through it (Álvaro, 2026-12-18);
                     # higher up, pushing points one by one roughs the shoulders
@@ -1073,6 +1570,12 @@ def build(src, name):
                     drape(p, body, below, o['hug'], o['tie'])
                 if 'sleeves' in o:
                     split_sleeves(p, g, o['sleeves'])
+                if 'armholes' in o:
+                    print('armholes', pname, *armholes(p, g, o['armholes']))
+                if 'despike' in o:
+                    print('despiked', pname, despike(p, body, o['despike']))
+                if 'cut_out' in o:
+                    print('cut out', pname, cut_out(p))
             else:
                 print('pushed', pname, push_out(p, body))
         elif kind == 'perch':
@@ -1084,25 +1587,18 @@ def build(src, name):
         elif kind == 'ears':
             ears(p, body, o['size'], o['at'])
         elif kind == 'put':
-            if 'keep_below' in o:
-                # Only the lower part (a badge's card, without its strap).
-                b = bmesh.new()
-                b.from_mesh(p.data)
-                zs = [v.co.z for v in b.verts]
-                cut_z = min(zs) + o['keep_below'] * (max(zs) - min(zs))
-                bmesh.ops.delete(b, geom=[f for f in b.faces if f.calc_center_median().z > cut_z], context='FACES')
-                b.to_mesh(p.data)
-                b.free()
-                lo, hi = bounds([p])
-                p.data.transform(Matrix.Scale(1 / max(hi - lo), 4) @ Matrix.Translation(-(lo + hi) / 2))
             p.data.transform(Euler([math.radians(x) for x in o['turn']]).to_matrix().to_4x4() @ Matrix.Scale(o['size'], 4))
             x, y, z = o['at']
             if y is None:
                 lo, hi = bounds([p])
-                y = surface_y(body, x, z) - (hi.y - lo.y) / 2 + 0.01
+                # `gap`: a thing hanging on a strap stands off the chest, clear
+                # of a waistcoat buttoned under it
+                y = surface_y(body, x, z) - (hi.y - lo.y) / 2 + (-o['gap'] if 'gap' in o else 0.01)
             p.location = (x, y, z)
             bpy.context.view_layer.update()
-            print('pushed', pname, push_out(p, body))
+            print('pushed', pname, push_out(p, body, o.get('gap', 0.006)))
+            if 'strap' in o:
+                hang(p, body, o['strap'], os.path.join(src, 'badge-look'), o.get('strap_width', 0.024), o.get('lug', 0.0), o.get('strap_reach', 0.3))
             for lb in labels:
                 label(p, *lb)
         else:  # hold: centre at the posed hand plus `at`, then hang it from the arm
