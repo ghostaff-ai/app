@@ -30,7 +30,7 @@ def scene():
     sc.collection.objects.link(sun)
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
     cam.data.type = 'ORTHO'
-    cam.data.ortho_scale = 1.15
+    cam.data.ortho_scale = 1.3   # tall enough for a top hat
     cam.data.clip_end = 20
     sc.collection.objects.link(cam)
     sc.camera = cam
@@ -48,7 +48,7 @@ for path in sorted(glob.glob(os.path.join(src, '*.glb'))):
     sc, cam = scene()
     tiles = []
     for az in (0, 60, 180, 300):
-        t = Vector((0, 0, 0.5))
+        t = Vector((0, 0, 0.6))
         d = Vector((math.sin(math.radians(az)), -math.cos(math.radians(az)), 0.12)).normalized()
         cam.location = t + d * 4
         cam.rotation_euler = (t - cam.location).to_track_quat('-Z', 'Y').to_euler()

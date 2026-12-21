@@ -42,12 +42,12 @@ for a, b in pairs:
     sc.collection.objects.link(sun)
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
     cam.data.type = 'ORTHO'
-    cam.data.ortho_scale = 0.9
+    cam.data.ortho_scale = 1.0   # the neck, and a top hat whole
     sc.collection.objects.link(cam)
     sc.camera = cam
     tiles = []
     for az in (0, 40, 90):
-        t = Vector((0, 0, 0.6))
+        t = Vector((0, 0, 0.65))
         d = Vector((math.sin(math.radians(az)), -math.cos(math.radians(az)), 0.1)).normalized()
         cam.location = t + d * 4
         cam.rotation_euler = (t - cam.location).to_track_quat('-Z', 'Y').to_euler()

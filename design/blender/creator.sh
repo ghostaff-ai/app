@@ -13,7 +13,7 @@
 #   pairs/<a>+<b>.png  every two parts that can be worn together (combos.py)
 #   parts/letters.glb, parts/name-tags.json  the agent's name on the badge and pocket (letters.py)
 #   logs/zones.log     how much of each part is outside its slot's space (zones.py); the run fails above its tolerance
-# About 15 minutes. BAKE_CPU=1 bakes on the processor (when another program
+# About 26 minutes with BAKE_CPU=1 and 27 parts (2026-12-21). BAKE_CPU=1 bakes on the processor (when another program
 # holds the graphics card's memory, the bake stops with that hint).
 # FROM=bake starts again at step 3, keeping the two assemblies already in <out dir>.
 #
@@ -40,9 +40,13 @@ if [ "${FROM:-}" != bake ]; then
 # 0. the badge's pictures, from Tripo's badge, for the badge assemble.py makes anew
 [ -f "$src/badge-look/strap.png" ] || LOG=badge-look step "taking the badge's look from Tripo's" \
   blender -b -P badge_look.py -- "$src/badge.glb" "$src/badge-look"
-# 1. the fine assembly: every part fitted on the full-detail ghost, to bake from
+# 1. the fine assembly: every part fitted on the detailed ghost, to bake from. The
+# ghost keeps all of Tripo's detail; each part at most 400,000 triangles, ten times what
+# any light part keeps: with 27 parts uncut, the file was 1.3 GB and the bake was
+# killed for memory (2026-12-21). The parts already in the app were fitted from uncut
+# originals: rebuilt from here they come out a little different, so look at their views
 LOG=fine step "fitting the parts on the detailed ghost" env ASSEMBLE_DRACO=0 ASSEMBLE_OUT="$out/fine" \
-  ASSEMBLE_BODY_TRIS=99000000 ASSEMBLE_ARM_TRIS=99000000 ASSEMBLE_PROP_TRIS=99000000 \
+  ASSEMBLE_BODY_TRIS=99000000 ASSEMBLE_ARM_TRIS=99000000 ASSEMBLE_PROP_TRIS=400000 \
   blender -b -P assemble.py -- "$src" creator
 # 2. the light assembly: the same, on cut copies, for the light pieces' shape
 LOG=light step "fitting the parts on a light ghost" env ASSEMBLE_DRACO=0 ASSEMBLE_OUT="$out/light" \

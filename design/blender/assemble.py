@@ -143,6 +143,29 @@ AGENTS = {
             # on a strap round the neck like the badge's: Tripo's loop cut off,
             # the strap leaving from what is left of it
             ('put', 'camera', {'size': 0.16, 'at': (-0.02, None, 0.44), 'turn': (0, 0, 0), 'keep_below': 0.5, 'keep_within': 0.82, 'gap': 0.025, 'strap': 0.6, 'strap_width': 0.016, 'lug': 0.008, 'strap_reach': 0.8}),
+            # 2026-12-21, the head's second batch, so the head has as many parts as the body.
+            # A crown and a visor hug the head with their band, as the beret
+            ('cap', 'crown', {'size': 0.34, 'at': (0.02, 0.02), 'bottom': 0.89, 'turn': (0, -8, 0), 'spin': 0}),
+            ('cap', 'visor', {'size': 0.5, 'at': (0.025, 0.0), 'bottom': 0.845, 'turn': (0, 0, 0), 'spin': 0}),
+            # rigid hats keep their shape and come down onto the head (`rest`): hugged,
+            # their brims rippled and the head showed through the hard hat
+            ('cap', 'hard-hat', {'size': 0.56, 'at': (0.025, 0.01), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
+            ('cap', 'top-hat', {'size': 0.40, 'at': (0.03, 0.03), 'bottom': 1.3, 'turn': (0, -8, 0), 'spin': 0, 'rest': 0.004}),
+            ('cap', 'propeller-cap', {'size': 0.50, 'at': (0.025, 0.02), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
+            ('cap', 'mortarboard', {'size': 0.50, 'at': (0.025, 0.02), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
+            # standing up out of the crown, as the bun and the party hat
+            ('perch', 'lightbulb', {'size': 0.30, 'toward': (0.05, 0.0, 1.0), 'sink': 0.12, 'lean': 0.0}),
+            ('perch', 'sprout', {'size': 0.26, 'toward': (0.05, 0.0, 1.0), 'sink': 0.12, 'lean': 0.2}),
+            # as the headphones' first fitting; its microphone arm is not a cup (`cup_min`)
+            ('ears', 'headset', {'size': 0.48, 'at': 0.74, 'cup_min': 0.3}),
+            # hair: a cap over the whole head down to the cheeks, its fringe above the eyes
+            ('cap', 'hair-bob', {'size': 0.56, 'at': (0.025, 0.02), 'bottom': 0.71, 'turn': (0, 0, 0), 'spin': 0}),
+            ('cap', 'hair-curls', {'size': 0.56, 'at': (0.025, 0.02), 'bottom': 0.72, 'turn': (0, 0, 0), 'spin': 0}),
+            ('cap', 'hair-quiff', {'size': 0.58, 'at': (0.025, 0.02), 'bottom': 0.68, 'turn': (0, 0, 0), 'spin': 0}),
+            ('cap', 'hair-spiky', {'size': 0.60, 'at': (0.025, 0.02), 'bottom': 0.68, 'turn': (0, 0, 0), 'spin': 0}),
+            # Tripo's cap is small for the ghost's wide head: bigger and lower for its width,
+            # hugged nearly to the top so its front lies on the forehead
+            ('cap', 'hair-pigtails', {'size': 0.76, 'at': (0.025, 0.02), 'bottom': 0.69, 'turn': (0, 0, 0), 'spin': 0, 'squash': 0.7, 'hug_to': 0.9}),
         ],
     },
     # Other tries of the creator's parts, for Álvaro to compare on the page
@@ -880,25 +903,59 @@ def hang(p, body, ring_z, look, width=0.024, lug=0.0, reach=0.3):
     print('hang', p.name, 'ends', [[round(x, 3) for x in e] for e in ends], 'ring', ring_z)
 
 
-def cap(o, body, size, at, bottom, turn, spin):
+def cap(o, body, size, at, bottom, turn, spin, hug_to=0.45, squash=1.0, rest=None):
     """A hat on the crown: turned, its lowest point at `bottom`, and its lower
-    part (the band) hugging the head while the top keeps its shape."""
+    part (the band, up to `hug_to` of its height) hugging the head while the top
+    keeps its shape. `squash` makes it lower for its width (hair whose cap is
+    small for the ghost's wide head). A rigid hat with a brim (`rest`, a gap in
+    metres, below 0 to sink a little) isn't hugged, which rippled the brim: it
+    keeps its shape and comes down from above until it rests on the head."""
     o.data.transform(Euler([math.radians(x) for x in turn]).to_matrix().to_4x4() @
-                     Matrix.Rotation(math.radians(spin), 4, 'Z') @ Matrix.Scale(size, 4))
+                     Matrix.Rotation(math.radians(spin), 4, 'Z') @ Matrix.Scale(size, 4) @
+                     Matrix.Diagonal((1, 1, squash, 1)))
     lo, hi = bounds([o])
     o.data.transform(Matrix.Translation((at[0], at[1], bottom - lo.z)))
+    if rest is not None:
+        # Tripo closes a hat's underside, which would sit on the crown like a lid:
+        # only the faces that don't look down (the outside, the inner walls) must
+        # stay clear of the head; the closed underside ends up inside it, unseen.
+        # Inside is read from the first face met going up, so the body must be one closed mesh
+        from mathutils.bvhtree import BVHTree
+        tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+        up = Vector((0, 0, 1))
+        pts = [v.co.copy() for v in o.data.vertices if v.normal.z > -0.3]
+        pts = pts[::max(1, len(pts) // 20000)]
+
+        def clear(d):
+            for q in pts:
+                h = tree.ray_cast(q - up * d, up, 3)
+                if h[0] is not None and h[1].dot(up) > 0:
+                    return False
+            return True
+        lo_d, hi_d = 0.0, 0.6
+        # fail closed: the hat starts clear above the head (`bottom` high) and 0.6 lower is in it
+        if not pts or not clear(lo_d) or clear(hi_d):
+            raise SystemExit(f'{o.name}: `rest` needs the hat to start above the head (bottom 1.3) and reach it within {hi_d}')
+        for _ in range(14):
+            mid = (lo_d + hi_d) / 2
+            lo_d, hi_d = (mid, hi_d) if clear(mid) else (lo_d, mid)
+        o.data.transform(Matrix.Translation((0, 0, -lo_d + rest)))
+        print('rests', o.name, 'lowered', round(lo_d - rest, 3))
+        return
     zb, zt = bottom, hi.z - lo.z + bottom
     hug(o, body, body_axis(body, 0.9), (0, 0, 1), gap=0.004,
-        keep=lambda c: 1 - sm_array(zb + 0.02, zb + 0.45 * (zt - zb), c[:, 2]))
+        keep=lambda c: 1 - sm_array(zb + 0.02, zb + hug_to * (zt - zb), c[:, 2]))
 
 
-def ears(o, body, size, at):
+def ears(o, body, size, at, cup_min=0.0):
     """Headphones: each cup moved sideways onto the head at height `at`, the
     band brought down to rest on its top. Tripo's headphones are made for a
-    narrow, tall head; the ghost's is wide and low."""
+    narrow, tall head; the ghost's is wide and low. `cup_min`: the cups are only
+    what is that far out from the middle, as a fraction of the width, so a
+    headset's microphone arm, which hangs towards the middle, isn't taken for one."""
     a = np.array([v.co[:] for v in o.data.vertices])
     z0, z1 = a[:, 2].min(), a[:, 2].max()
-    cup = a[a[:, 2] < z0 + 0.4 * (z1 - z0)]
+    cup = a[(a[:, 2] < z0 + 0.4 * (z1 - z0)) & (np.abs(a[:, 0]) > cup_min * (a[:, 0].max() - a[:, 0].min()))]
     cz = (cup[:, 2].min() + cup[:, 2].max()) / 2
     cy = (cup[:, 1].min() + cup[:, 1].max()) / 2
     x0, x1, y0, y1 = section(body, at)
@@ -932,7 +989,8 @@ def ears(o, body, size, at):
         gaps = [h[3] for h in (tree.ray_cast(Vector(q), Vector((-side, 0, 0)), 0.3) for q in co[on]) if h[0] is not None]
         if gaps:
             co[:, 0] -= side * (min(gaps) + 0.006) * w
-    under = co[np.abs(co[:, 0] - hx) < 0.03][:, 2].min()
+    # the band's underside over the middle of the head (above the cups, not a microphone below them)
+    under = co[(np.abs(co[:, 0] - hx) < 0.03) & (co[:, 2] > top)][:, 2].min()
     head = tree.ray_cast(Vector((hx, hy, 2)), Vector((0, 0, -1)), 3)[0].z
     k = (head + 0.006 - top) / (under - top)
     print('ears', round(size, 3), 'cups', round(in_l, 3), round(in_r, 3), 'head', round(x0, 3), round(x1, 3), 'band', round(top, 3), round(under, 3), round(k, 3))
@@ -1583,9 +1641,9 @@ def build(src, name):
         elif kind == 'lanyard':
             lanyard(p, body, o['size'], o['card'], o['ring'], os.path.join(src, 'badge-look'))
         elif kind == 'cap':
-            cap(p, body, o['size'], o['at'], o['bottom'], o['turn'], o['spin'])
+            cap(p, body, o['size'], o['at'], o['bottom'], o['turn'], o['spin'], o.get('hug_to', 0.45), o.get('squash', 1.0), o.get('rest'))
         elif kind == 'ears':
-            ears(p, body, o['size'], o['at'])
+            ears(p, body, o['size'], o['at'], o.get('cup_min', 0.0))
         elif kind == 'put':
             p.data.transform(Euler([math.radians(x) for x in o['turn']]).to_matrix().to_4x4() @ Matrix.Scale(o['size'], 4))
             x, y, z = o['at']
