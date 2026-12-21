@@ -125,6 +125,32 @@ describe('the finance tools in a run (one seam: financeToolsFor)', () => {
   });
 });
 
+describe('the health tools in a run (wearables.md, Readers)', () => {
+  const health = (): AgentTools => ({
+    ...NO_TOOLS,
+    specs: [{ name: 'health_metrics', description: 'd', input_schema: { type: 'object', properties: {} } }],
+    accounts: ['Salud'],
+    accountProviders: [''],
+    writes: () => false,
+    run: async () => ok,
+  });
+
+  it('reach a run of any agent of the space, whatever accounts it was given, and only read', async () => {
+    const chat = { toolsFor: async () => fixture(), healthToolsFor: async () => health() } as unknown as ChatDeps;
+    for (const accounts of [null, [], ['banco']]) {
+      const t = await runAgentTools(chat, { orgId: 'o', accounts });
+      expect(names(t)).toContain('health_metrics');
+      expect(t.accounts).toContain('Salud');
+      expect(await t.run('health_metrics', {})).toEqual(ok);
+    }
+  });
+
+  it('cost a run nothing but themselves when they cannot be read', async () => {
+    const chat = { toolsFor: async () => fixture(), healthToolsFor: async () => Promise.reject(new Error('down')) } as unknown as ChatDeps;
+    expect(names(await runAgentTools(chat, { orgId: 'o', accounts: null }))).toEqual(['calendar_events']);
+  });
+});
+
 describe('stepKindOf', () => {
   // A connected account's step says what it is about by the account's area in Conexiones (agent-working-look.md, PR 2).
   it('reads an account\'s area', () => {
