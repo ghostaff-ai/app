@@ -19,7 +19,7 @@
       "object": "a classic translucent green accountant's eyeshade visor on a headband",
       "why": "Finanzas, the old-school bookkeeper",
       "how": "cap",
-      "status": "picked",
+      "status": "in-app",
       "from": "agent",
       "picture": 1
     },
@@ -30,7 +30,7 @@
       "object": "a small rounded golden crown with five soft points and three round gems",
       "why": "Dirección, the boss of the team",
       "how": "cap",
-      "status": "picked",
+      "status": "in-app",
       "from": "agent",
       "picture": 1
     },
@@ -41,7 +41,7 @@
       "object": "a yellow construction hard hat with a short front brim and a ridge on top",
       "why": "Operaciones or whoever is building something",
       "how": "cap",
-      "status": "picked",
+      "status": "in-app",
       "from": "agent",
       "picture": 1
     },
@@ -52,7 +52,7 @@
       "object": "a striped propeller beanie cap with a small three-blade propeller on top",
       "why": "I+D and ideas people, the playful one",
       "how": "cap",
-      "status": "picked",
+      "status": "in-app",
       "from": "agent",
       "picture": 2
     },
@@ -63,7 +63,7 @@
       "object": "a graduation mortarboard cap with a square flat top and a tassel hanging to one side",
       "why": "Incorporación and training, or a new agent's first day",
       "how": "cap",
-      "status": "picked",
+      "status": "in-app",
       "from": "agent",
       "picture": 2
     },
@@ -74,7 +74,7 @@
       "object": "a short rounded top hat with a ribbon band",
       "why": "Dirección at a formal event, or a magician of a salesperson",
       "how": "cap",
-      "status": "picked",
+      "status": "in-app",
       "from": "agent",
       "picture": 1
     },
@@ -85,7 +85,7 @@
       "object": "a call-centre headset: a thin headband with one ear cushion and a small curved microphone arm",
       "why": "Atención al cliente and Ventas, always on a call",
       "how": "ears",
-      "status": "picked",
+      "status": "in-app",
       "from": "agent",
       "picture": 2
     },
@@ -267,7 +267,7 @@
       "object": "A chunky, opaque yellow stylized lightbulb with a silver metallic screw base.",
       "why": "Perfect for I+D or creative marketing agents who always have bright ideas.",
       "how": "perch",
-      "status": "picked",
+      "status": "in-app",
       "from": "gemini",
       "picture": 1
     },
@@ -278,7 +278,7 @@
       "object": "A small, vibrant green plant sprout with two leaves and a tiny clump of brown soil at its base.",
       "why": "Ideal for new hires in Onboarding or HR managers cultivating team growth.",
       "how": "perch",
-      "status": "picked",
+      "status": "in-app",
       "from": "gemini",
       "picture": 1
     },
@@ -366,6 +366,93 @@
       "status": "dropped",
       "from": "alvaro",
       "picture": 1
+    },
+    {
+      "id": "hair-quiff",
+      "slot": "head",
+      "name": "Tupé",
+      "object": "a short swept-up quiff of hair, a hairpiece alone with no head, smooth sculpted toy hair",
+      "why": "hair for the ghosts (Álvaro, 2026-12-21: «we should also try some hair on the ghost»)",
+      "how": "cap",
+      "status": "in-app",
+      "from": "alvaro",
+      "picture": 1
+    },
+    {
+      "id": "hair-curls",
+      "slot": "head",
+      "name": "Rizos",
+      "object": "a round cap of bouncy curly hair, a hairpiece alone with no head, smooth sculpted toy curls",
+      "why": "hair for the ghosts (Álvaro, 2026-12-21: «we should also try some hair on the ghost»)",
+      "how": "cap",
+      "status": "in-app",
+      "from": "alvaro",
+      "picture": 1
+    },
+    {
+      "id": "hair-pigtails",
+      "slot": "head",
+      "name": "Coletas",
+      "object": "two short pigtails tied with small bands on a hair cap, a hairpiece alone with no head",
+      "why": "hair for the ghosts (Álvaro, 2026-12-21: «we should also try some hair on the ghost»)",
+      "how": "cap",
+      "status": "in-app",
+      "from": "alvaro",
+      "picture": 2
+    },
+    {
+      "id": "hair-mohawk",
+      "slot": "head",
+      "name": "Cresta",
+      "object": "a short spiky mohawk crest of hair, a hairpiece alone with no head",
+      "why": "hair for the ghosts (Álvaro, 2026-12-21: «we should also try some hair on the ghost»)",
+      "how": "cap",
+      "status": "suggested",
+      "from": "alvaro"
+    },
+    {
+      "id": "hair-bob",
+      "slot": "head",
+      "name": "Melena",
+      "object": "a smooth bob haircut with a straight fringe, a hairpiece alone with no head, hollow inside",
+      "why": "hair for the ghosts (Álvaro, 2026-12-21: «we should also try some hair on the ghost»)",
+      "how": "cap",
+      "status": "in-app",
+      "from": "alvaro",
+      "picture": 2
+    },
+    {
+      "id": "hair-ponytail",
+      "slot": "head",
+      "name": "Coleta alta",
+      "object": "a high ponytail on a smooth hair cap, a hairpiece alone with no head",
+      "why": "hair for the ghosts (Álvaro, 2026-12-21: «we should also try some hair on the ghost»)",
+      "how": "cap",
+      "status": "3d",
+      "from": "alvaro",
+      "picture": 2,
+      "note": "Not in the app (2026-12-21): Tripo's model is a hood whose small face opening crossed the ghost's eyes; cut open, it left ragged flaps and the tail at one side (design/README.md, round 11)."
+    },
+    {
+      "id": "hair-spiky",
+      "slot": "head",
+      "name": "Pelo de punta",
+      "object": "short cartoon spiky hair, a hairpiece alone with no head",
+      "why": "hair for the ghosts (Álvaro, 2026-12-21: «we should also try some hair on the ghost»)",
+      "how": "cap",
+      "status": "in-app",
+      "from": "alvaro",
+      "picture": 2
+    },
+    {
+      "id": "hair-curl",
+      "slot": "head",
+      "name": "Rizo",
+      "object": "a single big cartoon curl of hair, like a cowlick, alone",
+      "why": "hair for the ghosts (Álvaro, 2026-12-21: «we should also try some hair on the ghost»)",
+      "how": "cap",
+      "status": "suggested",
+      "from": "alvaro"
     }
   ]
 }

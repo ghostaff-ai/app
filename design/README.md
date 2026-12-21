@@ -271,10 +271,16 @@ need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts
      the shoulder stays closed; `fit_armholes`), `despike` to settle
      points of Tripo's cloth that stand off the body beyond their neighbours. Lei, pearls, bandana, waistcoat, hoodie, cape, apron, tool belt, sash,
      lab coat;
-   - `cap`: sits on the crown (beret): visor, crown, hard hat, caps, top hat;
-     `perch`: rests on the head (bun, party hat);
+   - `cap`: sits on the crown, its band hugging the head (beret, crown, visor);
+     hair is a cap too, sized to the whole head with its fringe above the eyes
+     (`hug_to` how much of it hugs, `squash` lower for its width). A rigid hat
+     with a brim (hard hat, top hat, propeller cap, mortarboard) takes `rest`:
+     it keeps its shape and comes down until it rests on the head, since hugging
+     rippled its brim (Tripo closes a hat's underside, which `rest` leaves inside
+     the head, unseen). `cut_out` cuts a box off, as for a cape;
+     `perch`: rests on the head (bun, party hat, lightbulb, sprout);
      `ears`: headphones, each cup placed (`cups`) and the band rebuilt round the
-     head: the headset;
+     head; a headset's microphone arm is kept out of the cups with `cup_min`;
    - `put`: placed at a point on the front, pushed out of the body (pocket, bow
      tie). Things hanging on a cord (camera, medal, whistle) get a strap round the
      neck in the badge's strap look (`strap`: its height round the back), leaving
@@ -486,3 +492,13 @@ To judge held objects against worn ones, `assemble.py` has four `hands-*` agents
 - **Raised arms baked black**: the shoulder is found on each copy's own points, so the light assembly's turned arm sat 3 to 6 cm off the original and the bake's rays missed it. `light_agent.py` now drops an arm's shell that is more than 5 mm off and cuts the original instead. Held objects keep their shells.
 - **The creator page** no longer turns by itself. The jacket's sleeves sat too low there for a while: the page read each sleeve's position before three.js had worked it out.
 - **Headphone cups placed one by one** on the page: each cup moves with its handle as one piece; the band only slides, by a mix of the two cups' moves, so it stays an arch, and bends into each cup over a short stretch above it (blending whole turns along the band put a dip in it). Saved as `placements/<headphones key>-L` and `-R`; `assemble.py`'s `cups` bends it the same way. Álvaro placed the cup on the ghost's left; the right one is its mirror. Tripo's band met the two cups differently and the join on the ghost's left came out bent, so the finished headphones' right half is mirrored onto the left, about the middle of the head (the head sits about 2.5 cm to the ghost's left; mirrored about the world's middle, that cup sank into it). Then (`round_band`) each cup is made 0.85 of its size, about the face on the head, and the band is carried along its own middle line onto an arch that leaves each cup straight up and is round over the top (`rise`: how tall for its width). Álvaro wanted it curved but close to the head, as on a person, and then a clean curve: tracing the head's own outline copied its bumps and read as not credible. So the arch is an ellipse fitted to the head's outline seen from the front, `band_gap` outside it, met by a smooth bend (a cubic curve) rising from each cup's post; and every band point is put on one rounded cross-section, the same all along, so Tripo's lumps don't come along. A free-standing round arch floated, because the head is short above the cups. The headphones are cut from the fine assembly (`NO_SHELL` in `light_agent.py`): bent on the light assembly's few points the clean curve still came out wobbly. `BAKE_CPU=1` bakes on the processor when another program holds the graphics card's memory; out of memory, Cycles bakes white without failing. Bending the band by angle round a centre left kinks where it leaves the cups; carrying it along its line keeps its detail and picture.
+
+## Round 11: the head's second batch (2026-12-21)
+
+Álvaro wanted the head as full as the body (9 parts, the head had 4) and "some hair
+on the ghost". Fifteen of his picks were made by Tripo: nine things for the head and
+six hairstyles. Fourteen went on (`AGENTS['creator']`); the high ponytail did not:
+Tripo made it as a hood with a small face opening, whose rim crossed the ghost's eyes
+(about half of each eye hidden), and cutting the front off left ragged flaps with the
+tail sticking out at one side. Each try is a spec file for `preview.sh`; the views
+are now tall enough for a top hat (`part_views.py`, `preview.py`, `combos.py`).
