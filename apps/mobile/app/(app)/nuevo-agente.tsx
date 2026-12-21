@@ -103,6 +103,7 @@ function FirstStep({ orgId }: { orgId: string }) {
           placeholder="Qué quieres que haga"
           names={[]}
           onSend={send}
+          holdsUntilSent
           onVoiceNote={engine ? (note) => sendVoice(note) : undefined}
           prefill={prefill}
           draftKey={me ? draftKey(me, orgId, 'nuevo-agente') : null}

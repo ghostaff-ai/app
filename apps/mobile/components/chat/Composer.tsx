@@ -61,11 +61,12 @@ export function Composer({
   onPassword,
   focusKey,
   maxLength = MAX_LENGTH,
+  holdsUntilSent = false,
 }: {
   placeholder: string;
   /** What @ can complete to. */
   names: string[];
-  /** Resolves once sent; a rejection keeps the text so nothing is lost. */
+  /** Resolves once sent. A new message leaves the box at once; a rejection gives its words back, so nothing is lost. */
   onSend: (text: string) => Promise<void>;
   autoFocus?: boolean;
   /**
@@ -91,15 +92,22 @@ export function Composer({
   focusKey?: string | null;
   /** Fewer characters than a message takes: a decision's answer. */
   maxLength?: number;
+  /** The words stay in the box, its button busy, until sent: where nothing else would show them meanwhile. */
+  holdsUntilSent?: boolean;
 }) {
   const c = usePalette();
   const insets = useSafeAreaInsets();
   const [text, setText] = useState(() => (draftKey ? (peekDraft(draftKey) ?? '') : ''));
+  const textNow = useRef(text);
+  textNow.current = text;
+  const draftKeyNow = useRef(draftKey);
+  draftKeyNow.current = draftKey;
   /** Editing a message: its words are in the box, and they aren't the draft. */
   const editing = useRef(false);
   const draftNow = () => (draftKey ? (peekDraft(draftKey) ?? '') : '');
   /** What the person puts in the box, kept as the draft unless it is an edit. */
   const change = (t: string) => {
+    textNow.current = t;
     setText(t);
     if (draftKey && !editing.current) saveDraft(draftKey, t);
   };
@@ -205,19 +213,35 @@ export function Composer({
       return;
     }
     setPasswordNote(null);
-    setBusy(true);
-    const wasEditing = editing.current;
+    const body = text.trim();
+    if (editing.current || holdsUntilSent) {
+      const wasEditing = editing.current;
+      setBusy(true);
+      try {
+        await onSend(body);
+        // After an edit the draft comes back; a message sent was the draft.
+        if (wasEditing) setText(draftNow());
+        else change('');
+        voice.clearError();
+        tap();
+      } catch (e) {
+        setError(describeError(e).text);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    // A message leaves the box at once, as in WhatsApp: the chat shows it being sent. If it fails, its words come
+    // back, unless something new is being written by then.
+    const from = draftKey;
+    change('');
+    voice.clearError();
+    tap();
     try {
-      await onSend(text.trim());
-      // After an edit the draft comes back; a message sent was the draft.
-      if (wasEditing) setText(draftNow());
-      else change('');
-      voice.clearError();
-      tap();
+      await onSend(body);
     } catch (e) {
       setError(describeError(e).text);
-    } finally {
-      setBusy(false);
+      if (draftKeyNow.current === from && !textNow.current.trim()) change(body);
     }
   };
 

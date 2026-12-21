@@ -10,6 +10,7 @@ import { actionsFor, type MenuAction, MessageMenu } from '@/components/chat/Mess
 import { SelectText } from '@/components/chat/SelectText';
 import type { OutgoingFile } from '@ghostaff/shared/services';
 import { type Attached, type AttachKind, MAX_FILE_BYTES, pickToAttach, type ReadyFile } from '@/lib/attach';
+import { isSending } from '@/lib/chat';
 import { answersInChat } from '@/lib/deck';
 import { success, tap } from '@/lib/haptics';
 import { answerInWords, onInboxChange, openDecisionsOf } from './useDecisions';
@@ -155,17 +156,17 @@ export function useMessageActions(opts: {
   const itemProps = useCallback(
     (m: ChatMessage) => ({
       reactions: byMessage.get(m.id) ?? [],
-      onReact: canWrite ? (emoji: string | null) => react(m, emoji) : undefined,
-      onMenu: m.deletedAt
+      onReact: canWrite && !isSending(m) ? (emoji: string | null) => react(m, emoji) : undefined,
+      onMenu: m.deletedAt || isSending(m)
         ? undefined
         : () => {
             tap();
             setMenuFor(m);
           },
-      onReply: canWrite && !m.deletedAt && m.state !== 'working' ? () => { setEditing(null); setReplyTo(m); } : undefined,
+      onReply: canWrite && !m.deletedAt && !isSending(m) && m.state !== 'working' ? () => { setEditing(null); setReplyTo(m); } : undefined,
       onAnswerInWords: canWrite ? answerDecisionInWords : undefined,
       // The same toggle as picking 👍 in the menu: yours goes if it was 👍, else 👍 becomes yours.
-      onDoubleTap: canWrite && !m.deletedAt && m.state !== 'working' ? () => react(m, myReactionTo(m) === DOUBLE_TAP_REACTION ? null : DOUBLE_TAP_REACTION) : undefined,
+      onDoubleTap: canWrite && !m.deletedAt && !isSending(m) && m.state !== 'working' ? () => react(m, myReactionTo(m) === DOUBLE_TAP_REACTION ? null : DOUBLE_TAP_REACTION) : undefined,
       onQuotePress: jumpTo,
     }),
     [byMessage, canWrite, react, jumpTo, setReplyTo, myReactionTo, answerDecisionInWords],
@@ -188,6 +189,23 @@ export function useMessageActions(opts: {
     } else if (a === 'delete') void actions.remove(m.id).catch(fail);
   };
 
+  const replyNow = useRef(replyTo);
+  replyNow.current = replyTo;
+  /**
+   * A message, replying to the one quoted: the quote leaves the box at once with the words (the chat shows the
+   * message being sent), and comes back with them if sending fails and nothing else is quoted by then.
+   */
+  const sendReplying = async (body: string) => {
+    const quoted = replyTo;
+    if (quoted) setReplyTo(null);
+    try {
+      await opts.send(body, quoted?.id ?? null);
+    } catch (e) {
+      if (quoted && !replyNow.current) setReplyTo(quoted);
+      throw e;
+    }
+  };
+
   /** The box's send: the edit of the message being edited, or a message replying to the one quoted. */
   const send = useCallback(
     async (body: string) => {
@@ -203,8 +221,7 @@ export function useMessageActions(opts: {
         setReplyTo(null);
         return;
       }
-      await opts.send(body, replyTo?.id ?? null);
-      setReplyTo(null);
+      await sendReplying(body);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [editing, replyTo, answering, actions, opts.send],
@@ -212,10 +229,7 @@ export function useMessageActions(opts: {
 
   /** A new message, never the edit of the one being edited: an answer tapped under a question (useQuickPicks). */
   const answer = useCallback(
-    async (body: string) => {
-      await opts.send(body, replyTo?.id ?? null);
-      setReplyTo(null);
-    },
+    (body: string) => sendReplying(body),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [replyTo, opts.send],
   );

@@ -197,6 +197,11 @@ repo's own design system, tokens and brand kit win wherever they differ from thi
 - **Accessibility is the floor.** Readable contrast, a visible focus, labels on icon-only
   buttons, tap targets of at least 44 px, everything reachable by keyboard on the web, and
   motion that respects the reduced-motion setting.
+- **It feels instant** (Álvaro, 2026-12-21). What a person does shows on screen the moment they do it: their
+  message in the chat marked as being sent, a pin, a switch, an answer. The server catches up behind it; if it
+  refuses, the screen goes back, says why next to it and gives back what was typed. Wait with a spinner only where
+  the outcome can't be guessed (a payment, a sign-in, a validation the server owns) or can't be undone. What is
+  still slow is listed in [feels-instant.md](docs/plans/ideas/feels-instant.md).
 - **Motion only explains a change** (where something came from or went), and stays short.
 - **Review web UI against Vercel's Web Interface Guidelines** before calling it done: read
   `https://raw.githubusercontent.com/vercel-labs/web-interface-guidelines/main/command.md`

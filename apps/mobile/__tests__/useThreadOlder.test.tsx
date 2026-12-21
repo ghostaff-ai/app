@@ -17,6 +17,7 @@ let mockArrives: (m: ChatMessage) => void = () => {};
 const mockList = jest.fn(async (_c: unknown, _t: string, limit = 300, before: string | null = null) => mockAll.filter((m) => !before || m.createdAt <= before).slice(-limit));
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
 jest.mock('expo-router', () => ({ useFocusEffect: () => {} }));
 jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({

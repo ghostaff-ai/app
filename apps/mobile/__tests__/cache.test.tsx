@@ -10,6 +10,7 @@ import { useThread } from '@/lib/hooks/useChat';
 let mockListMessages: () => Promise<ChatMessage[]> = async () => [];
 let mockGetThread: () => Promise<unknown> = async () => ({ id: 't1', kind: 'agent', agentId: 'a1', title: 'Fin', orgId: 'o1', pinnedMessage: null });
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
 jest.mock('expo-router', () => ({ useFocusEffect: () => {} }));
 jest.mock('@ghostaff/shared/services', () =>

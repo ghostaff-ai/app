@@ -276,3 +276,10 @@ export function firstSentence(text: string): string {
   if (said.length <= MAX_SENTENCE) return said;
   return `${said.slice(0, MAX_SENTENCE).replace(/\s+\S*$/, '')}…`;
 }
+
+/**
+ * A message of yours on screen from the moment you send it, before the database has it: its id says so until
+ * post_message answers with the real one, which takes its place (or it goes, if sending failed).
+ */
+export const SENDING = 'sending:';
+export const isSending = (m: ChatMessage) => m.id.startsWith(SENDING);

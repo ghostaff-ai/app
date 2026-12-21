@@ -40,6 +40,8 @@ import {
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+import { useAuth } from '../auth/AuthContext';
+import { isSending, SENDING } from '../chat';
 import { onReplyFailed } from '../replyFailures';
 import { peekCache, readCache, useCached, writeCache } from '../cache';
 import { supabase } from '../supabase';
@@ -117,6 +119,42 @@ export function addMessage(list: ChatMessage[], m: ChatMessage): ChatMessage[] {
   return next.sort(byTime);
 }
 
+let sent = 0;
+
+/** Your words as they will show once stored, with the message they quote; last in the chat, whatever this phone's clock says. */
+export function sendingMessage(threadId: string, me: string | null, body: string, quoted: ChatMessage | null, after: ChatMessage | undefined): ChatMessage {
+  const now = Date.now();
+  const last = after ? Date.parse(after.createdAt) + 1 : 0;
+  const quote = quoted
+    ? [{ type: 'quote', messageId: quoted.id, authorName: quoted.authorName, kind: transcription(quoted) ? 'voice' : 'text', text: messageText(quoted.parts) }]
+    : [];
+  return {
+    id: `${SENDING}${++sent}`,
+    threadId,
+    authorKind: 'person',
+    authorUserId: me,
+    authorAgentId: null,
+    authorName: '',
+    parts: [...quote, { type: 'text', text: body }],
+    state: 'done',
+    steps: [],
+    createdAt: new Date(Math.max(now, last)).toISOString(),
+  };
+}
+
+/**
+ * Adds a message as addMessage does; one of yours new to the list also takes the place of its copy still being
+ * sent, when Realtime brings it before post_message answers.
+ */
+export function settle(list: ChatMessage[], m: ChatMessage): ChatMessage[] {
+  if (m.authorKind === 'person' && !list.some((x) => x.id === m.id)) {
+    const text = messageText(m.parts);
+    const copy = list.findIndex((x) => isSending(x) && x.authorUserId === m.authorUserId && messageText(x.parts) === text);
+    if (copy >= 0) list = list.filter((_, i) => i !== copy);
+  }
+  return addMessage(list, m);
+}
+
 /** The agent's reply being written now, if any (the newest «working» one): the composer can stop it. */
 export function writingReply(list: ChatMessage[]): ChatMessage | null {
   for (let i = list.length - 1; i >= 0; i--) {
@@ -179,7 +217,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
 
   useEffect(() => {
     if (!threadId || fresh !== threadId) return;
-    const ms = messages.filter((m) => m.threadId === threadId);
+    const ms = messages.filter((m) => m.threadId === threadId && !isSending(m));
     if (!ms.length) return;
     const t = setTimeout(() => writeCache(keptMessages(threadId), ms.slice(-KEPT_MESSAGES)), KEEP_AFTER_MS);
     return () => clearTimeout(t);
@@ -218,8 +256,8 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
           setHead(h);
           if (first && kept.size) {
             const fetched = new Set(ms.map((m) => m.id));
-            setMessages((live) => ms.reduce(addMessage, live.filter((m) => !kept.has(m.id) || fetched.has(m.id))));
-          } else setMessages((live) => ms.reduce(addMessage, live));
+            setMessages((live) => ms.reduce(settle, live.filter((m) => !kept.has(m.id) || fetched.has(m.id))));
+          } else setMessages((live) => ms.reduce(settle, live));
           if (first) setHasOlder(ms.length >= CHAT_PAGE);
           if (h) writeCache(keptHead(threadId), h);
           first = false;
@@ -257,7 +295,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
       (m) => {
         if (!alive) return;
         if (m.importKey && !messagesNow.current.some((x) => x.id === m.id)) return imported(m);
-        setMessages((list) => addMessage(list, m));
+        setMessages((list) => settle(list, m));
         markRead.now();
       },
       () => void load(),
@@ -348,16 +386,38 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
   }, [threadId]);
 
   const engine = useEngine();
+  const me = useAuth().session?.user.id ?? null;
+  const threadNow = useRef(threadId);
+  threadNow.current = threadId;
+  /** What is being sent, one after another, so they arrive in the order they were written. */
+  const sending = useRef<Promise<unknown>>(Promise.resolve());
+  /**
+   * Shows your message at once, marked as being sent, and stores it; resolves once stored. On a failure it leaves
+   * the chat and the promise rejects, so the box can give the words back.
+   */
   const send = useCallback(
-    async (body: string, quoted?: string | null) => {
-      if (!threadId) return;
-      const m = await postMessage(supabase, threadId, body, quoted);
-      setMessages((list) => addMessage(list, m));
-      // The agent's reply arrives through Realtime as it is written.
-      if (engine) letAgentAnswer(engine, threadId, setError);
-      expectReply();
+    (body: string, quoted?: string | null): Promise<void> => {
+      if (!threadId) return Promise.resolve();
+      const now = messagesNow.current;
+      const local = sendingMessage(threadId, me, body, quoted ? (now.find((m) => m.id === quoted) ?? null) : null, now[now.length - 1]);
+      setMessages((list) => [...list, local]);
+      const posted = sending.current.catch(() => {}).then(() => postMessage(supabase, threadId, body, quoted));
+      sending.current = posted;
+      return posted.then(
+        (m) => {
+          // Another chat opened meanwhile: this one's message doesn't go in its list.
+          if (threadNow.current === threadId) setMessages((list) => addMessage(list.filter((x) => x.id !== local.id), m));
+          // The agent's reply arrives through Realtime as it is written.
+          if (engine) letAgentAnswer(engine, threadId, setError);
+          expectReply();
+        },
+        (e: unknown) => {
+          setMessages((list) => list.filter((x) => x.id !== local.id));
+          throw e;
+        },
+      );
     },
-    [threadId, engine, expectReply],
+    [threadId, me, engine, expectReply],
   );
 
   /** A photo or a document to this chat (files.ts); the agent answers it as a message. */
@@ -371,16 +431,35 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     [engine, threadId, expectReply],
   );
 
-  /** What a held message offers (MessageMenu): each one live for everyone through Realtime. */
+  /**
+   * Changes a message on screen at once, and puts it back as it was if what the server is asked fails. Only if it
+   * is still as this left it: Realtime may have brought a later version meanwhile.
+   */
+  const changeAtOnce = useCallback(async (messageId: string, change: (m: ChatMessage) => ChatMessage, ask: () => Promise<ChatMessage | void>) => {
+    const before = messagesNow.current.find((m) => m.id === messageId);
+    const after = before ? change(before) : undefined;
+    if (after) setMessages((list) => list.map((m) => (m === before ? after : m)));
+    try {
+      const m = await ask();
+      if (m) setMessages((list) => addMessage(list.map((x) => (x === after ? m : x)), m));
+    } catch (e) {
+      if (before) setMessages((list) => list.map((m) => (m === after ? before : m)));
+      throw e;
+    }
+  }, []);
+
+  /** What a held message offers (MessageMenu): each one at once on screen, and live for everyone through Realtime. */
   const actions = useMemo(
     () => ({
-      edit: async (messageId: string, body: string) => {
-        const m = await editMessage(supabase, messageId, body);
-        setMessages((list) => addMessage(list, m));
-      },
-      remove: async (messageId: string) => {
-        if (!engine) throw new Error('not signed in');
-        await deleteMessage(engine, messageId);
+      edit: (messageId: string, body: string) =>
+        changeAtOnce(
+          messageId,
+          (m) => ({ ...m, parts: [...m.parts.filter((p) => p.type !== 'text'), { type: 'text', text: body }], editedAt: new Date().toISOString() }),
+          () => editMessage(supabase, messageId, body),
+        ),
+      remove: (messageId: string) => {
+        if (!engine) return Promise.reject(new Error('not signed in'));
+        return changeAtOnce(messageId, (m) => ({ ...m, deletedAt: new Date().toISOString() }), () => deleteMessage(engine, messageId));
       },
       react: async (messageId: string, emoji: string | null, me: string) => {
         // At once on screen; the database's answer comes back through Realtime.
@@ -389,8 +468,14 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
       },
       pin: async (messageId: string | null) => {
         if (!threadId) return;
-        await pinMessage(supabase, threadId, messageId);
+        const before = head?.pinnedMessage ?? null;
         setHead((h) => (h ? { ...h, pinnedMessage: messageId } : h));
+        try {
+          await pinMessage(supabase, threadId, messageId);
+        } catch (e) {
+          setHead((h) => (h && h.id === threadId && h.pinnedMessage === messageId ? { ...h, pinnedMessage: before } : h));
+          throw e;
+        }
       },
       forward: async (messageId: string, agentId: string) => {
         const m = await forwardToAgent(supabase, messageId, agentId);
@@ -398,7 +483,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
         return m.threadId;
       },
     }),
-    [threadId, engine],
+    [threadId, engine, head?.pinnedMessage, changeAtOnce],
   );
 
   /** Shows a message the engine wrote for the person (a voice note) without waiting for Realtime; its answer is awaited too. */
@@ -417,8 +502,6 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
    * reply comes back ended, with what it had written, at once rather than when Realtime brings it.
    */
   const writingId = writingReply(messages)?.id ?? null;
-  const threadNow = useRef(threadId);
-  threadNow.current = threadId;
   const stop = useMemo(
     () =>
       writingId
@@ -570,18 +653,27 @@ export function useAgentChat(orgId: string | null, agentId: string | null, reach
   const chatId = threads[0]?.id ?? opened;
   const chat = useThread(chatId, reachBack, hidden);
   const engine = useEngine();
+  const me = useAuth().session?.user.id ?? null;
   const [error, setError] = useState<string | null>(null);
+  /** The first message, on screen while chat_with opens the chat with it. */
+  const [first, setFirst] = useState<ChatMessage | null>(null);
 
   const send = useCallback(
     async (body: string, quoted?: string | null) => {
       if (chatId) return chat.send(body, quoted);
       if (!agentId) return;
-      const m = await chatWith(supabase, agentId, body);
-      chat.expectReply();
-      setOpened(m.threadId);
-      if (engine) letAgentAnswer(engine, m.threadId, setError);
+      const local = sendingMessage('', me, body, null, undefined);
+      setFirst(local);
+      try {
+        const m = await chatWith(supabase, agentId, body);
+        chat.add(m);
+        setOpened(m.threadId);
+        if (engine) letAgentAnswer(engine, m.threadId, setError);
+      } finally {
+        setFirst((f) => (f === local ? null : f));
+      }
     },
-    [chatId, chat.send, chat.expectReply, agentId, engine],
+    [chatId, chat.send, chat.add, agentId, engine, me],
   );
 
   /**
@@ -613,9 +705,9 @@ export function useAgentChat(orgId: string | null, agentId: string | null, reach
 
   return {
     chatId,
-    // Until its messages are in (or the phone's copy of them), not the empty chat's welcome.
-    loading: (loading && threads.length === 0) || (chatId !== null && chat.head === undefined),
-    messages: chat.messages,
+    // Until its messages are in (or the phone's copy of them, or the first one being sent), not the empty chat's welcome.
+    loading: !first && ((loading && threads.length === 0) || (chatId !== null && chat.head === undefined && chat.messages.length === 0)),
+    messages: first && !chatId ? [first] : chat.messages,
     openedAt: chat.openedAt,
     readByAll: chat.readByAll,
     reactions: chat.reactions,
