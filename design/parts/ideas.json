@@ -213,7 +213,7 @@
       "object": "a bib apron with a neck loop, waist ties and a front pocket",
       "why": "Operaciones and anyone hands-on; a café or shop's agent",
       "how": "wear",
-      "status": "picked",
+      "status": "in-app",
       "from": "agent",
       "picture": 2
     },
@@ -245,7 +245,7 @@
       "object": "a satin sash worn across the body from shoulder to hip, with a round prize rosette pinned on it, no text",
       "why": "the winner of the week",
       "how": "wear",
-      "status": "picked",
+      "status": "in-app",
       "from": "agent",
       "picture": 1
     },
@@ -256,9 +256,10 @@
       "object": "a short white lab coat with lapels, open front and a breast pocket with a pen",
       "why": "I+D and Datos, the analyst",
       "how": "wear",
-      "status": "picked",
+      "status": "3d",
       "from": "agent",
-      "picture": 1
+      "picture": 1,
+      "note": "Not in the app (2026-12-22): Tripo made its sleeves hanging straight down and the ghost's arms didn't come through them cleanly (design/README.md, round 12)."
     },
     {
       "id": "lightbulb",
@@ -352,7 +353,7 @@
       "object": "A pair of thick red elastic suspenders with metallic silver clips.",
       "why": "Suits the Finance and Legal departments looking for that classic Wall Street executive aesthetic.",
       "how": "wear",
-      "status": "picked",
+      "status": "in-app",
       "from": "gemini",
       "picture": 1
     },
@@ -428,10 +429,9 @@
       "object": "a high ponytail on a smooth hair cap, a hairpiece alone with no head",
       "why": "hair for the ghosts (Álvaro, 2026-12-21: «we should also try some hair on the ghost»)",
       "how": "cap",
-      "status": "3d",
+      "status": "in-app",
       "from": "alvaro",
-      "picture": 2,
-      "note": "Not in the app (2026-12-21): Tripo's model is a hood whose small face opening crossed the ghost's eyes; cut open, it left ragged flaps and the tail at one side (design/README.md, round 11)."
+      "picture": 2
     },
     {
       "id": "hair-spiky",

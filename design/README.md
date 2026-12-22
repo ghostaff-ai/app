@@ -271,13 +271,20 @@ need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts
      the shoulder stays closed; `fit_armholes`), `despike` to settle
      points of Tripo's cloth that stand off the body beyond their neighbours. Lei, pearls, bandana, waistcoat, hoodie, cape, apron, tool belt, sash,
      lab coat;
-   - `cap`: sits on the crown, its band hugging the head (beret, crown, visor);
+   - `cap`: sits on the crown, its band hugging the head (beret);
      hair is a cap too, sized to the whole head with its fringe above the eyes
      (`hug_to` how much of it hugs, `squash` lower for its width). A rigid hat
-     with a brim (hard hat, top hat, propeller cap, mortarboard) takes `rest`:
+     with a brim (hard hat, top hat, propeller cap, mortarboard), or one hugging
+     spoilt (crown, visor), takes `rest`:
      it keeps its shape and comes down until it rests on the head, since hugging
      rippled its brim (Tripo closes a hat's underside, which `rest` leaves inside
-     the head, unseen);
+     the head, unseen); `centre` centres it by a slice of its height (a
+     mortarboard by its board, not its tassel), `recolour` paints one colour
+     in the look of the rest (the visor's green shade in its band's blue).
+     Hair made as a hood (pigtails, ponytail) is cut on a slant (`slice`, the
+     edge closed), laid on the head as one even layer (`shell`), and what hangs
+     from it is cut off first and placed on its own (`pieces`: hung from the
+     head's side, or `stay`ing where it was on the hair);
      `perch`: rests on the head (bun, party hat, lightbulb, sprout);
      `ears`: headphones, each cup placed (`cups`) and the band rebuilt round the
      head; a headset's microphone arm is kept out of the cups with `cup_min`;
@@ -502,3 +509,40 @@ Tripo made it as a hood with a small face opening, whose rim crossed the ghost's
 (about half of each eye hidden), and cutting the front off left ragged flaps with the
 tail sticking out at one side. Each try is a spec file for `preview.sh`; the views
 are now tall enough for a top hat (`part_views.py`, `preview.py`, `combos.py`).
+
+## Round 12: the head batch fixed, the body's third batch (2026-12-22)
+
+Álvaro's look at the head batch: «crown is weird, specially the part touching the head.
+top hat is unbalanced. mortarboard is not properly centered. visor should be all blue
+the style of the band and it should go over the head, not the head over the visor.
+lightbulb should be smaller and not touching the head, right above perpendicular. bob
+should be moved down. curls too, quiff too. spiky hair too. pigtails are a bit bad
+compared to the image. ponytail we could add it if we properly place it», and more for
+the body.
+
+- **Crown and visor** no longer hug: hugging spread the crown's rim where it met the
+  head and pulled the visor inside it. Both `rest` on the head, upright on its axis (x
+  about 0.027, y 0.037-0.039, measured on the ghost); the visor's green shade is painted in its
+  band's blue (`recolour`, on the picture, so the light copy bakes it too).
+- **Top hat** upright, on the head's axis and bigger; **mortarboard** centred by its
+  board (`centre`), not with its tassel; **lightbulb** smaller, straight up, 2-3 cm
+  above the head (`perch` with a negative `sink`).
+- **Bob, curls, quiff, spiky hair**: lower, a little flatter (`squash` 0.88) and hugging
+  more of the head (`hug_to` 0.6): they sat high, their tops standing well above the head.
+- **Pigtails and ponytail**: Tripo made both as hoods made for a person's narrow head.
+  Hugged, their rims stood off the ghost's head and their insides showed; cut by
+  dropping faces, their edges were ragged. Now what hangs is cut off first along clean
+  planes (`pieces`), the hood is cut on a slant above the forehead (`slice`), its inside
+  dropped, and its outside laid on the head as one even layer (`shell`: Blender's
+  shrinkwrap, smoothed, given a thickness). The pigtails' bunches hang at the sides of
+  the head, behind and below the eyes; the ponytail's tail stays where Tripo had it, at
+  half its size (`stay`). The ponytail goes into the app.
+- **Body**: Álvaro's four picks made by Tripo (lab coat, apron, suspenders, sash). The
+  sash and the suspenders are wraps (`wear` + `hug`, the suspenders with little
+  smoothing); the apron sits on the front only (`front`: hugged from the body's middle,
+  its back face wrapped round the back), thinned (`depth`), its waist ties cut off and its
+  neck loop, which stood up over the head, replaced by a strap round the back of the neck
+  in its own colour (`neck_strap`). **The lab coat stays out**: Tripo made its sleeves
+  hanging straight down, the ghost's arms go out from the body, and none of the tries
+  (sleeves turned to the hands, sleeves cut off with armholes, as the jacket, as the
+  waistcoat) brought the arms through cleanly; every try is on the review page.

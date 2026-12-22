@@ -44,7 +44,9 @@ CUT_ONLY = {'collar-tie': 20000, 'scarf': 20000, 'jacket': 20000, 'beret': 20000
             'crown': 8000, 'hard-hat': 8000, 'top-hat': 8000, 'propeller-cap': 8000, 'mortarboard': 8000,
             'visor': 8000, 'headset': 8000, 'lightbulb': 6000, 'sprout': 6000,
             'hair-bob': 12000, 'hair-curls': 16000, 'hair-pigtails': 12000,
-            'hair-quiff': 12000, 'hair-spiky': 16000}
+            'hair-quiff': 12000, 'hair-spiky': 16000, 'hair-ponytail': 12000,
+            # 2026-12-22, the body's third batch: an apron and straps, cut as the waistcoat
+            'apron': 12000, 'suspenders': 12000, 'sash': 12000}
 # Worn things that wrap the body (a jacket, a scarf) are cut after being fitted, never
 # taken from the light assembly: cut first, too few points are pushed onto the
 # body and it shows through.
@@ -55,7 +57,8 @@ NO_SHELL = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R', 'scarf', 'headphones
             # the head's second batch, fitted on the fine points and cut after, to CUT_ONLY's counts:
             # the light assembly's 3,000 triangles are too few for hair's locks and a brim's edge (2026-12-21)
             'crown', 'hard-hat', 'top-hat', 'propeller-cap', 'mortarboard', 'visor', 'headset', 'lightbulb', 'sprout',
-            'hair-bob', 'hair-curls', 'hair-pigtails', 'hair-quiff', 'hair-spiky'}
+            'hair-bob', 'hair-curls', 'hair-pigtails', 'hair-quiff', 'hair-spiky', 'hair-ponytail',
+            'apron', 'suspenders', 'sash'}
 # Parts cut from one: their shared open edge is kept point for point.
 KEEP_EDGES = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R'}
 # Tripo paints highlights into the base ghost's colour, one with a hard edge
