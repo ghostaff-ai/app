@@ -164,6 +164,19 @@ Each decision opens with a `**Summary:**` / `**Binds:**` / `**Recheck:**` block;
 A production incident or a notable bug gets `docs/incidents/<date>-<slug>.md`: what happened, its scope, how it was
 recovered, and a link to the fix. What Órdago taught us is in [docs/harvest/ordago.md](docs/harvest/ordago.md).
 
+## Approval
+
+What an agent starts without asking (Álvaro, 2026-12-22: the rule Órdago has).
+
+- **Approved:** a plan in `docs/plans/ready/` or `docs/plans/ongoing/`, for what it states.
+- **Pre-approved, no plan needed:** fixing a defect whose correct behaviour is not in dispute; refactors that change
+  nothing a person can observe; tests and CI health; internal tooling and logging; docs that contradict the code.
+- **Needs a founder's yes:** anything a person would see or do differently, and any choice of style in the app
+  (layout, colour, wording, motion): that is where agents err most (Álvaro, 2026-12-22). Also anything that adds running
+  cost, a new outside service or account, production, access rights and secrets. **Unsure: it needs a yes.**
+- **Closing a plan that waits for a founder's check on the beta:** an agent that ran the check, and says how, may retire
+  it. Not when the check is about an iPhone, sound, or how something looks or feels: those stay a founder's.
+
 ## Invariants (from the product plan)
 
 1. **Every organisation is separate.** Its record, operational data, documents and keys never mix with another's.
