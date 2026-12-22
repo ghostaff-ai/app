@@ -36,6 +36,10 @@ Jaime, 2026-11-26, after the plan's review (all my picks):
 6. **A voice note reaches an agent when it is tagged before recording.** Type `@Secretaría` in the box and then tap the mic: the note goes out with the mention, as a text part before the voice part, and Secretaría answers it. A note without a tag reaches nobody. A name said aloud never calls an agent: it would answer whenever you only talk *about* it.
 7. **An agent's reply in General notifies only whoever asked** (the author of the message it answers, `reply_to`). Everyone else sees it when they open General.
 
+Álvaro, 2026-12-22, after «@Finanzas guarda esto» brought two bubbles of 394 and 1,410 characters and a decision into his talk with Jaime:
+
+8. **An agent's answer in General is one or two sentences; the rest is in its own chat.** A tap on it goes to the agent's chat, at the full answer. A decision, or any other card, never shows in General: it is in the agent's chat, and the short answer says the agent needs someone. This replaces decision 5 for the full answer: everyone reads the short one, and only who may see the agent opens the rest.
+
 ## Design
 
 ### The chat
@@ -87,6 +91,16 @@ PR 2, the daily summary:
 - `apps/engine/src/generalDigest.ts` (new): `dueDays(org, now)`, the prompt, `digestDay` through `writerFor`, `digestsForPrompt(orgId)`, and the `general_search` tool.
 - `apps/engine/src/routines.ts` (the tick calls `digestDue`), `chat.ts` (`systemPrompt` block, the tool in `reachOf`), `runner.ts` (`runSpec` block).
 - Tests: `apps/engine/test/generalDigest.test.ts` (the day boundary in Madrid, catch-up of 7 days at most, never twice, a failed summary retried on the next tick, the prompt block's order, the tool's input checks).
+
+## Short answers (decision 8)
+
+Trimming a finished message in General doesn't work: its cards (actions, account asks, guides, decisions) and its runs all point at the message they were born in. So the real answer is born in the agent's chat, and General holds only a short view of it:
+
+- **A mention in General is passed on to the agent's chat** as its author's message, as «Reenviar a un agente» does, with where it came from. The agent answers there with everything it has there: its cards, its deep runs, its pushes.
+- **It is given what was being said in General** just before, files included: «guarda esto» points at a message above it.
+- **General shows one message per mention**, tied to the answer: working while it works, then its short version, updated in place when a deep run ends. Never a second bubble. It answers the message that asked, not the asker's latest one.
+- **The length is enforced where the short version is made**, not asked of the agent only.
+- **The app** draws it small, and a tap opens the agent's chat at the answer; without access to the agent it opens nothing.
 
 ## Tasks
 
