@@ -2,7 +2,7 @@
 -- first, the rest held until the next morning; a dated one, or one that answers the person, never waits; nothing
 -- crosses people or organisations, and nothing changes where the organisation does not have it.
 begin;
-select plan(31);
+select plan(41);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@example.com'),
@@ -19,8 +19,16 @@ insert into public.agents (id, org_id, slug, name, ghost, department) values
   ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'redes', 'Redes', 'base', 'marketing'),
   ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'legal', 'Legal', 'base', 'direccion');
 insert into public.device_tokens (token, user_id, platform, bundle_id, time_zone) values
-  ('t-a', '00000000-0000-0000-0000-00000000000a', 'android', 'x', 'Europe/Madrid'),
-  ('t-b', '00000000-0000-0000-0000-00000000000b', 'android', 'x', 'Europe/Madrid');
+  ('t-a', '00000000-0000-0000-0000-00000000000a', 'android', 'x', 'UTC'),
+  ('t-b', '00000000-0000-0000-0000-00000000000b', 'android', 'x', 'UTC');
+/** It is this hour now for the people of the test: a zone whose name counts the hours backwards (Etc/GMT+3 is three behind). */
+create function pg_temp.make_it(hour integer) returns void language sql as $$
+  update public.device_tokens set time_zone = (
+    select 'Etc/GMT' || case when h > 0 then '-' || h when h < 0 then '+' || -h else '' end
+    from (select case when x > 14 then x - 24 when x < -12 then x + 24 else x end as h
+          from (select hour - extract(hour from now() at time zone 'UTC')::int as x) a) b);
+$$;
+select pg_temp.make_it(12);
 update public.push_preferences set questions_a_day = 5;
 
 /** A question of organisation `o`, the nth, created now. */
@@ -66,7 +74,7 @@ insert into public.messages (id, org_id, thread_id, author_kind, author_user, au
 insert into public.messages (id, org_id, thread_id, author_kind, author_agent, author_name, parts, state, reply_to) select
   '50000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', id, 'agent', '30000000-0000-0000-0000-000000000001', 'Redes', '[]', 'working', '50000000-0000-0000-0000-000000000001' from chat;
 select pg_temp.ask(9);
-select ok(pg_temp.is_held(9, 'a'), 'a sixth waits');
+select ok(pg_temp.is_held(9, 'a'), 'another waits, though two dated ones were asked beside the five');
 update public.decisions set origin_message = '50000000-0000-0000-0000-000000000002' where id = '20000000-0000-0000-0001-000000000009';
 select ok(not pg_temp.is_held(9, 'a'), '... until it is known to answer Ana''s own message');
 select ok(pg_temp.is_held(9, 'b'), '... though not Beto''s');
@@ -124,6 +132,43 @@ select is(pg_temp.held('b'), 0, '... and is asked what waited');
 -- An organisation without it.
 select pg_temp.ask(n, 2) from generate_series(1, 7) n;
 select is(pg_temp.held('c') + (select count(*)::int from public.asked_questions where org_id = '10000000-0000-0000-0000-000000000002'), 0, 'where the organisation does not have it, nothing is held or kept');
+
+-- A question known to go beside the limit only once it was asked.
+update public.push_preferences set questions_a_day = 5;
+delete from public.decisions where org_id = '10000000-0000-0000-0000-000000000001';
+select pg_temp.ask(n) from generate_series(21, 26) n;
+select ok(pg_temp.is_held(26, 'a'), 'a sixth waits');
+update public.decisions set origin_message = '50000000-0000-0000-0000-000000000002' where id = '20000000-0000-0000-0001-000000000021';
+select ok(not pg_temp.is_held(26, 'a'), '... until the first is known to answer Ana, and gives its place back');
+select pg_temp.ask(27);
+select ok(pg_temp.is_held(27, 'a'), 'the day is full again');
+update public.decisions set closed_at = now() where id = '20000000-0000-0000-0001-000000000022';
+select public.hold_questions();
+select ok(not pg_temp.is_held(27, 'a'), '... until one leaves without an answer');
+
+-- A run Ana asked for from a chat, whose question is tied to its answer only by the card.
+insert into public.messages (id, org_id, thread_id, author_kind, author_agent, author_name, parts, state) select
+  '50000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', id, 'agent', '30000000-0000-0000-0000-000000000001', 'Redes',
+  '[{"type":"text","text":"Decidid <nivel>te_necesita</nivel>"},{"type":"decision","decisionId":"20000000-0000-0000-0001-000000000028","question":"¿28?"}]', 'done' from chat;
+select ok((select send_after > now() + interval '1 minute' from public.push_outbox where message_id = '50000000-0000-0000-0000-000000000003' and user_id = '00000000-0000-0000-0000-00000000000b'),
+  'the push of a message nobody asked for waits until its questions are known');
+select pg_temp.ask(28, 1, null, '30000000-0000-0000-0000-000000000001');
+select ok(pg_temp.is_held(28, 'a') and pg_temp.is_held(28, 'b'), 'a run''s question waits like any other');
+select is((select count(*)::int from public.push_outbox where message_id = '50000000-0000-0000-0000-000000000003'), 0, '... and its push is not sent');
+insert into public.agent_runs (org_id, agent_id, state, origin, requested_by, asked_message, message_id) values
+  ('10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'done', 'person', '00000000-0000-0000-0000-00000000000a', '50000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000003');
+select public.hold_questions();
+select ok(not pg_temp.is_held(28, 'a') and pg_temp.is_held(28, 'b'), '... unless it answers what Ana asked, for her');
+
+-- The night.
+delete from public.decisions where org_id = '10000000-0000-0000-0000-000000000001';
+select pg_temp.make_it(3);
+select pg_temp.ask(n) from generate_series(31, 32) n;
+select pg_temp.ask(33, 1, current_date);
+select is(pg_temp.held('a'), 2, 'from midnight nobody is asked, but for what has a date');
+select pg_temp.make_it(8);
+select public.hold_questions();
+select is(pg_temp.held('a'), 0, '... and at eight they are');
 
 select * from finish();
 rollback;

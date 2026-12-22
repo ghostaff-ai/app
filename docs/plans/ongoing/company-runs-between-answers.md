@@ -62,7 +62,7 @@ as a part of Ghostaff, for any organisation.
    - A question that waits is held as «Más tarde» holds one, so no screen changes and «Verlas ahora» still shows them all.
    - Five new ones a day. One already asked is never hidden again, and one left unanswered takes no room from the next day's.
    - Work freed is counted from the runs, not from what an agent says of its own question.
-   - Urgent is told by a date, since a decision has no other mark for it. An agent that dated everything would get round the limit: `dated` in the reading below shows it.
+   - Urgent is told by a date, since a decision has no other mark for it. An agent that dated everything would get round the limit: `beside` in the reading below shows it.
    - Only decisions are held. Ghostaff's agents have asked in their chats' text so far (7 «te necesita» and no decision from 8 to 22 December), so its limit will rarely be felt until they ask with cards.
 
 ## Waiting for a founder
@@ -90,7 +90,7 @@ until 2026-12-17, so it is short before that):
 | | 14 Dec | 22 | 1 (5%) | 2 | 4 | 0 | 6 | 0.33 |
 | | 21 Dec | 7 | 2 (29%) | 1 | 3 | 0 | 0 | |
 | Órdago | 7 Dec | 166 | 49 (30%) | not recorded | 8 | 3 | 9 | |
-| | 14 Dec | 308 | 61 (20%) | 12 | 25 | 84 | 29 | 0.11 |
-| | 21 Dec | 57 | 12 (21%) | 5 | 10 | 26 | 5 | 0.16 |
+| | 14 Dec | 308 | 61 (20%) | 12 | 22 | 84 | 29 | 0.11 |
+| | 21 Dec | 57 | 12 (21%) | 5 | 7 | 26 | 5 | 0.16 |
 
 Ghostaff's numbers are small: one run more or less moves its week a lot, so read the four weeks together, not one by one.

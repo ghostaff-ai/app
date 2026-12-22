@@ -10,8 +10,10 @@
 -- - Never waits, and takes nobody's place: one with a date (what cannot wait says until when), and one an agent asks
 --   a person in answer to their own message.
 -- - work_freed: what orders them, from what the database saw, never from what the agent says of its own question.
+-- - Where the switch is turned on with questions already open, they count as new: a day's worth shows, the rest wait.
 -- - hold_questions: applies it, from the engine's tick and as a question arrives. Only in organisations with
 --   runs_between_answers.
+-- - Besides, for approved work: a piece the engine claimed and never started is tried again (claim_agent_work).
 
 alter table public.push_preferences
   add column questions_a_day smallint not null default 5 check (questions_a_day between 1 and 20);
@@ -98,10 +100,38 @@ $$;
 
 revoke execute on function public.work_freed(uuid) from public, anon, authenticated;
 
+/** Whether a message asks this person only questions that wait for their next morning, and does not @mention them. */
+create function public.only_held_questions(target_message uuid, person uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with asked as (
+    select d.id from public.decisions d where d.origin_message = target_message
+    union
+    select (p->>'decisionId')::uuid
+    from public.messages m, jsonb_array_elements(m.parts) p
+    where m.id = target_message and p->>'type' = 'decision'
+  )
+  select exists (select 1 from asked)
+    and not exists (
+      select 1 from asked a
+      where not exists (
+        select 1 from public.decision_snoozes s
+        where s.decision_id = a.id and s.user_id = person and s.held and s.until > now()
+      )
+    )
+    and not exists (select 1 from public.messages m where m.id = target_message and public.mentions_member(m.parts, m.org_id, person));
+$$;
+
+revoke execute on function public.only_held_questions(uuid, uuid) from public, anon, authenticated;
+
 /**
  * Puts before each person the questions that fit in their day, and holds the rest until the next morning; for the
  * members of one organisation, or of all that have the limit. Among those waiting, first the ones that free the most
- * work, each day waited counting as one more, so none waits for ever. Returns how many are held.
+ * work, each day waited counting as one more and the work as seven at most, so none waits for ever. Returns how many are held.
  *
  * A hold ends ten minutes after the morning it waits for: by then the tick has chosen the new day's, and if the engine
  * is down, everything shows.
@@ -138,7 +168,7 @@ begin
   loop
     select q.day, q.next_morning into today, morning from public.question_day(person.user_id) q;
 
-    insert into public.asked_questions (decision_id, user_id, org_id, day, beside_limit)
+    insert into public.asked_questions as earlier (decision_id, user_id, org_id, day, beside_limit)
     select d.id, person.user_id, d.org_id, today, true
     from public.decisions d
     join public.organizations o on o.id = d.org_id and o.runs_between_answers
@@ -146,12 +176,21 @@ begin
     where d.answer is null and d.closed_at is null
       and (d.due_on is not null
            or exists (select 1 from public.messages m join public.messages q on q.id = m.reply_to
-                      where m.id = d.origin_message and q.author_user = person.user_id))
-    on conflict do nothing;
+                      where m.id = d.origin_message and q.author_user = person.user_id)
+           or exists (select 1 from public.agent_runs r join public.messages m on m.id = r.message_id
+                      where r.agent_id = d.agent_id and r.requested_by = person.user_id and r.asked_message is not null
+                        and r.started_at > now() - interval '2 days'
+                        and m.parts @> jsonb_build_array(jsonb_build_object('type', 'decision', 'decisionId', d.id))))
+    -- Known only after it was asked: it gives its place back.
+    on conflict (decision_id, user_id) do update set beside_limit = true where not earlier.beside_limit;
 
-    select person.a_day - count(*) into room
+    -- From midnight to the morning nobody is asked: the night's questions are chosen together. One that left without an
+    -- answer gives its place back.
+    select case when morning - now() <= interval '8 hours' then 0 else person.a_day - count(*) end into room
     from public.asked_questions a
-    where a.user_id = person.user_id and a.day = today and not a.beside_limit;
+    join public.decisions d on d.id = a.decision_id
+    where a.user_id = person.user_id and a.day = today and not a.beside_limit
+      and not (d.closed_at is not null and d.answer is null);
 
     insert into public.asked_questions (decision_id, user_id, org_id, day)
     select d.id, person.user_id, d.org_id, today
@@ -162,11 +201,11 @@ begin
       and not exists (select 1 from public.asked_questions a where a.decision_id = d.id and a.user_id = person.user_id)
       and not exists (select 1 from public.decision_snoozes s
                       where s.decision_id = d.id and s.user_id = person.user_id and not s.held and s.until > now())
-    order by public.work_freed(d.id) + coalesce((
+    order by least(public.work_freed(d.id), 7) + coalesce((
         select floor(extract(epoch from now() - s.created_at) / 86400)
         from public.decision_snoozes s
         where s.decision_id = d.id and s.user_id = person.user_id and s.held), 0) desc,
-      d.created_on, d.id
+      public.work_freed(d.id) desc, d.created_on, d.id
     limit greatest(room, 0);
 
     delete from public.decision_snoozes s
@@ -188,6 +227,11 @@ begin
     where s.user_id = person.user_id and s.held and s.until > now() and d.answer is null and d.closed_at is null;
     held_now := held_now + n;
   end loop;
+
+  -- A run's message is posted before its questions are known here: its push waited for this (push_waits_with_its_question).
+  delete from public.push_outbox o
+  where o.sent_at is null and o.claimed_at is null and o.kind = 'reply' and o.message_id is not null
+    and public.only_held_questions(o.message_id, o.user_id) and public.wants_push(o.user_id, o.org_id, null, 'daily');
   return held_now;
 end;
 $$;
@@ -204,6 +248,8 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
+-- Never waits long for the tick: past this it fails as any other, below, and the question is stored.
+set lock_timeout = '1500ms'
 as $$
 declare
   target uuid;
@@ -240,30 +286,29 @@ create trigger hold_question_of_message
 
 /**
  * «Te necesita» for a message whose questions all wait for the person's next morning is not sent: the summary counts
- * them the day they are asked. One the person is @mentioned in still is.
+ * them the day they are asked. To who has no summary it goes that morning. A message nobody asked for may be a run's,
+ * whose questions reach the database after it: it waits two minutes for them.
  */
 create function public.push_waits_with_its_question()
 returns trigger
 language plpgsql
-stable
 security definer
 set search_path = ''
 as $$
 begin
-  if exists (
-       select 1 from public.messages m
-       where m.id = new.message_id and m.ping = 'te_necesita' and not public.mentions_member(m.parts, new.org_id, new.user_id)
-     )
-     and exists (select 1 from public.decisions d where d.origin_message = new.message_id)
-     and not exists (
-       select 1 from public.decisions d
-       where d.origin_message = new.message_id
-         and not exists (
-           select 1 from public.decision_snoozes s
-           where s.decision_id = d.id and s.user_id = new.user_id and s.held and s.until > now()
-         )
-     ) then
-    return null;
+  if not exists (
+    select 1 from public.messages m join public.organizations o on o.id = m.org_id and o.runs_between_answers
+    where m.id = new.message_id and m.ping = 'te_necesita'
+  ) then
+    return new;
+  end if;
+  if public.only_held_questions(new.message_id, new.user_id) then
+    if public.wants_push(new.user_id, new.org_id, null, 'daily') then
+      return null;
+    end if;
+    new.send_after := greatest(new.send_after, (select q.next_morning from public.question_day(new.user_id) q));
+  elsif exists (select 1 from public.messages m where m.id = new.message_id and m.reply_to is null) then
+    new.send_after := greatest(new.send_after, now() + interval '2 minutes');
   end if;
   return new;
 end;
@@ -294,15 +339,16 @@ begin
   if until <= now() or until > now() + interval '30 days' then
     raise exception 'until must be within the next 30 days' using errcode = '22023';
   end if;
-  insert into public.decision_snoozes (decision_id, user_id, org_id, until)
-  values (d.id, auth.uid(), d.org_id, until)
-  on conflict (decision_id, user_id) do update set until = excluded.until, created_at = now(), held = false
-  returning * into s;
+  -- In hold_questions' order, so the two never wait for each other.
   insert into public.asked_questions (decision_id, user_id, org_id, day, beside_limit)
   select d.id, auth.uid(), d.org_id, q.day, true
   from public.question_day(auth.uid()) q
   where exists (select 1 from public.organizations o where o.id = d.org_id and o.runs_between_answers)
   on conflict do nothing;
+  insert into public.decision_snoozes (decision_id, user_id, org_id, until)
+  values (d.id, auth.uid(), d.org_id, until)
+  on conflict (decision_id, user_id) do update set until = excluded.until, created_at = now(), held = false
+  returning * into s;
   return s;
 end;
 $$;
@@ -328,3 +374,84 @@ $$;
 
 revoke execute on function public.set_questions_a_day(integer) from public, anon;
 grant execute on function public.set_questions_a_day(integer) to authenticated;
+
+-- Approved work (20261223200000_agent_mandates.sql) ----------------------------------------------------------------
+
+/**
+ * Whether an approved piece of work is still to start: never claimed, or claimed over ten minutes ago with no run to
+ * show for it, because the engine stopped in between.
+ */
+create function public.agent_work_not_started(m public.agent_mandates)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select m.started_at is null
+    or (m.started_at < now() - interval '10 minutes'
+        and not exists (select 1 from public.agent_runs r
+                        where r.agent_id = m.agent_id and r.brief = m.brief and r.started_at > m.started_at - interval '1 minute'));
+$$;
+
+revoke execute on function public.agent_work_not_started(public.agent_mandates) from public, anon, authenticated;
+
+/** As 20261223200000_agent_mandates.sql's, and also what was claimed and never started. */
+create or replace function public.approved_agent_work()
+returns table (decision_id uuid, org_id uuid, agent_id uuid, brief text, approved_by uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select m.decision_id, m.org_id, m.agent_id, m.brief, a.answered_by
+  from public.agent_mandates m
+  join public.decisions d on d.id = m.decision_id
+  join public.organizations o on o.id = m.org_id
+  join public.answers a on a.source = 'decision' and a.decision_id = m.decision_id
+  where m.brief is not null
+    and public.agent_work_not_started(m)
+    and o.runs_between_answers
+    and d.answer = 'ok'
+    and d.written_back_at is not null
+    and a.answer = 'ok'
+    and a.answered_by is not null
+    and a.undone_at is null
+    and a.answered_at > now() - interval '14 days'
+  order by a.answered_at;
+$$;
+
+/** The engine takes one to start; false when another tick has it or it started. */
+create function public.claim_agent_work(target_decision uuid)
+returns boolean
+language sql
+security definer
+set search_path = ''
+as $$
+  with taken as (
+    update public.agent_mandates m set started_at = now()
+    where m.decision_id = target_decision and m.brief is not null and public.agent_work_not_started(m)
+    returning 1
+  )
+  select exists (select 1 from taken);
+$$;
+
+revoke execute on function public.claim_agent_work(uuid) from public, anon, authenticated;
+grant execute on function public.claim_agent_work(uuid) to service_role;
+
+/** As 20261223200000_agent_mandates.sql's, but work approved that nobody could start in two weeks may be asked again. */
+create or replace function public.asked_agent_work(target_org uuid, since timestamptz)
+returns table (agent_id uuid, source_path text, source_quote text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select m.agent_id, m.source_path, m.source_quote
+  from public.agent_mandates m
+  join public.decisions d on d.id = m.decision_id
+  where m.org_id = target_org
+    and m.brief is not null
+    and ((d.answer is null and d.closed_at is null) or (d.answer is not null and d.answered_at >= since))
+    and not (d.answer = 'ok' and d.answered_at < now() - interval '14 days' and public.agent_work_not_started(m));
+$$;

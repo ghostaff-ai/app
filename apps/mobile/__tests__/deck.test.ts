@@ -1,5 +1,5 @@
 import type { Decision } from '@ghostaff/shared';
-import { answeredLabel, asideCount, barOf, canSwipe, choicesOf, deckOf, pickLabel, swipeRight, tomorrowMorning, withPassed } from '@/lib/deck';
+import { answeredLabel, asideCount, barOf, canSwipe, choicesOf, deckOf, pickLabel, swipeRight, tomorrowMorning, waitingNow, withPassed } from '@/lib/deck';
 import { askerOf } from '@/lib/team';
 
 const d = (id: string, more: Partial<Decision> = {}): Decision => ({
@@ -57,6 +57,14 @@ describe('the decision deck', () => {
     expect(deckOf(all, aside, { gone: new Set(['a']) }).map((x) => x.id)).toEqual(['f']);
     expect(deckOf(all, aside, { showAside: true }).map((x) => x.id)).toEqual(['a', 'e', 'f']);
     expect(asideCount(all, aside)).toBe(1);
+  });
+
+  it('leaves for the morning what is past the questions of the day, and does not count it as waiting', () => {
+    const all = [d('a'), d('b', { held: true }), d('c', { answer: answered })];
+    expect(deckOf(all, {}).map((x) => x.id)).toEqual(['a']);
+    expect(deckOf(all, {}, { showAside: true }).map((x) => x.id)).toEqual(['a', 'b']);
+    expect(asideCount(all, {})).toBe(1);
+    expect(waitingNow(all)).toBe(1);
   });
 
   it('names the main button after the agent\'s pick, and keeps rules off the swipe', () => {

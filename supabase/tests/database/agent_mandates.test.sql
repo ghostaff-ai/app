@@ -1,7 +1,7 @@
 -- An agent's standing rules (20261223200000_agent_mandates.sql): only an owner signs one or ends it, only the closed
 -- list fits, an answer that came from the record puts none in force, and another organisation sees nothing.
 begin;
-select plan(33);
+select plan(38);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -101,7 +101,18 @@ select is((select count(*)::int from public.asked_agent_work('10000000-0000-0000
 select is((select count(*)::int from public.asked_agent_work('10000000-0000-0000-0000-000000000001', now() + interval '1 day')), 0, '... until its answer is old');
 update public.agent_mandates set started_at = now() where decision_id = '50000000-0000-0000-0000-000000000005';
 select is((select count(*)::int from public.approved_agent_work()), 0, '... and it starts once');
+update public.agent_mandates set started_at = now() - interval '11 minutes' where decision_id = '50000000-0000-0000-0000-000000000005';
+select is((select count(*)::int from public.approved_agent_work()), 1, '... unless the engine stopped before it left a run');
+select ok(public.claim_agent_work('50000000-0000-0000-0000-000000000005') and not public.claim_agent_work('50000000-0000-0000-0000-000000000005'), '... then one tick takes it again');
+update public.agent_mandates set started_at = now() - interval '11 minutes' where decision_id = '50000000-0000-0000-0000-000000000005';
+insert into public.agent_runs (org_id, agent_id, state, origin, brief, started_at) values
+  ('10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'failed', 'person', 'Ordena los avisos', now() - interval '11 minutes');
+select is((select count(*)::int from public.approved_agent_work()), 0, '... and with its run, however it ended, never');
+update public.decisions set answered_at = now() - interval '15 days' where id = '50000000-0000-0000-0000-000000000005';
+select is((select count(*)::int from public.asked_agent_work('10000000-0000-0000-0000-000000000001', now() - interval '60 days')), 1, 'what was started is not asked again');
 update public.agent_mandates set started_at = null where decision_id = '50000000-0000-0000-0000-000000000005';
+select is((select count(*)::int from public.asked_agent_work('10000000-0000-0000-0000-000000000001', now() - interval '60 days')), 0, 'what nobody could start in two weeks may be');
+update public.decisions set answered_at = now() where id = '50000000-0000-0000-0000-000000000005';
 update public.decisions set answer = 'no' where id = '50000000-0000-0000-0000-000000000005';
 select is((select count(*)::int from public.approved_agent_work()), 0, 'nor when the record says no');
 set local role authenticated;

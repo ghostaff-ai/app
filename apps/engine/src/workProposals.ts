@@ -334,14 +334,9 @@ export function supabaseMandateStore(admin: SupabaseClient): MandateStore {
       }));
     },
     async claim(decisionId) {
-      const { data, error } = await admin
-        .from('agent_mandates')
-        .update({ started_at: new Date().toISOString() })
-        .eq('decision_id', decisionId)
-        .is('started_at', null)
-        .select('decision_id');
+      const { data, error } = await admin.rpc('claim_agent_work', { target_decision: decisionId });
       if (error) throw error;
-      return (data ?? []).length > 0;
+      return data === true;
     },
     async release(decisionId) {
       const { error } = await admin.from('agent_mandates').update({ started_at: null }).eq('decision_id', decisionId);

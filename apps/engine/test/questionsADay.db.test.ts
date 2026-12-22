@@ -27,6 +27,10 @@ describe.skipIf(!url || !key)('the questions of the day, on Postgres', () => {
     ana = u.data.user.id;
     check(await admin.from('organizations').insert({ id: org, slug: `q${org.slice(0, 8)}`, name: 'Preguntas', runs_between_answers: true }));
     check(await admin.from('memberships').insert({ org_id: org, user_id: ana, role: 'owner', display_name: 'Ana' }));
+    // Around midday for Ana whatever the time is: nobody is asked at night. Etc/GMT's names count the hours backwards.
+    const ahead = 12 - new Date().getUTCHours();
+    const zone = `Etc/GMT${ahead > 0 ? `-${ahead}` : ahead < 0 ? `+${-ahead}` : ''}`;
+    check(await admin.from('device_tokens').insert({ token: `t-${org}`, user_id: ana, platform: 'android', bundle_id: 'x', time_zone: zone }));
   });
 
   afterAll(async () => {

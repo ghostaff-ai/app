@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { listHeldQuestions } from './questionsADay';
 import { normalizeLink } from './links';
 import { type AgentAppearance, appearanceFrom, GHOST_PARTS_BUCKET, type GhostPart, ghostPartsFrom } from '../appearance';
 import { keepSubscribed, type RealtimeTrouble } from './realtime';
@@ -510,19 +511,17 @@ export async function memoryVersion(engine: EngineAccess, source: MemorySource, 
   return content;
 }
 
-/** How many decisions wait for a person in each of these organisations (none listed: 0). */
+/** How many decisions wait for a person in each of these organisations (none listed: 0), without those held for their next morning. */
 export async function countWaiting(client: SupabaseClient, orgIds: string[]): Promise<Record<string, number>> {
   const counts: Record<string, number> = Object.fromEntries(orgIds.map((id) => [id, 0]));
   if (orgIds.length === 0) return counts;
-  const { data, error } = await client
-    .from('decisions')
-    .select('org_id')
-    .in('org_id', orgIds)
-    .is('answer', null)
-    .is('closed_at', null)
-    .returns<{ org_id: string }[]>();
+  const [{ data, error }, held] = await Promise.all([
+    client.from('decisions').select('id, org_id').in('org_id', orgIds).is('answer', null).is('closed_at', null).returns<{ id: string; org_id: string }[]>(),
+    listHeldQuestions(client, orgIds),
+  ]);
   if (error) throw error;
-  for (const r of data ?? []) counts[r.org_id] = (counts[r.org_id] ?? 0) + 1;
+  const later = new Set(held.map((h) => h.id));
+  for (const r of data ?? []) if (!later.has(r.id)) counts[r.org_id] = (counts[r.org_id] ?? 0) + 1;
   return counts;
 }
 

@@ -7,6 +7,7 @@ import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { useSidebarFolded } from '@/lib/desktopPrefs';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { teamTree } from '@/lib/team/filters';
+import { waitingNow } from '@/lib/deck';
 import { useInbox } from '@/lib/hooks/useDecisions';
 import { usePrograms } from '@/lib/hooks/usePrograms';
 import { useTrayCount, useTrays } from '@/lib/hooks/useTrays';
@@ -65,7 +66,7 @@ export function Sidebar() {
     void reload();
     void reloadTrays();
   }, [path, reload, reloadTrays]);
-  const waiting = inbox.decisions.filter((d) => !d.answer).length + trays.count;
+  const waiting = waitingNow(inbox.decisions) + trays.count;
   const look = spaceLook(active?.kind);
   const { seccion } = useGlobalSearchParams<{ seccion?: string }>();
   const { nav: current, sub: currentSub } = desktopSection(path, seccion);
