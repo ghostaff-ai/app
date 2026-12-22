@@ -11,7 +11,7 @@ export function KeyboardRoot({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-export function KeyboardColumn({ children }: { children: ReactNode; offset?: number }) {
+export function KeyboardColumn({ children }: { children: ReactNode; offset?: number; padsSafeArea?: boolean }) {
   return <View style={{ flex: 1 }}>{children}</View>;
 }
 

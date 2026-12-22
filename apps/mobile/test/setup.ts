@@ -4,6 +4,8 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 // The keyboard follower's native side doesn't exist under Jest; the library ships its own stand-in.
 jest.mock('react-native-keyboard-controller', () => require('react-native-keyboard-controller/jest'));
+// Nor does the safe area's: no insets, unless a test gives its own.
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 // expo-audio's native side doesn't exist under Jest either: a player that plays
 // nothing, for screens that draw a voice note. Tests that drive the recorder or
 // the player mock it themselves.

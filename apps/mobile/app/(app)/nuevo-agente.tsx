@@ -85,7 +85,7 @@ function FirstStep({ orgId }: { orgId: string }) {
 
   return (
     <View className="flex-1 bg-surface">
-      <KeyboardColumn offset={headerHeight}>
+      <KeyboardColumn offset={headerHeight} padsSafeArea>
         <ScrollView className="flex-1" contentContainerClassName="px-6 pt-4 pb-6" keyboardShouldPersistTaps="handled">
           <Text accessibilityRole="header" className="font-display text-title text-ink">
             ¿Qué quieres que haga?
@@ -227,7 +227,7 @@ function Drafting({ draftId }: { draftId: string }) {
   const ready = canStartDraft(draft);
   const card = <DraftCard draft={draft} startOpen={desktop} />;
   const conversation = (
-    <KeyboardColumn offset={headerHeight}>
+    <KeyboardColumn offset={headerHeight} padsSafeArea>
       {chat.loading ? (
         <Loading />
       ) : (
