@@ -167,8 +167,10 @@ AGENTS = {
             ('perch', 'sprout', {'size': 0.26, 'toward': (0.05, 0.0, 1.0), 'sink': 0.12, 'lean': 0.2}),
             # as the headphones' first fitting; its microphone arm is not a cup (`cup_min`). 1.5 cm
             # further forward, and the arm laid round the face 8 mm off it: Tripo's ran straight
-            # through the ghost's wide face (Álvaro, 2026-12-22: «the mic is going inside the ghost»)
-            ('ears', 'headset', {'size': 0.48, 'at': 0.74, 'cup_min': 0.3, 'ahead': 0.015, 'boom': 0.008}),
+            # through the ghost's wide face (Álvaro, 2026-12-22: «the mic is going inside the ghost»).
+            # The microphone 0.45 times its size and the arm 2 cm lower, 1.5 cm under the eye and
+            # just above the neck (Álvaro, 2026-12-22: «the headset mic is into the eye»)
+            ('ears', 'headset', {'size': 0.48, 'at': 0.74, 'cup_min': 0.3, 'ahead': 0.015, 'boom': 0.008, 'thin': 0.45, 'drop': 0.02}),
             # hair: a cap over the whole head down to the cheeks, its fringe above the eyes;
             # lower, a little flatter and hugging more of the head than first fitted, which
             # sat too high (Álvaro, 2026-12-22). Each hairstyle is turned (`spin`) so the face it
@@ -244,8 +246,10 @@ AGENTS = {
             # from the arms, which come out of them. Round 13's sleeves made anew from the arms
             # (and tubes measured round them, round 14's first try) crumpled where the arm meets the body
             ('wear', 'lab-coat', {'top': 0.62, 'fit': 1.08, 'sz': 0.62, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'hem': True, 'sleeves': 0.3}),
-            # a tiny mug standing on top of the head, its handle out to the side (FIX)
-            ('perch', 'coffee-mug', {'size': 0.2, 'toward': (0.0, 0.0, 1.0), 'sink': 0.02, 'lean': 0.0}),
+            # a tiny mug standing on top of the head, its handle out to the side (FIX), its cup on
+            # the middle of the head (`shift`: the handle had pushed it 2.4 cm aside and 1.6 cm
+            # forward; Álvaro, 2026-12-22: «place it in the center of the head»)
+            ('perch', 'coffee-mug', {'size': 0.2, 'toward': (0.0, 0.0, 1.0), 'sink': 0.02, 'lean': 0.0, 'shift': (0.024, 0.016)}),
         ],
     },
     # Other tries of the creator's parts, for Álvaro to compare on the page
@@ -1506,14 +1510,16 @@ def cap(o, body, size, at, bottom, turn, spin, hug_to=0.45, squash=1.0, rest=Non
     return M
 
 
-def ears(o, body, size, at, cup_min=0.0, ahead=0.0, boom=None):
+def ears(o, body, size, at, cup_min=0.0, ahead=0.0, boom=None, drop=0.0, thin=1.0):
     """Headphones: each cup moved sideways onto the head at height `at`, the
     band brought down to rest on its top. Tripo's headphones are made for a
     narrow, tall head; the ghost's is wide and low. `cup_min`: the cups are only
     what is that far out from the middle, as a fraction of the width, so a
     headset's microphone arm, which hangs towards the middle, isn't taken for one.
     `ahead` moves it forward (metres); `boom` (a gap) lays the microphone arm
-    round the face that far off it, slice by slice (`lay_boom`)."""
+    round the face that far off it, slice by slice (`lay_boom`), and `drop`
+    lowers its tip that far (metres) below where Tripo put it, and `thin`
+    makes the microphone at its end that many times its size."""
     a = np.array([v.co[:] for v in o.data.vertices])
     z0, z1 = a[:, 2].min(), a[:, 2].max()
     cup = a[(a[:, 2] < z0 + 0.4 * (z1 - z0)) & (np.abs(a[:, 0]) > cup_min * (a[:, 0].max() - a[:, 0].min()))]
@@ -1558,14 +1564,20 @@ def ears(o, body, size, at, cup_min=0.0, ahead=0.0, boom=None):
     w = sm_array(top - 0.05, top + 0.02, co[:, 2])
     co[:, 2] += np.where(co[:, 2] > top - 0.05, (1 - k) * (top - co[:, 2]) * w, 0)
     if boom is not None:
-        # the arm runs in front of the cups, which are the back four fifths of the lower part
-        mic = (a[:, 2] < z0 + 0.4 * (z1 - z0)) & (a[:, 1] < a[:, 1].min() + 0.18 * (a[:, 1].max() - a[:, 1].min()))
-        lay_boom(co, mic, tree, hx, hy + ahead, boom)
+        # the arm runs in front of the cups, which are the back four fifths of the
+        # lower part, and on between them, where the microphone's back is
+        low = a[:, 2] < z0 + 0.4 * (z1 - z0)
+        front = a[:, 1] < a[:, 1].min() + 0.18 * (a[:, 1].max() - a[:, 1].min())
+        side = 1.0 if a[low & front, 0].mean() > 0 else -1.0
+        inner = cup[cup[:, 0] * side > 0][:, 0] * side
+        between = (a[:, 0] * side > -0.15 * inner.min()) & (a[:, 0] * side < 0.5 * inner.min())
+        mic = low & (front | between)
+        lay_boom(co, mic, tree, hx, hy + ahead, boom, drop, thin)
     o.data.vertices.foreach_set('co', co.ravel())
     o.data.update()
 
 
-def lay_boom(co, mic, tree, hx, hy, gap, step=1.0, fade=10.0):
+def lay_boom(co, mic, tree, hx, hy, gap, drop=0.0, thin=1.0, step=1.0, fade=10.0):
     """A headset's microphone arm laid round the face `gap` off it (Álvaro,
     2026-12-22: «the mic is going inside the ghost»): Tripo's arm runs straight
     from the cup towards the mouth, a chord through the ghost's wide round face.
@@ -1573,12 +1585,28 @@ def lay_boom(co, mic, tree, hx, hy, gap, step=1.0, fade=10.0):
     degrees); each slice moves straight out from the axis as one piece, so the
     tube keeps its shape, until its innermost point is `gap` outside the face.
     The moves are smoothed along the arm, and fade to nothing over the last
-    `fade` degrees before the cup, where the arm leaves it."""
+    `fade` degrees before the cup, where the arm leaves it. First `thin` makes
+    the microphone at the arm's end smaller, and `drop` bends the arm down, nothing at
+    the cup and `drop` from halfway on, so it passes below the eye (Álvaro,
+    2026-12-22: «the headset mic is into the eye»); the neck below 0.64 stays
+    the collars' (zones.py)."""
     idx = np.where(mic)[0]
     if not len(idx):
         raise SystemExit('boom: no microphone arm found in front of the cups')
+    ang = np.degrees(np.arctan2(co[idx, 1] - hy, co[idx, 0] - hx))
+    root = ang.max() if abs(ang.max() + 90) > abs(ang.min() + 90) else ang.min()
+    span = ang.max() - ang.min()
+    if thin != 1.0:
+        # the microphone, the last 22 degrees of the arm, made `thin` times its
+        # size about its own middle, the tube tapering into it over 8 more
+        dist = np.abs(root - ang)
+        wk = np.array([sm(span - 30.0, span - 22.0, d_) for d_ in dist])
+        c = co[idx[wk > 0.99]].mean(axis=0)
+        co[idx] = c + (co[idx] - c) * (1 - (1 - thin) * wk)[:, None]
+        ang = np.degrees(np.arctan2(co[idx, 1] - hy, co[idx, 0] - hx))
+    if drop:
+        co[idx, 2] -= drop * np.array([sm(0.0, 0.5 * span, abs(root - a_)) for a_ in ang])
     q = co[idx]
-    ang = np.degrees(np.arctan2(q[:, 1] - hy, q[:, 0] - hx))
     rad = np.hypot(q[:, 0] - hx, q[:, 1] - hy)
     lo_a = ang.min()
     bins = np.floor((ang - lo_a) / step).astype(int)
@@ -1611,13 +1639,15 @@ def lay_boom(co, mic, tree, hx, hy, gap, step=1.0, fade=10.0):
     print('boom laid round the face, most moved', round(float(out.max()), 3), 'over', nb, 'slices')
 
 
-def perch(o, body, size, toward, sink, lean=1.0):
+def perch(o, body, size, toward, sink, lean=1.0, shift=(0.0, 0.0)):
     """Sit a small thing on the head where a line from the head's middle in
     direction `toward` meets the surface, sunk into it by `sink` of its height,
-    standing between straight up (`lean` 0) and along the surface (`lean` 1)."""
+    standing between straight up (`lean` 0) and along the surface (`lean` 1).
+    `shift` (metres, x and y) moves that line, for a thing whose middle isn't
+    its box's: a mug's handle stretches its box to one side."""
     from mathutils.bvhtree import BVHTree
     tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
-    c = Vector(body_axis(body, 0.72))
+    c = Vector(body_axis(body, 0.72)) + Vector((shift[0], shift[1], 0))
     d = Vector(toward).normalized()
     hit, n, _, _ = tree.ray_cast(c + d * 2, -d, 2)
     up = Vector((0, 0, 1)).lerp(n, lean).normalized()
@@ -2092,7 +2122,7 @@ def build(src, name):
         elif kind == 'beads':
             beads(p, body, o['count'], o['front'], o['back'], o.get('gap', 0.003), o.get('made', 16))
         elif kind == 'perch':
-            perch(p, body, o['size'], o['toward'], o['sink'], o.get('lean', 1.0))
+            perch(p, body, o['size'], o['toward'], o['sink'], o.get('lean', 1.0), o.get('shift', (0.0, 0.0)))
         elif kind == 'lanyard':
             lanyard(p, body, o['size'], o['card'], o['ring'], os.path.join(src, 'badge-look'))
         elif kind == 'cap':
@@ -2106,7 +2136,7 @@ def build(src, name):
                 with bpy.context.temp_override(active_object=p, selected_editable_objects=[p] + pieces):
                     bpy.ops.object.join()
         elif kind == 'ears':
-            ears(p, body, o['size'], o['at'], o.get('cup_min', 0.0), o.get('ahead', 0.0), o.get('boom'))
+            ears(p, body, o['size'], o['at'], o.get('cup_min', 0.0), o.get('ahead', 0.0), o.get('boom'), o.get('drop', 0.0), o.get('thin', 1.0))
         elif kind == 'put':
             p.data.transform(Euler([math.radians(x) for x in o['turn']]).to_matrix().to_4x4() @ Matrix.Scale(o['size'], 4))
             x, y, z = o['at']

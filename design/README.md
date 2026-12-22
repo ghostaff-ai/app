@@ -289,10 +289,12 @@ need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts
      strands (the pigtails since round 13) skips both, which smoothed them away.
      What hangs from the hair is cut off first and placed on its own (`pieces`:
      hung from the head's side, or `stay`ing where it was on the hair);
-     `perch`: rests on the head (bun, party hat, lightbulb, sprout);
+     `perch`: rests on the head (bun, party hat, lightbulb, sprout), moved by `shift`
+     when its box isn't centred on it (a mug's handle);
      `ears`: headphones, each cup placed (`cups`) and the band rebuilt round the
      head; a headset's microphone arm is kept out of the cups with `cup_min`, moved
-     forward with `ahead` and laid round the face with `boom`;
+     forward with `ahead` and laid round the face with `boom`, its microphone made
+     smaller with `thin` and the arm lowered with `drop`;
    - `put`: placed at a point on the front, pushed out of the body (pocket, bow
      tie; a backpack with `back` and `straps`). Things hanging on a cord (camera, medal, glasses, whistle) get a strap round the
      neck in the badge's strap look (`strap`: its height round the back), leaving
@@ -636,3 +638,20 @@ Checked on the full run (and the apron again with `ONLY=apron`): zones pass, no 
 covers the eyes (the headset's microphone passes under one eye's rim, 1%), every pair looks
 right. Seven parts nobody touched (bow tie, bun, cape, headphones, jacket, party hat, scarf)
 came out as different bytes but render pixel for pixel the same, so their files stay.
+
+## Round 15: the headset's microphone and the mug (2026-12-22)
+
+Álvaro: «the headset mic is into the eye» and «place [the mug] in the center of the head, not
+in a side».
+
+- **Headset**: the microphone at the arm's end is made 0.45 times its size about its middle
+  (`thin`), and the arm bent 2 cm down from halfway along (`drop`). The eye's bottom is at
+  z 0.68 and the neck's space starts at 0.64 (`zones.py`), where Tripo's 4.5 cm microphone
+  didn't fit; the arm now runs at most at 0.664 under the eye, 1.5 cm clear, still 8 mm off the
+  face. The arm's mask now also takes the microphone's back, between the cups, which round 14
+  left buried in the face. Lowering the arm alone (tries 1-5) went into the neck's space.
+- **Coffee mug**: `shift` (2.4 cm across, 1.6 cm back) puts the cup, not its box with the handle,
+  on the middle of the top of the head, measured from the head (within 0.3 mm).
+
+Rebuilt with `ONLY=headset` and `ONLY=coffee-mug`: zones pass, neither covers the eyes, no other
+part changed.
