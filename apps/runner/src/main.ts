@@ -41,6 +41,7 @@ import { output, run as runCommand } from './exec';
 import { PUSH_RULES, recordDir } from './guard';
 import { necesitoPersona } from './handoff';
 import { createDesk } from './handoffDesk';
+import { missedNote, saveAttachments } from './attachments';
 import { outboxDir, outboxNote, readOutbox } from './outbox';
 import { servePastRuns } from './pastRuns';
 import { joinRelay } from './relay';
@@ -183,6 +184,21 @@ async function fetchState(): Promise<Buffer | null> {
     console.error('saved state not read', crashText(e, secrets));
     return null;
   }
+}
+
+/** One of the conversation's files (attachments.ts), or null when it can't be had. */
+async function fetchFile(path: string): Promise<Buffer | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await callEngine(`/runs/${run}/files`, { nonce, path }, 120_000);
+      if (res.ok) return Buffer.from(await res.arrayBuffer());
+      console.error(`a file of the conversation was refused: ${res.status}`);
+      if (res.status < 500) return null;
+    } catch (e) {
+      console.error('a file of the conversation was not read', crashText(e, secrets));
+    }
+  }
+  return null;
 }
 
 async function report(r: Omit<Report, 'run' | 'nonce'>): Promise<void> {
@@ -577,6 +593,7 @@ async function main(): Promise<number> {
     const outbox = outboxDir(ids.home);
     mkdirSync(outbox, { recursive: true, mode: 0o755 });
     chownSync(outbox, ids.uid, ids.gid);
+    const missedFiles = missedNote(await saveAttachments(spec.files ?? [], ids, fetchFile));
 
     const decisions = join(record, spec.decisionsDir);
     // Before a saved state is back: a decision it opened before the pause and had not pushed is still this run's.
@@ -625,13 +642,13 @@ async function main(): Promise<number> {
       );
     let ran =
       resumeSession && spec.resume
-        ? await claude([...claudeArgs(spec, mcpConfigPath, mcpServers), '--resume', resumeSession], spec.resume.prompt + resumeNote)
-        : await claude(claudeArgs(spec, mcpConfigPath, mcpServers), spec.prompt + resumeNote);
+        ? await claude([...claudeArgs(spec, mcpConfigPath, mcpServers), '--resume', resumeSession], spec.resume.prompt + resumeNote + missedFiles)
+        : await claude(claudeArgs(spec, mcpConfigPath, mcpServers), spec.prompt + resumeNote + missedFiles);
     // Claude Code could not carry on the session (it never started it): start over, as the prompt says.
     if (resumeSession && !ran.sessionId) {
       console.error('the session did not resume; starting over');
       usedBefore = null;
-      ran = await claude(claudeArgs(spec, mcpConfigPath, mcpServers), spec.prompt + resumeNote);
+      ran = await claude(claudeArgs(spec, mcpConfigPath, mcpServers), spec.prompt + resumeNote + missedFiles);
     }
     const { code, last, rateLimit } = ran;
     let used = ran.used;

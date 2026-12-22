@@ -71,6 +71,8 @@ export interface RunSpec {
   browser?: boolean;
   /** Serve Claude Code an Android phone (emulator.ts). Absent from an engine older than it: none. */
   emulator?: boolean;
+  /** The conversation's files, to fetch at POST /runs/:id/files into ~/adjuntos/ (attachments.ts). Absent from an engine older than it: none. */
+  files?: { path: string; name: string }[];
 }
 
 /** One of the organisation's secrets: Claude Code gets `value` as the variable `env`. */
