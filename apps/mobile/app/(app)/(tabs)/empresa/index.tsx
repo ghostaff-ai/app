@@ -2,7 +2,7 @@ import { type KeyRow, keyRows, MAIN_AGENT_NAME, spendUse } from '@ghostaff/share
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useCallback, useMemo } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { Avatar } from '@/components/chat/Message';
+import { Avatar } from '@/components/chat/Avatar';
 import { AiSpend } from '@/components/connections/AiSpend';
 import { WeekBar, weekText } from '@/components/connections/AiUsage';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';

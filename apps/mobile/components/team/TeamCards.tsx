@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useId } from 'react';
 import { type GestureResponderEvent, Image, Platform, Pressable, Text, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { Avatar } from '@/components/chat/Message';
+import { Avatar } from '@/components/chat/Avatar';
 import { BellSlash, Icon, Plus, PushPin } from '@/components/icons';
 import { formatNumber } from '@/components/photo/PhotoView';
 import { StageTag } from '@/components/team/StageTag';

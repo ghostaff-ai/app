@@ -1,5 +1,5 @@
 import { Image, View } from 'react-native';
-import { Avatar } from '@/components/chat/Message';
+import { Avatar } from '@/components/chat/Avatar';
 import type { OwnerLook } from '@/lib/plan';
 import { GHOSTS } from '@/lib/team';
 

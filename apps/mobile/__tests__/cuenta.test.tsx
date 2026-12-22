@@ -15,7 +15,7 @@ jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
 jest.mock('@/lib/avatars', () => ({ useAvatars: () => ({ reload: jest.fn() }) }));
 jest.mock('@/lib/profile/ProfileContext', () => ({ useProfile: () => ({ profile: { fullName: 'Ana', occupation: null, heardFrom: null, avatarPath: null }, reload: jest.fn() }) }));
 jest.mock('@/lib/myPhoto', () => ({ changeMyPhoto: jest.fn(), removeMyPhoto: jest.fn() }));
-jest.mock('@/components/chat/Message', () => ({ Avatar: () => null }));
+jest.mock('@/components/chat/Avatar', () => ({ Avatar: () => null }));
 type ChannelState = { address: string | null; link: { externalId: string } | null; busy: boolean; error: string | null; copied: string | null; connect: jest.Mock; disconnect: jest.Mock };
 const mockChannels: Record<string, ChannelState> = {};
 jest.mock('@/lib/hooks/useChannel', () => ({ useChannel: (channel: string) => mockChannels[channel] }));

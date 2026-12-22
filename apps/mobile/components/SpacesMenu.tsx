@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { type ComponentRef, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar } from '@/components/chat/Message';
+import { Avatar } from '@/components/chat/Avatar';
 import { CaretDown, Icon, User } from '@/components/icons';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { SpacesList } from '@/components/SpacesList';

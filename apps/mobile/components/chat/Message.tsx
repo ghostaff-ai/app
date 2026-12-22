@@ -22,12 +22,12 @@ import { isPausedReply } from '@/components/chat/working/steps';
 import { MessageBlocks } from '@/components/chat/MessageBlocks';
 import { MessageSources } from '@/components/chat/MessageSources';
 import { VoiceNote } from '@/components/chat/VoiceNote';
+import { Avatar } from '@/components/chat/Avatar';
 import { AgentAudio } from '@/components/chat/AgentAudio';
 import { ArrowUUpLeft, ChatCircleDots, Clock, Icon, Microphone, Prohibit, ShareFat, Stop } from '@/components/icons';
 import { selection, tap } from '@/lib/haptics';
 import { Field } from '@/components/ui';
 import type { AskControls } from '@/lib/hooks/useAccountAsks';
-import { useAvatars, usePhotoUrl } from '@/lib/avatars';
 import { emojiOnly, firstLink, personColour, timeOf } from '@/lib/chat';
 import type { GuideControls } from '@/lib/hooks/useGuideCards';
 import { useChatAgent } from '@/lib/chatAgent';
@@ -46,33 +46,6 @@ import { usePalette } from '@/lib/theme';
 // while it writes, then «Hecho · 3 s», which unfolds into its steps. One a
 // routine started says so above it, «Tarea programada · Resumen de ventas» (agent-routines.md),
 // and one of Dirección's questions «Pregunta de Dirección» (direccion-goes-after-you.md).
-
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  return ((words[0]?.[0] ?? '?') + (words.length > 1 ? (words[words.length - 1]?.[0] ?? '') : '')).toUpperCase();
-}
-
-/** A person's face: their profile photo, or their initials on their colour until they set one. */
-export function Avatar({ name, id, size = 28, path }: { name: string; id: string; size?: number; path?: string | null }) {
-  const { pathOf } = useAvatars();
-  const url = usePhotoUrl(path ?? pathOf(id));
-  return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: personColour(id) }}
-      className="items-center justify-center overflow-hidden"
-    >
-      {url ? (
-        <Image source={{ uri: url }} style={{ width: size, height: size }} resizeMode="cover" />
-      ) : (
-        <Text style={{ fontSize: size * 0.4 }} className="font-semibold text-white">
-          {initials(name)}
-        </Text>
-      )}
-    </View>
-  );
-}
 
 /**
  * Why the agent spoke without being written to: one of the viewer's routines, or the team's.
@@ -741,6 +714,7 @@ export function MessageView({
       <VoiceNote
         part={voice.part}
         author={message.authorName}
+        authorId={message.authorUserId}
         messageId={message.id}
         transcript={transcript === 'none' ? null : voice.transcript}
         createdAt={message.createdAt}
