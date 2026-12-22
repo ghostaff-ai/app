@@ -23,6 +23,7 @@ const AGENT = '30000000-0000-0000-0000-000000000001';
 
 jest.mock('@/lib/tabs', () => ({ useTabStackScreenTop: () => 0 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn() }, useFocusEffect: jest.fn(), useLocalSearchParams: () => ({ path: mockPath }) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'org-1', name: 'Órdago', role: 'member' }, organizations: [] }) }));
 // isMainAgent lives in settings.ts, which loads after the fake is asked for: given here.
@@ -117,21 +118,20 @@ describe('asking Cerebro (agent-memory.md decision 17)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Preguntar' }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/chat/${DIR}`));
     expect(mockChatWith).toHaveBeenCalledWith({}, DIR, '¿Cómo facturamos?');
-    expect(mockLetAnswer).toHaveBeenCalledWith(ENGINE, 'th-1', expect.any(Function));
+    await waitFor(() => expect(mockLetAnswer).toHaveBeenCalledWith(ENGINE, 'th-1'));
     expect(screen.getByTestId('cerebro-question').props.value).toBe('');
   });
 
-  it('says why the question was not sent, keeps it and stays', async () => {
+  it('opens the chat at once, before the question is stored (AGENTS.md, «It feels instant»)', async () => {
     home();
-    mockChatWith.mockRejectedValue(new Error('you may not talk to this agent'));
+    mockChatWith.mockReturnValue(new Promise(() => {}));
     await render(<Cerebro />);
     await screen.findByText('2 archivos');
     await fireEvent.changeText(screen.getByTestId('cerebro-question'), '¿Cómo facturamos?');
     await fireEvent.press(screen.getByRole('button', { name: 'Preguntar' }));
-    expect(await screen.findByText(/you may not talk to this agent|No se ha podido|no puedes/i)).toBeOnTheScreen();
-    expect(router.push).not.toHaveBeenCalled();
+    expect(router.push).toHaveBeenCalledWith(`/chat/${DIR}`);
+    expect(screen.getByTestId('cerebro-question').props.value).toBe('');
     expect(mockLetAnswer).not.toHaveBeenCalled();
-    expect(screen.getByTestId('cerebro-question').props.value).toBe('¿Cómo facturamos?');
   });
 
   it('shows no question box while there is no main agent to ask', async () => {
@@ -163,7 +163,7 @@ describe('what it does not know yet (agent-memory.md decision 18)', () => {
 
   it('draws the ring of the key things, when the main agent went over them and what is missing', async () => {
     home(list);
-    await render(<KeyKnowledgeSection orgName="Órdago" knowledge={list} loading={false} error={null} onRetry={jest.fn()} onTell={jest.fn()} busy={false} today="2026-12-17" />);
+    await render(<KeyKnowledgeSection orgName="Órdago" knowledge={list} loading={false} error={null} onRetry={jest.fn()} onTell={jest.fn()} today="2026-12-17" />);
     expect(screen.getByText('Sabe 2 de 3 cosas clave de Órdago')).toBeOnTheScreen();
     expect(screen.getByText('2/3')).toBeOnTheScreen();
     expect(screen.getByTestId('cerebro-keys-reviewed')).toHaveTextContent('Dirección la revisó hoy · Añadí «Cómo facturáis» al ver facturas en el correo.');
@@ -206,7 +206,7 @@ describe('what it does not know yet (agent-memory.md decision 18)', () => {
 
   it('says when it knows all of its list, and offers no way to tell without a main agent', async () => {
     const all = { ...list, items: list.items.filter((i) => i.known) };
-    await render(<KeyKnowledgeSection orgName="Órdago" knowledge={all} loading={false} error={null} onRetry={jest.fn()} onTell={null} busy={false} today="2026-12-19" />);
+    await render(<KeyKnowledgeSection orgName="Órdago" knowledge={all} loading={false} error={null} onRetry={jest.fn()} onTell={null} today="2026-12-19" />);
     expect(screen.getByText('Sabe 2 de 2 cosas clave de Órdago')).toBeOnTheScreen();
     expect(screen.getByText(/Ya sabe todo lo de su lista/)).toBeOnTheScreen();
     expect(screen.getByTestId('cerebro-keys-reviewed')).toHaveTextContent(/^Dirección la revisó el 17 dic · /);

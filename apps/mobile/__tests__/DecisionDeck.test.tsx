@@ -37,6 +37,8 @@ const d = (id: string, more: Partial<Decision> = {}): Decision => ({
 const mockOpen = jest.fn(async (..._a: unknown[]) => [d('a'), d('b'), d('c')]);
 const mockAnswerWithWords = jest.fn(async (..._a: unknown[]) => {});
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
+jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o' } }) }));
 jest.mock('@/lib/writeAboutCard', () => ({ ...jest.requireActual('@/lib/writeAboutCard'), answerWithWords: (...a: unknown[]) => mockAnswerWithWords(...a) }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices(

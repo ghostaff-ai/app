@@ -33,10 +33,16 @@ jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fake
   editMessage: (...a: unknown[]) => mockEdit(...a),
   pinMessage: (...a: unknown[]) => mockPin(...a),
   deleteMessage: (...a: unknown[]) => mockDelete(...a),
+  sendFileToThread: (...a: unknown[]) => mockSendFile(...a),
+  sendVoiceNote: (...a: unknown[]) => mockSendVoice(...a),
+  sendVoiceNoteToThread: (...a: unknown[]) => mockSendVoice(...a),
+  transcribeVoiceNote: async () => {},
   listThreads: async () => [],
   chatWith: (...a: unknown[]) => mockChatWith(...a),
 }));
 const mockChatWith = jest.fn();
+const mockSendFile = jest.fn();
+const mockSendVoice = jest.fn();
 
 const message = (id: string, text: string, at: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
   id,
@@ -264,5 +270,117 @@ describe('the first message to an agent', () => {
       await result.current.send('Hola').catch(() => {});
     });
     expect(result.current.messages).toEqual([]);
+  });
+});
+
+describe('words sent from another screen (outbox.ts)', () => {
+  const { sendThrough } = require('@/lib/outbox') as typeof import('@/lib/outbox');
+  const describe_ = (e: unknown) => (e as Error).message;
+
+  it("show in the agent's chat being sent, open it once stored, and show the stored one in their place", async () => {
+    mockHistory = [];
+    const stored = later<ChatMessage>();
+    const { result } = await renderHook(() => useAgentChat('o1', 'a1'));
+    await settle();
+    let sending!: Promise<unknown>;
+    await act(async () => {
+      sending = sendThrough('agent:a1', '¿Cuánto gastamos?', () => stored.promise, { describe: describe_ });
+    });
+    expect(result.current.loading).toBe(false);
+    expect(texts(result.current.messages)).toEqual(['¿Cuánto gastamos?']);
+    expect(isSending(result.current.messages[0]!)).toBe(true);
+    await act(async () => {
+      stored.resolve(message('m1', '¿Cuánto gastamos?', '2026-12-21T09:00:00Z'));
+      await sending;
+    });
+    expect(result.current.chatId).toBe('t1');
+    expect(result.current.messages.map((m) => m.id)).toEqual(['m1']);
+  });
+
+  it('say in the chat that they failed, and leave it', async () => {
+    const { result } = await renderHook(() => useAgentChat('o1', 'a1'));
+    await settle();
+    await act(async () => {
+      await sendThrough('agent:a1', 'Hola', () => Promise.reject(new Error('sin red')), { describe: describe_ });
+    });
+    expect(result.current.messages).toEqual([]);
+    expect(result.current.error).toBe('No se ha enviado «Hola». sin red');
+  });
+
+  it('show once when Realtime brings the stored one first', async () => {
+    const stored = later<ChatMessage>();
+    const { result } = await renderHook(() => useThread('t1'));
+    await settle();
+    await act(async () => {
+      void sendThrough('thread:t1', 'Mejor mañana', () => stored.promise, { describe: describe_ });
+    });
+    expect(texts(result.current.messages)).toEqual(['Buenos días', 'Mejor mañana']);
+    await act(async () => mockOnMessage(message('m9', 'Mejor mañana', new Date().toISOString())));
+    expect(result.current.messages.map((m) => m.id)).toEqual(['old', 'm9']);
+    // Stored: nothing of it is left on its way for the tests after.
+    await act(async () => stored.resolve(message('m9', 'Mejor mañana', new Date().toISOString())));
+  });
+});
+
+describe('a photo or a voice note shows at once while it uploads', () => {
+  const note = { audio: new Blob(['x']), mimeType: 'audio/mp4', durationMs: 4_000, waveform: [0.2, 0.8] };
+  const stored = (id: string, parts: ChatMessage['parts']) => ({ ...message(id, '', '2026-12-21T09:05:00Z'), parts });
+
+  it('a photo, drawn from the phone, with its words, then the stored one in its place', async () => {
+    mockEngine = { url: 'https://engine' };
+    const up = later<ChatMessage>();
+    mockSendFile.mockReturnValue(up.promise);
+    const { result } = await renderHook(() => useThread('t1'));
+    await settle();
+    let sending!: Promise<void>;
+    await act(async () => {
+      sending = result.current.sendFile({ data: new Blob(['x']), mediaType: 'image/jpeg', name: 'factura.jpg', caption: 'la de diciembre', width: 4, height: 3 }, 'file:///factura.jpg');
+    });
+    const shown = result.current.messages.at(-1)!;
+    expect(isSending(shown)).toBe(true);
+    expect(shown.parts).toEqual([
+      { type: 'document', path: 'file:///factura.jpg', mediaType: 'image/jpeg', name: 'factura.jpg', size: 1, width: 4, height: 3 },
+      { type: 'text', text: 'la de diciembre' },
+    ]);
+    await act(async () => {
+      up.resolve(stored('f1', [{ type: 'document', path: 'o/t1/f1/factura.jpg', mediaType: 'image/jpeg', name: 'factura.jpg', size: 1 }]));
+      await sending;
+    });
+    expect(result.current.messages.map((m) => m.id)).toEqual(['old', 'f1']);
+  });
+
+  it('a file that fails to upload leaves the chat, and the promise says so', async () => {
+    mockEngine = { url: 'https://engine' };
+    mockSendFile.mockRejectedValue(new Error('offline'));
+    const { result } = await renderHook(() => useThread('t1'));
+    await settle();
+    await act(async () => {
+      await expect(result.current.sendFile({ data: new Blob(['x']), mediaType: 'application/pdf', name: 'a.pdf' })).rejects.toThrow('offline');
+    });
+    expect(result.current.messages.map((m) => m.id)).toEqual(['old']);
+  });
+
+  it("a voice note in an agent's chat, with its length and waveform, not yet playable", async () => {
+    mockEngine = { url: 'https://engine' };
+    mockHistory = [message('m1', 'Hola', '2026-12-21T09:00:00Z')];
+    const { result } = await renderHook(() => useAgentChat('o1', 'a1'));
+    await settle();
+    // The agent's chat exists: listThreads gives none here, so the first note opens it.
+    const up = later<ChatMessage>();
+    mockSendVoice.mockReturnValue(up.promise);
+    let sending!: Promise<void>;
+    await act(async () => {
+      sending = result.current.sendVoice(note);
+    });
+    const shown = result.current.messages.at(-1)!;
+    expect(isSending(shown)).toBe(true);
+    expect(shown.parts[0]).toMatchObject({ type: 'voice', durationMs: 4_000, waveform: [0.2, 0.8], transcription: 'pending' });
+    expect((shown.parts[0] as unknown as { path: string }).path.startsWith('sending:')).toBe(true);
+    await act(async () => {
+      up.resolve({ ...stored('v1', [{ type: 'voice', path: 'o/t1/v1.m4a', mediaType: 'audio/mp4', durationMs: 4_000, transcription: 'pending' }]), threadId: 't1' });
+      await sending;
+    });
+    expect(result.current.messages.map((m) => m.id)).toContain('v1');
+    expect(result.current.messages.some(isSending)).toBe(false);
   });
 });

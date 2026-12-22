@@ -4,7 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { RefreshControl, Text, View } from 'react-native';
 import { Brain, FolderSimple, WarningCircle } from '@/components/icons';
-import { Button, ErrorText, Field, ListRow, ListSection, Loading, Notice, RowIcon, ScreenTitle } from '@/components/ui';
+import { Button, Field, ListRow, ListSection, Loading, Notice, RowIcon, ScreenTitle } from '@/components/ui';
 import { KeyKnowledgeSection } from '@/components/memory/KeyKnowledgeSection';
 import { memoryDay, useAskCerebro, useCerebro, useKeyKnowledge } from '@/lib/hooks/useMemory';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
@@ -34,15 +34,15 @@ export default function Cerebro() {
   const asking = useAskCerebro(active?.id ?? null);
   const keys = useKeyKnowledge(active?.id ?? null);
   const [question, setQuestion] = useState('');
-  const send = async () => {
-    const agentId = await asking.ask(question);
+  const send = () => {
+    const agentId = asking.ask(question);
     if (!agentId) return;
     setQuestion('');
     router.push(`/chat/${agentId}`);
   };
   /** «Contárselo» and «Pedírsela» on the list of what it should know: the same chat, with their message. */
-  const tell = async (message: string) => {
-    const agentId = await asking.ask(message);
+  const tell = (message: string) => {
+    const agentId = asking.ask(message);
     if (agentId) router.push(`/chat/${agentId}`);
   };
   const reloadKeys = keys.reload;
@@ -98,12 +98,10 @@ export default function Cerebro() {
             value={question}
             onChangeText={setQuestion}
             returnKeyType="send"
-            onSubmitEditing={() => void send()}
-            editable={!asking.busy}
+            onSubmitEditing={send}
           />
-          {asking.error ? <ErrorText>{asking.error}</ErrorText> : null}
           <View className="mt-3">
-            <Button testID="cerebro-ask-send" label="Preguntar" onPress={() => void send()} disabled={!question.trim()} busy={asking.busy} />
+            <Button testID="cerebro-ask-send" label="Preguntar" onPress={send} disabled={!question.trim()} />
           </View>
         </View>
       ) : null}
@@ -114,8 +112,7 @@ export default function Cerebro() {
         loading={keys.loading}
         error={keys.error}
         onRetry={() => void keys.reload()}
-        onTell={asking.main ? (m) => void tell(m) : null}
-        busy={asking.busy}
+        onTell={asking.main ? tell : null}
       />
 
       <ListSection header="Lo último que ha aprendido">

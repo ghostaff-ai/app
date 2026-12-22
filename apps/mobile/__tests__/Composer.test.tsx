@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Composer, ReadOnlyComposer } from '@/components/chat/Composer';
 import { barsThatFit } from '@/components/chat/RecordingBar';
-import { saveDraft } from '@/lib/drafts';
+import { giveBackDraft, saveDraft } from '@/lib/drafts';
 import { claimPlayback, releasePlayback } from '@/lib/playback';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as Haptics from 'expo-haptics';
@@ -846,5 +846,29 @@ describe('a message leaves the box at once', () => {
     await press('Enviar');
     expect(send).toHaveBeenCalled();
     expect(box().props.value).toBe('Un agente que lleve las facturas');
+  });
+});
+
+describe('words given back from another screen (outbox.ts)', () => {
+  const box = () => screen.getByLabelText('Escribe aquí');
+  const view = (key: string) => <Composer placeholder="Escribe aquí" names={names} onSend={onSend} draftKey={key} />;
+
+  it('come back into an empty box on screen', async () => {
+    await render(view('me:o:agent:g1'));
+    await act(async () => giveBackDraft('me:o:agent:g1', '¿Seguro?'));
+    expect(box().props.value).toBe('¿Seguro?');
+  });
+
+  it('never over what is being written', async () => {
+    await render(view('me:o:agent:g2'));
+    await fireEvent.changeText(box(), 'Otra cosa');
+    await act(async () => giveBackDraft('me:o:agent:g2', '¿Seguro?'));
+    expect(box().props.value).toBe('Otra cosa');
+  });
+
+  it("wait as the chat's draft when its box isn't open", async () => {
+    await act(async () => giveBackDraft('me:o:agent:g3', '¿Seguro?'));
+    await render(view('me:o:agent:g3'));
+    expect(box().props.value).toBe('¿Seguro?');
   });
 });

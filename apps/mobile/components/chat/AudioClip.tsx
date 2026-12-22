@@ -4,7 +4,7 @@ import { clock } from '@/components/chat/RecordingBar';
 import { Icon, Pause, Play } from '@/components/icons';
 import { useScrub } from '@/components/player/useScrub';
 import { loadPosition, savePosition } from '@/lib/audioPositions';
-import { audioTrack } from '@/lib/chat';
+import { audioTrack, isLocalPath } from '@/lib/chat';
 import { player, rateLabel, type Track, usePlayer } from '@/lib/player';
 import { usePalette } from '@/lib/theme';
 
@@ -114,7 +114,10 @@ export function AudioClip({
 
   const track = (): Track => audioTrack({ path, durationMs, title, author });
 
+  // Still being sent: nothing in the bucket to play yet.
+  const sending = isLocalPath(path);
   const toggle = () => {
+    if (sending) return;
     if (playing) player.pause();
     else void player.play(track());
   };
@@ -147,9 +150,10 @@ export function AudioClip({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={playing ? labels.pause : labels.play}
-        onPress={toggle}
+        accessibilityState={{ disabled: sending }}
+        onPress={sending ? undefined : toggle}
         hitSlop={8}
-        className="h-10 w-10 items-center justify-center rounded-full bg-chat-accent active:opacity-70"
+        className={`h-10 w-10 items-center justify-center rounded-full bg-chat-accent active:opacity-70 ${sending ? 'opacity-50' : ''}`}
       >
         {load === 'loading' ? <ActivityIndicator color={c.onChatAccent} /> : <Icon icon={playing ? Pause : Play} size={18} color={c.onChatAccent} weight="fill" />}
       </Pressable>

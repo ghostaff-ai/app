@@ -56,7 +56,8 @@ export function useMessageActions(opts: {
   /** Turns a spoken answer to a decision into words, which the person sees before sending them. */
   dictate?: (orgId: string, note: RecordedNote) => Promise<string>;
   /** Sends a photo or a document (phase 3); without it there is no clip. */
-  sendFile?: (file: OutgoingFile) => Promise<void>;
+  /** Shows it at once, drawn from `localUri` while it uploads; rejects if it couldn't go. */
+  sendFile?: (file: OutgoingFile, localUri?: string) => Promise<void>;
   /** Scrolls the list to a message (ChatList's jumpTo). */
   jumpTo: (messageId: string) => void;
   onError: (e: string) => void;
@@ -297,15 +298,22 @@ export function useMessageActions(opts: {
   const sendPicked = async (caption: string) => {
     const files = picked;
     if (!files || !opts.sendFile || sending) return;
+    // The preview closes at once and each file shows in the chat as it goes (AGENTS.md, «It feels instant»). One
+    // that fails comes back in the preview with those after it, its words and its quote, and why.
+    const quoted = replyTo;
+    setPicked(null);
+    setReplyTo(null);
     setSending(true);
+    let i = 0;
     try {
-      for (const [i, f] of files.entries()) {
-        const { uri: _uri, ...file } = f;
-        await opts.sendFile({ ...file, quote: i === 0 ? replyTo?.id ?? null : null, caption: i === 0 && caption ? caption : undefined });
+      for (; i < files.length; i++) {
+        const { uri, ...file } = files[i]!;
+        await opts.sendFile({ ...file, quote: i === 0 ? quoted?.id ?? null : null, caption: i === 0 && caption ? caption : undefined }, uri);
       }
-      setPicked(null);
-      setReplyTo(null);
     } catch (e) {
+      if (i === 0 && quoted && !replyNow.current) setReplyTo(quoted);
+      setPickedCaption(i === 0 ? caption : '');
+      setPicked(files.slice(i));
       fail(e);
     } finally {
       setSending(false);

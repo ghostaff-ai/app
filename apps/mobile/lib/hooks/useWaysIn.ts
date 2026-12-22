@@ -32,8 +32,13 @@ export function useWaysIn(orgId: string | null) {
   const answer = useCallback(
     async (way: WayKey, a: 'yes' | 'no' | 'done') => {
       if (!orgId) return;
-      await answerWayIn(supabase, orgId, way, a);
-      await reload();
+      // The card answers at once (AGENTS.md, «It feels instant»); refused, what is stored comes back.
+      setRows((r) => ({ ...r, [way]: { way, offeredAt: r[way]?.offeredAt ?? new Date().toISOString(), answer: a } }));
+      try {
+        await answerWayIn(supabase, orgId, way, a);
+      } finally {
+        await reload();
+      }
     },
     [orgId, reload],
   );

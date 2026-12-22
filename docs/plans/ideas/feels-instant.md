@@ -1,33 +1,23 @@
 # What still waits for the server before it shows
 
-**Priority:** high — Álvaro (2026-12-21): «the app should feel fast, not just be fast»; AGENTS.md's «It feels instant»
-**Gate:** none — the rule is his; each item below is a UI change with its rollback
-**Next:** the decision answered in its chat card and opened whole (item 1): the most hit after the chat's own messages
+**Priority:** low — Álvaro (2026-12-21): «the app should feel fast, not just be fast»; AGENTS.md's «It feels instant». What he hits every day is done
+**Gate:** none
+**Next:** apply the rule to each new screen as it is built; the two items below only if they start to feel slow
 
-The chat's text messages show the moment they are sent, with a clock until stored; edit, delete and pin show at once
-and go back if refused (`useThread` in `apps/mobile/lib/hooks/useChat.ts`, `Composer`). The decision deck, the trays,
-reactions and the settings switches already did. A survey of the app on 2026-12-21 found these still waiting, most
-hit first. Each shows the result at once, rolls back on a refusal with the error beside it, and gets a test that the
-result is on screen before the server answers.
+Done (2026-12-21/22): the chat's messages, voice notes and files show the moment they are sent, with a clock
+until stored; edit, delete and pin; a decision answered from its chat card or opened whole; the team board's chat
+menu; a check-in's switch; a programme's name; a way-in card's answer; writing to an agent from a card and
+Cerebro's question open the chat at once with the words being sent (`lib/outbox.ts`). The deck, the trays,
+reactions and the settings switches already did.
 
-1. **A decision answered from its chat card or opened whole** (`DecisionInChat.tsx`, `DecisionView.tsx`,
-   `FocusCard.tsx`, all through `useDecision.write` in `useDecisions.ts`). The tapped button spins until
-   `answerDecision` returns. Build the answered decision locally (`answer`, `option`, `note`, `byName` the person's
-   display name, `at` now) so `answerSummary` reads right; `write` already reads it again on a failure. A decision
-   that runs an action (`answerCard`, `ActionFailed`) shows «answered, running…», never a final result before the
-   engine's.
-2. **The team board's chat menu: pin, mute, mark read/unread** (`components/team/TeamBoard.tsx`). The menu stays
-   open and busy through the call and then a second round trip (`reloadMarks`). Change the marks locally and close
-   the menu at once; the pin limit is already checked on the phone.
-3. **Voice notes and files in a chat.** The bubble appears only after the upload (`sendVoiceNote`,
-   `sendFileToThread`). Show a local bubble from the recording or the picked file at once, with the clock and the
-   upload's progress, replaced by the stored message; a failed one keeps its «resend».
-4. **Writing to an agent about a card, and Cerebro's «Preguntar»** (`AskBox.tsx`, `useMemory.ts`). Both wait for
-   the message, then open the chat. Open the chat at once with the message being sent, as `useAgentChat`'s first
-   message does.
-5. **A way-in card's yes or no in a chat** (`WayInCard.tsx`).
-6. **Rare screens**: a check-in's pause switch (`empresa/preguntas.tsx`), pausing a scheduled task
-   (`tarea-programada.tsx`), renaming a programme (`programa/[id].tsx`, only once the name is not empty).
+Still waiting, on purpose or for later:
+
+1. **The composer's mic while a voice note uploads.** The note shows in the chat at once, but the mic keeps its
+   spinner until the upload ends, so a second note waits for the first. Freeing it needs `useVoiceNote` to keep a
+   failed note for «resend» without holding the box.
+2. **Pausing or deleting a scheduled task** (`tarea-programada.tsx`) waits, then goes back: going back at once
+   would leave a refusal on a screen the person has left.
 
 Kept waiting on purpose: deleting an agent (it can't be undone), saving a memory note (a conflict is likely and
-the server decides it), and an account ask's sign-in (its outcome can't be guessed).
+the server decides it), an account ask's sign-in (its outcome can't be guessed), and a voice note being played
+before it is uploaded (only its length and waveform show).

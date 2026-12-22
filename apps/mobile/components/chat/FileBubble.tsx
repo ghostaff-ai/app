@@ -1,5 +1,6 @@
 import type { DocumentPart } from '@ghostaff/shared';
 import { fileUrl } from '@ghostaff/shared/services';
+import { isLocalPath } from '@/lib/chat';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, Text, View } from 'react-native';
 import { ModalTouch } from '@/components/ModalTouch';
@@ -21,6 +22,11 @@ function useLink(path: string, enabled: boolean): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     if (!enabled) return;
+    // Still being sent: drawn from where it is on the phone, or not yet.
+    if (isLocalPath(path)) {
+      setUrl(path.startsWith('sending:') ? null : path);
+      return;
+    }
     let alive = true;
     void fileUrl(supabase, path)
       .then((u) => alive && setUrl(u))
@@ -47,7 +53,7 @@ function Photo({ part }: { part: DocumentPart }) {
   return (
     <>
       <Pressable accessibilityRole="imagebutton" accessibilityLabel={`Foto ${part.name}, ver en grande`} onPress={() => setFull(true)} className="mb-1 overflow-hidden rounded-xl bg-sunk" style={{ width, height }}>
-        {url ? <Image source={{ uri: url }} style={{ width, height }} resizeMode="cover" /> : <ActivityIndicator style={{ flex: 1 }} color={c.muted} />}
+        {url ? <Image testID="file-photo" source={{ uri: url }} style={{ width, height }} resizeMode="cover" /> : <ActivityIndicator style={{ flex: 1 }} color={c.muted} />}
       </Pressable>
       <Modal visible={full} transparent animationType="fade" onRequestClose={() => setFull(false)}>
         <ModalTouch>

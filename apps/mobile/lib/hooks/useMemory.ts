@@ -22,6 +22,9 @@ import {
 } from '@ghostaff/shared/services';
 import { useCallback, useState } from 'react';
 import { useCached } from '../cache';
+import { useAuth } from '../auth/AuthContext';
+import { draftKey } from '../drafts';
+import { sendThrough } from '../outbox';
 import { supabase } from '../supabase';
 import { useAgents } from './useAgents';
 import { letAgentAnswer } from './useChat';
@@ -97,30 +100,24 @@ export function useKeyKnowledge(orgId: string | null) {
  */
 export function useAskCerebro(orgId: string | null) {
   const engine = useEngine();
+  const me = useAuth().session?.user.id ?? null;
   const { items: agents, loading } = useAgents(orgId);
   const main = agents.find(isMainAgent) ?? null;
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // The chat opens at once with the question being sent (outbox.ts, AGENTS.md «It feels instant»); a failure is said
+  // there, and the question goes back to its box.
   const ask = useCallback(
-    async (question: string): Promise<string | null> => {
+    (question: string): string | null => {
       const body = question.trim();
       if (!body || !main) return null;
-      setBusy(true);
-      setError(null);
-      try {
-        const m = await chatWith(supabase, main.id, body);
-        if (engine) letAgentAnswer(engine, m.threadId, setError);
-        return main.id;
-      } catch (e) {
-        setError(describeError(e).text);
-        return null;
-      } finally {
-        setBusy(false);
-      }
+      void sendThrough(`agent:${main.id}`, body, () => chatWith(supabase, main.id, body), {
+        draft: me && orgId ? draftKey(me, orgId, `agent:${main.id}`) : null,
+        describe: (e) => describeError(e).text,
+      }).then((m) => m && engine && letAgentAnswer(engine, m.threadId));
+      return main.id;
     },
-    [main, engine],
+    [main, engine, me, orgId],
   );
-  return { main, loading, ask, busy, error };
+  return { main, loading, ask };
 }
 
 /** A folder of the whole record ('' for its root, else ending in '/'), read-only. */
