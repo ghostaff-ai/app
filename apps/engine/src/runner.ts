@@ -48,6 +48,7 @@ import { COMPANY_MEMORY_FILES, COMPANY_STORE, type MemoryPlace, readOwnMemory, r
 import { creditSpareOf, type NoSpare, SPARE, type SpareStore, spareOf } from './spareCredit';
 import { looksForWork, NOTHING_NEW, NOTHING_WHY_LINE } from './nothingToDo';
 import { autonomyLines, readLevels, resumedAutonomyLines } from './autonomy';
+import { readRules, resumedRuleLines, ruleLines } from './workProposals';
 import { decisionLine } from './decisionAsks';
 import type { AnsweredInRecord, RunWakeStore } from './decisionWakes';
 import { EVENT_RUNS_PER_DAY, type EventWakeStore, eventsBrief, type WaitingEvent } from './outsideEvents';
@@ -1187,6 +1188,8 @@ export function composePrompt(p: {
   happened?: { text: string } | null;
   /** How much it decides alone (autonomy.ts autonomyLines); absent or empty when nobody chose. */
   autonomy?: string[];
+  /** The standing rules an owner signed for it (workProposals.ts ruleLines); absent or empty when none. */
+  rules?: string[];
   /** What the sync could not read of its photo, trays and collections last time, and its widgets; null when unknown. */
   unread?: UnreadFiles | null;
 }): string {
@@ -1217,6 +1220,7 @@ export function composePrompt(p: {
     collectionGuide(agent.slug),
   ];
   if (p.autonomy?.length) parts.push(p.autonomy.join('\n'));
+  if (p.rules?.length) parts.push(p.rules.join('\n'));
   if (agent.browser) parts.push(HANDOFF_LINE);
   const unread = unreadLines(agent.slug, p.unread ?? null);
   if (unread) parts.push(unread);
@@ -1588,6 +1592,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     return null;
   });
   const levels = await readLevels(chat.autonomy, agent.id);
+  const rules = runsBetweenAnswers ? await readRules(chat.mandates, run.orgId, agent.id) : [];
   return {
     run: run.id,
     slug: agent.slug,
@@ -1615,6 +1620,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       woken: run.origin === 'wake' && run.brief ? { note: run.brief } : null,
       happened: run.origin === 'event' && run.brief ? { text: run.brief } : null,
       autonomy: autonomyLines(levels),
+      rules: ruleLines(rules),
       unread,
     }),
     model: agent.model,
@@ -1627,7 +1633,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     decisionsDir: DECISIONS_DIR,
     google,
     secrets: secrets.given,
-    resume: (run.resumes ?? 0) > 0 && run.resumePath ? { prompt: [resumePrompt(!!agent.recordPaths), ...resumedAutonomyLines(levels)].join('\n') } : null,
+    resume: (run.resumes ?? 0) > 0 && run.resumePath ? { prompt: [resumePrompt(!!agent.recordPaths), ...resumedAutonomyLines(levels), ...(runsBetweenAnswers ? resumedRuleLines(rules) : [])].join('\n') } : null,
     accountTools: toolsLine !== null,
     browser: agent.browser,
     emulator: agent.emulator && !!runner.emulators,

@@ -78,6 +78,7 @@ describe.skipIf(!url || !key)('decisions to wake their agent, on Postgres', () =
     expect(await mine()).toEqual([
       {
         id: ids.ready,
+        yes: true,
         agentId: agent,
         threadId: thread,
         helperChat: false,

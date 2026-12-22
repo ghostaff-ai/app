@@ -540,6 +540,80 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
     expect(t.launched).toEqual([]);
   });
 
+  describe('proposing work for an agent left without it (company-runs-between-answers.md, slice 2)', () => {
+    const NOTE = 'agentes/legal/README.md';
+    const quote = 'Revisar los avisos legales de la web';
+    const starvedTeam = (withoutWork: boolean): TeamReport => {
+      const r = health(0);
+      const without = { ownRuns: 4, foundNothing: 4, reasons: { no_approved_work: 4 }, contradicted: 0, left: { code: 0, filesOnly: 0, decisions: 0, messages: 0 } };
+      return { ...r, agents: [...r.agents, { ...r.agents[0]!, id: LEGAL, name: 'Legal', runs: 'own_runner', withoutWork: withoutWork ? (without as never) : null }] };
+    };
+    const input = { agente: LEGAL, clase: 'trabajo', titulo: 'Revisar los avisos legales', por_que: 'Están sin mirar desde octubre.', fichero: NOTE, cita: quote };
+    const review = async (o: { report?: TeamReport; past?: PastProposal[]; keep?: boolean; calls?: unknown[]; duty?: 'team_daily' } = {}) => {
+      const opened: string[] = [];
+      const withdrawn: string[] = [];
+      const kept: unknown[] = [];
+      const said: { content: string; isError: boolean }[] = [];
+      const t = setup({
+        routines: [{ ...weekly, weekdays: [5], ...(o.duty ? { duty: o.duty } : {}) }],
+        team: store(o.report ?? starvedTeam(true), o.past),
+        orgReader: engineClient,
+        act: async (req) => {
+          for (const c of o.calls ?? [input]) said.push(await req.tools.run('proponer_trabajo', c));
+        },
+      });
+      t.chatDeps.now = () => friday9.getTime();
+      const agents = await t.chatDeps.chat.orgAgents(ORG);
+      t.chatDeps.chat.orgAgents = async () => agents.map((a) => (a.id === LEGAL ? { ...a, slug: 'legal' } : a));
+      t.chatDeps.recordReader = { readFile: async (_o: string, p: string) => (p === NOTE ? { content: `- ${quote}\n`, size: 1, updatedAt: '' } : null) } as never;
+      t.chatDeps.decisions = {
+        open: async (a: { decision: (id: string) => string }) => (opened.push(a.decision('nueva')), { decisionId: `d${opened.length}`, recordId: 'nueva' }),
+        withdraw: async (a: { decisionId: string }) => (withdrawn.push(a.decisionId), 'withdrawn'),
+      } as never;
+      t.chatDeps.mandates = { keep: async (m) => (kept.push(m), o.keep ?? true), rules: async () => [], of: async () => [] };
+      await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
+      return { t, opened, withdrawn, kept, said };
+    };
+
+    it('opens one decision, and keeps what a yes gives the agent', async () => {
+      const r = await review();
+      expect(r.said).toMatchObject([{ isError: false }]);
+      expect(r.opened[0]).toContain('¿Encargamos a Legal revisar los avisos legales?');
+      expect(r.kept).toEqual([{ decisionId: 'd1', agentId: LEGAL, rule: null, brief: expect.stringContaining(quote) }]);
+      expect(r.t.updates.some((u) => JSON.stringify(u).includes('"decisionId":"d1"'))).toBe(true);
+    });
+
+    it('stays inside the two proposals a week', async () => {
+      const past = ['1', '2'].map((n) => ({ tool: 'settings_x', input: { agent_id: n }, label: n, status: 'done', createdAt: friday9.toISOString(), decidedAt: null }) as PastProposal);
+      const r = await review({ past });
+      expect(r.said).toMatchObject([{ isError: true, content: expect.stringContaining('el máximo') }]);
+      expect(r.opened).toEqual([]);
+    });
+
+    it('does not repeat one they said no to', async () => {
+      const past = [{ tool: 'pedir_decision', input: { tipo: 'encargar-trabajo', pregunta: '¿Encargamos a Legal revisar los avisos legales?' }, label: 'x', status: 'rejected', createdAt: '2026-11-01T00:00:00Z', decidedAt: '2026-11-02T00:00:00Z' } as PastProposal];
+      expect((await review({ past })).opened).toEqual([]);
+    });
+
+    it('takes the question back when what it gives could not be kept', async () => {
+      const r = await review({ keep: false });
+      expect(r.withdrawn).toEqual(['d1']);
+      expect(r.said).toMatchObject([{ isError: true }]);
+    });
+
+    it('is not there when nobody lacks work, nor in the daily review', async () => {
+      const tools = async (o: Parameters<typeof review>[0]) => (await review({ ...o, calls: [] })).t.asked[0]!.tools;
+      expect(await tools({})).toContain('proponer_trabajo');
+      expect(await tools({ report: starvedTeam(false) })).not.toContain('proponer_trabajo');
+      const failing = starvedTeam(true);
+      failing.agents[0]!.day.failed = 1;
+      expect(await tools({ report: failing, duty: 'team_daily' })).not.toContain('proponer_trabajo');
+      const called = await review({ report: starvedTeam(false) });
+      expect(called.said).toMatchObject([{ isError: true }]);
+      expect(called.opened).toEqual([]);
+    });
+  });
+
   it('looks at the team\'s shape monthly, reading it for that review alone (agents-under-agents.md, decision 12)', async () => {
     const shape = routine({ id: '50000000-0000-0000-0000-0000000000s1', agentId: DIRECCION, createdBy: null, duty: 'team_shape', title: 'Repaso mensual de la forma del equipo', instruction: 'Mira la forma del equipo.' });
     const team = store(withDireccion(health(0)));

@@ -2843,6 +2843,7 @@ describe('waking an agent when a decision it asked is answered (decision-model.m
     threadId: THREAD,
     helperChat: false,
     brief: { id: 'd1', question: '¿Pago la factura de Makro?', choices: ['Pagarla hoy', 'No'], answer: { what: 'Pagarla hoy', by: 'Ana', note: 'antes del viernes' }, closed: false },
+    yes: true,
     answeredBy: 'ana',
     askedBy: 'ana',
     ...p,

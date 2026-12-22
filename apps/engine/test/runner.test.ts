@@ -59,6 +59,7 @@ import { NO_WRITES_IN_RUN, readOnly } from '../src/runTools';
 import { agentSecretName, aiSecretName, legacyAiSecretName, MemoryVault } from '../src/vault';
 import { step } from '../src/tools';
 import { READING } from '../src/chat';
+import { wakeAnswered } from '../src/decisionWakes';
 import { JOB_STARTED } from '../src/jobs';
 
 const ORG = '10000000-0000-0000-0000-000000000001';
@@ -1075,6 +1076,81 @@ describe('the organisation’s secrets in a run', () => {
     const u = setup();
     Object.assign(u.chatDeps, { autonomy: { levels: async () => [] } });
     expect((await specOf(u)).prompt).not.toContain('Cuánto decides solo');
+  });
+
+  it('tells the run the rules an owner signed for it, only where the organisation has this (company-runs-between-answers.md)', async () => {
+    const mandates = {
+      keep: async () => true,
+      of: async () => [],
+      rules: async () => [LEGAL, TALLER].map((agentId) => ({ agentId, rule: 'tests', text: `Pruebas de ${agentId}`, by: 'Ana', on: '2026-12-29T10:00:00Z' })),
+    };
+    const on = async (runsBetweenAnswers: boolean, m: unknown = mandates) => {
+      const t = setup();
+      const org = t.chatDeps.chat.org;
+      t.chatDeps.chat.org = async (id) => ({ ...(await org(id)), runsBetweenAnswers });
+      Object.assign(t.chatDeps, { mandates: m });
+      return (await specOf(t)).prompt;
+    };
+    const prompt = await on(true);
+    expect(prompt).toContain(`- «Pruebas de ${LEGAL}» (Ana, 2026-12-29)`);
+    expect(prompt).not.toContain(`Pruebas de ${TALLER}`);
+    expect(prompt).toContain('Esta regla nunca cubre gastar dinero');
+    expect(await on(false)).not.toContain('Pruebas de');
+    expect(await on(false)).not.toContain('qué sí espera');
+    // Not read: it asks, as if it had none.
+    expect(await on(true, { ...mandates, rules: async () => Promise.reject(new Error('down')) })).not.toContain('ha firmado para ti');
+  });
+
+  describe('a yes to work the weekly review proposed (decisionWakes.ts)', () => {
+    const ready = (o: { answeredBy?: string | null; yes?: boolean; brief?: string | null; level?: 'talk' | 'read' } = {}) => {
+      const told: string[] = [];
+      const t = setup({ write: async ({ messages, onText }) => (told.push(messages.at(-1)!.content as string), onText('Hecho.')) });
+      const claimed: string[] = [];
+      const brief = { id: 'd1', question: '¿Encargamos a Direccion ordenar los avisos?', choices: ['Encargárselo', 'No'], answer: { what: 'Encargárselo', by: 'Ana', note: null }, closed: false };
+      const store = {
+        due: async () =>
+          claimed.length ? [] : [{ id: 'd1', agentId: LEGAL, threadId: THREAD, brief, yes: o.yes ?? true, answeredBy: o.answeredBy === undefined ? 'ana' : o.answeredBy, askedBy: 'ana' }],
+        claim: async (ids: string[]) => (claimed.push(...ids), ids),
+      };
+      Object.assign(t.chatDeps, {
+        jobs: t.jobDeps,
+        mandates: { keep: async () => true, rules: async () => [], of: async (ids: string[]) => ids.map((decisionId) => ({ decisionId, agentId: DIRECCION, brief: o.brief === undefined ? 'Ordena los avisos.' : o.brief })) },
+      });
+      if (o.level) t.chatDeps.chat.levelFor = async (id) => (id === DIRECCION ? o.level! : 'talk');
+      return { t, told, claimed, store };
+    };
+
+    it('starts it once, as who said yes', async () => {
+      const r = ready();
+      expect(await wakeAnswered(r.t.chatDeps, r.store)).toBe(1);
+      expect([...r.t.runs.values()]).toMatchObject([{ agentId: DIRECCION, requestedBy: 'ana', brief: 'Ordena los avisos.', threadId: THREAD }]);
+      expect(r.told[0]).toContain('Ya se lo hemos encargado a Direccion');
+      await wakeAnswered(r.t.chatDeps, r.store);
+      expect(r.t.launched).toHaveLength(1);
+    });
+
+    it('waits, unclaimed, while that agent is busy', async () => {
+      const r = ready();
+      const id = await r.t.jobDeps.jobs.startRun({ orgId: ORG, agentId: DIRECCION, origin: 'schedule', nonceHash: 'x' } as never);
+      expect(await wakeAnswered(r.t.chatDeps, r.store)).toBe(0);
+      expect(r.claimed).toEqual([]);
+      r.t.runs.get(id)!.state = 'done';
+      expect(await wakeAnswered(r.t.chatDeps, r.store)).toBe(1);
+      expect(r.t.launched).toHaveLength(1);
+    });
+
+    it.each([
+      ['a no', { yes: false }, null],
+      ['a yes from someone who may not talk to that agent', { level: 'read' as const }, 'no puede hablar con Direccion'],
+      ['an answer written in the record', { answeredBy: null }, 'no en la app'],
+      ['a rule', { brief: null }, 'La regla de Direccion'],
+    ])('starts nothing for %s', async (_n, o, says) => {
+      const r = ready(o);
+      expect(await wakeAnswered(r.t.chatDeps, r.store)).toBe(1);
+      expect(r.t.launched).toEqual([]);
+      if (says) expect(r.told[0]).toContain(says);
+      else expect(r.told[0]).not.toContain('encargado');
+    });
   });
 
   it('a run whose row names no key notes nothing', async () => {

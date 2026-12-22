@@ -74,6 +74,7 @@ import { supabaseTranscriptStore, sweepTranscripts } from './transcripts';
 import { drainSoon, pushFromEnv, pushTick, supabaseNoticeOutbox, supabaseOutboxStore } from './notify';
 import { startRoutines, supabaseRoutineStore } from './routines';
 import { supabaseAutonomyStore } from './autonomy';
+import { supabaseMandateStore } from './workProposals';
 import { supabaseInterviewStore } from './interview';
 import { supabaseWaysInStore } from './waysIn';
 import { nudgeInterviews } from './interviewTurns';
@@ -461,6 +462,7 @@ const chatDeps: ChatDeps = {
   },
   links: linkTools(),
   autonomy: supabaseAutonomyStore(admin),
+  mandates: supabaseMandateStore(admin),
   general: generalStore,
   plan: planDeps,
 };

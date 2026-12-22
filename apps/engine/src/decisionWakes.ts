@@ -9,10 +9,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { tellsNothing } from '@ghostaff/shared/services';
 import { readLevels } from './autonomy';
-import { type ChatDeps, speakUnasked } from './chat';
+import { type ChatDeps, type ChatThreadHead, speakUnasked } from './chat';
 import { briefOf, type DecisionBrief, decisionLine } from './decisionAsks';
 import { log, nameOnly } from './log';
-import { NOTHING_NEW } from './runner';
+import { delegateRun, NOTHING_NEW } from './runner';
 import { step } from './tools';
 
 /** A decision answered in the record whose agent has not been told yet. */
@@ -24,6 +24,8 @@ export interface AnsweredDecision {
   /** That conversation is a helper's of the agent: it asked while handling what the helper needed (bossWakes.ts). */
   helperChat: boolean;
   brief: DecisionBrief;
+  /** Answered with a yes: its pick, or its text signed. */
+  yes: boolean;
   /** Who answered it from the app; null when it was answered in the record. */
   answeredBy: string | null;
   /** The person whose message the agent was answering when it asked; in its helper's chat, the one it acts for: its chain's top. */
@@ -44,8 +46,9 @@ const STEP = step('Retomando', 'decision');
 /**
  * The engine's words to the agent: what was answered, and to go on with it. `mayBeDone`: an owner chose how much it
  * decides alone in something (autonomy.ts), so it may have acted without waiting, whatever the level is by now.
+ * `handed`: what Ghostaff already did with a yes to work or a rule of its weekly review (handOver).
  */
-export function wakeLine(briefs: DecisionBrief[], mayBeDone: boolean): string {
+export function wakeLine(briefs: DecisionBrief[], mayBeDone: boolean, handed: string[] = []): string {
   const answered = briefs.map((b) => decisionLine(b, 'mine', b.question)).join(' ');
   return (
     `[Ghostaff: acaban de responder a lo que pediste${briefs.every((b) => b.toDo) ? '' : ' decidir'}. ${answered} ` +
@@ -54,6 +57,7 @@ export function wakeLine(briefs: DecisionBrief[], mayBeDone: boolean): string {
     (briefs.some((b) => b.answer?.inWords)
       ? 'Si te respondieron con sus palabras, esas palabras son la respuesta: haz lo que dicen; solo si aún falta algo que esa persona decide, pide otra decisión, más concreta. '
       : '') +
+    (handed.length ? `${handed.join(' ')} De eso no hagas nada más: cuéntalo en una frase. ` : '') +
     `Si no queda nada que hacer ni que decir, contesta exactamente ${NOTHING_NEW}.]`
   );
 }
@@ -81,7 +85,44 @@ export async function wakeAnswered(deps: ChatDeps, store: DecisionWakeStore): Pr
   return woken;
 }
 
-async function wake(deps: ChatDeps, store: DecisionWakeStore, group: AnsweredDecision[]): Promise<boolean> {
+/** What an answered decision of the weekly review gives an agent (workProposals.ts), with the agent it is for. */
+interface Mandated {
+  decision: AnsweredDecision;
+  to: string;
+  /** The piece of work; null for a rule, which the agent's runs are told by themselves. */
+  brief: string | null;
+}
+
+/** Those of `group` answered with a yes that give an agent something. */
+async function mandatesOf(deps: ChatDeps, group: AnsweredDecision[]): Promise<Mandated[]> {
+  const yes = group.filter((d) => d.yes);
+  if (!deps.mandates || !yes.length) return [];
+  return (await deps.mandates.of(yes.map((d) => d.id))).map((m) => ({ decision: yes.find((d) => d.id === m.decisionId)!, to: m.agentId, brief: m.brief }));
+}
+
+/**
+ * Hands an approved piece of work to its agent, once (its decision is already claimed), as the person who said yes and
+ * only if they may talk to it; returns what happened, for the asking agent to tell.
+ */
+async function handOver(deps: ChatDeps, thread: ChatThreadHead, m: Mandated): Promise<string> {
+  const agent = await deps.chat.agent(m.to);
+  if (!agent) return 'El agente al que iba lo aprobado ya no está en el equipo: no se ha encargado.';
+  if (m.brief === null) return `La regla de ${agent.name} ya vale si la firmó un propietario: la verá en su próxima ejecución.`;
+  const by = m.decision.answeredBy;
+  if (!by) return `Lo respondieron en el registro, no en la app, así que no se le ha encargado a ${agent.name}.`;
+  if ((await deps.chat.levelFor(agent.id, by)) !== 'talk') return `Quien dijo que sí no puede hablar con ${agent.name}, así que no se le ha encargado.`;
+  if (!deps.jobs || agent.runner !== 'ghostaff') return `${agent.name} no puede trabajar solo aquí, así que no se le ha encargado.`;
+  const r = await delegateRun(deps, deps.jobs, thread, agent, by, m.brief);
+  return r.started ? `Ya se lo hemos encargado a ${agent.name}: contará aquí lo que haga.` : `No se le ha podido encargar a ${agent.name}: ${r.said}`;
+}
+
+async function wake(deps: ChatDeps, store: DecisionWakeStore, all: AnsweredDecision[]): Promise<boolean> {
+  const mandated = await mandatesOf(deps, all);
+  // Work for an agent that is busy waits for a later tick, unclaimed; what else was answered goes on.
+  const waiting = new Set<string>();
+  for (const m of mandated) if (m.brief !== null && (await deps.jobs?.runner?.store.runningSince(m.to))) waiting.add(m.decision.id);
+  const group = all.filter((d) => !waiting.has(d.id));
+  if (!group.length) return false;
   const first = group[0]!;
   const ids = group.map((d) => d.id);
   const pass = async (reason: string) => {
@@ -115,7 +156,17 @@ async function wake(deps: ChatDeps, store: DecisionWakeStore, group: AnsweredDec
     return false;
   }
   const levels = await readLevels(deps.autonomy, agent.id);
-  const line = wakeLine(group.filter((d) => claimed.has(d.id)).map((d) => d.brief), levels === null || levels.some((l) => l.level !== 'asks'));
+  const handed: string[] = [];
+  for (const m of mandated) {
+    if (!claimed.has(m.decision.id)) continue;
+    handed.push(
+      await handOver(deps, thread, m).catch((e: unknown) => {
+        log.error('engine.decision.handover.failed', { decisionId: m.decision.id, error: nameOnly(e) });
+        return `No se ha podido encargar lo aprobado en «${m.decision.brief.question}».`;
+      }),
+    );
+  }
+  const line = wakeLine(group.filter((d) => claimed.has(d.id)).map((d) => d.brief), levels === null || levels.some((l) => l.level !== 'asks'), handed);
   const said = await speakUnasked(deps, thread, agent, replyId, line, who, STEP);
   if (said.ok && tellsNothing(said.text)) {
     await deps.chat.deleteMessage(replyId);
@@ -197,6 +248,7 @@ export function supabaseWakeStore(admin: SupabaseClient): DecisionWakeStore {
         threadId: r.origin!.thread_id,
         helperChat: inHelperChat(r),
         brief: briefOf(r),
+        yes: r.answer === 'ok',
         answeredBy: r.answered_by,
         askedBy: askers.get(r.origin!.reply_to ?? '') ?? (inHelperChat(r) ? tops.get(r.agent_id) : null) ?? null,
       }));

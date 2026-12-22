@@ -30,7 +30,8 @@ export const NOTHING_WHY_LINE =
   Object.entries(NOTHING_WHY)
     .map(([why, says]) => `\`${why}\` (${says})`)
     .join(', ') +
-  `. Es lo único que puede acompañar a \`${NOTHING_NEW}\`. Nadie la lee en tu mensaje: sirve para que Dirección vea a quién le falta trabajo y por qué. Si hiciste algo, no la pongas.`;
+  `. Es lo único que puede acompañar a \`${NOTHING_NEW}\`. Nadie la lee en tu mensaje: sirve para que Dirección vea a quién le falta trabajo y por qué. Si hiciste algo, no la pongas. ` +
+  'Si viste trabajo que espera un sí (`no_approved_work`), deja la lista al día en tu carpeta del registro, un punto por cosa: qué es, por qué vale la pena y qué sí espera, sin nada de una conversación privada. De ahí lo propone Dirección.';
 
 /**
  * The line it ends with: on a line of its own, perhaps after a label («Motivo:»), or right after `SIN NOVEDAD`; closed,
