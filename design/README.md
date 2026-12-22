@@ -269,8 +269,10 @@ need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts
      jacket's, `armholes` for one without sleeves (a waistcoat: Tripo's armhole,
      cut high for a person, moved onto the ghost's arm and drawn in round it, so
      the shoulder stays closed; `fit_armholes`), `despike` to settle
-     points of Tripo's cloth that stand off the body beyond their neighbours. Lei, pearls, bandana, waistcoat, hoodie, cape, apron, tool belt, sash,
-     lab coat;
+     points of Tripo's cloth that stand off the body beyond their neighbours, `shell_sleeves` for a coat
+     whose sleeves can't follow the arms (round 13). Lei, bandana, waistcoat, hoodie, cape, apron, tool belt, sash,
+     lab coat, stethoscope, travel pillow;
+   - `beads`: a string of beads round the neck, each kept round (pearls);
    - `cap`: sits on the crown, its band hugging the head (beret);
      hair is a cap too, sized to the whole head with its fringe above the eyes
      (`hug_to` how much of it hugs, `squash` lower for its width). A rigid hat
@@ -281,15 +283,16 @@ need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts
      the head, unseen); `centre` centres it by a slice of its height (a
      mortarboard by its board, not its tassel), `recolour` paints one colour
      in the look of the rest (the visor's green shade in its band's blue).
-     Hair made as a hood (pigtails, ponytail) is cut on a slant (`slice`, the
-     edge closed), laid on the head as one even layer (`shell`), and what hangs
-     from it is cut off first and placed on its own (`pieces`: hung from the
-     head's side, or `stay`ing where it was on the hair);
+     Hair made as a hood (the ponytail) is cut on a slant (`slice`, the
+     edge closed) and laid on the head as one even layer (`shell`); hair with
+     strands (the pigtails since round 13) skips both, which smoothed them away.
+     What hangs from the hair is cut off first and placed on its own (`pieces`:
+     hung from the head's side, or `stay`ing where it was on the hair);
      `perch`: rests on the head (bun, party hat, lightbulb, sprout);
      `ears`: headphones, each cup placed (`cups`) and the band rebuilt round the
      head; a headset's microphone arm is kept out of the cups with `cup_min`;
    - `put`: placed at a point on the front, pushed out of the body (pocket, bow
-     tie). Things hanging on a cord (camera, medal, whistle) get a strap round the
+     tie; a backpack with `back` and `straps`). Things hanging on a cord (camera, medal, glasses, whistle) get a strap round the
      neck in the badge's strap look (`strap`: its height round the back), leaving
      from the two stubs `keep_below` leaves of Tripo's cord, and stand off the chest
      by `gap`, clear of a waistcoat;
@@ -546,3 +549,41 @@ the body.
   hanging straight down, the ghost's arms go out from the body, and none of the tries
   (sleeves turned to the hands, sleeves cut off with armholes, as the jacket, as the
   waistcoat) brought the arms through cleanly; every try is on the review page.
+
+## Round 13: the rest of the picks, the lab coat and pigtails again (2026-12-22)
+
+Álvaro's last seven picks (medal, pearls, glasses on a chain, backpack, stethoscope, travel
+pillow, coffee mug), and two made again from new pictures (`picture.py` with the idea's
+`object` sentence rewritten, pictures 3 and 4, picture 3 picked for both; the first
+models are `lab-coat-v1.glb` and `hair-pigtails-v1.glb` in Drive `ghosts/2-tripo/`).
+
+- **On a strap round the neck** (`put` + `strap`): the medal keeps the bottom of Tripo's
+  ribbon and the strap goes on in the ribbon's colour (`strap_own`: the colour at the stub's
+  top instead of the badge's strap); the glasses lose their legs and Tripo's chain
+  (`keep_front`, `keep_above`) and hang from a thin cord in their frame's colour.
+- **Pearls** (`beads`): one of Tripo's pearls is cut out of its ring and set round the neck
+  `count` times, lower at the front, each just touching the next. Wrapped (`hug`) they came out
+  as flat lozenges; pushed out of the body they sank into it.
+- **Stethoscope and travel pillow** are wraps; the pillow is turned so its opening is at the
+  front, thinned, and pushed out where its hug still dipped into the body (`push`).
+- **Backpack** (`put` with `back`): on the back, Tripo's straps cut off, and new ones in its
+  colour (`straps`, `pack_straps`): round the side of the neck, down the chest into the front
+  of the arm, and from the bag's bottom corner into the back of the arm. The arms are joined
+  to the body from z 0.3 to 0.46, so nothing can pass under them.
+- **Coffee mug** (`perch`): standing on top of the head, its handle to the side (`FIX`).
+- **Lab coat**, from a picture with its sleeves held out: its sleeves are cut off before it is
+  fitted (`cut_sleeves`: fitted with them, `wear` took their span for the coat's width), its
+  sides closed where they were and laid on the body (`lay_closed`), the coat fitted as the
+  waistcoat, and new sleeves made from the arms themselves, `gap` off them, in the coat's
+  colour, to three quarters of the way to the hand (`shell_sleeves`). Tripo's own sleeves,
+  turned onto the arms and wrapped round them (tries 3-10), crumpled into points behind the arm.
+- **Pigtails**: a cap with strands now, hugging the whole head with its fringe above the
+  eyes (no `shell`, which smoothed the strands away), the tails cut off and hung at the
+  sides, angled out so they show above the neck: the head's space ends at z 0.64, about the
+  bottom of the eyes, so they can't hang longer.
+
+Every try of every part is on the review page. Checked on the full run: zones pass (pigtails
+0.9% outside, max 2%), no part covers the eyes, every pair looks right, and the parts made
+before are unchanged. The lab coat's sleeve roots sit hidden inside the body where the arms
+join it (11% of its points by `headcheck`, against the jacket's 3.5%): unseen, but triangles
+spent for nothing.

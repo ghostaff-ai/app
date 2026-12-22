@@ -46,7 +46,12 @@ CUT_ONLY = {'collar-tie': 20000, 'scarf': 20000, 'jacket': 20000, 'beret': 20000
             'hair-bob': 12000, 'hair-curls': 16000, 'hair-pigtails': 12000,
             'hair-quiff': 12000, 'hair-spiky': 16000, 'hair-ponytail': 12000,
             # 2026-12-22, the body's third batch: an apron and straps, cut as the waistcoat
-            'apron': 12000, 'suspenders': 12000, 'sash': 12000}
+            'apron': 12000, 'suspenders': 12000, 'sash': 12000,
+            # 2026-12-22, the rest of the picks: two on straps in their own colours, as the camera; a
+            # string of pearls, wraps, a bag with its straps, a mug; the lab coat and its sleeves as the jacket's
+            'medal': 12000, 'glasses-chain': 12000, 'pearls': 12000, 'stethoscope': 12000, 'travel-pillow': 12000,
+            'backpack': 12000, 'coffee-mug': 6000,
+            'lab-coat': 20000, 'lab-coat-sleeve_L': 6000, 'lab-coat-sleeve_R': 6000}
 # Worn things that wrap the body (a jacket, a scarf) are cut after being fitted, never
 # taken from the light assembly: cut first, too few points are pushed onto the
 # body and it shows through.
@@ -58,7 +63,8 @@ NO_SHELL = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R', 'scarf', 'headphones
             # the light assembly's 3,000 triangles are too few for hair's locks and a brim's edge (2026-12-21)
             'crown', 'hard-hat', 'top-hat', 'propeller-cap', 'mortarboard', 'visor', 'headset', 'lightbulb', 'sprout',
             'hair-bob', 'hair-curls', 'hair-pigtails', 'hair-quiff', 'hair-spiky', 'hair-ponytail',
-            'apron', 'suspenders', 'sash'}
+            'apron', 'suspenders', 'sash',
+            'pearls', 'stethoscope', 'travel-pillow', 'backpack', 'coffee-mug', 'lab-coat', 'lab-coat-sleeve_L', 'lab-coat-sleeve_R'}
 # Parts cut from one: their shared open edge is kept point for point.
 KEEP_EDGES = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R'}
 # Tripo paints highlights into the base ghost's colour, one with a hard edge
@@ -74,7 +80,7 @@ WRAPPED = {'jacket': seam, 'jacket-sleeve_L': seam, 'jacket-sleeve_R': seam}
 # Thinned wraps are lifted whole instead, or their inner face pokes through (assemble.py's `lift`),
 # and only below the arms: the light body has its arms fused on, and lifting off
 # them threw the waistcoat out in spikes (2026-12-21).
-LIFTED = {'waistcoat', 'cape'}
+LIFTED = {'waistcoat', 'cape', 'lab-coat'}
 LIFT_BELOW = 0.23   # the arms hang down to about 0.235
 
 args = sys.argv[sys.argv.index('--') + 1:]
