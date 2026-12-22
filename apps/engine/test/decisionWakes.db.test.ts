@@ -80,11 +80,37 @@ describe.skipIf(!url || !key)('decisions to wake their agent, on Postgres', () =
         id: ids.ready,
         agentId: agent,
         threadId: thread,
+        helperChat: false,
         brief: { id: ids.ready, question: '¿Pago la factura?', choices: ['Pagarla hoy', 'No'], answer: { what: 'Pagarla hoy', by: 'Ana', note: null }, closed: false },
         answeredBy: ana,
         askedBy: ana,
       },
     ]);
+  });
+
+  it('says when the chat it was asked in is a helper’s of the agent that asked', async () => {
+    const boss = randomUUID();
+    const inHelper = randomUUID();
+    const message = randomUUID();
+    const steps = [
+      () => admin.from('memberships').insert({ org_id: org, user_id: ana, role: 'owner', display_name: 'Ana' }),
+      () => admin.from('agents').insert({ id: boss, org_id: org, name: 'Dirección', ghost: 'secretaria', department: 'direccion', reports_to: ana }),
+      () => admin.from('messages').insert({ id: message, thread_id: thread, org_id: org, author_kind: 'agent', author_agent: boss, author_name: 'Dirección', parts: [] }),
+      () => admin.from('decisions').insert(row(inHelper, { agent_id: boss, answer: 'ok', answered_by: ana, answered_by_name: 'Ana', answered_at: now, answer_source: 'app', written_back_at: now, origin_message: message })),
+    ];
+    for (const step of steps) {
+      const { error } = await step();
+      if (error) throw error;
+    }
+    const found = async () => (await supabaseWakeStore(admin).due(500)).find((d) => d.id === inHelper);
+    expect(await found()).toMatchObject({ agentId: boss, threadId: thread, helperChat: false });
+    const { error } = await admin.from('agents').update({ reports_to: null, reports_to_agent: boss }).eq('id', agent);
+    if (error) throw error;
+    expect(await found()).toMatchObject({ helperChat: true });
+    // Answered in the record, nobody signs it: the boss goes on for the person it answers to.
+    const unsigned = await admin.from('decisions').update({ answered_by: null, answer_source: 'record' }).eq('id', inHelper);
+    if (unsigned.error) throw unsigned.error;
+    expect(await found()).toMatchObject({ answeredBy: null, askedBy: ana });
   });
 
   it('claims once: a second claim gets nothing, and it is no longer due', async () => {

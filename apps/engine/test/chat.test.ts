@@ -2813,6 +2813,7 @@ describe('waking an agent when a decision it asked is answered (decision-model.m
     id: 'd1',
     agentId: AGENT,
     threadId: THREAD,
+    helperChat: false,
     brief: { id: 'd1', question: '¿Pago la factura de Makro?', choices: ['Pagarla hoy', 'No'], answer: { what: 'Pagarla hoy', by: 'Ana', note: 'antes del viernes' }, closed: false },
     answeredBy: 'ana',
     askedBy: 'ana',
@@ -2917,6 +2918,28 @@ describe('waking an agent when a decision it asked is answered (decision-model.m
     expect(await wakeAnswered(b.chatDeps, general.store)).toBe(0);
     expect(b.asked).toHaveLength(0);
     expect(general.woken.size).toBe(1);
+  });
+
+  it('a boss that asked in its helper’s chat goes on there; one only brought into another’s chat does not', async () => {
+    // The chat is Finanzas’; Redes asked in it.
+    const withRedes = () => {
+      const holder: { messages?: ChatMessage[] } = {};
+      const s = setup({ expose: holder });
+      const agentOf = s.chatDeps.chat.agent;
+      s.chatDeps.chat.agent = async (id) => (id === REDES ? redes : agentOf(id));
+      return { ...s, holder };
+    };
+    const boss = fakeWakes([answered({ agentId: REDES, helperChat: true, answeredBy: null })]);
+    const a = withRedes();
+    expect(await wakeAnswered(a.chatDeps, boss.store)).toBe(1);
+    expect(lastTurn(a.asked[0])).toContain('«¿Pago la factura de Makro?»; respondida: Pagarla hoy, por Ana');
+    expect(agentMessages(a.holder).map((m) => m.authorAgentId)).toEqual([REDES]);
+
+    const guest = fakeWakes([answered({ agentId: REDES, helperChat: false })]);
+    const b = withRedes();
+    expect(await wakeAnswered(b.chatDeps, guest.store)).toBe(0);
+    expect(b.asked).toHaveLength(0);
+    expect(guest.woken.size).toBe(1);
   });
 
   it('drops what it said when there was nothing to add', async () => {
