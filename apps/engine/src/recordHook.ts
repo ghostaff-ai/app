@@ -5,7 +5,9 @@
 //
 // The rules (docs/plans/ready/agent-memory.md):
 // - the engine, Forgejo's admin, writes anything: it writes for people, after their OK;
-// - no agent changes an `AGENTS.md`: instructions change only through an owner;
+// - no agent changes an `AGENTS.md`, nor a `CLAUDE.md`, which is read before it, nor Claude Code's settings, whose
+//   hooks would run in other agents' jobs: instructions change only through an owner;
+// - a folder with rules is never a link or a file, which would stand in for what the rules guard;
 // - `memoria/empresa/` only the main agent may push there, once it runs on our runner (today it is a
 //   chat agent, so no agent can: people change it from Ghostaff);
 // - in `memoria/agentes/`, each agent only its own folder, and never its `lecciones.md`: a lesson has a person
@@ -81,7 +83,9 @@ while read -r old new ref; do
     case "$f" in
       '') ;;
       '"'*) deny "el nombre de un fichero no lleva comillas dobles, barras invertidas, tabuladores ni saltos de línea ($f)." ;;
-      AGENTS.md|*/AGENTS.md) deny "las instrucciones ($f) solo las cambia una persona desde Ghostaff. Propón el cambio en tu respuesta." ;;
+      AGENTS.md|*/AGENTS.md|CLAUDE.md|*/CLAUDE.md|CLAUDE.local.md|*/CLAUDE.local.md) deny "las instrucciones ($f) solo las cambia una persona desde Ghostaff. Propón el cambio en tu respuesta." ;;
+      memoria|plan|externos|agentes|agentes/*/bandejas|agentes/*/colecciones) deny "$f es una carpeta del registro: no puede ser un enlace ni un fichero." ;;
+      .claude|.claude/settings*|*/.claude|*/.claude/settings*) deny "los ajustes de los agentes ($f) no se cambian desde el registro." ;;
       memoria/empresa/*) [ "$company" = yes ] || company_ok "$f" || deny "la memoria de la empresa ($f) la cambian las personas desde Ghostaff." ;;
       agentes/*/foto-ajustes.yaml) deny "lo que el equipo cambia de los widgets ($f) lo escribe Ghostaff: léelo, pero no lo cambies." ;;
       agentes/"$own"/foto.yaml) ;;

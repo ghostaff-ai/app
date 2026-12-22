@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -78,6 +78,17 @@ describe('the record’s pre-receive hook', () => {
       expect(push(FINANZAS, { [path]: 'x\n' })).toContain('no lleva comillas');
     },
   );
+  it.each(['CLAUDE.md', 'agentes/legal/CLAUDE.md', 'CLAUDE.local.md', '.claude/settings.json', 'agentes/legal/.claude/settings.local.json'])(
+    'refuses what would instruct other agents: %s',
+    (path) => {
+      expect(push(FINANZAS, { [path]: '{}\n' })).toContain('Registro:');
+    },
+  );
+  it.each(['plan', 'externos', 'agentes/legal/bandejas', 'agentes/legal/colecciones'])('refuses a link where a folder with rules goes: %s', (path) => {
+    mkdirSync(join(work, path, '..'), { recursive: true });
+    symlinkSync('/tmp', join(work, path));
+    expect(push(FINANZAS, {})).toContain('no puede ser un enlace');
+  });
   it('takes accents and spaces in a name', () => {
     expect(push(FINANZAS, { 'informes/año nuevo, «cuentas».md': 'x\n' })).toBeNull();
   });
