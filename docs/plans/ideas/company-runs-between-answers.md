@@ -13,7 +13,7 @@ as a part of Ghostaff, for any organisation.
 
 - **An agent can run for a week with nothing to do, and nobody is told why.** Ghostaff's Desarrollo ran 20 times on its
   timetable and pushed code once; its register said «Candidatas: 0» night after night. Five plans it could have built
-  sat in `docs/plans/ideas/`, three of them saying they waited only for a rule nobody had written. One sentence from a
+  sat in `docs/plans/ideas/`, two of them saying they waited only for a rule nobody had written. One sentence from a
   founder freed all five.
 - **The same job with work in its queue is worth its credit.** Órdago's Desarrollo ran 16 times and pushed code in 12.
 - **More turns would not have helped either one.** One lacked approved work; the other lost its whole last night to a
