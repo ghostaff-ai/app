@@ -71,6 +71,21 @@ describe('the record’s pre-receive hook', () => {
     expect(push(FINANZAS, { 'memoria/agentes/finanzas/informe.md': 'en tres líneas\n', 'informes/2026-11.md': 'x\n' })).toBeNull();
   });
 
+  // git writes a name with a quote, a backslash or a control character between quotes, so it starts with no folder.
+  it.each(['memoria/empresa/cli"entes.md', 'memoria/empresa/cli\tentes.md', 'memoria/empresa/cli\\entes.md', 'agentes/le"gal/AGENTS.md'])(
+    'refuses a name git has to quote, whoever’s folder it is in: %j',
+    (path) => {
+      expect(push(FINANZAS, { [path]: 'x\n' })).toContain('no lleva comillas');
+    },
+  );
+  it('takes accents and spaces in a name', () => {
+    expect(push(FINANZAS, { 'informes/año nuevo, «cuentas».md': 'x\n' })).toBeNull();
+  });
+  it('refuses a push whose changes cannot be read', () => {
+    writeFileSync(join(dir, 'record.git', 'hooks', 'pre-receive'), HOOK.replaceAll('git -c core.quotePath=false diff', 'git -c core.quotePath=false no-such-command'));
+    expect(push(FINANZAS, { 'informes/2026-11.md': 'x\n' })).toContain('no se ha podido leer');
+  });
+
   it('keeps an agent’s lessons from it, even the main agent’s: a person is behind each (learning-from-finished-work.md)', () => {
     const refused = 'salen de lo que te corrigen las personas';
     expect(push(FINANZAS, { 'memoria/agentes/finanzas/lecciones.md': '- Una\n' })).toContain(refused);

@@ -17,7 +17,8 @@
 //   (external-parties.md, decision 1); an agent proposes one with a settings tool;
 // - `plan/` no agent: people change the plan from the app and agents through the engine's tools, and the
 //   engine commits for both, signed (roadmap.md, «The record: plan/»);
-// - only `main`, never deleted.
+// - only `main`, never deleted;
+// - no name git writes between quotes (one with a quote, a backslash or a control character): it would match no rule.
 //
 // - an agent given company paths (agents.company_paths, browser-on-the-runner.md) writes those of
 //   memoria/empresa/ too: a folder (ending in `/`) and everything under it, or that one file;
@@ -52,6 +53,7 @@ export function preReceiveHook(adminUser: string, agents: HookAgent[]): string {
   return `#!/bin/sh
 # Written by the Ghostaff engine (apps/engine/src/recordHook.ts); it rewrites this file whole.
 zero=0000000000000000000000000000000000000000
+unread="no se ha podido leer qué cambia este push."
 deny() { echo "Registro: $1" >&2; exit 1; }
 company_ok() {
   for p in $cpaths; do
@@ -71,13 +73,14 @@ while read -r old new ref; do
   [ "$ref" = "refs/heads/main" ] || deny "solo se escribe en main ($ref)."
   [ "$new" = "$zero" ] && deny "main no se borra."
   if [ "$old" = "$zero" ]; then
-    changed=$(git -c core.quotePath=false ls-tree -r --name-only "$new")
+    changed=$(git -c core.quotePath=false ls-tree -r --name-only "$new") || deny "$unread"
   else
-    changed=$(git -c core.quotePath=false diff --no-renames --name-only "$old" "$new")
+    changed=$(git -c core.quotePath=false diff --no-renames --name-only "$old" "$new") || deny "$unread"
   fi
   printf '%s\\n' "$changed" | while IFS= read -r f; do
     case "$f" in
       '') ;;
+      '"'*) deny "el nombre de un fichero no lleva comillas dobles, barras invertidas, tabuladores ni saltos de línea ($f)." ;;
       AGENTS.md|*/AGENTS.md) deny "las instrucciones ($f) solo las cambia una persona desde Ghostaff. Propón el cambio en tu respuesta." ;;
       memoria/empresa/*) [ "$company" = yes ] || company_ok "$f" || deny "la memoria de la empresa ($f) la cambian las personas desde Ghostaff." ;;
       agentes/*/foto-ajustes.yaml) deny "lo que el equipo cambia de los widgets ($f) lo escribe Ghostaff: léelo, pero no lo cambies." ;;
