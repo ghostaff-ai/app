@@ -266,12 +266,13 @@ need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts
    starting from the part most like it:
    - `wear`: wraps the body (`hug` gap, `smooth`, `depth` to thin a thick slab), a
      collar, scarf or jacket; `tie` for something hanging from it, `sleeves` for a
-     jacket's, `armholes` for one without sleeves (a waistcoat: Tripo's armhole,
-     cut high for a person, moved onto the ghost's arm and drawn in round it, so
-     the shoulder stays closed; `fit_armholes`), `despike` to settle
-     points of Tripo's cloth that stand off the body beyond their neighbours, `shell_sleeves` for a coat
-     whose sleeves can't follow the arms (round 13). Lei, bandana, waistcoat, hoodie, cape, apron, tool belt, sash,
-     lab coat, stethoscope, travel pillow;
+     jacket's or a coat's (split off and hung from the arms, which come out of them),
+     `front` for a flat thing on the front only (an apron, the stethoscope), `polish`
+     and `flat` to smooth it whole and paint it one colour (the travel pillow). Every
+     way of bringing the arms through a garment without sleeves (a waistcoat's
+     armholes) or with sleeves made anew round the arms showed ragged edges where the
+     arm meets the body, and was taken out (round 14). Lei, bandana, hoodie, cape,
+     apron, tool belt, sash, lab coat, stethoscope, travel pillow;
    - `beads`: a string of beads round the neck, each kept round (pearls);
    - `cap`: sits on the crown, its band hugging the head (beret);
      hair is a cap too, sized to the whole head with its fringe above the eyes
@@ -290,12 +291,14 @@ need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts
      hung from the head's side, or `stay`ing where it was on the hair);
      `perch`: rests on the head (bun, party hat, lightbulb, sprout);
      `ears`: headphones, each cup placed (`cups`) and the band rebuilt round the
-     head; a headset's microphone arm is kept out of the cups with `cup_min`;
+     head; a headset's microphone arm is kept out of the cups with `cup_min`, moved
+     forward with `ahead` and laid round the face with `boom`;
    - `put`: placed at a point on the front, pushed out of the body (pocket, bow
      tie; a backpack with `back` and `straps`). Things hanging on a cord (camera, medal, glasses, whistle) get a strap round the
      neck in the badge's strap look (`strap`: its height round the back), leaving
      from the two stubs `keep_below` leaves of Tripo's cord, and stand off the chest
-     by `gap`, clear of a waistcoat;
+     by `gap`; `strap_drape` brings it down evenly from the back of the neck and on
+     into each stub the way the stub points (`strap_lead` gives the way when it doesn't);
    - `lanyard`: only the badge, made anew with a strap round the body in Tripo's
      look (`badge_look.py`, which `creator.sh` runs once into `<originals>/badge-look/`);
    - `place`: the 16 numbers the creator page saves when it is moved by hand.
@@ -571,7 +574,7 @@ models are `lab-coat-v1.glb` and `hair-pigtails-v1.glb` in Drive `ghosts/2-tripo
   of the arm, and from the bag's bottom corner into the back of the arm. The arms are joined
   to the body from z 0.3 to 0.46, so nothing can pass under them.
 - **Coffee mug** (`perch`): standing on top of the head, its handle to the side (`FIX`).
-- **Lab coat**, from a picture with its sleeves held out: its sleeves are cut off before it is
+- **Lab coat** (replaced in round 14), from a picture with its sleeves held out: its sleeves are cut off before it is
   fitted (`cut_sleeves`: fitted with them, `wear` took their span for the coat's width), its
   sides closed where they were and laid on the body (`lay_closed`), the coat fitted as the
   waistcoat, and new sleeves made from the arms themselves, `gap` off them, in the coat's
@@ -587,3 +590,49 @@ Every try of every part is on the review page. Checked on the full run: zones pa
 before are unchanged. The lab coat's sleeve roots sit hidden inside the body where the arms
 join it (11% of its points by `headcheck`, against the jacket's 3.5%): unseen, but triangles
 spent for nothing.
+
+## Round 14: the head parts straightened, the body's fixes (2026-12-22)
+
+Álvaro's look at the head: «the lightbulb is tilted … the mic is going inside the ghost … the
+eyes land exactly in the middle of the hole that the hair does … the coffee mug should be
+rotated too», and at the body: the pocket nearer the middle, the waistcoat and the suspenders
+out, the apron and the medal lower, the medal's and the glasses' cords «broken», a
+stethoscope he didn't recognise, the travel pillow off-centre and marked, the lab coat's arms,
+and the backpack's straps to close below the arms. Every try is a spec for `preview.sh` and a
+chip on the review page.
+
+- **The eyes are not in the head's middle**: their middle is at x 0.012, 1.3 cm to the ghost's
+  right of the head's (0.025), and the face is turned 2.6 degrees that way. Hair centred on the
+  head left the face's opening off the eyes. Each hairstyle is turned (`spin`) until the
+  opening, measured row by row from the front, is centred on the eyes: bob -4, quiff -6,
+  pigtails -10, ponytail -9, curls and spiky -20 (their locks hang unevenly). The pigtails'
+  and the ponytail's sides lie on the head's own outline, so turning moves their parting and
+  tail, not their sides.
+- **Lightbulb**: Tripo's leans about 20 degrees, so its `FIX` stands it upright (1 degree left).
+  **Coffee mug**: turned in `FIX` so its handle points out to the viewer's right.
+- **Headset** (`ears` with `ahead` and `boom`): 1.5 cm forward, and its microphone arm laid
+  round the face 8 mm off it, slice by slice by its angle round the head (`lay_boom`):
+  Tripo's arm ran straight through the ghost's wide face, its tip 6 cm inside.
+- **Straps** (`strap_drape`, `strap_lead`): the medal's and the glasses' come down evenly
+  from the back of the neck and go on into their ends along a curve that leaves each end the
+  way it points. The medal hangs 6 cm lower, with less of Tripo's twisted ribbon.
+- **Backpack** (`under`): each strap is one band, over the shoulder, down the chest, under
+  the arm (z 0.23-0.26, below where the arm leaves the body at 0.3) and back into the bag,
+  laid on the body's outline drawn tight (the hem's bumps made it wave) and kept off the arms.
+- **Stethoscope**, made again from a new picture: the classic Y, earpieces up and chest piece
+  down, on the front only (`front`), its earpieces joined by a tube round the back of the neck.
+- **Travel pillow**: turned 8 degrees so its opening is under the eyes, smoothed whole
+  (`polish`) and in one colour (`flat`). **Pocket** 5 cm nearer the middle, **apron** 3 cm lower.
+- **Lab coat** fitted as the jacket: its sleeves split off and hung from the arms. Sleeves made
+  anew round the arms (round 13's shell, and tubes measured round each arm) crumpled where the
+  arm meets the body; that code is gone, as is the waistcoat's armhole code.
+- **Apron**: Tripo made it as a garment worn over a body, hollow behind the bib, and the hollow
+  showed from the side and below. Only its outer face is kept, welded across Tripo's seams,
+  and given 6 mm of thickness towards the body with closed edges (`sheet`).
+- **Waistcoat and suspenders** are out of the app (Álvaro didn't like them); their Tripo
+  originals stay in Drive.
+
+Checked on the full run (and the apron again with `ONLY=apron`): zones pass, no hairstyle
+covers the eyes (the headset's microphone passes under one eye's rim, 1%), every pair looks
+right. Seven parts nobody touched (bow tie, bun, cape, headphones, jacket, party hat, scarf)
+came out as different bytes but render pixel for pixel the same, so their files stay.

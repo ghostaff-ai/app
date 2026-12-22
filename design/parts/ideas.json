@@ -181,9 +181,10 @@
       "object": "a sleeveless suit waistcoat with a V neckline and four round buttons, open shoulders",
       "why": "Dirección and Finanzas, smart but not stiff",
       "how": "wear",
-      "status": "in-app",
+      "status": "dropped",
       "from": "agent",
-      "picture": 2
+      "picture": 2,
+      "note": "Taken out of the app on 2026-12-22 (Álvaro: «waistcoast i dont like it remove it»)."
     },
     {
       "id": "hoodie",
@@ -298,12 +299,13 @@
       "id": "stethoscope",
       "slot": "body",
       "name": "Estetoscopio",
-      "object": "A simplified red medical stethoscope shaped to wrap around a neck.",
+      "object": "a classic doctor's stethoscope draped loosely around a neck as a U shape seen from the front: two thin smooth tubes forming the U, a small round earpiece tip at the top end of each tube, the two tubes joining at the bottom into one tube that ends in a big round flat chest piece disc, glossy silver chest piece and earpieces, red tubes",
       "why": "Perfect for customer support agents diagnosing client problems.",
       "how": "wear",
       "status": "in-app",
       "from": "gemini",
-      "picture": 1
+      "picture": 2,
+      "note": "Made again on 2026-12-22 from picture 2 (Álvaro: «i dont even understand what is it»); the first model is stethoscope-v1.glb in Drive ghosts/2-tripo/."
     },
     {
       "id": "binoculars",
@@ -353,9 +355,10 @@
       "object": "A pair of thick red elastic suspenders with metallic silver clips.",
       "why": "Suits the Finance and Legal departments looking for that classic Wall Street executive aesthetic.",
       "how": "wear",
-      "status": "in-app",
+      "status": "dropped",
       "from": "gemini",
-      "picture": 1
+      "picture": 1,
+      "note": "Taken out of the app on 2026-12-22 (Álvaro: «suspenders i dont like them neitehr»)."
     },
     {
       "id": "cape-back",
