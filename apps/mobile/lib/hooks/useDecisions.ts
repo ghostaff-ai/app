@@ -7,6 +7,7 @@ import {
   getDecision,
   listAskedDecisions,
   listDecidedDecisions,
+  listHeldQuestions,
   listMyActionSnoozes,
   listMySnoozes,
   listOpenDecisions,
@@ -48,15 +49,17 @@ function useDecisionList(orgId: string | null, name: string, fetch: (orgId: stri
 
 // The open decisions and, beside them, the agents' actions waiting for this
 // person's OK (decision-model.md, PR 3) and the blocks they propose for their
-// photos (agent-photo.md, PR 3). Both are a nicety on top: if they cannot be
-// read, the decisions still are.
+// photos (agent-photo.md, PR 3). Both are a nicety on top, as which decisions wait
+// for their next morning is: if they cannot be read, the decisions still are.
 const fetchOpen = async (orgId: string) => {
-  const [decisions, actions, proposals] = await Promise.all([
+  const [decisions, held, actions, proposals] = await Promise.all([
     listOpenDecisions(supabase, orgId),
+    listHeldQuestions(supabase, [orgId]).catch(() => []),
     listPendingActions(supabase, orgId).catch(() => []),
     listPhotoProposals(supabase, orgId).catch(() => []),
   ]);
-  return sortInbox([...decisions, ...actions, ...proposals]);
+  const later = new Set(held.map((h) => h.id));
+  return sortInbox([...decisions.map((d) => (later.has(d.id) ? { ...d, held: true } : d)), ...actions, ...proposals]);
 };
 
 /** What the person put aside, decisions and OK cards, by id. */

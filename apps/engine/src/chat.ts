@@ -39,6 +39,7 @@ import { BRING_TOOL, type Bring, broughtWithBrief, DEEP_TOOL, deepTools, delegat
 import { agentJob, isMainAgent } from '@ghostaff/shared/services';
 import { NOTHING_NEW } from './runner';
 import { passedFromGeneral, passedParts } from './generalMentions';
+import { ASKS_LINE } from './questionsADay';
 import { avisosLine, PING_LINE, type PromptAviso, SHORT_LINE } from './ping';
 import { CHAT_REPLY_SHAPE } from './replyShape';
 import { type LogoStore, logoAccess } from './orgLogos';
@@ -606,6 +607,8 @@ export function systemPrompt(
     canAsk?: boolean;
     canGuide?: boolean;
     canDecide?: boolean;
+    /** Each person is asked only some questions a day (questionsADay.ts). */
+    asksLimited?: boolean;
     /** What the people said in General lately (heardBlock), last: it changes once a day. */
     heard?: string;
     /** The organisation's memory: read by every agent, written by the main agent (memory.ts). */
@@ -697,6 +700,7 @@ export function systemPrompt(
     opts.canDecide
       ? `Cuando algo sea de una persona decidirlo (dinero, algo que se publica, un cliente, un cambio de plan), pídeselo con ${DECISION_TOOL} en vez de preguntarlo en el texto, y no actúes hasta que conteste. Lo que ya respondió no lo vuelvas a preguntar. Si te escriben sobre una decisión tuya sin responder y lo que dicen la deja mal planteada o innecesaria, retírala con ${WITHDRAW_TOOL} y, si aún tienen que decidir algo, pide la nueva.`
       : 'Cuando algo necesite la decisión de una persona, dilo de forma explícita.',
+    opts.canDecide && opts.asksLimited ? ASKS_LINE : '',
     ...(opts.autonomy ?? []),
     opts.heard ?? '',
     ...(opts.memory && opts.companyMemory ? opts.companyMemory : []),
@@ -1616,6 +1620,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       canAsk: !!deps.asks && !!userId,
       canGuide: !!deps.guides && !!userId,
       canDecide: !!deps.decisions,
+      asksLimited: !!org.runsBetweenAnswers,
       memory,
       record: reads,
       keys,

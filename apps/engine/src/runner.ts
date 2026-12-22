@@ -50,6 +50,7 @@ import { looksForWork, NOTHING_NEW, NOTHING_WHY_LINE } from './nothingToDo';
 import { autonomyLines, readLevels, resumedAutonomyLines } from './autonomy';
 import { type MandateStore, readRules, resumedRuleLines, ruleLines } from './workProposals';
 import { decisionLine } from './decisionAsks';
+import { ASKS_LINE } from './questionsADay';
 import type { AnsweredInRecord, RunWakeStore } from './decisionWakes';
 import { EVENT_RUNS_PER_DAY, type EventWakeStore, eventsBrief, type WaitingEvent } from './outsideEvents';
 import type { CloudIdentity, GoogleAccess } from './cloudAccounts';
@@ -1243,6 +1244,8 @@ export function composePrompt(p: {
   autonomy?: string[];
   /** The standing rules an owner signed for it (workProposals.ts ruleLines); absent or empty when none. */
   rules?: string[];
+  /** Each person is asked only some questions a day (questionsADay.ts). */
+  asksLimited?: boolean;
   /** What the sync could not read of its photo, trays and collections last time, and its widgets; null when unknown. */
   unread?: UnreadFiles | null;
 }): string {
@@ -1273,6 +1276,7 @@ export function composePrompt(p: {
     collectionGuide(agent.slug),
   ];
   if (p.autonomy?.length) parts.push(p.autonomy.join('\n'));
+  if (p.asksLimited) parts.push(ASKS_LINE);
   if (p.rules?.length) parts.push(p.rules.join('\n'));
   if (agent.browser) parts.push(HANDOFF_LINE);
   const unread = unreadLines(agent.slug, p.unread ?? null);
@@ -1674,6 +1678,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       happened: run.origin === 'event' && run.brief ? { text: run.brief } : null,
       autonomy: autonomyLines(levels),
       rules: ruleLines(rules),
+      asksLimited: !!runsBetweenAnswers,
       unread,
     }),
     model: agent.model,

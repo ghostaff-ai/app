@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-22): Ghostaff's long-term vision is running a company on its own, and what stops it is a person's time to review, not the AI credit
 **Gate:** none
-**Next:** slice 3: at most five questions a day per person, those that free the most work first; urgent or dated ones always pass
+**Next:** on Monday 2027-01-25, after four whole weeks of Ghostaff with all three slices, run the reading below for Ghostaff, and tell the founders whether Órdago is next (decision 4: on their word)
 
 Álvaro, 2026-12-22: «the bottleneck here is my own cognitive capacity and my time that I can spend reviewing things», and
 «a good way to spend credits is also by doing autonomous progress. But not every progress could be autonomous because
@@ -58,10 +58,39 @@ as a part of Ghostaff, for any organisation.
 2. **Built 2026-12-22.** Dirección proposes work, or the rule that frees it (decisions 1 and 2), inside its limit of two proposals a week. How it works: [architecture.md](../../architecture.md), «Work for an agent left without it»; why the rules are a closed list: [approvals-and-autonomy.md](../../decisions/approvals-and-autonomy.md), «A standing rule an owner signs». Chosen while building:
    - The engine starts approved work itself: in the turn an answer wakes, Dirección has no way to hand work to another agent.
    - Only the record can be quoted. A plan in a code repository reaches a proposal once the agent has written it in its own folder, which a run that found no approved work is now told to do.
-3. The daily limit and the order by work freed (decision 3).
+3. **Built 2026-12-22.** The daily limit and the order by work freed (decision 3). How it works: [architecture.md](../../architecture.md), «A few questions a day». Chosen while building:
+   - A question that waits is held as «Más tarde» holds one, so no screen changes and «Verlas ahora» still shows them all.
+   - Five new ones a day. One already asked is never hidden again, and one left unanswered takes no room from the next day's.
+   - Work freed is counted from the runs, not from what an agent says of its own question.
+   - Urgent is told by a date, since a decision has no other mark for it. An agent that dated everything would get round the limit: `beside` in the reading below shows it.
+   - Only decisions are held. Ghostaff's agents have asked in their chats' text so far (7 «te necesita» and no decision from 8 to 22 December), so its limit will rarely be felt until they ask with cards.
+
+## Waiting for a founder
+
+Each is about how the app reads or looks, so nothing was built:
+
+1. **Where each person changes their number of questions.** Pick: in Empresa › Notificaciones, under the daily summary's hour, a row «Preguntas al día» with the number. Today Dirección changes it when asked.
+2. **What Decisiones says when it is the limit that holds some.** It says «Dejaste 3 para más tarde. Vuelven mañana por la mañana.», which is not true of those. Pick: «3 más esperan a mañana por la mañana.» for both.
+3. **Where an owner sees and ends the rules they signed.** Pick: in the agent's settings, with how much it decides alone. Today Dirección tells and ends them when asked.
+4. **What a member who may not sign sees on a rule's card.** Today the buttons, and then «No tienes permiso para hacer esto.». Pick: no buttons, and «La firma un propietario».
 
 ## How we know it works
 
 Per organisation and week, read from the beta: runs that left something out of all runs; questions asked per person; and
 work landed per answer a person gave. The last should rise while the second does not. If agents hit the first by leaving
 work nobody uses, as the extra runs did in November, the measure is wrong and this stops.
+
+`bash scripts/company-runs-weeks.sh beta <organisation id> 2026-12-07` reads it, one line per week; its header says what each
+column counts. The starting point, read on 2026-12-22 (that week has only its first two days; code pushed was not recorded
+until 2026-12-17, so it is short before that):
+
+| | Week from | Own runs | Left something | Pushed code | Asked | Cards answered | Messages to agents | Code per reply |
+|---|---|---|---|---|---|---|---|---|
+| Ghostaff | 7 Dec | 22 | 8 (36%) | not recorded | 0 | 0 | 5 | |
+| | 14 Dec | 22 | 1 (5%) | 2 | 4 | 0 | 6 | 0.33 |
+| | 21 Dec | 7 | 2 (29%) | 1 | 3 | 0 | 0 | |
+| Órdago | 7 Dec | 166 | 49 (30%) | not recorded | 8 | 3 | 9 | |
+| | 14 Dec | 308 | 61 (20%) | 12 | 22 | 84 | 29 | 0.11 |
+| | 21 Dec | 57 | 12 (21%) | 5 | 7 | 26 | 5 | 0.16 |
+
+Ghostaff's numbers are small: one run more or less moves its week a lot, so read the four weeks together, not one by one.

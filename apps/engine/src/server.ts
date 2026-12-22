@@ -75,6 +75,7 @@ import { drainSoon, pushFromEnv, pushTick, supabaseNoticeOutbox, supabaseOutboxS
 import { startRoutines, supabaseRoutineStore } from './routines';
 import { supabaseAutonomyStore } from './autonomy';
 import { supabaseMandateStore } from './workProposals';
+import { holdQuestions } from './questionsADay';
 import { supabaseInterviewStore } from './interview';
 import { supabaseWaysInStore } from './waysIn';
 import { nudgeInterviews } from './interviewTurns';
@@ -617,6 +618,8 @@ const cron = {
       },
       // ghostaff.ai's leads, 180 days after they came (leads.ts).
       leadsForgotten: { run: () => forgetOldLeads(admin), fallback: 0 },
+      // Before the pushes: what fits in each person's questions of the day, and the rest held (questionsADay.ts).
+      questionsHeld: { run: () => holdQuestions(admin), fallback: 0 },
       // After the runs and routines, so what they just posted goes out in this tick.
       pushes: { run: () => pushTick(outbox, pushTransport), fallback: null },
       // Last: the days that ended, to BigQuery for Ghostaff's own Producto (usage-data.md).

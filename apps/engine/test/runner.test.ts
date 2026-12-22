@@ -4,6 +4,7 @@ import { atLimit, type ChatMessage, type Limits, mergeLimits, type StepItem, sch
 import type { AgentRepo } from '@ghostaff/shared/record';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
+import { ASKS_LINE } from '../src/questionsADay';
 import type { CloudIdentity } from '../src/cloudAccounts';
 import type { AiUse, ChatAgent, ChatDeps, ChatStore, ChatThreadHead, Writer } from '../src/chat';
 import { DEEP_TOOL } from '../src/delegation';
@@ -648,6 +649,7 @@ describe('POST /runs/:id/spec', () => {
     expect(theirs.prompt).toContain('Te ha lanzado tu horario');
     expect(theirs.prompt).toContain('<titular>…</titular>');
     expect(theirs.prompt).not.toContain('<sin_trabajo>');
+    expect(theirs.prompt).not.toContain(ASKS_LINE);
   });
 
   it('asks a run why it found nothing to do only when it looks for work itself, in an organisation that has this on', async () => {
@@ -661,6 +663,8 @@ describe('POST /runs/:id/spec', () => {
     const { prompt } = await (await t.fetchSpec(own.run, own.nonce)).json();
     expect(prompt).toContain('<sin_trabajo>motivo</sin_trabajo>');
     for (const why of ['no_approved_work', 'waiting_person', 'waiting_outside', 'all_done']) expect(prompt).toContain(`\`${why}\``);
+    // The same organisations limit the questions a day, and every run is told, whatever started it.
+    expect(prompt).toContain(ASKS_LINE);
   });
 
   it('a subscription disconnected after the launch fails the run, with why, in its thread', async () => {

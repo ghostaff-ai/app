@@ -7,6 +7,7 @@ import type { GeneralStore } from '../src/generalDigest';
 import { type AiAccount, AiFailure, type AiUse, type ChatAgent, type ChatDeps, type ChatStore, filingNote, retryPausedReplies, STOPPED_MARK, type ChatThreadHead, type Level, type ModelTurn, paragraphAfterTools, systemPrompt, toTurns, waitingRuns, whoAnswers, type Writer } from '../src/chat';
 import { CONVERSATION_TOOL, type ConversationSummary, type FoundMessage, type MessageQuery, stampOf } from '../src/context';
 import type { AskRecord, AskStore } from '../src/accountAsks';
+import { ASKS_LINE } from '../src/questionsADay';
 import { PING_LINE } from '../src/ping';
 import type { AsPerson } from '../src/settings';
 import { type GuidedStore, guidedToolsFor } from '../src/guidedAccounts';
@@ -317,6 +318,11 @@ describe('how much an agent decides alone, in chat (approvals-and-autonomy.md)',
     };
     expect(await said([{ kind: 'tray:gastos', level: 'veto' }])).toContain('- Lo de tu bandeja `gastos`: hazlo sin esperar el OK');
     expect(await said([])).not.toContain('Cuánto decides solo');
+  });
+
+  it('is told that people are asked only some questions a day where the organisation limits them', () => {
+    expect(systemPrompt(finanzas, 'Panadería', { canDecide: true, asksLimited: true })).toContain(ASKS_LINE);
+    expect(systemPrompt(finanzas, 'Panadería', { canDecide: true })).not.toContain(ASKS_LINE);
   });
 
   it('reads them after what it is told of waiting for an answer, so they win', () => {
