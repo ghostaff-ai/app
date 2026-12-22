@@ -4,7 +4,7 @@ import { createApp } from '../src/app';
 import type { ChatAgent, ChatStore, ChatThreadHead, Level, Writer } from '../src/chat';
 import { Refusal } from '../src/connections';
 import { NoteLimiter, type Transcriber } from '../src/transcribe';
-import type { VoiceNoteStore } from '../src/voiceNotes';
+import { LEFT_BEHIND_MS, transcribeLeftBehind, type VoiceNoteStore } from '../src/voiceNotes';
 import { NO_TOOLS } from '../src/tools';
 import { MemoryVault } from '../src/vault';
 
@@ -71,6 +71,14 @@ function setup(
     async setParts(id, parts) {
       const m = messages.find((x) => x.id === id);
       if (m) m.parts = parts;
+    },
+    async leftBehind(since, until, limit) {
+      const waits = (m: ChatMessage) => m.parts.some((p) => p.type === 'voice' && (p as VoicePart).transcription === 'pending');
+      const at = (m: ChatMessage) => Date.parse(m.createdAt);
+      return messages
+        .filter((m) => m.authorUserId && !m.importKey && !m.deletedAt && waits(m) && at(m) >= since.getTime() && at(m) <= until.getTime())
+        .slice(0, limit)
+        .map((m) => ({ id: m.id, userId: m.authorUserId! }));
     },
     async quotePart(messageId, threadId) {
       const m = messages.find((x) => x.id === messageId && x.threadId === threadId);
@@ -148,12 +156,13 @@ function setup(
       return 'Llama mañana al proveedor de harina.';
     },
   };
+  const chatDeps = { chat, flushMs: 0, writerFor: async () => write, toolsFor: async () => NO_TOOLS };
   const app = createApp({
     store: {} as never,
     vault: new MemoryVault(),
     checks: {} as never,
     userFromToken: async (t) => (t.startsWith('token-') ? t.slice(6) : null),
-    chat: { chat, flushMs: 0, writerFor: async () => write, toolsFor: async () => NO_TOOLS },
+    chat: chatDeps,
     accounts: {} as never,
     actions: {} as never,
     voice: opts.voice === 'off' ? undefined : voice,
@@ -181,7 +190,10 @@ function setup(
       body: new Uint8Array([1, 2, 3]),
     });
   const voicePart = (m: ChatMessage) => m.parts.find((p) => p.type === 'voice') as unknown as VoicePart;
-  return { app, send, sent, sendTo, transcribe, messages, passedOn, stored, heard, opened, asked, voicePart };
+  /** The minute tick, `ms` after `m` was written. */
+  const tickAfter = (m: ChatMessage, ms: number) =>
+    transcribeLeftBehind({ chat: chatDeps, voice, transcriber: opts.transcriber ?? fake }, new Date(Date.parse(m.createdAt) + ms));
+  return { app, send, sent, sendTo, tickAfter, transcribe, messages, passedOn, stored, heard, opened, asked, voicePart };
 }
 
 describe('POST /agents/:id/voice-notes', () => {
@@ -260,6 +272,54 @@ describe('POST /agents/:id/voice-notes', () => {
     const { send, stored } = setup({ failInsert: true });
     expect((await send()).status).toBe(500);
     expect(stored.size).toBe(0);
+  });
+});
+
+describe('a note the app never asked to transcribe', () => {
+  it('is transcribed by the tick, and the agent answers it', async () => {
+    const h = setup();
+    const note = await h.sent();
+    expect(await h.tickAfter(note, LEFT_BEHIND_MS - 1000)).toBe(0); // the app's own call may still be running
+    expect(h.voicePart(h.messages[0]!).transcription).toBe('pending');
+    expect(await h.tickAfter(note, LEFT_BEHIND_MS + 1000)).toBe(1);
+    expect(h.messages[0]!.parts[1]).toEqual({ type: 'text', text: 'Llama mañana al proveedor de harina.' });
+    expect(h.messages.at(-1)).toMatchObject({ authorKind: 'agent', parts: [{ type: 'text', text: 'Apuntado.' }] });
+    expect(await h.tickAfter(note, LEFT_BEHIND_MS + 60_000)).toBe(0);
+    expect(h.heard).toHaveLength(1);
+  });
+
+  it('gets its words in General, where no agent answers', async () => {
+    const h = setup();
+    const { message } = (await (await h.sendTo(GENERAL)).json()) as { message: ChatMessage };
+    expect(await h.tickAfter(message, LEFT_BEHIND_MS + 1000)).toBe(1);
+    expect(h.voicePart(h.messages[0]!).transcription).toBe('done');
+    expect(h.messages).toHaveLength(1);
+  });
+
+  it('that fails is marked «failed», doesn’t stop the next one and isn’t taken again', async () => {
+    let calls = 0;
+    const h = setup({
+      transcriber: {
+        async transcribe() {
+          if (++calls === 1) throw new Refusal(502, 'provider_unavailable', 'Vertex AI answered 500');
+          return 'La segunda.';
+        },
+      },
+    });
+    await h.sent();
+    const second = await h.sent();
+    expect(await h.tickAfter(second, LEFT_BEHIND_MS + 1000)).toBe(0);
+    expect(await h.tickAfter(second, LEFT_BEHIND_MS + 2000)).toBe(1); // one a tick
+    expect(h.messages.slice(0, 2).map((m) => h.voicePart(m).transcription)).toEqual(['failed', 'done']);
+    expect(await h.tickAfter(second, LEFT_BEHIND_MS + 60_000)).toBe(0);
+    expect(calls).toBe(2);
+  });
+
+  it('is left alone after two days', async () => {
+    const h = setup();
+    const note = await h.sent();
+    expect(await h.tickAfter(note, 49 * 3_600_000)).toBe(0);
+    expect(h.heard).toHaveLength(0);
   });
 });
 

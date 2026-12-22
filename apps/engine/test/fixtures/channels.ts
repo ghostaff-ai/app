@@ -114,6 +114,7 @@ export function setup(o: Setup = {}) {
     quotePart: async () => null,
     deleteMessageOf: async () => null,
     message: async (id) => messages.find((m) => m.id === id) ?? null,
+    leftBehind: async () => [],
     setParts: async (id, parts) => {
       const m = messages.find((x) => x.id === id);
       if (m) m.parts = parts;
