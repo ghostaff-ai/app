@@ -1,8 +1,8 @@
 # The company runs between your answers: agents always have work, and people are asked little
 
 **Priority:** high — Álvaro (2026-12-22): Ghostaff's long-term vision is running a company on its own, and what stops it is a person's time to review, not the AI credit
-**Gate:** decision:Álvaro or Jaime take the picks of decisions 1–4 below
-**Next:** on a yes, slice 1: the weekly review names an agent that runs with nothing to take, and proposes work for it
+**Gate:** none
+**Next:** slice 1: a run says why it found nothing, and the weekly review names an agent left without work and why
 
 Álvaro, 2026-12-22: «the bottleneck here is my own cognitive capacity and my time that I can spend reviewing things», and
 «a good way to spend credits is also by doing autonomous progress. But not every progress could be autonomous because
@@ -36,7 +36,7 @@ as a part of Ghostaff, for any organisation.
    asked once for the rule, not once for each thing.
 3. **A limit on what people are asked.** Nothing orders questions by how much work each frees, or holds the rest back.
 
-## Decisions
+## Decisions (Álvaro, 2026-12-22: «go ahead», all four picks)
 
 1. **What does Dirección do about an agent with nothing to take?** (a) tells you; (b) proposes work for it from what the
    organisation already wrote down, as one decision; (c) gives it the work. **Pick: b.** You keep the word on what gets
@@ -48,7 +48,7 @@ as a part of Ghostaff, for any organisation.
    that is urgent or has a date always goes through. Each person can change the number.
 4. **Which organisation first?** **Pick: Ghostaff, then Órdago**, for four weeks each, before any customer.
 
-## Slices, once decided
+## Slices
 
 1. The runner reports why a run found nothing (missing item 1); the weekly review reads it and names a starved agent.
 2. Dirección proposes work, or the rule that frees it (decisions 1 and 2), inside its limit of two proposals a week.
