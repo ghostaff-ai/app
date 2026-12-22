@@ -29,11 +29,12 @@ case "$*" in
     cp "$file" "$FAKE_DIR/$(jq -r .displayName "$file" | cut -d' ' -f1).json" ;;
 esac
 FAKE
-# curl: the tick's metric has counted a tick when FAKE_COUNTED=1.
+# curl: how many ticks the metric has counted, FAKE_COUNTED; «refused» is an answer that is an error.
 cat >"$fakes/bin/curl" <<'FAKE'
 #!/usr/bin/env bash
 echo "curl $*" >>"$FAKE_DIR/log"
-[ "${FAKE_COUNTED:-1}" = 1 ] && echo '{"data":{"result":[{"value":[0,"3"]}]}}' || echo '{"data":{"result":[]}}'
+[ "${FAKE_COUNTED:-}" != refused ] || { echo RESOURCE_EXHAUSTED; exit 22; }
+echo '{"data":{"result":[{"value":[0,"'"${FAKE_COUNTED:-2.9}"'"]}]}}'
 FAKE
 chmod +x "$fakes/bin/"*
 
@@ -60,15 +61,22 @@ if ALERT_EMAIL=someone@example.com setup beta; then
     is "$p: its name" "$p (beta)" "$(jq -r .displayName "$fakes/$p.json")"
     is "$p: conditions" 1 "$(jq '.conditions | length' "$fakes/$p.json")"
   done
-  c='.conditions[0].conditionThreshold'
-  is "errors: over" "10 in 600s" "$(jq -r "$c | \"\(.thresholdValue) in \(.aggregations[0].alignmentPeriod)\"" "$fakes/engine-errors.json")"
-  is "5xx: over" "0.2 for 600s" "$(jq -r "$c | \"\(.thresholdValue) for \(.duration)\"" "$fakes/engine-5xx.json")"
-  is "5xx: only the numerator is 5xx" "true false" "$(jq -r "$c | \"\(.filter | contains(\"5xx\")) \(.denominatorFilter | contains(\"5xx\"))\"" "$fakes/engine-5xx.json")"
+  is "policies that are on" "true true true" "$(jq -r .enabled "$fakes"/engine-{errors,5xx,no-tick}.json | xargs)"
+  # Whole conditions: a wrong metric, comparison or reducer would make a policy that never writes.
+  sum() { echo '{"alignmentPeriod":"'"$1"'","crossSeriesReducer":"REDUCE_SUM","perSeriesAligner":"ALIGN_DELTA"}'; }
+  threshold() { jq -cS '.conditions[0].conditionThreshold' "$fakes/$1.json"; }
+  is "errors: condition" "$(jq -ncS --argjson sum "$(sum 600s)" '{comparison: "COMPARISON_GT", thresholdValue: 10, duration: "0s", trigger: {count: 1}, aggregations: [$sum],
+    filter: "resource.type=\"cloud_run_revision\" AND metric.type=\"logging.googleapis.com/user/engine_errors\""}')" "$(threshold engine-errors)"
+  requests='resource.type="cloud_run_revision" AND resource.labels.service_name="engine" AND metric.type="run.googleapis.com/request_count"'
+  is "5xx: condition" "$(jq -ncS --argjson sum "$(sum 300s)" --arg all "$requests" '{comparison: "COMPARISON_GT", thresholdValue: 0.2, duration: "600s", trigger: {count: 1},
+    filter: ($all + " AND metric.labels.response_code_class=\"5xx\""), aggregations: [$sum], denominatorFilter: $all, denominatorAggregations: [$sum]}')" "$(threshold engine-5xx)"
   query=$(jq -r '.conditions[0].conditionPrometheusQueryLanguage.query' "$fakes/engine-no-tick.json")
   [[ "$query" == *"user_engine_ticks"*"[15m]"*"or vector(0)) < 1" ]] || fail "no tick: the query is '$query'"
   # Each metric a condition names costs $0.35 a month from 2027-09-01.
   is "no tick: metrics named" 1 "$(grep -o 'googleapis_com:' <<<"$query" | wc -l | tr -d ' ')"
-  grep -q 'metrics create engine_errors .*NOT log_id("run.googleapis.com/requests")' "$fakes/log" || fail "errors: Cloud Run's request lines are counted"
+  logs='resource.type="cloud_run_revision" AND resource.labels.service_name="engine"'
+  grep -qF -- "--log-filter $logs AND severity>=ERROR AND NOT log_id(\"run.googleapis.com/requests\")" "$fakes/log" || fail "errors: what the metric counts"
+  grep 'metrics create engine_ticks' "$fakes/log" | grep -qF -- "--log-filter $logs AND jsonPayload.message=\"engine.tick.run.finished\"" || fail "ticks: what the metric counts"
 else
   fail "first: exited $? ($(tail -3 "$fakes/out"))"
 fi
@@ -91,6 +99,12 @@ refused "no tick yet" 0
 # The metric has counted nothing yet: no policy.
 FAKE_COUNTED=0 setup beta a@example.com && fail "nothing counted: exited 0"
 is "nothing counted: policies" 0 "$(count 'policies')"
+grep -q "has counted nothing" "$fakes/out" || fail "nothing counted: no reason printed"
+# Google refuses the read: it stops at once with the reason, not after the whole wait as if nothing had ticked.
+FAKE_COUNTED=refused setup beta a@example.com && fail "count refused: exited 0"
+is "count refused: reads" 1 "$(count '^curl')"
+is "count refused: policies" 0 "$(count 'policies')"
+grep -q RESOURCE_EXHAUSTED "$fakes/out" || fail "count refused: no reason printed"
 # Two channels of that name, or a list Google refuses: it stops instead of making another.
 FAKE_THERE=2 setup beta a@example.com && fail "two channels: exited 0"
 refused "two channels" 0

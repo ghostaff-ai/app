@@ -68,14 +68,20 @@ metric engine_ticks "Ticks of the engine that got to the end" "$ENGINE_LOGS AND 
 TICKS='(sum(increase(logging_googleapis_com:user_engine_ticks{monitored_resource="cloud_run_revision"}[15m])) or vector(0))'
 
 echo "== Waiting for engine_ticks to count a tick, or its policy would email at once"
+# How many ticks it has counted in 15 minutes. A refused or failed read stops the script with Google's answer;
+# the project is named because a person's token is otherwise billed, and limited, as gcloud's own shared project.
 counted() {
-  local token; token=$(gcloud auth print-access-token)
-  curl -sf -G -H "Authorization: Bearer $token" --data-urlencode "query=$TICKS >= 1" \
-    "https://monitoring.googleapis.com/v1/projects/$P/location/global/prometheus/api/v1/query" |
-    jq -e '.data.result | length > 0' >/dev/null
+  local token answer
+  token=$(gcloud auth print-access-token) || return 1
+  answer=$(curl -sS --fail-with-body --retry 3 -G -H "Authorization: Bearer $token" -H "X-Goog-User-Project: $P" \
+    --data-urlencode "query=$TICKS" \
+    "https://monitoring.googleapis.com/v1/projects/$P/location/global/prometheus/api/v1/query") ||
+    { echo "Cloud Monitoring did not answer: $answer" >&2; return 1; }
+  jq -er '.data.result[0].value[1] | tonumber | floor' <<<"$answer"
 }
 for ((i = 1; ; i++)); do
-  counted && break
+  ticks=$(counted)
+  [ "$ticks" -lt 1 ] || break
   [ "$i" -lt "$POINT_TRIES" ] || { echo "engine_ticks has counted nothing: no policy was made or changed. Run this again once it has." >&2; exit 1; }
   sleep "$POINT_WAIT"
 done

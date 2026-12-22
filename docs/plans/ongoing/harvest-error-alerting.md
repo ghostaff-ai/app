@@ -18,13 +18,13 @@ tick in 15 minutes, per environment.
 `scripts/setup-alerts.sh beta|prod`, on its own and not in `setup-env.sh`, because it needs an engine that already
 ticks: one email channel, two metrics counted from the engine's logs, three policies. The address is an argument.
 
-The thresholds come from beta's logs of 2026-12-08 to 22 (4029 ticks, all answered 200):
+The thresholds come from beta's logs of 2026-12-08 to 22 (4029 ticks, all answered 200; Madrid time):
 
 | Policy | Emails when | In those two weeks |
 |---|---|---|
-| `engine-errors` | more than 10 ERROR lines in 10 minutes, Cloud Run's own request lines aside | once: 2026-12-22, 07:20 |
-| `engine-5xx` | over 20% of answers are 5xx for 10 minutes on end | four or five times: 14 (twice), 16 (twice) and 22 December |
-| `engine-no-tick` | no `engine.tick.run.finished` in 15 minutes, for 5 more | never: the longest gap was 11 minutes |
+| `engine-errors` | more than 10 ERROR lines in 10 minutes, Cloud Run's own request lines aside | once: 2026-12-22, 07:20 to 07:30, 11 lines |
+| `engine-5xx` | over 20% of answers are 5xx for 10 minutes on end | once: 2026-12-14, for 40 minutes from 11:59; shorter bursts on 14, 16 and 22 December stay under it |
+| `engine-no-tick` | no `engine.tick.run.finished` in 15 minutes, for 5 more | no gap reached it, the longest was 11 minutes; Google says a log metric can come [up to 10 minutes late](https://docs.cloud.google.com/logging/docs/logs-based-metrics/troubleshooting), so such a gap with the worst delay could still email |
 
 The engine had no line for a whole tick, only for its steps, so `apps/engine/src/tick.ts` now logs one at the end. It
 is written though a step failed: a step that fails on every tick is one ERROR each five minutes, under the first
