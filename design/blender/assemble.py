@@ -144,28 +144,61 @@ AGENTS = {
             # the strap leaving from what is left of it
             ('put', 'camera', {'size': 0.16, 'at': (-0.02, None, 0.44), 'turn': (0, 0, 0), 'keep_below': 0.5, 'keep_within': 0.82, 'gap': 0.025, 'strap': 0.6, 'strap_width': 0.016, 'lug': 0.008, 'strap_reach': 0.8}),
             # 2026-12-21, the head's second batch, so the head has as many parts as the body.
-            # A crown and a visor hug the head with their band, as the beret
-            ('cap', 'crown', {'size': 0.34, 'at': (0.02, 0.02), 'bottom': 0.89, 'turn': (0, -8, 0), 'spin': 0}),
-            ('cap', 'visor', {'size': 0.5, 'at': (0.025, 0.0), 'bottom': 0.845, 'turn': (0, 0, 0), 'spin': 0}),
+            # The crown rests on the head keeping its shape, upright on the head's axis
+            # (x 0.027, y 0.037): hugged, its rim spread out where it met the head
+            # (Álvaro, 2026-12-22: «crown is weird, specially the part touching the head»)
+            ('cap', 'crown', {'size': 0.42, 'at': (0.027, 0.037), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.0}),
+            # all of it in its band's blue, resting over the head so none of the head
+            # shows through it (Álvaro, 2026-12-22), centred by its band
+            ('cap', 'visor', {'size': 0.6, 'at': (0.027, 0.039), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004,
+                              'centre': (0.6, 1.0), 'recolour': (0.2, 0.55)}),
             # rigid hats keep their shape and come down onto the head (`rest`): hugged,
             # their brims rippled and the head showed through the hard hat
             ('cap', 'hard-hat', {'size': 0.56, 'at': (0.025, 0.01), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
-            ('cap', 'top-hat', {'size': 0.40, 'at': (0.03, 0.03), 'bottom': 1.3, 'turn': (0, -8, 0), 'spin': 0, 'rest': 0.004}),
+            # upright on the head's axis and bigger: tilted and off it, it looked unbalanced (2026-12-22)
+            ('cap', 'top-hat', {'size': 0.52, 'at': (0.027, 0.039), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
             ('cap', 'propeller-cap', {'size': 0.50, 'at': (0.025, 0.02), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
-            ('cap', 'mortarboard', {'size': 0.50, 'at': (0.025, 0.02), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
-            # standing up out of the crown, as the bun and the party hat
-            ('perch', 'lightbulb', {'size': 0.30, 'toward': (0.05, 0.0, 1.0), 'sink': 0.12, 'lean': 0.0}),
+            # centred by its board on the head's axis, not with its tassel (2026-12-22)
+            ('cap', 'mortarboard', {'size': 0.56, 'at': (0.027, 0.039), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004, 'centre': (0.75, 1.0)}),
+            # a small idea above the head, straight up and not touching it (2026-12-22)
+            ('perch', 'lightbulb', {'size': 0.22, 'toward': (0.0, 0.0, 1.0), 'sink': -0.12, 'lean': 0.0}),
             ('perch', 'sprout', {'size': 0.26, 'toward': (0.05, 0.0, 1.0), 'sink': 0.12, 'lean': 0.2}),
             # as the headphones' first fitting; its microphone arm is not a cup (`cup_min`)
             ('ears', 'headset', {'size': 0.48, 'at': 0.74, 'cup_min': 0.3}),
-            # hair: a cap over the whole head down to the cheeks, its fringe above the eyes
-            ('cap', 'hair-bob', {'size': 0.56, 'at': (0.025, 0.02), 'bottom': 0.71, 'turn': (0, 0, 0), 'spin': 0}),
-            ('cap', 'hair-curls', {'size': 0.56, 'at': (0.025, 0.02), 'bottom': 0.72, 'turn': (0, 0, 0), 'spin': 0}),
-            ('cap', 'hair-quiff', {'size': 0.58, 'at': (0.025, 0.02), 'bottom': 0.68, 'turn': (0, 0, 0), 'spin': 0}),
-            ('cap', 'hair-spiky', {'size': 0.60, 'at': (0.025, 0.02), 'bottom': 0.68, 'turn': (0, 0, 0), 'spin': 0}),
-            # Tripo's cap is small for the ghost's wide head: bigger and lower for its width,
-            # hugged nearly to the top so its front lies on the forehead
-            ('cap', 'hair-pigtails', {'size': 0.76, 'at': (0.025, 0.02), 'bottom': 0.69, 'turn': (0, 0, 0), 'spin': 0, 'squash': 0.7, 'hug_to': 0.9}),
+            # hair: a cap over the whole head down to the cheeks, its fringe above the eyes;
+            # lower, a little flatter and hugging more of the head than first fitted, which
+            # sat too high (Álvaro, 2026-12-22)
+            ('cap', 'hair-bob', {'size': 0.56, 'at': (0.025, 0.02), 'bottom': 0.67, 'turn': (0, 0, 0), 'spin': 0, 'squash': 0.88, 'hug_to': 0.6}),
+            ('cap', 'hair-curls', {'size': 0.56, 'at': (0.025, 0.02), 'bottom': 0.68, 'turn': (0, 0, 0), 'spin': 0, 'squash': 0.88, 'hug_to': 0.6}),
+            ('cap', 'hair-quiff', {'size': 0.58, 'at': (0.025, 0.02), 'bottom': 0.64, 'turn': (0, 0, 0), 'spin': 0, 'squash': 0.88, 'hug_to': 0.6}),
+            ('cap', 'hair-spiky', {'size': 0.60, 'at': (0.025, 0.02), 'bottom': 0.64, 'turn': (0, 0, 0), 'spin': 0, 'squash': 0.88, 'hug_to': 0.6}),
+            # Tripo made the pigtails as a hood with a bunch at each lower corner. Hugged,
+            # it read as a beret with the bunches out at eye level (Álvaro, 2026-12-22:
+            # «a bit bad compared to the image»): now the bunches are cut off first, the
+            # hood cut on a slant above the forehead and laid on the head as one even
+            # layer (`shell`), and each bunch hung at the side of the head, behind the
+            # eyes and below them
+            ('cap', 'hair-pigtails', {'size': 0.56, 'at': (0.027, 0.04), 'bottom': 0.66, 'turn': (0, 0, 0), 'spin': 0,
+                                      'slice': ((0, -0.5, 0.32), (0, 0.55, 0.83)), 'shell': (0.004, 0.014),
+                                      'pieces': [{'box': ((-1, -0.38), (-1, 1), (-1, -0.15)), 'z': 0.77, 'toward': (-1, 0.6, 0), 'hang': (-0.3, 0.3, -1), 'out': 0.006, 'size': 1.8},
+                                                 {'box': ((0.38, 1), (-1, 1), (-1, -0.15)), 'z': 0.77, 'toward': (1, 0.6, 0), 'hang': (0.3, 0.3, -1), 'out': 0.006, 'size': 1.8}]}),
+            # the high ponytail, left out on 2026-12-21 (a hood whose rim crossed the eyes):
+            # the hood cut on a slant above the forehead and laid on as a shell, the tail
+            # cut off first and put back where Tripo had it, at half its size (2026-12-22)
+            ('cap', 'hair-ponytail', {'size': 0.72, 'at': (0.027, 0.06), 'bottom': 0.64, 'turn': (0, 0, 0), 'spin': 0,
+                                      'slice': ((0, -0.5, 0.15), (0, 0.6, 0.8)), 'shell': (0.004, 0.014),
+                                      'pieces': [{'box': ((-1, 1), (0.1, 1), (-1, 1)), 'stay': True, 'out': 0.008, 'size': 0.5}]}),
+            # 2026-12-22, the body's third batch, Álvaro's picks. A sash across the body,
+            # over the ghost's right shoulder, its rosette on the left
+            ('wear', 'sash', {'top': 0.62, 'fit': 1.0, 'sz': 0.8, 'ring': 1.0, 'hug': 0.006, 'smooth': 4}),
+            # a bib apron on the front only (`front`), thinned and hugged; Tripo's neck loop,
+            # which stood up over the head, replaced by a strap round the back of the neck
+            # in the apron's colour, and its waist ties cut off
+            ('wear', 'apron', {'top': 0.58, 'fit': 0.85, 'sz': 0.68, 'ring': 1.0, 'hug': 0.006, 'smooth': 8, 'depth': 0.12,
+                               'keep_below': 0.76, 'keep_within': 0.62, 'neck_strap': 0.63, 'front': True}),
+            # over the shoulders, the clips at the waist front and back; hugged with little
+            # smoothing so the straps lie on the body
+            ('wear', 'suspenders', {'top': 0.58, 'fit': 0.7, 'sz': 0.62, 'ring': 0.3, 'hug': 0.004, 'smooth': 1}),
         ],
     },
     # Other tries of the creator's parts, for Álvaro to compare on the page
@@ -817,6 +850,40 @@ def strap_faces(b, uv, body, ends, ring_z, mat, gap=0.004, width=0.024, thick=0.
     return strap
 
 
+def neck_strap(p, body, ring_z, width=0.02, thick=0.006):
+    """A bib apron's strap round the back of the neck: Tripo made it a loop
+    standing up over the bib, which a ghost has no neck for, so `trim` cuts it
+    off (`keep_below`) and this lays a strap from the tops of its two stubs up
+    and round the back at `ring_z` (as a camera's, `strap_faces`), in the
+    apron's own colour: every point of it takes the picture's colour at the
+    top of the stub on the ghost's right."""
+    p.data.transform(p.matrix_world)
+    p.matrix_world = Matrix()
+    co = np.array([v.co[:] for v in p.data.vertices])
+    cx = (co[:, 0].min() + co[:, 0].max()) / 2
+    ends, tops = [], []
+    for side in (-1, 1):
+        mine = np.where(side * (co[:, 0] - cx) > 0)[0]
+        top = mine[np.argmax(co[mine, 2])]
+        q = co[mine][co[mine, 2] > co[top, 2] - 0.01]
+        ends.append(Vector((q[:, 0].mean(), q[:, 1].mean(), co[top, 2] - 0.003)))
+        tops.append(int(top))
+    b = bmesh.new()
+    b.from_mesh(p.data)
+    uv = b.loops.layers.uv.active
+    b.verts.ensure_lookup_table()
+    look = b.verts[tops[0]].link_loops[0][uv].uv.copy()
+    faces = strap_faces(b, uv, body, ends, ring_z, 0, width=width, thick=thick, split=True)
+    for f in faces:
+        for l in f.loops:
+            l[uv].uv = look
+    bmesh.ops.recalc_face_normals(b, faces=faces)
+    b.to_mesh(p.data)
+    b.free()
+    p.data.update()
+    print('neck strap', p.name, 'ends', [[round(x, 3) for x in e] for e in ends], 'ring', ring_z)
+
+
 def trim(p, o):
     """Drop what a part keeps from Tripo but can't wear, as fractions of its
     size: `keep_below` a badge's card without its strap, or a camera without
@@ -837,8 +904,16 @@ def trim(p, o):
         own = p.data.attributes.new('own', 'FLOAT_VECTOR', 'POINT')
         own.data.foreach_set('vector', [c for v in p.data.vertices for c in v.co])
         p['cut_out'] = [x for side in o['cut_out'] for x in side]
+    if 'slice' in o:
+        # hair laid on as a `shell` gets its edge from its thickness, not a bridge
+        sliced(p, *o['slice'])
     if not cuts and 'keep_within' not in o:
-        return
+        if 'slice' not in o:
+            return Matrix()
+        lo, hi = bounds([p])
+        N = Matrix.Scale(1 / max(hi - lo), 4) @ Matrix.Translation(-(lo + hi) / 2)
+        p.data.transform(N)
+        return N
     b = bmesh.new()
     b.from_mesh(p.data)
     if 'keep_within' in o:
@@ -855,7 +930,25 @@ def trim(p, o):
     b.to_mesh(p.data)
     b.free()
     lo, hi = bounds([p])
-    p.data.transform(Matrix.Scale(1 / max(hi - lo), 4) @ Matrix.Translation(-(lo + hi) / 2))
+    N = Matrix.Scale(1 / max(hi - lo), 4) @ Matrix.Translation(-(lo + hi) / 2)
+    p.data.transform(N)
+    return N
+
+
+def sliced(p, point, normal):
+    """Cut the part clean along a plane (`slice`: a point and the normal of the
+    side kept, in the part's own frame as `trim` has it). A straight cut, not faces
+    dropped one by one, which left ragged flaps (the ponytail's hood, 2026-12-21).
+    The cut is left open: `shell` closes it (bridging Tripo's outer and inner
+    loops left a ragged band at the fold)."""
+    b = bmesh.new()
+    b.from_mesh(p.data)
+    bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-6)
+    geom = b.verts[:] + b.edges[:] + b.faces[:]
+    bmesh.ops.bisect_plane(b, geom=geom, dist=1e-6, plane_co=Vector(point), plane_no=-Vector(normal), clear_outer=True)
+    b.to_mesh(p.data)
+    b.free()
+    p.data.update()
 
 
 def hang(p, body, ring_z, look, width=0.024, lug=0.0, reach=0.3):
@@ -903,18 +996,155 @@ def hang(p, body, ring_z, look, width=0.024, lug=0.0, reach=0.3):
     print('hang', p.name, 'ends', [[round(x, 3) for x in e] for e in ends], 'ring', ring_z)
 
 
-def cap(o, body, size, at, bottom, turn, spin, hug_to=0.45, squash=1.0, rest=None):
+def rgb_hsv(c):
+    """Hue, saturation, value of an (n, 3) array of colours, each 0-1."""
+    mx, mn = c.max(1), c.min(1)
+    d = np.where(mx > mn, mx - mn, 1)
+    r, g, b = c[:, 0], c[:, 1], c[:, 2]
+    h = np.where(mx == r, (g - b) / d % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) / 6
+    return np.where(mx > mn, h, 0), np.where(mx > 0, (mx - mn) / np.where(mx > 0, mx, 1), 0), mx
+
+
+def hsv_rgb(h, s, v):
+    i = np.floor(h * 6) % 6
+    f = h * 6 - np.floor(h * 6)
+    p, q, t = v * (1 - s), v * (1 - f * s), v * (1 - (1 - f) * s)
+    return np.stack([np.choose(i.astype(int), c) for c in ((v, q, p, p, t, v), (t, v, v, q, p, p), (p, p, t, v, v, q))], 1)
+
+
+def recolour(p, hues):
+    """Paint the part's colours whose hue is within `hues` (lo, hi, 0-1) in the
+    look of the rest of it: their hue, saturation and brightness moved to the
+    rest's, keeping their own variation (a visor's green shade in its band's
+    blue, Álvaro 2026-12-22). In the picture, so the light copies bake it too."""
+    imgs = {n.image for m in p.data.materials for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image and n.image.name.startswith('Color')}
+    if not imgs:
+        raise SystemExit(f'{p.name}: `recolour` found no Color picture to paint')
+    for img in imgs:
+        px = np.empty(img.size[0] * img.size[1] * 4, np.float32)
+        img.pixels.foreach_get(px)
+        px = px.reshape(-1, 4)
+        h, s, v = rgb_hsv(px[:, :3])
+        mine = (h >= hues[0]) & (h <= hues[1]) & (s > 0.12)
+        rest = ~mine & (s > 0.12)
+        if mine.sum() < 100 or rest.sum() < 100:
+            raise SystemExit(f'{p.name}: `recolour` {hues} found {mine.sum()} pixels to paint and {rest.sum()} to copy')
+        hm, hr = np.median(h[mine]), np.median(h[rest])
+        nh = (hr + (h[mine] - hm)) % 1
+        ns = np.clip(s[mine] * np.median(s[rest]) / np.median(s[mine]), 0, 1)
+        nv = np.clip(v[mine] * np.median(v[rest]) / np.median(v[mine]), 0, 1)
+        px[mine, :3] = hsv_rgb(nh, ns, nv)
+        img.pixels.foreach_set(px.ravel())
+        img.pack()
+        print('recoloured', p.name, img.name, int(mine.sum()), 'pixels, hue', round(float(hm), 3), '->', round(float(hr), 3))
+
+
+def split_pieces(p, boxes):
+    """Cut pieces off a part to place on their own (`pieces`): the faces whose
+    middle is inside each box ((x0, x1), (y0, y1), (z0, z1), in the part's frame
+    as `load_prop` gives it, before `trim`), each its own object; the rest stays in `p`."""
+    out = []
+    for i, box in enumerate(boxes):
+        def inside(f):
+            c = f.calc_center_median()
+            return all(lo <= c[k] <= hi for k, (lo, hi) in enumerate(box))
+        q = p.copy()
+        q.data = p.data.copy()
+        q.name = f'{p.name}-piece{i}'
+        bpy.context.scene.collection.objects.link(q)
+        # the piece is cut clean along the box's sides (faces dropped one by one left
+        # its end ragged); the rest only loses the faces inside it
+        b = bmesh.new()
+        b.from_mesh(q.data)
+        for k, (lo, hi) in enumerate(box):
+            for at, sign in ((lo, 1), (hi, -1)):
+                if -0.9 < at < 0.9:
+                    co, no = Vector((0, 0, 0)), Vector((0, 0, 0))
+                    co[k], no[k] = at, -sign
+                    bmesh.ops.bisect_plane(b, geom=b.verts[:] + b.edges[:] + b.faces[:], dist=1e-6, plane_co=co, plane_no=no, clear_outer=True)
+        b.to_mesh(q.data)
+        b.free()
+        b = bmesh.new()
+        b.from_mesh(p.data)
+        bmesh.ops.delete(b, geom=[f for f in b.faces if inside(f)], context='FACES')
+        b.to_mesh(p.data)
+        b.free()
+        if not q.data.polygons:
+            raise SystemExit(f'{p.name}: piece {i} box {box} holds nothing')
+        out.append(q)
+    return out
+
+
+def place_piece(q, body, size, z, toward, hang, out):
+    """A piece cut off by `split_pieces` (a pigtail's bunch), scaled by the
+    part's `size` times its own (not by `trim`'s or `squash`'s scaling),
+    hung from the head: its cut end (where it joined the part) goes to where a
+    line from the head's middle at height `z` in direction `toward` meets the
+    surface, `out` metres outside it (over the hair), and it turns so the line
+    from that end to its farthest point runs along `hang`."""
+    from mathutils.bvhtree import BVHTree
+    q.data.transform(Matrix.Scale(size, 4))
+    b = bmesh.new()
+    b.from_mesh(q.data)
+    edge = [v.co.copy() for v in b.verts if v.is_boundary]
+    b.free()
+    if not edge:
+        raise SystemExit(f'{q.name}: a piece needs an open end where it was cut')
+    end = sum(edge, Vector()) / len(edge)
+    tip = max((v.co for v in q.data.vertices), key=lambda c: (c - end).length)
+    turn = (tip - end).rotation_difference(Vector(hang)).to_matrix().to_4x4()
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    c = Vector(body_axis(body, z))
+    d = Vector(toward).normalized()
+    hit, n, _, _ = tree.ray_cast(c + d * 2, -d, 2)
+    q.data.transform(Matrix.Translation(hit + n * out) @ turn @ Matrix.Translation(-end))
+
+
+def stay_piece(q, body, M, out, size=1.0):
+    """A piece cut off by `split_pieces` that keeps its place on its part (a
+    ponytail's tail, in Tripo's own shape and turn): moved, turned and sized as
+    the part was (`M`), then brought in until its cut end sits `out` off the
+    head, where the part, laid on as a `shell`, now lies; `size` scales it
+    about that end."""
+    from mathutils.bvhtree import BVHTree
+    q.data.transform(M)
+    b = bmesh.new()
+    b.from_mesh(q.data)
+    edge = [v.co.copy() for v in b.verts if v.is_boundary]
+    b.free()
+    if not edge:
+        raise SystemExit(f'{q.name}: a piece needs an open end where it was cut')
+    end = sum(edge, Vector()) / len(edge)
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    loc, n, _, _ = tree.find_nearest(end)
+    # `size`: smaller about its cut end, which stays where it was
+    q.data.transform(Matrix.Translation(loc + n * out) @ Matrix.Scale(size, 4) @ Matrix.Translation(-end))
+
+
+def cap(o, body, size, at, bottom, turn, spin, hug_to=0.45, squash=1.0, rest=None, centre=None, shell=None):
     """A hat on the crown: turned, its lowest point at `bottom`, and its lower
     part (the band, up to `hug_to` of its height) hugging the head while the top
     keeps its shape. `squash` makes it lower for its width (hair whose cap is
     small for the ghost's wide head). A rigid hat with a brim (`rest`, a gap in
     metres, below 0 to sink a little) isn't hugged, which rippled the brim: it
-    keeps its shape and comes down from above until it rests on the head."""
-    o.data.transform(Euler([math.radians(x) for x in turn]).to_matrix().to_4x4() @
-                     Matrix.Rotation(math.radians(spin), 4, 'Z') @ Matrix.Scale(size, 4) @
-                     Matrix.Diagonal((1, 1, squash, 1)))
+    keeps its shape and comes down from above until it rests on the head.
+    `centre` (lo, hi, fractions of its height) puts the middle of that slice of
+    it at `at` instead of the middle of the whole: a mortarboard by its board and
+    cap, not with its tassel hanging at one side."""
+    M = (Euler([math.radians(x) for x in turn]).to_matrix().to_4x4() @
+         Matrix.Rotation(math.radians(spin), 4, 'Z') @ Matrix.Scale(size, 4) @
+         Matrix.Diagonal((1, 1, squash, 1)))
+    o.data.transform(M)
     lo, hi = bounds([o])
-    o.data.transform(Matrix.Translation((at[0], at[1], bottom - lo.z)))
+    mid = Vector((0, 0, 0))   # load_prop leaves it centred on 0
+    if centre:
+        a = np.array([v.co[:] for v in o.data.vertices])
+        z = (a[:, 2] - lo.z) / (hi.z - lo.z)
+        s = a[(z >= centre[0]) & (z <= centre[1])]
+        mid = Vector((s.min(0) + s.max(0)) / 2)
+    T = Matrix.Translation((at[0] - mid.x, at[1] - mid.y, bottom - lo.z))
+    o.data.transform(T)
+    M = T @ M   # returned: how it was sized and placed, for pieces that keep their place on it
     if rest is not None:
         # Tripo closes a hat's underside, which would sit on the crown like a lid:
         # only the faces that don't look down (the outside, the inner walls) must
@@ -941,10 +1171,39 @@ def cap(o, body, size, at, bottom, turn, spin, hug_to=0.45, squash=1.0, rest=Non
             lo_d, hi_d = (mid, hi_d) if clear(mid) else (lo_d, mid)
         o.data.transform(Matrix.Translation((0, 0, -lo_d + rest)))
         print('rests', o.name, 'lowered', round(lo_d - rest, 3))
-        return
+        return Matrix.Translation((0, 0, -lo_d + rest)) @ M
+    if shell:
+        # `shell` (gap, thickness): hair laid on the head as one even layer. Tripo's
+        # hair caps are hoods, a shell with an inside, made for a person's narrow
+        # head: hugged, their rims stood off the ghost's and their insides showed
+        # (the pigtails and the ponytail, 2026-12-22). The outer face alone is
+        # wrapped onto the head `gap` off it, then given its `thickness` back
+        c = Vector(body_axis(body, 0.85))
+        b = bmesh.new()
+        b.from_mesh(o.data)
+        b.normal_update()
+        inner = [f for f in b.faces if f.normal.dot(f.calc_center_median() - Vector((c.x, c.y, min(f.calc_center_median().z, c.z)))) < 0]
+        bmesh.ops.delete(b, geom=inner, context='FACES')
+        b.to_mesh(o.data)
+        b.free()
+        bpy.context.view_layer.objects.active = o
+        m = o.modifiers.new('wrap', 'SHRINKWRAP')
+        m.target, m.wrap_method, m.wrap_mode, m.offset = body, 'NEAREST_SURFACEPOINT', 'OUTSIDE_SURFACE', shell[0] + shell[1]
+        s_ = o.modifiers.new('smooth', 'SMOOTH')
+        s_.factor, s_.iterations = 0.5, 4
+        m2 = o.modifiers.new('wrap2', 'SHRINKWRAP')
+        m2.target, m2.wrap_method, m2.wrap_mode, m2.offset = body, 'NEAREST_SURFACEPOINT', 'OUTSIDE_SURFACE', shell[0] + shell[1]
+        t = o.modifiers.new('thick', 'SOLIDIFY')
+        t.thickness, t.offset, t.use_rim, t.use_even_offset = shell[1], -1.0, True, False
+        for mod in ('wrap', 'smooth', 'wrap2', 'thick'):
+            with bpy.context.temp_override(object=o):
+                bpy.ops.object.modifier_apply(modifier=mod)
+        print('shell', o.name, 'inner faces dropped', len(inner))
+        return M
     zb, zt = bottom, hi.z - lo.z + bottom
     hug(o, body, body_axis(body, 0.9), (0, 0, 1), gap=0.004,
         keep=lambda c: 1 - sm_array(zb + 0.02, zb + hug_to * (zt - zb), c[:, 2]))
+    return M
 
 
 def ears(o, body, size, at, cup_min=0.0):
@@ -1592,7 +1851,12 @@ def build(src, name):
         if ONLY and pname not in ONLY:
             continue
         p = load_prop(src, pname)
-        trim(p, o)
+        # `pieces`: parts of a cap placed on their own (a pigtail's bunches, hanging at
+        # the sides), cut off as Tripo made it, before `trim` cuts or sizes the rest
+        pieces = split_pieces(p, [pc['box'] for pc in o['pieces']]) if 'pieces' in o else []
+        frame = trim(p, o)
+        if 'recolour' in o:
+            recolour(p, o['recolour'])
         labels = o.get('labels', [])
         if kind == 'wear':
             if 'sleeveless' in o:
@@ -1607,6 +1871,12 @@ def build(src, name):
             if 'turn' in o:
                 p.data.transform(Euler([math.radians(x) for x in o['turn']]).to_matrix().to_4x4())
             wear(p, body, o['top'], o['fit'], o.get('sz', 1.0), o.get('ring', 0.18), o.get('height'))
+            if o.get('front'):
+                # `front`: a flat thing worn on the front only (an apron's bib), moved from
+                # the body's middle to its front: hugged from the middle, its back face
+                # would wrap round the back
+                a = np.array([v.co[:] for v in p.data.vertices])
+                p.data.transform(Matrix.Translation((0, section(body, o['top'] - 0.1)[2] - a[:, 1].max(), 0)))
             bpy.context.view_layer.update()
             if 'hug' in o:
                 # a tie hanging below the collar is not wrapped: `drape` hangs it
@@ -1634,6 +1904,8 @@ def build(src, name):
                     print('despiked', pname, despike(p, body, o['despike']))
                 if 'cut_out' in o:
                     print('cut out', pname, cut_out(p))
+                if 'neck_strap' in o:
+                    neck_strap(p, body, o['neck_strap'])
             else:
                 print('pushed', pname, push_out(p, body))
         elif kind == 'perch':
@@ -1641,7 +1913,15 @@ def build(src, name):
         elif kind == 'lanyard':
             lanyard(p, body, o['size'], o['card'], o['ring'], os.path.join(src, 'badge-look'))
         elif kind == 'cap':
-            cap(p, body, o['size'], o['at'], o['bottom'], o['turn'], o['spin'], o.get('hug_to', 0.45), o.get('squash', 1.0), o.get('rest'))
+            placed_as = cap(p, body, o['size'], o['at'], o['bottom'], o['turn'], o['spin'], o.get('hug_to', 0.45), o.get('squash', 1.0), o.get('rest'), o.get('centre'), o.get('shell'))
+            for q, pc in zip(pieces, o.get('pieces', [])):
+                if pc.get('stay'):
+                    stay_piece(q, body, placed_as @ frame, pc.get('out', 0.0), pc.get('size', 1.0))
+                else:
+                    place_piece(q, body, o['size'] * pc.get('size', 1.0), pc['z'], pc['toward'], pc['hang'], pc.get('out', 0.0))
+            if pieces:
+                with bpy.context.temp_override(active_object=p, selected_editable_objects=[p] + pieces):
+                    bpy.ops.object.join()
         elif kind == 'ears':
             ears(p, body, o['size'], o['at'], o.get('cup_min', 0.0))
         elif kind == 'put':
