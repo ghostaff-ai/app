@@ -83,6 +83,31 @@ describe.skipIf(!url || !key)('an imported chat, on Postgres', () => {
     expect((await voice.message(id))!.parts).toEqual([]);
   });
 
+  it('is not one of the notes the tick transcribes: those are the app’s own, still pending, in the window', async () => {
+    const voice = supabaseVoiceNoteStore(admin);
+    const keep = async (over: { passedOn?: boolean } = {}) => {
+      const id = randomUUID();
+      await voice.addVoiceNote({ id, threadId: general, orgId, userId: users[1]!, part: part(id), passedOn: over.passedOn ?? false });
+      return id;
+    };
+    const mine = await keep();
+    await keep({ passedOn: true });
+    const failed = await keep();
+    await voice.setParts(failed, [{ ...part(failed), transcription: 'failed' }]);
+    const deleted = await keep();
+    check(await admin.from('messages').update({ deleted_at: new Date().toISOString() }).eq('id', deleted));
+    const imported = randomUUID();
+    await supabaseImportStore(admin).write(users[0]!, orgId, note(9), imported, part(imported));
+    const ours = async (since: number, until: number) => {
+      const found = await voice.leftBehind(new Date(Date.now() + since), new Date(Date.now() + until), 1000);
+      const inOrg = check(await admin.from('messages').select('id').eq('org_id', orgId).in('id', found.map((f) => f.id)));
+      return found.filter((f) => inOrg!.some((m) => m.id === f.id));
+    };
+    expect(await ours(-2 * 86_400_000, 60_000)).toEqual([{ id: mine, userId: users[1] }]);
+    expect(await ours(-2 * 86_400_000, -60_000)).toEqual([]);
+    expect(await ours(60_000, 120_000)).toEqual([]);
+  });
+
   it('is found by the search, and by nothing that would answer or summarise it', async () => {
     const imports = supabaseImportStore(admin);
     const id = (await imports.imported(orgId, note(1).key))!;

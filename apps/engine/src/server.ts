@@ -82,7 +82,7 @@ import { supabaseWaitStore } from './waits';
 import { bigQueryWarehouse, exportUsageDue, supabaseUsageStore } from './usageExport';
 import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, liveFirst, vertexTranscriber } from './transcribe';
 import { supabaseImportStore } from './importNotes';
-import { supabaseVoiceNoteStore } from './voiceNotes';
+import { supabaseVoiceNoteStore, transcribeLeftBehind } from './voiceNotes';
 import { supabaseRunOutboxStore } from './runOutbox';
 import { supabaseEpisodeStore } from './episodes';
 import { ownImageLinks, supabaseCoverStore } from './covers';
@@ -496,6 +496,7 @@ const recordPush: RecordPushDeps = {
   callers: { fromToken: caller, audience: publicUrl, allowed: engineAccount ? [engineAccount.toLowerCase()] : [] },
 };
 const githubRecordToken = githubAppId && githubAppKey ? freshRepoToken(async () => ({ appId: githubAppId, privateKey: githubAppKey })) : null;
+const voiceStore = supabaseVoiceNoteStore(admin);
 const routineStore = supabaseRoutineStore(admin);
 const wakeStore = supabaseWakeStore(admin);
 const bossWakeStore = supabaseBossWakeStore(admin);
@@ -580,6 +581,8 @@ const cron = {
       wakeRuns: { run: () => startWaited(chatDeps, jobs), fallback: 0 },
       // What systems outside sent an agent (POST /events): a run with it, or people told when none could look (outsideEvents.ts).
       eventRuns: { run: () => startOnEvents(chatDeps, jobs, eventWakeStore), fallback: 0 },
+      // Voice notes the app never asked to transcribe; before the day's summary, which reads their words (voiceNotes.ts).
+      voiceNotes: { run: () => transcribeLeftBehind({ chat: chatDeps, voice: voiceStore, transcriber }), fallback: 0 },
       // Yesterday's General, summarised for the agents once the day is over (general-chat.md).
       digests: { run: () => digestDue({ chat: chatStore, writerFor: chatDeps.writerFor, costOf, general: generalStore }), fallback: 0 },
       // Then what people agreed in those days, as Dirección's proposals for the plan (generalPlan.ts).
@@ -713,7 +716,7 @@ const app = createApp({
   },
   claudeSignIn: { spawn: spawnSetupToken },
   claudeLimits: claudeLimits({ store: supabaseLimitsStore(admin), vault, run: runClaudePrint }),
-  voice: supabaseVoiceNoteStore(admin),
+  voice: voiceStore,
   imports: supabaseImportStore(admin),
   files: fileStore,
   cardMedia: { asPerson, cloud, ownImage: ownImageLinks(covers) },
