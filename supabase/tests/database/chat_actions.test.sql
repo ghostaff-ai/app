@@ -2,7 +2,7 @@
 -- it, react, edit within 15 minutes, delete for everyone, pin, forward to an
 -- agent; nothing across organisations, nothing in someone else's name.
 begin;
-select plan(22);
+select plan(24);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -77,6 +77,20 @@ select is((select count(*) from public.message_reactions), 0::bigint, '... nor s
 -- Deleting, for the engine: the author's only; the words, the reactions and the pin go.
 reset role;
 select is(public.delete_message_of((select id from ids where name = 'bea'), '00000000-0000-0000-0000-00000000000b'), null, 'its author deletes it (no audio to remove)');
+
+-- A file with no words is quoted by what it is, in a reply and forwarded.
+insert into public.messages (id, thread_id, org_id, author_kind, author_user, author_name, parts)
+select '40000000-0000-0000-0000-000000000001', id, '10000000-0000-0000-0000-000000000001', 'person', '00000000-0000-0000-0000-00000000000b', 'Bea',
+  '[{"type": "document", "path": "o/t/m/f.pdf", "mediaType": "application/pdf", "name": "f.pdf", "size": 9}]' from ids where name = 'general';
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
+select is(
+  (public.post_message((select id from ids where name = 'general'), 'Guárdala', '40000000-0000-0000-0000-000000000001')).parts->0->'about',
+  '{"type": "document", "path": "o/t/m/f.pdf", "mediaType": "application/pdf", "name": "f.pdf"}'::jsonb, 'a reply to a file carries which file');
+select is(
+  (public.forward_to_agent('40000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001')).parts->0->'about'->>'name',
+  'f.pdf', '... and so does a forward');
+reset role;
 
 select * from finish();
 rollback;

@@ -13,7 +13,7 @@
 // more than a bound.
 
 import { audioLines, blocksLines, type ChatMessage, type Limits, messageText, sourcesLines, type TokenUsage, withoutAppPasswords } from '@ghostaff/shared';
-import { documentLink, fileLine, isDecisionPart, isDecisionQuotePart, isDocumentPart, isForwardPart, isSaidBeforePart, isProposalQuotePart, isQuotePart } from '@ghostaff/shared';
+import { aboutLabel, documentLink, fileLine, isDecisionPart, isDecisionQuotePart, isDocumentPart, isForwardPart, isSaidBeforePart, isProposalQuotePart, isQuotePart, type QuotePart } from '@ghostaff/shared';
 import { askLines } from './accountAsks';
 import { AiFailure, type AiAccount, type AiUse, type ChatAgent, type ChatDeps, type ChatThreadHead, failureKind, recordUse } from './chat';
 import { type DecisionBrief, decisionLine } from './decisionAsks';
@@ -94,6 +94,15 @@ export function stampOf(iso: string): string {
   return `${get('weekday')} ${get('day')} ${get('month')} ${get('year')}, ${get('hour')}:${get('minute')}`;
 }
 
+/** What a reply or a forward points at, as the model reads it: a file with its name and link, then the words. */
+function quotedLine(p: Pick<QuotePart, 'kind' | 'text' | 'about'>): string {
+  if (p.kind === 'voice') return p.text ? `«${p.text}»` : '«una nota de voz»';
+  if (!p.about) return `«${p.text}»`;
+  const { type, name, path, count = 1 } = p.about;
+  const what = type === 'document' ? `archivo ${name ?? ''}${count > 1 ? ` y ${count - 1} más` : ''}${path ? `, su enlace: ${documentLink(path)}` : ''}` : aboutLabel(p.about);
+  return `[${what}]${p.text ? ` «${p.text}»` : ''}`;
+}
+
 /**
  * What the model reads of one message: a decision a person asks about before
  * their words, then the text, then the cards the agent left (an account or a
@@ -101,7 +110,7 @@ export function stampOf(iso: string): string {
  */
 export function bodyOf(m: ChatMessage, briefs: ReadonlyMap<string, DecisionBrief> = new Map()): string {
   if (m.deletedAt) return '';
-  const replying = m.parts.filter(isQuotePart).map((p) => `[En respuesta a ${p.authorName}: «${p.kind === 'voice' && !p.text ? 'una nota de voz' : p.text}»]`);
+  const replying = m.parts.filter(isQuotePart).map((p) => `[En respuesta a ${p.authorName}: ${quotedLine(p)}]`);
   const files = m.parts.filter(isDocumentPart).map((p) => fileLine(p, documentLink(p.path)));
   const proposals = m.parts.filter(isProposalQuotePart).map((p) => `[Pregunta sobre el bloque «${p.title}» que propusiste para tu foto.]`);
   const quoted = [
@@ -123,7 +132,7 @@ export function passedLines(parts: ChatMessage['parts']): string[] {
     ...parts.filter(isSaidBeforePart).filter((p) => p.text).map((p) => `[Lo que se hablaba en ${p.from} justo antes, por si lo que te piden se refiere a ello:\n${p.text}]`),
     ...parts
       .filter(isForwardPart)
-      .map((p) => `[Reenviado desde ${p.from}, de ${p.authorName}${stampOf(p.at) ? ` (${stampOf(p.at)})` : ''}${p.kind === 'voice' ? ', nota de voz' : ''}: «${p.text}»]`),
+      .map((p) => `[Reenviado desde ${p.from}, de ${p.authorName}${stampOf(p.at) ? ` (${stampOf(p.at)})` : ''}${p.kind === 'voice' ? ', nota de voz' : ''}: ${quotedLine(p)}]`),
   ];
 }
 

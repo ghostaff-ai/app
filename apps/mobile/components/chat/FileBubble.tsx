@@ -1,4 +1,4 @@
-import type { DocumentPart } from '@ghostaff/shared';
+import { type DocumentPart, isPhotoType } from '@ghostaff/shared';
 import { fileUrl } from '@ghostaff/shared/services';
 import { isLocalPath } from '@/lib/chat';
 import { useEffect, useState } from 'react';
@@ -14,10 +14,8 @@ import { usePalette } from '@/lib/theme';
 // a card with its kind, name and size that opens it. Through short-lived links
 // the bucket's policy only gives to people who may read the chat.
 
-const isPhoto = (p: DocumentPart) => /^image\/(jpeg|png|webp|gif)$/.test(p.mediaType);
-
 /** A link to the file, asked once per bubble. */
-function useLink(path: string, enabled: boolean): string | null {
+export function useLink(path: string, enabled: boolean): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     if (!enabled) return;
@@ -38,7 +36,7 @@ function useLink(path: string, enabled: boolean): string | null {
 }
 
 export function FileBubble({ part, mine }: { part: DocumentPart; mine: boolean }) {
-  return isPhoto(part) ? <Photo part={part} /> : <DocumentCard part={part} mine={mine} />;
+  return isPhotoType(part.mediaType) ? <Photo part={part} /> : <DocumentCard part={part} mine={mine} />;
 }
 
 function Photo({ part }: { part: DocumentPart }) {
@@ -58,6 +56,16 @@ function Photo({ part }: { part: DocumentPart }) {
   );
 }
 
+/** A file's kind on its colour, as its card and a quote of it show it. */
+export function FileBadge({ name, small }: { name: string; small?: boolean }) {
+  const ext = extensionOf(name);
+  return (
+    <View className={`items-center justify-center rounded-md ${small ? 'h-9 w-8' : 'h-11 w-9'}`} style={{ backgroundColor: ext === 'PDF' ? '#E24B4A' : ext.startsWith('XLS') || ext === 'CSV' ? '#1D9E75' : ext.startsWith('DOC') ? '#378ADD' : '#888780' }}>
+      <Text className="text-[9px] font-bold text-white">{ext.slice(0, 4)}</Text>
+    </View>
+  );
+}
+
 function DocumentCard({ part, mine }: { part: DocumentPart; mine: boolean }) {
   const [busy, setBusy] = useState(false);
   const c = usePalette();
@@ -73,9 +81,7 @@ function DocumentCard({ part, mine }: { part: DocumentPart; mine: boolean }) {
       className="mb-1 flex-row items-center overflow-hidden rounded-xl px-2 py-2"
       style={{ alignSelf: 'stretch', minWidth: 220, backgroundColor: mine ? c.mineSunk : c.sunk }}
     >
-      <View className="h-11 w-9 items-center justify-center rounded-md" style={{ backgroundColor: ext === 'PDF' ? '#E24B4A' : ext.startsWith('XLS') || ext === 'CSV' ? '#1D9E75' : ext.startsWith('DOC') ? '#378ADD' : '#888780' }}>
-        <Text className="text-[9px] font-bold text-white">{ext.slice(0, 4)}</Text>
-      </View>
+      <FileBadge name={part.name} />
       <View className="ml-2.5 flex-1">
         <Text className={`text-[15px] text-ink`} numberOfLines={2}>
           {part.name}
