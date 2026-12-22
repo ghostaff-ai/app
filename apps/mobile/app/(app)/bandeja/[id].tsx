@@ -17,7 +17,8 @@ export default function TrayScreen() {
   const { trays, loading, error } = useTrays(active?.id ?? null);
   // The tray as it was first read: a reload would drop the items answered here, and «Deshacer» needs them.
   const first = useRef<(typeof trays)[number] | null>(null);
-  const found = trays.find((t) => t.id === id) ?? null;
+  // What was kept of the tray can hold items answered since: it opens with what the read says.
+  const found = loading || error ? null : (trays.find((t) => t.id === id) ?? null);
   if (!first.current && found) first.current = found;
   const tray = first.current;
   const deck = useTrayDeck(tray);
