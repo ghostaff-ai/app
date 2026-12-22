@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { getAgentDraft, subscribeToAgentDraft } from '@ghostaff/shared/services';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { signIn } from './signIn';
 
 const url = process.env.SUPABASE_TEST_URL;
 const key = process.env.SUPABASE_TEST_SERVICE_KEY;
@@ -33,7 +34,7 @@ describe.skipIf(!url || !key)('a live subscription, on Realtime', () => {
       if (r.error) throw r.error;
     }
     person = createClient(url!, key!, { auth: { persistSession: false } });
-    const session = await person.auth.signInWithPassword({ email, password });
+    const session = await signIn(admin, person, email);
     if (session.error) throw session.error;
   });
 

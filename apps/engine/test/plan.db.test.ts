@@ -12,6 +12,7 @@ import { createTask, type PersonAuthor, projectPlan } from '../src/plan';
 import { supabaseRecordStore } from '../src/recordStore';
 import { asPersonFactory } from '../src/settings';
 import { fakeRepo } from './fakeMemory';
+import { accessToken, signIn } from './signIn';
 
 const url = process.env.SUPABASE_TEST_URL;
 const key = process.env.SUPABASE_TEST_SERVICE_KEY;
@@ -29,10 +30,8 @@ describe.skipIf(!url || !key)('the plan, on Postgres', () => {
   let ana = '';
 
   const signIn = async (email: string) => {
-    const signer = createClient(url!, key!, { auth: { persistSession: false } });
-    const session = await signer.auth.signInWithPassword({ email, password });
-    if (session.error) throw session.error;
-    return asPersonFactory(url!, key!)(session.data.session.access_token);
+    const token = await accessToken(url!, key!, email);
+    return asPersonFactory(url!, key!)(token);
   };
 
   beforeAll(async () => {

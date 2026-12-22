@@ -234,7 +234,7 @@ Who each part acts as, and what it may reach. The rule: **Ghostaff's own identit
 
 | Identity | Acts for | May reach |
 |---|---|---|
-| A person's Supabase session | That person | What row-level security allows their membership; the engine checks the same membership on every call |
+| A person's Supabase session, opened with the emailed code, Google or Apple, never a password (`20261223200000_no_password_sessions.sql`) | That person | What row-level security allows their membership; the engine checks the same membership on every call |
 | `engine@<project>` | The platform | Secret Manager (admin: it creates, rotates and deletes organisations' secrets), Vertex AI for dictation billed to Ghostaff, the service-role key, and its own `/internal/channel-reply` |
 | Meta (a webhook signed with the Meta app's secret) | A WhatsApp or Instagram sender | Nothing but delivering messages: the engine links a sender to a person only with a code that person took from the app |
 | `runner@<project>` | Nothing on its own | No role at all. It proves who it is to the engine with its ID token |

@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { supabaseRunnerStore } from '../src/jobsStore';
 import { firedBetween } from '../src/runner';
 import { asPersonFactory } from '../src/settings';
+import { accessToken } from './signIn';
 
 const url = process.env.SUPABASE_TEST_URL;
 const key = process.env.SUPABASE_TEST_SERVICE_KEY;
@@ -39,9 +40,8 @@ describe.skipIf(!url || !key)('an agent’s own timetable, on Postgres', () => {
       people[role].id = data.user.id;
       const m = await admin.from('memberships').insert({ org_id: orgId, user_id: data.user.id, role, display_name: role });
       if (m.error) throw m.error;
-      const session = await createClient(url!, key!, { auth: { persistSession: false } }).auth.signInWithPassword({ email, password });
-      if (session.error) throw session.error;
-      people[role].client = asPersonFactory(url!, key!)(session.data.session.access_token);
+      const token = await accessToken(url!, key!, email);
+      people[role].client = asPersonFactory(url!, key!)(token);
     }
   });
 

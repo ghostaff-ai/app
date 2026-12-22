@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AGENT_DRAFT_TOOL, draftTools, startDraft } from '../src/agentDrafts';
 import { supabaseChatStore } from '../src/chatStore';
 import { asPersonFactory } from '../src/settings';
+import { accessToken } from './signIn';
 
 const url = process.env.SUPABASE_TEST_URL;
 const key = process.env.SUPABASE_TEST_SERVICE_KEY;
@@ -35,10 +36,7 @@ describe.skipIf(!url || !key)('agent drafts, on Postgres', () => {
     ]) {
       if (r.error) throw r.error;
     }
-    const signer = createClient(url!, key!, { auth: { persistSession: false } });
-    const session = await signer.auth.signInWithPassword({ email, password });
-    if (session.error) throw session.error;
-    token = session.data.session.access_token;
+    token = await accessToken(url!, key!, email);
   });
 
   afterAll(async () => {

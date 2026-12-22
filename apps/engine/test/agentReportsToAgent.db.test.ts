@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { asPersonFactory, settingsTools } from '../src/settings';
+import { accessToken } from './signIn';
 
 const url = process.env.SUPABASE_TEST_URL;
 const key = process.env.SUPABASE_TEST_SERVICE_KEY;
@@ -35,9 +36,8 @@ describe.skipIf(!url || !key)('the main agent putting an agent under another, on
     ]) {
       if (r.error) throw r.error;
     }
-    const session = await createClient(url!, key!, { auth: { persistSession: false } }).auth.signInWithPassword({ email, password });
-    if (session.error) throw session.error;
-    owner = asPersonFactory(url!, key!)(session.data.session.access_token);
+    const token = await accessToken(url!, key!, email);
+    owner = asPersonFactory(url!, key!)(token);
   });
 
   afterAll(async () => {
