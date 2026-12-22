@@ -260,14 +260,15 @@ export async function transcribeMessage(deps: Omit<VoiceNoteDeps, 'limiter'>, me
 export const LEFT_BEHIND_MS = 5 * 60_000;
 /** Older than this, a late answer would only surprise; the app still offers «Reintentar». */
 const LEFT_BEHIND_MAX_MS = 48 * 3_600_000;
-/** A few a tick, so a backlog never holds the steps after it for long. */
-const LEFT_BEHIND_BATCH = 3;
+/** One a tick: it can take minutes, the steps after it wait, and a tick has five before the next one starts. */
+const LEFT_BEHIND_BATCH = 1;
 
 /**
  * The tick's net for notes whose second call never came (the phone lost its connection or locked, or storing the note
- * answered an error after writing it): transcribed as if the app had asked, agent's answer included. In General nothing
+ * answered an error after writing it): transcribed as if the app had asked, and answered if nothing written after it was
+ * already (waitingRuns); else the agent reads it with the next message. In General nothing
  * on screen says one is missing, and the day's summary would leave it out. One that fails is marked «failed» and not
- * taken again.
+ * taken again; one being retried from the app at that moment may be transcribed twice, and the first transcript stays.
  */
 export async function transcribeLeftBehind(deps: Omit<VoiceNoteDeps, 'limiter'>, now = new Date()): Promise<number> {
   if (!deps.voice || !deps.transcriber) return 0;

@@ -308,7 +308,8 @@ describe('a note the app never asked to transcribe', () => {
     });
     await h.sent();
     const second = await h.sent();
-    expect(await h.tickAfter(second, LEFT_BEHIND_MS + 1000)).toBe(1);
+    expect(await h.tickAfter(second, LEFT_BEHIND_MS + 1000)).toBe(0);
+    expect(await h.tickAfter(second, LEFT_BEHIND_MS + 2000)).toBe(1); // one a tick
     expect(h.messages.slice(0, 2).map((m) => h.voicePart(m).transcription)).toEqual(['failed', 'done']);
     expect(await h.tickAfter(second, LEFT_BEHIND_MS + 60_000)).toBe(0);
     expect(calls).toBe(2);
