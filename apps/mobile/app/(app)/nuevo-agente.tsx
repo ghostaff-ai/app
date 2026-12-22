@@ -280,6 +280,7 @@ function Drafting({ draftId }: { draftId: string }) {
         prefill={ma.prefill}
         onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
         attaching={ma.sendingFiles}
+        attached={ma.attached}
         draftKey={me && orgId ? draftKey(me, orgId, `draft:${draftId}`) : null}
       />
     </KeyboardColumn>

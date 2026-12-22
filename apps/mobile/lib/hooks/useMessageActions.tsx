@@ -4,7 +4,6 @@ import { isDecisionPart, messageText } from '@ghostaff/shared';
 import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AttachPreview } from '@/components/chat/AttachPreview';
 import { AgentPicker, AnswerBar, PinnedBar, ReplyBar } from '@/components/chat/ChatBars';
 import { actionsFor, type MenuAction, MessageMenu } from '@/components/chat/MessageMenu';
 import { SelectText } from '@/components/chat/SelectText';
@@ -58,6 +57,8 @@ export function useMessageActions(opts: {
   /** Sends a photo or a document (phase 3); without it there is no clip. */
   /** Shows it at once, drawn from `localUri` while it uploads; rejects if it couldn't go. */
   sendFile?: (file: OutgoingFile, localUri?: string) => Promise<void>;
+  /** Which chat this is, where one screen can turn into another's: what was picked for one never goes to the other. */
+  chat?: string | null;
   /** Scrolls the list to a message (ChatList's jumpTo). */
   jumpTo: (messageId: string) => void;
   onError: (e: string) => void;
@@ -257,21 +258,24 @@ export function useMessageActions(opts: {
   );
 
   /**
-   * The clip and the camera: picks, then shows what was picked with a line to write something (AttachPreview), as
-   * WhatsApp does; «Enviar» sends each file, the first with the words and replying to what is quoted.
+   * The clip and the camera: what is picked waits inside the box, above the words (AttachedFiles); picking again
+   * adds to it. «Enviar» sends each file, the first with the words and replying to what is quoted.
    */
   const [sending, setSending] = useState(false);
-  const [picked, setPicked] = useState<ReadyFile[] | null>(null);
-  // Words already written for what is shown: what came shared with it (share-sheet.md, Android).
-  const [pickedCaption, setPickedCaption] = useState('');
-  const show = (files: ReadyFile[], caption = '') => {
+  const chat = opts.chat ?? null;
+  const [waiting, setWaiting] = useState<{ chat: string | null; files: ReadyFile[] }>({ chat, files: [] });
+  const picked = waiting.chat === chat ? waiting.files : [];
+  const show = (files: ReadyFile[]) => {
     const big = files.find((f) => f.data.size > MAX_FILE_BYTES);
     if (big) {
       onError(`«${big.name}» pasa de 25 MB.`);
       return;
     }
-    setPickedCaption(caption);
-    setPicked(files);
+    // The box is for these now: not for an edit, nor for a decision's answer, which takes no files.
+    setEditing(null);
+    setAnswering(null);
+    looking.current = null;
+    setWaiting((w) => ({ chat, files: w.chat === chat ? [...w.files, ...files] : files }));
   };
   const attach = useMemo(
     () =>
@@ -293,15 +297,15 @@ export function useMessageActions(opts: {
           }
         : undefined,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [opts.sendFile, onError],
+    [opts.sendFile, onError, chat],
   );
   const sendPicked = async (caption: string) => {
     const files = picked;
-    if (!files || !opts.sendFile || sending) return;
-    // The preview closes at once and each file shows in the chat as it goes (AGENTS.md, «It feels instant»). One
-    // that fails comes back in the preview with those after it, its words and its quote, and why.
+    if (!files.length || !opts.sendFile || sending) return;
+    // They leave the box at once and each shows in the chat as it goes (AGENTS.md, «It feels instant»). One that
+    // fails comes back to the box with those after it, and why; the first, with its quote and its words too.
     const quoted = replyTo;
-    setPicked(null);
+    setWaiting({ chat, files: [] });
     setReplyTo(null);
     setSending(true);
     let i = 0;
@@ -312,8 +316,9 @@ export function useMessageActions(opts: {
       }
     } catch (e) {
       if (i === 0 && quoted && !replyNow.current) setReplyTo(quoted);
-      setPickedCaption(i === 0 ? caption : '');
-      setPicked(files.slice(i));
+      setWaiting((w) => (w.chat === chat ? { chat, files: [...files.slice(i), ...w.files] } : w));
+      // Rejecting gives the box its words back: past the first file, they went.
+      if (i === 0) throw e;
       fail(e);
     } finally {
       setSending(false);
@@ -345,7 +350,6 @@ export function useMessageActions(opts: {
         onClose={() => setMenuFor(null)}
       />
       <SelectText text={selecting ? messageText(selecting.parts) : null} onClose={() => setSelecting(null)} />
-      {picked ? <AttachPreview files={picked} initialCaption={pickedCaption} sending={sending} onSend={(caption) => void sendPicked(caption)} onClose={() => !sending && setPicked(null)} /> : null}
       <AgentPicker
         visible={forwarding !== null}
         agents={agents}
@@ -381,19 +385,20 @@ export function useMessageActions(opts: {
     // A file answers nothing.
     attach: answering ? undefined : attach,
     sendingFiles: sending,
+    /** For the Composer: what was picked, waiting in the box; out of it while it edits a message or answers a decision. */
+    attached:
+      picked.length && !editing && !answering
+        ? { files: picked, onRemove: (f: ReadyFile) => setWaiting((w) => ({ ...w, files: w.files.filter((x) => x !== f) })), onSend: sendPicked }
+        : null,
     /**
-     * What another app shared, ready to go as if picked here (share-sheet.md, Android): files shown before they go
-     * with the words as their caption, or the words alone in the box. False when this chat can't take files (the
-     * words still go in the box).
+     * What another app shared, ready to go as if picked here (share-sheet.md, Android): the files and the words in
+     * the box. False when this chat can't take files (the words still go in the box).
      */
     offer: (files: ReadyFile[], text: string): boolean => {
-      if (files.length && opts.sendFile) {
-        show(files, text);
-        return true;
-      }
-      // The words still go in the box when the files can't go.
+      const takes = files.length > 0 && !!opts.sendFile;
+      if (takes) show(files);
       if (text) setDictated({ key: `shared-${Date.now()}`, text });
-      return !files.length;
+      return takes || !files.length;
     },
   };
 }

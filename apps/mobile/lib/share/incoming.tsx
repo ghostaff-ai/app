@@ -6,7 +6,7 @@ import { readyPhoto, type ReadyFile } from '../attach';
 
 // «Compartir» → Ghostaff on Android (share-sheet.md, Android; Álvaro, 2026-12-21: it opens the
 // app). What arrives is held here until the person is in and picks where it goes (compartir.tsx),
-// then that chat shows it before it goes, as the clip does (AttachPreview): nothing is sent without
+// then it waits in that chat's box, as what the clip picks does (AttachedFiles): nothing is sent without
 // «Enviar». A photo is shrunk as the clip shrinks one; what a chat doesn't take is named, not sent.
 
 /** One share, ready for a chat. `to`: the agent picked for it, once picked. */

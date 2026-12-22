@@ -2,13 +2,12 @@ import type { DocumentPart } from '@ghostaff/shared';
 import { fileUrl } from '@ghostaff/shared/services';
 import { isLocalPath } from '@/lib/chat';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Modal, Pressable, Text, View } from 'react-native';
-import { ModalTouch } from '@/components/ModalTouch';
-import { Icon, X } from '@/components/icons';
+import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { PhotoViewer } from '@/components/chat/PhotoViewer';
 import { extensionOf, sizeLabel } from '@/lib/attach';
 import { openFile } from '@/lib/openFile';
 import { supabase } from '@/lib/supabase';
-import { useColorVars, usePalette } from '@/lib/theme';
+import { usePalette } from '@/lib/theme';
 
 // A file in its bubble, as in WhatsApp (docs/plans/ready/chat-like-whatsapp.md,
 // phase 3): a photo drawn in the bubble, full screen on a tap; any other file
@@ -46,7 +45,6 @@ function Photo({ part }: { part: DocumentPart }) {
   const c = usePalette();
   const url = useLink(part.path, true);
   const [full, setFull] = useState(false);
-  const themed = useColorVars();
   const ratio = part.width && part.height ? part.width / part.height : 4 / 3;
   const width = 240;
   const height = Math.max(120, Math.min(320, width / ratio));
@@ -55,16 +53,7 @@ function Photo({ part }: { part: DocumentPart }) {
       <Pressable accessibilityRole="imagebutton" accessibilityLabel={`Foto ${part.name}, ver en grande`} onPress={() => setFull(true)} className="mb-1 overflow-hidden rounded-xl bg-sunk" style={{ width, height }}>
         {url ? <Image testID="file-photo" source={{ uri: url }} style={{ width, height }} resizeMode="cover" /> : <ActivityIndicator style={{ flex: 1 }} color={c.muted} />}
       </Pressable>
-      <Modal visible={full} transparent animationType="fade" onRequestClose={() => setFull(false)}>
-        <ModalTouch>
-          <View style={themed} className="flex-1 bg-black">
-            <Pressable accessibilityRole="button" accessibilityLabel="Cerrar la foto" onPress={() => setFull(false)} className="absolute right-4 top-12 z-10 h-11 w-11 items-center justify-center rounded-full bg-black/60">
-              <Icon icon={X} size={22} color="#ffffff" />
-            </Pressable>
-            {url ? <Image source={{ uri: url }} style={{ flex: 1 }} resizeMode="contain" accessibilityLabel={part.name} /> : null}
-          </View>
-        </ModalTouch>
-      </Modal>
+      <PhotoViewer uri={full ? url : null} name={part.name} onClose={() => setFull(false)} />
     </>
   );
 }

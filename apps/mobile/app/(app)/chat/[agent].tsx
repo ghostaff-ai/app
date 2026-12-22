@@ -224,6 +224,7 @@ export default function Chat() {
   // Forwarding goes to the other agents the person may talk to.
   const forwardTo = useMemo(() => agents.filter((a) => a.id !== agentId && levels[a.id] === 'talk'), [agents, agentId, levels]);
   const ma = useMessageActions({
+    chat: agentId,
     messages,
     reactions,
     actions,
@@ -399,6 +400,7 @@ export default function Chat() {
                 maxLength={ma.maxLength}
                 onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
                 attaching={ma.sendingFiles}
+                attached={ma.attached}
                 onTyping={typing.say}
                 draftKey={me && orgId && agentId ? draftKey(me, orgId, `agent:${agentId}`) : null}
                 onPassword={asks.offerPassword}
