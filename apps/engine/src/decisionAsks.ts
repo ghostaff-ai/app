@@ -1,4 +1,4 @@
-// An agent asking a person to decide, from its chat (docs/plans/ready/decision-model.md,
+// An agent asking a person to decide, from its chat (docs/decisions/decision-model.md,
 // decision 5). The agent calls `pedir_decision`; the reply's writer (chat.ts) turns
 // the call into a decision file in the organisation's record (`por-decidir/`, the
 // same file a run would write), synced into the database at once, and a card in

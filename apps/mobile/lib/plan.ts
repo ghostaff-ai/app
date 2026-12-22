@@ -20,7 +20,7 @@ import { EngineError } from '@ghostaff/shared/services';
 import { MONTHS_LONG, shortDate } from '@/lib/format';
 import { type GhostId, isGhostId } from '@/lib/team';
 
-// What the Plan tab shows (docs/plans/ongoing/roadmap.md, «Pull request 2»), worked out from the plan
+// What the Plan tab shows (docs/decisions/roadmap.md, «Pull request 2»), worked out from the plan
 // as read and what the app already knows (who is at work, which decisions wait), so the screens only
 // draw. The board's own rules (progress, columns, the strip) are @ghostaff/shared's plan.ts, shared with
 // the engine; this file is how the app words and arranges them.

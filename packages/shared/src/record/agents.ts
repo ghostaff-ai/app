@@ -1,5 +1,5 @@
 // An agent's instructions are a file of its organisation's record, beside its memory
-// (docs/plans/ready/agent-memory.md, «The agent's instructions live beside its memory»).
+// (docs/plans/ongoing/agent-memory.md, «The agent's instructions live beside its memory»).
 
 /** Where an agent's instructions live in its organisation's record. */
 export const agentInstructionsPath = (slug: string) => `agentes/${slug}/AGENTS.md`;

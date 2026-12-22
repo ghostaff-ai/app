@@ -9,7 +9,7 @@ import { openFile } from '@/lib/openFile';
 import { supabase } from '@/lib/supabase';
 import { usePalette } from '@/lib/theme';
 
-// A file in its bubble, as in WhatsApp (docs/plans/ready/chat-like-whatsapp.md,
+// A file in its bubble, as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md,
 // phase 3): a photo drawn in the bubble, full screen on a tap; any other file
 // a card with its kind, name and size that opens it. Through short-lived links
 // the bucket's policy only gives to people who may read the chat.

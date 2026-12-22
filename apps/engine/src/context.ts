@@ -1,4 +1,4 @@
-// What a chat agent reads on each turn (docs/plans/ongoing/agent-context.md).
+// What a chat agent reads on each turn (docs/decisions/agent-context.md).
 //
 // An agent has one chat that grows without end, and people never open a new
 // one, so a turn never carries the whole conversation: it carries a summary of

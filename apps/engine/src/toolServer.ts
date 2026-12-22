@@ -1,5 +1,5 @@
 // The tools of one reply on a Claude subscription, served to Claude Code as an
-// MCP server (docs/plans/ongoing/subscription-tools.md). Claude Code is the only
+// MCP server (docs/decisions/connector-in-chat.md). Claude Code is the only
 // way a subscription may be used, and MCP the only way it takes outside tools,
 // so each reply gets its own short-lived server: on loopback, behind a token
 // only that reply's Claude Code knows, serving exactly the AgentTools the reply

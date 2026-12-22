@@ -3,7 +3,7 @@
 // itself, by pusher, so it holds even when an agent gets past the runner's guard. The engine writes it
 // whole whenever the organisation's agents change; a person never edits it.
 //
-// The rules (docs/plans/ready/agent-memory.md):
+// The rules (docs/plans/ongoing/agent-memory.md):
 // - the engine, Forgejo's admin, writes anything: it writes for people, after their OK;
 // - no agent changes an `AGENTS.md`, nor a `CLAUDE.md`, which is read before it, nor Claude Code's settings, whose
 //   hooks would run in other agents' jobs: instructions change only through an owner;

@@ -1,4 +1,4 @@
-// The engine's one copy of an organisation's record (docs/plans/ready/every-agent-answers-in-chat.md,
+// The engine's one copy of an organisation's record (docs/plans/ongoing/every-agent-answers-in-chat.md,
 // «The record's copy», decisions 5 and 7): every file at the record's head in `record_files`
 // (supabase/migrations/20261201800000_record_files.sql), its text when it is text of 1 MB at most.
 // A chat turn reads the record from it without a clone; the memory (memory.ts) is its rows under

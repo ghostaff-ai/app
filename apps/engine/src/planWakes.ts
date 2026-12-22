@@ -1,4 +1,4 @@
-// Waking an agent given a task of the plan (docs/plans/ongoing/roadmap.md, PR 3; plan.ts, planTools.ts).
+// Waking an agent given a task of the plan (docs/decisions/roadmap.md, PR 3; plan.ts, planTools.ts).
 //
 // A task that is not a proposal, given to an agent (`plan_tasks.agent_id`, resolved by the sync from the file's
 // `quien: { agente }`) and not done, gives that agent one turn in its chat: what the task is, and that it says how it

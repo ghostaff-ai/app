@@ -1,4 +1,4 @@
--- Every agent has a slug (20261128600000_agent_memories.sql, docs/plans/ongoing/agent-context.md PR 2):
+-- Every agent has a slug (20261128600000_agent_memories.sql, docs/decisions/agent-context.md PR 2):
 -- its folders' name in the record. Who reads those folders is record_files.test.sql.
 begin;
 select plan(6);

@@ -1,7 +1,7 @@
 appId: ${APP_ID}
 name: An owner and a teammate write in the same chat with an agent
 ---
-# One chat per agent, shared like a WhatsApp group (docs/plans/ongoing/group-chat-per-agent.md).
+# One chat per agent, shared like a WhatsApp group (docs/decisions/group-chat-per-agent.md).
 # A new owner writes to Dirección; a teammate writes in the same chat
 # (scripts/teammate-writes.js, as a second phone would); the owner sees the
 # teammate's message signed with her name, in Equipo and in the chat. No engine

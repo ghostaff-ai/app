@@ -1,7 +1,7 @@
 appId: ${APP_ID}
 name: An owner adds who the company works with outside, and changes it
 ---
-# «Con quién trabajáis» (docs/plans/ongoing/external-parties.md). A new owner
+# «Con quién trabajáis» (docs/decisions/external-parties.md). A new owner
 # opens it from Empresa, finds it empty, adds a freelance illustrator with what
 # she does, a department and her email, sees her in the list, then opens her
 # and adds a department she works with. No engine runs in e2e, so nothing reaches a record.

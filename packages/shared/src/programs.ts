@@ -1,4 +1,4 @@
-// Escuchar (docs/plans/ongoing/escuchar.md): the programmes an agent publishes and their episodes, as the app shows
+// Escuchar (docs/decisions/escuchar.md): the programmes an agent publishes and their episodes, as the app shows
 // them in Decisiones, below Bandejas, one row per programme.
 
 /** A part of an episode in one of its languages. */

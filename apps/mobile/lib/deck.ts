@@ -1,7 +1,7 @@
 import { type Answer, type Decision, RULE_KIND } from '@ghostaff/shared';
 import type { Href } from 'expo-router';
 
-// The decision deck's small rules (docs/plans/ongoing/three-tabs.md, decision
+// The decision deck's small rules (docs/decisions/three-tabs.md, decision
 // 7): which cards are in it, which may be swiped, and when «Más tarde» brings
 // a card back.
 

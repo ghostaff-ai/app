@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { planFileOf, planFilePath, planIdFor, readPlanMilestone, readPlanTask, writePlanMilestone, writePlanTask } from '../src/record/plan';
 
-// The plan's files (docs/plans/ongoing/roadmap.md, «The record: plan/»).
+// The plan's files (docs/decisions/roadmap.md, «The record: plan/»).
 
 const TASK = `# Dirección lo sacó del audio de Álvaro
 titulo: Build de Android para la tienda

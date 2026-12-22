@@ -1,4 +1,4 @@
-// Waking a chat agent when a decision it asked is answered (docs/plans/ongoing/decision-model.md, «Open»).
+// Waking a chat agent when a decision it asked is answered (docs/decisions/decision-model.md, «Open»).
 //
 // A decision an agent asked with `pedir_decision` (decisionAsks.ts) points at the message it was asked in
 // (`origin_message`). Once it is answered and the answer is in the record (`written_back_at`: from then on the

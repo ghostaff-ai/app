@@ -221,7 +221,7 @@ describe('projectTrays', () => {
   });
 });
 
-// A tray where each person answers for themselves (docs/plans/ready/tray-answers-per-person.md).
+// A tray where each person answers for themselves (docs/decisions/tray-answers-per-person.md).
 const NOVEDADES = `titulo: Novedades
 cada_uno: true
 acciones:

@@ -1,5 +1,5 @@
 // The organisation's memory («Empresa»): a folder of its record, small Markdown files, one topic each
-// (docs/plans/ready/agent-memory.md decision 1, docs/plans/ongoing/business-brain.md). The record is
+// (docs/plans/ongoing/agent-memory.md decision 1, docs/plans/ongoing/business-brain.md). The record is
 // the master; the engine's copy of the record (`record_files`) holds it for the app and the chat.
 
 /** Where the Empresa store lives in the record. */
@@ -45,7 +45,7 @@ export function memoryTitle(path: string): string {
     .join(' › ');
 }
 
-// Each agent's own store (docs/plans/ongoing/agent-context.md PR 2): `memoria/agentes/<slug>/` in the
+// Each agent's own store (docs/decisions/agent-context.md PR 2): `memoria/agentes/<slug>/` in the
 // record, the same small Markdown files; the agent reads and writes it, whoever may see the agent
 // reads it in the app.
 

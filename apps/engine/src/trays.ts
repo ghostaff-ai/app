@@ -4,7 +4,7 @@
 // files, in the decisions' write-back commit (recordSync.ts). The record wins: an item that already
 // has a `respuesta` in the file is shown to nobody, and an app answer to it is dropped.
 //
-// A tray with `cada_uno: true` asks each person (docs/plans/ready/tray-answers-per-person.md): each answer is
+// A tray with `cada_uno: true` asks each person (docs/decisions/tray-answers-per-person.md): each answer is
 // a row of `tray_item_answers`, written into the item's `respuestas` signed with its person's name, and the
 // item stays in the file until the agent takes it out. There the record wins per person: a person already in
 // `respuestas` keeps the record's answer, and one the agent took out of it is asked again.

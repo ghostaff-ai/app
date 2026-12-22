@@ -1,7 +1,7 @@
 appId: ${APP_ID}
 name: An owner answers a decision from its card in her agent's chat
 ---
-# docs/plans/ongoing/decision-in-chat.md. A work run's decision reaches the chat as a card
+# docs/decisions/decision-in-chat.md. A work run's decision reaches the chat as a card
 # (scripts/run-decision.js writes what the engine leaves). From the card she picks an answer and
 # undoes it, opens the whole decision and comes back, then answers in her own words from the box:
 # those become the decision's answer, never a message (checked in the database).

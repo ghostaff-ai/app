@@ -1,4 +1,4 @@
-// What people agreed to do in General, as Dirección's proposals for the plan (docs/plans/ongoing/roadmap.md, PR 3,
+// What people agreed to do in General, as Dirección's proposals for the plan (docs/decisions/roadmap.md, PR 3,
 // «From General»).
 //
 // Once a day of General has its summary (generalDigest.ts), the tick reads that day's messages once more, voice

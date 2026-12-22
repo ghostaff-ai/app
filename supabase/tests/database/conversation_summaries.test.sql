@@ -1,4 +1,4 @@
--- What an agent remembers of a long conversation (docs/plans/ongoing/agent-context.md):
+-- What an agent remembers of a long conversation (docs/decisions/agent-context.md):
 -- its summary is the engine's alone, since it can carry what the agent read with
 -- its tools, and so is the search over the conversation's older messages.
 begin;

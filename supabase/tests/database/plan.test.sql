@@ -1,4 +1,4 @@
--- The organisation's plan (20261218900000_plan.sql, docs/plans/ongoing/roadmap.md PR 1): every member
+-- The organisation's plan (20261218900000_plan.sql, docs/decisions/roadmap.md PR 1): every member
 -- reads their organisation's milestones and tasks, another organisation never does; nobody but the
 -- engine writes them; a task names only its own organisation's agent and members; and a task given
 -- to another agent is no longer told.

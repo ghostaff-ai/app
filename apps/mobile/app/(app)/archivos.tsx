@@ -13,7 +13,7 @@ import { supabase } from '@/lib/supabase';
 
 // The files of a chat, or of every chat the person may read (Empresa ›
 // Archivos), as WhatsApp's «Archivos, enlaces y documentos»
-// (docs/plans/ready/chat-like-whatsapp.md, phase 3, decision 2): photos in a
+// (docs/plans/ongoing/chat-like-whatsapp.md, phase 3, decision 2): photos in a
 // grid, documents as a list, newest first. Row-level security decides what
 // comes back.
 
