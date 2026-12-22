@@ -11,6 +11,9 @@ import { log, nameOnly } from './log';
 
 export const READ_LINK = 'read_link';
 
+/** A link without the punctuation of the sentence it ended: the same one is checked and opened. */
+const linkAlone = (url: string): string => url.trim().replace(/[.,;:!?»)\]]+$/, '');
+
 /**
  * Whether a link the model asks to read is one a person gave in the conversation (`said`: what people
  * wrote). Otherwise a page or a mail the agent read could make it «read»
@@ -18,7 +21,7 @@ export const READ_LINK = 'read_link';
  */
 export function givenByPerson(url: unknown, said: string[]): boolean {
   if (typeof url !== 'string') return false;
-  const wanted = url.trim().replace(/[.,;:!?»)\]]+$/, '');
+  const wanted = linkAlone(url);
   return wanted.length > 0 && said.some((t) => t.includes(wanted));
 }
 
@@ -101,7 +104,7 @@ export function linkTools(fetcher: typeof fetch = fetchPublic): AgentTools {
       const raw = typeof input === 'object' && input !== null ? (input as { url?: unknown }).url : undefined;
       let url: URL;
       try {
-        url = new URL(typeof raw === 'string' ? raw.trim() : '');
+        url = new URL(typeof raw === 'string' ? linkAlone(raw) : '');
       } catch {
         return { content: 'Eso no es un enlace válido.', isError: true };
       }

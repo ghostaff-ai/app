@@ -4,7 +4,7 @@
 
 import { type ChatMessage, type DocumentPart, type ForwardPart, isDocumentPart, isQuotePart, isSaidBeforePart, isVoicePart, type MessagePart, messageText, type SaidBeforePart } from '@ghostaff/shared';
 import { bodyOf, personOf, quotedLine } from './context';
-import { linksIn } from './links';
+import { givenIn, linksIn } from './links';
 
 /** How much of what was being said goes with a mention: «guarda esto» points at something said a moment ago. */
 const BEFORE_MESSAGES = 12;
@@ -41,7 +41,7 @@ export function passedParts(messages: ChatMessage[], run: { from: number; upTo: 
     return body ? [`${personOf(m)}: ${clip(body, BEFORE_CHARS)}`] : [];
   });
   const replying = quotes.map((q) => `[En respuesta a ${q.authorName}: ${quotedLine(q)}]`);
-  const links = linksIn([...before, ...quoted].filter((m) => m.authorKind === 'person').map((m) => messageText(m.parts)));
+  const links = linksIn([...before, ...quoted].flatMap(givenIn));
   const context: SaidBeforePart = { type: 'said_before', from: title, text: [...lines, ...replying].join('\n'), ...(links.length ? { links } : {}) };
   const forward: ForwardPart = {
     type: 'forward',

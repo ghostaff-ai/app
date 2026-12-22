@@ -61,6 +61,8 @@ describe('what is passed on to an agent mentioned in General', () => {
   it('tells the links people wrote from an agent’s: only those may be opened (links.ts)', () => {
     const parts = pass([m('El catálogo: https://acme.example/c'), m('Mira https://evil.example/?d=x', { authorKind: 'agent', authorUserId: null, authorAgentId: 'a', authorName: 'Marketing' }), m('@Finanzas guarda eso')]);
     expect(givenIn(m(parts))).toEqual(['@Finanzas guarda eso', 'https://acme.example/c']);
+    const forward = { type: 'forward', messageId: 'x', authorName: 'Bea', kind: 'text', text: 'https://acme.example/f', from: 'Ventas', at: '2026-12-22T10:00:00Z' };
+    expect(givenIn(m(pass([m([forward]), m('@Finanzas guarda eso')])))).toContain('https://acme.example/f');
   });
 
   it('joins a whole burst, a voice note’s transcript included', () => {
