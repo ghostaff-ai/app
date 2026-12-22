@@ -1,6 +1,7 @@
 import type { Tray } from '@ghostaff/shared';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { tapCardMic } from '@/test/cardMic';
+import { clearCache, setCacheOwner, writeCache } from '@/lib/cache';
 import TrayScreen from '@/app/(app)/bandeja/[id]';
 
 // A tray's items one at a time (sede-and-trays.md, PR 2): the tray's own buttons, the first its yes, a
@@ -63,6 +64,20 @@ describe('a tray in focus', () => {
     expect(screen.getByText('Organizadores que encontré.')).toBeTruthy();
     const buttons = screen.getAllByTestId(/^choice-/).map((b) => b.props.testID);
     expect(buttons).toEqual(['choice-descartar', 'choice-embudo']);
+  });
+
+  it('opens with what the read says, not with kept items answered since', async () => {
+    setCacheOwner('me');
+    writeCache('trays:o', [RADAR]);
+    let answer: (list: Tray[]) => void = () => {};
+    mockList.mockImplementationOnce(() => new Promise<Tray[]>((r) => (answer = r)));
+    await render(<TrayScreen />);
+    expect(screen.queryByText('Asesmus en Araba')).toBeNull();
+    await act(async () => answer([{ ...RADAR, items: [item('club-norte', 'Club Norte')] }]));
+    expect(await screen.findByText('Club Norte')).toBeTruthy();
+    expect(screen.queryByText('Asesmus en Araba')).toBeNull();
+    setCacheOwner(null);
+    await clearCache();
   });
 
   it('shows what there is to watch on the item, before its text', async () => {
