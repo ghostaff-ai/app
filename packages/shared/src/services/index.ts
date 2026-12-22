@@ -2922,7 +2922,7 @@ interface EpisodeRow {
 const audiosFrom = (raw: unknown): EpisodeAudio[] =>
   (Array.isArray(raw) ? raw : []).flatMap((a) => {
     const x = a as Partial<EpisodeAudio> | null;
-    return x && typeof x.path === 'string' && typeof x.lang === 'string' ? [{ lang: x.lang, path: x.path, mediaType: typeof x.mediaType === 'string' ? x.mediaType : 'audio/mpeg', sections: sectionsFrom(x.sections) }] : [];
+    return x && typeof x.path === 'string' && typeof x.lang === 'string' ? [{ lang: x.lang, path: x.path, mediaType: typeof x.mediaType === 'string' ? x.mediaType : 'audio/mpeg', durationMs: typeof x.durationMs === 'number' && x.durationMs > 0 ? x.durationMs : null, sections: sectionsFrom(x.sections) }] : [];
   });
 
 const sectionsFrom = (raw: unknown): EpisodeSection[] =>

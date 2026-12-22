@@ -33,7 +33,7 @@ const episode = (id: string, heard: boolean | null): Episode => ({
   title: id,
   publishedOn: '2026-12-14',
   summary: 'Resumen.',
-  audios: [{ lang: 'es', path: `o/t/${id}.mp3`, mediaType: 'audio/mpeg', sections: [] }],
+  audios: [{ lang: 'es', path: `o/t/${id}.mp3`, mediaType: 'audio/mpeg', durationMs: null, sections: [] }],
   scriptPath: null,
   decisionRecordId: null,
   progress: heard === null ? null : { positionMs: 0, heard, lang: 'es', durationMs: null },

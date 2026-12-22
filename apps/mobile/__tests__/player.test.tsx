@@ -109,8 +109,8 @@ const episode = (p: Partial<NonNullable<Track['episode']>> = {}): Track => ({
     programName: 'La Mesa',
     publishedOn: '2026-12-14',
     audios: [
-      { lang: 'es', path: 'o1/t/es.mp3', mediaType: 'audio/mpeg', sections: [] },
-      { lang: 'en', path: 'o1/t/en.mp3', mediaType: 'audio/mpeg', sections: [] },
+      { lang: 'es', path: 'o1/t/es.mp3', mediaType: 'audio/mpeg', durationMs: null, sections: [] },
+      { lang: 'en', path: 'o1/t/en.mp3', mediaType: 'audio/mpeg', durationMs: null, sections: [] },
     ],
     lang: 'es',
     scriptPath: 'podcast/episodes/2026-12-14.md',
@@ -369,9 +369,9 @@ describe('the bar on top', () => {
             path: 'o1/t/es.mp3',
             mediaType: 'audio/mpeg',
             // The last starts past the end (1320 s): it can't be played.
-            sections: [section('La mesa', 'Menos torneos', 0), section('Lo que se rompió', null, 330_000), section('El envite', 'La consulta legal', 990_000), section('De más', null, 1_400_000)],
+            durationMs: null, sections: [section('La mesa', 'Menos torneos', 0), section('Lo que se rompió', null, 330_000), section('El envite', 'La consulta legal', 990_000), section('De más', null, 1_400_000)],
           },
-          { lang: 'en', path: 'o1/t/en.mp3', mediaType: 'audio/mpeg', sections: [section('La mesa', 'Fewer tournaments', 0), section('El envite', 'The legal opinion', 900_000)] },
+          { lang: 'en', path: 'o1/t/en.mp3', mediaType: 'audio/mpeg', durationMs: null, sections: [section('La mesa', 'Fewer tournaments', 0), section('El envite', 'The legal opinion', 900_000)] },
         ],
       });
     const openIt = async (t: Track) => {

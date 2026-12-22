@@ -21,6 +21,7 @@ import type { AudioPart, DocumentPart } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ChatAgent, ChatDeps } from './chat';
 import { Refusal } from './connections';
+import { audioLengthMs } from './audioLength';
 import { announcement, EpisodeRefusal, type EpisodeFields, type EpisodeStore, matchAudios, readEpisodeFields, audioTitle } from './episodes';
 import { FILES_BUCKET, keyName, safeName } from './files';
 import type { JobDeps } from './jobs';
@@ -191,7 +192,7 @@ export async function receiveOutboxFile(
   const folder = `${run.orgId}/${threadId}`;
   const item: OutboxFileItem =
     type.kind === 'audio'
-      ? { id, threadId, bucket: bucketOf('audio'), part: { type: 'audio', path: `${folder}/${id}.${type.exts[0]}`, mediaType, durationMs: null, title: named.title } }
+      ? { id, threadId, bucket: bucketOf('audio'), part: { type: 'audio', path: `${folder}/${id}.${type.exts[0]}`, mediaType, durationMs: audioLengthMs(bytes, mediaType), title: named.title } }
       : {
           id,
           threadId,
@@ -265,7 +266,7 @@ async function publishEpisodes(episodes: EpisodeStore | undefined, agent: ChatAg
   for (const item of wanted) {
     const f = item.episode;
     const byTitle = new Map(audios.filter((a) => !taken.has(a.id)).map((a) => [audioTitle((a.part as AudioPart).title), a] as const));
-    const { audios: matched, missing } = matchAudios(f, new Map([...byTitle].map(([t, a]) => [t, { path: a.part.path, mediaType: a.part.mediaType }])));
+    const { audios: matched, missing } = matchAudios(f, new Map([...byTitle].map(([t, a]) => [t, { path: a.part.path, mediaType: a.part.mediaType, durationMs: (a.part as AudioPart).durationMs }])));
     const say = (text: string) => episodes?.announce(agent, item.threadId, text).catch((e) => log.error('engine.episodes.announce.failed', { agentId: agent.id, error: e }));
     if (!episodes) {
       log.error('engine.episodes.off', { agentId: agent.id });

@@ -15,6 +15,8 @@ export interface EpisodeAudio {
   lang: string;
   path: string;
   mediaType: string;
+  /** How long it is; null for one published before its length was read from its file. */
+  durationMs: number | null;
   /** In order, with this audio's own times; none when it was published without them. */
   sections: EpisodeSection[];
 }
@@ -36,6 +38,7 @@ export interface Episode {
   title: string;
   /** The day it is about, `YYYY-MM-DD`. */
   publishedOn: string;
+  /** What it is about in a sentence or two, under its title in the list. */
   summary: string;
   /** The first is the default language. */
   audios: EpisodeAudio[];
@@ -77,9 +80,17 @@ export const isHalfHeard = (e: Episode): boolean => !!e.progress && !e.progress.
 /** How many episodes of a programme the person hasn't heard: the row's count. */
 export const unheardCount = (p: Program): number => p.episodes.filter((e) => !e.progress?.heard).length;
 
-/** How far the person got, 0 to 1, while halfway and its length is known; else null. */
-export const heardFraction = (e: Episode): number | null =>
-  isHalfHeard(e) && e.progress!.durationMs ? Math.min(1, e.progress!.positionMs / e.progress!.durationMs) : null;
+/** How long an episode is in `lang`: what its file says, else what the player found when the person played it. */
+export const episodeLength = (e: Episode, lang: string | null): number | null => audioIn(e, lang).durationMs ?? e.progress?.durationMs ?? null;
+
+/** How far the person got, 0 to 1, while halfway and its length is known (in the language they heard it); else null. */
+export const heardFraction = (e: Episode): number | null => {
+  const length = isHalfHeard(e) ? (e.progress!.durationMs ?? episodeLength(e, e.progress!.lang)) : null;
+  return length ? Math.min(1, e.progress!.positionMs / length) : null;
+};
+
+/** A length in whole minutes, never 0: «10 min». */
+export const wholeMinutes = (ms: number): number => Math.max(1, Math.round(ms / 60_000));
 
 /** The episode «Seguir» resumes: the newest one left halfway, else the newest not heard. */
 export const episodeToResume = (p: Program): Episode | null => p.episodes.find(isHalfHeard) ?? p.episodes.find((e) => !e.progress?.heard) ?? null;
