@@ -10,7 +10,7 @@
 
 ## What the product lacks
 
-1. **An owner removes a member** from Personas. A `security definer` function `remove_member(target_org, target_user)`: owners only; never the last owner; the private conversations go with the membership ([chat-permissions.md](../ongoing/group-chat-per-agent.md), decision 4). Classified in `settings.ts` (rule 6): the main agent may propose it, an owner approves.
+1. **An owner removes a member** from Personas. A `security definer` function `remove_member(target_org, target_user)`: owners only; never the last owner; what they wrote stays, since each agent's chat is everyone's ([group-chat-per-agent.md](../ongoing/group-chat-per-agent.md)). Classified in `settings.ts` (rule 6): the main agent may propose it, an owner approves.
 2. **A person leaves** an organisation themselves, with the same last-owner guard.
 3. **Deleting your own account** (Apple requires it in the app for the store), which removes every membership first.
 4. **Sign-in that doesn't fork a person.** Show which method and address the account uses (in Ajustes), and let a signed-in person link another method (Supabase `linkIdentity`), so signing in with Google after the email code reaches the same account.

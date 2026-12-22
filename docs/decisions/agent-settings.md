@@ -8,7 +8,7 @@
 1. **Configuration only.** Code changes go through the developer agent, as pull requests.
 2. **Only the main agent**, Secretaría (`isMainAgent`: the role, `agents.is_main`). Other agents ask it.
 3. **Every change waits for an owner's «Aprobar».** Reading the settings needs no OK. Later, each kind of change can earn autonomy like any other kind of decision (the product plan's autonomy ladder).
-4. **The OK is asked where the person already is:** a card in the conversation when someone asked there; a decision in Hoy when the agent proposes on its own (not built yet: today the agent proposes only in chat).
+4. **The OK is asked where the person already is:** a card in the conversation when someone asked there; a decision in Hoy when the agent proposes on its own (decision 8).
 5. **Hard limits, never allowed even with an OK:**
    - connecting or disconnecting accounts, or touching keys;
    - changing owners or roles, or removing people;
@@ -32,3 +32,5 @@
 **A routine's turn proposes too** (decision 8): it reads a members-only view, gets no tool that needs a person, and its card has no requester (`requested_by` null), so it goes to the owners' Decisiones.
 
 **Seen on the beta (2026-12-22):** Dirección's reviews proposed four changes nobody had asked for (2026-12-14, 17 and 21) and an owner approved each from its card.
+
+**Not built:** settings tools for an agent on our runner (`runTools.ts` gives a run only its accounts' tools).

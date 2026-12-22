@@ -7,7 +7,7 @@
 
 ## Decisions (Jaime, 2026-11-23)
 
-1. **A member asks:** the card only says who can connect it («Lo conecta quien es propietario: Ana»). Next step, once Jaime sees it working: mark the connector in Conexiones for owners («Lo ha pedido Luis para Redes»), from `account_asks`; a push when notifications exist.
+1. **A member asks:** the card only says who can connect it («Lo conecta quien es propietario: Ana»). Next step, once Jaime sees it working: mark the connector in Conexiones for owners («Lo ha pedido Luis para Redes»), from `account_asks`; a push when notifications exist. *Not built: it is [asked-connector](../plans/ideas/asked-connector.md).*
 2. **Connected but not given to this agent:** an owner's «Darle acceso» on the card adds the provider to `agents.accounts` through `setAgentAccounts`, the same service function as the agent's tools page. The agent only asked; the owner presses.
 3. **No «Ahora no»** in v1: an open card simply stays.
 4. **Apps we can't connect:** «Pedirlo» on the card counts it with `requestConnector`; the card reads «Pedido» once the organisation's `connector_requests` has it.
@@ -26,4 +26,4 @@ Anthropic allows a subscription only through the unmodified Claude Code, whose o
 
 **Rejected:** a stdio MCP process, which needs its own channel back to the engine for approvals; requiring an API key for connectors, which leaves the cheapest way to pay with dead ones.
 
-**Seen on the beta:** Jaime connected Google, his bank, MyInvestor and Trade Republic from cards (2026-12-11 and 12), and the agent went on in the same second each time; on 2026-12-11 Dirección read his calendar on a Claude subscription.
+**Seen on the beta:** Jaime connected Google, his bank, MyInvestor and Trade Republic from cards (2026-12-11 and 12), and the agent went on in the same second each time; on 2026-12-11 Dirección read his calendar on a Claude subscription. A write with its «Aprobar» card on a subscription hasn't been seen on the beta.

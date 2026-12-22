@@ -7,6 +7,7 @@
 
 ## Decision
 
+- **Taking an answer back is each person's own**, while the agent doesn't have it. Whoever joins later sees every item still in the tray.
 - **The tray's file says it**: `cada_uno: true`. An item's answers are then `respuestas:`, a list signed by each person, instead of one `respuesta`. Without the flag nothing changes.
 - **Everyone who sees the tray sees the item until they answer it**, and each person's count is their own.
 - **The agent removes the item from the file** when it is done with it; Ghostaff never does.
