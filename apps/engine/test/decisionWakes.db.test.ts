@@ -107,6 +107,10 @@ describe.skipIf(!url || !key)('decisions to wake their agent, on Postgres', () =
     const { error } = await admin.from('agents').update({ reports_to: null, reports_to_agent: boss }).eq('id', agent);
     if (error) throw error;
     expect(await found()).toMatchObject({ helperChat: true });
+    // Answered in the record, nobody signs it: the boss goes on for the person it answers to.
+    const unsigned = await admin.from('decisions').update({ answered_by: null, answer_source: 'record' }).eq('id', inHelper);
+    if (unsigned.error) throw unsigned.error;
+    expect(await found()).toMatchObject({ answeredBy: null, askedBy: ana });
   });
 
   it('claims once: a second claim gets nothing, and it is no longer due', async () => {

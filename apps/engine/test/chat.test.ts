@@ -2929,7 +2929,7 @@ describe('waking an agent when a decision it asked is answered (decision-model.m
       s.chatDeps.chat.agent = async (id) => (id === REDES ? redes : agentOf(id));
       return { ...s, holder };
     };
-    const boss = fakeWakes([answered({ agentId: REDES, helperChat: true })]);
+    const boss = fakeWakes([answered({ agentId: REDES, helperChat: true, answeredBy: null })]);
     const a = withRedes();
     expect(await wakeAnswered(a.chatDeps, boss.store)).toBe(1);
     expect(lastTurn(a.asked[0])).toContain('«¿Pago la factura de Makro?»; respondida: Pagarla hoy, por Ana');

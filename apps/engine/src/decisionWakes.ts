@@ -26,7 +26,7 @@ export interface AnsweredDecision {
   brief: DecisionBrief;
   /** Who answered it from the app; null when it was answered in the record. */
   answeredBy: string | null;
-  /** The person whose message the agent was answering when it asked. */
+  /** The person whose message the agent was answering when it asked; in its helper's chat, the one it acts for: its chain's top. */
   askedBy: string | null;
 }
 
@@ -142,6 +142,8 @@ interface DueRow {
   origin: { thread_id: string; reply_to: string | null; thread: { owner: { reports_to_agent: string | null } | null } | null } | null;
 }
 
+const inHelperChat = (r: DueRow) => r.origin?.thread?.owner?.reports_to_agent === r.agent_id;
+
 /** Claims decisions in one statement: the ids this call claimed (none when another got there first). */
 async function claimDecisions(admin: SupabaseClient, ids: string[]): Promise<string[]> {
   if (!ids.length) return [];
@@ -182,14 +184,21 @@ export function supabaseWakeStore(admin: SupabaseClient): DecisionWakeStore {
         if (q.error) throw q.error;
         for (const m of q.data ?? []) if (m.author_user) askers.set(m.id, m.author_user);
       }
+      // A boss in its helper's chat was answering the helper, not a person: it acts for the person at its top (bossWakes.ts).
+      const tops = new Map<string, string | null>();
+      for (const boss of new Set(rows.filter(inHelperChat).map((r) => r.agent_id))) {
+        const top = await admin.rpc('agent_person', { target_agent: boss });
+        if (top.error) throw top.error;
+        tops.set(boss, (top.data as string | null) ?? null);
+      }
       return rows.map((r) => ({
         id: r.id,
         agentId: r.agent_id,
         threadId: r.origin!.thread_id,
-        helperChat: r.origin!.thread?.owner?.reports_to_agent === r.agent_id,
+        helperChat: inHelperChat(r),
         brief: briefOf(r),
         answeredBy: r.answered_by,
-        askedBy: r.origin!.reply_to ? (askers.get(r.origin!.reply_to) ?? null) : null,
+        askedBy: askers.get(r.origin!.reply_to ?? '') ?? (inHelperChat(r) ? tops.get(r.agent_id) : null) ?? null,
       }));
     },
     claim: (ids) => claimDecisions(admin, ids),
