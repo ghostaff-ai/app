@@ -1194,7 +1194,7 @@ describe('the organisation’s secrets in a run', () => {
         mandates: { of: async (ids: string[]) => (o.broken ? Promise.reject(new Error('no table')) : ids.map((decisionId) => ({ decisionId, agentId: DIRECCION, brief: o.brief === undefined ? 'Ordena los avisos.' : o.brief }))) },
       });
       if (o.level) t.chatDeps.chat.levelFor = async (id) => (id === DIRECCION ? o.level! : 'talk');
-      const due = { id: 'd1', agentId: LEGAL, threadId: THREAD, brief, yes: o.yes ?? true, answeredBy: o.answeredBy === undefined ? 'ana' : o.answeredBy, askedBy: 'ana' };
+      const due = { id: 'd1', agentId: LEGAL, threadId: THREAD, brief, yes: o.yes ?? true, answeredBy: o.answeredBy === undefined ? 'ana' : o.answeredBy, askedBy: 'ana', helperChat: false };
       expect(await wakeAnswered(t.chatDeps, { due: async () => [due], claim: async (ids: string[]) => ids })).toBe(1);
       expect(t.launched).toEqual([]);
       if (says) expect(told[0]).toContain(says);
