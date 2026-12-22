@@ -53,13 +53,14 @@ name: An owner plays a programme's episode in the full player, and it goes on pl
     visible:
       id: "full-player"
     timeout: 20000
-# Its sections, under the controls: one tapped jumps there.
+# Its sections, under the controls: one tapped jumps there. The audio is ten minutes long as a tap can take half a
+# minute on CI, waiting for a screen that moves while it plays; the time asked for is never the row's own «5:00».
 - extendedWaitUntil:
-    visible: "Ir a El envite, 0:20"
+    visible: "Ir a El envite, 5:00"
     timeout: 20000
-- tapOn: "Ir a El envite, 0:20"
+- tapOn: "Ir a El envite, 5:00"
 - extendedWaitUntil:
-    visible: "0:2[1-9]"
+    visible: "[5-8]:[0-5][1-9]"
     timeout: 10000
 - tapOn:
     id: "full-player-handle"
