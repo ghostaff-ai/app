@@ -4,6 +4,7 @@ import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-au
 import { type ReactNode, useEffect, useRef, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { clearPosition, loadPosition, savePosition } from '@/lib/audioPositions';
+import { keepPlace } from '@/lib/episodePlaces';
 import { voiceNoteLink } from '@/lib/hooks/useChat';
 import { claimPlayback, nextAudio, releasePlayback } from '@/lib/playback';
 import { supabase } from '@/lib/supabase';
@@ -163,7 +164,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const { time, duration } = now.current;
     const atEnd = heardNow || (duration > 0 && time >= duration - 0.5);
     if (t.episode) {
-      saveEpisodeProgress(supabase, t.episode.id, atEnd ? 0 : time * 1000, atEnd, t.episode.lang, status.duration > 0 ? status.duration * 1000 : null).catch((e: unknown) =>
+      const { id, lang } = t.episode;
+      const place = { positionMs: atEnd ? 0 : time * 1000, heard: atEnd, lang, durationMs: status.duration > 0 ? status.duration * 1000 : null };
+      keepPlace(id, place, () => saveEpisodeProgress(supabase, id, place.positionMs, place.heard, lang, place.durationMs)).catch((e: unknown) =>
         console.warn('[player] place not kept', e),
       );
       return;
