@@ -5,6 +5,9 @@
 // the four words are ever kept, never a sentence: a run can read its chat with people, and the whole team reads the
 // review.
 
+import { tellsNothing } from '@ghostaff/shared/services';
+import { withoutPing } from './ping';
+
 /** What a scheduled run's last message is when there is nothing to tell. */
 export const NOTHING_NEW = 'SIN NOVEDAD';
 
@@ -29,15 +32,22 @@ export const NOTHING_WHY_LINE =
     .join(', ') +
   `. Es lo único que puede acompañar a \`${NOTHING_NEW}\`. Nadie la lee en tu mensaje: sirve para que Dirección vea a quién le falta trabajo y por qué. Si hiciste algo, no la pongas.`;
 
-const TAG = /[`*]*<sin_trabajo>([\s\S]*?)<\/sin_trabajo>[`*]*/gi;
+/**
+ * The line it ends with: on a line of its own, perhaps after a label («Motivo:»), or right after `SIN NOVEDAD`; closed,
+ * or badly closed. The tag named inside a sentence is that sentence's, and stays.
+ */
+const TAG =
+  /(?:(?<=^|\n)[ \t]*(?:[^\n<:]{0,20}:[ \t]*)?|(?<=SIN NOVEDAD[`*.]*[ \t]+))[`*]*<sin_trabajo>(?:([^<]*)<\/?sin_trabajo>?|([a-z_ \t]*))[`*]*[ \t]*(?=\n|$)/gi;
 
 /** A run's last message without its `<sin_trabajo>`, and the reason in it: null with none, or with words that are none of the four. */
 export function takeNothingWhy(said: string): { text: string; why: NothingWhy | null } {
   const found = [...said.matchAll(TAG)].pop();
   if (!found) return { text: said, why: null };
-  const word = found[1]!.trim();
-  // With nothing else in the message, the agent had nothing to tell.
-  return { text: said.replace(TAG, '').trim() || NOTHING_NEW, why: Object.hasOwn(NOTHING_WHY, word) ? (word as NothingWhy) : null };
+  const word = (found[1] ?? found[2] ?? '').trim();
+  const text = said.replace(TAG, '').trim();
+  // With nothing else in the message but its ping level, the agent had nothing to tell.
+  const rest = withoutPing(text).trim();
+  return { text: !rest || tellsNothing(rest) ? NOTHING_NEW : text, why: Object.hasOwn(NOTHING_WHY, word) ? (word as NothingWhy) : null };
 }
 
 /** One run as the count needs it (agent_runs). */

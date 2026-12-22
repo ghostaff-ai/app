@@ -133,10 +133,17 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
       ids.push(id);
       expect(await jobs.finishRun(id, { state: 'done', summary: 'SIN NOVEDAD', noteworthy: false, decisionsOpened: 0, ...over })).toBe(true);
     };
+    const turn = async (on: boolean) => {
+      const { error } = await admin.from('organizations').update({ runs_between_answers: on }).eq('id', orgId);
+      if (error) throw error;
+    };
     try {
       for (const why of ['no_approved_work', 'no_approved_work', 'waiting_person'] as const) await ran(redes, { nothingWhy: why, pushedWork: true });
       await ran(redes, { nothingWhy: 'no_approved_work', pushedWork: true, pushedCode: true });
       for (let i = 0; i < 3; i++) await ran(cuentas, { nothingWhy: 'waiting_outside' });
+      // Only where it is on.
+      expect((await supabaseTeamStore(admin).report(orgId, new Date())).agents.find((a) => a.id === redes)!.withoutWork).toBeNull();
+      await turn(true);
       const r = await supabaseTeamStore(admin).report(orgId, new Date());
       // With its run of the week that gave no reason, five of its own.
       expect(r.agents.find((a) => a.id === redes)!.withoutWork).toEqual({
@@ -145,8 +152,8 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
       expect(JSON.stringify(r)).not.toContain('waiting_outside');
     } finally {
       await admin.from('agent_runs').delete().in('id', ids);
+      await turn(false);
     }
-    expect((await supabaseTeamStore(admin).report(orgId, new Date())).agents.find((a) => a.id === redes)!.withoutWork).toBeNull();
   });
 
   it('remembers what the reviews proposed and what became of it, not what someone asked for', async () => {

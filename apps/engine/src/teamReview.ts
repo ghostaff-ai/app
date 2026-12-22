@@ -639,7 +639,7 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
     async report(orgId, now, duty) {
       const weekAgo = new Date(now.getTime() - 7 * DAY_MS).toISOString();
       const dayAgo = now.getTime() - DAY_MS;
-      const [seen, agents, members, runs, decisions, accounts, proposals, strays, streaks, weeks, spend, outcomes, photos, keyList, asked] = await Promise.all([
+      const [seen, agents, members, runs, decisions, accounts, proposals, strays, streaks, weeks, spend, outcomes, photos, keyList, asked, org] = await Promise.all([
         admin.rpc('agents_every_member_sees', { target_org: orgId }).then((r) => new Set(((check(r) ?? []) as unknown[]).map(String))),
         admin.from('agents').select('id, name, slug, department, runner, is_main, schedule, reports_to, reports_to_agent').eq('org_id', orgId).order('created_at').then(check),
         admin.from('memberships').select('user_id, display_name').eq('org_id', orgId).then(check),
@@ -670,6 +670,7 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
           .order('created_at', { ascending: false })
           .limit(UNANSWERED_MAX * 3)
           .then(check),
+        admin.from('organizations').select('runs_between_answers').eq('id', orgId).single().then(check),
       ]);
       const strayRows = (strays ?? []) as Array<{ identity: string; slug: string | null; last_seen_at: string; times: number }>;
       // A stray imported since is no longer one: the accounts an agent row now names, in any organisation.
@@ -718,7 +719,7 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
             skippedWhy,
             daySkippedWhy: day.filter((r) => r.state === 'skipped').map((r) => r.skip_reason ?? 'unknown'),
             idle: !!a.schedule && firedBetween(a.schedule, new Date(weekAgo), now) && ran.length === 0,
-            withoutWork: withoutWork(mine),
+            withoutWork: org?.runs_between_answers === true ? withoutWork(mine) : null,
             decisionsWaiting: theirs.length,
             oldestWaitingDays: oldest,
             earned: earnedSteps(streaks, a.id, proposals),

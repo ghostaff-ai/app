@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { blockReason, onlyWhatRuns, type PushContext, readPushRules } from '../src/guard';
-import { accountRefused, agentEnv, isSecretEnv, claudeArgs, cloneArgs, crashText, credentialKey, credentialKeyOf, pushRules, decisionFiles, endingOf, engineClosedRun, fixDecisionsPrompt, newDecisions, ownNewDecisionFiles, tokenNearExpiry, noteworthy, passwdIds, readSpec, redact, resultOf, limitsOf } from '../src/lib';
+import { accountRefused, agentEnv, isSecretEnv, claudeArgs, cloneArgs, crashText, credentialKey, credentialKeyOf, pushRules, decisionFiles, endingOf, engineClosedRun, fixDecisionsPrompt, newDecisions, ownNewDecisionFiles, tokenNearExpiry, noteworthy, withNotes, passwdIds, readSpec, redact, resultOf, limitsOf } from '../src/lib';
 
 /** Root's proxy to Anthropic as Claude Code sees it: its URL and this run's placeholder. */
 const CLAUDE = { url: 'http://127.0.0.1:4000', placeholder: 'tok' };
@@ -256,6 +256,9 @@ describe('the end of a run', () => {
     expect(noteworthy('`SIN NOVEDAD`')).toBe(false);
     expect(noteworthy('**SIN NOVEDAD**\n')).toBe(false);
     expect(noteworthy('SIN NOVEDAD en Murcia, pero Valencia cambia.')).toBe(true);
+    expect(withNotes('SIN NOVEDAD\n<sin_trabajo>all_done</sin_trabajo>', ['El audio no salió.'])).toBe('El audio no salió.');
+    expect(withNotes('Hecho.', ['El audio no salió.'])).toBe('Hecho.\n\nEl audio no salió.');
+    expect(withNotes('SIN NOVEDAD', [])).toBe('SIN NOVEDAD');
     // With why it found nothing to do, still nothing to tell.
     expect(noteworthy('SIN NOVEDAD\n<sin_trabajo>no_approved_work</sin_trabajo>')).toBe(false);
     expect(noteworthy('Hay cinco planes sin aprobar.\n<sin_trabajo>no_approved_work</sin_trabajo>')).toBe(true);

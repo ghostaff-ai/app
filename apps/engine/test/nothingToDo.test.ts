@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type OwnRun, withoutWork } from '../src/nothingToDo';
+import { type OwnRun, takeNothingWhy, withoutWork } from '../src/nothingToDo';
 
 const run = (over: Partial<OwnRun> = {}): OwnRun => ({ origin: 'schedule', state: 'done', nothing_why: null, noteworthy: false, pushed_code: false, pushed_work: false, decisions_opened: 0, ...over });
 const short = (over: Partial<OwnRun> = {}) => run({ nothing_why: 'no_approved_work', ...over });
@@ -34,5 +34,28 @@ describe('an agent left without work', () => {
     expect(withoutWork([short({ origin: 'fill' }), short()])).not.toBeNull();
     expect(withoutWork(times(9, run()))).toBeNull();
     expect(withoutWork([])).toBeNull();
+  });
+});
+
+describe('the reason a run ends with', () => {
+  const quiet = (why: string | null) => ({ text: 'SIN NOVEDAD', why });
+  it.each([
+    ['SIN NOVEDAD\n<sin_trabajo>all_done</sin_trabajo>', quiet('all_done')],
+    ['SIN NOVEDAD <sin_trabajo>all_done</sin_trabajo>', quiet('all_done')],
+    ['SIN NOVEDAD\nMotivo: `<sin_trabajo>all_done</sin_trabajo>`', quiet('all_done')],
+    ['<sin_trabajo>all_done</sin_trabajo>\n<nivel>informa</nivel>', quiet('all_done')],
+    // Badly closed: never posted as it came.
+    ['SIN NOVEDAD\n<sin_trabajo>no_approved_work', quiet('no_approved_work')],
+    ['SIN NOVEDAD\n<sin_trabajo>no_approved_work</sin_trabajo', quiet('no_approved_work')],
+    ['SIN NOVEDAD\n<sin_trabajo>no_approved_work<sin_trabajo>', quiet('no_approved_work')],
+    ['SIN NOVEDAD\n<sin_trabajo>Ana dice que se va</sin_trabajo>', quiet(null)],
+  ])('leaves nothing to tell in %j', (said, out) => {
+    expect(takeNothingWhy(said)).toEqual(out);
+  });
+
+  it('takes only its own line, never news that names the tag', () => {
+    const news = 'He arreglado cómo se lee `<sin_trabajo>`.\n\nPR 900 abierto: falta tu sí.';
+    expect(takeNothingWhy(`${news}\n<sin_trabajo>waiting_person</sin_trabajo>`)).toEqual({ text: news, why: 'waiting_person' });
+    expect(takeNothingWhy(news)).toEqual({ text: news, why: null });
   });
 });

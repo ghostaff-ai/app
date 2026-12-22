@@ -417,12 +417,15 @@ export function accountRefused(lastLine: string): boolean {
   }
 }
 
+/** What the agent said, with what the runner has to add (an audio not sent, a record not pushed): its «SIN NOVEDAD» goes, as there is news now. */
+export const withNotes = (said: string | null, notes: string[]): string | null => (notes.length ? [noteworthy(said) ? said : null, ...notes].filter(Boolean).join('\n\n') : said);
+
 /**
  * Whether the agent has something to tell people: anything but `SIN NOVEDAD` (in backticks or bold, too), alone or with
  * why it found nothing to do, which the engine takes out (apps/engine/src/nothingToDo.ts).
  */
 export function noteworthy(text: string | null): boolean {
-  return text !== null && text.replace(/[`*]*<sin_trabajo>[\s\S]*?<\/sin_trabajo>[`*]*/gi, '').replace(/^[`*\s]+|[`*\s]+$/g, '') !== NOTHING_NEW;
+  return text !== null && text.replace(/[`*]*<sin_trabajo>[^<]*(<\/?sin_trabajo>?)?[`*]*/gi, '').replace(/^[`*\s]+|[`*\s]+$/g, '') !== NOTHING_NEW;
 }
 
 /**
