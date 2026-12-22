@@ -95,8 +95,8 @@ function setup(
     orgAgents: async () => [secretaria],
     org: async () => ({ name: 'Panadería', kind: 'company' as const, previewConnectors: [] }),
     memberNames: async () => ['Ana', 'Bea'],
-    recentMessages: async () => messages,
-    conversation: async () => ({ summary: null, messages }),
+    recentMessages: async (t) => messages.filter((m) => m.threadId === t),
+    conversation: async (t) => ({ summary: null, messages: messages.filter((m) => m.threadId === t) }),
     saveSummary: async () => true,
     searchMessages: async () => [],
     startReply: async () => {
@@ -120,6 +120,12 @@ function setup(
           createdAt: new Date(2026, 10, 23, 11, messages.length).toISOString(),
         });
       }
+    },
+    passToAgent: async (askedId, agentId, parts) => {
+      const from = messages.find((m) => m.id === askedId)!;
+      await chat.agentChat(agentId);
+      messages.push({ ...from, id: `passed-${askedId}`, threadId: CHAT, parts });
+      return `passed-${askedId}`;
     },
     deleteMessage: async () => {},
     touchThread: async () => {},
@@ -372,7 +378,7 @@ describe('POST /threads/:id/voice-notes (General, general-chat.md)', () => {
     expect(await (await transcribe(message.id)).json()).toEqual({ transcription: 'done', replied: true });
     const note = messages.find((m) => m.id === message.id)!;
     expect(note.parts.map((p) => p.type)).toEqual(['text', 'voice', 'text']);
-    expect(JSON.stringify(asked[0])).toMatch(/Ana \([^)]*\): @Secretaría/);
+    expect(JSON.stringify(asked[0])).toMatch(/Reenviado desde General, de Ana .*nota de voz: «@Secretaría/);
     expect(JSON.stringify(asked[0])).toContain('Llama mañana al proveedor de harina.');
   });
 

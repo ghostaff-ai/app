@@ -28,7 +28,7 @@ const toAgent = (r: Record<string, string>): ChatAgent => ({
   runner: r.runner as ChatAgent['runner'],
 });
 
-const RUN = 'id, org_id, agent_id, origin, state, thread_id, message_id, requested_by, nonce_hash, spec_fetched_at, connection_id, routine_id, transcript_path, brief, resumes, resume_at, resume_path';
+const RUN = 'id, org_id, agent_id, origin, state, thread_id, message_id, requested_by, asked_message, nonce_hash, spec_fetched_at, connection_id, routine_id, transcript_path, brief, resumes, resume_at, resume_path';
 const toRun = (r: Record<string, string | null>): RunRecord => ({
   id: r.id!,
   orgId: r.org_id!,
@@ -38,6 +38,7 @@ const toRun = (r: Record<string, string | null>): RunRecord => ({
   threadId: r.thread_id ?? null,
   messageId: r.message_id ?? null,
   requestedBy: r.requested_by ?? null,
+  askedMessage: r.asked_message ?? null,
   nonceHash: r.nonce_hash ?? null,
   specFetched: !!r.spec_fetched_at,
   connectionId: r.connection_id ?? null,
@@ -80,6 +81,7 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
           agent_id: x.agentId,
           origin: x.origin,
           requested_by: x.requestedBy,
+          asked_message: x.askedMessage ?? null,
           answered_by: x.answeredBy ?? null,
           thread_id: x.threadId,
           message_id: x.messageId,
@@ -127,7 +129,7 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
       const rows = check(
         await admin
           .from('agent_runs')
-          .select('id, org_id, agent_id, origin, state, thread_id, message_id, brief')
+          .select('id, org_id, agent_id, origin, state, thread_id, message_id, asked_message, brief')
           .eq('state', 'running')
           // A run paused at its subscription's limit did not die: the tick starts it again (runResume.ts).
           .is('resume_at', null)
@@ -142,6 +144,7 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
         state: r.state,
         threadId: r.thread_id,
         messageId: r.message_id,
+        askedMessage: r.asked_message,
         brief: r.brief,
       }));
     },
@@ -163,9 +166,11 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
       check(await admin.from('messages').update({ parts: [...parts, ...cards] }).eq('id', messageId));
       return true;
     },
-    async postInThread(threadId, agent, text, cards = [], asker = null) {
+    async postInThread(threadId, agent, text, cards = [], asker = null, asked = null) {
       const id = check(
-        asker
+        asked
+          ? await admin.rpc('post_in_thread_replying', { target_thread: threadId, target_agent: agent.id, body: text, asker, asked })
+          : asker
           ? await admin.rpc('post_in_thread_answering', { target_thread: threadId, target_agent: agent.id, body: text, asker })
           : await admin.rpc('post_in_thread', { target_thread: threadId, target_agent: agent.id, body: text }),
       ) as string;

@@ -406,6 +406,14 @@ export interface ChatMessage {
   retryAt?: string | null;
   /** An agent's reply someone stopped while it was written (stop_reply): «done», with the words it had. */
   stoppedAt?: string | null;
+  /**
+   * On General's short version of an agent's answer (general-chat.md, decision 8): the message passed on to the
+   * agent's chat, and the answer there it was made from last, once there is one.
+   */
+  shortOf?: string | null;
+  shortAnswer?: string | null;
+  /** How much an agent's message matters to people (agent_ping_levels.sql): `te_necesita` waits for someone. */
+  ping?: string | null;
   /** It came with another app's chat, not written here (chat-import.md): «telegram:<chat>:<message>». */
   importKey?: string | null;
   createdAt: string;
@@ -490,6 +498,16 @@ export type ForwardPart = Omit<QuotePart, 'type'> & { type: 'forward'; from: str
 
 export function isForwardPart(p: MessagePart): p is ForwardPart & MessagePart {
   return p.type === 'forward' && typeof (p as { messageId?: unknown }).messageId === 'string';
+}
+
+/**
+ * What was being said in General just before a mention passed on to an agent's chat (general-chat.md, decision 8), as
+ * the agent reads it. The app draws nothing for it: the people were there.
+ */
+export type SaidBeforePart = { type: 'said_before'; from: string; text: string };
+
+export function isSaidBeforePart(p: MessagePart): p is SaidBeforePart & MessagePart {
+  return p.type === 'said_before' && typeof (p as { text?: unknown }).text === 'string';
 }
 
 /** A person's reaction to a message: one each, as in WhatsApp. */

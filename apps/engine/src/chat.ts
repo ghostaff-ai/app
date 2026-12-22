@@ -17,7 +17,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AiFailure, type Effort, type FailureKind, failureKind, type ModelTurn } from '@ghostaff/harness';
-import { type AgentGhost, atLimit, type ChatMessage, interviewProgress, isDocumentPart, isForwardPart, isVoicePart, type Limits, MAIN_AGENT_NAME, messageText, type OrganizationKind, splitMentions, type TokenUsage } from '@ghostaff/shared';
+import { type AgentGhost, atLimit, type ChatMessage, type MessagePart, interviewProgress, isDocumentPart, isForwardPart, isVoicePart, type Limits, MAIN_AGENT_NAME, messageText, type OrganizationKind, splitMentions, type TokenUsage } from '@ghostaff/shared';
 import type { AccountAskPart, ActionPart, BlocksPart, DecisionPart, EditableField, GuidePart, KeyAskPart, QuickRepliesPart, SourcesPart, WayInPart } from '@ghostaff/shared';
 import { type ApiCredit, type CheckInKey, type StepItem, stepDetail, type TeamDuty, tookStep, WRITING_STEP } from '@ghostaff/shared';
 import { checkInLine } from './checkIns';
@@ -38,7 +38,8 @@ import { freeAt, whenText } from './runResume';
 import { BRING_TOOL, type Bring, broughtWithBrief, DEEP_TOOL, deepTools, delegationTools, RUNS_TOOL } from './delegation';
 import { agentJob, isMainAgent } from '@ghostaff/shared/services';
 import { NOTHING_NEW } from './runner';
-import { avisosLine, PING_LINE, type PromptAviso } from './ping';
+import { passedFromGeneral, passedParts } from './generalMentions';
+import { avisosLine, PING_LINE, type PromptAviso, SHORT_LINE } from './ping';
 import { CHAT_REPLY_SHAPE } from './replyShape';
 import { type LogoStore, logoAccess } from './orgLogos';
 import { type AsPerson, settingsTools, unaskedSettingsTools } from './settings';
@@ -177,6 +178,11 @@ export interface ChatStore extends ContextStore {
    * `replyTo`, the person's message it answers (the queue: waitingRuns).
    */
   startReply(thread: ChatThreadHead, agent: ChatAgent, steps: StepItem[], opts?: { routineId?: string; replyTo?: string }): Promise<string | null>;
+  /**
+   * Passes a mention in General on to the agent's chat as `parts`, with General's short message waiting for the
+   * answer (pass_to_agent, general-chat.md decision 8). Null when it was already passed on to that agent.
+   */
+  passToAgent(askedId: string, agentId: string, parts: MessagePart[]): Promise<string | null>;
   /** Removes a message: a routine's answer that had nothing to tell. */
   deleteMessage(id: string): Promise<void>;
   /**
@@ -1344,7 +1350,8 @@ async function orgReach(deps: ChatDeps, orgId: string) {
   const reachOf = async (
     who: ChatAgent,
     place?: Place,
-    asker?: { userId: string; accessToken?: string },
+    /** `askedId`: the message of theirs this turn answers, which a deep run it launches answers too. */
+    asker?: { userId: string; accessToken?: string; askedId?: string },
     thread?: ChatThreadHead,
     routine?: { id: string; messageId: string },
   ): Promise<{
@@ -1408,7 +1415,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
             agents,
             client: deps.asPerson(accessToken),
             canTalk: async (agentId) => (await deps.chat.levelFor(agentId, userId)) === 'talk',
-            launch: (agent, brief) => delegateRun(deps, jobs, thread, agent, userId, brief),
+            launch: (agent, brief) => delegateRun(deps, jobs, thread, agent, userId, brief, undefined, asker?.askedId),
             pending,
           }),
         );
@@ -1429,7 +1436,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     const ownDeep = !routine && !isMainAgent(who) && who.runner === 'ghostaff' && !!thread && !!deps.jobs && !!userId;
     if (ownDeep && thread && deps.jobs && userId) {
       const jobs = deps.jobs;
-      mine = mergeTools(mine, deepTools(who, (agent, brief) => delegateRun(deps, jobs, thread, agent, userId, brief)));
+      mine = mergeTools(mine, deepTools(who, (agent, brief) => delegateRun(deps, jobs, thread, agent, userId, brief, undefined, asker?.askedId)));
     }
     // Asking for an account or starting a guide is for the person the reply answers: none when it answers nobody.
     if (deps.asks && userId) mine = mergeTools(mine, askTools(org.previewConnectors));
@@ -1623,9 +1630,10 @@ export async function answerWaiting(
   thread: ChatThreadHead,
   caller?: { userId: string; accessToken?: string },
 ): Promise<{ replied: boolean }> {
-  // General has no agent of its own: only those @mentioned answer there (general-chat.md).
-  const agent = thread.agentId ? await deps.chat.agent(thread.agentId) : null;
-  if (thread.agentId && !agent) throw new Refusal(404, 'not_found', 'agent not found');
+  // General has no agent of its own: those @mentioned answer in their own chats (general-chat.md, decision 8).
+  if (!thread.agentId) return passMentions(deps, thread, caller);
+  const agent = await deps.chat.agent(thread.agentId);
+  if (!agent) throw new Refusal(404, 'not_found', 'agent not found');
 
   const { names, orgName, kind, agents, reachOf } = await orgReach(deps, thread.orgId);
   const canTalk = new Map<string, boolean>();
@@ -1638,7 +1646,7 @@ export async function answerWaiting(
     const messages = await deps.chat.recentMessages(thread.id, 40);
     // An empty chat is a new agent's first one: it introduces itself to whoever opened it.
     if (messages.length === 0) {
-      if (!caller || !agent) break;
+      if (!caller) break;
       // The main agent opens a new space with its interview (direccion-goes-after-you.md). Begun before its
       // first message exists: by the time the app sees one, the space has its interview and is not offered one.
       const opens = isMainAgent(agent) && !!deps.interviews && (await beginInterview(deps.interviews, thread.orgId, caller.userId));
@@ -1651,7 +1659,7 @@ export async function answerWaiting(
       continue;
     }
     const waiting = waitingRuns(messages);
-    if (round === 0 && waiting.length && agent && isMainAgent(agent) && deps.interviews && !thread.draftId) {
+    if (round === 0 && waiting.length && isMainAgent(agent) && deps.interviews && !thread.draftId) {
       // Someone wrote in Dirección's chat: the interview's morning nudges count again from none (interviewTurns.ts).
       await deps.interviews.resetNudges(thread.orgId).catch((e: unknown) => log.error('engine.chat.interview.update.failed', { error: nameOnly(e) }));
     }
@@ -1660,10 +1668,12 @@ export async function answerWaiting(
       const responders = whoAnswers(messages.slice(run.from, run.upTo + 1), agent, agents, names);
       if (responders.length === 0 || !(await talks(run.authorId))) continue;
       const asked = history[history.length - 1]!;
+      // Passed on from General, which shows a short version the agent writes.
+      const short = messages.slice(run.from, run.upTo + 1).some(passedFromGeneral);
       const token = caller && caller.userId === run.authorId ? caller.accessToken : undefined;
       for (const who of responders) {
         // An agent the asker may not talk to stays out of it.
-        if (who.id !== agent?.id && (await deps.chat.levelFor(who.id, run.authorId)) !== 'talk') continue;
+        if (who.id !== agent.id && (await deps.chat.levelFor(who.id, run.authorId)) !== 'talk') continue;
         const replyId = await deps.chat.startReply(thread, who, [READING], { replyTo: asked.id });
         if (!replyId) break rounds; // a reply is being written; what waits is answered once it ends
         if (who.runner === 'ordago_job' && deps.jobs) {
@@ -1673,8 +1683,8 @@ export async function answerWaiting(
           break rounds;
         }
         // Read now, so a second agent reads the first one's answer too; never what was written after the message it answers.
-        const mine = await reachOf(who, placeIn(thread, who, agent), { userId: run.authorId, accessToken: token }, thread);
-        const said = await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id, { files: mine.files, note: mine.note }), mine.tools, { threadId: thread.id, userId: run.authorId, askedId: asked.id }, undefined, {
+        const mine = await reachOf(who, placeIn(thread, who, agent), { userId: run.authorId, accessToken: token, askedId: asked.id }, thread);
+        const said = await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id, { files: mine.files, note: [mine.note, short && who.id === agent.id ? SHORT_LINE : null].filter(Boolean).join('\n\n') || null }), mine.tools, { threadId: thread.id, userId: run.authorId, askedId: asked.id }, undefined, {
           pauseAtLimit: true,
         });
         await summarizeIfLong(deps, thread, who);
@@ -1708,6 +1718,34 @@ export async function answerWaiting(
   return { replied };
 }
 
+/**
+ * General's mentions waiting for an answer: each is passed on to the chat of the agent it names, with what was being
+ * said and its files, and answered there as any message of its author's. General shows a short version, which the
+ * database writes from that answer. An agent its author may not talk to stays out of it.
+ */
+async function passMentions(deps: ChatDeps, thread: ChatThreadHead, caller?: { userId: string; accessToken?: string }): Promise<{ replied: boolean }> {
+  const [agents, names, messages] = await Promise.all([deps.chat.orgAgents(thread.orgId), deps.chat.memberNames(thread.orgId), deps.chat.recentMessages(thread.id, 40)]);
+  const called = new Set<string>();
+  for (const run of waitingRuns(messages)) {
+    const asked = messages[run.upTo]!;
+    const parts = passedParts(messages, run, thread.title);
+    for (const who of whoAnswers(messages.slice(run.from, run.upTo + 1), null, agents, names)) {
+      if ((await deps.chat.levelFor(who.id, run.authorId)) !== 'talk') continue;
+      // Already passed on by another request: that one answers it.
+      if (await deps.chat.passToAgent(asked.id, who.id, parts)) called.add(who.id);
+    }
+  }
+  const answers = await Promise.allSettled(
+    [...called].map(async (agentId) => {
+      const chat = await deps.chat.thread(await deps.chat.agentChat(agentId));
+      if (!chat) throw new Error('the agent has no chat');
+      return answerWaiting(deps, chat, caller);
+    }),
+  );
+  const failed = answers.find((a) => a.status === 'rejected');
+  if (failed) throw failed.reason;
+  return { replied: called.size > 0 };
+}
 
 /** What an agent waited for and now has: an account it asked for (accountAsks.ts) or a guide finished (guides.ts). */
 export interface Resumable {

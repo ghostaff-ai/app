@@ -2202,6 +2202,9 @@ interface MessageRow {
   step_items?: unknown;
   stopped_at?: string | null;
   import_key?: string | null;
+  short_of?: string | null;
+  short_answer?: string | null;
+  ping?: string | null;
   created_at: string;
 }
 
@@ -2224,11 +2227,14 @@ export function messageFromRow(r: MessageRow): ChatMessage {
     retryAt: r.retry_at ?? null,
     stoppedAt: r.stopped_at ?? null,
     importKey: r.import_key ?? null,
+    shortOf: r.short_of ?? null,
+    shortAnswer: r.short_answer ?? null,
+    ping: r.ping ?? null,
     createdAt: r.created_at,
   };
 }
 
-export const MESSAGE_COLUMNS = 'id, thread_id, author_kind, author_user, author_agent, author_name, parts, state, steps, step_items, routine_id, reply_to, edited_at, deleted_at, retry_at, stopped_at, import_key, created_at';
+export const MESSAGE_COLUMNS = 'id, thread_id, author_kind, author_user, author_agent, author_name, parts, state, steps, step_items, routine_id, reply_to, edited_at, deleted_at, retry_at, stopped_at, import_key, short_of, short_answer, ping, created_at';
 
 /** How many messages a chat opens with, and how many more it loads each time the person scrolls to its top. */
 export const CHAT_PAGE = 300;

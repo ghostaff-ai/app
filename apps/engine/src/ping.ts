@@ -33,7 +33,17 @@ export function avisosLine(avisos: readonly PromptAviso[] | null | undefined): s
   );
 }
 
-/** A text without its `<nivel>` or `<aviso>` lines, for where the database does not take them out (a run's summary in Equipo). */
+/**
+ * What an agent is told when General will show a short version of its answer (general-chat.md, decision 8). The
+ * database keeps that line beside the message and cuts it (20261222300000_general_short_answers.sql); without it,
+ * General shows the start of the answer.
+ */
+export const SHORT_LINE =
+  'Esto te lo han pedido en General, el chat de las personas del equipo, y contestas aquí, en tu chat. En General solo sale una versión corta de tu respuesta, ' +
+  'que lee todo el equipo: escríbela tú al final, en una línea aparte `<corto>…</corto>` (no sale en este mensaje). Una o dos frases, 160 caracteres como mucho, ' +
+  'sin saludos ni formato: qué has hecho o la respuesta, y si necesitas algo de alguien, qué.';
+
+/** A text without its `<nivel>`, `<aviso>` or `<corto>` lines, for where the database does not take them out (a run's summary in Equipo). */
 export function withoutPing(text: string): string {
-  return text.replace(/[`*]*<(nivel|aviso)>[^<]*(<\/(nivel|aviso)>)?[`*]*/gi, '').trim();
+  return text.replace(/[`*]*<(nivel|aviso|corto)>[^<]*(<\/(nivel|aviso|corto)>)?[`*]*/gi, '').trim();
 }

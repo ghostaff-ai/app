@@ -146,7 +146,7 @@ async function tellPaused(chat: ChatDeps, deps: JobDeps, agent: ChatAgent, run: 
     // A step is shown with «…» after it (StatusLine): without its final full stop.
     if (run.messageId) await chat.chat.updateReply(run.messageId, { steps: [step(said.replace(/\.$/, ''), 'paused')] });
     else if (!first) return;
-    else if (run.brief && run.threadId) await deps.jobs.postInThread(run.threadId, agent, said);
+    else if (run.brief && run.threadId) await deps.jobs.postInThread(run.threadId, agent, said, [], null, run.askedMessage ?? null);
     else if (free.weekly) await deps.jobs.postToAgentChat(agent, said);
   } catch (e) {
     log.error('engine.run.pause.notify.failed', { error: e });

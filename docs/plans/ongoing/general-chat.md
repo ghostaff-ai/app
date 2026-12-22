@@ -102,6 +102,8 @@ Trimming a finished message in General doesn't work: its cards (actions, account
 - **The length is enforced where the short version is made**, not asked of the agent only.
 - **The app** draws it small, and a tap opens the agent's chat at the answer; without access to the agent it opens nothing.
 
+Built (2026-12-22): `passMentions` and `generalMentions.ts` in the engine; `pass_to_agent`, `messages_tell_general` and `short_text` in `20261222300000_general_short_answers.sql`; `ShortAnswer.tsx` in the app. The agent writes the short version itself (`<corto>`, `SHORT_LINE` in `ping.ts`); the database cuts it at 200 characters, and takes the answer's first paragraph when there is none. A deep run keeps the message it was launched from (`agent_runs.asked_message`), so its report answers that one and not the asker's latest. It replaces decision 7's push: whoever asked is told once, by the answer in the agent's chat.
+
 ## Tasks
 
 ### PR 1: General ([ghostaff-ai/app#94](https://github.com/ghostaff-ai/app/pull/94), stacked on #84, 2026-11-26)

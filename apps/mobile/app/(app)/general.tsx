@@ -9,6 +9,7 @@ import { ChatDock } from '@/components/chat/ChatDock';
 import { ChatList } from '@/components/chat/ChatList';
 import { Composer } from '@/components/chat/Composer';
 import { MessageView } from '@/components/chat/Message';
+import { ShortAnswer } from '@/components/chat/ShortAnswer';
 import { FolderSimple, Icon, MagnifyingGlass } from '@/components/icons';
 import { Loading, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
@@ -32,8 +33,8 @@ import { usePalette } from '@/lib/theme';
 // organisation, where everyone in it talks to each other, mostly by voice
 // notes, as in a WhatsApp group. The mic is the main button; with only
 // «@Secretaría» in the box the note goes to her. Agents stay out unless a
-// message @mentions one the writer may talk to; then it answers here, for
-// everyone to read. Transcripts are folded: the audio is the message.
+// message @mentions one the writer may talk to; then it answers in its own
+// chat, and here goes a line or two of it (ShortAnswer). Transcripts are folded: the audio is the message.
 
 export default function General() {
   const { session } = useAuth();
@@ -182,7 +183,7 @@ export default function General() {
               <View className="flex-1 items-center justify-center px-8">
                 <Text className="font-display text-title2 text-ink">Habla con tu equipo</Text>
                 <Text className="mt-2 text-center text-base text-muted">
-                  Mándale un audio a quien está en {active?.name ?? 'la empresa'}. Los agentes no contestan aquí, salvo que los menciones con @, pero cada día leen lo que habláis.
+                  Mándale un audio a quien está en {active?.name ?? 'la empresa'}. Si mencionas a un agente con @, aquí deja una respuesta corta y el resto está en su chat. Cada día leen lo que habláis.
                 </Text>
               </View>
             ) : (
@@ -192,10 +193,16 @@ export default function General() {
                 me={me}
                 openedAt={openedAt}
                 readByAll={readByAll}
-                extraData={[cardState, reactions, stop]}
+                extraData={[cardState, reactions, stop, levels]}
                 jumpRef={jump}
                 onReachStart={loadOlder}
-                renderMessage={(row, ticks) => (
+                renderMessage={(row, ticks) => row.message.shortOf ? (
+                  <ShortAnswer
+                    message={row.message}
+                    ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
+                    canOpen={!!row.message.authorAgentId && (levels[row.message.authorAgentId] ?? 'none') !== 'none'}
+                  />
+                ) : (
                   <MessageView
                     message={row.message}
                     mine={row.message.authorKind === 'person' && row.message.authorUserId === me}

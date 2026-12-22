@@ -123,6 +123,7 @@ function setup(
     updateReply: async (id, patch) => {
       updates.push({ id, ...patch });
     },
+    passToAgent: async () => null,
     deleteMessage: async (id) => {
       deleted.push(id);
     },

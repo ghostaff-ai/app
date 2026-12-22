@@ -181,6 +181,9 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
       if (error) throw error;
       return data.id as string;
     },
+    async passToAgent(askedId, agentId, parts) {
+      return check(await admin.rpc('pass_to_agent', { asked: askedId, target_agent: agentId, passed: parts })) as string | null;
+    },
     async updateReply(id, patch) {
       const row: Record<string, unknown> = {};
       if (patch.text !== undefined) row.parts = [...text(patch.text), ...(patch.cards ?? [])];

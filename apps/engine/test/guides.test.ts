@@ -227,6 +227,7 @@ function setup(
     aiAccounts: async () => (opts.noAccount ? [] : [{ id: 'key-1', provider: 'anthropic' }]),
     recordAiUse: async () => {},
     proposeAction: async () => 'action-1',
+    passToAgent: async () => null,
     deleteMessage: async () => {},
   };
   let write: Writer =
