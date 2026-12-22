@@ -42,6 +42,12 @@ describe('what is passed on to an agent mentioned in General', () => {
     expect(filesOf(pass([older, m([doc('nueva.pdf'), { type: 'text', text: '@Finanzas toma' }])]))).toEqual(['nueva.pdf']);
   });
 
+  it('says which file the mention answers', () => {
+    const quoted = m([doc('citada.pdf')]);
+    const quote = { type: 'quote', messageId: quoted.id, authorName: 'Ana', kind: 'text', text: '', about: { type: 'document', name: 'citada.pdf', path: 'o/t/m/citada.pdf' } };
+    expect(bodyOf(m(pass([quoted, m([quote, { type: 'text', text: '@Finanzas esta' }])])))).toContain('[En respuesta a Ana: [archivo citada.pdf');
+  });
+
   it('leaves out what was deleted or said more than a day before, and reads as no line when nothing was said', () => {
     const old = m([doc('vieja.pdf')], { createdAt: '2026-12-01T10:00:00Z' });
     const gone = m([doc('borrada.pdf')], { deletedAt: '2026-12-22T10:00:00Z' });

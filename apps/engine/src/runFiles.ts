@@ -3,8 +3,9 @@
 // (Finanzas, 2026-12-22). The spec names them, and our runner fetches each into ~/adjuntos/ before Claude Code
 // starts, with the run's nonce, from the engine: only the files of that run's own conversation.
 
-import { type ChatMessage, isDocumentPart } from '@ghostaff/shared';
+import type { ChatMessage } from '@ghostaff/shared';
 import type { ChatDeps } from './chat';
+import { filesBrought } from './context';
 import { MAX_FILE_BYTES } from './files';
 import type { JobDeps, RunRecord } from './jobs';
 import { Refusal } from './connections';
@@ -35,8 +36,8 @@ export function runFiles(messages: ChatMessage[], orgId: string): RunFile[] {
   const found = new Map<string, Omit<RunFile, 'name'>>();
   for (const m of messages) {
     if (m.deletedAt) continue;
-    for (const p of m.parts.filter(isDocumentPart)) {
-      if (!p.path.startsWith(`${orgId}/`) || p.size > MAX_FILE_BYTES) continue;
+    for (const p of filesBrought(m.parts)) {
+      if (!p.path.startsWith(`${orgId}/`) || (p.size ?? 0) > MAX_FILE_BYTES) continue;
       found.set(p.path, { path: p.path, title: p.name, from: m.authorName });
     }
   }
