@@ -29,10 +29,11 @@ let mockPrograms: Program[] = [];
 const episode = (id: string, heard: boolean | null): Episode => ({
   id,
   programId: 'p1',
+  number: 1,
   title: id,
   publishedOn: '2026-12-14',
   summary: 'Resumen.',
-  audios: [{ lang: 'es', path: `o/t/${id}.mp3`, mediaType: 'audio/mpeg' }],
+  audios: [{ lang: 'es', path: `o/t/${id}.mp3`, mediaType: 'audio/mpeg', sections: [] }],
   scriptPath: null,
   decisionRecordId: null,
   progress: heard === null ? null : { positionMs: 0, heard, lang: 'es', durationMs: null },

@@ -128,6 +128,11 @@ export const player = {
     else if (track ?? state.track) void need().play(track ?? state.track!);
   },
   seek: (seconds: number) => need().seek(seconds),
+  /** To a section's start, playing on from there. */
+  jump: (seconds: number) => {
+    need().seek(seconds);
+    if (!state.playing && state.load === 'ready' && state.track) void need().play(state.track);
+  },
   skip: (delta: number) => need().seek(state.at + delta),
   nextRate: () => need().setRate(SPEEDS[(SPEEDS.indexOf(state.rate as (typeof SPEEDS)[number]) + 1) % SPEEDS.length] ?? 1),
   /** Stops it and takes the bar away, keeping its place. */

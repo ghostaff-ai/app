@@ -1,4 +1,4 @@
-import { type Episode, heardFraction, isHalfHeard, isNewEpisode, type Program } from '@ghostaff/shared';
+import { type Episode, heardFraction, isHalfHeard, isNewEpisode, numberedTitle, type Program } from '@ghostaff/shared';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -20,7 +20,7 @@ import { KeyboardScroll } from '@/components/KeyboardScroll';
 // its cover with its name and description beside it (Álvaro, 2026-12-19), and the episodes newest first,
 // with the language as a filter beside «Episodios» when they come in more than one (Álvaro, 2026-12-19).
 // An episode tapped starts playing and raises the full player from the bottom; the one already playing just
-// raises it. Each episode: its title, under it a dot while new, a line of how far you got while halfway or «Escuchado»
+// raises it. Each episode: its number and title, under it a dot while new, a line of how far you got while halfway or «Escuchado»
 // once heard, and its day at the far right. An episode plays in the app's one player, on top. Who may talk
 // to its agent may rename it and delete an episode (decision 6), from the three dots at the top; the agent
 // never deletes one.
@@ -200,7 +200,7 @@ function EpisodeRow({ episode: e, onPlay, onDelete }: { episode: Episode; onPlay
       <View className="flex-row items-center gap-1">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${playing ? 'Abrir' : 'Escuchar'} «${e.title}», ${shortDate(e.publishedOn)}${spoken ? `, ${spoken}` : ''}`}
+          accessibilityLabel={`${playing ? 'Abrir' : 'Escuchar'} «${numberedTitle(e)}», ${shortDate(e.publishedOn)}${spoken ? `, ${spoken}` : ''}`}
           onPress={playing ? openFullPlayer : onPlay}
           className="flex-1 flex-row items-center gap-3.5 active:opacity-70"
         >
@@ -209,7 +209,7 @@ function EpisodeRow({ episode: e, onPlay, onDelete }: { episode: Episode; onPlay
           </View>
           <View className="flex-1">
             <Text className={`text-[15px] font-semibold ${state === 'heard' ? 'text-muted' : 'text-ink'}`} numberOfLines={2}>
-              {e.title}
+              {numberedTitle(e)}
             </Text>
             {/* Where you are in it, on the left under its title; nothing while untouched. */}
             {state === 'new' || state === 'heard' || state === 'half' || (state === 'playing' && fraction !== null) ? (
@@ -249,7 +249,7 @@ function EpisodeRow({ episode: e, onPlay, onDelete }: { episode: Episode; onPlay
           <Pressable
             testID={`episode-delete-${e.publishedOn}`}
             accessibilityRole="button"
-            accessibilityLabel={`Borrar «${e.title}»`}
+            accessibilityLabel={`Borrar «${numberedTitle(e)}»`}
             onPress={() => setAsking(true)}
             hitSlop={6}
             className="min-h-11 min-w-11 items-center justify-center active:opacity-60"

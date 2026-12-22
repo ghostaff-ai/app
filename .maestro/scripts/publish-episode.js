@@ -1,6 +1,6 @@
 // An episode of a programme, published as the engine does when an agent leaves one (escuchar.md; apps/engine/src/episodes.ts),
 // for escuchar.yaml (FILE is relative to this script). No engine runs in e2e, so this does its two steps: the audio goes into the main agent's chat folder of the
-// «voice-notes» bucket (a short silence, fixtures/silence.mp3), then publish_episode makes the programme with that episode.
+// «voice-notes» bucket (ten minutes of silence, fixtures/silence.mp3), then publish_episode makes the programme with that episode.
 // Straight into the local Supabase of the company COMPANY, with its service-role key. Sets output.programId for the flow's
 // link. Runs on the host, in Maestro's JavaScript.
 const base = SUPABASE_URL || 'http://127.0.0.1:54321';
@@ -37,6 +37,6 @@ const published = rpc('publish_episode', {
   episode_title: TITLE,
   episode_date: new Date().toISOString().slice(0, 10),
   episode_summary: 'Lo que pasó esta semana, en dos minutos.',
-  episode_audios: [{ lang: 'es', path: path, mediaType: 'audio/mpeg' }],
+  episode_audios: [{ lang: 'es', path: path, mediaType: 'audio/mpeg', sections: [{ name: 'La mesa', topic: 'Menos torneos', startMs: 0 }, { name: 'El envite', topic: null, startMs: 300000 }] }],
 });
 output.programId = published.programId;

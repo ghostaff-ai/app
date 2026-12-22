@@ -72,10 +72,11 @@ jest.mock('@/lib/layout', () => ({ ...jest.requireActual('@/lib/layout'), useIsD
 const episode = (id: string, day: string, progress: EpisodeProgress | null): Episode => ({
   id,
   programId: 'p1',
+  number: Number(id.slice(1)),
   title: `Episodio ${id}`,
   publishedOn: day,
   summary: 'x',
-  audios: [{ lang: 'es', path: `o/t/${id}.mp3`, mediaType: 'audio/mpeg' }],
+  audios: [{ lang: 'es', path: `o/t/${id}.mp3`, mediaType: 'audio/mpeg', sections: [] }],
   scriptPath: null,
   decisionRecordId: null,
   progress,
@@ -110,28 +111,28 @@ beforeEach(async () => {
 
 describe('how far each episode got, with its page open under the player', () => {
   it('says «Escuchado» once an episode is heard to the end, not where it was left before', async () => {
-    await fireEvent.press(screen.getByLabelText('Escuchar «Episodio e1», 30 nov, a medias'));
+    await fireEvent.press(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, a medias'));
     await act(async () => mockAudio.set({ playing: false, currentTime: 1000, didJustFinish: true }));
-    expect(screen.getByLabelText('Escuchar «Episodio e1», 30 nov, escuchado')).toBeTruthy();
+    expect(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, escuchado')).toBeTruthy();
     // Played again, it starts over, not from the old place.
     await act(async () => player.close());
-    await fireEvent.press(screen.getByLabelText('Escuchar «Episodio e1», 30 nov, escuchado'));
+    await fireEvent.press(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, escuchado'));
     expect(mockAudio.status.currentTime).toBe(0);
   });
 
   it('keeps an episode’s line where it was left when another one starts', async () => {
-    await fireEvent.press(screen.getByLabelText('Escuchar «Episodio e1», 30 nov, a medias'));
+    await fireEvent.press(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, a medias'));
     await act(async () => mockAudio.set({ currentTime: 700 }));
-    await fireEvent.press(screen.getByLabelText('Escuchar «Episodio e2», 7 dic, nuevo'));
+    await fireEvent.press(screen.getByLabelText('Escuchar «2. Episodio e2», 7 dic, nuevo'));
     await act(async () => mockAudio.set({ playing: false }));
-    expect(screen.getByLabelText('Escuchar «Episodio e1», 30 nov, a medias')).toBeTruthy();
+    expect(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, a medias')).toBeTruthy();
     expect(fill()).toBe('70%');
   });
 
   it('is not undone by a read made before its save arrived, and takes the database’s word after', async () => {
     let saved: (v: unknown) => void = () => {};
     mockSave.mockImplementation(() => new Promise((r) => (saved = r)));
-    await fireEvent.press(screen.getByLabelText('Escuchar «Episodio e1», 30 nov, a medias'));
+    await fireEvent.press(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, a medias'));
     await act(async () => mockAudio.set({ currentTime: 700 }));
     await act(async () => player.close());
     await act(async () => mockFocus());
