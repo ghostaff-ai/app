@@ -45,23 +45,20 @@ export function DecisionInChat({ part, writing, onWords }: { part: DecisionPart;
   const { active } = useActiveOrg();
   const c = usePalette();
   const card = useRef<ComponentRef<typeof View>>(null);
-  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const open = () => zoomFrom(card.current, () => router.push({ pathname: '/decision/[id]', params: { id: part.decisionId, zoom: '1' } }));
 
-  const run = async (key: string, f: () => Promise<void>) => {
-    setBusy(key);
+  // The card turns at once (useDecision); refused, it turns back and says why here.
+  const run = async (f: () => Promise<void>) => {
     setError(null);
     try {
       await f();
       success();
     } catch (e) {
       setError(describeError(e).text);
-    } finally {
-      setBusy(null);
     }
   };
-  const choose = (x: Choice) => run(keyOf(x), () => answer(x.option ? { option: x.option } : { answer: x.answer }));
+  const choose = (x: Choice) => run(() => answer(x.option ? { option: x.option } : { answer: x.answer }));
 
   const me = active?.displayName ?? null;
   const question = decision?.question ?? part.question;
@@ -93,11 +90,10 @@ export function DecisionInChat({ part, writing, onWords }: { part: DecisionPart;
             <Pressable
               testID="chat-decision-undo"
               accessibilityRole="button"
-              accessibilityState={{ busy: !!busy }}
-              onPress={busy ? undefined : () => void run('undo', takeBack)}
+              onPress={() => void run(takeBack)}
               className="min-h-11 min-w-11 items-center justify-center px-3.5 active:opacity-60"
             >
-              {busy ? <ActivityIndicator size="small" color={c.muted} /> : <Text className="text-[15px] font-semibold text-chat-accent">Deshacer</Text>}
+              <Text className="text-[15px] font-semibold text-chat-accent">Deshacer</Text>
             </Pressable>
           ) : null}
         </View>
@@ -144,10 +140,10 @@ export function DecisionInChat({ part, writing, onWords }: { part: DecisionPart;
       ) : (
         <View className="mt-3 gap-2">
           {column.map((x) => (
-            <Answer key={keyOf(x)} choice={x} busy={busy === keyOf(x)} disabled={!!busy} onPress={() => void choose(x)} />
+            <Answer key={keyOf(x)} choice={x} onPress={() => void choose(x)} />
           ))}
           {onWords ? (
-            <Pressable testID="chat-decision-words" accessibilityRole="button" onPress={busy ? undefined : () => onWords(decision)} className="-mb-2 min-h-11 items-center justify-center active:opacity-60">
+            <Pressable testID="chat-decision-words" accessibilityRole="button" onPress={() => onWords(decision)} className="-mb-2 min-h-11 items-center justify-center active:opacity-60">
               <Text className="text-[15px] font-semibold text-muted">Responder con mis palabras</Text>
             </Pressable>
           ) : null}
@@ -161,17 +157,15 @@ export function DecisionInChat({ part, writing, onWords }: { part: DecisionPart;
 const keyOf = (c: Choice) => c.option ?? c.answer;
 
 /** One answer: its words and, under them, what happens with it. The agent's pick is the bright one. */
-function Answer({ choice, busy, disabled, onPress }: { choice: Choice; busy: boolean; disabled: boolean; onPress: () => void }) {
-  const c = usePalette();
+function Answer({ choice, onPress }: { choice: Choice; onPress: () => void }) {
   return (
     <Pressable
       testID={`chat-choice-${keyOf(choice)}`}
       accessibilityRole="button"
       accessibilityLabel={choice.if ? `${choice.label}. ${choice.if}` : choice.label}
       accessibilityHint={choice.pick ? 'Es lo que te recomienda' : undefined}
-      accessibilityState={{ disabled, busy }}
-      onPress={disabled ? undefined : onPress}
-      className={`min-h-[52px] flex-row items-center rounded-2xl px-4 py-2.5 ${choice.pick ? 'bg-accent' : 'border border-line bg-card'} ${disabled && !busy ? 'opacity-40' : 'active:opacity-70'}`}
+      onPress={onPress}
+      className={`min-h-[52px] flex-row items-center rounded-2xl px-4 py-2.5 active:opacity-70 ${choice.pick ? 'bg-accent' : 'border border-line bg-card'}`}
     >
       <View className="flex-1">
         <Text className={`text-base font-semibold leading-[21px] ${choice.pick ? 'text-on-accent' : 'text-ink'}`}>{choice.label}</Text>
@@ -181,7 +175,6 @@ function Answer({ choice, busy, disabled, onPress }: { choice: Choice; busy: boo
           </Text>
         ) : null}
       </View>
-      {busy ? <ActivityIndicator size="small" color={choice.pick ? c.onAccent : c.ink} /> : null}
     </Pressable>
   );
 }
