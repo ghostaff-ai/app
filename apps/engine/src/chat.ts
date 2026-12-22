@@ -21,7 +21,7 @@ import { type AgentGhost, atLimit, type ChatMessage, type MessagePart, interview
 import type { AccountAskPart, ActionPart, BlocksPart, DecisionPart, EditableField, GuidePart, KeyAskPart, QuickRepliesPart, SourcesPart, WayInPart } from '@ghostaff/shared';
 import { type ApiCredit, type CheckInKey, type StepItem, stepDetail, type TeamDuty, tookStep, WRITING_STEP } from '@ghostaff/shared';
 import { checkInLine } from './checkIns';
-import { type AgentHealth, checkProposal, dutyLine, type TeamReport, type TeamStore, unearnedRaise } from './teamReview';
+import { type AgentHealth, checkProposal, dutyLine, NO_AGAIN_DAYS, type TeamReport, type TeamStore, unearnedRaise } from './teamReview';
 import { wayTools, type WaysInStore, WAYS_LINE } from './waysIn';
 import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, openAsked, proposeDecision, WITHDRAW_TOOL, withdrawDecision } from './decisionAsks';
 import { ASK_TOOL, askResumable, type AskStore, askTools, proposeAsk } from './accountAsks';
@@ -1061,7 +1061,7 @@ async function writeReply(
     };
     let p: WorkProposal;
     try {
-      p = await workProposal(d.record, { ...ctx, inForce: await d.mandates.rules(agent.orgId) }, input);
+      p = await workProposal(d.record, { ...ctx, inForce: await d.mandates.rules(agent.orgId), asked: await d.mandates.asked(agent.orgId, new Date(now() - NO_AGAIN_DAYS * 86_400_000)) }, input);
     } catch (e) {
       return refuse(`No se puede proponer: ${e instanceof Error ? e.message : 'no he podido leer el registro.'}`);
     }
@@ -1072,7 +1072,7 @@ async function writeReply(
       const opened = await openAsked(d.opener, at, p.decision);
       if (!opened) return refuse('Esta organización todavía no tiene registro donde guardar decisiones: cuéntalo en tu mensaje.');
       const kept = await d.mandates
-        .keep({ decisionId: opened.decisionId, agentId: p.agentId, rule: p.kind === 'rule' ? p.rule : null, brief: p.kind === 'work' ? p.brief : null })
+        .keep({ decisionId: opened.decisionId, agentId: p.agentId, ...(p.kind === 'rule' ? { rule: p.rule } : { brief: p.brief, from: p.from }) })
         .catch((e: unknown) => {
           log.error('engine.chat.mandate.keep.failed', { error: nameOnly(e) });
           return false;

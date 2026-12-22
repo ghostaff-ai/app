@@ -48,7 +48,7 @@ import { COMPANY_MEMORY_FILES, COMPANY_STORE, type MemoryPlace, readOwnMemory, r
 import { creditSpareOf, type NoSpare, SPARE, type SpareStore, spareOf } from './spareCredit';
 import { looksForWork, NOTHING_NEW, NOTHING_WHY_LINE } from './nothingToDo';
 import { autonomyLines, readLevels, resumedAutonomyLines } from './autonomy';
-import { readRules, resumedRuleLines, ruleLines } from './workProposals';
+import { type MandateStore, readRules, resumedRuleLines, ruleLines } from './workProposals';
 import { decisionLine } from './decisionAsks';
 import type { AnsweredInRecord, RunWakeStore } from './decisionWakes';
 import { EVENT_RUNS_PER_DAY, type EventWakeStore, eventsBrief, type WaitingEvent } from './outsideEvents';
@@ -978,6 +978,59 @@ export async function startAnswered(chat: ChatDeps, deps: JobDeps, store: RunWak
       }
       const agent = await chat.chat.agent(agentId).catch(() => null);
       if (agent) await failRun(chat, deps, { id: runId, messageId: null, threadId: null }, agent, NOT_STARTED);
+    }
+  }
+  return started;
+}
+
+/**
+ * On the tick: the work the weekly review proposed for an agent and a person approved (workProposals.ts), one piece per
+ * agent, as who approved it and only while they may talk to it; it tells in its own chat. While another of its runs is
+ * going, its CI holds it, or the organisation cannot run it now, it waits, and the answer that approved it stops counting
+ * after two weeks (approved_agent_work).
+ */
+export async function startApproved(chat: ChatDeps, deps: JobDeps, store: MandateStore): Promise<number> {
+  const runner = deps.runner;
+  if (!runner) return 0;
+  let started = 0;
+  const tried = new Set<string>();
+  for (const w of await store.approved()) {
+    if (tried.has(w.agentId)) continue;
+    const about = { agentId: w.agentId, decisionId: w.decisionId };
+    const giveBack = () => store.release(w.decisionId).catch((err: unknown) => log.error('engine.run.approved.release.failed', { ...about, error: err }));
+    let claimed = false;
+    let threadId: string | null = null;
+    try {
+      const a = await runner.store.runnerAgent(w.agentId);
+      const agent = a ? await chat.chat.agent(a.id) : null;
+      const held =
+        !a || !agent
+          ? 'not an agent on our runner'
+          : (await chat.chat.levelFor(a.id, w.approvedBy)) !== 'talk'
+            ? 'who approved it may not talk to it'
+            : (await runner.store.runningSince(a.id))
+              ? 'another run'
+              : ((await ciHold(runner, a)) ?? ((await preflight(chat, runner, a)) ? 'the organisation cannot run it now' : null));
+      if (held || !a) {
+        // One that may not be handed over never holds back the next one's.
+        if (held !== 'who approved it may not talk to it') tried.add(w.agentId);
+        log.info('engine.run.approved.held', { ...about, reason: held });
+        continue;
+      }
+      tried.add(w.agentId);
+      threadId = await chat.chat.agentChat(a.id);
+      claimed = await store.claim(w.decisionId);
+      if (!claimed) continue;
+      await launch({ ...deps, runner }, a, { origin: 'person', requestedBy: w.approvedBy, threadId, messageId: null, brief: w.brief });
+      log.info('engine.run.approved.started', about);
+      started += 1;
+    } catch (e) {
+      const runId = (e as { runId?: string }).runId;
+      if (!(e instanceof RunBusy)) log.error('engine.run.approved.start.failed', { ...about, error: e });
+      // No run row: nobody was told, so it waits for a later tick. A job that would not start is said in its chat.
+      if (claimed && !runId) await giveBack();
+      const agent = runId ? await chat.chat.agent(w.agentId).catch(() => null) : null;
+      if (runId && agent) await failRun(chat, deps, { id: runId, messageId: null, threadId, brief: w.brief }, agent, NOT_STARTED);
     }
   }
   return started;

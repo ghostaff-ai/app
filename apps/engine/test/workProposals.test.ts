@@ -20,6 +20,7 @@ const ctx: WorkContext = {
     { id: 'seo', name: 'SEO', slug: 'seo', starved: false },
   ],
   inForce: [],
+  asked: [],
 };
 const one = { fichero: 'agentes/desarrollo/README.md', cita: 'El aviso de ventas llega dos veces los lunes' };
 const two = { fichero: 'agentes/desarrollo/README.md', cita: 'El buscador pierde las tildes al escribir' };
@@ -55,7 +56,8 @@ describe('what the weekly review may propose for an agent without work', () => {
     ['a rule outside the list', { ...rule, regla: 'gastar' }, /Ninguna otra/],
     ['a rule named as something every object has', { ...rule, regla: 'constructor' }, /Ninguna otra/],
     ['a rule that frees one thing', { ...rule, libera: [rule.libera[0]] }, /2 cosas/],
-    ['a rule that frees the same thing twice', { ...rule, libera: [rule.libera[0], { ...rule.libera[0], que: 'Otra' }] }, /2 cosas/],
+    ['a rule that frees the same thing twice', { ...rule, libera: [rule.libera[0], { ...rule.libera[0], que: 'Otra' }] }, /dos citas de lo mismo/],
+    ['... or two pieces of one sentence', { ...rule, libera: [rule.libera[0], { ...rule.libera[0], que: 'Otra', cita: 'llega dos veces los lunes' }] }, /dos citas de lo mismo/],
     ['an agent that has work', { ...work, agente: 'seo' }, /no está en left_without_work/],
     ['an agent the review did not read', { ...work, agente: 'legal' }, /agente de tu informe/],
     ['a quote that is not in the file', { ...work, cita: 'El aviso de compras llega dos veces' }, /no está en/],
@@ -66,6 +68,13 @@ describe('what the weekly review may propose for an agent without work', () => {
     ['nothing', null, /agente de tu informe/],
   ])('refuses %s', async (_n, input, why) => {
     await expect(workProposal(record, ctx, input)).rejects.toThrow(why);
+  });
+
+  it('refuses work already asked about, whatever its words, and not another agent\'s nor another line', async () => {
+    const asked = (o: Partial<{ agentId: string; quote: string }> = {}) => ({ ...ctx, asked: [{ agentId: 'dev', path: one.fichero, quote: 'El aviso de ventas llega dos veces', ...o }] });
+    await expect(workProposal(record, asked(), { ...work, titulo: 'Corregir los avisos dobles' })).rejects.toThrow(/ya se lo has propuesto/);
+    await expect(workProposal(record, asked({ agentId: 'seo' }), work)).resolves.toBeTruthy();
+    await expect(workProposal(record, asked({ quote: two.cita }), work)).resolves.toBeTruthy();
   });
 
   it('refuses a rule already signed for that agent, and not for another', async () => {

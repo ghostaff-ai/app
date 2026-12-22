@@ -300,7 +300,8 @@ export const SETTING_TOOLS: SettingTool[] = [
           repos: setups.find((x) => x.agentId === a.id)?.repos ?? [],
           member_default: a.memberDefault,
           decides_alone: autonomy.filter((x) => x.agentId === a.id).map((x) => ({ kind: x.kind, name: x.title, level: x.level ?? 'unset', ...(x.current ? {} : { gone: true }) })),
-          signed_rules: rules.filter((x) => x.agentId === a.id).map((x) => ({ rule_id: x.decisionId, text: x.text, signed_by: x.signedBy, on: x.signedAt.slice(0, 10) })),
+          // Only where there are any: few organisations have them.
+          ...(rules.length ? { signed_rules: rules.filter((x) => x.agentId === a.id).map((x) => ({ rule_id: x.decisionId, text: x.text, signed_by: x.signedBy, on: x.signedAt.slice(0, 10) })) } : {}),
           reports_to: a.reportsTo ? { user_id: a.reportsTo, name: members.find((m) => m.userId === a.reportsTo)?.displayName ?? null } : null,
           reports_to_agent: a.reportsToAgent ? { agent_id: a.reportsToAgent, name: agents.find((x) => x.id === a.reportsToAgent)?.name ?? null } : null,
           access: access[i]?.filter((p) => p.role !== 'owner').map((p) => ({ user_id: p.userId, name: p.displayName, level: p.level })) ?? undefined,
@@ -2152,6 +2153,8 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   end_agent_rule: { reach: 'agent', tool: 'settings_end_agent_rule' },
   agent_rules_in_force: { reach: 'not_a_setting' },
   keep_agent_mandate: { reach: 'not_a_setting' },
+  approved_agent_work: { reach: 'not_a_setting' },
+  asked_agent_work: { reach: 'not_a_setting' },
   only_owner_signs_agent_rule: { reach: 'not_a_setting' },
   set_agent_autonomy: { reach: 'agent', tool: 'settings_agent_autonomy' },
   list_agent_autonomy: { reach: 'not_a_setting' },

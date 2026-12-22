@@ -78,7 +78,7 @@ import { supabaseMandateStore } from './workProposals';
 import { supabaseInterviewStore } from './interview';
 import { supabaseWaysInStore } from './waysIn';
 import { nudgeInterviews } from './interviewTurns';
-import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startAnswered, startFills, startOnEvents, startScheduled, startWaited } from './runner';
+import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startAnswered, startApproved, startFills, startOnEvents, startScheduled, startWaited } from './runner';
 import { supabaseWaitStore } from './waits';
 import { bigQueryWarehouse, exportUsageDue, supabaseUsageStore } from './usageExport';
 import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, liveFirst, vertexTranscriber } from './transcribe';
@@ -406,6 +406,7 @@ const logoStore = supabaseLogoStore(admin);
 const interviewStore = supabaseInterviewStore(admin);
 // The plan (planTools.ts, roadmap.md PR 3): every agent reads it, and proposes to it and moves its own tasks in the record.
 const planDeps: AgentPlanDeps = { store: recordSync.store, read: (orgId) => listPlan(admin, orgId) };
+const mandateStore = supabaseMandateStore(admin);
 const chatDeps: ChatDeps = {
   logos: logoStore,
   interviews: interviewStore,
@@ -462,7 +463,7 @@ const chatDeps: ChatDeps = {
   },
   links: linkTools(),
   autonomy: supabaseAutonomyStore(admin),
-  mandates: supabaseMandateStore(admin),
+  mandates: mandateStore,
   general: generalStore,
   plan: planDeps,
 };
@@ -579,6 +580,8 @@ const cron = {
       bossesWoken: { run: () => wakeBosses(chatDeps, bossWakeStore), fallback: 0 },
       // The same for agents on our runner that opened theirs in the record: a run with the answers (agent-wake-ups.md).
       answerRuns: { run: () => startAnswered(chatDeps, jobs, runWakeStore), fallback: 0 },
+      // Work the weekly review proposed for an agent and a person approved (workProposals.ts).
+      approvedWork: { run: () => startApproved(chatDeps, jobs, mandateStore), fallback: 0 },
       // Agents on our runner whose own wait is due (`esperar`, waits.ts): a run with the note they left.
       wakeRuns: { run: () => startWaited(chatDeps, jobs), fallback: 0 },
       // What systems outside sent an agent (POST /events): a run with it, or people told when none could look (outsideEvents.ts).

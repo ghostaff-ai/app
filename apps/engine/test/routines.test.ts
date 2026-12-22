@@ -553,6 +553,7 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
       const opened: string[] = [];
       const withdrawn: string[] = [];
       const kept: unknown[] = [];
+      const sinces: string[] = [];
       const said: { content: string; isError: boolean }[] = [];
       const t = setup({
         routines: [{ ...weekly, weekdays: [5], ...(o.duty ? { duty: o.duty } : {}) }],
@@ -570,16 +571,17 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
         open: async (a: { decision: (id: string) => string }) => (opened.push(a.decision('nueva')), { decisionId: `d${opened.length}`, recordId: 'nueva' }),
         withdraw: async (a: { decisionId: string }) => (withdrawn.push(a.decisionId), 'withdrawn'),
       } as never;
-      t.chatDeps.mandates = { keep: async (m) => (kept.push(m), o.keep ?? true), rules: async () => [], of: async () => [] };
+      t.chatDeps.mandates = { keep: async (m: unknown) => (kept.push(m), o.keep ?? true), rules: async () => [], asked: async (_o: string, since: Date) => (sinces.push(since.toISOString().slice(0, 10)), []) } as never;
       await startRoutines(t.chatDeps, t.jobDeps, t.store, friday9);
-      return { t, opened, withdrawn, kept, said };
+      return { t, opened, withdrawn, kept, said, sinces };
     };
 
     it('opens one decision, and keeps what a yes gives the agent', async () => {
       const r = await review();
       expect(r.said).toMatchObject([{ isError: false }]);
       expect(r.opened[0]).toContain('¿Encargamos a Legal revisar los avisos legales?');
-      expect(r.kept).toEqual([{ decisionId: 'd1', agentId: LEGAL, rule: null, brief: expect.stringContaining(quote) }]);
+      expect(r.kept).toEqual([{ decisionId: 'd1', agentId: LEGAL, brief: expect.stringContaining(quote), from: { path: NOTE, quote } }]);
+      expect(r.sinces).toEqual(['2026-09-28']);
       expect(r.t.updates.some((u) => JSON.stringify(u).includes('"decisionId":"d1"'))).toBe(true);
     });
 

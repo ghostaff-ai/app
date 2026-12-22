@@ -2,7 +2,7 @@
 -- Dirección proposes the standing rule that frees most work, and an owner signs it.
 --
 -- - agent_mandates: what a decision of the weekly review gives an agent when it is approved: a standing `rule`, or
---   one piece of work (`brief`), which the engine starts once (decisionWakes.ts). A rule is one of a closed list,
+--   one piece of work (`brief`), which the engine starts once (runner.ts startApproved). A rule is one of a closed list,
 --   none about money, people outside, privacy, publishing or how something looks: another word does not fit the table.
 -- - keep_agent_mandate: the engine writes it as it opens the decision, only while nobody has answered: a rule answered
 --   before the database knew it was one could have been signed by anyone.
@@ -17,10 +17,16 @@ create table public.agent_mandates (
   agent_id uuid not null,
   rule text check (rule in ('faults_with_test', 'invisible_refactor', 'tests', 'internal_tools', 'internal_docs')),
   brief text check (length(brief) between 1 and 4000),
+  -- Where the record says the piece of work: what tells it is the same one, however it is worded.
+  source_path text,
+  source_quote text,
+  -- When the engine started the approved piece of work; null while it waits.
+  started_at timestamptz,
   created_at timestamptz not null default now(),
   ended_at timestamptz,
   ended_by uuid references auth.users (id) on delete set null,
   check ((rule is null) <> (brief is null)),
+  check ((brief is null) = (source_path is null) and (brief is null) = (source_quote is null)),
   -- Always in its agent's organisation.
   foreign key (agent_id, org_id) references public.agents (id, org_id) on delete cascade
 );
@@ -36,10 +42,10 @@ create policy "who may see an agent reads what it was given"
 
 revoke insert, update, delete, truncate on public.agent_mandates from anon, authenticated;
 grant select on public.agent_mandates to authenticated;
-grant select on public.agent_mandates to service_role;
+grant select, update (started_at) on public.agent_mandates to service_role;
 
 /** Keeps what a decision gives its agent; false, and nothing kept, when it was already answered or closed. */
-create function public.keep_agent_mandate(target_decision uuid, target_agent uuid, new_rule text, new_brief text)
+create function public.keep_agent_mandate(target_decision uuid, target_agent uuid, new_rule text, new_brief text, new_source_path text, new_source_quote text)
 returns boolean
 language plpgsql
 security definer
@@ -52,14 +58,64 @@ begin
   if not found or d.answer is not null or d.closed_at is not null then
     return false;
   end if;
-  insert into public.agent_mandates (decision_id, org_id, agent_id, rule, brief)
-  values (d.id, d.org_id, target_agent, new_rule, new_brief);
+  insert into public.agent_mandates (decision_id, org_id, agent_id, rule, brief, source_path, source_quote)
+  values (d.id, d.org_id, target_agent, new_rule, new_brief, new_source_path, new_source_quote);
   return true;
 end;
 $$;
 
-revoke execute on function public.keep_agent_mandate(uuid, uuid, text, text) from public, anon, authenticated;
-grant execute on function public.keep_agent_mandate(uuid, uuid, text, text) to service_role;
+revoke execute on function public.keep_agent_mandate(uuid, uuid, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.keep_agent_mandate(uuid, uuid, text, text, text, text) to service_role;
+
+/**
+ * The approved pieces of work not started yet, oldest yes first: said yes to in the app, and written into the record, so
+ * it can no longer be taken back. One nobody could start in two weeks is no longer what the person had in mind.
+ */
+create function public.approved_agent_work()
+returns table (decision_id uuid, org_id uuid, agent_id uuid, brief text, approved_by uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select m.decision_id, m.org_id, m.agent_id, m.brief, a.answered_by
+  from public.agent_mandates m
+  join public.decisions d on d.id = m.decision_id
+  join public.organizations o on o.id = m.org_id
+  join public.answers a on a.source = 'decision' and a.decision_id = m.decision_id
+  where m.brief is not null
+    and m.started_at is null
+    and o.runs_between_answers
+    and d.answer = 'ok'
+    and d.written_back_at is not null
+    and a.answer = 'ok'
+    and a.answered_by is not null
+    and a.undone_at is null
+    and a.answered_at > now() - interval '14 days'
+  order by a.answered_at;
+$$;
+
+revoke execute on function public.approved_agent_work() from public, anon, authenticated;
+grant execute on function public.approved_agent_work() to service_role;
+
+/** The pieces of work already asked about that are not to be asked again: waiting, or answered since `since`. */
+create function public.asked_agent_work(target_org uuid, since timestamptz)
+returns table (agent_id uuid, source_path text, source_quote text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select m.agent_id, m.source_path, m.source_quote
+  from public.agent_mandates m
+  join public.decisions d on d.id = m.decision_id
+  where m.org_id = target_org
+    and m.brief is not null
+    and ((d.answer is null and d.closed_at is null) or (d.answer is not null and d.answered_at >= since));
+$$;
+
+revoke execute on function public.asked_agent_work(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.asked_agent_work(uuid, timestamptz) to service_role;
 
 /** The rules in force of the organisation's agents: signed by a person in the app, not taken back, not ended. */
 create function public.agent_rules_in_force(target_org uuid)
@@ -71,6 +127,8 @@ set search_path = ''
 as $$
   select r.decision_id, r.agent_id, r.rule, a.answer_text, a.answered_by_name, a.answered_at
   from public.agent_mandates r
+  -- The decision still says yes: the record may have come to say otherwise.
+  join public.decisions d on d.id = r.decision_id and d.answer = 'ok'
   join public.answers a on a.source = 'decision' and a.decision_id = r.decision_id
   where r.org_id = target_org
     and r.rule is not null

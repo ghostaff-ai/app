@@ -1,7 +1,7 @@
 -- An agent's standing rules (20261223100000_agent_mandates.sql): only an owner signs one or ends it, only the closed
 -- list fits, an answer that came from the record puts none in force, and another organisation sees nothing.
 begin;
-select plan(24);
+select plan(33);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -39,9 +39,9 @@ select throws_ok($$ insert into public.agent_mandates (decision_id, org_id, agen
 update public.decisions set answer = 'ok', answer_text = 'Escrito en el archivo', answer_source = 'record', answered_by_name = 'Ana', answered_at = now()
 where id = '50000000-0000-0000-0000-000000000002';
 
-select ok(not public.keep_agent_mandate('50000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000001', 'tests', null),
+select ok(not public.keep_agent_mandate('50000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000001', 'tests', null, null, null),
   'nothing is kept for a decision someone already answered');
-select ok(public.keep_agent_mandate('50000000-0000-0000-0000-000000000005', '30000000-0000-0000-0000-000000000001', null, 'Ordena los avisos'),
+select ok(public.keep_agent_mandate('50000000-0000-0000-0000-000000000005', '30000000-0000-0000-0000-000000000001', null, 'Ordena los avisos', 'agentes/desarrollo/README.md', 'Los avisos llegan repetidos'),
   'a piece of work is kept while its decision waits');
 
 set local role authenticated;
@@ -54,7 +54,7 @@ select throws_ok($$ select public.answer_decision('50000000-0000-0000-0000-00000
 select lives_ok($$ select public.answer_decision('50000000-0000-0000-0000-000000000003', 'ok', null, 'Otra regla') $$,
   'a rule that is no agent''s is still any member''s to sign');
 select lives_ok($$ select public.answer_decision('50000000-0000-0000-0000-000000000005', 'ok', null, 'Lo que toca') $$, 'a piece of work is any member''s to approve');
-select throws_ok($$ select public.keep_agent_mandate('50000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000001', 'tests', null) $$,
+select throws_ok($$ select public.keep_agent_mandate('50000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000001', 'tests', null, null, null) $$,
   '42501', null, 'nobody keeps one from the app');
 select is((select count(*)::int from public.agent_mandates), 3, 'a member reads the rules of the agents they see, and no other');
 select throws_ok($$ insert into public.agent_mandates (decision_id, org_id, agent_id, rule) values
@@ -89,6 +89,25 @@ select is((select count(*)::int from public.agent_rules_in_force('10000000-0000-
 reset role;
 select is((select ended_by from public.agent_mandates where decision_id = '50000000-0000-0000-0000-000000000001'),
   '00000000-0000-0000-0000-00000000000a'::uuid, '... with who ended it');
+
+-- The piece of work Beto approved.
+select is((select count(*)::int from public.approved_agent_work()), 0, 'where the organisation does not have this, approved work starts nothing');
+update public.organizations set runs_between_answers = true where id = '10000000-0000-0000-0000-000000000001';
+select is((select count(*)::int from public.approved_agent_work()), 0, 'while the yes can be taken back, neither');
+update public.decisions set written_back_at = now() where id = '50000000-0000-0000-0000-000000000005';
+select results_eq($$ select agent_id, brief, approved_by from public.approved_agent_work() $$,
+  $$ values ('30000000-0000-0000-0000-000000000001'::uuid, 'Ordena los avisos', '00000000-0000-0000-0000-00000000000b'::uuid) $$, 'then it starts, as who said yes');
+select is((select count(*)::int from public.asked_agent_work('10000000-0000-0000-0000-000000000001', now() - interval '60 days')), 1, 'it is not asked again');
+select is((select count(*)::int from public.asked_agent_work('10000000-0000-0000-0000-000000000001', now() + interval '1 day')), 0, '... until its answer is old');
+update public.agent_mandates set started_at = now() where decision_id = '50000000-0000-0000-0000-000000000005';
+select is((select count(*)::int from public.approved_agent_work()), 0, '... and it starts once');
+update public.agent_mandates set started_at = null where decision_id = '50000000-0000-0000-0000-000000000005';
+update public.decisions set answer = 'no' where id = '50000000-0000-0000-0000-000000000005';
+select is((select count(*)::int from public.approved_agent_work()), 0, 'nor when the record says no');
+set local role authenticated;
+select throws_ok($$ select * from public.approved_agent_work() $$, '42501', null, 'nobody reads what is to start from the app');
+select throws_ok($$ select * from public.asked_agent_work('10000000-0000-0000-0000-000000000001', now()) $$, '42501', null, '... nor what was asked');
+reset role;
 
 select * from finish();
 rollback;

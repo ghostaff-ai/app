@@ -90,6 +90,12 @@ export const WORK_TOOLS: AgentTools = {
   run: async () => ({ content: 'Solo se puede proponer en tu repaso semanal.', isError: true }),
 };
 
+/** A file of the record and the words in it that say something. */
+export interface Written {
+  path: string;
+  quote: string;
+}
+
 export interface WorkContext {
   orgId: string;
   propone: string;
@@ -99,6 +105,8 @@ export interface WorkContext {
   agents: { id: string; name: string; slug: string | null; starved: boolean }[];
   /** The rules already signed, whoever they are for. */
   inForce: Pick<SignedRule, 'agentId' | 'rule'>[];
+  /** The work already asked about (MandateStore.asked). */
+  asked: AskedWork[];
 }
 
 /** A rule an owner signed in the app, neither taken back nor ended. */
@@ -111,34 +119,46 @@ export interface SignedRule {
   on: string;
 }
 
-/** A piece of work a person said yes to. */
+/** A piece of work a person said yes to in the app, not started yet. */
 export interface ApprovedWork {
   decisionId: string;
   agentId: string;
   brief: string;
+  approvedBy: string;
+}
+
+/** Where a piece of work already asked about is written. */
+export interface AskedWork extends Written {
+  agentId: string;
 }
 
 export interface MandateStore {
   /** Keeps what a decision just opened gives its agent; false when somebody already answered it. */
-  keep(m: { decisionId: string; agentId: string; rule: RuleKey | null; brief: string | null }): Promise<boolean>;
+  keep(m: { decisionId: string; agentId: string } & ({ rule: RuleKey } | { brief: string; from: Written })): Promise<boolean>;
   /** The rules in force in the organisation, oldest first. */
   rules(orgId: string): Promise<SignedRule[]>;
   /** What each of these decisions gives an agent: a piece of work, or a rule (`brief` null). */
-  of(decisionIds: string[]): Promise<(Omit<ApprovedWork, 'brief'> & { brief: string | null })[]>;
+  of(decisionIds: string[]): Promise<{ decisionId: string; agentId: string; brief: string | null }[]>;
+  /** Work waiting for its answer, or answered since then: not to be asked again. */
+  asked(orgId: string, since: Date): Promise<AskedWork[]>;
+  /** Approved work to start, oldest yes first. */
+  approved(): Promise<ApprovedWork[]>;
+  /** Claims one to start it; false when another tick got there first. */
+  claim(decisionId: string): Promise<boolean>;
+  /** Gives back a claim that started nothing, for a later tick. */
+  release(decisionId: string): Promise<void>;
 }
 
 export type WorkProposal = {
   agentId: string;
   decision: Omit<RecordDecision, 'id'>;
-} & ({ kind: 'work'; brief: string } | { kind: 'rule'; rule: RuleKey });
+} & ({ kind: 'work'; brief: string; from: Written } | { kind: 'rule'; rule: RuleKey });
 
 const line = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
+/** One written thing quoted twice: in the same file, a quote inside the other. */
+const sameThing = (a: Written, b: Written) => a.path === b.path && (a.quote.includes(b.quote) || b.quote.includes(a.quote));
 
-interface Written {
-  path: string;
-  quote: string;
-}
 
 /** The file and the quote, checked against the record; throws with what the model can fix. */
 async function written(record: RecordReader, ctx: WorkContext, raw: Record<string, unknown>, what: string): Promise<Written> {
@@ -170,9 +190,13 @@ export async function workProposal(record: RecordReader, ctx: WorkContext, input
     const porQue = line(i.por_que, 300);
     if (!titulo || !porQue) throw new Error('Falta `titulo` o `por_que`.');
     const from = await written(record, ctx, i, 'el trabajo');
+    if (ctx.asked.some((a) => a.agentId === agent.id && sameThing(a, from))) {
+      throw new Error('Eso ya se lo has propuesto al equipo, aunque fuera con otras palabras, y espera respuesta o la tuvo hace poco: no lo repitas.');
+    }
     out = {
       agentId: agent.id,
       kind: 'work',
+      from,
       brief: `${titulo}. ${porQue}\nEstá escrito en el registro, en ${from.path}: «${from.quote}». Léelo entero antes de empezar. Tienes el OK para esto y para nada más.`,
       decision: {
         ...common,
@@ -198,8 +222,9 @@ export async function workProposal(record: RecordReader, ctx: WorkContext, input
       if (!que) throw new Error(`Falta \`que\` en libera ${n + 1}.`);
       freed.push({ que, ...(await written(record, ctx, raw, `libera ${n + 1}`)) });
     }
-    if (new Set(freed.map((f) => `${f.path}\n${f.quote}`)).size < RULE_FREES_MIN) {
-      throw new Error(`Una regla se propone cuando libera ${RULE_FREES_MIN} cosas escritas o más, distintas. Si es una, propónla como trabajo.`);
+    if (freed.some((f, n) => freed.slice(0, n).some((g) => sameThing(f, g)))) throw new Error('En `libera` hay dos citas de lo mismo: cada cosa, una vez.');
+    if (freed.length < RULE_FREES_MIN) {
+      throw new Error(`Una regla se propone cuando libera ${RULE_FREES_MIN} cosas escritas o más. Si es una, propónla como trabajo.`);
     }
     out = {
       agentId: agent.id,
@@ -261,7 +286,14 @@ export async function readRules(store: MandateStore | undefined, orgId: string, 
 export function supabaseMandateStore(admin: SupabaseClient): MandateStore {
   return {
     async keep(m) {
-      const { data, error } = await admin.rpc('keep_agent_mandate', { target_decision: m.decisionId, target_agent: m.agentId, new_rule: m.rule, new_brief: m.brief });
+      const { data, error } = await admin.rpc('keep_agent_mandate', {
+        target_decision: m.decisionId,
+        target_agent: m.agentId,
+        new_rule: 'rule' in m ? m.rule : null,
+        new_brief: 'brief' in m ? m.brief : null,
+        new_source_path: 'from' in m ? m.from.path : null,
+        new_source_quote: 'from' in m ? m.from.quote : null,
+      });
       if (error) throw error;
       return data === true;
     },
@@ -285,6 +317,35 @@ export function supabaseMandateStore(admin: SupabaseClient): MandateStore {
         .returns<{ decision_id: string; agent_id: string; brief: string | null }[]>();
       if (error) throw error;
       return (data ?? []).map((r) => ({ decisionId: r.decision_id, agentId: r.agent_id, brief: r.brief }));
+    },
+    async asked(orgId, since) {
+      const { data, error } = await admin.rpc('asked_agent_work', { target_org: orgId, since: since.toISOString() });
+      if (error) throw error;
+      return ((data ?? []) as { agent_id: string; source_path: string; source_quote: string }[]).map((r) => ({ agentId: r.agent_id, path: r.source_path, quote: r.source_quote }));
+    },
+    async approved() {
+      const { data, error } = await admin.rpc('approved_agent_work');
+      if (error) throw error;
+      return ((data ?? []) as { decision_id: string; agent_id: string; brief: string; approved_by: string }[]).map((r) => ({
+        decisionId: r.decision_id,
+        agentId: r.agent_id,
+        brief: r.brief,
+        approvedBy: r.approved_by,
+      }));
+    },
+    async claim(decisionId) {
+      const { data, error } = await admin
+        .from('agent_mandates')
+        .update({ started_at: new Date().toISOString() })
+        .eq('decision_id', decisionId)
+        .is('started_at', null)
+        .select('decision_id');
+      if (error) throw error;
+      return (data ?? []).length > 0;
+    },
+    async release(decisionId) {
+      const { error } = await admin.from('agent_mandates').update({ started_at: null }).eq('decision_id', decisionId);
+      if (error) throw error;
     },
   };
 }
