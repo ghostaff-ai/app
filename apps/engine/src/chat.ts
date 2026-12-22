@@ -57,7 +57,7 @@ import { type CoverStore, coverLines, coverTools } from './covers';
 import { type ImageDeps, imageLines, imageTools } from './images';
 import { type CollectionDeps, collectionLines, collectionTools } from './collections';
 import { type AgentPlanDeps, planToolLines, planTools, readPlanBlock } from './planTools';
-import { givenByPerson, READ_LINK } from './links';
+import { givenByPerson, givenIn, READ_LINK } from './links';
 import { type Interview, interviewNote, type InterviewStore, interviewTools, openingTurn, QUICK_TOOL, quickReplies } from './interview';
 import { log, nameOnly } from './log';
 import type { FilePlace } from './mailboxes';
@@ -735,6 +735,9 @@ export function whoAnswers(run: ChatMessage[], threadAgent: ChatAgent | null, ag
   return out;
 }
 
+/** A turn, and what people gave in it: the only links the agent may open (links.ts). A turn without it gave none. */
+export type ChatTurn = ModelTurn & { given?: string[] };
+
 /**
  * The thread as model turns: the agent's own words as the assistant, everyone
  * else's as the user, signed with who and when; opened by the summary of what
@@ -745,8 +748,8 @@ export function toTurns(
   agentId: string,
   briefs: ReadonlyMap<string, DecisionBrief> = new Map(),
   summary: ConversationSummary | null = null,
-): ModelTurn[] {
-  const turns: ModelTurn[] = summary ? [{ role: 'user', content: summaryTurn(summary) }] : [];
+): ChatTurn[] {
+  const turns: ChatTurn[] = summary ? [{ role: 'user', content: summaryTurn(summary) }] : [];
   for (const m of messages) {
     // An agent's cards asking for an account, a guide or a decision read as a line, so it knows where it
     // stopped and what was answered; a decision a person asks about goes before their words.
@@ -758,8 +761,11 @@ export function toTurns(
     const role = mine ? 'assistant' : 'user';
     const content = mine ? text : `${personOf(m)}: ${text}`;
     const prev = turns[turns.length - 1];
-    if (prev && prev.role === role) prev.content += `\n\n${content}`;
-    else turns.push({ role, content });
+    const given = givenIn(m);
+    if (prev && prev.role === role) {
+      prev.content += `\n\n${content}`;
+      if (given.length) prev.given = [...(prev.given ?? []), ...given];
+    } else turns.push({ role, content, ...(given.length ? { given } : {}) });
   }
   // The conversation starts with a person.
   while (turns[0]?.role === 'assistant') turns.shift();
@@ -792,7 +798,7 @@ async function turnsOf(
   askedId?: string,
   /** `files`: name what reached it (filingNote); `note`: a line of the engine's for this turn (the interview's). */
   opts: { files?: boolean; note?: string | null } = {},
-): Promise<ModelTurn[]> {
+): Promise<ChatTurn[]> {
   const { summary, messages } = await deps.chat.conversation(threadId, agentId);
   const latest = windowOf(askedId ? cutAt(messages, askedId) : messages);
   const ids = decisionIds(latest.map((m) => m.parts));
@@ -803,6 +809,25 @@ async function turnsOf(
   const last = turns[turns.length - 1];
   if (notes.length && last?.role === 'user') last.content += `\n\n${notes.join('\n\n')}`;
   return turns;
+}
+
+/** Adds a line of the engine's after the conversation; `given`, what in it a person wrote. */
+function addLine(turns: ChatTurn[], line: string, given: string[] = []): void {
+  const last = turns[turns.length - 1];
+  if (last?.role !== 'user') {
+    turns.push({ role: 'user', content: line, given });
+    return;
+  }
+  last.content += `\n\n${line}`;
+  last.given = [...(last.given ?? []), ...given];
+}
+
+/** Whether a person gave this link in the conversation: in what the turn carries, or before its summary. */
+async function mayOpen(store: ContextStore, threadId: string, turns: ChatTurn[], url: unknown): Promise<boolean> {
+  if (givenByPerson(url, turns.flatMap((t) => t.given ?? []))) return true;
+  if (typeof url !== 'string' || !/^https?:\/\/\S+$/i.test(url.trim())) return false;
+  const older = await store.searchMessages(threadId, { words: [url.trim()], since: null, until: null, max: 50 });
+  return givenByPerson(url, older.filter((m) => m.authorKind === 'person').map((m) => m.text));
 }
 
 /**
@@ -912,7 +937,7 @@ async function writeReply(
   replyId: string,
   agent: ChatAgent,
   system: string,
-  turns: ModelTurn[],
+  turns: ChatTurn[],
   given: AgentTools,
   /**
    * `userId`: whoever it answers, null for nobody (one of Dirección's reviews). `unasked`: a routine's turn, which
@@ -1027,8 +1052,7 @@ async function writeReply(
       // Only a link a person gave: never one a page or a tool's output put in the agent's mouth (links.ts).
       if (name === READ_LINK) {
         const url = typeof input === 'object' && input !== null ? (input as { url?: unknown }).url : undefined;
-        const said = turns.filter((t) => t.role === 'user').map((t) => t.content);
-        if (!givenByPerson(url, said)) return { content: 'Solo leo enlaces que una persona ha escrito en esta conversación, copiados tal cual.', isError: true };
+        if (!(await mayOpen(deps.chat, who.threadId, turns, url))) return { content: 'Solo leo enlaces que una persona ha escrito en esta conversación, copiados tal cual.', isError: true };
       }
       if (name === QUICK_TOOL) {
         const offered = quickReplies(
@@ -1201,7 +1225,7 @@ async function writeReply(
         const write = paragraphAfterTools(await deps.writerFor(agent.orgId, account, { busyFails: !last, ...(agent.model ? { model: agent.model } : {}) }));
         await write({
           system,
-          messages: turns,
+          messages: turns.map(({ given: _, ...turn }) => turn),
           tools: gated,
           signal: stop.signal,
           onUsage: (u) => {
@@ -1858,9 +1882,7 @@ async function goOn(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, wa
   const mine = await reachOf(agent, placeIn(thread, agent, threadAgent), { userId: actorId, accessToken });
   const turns = await turnsOf(deps, thread.id, agent.id);
   const line = `${who}: Ya tienes acceso a ${waited.name}. Sigue con lo que se te pidió.${waited.goOnWith ? ` ${waited.goOnWith}` : ''}`;
-  const lastTurn = turns[turns.length - 1];
-  if (lastTurn?.role === 'user') lastTurn.content += `\n\n${line}`;
-  else turns.push({ role: 'user', content: line });
+  addLine(turns, line);
   await writeReply(deps, replyId, agent, mine.system, turns, mine.tools, { threadId: thread.id, userId: actorId }, RESUMING);
   await summarizeIfLong(deps, thread, agent);
   await deps.chat.touchThread(thread.id).catch(() => {});
@@ -1920,9 +1942,7 @@ export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agen
     : `${ask.from} (${stampOf(now.toISOString())}): ${ask.instruction}\n\n` +
       `(Es su tarea programada «${ask.title}»: te la ha lanzado su horario y nadie está esperando delante. ` +
       `Hazla y contesta para esa persona, con la forma de siempre: la conclusión primero y solo lo que importe. Si no hay nada que contarle, contesta exactamente ${NOTHING_NEW}, sin nada más, y no le llegará nada.)`;
-  const last = turns[turns.length - 1];
-  if (last?.role === 'user') last.content += `\n\n${line}`;
-  else turns.push({ role: 'user', content: line });
+  addLine(turns, line, ask.duty || ask.checkIn ? [] : [ask.instruction]);
   const said = await writeReply(
     deps,
     replyId,
@@ -1965,9 +1985,7 @@ export async function speakUnasked(
   const { reachOf } = await orgReach(deps, agent.orgId);
   const mine = await reachOf(agent, undefined, { userId });
   const turns = await turnsOf(deps, thread.id, agent.id);
-  const last = turns[turns.length - 1];
-  if (last?.role === 'user') last.content += `\n\n${line}`;
-  else turns.push({ role: 'user', content: line });
+  addLine(turns, line);
   const said = await writeReply(deps, replyId, agent, mine.system, turns, mine.tools, { threadId: thread.id, userId }, first);
   await summarizeIfLong(deps, thread, agent);
   return said;
