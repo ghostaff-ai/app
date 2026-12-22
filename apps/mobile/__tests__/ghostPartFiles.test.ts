@@ -58,8 +58,8 @@ describe('the worn parts as downloaded', () => {
   it('put the badge where it was made, to a tenth of a millimetre of a 1-unit ghost', async () => {
     const box = await modelSpaceBox(files.find((f) => f.startsWith('badge-'))!);
     const round = (v: THREE.Vector3) => v.toArray().map((x) => +x.toFixed(3));
-    expect(round(box.min)).toEqual([-0.251, 0.37, -0.259]);
-    expect(round(box.max)).toEqual([0.267, 0.612, 0.272]);
+    expect(round(box.min)).toEqual([-0.256, 0.37, -0.259]);
+    expect(round(box.max)).toEqual([0.262, 0.612, 0.272]);
   });
 
   // A tall hat is a quarter of the ghost: the party hat's tip is at 1.24. GhostViewer's frame shows up to about 1.6 of

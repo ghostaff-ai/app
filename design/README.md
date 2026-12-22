@@ -687,3 +687,29 @@ part changed.
 - **Backpack** without straps (Álvaro: «for the backpack we should remove the bands»), its
   front bent onto the ghost's back (`flush`): flat, it stood off the back at its top. The
   bits of Tripo's straps left at its bottom corners are dropped; `pack_straps` is gone.
+
+## Round 17: the base ghost straightened, every part fitted again (2026-12-22)
+
+- **The base's head made upright** (`STRAIGHTEN`, `straighten` in `assemble.py`): Tripo's base
+  ghost leans its head about 4.5 degrees to the viewer's right, so hats sat on the edge of the
+  head (Álvaro: «the base ghost is tilted a bit to the right … the crown feels like sitting in
+  the edge of the head»). Before anything is fitted, the creator's base turns -4.5 degrees round
+  the front axis, about a pivot at the neck (z 0.50): fully above z 0.68, not at all below 0.45,
+  a smoothstep between, so the body and hem stay as Tripo made them and the neck has no kink.
+  Álvaro chose 4.5 over 3.3 from a preview. The head's middle line is now within 0.5 cm of the
+  body's from z 0.55 to 0.80 (it was 2.3-2.8 cm off); above that the head's top is itself a
+  little lopsided, 0.75-0.95 cm. Only the creator's base turns: the department ghosts and the
+  whole Tripo base (`apps/mobile/assets/ghosts/base.glb`, made by `tripo.py`) are as they were.
+- **Its eyes** moved with it: `eyes.json` has a `dressed` entry for the creator's base (the
+  `base` entry's eyes turned the same way; the whole base keeps `base`), and `GhostScene` blinks
+  the dressed ghost with it. Their bottoms are now level within 1.5 mm. `eyes.py` can't measure
+  them on the baked creator base (too few dark texels), so they are computed, and checked by
+  drawing them on a front render.
+- **Every part fitted again** on it, in one full run. The caps' `at` moved 1.9 cm with the top
+  of the head (x 0.025-0.03 → 0.006-0.011), and the moves Álvaro made by hand on the tilted head
+  (the bun's `place`, the headphones' `cups`, marked `placed_tilted`) are made in the head's new
+  frame; a move saved on the straight base from now on goes in as it is. The hair
+  openings are where they were on the eyes (within 2 mm), and no part covers an eye.
+- **The stethoscope's neck strap** failed the strap check once it ran on it (39 degrees in one
+  step: its two ends are close together at the front and it went into them straight). It now
+  hangs as a cord (`neck_drape`), each end reached in one curve, 5 degrees at most.
