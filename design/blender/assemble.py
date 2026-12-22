@@ -149,7 +149,7 @@ AGENTS = {
             # The crown rests on the head keeping its shape, upright on the head's axis
             # (x 0.027, y 0.037): hugged, its rim spread out where it met the head
             # (Álvaro, 2026-12-22: «crown is weird, specially the part touching the head»)
-            ('cap', 'crown', {'size': 0.42, 'at': (0.027, 0.037), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.0}),
+            ('cap', 'crown', {'size': 0.46, 'at': (0.027, 0.037), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.0, 'open': True}),
             # all of it in its band's blue, resting over the head so none of the head
             # shows through it (Álvaro, 2026-12-22), centred by its band
             ('cap', 'visor', {'size': 0.6, 'at': (0.027, 0.039), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004,
@@ -198,27 +198,31 @@ AGENTS = {
             # 2026-12-22, the body's third batch, Álvaro's picks. A sash across the body,
             # over the ghost's right shoulder, its rosette on the left
             ('wear', 'sash', {'top': 0.62, 'fit': 1.0, 'sz': 0.8, 'ring': 1.0, 'hug': 0.006, 'smooth': 4}),
-            # a bib apron on the front only (`front`), thinned and hugged; Tripo's neck loop,
-            # which stood up over the head, replaced by a strap round the back of the neck
-            # in the apron's colour, and its waist ties cut off. 3 cm lower than first put (Álvaro,
-            # 2026-12-22), its strap still round the neck at 0.63, and one sheet of cloth 6 mm
-            # thick (`sheet`): Tripo made it hollow, as if worn over a body, and the hollow
-            # showed from the side and below (Álvaro, 2026-12-22)
-            ('wear', 'apron', {'top': 0.55, 'fit': 0.85, 'sz': 0.68, 'ring': 1.0, 'hug': 0.006, 'smooth': 8, 'depth': 0.12,
-                               'keep_below': 0.76, 'keep_within': 0.62, 'sheet': 0.006, 'neck_strap': 0.63, 'front': True}),
+            # a bib apron, made again from a picture of a flat panel (2026-12-22; Álvaro: «the apron
+            # is not good, either we generate a good one or this one should be removed»; the first
+            # model was a garment worn over a body, hollow behind the bib): put on the front, made
+            # thinner, its back bent onto the body (`flush`), its neck loop cut off for a strap
+            # round the back of the neck and its waist ties cut off, where they would hang in the air
+            ('put', 'apron', {'size': 0.42, 'at': (0.0, None, 0.36), 'turn': (0, 0, 0), 'keep_below': 0.8, 'keep_within': 0.64,
+                              'gap': 0.004, 'flatten': 0.5, 'flush': True, 'neck_strap': 0.63}),
             # 2026-12-22, the rest of Álvaro's picks. Things that hang on the chest hang from a
             # strap round the neck: the medal's in its ribbon's colour, from what is left of
             # Tripo's ribbon; the glasses' a thin cord from their hinges, their legs and
             # Tripo's chain cut off. Both straps come down evenly from the back of the neck and
             # go on into their ends the way the ends point (`strap_drape`; the glasses' hinges
             # point nowhere, so `strap_lead` gives the way): they read as broken where they
-            # dropped to their ends (Álvaro, 2026-12-22). The medal 6 cm lower, less of
-            # Tripo's twisted ribbon kept, its strap as wide as the ribbon
-            ('put', 'medal', {'size': 0.24, 'at': (0.0, None, 0.37), 'turn': (0, 0, 0), 'keep_below': 0.62, 'gap': 0.02,
-                              'strap': 0.6, 'strap_width': 0.036, 'strap_reach': 0.8, 'strap_own': True, 'strap_drape': True}),
-            ('put', 'glasses-chain', {'size': 0.42, 'at': (0.0, None, 0.45), 'turn': (0, 0, 0), 'keep_above': 0.5, 'keep_front': 0.45, 'gap': 0.02,
+            # dropped to their ends (Álvaro, 2026-12-22). The medal 6 cm lower. Its ribbon cut to
+            # the knot on its ring and its strap one closed band through it (`strap_loop`), and
+            # the glasses' cord tied to the frame's outer corners (`strap_hinges`), their legs cut
+            # shorter: the two still read as broken (Álvaro, 2026-12-22: «the medal still not
+            # properly wired. make sure that the band doesnt break»), and the cord hung in the air
+            # above the frame. Every strap is now checked whole (`strap_check`, `ends_inside`)
+            ('put', 'medal', {'size': 0.226, 'at': (0.0, None, 0.37), 'turn': (0, 0, 0), 'keep_below': 0.585, 'gap': 0.02,
+                              'strap': 0.6, 'strap_width': 0.03, 'strap_reach': 0.8, 'strap_own': True, 'strap_drape': True,
+                              'strap_loop': True}),
+            ('put', 'glasses-chain', {'size': 0.42, 'at': (0.0, None, 0.45), 'turn': (0, 0, 0), 'keep_above': 0.5, 'keep_front': 0.25, 'gap': 0.02,
                                       'strap': 0.6, 'strap_width': 0.008, 'strap_reach': 0.8, 'strap_own': True, 'strap_drape': True,
-                                      'strap_lead': (0, 0.6, 1)}),
+                                      'strap_lead': (0, 0.6, 1), 'strap_hinges': True}),
             # one of Tripo's pearls set round the neck, lower at the front (`beads`): wrapped,
             # the pearls came out as flat lozenges
             ('beads', 'pearls', {'count': 22, 'front': 0.47, 'back': 0.6, 'gap': 0.003, 'made': 16}),
@@ -233,14 +237,9 @@ AGENTS = {
             # in one colour, without Tripo's marks (Álvaro, 2026-12-22)
             ('wear', 'travel-pillow', {'turn': (12, 0, 67), 'top': 0.63, 'fit': 1.0, 'sz': 1.0, 'ring': 1.0, 'hug': 0.006, 'smooth': 4,
                                        'depth': 0.5, 'polish': 10, 'push': 0.006, 'flat': True}),
-            # on the back, Tripo's straps cut off and new ones in its colour: each one band from
-            # the top of the bag over the shoulder, down the chest, under the arm where it leaves
-            # the body and back into the bag's bottom corner (`under`; Álvaro, 2026-12-22: «the
-            # bands should close below the arms»), drawn tight over the hem's bumps
-            ('put', 'backpack', {'size': 0.42, 'at': (0.0, None, 0.40), 'turn': (0, 0, 180), 'keep_front': 0.5, 'back': True, 'gap': 0.004,
-                                 'straps': (0.05, 0.008, 0.004),
-                                 'under': [(150, 0.595), (110, 0.612), (70, 0.60), (45, 0.555), (37, 0.47), (35, 0.38), (39, 0.30),
-                                           (50, 0.255), (64, 0.232), (80, 0.228), (96, 0.236), (112, 0.256), (127, 0.285), (141, 0.32)]}),
+            # on the back, Tripo's straps cut off and none put back (Álvaro, 2026-12-22: «for the
+            # backpack we should remove the bands»), its front bent onto the ghost's back (`flush`)
+            ('put', 'backpack', {'size': 0.42, 'at': (0.0, None, 0.40), 'turn': (0, 0, 180), 'keep_front': 0.5, 'back': True, 'gap': 0.004, 'flush': True}),
             # the lab coat (Álvaro wants one, 2026-12-22: «the problem is in the arms»), from the
             # picture with its sleeves held out, fitted as the jacket: its sleeves split off and hung
             # from the arms, which come out of them. Round 13's sleeves made anew from the arms
@@ -820,8 +819,9 @@ def lanyard(o, body, size, card_z, ring_z, look, gap=0.004, width=0.024, thick=0
     picture(faces, cw, ch, (0, top + 0.002), (0.5, 0.5))
     clip = Vector((0.0, y_back - 0.0035, top + 0.002 + ch / 2 - 0.002))
     # the strap comes down into the clip, each side to its own edge
-    strap = strap_faces(b, uv, body, (clip - Vector((0.006, 0, 0)), clip + Vector((0.006, 0, 0))), ring_z, 2,
-                        gap, width, thick)
+    ends = (clip - Vector((0.006, 0, 0)), clip + Vector((0.006, 0, 0)))
+    strap = strap_faces(b, uv, body, ends, ring_z, 2, gap, width, thick)
+    ends_inside(b, strap, ends)
     bmesh.ops.recalc_face_normals(b, faces=strap)
     b.to_mesh(o.data)
     b.free()
@@ -890,25 +890,51 @@ def strap_faces(b, uv, body, ends, ring_z, mat, gap=0.004, width=0.024, thick=0.
                 if (P[j] - loc).dot(nrm) < gap + thick / 2:
                     P[j] = loc + nrm * (gap + thick / 2)
     ring = [(math.cos(2 * math.pi * k_ / 10), math.sin(2 * math.pi * k_ / 10)) for k_ in range(10)]
-    rings = []
-    for j in range(n):
-        lo, hi = max(0, j - 1), min(n - 1, j + 1)
+    # the strap starts and ends at the back, where its first and last steps are
+    # the same point: they are joined there into one piece (a `split` strap is
+    # open only at its two ends, at the front)
+    if (P[0] - P[n - 1]).length > 1e-4:
+        raise SystemExit(f'strap: it must meet itself at the back, {(P[0] - P[n - 1]).length:.4f} apart')
+    m_ = n - 1
+    T = []
+    for j in range(m_):
+        lo, hi = (j - 1) % m_, (j + 1) % m_
         if split and j == k - 1:
             hi = j
         if split and j == k:
             lo = j
-        t = (P[hi] - P[lo]).normalized()
-        w = Nr[j].cross(t).normalized()
-        # the strap's width keeps its side from one step to the next, so it
-        # turns smoothly where it twists, never flips over in one step: a
-        # camera's strap looked broken where it came down into its rings
-        # (Álvaro, 2026-12-21: «rotate it but never break the continuity»)
-        if j == 0:
-            w = w if w.z >= 0 else -w
-        elif w.dot(prev_w) < 0:
-            w = -w
-        prev_w = w
-        nn = t.cross(w).normalized()
+        T.append((P[hi] - P[lo]).normalized())
+    # the strap's width is carried along it from the back, a step at a time:
+    # each step keeps the last one's side turned into the new direction, drawn
+    # a little (`follow`) towards lying flat on the body. So it never flips or
+    # kinks where the strap leaves the body for its ends: a camera's strap
+    # looked broken where it came down into its rings (Álvaro, 2026-12-21:
+    # «rotate it but never break the continuity»), the medal's still did on
+    # 2026-12-22. It is carried from the back round each side to the front.
+    follow = 0.15
+    W = [None] * m_
+
+    def carry(order):
+        prev = None
+        for j in order:
+            flat = Nr[j].cross(T[j])
+            flat = flat.normalized() if flat.length > 1e-6 else Vector((0, 0, 1))
+            if prev is None:
+                W[j] = flat if flat.z >= 0 else -flat
+            else:
+                kept = prev - T[j] * prev.dot(T[j])
+                kept = kept.normalized() if kept.length > 1e-6 else prev
+                flat = flat if flat.dot(kept) >= 0 else -flat
+                W[j] = (kept * (1 - follow) + flat * follow).normalized()
+            prev = W[j]
+    front = k if split else m_ // 2
+    carry(range(0, front))
+    carry([0] + list(range(m_ - 1, front - 1, -1)))
+    rings, normals = [], []
+    for j in range(m_):
+        w = W[j]
+        nn = T[j].cross(w).normalized()
+        normals.append(nn)
         rings.append([b.verts.new(P[j] + w * cx * width / 2 + nn * cz * thick / 2) for cx, cz in ring])
     # along the strap the picture repeats every `tile`, stretched three times
     # its own proportions so its shine changes slowly, not in stripes; across,
@@ -918,17 +944,64 @@ def strap_faces(b, uv, body, ends, ring_z, mat, gap=0.004, width=0.024, thick=0.
     for j in range(1, n):
         s_.append(s_[-1] + (P[j] - P[j - 1]).length)
     strap = []
-    for j in range(n - 1):
+    for j in range(m_):
         if split and j == k - 1:
             continue
+        j1 = (j + 1) % m_
         for k_ in range(10):
-            f = b.faces.new((rings[j][k_], rings[j][(k_ + 1) % 10], rings[j + 1][(k_ + 1) % 10], rings[j + 1][k_]))
+            f = b.faces.new((rings[j][k_], rings[j][(k_ + 1) % 10], rings[j1][(k_ + 1) % 10], rings[j1][k_]))
             f.material_index = mat
             f.smooth = True
             strap.append(f)
             for l, (jj, kk) in zip(f.loops, ((j, k_), (j, k_ + 1), (j + 1, k_ + 1), (j + 1, k_))):
                 l[uv].uv = (s_[jj] / tile, (ring[kk % 10][0] + 1) / 2)
+    strap_check(strap, normals, [k - 1] if split else [], P)
     return strap
+
+
+def strap_check(faces, normals, gaps, P, turn=20.0):
+    """Fail the fit if a strap is broken (Álvaro, 2026-12-22, the medal's band:
+    «make sure that the band doesnt break»): its faces must be one connected
+    piece, and from one cross-section to the next its face may turn by no more
+    than `turn` degrees (a flip or a kink). `gaps`: where a split strap's two
+    halves meet at its ends, not a step along it."""
+    seen, todo = {faces[0]}, [faces[0]]
+    mine = set(faces)
+    while todo:
+        f = todo.pop()
+        for e in f.edges:
+            for g in e.link_faces:
+                if g in mine and g not in seen:
+                    seen.add(g)
+                    todo.append(g)
+    worst, at = 0.0, 0
+    for j in range(len(normals)):
+        if j in gaps:
+            continue
+        a = math.degrees(normals[j].angle(normals[(j + 1) % len(normals)], 0.0))
+        if a > worst:
+            worst, at = a, j
+    print('strap check: pieces', 1 if len(seen) == len(faces) else '>1', 'worst turn', round(worst, 1), 'deg at step', at, 'of', len(normals), [round(x, 3) for x in P[at]])
+    if len(seen) != len(faces):
+        raise SystemExit(f'strap broken: {len(faces) - len(seen)} of {len(faces)} faces not joined to the rest')
+    if worst > turn:
+        raise SystemExit(f'strap broken: its face turns {worst:.1f} degrees in one step (at most {turn})')
+
+
+def ends_inside(b, strap, ends, slack=0.002):
+    """Fail the fit if a strap's end doesn't go into the thing it holds: each
+    end must be inside it, or within `slack` of it."""
+    from mathutils.bvhtree import BVHTree
+    mine = set(strap)
+    rest = [f for f in b.faces if f not in mine]
+    vs = list({v for f in rest for v in f.verts})
+    ix = {v: i for i, v in enumerate(vs)}
+    tree = BVHTree.FromPolygons([v.co.copy() for v in vs], [[ix[v] for v in f.verts] for f in rest])
+    for e in ends:
+        loc, nrm, _, d = tree.find_nearest(e)
+        if loc is None or ((e - loc).dot(nrm) > 0 and d > slack):
+            raise SystemExit(f'strap end {[round(x, 3) for x in e]} is {d if d else 0:.4f} outside the thing it holds')
+    print('strap ends inside what they hold:', len(ends))
 
 
 def neck_strap(p, body, ring_z, width=0.02, thick=0.006):
@@ -965,140 +1038,57 @@ def neck_strap(p, body, ring_z, width=0.02, thick=0.006):
     print('neck strap', p.name, 'ends', [[round(x, 3) for x in e] for e in ends], 'ring', ring_z)
 
 
-def pack_straps(p, body, width=0.03, thick=0.006, gap=0.004, under=None, arms=()):
-    """A backpack's two straps (`straps`), in its own colour: Tripo's lie flat on
-    the back of the bag, made for a person's shoulders. The ghost has no shoulders
-    and its arms are joined to its sides from z 0.3 to 0.46, so nothing can pass
-    under them: each strap leaves the top of the bag, comes round the side of the
-    neck just below the head's space, down the chest and into the front of the arm,
-    and a lower one leaves the bag's bottom corner into the back of the arm, as if
-    the two met under it. Each lies `gap` off the body, a flat band `width` wide.
-    `under` (Álvaro, 2026-12-22: «the bands should close below the arms»): each
-    strap is one closed band instead, from the top of the bag over the shoulder,
-    down the chest, under the arm where it leaves the body, and back to the
-    bag's bottom corner, through `under`'s points (angle, height); it is kept
-    `gap` off the arms (`arms`) as well as off the body."""
+def flush(p, body, gap, back=True):
+    """A backpack's front (the side against the body) laid on the ghost's back,
+    or (`back` off) a flat thing's back laid on its front, `gap` off it
+    (`flush`): Tripo's is flat and the body curves, so it touched
+    in the middle and stood off at its top and sides. Each point moves to or
+    from the body by as much as the body's back there is nearer or farther
+    than the flat front, so the soft bag bends to it. Bits left of the cut
+    straps (`keep_front`) that hang loose are dropped (Álvaro, 2026-12-22:
+    «for the backpack we should remove the bands»)."""
     from mathutils.bvhtree import BVHTree
     p.data.transform(p.matrix_world)
     p.matrix_world = Matrix()
-    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
-    allv = np.array([v.co[:] for v in body.data.vertices])
-    co = np.array([v.co[:] for v in p.data.vertices])
-    lo, hi = co.min(0), co.max(0)
-    w, h = hi[0] - lo[0], hi[2] - lo[2]
-    cx = (lo[0] + hi[0]) / 2
-
-    def on_body(phi, z):
-        """The point on the body's outside at angle `phi` (degrees, 0 at the front,
-        90 the ghost's left) and height z."""
-        a_ = allv[np.abs(allv[:, 2] - z) < 0.012]
-        c = Vector(((a_[:, 0].min() + a_[:, 0].max()) / 2, (a_[:, 1].min() + a_[:, 1].max()) / 2, z))
-        d = Vector((math.sin(math.radians(phi)), -math.cos(math.radians(phi)), 0))
-        return tree.ray_cast(c + d, -d, 2)[0]
-
-    def attach(sx, z):
-        # the bag's side facing the body, at fraction sx of its width and height z
-        m = (np.abs(co[:, 0] - (cx + sx * w / 2)) < 0.1 * w) & (np.abs(co[:, 2] - z) < 0.08 * h)
-        return Vector((cx + sx * w / 2, co[m, 1].min() + 0.25 * (co[m, 1].max() - co[m, 1].min()), z))
-
     b = bmesh.new()
     b.from_mesh(p.data)
-    uv = b.loops.layers.uv.active
-    b.verts.ensure_lookup_table()
-    top = int(np.argmax(co[:, 2]))
-    look = b.verts[top].link_loops[0][uv].uv.copy() if uv and b.verts[top].link_loops else None
-    faces = []
-    arm_trees = [BVHTree.FromObject(a, bpy.context.evaluated_depsgraph_get()) for a in arms]
-    arm_mw = [(a.matrix_world.copy(), a.matrix_world.inverted()) for a in arms]
-
-    def off_arms(q):
-        # out of an arm too: the arm's own frame, its surface `gap` and half the band off
-        for t_, (mw, mi) in zip(arm_trees, arm_mw):
-            ql = mi @ q
-            loc, n, _, _ = t_.find_nearest(ql)
-            if loc is not None and (ql - loc).dot(n) < gap + thick / 2:
-                q = mw @ (loc + n * (gap + thick / 2))
-        return q
-    for s in (-1, 1):
-        if under:
-            runs = ((attach(0.55 * s, hi[2] - 0.12 * h), under, attach(0.75 * s, lo[2] + 0.15 * h)),)
-        else:
-            runs = ((attach(0.55 * s, hi[2] - 0.12 * h), [(150, 0.595), (110, 0.612), (70, 0.60), (45, 0.555), (40, 0.5), (48, 0.445)], None),
-                    (attach(0.75 * s, lo[2] + 0.15 * h), [(140, 0.35), (118, 0.385), (104, 0.405)], None))
-        for start, path, finish in runs:
-            ctrl = [start] + [on_body(s * ph, z) for ph, z in path] + ([finish] if finish else [])
-            # an even curve through the control points (Catmull-Rom), each point then
-            # laid back on the body; the first stretch leaves the bag through the air
-            P = []
-            pts = [ctrl[0]] + ctrl + [ctrl[-1]]
-            for i in range(1, len(pts) - 2):
-                for t in np.linspace(0, 1, 24, endpoint=False):
-                    p0, p1, p2, p3 = pts[i - 1], pts[i], pts[i + 1], pts[i + 2]
-                    P.append(0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
-            P.append(ctrl[-1])
-            N = []
-            for j, q in enumerate(P):
-                loc, n, _, _ = tree.find_nearest(q)
-                u = j / (len(P) - 1)
-                # 0 at the bag, 1 from a sixth of the way (and, for a closed band, again
-                # until the last sixth, where it goes back into the bag through the air)
-                k = sm(0.0, 0.15, u) * (sm(1.0, 0.85, u) if finish else 1.0)
-                q2 = loc + n * (gap + thick / 2)
-                if finish:
-                    # a closed band lies on the body's outline drawn tight round it (its
-                    # convex hull at that height), as a strap pulled taut does: below the
-                    # arms the ghost's hem has bumps, and laid on them it went wavy
-                    a_ = allv[np.abs(allv[:, 2] - q.z) < 0.012]
-                    c = Vector(((a_[:, 0].min() + a_[:, 0].max()) / 2, (a_[:, 1].min() + a_[:, 1].max()) / 2, q.z))
-                    d = Vector((q.x - c.x, q.y - c.y, 0)).normalized()
-                    r = float(((a_[:, :2] - [c.x, c.y]) @ np.array([d.x, d.y])).max())
-                    q2 = c + d * (r + gap + thick / 2)
-                    n = d
-                P[j] = q.lerp(q2, k)
-                N.append(n)
-            for _ in range(40 if finish else 4):
-                P = [P[j] if j in (0, len(P) - 1) else (P[j - 1] + 2 * P[j] + P[j + 1]) / 4 for j in range(len(P))]
-                for j in range(1, len(P) - 1):
-                    loc, n, _, _ = tree.find_nearest(P[j])
-                    if (P[j] - loc).dot(n) < gap + thick / 2:
-                        P[j] = loc + n * (gap + thick / 2)
-                    if arm_trees:
-                        P[j] = off_arms(P[j])
-                    N[j] = n
-            if finish:
-                # the band's face turns slowly along it: where it passes between the arm and
-                # the body, or through the air into the bag, the nearest surface's way out
-                # jumps from one point to the next and twisted it into a zigzag
-                for _ in range(30):
-                    N = [N[j] if j in (0, len(N) - 1) else (N[j - 1] + 2 * N[j] + N[j + 1]).normalized() for j in range(len(N))]
-            sec = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
-            rings = []
-            prev = None
-            for j, q in enumerate(P):
-                t = (P[min(j + 1, len(P) - 1)] - P[max(j - 1, 0)]).normalized()
-                n = (N[j] - t * N[j].dot(t)).normalized()
-                wv = t.cross(n).normalized()
-                if prev is not None and wv.dot(prev) < 0:
-                    wv = -wv
-                prev = wv
-                rings.append([b.verts.new(q + wv * cx_ * width / 2 + n * cz * thick / 2) for cx_, cz in sec])
-            for j in range(len(rings) - 1):
-                for k in range(4):
-                    f = b.faces.new((rings[j][k], rings[j][(k + 1) % 4], rings[j + 1][(k + 1) % 4], rings[j + 1][k]))
-                    f.smooth = True
-                    faces.append(f)
-            for r in (rings[0], rings[-1]):
-                faces.append(b.faces.new(r))
-    if look is not None:
-        for f in faces:
-            for l in f.loops:
-                l[uv].uv = look
-    bmesh.ops.recalc_face_normals(b, faces=faces)
+    # loose bits: every piece but the biggest under a fiftieth of its size
+    left, pieces = set(b.faces), []
+    while left:
+        f0 = left.pop()
+        piece, todo = [f0], [f0]
+        while todo:
+            f = todo.pop()
+            for e in f.edges:
+                for g_ in e.link_faces:
+                    if g_ in left:
+                        left.discard(g_)
+                        piece.append(g_)
+                        todo.append(g_)
+        pieces.append(piece)
+    pieces.sort(key=len, reverse=True)
+    loose = [f for pc in pieces[1:] if len(pc) < len(pieces[0]) / 50 for f in pc]
+    bmesh.ops.delete(b, geom=loose, context='FACES')
+    bmesh.ops.delete(b, geom=[v for v in b.verts if not v.link_faces], context='VERTS')
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    sgn = 1 if back else -1
+    y0 = min(sgn * v.co.y for v in b.verts)
+    cx = sum(v.co.x for v in b.verts) / len(b.verts)
+    moved = []
+    for v in b.verts:
+        x = v.co.x
+        for _ in range(12):
+            hit = tree.ray_cast(Vector((x, sgn * 2.0, v.co.z)), Vector((0, -sgn, 0)), 3.0)[0]
+            if hit is not None:
+                break
+            x = cx + (x - cx) * 0.9
+        d = sgn * (sgn * hit.y + gap - y0) if hit is not None else 0.0
+        v.co.y += d
+        moved.append(d)
     b.to_mesh(p.data)
     b.free()
     p.data.update()
-    print('straps', p.name)
-
+    print('flush', p.name, 'loose faces dropped', len(loose), 'moved', round(min(moved), 3), 'to', round(max(moved), 3))
 
 def beads(p, body, count, front_z, back_z, gap=0.003, made=16):
     """A string of beads round the neck (pearls), each bead keeping its round
@@ -1231,11 +1221,16 @@ def sliced(p, point, normal):
     p.data.update()
 
 
-def hang(p, body, ring_z, look, width=0.024, lug=0.0, reach=0.3, own=False, drape=False, lead=None):
+def hang(p, body, ring_z, look, width=0.024, lug=0.0, reach=0.3, own=False, drape=False, lead=None, loop=False, hinges=False):
     """A strap for a thing hanging on the chest (a camera), in the badge's
     strap look: from the tops of the two stubs `trim` left of Tripo's loop,
     up the chest and round the back at `ring_z`. `own` (`strap_own`): in the
-    colour of the stub's top instead, so a medal's ribbon goes on round the neck."""
+    colour of the stub's top instead, so a medal's ribbon goes on round the neck.
+    `loop` (`strap_loop`): Tripo's ribbon cut off at the ring (`keep_below`),
+    the strap is one closed band through the top of the ring, leaving it
+    level each way (Álvaro, 2026-12-22: «the medal still not properly wired.
+    make sure that the band doesnt break»): two stubs crumpled into a knot
+    above the ring, and the strap came out of them, looked broken."""
     p.data.transform(p.matrix_world)
     p.matrix_world = Matrix()
     co = np.array([v.co[:] for v in p.data.vertices])
@@ -1258,8 +1253,23 @@ def hang(p, body, ring_z, look, width=0.024, lug=0.0, reach=0.3, own=False, drap
         hi_c = Vector(q[q[:, 2] > q[:, 2].max() - 0.15 * hz].mean(0))
         d = hi_c - lo_c
         leads.append(d.normalized() if d.length > 1e-6 and d.z > 0 else Vector((0, 0, 1)))
+    if hinges:
+        # `strap_hinges`: glasses, their cord tied to each outer corner of the
+        # frame, a little in from it, not to the tops of the legs' stubs, from
+        # which it hung in the air above the frame (2026-12-22)
+        dy = co[:, 1].max() - co[:, 1].min()
+        frame = co[co[:, 1] < co[:, 1].min() + 0.35 * dy]
+        ends = []
+        for side in (-1, 1):
+            q = frame[np.argmax(side * frame[:, 0])]
+            ends.append(Vector((q[0] - side * 0.004, q[1] + 0.003, q[2])))
     if lead:   # `strap_lead`: a way given, for stubs that point nowhere (the glasses' hinges)
         leads = [Vector(lead).normalized()] * 2
+    if loop:
+        top = co[co[:, 2] > co[:, 2].max() - 0.012]
+        through = Vector(top.mean(0))
+        ends = [through.copy(), through.copy()]
+        leads = [Vector((-1, 0, 0.35)).normalized(), Vector((1, 0, 0.35)).normalized()]
     if not own:
         p.data.materials.append(image_material(p.name + '-strap', os.path.join(look, 'strap.png'), 0.1, 0.35))
     b = bmesh.new()
@@ -1287,7 +1297,10 @@ def hang(p, body, ring_z, look, width=0.024, lug=0.0, reach=0.3, own=False, drap
                     f.material_index = len(p.data.materials) - 1
                     f.smooth = True
             ends[i] = ring_c + Vector((0, 0, lug))
-    faces = strap_faces(b, uv, body, ends, ring_z, 0 if own else len(p.data.materials) - (2 if lug else 1), width=width, split=True, reach=reach, drape=drape, leads=leads)
+    faces = strap_faces(b, uv, body, ends, ring_z, 0 if own else len(p.data.materials) - (2 if lug else 1), width=width, split=not loop, reach=reach, drape=drape, leads=leads)
+    print('hang', p.name, 'strap ends', [[round(x, 3) for x in e] for e in ends])
+    # a band through the ring touches it with its own width; a stub's end goes into it
+    ends_inside(b, faces, ends, width / 2 if loop else 0.003)
     if own:
         for f in faces:
             f.material_index = own[1]
@@ -1425,7 +1438,7 @@ def stay_piece(q, body, M, out, size=1.0):
     q.data.transform(Matrix.Translation(loc + n * out) @ Matrix.Scale(size, 4) @ Matrix.Translation(-end))
 
 
-def cap(o, body, size, at, bottom, turn, spin, hug_to=0.45, squash=1.0, rest=None, centre=None, shell=None):
+def cap(o, body, size, at, bottom, turn, spin, hug_to=0.45, squash=1.0, rest=None, centre=None, shell=None, open_=False, narrow=1.0):
     """A hat on the crown: turned, its lowest point at `bottom`, and its lower
     part (the band, up to `hug_to` of its height) hugging the head while the top
     keeps its shape. `squash` makes it lower for its width (hair whose cap is
@@ -1434,10 +1447,16 @@ def cap(o, body, size, at, bottom, turn, spin, hug_to=0.45, squash=1.0, rest=Non
     keeps its shape and comes down from above until it rests on the head.
     `centre` (lo, hi, fractions of its height) puts the middle of that slice of
     it at `at` instead of the middle of the whole: a mortarboard by its board and
-    cap, not with its tassel hanging at one side."""
+    cap, not with its tassel hanging at one side. `open` (with `rest`): a ring
+    such as a crown, whose closed floor Tripo put inside it, has that floor cut
+    away first, so it comes down until its band sits on the head all round,
+    not on its floor perched on top (Álvaro, 2026-12-22: «the crown should be
+    closer to the head»), and what of it then sits inside the head, hidden,
+    is cut too. `narrow` makes it that much narrower across than front to
+    back, as the head is where the crown sits."""
     M = (Euler([math.radians(x) for x in turn]).to_matrix().to_4x4() @
          Matrix.Rotation(math.radians(spin), 4, 'Z') @ Matrix.Scale(size, 4) @
-         Matrix.Diagonal((1, 1, squash, 1)))
+         Matrix.Diagonal((narrow, 1, squash, 1)))
     o.data.transform(M)
     lo, hi = bounds([o])
     mid = Vector((0, 0, 0))   # load_prop leaves it centred on 0
@@ -1449,6 +1468,21 @@ def cap(o, body, size, at, bottom, turn, spin, hug_to=0.45, squash=1.0, rest=Non
     T = Matrix.Translation((at[0] - mid.x, at[1] - mid.y, bottom - lo.z))
     o.data.transform(T)
     M = T @ M   # returned: how it was sized and placed, for pieces that keep their place on it
+    if open_:
+        b = bmesh.new()
+        b.from_mesh(o.data)
+        a = np.array([v.co[:] for v in b.verts])
+        zl, zh = a[:, 2].min(), a[:, 2].max()
+        cx_, cy_ = (a[:, 0].min() + a[:, 0].max()) / 2, (a[:, 1].min() + a[:, 1].max()) / 2
+        band = a[a[:, 2] < zl + 0.35 * (zh - zl)]
+        R = np.hypot(band[:, 0] - cx_, band[:, 1] - cy_).max()
+        floor = [f for f in b.faces if (lambda c: c.z < zl + 0.35 * (zh - zl) and math.hypot(c.x - cx_, c.y - cy_) < 0.8 * R)(f.calc_center_median())]
+        bmesh.ops.delete(b, geom=floor, context='FACES')
+        bmesh.ops.delete(b, geom=[v for v in b.verts if not v.link_faces], context='VERTS')
+        b.to_mesh(o.data)
+        b.free()
+        o.data.update()
+        print('open', o.name, 'floor faces cut', len(floor))
     if rest is not None:
         # Tripo closes a hat's underside, which would sit on the crown like a lid:
         # only the faces that don't look down (the outside, the inner walls) must
@@ -1475,6 +1509,21 @@ def cap(o, body, size, at, bottom, turn, spin, hug_to=0.45, squash=1.0, rest=Non
             lo_d, hi_d = (mid, hi_d) if clear(mid) else (lo_d, mid)
         o.data.transform(Matrix.Translation((0, 0, -lo_d + rest)))
         print('rests', o.name, 'lowered', round(lo_d - rest, 3))
+        if open_:
+            b = bmesh.new()
+            b.from_mesh(o.data)
+            hidden = []
+            for f in b.faces:
+                c = f.calc_center_median()
+                loc, nrm, _, d = tree.find_nearest(c)
+                if loc is not None and (c - loc).dot(nrm) < 0 and d > 0.002:
+                    hidden.append(f)
+            bmesh.ops.delete(b, geom=hidden, context='FACES')
+            bmesh.ops.delete(b, geom=[v for v in b.verts if not v.link_faces], context='VERTS')
+            b.to_mesh(o.data)
+            b.free()
+            o.data.update()
+            print('open', o.name, 'hidden faces cut', len(hidden))
         return Matrix.Translation((0, 0, -lo_d + rest)) @ M
     if shell:
         # `shell` (gap, thickness): hair laid on the head as one even layer. Tripo's
@@ -1931,38 +1980,6 @@ def coat_look(b, uv):
     return loop[uv].uv.copy()
 
 
-def sheet(p, body, thick, facing=0.3):
-    """A flat thing worn on the front made one sheet of cloth (`sheet`): Tripo
-    modelled the apron as a garment put on over a body, a hollow shell with an
-    inside, which showed from the side and below as a hole behind the bib
-    (Álvaro, 2026-12-22). Only the faces that look away from the body (by more
-    than `facing`) are kept, the outer face; it is then given `thick` back,
-    towards the body, its edges closed."""
-    c = Vector(body_axis(body, 0.5))
-    b = bmesh.new()
-    b.from_mesh(p.data)
-    # Tripo splits its points along the picture's seams: welded, so the only open
-    # edge left is the sheet's own
-    bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-5)
-    b.normal_update()
-    def away(f):
-        m = f.calc_center_median()
-        d = Vector((m.x - c.x, m.y - c.y, 0))
-        return d.length > 1e-6 and f.normal.dot(d.normalized()) > facing
-    inner = [f for f in b.faces if not away(f)]
-    bmesh.ops.delete(b, geom=inner, context='FACES')
-    loose = [v for v in b.verts if not v.link_faces]
-    bmesh.ops.delete(b, geom=loose, context='VERTS')
-    b.to_mesh(p.data)
-    b.free()
-    bpy.context.view_layer.objects.active = p
-    t = p.modifiers.new('thick', 'SOLIDIFY')
-    t.thickness, t.offset, t.use_rim, t.use_even_offset = thick, -1.0, True, True
-    with bpy.context.temp_override(object=p):
-        bpy.ops.object.modifier_apply(modifier='thick')
-    print('sheet', p.name, 'inner faces dropped', len(inner))
-
-
 def polish(p, rounds):
     """Smooth a part's surface `rounds` times, keeping its volume (Blender's
     corrective smooth), welded first so it smooths across Tripo's seams."""
@@ -2113,8 +2130,6 @@ def build(src, name):
                     split_sleeves(p, g, o['sleeves'])
                 if 'cut_out' in o:
                     print('cut out', pname, cut_out(p))
-                if 'sheet' in o:
-                    sheet(p, body, o['sheet'])
                 if 'neck_strap' in o:
                     neck_strap(p, body, o['neck_strap'])
             else:
@@ -2126,7 +2141,7 @@ def build(src, name):
         elif kind == 'lanyard':
             lanyard(p, body, o['size'], o['card'], o['ring'], os.path.join(src, 'badge-look'))
         elif kind == 'cap':
-            placed_as = cap(p, body, o['size'], o['at'], o['bottom'], o['turn'], o['spin'], o.get('hug_to', 0.45), o.get('squash', 1.0), o.get('rest'), o.get('centre'), o.get('shell'))
+            placed_as = cap(p, body, o['size'], o['at'], o['bottom'], o['turn'], o['spin'], o.get('hug_to', 0.45), o.get('squash', 1.0), o.get('rest'), o.get('centre'), o.get('shell'), o.get('open', False), o.get('narrow', 1.0))
             for q, pc in zip(pieces, o.get('pieces', [])):
                 if pc.get('stay'):
                     stay_piece(q, body, placed_as @ frame, pc.get('out', 0.0), pc.get('size', 1.0))
@@ -2139,6 +2154,8 @@ def build(src, name):
             ears(p, body, o['size'], o['at'], o.get('cup_min', 0.0), o.get('ahead', 0.0), o.get('boom'), o.get('drop', 0.0), o.get('thin', 1.0))
         elif kind == 'put':
             p.data.transform(Euler([math.radians(x) for x in o['turn']]).to_matrix().to_4x4() @ Matrix.Scale(o['size'], 4))
+            # `flatten`: thinner front to back (an apron's panel, made as a thick slab)
+            p.data.transform(Matrix.Diagonal((1, o.get('flatten', 1.0), 1, 1)))
             x, y, z = o['at']
             if y is None and o.get('back'):
                 # `back`: on the back (a backpack), its front against the body
@@ -2154,10 +2171,12 @@ def build(src, name):
             p.location = (x, y, z)
             bpy.context.view_layer.update()
             print('pushed', pname, push_out(p, body, o.get('gap', 0.006)))
-            if 'straps' in o:
-                pack_straps(p, body, *o['straps'], under=o.get('under'), arms=(g['arm_L'], g['arm_R']) if o.get('under') else ())
+            if o.get('flush'):
+                flush(p, body, o.get('gap', 0.004), bool(o.get('back')))
+            if 'neck_strap' in o:
+                neck_strap(p, body, o['neck_strap'])
             if 'strap' in o:
-                hang(p, body, o['strap'], os.path.join(src, 'badge-look'), o.get('strap_width', 0.024), o.get('lug', 0.0), o.get('strap_reach', 0.3), o.get('strap_own', False), o.get('strap_drape', False), o.get('strap_lead'))
+                hang(p, body, o['strap'], os.path.join(src, 'badge-look'), o.get('strap_width', 0.024), o.get('lug', 0.0), o.get('strap_reach', 0.3), o.get('strap_own', False), o.get('strap_drape', False), o.get('strap_lead'), o.get('strap_loop', False), o.get('strap_hinges', False))
             for lb in labels:
                 label(p, *lb)
         else:  # hold: centre at the posed hand plus `at`, then hang it from the arm
