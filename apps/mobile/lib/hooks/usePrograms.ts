@@ -2,6 +2,7 @@ import { audioIn, describeError, type Episode, type Program, withTimeout } from 
 import { deleteEpisode, listPrograms, renameProgram } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { personColour } from '@/lib/chat';
+import { followPlaces, readingPlaces } from '@/lib/episodePlaces';
 import type { Track } from '@/lib/player';
 import { supabase } from '../supabase';
 import { LIST_GRACE_MS } from './useDecisions';
@@ -25,10 +26,11 @@ export function usePrograms(orgId: string | null) {
       return;
     }
     setLoading(true);
+    const withPlaces = readingPlaces();
     try {
       const list = await withTimeout(LIST_GRACE_MS, listPrograms(supabase, orgId));
       if (mine !== seq.current) return;
-      setPrograms(list);
+      setPrograms(withPlaces(list));
       setError(null);
     } catch (e) {
       if (mine === seq.current) setError(describeError(e).text);
@@ -40,6 +42,9 @@ export function usePrograms(orgId: string | null) {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  // How far each episode gets while it plays, heard to the end included, without reading them again.
+  useEffect(() => followPlaces(setPrograms), []);
 
   /** Renames a programme; the error said when the database says no. */
   const rename = useCallback(
