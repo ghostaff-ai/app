@@ -1,8 +1,31 @@
 # Alerts when the engine fails
 
 **Priority:** medium — today an engine that stops ticking is noticed when someone's agent goes quiet
-**Gate:** none
-**Next:** run `scripts/setup-alerts.sh beta` once the engine that logs `engine.tick.run.finished` is on beta, and check it
+**Gate:** blocked:the production engine deployed with `engine.tick.run.finished` and its tick turned on
+**Next:** a founder runs the production command below
+
+## What is left: production, a founder's step
+
+Beta has its alerts since 2026-12-22. Once the production engine runs a version with this change and its tick
+(Cloud Scheduler, project `ghostaff-prod`) is on, from the repo's root:
+
+```bash
+CLOUDSDK_ACTIVE_CONFIG_NAME=ghostaff ALERT_EMAIL=ghostaff.ai@gmail.com bash scripts/setup-alerts.sh prod
+```
+
+`ghostaff` is the gcloud configuration signed in as ghostaff.ai@gmail.com on Álvaro's computer; on Jaime's it is
+`ghostaff-prod`. It takes up to 20 minutes, and before the engine ticks it stops without making anything.
+
+## Checked on beta (2026-12-22)
+
+- The channel, the two metrics and the three policies are there, read back from Google with the conditions below. A
+  second run updated them and made nothing twice.
+- `engine_ticks` counts the ticks: 2 to 4 in every 15 minutes; the three followed as they came
+  could be read within a minute and a half of their log line.
+  So the longest gap seen, 11 minutes, stays well inside the 20 that email.
+- No policy opened an alert in the 28 minutes watched, on an engine with no errors.
+- **Not proven:** that an email arrives (none was sent, and no failure was caused to see one), and that
+  `engine_errors` counts, since the engine wrote no ERROR line after it was made; its filter does find beta's earlier ones.
 
 ## Goal
 
@@ -18,13 +41,13 @@ tick in 15 minutes, per environment.
 `scripts/setup-alerts.sh beta|prod`, on its own and not in `setup-env.sh`, because it needs an engine that already
 ticks: one email channel, two metrics counted from the engine's logs, three policies. The address is an argument.
 
-The thresholds come from beta's logs of 2026-12-08 to 22 (4029 ticks, all answered 200; Madrid time):
+The thresholds come from beta's logs of 2026-12-08 to 22 (4029 ticks, all 200 in Cloud Run's log, though Cloud Scheduler gave up on three; Madrid time):
 
 | Policy | Emails when | In those two weeks |
 |---|---|---|
-| `engine-errors` | more than 10 ERROR lines in 10 minutes, Cloud Run's own request lines aside | once: 2026-12-22, 07:20 to 07:30, 11 lines |
-| `engine-5xx` | over 20% of answers are 5xx for 10 minutes on end | once: 2026-12-14, for 40 minutes from 11:59; shorter bursts on 14, 16 and 22 December stay under it |
-| `engine-no-tick` | no `engine.tick.run.finished` in 15 minutes, for 5 more | no gap reached it, the longest was 11 minutes; Google says a log metric can come [up to 10 minutes late](https://docs.cloud.google.com/logging/docs/logs-based-metrics/troubleshooting), so such a gap with the worst delay could still email |
+| `engine-errors` | more than 10 ERROR lines in 10 minutes, Cloud Run's own request lines aside | once: 2026-12-22, 11 lines from 07:19 to 07:29 |
+| `engine-5xx` | over 20% of answers are 5xx for 10 minutes on end | once: 2026-12-14, for 40 minutes from 11:59; shorter bursts on 12, 14, 16 and 22 December stay under it |
+| `engine-no-tick` | no `engine.tick.run.finished` in 15 minutes, for 5 more | no gap reached it, the longest was 11 minutes; it could still email after such a gap if the metric came [10 minutes late](https://docs.cloud.google.com/logging/docs/logs-based-metrics/troubleshooting), the worst Google names |
 
 The engine had no line for a whole tick, only for its steps, so `apps/engine/src/tick.ts` now logs one at the end. It
 is written though a step failed: a step that fails on every tick is one ERROR each five minutes, under the first
