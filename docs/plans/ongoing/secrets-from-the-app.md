@@ -1,8 +1,8 @@
 # Keys and passwords from the app, never from a terminal
 
 **Priority:** high — Jaime (2026-11-27): «estamos apuntando a usuarios no técnicos»; today any tool without a sign-in button (ElevenLabs, a Meta token) only reaches an agent through `org set-secret` in a terminal; a mailbox has its own card since mail-from-direccion.md, slice 1
-**Gate:** blocked:a founder's check on the beta. Slice 1: Jaime replaces `elevenlabs` from his phone and Productor's next run uses it. Slices 2–3: an owner gives or takes a key in Productor's Herramientas, or approves Dirección's «Cambiar las claves que usa…» card; a run whose row names an unstored key shows «Falta la clave …» under its report
-**Next:** after that beta check, retire this plan to docs/decisions/. No code is left: slice 2 landed in #212 (a63d517: set_agent_keys, Herramientas «Claves», the setting card) and slice 3 in #215 (e6d42c6, 2026-12-09: the missing-key card under a run's report, a new key tried first with a read-only call, a refused key writes nothing)
+**Gate:** blocked:Jaime replaces `elevenlabs` from his phone and Productor's next run uses it
+**Next:** that check; then retire this plan to docs/decisions/. The rest was checked on a local stack (2026-12-22): an owner stores a key and gives it to an agent in Herramientas; a member can't, and a value they propose waits for the owner's «Aprobar»
 
 Found moving Órdago's agents ([ordago-agents-in-ghostaff.md](../ongoing/ordago-agents-in-ghostaff.md)): Correo, Finanzas, Productor and Orgánico needed four secrets (`correo-info`, `correo-gmail`, `elevenlabs`, `meta-token`), and the only way in was a hidden prompt in `pnpm --filter @ghostaff/sync org set-secret`, run by someone with `gcloud` and the service-role key. The map of every manual step and its in-app equivalent is in [ordago-as-customer.md](../ongoing/ordago-as-customer.md#what-we-did-by-hand-for-órdago-and-how-a-customer-will-do-it-jaime-2026-11-27).
 

@@ -1,8 +1,8 @@
 # The business brain: drop anything in, ask anything, every answer linked to its source
 
 **Priority:** high — Jaime decided (2026-11-26) to build it and to tell the product this way: it is the clearest way to explain Ghostaff to a small business
-**Gate:** blocked:ghostaff-ai/app:direccion-files-everything — its follow-ups «Dirección reads PDFs» and «The note links the original» are what is left of PR 2: photos and files in the chat landed in #102, photos reach the turn in #171
-**Next:** once they land, file a PDF on the beta and open it from its recuerdo, then retire PR 2. Task 9 was checked on the beta on 2026-12-01 (direccion-files-everything.md, PR 1 task 4)
+**Gate:** none
+**Next:** pick the next way in («Next», below). PR 2 is done: photos and PDFs are filed with a link to the original, and another member opens it from the recuerdo ([direccion-files-everything](../../decisions/direccion-files-everything.md), checked 2026-12-22)
 
 **Goal:** The owner of a small business sees Ghostaff as the business's memory and assistant. They drop in whatever they have, without sorting it (a PDF, a photo of an invoice, a link, a voice note, loose text); Secretaría files it in the record and says where it went. They ask anything about the business («¿cuánto facturamos en octubre?», «¿con qué gestoría trabajamos?», «¿qué acordamos con el proveedor X?») and the answer comes from the record, with a link to its source.
 
@@ -76,7 +76,7 @@ What is missing:
 
 ## Decisions on the first way in (Jaime, 2026-11-26)
 
-Asked the same day; he took the first option of each, which is what Secretaría's prompt does (`keeperLines` in `apps/engine/src/chat.ts`). Since 2026-11-30 Dirección files everything passed to it in its chat, and decision 7 holds in a company only: in a personal space what is the person's is what it keeps ([direccion-files-everything.md](direccion-files-everything.md)).
+Asked the same day; he took the first option of each, which is what Secretaría's prompt does (`keeperLines` in `apps/engine/src/chat.ts`). Since 2026-11-30 Dirección files everything passed to it in its chat, and decision 7 holds in a company only: in a personal space what is the person's is what it keeps ([direccion-files-everything.md](../../decisions/direccion-files-everything.md)).
 
 6. **Passing something to a department** (decision 3): Secretaría files it in the Empresa store, which every agent reads, in that area's folder, and says so («Lo he guardado en Facturas; Finanzas lo verá»). Nothing else to build. Rejected: also writing in that agent's chat asking it to act; handing it over without filing it.
 7. **Something only one person's, while «Sobre ti» isn't built** (decision 4): Secretaría doesn't file it and says she can't keep private things yet. «Sobre ti» is the next task after this way in. Rejected: building «Sobre ti» before the first way in.
@@ -118,15 +118,15 @@ PR 2, photos and PDFs:
 6. [x] Checked on the web (2026-11-26) against a local Supabase and a local Forgejo: Secretaría's tools, run by the engine's own code, filed two notes as commits signed «Secretaría (por Ana)»; the search found the invoice; Empresa → Memoria listed both; a reply's link opened the note, light and dark, desktop and phone width. The model's side (filing unasked, citing) is in the prompt and covered only by the unit tests: CI and this machine run no model.
 7. [x] `docs/architecture.md`; agent-memory.md's gate now points here.
 8. [x] Landed as ghostaff-ai/app#91 (2026-11-26); the migration is `20261127900000_memories.sql`.
-9. [ ] On beta, a real turn: drop a text in Secretaría's chat, see where she filed it, ask about it.
+9. [x] On beta, a real turn: drop a text in Secretaría's chat, see where she filed it, ask about it.
 
 ### PR 2: photos and PDFs
 
-1. [ ] Bucket, policy and pgTAP test.
-2. [ ] `documents.ts` and its route, test first (refusals, the message's part, the agent asked).
-3. [ ] The turn: documents in the newest turn on the three providers, a line in older ones.
-4. [ ] App: «Adjuntar», the bubble, «Ver documento»; Jest; the chat's Maestro flow if it changes.
-5. [ ] Check on the web: a PDF and a photo filed, opened from the recuerdo by another member; `pnpm pr:land`.
+1. [x] Bucket, policy and pgTAP test.
+2. [x] `documents.ts` and its route, test first (refusals, the message's part, the agent asked).
+3. [x] The turn: documents in the newest turn on the three providers, a line in older ones.
+4. [x] App: «Adjuntar», the bubble, «Ver documento»; Jest; the chat's Maestro flow if it changes.
+5. [x] Check on the web: a PDF and a photo filed, opened from the recuerdo by another member; `pnpm pr:land`.
 
 ### Next (each its own PR, written against that day's code when started)
 

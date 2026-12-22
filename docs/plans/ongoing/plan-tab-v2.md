@@ -5,7 +5,7 @@
 **Next:** see A and B on beta with Ghostaff's real plan: drag on the web, the Mover sheet on a phone, and a day of General audios whose proposals don't repeat; then design C with Jaime
 **Landed:** none — A (#356) and B (#355) merged to develop on 2026-12-19; beta once develop's CI passes
 
-**Goal:** The Plan tab ([roadmap.md](roadmap.md)) becomes a board people actually work on: tasks move by dragging, milestones are made from the board and can be the way you look at it, and what Dirección proposes doesn't repeat what is already there.
+**Goal:** The Plan tab ([roadmap.md](../../decisions/roadmap.md)) becomes a board people actually work on: tasks move by dragging, milestones are made from the board and can be the way you look at it, and what Dirección proposes doesn't repeat what is already there.
 
 ## Context
 
@@ -123,4 +123,4 @@ Not designed yet. The idea: when General or a chat shows a task moved on («ya t
 
 ## Out of scope
 
-The same as [roadmap.md](roadmap.md): no custom columns, sprints, story points, labels, dependencies or Gantt charts. No ordering of cards within a column by hand: a column keeps today's order (by date, then by title; Hechas by the day it was done, newest first).
+The same as [roadmap.md](../../decisions/roadmap.md): no custom columns, sprints, story points, labels, dependencies or Gantt charts. No ordering of cards within a column by hand: a column keeps today's order (by date, then by title; Hechas by the day it was done, newest first).
