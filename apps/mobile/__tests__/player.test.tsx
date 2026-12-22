@@ -109,8 +109,8 @@ const episode = (p: Partial<NonNullable<Track['episode']>> = {}): Track => ({
     programName: 'La Mesa',
     publishedOn: '2026-12-14',
     audios: [
-      { lang: 'es', path: 'o1/t/es.mp3', mediaType: 'audio/mpeg' },
-      { lang: 'en', path: 'o1/t/en.mp3', mediaType: 'audio/mpeg' },
+      { lang: 'es', path: 'o1/t/es.mp3', mediaType: 'audio/mpeg', sections: [] },
+      { lang: 'en', path: 'o1/t/en.mp3', mediaType: 'audio/mpeg', sections: [] },
     ],
     lang: 'es',
     scriptPath: 'podcast/episodes/2026-12-14.md',
@@ -357,6 +357,62 @@ describe('the bar on top', () => {
     await waitFor(() => expect(screen.queryByTestId('full-player')).toBeNull());
     expect(screen.getByTestId('now-playing')).toBeTruthy();
     expect(mockPlayer.status.playing).toBe(true);
+  });
+
+  describe('an episode’s sections', () => {
+    const section = (name: string, topic: string | null, startMs: number) => ({ name, topic, startMs });
+    const withSections = (): Track =>
+      episode({
+        audios: [
+          {
+            lang: 'es',
+            path: 'o1/t/es.mp3',
+            mediaType: 'audio/mpeg',
+            // The last starts past the end (1320 s): it can't be played.
+            sections: [section('La mesa', 'Menos torneos', 0), section('Lo que se rompió', null, 330_000), section('El envite', 'La consulta legal', 990_000), section('De más', null, 1_400_000)],
+          },
+          { lang: 'en', path: 'o1/t/en.mp3', mediaType: 'audio/mpeg', sections: [section('La mesa', 'Fewer tournaments', 0), section('El envite', 'The legal opinion', 900_000)] },
+        ],
+      });
+    const openIt = async (t: Track) => {
+      await mount();
+      await act(async () => player.play(t));
+      await act(async () => openFullPlayer());
+      await settle();
+    };
+
+    it('lists them with what each is about and when it starts, the one playing marked, and jumps to one', async () => {
+      await openIt(withSections());
+      expect(screen.getByLabelText('Ir a La mesa, Menos torneos, 0:00').props.accessibilityState).toMatchObject({ selected: true });
+      expect(screen.queryByText('De más')).toBeNull();
+      await act(async () => player.pause());
+      await fireEvent.press(screen.getByLabelText('Ir a Lo que se rompió, 5:30'));
+      expect(mockPlayer.seekTo).toHaveBeenLastCalledWith(330);
+      expect(mockPlayer.status.playing).toBe(true);
+      expect(screen.getByLabelText('Ir a Lo que se rompió, 5:30').props.accessibilityState).toMatchObject({ selected: true });
+      expect(screen.getByLabelText('Ir a La mesa, Menos torneos, 0:00').props.accessibilityState).toMatchObject({ selected: false });
+    });
+
+    it('cuts the line where each starts, filled up to where it is', async () => {
+      await openIt(withSections());
+      await act(async () => mockPlayer.set({ currentTime: 660 }));
+      const stretches = screen.getAllByTestId('scrubber-stretch', { includeHiddenElements: true });
+      expect(stretches.map((v) => v.props.style.flexGrow)).toEqual([330, 660, 330]);
+      expect(stretches.map((v) => (v.children[0] as unknown as { props: { style: { width: string } } }).props.style.width)).toEqual(['100%', '50%', '0%']);
+    });
+
+    it('shows the other language’s own times when it changes', async () => {
+      await openIt(withSections());
+      await fireEvent.press(screen.getByLabelText('Idioma ES, cambiar a EN'));
+      expect(await screen.findByLabelText('Ir a El envite, The legal opinion, 15:00')).toBeTruthy();
+      expect(screen.queryByText('Lo que se rompió')).toBeNull();
+    });
+
+    it('shows no list and one whole line for an episode without them', async () => {
+      await openIt(episode());
+      expect(screen.queryByTestId('sections')).toBeNull();
+      expect(screen.getAllByTestId('scrubber-stretch', { includeHiddenElements: true })).toHaveLength(1);
+    });
   });
 
   it('opens the episode’s script from the full player', async () => {

@@ -1,7 +1,8 @@
+import { type EpisodeSection, sectionAt, sectionsWithin } from '@ghostaff/shared';
 import { episodeDecision, fileUrl } from '@ghostaff/shared/services';
 import { router, usePathname } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Animated, Image, type LayoutChangeEvent, Modal, PanResponder, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, Image, type LayoutChangeEvent, Modal, PanResponder, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/chat/Avatar';
 import { clock } from '@/components/chat/RecordingBar';
@@ -20,7 +21,7 @@ import { supabase } from '@/lib/supabase';
 // (a chat's audio, a programme's episodes): the bar comes once you leave it (Álvaro, 2026-12-19): its cover (a voice note's, the photo
 // of whoever sent it), title, how long it is, pause and close (Álvaro, 2026-12-22), and a thin line of how far it is; tapped, the full player rises from the bottom as a sheet
 // as tall as what it holds, dragged down by its line to close (Álvaro, 2026-12-18, like Órdago's profile sheets;
-// no ⌄ of its own, 2026-12-19). An episode tapped on its programme's page opens the sheet too (openFullPlayer).
+// no ⌄ of its own, 2026-12-19); under its controls, an episode's sections, as Spotify's chapters (2026-12-22). An episode tapped on its programme's page opens the sheet too (openFullPlayer).
 // On a computer, a band across the top with the controls in line. The player is
 // dark in both schemes, as a stage the page sits under.
 
@@ -184,10 +185,81 @@ function LangPill({ track }: { track: Track }) {
   return <Pill label={ep.lang.toUpperCase()} accessibilityLabel={`Idioma ${ep.lang.toUpperCase()}, cambiar a ${next.toUpperCase()}`} onPress={() => player.setLang(next)} />;
 }
 
+const NO_SECTIONS: EpisodeSection[] = [];
+
+/** The sections of the episode playing, in the language playing; none for a chat's audio or one published without them. */
+function useSections(): EpisodeSection[] {
+  const track = usePlayer((s) => s.track);
+  const duration = usePlayer((s) => s.duration);
+  const all = track?.episode?.audios.find((a) => a.lang === track.episode!.lang)?.sections ?? NO_SECTIONS;
+  return useMemo(() => sectionsWithin(all, duration), [all, duration]);
+}
+
+/** The scrubber's line, in one stretch per section with a gap between them, as Spotify draws an episode's chapters. */
+function SectionedLine({ sections, duration, shown }: { sections: EpisodeSection[]; duration: number; shown: number }) {
+  // Until its length is known, and with no sections, one stretch.
+  const starts = duration > 0 && sections.length > 1 ? sections.map((s) => s.startMs / 1000) : [0];
+  return (
+    <View pointerEvents="none" className="flex-row" style={{ gap: 3 }}>
+      {starts.map((start, i) => {
+        const length = (starts[i + 1] ?? duration) - start;
+        const filled = duration > 0 && length > 0 ? Math.max(0, Math.min(1, (shown - start) / length)) : 0;
+        return (
+          <View key={start} testID="scrubber-stretch" style={{ flexGrow: duration > 0 ? length : 1, flexBasis: 0, height: 4, borderRadius: 2, backgroundColor: P.raised, overflow: 'hidden' }}>
+            <View style={{ width: `${filled * 100}%`, height: 4, backgroundColor: P.ink }} />
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The episode's sections, as Spotify's chapters: its name, what it is about, when it starts; the one playing stands out. */
+function Sections() {
+  const sections = useSections();
+  const current = usePlayer((s) => sectionAt(sections, s.at));
+  if (!sections.length) return null;
+  return (
+    <View testID="sections" className="mt-3">
+      <Text accessibilityRole="header" style={{ color: P.ink, fontSize: 15, fontWeight: '700', marginBottom: 4 }}>
+        Secciones
+      </Text>
+      {sections.map((s, i) => {
+        const starts = clock(Math.floor(s.startMs / 1000));
+        const on = i === current;
+        return (
+          <Pressable
+            key={s.startMs}
+            accessibilityRole="button"
+            accessibilityLabel={`Ir a ${s.name}${s.topic ? `, ${s.topic}` : ''}, ${starts}`}
+            accessibilityState={{ selected: on }}
+            onPress={() => player.jump(s.startMs / 1000)}
+            className="-mx-2.5 min-h-12 flex-row items-center gap-3 rounded-xl px-2.5 py-1.5 active:opacity-70"
+            style={{ backgroundColor: on ? P.card : 'transparent' }}
+          >
+            <View className="flex-1">
+              <Text numberOfLines={1} style={{ color: P.ink, fontSize: 15, fontWeight: on ? '700' : '500' }}>
+                {s.name}
+              </Text>
+              {s.topic ? (
+                <Text numberOfLines={1} style={{ color: P.muted, fontSize: 13, marginTop: 1 }}>
+                  {s.topic}
+                </Text>
+              ) : null}
+            </View>
+            <Text style={{ color: on ? P.ink : P.muted, fontSize: 13, fontVariant: ['tabular-nums'] }}>{starts}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /** Scrubbing: drag or tap along it, and the times either side. */
 function Scrubber() {
   const at = usePlayer((s) => s.at);
   const duration = usePlayer((s) => s.duration);
+  const sections = useSections();
   const [dragging, setDragging] = useState<number | null>(null);
   const shown = dragging ?? at;
   const fraction = duration > 0 ? Math.min(1, shown / duration) : 0;
@@ -212,9 +284,7 @@ function Scrubber() {
         className="justify-center"
         style={{ height: 28 }}
       >
-        <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: P.raised }}>
-          <View style={{ width: `${fraction * 100}%`, height: 4, borderRadius: 2, backgroundColor: P.ink }} />
-        </View>
+        <SectionedLine sections={sections} duration={duration} shown={shown} />
         <View pointerEvents="none" style={{ position: 'absolute', left: `${fraction * 100}%`, marginLeft: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: P.ink }} />
       </View>
       <View className="flex-row justify-between">
@@ -319,11 +389,13 @@ export function FullPlayer({ open, onClose }: { open: boolean; onClose: () => vo
     },
     [still, y],
   );
+  // Under the controls the sheet scrolls when it doesn't fit; a drag that starts there is then the scroll's, not the sheet's.
+  const scroll = useRef({ height: 0, content: 0, touched: false }).current;
   const drag = useMemo(
     () =>
       PanResponder.create({
         // A drag that goes down more than sideways is the sheet's; the scrubber keeps its own (it refuses to let go).
-        onMoveShouldSetPanResponder: (_, g) => g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+        onMoveShouldSetPanResponder: (_, g) => !(scroll.touched && scroll.content > scroll.height + 1) && g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx),
         onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)),
         onPanResponderRelease: (_, g) => {
           if (g.dy > CLOSE_DISTANCE || g.vy > CLOSE_VELOCITY) dismiss();
@@ -331,7 +403,7 @@ export function FullPlayer({ open, onClose }: { open: boolean; onClose: () => vo
         },
         onPanResponderTerminate: () => Animated.spring(y, { toValue: 0, useNativeDriver: true }).start(),
       }),
-    [y, dismiss],
+    [y, dismiss, scroll],
   );
   if (!track) return null;
   const ep = track.episode;
@@ -386,33 +458,46 @@ export function FullPlayer({ open, onClose }: { open: boolean; onClose: () => vo
             <Skip delta={30} />
             {ep && ep.audios.length > 1 ? <LangPill track={track} /> : <View style={{ minWidth: 44 }} />}
           </View>
-          {ep?.decisionRecordId ? <EpisodeAsks recordId={ep.decisionRecordId} onOpen={leave} /> : null}
-          {ep ? (
-            <View className="mt-2 flex-row gap-5">
-              {ep.scriptPath ? (
+          <ScrollView
+            testID="full-player-scroll"
+            style={{ flexGrow: 0, flexShrink: 1, marginHorizontal: -10 }}
+            contentContainerStyle={{ paddingHorizontal: 10 }}
+            alwaysBounceVertical={false}
+            onLayout={(e: LayoutChangeEvent) => (scroll.height = e.nativeEvent.layout.height)}
+            onContentSizeChange={(_, h) => (scroll.content = h)}
+            onTouchStart={() => (scroll.touched = true)}
+            onTouchEnd={() => (scroll.touched = false)}
+            onTouchCancel={() => (scroll.touched = false)}
+          >
+            {ep ? <Sections /> : null}
+            {ep?.decisionRecordId ? <EpisodeAsks recordId={ep.decisionRecordId} onOpen={leave} /> : null}
+            {ep ? (
+              <View className="mt-2 flex-row gap-5">
+                {ep.scriptPath ? (
+                  <Pressable
+                    accessibilityRole="link"
+                    onPress={() => {
+                      leave();
+                      router.push(`/cerebro/archivo/${ep.scriptPath}`);
+                    }}
+                    className="min-h-11 justify-center active:opacity-70"
+                  >
+                    <Text style={{ color: P.muted, fontSize: 14, fontWeight: '600' }}>Guion</Text>
+                  </Pressable>
+                ) : null}
                 <Pressable
                   accessibilityRole="link"
                   onPress={() => {
                     leave();
-                    router.push(`/cerebro/archivo/${ep.scriptPath}`);
+                    router.push(`/programa/${ep.programId}`);
                   }}
                   className="min-h-11 justify-center active:opacity-70"
                 >
-                  <Text style={{ color: P.muted, fontSize: 14, fontWeight: '600' }}>Guion</Text>
+                  <Text style={{ color: P.muted, fontSize: 14, fontWeight: '600' }}>Todos los episodios</Text>
                 </Pressable>
-              ) : null}
-              <Pressable
-                accessibilityRole="link"
-                onPress={() => {
-                  leave();
-                  router.push(`/programa/${ep.programId}`);
-                }}
-                className="min-h-11 justify-center active:opacity-70"
-              >
-                <Text style={{ color: P.muted, fontSize: 14, fontWeight: '600' }}>Todos los episodios</Text>
-              </Pressable>
-            </View>
-          ) : null}
+              </View>
+            ) : null}
+          </ScrollView>
         </Animated.View>
       </View>
     </Modal>

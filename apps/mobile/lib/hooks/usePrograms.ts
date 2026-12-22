@@ -1,4 +1,4 @@
-import { audioIn, describeError, type Episode, type Program, withTimeout } from '@ghostaff/shared';
+import { audioIn, describeError, type Episode, numberedTitle, type Program, withTimeout } from '@ghostaff/shared';
 import { deleteEpisode, listPrograms, renameProgram } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { personColour } from '@/lib/chat';
@@ -92,7 +92,7 @@ export function episodeTrack(program: Program, episode: Episode, lang: string | 
   const agent = program.agent?.name ?? null;
   return {
     path: audio.path,
-    title: episode.title,
+    title: numberedTitle(episode),
     subtitle: agent ? `${program.name} · ${agent}` : program.name,
     coverPath: program.cover,
     coverColour: personColour(program.agentId),

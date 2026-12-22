@@ -83,7 +83,7 @@ describe.skipIf(!url || !key)('Escuchar, on Postgres', () => {
     ];
     const first = await store.publish(agent, fields(), audios);
     expect(first.created).toBe(true);
-    const again = await store.publish(agent, fields({ resumen: 'Uno, corregido.' }), audios);
+    const again = await store.publish(agent, fields({ resumen: 'Uno, corregido.' }), [{ ...audios[0]!, sections: [{ name: 'La mesa', topic: 'Menos torneos', startMs: 0 }, { name: 'El envite', topic: null, startMs: 412_500 }] }, audios[1]!]);
     expect(again).toEqual({ programId: first.programId, episodeId: first.episodeId, created: false });
     await store.publish(agent, fields({ titulo: 'Semana 2', fecha: '2026-12-14', resumen: 'Dos.', decision: 'productor-torneos' }), audios.slice(0, 1));
 
@@ -100,6 +100,9 @@ describe.skipIf(!url || !key)('Escuchar, on Postgres', () => {
       ['Semana 1', 'Uno, corregido.', ['es', 'en'], null, null],
     ]);
     const [two, one] = program!.episodes;
+    // Numbered as released; one published again keeps its number. Each audio with its own sections.
+    expect([two!.number, one!.number]).toEqual([2, 1]);
+    expect(one!.audios.map((a) => a.sections)).toEqual([[{ name: 'La mesa', topic: 'Menos torneos', startMs: 0 }, { name: 'El envite', topic: null, startMs: 412_500 }], []]);
 
     expect(await saveEpisodeProgress(person, one!.id, 61_400.6, false, 'en', 1_320_000.4)).toEqual({ positionMs: 61_401, heard: false, lang: 'en', durationMs: 1_320_000 });
     await saveEpisodeProgress(person, two!.id, 0, true, null, null);
@@ -119,5 +122,15 @@ describe.skipIf(!url || !key)('Escuchar, on Postgres', () => {
     const next = await supabaseEpisodeStore(admin).publish(agent, fields({ titulo: 'Semana 3', fecha: '2026-12-21' }), [{ lang: 'es', path: `${orgId}/${threadId}/es.mp3`, mediaType: 'audio/mpeg' }]);
     expect(next.programId).toBe(program!.id);
     expect((await listPrograms(person, orgId)).map((p) => [p.name, p.episodes.length])).toEqual([['La Mesa de Órdago', 2]]);
+    // The deleted one's number, the last given, is not given again.
+    expect((await listPrograms(person, orgId))[0]!.episodes.map((e) => e.number)).toEqual([3, 1]);
+  });
+
+  it('two episodes published at once take a number each', async () => {
+    const store = supabaseEpisodeStore(admin);
+    const audio = [{ lang: 'es', path: `${orgId}/${threadId}/es.mp3`, mediaType: 'audio/mpeg' }];
+    await Promise.all(['a', 'b', 'c', 'd'].map((t) => store.publish(agent, fields({ programa: 'A la vez', titulo: t }), audio)));
+    const program = (await listPrograms(person, orgId)).find((p) => p.name === 'A la vez')!;
+    expect(program.episodes.map((e) => e.number)).toEqual([4, 3, 2, 1]);
   });
 });

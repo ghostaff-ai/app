@@ -53,7 +53,7 @@ import { type Block, blockTitle, drawableBlock, drawableBlocks } from '../blocks
 import { playableMedia } from '../media';
 import type { AgentPhoto, PhotoProposal, SkippedBlock } from '../photo';
 import type { Tray, TrayAction, TrayItem, TrayItemContent } from '../trays';
-import type { Episode, EpisodeAudio, EpisodeProgress, Program } from '../programs';
+import type { Episode, EpisodeAudio, EpisodeProgress, EpisodeSection, Program } from '../programs';
 import type { Collection, CollectionItem, CollectionItemContent, CollectionStage } from '../collections';
 import {
   isPlanState,
@@ -2910,6 +2910,7 @@ interface ProgramRow {
 interface EpisodeRow {
   id: string;
   program_id: string;
+  number: number;
   title: string;
   published_on: string;
   summary: string;
@@ -2921,7 +2922,13 @@ interface EpisodeRow {
 const audiosFrom = (raw: unknown): EpisodeAudio[] =>
   (Array.isArray(raw) ? raw : []).flatMap((a) => {
     const x = a as Partial<EpisodeAudio> | null;
-    return x && typeof x.path === 'string' && typeof x.lang === 'string' ? [{ lang: x.lang, path: x.path, mediaType: typeof x.mediaType === 'string' ? x.mediaType : 'audio/mpeg' }] : [];
+    return x && typeof x.path === 'string' && typeof x.lang === 'string' ? [{ lang: x.lang, path: x.path, mediaType: typeof x.mediaType === 'string' ? x.mediaType : 'audio/mpeg', sections: sectionsFrom(x.sections) }] : [];
+  });
+
+const sectionsFrom = (raw: unknown): EpisodeSection[] =>
+  (Array.isArray(raw) ? raw : []).flatMap((s) => {
+    const x = s as Partial<EpisodeSection> | null;
+    return x && typeof x.name === 'string' && typeof x.startMs === 'number' ? [{ name: x.name, topic: typeof x.topic === 'string' ? x.topic : null, startMs: x.startMs }] : [];
   });
 
 /**
@@ -2932,7 +2939,7 @@ export async function listPrograms(client: SupabaseClient, orgId: string): Promi
   const [{ data, error }, mine] = await Promise.all([
     client
       .from('programs')
-      .select('id, org_id, agent_id, name, description, cover, agents(name, ghost), episodes(id, program_id, title, published_on, summary, audios, script_path, decision_record_id)')
+      .select('id, org_id, agent_id, name, description, cover, agents(name, ghost), episodes(id, program_id, number, title, published_on, summary, audios, script_path, decision_record_id)')
       .eq('org_id', orgId)
       .returns<ProgramRow[]>(),
     client.from('episode_progress').select('episode_id, position_ms, heard, lang, duration_ms').eq('org_id', orgId),
@@ -2958,6 +2965,7 @@ export async function listPrograms(client: SupabaseClient, orgId: string): Promi
         .map((e): Episode => ({
           id: e.id,
           programId: e.program_id,
+          number: e.number,
           title: e.title,
           publishedOn: e.published_on,
           summary: e.summary,
@@ -2967,7 +2975,7 @@ export async function listPrograms(client: SupabaseClient, orgId: string): Promi
           progress: progress.get(e.id) ?? null,
         }))
         .filter((e) => e.audios.length > 0)
-        .sort((a, b) => b.publishedOn.localeCompare(a.publishedOn) || a.title.localeCompare(b.title, 'es')),
+        .sort((a, b) => b.publishedOn.localeCompare(a.publishedOn) || b.number - a.number),
     }))
     .filter((p) => p.episodes.length > 0)
     .sort((a, b) => b.episodes[0]!.publishedOn.localeCompare(a.episodes[0]!.publishedOn) || a.name.localeCompare(b.name, 'es'));

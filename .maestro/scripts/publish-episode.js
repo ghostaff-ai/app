@@ -37,6 +37,6 @@ const published = rpc('publish_episode', {
   episode_title: TITLE,
   episode_date: new Date().toISOString().slice(0, 10),
   episode_summary: 'Lo que pasó esta semana, en dos minutos.',
-  episode_audios: [{ lang: 'es', path: path, mediaType: 'audio/mpeg' }],
+  episode_audios: [{ lang: 'es', path: path, mediaType: 'audio/mpeg', sections: [{ name: 'La mesa', topic: 'Menos torneos', startMs: 0 }, { name: 'El envite', topic: null, startMs: 20000 }] }],
 });
 output.programId = published.programId;

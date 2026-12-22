@@ -2,7 +2,7 @@ appId: ${APP_ID}
 name: An owner plays a programme's episode in the full player, and it goes on playing on top as she moves through the app
 ---
 # docs/plans/ongoing/escuchar.md. Her main agent has published an episode (scripts/publish-episode.js does what the
-# engine does). She opens the programme, plays the episode in the full player, lowers it, and leaves for Equipo: the bar comes on top,
+# engine does). She opens the programme, plays the episode in the full player, jumps to one of its sections, lowers it, and leaves for Equipo: the bar comes on top,
 # and closing it takes it away. The programme is opened by its link, as Decisiones may still show the decisions
 # in focus here, depending on which flow ran first; its row in Escuchar is covered by DecisionesTrays.test.tsx.
 - evalScript: ${output.run = Date.now().toString().slice(-6)}
@@ -53,6 +53,14 @@ name: An owner plays a programme's episode in the full player, and it goes on pl
     visible:
       id: "full-player"
     timeout: 20000
+# Its sections, under the controls: one tapped jumps there.
+- extendedWaitUntil:
+    visible: "Ir a El envite, 0:20"
+    timeout: 20000
+- tapOn: "Ir a El envite, 0:20"
+- extendedWaitUntil:
+    visible: "0:2[1-9]"
+    timeout: 10000
 - tapOn:
     id: "full-player-handle"
 - extendedWaitUntil:

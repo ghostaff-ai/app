@@ -63,6 +63,7 @@ describe.skipIf(!url || !key)('covers, on Postgres', () => {
         org_id: orgId,
         program_id: programId,
         agent_id: agentId,
+        number: 1,
         title: 'Semana 1',
         published_on: '2026-12-07',
         summary: 'Uno.',

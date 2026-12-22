@@ -10,10 +10,11 @@ import type { Track } from '@/lib/player';
 const episode = (id: string, day: string, progress: Episode['progress'], langs = ['es', 'en']): Episode => ({
   id,
   programId: 'p1',
+  number: Number(id.slice(1)),
   title: `Episodio ${id}`,
   publishedOn: day,
   summary: `Lo que cuenta ${id}.`,
-  audios: langs.map((lang) => ({ lang, path: `o/t/${id}-${lang}.mp3`, mediaType: 'audio/mpeg' })),
+  audios: langs.map((lang) => ({ lang, path: `o/t/${id}-${lang}.mp3`, mediaType: 'audio/mpeg', sections: [] })),
   scriptPath: null,
   decisionRecordId: null,
   progress,
@@ -75,7 +76,7 @@ beforeEach(() => {
 });
 
 describe('a programme’s page', () => {
-  it('shows its description, and its episodes newest first, each with its title, day and whether it was heard; no summaries', async () => {
+  it('shows its description, and its episodes newest first, each with its number, title, day and whether it was heard; no summaries', async () => {
     await render(<ProgramScreen />);
     expect(await screen.findByText('La Mesa')).toBeTruthy();
     // Its name once: the cover draws no words. Its agent isn't named (Álvaro, 2026-12-19).
@@ -87,9 +88,9 @@ describe('a programme’s page', () => {
     expect(screen.queryByText('Mantén pulsado un episodio para borrarlo.')).toBeNull();
     expect(screen.getAllByTestId('episode-date').map((n) => n.props.children)).toEqual(['14 dic', '7 dic', '30 nov']);
     expect(screen.getAllByTestId(/^episode-row-/).map((n) => n.props.testID)).toEqual(['episode-row-2026-12-14', 'episode-row-2026-12-07', 'episode-row-2026-11-30']);
-    expect(screen.getByLabelText('Escuchar «Episodio e3», 14 dic, nuevo')).toBeTruthy();
-    expect(screen.getByLabelText('Escuchar «Episodio e2», 7 dic, a medias')).toBeTruthy();
-    expect(screen.getByLabelText('Escuchar «Episodio e1», 30 nov, escuchado')).toBeTruthy();
+    expect(screen.getByLabelText('Escuchar «3. Episodio e3», 14 dic, nuevo')).toBeTruthy();
+    expect(screen.getByLabelText('Escuchar «2. Episodio e2», 7 dic, a medias')).toBeTruthy();
+    expect(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, escuchado')).toBeTruthy();
     expect(screen.queryByText('Lo que cuenta e3.')).toBeNull();
     expect(screen.getAllByTestId('episode-new')).toHaveLength(1);
     // Halfway: a line of how far, from its kept length.
@@ -114,7 +115,7 @@ describe('a programme’s page', () => {
   it('plays an episode in the language chosen, from its start when it was heard, and raises the full player', async () => {
     await render(<ProgramScreen />);
     await fireEvent.press(await screen.findByLabelText('Escuchar en ES'));
-    await fireEvent.press(screen.getByLabelText('Escuchar «Episodio e1», 30 nov, escuchado'));
+    await fireEvent.press(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, escuchado'));
     expect(mockPlay).toHaveBeenCalledWith(expect.objectContaining({ path: 'o/t/e1-es.mp3', episode: expect.objectContaining({ lang: 'es', startAt: 0 }) }));
     expect(mockOpenSheet).toHaveBeenCalledTimes(1);
   });

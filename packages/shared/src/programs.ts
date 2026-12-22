@@ -1,11 +1,22 @@
 // Escuchar (docs/plans/ongoing/escuchar.md): the programmes an agent publishes and their episodes, as the app shows
 // them in Decisiones, below Bandejas, one row per programme.
 
+/** A part of an episode in one of its languages. */
+export interface EpisodeSection {
+  /** The part's fixed name, the same every week: «Lo que se rompió». */
+  name: string;
+  /** What it is about this time, in a few words; null when the agent gave none. */
+  topic: string | null;
+  startMs: number;
+}
+
 /** One language of an episode: its audio in the «voice-notes» bucket. */
 export interface EpisodeAudio {
   lang: string;
   path: string;
   mediaType: string;
+  /** In order, with this audio's own times; none when it was published without them. */
+  sections: EpisodeSection[];
 }
 
 /** Where the signed-in person is in an episode. */
@@ -20,6 +31,8 @@ export interface EpisodeProgress {
 export interface Episode {
   id: string;
   programId: string;
+  /** Its place in the programme, 1 the first released; never given to another. */
+  number: number;
   title: string;
   /** The day it is about, `YYYY-MM-DD`. */
   publishedOn: string;
@@ -44,6 +57,16 @@ export interface Program {
   /** Newest first. */
   episodes: Episode[];
 }
+
+/** An episode's title as people read it, with its number: «7. La semana de la ley». */
+export const numberedTitle = (e: Pick<Episode, 'number' | 'title'>): string => `${e.number}. ${e.title}`;
+
+/** The sections of an audio `durationSeconds` long that start inside it: one past its end can't be played. */
+export const sectionsWithin = (sections: EpisodeSection[], durationSeconds: number): EpisodeSection[] =>
+  durationSeconds > 0 ? sections.filter((s) => s.startMs < durationSeconds * 1000) : sections;
+
+/** Which section plays at `seconds`; -1 with none. A jump lands a hair before its start, which is already that one. */
+export const sectionAt = (sections: EpisodeSection[], seconds: number): number => sections.filter((s) => s.startMs <= seconds * 1000 + 300).length - 1;
 
 /** An episode the person hasn't heard and hasn't started. */
 export const isNewEpisode = (e: Episode): boolean => !e.progress || (!e.progress.heard && e.progress.positionMs === 0);

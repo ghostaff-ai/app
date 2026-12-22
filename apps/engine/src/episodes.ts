@@ -5,6 +5,7 @@
 // makes the programme with its first episode and replaces an episode published again (publish_episode).
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { EpisodeSection } from '@ghostaff/shared';
 import type { ChatAgent } from './chat';
 import { log } from './log';
 import { type AgentTools, step, type ToolSpec } from './tools';
@@ -19,7 +20,7 @@ export interface EpisodeFields {
   date: string;
   summary: string;
   /** Each language and the title of its audio (its file's name without the extension), the first the default. */
-  audios: { lang: string; title: string }[];
+  audios: { lang: string; title: string; sections?: EpisodeSection[] }[];
   /** The script's path in the record. */
   script: string | null;
   /** The decision it ends with: its file name in por-decidir/, without .yaml. */
@@ -31,12 +32,14 @@ export interface EpisodeAudio {
   lang: string;
   path: string;
   mediaType: string;
+  /** Its parts, when the agent gave them. */
+  sections?: EpisodeSection[];
 }
 
 /** A failure the agent hears, in words it can act on. */
 export class EpisodeRefusal extends Error {}
 
-const LIMITS = { program: 80, description: 200, title: 120, summary: 400, script: 300, audios: 3 };
+const LIMITS = { program: 80, description: 200, title: 120, summary: 400, script: 300, audios: 3, sections: 20, sectionName: 40, sectionTopic: 50 };
 
 const text = (raw: unknown, key: string, max: number, required: boolean): string | null => {
   if (raw === undefined || raw === null || (typeof raw === 'string' && !raw.trim() && !required)) {
@@ -57,6 +60,35 @@ export const audioTitle = (name: string): string =>
     .replace(/\.(mp3|m4a)$/i, '')
     .replace(/\s+/g, ' ')
     .trim();
+
+const SECTIONS_SHAPE = '`secciones` es un objeto con cada idioma y sus partes, en orden: {"es": [{"nombre": "La mesa", "tema": "Menos torneos", "inicio": 0}, {"nombre": "El envite", "inicio": 412.5}]}.';
+
+/** An episode's parts by language, `inicio` in seconds of that language's audio; the first starts it. */
+function readSections(raw: unknown, langs: string[]): Map<string, EpisodeSection[]> {
+  const out = new Map<string, EpisodeSection[]>();
+  if (raw === undefined || raw === null) return out;
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new EpisodeRefusal(SECTIONS_SHAPE);
+  for (const [lang, list] of Object.entries(raw)) {
+    if (!langs.includes(lang)) throw new EpisodeRefusal(`\`secciones\` tiene «${lang}», y \`audios\` no.`);
+    if (!Array.isArray(list) || !list.length) throw new EpisodeRefusal(SECTIONS_SHAPE);
+    if (list.length > LIMITS.sections) throw new EpisodeRefusal(`Un audio lleva como mucho ${LIMITS.sections} secciones.`);
+    const sections: EpisodeSection[] = [];
+    for (const [i, item] of list.entries()) {
+      const at = `secciones.${lang}[${i}]`;
+      if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new EpisodeRefusal(SECTIONS_SHAPE);
+      const s = item as Record<string, unknown>;
+      const name = text(s.nombre, `${at}.nombre`, LIMITS.sectionName, true)!;
+      const topic = text(s.tema, `${at}.tema`, LIMITS.sectionTopic, false);
+      if (typeof s.inicio !== 'number' || !Number.isFinite(s.inicio) || s.inicio < 0 || s.inicio > 86_400) throw new EpisodeRefusal(`\`${at}.inicio\` son los segundos del audio en que empieza (412.5).`);
+      const startMs = Math.round(s.inicio * 1000);
+      if (i === 0 && startMs !== 0) throw new EpisodeRefusal(`\`${at}.inicio\` es 0: la primera sección empieza con el audio.`);
+      if (i > 0 && startMs <= sections[i - 1]!.startMs) throw new EpisodeRefusal(`\`${at}.inicio\` va después del de la sección anterior.`);
+      sections.push({ name, topic, startMs });
+    }
+    out.set(lang, sections);
+  }
+  return out;
+}
 
 /** The fields of an episode, checked; throws an EpisodeRefusal saying what to fix. */
 export function readEpisodeFields(raw: unknown): EpisodeFields {
@@ -83,7 +115,8 @@ export function readEpisodeFields(raw: unknown): EpisodeFields {
   });
   if (!audios.length) throw new EpisodeRefusal('`audios` necesita al menos un audio.');
   if (audios.length > LIMITS.audios) throw new EpisodeRefusal(`Un episodio lleva como mucho ${LIMITS.audios} idiomas.`);
-  return { program, description, title, date, summary, audios, script, decision };
+  const sections = readSections(r.secciones, audios.map((a) => a.lang));
+  return { program, description, title, date, summary, audios: audios.map((a) => (sections.has(a.lang) ? { ...a, sections: sections.get(a.lang)! } : a)), script, decision };
 }
 
 /** What the agent's chat reads once an episode is in Escuchar. */
@@ -110,7 +143,7 @@ export function matchAudios(
   const missing: string[] = [];
   for (const a of f.audios) {
     const file = found.get(a.title);
-    if (file) audios.push({ lang: a.lang, path: file.path, mediaType: file.mediaType });
+    if (file) audios.push({ lang: a.lang, path: file.path, mediaType: file.mediaType, ...(a.sections ? { sections: a.sections } : {}) });
     else missing.push(a.title);
   }
   return { audios, missing };
@@ -203,6 +236,20 @@ const SPEC: ToolSpec = {
         type: 'object',
         description: 'Cada idioma y el título del audio en tu chat, el primero el principal: {"es": "La Mesa 2026-12-21 (ES)"}.',
         additionalProperties: { type: 'string' },
+      },
+      secciones: {
+        type: 'object',
+        description:
+          'Las partes de cada audio, por idioma y en orden, para verlas y saltar entre ellas: {"es": [{"nombre": "La mesa", "tema": "Menos torneos esta semana", "inicio": 0}, {"nombre": "El envite", "tema": "Quién escribe a los organizadores", "inicio": 412.5}]}. ' +
+          '`nombre` es el fijo de esa parte, igual en cada episodio (hasta 40 caracteres); `tema`, de qué va esta vez, en pocas palabras (hasta 50) y en el idioma del audio; `inicio`, el segundo del audio en que empieza, el primero 0. Pon solo tiempos medidos, nunca a ojo.',
+        additionalProperties: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { nombre: { type: 'string' }, tema: { type: 'string' }, inicio: { type: 'number' } },
+            required: ['nombre', 'inicio'],
+          },
+        },
       },
       guion: { type: 'string', description: 'La ruta del guion en el registro, si la hay.' },
       decision: { type: 'string', description: 'La decisión que pide al final: su fichero de por-decidir/, sin .yaml.' },

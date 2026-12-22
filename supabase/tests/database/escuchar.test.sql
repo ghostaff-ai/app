@@ -2,7 +2,7 @@
 -- programmes and episodes, another organisation never does; whoever may talk to it renames a programme and deletes
 -- an episode; each person's place in an episode is theirs alone; only the engine writes programmes and episodes.
 begin;
-select plan(37);
+select plan(49);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -27,24 +27,24 @@ insert into public.agent_access (org_id, agent_id, user_id, level) values
   ('10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000b', 'read'),
   ('10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000000b', 'none');
 
-insert into public.programs (id, org_id, agent_id, key, name) values
-  ('40000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'la mesa', 'La Mesa'),
-  ('40000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002', 'boletín legal', 'Boletín legal'),
-  ('40000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003', 'la radio', 'La Radio');
-insert into public.episodes (id, org_id, program_id, agent_id, title, published_on, summary, audios) values
-  ('50000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'Semana 1', '2026-12-07', 'Uno', '[{"lang":"es","path":"a/b/c.mp3","mediaType":"audio/mpeg"}]'),
-  ('50000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'Semana 2', '2026-12-14', 'Dos', '[{"lang":"es","path":"a/b/d.mp3","mediaType":"audio/mpeg"}]'),
-  ('50000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000002', 'Contratos', '2026-12-14', 'Tres', '[{"lang":"es","path":"a/b/e.mp3","mediaType":"audio/mpeg"}]'),
-  ('50000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000002', '40000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000003', 'Radio 1', '2026-12-14', 'Cuatro', '[{"lang":"es","path":"a/b/f.mp3","mediaType":"audio/mpeg"}]');
+insert into public.programs (id, org_id, agent_id, key, name, last_number) values
+  ('40000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'la mesa', 'La Mesa', 2),
+  ('40000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002', 'boletín legal', 'Boletín legal', 1),
+  ('40000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003', 'la radio', 'La Radio', 1);
+insert into public.episodes (id, org_id, program_id, agent_id, number, title, published_on, summary, audios) values
+  ('50000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 1, 'Semana 1', '2026-12-07', 'Uno', '[{"lang":"es","path":"a/b/c.mp3","mediaType":"audio/mpeg"}]'),
+  ('50000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 2, 'Semana 2', '2026-12-14', 'Dos', '[{"lang":"es","path":"a/b/d.mp3","mediaType":"audio/mpeg"}]'),
+  ('50000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000002', 1, 'Contratos', '2026-12-14', 'Tres', '[{"lang":"es","path":"a/b/e.mp3","mediaType":"audio/mpeg"}]'),
+  ('50000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000002', '40000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000003', 1, 'Radio 1', '2026-12-14', 'Cuatro', '[{"lang":"es","path":"a/b/f.mp3","mediaType":"audio/mpeg"}]');
 
 select throws_ok(
   $$ insert into public.programs (org_id, agent_id, key, name) values ('10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000003', 'x', 'X') $$,
   '23503', null, 'a programme is always in its agent''s organisation');
 select throws_ok(
-  $$ insert into public.episodes (org_id, program_id, agent_id, title, published_on, summary, audios) values ('10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002', 'X', '2026-12-01', 'x', '[{}]') $$,
+  $$ insert into public.episodes (org_id, program_id, agent_id, number, title, published_on, summary, audios) values ('10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002', 9, 'X', '2026-12-01', 'x', '[{}]') $$,
   '23503', null, '... and an episode in its programme''s agent');
 select throws_ok(
-  $$ insert into public.episodes (org_id, program_id, agent_id, title, published_on, summary, audios) values ('10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'X', '2026-12-01', 'x', '[]') $$,
+  $$ insert into public.episodes (org_id, program_id, agent_id, number, title, published_on, summary, audios) values ('10000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 9, 'X', '2026-12-01', 'x', '[]') $$,
   '23514', null, 'an episode has at least one audio');
 
 -- The engine publishes: the programme made once, by its name; the same episode published again is replaced.
@@ -55,6 +55,25 @@ select is((select summary || ' ' || (audios->0->>'path') from public.episodes wh
 select throws_ok(
   $$ select public.publish_episode('30000000-0000-0000-0000-000000000001', 'Notas', null, 'Ajena', '2026-12-21', 'x', '[{"lang":"es","path":"10000000-0000-0000-0000-000000000002/t/a.mp3"}]') $$,
   '22023', null, 'an episode''s audio is a file of the agent''s organisation');
+
+
+-- Numbered as released, and in sections (20261222800000_episode_numbers_sections.sql).
+create function pg_temp.con_secciones(list text) returns jsonb language sql as $$
+  select public.publish_episode('30000000-0000-0000-0000-000000000001', 'Notas', null, 'Con partes', '2026-12-22', 'x',
+    jsonb_build_array(jsonb_build_object('lang', 'es', 'path', '10000000-0000-0000-0000-000000000001/t/s.mp3', 'sections', list::jsonb)))
+$$;
+select is((select number from public.episodes where title = 'Primera'), 1, 'a programme''s first episode is number 1, published again too');
+select lives_ok($$ select pg_temp.con_secciones('[{"name":"La mesa","topic":"Menos torneos","startMs":0},{"name":"El envite","topic":null,"startMs":412500}]') $$, 'an audio comes with its sections');
+select is((select number || ' ' || (audios->0->'sections'->1->>'startMs') from public.episodes where title = 'Con partes'), '2 412500', '... kept, and the next episode is number 2');
+select throws_ok($$ select pg_temp.con_secciones('[{"name":"La mesa","startMs":5}]') $$, '22023', null, 'the first section starts the audio');
+select throws_ok($$ select pg_temp.con_secciones('[{"name":"La mesa","startMs":0},{"name":"El envite","startMs":0}]') $$, '22023', null, '... each starts after the last');
+select throws_ok($$ select pg_temp.con_secciones('[{"startMs":0}]') $$, '22023', null, '... with a name');
+select throws_ok($$ select pg_temp.con_secciones('{"name":"La mesa"}') $$, '22023', null, '... in a list');
+select throws_ok(
+  $$ update public.episodes set number = 1 where title = 'Con partes' $$,
+  '23505', null, 'a number is one episode''s in its programme');
+select lives_ok($$ update public.episodes set number = 3 - number where title in ('Primera', 'Con partes') $$, '... though one statement may number them again');
+delete from public.episodes where title = 'Con partes';
 
 set local role authenticated;
 
@@ -91,6 +110,9 @@ select throws_ok($$ select public.rename_program('40000000-0000-0000-0000-000000
 select throws_ok($$ select public.save_episode_progress('50000000-0000-0000-0000-000000000001', 10) $$, 'P0002', null, '... and keeps no place in its episodes');
 select throws_ok($$ select public.save_episode_progress('50000000-0000-0000-0000-000000000001', 10, false, 'es', 1000) $$, 'P0002', null, '... nor a length');
 
+select is((select array_agg(number) from public.episodes), array[1], '... nor reads the numbers and sections of its episodes');
+select throws_ok($$ update public.episodes set number = 9 $$, '42501', null, '... nor numbers any');
+
 -- Dani doesn't see Beto's place; she renames the programme and deletes an episode.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000d", "role": "authenticated"}';
 select is((select count(*)::int from public.episode_progress), 0, 'a person never reads another''s place');
@@ -101,6 +123,7 @@ select is((select count(*)::int from public.episodes where program_id = '4000000
 
 reset role;
 select is((select (public.publish_episode('30000000-0000-0000-0000-000000000001', 'La Mesa', null, 'Semana 3', '2026-12-21', 'Tres', '[{"lang":"es","path":"10000000-0000-0000-0000-000000000001/t/g.mp3"}]'))->>'programId'), '40000000-0000-0000-0000-000000000001', 'the agent''s next episode finds its programme, even renamed');
+select is((select number from public.episodes where title = 'Semana 3'), 3, '... as number 3: the deleted one''s number is not given again');
 
 select * from finish();
 rollback;
