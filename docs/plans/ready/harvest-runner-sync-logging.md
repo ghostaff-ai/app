@@ -1,8 +1,8 @@
 # Structured logs in the runner and sync
 
 **Priority:** low — after the engine's logger, so the three read alike in Cloud Logging
-**Gate:** blocked:feat/engine-structured-log (recheck 2026-12-06)
-**Next:** once `apps/engine/src/log.ts` lands, use the same convention in `apps/runner/src/main.ts` and `apps/sync/src/cli.ts`
+**Gate:** none
+**Next:** the engine's logger landed (`apps/engine/src/log.ts`): use the same convention in `apps/runner/src/main.ts` and `apps/sync/src/cli.ts`
 
 ## Goal
 
@@ -25,7 +25,7 @@ same fields. No secret or message body is ever logged (invariant 3).
 
 ## Class
 
-NEEDS-YES only because AGENTS.md has no `## Approval` yet («absent → nothing is pre-approved»); it adds no running cost and nothing a person sees, so either founder's go builds it.
+Pre-approved by AGENTS.md § Approval (2026-12-22): no running cost and nothing a person sees.
 
 ## Fence
 

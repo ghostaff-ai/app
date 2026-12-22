@@ -25,7 +25,7 @@ database, regenerates and fails on a diff (drift check), so a migration lands wi
 
 ## Class
 
-NEEDS-YES only because AGENTS.md has no `## Approval` yet («absent → nothing is pre-approved»); it adds no running cost and nothing a person sees, so either founder's go builds it.
+Pre-approved by AGENTS.md § Approval (2026-12-22): no running cost and nothing a person sees.
 
 ## Fence
 
