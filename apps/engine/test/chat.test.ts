@@ -757,6 +757,22 @@ describe('what a turn carries (agent-context.md)', () => {
     expect(JSON.stringify(asked[2]?.messages)).toMatch(/Ana \([^)]*\): Y lo mío después/);
   });
 
+  it('two people who wrote at once: the second turn reads the first question already answered', async () => {
+    const answers = ['Es 144.', 'Lisboa.'];
+    const { call, asked } = setup({
+      levels: { ana: 'talk', bea: 'talk' },
+      messages: [msg({ text: '¿Cuánto es 12 por 12?' }), msg({ authorUserId: 'bea', authorName: 'Bea', text: '¿Capital de Portugal?' })],
+      write: async ({ onText }) => onText(answers.shift()!),
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(asked).toHaveLength(2);
+    const turns = asked[1]!.messages as ModelTurn[];
+    expect(turns.map((t) => t.role)).toEqual(['user', 'assistant', 'user']);
+    expect(turns[0]!.content).toContain('12 por 12');
+    expect(turns[1]!.content).toBe('Es 144.');
+    expect(turns[2]!.content).toMatch(/^Bea \([^)]*\): ¿Capital de Portugal\?/);
+  });
+
   it('passes over a message from someone who can no longer talk to the agent', async () => {
     const holder: { messages?: ChatMessage[] } = {};
     let first = true;

@@ -767,12 +767,15 @@ export function toTurns(
 /**
  * The conversation as it stood when a waiting message was written (the queue,
  * waitingRuns): up to it, and the agents' replies to it, so a second agent
- * reads the first one's answer but nobody reads what came after.
+ * reads the first one's answer but nobody reads what came after. A message that
+ * waited before this one may have been answered since: its reply goes right
+ * after it, or it would read as still waiting and be answered, or done, again.
  */
 export function cutAt(messages: ChatMessage[], askedId: string): ChatMessage[] {
   const at = messages.findIndex((m) => m.id === askedId);
   if (at < 0) return messages;
-  return messages.filter((m, i) => i <= at || (m.authorKind === 'agent' && m.replyTo === askedId));
+  const later = messages.slice(at + 1).filter((m) => m.authorKind === 'agent' && m.replyTo);
+  return messages.slice(0, at + 1).flatMap((m) => [m, ...later.filter((r) => r.replyTo === m.id)]);
 }
 
 /**
