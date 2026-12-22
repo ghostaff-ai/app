@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # An environment's engine alerts (docs/plans/ongoing/harvest-error-alerting.md): one email channel, two metrics
-# counted from the engine's logs, and three alert policies that write to that address:
+# counted from the engine's logs, and four alert policies that write to that address:
 #
 #   engine-errors    more than 10 ERROR lines in 10 minutes
+#   engine-failing   some ERROR line in every 10 minutes, for half an hour on end
 #   engine-5xx       over 20% of the answers are 5xx, for 10 minutes on end
 #   engine-no-tick   no tick has finished in 15 minutes (the tick runs every 5)
 #
@@ -113,6 +114,13 @@ policy engine-errors "The engine wrote more than 10 ERROR lines in 10 minutes. [
     filter: "resource.type=\"cloud_run_revision\" AND metric.type=\"logging.googleapis.com/user/engine_errors\"",
     aggregations: [{alignmentPeriod: "600s", perSeriesAligner: "ALIGN_DELTA", crossSeriesReducer: "REDUCE_SUM"}],
     comparison: "COMPARISON_GT", thresholdValue: 10, duration: "0s", trigger: {count: 1}
+  }}')"
+# The slow fault the first policy misses: one step failing on every tick is an ERROR each 5 minutes, 2 in its 10.
+policy engine-failing "The engine has kept writing ERROR lines for half an hour, though few: often one step that fails on every tick. [Logs]($LOGS): \`severity>=ERROR\`, service \`engine\`." "$(
+  jq -n '{conditionThreshold: {
+    filter: "resource.type=\"cloud_run_revision\" AND metric.type=\"logging.googleapis.com/user/engine_errors\"",
+    aggregations: [{alignmentPeriod: "600s", perSeriesAligner: "ALIGN_DELTA", crossSeriesReducer: "REDUCE_SUM"}],
+    comparison: "COMPARISON_GT", thresholdValue: 0, duration: "1800s", trigger: {count: 1}
   }}')"
 # A ratio of one metric with itself in a single condition, so it is billed as one. For 10 minutes on end: with
 # little traffic a single failure is a large share of its five minutes.
