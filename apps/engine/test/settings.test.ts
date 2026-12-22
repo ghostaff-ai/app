@@ -1463,6 +1463,50 @@ describe('an agent\'s avisos (agent-pings.md, «Avisos»)', () => {
   });
 });
 
+describe('settings_questions_a_day (company-runs-between-answers.md, slice 3)', () => {
+  const main = '20000000-0000-0000-0000-000000000001';
+  const tool = SETTING_TOOLS.find((t) => t.name === 'settings_questions_a_day')!;
+  const read = SETTING_TOOLS.find((t) => t.name === 'settings_read_notifications')!;
+  function contextOf(on: boolean, prefs: unknown = null, calls: Array<[string, unknown]> = []): SettingsContext {
+    const client = {
+      from: (t: string) => {
+        const none = Promise.resolve({ data: [], error: null });
+        const q = {
+          select: () => (t === 'push_mutes' || t === 'push_follows' ? none : q),
+          eq: () => q,
+          order: () => Object.assign(none, { returns: () => none }),
+          maybeSingle: async () => ({ data: t === 'organizations' ? { runs_between_answers: on } : prefs, error: null }),
+        };
+        return q;
+      },
+      rpc: async (fn: string, args: Record<string, unknown>) => (calls.push([fn, args]), { data: null, error: null }),
+    } as unknown as SupabaseClient;
+    return { client, orgId: 'o', agentId: main, userId: 'u' };
+  }
+
+  it('is each person\'s: five unless they chose, changed as them, and undone to what it was', async () => {
+    const calls: Array<[string, unknown]> = [];
+    const ctx = contextOf(true, null, calls);
+    expect(await tool.describe!(ctx, { questions_a_day: 3 })).toEqual({ label: 'Cambiar cuántas preguntas te llegan al día', preview: 'Ahora: 5\nDespués: 3', decider: 'requester' });
+    expect(await tool.current!(contextOf(true, { questions_a_day: 8 }), { questions_a_day: 3 })).toEqual({ questions_a_day: 8 });
+    expect(calls).toEqual([]);
+    await tool.run(ctx, { questions_a_day: 3 });
+    expect(calls).toEqual([['set_questions_a_day', { a_day: 3 }]]);
+  });
+
+  it('refuses a number that is not one, a turn nobody asked for, another agent, and an organisation without the limit', async () => {
+    for (const n of [0, 21, 2.5, '3', undefined]) await expect(tool.describe!(contextOf(true), { questions_a_day: n }), String(n)).rejects.toThrow(/de 1 a 20/);
+    await expect(tool.describe!({ ...contextOf(true), userId: undefined }, { questions_a_day: 3 })).rejects.toThrow(/cada persona/);
+    await expect(tool.run({ ...contextOf(true), onlySelf: true }, { questions_a_day: 3 })).rejects.toBeInstanceOf(SettingError);
+    await expect(tool.run(contextOf(false), { questions_a_day: 3 })).rejects.toThrow(/no hay un límite/);
+  });
+
+  it('is read only where the organisation has the limit', async () => {
+    expect(JSON.parse(await read.run(contextOf(true, { questions_a_day: 8 }), {}))).toMatchObject({ questions_a_day: 8 });
+    expect(JSON.parse(await read.run(contextOf(false, { questions_a_day: 8 }), {}))).not.toHaveProperty('questions_a_day');
+  });
+});
+
 describe('settings_end_agent_rule (company-runs-between-answers.md, slice 2)', () => {
   const main = '20000000-0000-0000-0000-000000000001';
   const dev = '20000000-0000-0000-0000-000000000002';

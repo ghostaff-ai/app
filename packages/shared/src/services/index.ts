@@ -3567,6 +3567,7 @@ export * from './answerKeys';
 export * from './autonomy';
 export * from './channels';
 export * from './pushSettings';
+export * from './questionsADay';
 export * from './chatMarks';
 export type { RealtimeTrouble } from './realtime';
 export * from './chatImport';

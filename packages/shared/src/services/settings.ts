@@ -43,6 +43,7 @@ import { AGENT_PUSH_KINDS, type AgentAviso, type AgentPushKind, AVISO_KEY, AVISO
 import { CHAT_MUTE_LENGTHS, type ChatMute, type ChatMuteLength } from '../chatMarks';
 import { endAgentRule, listAgentAutonomy, listAgentRules, setAgentAutonomy } from './autonomy';
 import { createAgentAviso, deleteAgentAviso, getPushSettings, listAgentAvisos, setAgentFollow, setAvisoSwitch, setChatMute, setDailyPushHour, setPushPaused, setPushSwitch } from './pushSettings';
+import { getQuestionsADay, MAX_QUESTIONS_A_DAY, setQuestionsADay } from './questionsADay';
 import { cleanExternalParty, getExternalParty, invalidExternalParty, listExternalParties, removeExternalParty, saveExternalParty } from './externalParties';
 import {
   agentsEveryMemberSees,
@@ -1202,15 +1203,17 @@ export const SETTING_TOOLS: SettingTool[] = [
   {
     name: 'settings_read_notifications',
     description:
-      "Read which pushes reach the person who asked, in this organisation: everything paused or not, the hour of their daily summary of decisions, this organisation's switches (all of it, the daily summary, General) and each agent's: hears (whether what it says in its chat reaches them at all; by default only the agents that answer to them, though an answer to their own question or an @mention always does), then when it answers, when it could not finish, and each of its avisos (named notifications, «Release publicada»). The switches are only switches: silenced_chats lists the chats the person silenced from Equipo (General, or an agent's, with until: a time or 'always'), and a silenced chat sends nothing until then whatever its switches say. Read it before proposing a change with settings_notifications.",
+      "Read which pushes reach the person who asked, in this organisation: everything paused or not, the hour of their daily summary of decisions, this organisation's switches (all of it, the daily summary, General) and each agent's: hears (whether what it says in its chat reaches them at all; by default only the agents that answer to them, though an answer to their own question or an @mention always does), then when it answers, when it could not finish, and each of its avisos (named notifications, «Release publicada»). The switches are only switches: silenced_chats lists the chats the person silenced from Equipo (General, or an agent's, with until: a time or 'always'), and a silenced chat sends nothing until then whatever its switches say. Read it before proposing a change with settings_notifications. questions_a_day, only where the organisation limits them: how many questions a day its agents put before this person, changed with settings_questions_a_day.",
     input_schema: { type: 'object', properties: {} },
     writes: false,
     step: 'Mirando tus avisos',
     async run(ctx) {
       const { settings, agents, avisos } = await pushContext(ctx, true);
+      const questions = await getQuestionsADay(ctx.client, ctx.orgId);
       return JSON.stringify({
         paused: settings.paused,
         daily_hour: settings.dailyHour,
+        ...(questions === null ? {} : { questions_a_day: questions }),
         organization: Object.fromEntries(COMPANY_PUSH_KINDS.map((k) => [k, pushSwitchOn(settings, ctx.orgId, null, k)])),
         agents: agents.map((a) => ({
           agent_id: a.id,
@@ -1329,6 +1332,27 @@ export const SETTING_TOOLS: SettingTool[] = [
     },
   },
   {
+    name: 'settings_questions_a_day',
+    description:
+      `Propose how many questions a day (decisions in Decisiones, 1 to ${MAX_QUESTIONS_A_DAY}) the agents may put before the person who asked, who approves it themselves. The ones that free the most work go first and the rest wait for the next morning; one with a date never waits. Only where settings_read_notifications gives questions_a_day, and only when the person asks («preguntadme menos», «quiero verlas todas»).`,
+    input_schema: { type: 'object', properties: { questions_a_day: { type: 'integer', minimum: 1, maximum: MAX_QUESTIONS_A_DAY } }, required: ['questions_a_day'] },
+    writes: true,
+    step: 'Preparando cuántas preguntas te llegan',
+    async describe(ctx, input) {
+      if (!ctx.userId) throw new SettingError('Cuántas preguntas le llegan lo elige cada persona: solo lo cambio cuando me lo pide ella.');
+      const { now, next } = await questionsChange(ctx, input);
+      return { label: 'Cambiar cuántas preguntas te llegan al día', preview: `Ahora: ${now}\nDespués: ${next}`, decider: 'requester' };
+    },
+    async run(ctx, input) {
+      const { next } = await questionsChange(ctx, input);
+      await setQuestionsADay(ctx.client, next);
+      return `Preguntas al día: ${next}.`;
+    },
+    async current(ctx, input) {
+      return { questions_a_day: (await questionsChange(ctx, input)).now };
+    },
+  },
+  {
     name: 'settings_create_aviso',
     description:
       "Propose an aviso: a named notification of an agent's that always reaches the phone of whoever wants it, with its label and the agent's name («Releaser · Release publicada»), never your words. Propose it when a person asks to be told when something happens («avísame cuando publiques una release»). The person who asked approves it. Once it exists, the agent fires it by ending a message with `<aviso>key</aviso>`. key: up to 40 lowercase letters, digits and hyphens («release-publicada»); label: what the phone shows, up to 60 characters («Release publicada»).",
@@ -1414,6 +1438,7 @@ export const PERSON_TOOL_NAMES = [
   'settings_create_check_in',
   'settings_read_notifications',
   'settings_notifications',
+  'settings_questions_a_day',
   'settings_set_logo',
   'settings_create_aviso',
   'settings_delete_aviso',
@@ -1723,6 +1748,18 @@ async function pushChange(ctx: SettingsContext, input: Record<string, unknown>, 
     ],
   };
   return { paused, dailyHour: hour as number | undefined, switches, hear, chats, avisos, before: settings, after };
+}
+
+/** settings_questions_a_day's input, checked, beside the number of now. */
+async function questionsChange(ctx: SettingsContext, input: Record<string, unknown>) {
+  if (ctx.onlySelf) throw new SettingError(`Cuántas preguntas te llegan se cambia con ${MAIN_AGENT_NAME}.`);
+  const next = input.questions_a_day;
+  if (typeof next !== 'number' || !Number.isInteger(next) || next < 1 || next > MAX_QUESTIONS_A_DAY) {
+    throw new SettingError(`questions_a_day tiene que ser un número de 1 a ${MAX_QUESTIONS_A_DAY}.`);
+  }
+  const now = await getQuestionsADay(ctx.client, ctx.orgId);
+  if (now === null) throw new SettingError('En esta organización no hay un límite de preguntas al día.');
+  return { now, next };
 }
 
 /** The chat's silence that still holds, if any. */
@@ -2103,6 +2140,12 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   set_push_switch: { reach: 'agent', tool: 'settings_notifications' },
   set_push_paused: { reach: 'agent', tool: 'settings_notifications' },
   set_daily_push_hour: { reach: 'agent', tool: 'settings_notifications' },
+  set_questions_a_day: { reach: 'agent', tool: 'settings_questions_a_day' },
+  hold_questions: { reach: 'not_a_setting' },
+  hold_arriving_questions: { reach: 'not_a_setting' },
+  question_day: { reach: 'not_a_setting' },
+  work_freed: { reach: 'not_a_setting' },
+  push_waits_with_its_question: { reach: 'not_a_setting' },
   set_chat_muted: { reach: 'agent', tool: 'settings_notifications' },
   check_chat_holder: { reach: 'not_a_setting' },
   wants_push: { reach: 'not_a_setting' },
