@@ -4,7 +4,7 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useCallback, useMemo } from 'react';
 import { Image, Platform, ScrollView, Text, View } from 'react-native';
 import { GroupFace } from '@/components/chat/GroupFace';
-import { Avatar } from '@/components/chat/Message';
+import { Avatar } from '@/components/chat/Avatar';
 import { DownloadSimple, FolderSimple } from '@/components/icons';
 import { ErrorText, ListRow, ListSection, Loading, RowIcon } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';

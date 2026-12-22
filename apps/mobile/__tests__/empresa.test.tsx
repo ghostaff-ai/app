@@ -52,7 +52,7 @@ let mockReading: ReadonlySet<string> = new Set();
 jest.mock('@/lib/hooks/useOrgSecrets', () => ({ useOrgSecrets: () => ({ items: mockSecrets, loaded: true, error: null, reload: jest.fn() }) }));
 jest.mock('@/lib/hooks/useExternalParties', () => ({ useExternalParties: () => ({ items: [], loaded: true }) }));
 jest.mock('@/components/SpacesMenu', () => ({ SpaceButton: () => null }));
-jest.mock('@/components/chat/Message', () => ({ Avatar: () => null }));
+jest.mock('@/components/chat/Avatar', () => ({ Avatar: () => null }));
 
 const conn = (p: Partial<Connection>): Connection => ({
   id: 'x',

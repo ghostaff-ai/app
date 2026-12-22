@@ -59,6 +59,7 @@ export function AudioClip({
   stamp,
   title = 'Nota de voz',
   author,
+  authorId,
 }: {
   /** In the «voice-notes» bucket; also what the steady shape and «played» go by. */
   path: string;
@@ -77,6 +78,8 @@ export function AudioClip({
   title?: string;
   /** Who made it: under the title in the bar, and its cover's colour. */
   author?: string;
+  /** The person who made it: the bar shows their photo as its cover. */
+  authorId?: string | null;
 }) {
   const c = usePalette();
   const t = TONES[tone];
@@ -112,7 +115,7 @@ export function AudioClip({
   const started = playing || at > 0;
   const progress = total > 0 ? Math.min(1, at / total) : 0;
 
-  const track = (): Track => audioTrack({ path, durationMs, title, author });
+  const track = (): Track => audioTrack({ path, durationMs, title, author, authorId });
 
   // Still being sent: nothing in the bucket to play yet.
   const sending = isLocalPath(path);

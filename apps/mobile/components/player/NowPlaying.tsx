@@ -3,6 +3,7 @@ import { router, usePathname } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Animated, Image, type LayoutChangeEvent, Modal, PanResponder, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Avatar } from '@/components/chat/Avatar';
 import { clock } from '@/components/chat/RecordingBar';
 import { ArrowClockwise, ArrowCounterClockwise, Headphones, Icon, Pause, Play, X } from '@/components/icons';
 import { useScrub } from '@/components/player/useScrub';
@@ -16,8 +17,8 @@ import { supabase } from '@/lib/supabase';
 // What plays, on top (escuchar.md, decision 3; artboards «Viaja contigo», «El
 // reproductor», «En el ordenador»). On a phone, a dark bar at the top of every
 // screen while something plays or is paused halfway, except the screen it was started on, which shows it itself
-// (a chat's audio, a programme's episodes): the bar comes once you leave it (Álvaro, 2026-12-19): its cover, title, pause and
-// close, and a thin line of how far it is; tapped, the full player rises from the bottom as a sheet
+// (a chat's audio, a programme's episodes): the bar comes once you leave it (Álvaro, 2026-12-19): its cover (a voice note's, the photo
+// of whoever sent it), title, how long it is, pause and close (Álvaro, 2026-12-22), and a thin line of how far it is; tapped, the full player rises from the bottom as a sheet
 // as tall as what it holds, dragged down by its line to close (Álvaro, 2026-12-18, like Órdago's profile sheets;
 // no ⌄ of its own, 2026-12-19). An episode tapped on its programme's page opens the sheet too (openFullPlayer).
 // On a computer, a band across the top with the controls in line. The player is
@@ -67,6 +68,27 @@ export function Cover({ path, colour, size }: { path?: string | null; colour: st
         <Icon icon={Headphones} size={Math.round(size * 0.45)} color="#FFFFFF" weight="fill" />
       )}
     </View>
+  );
+}
+
+/** What stands for what plays: the photo of whoever recorded a voice note, else its cover. */
+function TrackCover({ track, size }: { track: Track; size: number }) {
+  if (track.person) return <Avatar name={track.person.name} id={track.person.id} size={size} />;
+  return <Cover path={track.coverPath} colour={track.coverColour} size={size} />;
+}
+
+/** How far it is and how long it is in all: «0:12 / 1:24». */
+function Times() {
+  const at = usePlayer((s) => s.at);
+  const duration = usePlayer((s) => s.duration);
+  const track = usePlayer((s) => s.track);
+  // Until the audio has loaded, the length it was sent with.
+  const total = duration > 0 ? duration : (track?.durationMs ?? 0) / 1000;
+  if (total <= 0) return null;
+  return (
+    <Text testID="now-playing-times" style={{ color: '#B9B7C8', fontSize: 12, fontVariant: ['tabular-nums'] }}>
+      {`${clock(Math.floor(at))} / ${clock(Math.round(total))}`}
+    </Text>
   );
 }
 
@@ -198,7 +220,7 @@ function Scrubber() {
       <View className="flex-row justify-between">
         <Text style={{ color: P.muted, fontSize: 12, fontWeight: '500', fontVariant: ['tabular-nums'] }}>{clock(Math.floor(shown))}</Text>
         <Text style={{ color: P.muted, fontSize: 12, fontWeight: '500', fontVariant: ['tabular-nums'] }}>
-          {duration > 0 ? `−${clock(Math.max(0, Math.round(duration - shown)))}` : '–:––'}
+          {duration > 0 ? clock(Math.round(duration)) : '–:––'}
         </Text>
       </View>
     </View>
@@ -344,7 +366,7 @@ export function FullPlayer({ open, onClose }: { open: boolean; onClose: () => vo
             <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: P.raised }} />
           </Pressable>
           <View className="flex-row items-center gap-3">
-            <Cover path={track.coverPath} colour={track.coverColour} size={56} />
+            <TrackCover track={track} size={56} />
             <View className="flex-1">
               <Text accessibilityRole="header" numberOfLines={2} style={{ color: P.ink, fontSize: 17, lineHeight: 22, fontWeight: '700' }}>
                 {track.title}
@@ -410,7 +432,7 @@ function Bar({ track, onOpen }: { track: Track; onOpen: () => void }) {
           onPress={onOpen}
           className="min-h-11 flex-1 flex-row items-center gap-2.5 active:opacity-80"
         >
-          <Cover path={track.coverPath} colour={track.coverColour} size={36} />
+          <TrackCover track={track} size={36} />
           <View className="flex-1">
             <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '600' }}>
               {track.title}
@@ -419,6 +441,7 @@ function Bar({ track, onOpen }: { track: Track; onOpen: () => void }) {
               {failed ? 'No se ha podido cargar el audio' : track.subtitle}
             </Text>
           </View>
+          <Times />
         </Pressable>
         <CloseButton colour="#B9B7C8" />
       </View>
@@ -483,7 +506,7 @@ export function NowPlayingBand() {
   return (
     <View testID="now-playing" className="min-h-16 flex-row items-center gap-4 px-5 py-1" style={{ backgroundColor: '#16151E' }}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Abrir el reproductor: ${track.title}`} onPress={show} className="flex-row items-center gap-3 active:opacity-80" style={{ width: 300 }}>
-        <Cover path={track.coverPath} colour={track.coverColour} size={40} />
+        <TrackCover track={track} size={40} />
         <View className="flex-1">
           <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '600' }}>
             {track.title}

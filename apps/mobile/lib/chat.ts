@@ -126,8 +126,8 @@ export function audioChain(messages: ChatMessage[]): Map<string, string> {
 }
 
 /** A chat's audio as the player shows it: its title (an agent's audio's own, else «Nota de voz») and who made it. */
-export function audioTrack({ path, durationMs, title = 'Nota de voz', author }: { path: string; durationMs: number | null; title?: string; author?: string }): Track {
-  return { path, title, subtitle: author ?? 'Ghostaff', coverColour: personColour(author ?? title), durationMs };
+export function audioTrack({ path, durationMs, title = 'Nota de voz', author, authorId }: { path: string; durationMs: number | null; title?: string; author?: string; authorId?: string | null }): Track {
+  return { path, title, subtitle: author ?? 'Ghostaff', coverColour: personColour(author ?? title), durationMs, ...(authorId ? { person: { id: authorId, name: author ?? title } } : {}) };
 }
 
 /** Every audio of a chat, by path, as the player shows it (the same as its bubble's, AudioClip). */
@@ -136,7 +136,7 @@ export function audioTracks(messages: ChatMessage[]): Map<string, Track> {
   for (const m of messages) {
     if (m.deletedAt) continue;
     for (const p of m.parts) {
-      if (isVoicePart(p)) tracks.set(p.path, audioTrack({ path: p.path, durationMs: p.durationMs, author: m.authorName }));
+      if (isVoicePart(p)) tracks.set(p.path, audioTrack({ path: p.path, durationMs: p.durationMs, author: m.authorName, authorId: m.authorUserId }));
       else if (isAudioPart(p)) tracks.set(p.path, audioTrack({ path: p.path, durationMs: p.durationMs, title: p.title, author: m.authorName }));
     }
   }

@@ -4,7 +4,7 @@ import { agentJob, deleteAgent, getAgent, listAgentAccess, listAgentAutonomy, li
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, Switch, Text, View } from 'react-native';
-import { Avatar } from '@/components/chat/Message';
+import { Avatar } from '@/components/chat/Avatar';
 import { Bell, Brain, Clock, Eye, FolderSimple, Lightning, LinkSimple, Plus, Prohibit, SealCheck, Target, User } from '@/components/icons';
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice, RowIcon } from '@/components/ui';
 import { useChatMembers, useMyLevels } from '@/lib/hooks/useChat';

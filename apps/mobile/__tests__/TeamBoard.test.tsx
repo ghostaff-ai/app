@@ -28,7 +28,7 @@ jest.mock('@/components/SpacesMenu', () => ({ SpaceButton: () => null }));
 jest.mock('@/lib/tabs', () => ({ useTabScreenTop: () => 0, useTabBarSpace: () => 0 }));
 jest.mock('@/lib/layout', () => ({ ...jest.requireActual('@/lib/layout'), useIsDesktop: () => mockDesktop }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: jest.fn() }));
-jest.mock('@/components/chat/Message', () => ({ Avatar: () => null }));
+jest.mock('@/components/chat/Avatar', () => ({ Avatar: () => null }));
 jest.mock('@/lib/hooks/useTeam', () => ({ useTeam: () => mockTeam }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'u1' } } }) }));
 jest.mock('@/lib/hooks/useTeamCards', () => ({ useTeamCards: () => mockCards }));

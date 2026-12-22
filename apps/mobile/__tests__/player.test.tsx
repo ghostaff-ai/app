@@ -4,6 +4,7 @@ import { Text } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AudioClip } from '@/components/chat/AudioClip';
 import { NowPlayingBand, NowPlayingTop, openFullPlayer } from '@/components/player/NowPlaying';
+import { audioTrack } from '@/lib/chat';
 import { followAudios } from '@/lib/playback';
 import { KEEP_EPISODE_EVERY_MS, player, PlayerProvider, type Track } from '@/lib/player';
 
@@ -63,6 +64,11 @@ jest.mock('expo-audio', () => {
 });
 const mockLink = jest.fn(async (path: string) => `https://storage.test/${path}`);
 jest.mock('@/lib/hooks/useChat', () => ({ voiceNoteLink: (path: string) => mockLink(path) }));
+let mockAvatars: Record<string, string> = {};
+jest.mock('@/lib/avatars', () => ({
+  useAvatars: () => ({ pathOf: (id: string) => mockAvatars[id] ?? null, reload: () => {} }),
+  usePhotoUrl: (path: string | null) => (path ? `https://photos.test/${path}` : null),
+}));
 const mockSave = jest.fn(async (..._: unknown[]) => ({ positionMs: 0, heard: false, lang: null }));
 const mockDecision = jest.fn(async (..._: unknown[]) => ({ id: 'd1', question: '¿Qué hacemos con los torneos con premio?' }));
 jest.mock('@ghostaff/shared/services', () => ({
@@ -211,6 +217,15 @@ describe('the bar on top', () => {
     // Back where it started: that screen shows it again itself.
     await go('/chat/a1');
     expect(screen.queryByTestId('now-playing')).toBeNull();
+  });
+
+  it('shows the photo of whoever sent a voice note, and how long it is in all', async () => {
+    mockAvatars = { ana: 'ana/photo.jpg' };
+    await mount();
+    await playAndLeave(audioTrack({ path: 'o1/t/nota.m4a', durationMs: 84_000, author: 'Ana', authorId: 'ana' }));
+    await act(async () => mockPlayer.set({ duration: 84, currentTime: 12 }));
+    expect(screen.getByTestId('avatar-photo', { includeHiddenElements: true }).props.source).toEqual({ uri: 'https://photos.test/ana/photo.jpg' });
+    expect(screen.getByTestId('now-playing-times')).toHaveTextContent('0:12 / 1:24');
   });
 
   it('stays on the screen the person went to when the chat\'s next audio starts by itself', async () => {

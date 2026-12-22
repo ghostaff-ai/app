@@ -58,6 +58,8 @@ export interface Track {
   /** The programme's cover picture in the «documents» bucket, else none: headphones on `coverColour`. */
   coverPath?: string | null;
   coverColour: string;
+  /** Who recorded it, for a person's voice note: their photo is its cover. */
+  person?: { id: string; name: string };
   /** Until the audio knows its own. */
   durationMs: number | null;
   episode?: EpisodeTrack;

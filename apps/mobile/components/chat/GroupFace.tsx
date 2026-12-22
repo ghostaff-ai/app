@@ -1,7 +1,7 @@
 import { Image, View } from 'react-native';
 import { GHOSTS, type GhostId } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
-import { Avatar } from './Message';
+import { Avatar } from './Avatar';
 
 const BOX = 38;
 

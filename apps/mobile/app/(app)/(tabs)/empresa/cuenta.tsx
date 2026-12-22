@@ -2,7 +2,7 @@ import { MAIN_AGENT_NAME } from '@ghostaff/shared';
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { ScrollView } from 'react-native';
-import { Avatar } from '@/components/chat/Message';
+import { Avatar } from '@/components/chat/Avatar';
 import { Bell, Camera, ImageSquare, InstagramLogo, SignOut, Trash, WhatsappLogo } from '@/components/icons';
 import { ListRow, ListSection, RowIcon, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
