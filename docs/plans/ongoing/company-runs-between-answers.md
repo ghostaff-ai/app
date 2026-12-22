@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-22): Ghostaff's long-term vision is running a company on its own, and what stops it is a person's time to review, not the AI credit
 **Gate:** none
-**Next:** slice 1: a run says why it found nothing, and the weekly review names an agent left without work and why
+**Next:** slice 2: Dirección proposes work for an agent left without it, or the rule that frees it, inside its two proposals a week
 
 Álvaro, 2026-12-22: «the bottleneck here is my own cognitive capacity and my time that I can spend reviewing things», and
 «a good way to spend credits is also by doing autonomous progress. But not every progress could be autonomous because
@@ -50,7 +50,11 @@ as a part of Ghostaff, for any organisation.
 
 ## Slices
 
-1. The runner reports why a run found nothing (missing item 1); the weekly review reads it and names a starved agent.
+1. **Built 2026-12-22.** A run says why it found nothing (missing item 1); the weekly review reads it and names a starved agent. How it works: [architecture.md](../../architecture.md), «Why a run found nothing». Chosen while building:
+   - The reason is one of four words and never a sentence, so it cannot carry what the agent read in a private chat.
+   - Only the agent's own runs are asked, its timetable's and the extra ones: a person's run always has work.
+   - An agent is named when at least two of its own runs in the week, and at least half, found nothing for a reason other than all being done. An agent that runs once a week is therefore never named.
+   - All of this plan is behind `organizations.runs_between_answers`, on for Ghostaff alone (decision 4). Órdago's is a founder's word away: one `PATCH` of that column.
 2. Dirección proposes work, or the rule that frees it (decisions 1 and 2), inside its limit of two proposals a week.
 3. The daily limit and the order by work freed (decision 3).
 

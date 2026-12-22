@@ -16,6 +16,7 @@ const quiet: AgentHealth = {
   skippedWhy: {},
   daySkippedWhy: [],
   idle: false,
+  withoutWork: null,
   decisionsWaiting: 0,
   oldestWaitingDays: null,
   earned: [],
@@ -168,6 +169,18 @@ describe('what Dirección is told', () => {
     expect(weekly).toContain('las últimas 10 veces');
     expect(dutyLine('team_weekly', 'x', report([quiet]), '12/12', 'SIN NOVEDAD')).not.toContain('"earned_autonomy"');
     expect(dutyLine('team_daily', 'x', report([agent]), '12/12', 'SIN NOVEDAD')).not.toContain('earned_autonomy');
+  });
+
+  it('has the weekly review, and only it, name an agent left without work, its reason beside what it left', () => {
+    const short = { ownRuns: 17, foundNothing: 15, reasons: { no_approved_work: 14, all_done: 1 }, contradicted: 1, left: { code: 1, filesOnly: 2, decisions: 0, told: 2 } };
+    const weekly = dutyLine('team_weekly', 'x', report([{ ...quiet, withoutWork: short }]), '12/12', 'SIN NOVEDAD');
+    expect(weekly).toContain('nómbralo siempre');
+    expect(weekly).toContain('es lo que dice el propio agente, no algo comprobado');
+    expect(weekly).toContain(
+      '"left_without_work":{"own_runs":17,"found_nothing":15,"reasons":{"no_approved_work":14,"all_done":1},"contradicted":1,"left":{"code":1,"record_files_only":2,"decisions":0,"messages":2}}',
+    );
+    expect(dutyLine('team_daily', 'x', report([{ ...quiet, withoutWork: short }]), '12/12', 'SIN NOVEDAD')).not.toContain('left_without_work');
+    expect(dutyLine('team_weekly', 'x', report([quiet]), '12/12', 'SIN NOVEDAD')).not.toContain('left_without_work');
   });
 
   it('gives the weekly review, and only it, the list to keep and what the record did not hold', () => {

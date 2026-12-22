@@ -46,6 +46,7 @@ import { readPlanBlock } from './planTools';
 import { runToolsLine, waitsFor } from './runTools';
 import { COMPANY_MEMORY_FILES, COMPANY_STORE, type MemoryPlace, readOwnMemory, runMemoryLines } from './memory';
 import { creditSpareOf, type NoSpare, SPARE, type SpareStore, spareOf } from './spareCredit';
+import { looksForWork, NOTHING_NEW, NOTHING_WHY_LINE } from './nothingToDo';
 import { autonomyLines, readLevels, resumedAutonomyLines } from './autonomy';
 import { decisionLine } from './decisionAsks';
 import type { AnsweredInRecord, RunWakeStore } from './decisionWakes';
@@ -453,8 +454,7 @@ export async function endRecordAccess(runner: RunnerDeps, orgId: string, agentId
 
 /** The record's folder of open decisions (Órdago's `por-decidir/` format). */
 export const DECISIONS_DIR = 'por-decidir';
-/** What a scheduled run's last message is when there is nothing to tell. */
-export const NOTHING_NEW = 'SIN NOVEDAD';
+export { NOTHING_NEW };
 
 /** The longest headline a run keeps (agent_runs.headline); what it is asked for is shorter. */
 export const MAX_HEADLINE = 200;
@@ -1177,6 +1177,8 @@ export function composePrompt(p: {
   resumed?: boolean;
   /** An extra run from the subscription's spare weekly use (spareCredit.ts), not its timetable. */
   extra?: boolean;
+  /** It looks for work on its own and its organisation counts why it finds none (nothingToDo.ts). */
+  saysWhyNothing?: boolean;
   /** A person answered decisions it opened (startAnswered): what they answered, one line each. */
   answered?: { text: string } | null;
   /** Its own wait came due (startWaited): the note it left itself. */
@@ -1357,7 +1359,7 @@ export function composePrompt(p: {
         `Si no hay nada que contarles, tu último mensaje es exactamente \`${NOTHING_NEW}\`, sin nada más, y no les llega nada.`,
     );
   }
-  parts.push(HEADLINE_LINE, PING_LINE);
+  parts.push(HEADLINE_LINE, ...(p.saysWhyNothing ? [NOTHING_WHY_LINE] : []), PING_LINE);
   const avisos = avisosLine(agent.avisos);
   if (avisos) parts.push(avisos);
   if (p.heard) parts.push(p.heard);
@@ -1575,7 +1577,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
   const google: RunGoogleAccess | null = cloud ? { ...cloud, project: await googleProject(chat, run.orgId) } : null;
   const secrets = await secretsAccess(runner, run.orgId, agent.secrets);
   await noteSecrets(runner, run.orgId, agent.secrets, secrets.missed);
-  const { name: orgName } = await chat.chat.org(run.orgId);
+  const { name: orgName, runsBetweenAnswers } = await chat.chat.org(run.orgId);
   // Its connected accounts' tools, only those that read, `esperar` and the CI it may start (runTools.ts); reading the accounts' failing leaves it without them.
   const toolsLine = await runToolsLine(chat, chatAgent, !!waitsFor(deps, run), runner.actions ? ciLine(agent.repos) : null);
   // No search tool in a run (its engine tools are the accounts' and `esperar`): the summaries are what it gets of General.
@@ -1608,6 +1610,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       // Read only when the runner could not carry on the conversation: then it starts over, told so.
       resumed: (run.resumes ?? 0) > 0,
       extra: run.origin === 'fill',
+      saysWhyNothing: !!runsBetweenAnswers && looksForWork(run.origin),
       answered: run.origin === 'answer' && run.brief ? { text: run.brief } : null,
       woken: run.origin === 'wake' && run.brief ? { note: run.brief } : null,
       happened: run.origin === 'event' && run.brief ? { text: run.brief } : null,

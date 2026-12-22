@@ -162,9 +162,11 @@ export interface ChatStore extends ContextStore {
   agent(id: string): Promise<ChatAgent | null>;
   /** All the organisation's agents (to find one brought in by an @mention). */
   orgAgents(orgId: string): Promise<ChatAgent[]>;
-  /** Its name, and whether it is a company or someone's personal space (welcome-and-spaces.md). */
-  /** Its name, its kind and the preview connectors (a bank) it may see (`preview_connectors`), offered to its agents. */
-  org(orgId: string): Promise<{ name: string; kind: OrganizationKind; previewConnectors: string[] }>;
+  /**
+   * Its name, its kind, the preview connectors (a bank) it may see (`preview_connectors`), offered to its agents, and
+   * whether its agents say why they found nothing to do (`runs_between_answers`, company-runs-between-answers.md).
+   */
+  org(orgId: string): Promise<{ name: string; kind: OrganizationKind; previewConnectors: string[]; runsBetweenAnswers?: boolean }>;
   /** Display names of the organisation's members. */
   memberNames(orgId: string): Promise<string[]>;
   /**

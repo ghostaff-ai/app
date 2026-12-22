@@ -256,6 +256,9 @@ describe('the end of a run', () => {
     expect(noteworthy('`SIN NOVEDAD`')).toBe(false);
     expect(noteworthy('**SIN NOVEDAD**\n')).toBe(false);
     expect(noteworthy('SIN NOVEDAD en Murcia, pero Valencia cambia.')).toBe(true);
+    // With why it found nothing to do, still nothing to tell.
+    expect(noteworthy('SIN NOVEDAD\n<sin_trabajo>no_approved_work</sin_trabajo>')).toBe(false);
+    expect(noteworthy('Hay cinco planes sin aprobar.\n<sin_trabajo>no_approved_work</sin_trabajo>')).toBe(true);
     expect(noteworthy(null)).toBe(false);
   });
 

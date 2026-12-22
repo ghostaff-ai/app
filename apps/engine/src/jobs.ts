@@ -20,6 +20,7 @@ import type { Card, ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { passedLines } from './context';
 import { Refusal } from './connections';
 import { endEmulator } from './emulators';
+import { looksForWork, type NothingWhy, takeNothingWhy } from './nothingToDo';
 import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, MAX_HEADLINE, pickAccount, type RunnerDeps, runnerReporter } from './runner';
 import { pauseAtLimit } from './runResume';
 import { withoutPing } from './ping';
@@ -94,6 +95,8 @@ export interface RunEnding {
   pushedWork?: boolean;
   /** Our runner only: of that, a commit pushed to a repo it writes, not only a file in the record. */
   pushedCode?: boolean;
+  /** Why it found nothing to take, in its own word (nothingToDo.ts). */
+  nothingWhy?: NothingWhy | null;
 }
 
 /** The database as jobs need it (service role). */
@@ -255,6 +258,8 @@ export interface RunReport {
   pushedWork: boolean;
   /** Our runner only: of that, a commit pushed to a repo it writes. */
   pushedCode: boolean;
+  /** Why it says it found nothing to take (nothingToDo.ts), taken out of `text`; null with none. */
+  nothingWhy: NothingWhy | null;
 }
 
 const isUuid = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f-]{36}$/i.test(s);
@@ -279,7 +284,8 @@ export function readReport(body: unknown): RunReport {
   if (b.text != null && (typeof b.text !== 'string' || b.text.length > 20_000)) throw new Refusal(400, 'bad_request', 'text up to 20000 characters');
   const decisions = Array.isArray(b.decisions) ? b.decisions : [];
   if (decisions.length > 50) throw new Refusal(400, 'bad_request', 'up to 50 decisions');
-  const said = takeHeadline(typeof b.text === 'string' ? b.text : '');
+  const { text: words, why } = takeNothingWhy(typeof b.text === 'string' ? b.text : '');
+  const said = takeHeadline(words);
   // Our runner calls a run news unless its words are exactly «SIN NOVEDAD»; ending with it, after a titular or its own
   // narration, is still nothing to tell.
   const nothing = tellsNothing(said.text);
@@ -292,6 +298,7 @@ export function readReport(body: unknown): RunReport {
     noteworthy: b.noteworthy === true && !nothing,
     pushedWork: b.pushedWork === true,
     pushedCode: b.pushedCode === true,
+    nothingWhy: why,
     decisions: decisions.flatMap((d) => {
       const x = d as Record<string, unknown>;
       return typeof x?.id === 'string' && typeof x?.question === 'string' ? [{ id: x.id.slice(0, 200), question: x.question.slice(0, 500) }] : [];
@@ -475,6 +482,7 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
     ending: report.ending,
     pushedWork: report.pushedWork,
     pushedCode: report.pushedCode,
+    nothingWhy: report.ok && looksForWork(run.origin) ? report.nothingWhy : null,
   });
   if (!took) return { run: run.id, threadId: null }; // another copy of this report got there first
   if (reporter && deps.runner) {

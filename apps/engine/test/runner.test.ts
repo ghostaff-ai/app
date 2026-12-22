@@ -645,6 +645,20 @@ describe('POST /runs/:id/spec', () => {
     expect(theirs).toMatchObject({ claudeToken: 'sk-ant-oat-org2', record: { repo: 'taller/registro' } });
     expect(theirs.prompt).toContain('Te ha lanzado tu horario');
     expect(theirs.prompt).toContain('<titular>…</titular>');
+    expect(theirs.prompt).not.toContain('<sin_trabajo>');
+  });
+
+  it('asks a run why it found nothing to do only when it looks for work itself, in an organisation that has this on', async () => {
+    const t = setup();
+    const org = t.chatDeps.chat.org;
+    t.chatDeps.chat.org = async (id) => ({ ...(await org(id)), runsBetweenAnswers: true });
+    await t.ask();
+    const asked = t.launched[0]!.env;
+    expect((await (await t.fetchSpec(asked.GHOSTAFF_RUN!, asked.GHOSTAFF_NONCE!)).json()).prompt).not.toContain('<sin_trabajo>');
+    const own = await otherOrgRun(t);
+    const { prompt } = await (await t.fetchSpec(own.run, own.nonce)).json();
+    expect(prompt).toContain('<sin_trabajo>motivo</sin_trabajo>');
+    for (const why of ['no_approved_work', 'waiting_person', 'waiting_outside', 'all_done']) expect(prompt).toContain(`\`${why}\``);
   });
 
   it('a subscription disconnected after the launch fails the run, with why, in its thread', async () => {

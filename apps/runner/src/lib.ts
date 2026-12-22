@@ -417,9 +417,12 @@ export function accountRefused(lastLine: string): boolean {
   }
 }
 
-/** Whether the agent has something to tell people: anything but `SIN NOVEDAD` (in backticks or bold, too). */
+/**
+ * Whether the agent has something to tell people: anything but `SIN NOVEDAD` (in backticks or bold, too), alone or with
+ * why it found nothing to do, which the engine takes out (apps/engine/src/nothingToDo.ts).
+ */
 export function noteworthy(text: string | null): boolean {
-  return text !== null && text.replace(/^[`*\s]+|[`*\s]+$/g, '') !== NOTHING_NEW;
+  return text !== null && text.replace(/[`*]*<sin_trabajo>[\s\S]*?<\/sin_trabajo>[`*]*/gi, '').replace(/^[`*\s]+|[`*\s]+$/g, '') !== NOTHING_NEW;
 }
 
 /**
