@@ -232,6 +232,7 @@ export default function General() {
               maxLength={ma.maxLength}
               onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
               attaching={ma.sendingFiles}
+              attached={ma.attached}
               onTyping={typing.say}
               draftKey={me && orgId ? draftKey(me, orgId, 'general') : null}
               onPassword={asks.offerPassword}

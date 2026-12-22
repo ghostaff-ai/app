@@ -13,7 +13,7 @@ import { supabase } from '@/lib/supabase';
 
 // «Enviar a», after «Compartir» → Ghostaff on Android (share-sheet.md, Android): each space's
 // Dirección the person may talk to, personal first, as the iPhone's sheet offers them. Picking one
-// opens its chat with what was shared ready to go (AttachPreview, or the text in the box). With one
+// opens its chat with what was shared ready to go in the box. With one
 // space there is nothing to pick: it opens straight away.
 
 /** «2 fotos y un PDF»: what is about to go, in a line. */

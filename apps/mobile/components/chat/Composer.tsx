@@ -4,11 +4,12 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Linking, Modal, PanResponder, Platform, Pressable, Text, TextInput, type TextInputInstance, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ModalTouch } from '@/components/ModalTouch';
+import { AttachedFiles } from '@/components/chat/AttachedFiles';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { clock, LiveWave } from '@/components/chat/RecordingBar';
 import { UnsentNotePlayer } from '@/components/chat/UnsentNotePlayer';
 import { ArrowUp, Camera, CaretLeft, CaretUp, Eye, FileText, Icon, ImageSquare, LockSimple, Microphone, Paperclip, Pause, PaperPlaneRight, Smiley, Trash } from '@/components/icons';
-import type { AttachKind } from '@/lib/attach';
+import type { AttachKind, ReadyFile } from '@/lib/attach';
 import { tap } from '@/lib/haptics';
 import { holdMove, holdRelease } from '@/lib/hold';
 import { useGrowingTextarea } from '@/lib/hooks/useGrowingTextarea';
@@ -36,7 +37,8 @@ import { useColorVars, usePalette } from '@/lib/theme';
 // lets go, and only then the locked panel takes its place (Álvaro, 2026-12-13).
 // The box stays still while an agent writes: stopping a reply is on the reply,
 // beside the agent (Message.tsx), not here (Álvaro, 2026-12-13). The camera is
-// in the clip's sheet, not a button of its own.
+// in the clip's sheet, not a button of its own. What the clip picks waits inside
+// the box, above the words, and goes with them (AttachedFiles).
 
 /** How much the mic grows while held: 52 points to about 64, drawn bigger without taking more room. */
 const HELD_SCALE = 64 / 52;
@@ -56,6 +58,7 @@ export function Composer({
   prefill,
   onAttach,
   attaching,
+  attached,
   onTyping,
   draftKey,
   onPassword,
@@ -82,6 +85,11 @@ export function Composer({
   onAttach?: (kind: AttachKind) => void;
   /** Files going out: the clip waits. */
   attaching?: boolean;
+  /**
+   * What was picked and waits in the box: «Enviar» sends it, with the words if there are any, instead of `onSend`.
+   * A rejection means nothing went, and gives the words back.
+   */
+  attached?: { files: ReadyFile[]; onRemove: (file: ReadyFile) => void; onSend: (caption: string) => Promise<void> } | null;
   /** Tells the others you are typing or recording (phase 4). */
   onTyping?: (kind: 'typing' | 'recording') => void;
   /** Where what is typed and not sent is kept (drafts.ts); without it, nothing is. */
@@ -204,8 +212,8 @@ export function Composer({
   const query = mentionQuery(text);
   const suggestions = query === null ? [] : mentionSuggestions(query, names);
   const hasText = text.trim().length > 0 && tags === null;
-  const ready = hasText && !busy;
-  const micMode = onVoiceNote !== undefined && !hasText;
+  const ready = attached ? !attaching && !busy : hasText && !busy;
+  const micMode = onVoiceNote !== undefined && !hasText && !attached;
 
   const send = async () => {
     if (!ready) return;
@@ -222,7 +230,7 @@ export function Composer({
     }
     setPasswordNote(null);
     const body = text.trim();
-    if (editing.current || holdsUntilSent) {
+    if (!attached && (editing.current || holdsUntilSent)) {
       const wasEditing = editing.current;
       setBusy(true);
       try {
@@ -246,7 +254,7 @@ export function Composer({
     voice.clearError();
     tap();
     try {
-      await onSend(body);
+      await (attached ? attached.onSend(body) : onSend(body));
     } catch (e) {
       setError(describeError(e).text);
       if (draftKeyNow.current === from && !textNow.current.trim()) change(body);
@@ -456,7 +464,9 @@ export function Composer({
               <Text className="text-footnote text-muted">Enviando la nota…</Text>
             </View>
           ) : (
-            <View className="min-h-[52px] flex-1 flex-row items-end rounded-[26px] bg-theirs">
+            <View className="flex-1 rounded-[26px] bg-theirs">
+            {attached ? <AttachedFiles files={attached.files} onRemove={attached.onRemove} /> : null}
+            <View className="min-h-[52px] flex-row items-end">
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={emoji ? 'Cerrar emojis' : 'Emojis'}
@@ -509,6 +519,7 @@ export function Composer({
                 )}
               </View>
             ) : null}
+            </View>
             </View>
           )}
 
