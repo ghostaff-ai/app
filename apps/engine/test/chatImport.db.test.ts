@@ -85,8 +85,10 @@ describe.skipIf(!url || !key)('an imported chat, on Postgres', () => {
 
   it('is not one of the notes the tick transcribes: those are the app’s own, still pending, in the window', async () => {
     const voice = supabaseVoiceNoteStore(admin);
+    const kept: string[] = [];
     const keep = async (over: { passedOn?: boolean } = {}) => {
       const id = randomUUID();
+      kept.push(id);
       await voice.addVoiceNote({ id, threadId: general, orgId, userId: users[1]!, part: part(id), passedOn: over.passedOn ?? false });
       return id;
     };
@@ -106,6 +108,8 @@ describe.skipIf(!url || !key)('an imported chat, on Postgres', () => {
     expect(await ours(-2 * 86_400_000, 60_000)).toEqual([{ id: mine, userId: users[1] }]);
     expect(await ours(-2 * 86_400_000, -60_000)).toEqual([]);
     expect(await ours(60_000, 120_000)).toEqual([]);
+    // Out of General again, which the next test reads whole.
+    check(await admin.from('messages').delete().in('id', [...kept, imported]));
   });
 
   it('is found by the search, and by nothing that would answer or summarise it', async () => {
