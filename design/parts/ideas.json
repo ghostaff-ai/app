@@ -211,12 +211,13 @@
       "id": "apron",
       "slot": "body",
       "name": "Delantal",
-      "object": "a bib apron with a neck loop, waist ties and a front pocket",
+      "object": "a bib apron seen from the front, laid flat: one flat front panel of plain cloth with a pocket on it, a strap loop at its top for the neck and two ties at its waist; a front-only garment, nothing behind it and no body inside it",
       "why": "Operaciones and anyone hands-on; a café or shop's agent",
       "how": "wear",
       "status": "in-app",
       "from": "agent",
-      "picture": 2
+      "picture": 3,
+      "note": "Drawn again on 2026-12-22 as a flat front-only panel: the first model was a garment worn over a body, hollow behind the bib (Álvaro: «the apron is not good, either we generate a good one or this one should be removed»); the first model is apron-v1.glb in Drive ghosts/2-tripo/."
     },
     {
       "id": "tool-belt",

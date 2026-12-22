@@ -296,11 +296,17 @@ need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts
      forward with `ahead` and laid round the face with `boom`, its microphone made
      smaller with `thin` and the arm lowered with `drop`;
    - `put`: placed at a point on the front, pushed out of the body (pocket, bow
-     tie; a backpack with `back` and `straps`). Things hanging on a cord (camera, medal, glasses, whistle) get a strap round the
+     tie; a backpack with `back`; `flush` bends a flat thing onto the body, the
+     backpack and the apron, which `flatten` makes thinner and `neck_strap` hangs
+     from the neck). Things hanging on a cord (camera, medal, glasses, whistle) get a strap round the
      neck in the badge's strap look (`strap`: its height round the back), leaving
      from the two stubs `keep_below` leaves of Tripo's cord, and stand off the chest
      by `gap`; `strap_drape` brings it down evenly from the back of the neck and on
      into each stub the way the stub points (`strap_lead` gives the way when it doesn't);
+     `strap_loop` makes it one closed band through a medal's ring, `strap_hinges`
+     ties it to a frame's outer corners. Every strap must be one piece whose face
+     never turns more than 20 degrees in a step and whose ends go into what it
+     holds (`strap_check`, `ends_inside`), or the fit fails;
    - `lanyard`: only the badge, made anew with a strap round the body in Tripo's
      look (`badge_look.py`, which `creator.sh` runs once into `<originals>/badge-look/`);
    - `place`: the 16 numbers the creator page saves when it is moved by hand.
@@ -655,3 +661,29 @@ in a side».
 
 Rebuilt with `ONLY=headset` and `ONLY=coffee-mug`: zones pass, neither covers the eyes, no other
 part changed.
+
+## Round 16: the crown, the apron made again, the straps checked, the backpack bare (2026-12-22)
+
+- **Crown** (`open`): Tripo closed its floor, and resting on that floor it sat on top of the
+  head, its band 2-3 cm above it (Álvaro: «the crown should be closer to the head»). The floor
+  is cut away first, and what of it would end up inside the head after; 10% larger, it comes
+  down 6 cm until its band sits on the head all round, nothing more than about 5 mm inside.
+  Rolling it 3 degrees to follow the head made no visible difference (try 6).
+- **Medal** (`strap_loop`): Tripo's ribbon cut to the knot on its ring, and the strap one
+  closed band through it (Álvaro: «the medal still not properly wired. make sure that the band
+  doesnt break»): its two crumpled stubs read as a break where the strap left them.
+- **Straps checked** (`strap_check`, `ends_inside`): every strap is laid round from the back
+  and joined there into one piece (before, its two halves met at the back unjoined), its
+  width carried along it a step at a time so it can't flip or kink. A strap that isn't one
+  piece, turns more than 20 degrees in a step, or doesn't go into what it holds fails the fit.
+  The check caught the glasses' cord ending 6 cm off the frame, in the air above it: it is now
+  tied to the frame's outer corners (`strap_hinges`) and the legs are cut shorter.
+- **Apron**, made again (one Tripo model, $0.40) from a picture of a flat front panel (Álvaro:
+  «the apron is not good, either we generate a good one or this one should be removed»). It
+  is `put` on the front, made half as thick (`flatten`), bent onto the body (`flush`), with its
+  neck loop cut for a strap round the back of the neck and its waist ties cut off. Fitting it
+  hugged as a garment (tries 1-4) pinched its top and stood its ties up beside it. The
+  first model is `apron-v1.glb` in Drive `ghosts/2-tripo/`; `sheet` went with it.
+- **Backpack** without straps (Álvaro: «for the backpack we should remove the bands»), its
+  front bent onto the ghost's back (`flush`): flat, it stood off the back at its top. The
+  bits of Tripo's straps left at its bottom corners are dropped; `pack_straps` is gone.
