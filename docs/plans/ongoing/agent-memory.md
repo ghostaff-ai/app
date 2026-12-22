@@ -19,7 +19,7 @@ As of `3b86ffa` (2026-11-24). Jaime's Trello card «revisar memoria behind the s
 - Agreed: **conversations go to Postgres**, as they do; **the agent's context** (memory, skills, `AGENTS.md`) is something else and lives apart; **no embeddings**, the agent searches by itself (agentic search); Telegram and the notices go, everything is a conversation in Ghostaff; copy Managed Agents' sessions and stores.
 - Álvaro: memory as **files in a repo**, readable by a person, exportable, searched with `ls` and `grep`, the way Claude Code works.
 - Jaime, first: a key-value in Postgres, because a folder with one file per person is an anti-pattern and private data should not sit in a shared repo. Then (2026-11-24): the repo is cloned once and worked on locally, and a technical member could talk to the agents from their own Claude Code.
-- Álvaro: **one conversation per agent**, like a WhatsApp chat, compacted as it grows. [chat-permissions.md](group-chat-per-agent.md) decided a private chat per person plus titled conversations; memory works either way, because the stores are what carry what one person told an agent to the next person who talks to it.
+- Álvaro: **one conversation per agent**, like a WhatsApp chat, compacted as it grows. [chat-permissions.md](../../decisions/group-chat-per-agent.md) decided a private chat per person plus titled conversations; memory works either way, because the stores are what carry what one person told an agent to the next person who talks to it.
 - Jaime (2026-11-24): a person who isn't technical doesn't know what a job is; a clock on every agent to say when it runs on its own. That is decision 3.
 
 ## How Claude Managed Agents does it (read 2026-11-23)

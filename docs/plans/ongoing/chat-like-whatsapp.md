@@ -4,7 +4,7 @@
 **Gate:** blocked:two people try recording, files, the camera, typing and profile photos on two phones in the beta (recheck 2026-12-16)
 **Next:** that check; then retire this plan. All four phases and profile photos landed (#99–#104)
 
-Jaime (2026-11-26), after trying General on the web: «es feísima la interfaz». Days, times, emoji, replying to one message and files are missing; the audio box is ugly; holding the mic should record, and keep recording for a long note. «Revisa cómo es la interfaz de WhatsApp y haz una interfaz y mete funcionalidades igual de top». It covers General ([general-chat.md](general-chat.md)) and every chat with an agent ([group-chat-per-agent.md](../ongoing/group-chat-per-agent.md)): one set of components for both.
+Jaime (2026-11-26), after trying General on the web: «es feísima la interfaz». Days, times, emoji, replying to one message and files are missing; the audio box is ugly; holding the mic should record, and keep recording for a long note. «Revisa cómo es la interfaz de WhatsApp y haz una interfaz y mete funcionalidades igual de top». It covers General ([general-chat.md](general-chat.md)) and every chat with an agent ([group-chat-per-agent.md](../../decisions/group-chat-per-agent.md)): one set of components for both.
 
 The drawn version he approved: [mockup in the session of 2026-11-26] — a chat with a day separator, time and ticks in every bubble, a voice note with its waveform and speed, a quoted reply, reactions, «1 mensaje sin leer» and «Álvaro está grabando un audio…»; the long-press menu (reactions row, Responder, Copiar, Reenviar a un agente, Fijar, Editar, Eliminar); and a locked recording with pause, plus the attach sheet (Documento, Fotos, Cámara).
 

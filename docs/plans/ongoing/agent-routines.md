@@ -6,7 +6,7 @@
 
 **Goal:** Anyone who talks to an agent can give it routines («cada viernes a las 9, mándame el resumen de ventas»), from a clock on top of its chat or by asking, and each routine's answer lands in their chat with that agent as if they had written to it at that hour.
 
-**Changed 2026-11-26 ([group-chat-per-agent.md](group-chat-per-agent.md), decision 6, Jaime):** there is no «Solo para mí» any more. An agent has one chat everyone with access reads, so every routine is the team's and answers there; anyone who talks to the agent makes one, and its creator or an owner changes, pauses or deletes it. What this plan says below about «Solo para mí», «para quién» and owners-only team routines is history.
+**Changed 2026-11-26 ([group-chat-per-agent.md](../../decisions/group-chat-per-agent.md), decision 6, Jaime):** there is no «Solo para mí» any more. An agent has one chat everyone with access reads, so every routine is the team's and answers there; anyone who talks to the agent makes one, and its creator or an owner changes, pauses or deletes it. What this plan says below about «Solo para mí», «para quién» and owners-only team routines is history.
 
 **Changed 2026-11-27 (Jaime):** «rutina» read as a technical word. Everything a person sees or reads, and what the agents are told, now says **«tarea programada»** («Tareas programadas», «Nueva tarea programada», «Tarea programada · Resumen de ventas» in the chat), and the screens moved to `/tareas-programadas/[agent]` and `/tarea-programada`. Code, database and tools keep `routine`. Where this plan quotes «Rutina» in the UI, read «Tarea programada».
 
@@ -19,7 +19,7 @@ What the code does today (`develop`, 2026-11-24):
 - `agents.runner` (`chat` | `ordago_job` | `ghostaff`) is the chat/job split, and `agents.schedule` holds **one** cron per agent, Madrid time.
 - The tick only starts agents with `runner = 'ghostaff'` and a schedule (`jobsStore.ts` `scheduledAgents`, `runner.ts` `startScheduled`). A `chat` agent with a schedule never fires.
 - Every agent hired in the app is `runner = 'chat'` with no schedule; `settings_create_agent` takes none. The only way to set one is `org add-agents --runner ghostaff`, from a yaml (`apps/sync/src/cli.ts`). [agent-settings.md](../../decisions/agent-settings.md) has it open: «The agent's own rules and schedule as settings».
-- A scheduled run has no instruction of its own: it runs the agent's whole usual task (`composePrompt`, «Te ha lanzado tu horario»), and its answer goes to the personal chat of everyone who can see the agent (`post_to_personal_chats`, [three-tabs.md](../ongoing/three-tabs.md) decision 12).
+- A scheduled run has no instruction of its own: it runs the agent's whole usual task (`composePrompt`, «Te ha lanzado tu horario»), and its answer goes to the personal chat of everyone who can see the agent (`post_to_personal_chats`, [three-tabs.md](../../decisions/three-tabs.md) decision 12).
 
 Jaime chose (2026-11-24) **several routines per agent**, not one schedule: Finanzas sends the weekly report on Fridays *and* checks invoices every morning.
 
@@ -115,6 +115,6 @@ Jaime accepted these (2026-11-24).
 
 - [agent-memory.md](../ongoing/agent-memory.md) decision 3: this is the plan it asks for. Memory does not wait for it.
 - [agent-settings.md](../../decisions/agent-settings.md): closes «the agent's own rules and schedule as settings» for the schedule half.
-- [three-tabs.md](../ongoing/three-tabs.md) decision 12: a `team` routine posts where scheduled runs post today; a `me` routine, only to its creator.
+- [three-tabs.md](../../decisions/three-tabs.md) decision 12: a `team` routine posts where scheduled runs post today; a `me` routine, only to its creator.
 - [wearables.md](../ongoing/wearables.md) phase 3: still needed for routines of runner agents.
 - [ordago-agents-in-ghostaff.md](../ongoing/ordago-agents-in-ghostaff.md): `org add-agents` writes a `team` routine instead of `agents.schedule`.

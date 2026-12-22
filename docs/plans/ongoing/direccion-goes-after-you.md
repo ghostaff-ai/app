@@ -17,7 +17,7 @@
 - **Filing**: Dirección files every photo, file, link and voice note passed to it, and the engine's `filingNote` makes sure it notices ([direccion-files-everything.md](../../decisions/direccion-files-everything.md)). A personal space's memory is the memory about the person.
 - **Routines** ([agent-routines.md](agent-routines.md)): `agent_routines` (instruction, weekdays or day of month, hour), fired by the tick (`apps/engine/src/routines.ts`), answered as a chat turn in the agent's chat (`answerRoutine`), `SIN NOVEDAD` leaves nothing. Created from the app or proposed by an agent with `settings_create_routine` (a card an owner approves). At most 10 per person.
 - **Pushes**: a finished agent message queues a push to everyone who follows that chat and has a phone (`messages_notify`, `follows_thread`). So a routine's question already reaches the phone; the tap opens the chat, where the mic is.
-- **One chat per agent, shared** by everyone who sees it ([group-chat-per-agent.md](group-chat-per-agent.md)). In a company space, Dirección's chat and its pushes are the whole team's.
+- **One chat per agent, shared** by everyone who sees it ([group-chat-per-agent.md](../../decisions/group-chat-per-agent.md)). In a company space, Dirección's chat and its pushes are the whole team's.
 - **Ways to connect**: `ask_for_account` (a «Conectar» card, [connector-in-chat.md](../../decisions/connector-in-chat.md)); guides for access with no button ([guided-access.md](guided-access.md)); Whoop in `packages/shared/src/health/`; the share sheet (iOS).
 
 ## Design

@@ -1,8 +1,8 @@
 # General: the people's chat, by voice, that the agents learn from
 
 **Priority:** high — Órdago's founders talk about the business in a Telegram group the agents never read; moving that talk into Ghostaff is how the agents learn what the people decide
-**Gate:** none
-**Next:** the founders start using General for their voice notes (Álvaro, 2026-12-12); importing their Telegram group's history into it is being decided. Both PRs landed (#94, #98)
+**Gate:** soak:an agent @mentioned in General after 2026-12-22 answers there in one or two sentences, with the rest in its own chat (decision 8, #397)
+**Next:** that, read in the beta's messages; then retire this plan. The rest is in daily use by both founders: 816 messages, 239 of them voice notes (2026-12-22), and their Telegram group's history is in
 
 **Goal:** Every organisation has one chat called **General** where its people talk to each other, mostly by voice notes, as in a WhatsApp group. Agents stay out of it unless someone @mentions one. What is said there reaches every agent once a day as a summary, and any agent can search it.
 
@@ -12,7 +12,7 @@ Jaime (2026-11-26): Álvaro and he send each other everything about Órdago thro
 
 What exists on `develop` (with #84 and #81, about to land, 2026-11-26):
 
-- **One chat per agent** ([group-chat-per-agent.md](../ongoing/group-chat-per-agent.md)): every `threads` row belongs to an agent (`agent_id not null`, `threads_one_per_agent`). Who reads or writes is the member's level on that agent (`thread_level_for` → `agent_level_for`). Pushes go out only for agent messages (`messages_notify`, route `/chat/<agent>`).
+- **One chat per agent** ([group-chat-per-agent.md](../../decisions/group-chat-per-agent.md)): every `threads` row belongs to an agent (`agent_id not null`, `threads_one_per_agent`). Who reads or writes is the member's level on that agent (`thread_level_for` → `agent_level_for`). Pushes go out only for agent messages (`messages_notify`, route `/chat/<agent>`).
 - **Voice notes** ([voice.md](../ongoing/voice.md)): `POST /agents/:id/voice-notes` stores the audio in the private bucket `voice-notes` at `<org>/<thread>/<message>.<ext>` and writes a person message with a `voice` part. `POST /voice-notes/:id/transcribe` transcribes it (Gemini 3.5 Transcribe on Vertex, `eu`) and then calls `replyInThread`. The bubble (`components/chat/VoiceNote.tsx`) always shows the transcript. Who may hear a note is `can_hear_voice_note` → `thread_level` of the note's message.
 - **Who answers** (`whoAnswers` in `apps/engine/src/chat.ts`): the agents a person message @mentions. With no mention, the thread's own agent. With only people mentioned, nobody. `answerWaiting` replies one at a time, as the author of each message (team-chat.md decision 7).
 - **What a chat turn reads** ([agent-context.md](../../decisions/agent-context.md), #81): a summary per `(thread, agent)` in `conversation_summaries`, the latest messages up to ~30K tokens, and a `conversation_search` tool over `search_thread_messages`. The summary is written through the organisation's own AI account (`writerFor`).

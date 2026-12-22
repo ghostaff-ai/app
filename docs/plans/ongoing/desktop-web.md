@@ -6,7 +6,7 @@
 
 Jaime's request (2026-11-21), after seeing the app on `localhost:8083`: on a computer it is the phone app in a browser window, one 400-px column on a wide screen. He wants one web at `ghostaff.ai` that sells the product to a visitor and, once they sign in, gives them everything the app does, laid out for a computer. Sketches of the desktop screens (2026-11-21, before the three tabs): [Ghostaff en escritorio](https://claude.ai/artifact/AwAH4NaD8rFB8weuW6TUZA) (Hoy, Equipo, Conexiones).
 
-It builds on [web.md](../ideas/web.md) (the marketing site, Álvaro 2026-11-21: Astro in `ghostaff-ai/web`, Firebase Hosting), [entry-flows.md](../ideas/entry-flows.md) (the way in), the calm-desk decisions in [app-design.md](app-design.md) and the three tabs of [three-tabs.md](three-tabs.md), and reopens none of them.
+It builds on [web.md](../ideas/web.md) (the marketing site, Álvaro 2026-11-21: Astro in `ghostaff-ai/web`, Firebase Hosting), [entry-flows.md](../ideas/entry-flows.md) (the way in), the calm-desk decisions in [app-design.md](app-design.md) and the three tabs of [three-tabs.md](../../decisions/three-tabs.md), and reopens none of them.
 
 **Órdago's panel converges here** (Jaime, 2026-11-24). As Órdago's agents move onto Ghostaff, the panel (`ordago-apps/apps/ordago-panel`) stops launching them, and a web page where a customer follows what their agents are doing is part of the product, not a page each customer builds. Jaime also floated pages per subscription plan, one or several, as some builders offer; not designed yet.
 
@@ -34,7 +34,7 @@ Considered and set aside: **everything inside Expo** (the website as a public ro
 
 On a computer the purpose shifts: on the phone you come in for two minutes, decide what is yours and leave; at a desk you also set things up (Conexiones, who can talk to which agent), read the Registro, review what an agent made. So the desktop layout is not a different style, it is a different structure.
 
-Since this was written, the phone's navigation changed ([three-tabs.md](three-tabs.md), Álvaro 2026-11-23): no Hoy and no mic; three tabs, Equipo · Decisiones · Empresa, with Conexiones and Registro inside Empresa. The desktop follows (decisions 4 and 5):
+Since this was written, the phone's navigation changed ([three-tabs.md](../../decisions/three-tabs.md), Álvaro 2026-11-23): no Hoy and no mic; three tabs, Equipo · Decisiones · Empresa, with Conexiones and Registro inside Empresa. The desktop follows (decisions 4 and 5):
 
 | | Phone (unchanged) | Desktop (≥ 1024 px, on the web) |
 |---|---|---|

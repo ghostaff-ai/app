@@ -1,8 +1,8 @@
 # The way in, step by step, and your spaces
 
 **Priority:** high — every new person goes through it, and Jaime's own first use (a personal assistant) has no way in today
-**Gate:** blocked:a founder sees both PRs (#43, #64) on the beta on a phone (recheck 2026-12-16)
-**Next:** that check; then retire this plan to docs/decisions/
+**Gate:** blocked:someone new comes in from a phone by an invitation
+**Next:** that check; then retire this plan to docs/decisions/. The other half is seen: a founder made a personal space in the beta app on 2026-12-20 and finished its interview
 
 Jaime walked the way in on the web (2026-11-22, local Supabase, a phone-sized window) and found it poor: too much text, the buttons halfway down the screen, sheets you can't close, the organisation only visible on Hoy, and nothing for someone who wants Ghostaff for themselves. **His first use of Ghostaff is a personal assistant**, before any company. He took the mockups below («me gusta más, sí; usa los fantasmas», 2026-11-22). It builds on [entry-flows.md](../ideas/entry-flows.md) and answers its open question 1.
 
@@ -103,7 +103,7 @@ Two pull requests from one worktree, landed in order with `pnpm pr:land`:
 
 ## After the three tabs (2026-11-23)
 
-Álvaro moved the app to three tabs that morning ([three-tabs.md](three-tabs.md)): Hoy went and the switcher moved to Empresa. PR 1 had already landed; PR 2 was rebuilt on top (branch `feat/spaces-on-tabs`), with Jaime's call (2026-11-23) that **the space stays on top of every tab**:
+Álvaro moved the app to three tabs that morning ([three-tabs.md](../../decisions/three-tabs.md)): Hoy went and the switcher moved to Empresa. PR 1 had already landed; PR 2 was rebuilt on top (branch `feat/spaces-on-tabs`), with Jaime's call (2026-11-23) that **the space stays on top of every tab**:
 
 - `SpaceSwitcher` on top of Equipo and Decisiones (since empresa-equipo-decision.md, decision 5, 2026-12-09: the name is only in Empresa); Empresa keeps its big name, with the space's avatar beside it. All three open «Tus espacios».
 - «Tus espacios» is only the switcher (three-tabs.md, decision 11): your spaces, personal first, «Crear tu espacio personal» when you have none, creating and joining a company, and a close. Inviting and signing out stay in Empresa, and «Invitar a alguien» isn't offered in a personal space.

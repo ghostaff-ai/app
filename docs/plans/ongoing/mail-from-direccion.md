@@ -1,8 +1,8 @@
 # Connecting a mailbox by talking to Dirección
 
 **Priority:** high — Jaime (2026-12-01): «conectar el correo lo veo como algo súper básico… esto tiene que poderse hacer desde dirección»; on 2026-12-01 his own Gmail needed Claude Code, the beta database and the vault
-**Gate:** blocked:Jaime on beta from his phone — slice 2's check («conecta mi correo» to Dirección, connect a second Gmail in the card, the first answer arrives without leaving the chat); slice 1's move of his own mailbox is done (2026-12-12)
-**Next:** slice 3: check Correo's first run without passwords (2026-12-17, 09:00). Finanzas (e) after its run of 2026-12-21. Slices 1–2 are on beta and wait only for Jaime's checks
+**Gate:** blocked:Jaime on beta from his phone — slice 2's check («conecta mi correo» to Dirección, connect a second Gmail in the card, the first answer arrives without leaving the chat)
+**Next:** that check, and slice 1's (Dirección answers about today's mail). Slice 3: Correo has run daily without passwords since 2026-12-17 and Finanzas's run of 2026-12-21 read its mail through the tools; it downloaded no bunq statement, so e's proof waits for the run that files December's. Then f, deleting the passwords: a founder's step
 
 ## Goal
 
