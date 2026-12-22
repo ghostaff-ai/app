@@ -288,6 +288,39 @@ describe('an agent that runs as a job', () => {
     expect(t.notices).toHaveLength(2);
   });
 
+  it('keeps why a run of its own found nothing, and leaves it out of what people read', async () => {
+    const t = setup();
+    const seo = 'ordago-seo@ordago-agents.iam.gserviceaccount.com';
+    const last = () => [...t.runs.values()].at(-1);
+    // A runner older than this one calls it news: it is not.
+    await t.report(seo, { ok: true, text: 'SIN NOVEDAD\n<sin_trabajo>no_approved_work</sin_trabajo>', noteworthy: true });
+    expect(last()).toMatchObject({ summary: 'SIN NOVEDAD', noteworthy: false, nothingWhy: 'no_approved_work' });
+    await t.report(seo, { ok: true, text: '`<sin_trabajo> all_done </sin_trabajo>`', noteworthy: true });
+    expect(last()).toMatchObject({ summary: 'SIN NOVEDAD', noteworthy: false, nothingWhy: 'all_done' });
+    expect(t.notices).toEqual([]);
+    // It may tell people something and still have had no work.
+    await t.report(seo, { ok: true, text: 'Hay cinco planes sin aprobar.\n<sin_trabajo>waiting_person</sin_trabajo>\n<titular>Cinco planes esperan.</titular>', noteworthy: true });
+    expect(t.notices).toEqual(['SEO: Hay cinco planes sin aprobar.']);
+    expect(last()).toMatchObject({ headline: 'Cinco planes esperan.', noteworthy: true, nothingWhy: 'waiting_person' });
+    // Words of its own are never kept: they could carry what it read in a private chat.
+    await t.report(seo, { ok: true, text: 'SIN NOVEDAD\n<sin_trabajo>Ana dice que se va en enero</sin_trabajo>', noteworthy: true });
+    expect(last()).toMatchObject({ summary: 'SIN NOVEDAD', noteworthy: false, nothingWhy: null });
+    expect(JSON.stringify([...t.runs.values()])).not.toContain('Ana dice');
+    // No reason, or a run that failed: as before.
+    await t.report(seo, { ok: true, text: 'SIN NOVEDAD', noteworthy: false });
+    expect(last()).toMatchObject({ summary: 'SIN NOVEDAD', nothingWhy: null });
+    await t.report(seo, { ok: false, text: 'Se cortó.\n<sin_trabajo>all_done</sin_trabajo>', noteworthy: true });
+    expect(last()).toMatchObject({ state: 'failed', summary: 'Se cortó.', nothingWhy: null });
+  });
+
+  it('a run a person started says nothing of why it found no work, whatever it wrote', async () => {
+    const t = setup();
+    await t.ask();
+    const run = t.launched[0]!.env.GHOSTAFF_RUN!;
+    await t.report('ordago-legal@ordago-agents.iam.gserviceaccount.com', { run, ok: true, text: 'Nada cambia.\n<sin_trabajo>all_done</sin_trabajo>', noteworthy: true });
+    expect(t.runs.get(run)).toMatchObject({ state: 'done', summary: 'Nada cambia.', nothingWhy: null });
+  });
+
   it('refuses a report from an account no agent reports as, or for another agent’s run', async () => {
     const t = setup();
     expect((await t.report('intruso@x.iam.gserviceaccount.com', { ok: true })).status).toBe(403);

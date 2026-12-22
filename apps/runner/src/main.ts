@@ -64,8 +64,8 @@ import {
   gitEnv,
   leftWork,
   newDecisions,
-  NOTHING_NEW,
   noteworthy,
+  withNotes,
   passwdIds,
   pushRules,
   type GoogleAccess,
@@ -740,13 +740,13 @@ async function main(): Promise<number> {
       return { work: false, code: false };
     });
     const usedNow = usedSince(usedBefore, used);
-    const notes = [missed, pushNote].filter(Boolean);
+    const notes = [missed, pushNote].filter((n): n is string => !!n);
     await report({
       ok: ok && !pushNote,
       pushedWork: left.work,
       pushedCode: left.code,
       // Said only when an audio didn't go out or the record wasn't pushed; a «SIN NOVEDAD» with it stops being one.
-      text: notes.length ? [said && said.trim() !== NOTHING_NEW ? said : null, ...notes].filter(Boolean).join('\n\n') : said,
+      text: withNotes(said, notes),
       noteworthy: !ok || noteworthy(result.text) || opened.length > 0 || notes.length > 0,
       decisions: opened,
       ...(usedNow ? { usage: asUsage(usedNow) } : {}),

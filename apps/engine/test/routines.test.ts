@@ -483,6 +483,7 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
         skippedWhy: {},
         daySkippedWhy: [],
         idle: false,
+        withoutWork: null,
         decisionsWaiting: 0,
         oldestWaitingDays: null,
         earned: [], widgets: null, widgetsNeed: null,

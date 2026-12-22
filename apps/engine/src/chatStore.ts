@@ -93,12 +93,13 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
       return rows.map(chatAgentFromRow);
     },
     async org(orgId) {
-      const r = check(await admin.from('organizations').select('name, kind, preview_connectors').eq('id', orgId).single());
+      const r = check(await admin.from('organizations').select('name, kind, preview_connectors, runs_between_answers').eq('id', orgId).single());
       const previews: unknown = r?.preview_connectors;
       return {
         name: (r?.name as string | undefined) ?? '',
         kind: r?.kind === 'personal' ? 'personal' : 'company',
         previewConnectors: Array.isArray(previews) ? previews.filter((p): p is string => typeof p === 'string') : [],
+        runsBetweenAnswers: r?.runs_between_answers === true,
       };
     },
     async memberNames(orgId) {

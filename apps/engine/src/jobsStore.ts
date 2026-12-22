@@ -118,6 +118,7 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
             ...(p.ending ? { ending: p.ending } : {}),
             ...(p.pushedWork ? { pushed_work: true } : {}),
             ...(p.pushedCode ? { pushed_code: true } : {}),
+            ...(p.nothingWhy ? { nothing_why: p.nothingWhy } : {}),
           })
           .eq('id', id)
           .eq('state', 'running')

@@ -3,7 +3,7 @@
 -- the engine records it (invariant 1). An agent's runner and the account that
 -- reports for it are set only by the service role.
 begin;
-select plan(13);
+select plan(18);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -39,6 +39,10 @@ select throws_ok(
   '23505', null, 'one account reports for one agent only');
 
 select throws_ok($$ update public.agent_runs set headline = repeat('a', 201) $$, '23514', null, 'a headline is one short sentence');
+select throws_ok($$ update public.agent_runs set nothing_why = 'Ana me dijo que se va' $$, '23514', null,
+  'why a run found nothing is one of four words, never a sentence');
+select lives_ok($$ update public.agent_runs set nothing_why = 'no_approved_work' $$, '... and those are kept');
+select is((select runs_between_answers from public.organizations where slug = 'panaderia'), false, 'an organisation runs between its answers only when we turn it on');
 
 set local role authenticated;
 
@@ -50,6 +54,8 @@ select results_eq($$ select summary from public.agent_runs $$, $$ values ('Revis
   'a member sees the runs of the agents she may see, not the others');
 select results_eq($$ select headline from public.agent_runs $$, $$ values ('Murcia no cambia nada.') $$,
   '... and their headlines, not the others''');
+update public.organizations set runs_between_answers = true;
+select is((select runs_between_answers from public.organizations where slug = 'panaderia'), false, 'nobody turns it on from the app');
 select is((select runner from public.agents where slug = 'legal'), 'ordago_job', 'she reads how the agent runs');
 select throws_ok(
   $$ insert into public.agent_runs (org_id, agent_id, origin) values
@@ -57,6 +63,7 @@ select throws_ok(
   '42501', null, 'nobody records a run from the app');
 select throws_ok($$ update public.agent_runs set summary = 'otra cosa' $$, '42501', null, '... nor changes one');
 select throws_ok($$ update public.agent_runs set headline = 'otra cosa' $$, '42501', null, '... nor its headline');
+select throws_ok($$ select nothing_why from public.agent_runs $$, '42501', null, 'why a run found nothing is the engine''s to read');
 select throws_ok($$ update public.agents set job_identity = 'x@y-z.iam.gserviceaccount.com' $$, '42501', null,
   'nobody changes who reports for an agent from the app');
 

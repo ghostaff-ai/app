@@ -19,6 +19,7 @@ import { AGENT_OR_SKILL, AUTONOMY_NAMES, autonomyLevel, type AutonomyLevel, desc
 import { AUTONOMY_STREAK } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { DECISION_TOOL } from './decisionAsks';
+import { NOTHING_WHY, type OwnRun, type WithoutWork, withoutWork } from './nothingToDo';
 import { firedBetween } from './runner';
 import { sameState } from './settings';
 import { type PhotoState, type WidgetNeed, widgetNeed, type WidgetsNow, widgetsNow } from './widgetCare';
@@ -56,6 +57,8 @@ export interface AgentHealth {
   skippedWhy: Record<string, number>;
   /** Its timetable fired this week and it did not run once. */
   idle: boolean;
+  /** Most of its own runs this week found nothing to take, and why, as it says (nothingToDo.ts); null when not. */
+  withoutWork: WithoutWork | null;
   /** Decisions of its waiting for a person, and how many days the oldest has waited. */
   decisionsWaiting: number;
   oldestWaitingDays: number | null;
@@ -292,6 +295,13 @@ const WIDGETS_LINE =
   'Un agente con runs own_runner ya lo lee en su próxima ejecución y lo arregla él: nómbralo solo si sigue así aunque esta semana haya trabajado. De los demás, di cuál conviene y qué enseñaría, para que alguien se lo pida en su chat. ' +
   'Si eres tú quien no tiene o los tiene viejos, arréglalo ahora con photo_write: ponlos al día, o deja en propuesta el primero.';
 
+/** What the weekly review does about an agent left without work (company-runs-between-answers.md, slice 1). */
+const WITHOUT_WORK_LINE =
+  'Si un agente tiene left_without_work, nómbralo siempre: la mayoría de las veces que se puso a trabajar solo esta semana (found_nothing de own_runs) no encontró nada que hacer. ' +
+  `Di el motivo con tus palabras y con su cifra. reasons cuenta los que dio: ${Object.entries(NOTHING_WHY).map(([why, says]) => `${why}, ${says}`).join('; ')}. ` +
+  'El motivo es lo que dice el propio agente, no algo comprobado: cuéntalo como suyo, junto a lo que sí dejó (left: código, solo ficheros del registro, decisiones, mensajes) y a sus decisiones pendientes. ' +
+  'Si no cuadran (contradicted, o dice que espera a una persona y no tiene ninguna decisión abierta), dilo.';
+
 const DAILY = [
   'Es tu repaso diario del equipo: te lo lanza tu horario y nadie está esperando delante.',
   'Cuenta, para quien es propietario y en pocas líneas, solo lo que pida que alguien haga algo: un fallo que se repite (y su motivo), un agente que no trabaja cuando le toca, una decisión que lleva días esperando, alguien a quien no responde nadie, una cuenta de IA que falla o se agota. Con la cifra o la fecha que lo muestra.',
@@ -327,6 +337,7 @@ export function dutyLine(duty: TeamDuty, instruction: string, report: TeamReport
   return [
     `(Ghostaff, ${stamp}:`,
     ...(duty === 'team_daily' ? DAILY : duty === 'team_shape' ? SHAPE : WEEKLY),
+    ...(duty === 'team_weekly' && report.agents.some((a) => a.withoutWork) ? [WITHOUT_WORK_LINE] : []),
     `Lo que te pidieron para este repaso: ${instruction}`,
     `Cómo va el equipo, leído ahora de Ghostaff (solo los agentes que ve todo el equipo; semana = últimos 7 días): ${JSON.stringify(reportForModel(report, duty))}`,
     `Si hace falta cambiar algo, propónlo con las herramientas settings_ (mira antes settings_read): cada propuesta con su motivo en tu mensaje, como mucho ${TEAM_PROPOSALS_PER_WEEK} a la semana entre los repasos, contando las decisiones que pides con ${DECISION_TOOL}, y nunca una que ya rechazaron (en recent_proposals ves qué pasó con las tuyas). ${duty === 'team_shape' ? `Lo que no sea configuración, con ${DECISION_TOOL} como arriba.` : 'Lo que no sea configuración, dilo en el mensaje.'}`,
@@ -352,6 +363,17 @@ function reportForModel(r: TeamReport, duty: TeamDuty) {
       decisions_waiting: a.decisionsWaiting,
       oldest_waiting_days: a.oldestWaitingDays,
       ...(duty === 'team_weekly' ? { widgets: a.widgets?.count ?? 0, widgets_updated_on: a.widgets?.updatedAt.slice(0, 10) ?? null, widgets_need: a.widgetsNeed } : {}),
+      ...(duty === 'team_weekly' && a.withoutWork
+        ? {
+            left_without_work: {
+              own_runs: a.withoutWork.ownRuns,
+              found_nothing: a.withoutWork.foundNothing,
+              reasons: a.withoutWork.reasons,
+              contradicted: a.withoutWork.contradicted,
+              left: { code: a.withoutWork.left.code, record_files_only: a.withoutWork.left.filesOnly, decisions: a.withoutWork.left.decisions, messages: a.withoutWork.left.told },
+            },
+          }
+        : {}),
       ...(duty === 'team_weekly' && a.earned.length
         ? { earned_autonomy: a.earned.map((e) => ({ kind: e.kind, name: e.title, said: e.yes, level_now: e.level ? AUTONOMY_NAMES[e.level] : 'sin elegir', next_level: e.next, next_level_means: AUTONOMY_NAMES[e.next] })) }
         : {}),
@@ -397,9 +419,8 @@ function check<T>(r: { data: T; error: unknown }): T {
   return r.data;
 }
 
-interface RunRow {
+interface RunRow extends OwnRun {
   agent_id: string;
-  state: string;
   skip_reason: string | null;
   summary: string | null;
   started_at: string;
@@ -618,13 +639,13 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
     async report(orgId, now, duty) {
       const weekAgo = new Date(now.getTime() - 7 * DAY_MS).toISOString();
       const dayAgo = now.getTime() - DAY_MS;
-      const [seen, agents, members, runs, decisions, accounts, proposals, strays, streaks, weeks, spend, outcomes, photos, keyList, asked] = await Promise.all([
+      const [seen, agents, members, runs, decisions, accounts, proposals, strays, streaks, weeks, spend, outcomes, photos, keyList, asked, org] = await Promise.all([
         admin.rpc('agents_every_member_sees', { target_org: orgId }).then((r) => new Set(((check(r) ?? []) as unknown[]).map(String))),
         admin.from('agents').select('id, name, slug, department, runner, is_main, schedule, reports_to, reports_to_agent').eq('org_id', orgId).order('created_at').then(check),
         admin.from('memberships').select('user_id, display_name').eq('org_id', orgId).then(check),
         admin
           .from('agent_runs')
-          .select('agent_id, state, skip_reason, summary, started_at')
+          .select('agent_id, origin, state, skip_reason, summary, started_at, nothing_why, noteworthy, pushed_code, pushed_work, decisions_opened')
           .eq('org_id', orgId)
           .gte('started_at', weekAgo)
           .order('started_at', { ascending: false })
@@ -649,6 +670,7 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
           .order('created_at', { ascending: false })
           .limit(UNANSWERED_MAX * 3)
           .then(check),
+        admin.from('organizations').select('runs_between_answers').eq('id', orgId).single().then(check),
       ]);
       const strayRows = (strays ?? []) as Array<{ identity: string; slug: string | null; last_seen_at: string; times: number }>;
       // A stray imported since is no longer one: the accounts an agent row now names, in any organisation.
@@ -697,6 +719,7 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
             skippedWhy,
             daySkippedWhy: day.filter((r) => r.state === 'skipped').map((r) => r.skip_reason ?? 'unknown'),
             idle: !!a.schedule && firedBetween(a.schedule, new Date(weekAgo), now) && ran.length === 0,
+            withoutWork: org?.runs_between_answers === true ? withoutWork(mine) : null,
             decisionsWaiting: theirs.length,
             oldestWaitingDays: oldest,
             earned: earnedSteps(streaks, a.id, proposals),

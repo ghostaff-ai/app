@@ -46,7 +46,7 @@ describe.skipIf(!url || !key)('previewAllowed, on Postgres', () => {
     expect(await previewConnectors(admin, unlisted)).toEqual([]);
     expect(await previewConnectors(admin, randomUUID())).toEqual([]);
     expect(await supabaseAskStore(admin).previewConnectors(listed)).toEqual(['banco']);
-    expect(await supabaseChatStore(admin).org(listed)).toEqual({ name: 'Yo', kind: 'company', previewConnectors: ['banco'] });
+    expect(await supabaseChatStore(admin).org(listed)).toEqual({ name: 'Yo', kind: 'company', previewConnectors: ['banco'], runsBetweenAnswers: false });
     expect((await supabaseChatStore(admin).org(unlisted)).previewConnectors).toEqual([]);
   });
 

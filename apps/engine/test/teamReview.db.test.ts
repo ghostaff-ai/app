@@ -125,6 +125,37 @@ describe.skipIf(!url || !key)('Dirección\'s reviews of the team, on Postgres', 
     expect(r.aiAccounts).toEqual([{ name: 'claude (ana@x)', status: 'failing', why: 'refused', limits: {} }]);
   });
 
+  it('says an agent was left without work, from what its runs said and left, never of one not everyone sees', async () => {
+    const jobs = supabaseJobStore(admin);
+    const ids: string[] = [];
+    const ran = async (agentId: string, over: Partial<Parameters<typeof jobs.finishRun>[1]>) => {
+      const id = await jobs.startRun({ orgId, agentId, origin: 'schedule', requestedBy: null, threadId: null, messageId: null });
+      ids.push(id);
+      expect(await jobs.finishRun(id, { state: 'done', summary: 'SIN NOVEDAD', noteworthy: false, decisionsOpened: 0, ...over })).toBe(true);
+    };
+    const turn = async (on: boolean) => {
+      const { error } = await admin.from('organizations').update({ runs_between_answers: on }).eq('id', orgId);
+      if (error) throw error;
+    };
+    try {
+      for (const why of ['no_approved_work', 'no_approved_work', 'waiting_person'] as const) await ran(redes, { nothingWhy: why, pushedWork: true });
+      await ran(redes, { nothingWhy: 'no_approved_work', pushedWork: true, pushedCode: true });
+      for (let i = 0; i < 3; i++) await ran(cuentas, { nothingWhy: 'waiting_outside' });
+      // Only where it is on.
+      expect((await supabaseTeamStore(admin).report(orgId, new Date())).agents.find((a) => a.id === redes)!.withoutWork).toBeNull();
+      await turn(true);
+      const r = await supabaseTeamStore(admin).report(orgId, new Date());
+      // With its run of the week that gave no reason, five of its own.
+      expect(r.agents.find((a) => a.id === redes)!.withoutWork).toEqual({
+        ownRuns: 5, foundNothing: 3, reasons: { no_approved_work: 2, waiting_person: 1 }, contradicted: 1, left: { code: 1, filesOnly: 3, decisions: 0, told: 0 },
+      });
+      expect(JSON.stringify(r)).not.toContain('waiting_outside');
+    } finally {
+      await admin.from('agent_runs').delete().in('id', ids);
+      await turn(false);
+    }
+  });
+
   it('remembers what the reviews proposed and what became of it, not what someone asked for', async () => {
     const r = await supabaseTeamStore(admin).report(orgId, now);
     expect(r.proposals).toMatchObject([{ tool: 'settings_agent_reports_to', input: { agent_id: redes, user_id: users[1] }, status: 'rejected' }]);
