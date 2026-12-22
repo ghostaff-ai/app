@@ -28,10 +28,17 @@ describe.skipIf(!url || !key)('sessions without a password, against the local Su
     if (admin) await admin.auth.admin.deleteUser(await idOf());
   });
 
+  // As the app asks for it: Auth signs a new address up on the way, and with «Confirm email» off that is a password session.
+  it('sends a new person their first code', async () => {
+    const { error } = await client().auth.signInWithOtp({ email: `first-${email}`, options: { shouldCreateUser: true } });
+    expect(error).toBeNull();
+    const { data } = await admin.auth.admin.generateLink({ type: 'magiclink', email: `first-${email}` });
+    if (data.user) await admin.auth.admin.deleteUser(data.user.id);
+  });
+
   it('opens none with a password, before or after the person signs in with the code', async () => {
     const signedUp = await client().auth.signUp({ email, password });
     expect(signedUp.data.session).toBeNull();
-    expect(signedUp.error).not.toBeNull();
     expect((await client().auth.signInWithPassword({ email, password })).data.session).toBeNull();
 
     const owner = client();

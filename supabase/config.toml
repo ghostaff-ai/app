@@ -229,8 +229,9 @@ enabled = true
 # If enabled, a user will be required to confirm any email change on both the old, and new email
 # addresses. If disabled, only the new email is required to confirm.
 double_confirm_changes = true
-# If enabled, users need to confirm their email address before signing in.
-enable_confirmations = false
+# On. A new person's first code comes in the
+# «confirmation» email below, so it carries the code as the other does (docs/plans/ongoing/environments.md).
+enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
 secure_password_change = false
 # If enabled, users will need to provide their current password to change their password, unless
@@ -257,6 +258,10 @@ otp_expiry = 3600
 # The app signs in with a 6-digit code, not a link: the code works the same on
 # a phone, a tablet and the web, with no deep links to set up.
 [auth.email.template.magic_link]
+subject = "Tu código para entrar en Ghostaff"
+content_path = "./supabase/templates/magic_link.html"
+
+[auth.email.template.confirmation]
 subject = "Tu código para entrar en Ghostaff"
 content_path = "./supabase/templates/magic_link.html"
 

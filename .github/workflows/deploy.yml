@@ -81,6 +81,11 @@ jobs:
           ENVIRONMENT: ${{ inputs.environment }}
         run: bash scripts/ghost-parts.sh check "$ENVIRONMENT"
 
+      - name: Auth settings the migrations count on
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: bash scripts/check-auth-settings.sh "$ENVIRONMENT"
+
       - name: Migrations
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

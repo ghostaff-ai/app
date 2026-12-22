@@ -71,11 +71,11 @@ jobs:
       # Postgres, and the API and Auth in front of it: the policy tests need only
       # Postgres; the engine's stores (apps/engine/test/*.db.test.ts) go through
       # the API with the service role, and make their people with Auth's admin API.
-      # Realtime is for liveGap.db.test.ts, which needs it just started.
+      # Realtime is for liveGap.db.test.ts, which needs it just started; Mailpit takes noPasswords.db.test.ts's code.
       - name: Keep the local Supabase's ports free
         # Its ports are in the range Linux gives outgoing connections, so one could hold a port it needs.
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
-      - run: pnpm exec supabase start -x storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - run: pnpm exec supabase start -x storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
       - run: pnpm db:test
       # The engine's stores against that Postgres; it fails, rather than skips, without one.
       - run: pnpm test:db
