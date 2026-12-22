@@ -29,7 +29,8 @@ folder outside the repo, put an executable `claude`:
 # setup-token: a fake sign-in that ends in a fake token. Anything else: this Mac's own Claude Code.
 if [ "$1" = "setup-token" ]; then
   echo "https://claude.ai/oauth/authorize?code=true&client_id=local-stand-in"
-  IFS= read -r -d $'\r' code          # the engine writes the code, then \r (no newline)
+  # The engine writes the code, then \r. On Linux the terminal turns that into a newline: `IFS= read -r code`.
+  IFS= read -r -d $'\r' code
   echo "sk-ant-oat01-LOCALSTANDIN$(date +%s)xxxxxxxxxxxxxxxxxxxxxxxx"
   exit 0
 fi
@@ -42,7 +43,8 @@ Before PR #136 (BSD `script` on macOS) the sign-in also needs a `script` stand-i
 folder: `[ "$1" = "-qfc" ] || exec /usr/bin/script "$@"; exec bash -c "${2//stty cols 2000 rows 50;/}"`.
 
 Start the engine with `PATH=<that folder>:$PATH pnpm engine:dev`. In the app, «Claude con tu
-suscripción» → «Conectar con Claude» → paste any text as the code → connected. Replies then come
+suscripción» → «Conectar con Claude» → paste 40 letters and digits as the code
+(the engine refuses what doesn't look like one) → connected. Replies then come
 from the Mac's logged-in Claude Code, on its owner's plan: keep the number of messages sensible.
 
 `VAULT=memory` forgets the token whenever the engine restarts (tsx watch restarts on every edit
