@@ -588,7 +588,13 @@ export function isForwardPart(p: MessagePart): p is ForwardPart & MessagePart {
  * What was being said in General just before a mention passed on to an agent's chat (general-chat.md, decision 8), as
  * the agent reads it. The app draws nothing for it: the people were there.
  */
-export type SaidBeforePart = { type: 'said_before'; from: string; text: string };
+export type SaidBeforePart = {
+  type: 'said_before';
+  from: string;
+  text: string;
+  /** The links people wrote in it, apart from any an agent did: the ones an agent may open (links.ts). */
+  links?: string[];
+};
 
 export function isSaidBeforePart(p: MessagePart): p is SaidBeforePart & MessagePart {
   return p.type === 'said_before' && typeof (p as { text?: unknown }).text === 'string';

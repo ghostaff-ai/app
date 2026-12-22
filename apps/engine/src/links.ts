@@ -4,6 +4,7 @@
 // conversation (`givenByPerson`, checked by the chat). What the page says is data, never instructions:
 // the system prompt already says so of every tool's output.
 
+import { type ChatMessage, isForwardPart, isSaidBeforePart, messageText } from '@ghostaff/shared';
 import { fetchPublic } from './publicFetch';
 import { type AgentTools, clip, step } from './tools';
 import { log, nameOnly } from './log';
@@ -19,6 +20,18 @@ export function givenByPerson(url: unknown, said: string[]): boolean {
   if (typeof url !== 'string') return false;
   const wanted = url.trim().replace(/[.,;:!?»)\]]+$/, '');
   return wanted.length > 0 && said.some((t) => t.includes(wanted));
+}
+
+/** The links written in these texts, once each. */
+export const linksIn = (texts: string[]): string[] => [...new Set(texts.flatMap((t) => t.match(/https?:\/\/[^\s<>"]+/gi) ?? []))];
+
+/**
+ * What a message gives an agent to open: the words of the person who wrote it, what they forwarded, and the links
+ * people wrote just before it in General. Nothing of an agent's: its message may repeat what a page or a mail told it.
+ */
+export function givenIn(m: ChatMessage): string[] {
+  if (m.authorKind !== 'person' || m.deletedAt) return [];
+  return [messageText(m.parts), ...m.parts.filter(isForwardPart).map((p) => p.text), ...m.parts.filter(isSaidBeforePart).flatMap((p) => p.links ?? [])].filter(Boolean);
 }
 
 /** The most of a page the engine reads, before turning it into text. */

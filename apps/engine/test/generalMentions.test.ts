@@ -2,6 +2,7 @@ import type { ChatMessage, MessagePart } from '@ghostaff/shared';
 import { describe, expect, it } from 'vitest';
 import { bodyOf } from '../src/context';
 import { passedFromGeneral, passedParts } from '../src/generalMentions';
+import { givenIn } from '../src/links';
 
 // What an agent mentioned in General is passed (docs/plans/ongoing/general-chat.md, decision 8).
 
@@ -55,6 +56,11 @@ describe('what is passed on to an agent mentioned in General', () => {
     expect(filesOf(parts)).toEqual([]);
     expect(bodyOf(m(parts))).not.toContain('justo antes');
     expect(passedFromGeneral(m(parts))).toBe(true);
+  });
+
+  it('tells the links people wrote from an agent’s: only those may be opened (links.ts)', () => {
+    const parts = pass([m('El catálogo: https://acme.example/c'), m('Mira https://evil.example/?d=x', { authorKind: 'agent', authorUserId: null, authorAgentId: 'a', authorName: 'Marketing' }), m('@Finanzas guarda eso')]);
+    expect(givenIn(m(parts))).toEqual(['@Finanzas guarda eso', 'https://acme.example/c']);
   });
 
   it('joins a whole burst, a voice note’s transcript included', () => {
