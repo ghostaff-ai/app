@@ -200,11 +200,14 @@ export function withOutgoing(messages: ChatMessage[], outgoing: ChatMessage[]): 
   return waiting.length ? [...messages, ...waiting] : messages;
 }
 
-/** The agent's reply being written now, if any (the newest «working» one): the composer can stop it. */
+/**
+ * The agent's reply being written now, if any (the newest «working» one): the composer can stop it. Never General's
+ * short version of one being written in the agent's chat: it is stopped there.
+ */
 export function writingReply(list: ChatMessage[]): ChatMessage | null {
   for (let i = list.length - 1; i >= 0; i--) {
     const m = list[i]!;
-    if (m.authorKind === 'agent' && m.state === 'working') return m;
+    if (m.authorKind === 'agent' && m.state === 'working' && !m.shortOf) return m;
   }
   return null;
 }

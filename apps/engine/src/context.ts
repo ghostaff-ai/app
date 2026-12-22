@@ -13,7 +13,7 @@
 // more than a bound.
 
 import { audioLines, blocksLines, type ChatMessage, type Limits, messageText, sourcesLines, type TokenUsage, withoutAppPasswords } from '@ghostaff/shared';
-import { documentLink, fileLine, isDecisionPart, isDecisionQuotePart, isDocumentPart, isForwardPart, isProposalQuotePart, isQuotePart } from '@ghostaff/shared';
+import { documentLink, fileLine, isDecisionPart, isDecisionQuotePart, isDocumentPart, isForwardPart, isSaidBeforePart, isProposalQuotePart, isQuotePart } from '@ghostaff/shared';
 import { askLines } from './accountAsks';
 import { AiFailure, type AiAccount, type AiUse, type ChatAgent, type ChatDeps, type ChatThreadHead, failureKind, recordUse } from './chat';
 import { type DecisionBrief, decisionLine } from './decisionAsks';
@@ -102,14 +102,11 @@ export function stampOf(iso: string): string {
 export function bodyOf(m: ChatMessage, briefs: ReadonlyMap<string, DecisionBrief> = new Map()): string {
   if (m.deletedAt) return '';
   const replying = m.parts.filter(isQuotePart).map((p) => `[En respuesta a ${p.authorName}: «${p.kind === 'voice' && !p.text ? 'una nota de voz' : p.text}»]`);
-  const forwarded = m.parts
-    .filter(isForwardPart)
-    .map((p) => `[Reenviado desde ${p.from}, de ${p.authorName}${stampOf(p.at) ? ` (${stampOf(p.at)})` : ''}${p.kind === 'voice' ? ', nota de voz' : ''}: «${p.text}»]`);
   const files = m.parts.filter(isDocumentPart).map((p) => fileLine(p, documentLink(p.path)));
   const proposals = m.parts.filter(isProposalQuotePart).map((p) => `[Pregunta sobre el bloque «${p.title}» que propusiste para tu foto.]`);
   const quoted = [
     ...replying,
-    ...forwarded,
+    ...passedLines(m.parts),
     ...files,
     ...m.parts.filter(isDecisionQuotePart).map((p) => decisionLine(briefs.get(p.decisionId), 'quoted', p.question)),
     ...proposals,
@@ -118,6 +115,16 @@ export function bodyOf(m: ChatMessage, briefs: ReadonlyMap<string, DecisionBrief
   const body = [...quoted, messageText(m.parts).trim(), ...blocksLines(m.parts), ...sourcesLines(m.parts), ...audioLines(m.parts), ...askLines(m.parts), ...guideLines(m.parts), ...asked].filter(Boolean).join('\n\n');
   // An app password pasted in the chat (an old app, a channel) never reaches the model; the app takes it out before sending.
   return withoutAppPasswords(body, PASSWORD_TAKEN_OUT).text;
+}
+
+/** What a message passed on from another chat carries, as lines: what was being said there before, then what it says. */
+export function passedLines(parts: ChatMessage['parts']): string[] {
+  return [
+    ...parts.filter(isSaidBeforePart).filter((p) => p.text).map((p) => `[Lo que se hablaba en ${p.from} justo antes, por si lo que te piden se refiere a ello:\n${p.text}]`),
+    ...parts
+      .filter(isForwardPart)
+      .map((p) => `[Reenviado desde ${p.from}, de ${p.authorName}${stampOf(p.at) ? ` (${stampOf(p.at)})` : ''}${p.kind === 'voice' ? ', nota de voz' : ''}: «${p.text}»]`),
+  ];
 }
 
 /** What the agent reads where a person pasted an app password. */

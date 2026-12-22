@@ -1,0 +1,58 @@
+import type { ChatMessage, MessagePart } from '@ghostaff/shared';
+import { describe, expect, it } from 'vitest';
+import { bodyOf } from '../src/context';
+import { passedFromGeneral, passedParts } from '../src/generalMentions';
+
+// What an agent mentioned in General is passed (docs/plans/ongoing/general-chat.md, decision 8).
+
+const doc = (name: string) => ({ type: 'document', path: `o/t/m/${name}`, mediaType: 'application/pdf', name, size: 10 });
+let n = 0;
+const m = (parts: MessagePart[] | string, p: Partial<ChatMessage> = {}): ChatMessage => ({
+  id: `m${++n}`,
+  threadId: 'general',
+  authorKind: 'person',
+  authorUserId: 'ana',
+  authorAgentId: null,
+  authorName: 'Ana',
+  parts: typeof parts === 'string' ? [{ type: 'text', text: parts }] : parts,
+  state: 'done',
+  steps: [],
+  createdAt: new Date(Date.UTC(2026, 11, 22, 10, n)).toISOString(),
+  ...p,
+});
+const filesOf = (parts: MessagePart[]) => parts.filter((p) => p.type === 'document').map((p) => (p as { name?: string }).name);
+const pass = (list: ChatMessage[], from = list.length - 1) => passedParts(list, { from, upTo: list.length - 1 }, 'General');
+
+describe('what is passed on to an agent mentioned in General', () => {
+  it('carries what was being said, the words asked and the latest file sent before', () => {
+    const parts = pass([m([doc('230.pdf')], { authorName: 'Bea', authorUserId: 'bea' }), m('Es la del vídeo'), m('@Finanzas guarda esto')]);
+    expect(filesOf(parts)).toEqual(['230.pdf']);
+    const read = bodyOf(m(parts));
+    expect(read).toContain('Es la del vídeo');
+    expect(read).toContain('de Ana');
+    expect(read).toContain('«@Finanzas guarda esto»');
+    expect(passedFromGeneral(m(parts))).toBe(true);
+  });
+
+  it('takes only the files sent or quoted with the mention when there are any', () => {
+    const older = m([doc('vieja.pdf')]);
+    const quoted = m([doc('citada.pdf')]);
+    const quote = { type: 'quote', messageId: quoted.id, authorName: 'Ana', kind: 'text', text: '' };
+    expect(filesOf(pass([older, quoted, m([quote, { type: 'text', text: '@Finanzas esta' }])]))).toEqual(['citada.pdf']);
+    expect(filesOf(pass([older, m([doc('nueva.pdf'), { type: 'text', text: '@Finanzas toma' }])]))).toEqual(['nueva.pdf']);
+  });
+
+  it('leaves out what was deleted or said more than a day before, and reads as no line when nothing was said', () => {
+    const old = m([doc('vieja.pdf')], { createdAt: '2026-12-01T10:00:00Z' });
+    const gone = m([doc('borrada.pdf')], { deletedAt: '2026-12-22T10:00:00Z' });
+    const parts = pass([old, gone, m('@Finanzas hola')]);
+    expect(filesOf(parts)).toEqual([]);
+    expect(bodyOf(m(parts))).not.toContain('justo antes');
+    expect(passedFromGeneral(m(parts))).toBe(true);
+  });
+
+  it('joins a whole burst, a voice note’s transcript included', () => {
+    const list = [m('@Finanzas'), m([{ type: 'voice', path: 'x', mediaType: 'audio/mp4', durationMs: 1000, transcription: 'done' }, { type: 'text', text: 'apunta esto' }])];
+    expect(pass(list, 0).find((p) => p.type === 'forward')).toMatchObject({ kind: 'voice', text: '@Finanzas\n\napunta esto', from: 'General' });
+  });
+});

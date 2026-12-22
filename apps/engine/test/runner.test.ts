@@ -231,6 +231,7 @@ function setup(
       updates.push({ id, ...patch });
       if (patch.state && patch.state !== 'working') working = null;
     },
+    passToAgent: async () => null,
     deleteMessage: async (id) => {
       deleted.push(id);
     },
@@ -283,8 +284,8 @@ function setup(
       return `notice-${notices.length}`;
     },
     attachDecisions: async () => true,
-    postInThread: async (threadId, a, text, cards = [], asker = null) => {
-      notices.push(`${threadId} ${a.name}${asker ? ` (para ${asker})` : ''}: ${text}`);
+    postInThread: async (threadId, a, text, cards = [], asker = null, asked = null) => {
+      notices.push(`${threadId} ${a.name}${asker ? ` (para ${asker})` : ''}${asked ? ` [a ${asked}]` : ''}: ${text}`);
       if (cards.length) noticeCards.push(cards);
       return `notice-${notices.length}`;
     },
@@ -541,6 +542,7 @@ function setup(
   const fetchSpec = (run: string, nonce: string, as = RUNNER) => post(`/runs/${run}/spec`, as, { nonce });
   const report = (body: unknown, as = RUNNER) => post('/runs/report', as, body);
   return {
+    messages,
     ask, reply, asked, fetchSpec, report, post, stored, app, updates, launched, runs, notices, agents, vault, chatDeps, jobDeps, used, subscriptionOf, deleted, thread, tokenAccess, limits,
     skipped, ciAsked, runsAsked, notedSecrets, noticeCards, unread,
     bucket, runOutbox, posted, waitRows, published, announced,
@@ -3247,8 +3249,26 @@ describe('every agent answers in chat (every-agent-answers-in-chat.md PR 4)', ()
     expect(s.prompt).toContain('<encargo>\nLee los correos nuevos con leer_correo.py nuevos\n</encargo>');
     await t.report({ run, nonce, ok: true, text: 'Tienes 3 correos nuevos.', noteworthy: true, decisions: [] });
     // As the answer to whoever asked for it there, so it tells them (agent-pings.md).
-    expect(t.notices).toEqual([`${THREAD} Legal (para ana): Tienes 3 correos nuevos.`]);
+    expect(t.notices).toEqual([`${THREAD} Legal (para ana) [a ${t.messages.find((m) => m.authorKind === 'person')!.id}]: Tienes 3 correos nuevos.`]);
     expect(t.runs.get(run!)!.state).toBe('done');
+  });
+
+  it('a deep run asked in General is told to write the short version its chat gets', async () => {
+    const t = setup();
+    const asked = t.messages.find((m) => m.authorKind === 'person')!;
+    const prompt = async () => {
+      const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched.at(-1)!.env;
+      const p = (await (await t.fetchSpec(run!, nonce!)).json()).prompt as string;
+      await t.report({ run, nonce, ok: true, text: 'Hecho.', noteworthy: true, decisions: [] });
+      return p;
+    };
+    await delegateRun(t.chatDeps, t.jobDeps, t.thread, legal, 'ana', 'Guarda la factura', undefined, asked.id);
+    expect(await prompt()).not.toContain('<corto>');
+    asked.parts = [{ type: 'said_before', from: 'General', text: 'Bea: la factura del vídeo' }, ...asked.parts];
+    await delegateRun(t.chatDeps, t.jobDeps, t.thread, legal, 'ana', 'Guarda la factura', undefined, asked.id);
+    const second = await prompt();
+    expect(second).toContain('<corto>');
+    expect(second).toContain('la factura del vídeo');
   });
 
   it("a run's prompt carries the company's memory and its own, and where to write what it learns", async () => {

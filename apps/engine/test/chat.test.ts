@@ -43,6 +43,8 @@ import { step, WORKING } from '../src/tools';
 const ORG = '10000000-0000-0000-0000-000000000001';
 const AGENT = '20000000-0000-0000-0000-000000000001';
 const THREAD = '30000000-0000-0000-0000-000000000001';
+/** The agent's own chat, when the test's thread is General or one is opened. */
+const AGENT_CHAT = '30000000-0000-0000-0000-000000000009';
 const finanzas: ChatAgent = { id: AGENT, orgId: ORG, name: 'Finanzas', ghost: 'finanzas', department: 'finanzas' };
 const REDES = '20000000-0000-0000-0000-000000000002';
 const redes: ChatAgent = { id: REDES, orgId: ORG, name: 'Redes', ghost: 'redes', department: 'marketing' };
@@ -155,10 +157,12 @@ function setup(
     orgAgents: async () => [threadAgent, opts.other ?? redes],
     org: async () => ({ name: 'Panadería', kind: opts.kind ?? 'company', previewConnectors: opts.previews ?? [] }),
     memberNames: async () => ['Ana', 'Bea'],
-    recentMessages: async () => messages,
-    conversation: async (_t, agentId) => {
+    // General and the agent's chat are two threads; everywhere else a test has one.
+    recentMessages: async (t) => (opts.general ? messages.filter((m) => m.threadId === t) : messages),
+    conversation: async (t, agentId) => {
       const summary = summaries.get(agentId) ?? null;
-      return { summary, messages: summary ? messages.filter((m) => m.createdAt > summary.throughAt) : [...messages] };
+      const here = opts.general ? messages.filter((m) => m.threadId === t) : messages;
+      return { summary, messages: summary ? here.filter((m) => m.createdAt > summary.throughAt) : [...here] };
     },
     saveSummary: async (s) => {
       summaries.set(s.agentId, { text: s.text, throughAt: s.throughAt, throughMessage: s.throughMessage });
@@ -174,10 +178,20 @@ function setup(
       working = `reply-${agent.name}-${messages.length}`;
       messages.push({
         ...msg({ id: working, authorKind: 'agent', authorAgentId: agent.id, authorUserId: null, authorName: agent.name, text: '', parts: [] }),
+        ...(opts.general ? { threadId: thread.id } : {}),
         state: 'working',
         replyTo: o?.replyTo ?? null,
       });
       return working;
+    },
+    // As pass_to_agent: once per mention and agent, the asker's message in its chat and General's short one.
+    passToAgent: async (askedId, agentId, parts) => {
+      if (messages.some((m) => m.replyTo === askedId && m.authorAgentId === agentId)) return null;
+      const asked = messages.find((m) => m.id === askedId)!;
+      const id = `passed-${agentId.slice(-1)}-${askedId}`;
+      messages.push(msg({ id, threadId: AGENT_CHAT, text: '', authorUserId: asked.authorUserId, authorName: asked.authorName, parts }));
+      messages.push(msg({ id: `short-${id}`, authorKind: 'agent', authorUserId: null, authorAgentId: agentId, text: '', parts: [], state: 'working', replyTo: askedId, shortOf: id }));
+      return id;
     },
     updateReply: async (id, patch) => {
       if (stopped.has(id)) return void late.push({ id, ...patch });
@@ -215,7 +229,7 @@ function setup(
     replyStopped: async (id) => stopped.has(id) || !messages.some((m) => m.id === id),
     touchThread: async () => {},
     agentChat: async (agentId) => {
-      const id = '30000000-0000-0000-0000-000000000009';
+      const id = AGENT_CHAT;
       threads.push({ id, orgId: ORG, agentId, title: 'Finanzas' });
       return id;
     },
@@ -563,18 +577,34 @@ describe('an agent answering in a thread', () => {
     expect(updates).toEqual([]);
   });
 
-  it('in General, an agent mentioned answers as whoever asked, told that the whole team reads it', async () => {
-    const asks = msg({ text: '@Finanzas ¿cómo vamos este mes?' });
-    const { call, updates, asked } = setup({ general: true, messages: [msg({ authorUserId: 'bea', authorName: 'Bea', text: 'Hola' }), asks] });
+  it('in General, an agent mentioned answers in its own chat, with what was being said and its files, and leaves one short message', async () => {
+    const pdf = { type: 'document', path: `${ORG}/${THREAD}/f1/factura.pdf`, mediaType: 'application/pdf', name: 'factura.pdf', size: 1000 };
+    const messages = [msg({ authorUserId: 'bea', authorName: 'Bea', text: '', parts: [pdf, { type: 'text', text: 'La factura del vídeo' }] }), msg({ text: '@Finanzas guarda esto' })];
+    const read: string[] = [];
+    const { call, updates, asked } = setup({ general: true, messages, fileOf: async (p) => (read.push(p), new Uint8Array([1])) });
     expect(await (await call('ana', `/threads/${THREAD}/reply`)).json()).toEqual({ replied: true });
     expect(asked).toHaveLength(1);
     expect(asked[0]?.system).toContain('Eres Finanzas');
-    expect(asked[0]?.system).toContain('Te han mencionado en General');
-    expect(asked[0]?.system).not.toContain('conversación con');
-    expect(updates[updates.length - 1]).toMatchObject({ text: 'Vamos bien.', state: 'done' });
+    const turn = JSON.stringify(asked[0]?.messages);
+    expect(turn).toContain('La factura del vídeo');
+    expect(turn).toContain('@Finanzas guarda esto');
+    expect(turn).toContain('<corto>');
+    expect(read).toEqual([pdf.path]);
+    const reply = messages.find((m) => m.id === updates[updates.length - 1]!.id)!;
+    expect(reply).toMatchObject({ threadId: AGENT_CHAT, state: 'done' });
+    expect(messages.filter((m) => m.threadId === THREAD && m.authorKind === 'agent')).toHaveLength(1);
+    // Asked again, it is not passed on twice.
+    expect(await (await call('ana', `/threads/${THREAD}/reply`)).json()).toEqual({ replied: false });
+    expect(asked).toHaveLength(1);
   });
 
-  it('tells an agent what the people said in General, and lets it search there; not when it answers in General itself', async () => {
+  it('asks for a short version only of what came from General', async () => {
+    const { call, asked } = setup();
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(JSON.stringify(asked)).not.toContain('<corto>');
+  });
+
+  it('tells an agent what the people said in General, and lets it search there, also when it was asked in General', async () => {
     const heard: GeneralStore = {
       chatOf: async () => '30000000-0000-0000-0000-0000000000ff',
       digests: async () => [{ day: '2026-11-25', summary: '- La feria de Valencia se cierra mañana.' }],
@@ -589,8 +619,8 @@ describe('an agent answering in a thread', () => {
     expect(JSON.stringify((own.asked[0] as unknown as { tools: { specs: unknown } }).tools.specs)).toContain('general_search');
     const there = setup({ heard, general: true, messages: [msg({ text: '@Finanzas ¿y la feria?' })] });
     await there.call('ana', `/threads/${THREAD}/reply`);
-    expect(there.asked[0]?.system).not.toContain('La feria de Valencia se cierra mañana.');
-    expect(JSON.stringify((there.asked[0] as unknown as { tools: { specs: unknown } }).tools.specs)).not.toContain('general_search');
+    expect(there.asked[0]?.system).toContain('La feria de Valencia se cierra mañana.');
+    expect(JSON.stringify((there.asked[0] as unknown as { tools: { specs: unknown } }).tools.specs)).toContain('general_search');
   });
 
   it('in General, an agent the asker may not talk to stays out', async () => {
@@ -2316,19 +2346,21 @@ describe("the organisation's memory in the chat (business-brain.md)", () => {
       expect(turns.at(-1)!.content).not.toContain('[Ghostaff:');
     });
 
-    it('adds no note for another agent, in General, or without the memory', async () => {
+    it('adds no note for another agent or without the memory; what General passes on is filed like the rest', async () => {
       // A fresh chat each: the reply joins the one it answers.
       const withFile = () => [msg({ text: '', parts: [pdf] })];
       for (const opts of [
         { agent: finanzas, memory: memory(true), messages: withFile() },
         { agent: secretaria, memory: memory(false), messages: withFile() },
-        { agent: secretaria, memory: memory(true), general: true, messages: [msg({ text: '', parts: [pdf, { type: 'text', text: '@Secretaría mira' }] })] },
       ]) {
         const { call, asked } = setup(opts);
         await call('ana', `/threads/${THREAD}/reply`);
         expect(asked).toHaveLength(1);
         expect(lastTurn(asked).content).not.toContain('[Ghostaff:');
       }
+      const general = setup({ agent: secretaria, memory: memory(true), general: true, messages: [msg({ text: '', parts: [pdf, { type: 'text', text: '@Secretaría mira' }] })] });
+      await general.call('ana', `/threads/${THREAD}/reply`);
+      expect(lastTurn(general.asked).content).toContain('[Ghostaff:');
     });
 
     it('files everything that reaches it, and in a personal space what is the person’s too', async () => {

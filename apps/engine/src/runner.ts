@@ -27,7 +27,8 @@ import { agentInstructionsPath, decisionFileProblems, decisionGuide, inRecordPat
 import { Cron } from 'croner';
 import type { ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { madridNow } from './chat';
-import { avisosLine, PING_LINE, type PromptAviso } from './ping';
+import { avisosLine, PING_LINE, SHORT_LINE, type PromptAviso } from './ping';
+import { passedFromGeneral } from './generalMentions';
 import { runOutboxLines } from './replyShape';
 import { Refusal } from './connections';
 import { agentUsername, type ForgejoAdmin } from './forgejo';
@@ -538,7 +539,7 @@ async function preflight(chat: ChatDeps, deps: RunnerDeps, { orgId, id }: { orgI
  * the message that waits for it, or for a scheduled run in the chat of everyone
  * who can see the agent.
  */
-export async function failRun(chat: ChatDeps, deps: JobDeps, run: Pick<RunRecord, 'id' | 'messageId' | 'threadId' | 'brief'>, agent: ChatAgent, said: string) {
+export async function failRun(chat: ChatDeps, deps: JobDeps, run: Pick<RunRecord, 'id' | 'messageId' | 'threadId' | 'brief' | 'askedMessage'>, agent: ChatAgent, said: string) {
   const took = await deps.jobs.finishRun(run.id, { state: 'failed', summary: said, noteworthy: true, decisionsOpened: 0 }).catch(() => false);
   if (!took) return;
   if (run.messageId) {
@@ -548,7 +549,7 @@ export async function failRun(chat: ChatDeps, deps: JobDeps, run: Pick<RunRecord
   }
   try {
     // Launched from a chat it left free (delegation.ts): why it failed goes there.
-    if (run.brief && run.threadId) await deps.jobs.postInThread(run.threadId, agent, said);
+    if (run.brief && run.threadId) await deps.jobs.postInThread(run.threadId, agent, said, [], null, run.askedMessage ?? null);
     else await deps.jobs.postToAgentChat(agent, said);
   } catch (e) {
     log.error('engine.run.notice.post.failed', { error: e });
@@ -578,6 +579,8 @@ async function launch(
     threadId: string | null;
     messageId: string | null;
     routineId?: string;
+    /** The person's message it was launched from: its report answers that one. */
+    askedMessage?: string | null;
     brief?: string;
     connectionId?: string;
   },
@@ -664,6 +667,8 @@ export async function delegateRun(
   userId: string,
   brief: string,
   routine?: { id: string; messageId: string },
+  /** The person's message this turn answers: the run's report answers it too. */
+  asked?: string,
 ): Promise<{ started: true } | { started: false; said: string }> {
   const runner = deps.runner;
   if (!runner) return { started: false, said: 'Aquí no se puede trabajar a fondo: este entorno no tiene runner.' };
@@ -676,7 +681,7 @@ export async function delegateRun(
     const from = routine
       ? { origin: 'routine' as const, routineId: routine.id, messageId: routine.messageId }
       : { origin: 'person' as const, messageId: null };
-    runId = await launch({ ...deps, runner }, spec, { ...from, requestedBy: userId, threadId: thread.id, brief });
+    runId = await launch({ ...deps, runner }, spec, { ...from, requestedBy: userId, threadId: thread.id, brief, ...(asked ? { askedMessage: asked } : {}) });
     return { started: true };
   } catch (e) {
     runId = runId ?? (e as { runId?: string }).runId ?? null;
@@ -1152,7 +1157,8 @@ export function composePrompt(p: {
   /** The files of that conversation, which it has in ~/adjuntos/ (runFiles.ts). */
   files?: readonly RunFile[];
   /** What the agent asked its own run to do from a chat (delegation.ts `trabajar_a_fondo`), besides the conversation in `request`. */
-  brief?: { text: string } | null;
+  /** `general`: it was asked in General, which shows a short version of its report (ping.ts SHORT_LINE). */
+  brief?: { text: string; general?: boolean } | null;
   /** Both its memories (memory.ts runMemoryLines), or none. */
   memory?: string[];
   /** The plan as it reads it (planTools.ts planBlock), or empty. */
@@ -1284,6 +1290,7 @@ export function composePrompt(p: {
     );
   } else if (p.request && p.brief) {
     const said = p.brief.text.replace(/</g, '&lt;');
+    if (p.brief.general) parts.push(SHORT_LINE);
     parts.push(
       `Esta ejecución te la has encargado tú desde un chat de Ghostaff, hablando con ${p.request.from}, porque la respuesta necesitaba trabajo a fondo. ` +
         'Haz el encargo de verdad: lee, consulta y comprueba antes de afirmar.\n' +
@@ -1549,16 +1556,18 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
 
   let request: { text: string; from: string } | null = null;
   let files: RunFile[] = [];
+  let askedInGeneral = false;
   if (run.origin === 'person' && run.threadId) {
     const thread = await chat.chat.thread(run.threadId);
     if (thread) {
       const messages = await chat.chat.recentMessages(thread.id, REQUEST_MESSAGES);
       request = requestOf(messages, thread, run);
+      askedInGeneral = messages.some((m) => m.id === run.askedMessage && passedFromGeneral(m));
       files = runFiles(askedIn(messages, run), run.orgId);
     }
   }
   const routine = run.origin === 'routine' && run.routineId ? await runner.store.routineAsk(run.routineId) : null;
-  const brief = run.brief && (request || routine) ? { text: run.brief } : null;
+  const brief = run.brief && (request || routine) ? { text: run.brief, general: askedInGeneral } : null;
   const access = await recordAccess(runner, record, agent.id, run.id);
   // The main agent reads every repo its team uses (direccion-main-agent.md).
   const repos = await reposAccess(runner, record, agent.isMain ? withTeamRepos(agent.repos, await runner.store.teamRepos(run.orgId, agent.id)) : agent.repos);

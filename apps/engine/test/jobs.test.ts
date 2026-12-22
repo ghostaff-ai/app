@@ -74,6 +74,7 @@ function setup(opts: { launchFails?: boolean; strayFails?: boolean; attachFails?
       updates.push({ id, ...patch });
       if (patch.state && patch.state !== 'working') working = null;
     },
+    passToAgent: async () => null,
     deleteMessage: async () => {},
     touchThread: async () => {},
     agentChat: async () => 'x',

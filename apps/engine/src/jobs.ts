@@ -17,6 +17,7 @@ import { atLimit, audioLines, blocksLines, type KeyAskPart, type ChatMessage, fi
 import type { EpisodeStore } from './episodes';
 import { dropOutbox, type OutboxItem, postOutbox, type RunOutboxStore } from './runOutbox';
 import type { Card, ChatAgent, ChatDeps, ChatThreadHead } from './chat';
+import { passedLines } from './context';
 import { Refusal } from './connections';
 import { endEmulator } from './emulators';
 import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, MAX_HEADLINE, pickAccount, type RunnerDeps, runnerReporter } from './runner';
@@ -51,6 +52,8 @@ export interface RunRecord {
   routineId?: string | null;
   /** Who asked, for a run a person started. */
   requestedBy?: string | null;
+  /** The person's message it was launched from (delegation.ts): its report answers that one. */
+  askedMessage?: string | null;
   /** SHA-256 of the run's one-time nonce: runs on our runner only (runner.ts). */
   nonceHash?: string | null;
   /** Whether the run fetched its spec (runner.ts). */
@@ -123,9 +126,10 @@ export interface JobStore {
   attachDecisions(messageId: string, orgId: string, decisions: { id: string; question: string }[], lines: string): Promise<boolean>;
   /**
    * A finished message from the agent in the chat a run was launched from without holding a message (delegation.ts);
-   * with `asker`, as the answer to their latest message there (post_in_thread_answering), so it tells them.
+   * with `asker`, as the answer to their latest message there (post_in_thread_answering), so it tells them; with
+   * `asked`, to that message of theirs (post_in_thread_replying).
    */
-  postInThread(threadId: string, agent: ChatAgent, text: string, cards?: Card[], asker?: string | null): Promise<string>;
+  postInThread(threadId: string, agent: ChatAgent, text: string, cards?: Card[], asker?: string | null, asked?: string | null): Promise<string>;
   /**
    * Runs still «running» whose job died without reporting: past their own deadline at `now`, or, without
    * one (the legacy jobs), started before `before`.
@@ -168,7 +172,7 @@ export function indication(thread: ChatThreadHead, messages: ChatMessage[]): str
   const lines = messages
     .filter((m) => m.authorKind === 'person' || m.state === 'done')
     .flatMap((m) => {
-      const body = [messageText(m.parts).trim(), ...blocksLines(m.parts), ...audioLines(m.parts), ...m.parts.filter(isDocumentPart).map((p) => fileLine(p))].filter(Boolean).join('\n\n');
+      const body = [...passedLines(m.parts), messageText(m.parts).trim(), ...blocksLines(m.parts), ...audioLines(m.parts), ...m.parts.filter(isDocumentPart).map((p) => fileLine(p))].filter(Boolean).join('\n\n');
       const who = m.authorKind === 'agent' ? 'agente' : 'persona';
       return body ? [`<mensaje de="${esc(m.authorName)}" tipo="${who}">${esc(body)}</mensaje>`] : [];
     });
@@ -540,7 +544,7 @@ async function postReport(
   if (run.brief && run.threadId) {
     // Launched by the main agent from a chat it left free (delegation.ts): the answer is a new message there.
     // It answers whoever asked for it there: they are told it is done (agent-pings.md).
-    const messageId = await deps.jobs.postInThread(run.threadId, agent, text, cards, run.requestedBy ?? null);
+    const messageId = await deps.jobs.postInThread(run.threadId, agent, text, cards, run.requestedBy ?? null, run.askedMessage ?? null);
     await postFiles();
     return { threadId: run.threadId, messageId };
   }
@@ -574,7 +578,7 @@ export async function expireRuns(chat: ChatDeps, deps: JobDeps, now: Date = new 
         .catch(() => {});
     } else if (r.brief && r.threadId) {
       const agent = await chat.chat.agent(r.agentId).catch(() => null);
-      if (agent) await deps.jobs.postInThread(r.threadId, agent, CUT_SHORT_BRIEF).catch(() => {});
+      if (agent) await deps.jobs.postInThread(r.threadId, agent, CUT_SHORT_BRIEF, [], null, r.askedMessage ?? null).catch(() => {});
     }
   }
   return stale.length;
