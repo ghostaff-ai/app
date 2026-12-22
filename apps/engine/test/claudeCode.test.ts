@@ -151,20 +151,21 @@ describe.runIf(hasScript)('a program in a terminal under script (the real thing,
   // Reads /proc, so Linux only.
   it.runIf(process.platform === 'linux')('stopping it leaves nothing running in its terminal', async () => {
     const home = mkdtempSync(join(tmpdir(), 'claude-test-'));
-    const marker = `${Math.floor(Math.random() * 1e6) + 1000}`;
+    // Its own processes only: every one of them, orphans too, inherits this throwaway HOME. A mark on the command
+    // line would also match other programs of a busy machine.
     const running = () =>
       readdirSync('/proc')
         .filter((d) => /^\d+$/.test(d))
         .filter((d) => {
           try {
-            return readFileSync(`/proc/${d}/cmdline`, 'utf8').includes(marker);
+            return readFileSync(`/proc/${d}/environ`, 'utf8').split('\0').includes(`HOME=${home}`);
           } catch {
             return false;
           }
         });
     try {
       // A child that ignores the polite signal and lives in the terminal's own session.
-      const p = spawnInTerminal(home, `sh -c 'trap "" TERM HUP; sleep ${marker} & trap "" TERM HUP; sleep ${marker}'`);
+      const p = spawnInTerminal(home, `sh -c 'trap "" TERM HUP; sleep 600 & trap "" TERM HUP; sleep 600'`);
       p.onOutput(() => {});
       await new Promise((r) => setTimeout(r, 500));
       expect(running().length).toBeGreaterThan(0);
