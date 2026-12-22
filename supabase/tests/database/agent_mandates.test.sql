@@ -1,4 +1,4 @@
--- An agent's standing rules (20261223100000_agent_mandates.sql): only an owner signs one or ends it, only the closed
+-- An agent's standing rules (20261223200000_agent_mandates.sql): only an owner signs one or ends it, only the closed
 -- list fits, an answer that came from the record puts none in force, and another organisation sees nothing.
 begin;
 select plan(33);
