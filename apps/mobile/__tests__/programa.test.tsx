@@ -144,6 +144,21 @@ describe('a programme’s page', () => {
     expect(mockDelete).toHaveBeenCalledWith({}, 'e1');
   });
 
+  it('shows the new name at once, and the old one again with why if it is refused (AGENTS.md, «It feels instant»)', async () => {
+    let refuse: (e: Error) => void = () => {};
+    mockRename.mockImplementationOnce(() => new Promise((_, rej) => (refuse = rej)));
+    await render(<ProgramScreen />);
+    await fireEvent.press(await screen.findByTestId('chat-menu'));
+    await fireEvent.press(screen.getByTestId('chat-menu-rename'));
+    await fireEvent.changeText(screen.getByLabelText('Nombre del programa'), 'La Mesa de los lunes');
+    await fireEvent.press(screen.getByText('Guardar'));
+    expect(screen.queryByLabelText('Nombre del programa')).toBeNull();
+    expect(screen.getByText('La Mesa de los lunes')).toBeTruthy();
+    await act(async () => refuse(new Error('sin red')));
+    expect(await screen.findByText('La Mesa')).toBeTruthy();
+    expect(screen.queryByText('La Mesa de los lunes')).toBeNull();
+  });
+
   it('shows who may only see it neither renaming nor deleting', async () => {
     mockLevel = 'read';
     await render(<ProgramScreen />);

@@ -1,4 +1,4 @@
-import type { ChatMark } from '@ghostaff/shared';
+import { type ChatMark, markOf } from '@ghostaff/shared';
 import { listChatMarks } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
@@ -33,5 +33,14 @@ export function useChatMarks(orgId: string | null) {
     }
   }, [orgId]);
 
-  return { marks, failed, reload };
+  /**
+   * Changes one chat's marks on screen at once (AGENTS.md, «It feels instant»), before the database has them; a
+   * request already on its way is from before this and is dropped. If saving fails, `reload` puts back what is stored.
+   */
+  const change = useCallback((agentId: string | null, patch: Partial<Omit<ChatMark, 'agentId'>>) => {
+    latest.current += 1;
+    setMarks((all) => [...all.filter((m) => m.agentId !== agentId), { ...markOf(all, agentId), ...patch }]);
+  }, []);
+
+  return { marks, failed, reload, change };
 }

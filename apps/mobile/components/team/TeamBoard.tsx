@@ -1,7 +1,7 @@
-import { describeError, markOf, MAX_PINNED_CHATS, pinnedCount } from '@ghostaff/shared';
+import { type ChatMuteLength, describeError, markOf, MAX_PINNED_CHATS, pinnedCount } from '@ghostaff/shared';
 import { setChatMute, setChatPinned, setChatUnread } from '@ghostaff/shared/services';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { Icon, UsersThree, WarningCircle } from '@/components/icons';
 import { ChatMenu, type ChatMenuAction, type ChatMenuTarget } from '@/components/team/ChatMenu';
@@ -61,9 +61,6 @@ export function TeamBoard() {
   const [sheet, setSheet] = useState(false);
   const [menu, setMenu] = useState<ChatMenuTarget | null>(null);
   const [menuError, setMenuError] = useState<string | null>(null);
-  // A choice being saved: a second tap while it runs is ignored (a ref, so two taps in one frame see it too).
-  const saving = useRef(false);
-  const [busy, setBusy] = useState(false);
   const reload = useCallback(() => {
     reloadTeam();
     void reloadCards();
@@ -104,33 +101,34 @@ export function TeamBoard() {
     setMenu(target);
   };
   const closeMenu = () => {
-    if (saving.current) return;
     setMenu(null);
     setMenuError(null);
   };
+  // The menu closes and the chat's card changes at once; refused, the marks are read again and the menu comes back
+  // with why (AGENTS.md, «It feels instant»).
   const onAction = async (a: ChatMenuAction) => {
-    if (!menu || saving.current) return;
+    if (!menu) return;
+    const target = menu;
     const orgId = active.id;
-    const agentId = menu.agentId;
+    const agentId = target.agentId;
     if (a.kind === 'pin' && a.pinned && pinnedCount(marks, pinnable) >= MAX_PINNED_CHATS) {
       setMenuError(`Solo puedes fijar ${MAX_PINNED_CHATS} chats.`);
       return;
     }
-    saving.current = true;
-    setBusy(true);
-    setMenuError(null);
+    if (a.kind === 'pin') chatMarks.change(agentId, { pinnedAt: a.pinned ? new Date().toISOString() : null });
+    if (a.kind === 'mute') chatMarks.change(agentId, { muted: a.length === null ? null : mutedUntil(a.length) });
+    if (a.kind === 'unread') chatMarks.change(agentId, { unread: a.unread });
+    closeMenu();
     try {
       if (a.kind === 'pin' && agentId) await setChatPinned(supabase, { orgId, agentId, pinned: a.pinned });
       if (a.kind === 'mute') await setChatMute(supabase, { orgId, agentId, length: a.length });
       if (a.kind === 'unread') await setChatUnread(supabase, { orgId, agentId, unread: a.unread });
     } catch (e) {
+      void reloadMarks();
+      setMenu(target);
       setMenuError(describeError(e).text);
       return;
-    } finally {
-      saving.current = false;
-      setBusy(false);
     }
-    closeMenu();
     await reloadMarks();
     // «Marcar como leído» also reads the chat up to now: its newest word stops being unread.
     if (a.kind === 'unread' && !a.unread) reloadThreads();
@@ -245,7 +243,13 @@ export function TeamBoard() {
           onClose={() => setSheet(false)}
         />
       ) : null}
-      <ChatMenu target={menu} error={menuError} busy={busy} onAction={(a) => void onAction(a)} onClose={closeMenu} />
+      <ChatMenu target={menu} error={menuError} onAction={(a) => void onAction(a)} onClose={closeMenu} />
     </ScrollView>
   );
+}
+
+/** Until when a silence of this length holds, as set_chat_muted works it out: on screen before it answers. */
+function mutedUntil(length: ChatMuteLength, now = Date.now()): string {
+  if (length === 'always') return 'always';
+  return new Date(now + (length === 'eight_hours' ? 8 * 3_600_000 : 7 * 86_400_000)).toISOString();
 }
