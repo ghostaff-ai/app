@@ -1,0 +1,61 @@
+# The company runs between your answers: agents always have work, and people are asked little
+
+**Priority:** high — Álvaro (2026-12-22): Ghostaff's long-term vision is running a company on its own, and what stops it is a person's time to review, not the AI credit
+**Gate:** decision:Álvaro or Jaime take the picks of decisions 1–4 below
+**Next:** on a yes, slice 1: the weekly review names an agent that runs with nothing to take, and proposes work for it
+
+Álvaro, 2026-12-22: «the bottleneck here is my own cognitive capacity and my time that I can spend reviewing things», and
+«a good way to spend credits is also by doing autonomous progress. But not every progress could be autonomous because
+sometimes it is needed my word». He is trying it by hand that week, with Claude Code sessions; this plan is that effort
+as a part of Ghostaff, for any organisation.
+
+## What we saw (beta, 16 to 22 December)
+
+- **An agent can run for a week with nothing to do, and nobody is told why.** Ghostaff's Desarrollo ran 20 times on its
+  timetable and pushed code once; its register said «Candidatas: 0» night after night. Five plans it could have built
+  sat in `docs/plans/ideas/`, three of them saying they waited only for a rule nobody had written. One sentence from a
+  founder freed all five.
+- **The same job with work in its queue is worth its credit.** Órdago's Desarrollo ran 16 times and pushed code in 12.
+- **More turns would not have helped either one.** One lacked approved work; the other lost its whole last night to a
+  busy CI. What was missing was named in the runs, in words, and no part of Ghostaff read it.
+
+## What exists already
+
+- How much an agent decides alone, by kind: asks, veto, alone, one step earned per ten plain OKs
+  ([approvals-and-autonomy.md](../../decisions/approvals-and-autonomy.md)).
+- Dirección's daily and weekly reviews: failures, turns held back and why, credit used against runs that left something
+  (`apps/engine/src/teamReview.ts`), at most two proposals a week.
+- Extra runs from spare credit ([spare-credit-loop.md](../ongoing/spare-credit-loop.md)), whose own conclusion is that
+  «work to choose from matters more than pacing».
+
+## What is missing
+
+1. **Why a run found nothing**, as data: no approved work, waiting for a person, waiting for something outside, or truly
+   done. Today it is a sentence in the agent's register.
+2. **The rule that would free the most work.** When several things wait for the same kind of yes, a person should be
+   asked once for the rule, not once for each thing.
+3. **A limit on what people are asked.** Nothing orders questions by how much work each frees, or holds the rest back.
+
+## Decisions
+
+1. **What does Dirección do about an agent with nothing to take?** (a) tells you; (b) proposes work for it from what the
+   organisation already wrote down, as one decision; (c) gives it the work. **Pick: b.** You keep the word on what gets
+   done, in one tap.
+2. **May Dirección propose a standing rule?** For example «faults with a test are fixed without asking», with the list of
+   what it frees today. **Pick: yes, always as a decision an owner signs**, never for money, people outside, privacy,
+   publishing, or how something looks (Álvaro, 2026-12-22: style «is where I see more errors on the agents»).
+3. **How many questions a day?** **Pick: five per person, those that free the most work first; the rest wait a day.** One
+   that is urgent or has a date always goes through. Each person can change the number.
+4. **Which organisation first?** **Pick: Ghostaff, then Órdago**, for four weeks each, before any customer.
+
+## Slices, once decided
+
+1. The runner reports why a run found nothing (missing item 1); the weekly review reads it and names a starved agent.
+2. Dirección proposes work, or the rule that frees it (decisions 1 and 2), inside its limit of two proposals a week.
+3. The daily limit and the order by work freed (decision 3).
+
+## How we know it works
+
+Per organisation and week, read from the beta: runs that left something out of all runs; questions asked per person; and
+work landed per answer a person gave. The last should rise while the second does not. If agents hit the first by leaving
+work nobody uses, as the extra runs did in November, the measure is wrong and this stops.

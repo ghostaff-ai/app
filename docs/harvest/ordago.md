@@ -29,11 +29,11 @@ lands, the row's `Where` is the code.
 | docs/decisions/crashlytics-only-crash-reporting.md | filed | docs/plans/ideas/harvest-crash-reporting.md | 2026-11-29 | |
 | docs/ops/product-events.md | filed | docs/plans/ideas/harvest-product-analytics.md | 2026-11-29 | |
 | docs/decisions/hard-wall-replaces-app-tree.md, scripts/set-app-update-config.js, scripts/check-callable-removal.js | filed | docs/plans/ideas/harvest-min-version-wall.md | 2026-11-29 | |
-| docs/decisions/firestore-typed-converters.md, scripts/check-converter-strictness.js | filed | docs/plans/ideas/harvest-generated-db-types.md | 2026-11-29 | |
+| docs/decisions/firestore-typed-converters.md, scripts/check-converter-strictness.js | filed | docs/plans/ready/harvest-generated-db-types.md | 2026-11-29 | |
 | scripts/check-tree-already-green.js | filed | docs/plans/ideas/harvest-tree-already-green.md | 2026-11-29 | |
 | scripts/setup-artifact-cleanup.sh, scripts/setup-billing-guardrails.sh | filed | docs/plans/ideas/harvest-cloud-cost-guardrails.md | 2026-11-29 | |
-| docs/ops/telegram-alerts.md, .github/workflows/app-health.yml | filed | docs/plans/ideas/harvest-error-alerting.md | 2026-11-29 | |
-| .agents/skills/observability-conventions (beyond the engine) | filed | docs/plans/ideas/harvest-runner-sync-logging.md | 2026-11-29 | |
+| docs/ops/telegram-alerts.md, .github/workflows/app-health.yml | filed | docs/plans/ready/harvest-error-alerting.md | 2026-11-29 | |
+| .agents/skills/observability-conventions (beyond the engine) | filed | docs/plans/ready/harvest-runner-sync-logging.md | 2026-11-29 | |
 | scripts/check-env-parity.js, docs/decisions/environment-parity.md | filed | docs/plans/ideas/harvest-env-parity-check.md | 2026-11-29 | |
 | scripts/audit-firestore-schemas.js, .github/workflows/firestore-schema-audit.yml | rejected | — | 2026-11-29 | domain; target ahead: Postgres columns and constraints are the schema |
 | scripts/audit-index-drift.js, .github/workflows/firestore-index-drift.yml | rejected | — | 2026-11-29 | domain; target ahead: indexes are created by the migrations themselves |

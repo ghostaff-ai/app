@@ -1,8 +1,8 @@
 # Alerts when the engine fails
 
 **Priority:** medium — today an engine that stops ticking is noticed when someone's agent goes quiet
-**Gate:** decision:Cloud Monitoring alert policies (a small monthly cost) mailing the founders, built once the engine's structured logger (branch feat/engine-structured-log) lands
-**Next:** after the structured logger lands, write log-based metrics for ERROR entries and for a successful tick
+**Gate:** none
+**Next:** the engine's logger landed (`apps/engine/src/log.ts`): write log-based metrics for ERROR entries and for a successful tick, then the three alert policies, on beta first
 
 ## Goal
 
@@ -26,7 +26,7 @@ minutes). Beta and prod alike; beta's alerts can go to one founder.
 
 ## Class
 
-NEEDS-YES: Cloud Monitoring alerting is a running cost, and it mails people.
+Approved (Álvaro, 2026-12-22, «go ahead»). Cost: Google charges nothing for alerting before 1 September 2027; from then $0.35 a month per metric a policy watches, so about $1 a month per environment for three policies, plus $0.50 per million points read ([pricing](https://cloud.google.com/products/observability/pricing), read 2026-12-22). Applying it to production stays a founder's step.
 
 ## Fence
 
