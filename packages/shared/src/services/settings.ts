@@ -41,7 +41,7 @@ import { CHECK_IN_KEYS, CHECK_INS, checkInOf } from '../checkIns';
 import { describeSchedule, describeScheduleWhen, invalidSchedule, SCHEDULE_KINDS, type ScheduleKind, type ScheduleWhen, scheduleWhen, startsPerWeek } from '../schedule';
 import { AGENT_PUSH_KINDS, type AgentAviso, type AgentPushKind, AVISO_KEY, AVISO_KEY_MAX, AVISO_LABEL_MAX, avisoOn, COMPANY_PUSH_KINDS, type CompanyPushKind, followsAgent, MAX_AVISOS_PER_AGENT, PUSH_KIND_NAMES, type PushKind, type PushSettings, pushHourName, pushSwitchOn } from '../pushSettings';
 import { CHAT_MUTE_LENGTHS, type ChatMute, type ChatMuteLength } from '../chatMarks';
-import { listAgentAutonomy, setAgentAutonomy } from './autonomy';
+import { endAgentRule, listAgentAutonomy, listAgentRules, setAgentAutonomy } from './autonomy';
 import { createAgentAviso, deleteAgentAviso, getPushSettings, listAgentAvisos, setAgentFollow, setAvisoSwitch, setChatMute, setDailyPushHour, setPushPaused, setPushSwitch } from './pushSettings';
 import { cleanExternalParty, getExternalParty, invalidExternalParty, listExternalParties, removeExternalParty, saveExternalParty } from './externalParties';
 import {
@@ -265,7 +265,7 @@ export const SETTING_TOOLS: SettingTool[] = [
     step: 'Mirando la configuración',
     async run(ctx) {
       const visible = agentsOf(ctx);
-      const [org, agents, setups, connections, keys, members, invitations, routines, autonomy, ghostParts] = await Promise.all([
+      const [org, agents, setups, connections, keys, members, invitations, routines, autonomy, rules, ghostParts] = await Promise.all([
         organizationOf(ctx),
         visible,
         listAgentRunnerSetup(ctx.client, ctx.orgId),
@@ -275,6 +275,7 @@ export const SETTING_TOOLS: SettingTool[] = [
         ownerOnly(ctx, () => listPendingInvitations(ctx.client, ctx.orgId)),
         routinesOf(ctx, visible),
         listAgentAutonomy(ctx.client, ctx.orgId),
+        listAgentRules(ctx.client, ctx.orgId),
         listGhostParts(ctx.client),
       ]);
       const access = await Promise.all(agents.map((a) => ownerOnly(ctx, () => listAgentAccess(ctx.client, a.id))));
@@ -299,6 +300,8 @@ export const SETTING_TOOLS: SettingTool[] = [
           repos: setups.find((x) => x.agentId === a.id)?.repos ?? [],
           member_default: a.memberDefault,
           decides_alone: autonomy.filter((x) => x.agentId === a.id).map((x) => ({ kind: x.kind, name: x.title, level: x.level ?? 'unset', ...(x.current ? {} : { gone: true }) })),
+          // Only where there are any: few organisations have them.
+          ...(rules.length ? { signed_rules: rules.filter((x) => x.agentId === a.id).map((x) => ({ rule_id: x.decisionId, text: x.text, signed_by: x.signedBy, on: x.signedAt.slice(0, 10) })) } : {}),
           reports_to: a.reportsTo ? { user_id: a.reportsTo, name: members.find((m) => m.userId === a.reportsTo)?.displayName ?? null } : null,
           reports_to_agent: a.reportsToAgent ? { agent_id: a.reportsToAgent, name: agents.find((x) => x.id === a.reportsToAgent)?.name ?? null } : null,
           access: access[i]?.filter((p) => p.role !== 'owner').map((p) => ({ user_id: p.userId, name: p.displayName, level: p.level })) ?? undefined,
@@ -621,6 +624,28 @@ export const SETTING_TOOLS: SettingTool[] = [
       const agent = await agentOf(ctx, uuid(input, 'agent_id'));
       if (agent.reportsToAgent) return { agent_id: agent.id, boss_agent_id: agent.reportsToAgent };
       return agent.reportsTo ? { agent_id: agent.id, user_id: agent.reportsTo } : null;
+    },
+  },
+  {
+    name: 'settings_end_agent_rule',
+    description:
+      'Propose ending one standing rule an owner signed for an agent (rule_id, from signed_rules in settings_read): from its next run on it asks again before doing what the rule covered. ' +
+      'A new rule is never proposed here: only an owner signs one, as a decision.',
+    input_schema: { type: 'object', properties: { rule_id: { type: 'string', description: "From an agent's signed_rules in settings_read." } }, required: ['rule_id'] },
+    writes: true,
+    step: 'Preparando el fin de una regla',
+    async describe(ctx, input) {
+      const { rule, agent } = await signedRule(ctx, input);
+      return { label: `Quitar una regla de ${agent.name}`, preview: `${shortLine(rule.text, 400)}\nLa firmó: ${rule.signedBy ?? 'un propietario'}\nDespués: vuelve a preguntar antes` };
+    },
+    async run(ctx, input) {
+      const { rule, agent } = await signedRule(ctx, input);
+      await endAgentRule(ctx.client, rule.decisionId);
+      return `Regla quitada: ${agent.name} vuelve a preguntar antes. Lo sabrá la próxima vez que trabaje.`;
+    },
+    async current(ctx, input) {
+      const { rule } = await signedRule(ctx, input);
+      return { rule_id: rule.decisionId };
     },
   },
   {
@@ -1969,6 +1994,14 @@ async function agentAutonomy(ctx: SettingsContext, input: Record<string, unknown
   return { agent, now, level: level === 'unset' ? null : level };
 }
 
+/** settings_end_agent_rule's input, checked: a rule in force. */
+async function signedRule(ctx: SettingsContext, input: Record<string, unknown>) {
+  const id = uuid(input, 'rule_id');
+  const rule = (await listAgentRules(ctx.client, ctx.orgId)).find((x) => x.decisionId === id);
+  if (!rule) throw new SettingError('Esa regla no está en vigor: usa un rule_id de signed_rules en settings_read.');
+  return { rule, agent: await agentOf(ctx, rule.agentId) };
+}
+
 /** The agent's own words, on one line and short enough to leave the rest of the card in sight. */
 const shortLine = (s: string, max: number) => {
   const line = s.replace(/\s+/g, ' ').trim();
@@ -2117,6 +2150,12 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   hand_helper_ask: { reach: 'not_a_setting' },
   tell_helper_ask: { reach: 'not_a_setting' },
   agents_hand_over_asks: { reach: 'not_a_setting' },
+  end_agent_rule: { reach: 'agent', tool: 'settings_end_agent_rule' },
+  agent_rules_in_force: { reach: 'not_a_setting' },
+  keep_agent_mandate: { reach: 'not_a_setting' },
+  approved_agent_work: { reach: 'not_a_setting' },
+  asked_agent_work: { reach: 'not_a_setting' },
+  only_owner_signs_agent_rule: { reach: 'not_a_setting' },
   set_agent_autonomy: { reach: 'agent', tool: 'settings_agent_autonomy' },
   list_agent_autonomy: { reach: 'not_a_setting' },
   agent_kinds: { reach: 'not_a_setting' },

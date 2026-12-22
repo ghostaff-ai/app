@@ -19,6 +19,7 @@ import { AGENT_OR_SKILL, AUTONOMY_NAMES, autonomyLevel, type AutonomyLevel, desc
 import { AUTONOMY_STREAK } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { DECISION_TOOL } from './decisionAsks';
+import { WORK_TOOL } from './workProposals';
 import { NOTHING_WHY, type OwnRun, type WithoutWork, withoutWork } from './nothingToDo';
 import { firedBetween } from './runner';
 import { sameState } from './settings';
@@ -300,7 +301,9 @@ const WITHOUT_WORK_LINE =
   'Si un agente tiene left_without_work, nómbralo siempre: la mayoría de las veces que se puso a trabajar solo esta semana (found_nothing de own_runs) no encontró nada que hacer. ' +
   `Di el motivo con tus palabras y con su cifra. reasons cuenta los que dio: ${Object.entries(NOTHING_WHY).map(([why, says]) => `${why}, ${says}`).join('; ')}. ` +
   'El motivo es lo que dice el propio agente, no algo comprobado: cuéntalo como suyo, junto a lo que sí dejó (left: código, solo ficheros del registro, decisiones, mensajes) y a sus decisiones pendientes. ' +
-  'Si no cuadran (contradicted, o dice que espera a una persona y no tiene ninguna decisión abierta), dilo.';
+  'Si no cuadran (contradicted, o dice que espera a una persona y no tiene ninguna decisión abierta), dilo. ' +
+  `Si le falta trabajo aprobado, busca en el registro lo que ya hay escrito para él (listar_registro, leer_registro: su carpeta en agentes/ y en memoria/agentes/) y propón con ${WORK_TOOL} una sola cosa: si dos o más esperan el mismo tipo de sí, la regla que las libera; si no, la que más valga. ` +
+  'Lo que no esté escrito no lo propongas: di qué falta. No hay que gastar las dos propuestas.';
 
 const DAILY = [
   'Es tu repaso diario del equipo: te lo lanza tu horario y nadie está esperando delante.',

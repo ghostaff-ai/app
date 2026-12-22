@@ -146,6 +146,8 @@ describe('what settings_read tells the main agent about each agent', () => {
       rpc: (fn: string) =>
         fn === 'list_agent_autonomy'
           ? Promise.resolve({ data: [{ agent_id: correo, kind: 'tray:avisos', title: 'Avisos', level: null, current: true }, { agent_id: correo, kind: 'tray:vieja', title: 'vieja', level: 'asks', current: false }], error: null })
+          : fn === 'agent_rules_in_force'
+            ? Promise.resolve({ data: [{ decision_id: 'd1', agent_id: correo, rule: 'tests', signed_text: 'Añade pruebas.', signed_by_name: 'Ana', signed_at: '2026-12-29T10:00:00Z' }], error: null })
           : { returns: async () => ({ data: [], error: null }) },
     } as unknown as SupabaseClient;
   }
@@ -167,6 +169,11 @@ describe('what settings_read tells the main agent about each agent', () => {
         { part: 'pocket', name: 'Bolsillo' },
       ],
     });
+  });
+
+  it('gives the rules an owner signed for each, with the id that ends one', async () => {
+    const { agents } = await read();
+    expect(agents.map((a: { signed_rules: unknown }) => a.signed_rules)).toEqual([[], [{ rule_id: 'd1', text: 'Añade pruebas.', signed_by: 'Ana', on: '2026-12-29' }]]);
   });
 
   it('gives its job, so two agents drawn alike are not taken for the same work', async () => {
@@ -1453,5 +1460,38 @@ describe('an agent\'s avisos (agent-pings.md, «Avisos»)', () => {
     const off: SettingsContext = { ...ctx, client: client([], [{ org_id: 'o', agent_id: redes, kind: 'aviso', until: null, aviso_id: aviso }]) };
     const agents = (JSON.parse(await readNotifications.run(off, {})) as { agents: Array<{ avisos: unknown[]; reply: boolean }> }).agents;
     expect(agents[1]).toMatchObject({ reply: true, avisos: [{ aviso_id: aviso, label: 'Reel publicado', on: false }] });
+  });
+});
+
+describe('settings_end_agent_rule (company-runs-between-answers.md, slice 2)', () => {
+  const main = '20000000-0000-0000-0000-000000000001';
+  const dev = '20000000-0000-0000-0000-000000000002';
+  const ruleId = '50000000-0000-0000-0000-000000000001';
+  const tool = SETTING_TOOLS.find((t) => t.name === 'settings_end_agent_rule')!;
+  const harness = () => {
+    const calls: unknown[][] = [];
+    const row = { id: dev, org_id: 'o', name: 'Desarrollo', ghost: 'base', is_main: false, department: 'producto', member_default: 'read', runner: 'ghostaff', description: null, schedule: null, accounts: null, repos: [], secrets: {}, created_at: '' };
+    const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: [row], error: null }) };
+    const client = {
+      from: () => query,
+      rpc: async (fn: string, args: unknown) => {
+        if (fn === 'agent_rules_in_force') return { data: [{ decision_id: ruleId, agent_id: dev, rule: 'tests', signed_text: 'Añade pruebas sin preguntar.', signed_by_name: 'Ana', signed_at: '2026-12-29T10:00:00Z' }], error: null };
+        calls.push([fn, args]);
+        return { data: null, error: null };
+      },
+    } as unknown as SupabaseClient;
+    return { ctx: { client, orgId: 'o', agentId: main } as SettingsContext, calls };
+  };
+
+  it('shows the owner the rule as it was signed, and ends that one', async () => {
+    const { ctx, calls } = harness();
+    expect(await tool.describe!(ctx, { rule_id: ruleId })).toEqual({ label: 'Quitar una regla de Desarrollo', preview: 'Añade pruebas sin preguntar.\nLa firmó: Ana\nDespués: vuelve a preguntar antes' });
+    expect(calls).toEqual([]);
+    await tool.run(ctx, { rule_id: ruleId });
+    expect(calls).toEqual([['end_agent_rule', { target_decision: ruleId }]]);
+  });
+
+  it('refuses one that is not in force', async () => {
+    await expect(tool.describe!(harness().ctx, { rule_id: '50000000-0000-0000-0000-000000000009' })).rejects.toThrow(/no está en vigor/);
   });
 });

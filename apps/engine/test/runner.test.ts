@@ -43,7 +43,7 @@ import {
   type SkipReason,
   startAnswered,
   startFills,
-  startScheduled,
+  startApproved, startScheduled,
   startOnEvents,
   startWaited,
 } from '../src/runner';
@@ -59,6 +59,8 @@ import { NO_WRITES_IN_RUN, readOnly } from '../src/runTools';
 import { agentSecretName, aiSecretName, legacyAiSecretName, MemoryVault } from '../src/vault';
 import { step } from '../src/tools';
 import { READING } from '../src/chat';
+import { wakeAnswered } from '../src/decisionWakes';
+import type { MandateStore } from '../src/workProposals';
 import { JOB_STARTED } from '../src/jobs';
 
 const ORG = '10000000-0000-0000-0000-000000000001';
@@ -1075,6 +1077,129 @@ describe('the organisation’s secrets in a run', () => {
     const u = setup();
     Object.assign(u.chatDeps, { autonomy: { levels: async () => [] } });
     expect((await specOf(u)).prompt).not.toContain('Cuánto decides solo');
+  });
+
+  it('tells the run the rules an owner signed for it, only where the organisation has this (company-runs-between-answers.md)', async () => {
+    const mandates = {
+      keep: async () => true,
+      of: async () => [],
+      rules: async () => [LEGAL, TALLER].map((agentId) => ({ agentId, rule: 'tests', text: `Pruebas de ${agentId}`, by: 'Ana', on: '2026-12-29T10:00:00Z' })),
+    };
+    const on = async (runsBetweenAnswers: boolean, m: unknown = mandates) => {
+      const t = setup();
+      const org = t.chatDeps.chat.org;
+      t.chatDeps.chat.org = async (id) => ({ ...(await org(id)), runsBetweenAnswers });
+      Object.assign(t.chatDeps, { mandates: m });
+      return (await specOf(t)).prompt;
+    };
+    const prompt = await on(true);
+    expect(prompt).toContain(`- «Pruebas de ${LEGAL}» (Ana, 2026-12-29)`);
+    expect(prompt).not.toContain(`Pruebas de ${TALLER}`);
+    expect(prompt).toContain('Esta regla nunca cubre gastar dinero');
+    expect(await on(false)).not.toContain('Pruebas de');
+    expect(await on(false)).not.toContain('qué sí espera');
+    // Not read: it asks, as if it had none.
+    expect(await on(true, { ...mandates, rules: async () => Promise.reject(new Error('down')) })).not.toContain('ha firmado para ti');
+  });
+
+  describe('a yes to work the weekly review proposed (company-runs-between-answers.md, slice 2)', () => {
+    const w = (n: number, agentId = DIRECCION, approvedBy = 'ana') => ({ decisionId: `d${n}`, agentId, brief: `Trabajo ${n}`, approvedBy });
+    const queue = (...rows: ReturnType<typeof w>[]) => {
+      const taken = new Set<string>();
+      const store = {
+        approved: async () => rows.filter((r) => !taken.has(r.decisionId)),
+        claim: async (id: string) => !taken.has(id) && !!taken.add(id),
+        release: async (id: string) => void taken.delete(id),
+      } as unknown as MandateStore;
+      return { store, taken };
+    };
+    const withChats = (o: Parameters<typeof setup>[0] = {}) => {
+      const t = setup(o);
+      t.chatDeps.chat.agentChat = async (id) => `chat-${id}`;
+      return t;
+    };
+    const end = (t: ReturnType<typeof setup>) => {
+      for (const r of t.runs.values()) r.state = 'done';
+    };
+
+    it('starts one at a time per agent, as who said yes, in that agent\'s chat, and loses none', async () => {
+      const t = withChats();
+      const q = queue(w(1), w(2), w(3, LEGAL));
+      expect(await startApproved(t.chatDeps, t.jobDeps, q.store)).toBe(2);
+      expect([...t.runs.values()]).toMatchObject([
+        { agentId: DIRECCION, origin: 'person', requestedBy: 'ana', brief: 'Trabajo 1', threadId: `chat-${DIRECCION}` },
+        { agentId: LEGAL, brief: 'Trabajo 3' },
+      ]);
+      expect(await startApproved(t.chatDeps, t.jobDeps, q.store)).toBe(0);
+      expect(q.taken.has('d2')).toBe(false);
+      end(t);
+      expect(await startApproved(t.chatDeps, t.jobDeps, q.store)).toBe(1);
+      end(t);
+      expect(await startApproved(t.chatDeps, t.jobDeps, q.store)).toBe(0);
+      expect(t.launched).toHaveLength(3);
+    });
+
+    it('waits, unclaimed, when something fails or the organisation cannot run it, and starts later', async () => {
+      const t = withChats();
+      const q = queue(w(1));
+      const level = t.chatDeps.chat.levelFor;
+      t.chatDeps.chat.levelFor = async () => Promise.reject(new Error('db down'));
+      expect(await startApproved(t.chatDeps, t.jobDeps, q.store)).toBe(0);
+      t.chatDeps.chat.levelFor = level;
+      const accounts = t.chatDeps.chat.aiAccounts;
+      t.chatDeps.chat.aiAccounts = async () => [];
+      expect(await startApproved(t.chatDeps, t.jobDeps, q.store)).toBe(0);
+      expect(q.taken.size).toBe(0);
+      t.chatDeps.chat.aiAccounts = accounts;
+      expect(await startApproved(t.chatDeps, t.jobDeps, q.store)).toBe(1);
+    });
+
+    it('gives it back when another run got there between the check and the launch', async () => {
+      const t = withChats({ raceRunning: true });
+      const q = queue(w(1));
+      await t.jobDeps.jobs.startRun({ orgId: ORG, agentId: DIRECCION, origin: 'schedule', nonceHash: 'x' } as never);
+      expect(await startApproved(t.chatDeps, t.jobDeps, q.store)).toBe(0);
+      expect(q.taken.size).toBe(0);
+    });
+
+    it('says in its chat that the job would not start, and does not try it every minute', async () => {
+      const t = withChats({ launchFails: true });
+      const q = queue(w(1));
+      expect(await startApproved(t.chatDeps, t.jobDeps, q.store)).toBe(0);
+      expect(t.notices).toHaveLength(1);
+      expect(await startApproved(t.chatDeps, t.jobDeps, q.store)).toBe(0);
+      expect(t.notices).toHaveLength(1);
+    });
+
+    it('starts nothing for who may not talk to that agent, without holding back the next one', async () => {
+      const t = withChats();
+      t.chatDeps.chat.levelFor = async (_id, user) => (user === 'bea' ? 'read' : 'talk');
+      expect(await startApproved(t.chatDeps, t.jobDeps, queue(w(1, DIRECCION, 'bea'), w(2)).store)).toBe(1);
+      expect([...t.runs.values()]).toMatchObject([{ brief: 'Trabajo 2', requestedBy: 'ana' }]);
+    });
+
+    it.each([
+      ['work', {}, 'Ghostaff se lo encarga solo a Direccion'],
+      ['a no', { yes: false }, null],
+      ['work approved by someone who may not talk to that agent', { level: 'read' as const }, 'no puede hablar con Direccion'],
+      ['work approved in the record', { answeredBy: null }, 'no en la app'],
+      ['a rule', { brief: null }, 'Direccion verá su regla'],
+      ['work it cannot read about', { broken: true }, null],
+    ])('tells who asked what becomes of %s, and starts nothing itself', async (_n, o: { yes?: boolean; level?: 'read'; answeredBy?: null; brief?: null; broken?: boolean }, says) => {
+      const told: string[] = [];
+      const t = setup({ write: async ({ messages, onText }) => (told.push(messages.at(-1)!.content as string), onText('Hecho.')) });
+      const brief = { id: 'd1', question: '¿Encargamos a Direccion ordenar los avisos?', choices: ['Encargárselo', 'No'], answer: { what: 'Encargárselo', by: 'Ana', note: null }, closed: false };
+      Object.assign(t.chatDeps, {
+        jobs: t.jobDeps,
+        mandates: { of: async (ids: string[]) => (o.broken ? Promise.reject(new Error('no table')) : ids.map((decisionId) => ({ decisionId, agentId: DIRECCION, brief: o.brief === undefined ? 'Ordena los avisos.' : o.brief }))) },
+      });
+      if (o.level) t.chatDeps.chat.levelFor = async (id) => (id === DIRECCION ? o.level! : 'talk');
+      const due = { id: 'd1', agentId: LEGAL, threadId: THREAD, brief, yes: o.yes ?? true, answeredBy: o.answeredBy === undefined ? 'ana' : o.answeredBy, askedBy: 'ana', helperChat: false };
+      expect(await wakeAnswered(t.chatDeps, { due: async () => [due], claim: async (ids: string[]) => ids })).toBe(1);
+      expect(t.launched).toEqual([]);
+      if (says) expect(told[0]).toContain(says);
+      else expect(told[0]).not.toContain('De eso no hagas nada más');
+    });
   });
 
   it('a run whose row names no key notes nothing', async () => {

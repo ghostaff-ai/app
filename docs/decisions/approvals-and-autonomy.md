@@ -1,7 +1,7 @@
 # A person's OK that a customer's system can trust, and how much each agent decides alone
 
 **Summary:** Every answer is kept in Ghostaff and a customer's system reads it with its own key; each agent's autonomy is an owner-set instruction per kind, not a lock.
-**Binds:** apps/engine/src/answers.ts, apps/engine/src/autonomy.ts
+**Binds:** apps/engine/src/answers.ts, apps/engine/src/autonomy.ts, apps/engine/src/workProposals.ts
 
 **Decision (Álvaro, 2026-12-12, «go with all»; built and live by 2026-12-13).** The proof of a person's answer lives in Ghostaff and a customer's system asks for it; how much an agent decides alone is a setting an owner chooses. How both work today is in [architecture.md](../architecture.md) («People's answers, read from outside» and «How much an agent decides alone»).
 
@@ -34,5 +34,13 @@ The weekly review of the team ([agent-sheet.md](../plans/ongoing/agent-sheet.md)
 - **Each step is earned on its own.** Only answers since the level was chosen count, so ten OKs never buy two steps and an owner's fresh «Me pregunta antes» isn't argued with the next Monday. A tray that goes and comes back by the same name starts from nothing (`trays.created_at`).
 - **What was turned down stays down for the 60 days of the reviews' memory**: a proposal waiting or rejected for that kind, whatever its level, and one approved whose level an owner then took back. **Known gap:** a level chosen outside the reviews and then taken back leaves no trace, so its old streak may be offered once more.
 - **A review lowers a level only to «asks» or «unset»**, not from «alone» to «veto»; asked by a person, Dirección proposes any level.
+
+## A standing rule an owner signs
+
+Decided by Álvaro, 2026-12-22 ([company-runs-between-answers.md](../plans/ongoing/company-runs-between-answers.md), decision 2): Dirección's weekly review may propose the rule that frees the work an agent is waiting for, always as a decision an owner signs, never about money, people outside, privacy, publishing or how something looks. Chosen while building:
+
+- **A closed list, worded by the engine.** A free text checked for forbidden topics would miss one some day; five rules none of which is about them can't. A sixth is a change of code and of the table's check.
+- **Unlike a level, signing is a lock; following it is not.** The database refuses a signature that isn't an owner's, and only one given in the app counts. What the agent does with the rule is still an instruction, as its levels are.
+- **The owner may edit the text they sign**, so what no rule covers is told to the agent again beside it, whatever the text says.
 
 **Revisit when** owners turn most of these proposals down (the streak is too short), or a customer needs an OK enforced without a system of its own that can ask.

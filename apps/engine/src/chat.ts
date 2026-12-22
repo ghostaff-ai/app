@@ -21,9 +21,9 @@ import { type AgentGhost, atLimit, type ChatMessage, type MessagePart, interview
 import type { AccountAskPart, ActionPart, BlocksPart, DecisionPart, EditableField, GuidePart, KeyAskPart, QuickRepliesPart, SourcesPart, WayInPart } from '@ghostaff/shared';
 import { type ApiCredit, type CheckInKey, type StepItem, stepDetail, type TeamDuty, tookStep, WRITING_STEP } from '@ghostaff/shared';
 import { checkInLine } from './checkIns';
-import { type AgentHealth, checkProposal, dutyLine, type TeamReport, type TeamStore, unearnedRaise } from './teamReview';
+import { type AgentHealth, checkProposal, dutyLine, NO_AGAIN_DAYS, type TeamReport, type TeamStore, unearnedRaise } from './teamReview';
 import { wayTools, type WaysInStore, WAYS_LINE } from './waysIn';
-import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, proposeDecision, WITHDRAW_TOOL, withdrawDecision } from './decisionAsks';
+import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, openAsked, proposeDecision, WITHDRAW_TOOL, withdrawDecision } from './decisionAsks';
 import { ASK_TOOL, askResumable, type AskStore, askTools, proposeAsk } from './accountAsks';
 import { builderLines, draftTools } from './agentDrafts';
 import { DIGESTS_READ, type GeneralDigest, type GeneralStore, generalTools, heardBlock } from './generalDigest';
@@ -51,6 +51,7 @@ import { citeSources, type QuestionStore, SOURCES_LINE, SOURCES_TOOL, SOURCES_TO
 import { KEYS_LINES, keyKnowledgeTools } from './keyKnowledge';
 import { PHOTO_WRITE, type PhotoDeps, photoLines, photoTools } from './photo';
 import { type AutonomyStore, levelOf, readAutonomy } from './autonomy';
+import { type MandateStore, WORK_TOOL, WORK_TOOLS, type WorkContext, workProposal, type WorkProposal } from './workProposals';
 import { type TrayDeps, trayLines, trayTools } from './trays';
 import { type EpisodeStore, episodeLines, episodeTools } from './episodes';
 import { type CoverStore, coverLines, coverTools } from './covers';
@@ -358,6 +359,8 @@ export interface ChatDeps {
   covers?: CoverStore;
   /** How much each agent decides alone, as an owner chose (autonomy.ts): told in its chat turns and its runs. */
   autonomy?: AutonomyStore;
+  /** The work and the standing rules the weekly review proposes for an agent left without work (workProposals.ts). */
+  mandates?: MandateStore;
   /** Reading a link someone pastes (links.ts); without it agents cannot. */
   links?: AgentTools;
   /** What the people said in General, summarised by day, and its search (generalDigest.ts); without it agents don't know. */
@@ -953,6 +956,8 @@ async function writeReply(
     unasked?: boolean;
     gate?: (tool: string, input: Record<string, unknown>) => Promise<string | null>;
     review?: boolean;
+    /** The weekly review, where the organisation has it: the agents it read, for `proponer_trabajo` (workProposals.ts). */
+    workFor?: WorkContext['agents'];
   },
   first: StepItem = READING,
   /** A person's message waits for it (answerWaiting): every account at its limit pauses it instead of failing it. */
@@ -1043,6 +1048,51 @@ async function writeReply(
       return { content: 'No he podido guardar la decisión ahora. Pregúntala en el texto de tu mensaje.', isError: true };
     }
   };
+  /** Proposes work, or the rule that frees it, for an agent the weekly review found without any (workProposals.ts). */
+  const proposeWork = async (d: { opener: DecisionOpener; mandates: MandateStore; record: RecordReader; agents: WorkContext['agents'] }, input: unknown): Promise<ToolOutcome> => {
+    if (await stoppedYet()) return STOPPED_TOOL;
+    const refuse = (content: string): ToolOutcome => ({ content, isError: true });
+    const ctx = {
+      orgId: agent.orgId,
+      propone: agent.slug || agent.name,
+      area: agent.department,
+      today: new Date(now()).toLocaleString('sv-SE', { timeZone: 'Europe/Madrid' }).slice(0, 10),
+      agents: d.agents,
+    };
+    let p: WorkProposal;
+    try {
+      p = await workProposal(d.record, { ...ctx, inForce: await d.mandates.rules(agent.orgId), asked: await d.mandates.asked(agent.orgId, new Date(now() - NO_AGAIN_DAYS * 86_400_000)) }, input);
+    } catch (e) {
+      return refuse(`No se puede proponer: ${e instanceof Error ? e.message : 'no he podido leer el registro.'}`);
+    }
+    const refused = who.gate ? await who.gate(DECISION_TOOL, { tipo: p.decision.tipo, pregunta: p.decision.pregunta }) : 'Aquí no se propone trabajo.';
+    if (refused) return refuse(refused);
+    try {
+      const at = { ...ctx, agentId: agent.id, messageId: replyId };
+      const opened = await openAsked(d.opener, at, p.decision);
+      if (!opened) return refuse('Esta organización todavía no tiene registro donde guardar decisiones: cuéntalo en tu mensaje.');
+      const kept = await d.mandates
+        .keep({ decisionId: opened.decisionId, agentId: p.agentId, ...(p.kind === 'rule' ? { rule: p.rule } : { brief: p.brief, from: p.from }) })
+        .catch((e: unknown) => {
+          log.error('engine.chat.mandate.keep.failed', { error: nameOnly(e) });
+          return false;
+        });
+      if (!kept) {
+        // A yes to it would give the agent nothing: better no question than one that does nothing.
+        await d.opener.withdraw({ orgId: agent.orgId, agentId: agent.id, decisionId: opened.decisionId, why: 'no se pudo guardar qué aprueba' });
+        return refuse('No he podido guardar la propuesta ahora: cuéntalo en tu mensaje.');
+      }
+      cards.push({ type: 'decision', decisionId: opened.decisionId, question: p.decision.pregunta });
+      showCards();
+      return {
+        content: `Propuesta abierta: «${p.decision.pregunta}». ${p.kind === 'rule' ? 'Solo la firma un propietario.' : 'Si dicen que sí, Ghostaff se lo encarga solo.'} Di en una línea que espera su respuesta.`,
+        isError: false,
+      };
+    } catch (e) {
+      log.error('engine.chat.work.propose.failed', { error: e });
+      return refuse('No he podido abrir la propuesta ahora: cuéntalo en tu mensaje.');
+    }
+  };
   // A writing tool never runs here: it becomes a card for an owner to approve (actions.ts).
   // Asking for an account becomes a card too, for an owner to connect it (accountAsks.ts), and so does a guide (guides.ts).
   const gated: AgentTools = {
@@ -1129,6 +1179,10 @@ async function writeReply(
         const opener = deps.decisions;
         // A review's decision is one of its proposals: one at a time, held to the same cap and memory (teamReview.ts).
         return who.review ? proposing(() => askDecision(opener, name, input)) : askDecision(opener, name, input);
+      }
+      if (name === WORK_TOOL && deps.decisions && deps.mandates && deps.recordReader && who.workFor) {
+        const d = { opener: deps.decisions, mandates: deps.mandates, record: deps.recordReader, agents: who.workFor };
+        return proposing(() => proposeWork(d, input));
       }
       if (name === WITHDRAW_TOOL && deps.decisions) {
         try {
@@ -1930,10 +1984,16 @@ export interface RoutineAsk {
  * Returns what the agent said; `SIN NOVEDAD` when it had nothing to tell.
  */
 export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, replyId: string, ask: RoutineAsk): Promise<{ text: string; ok: boolean; cards?: number }> {
-  const { reachOf } = await orgReach(deps, agent.orgId);
+  const { reachOf, agents } = await orgReach(deps, agent.orgId);
   // One of Dirección's questions asks; only a task may be worked on in depth.
   const mine = await reachOf(agent, undefined, ask.userId ? { userId: ask.userId } : undefined, thread, ask.checkIn ? undefined : { id: ask.id, messageId: replyId });
   const turns = await turnsOf(deps, thread.id, agent.id);
+  // Only an agent on our runner has runs of its own to be without work, and is one the engine can hand it to.
+  const reviewed = ask.duty?.kind === 'team_weekly' ? ask.duty.report.agents : [];
+  const workFor =
+    deps.decisions && deps.mandates && deps.recordReader && deps.team && reviewed.some((a) => a.withoutWork)
+      ? reviewed.map((a) => ({ id: a.id, name: a.name, slug: agents.find((x) => x.id === a.id)?.slug ?? null, starved: !!a.withoutWork && a.runs === 'own_runner' }))
+      : undefined;
   const now = new Date(deps.now ? deps.now() : Date.now());
   const line = ask.duty
     ? dutyLine(ask.duty.kind, ask.instruction, ask.duty.report, stampOf(now.toISOString()), NOTHING_NEW)
@@ -1949,12 +2009,13 @@ export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agen
     agent,
     mine.system,
     turns,
-    mine.tools,
+    workFor ? mergeTools(mine.tools, WORK_TOOLS) : mine.tools,
     {
       threadId: thread.id,
       userId: ask.userId,
       unasked: true,
       review: !!ask.duty,
+      workFor,
       // A review's proposals answer to what it read and to what the reviews proposed before (teamReview.ts), not to the prompt alone.
       // Any other routine only may not raise how much an agent decides alone.
       gate:
