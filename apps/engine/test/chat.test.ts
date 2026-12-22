@@ -2307,6 +2307,27 @@ describe("the organisation's memory in the chat (business-brain.md)", () => {
       expect(last.content).toContain('un archivo (factura.pdf)');
     });
 
+    it.each(['forward', 'quote'])('hands over the PDF of a message someone sends as a %s, once', async (type) => {
+      const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
+      const read: string[] = [];
+      const fileOf = async (path: string) => (read.push(path), bytes);
+      const about = { type: 'document', name: 'factura.pdf', path: pdf.path, mediaType: 'application/pdf' };
+      const again = { type, messageId: 'm0', authorName: 'Jaime', kind: 'text', text: '', from: 'General', at: '2026-12-22T11:14:00Z', about };
+      const { call, asked } = setup({ agent: secretaria, memory: memory(true), fileOf, messages: [msg({ text: '', parts: [again, again] })] });
+      await call('ana', `/threads/${THREAD}/reply`);
+      const last = (asked[0]!.messages as ModelTurn[]).at(-1)!;
+      expect(read).toEqual([pdf.path]);
+      expect(last.documents).toEqual([{ mediaType: 'application/pdf', data: Buffer.from(bytes).toString('base64'), name: 'factura.pdf' }]);
+    });
+
+    it('leaves out a forwarded PDF that turns out to be over 10 MB', async () => {
+      const about = { type: 'document', name: 'factura.pdf', path: pdf.path, mediaType: 'application/pdf' };
+      const forward = { type: 'forward', messageId: 'm0', authorName: 'Jaime', kind: 'text', text: '', from: 'General', at: '2026-12-22T11:14:00Z', about };
+      const { call, asked } = setup({ agent: secretaria, memory: memory(true), fileOf: async () => new Uint8Array(10 * 1024 * 1024 + 1), messages: [msg({ text: '', parts: [forward] })] });
+      await call('ana', `/threads/${THREAD}/reply`);
+      expect((asked[0]!.messages as ModelTurn[]).at(-1)!.documents).toBeUndefined();
+    });
+
     it('leaves as a line a PDF over 10 MB, one past the turn’s 20 MB, or one that can’t be read', async () => {
       const big = { ...pdf, name: 'grande.pdf', path: `${ORG}/${THREAD}/m/grande.pdf`, size: 11 * 1024 * 1024 };
       const broken = { ...pdf, name: 'roto.pdf', path: `${ORG}/${THREAD}/m/roto.pdf` };

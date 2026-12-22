@@ -27,7 +27,7 @@ import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type De
 import { ASK_TOOL, askResumable, type AskStore, askTools, proposeAsk } from './accountAsks';
 import { builderLines, draftTools } from './agentDrafts';
 import { DIGESTS_READ, type GeneralDigest, type GeneralStore, generalTools, heardBlock } from './generalDigest';
-import { bodyOf, type ContextStore, CONVERSATION_TOOL, conversationTools, type ConversationSummary, personOf, stampOf, summarizeIfLong, summaryTurn, windowOf } from './context';
+import { bodyOf, type ContextStore, CONVERSATION_TOOL, conversationTools, type ConversationSummary, filesBrought, personOf, stampOf, summarizeIfLong, summaryTurn, windowOf } from './context';
 import { GUIDE_TOOL, GUIDE_TOOLS, guideResumable, type GuideStore, proposeGuide } from './guides';
 import { healthTools } from './healthTools';
 import { editableOf, previewOf } from './actions';
@@ -860,12 +860,12 @@ async function withFiles(deps: ChatDeps, turns: ModelTurn[], latest: ChatMessage
   const last = turns[turns.length - 1];
   const fileOf = deps.fileOf;
   if (!fileOf || !last || last.role !== 'user') return;
-  const sent = newest(latest).flatMap((m) => m.parts.filter(isDocumentPart));
+  const sent = newest(latest).flatMap((m) => filesBrought(m.parts));
   let room = FILES_MAX_BYTES;
-  const read = async (path: string): Promise<string | null> => {
+  const read = async (path: string, max: number): Promise<string | null> => {
     try {
       const bytes = await fileOf(path);
-      if (bytes.byteLength > room) return null;
+      if (bytes.byteLength > Math.min(room, max)) return null;
       room -= bytes.byteLength;
       return Buffer.from(bytes).toString('base64');
     } catch {
@@ -874,13 +874,13 @@ async function withFiles(deps: ChatDeps, turns: ModelTurn[], latest: ChatMessage
     }
   };
   const images: NonNullable<ModelTurn['images']> = [];
-  for (const p of sent.filter((p) => p.mediaType === 'image/jpeg' && p.size <= PHOTO_MAX_BYTES).slice(-PHOTOS_PER_TURN)) {
-    const data = await read(p.path);
+  for (const p of sent.filter((p) => p.mediaType === 'image/jpeg' && (p.size ?? 0) <= PHOTO_MAX_BYTES).slice(-PHOTOS_PER_TURN)) {
+    const data = await read(p.path, PHOTO_MAX_BYTES);
     if (data) images.push({ mediaType: 'image/jpeg', data });
   }
   const documents: NonNullable<ModelTurn['documents']> = [];
-  for (const p of sent.filter((p) => p.mediaType === 'application/pdf' && p.size <= PDF_MAX_BYTES).slice(-PDFS_PER_TURN)) {
-    const data = await read(p.path);
+  for (const p of sent.filter((p) => p.mediaType === 'application/pdf' && (p.size ?? 0) <= PDF_MAX_BYTES).slice(-PDFS_PER_TURN)) {
+    const data = await read(p.path, PDF_MAX_BYTES);
     if (data) documents.push({ mediaType: 'application/pdf', data, name: p.name });
   }
   if (images.length) last.images = [...(last.images ?? []), ...images];

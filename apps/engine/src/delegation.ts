@@ -72,6 +72,7 @@ const SPECS: ToolSpec[] = [
     name: DEEP_TOOL,
     description:
       'Work on it in depth: you launch yourself on your own runner, with the organisation record cloned and what your runs have (your repos, keys, scripts, BigQuery, earlier runs), and your answer arrives in this same chat in a few minutes. ' +
+      'The files sent or forwarded in this conversation go with you (PDFs, photos), to read, copy and archive: never ask for one to be sent again or by mail, even if you said before that they did not reach you. ' +
       'Use it when answering for real needs something you have no tool for here (running a script, a query, a key, a repo’s code, a whole transcript, changing the record beyond your memory), or when the person asks you to look into it in depth. ' +
       'The brief must stand on its own: what to find out or do, why, and what the person expects back. After it, say in one line that you are on it and the answer will come here; say what you already know, if anything.',
     input_schema: {

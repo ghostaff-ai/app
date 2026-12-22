@@ -94,8 +94,27 @@ export function stampOf(iso: string): string {
   return `${get('weekday')} ${get('day')} ${get('month')} ${get('year')}, ${get('hour')}:${get('minute')}`;
 }
 
+/** A file a message brings: sent in it, or in the message it forwards or answers. Its size, when known. */
+export interface BroughtFile {
+  path: string;
+  name: string;
+  mediaType: string;
+  size: number | null;
+}
+
+/** The files a message brings, each once. One forwarded or answered counts as if it had been sent again. */
+export function filesBrought(parts: ChatMessage['parts']): BroughtFile[] {
+  const files = parts.flatMap((p): BroughtFile[] => {
+    if (isDocumentPart(p)) return [{ path: p.path, name: p.name, mediaType: p.mediaType, size: p.size }];
+    const about = isQuotePart(p) || isForwardPart(p) ? p.about : undefined;
+    if (about?.type !== 'document' || !about.path) return [];
+    return [{ path: about.path, name: about.name ?? 'archivo', mediaType: about.mediaType ?? '', size: null }];
+  });
+  return [...new Map(files.map((f) => [f.path, f])).values()];
+}
+
 /** What a reply or a forward points at, as the model reads it: a file with its name and link, then the words. */
-function quotedLine(p: Pick<QuotePart, 'kind' | 'text' | 'about'>): string {
+export function quotedLine(p: Pick<QuotePart, 'kind' | 'text' | 'about'>): string {
   if (p.kind === 'voice') return p.text ? `«${p.text}»` : '«una nota de voz»';
   if (!p.about) return `«${p.text}»`;
   const { type, name, path, count = 1 } = p.about;
