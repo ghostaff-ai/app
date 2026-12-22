@@ -165,7 +165,7 @@ export default function General() {
         }}
       />
       {ma.pinnedBar}
-      <KeyboardColumn offset={headerHeight}>
+      <KeyboardColumn offset={headerHeight} padsSafeArea>
         {/* The keyboard's room is padding on the column, which a floating child's `bottom` doesn't see: the dock goes by this one, which shrinks. */}
         <View style={{ flex: 1 }}>
           <View style={{ flex: 1, paddingBottom: !searching && messages.length > 0 ? 0 : dock }}>

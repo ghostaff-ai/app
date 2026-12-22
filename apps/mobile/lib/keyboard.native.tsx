@@ -20,10 +20,15 @@ export function KeyboardRoot({ children }: { children: ReactNode }) {
   return <KeyboardProvider>{children}</KeyboardProvider>;
 }
 
-/** A column whose bottom (a composer) rides on top of the keyboard. `offset`: the header's height above it. */
-export function KeyboardColumn({ children, offset = 0 }: { children: ReactNode; offset?: number }) {
+/**
+ * A column whose bottom (a composer) rides on top of the keyboard. `offset`: the header's height above it.
+ * `padsSafeArea`: its last child leaves the home indicator's room under itself (Composer). The keyboard covers
+ * that room, so the column rises by that much less, or it shows as a gap between the box and the keyboard.
+ */
+export function KeyboardColumn({ children, offset = 0, padsSafeArea = false }: { children: ReactNode; offset?: number; padsSafeArea?: boolean }) {
+  const insets = useSafeAreaInsets();
   return (
-    <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={offset} style={{ flex: 1 }}>
+    <KeyboardAvoidingView testID="keyboard-column" behavior="padding" keyboardVerticalOffset={padsSafeArea ? offset - insets.bottom : offset} style={{ flex: 1 }}>
       {children}
     </KeyboardAvoidingView>
   );
