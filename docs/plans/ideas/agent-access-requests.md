@@ -26,7 +26,7 @@ The principle is in [architecture.md](../../architecture.md#principle-the-agent-
 ## Builds on
 
 - [customer-cloud-access.md](../ongoing/customer-cloud-access.md): the organisation's identity in Google Cloud, and «Comprobar» as that identity.
-- `account_asks` (an agent asking for a connector from the chat, [connector-in-chat.md](../ongoing/connector-in-chat.md)): the request and its card.
+- `account_asks` (an agent asking for a connector from the chat, [connector-in-chat.md](../../decisions/connector-in-chat.md)): the request and its card.
 - [ordago-agents-in-ghostaff.md](../ongoing/ordago-agents-in-ghostaff.md): Órdago's agents are the first to use it.
 
 ## Open

@@ -30,7 +30,7 @@
 
 - An agent is drawn as one of six fixed ghosts (`agents.ghost`, a check on `base`, `secretaria`, `incorporacion`, `finanzas`, `redes`, `productor`; migration `20261117000000_agents.sql`). Each is a whole GLB of 1.8–3.2 MB in `apps/mobile/assets/ghosts/`, plus two pictures (normal and `-happy`) used everywhere a ghost is small: cards, chat, the working bubble, Equipo.
 - The ghost is picked once, in «Nuevo agente»; nothing changes it afterwards.
-- The look rules so far ([gamification.md](gamification.md)): one family, not one body; a glowing iridescent material shared by body, clothes and props; agents told apart by silhouette and props, not colour; expressions from the eyes' shape.
+- The look rules so far ([gamification.md](../ideas/gamification.md)): one family, not one body; a glowing iridescent material shared by body, clothes and props; agents told apart by silhouette and props, not colour; expressions from the eyes' shape.
 
 ## The idea
 

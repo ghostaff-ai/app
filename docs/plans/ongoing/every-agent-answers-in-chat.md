@@ -4,7 +4,7 @@
 **Gate:** blocked:the move of Órdago's «Indicaciones» and «Aprendizajes» to memoria/agentes/<slug>/ (Álvaro approved it, 2026-12-10) cannot be one commit in ordago-app/business: agentes/<slug>/README.md is still read by the panel (ordago-apps `apps/ordago-panel/lib/sede.ts:214` via `leerFicha`, asserted in `lib/sede.contrato.test.ts`), named in the legacy yamls of ghostaff-ai/agents, guarded by business `scripts/memoria-agentes.py` (pre-commit), and defined as README sections in business AGENTS.md, which also allows no pull requests
 **Next:** a small cross-repo plan for the move, in order: the panel reads the ficha and Indicaciones from memoria/agentes/<slug>/ (ordago-apps); the yamls drop the README paths (ghostaff-ai/agents, legacy); memoria-agentes.py guards memoria/agentes/*/indicaciones.md; business AGENTS.md is rewritten with the move, straight to main as that repo requires; then a founder runs the four beta checks and this plan retires. PR 3 landed in #217 and PR 4 in #226 (8a61d4b, 2026-12-09, on beta)
 
-**Goal:** Every agent answers a message in seconds, from a chat turn that reads the organisation's record (its files, its memory and its own instructions) out of a copy in Postgres. Only work the chat cannot do (bash, BigQuery, a secret, a push, a repo's code) starts its container, and that run answers in the same chat. This is [direccion-main-agent.md](../ongoing/direccion-main-agent.md) decision 3, «one head, two hands», extended from Dirección to every agent, with the record readable from chat.
+**Goal:** Every agent answers a message in seconds, from a chat turn that reads the organisation's record (its files, its memory and its own instructions) out of a copy in Postgres. Only work the chat cannot do (bash, BigQuery, a secret, a push, a repo's code) starts its container, and that run answers in the same chat. This is [direccion-main-agent.md](../../decisions/direccion-main-agent.md) decision 3, «one head, two hands», extended from Dirección to every agent, with the record readable from chat.
 
 ## Why: where a minute goes today
 
@@ -91,7 +91,7 @@ They read what a run on the runner can read: the whole record. That is no more t
 
 ## Related
 
-- [direccion-main-agent.md](../ongoing/direccion-main-agent.md): «one head, two hands», which this extends.
-- [agent-memory.md](agent-memory.md), [agent-context.md](../ongoing/agent-context.md): the memory stores and the projection this copy sits beside.
+- [direccion-main-agent.md](../../decisions/direccion-main-agent.md): «one head, two hands», which this extends.
+- [agent-memory.md](agent-memory.md), [agent-context.md](../../decisions/agent-context.md): the memory stores and the projection this copy sits beside.
 - [record-store.md](../ongoing/record-store.md): Forgejo per environment, the other host `syncOrg` reads.
 - [ordago-agents-in-ghostaff.md](../ongoing/ordago-agents-in-ghostaff.md): how the runner works and why every run clones the record.

@@ -13,7 +13,7 @@ The value: the agent can ask for connections nobody planned for, and a person wh
 ## Context
 
 - **What exists:**
-  - [connector-in-chat.md](../ongoing/connector-in-chat.md) covers access that is one button away (kinds A and B): `ask_for_account`, the `AccountAskPart` card, `account_asks` and `POST /threads/:id/resume`.
+  - [connector-in-chat.md](../../decisions/connector-in-chat.md) covers access that is one button away (kinds A and B): `ask_for_account`, the `AccountAskPart` card, `account_asks` and `POST /threads/:id/resume`.
   - [agent-access-requests.md](../ideas/agent-access-requests.md) covers Google Cloud IAM for a technical owner, with commands and Terraform.
   - [connectors.md](../ongoing/connectors.md) kind C plans the forwarding address and file uploads.
 - **The gap:** everything in the long tail that needs **the person to do something in another app's screens**. Today the agent can only say «Pedirlo», which counts the request and leaves the task stuck.
@@ -135,7 +135,7 @@ If the photo in step 1 shows a site on WordPress.com (or Wix), the guide hands o
 
 ## Builds on
 
-- [connector-in-chat.md](../ongoing/connector-in-chat.md): the card, `account_asks`, resume.
+- [connector-in-chat.md](../../decisions/connector-in-chat.md): the card, `account_asks`, resume.
 - [agent-access-requests.md](../ideas/agent-access-requests.md): the same idea for Google Cloud IAM. Its request could be shown as a guide too.
 - [connectors.md](../ongoing/connectors.md): kind C, the forwarding address, the vault.
 - [external-parties.md](external-parties.md), [desktop-web.md](desktop-web.md), [voice.md](../ongoing/voice.md).

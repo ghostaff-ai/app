@@ -1,8 +1,8 @@
 # AI connectors: an organisation brings its own AI account
 
 **Priority:** high — Álvaro (2026-11-14): connectors are a crucial part of the app, and AI accounts come first
-**Gate:** blocked:Álvaro tries a real AI key (Anthropic, or Claude on Vertex with a real project) in Conexiones on the beta (recheck 2026-12-16)
-**Next:** that try; the Claude subscription path is proven by Órdago's agents. Sign in with ChatGPT waits for a better landing page before we apply (Álvaro, 2026-12-16)
+**Gate:** blocked:a better landing page before we apply for Sign in with ChatGPT (Álvaro, 2026-12-16)
+**Next:** that application, then OpenRouter's one-click connect. A real Anthropic key works on the beta (2026-12-22): Álvaro's, in Órdago and in Ghostaff, both «ok» and answering chats, reviews and runs
 
 ## Goal
 
@@ -59,13 +59,13 @@ Decisions (Álvaro, 2026-11-14: "pick the best option long term"):
 - [x] Deployed 2026-11-14 by Álvaro running `bash scripts/deploy-engine.sh` (the agent's classifier blocks Google Cloud tokens, so he runs it): https://engine-664656500315.europe-west1.run.app, service account `engine@ghostaff-prod.iam.gserviceaccount.com`. Refuses unsigned calls (checked).
 - [x] The migration on `ghostaff-beta` (2026-11-14, `supabase db push --remote` after Álvaro's one `supabase login` on this machine).
 - [x] The beta's engine URL pinned in `app.config.ts` (public, like the EAS project id), so no EAS variable.
-- [ ] A beta build.
-- [ ] Tried with a real key on the beta.
-- [ ] The engine reads the organisation's connection when it runs an agent (once the engine runs agents).
+- [x] A beta build.
+- [x] Tried with a real key on the beta (Anthropic's, seen 2026-12-22).
+- [x] The engine reads the organisation's connection when it runs an agent.
 - [x] «Claude con tu suscripción» built (2026-11-21, not deployed): the owner taps Conectar, the engine runs the unmodified Claude Code's own `claude setup-token` (pinned 2.1.330 in the engine image) over one WebSocket (`/connections/ai/claude/session`), relays Anthropic's sign-in link, types back the code the owner pastes, and keeps the 1-year token in the vault (`org-<uuid>-ai-claude`; the row keeps its last 4). Chat answers on it with `claude -p`; the key also answers when the subscription fails before writing or all Claude Code slots (4 per instance) are busy. Checked up to Anthropic refusing a made-up code, in the engine image; a real sign-in is still untried. Deploying needs Cloud Run's `--timeout 900 --memory 2Gi` (in `scripts/deploy-engine.sh`).
 - [x] The sign-in survives the phone dropping its socket while the person signs in at Anthropic (2026-11-22, found on the phone: every attempt died there): the engine keeps Claude Code waiting for the code (within the 10 minutes) and the app resumes on a new socket by the id sent with the link, on the code or when it comes back to the foreground. Needs Cloud Run's `--session-affinity` (in `scripts/deploy-engine.sh`); a reconnect that lands on another instance reads «caducado».
-- [x] Several AI accounts per organisation, in the order an owner picks, each with its usage (2026-11-22): [multiple-ai-accounts.md](multiple-ai-accounts.md). It replaces the fixed order above (Google Cloud, subscription, key) and the key as the subscription's only fallback.
-- [x] Agents on a subscription use the connected accounts (2026-11-22): the engine serves the reply's tools to Claude Code as a short-lived MCP server on loopback, writes still waiting for an owner; the owner's order of accounts holds whether or not the agent has tools ([subscription-tools.md](subscription-tools.md)).
+- [x] Several AI accounts per organisation, in the order an owner picks, each with its usage (2026-11-22): [multiple-ai-accounts.md](../../decisions/multiple-ai-accounts.md). It replaces the fixed order above (Google Cloud, subscription, key) and the key as the subscription's only fallback.
+- [x] Agents on a subscription use the connected accounts (2026-11-22): the engine serves the reply's tools to Claude Code as a short-lived MCP server on loopback, writes still waiting for an owner; the owner's order of accounts holds whether or not the agent has tools ([subscription-tools.md](../../decisions/connector-in-chat.md)).
 - [ ] Then: OpenRouter's one-click connect; ChatGPT plans once OpenAI accepts us.
 
 ## Data in Europe

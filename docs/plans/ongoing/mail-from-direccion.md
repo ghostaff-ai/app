@@ -22,7 +22,7 @@ So: four hands (Claude Code, the database, the app's Claves, the chat), a passwo
 ## What exists to build on
 
 - **Keys in the vault from the app** (`orgSecrets.ts`, `POST /orgs/:orgId/secrets`, Conexiones › Claves): slice 1 of secrets-from-the-app, on beta. Slices 2 (give a key to an agent) and 3 (an agent asks for a missing key in the chat, checked after storing) are not built.
-- **An agent asks for what it lacks, in the chat** ([connector-in-chat.md](../ongoing/connector-in-chat.md)): `ask_for_account`, the `AccountAskPart` card, `account_asks`, `POST /threads/:id/resume` so the agent goes on by itself once the access is there.
+- **An agent asks for what it lacks, in the chat** ([connector-in-chat.md](../../decisions/connector-in-chat.md)): `ask_for_account`, the `AccountAskPart` card, `account_asks`, `POST /threads/:id/resume` so the agent goes on by itself once the access is there.
 - **Guides** ([guided-access.md](../ongoing/guided-access.md)): `start_guide`, a closed catalogue of steps, a `secret` block that never reaches the model, a check before anything is stored, owners approving a member's access. Its landing is HTTP only (`basic`, `bearer`, `header`, a GET check), no links in v1, and a guided access belongs to one agent.
 - **Connections** (`public.connections`, `accounts.ts`): a row per connected account with its `hint` (the email), `status` going `failing` when the provider stops honouring it, `agents.accounts` to give it to some agents only.
 - **Microsoft 365** ([connectors.md](../ongoing/connectors.md)): Outlook mail and drafts over Graph, built, waiting for our Entra app. Never `Mail.Send`.
@@ -87,7 +87,7 @@ Each as recommended:
    - [ ] **Checked on beta:** Jaime asks Dirección for today's mail, it answers in seconds through `correo_buscar`, nothing marked read; a wrong password turns the card «Revisar».
 
 2. **Dirección leads it.** `ask_for_account('correo')` opens the address question and the provider's steps, the secure field in the card, the check, the grant, the resume; a password pasted in the chat taken out of it. Checked on beta from a phone: a second Gmail of Jaime's from «conecta mi correo» to the first answer, without leaving the chat.
-3. **Runner agents use the same tools** (the tool server in runs, [subscription-tools.md](../ongoing/subscription-tools.md)), and Órdago's Correo and Finanzas drop their mail variables.
+3. **Runner agents use the same tools** (the tool server in runs, [subscription-tools.md](../../decisions/connector-in-chat.md)), and Órdago's Correo and Finanzas drop their mail variables.
 
    Where it stands (checked 2026-12-15, beta). The runner condition of decision 5 is met: Correo's runs of 10–14 December and Finanzas' of the 14th ended `success`, though none had a mailbox to call yet. `ordagoapp@gmail.com` is connected in Órdago since 2026-12-14; `info@ordago.club` is not. Never reset `info@ordago.club`'s password to do this: production sends the monthly mails with it. One agent at a time, and no password deleted before its last reader has moved:
 

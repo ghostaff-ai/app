@@ -2,7 +2,7 @@
 
 **Priority:** high — «runs its routine work» is half of what Ghostaff promises, and today no customer can make an agent work on a timetable: only we can, by CLI
 **Gate:** none
-**Next:** see the first fires of Jaime's «Vigilar Nvidia» (from 2026-12-11, 08:40, weekdays): an answer when there is news, nothing when it says `SIN NOVEDAD`. *Done (2026-12-10):* the founder's check, a routine asked of Dirección and approved from its card: Jaime asked for «Vigilar Nvidia» and it was stored exactly as asked (weekdays 1–5, 08:40, Europe/Madrid). *Verified on beta (2026-12-10):* since #198 routines fire and answer in the agent's chat: Jaime's 8:30 mail review ran a chat turn and a deep run (`trabajar_a_fondo`) on 2026-12-09 and 12-10, both `done` by 08:32, and each answer is in his chat with Dirección; on 2026-12-05–08 it still answered that it had no `trabajar_a_fondo`. The next stage waits on every-agent-answers-in-chat.md PR 4, which routes a turn to chat or a run
+**Next:** the stage «the engine picks the turn, not the agent's runner» (below), measured first. The check on the beta is done (2026-12-22): Jaime's «Vigilar Nvidia» fired on its eight weekdays since 2026-12-11 and answered each day, his mail summary every day, and Dirección's daily reviews leave no message on a day with nothing to say
 
 **Goal:** Anyone who talks to an agent can give it routines («cada viernes a las 9, mándame el resumen de ventas»), from a clock on top of its chat or by asking, and each routine's answer lands in their chat with that agent as if they had written to it at that hour.
 
@@ -18,7 +18,7 @@ What the code does today (`develop`, 2026-11-24):
 
 - `agents.runner` (`chat` | `ordago_job` | `ghostaff`) is the chat/job split, and `agents.schedule` holds **one** cron per agent, Madrid time.
 - The tick only starts agents with `runner = 'ghostaff'` and a schedule (`jobsStore.ts` `scheduledAgents`, `runner.ts` `startScheduled`). A `chat` agent with a schedule never fires.
-- Every agent hired in the app is `runner = 'chat'` with no schedule; `settings_create_agent` takes none. The only way to set one is `org add-agents --runner ghostaff`, from a yaml (`apps/sync/src/cli.ts`). [agent-settings.md](../ongoing/agent-settings.md) has it open: «The agent's own rules and schedule as settings».
+- Every agent hired in the app is `runner = 'chat'` with no schedule; `settings_create_agent` takes none. The only way to set one is `org add-agents --runner ghostaff`, from a yaml (`apps/sync/src/cli.ts`). [agent-settings.md](../../decisions/agent-settings.md) has it open: «The agent's own rules and schedule as settings».
 - A scheduled run has no instruction of its own: it runs the agent's whole usual task (`composePrompt`, «Te ha lanzado tu horario»), and its answer goes to the personal chat of everyone who can see the agent (`post_to_personal_chats`, [three-tabs.md](../ongoing/three-tabs.md) decision 12).
 
 Jaime chose (2026-11-24) **several routines per agent**, not one schedule: Finanzas sends the weekly report on Fridays *and* checks invoices every morning.
@@ -83,7 +83,7 @@ Routines are settings: defined once in `packages/shared/src/services/settings.ts
 - [x] Settings tools and approval by the receiver, with tests
 - [x] App: clock, list, form, agent page row, routine line in the chat
 - [x] End-to-end flow in `.maestro/flows/ci/`
-- [ ] Landed on beta and checked with a real routine
+- [x] Landed on beta and checked with a real routine (2026-12-22)
 - [ ] Next stage: the engine picks each turn's kind (below)
 
 ### Next stage: the engine picks the turn, not the agent's runner
@@ -107,14 +107,14 @@ Jaime accepted these (2026-11-24).
 
 1. **Who approves a routine.** A «Solo para mí» routine needs only the person who will receive it: it is what they could already write by hand, at an hour, and they need `talk` on the agent. A «Para todo el equipo» routine needs an owner, like any setting. *Rejected:* an owner for every routine, since it would make owners approve what members can already do by writing.
 2. **Limits.** A routine fires at most once an hour, and a person has at most 10 routines in an organisation, so routines cannot burn a subscription's limit. The AI account's card shows what routines spend.
-3. **No settings tools in a routine's turn.** A chat turn reads and proposes settings as the person who wrote (`asPerson`, their token), and at the tick there is no token. The routine's answer says what it would change, and the person asks from there. *Changed (Jaime, 2026-12-04):* the main agent still gets its own deep work (`trabajar_a_fondo`, `routineDeepTools`), which needs no token. Without it, a routine that needs what only its runner has could not be done: Jaime's 8:30 mail review in his space failed on 2026-12-02, 12-03 and 12-04, because his Gmail key is one of the organisation's keys, given only to runs. The run it launches is the routine's (origin `routine`, its message), so its answer replaces the turn's message, or removes it with `SIN NOVEDAD`. It still neither reads runs nor brings agents in: those read as a person. *Changed (Álvaro, 2026-12-09, [agent-settings.md](agent-settings.md) decision 8; built 2026-12-12):* the main agent's routine turn reads and proposes settings in a members-only view, with the engine's own client, and its proposals go to the owners; every other agent keeps only who the organisation works with.
+3. **No settings tools in a routine's turn.** A chat turn reads and proposes settings as the person who wrote (`asPerson`, their token), and at the tick there is no token. The routine's answer says what it would change, and the person asks from there. *Changed (Jaime, 2026-12-04):* the main agent still gets its own deep work (`trabajar_a_fondo`, `routineDeepTools`), which needs no token. Without it, a routine that needs what only its runner has could not be done: Jaime's 8:30 mail review in his space failed on 2026-12-02, 12-03 and 12-04, because his Gmail key is one of the organisation's keys, given only to runs. The run it launches is the routine's (origin `routine`, its message), so its answer replaces the turn's message, or removes it with `SIN NOVEDAD`. It still neither reads runs nor brings agents in: those read as a person. *Changed (Álvaro, 2026-12-09, [agent-settings.md](../../decisions/agent-settings.md) decision 8; built 2026-12-12):* the main agent's routine turn reads and proposes settings in a members-only view, with the engine's own client, and its proposals go to the owners; every other agent keeps only who the organisation works with.
 4. **Timezone.** The organisation's, Madrid by default, until a person needs their own.
 5. **A routine whose creator leaves** the organisation, or loses `talk` on the agent, is paused, and the owners are told in their chat with Secretaría. Nothing is deleted.
 
 ## Builds on, and changes
 
 - [agent-memory.md](../ongoing/agent-memory.md) decision 3: this is the plan it asks for. Memory does not wait for it.
-- [agent-settings.md](../ongoing/agent-settings.md): closes «the agent's own rules and schedule as settings» for the schedule half.
+- [agent-settings.md](../../decisions/agent-settings.md): closes «the agent's own rules and schedule as settings» for the schedule half.
 - [three-tabs.md](../ongoing/three-tabs.md) decision 12: a `team` routine posts where scheduled runs post today; a `me` routine, only to its creator.
 - [wearables.md](../ongoing/wearables.md) phase 3: still needed for routines of runner agents.
 - [ordago-agents-in-ghostaff.md](../ongoing/ordago-agents-in-ghostaff.md): `org add-agents` writes a `team` routine instead of `agents.schedule`.

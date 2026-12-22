@@ -1,8 +1,8 @@
 # When an agent pings a person, and named avisos it fires
 
 **Priority:** high — Álvaro (2026-12-13) finds «Te ha contestado» on every agent turn too noisy; the Releaser alone sent him 12 pushes in five hours on 2026-12-12
-**Gate:** none; the first aviso (the Releaser's release) waits for [agents-run-ci.md](../ready/agents-run-ci.md)
-**Next:** see slices 1 to 3 work on the beta (#284, #285, #286, deployed 2026-12-13): the first `te_necesita`, the first summary with news, a «Pendiente de ti» answered with «Hecho», an aviso made from its card and fired. Open for a founder: whether a scheduled task's answer pushes its creator like a reply (proposed: yes; today it counts as `informa`, so Jaime's «Vigilar Nvidia» no longer pings). No fresh-eyes review of the three PRs has been done. Then the Releaser's «Release publicada», and avisos fired by an outside event
+**Gate:** none
+**Next:** the review no one has done of #284, #285 and #286 by fresh eyes. Seen on the beta (2026-12-22): 54 `te_necesita`, 24 daily summaries, eight «Pendiente de ti» answered and their agent woken, and ten avisos fired by Desarrollo and Releaser. Open for a founder: whether a scheduled task's answer pushes its creator like a reply (proposed: yes; today it counts as `informa`, so Jaime's «Vigilar Nvidia» no longer pings)
 
 ## Why
 
@@ -42,7 +42,7 @@ Decided, every pick as proposed:
 1. **The rule:** the four levels above. Rejected: today's push on every message (the noise), and pushing only decisions (misses a question in the chat or a step only a person can take, like the Releaser's hand test on a phone).
 2. **«Te necesita» is also a card in Decisiones:** a decision when there are options, else a «Pendiente de ti» card with «Hecho». Decisiones becomes «what is yours to do», not only «what is yours to choose». Build the push first, the card second.
 3. **A decision due within a day pushes at once** as «Te necesita»; the rest wait for the daily summary, as today.
-4. **Night:** «Te necesita» sent between 23:00 and the person's summary hour is held until then (the «hold» of [notification-quiet-hours.md](notification-quiet-hours.md)); «Contesta» always goes, since the person is waiting for it.
+4. **Night:** «Te necesita» sent between 23:00 and the person's summary hour is held until then (the «hold» of [notification-quiet-hours.md](../ideas/notification-quiet-hours.md)); «Contesta» always goes, since the person is waiting for it.
 5. **Failures:** «No ha podido acabar» pushes only when a person was waiting; an unattended run's failure goes into the summary, and pushes owners when it fails three times in a row.
 6. **Default when the agent picks nothing:** «Contesta» for a turn a person started, «Informa» for one the clock or an event started. The agents' instructions (`composePrompt` and the chat's system prompt) explain the levels, with the Releaser's day as the example of what not to do.
 7. **The SIN NOVEDAD leak** is fixed on its own, as a bug, before the levels.

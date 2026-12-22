@@ -15,7 +15,7 @@
 
 **Other plans that touch this, and how it fits**
 
-- [agent-context.md](agent-context.md) decision 6 (Jaime) rejected a second call after every reply. This keeps to it: a review happens only after a correction the agent did not note.
+- [agent-context.md](../../decisions/agent-context.md) decision 6 (Jaime) rejected a second call after every reply. This keeps to it: a review happens only after a correction the agent did not note.
 - [agent-builder.md](agent-builder.md) decision 5 says day-to-day memory needs no approval. [app-design.md](app-design.md) decision 9 says a correction becomes a rule a person signs. Both stand: **how to do the work** is memory; **what the agent may do** is a rule (`tipo: regla`) or an autonomy level, and a review never writes one.
 - Facts about the organisation stay with Dirección ([direccion-files-everything.md](direccion-files-everything.md)); what is private to one person is [sobre-ti.md](../ideas/sobre-ti.md). A review writes neither.
 

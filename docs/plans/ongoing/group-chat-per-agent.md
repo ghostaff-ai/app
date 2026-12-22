@@ -9,7 +9,7 @@ Jaime's idea (2026-11-24): each agent has **one chat**, and **everyone with acce
 ## Today (`develop`, 2026-11-24)
 
 - **One private chat per person and agent** ([three-tabs.md](../ongoing/three-tabs.md), decision 3, Álvaro 2026-11-23): `threads.personal_of` in `supabase/migrations/20261123200000_personal_chats.sql`, at most one per agent and person, invisible to everyone else, owners included.
-- **Shared conversations, opt-in** ([chat-permissions.md](../ongoing/chat-permissions.md), Jaime 2026-11-23): whoever opens a conversation sets `threads.visibility` to `private`, `read` or `write`; `agents.chat_default` is the default for new ones (`supabase/migrations/20261124200000_conversation_visibility.sql`).
+- **Shared conversations, opt-in** ([chat-permissions.md](group-chat-per-agent.md), Jaime 2026-11-23): whoever opens a conversation sets `threads.visibility` to `private`, `read` or `write`; `agents.chat_default` is the default for new ones (`supabase/migrations/20261124200000_conversation_visibility.sql`).
 - **What an agent does on its own** (a report, a failed run) is copied into the private chat of every person who can see the agent (three-tabs.md, decision 12; «Avisos» removed in `20261123300000_no_notices.sql`).
 - **Access per agent** stays as team-chat.md decision 6 set it: `none`, `read`, `talk` per member (`agent_access`, `agent_level()`); org owners always `talk`.
 - **The agent reads only the conversation it answers in**, its last 40 messages (`recentMessages` in `apps/engine/src/chatStore.ts`), and writes one reply at a time per thread (`messages_one_working_per_thread`).
@@ -47,7 +47,7 @@ Consequence of 2 and 3, to handle in the fold: what the agent did on its own was
 ## Consequences to weigh
 
 - **Privacy.** Everything a person tells the agent is read by everyone with access to it. Today a member can ask Finanzas something without the owner reading it; in the group they can't. The access level per agent becomes the only privacy control.
-- **The agent's context.** With several people writing, the last 40 messages fill faster and mix topics. Jaime doesn't think a turn should carry the last 40 messages at all, but its memory and a few recent ones: [agent-context.md](agent-context.md).
+- **The agent's context.** With several people writing, the last 40 messages fill faster and mix topics. Jaime doesn't think a turn should carry the last 40 messages at all, but its memory and a few recent ones: [agent-context.md](../../decisions/agent-context.md).
 - **Acting with the asker's rights** (team-chat.md decision 7) still works message by message: the agent acts as the person whose message it is answering.
 - **Simpler.** One thread per agent, no copies of the agent's own reports, no visibility to choose.
 
@@ -89,4 +89,4 @@ Two pull requests. The first makes the group; until the second lands, a «Solo p
 
 Not decided on 2026-11-26; it doesn't hold up the build.
 
-1. **What a turn reads.** Decided by Jaime on 2026-11-26 in [agent-context.md](agent-context.md): a summary, the latest messages up to about 30K tokens, and a search over the rest. This plan works with today's last 40 messages; that plan changes them, and says what the fold does with its summaries.
+1. **What a turn reads.** Decided by Jaime on 2026-11-26 in [agent-context.md](../../decisions/agent-context.md): a summary, the latest messages up to about 30K tokens, and a search over the rest. This plan works with today's last 40 messages; that plan changes them, and says what the fold does with its summaries.

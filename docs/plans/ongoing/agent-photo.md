@@ -1,8 +1,8 @@
 # Each agent's photo: blocks it keeps, drawn by the app
 
 **Priority:** high — the way Órdago's panel converges into Ghostaff (desktop-web.md), and what makes an agent's work readable at a glance
-**Gate:** blocked:a founder, on the beta, has a chat agent with no photo propose one and answers it from Decisiones (recheck 2026-12-16)
-**Next:** that check, and Álvaro trying PR 5 on his phone (the swipe, the long press, «+»); then retire this plan
+**Gate:** blocked:Álvaro tries PR 5 on his phone (the swipe, the long press, «+»)
+**Next:** that try; then retire this plan. The other check is done (2026-12-22): on 2026-12-21 Ghostaff's Dirección, a chat agent with no photo, proposed its first block and a founder's yes added it
 
 Jaime, 2026-11-27, after mockups of Redes and Comercial: «escríbelo y mételo en el código». Órdago's panel shows goals, retention, adoption, the Redes calendar, the organisers' funnel: «elementos que nos están dando los agentes para entender las acciones que están tomando, para entender la empresa». Ghostaff should show them too, for every customer, without a panel built per customer. The mockups are pictures, not in the repo: `~/Desktop/ghostaff/capturas/propuesta-graficos-agentes-2026-11-27.png` and `propuesta-bloques-redes-comercial-2026-11-27.png`.
 
@@ -81,7 +81,7 @@ Limits: 12 blocks, 200 points a series, 20 items a list, 200 characters a text, 
 - [x] Migration `agent_photos.proposal`, projected by the sync and by `photo_write`; pgTAP: read as the photo is, written only by the engine.
 - [x] Engine: `POST /agents/:id/photo/proposal` (`title`, `answer` add or decline), for whoever may talk to the agent, into the record on either host (`recordRepoOf`); `photo_write` takes a photo that is only a proposal; tests.
 - [x] App: the proposal as a deck card (the block drawn, «Ahora no» and «Añadir», no swipe, no undo, a tap opens the agent's page) and under «Su foto» (`ProposalView`); jest.
-- [ ] Tried on the beta with a real model.
+- [x] Tried on the beta with a real model (2026-12-21).
 
 **PR 4, Empresa: «Cómo va cada área»**
 - [x] `listAgentPhotos`; `components/photo/AreaGoals.tsx`: each agent's first goal, one row with its ghost, value, a small line against its path and its verdict; a tap opens the agent. Under the organisation's name on Empresa, only when some agent keeps a goal; it leaves Empresa for Equipo's cards ([empresa-equipo-decision.md](empresa-equipo-decision.md), decision 1).

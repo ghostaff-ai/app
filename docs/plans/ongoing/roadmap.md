@@ -66,7 +66,7 @@ On a desktop: the strip on top and the tasks below grouped by milestone. A board
 
 ### A task given to an agent
 
-- Whoever can talk to that agent can give it a task (the same rule as writing to it in its chat: [chat-permissions.md](../ongoing/chat-permissions.md)). No new permission.
+- Whoever can talk to that agent can give it a task (the same rule as writing to it in its chat: [chat-permissions.md](group-chat-per-agent.md)). No new permission.
 - Giving it wakes the agent: a fifth way to start next to person, schedule, routine and spare use (`AgentRun.origin` `task`), as agent-wake-ups.md wants. It works in its own chat, so what it does is seen where everything else is.
 - On the agent's card in Equipo, «Trabajando…» names the task. When it finishes, it marks it «Hecha» and says so in its chat, or asks a decision and the task waits.
 - An agent can propose tasks too, for itself or for others, by the same proposal path as Dirección. It does not create them.

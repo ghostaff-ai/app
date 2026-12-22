@@ -1,8 +1,8 @@
 # Wearables: health data from any band, for the agents and the pages a person asks for
 
 **Priority:** high — Jaime's Whoop subscription ends soon (2026-11-23) and his history must be in Ghostaff before the API stops answering; his own first use of Ghostaff is personal (welcome-and-spaces.md)
-**Gate:** soak:the first runner runs on beta after the 2026-12-09 deploy (runner:c0db8c9, with #200 and #204; Desarrollo runs at 01:00 UTC on 2026-12-10) end success through the Claude proxy
-**Next:** read beta agent_runs started since 2026-12-09T10:50Z (each done/success) and the engine logs for engine.run.tool.*; a run failing at Anthropic means reverting #204. Phase 3 is on beta (#200 reading tools per run, writes refused; #204 token kept out of the agent). Then phase 2 (Whoop connector), once a founder registers a Whoop developer app and its OAuth credentials; phase 1 task 4 (Jaime's Whoop history) waits on Jaime
+**Gate:** blocked:a founder stores the OAuth credentials of our Whoop app («Ghostaff», made 2026-11-23) for the beta
+**Next:** phase 2, the Whoop connector; phase 1 task 4 (Jaime's Whoop history) waits on Jaime. Phase 3 held on the beta (2026-12-22): of the 661 runs that ended since the deploy of 2026-12-09, 655 did so well (two of the six that failed broke reading Anthropic's answer through the proxy on 2026-12-15, fixed in dcee9df1), and their connected-account tools were called without an error in the engine's log, so #204 stays
 
 Jaime (2026-11-23): he is leaving Whoop for a Google band and wants his whole Whoop history kept, read later next to the new band's. He wants Ghostaff to connect health wearables through their APIs so that a personal agent («mi agente de métricas») can do whatever the person asks with that data: a weekly review of trends, a daily dashboard page, cross it with voice notes. The connector does not decide what is done with the data; the person tells the agent.
 
