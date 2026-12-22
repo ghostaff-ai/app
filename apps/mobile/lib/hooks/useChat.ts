@@ -1,5 +1,5 @@
 import { describeError } from '@ghostaff/shared';
-import { type AgentLevel, type ChatMember, type ChatMessage, type ChatThread, isVoicePart, type MessagePart, messageText, type OrgMember, type Reaction } from '@ghostaff/shared';
+import { type AgentLevel, type ChatMember, type ChatMessage, type ChatThread, isVoicePart, type MessagePart, messageText, type OrgMember, quotePart, type Reaction } from '@ghostaff/shared';
 import type { Typing } from '@ghostaff/shared/services';
 import {
   askAgent,
@@ -141,7 +141,7 @@ export function pendingMessage(threadId: string, me: string | null, parts: Messa
 
 /** How a reply quotes `quoted`, as post_message writes it. */
 const quoteOf = (quoted: ChatMessage | null | undefined): MessagePart[] =>
-  quoted ? [{ type: 'quote', messageId: quoted.id, authorName: quoted.authorName, kind: transcription(quoted) ? 'voice' : 'text', text: messageText(quoted.parts) }] : [];
+  quoted ? [quotePart(quoted)] : [];
 
 /** Your words as they will show once stored, with the message they quote. */
 export function sendingMessage(threadId: string, me: string | null, body: string, quoted: ChatMessage | null, after: ChatMessage | undefined): ChatMessage {

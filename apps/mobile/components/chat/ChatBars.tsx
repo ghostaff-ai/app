@@ -1,8 +1,9 @@
 import type { Agent, ChatMessage } from '@ghostaff/shared';
-import { messageText } from '@ghostaff/shared';
+import { quotePart } from '@ghostaff/shared';
 import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { ModalTouch } from '@/components/ModalTouch';
-import { Icon, Microphone, PencilSimple, PushPin, X } from '@/components/icons';
+import { type Quoted, QuotedPicture, QuotedWhat, quotedWords } from '@/components/chat/Quoted';
+import { Icon, PencilSimple, PushPin, X } from '@/components/icons';
 import { personColour } from '@/lib/chat';
 import { GHOSTS } from '@/lib/team';
 import { useColorVars, usePalette } from '@/lib/theme';
@@ -11,20 +12,20 @@ import { useColorVars, usePalette } from '@/lib/theme';
 // phase 2): what you are replying to or editing, above the box; the pinned
 // message, under the header; and the agents to forward a message to.
 
-/** «Nota de voz» or the first words, as a bar shows a message. */
-export function preview(m: ChatMessage): { voice: boolean; text: string } {
-  const voice = m.parts.some((p) => p.type === 'voice');
-  return { voice, text: voice ? 'Nota de voz' : messageText(m.parts) };
-}
+/** A message as a bar shows it: as a reply quotes it, a voice note's transcript staying folded. */
+const inBar = (m: ChatMessage): Quoted => {
+  const { kind, text, about } = quotePart(m);
+  return { kind, about, text: kind === 'voice' ? '' : text };
+};
 
 /** Above the box: the message you reply to (with its author's colour) or that you are editing, with ✕. */
 export function ReplyBar({ message, editing, onClose }: { message: ChatMessage; editing?: boolean; onClose: () => void }) {
   const c = usePalette();
-  const { voice, text } = preview(message);
+  const quoted = inBar(message);
   const colour = editing ? c.ink : personColour(message.authorUserId ?? message.authorAgentId ?? message.authorName);
   return (
-    <View testID={editing ? 'editing-bar' : 'reply-bar'} className="mx-1 mb-2 flex-row overflow-hidden rounded-xl bg-card">
-      <View style={{ width: 4, backgroundColor: colour }} />
+    <View testID={editing ? 'editing-bar' : 'reply-bar'} className="mx-1 mb-2 flex-row items-center overflow-hidden rounded-xl bg-card">
+      <View className="self-stretch" style={{ width: 4, backgroundColor: colour }} />
       <View className="flex-1 px-3 py-1.5">
         <View className="flex-row items-center">
           {editing ? <Icon icon={PencilSimple} size={13} color={c.muted} /> : null}
@@ -32,13 +33,9 @@ export function ReplyBar({ message, editing, onClose }: { message: ChatMessage; 
             {editing ? 'Editando el mensaje' : message.authorName}
           </Text>
         </View>
-        <View className="flex-row items-center">
-          {voice ? <Icon icon={Microphone} size={13} color={c.muted} /> : null}
-          <Text className={`text-footnote text-muted ${voice ? 'ml-1' : ''}`} numberOfLines={1}>
-            {text}
-          </Text>
-        </View>
+        <QuotedWhat quote={quoted} lines={1} />
       </View>
+      <QuotedPicture quote={quoted} />
       <Pressable accessibilityRole="button" accessibilityLabel={editing ? 'Dejar de editar' : 'No responder'} onPress={onClose} className="h-11 w-11 items-center justify-center active:opacity-60">
         <Icon icon={X} size={18} color={c.muted} />
       </Pressable>
@@ -68,14 +65,13 @@ export function AnswerBar({ question, onClose }: { question: string; onClose: ()
 /** Under the header: the pinned message; a tap goes to it, ✕ unpins it. */
 export function PinnedBar({ message, onPress, onUnpin }: { message: ChatMessage; onPress: () => void; onUnpin?: () => void }) {
   const c = usePalette();
-  const { voice, text } = preview(message);
+  const text = quotedWords(inBar(message));
   return (
     <View testID="pinned-bar" className="flex-row items-center border-b border-line bg-card">
       <Pressable accessibilityRole="button" accessibilityLabel={`Mensaje fijado de ${message.authorName}: ${text}`} onPress={onPress} className="min-h-12 flex-1 flex-row items-center px-4 active:opacity-70">
         <Icon icon={PushPin} size={16} color={c.muted} />
         <Text className="ml-2 flex-1 text-footnote text-ink" numberOfLines={1}>
           <Text className="font-semibold">{message.authorName}: </Text>
-          {voice ? '🎤 ' : ''}
           {text}
         </Text>
       </Pressable>

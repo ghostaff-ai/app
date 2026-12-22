@@ -429,7 +429,91 @@ export type QuotePart = {
   authorName: string;
   kind: 'text' | 'voice';
   text: string;
+  /** What it carries besides its words; absent when it is only words, and on quotes no longer traceable. */
+  about?: QuoteAbout;
 };
+
+/** The main thing a quoted message carries, enough to show it small: a photo, a file, an audio, a decision. */
+export type QuoteAbout = {
+  /** The type of the part it stands for: `document`, `voice`, `decision`… */
+  type: string;
+  /** What a person knows it by: a file's name, an audio's title, a decision's question. */
+  name?: string;
+  /** A file's path in the bucket `documents`, for its thumbnail. */
+  path?: string;
+  mediaType?: string;
+  durationMs?: number;
+  /** How many files it carries, when more than one. */
+  count?: number;
+};
+
+/** What a quote can stand for, the most telling first. The database's quote_about keeps the same order. */
+const ABOUT_TYPES = ['document', 'voice', 'audio', 'decision', 'action', 'blocks', 'guide', 'account_ask', 'key_ask', 'way_in', 'navegador'];
+
+/** What a message carries besides its words, as the database's quote_about snapshots it (quoteParts.db.test.ts compares them). */
+export function quoteAbout(parts: MessagePart[]): QuoteAbout | undefined {
+  const type = ABOUT_TYPES.find((t) => parts.some((p) => p.type === t));
+  if (!type) return undefined;
+  const p = parts.find((x) => x.type === type) as Record<string, unknown>;
+  const block = (Array.isArray(p.blocks) ? p.blocks[0] : undefined) as { title?: unknown } | undefined;
+  const about: QuoteAbout = { type };
+  const name = [p.label, p.name, p.title, p.question, p.app, p.benefit, p.motivo, block?.title].find((n) => typeof n === 'string');
+  if (typeof name === 'string') about.name = [...name].slice(0, 200).join('');
+  if (type === 'document') {
+    if (typeof p.path === 'string') about.path = p.path;
+    if (typeof p.mediaType === 'string') about.mediaType = p.mediaType;
+    const count = parts.filter((x) => x.type === type).length;
+    if (count > 1) about.count = count;
+  }
+  if (typeof p.durationMs === 'number') about.durationMs = p.durationMs;
+  return about;
+}
+
+/** How a reply quotes a message, as the database's quote_part writes it. */
+export function quotePart(m: Pick<ChatMessage, 'id' | 'authorName' | 'parts'>): QuotePart {
+  const about = quoteAbout(m.parts);
+  return {
+    type: 'quote',
+    messageId: m.id,
+    authorName: m.authorName,
+    kind: m.parts.some((p) => p.type === 'voice') ? 'voice' : 'text',
+    text: messageText(m.parts),
+    ...(about ? { about } : {}),
+  };
+}
+
+export const isPhotoType = (mediaType: string | undefined) => /^image\/(jpeg|png|webp|gif)$/.test(mediaType ?? '');
+
+/** What a quoted message carries, in words: «Foto», «factura.pdf y 2 más», «Decisión: ¿Pagamos?». */
+export function aboutLabel(a: QuoteAbout): string {
+  const named = (noun: string) => (a.name ? `${noun}: ${a.name}` : noun);
+  switch (a.type) {
+    case 'document': {
+      const more = (a.count ?? 1) - 1;
+      return `${isPhotoType(a.mediaType) ? 'Foto' : (a.name ?? 'Archivo')}${more > 0 ? ` y ${more} más` : ''}`;
+    }
+    case 'voice':
+      return 'Nota de voz';
+    case 'audio':
+      return a.name ?? 'Audio';
+    case 'decision':
+      return named('Decisión');
+    case 'action':
+      return named('Propuesta');
+    case 'blocks':
+      return a.name ?? 'Titulares';
+    case 'guide':
+      return named('Guía');
+    case 'account_ask':
+      return named('Conectar');
+    case 'key_ask':
+      return named('Clave');
+    case 'navegador':
+      return named('Navegador');
+    default:
+      return a.name ?? 'Mensaje';
+  }
+}
 
 export function isQuotePart(p: MessagePart): p is QuotePart & MessagePart {
   return p.type === 'quote' && typeof (p as { messageId?: unknown }).messageId === 'string';

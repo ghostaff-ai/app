@@ -9,6 +9,7 @@ import { BrowserCard } from '@/components/chat/BrowserCard';
 import { KeyAskCard } from '@/components/chat/KeyAskCard';
 import { Bubble, HugText, Stamp, StampRoom, type Ticks, useDoubleTap } from '@/components/chat/Bubble';
 import { FileBubble } from '@/components/chat/FileBubble';
+import { QuotedPicture, QuotedWhat, quotedWords } from '@/components/chat/Quoted';
 import { LinkCard } from '@/components/chat/LinkCard';
 import { DecisionQuote, DecisionsInChat, ProposalQuote } from '@/components/chat/DecisionInChat';
 import { GuideCard } from '@/components/chat/GuideCard';
@@ -24,7 +25,7 @@ import { MessageSources } from '@/components/chat/MessageSources';
 import { VoiceNote } from '@/components/chat/VoiceNote';
 import { Avatar } from '@/components/chat/Avatar';
 import { AgentAudio } from '@/components/chat/AgentAudio';
-import { ArrowUUpLeft, ChatCircleDots, Clock, Icon, Microphone, Prohibit, ShareFat, Stop } from '@/components/icons';
+import { ArrowUUpLeft, ChatCircleDots, Clock, Icon, Prohibit, ShareFat, Stop } from '@/components/icons';
 import { selection, tap } from '@/lib/haptics';
 import { Field } from '@/components/ui';
 import type { AskControls } from '@/lib/hooks/useAccountAsks';
@@ -297,30 +298,27 @@ export function changedTexts(fields: readonly EditableField[], draft: Record<str
   return changed;
 }
 
-/** What a reply quotes, or a forward carries: who said it and its words, with a bar in their colour. */
+/** What a reply quotes, or a forward carries: who said it, what it was and its words, with a bar in their colour. */
 function QuoteBlock({ part, mine, onPress }: { part: QuotePart | ForwardPart; mine: boolean; onPress?: () => void }) {
   const c = usePalette();
   const colour = personColour(part.authorName);
-  const words = part.text || (part.kind === 'voice' ? 'Nota de voz' : '');
   return (
     <Pressable
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`Responde a ${part.authorName}: ${words}`}
+      accessibilityLabel={`Responde a ${part.authorName}: ${quotedWords(part)}`}
       className="mb-1 flex-row overflow-hidden rounded-lg"
     >
       <View style={{ width: 3, backgroundColor: colour }} />
-      <View className="shrink grow px-2 py-1" style={{ backgroundColor: mine ? c.mineSunk : c.sunk }}>
-        <Text className="text-caption font-semibold" style={{ color: colour }} numberOfLines={1}>
-          {part.authorName}
-        </Text>
-        <View className="flex-row items-center">
-          {part.kind === 'voice' ? <Icon icon={Microphone} size={13} color={mine ? c.mineMuted : c.muted} /> : null}
-          <Text className={`text-footnote ${mine ? 'text-ink' : 'text-muted'} ${part.kind === 'voice' ? 'ml-1' : ''}`} numberOfLines={2}>
-            {words}
+      <View className="shrink grow flex-row items-center" style={{ backgroundColor: mine ? c.mineSunk : c.sunk }}>
+        <View className="shrink grow px-2 py-1">
+          <Text className="text-caption font-semibold" style={{ color: colour }} numberOfLines={1}>
+            {part.authorName}
           </Text>
+          <QuotedWhat quote={part} lines={2} tone={mine ? 'mine' : 'theirs'} />
         </View>
+        <QuotedPicture quote={part} />
       </View>
     </Pressable>
   );

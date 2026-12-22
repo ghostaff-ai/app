@@ -2278,6 +2278,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   // A person's own arrangement of their chats in Equipo, as snoozing a card or pinning a message: not configuration.
   set_chat_pinned: { reach: 'not_a_setting' },
   set_chat_unread: { reach: 'not_a_setting' },
+  quote_about: { reach: 'not_a_setting' },
   quote_part: { reach: 'not_a_setting' },
   react: { reach: 'not_a_setting' },
   stop_reply: { reach: 'not_a_setting' },

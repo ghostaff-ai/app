@@ -56,3 +56,19 @@ describe('what is passed on to an agent mentioned in General', () => {
     expect(pass(list, 0).find((p) => p.type === 'forward')).toMatchObject({ kind: 'voice', text: '@Finanzas\n\napunta esto', from: 'General' });
   });
 });
+
+describe('what a reply points at, as the agent reads it', () => {
+  const read = (quote: object) => bodyOf(m([{ type: 'quote', messageId: 'x', authorName: 'Bea', kind: 'text', text: '', ...quote }, { type: 'text', text: 'Guárdala' }]));
+
+  it('names the file and links it, not an empty quote', () => {
+    const line = read({ about: { type: 'document', name: '230.pdf', path: 'o/t/m/230.pdf', mediaType: 'application/pdf' } });
+    expect(line).toContain('[En respuesta a Bea: [archivo 230.pdf, su enlace: /documentos/o/t/m/230.pdf]]');
+    expect(line).toContain('Guárdala');
+  });
+
+  it('keeps the words, with the decision they came with', () => {
+    expect(read({ text: 'Falta esto' })).toContain('[En respuesta a Bea: «Falta esto»]');
+    expect(read({ text: 'Falta esto', about: { type: 'decision', name: '¿Pagamos?' } })).toContain('[En respuesta a Bea: [Decisión: ¿Pagamos?] «Falta esto»]');
+    expect(read({ kind: 'voice', about: { type: 'voice', durationMs: 1000 } })).toContain('[En respuesta a Bea: «una nota de voz»]');
+  });
+});
