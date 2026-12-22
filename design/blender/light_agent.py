@@ -29,14 +29,14 @@ from fuse import fuse, arm_nodes, flatten_corners
 # Triangles and texture size per part; anything not named gets DEFAULT.
 TRIS = {'body': (8000, 2048), 'arm_L': (1200, 1024), 'arm_R': (1200, 1024),
         'jacket': (4000, 1024), 'headphones': (3000, 1024), 'scarf': (3000, 1024),
-        'collar-tie': (2500, 1024), 'pocket': (3000, 1024), 'waistcoat': (4000, 1024), 'cape': (3000, 1024)}
+        'collar-tie': (2500, 1024), 'pocket': (3000, 1024), 'cape': (3000, 1024)}
 DEFAULT = (2000, 1024)
 # Thin worn things (a collar is two sheets close together, pushed onto the body;
 # a beret's brim; headphones' rims; a badge's card)
 # come out smeared when baked, whatever the rays' reach: they are only cut,
 # keeping Tripo's own texture coordinates and picture (shrunk to their size).
 CUT_ONLY = {'collar-tie': 20000, 'scarf': 20000, 'jacket': 20000, 'beret': 20000, 'headphones': 8000, 'badge': 6000,
-            'jacket-sleeve_L': 6000, 'jacket-sleeve_R': 6000, 'waistcoat': 20000, 'cape': 20000,
+            'jacket-sleeve_L': 6000, 'jacket-sleeve_R': 6000, 'cape': 20000,
             # a camera on the badge's strap: the strap keeps its picture as the badge's does
             'camera': 12000,
             # 2026-12-21, the head's second batch: hats with thin brims, a crown's points,
@@ -45,8 +45,8 @@ CUT_ONLY = {'collar-tie': 20000, 'scarf': 20000, 'jacket': 20000, 'beret': 20000
             'visor': 8000, 'headset': 8000, 'lightbulb': 6000, 'sprout': 6000,
             'hair-bob': 12000, 'hair-curls': 16000, 'hair-pigtails': 12000,
             'hair-quiff': 12000, 'hair-spiky': 16000, 'hair-ponytail': 12000,
-            # 2026-12-22, the body's third batch: an apron and straps, cut as the waistcoat
-            'apron': 12000, 'suspenders': 12000, 'sash': 12000,
+            # 2026-12-22, the body's third batch: an apron and a sash, only cut
+            'apron': 12000, 'sash': 12000,
             # 2026-12-22, the rest of the picks: two on straps in their own colours, as the camera; a
             # string of pearls, wraps, a bag with its straps, a mug; the lab coat and its sleeves as the jacket's
             'medal': 12000, 'glasses-chain': 12000, 'pearls': 12000, 'stethoscope': 12000, 'travel-pillow': 12000,
@@ -58,15 +58,15 @@ CUT_ONLY = {'collar-tie': 20000, 'scarf': 20000, 'jacket': 20000, 'beret': 20000
 # Headphones too: the band is bent into a clean curve on the fine points, and the
 # light assembly's few points bent the same way showed as a wobbly path
 # (Álvaro, 2026-12-19).
-NO_SHELL = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R', 'scarf', 'headphones', 'waistcoat', 'cape',
+NO_SHELL = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R', 'scarf', 'headphones', 'cape',
             # the head's second batch, fitted on the fine points and cut after, to CUT_ONLY's counts:
             # the light assembly's 3,000 triangles are too few for hair's locks and a brim's edge (2026-12-21)
             'crown', 'hard-hat', 'top-hat', 'propeller-cap', 'mortarboard', 'visor', 'headset', 'lightbulb', 'sprout',
             'hair-bob', 'hair-curls', 'hair-pigtails', 'hair-quiff', 'hair-spiky', 'hair-ponytail',
-            'apron', 'suspenders', 'sash',
+            'apron', 'sash',
             'pearls', 'stethoscope', 'travel-pillow', 'backpack', 'coffee-mug', 'lab-coat', 'lab-coat-sleeve_L', 'lab-coat-sleeve_R'}
 # Parts cut from one: their shared open edge is kept point for point.
-KEEP_EDGES = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R'}
+KEEP_EDGES = {'jacket', 'jacket-sleeve_L', 'jacket-sleeve_R', 'lab-coat', 'lab-coat-sleeve_L', 'lab-coat-sleeve_R'}
 # Tripo paints highlights into the base ghost's colour, one with a hard edge
 # across the head that reads as a line (Álvaro, 2026-12-18): smoothed away.
 SOFTEN = {'body'}
@@ -76,11 +76,13 @@ SOFTEN = {'body'}
 # where it meets its sleeves stay, or a crack opens between them.
 # Only below the hem line: higher up, pushing points one by one roughs the shoulders.
 seam = lambda p: p.z > HEM or abs(abs(p.x) - 0.3) < 0.012
-WRAPPED = {'jacket': seam, 'jacket-sleeve_L': seam, 'jacket-sleeve_R': seam}
+WRAPPED = {'jacket': seam, 'jacket-sleeve_L': seam, 'jacket-sleeve_R': seam,
+           # the lab coat is fitted as the jacket since 2026-12-22
+           'lab-coat': seam, 'lab-coat-sleeve_L': seam, 'lab-coat-sleeve_R': seam}
 # Thinned wraps are lifted whole instead, or their inner face pokes through (assemble.py's `lift`),
 # and only below the arms: the light body has its arms fused on, and lifting off
-# them threw the waistcoat out in spikes (2026-12-21).
-LIFTED = {'waistcoat', 'cape', 'lab-coat'}
+# them threw a waistcoat (since taken out) out in spikes (2026-12-21).
+LIFTED = {'cape'}
 LIFT_BELOW = 0.23   # the arms hang down to about 0.235
 
 args = sys.argv[sys.argv.index('--') + 1:]

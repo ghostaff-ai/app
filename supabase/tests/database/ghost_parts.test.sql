@@ -1,7 +1,7 @@
 -- The parts a ghost can wear (ghost-creator.md): one list for everyone, read by anyone signed in and written only by
 -- migrations; each part's model in the public bucket `ghost-parts`, which only the service role writes.
 begin;
-select plan(11);
+select plan(12);
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000a', 'ana@example.com');
 
@@ -20,9 +20,12 @@ select is(
   (select array_agg(distinct slot order by slot) from public.ghost_parts), array['body', 'head'],
   'two slots: the neck is part of the body (20261221100000)');
 select results_eq(
-  $$ select part, slot from public.ghost_parts where part in ('party-hat', 'bow-tie', 'camera', 'waistcoat', 'cape') order by part $$,
-  $$ values ('bow-tie', 'body'), ('camera', 'body'), ('cape', 'body'), ('party-hat', 'head'), ('waistcoat', 'body') $$,
-  'the second batch''s five parts, each in its slot');
+  $$ select part, slot from public.ghost_parts where part in ('party-hat', 'bow-tie', 'camera', 'cape') order by part $$,
+  $$ values ('bow-tie', 'body'), ('camera', 'body'), ('cape', 'body'), ('party-hat', 'head') $$,
+  'the second batch''s parts still in the app, each in its slot');
+select is(
+  (select count(*)::int from public.ghost_parts where part in ('waistcoat', 'suspenders')), 0,
+  'the waistcoat and the suspenders are taken out (20261222300000)');
 select is(
   (select count(*)::int from public.ghost_parts where slot = 'head' and part in ('crown', 'hard-hat', 'top-hat', 'propeller-cap',
     'mortarboard', 'visor', 'lightbulb', 'sprout', 'headset', 'hair-bob', 'hair-curls', 'hair-quiff', 'hair-spiky', 'hair-pigtails')),
