@@ -14,7 +14,7 @@ const episode = (id: string, day: string, progress: Episode['progress'], langs =
   title: `Episodio ${id}`,
   publishedOn: day,
   summary: `Lo que cuenta ${id}.`,
-  audios: langs.map((lang) => ({ lang, path: `o/t/${id}-${lang}.mp3`, mediaType: 'audio/mpeg', sections: [] })),
+  audios: langs.map((lang) => ({ lang, path: `o/t/${id}-${lang}.mp3`, mediaType: 'audio/mpeg', durationMs: null, sections: [] })),
   scriptPath: null,
   decisionRecordId: null,
   progress,
@@ -76,7 +76,7 @@ beforeEach(() => {
 });
 
 describe('a programme’s page', () => {
-  it('shows its description, and its episodes newest first, each with its number, title, day and whether it was heard; no summaries', async () => {
+  it('shows its description, and its episodes newest first, each with its number, day, title, what it is about and where the person is in it', async () => {
     await render(<ProgramScreen />);
     expect(await screen.findByText('La Mesa')).toBeTruthy();
     // Its name once: the cover draws no words. Its agent isn't named (Álvaro, 2026-12-19).
@@ -86,12 +86,13 @@ describe('a programme’s page', () => {
     // No «Seguir» button, and no hint to hold an episode: deleting is in the three dots.
     expect(screen.queryByTestId('program-resume')).toBeNull();
     expect(screen.queryByText('Mantén pulsado un episodio para borrarlo.')).toBeNull();
-    expect(screen.getAllByTestId('episode-date').map((n) => n.props.children)).toEqual(['14 dic', '7 dic', '30 nov']);
+    expect(screen.getAllByTestId('episode-number').map((n) => n.props.children)).toEqual(['Episodio 3 · 14 dic', 'Episodio 2 · 7 dic', 'Episodio 1 · 30 nov']);
+    expect(screen.getAllByTestId('episode-summary').map((n) => n.props.children)).toEqual(['Lo que cuenta e3.', 'Lo que cuenta e2.', 'Lo que cuenta e1.']);
+    expect(screen.getAllByTestId('episode-time').map((n) => n.props.children)).toEqual(['Nuevo', 'Quedan 8 min', 'Escuchado']);
     expect(screen.getAllByTestId(/^episode-row-/).map((n) => n.props.testID)).toEqual(['episode-row-2026-12-14', 'episode-row-2026-12-07', 'episode-row-2026-11-30']);
     expect(screen.getByLabelText('Escuchar «3. Episodio e3», 14 dic, nuevo')).toBeTruthy();
-    expect(screen.getByLabelText('Escuchar «2. Episodio e2», 7 dic, a medias')).toBeTruthy();
+    expect(screen.getByLabelText('Escuchar «2. Episodio e2», 7 dic, a medias, quedan 8 min')).toBeTruthy();
     expect(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, escuchado')).toBeTruthy();
-    expect(screen.queryByText('Lo que cuenta e3.')).toBeNull();
     expect(screen.getAllByTestId('episode-new')).toHaveLength(1);
     // Halfway: a line of how far, from its kept length.
     expect(screen.getByTestId('episode-progress-fill').props.style).toMatchObject({ width: '50%' });
@@ -103,6 +104,27 @@ describe('a programme’s page', () => {
     await render(<ProgramScreen />);
     expect(await screen.findByText('A medias')).toBeTruthy();
     expect(screen.queryByTestId('episode-progress')).toBeNull();
+  });
+
+  it('says how long an episode is before it was ever played, in the language chosen, and what is left from its file’s length', async () => {
+    const long = (e: Episode, ms: Record<string, number>): Episode => ({ ...e, audios: e.audios.map((a) => ({ ...a, durationMs: ms[a.lang]! })) });
+    mockPrograms = [
+      {
+        ...laMesa(),
+        episodes: [
+          long(episode('e3', '2026-12-14', null), { es: 598_786, en: 720_000 }),
+          long(episode('e2', '2026-12-07', { positionMs: 550_000, heard: false, lang: 'es', durationMs: null }), { es: 600_000, en: 720_000 }),
+        ],
+      },
+    ];
+    await render(<ProgramScreen />);
+    await fireEvent.press(await screen.findByLabelText('Escuchar en ES'));
+    const times = () => screen.getAllByTestId('episode-time').map((n) => n.props.children);
+    expect(times()).toEqual(['10 min', 'Queda 1 min']);
+    expect(screen.getByTestId('episode-progress-fill').props.style).toMatchObject({ width: '92%' });
+    await fireEvent.press(screen.getByLabelText('Escuchar en EN'));
+    // What is left is of the language it was heard in.
+    expect(times()).toEqual(['12 min', 'Queda 1 min']);
   });
 
   it('draws the cover its agent made, when it has one', async () => {

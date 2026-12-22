@@ -77,7 +77,7 @@ describe('publicar_episodio, a chat agent’s tool', () => {
         published.push({ fields: f, audios });
         return { programId: 'p', episodeId: 'e', created: published.length === 1 };
       },
-      chatAudios: async (_agent, titles) => new Map(titles.filter((t) => t in inChat).map((t) => [t, { path: inChat[t]!, mediaType: 'audio/mpeg' }])),
+      chatAudios: async (_agent, titles) => new Map(titles.filter((t) => t in inChat).map((t) => [t, { path: inChat[t]!, mediaType: 'audio/mpeg', durationMs: t.includes('(ES)') ? 598_786 : null }])),
       announce: async () => {},
     };
     return { store, published };
@@ -89,7 +89,7 @@ describe('publicar_episodio, a chat agent’s tool', () => {
     expect(tools.writes('publicar_episodio')).toBe(false);
     expect(await tools.run('publicar_episodio', fields())).toEqual({ content: 'Publicado: «La semana floja de torneos» en «La Mesa». Ya está en Decisiones, en Escuchar.', isError: false });
     expect(m.published[0]!.audios).toEqual([
-      { lang: 'es', path: 'o1/t/es.mp3', mediaType: 'audio/mpeg' },
+      { lang: 'es', path: 'o1/t/es.mp3', mediaType: 'audio/mpeg', durationMs: 598_786 },
       { lang: 'en', path: 'o1/t/en.mp3', mediaType: 'audio/mpeg' },
     ]);
     expect((await tools.run('publicar_episodio', fields())).content).toBe('Sustituido: «La semana floja de torneos» en «La Mesa».');
@@ -99,7 +99,7 @@ describe('publicar_episodio, a chat agent’s tool', () => {
     const m = memory({ 'La Mesa 2026-12-14 (ES)': 'o1/t/es.mp3', 'La Mesa 2026-12-14 (EN)': 'o1/t/en.mp3' });
     await episodeTools(m.store, agent).run('publicar_episodio', fields({ secciones: { en: [{ nombre: 'La mesa', tema: 'Fewer tournaments', inicio: 0 }] } }));
     expect(m.published[0]!.audios).toEqual([
-      { lang: 'es', path: 'o1/t/es.mp3', mediaType: 'audio/mpeg' },
+      { lang: 'es', path: 'o1/t/es.mp3', mediaType: 'audio/mpeg', durationMs: 598_786 },
       { lang: 'en', path: 'o1/t/en.mp3', mediaType: 'audio/mpeg', sections: [{ name: 'La mesa', topic: 'Fewer tournaments', startMs: 0 }] },
     ]);
   });

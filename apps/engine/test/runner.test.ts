@@ -1879,6 +1879,9 @@ describe('limits on our runner (the legacy arranque’s recursos and ritmo)', ()
 
 describe('a run’s outbox: audio, images and PDFs (agent-audio.md, phone-first-replies.md)', () => {
   const MP3 = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 1, 2, 3]);
+  /** One frame at 128 kbit/s and 44.1 kHz: 26 ms. */
+  const MP3_FRAME = new Uint8Array(417);
+  MP3_FRAME.set([0xff, 0xfb, 0x90, 0]);
   const M4A = new Uint8Array([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20]);
   /** A PNG's signature and IHDR: 430 × 1800. */
   const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0x01, 0xae, 0, 0, 0x07, 0x08, 8, 6, 0, 0, 0]);
@@ -2105,7 +2108,7 @@ describe('a run’s outbox: audio, images and PDFs (agent-audio.md, phone-first-
     const { run, nonce } = await started(t);
     await t.fetchSpec(run, nonce);
     await upload(t, run, nonce, { name: 'La Mesa 2026-12-14 (EN).mp3' });
-    await upload(t, run, nonce, { name: 'La Mesa 2026-12-14 (ES).mp3' });
+    await upload(t, run, nonce, { name: 'La Mesa 2026-12-14 (ES).mp3', body: MP3_FRAME });
     await upload(t, run, nonce, { name: 'Borrador.mp3' });
     await upload(t, run, nonce, { type: EPISODE_TYPE, name: 'La Mesa.episodio.json', body: episodeJson() });
     const [en, es] = t.runOutbox.get(run)! as OutboxFileItem[];
@@ -2115,7 +2118,7 @@ describe('a run’s outbox: audio, images and PDFs (agent-audio.md, phone-first-
         agent: 'Legal',
         fields: expect.objectContaining({ program: 'La Mesa', title: 'La semana floja de torneos', script: 'podcast/episodes/2026-12-14.md' }),
         audios: [
-          { lang: 'es', path: es!.part.path, mediaType: 'audio/mpeg' },
+          { lang: 'es', path: es!.part.path, mediaType: 'audio/mpeg', durationMs: 26 },
           { lang: 'en', path: en!.part.path, mediaType: 'audio/mpeg' },
         ],
       },

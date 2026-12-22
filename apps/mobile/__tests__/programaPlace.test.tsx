@@ -76,7 +76,7 @@ const episode = (id: string, day: string, progress: EpisodeProgress | null): Epi
   title: `Episodio ${id}`,
   publishedOn: day,
   summary: 'x',
-  audios: [{ lang: 'es', path: `o/t/${id}.mp3`, mediaType: 'audio/mpeg', sections: [] }],
+  audios: [{ lang: 'es', path: `o/t/${id}.mp3`, mediaType: 'audio/mpeg', durationMs: null, sections: [] }],
   scriptPath: null,
   decisionRecordId: null,
   progress,
@@ -111,7 +111,7 @@ beforeEach(async () => {
 
 describe('how far each episode got, with its page open under the player', () => {
   it('says «Escuchado» once an episode is heard to the end, not where it was left before', async () => {
-    await fireEvent.press(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, a medias'));
+    await fireEvent.press(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, a medias, quedan 13 min'));
     await act(async () => mockAudio.set({ playing: false, currentTime: 1000, didJustFinish: true }));
     expect(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, escuchado')).toBeTruthy();
     // Played again, it starts over, not from the old place.
@@ -121,18 +121,18 @@ describe('how far each episode got, with its page open under the player', () => 
   });
 
   it('keeps an episode’s line where it was left when another one starts', async () => {
-    await fireEvent.press(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, a medias'));
+    await fireEvent.press(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, a medias, quedan 13 min'));
     await act(async () => mockAudio.set({ currentTime: 700 }));
     await fireEvent.press(screen.getByLabelText('Escuchar «2. Episodio e2», 7 dic, nuevo'));
     await act(async () => mockAudio.set({ playing: false }));
-    expect(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, a medias')).toBeTruthy();
+    expect(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, a medias, quedan 5 min')).toBeTruthy();
     expect(fill()).toBe('70%');
   });
 
   it('is not undone by a read made before its save arrived, and takes the database’s word after', async () => {
     let saved: (v: unknown) => void = () => {};
     mockSave.mockImplementation(() => new Promise((r) => (saved = r)));
-    await fireEvent.press(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, a medias'));
+    await fireEvent.press(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, a medias, quedan 13 min'));
     await act(async () => mockAudio.set({ currentTime: 700 }));
     await act(async () => player.close());
     await act(async () => mockFocus());
