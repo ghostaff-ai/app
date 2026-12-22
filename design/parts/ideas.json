@@ -107,7 +107,7 @@
       "object": "a round gold medal hanging from a ribbon loop, with a star embossed on it and no text",
       "why": "the agent of the month: a goal reached, a streak kept",
       "how": "put",
-      "status": "picked",
+      "status": "in-app",
       "from": "agent",
       "picture": 1
     },
@@ -148,8 +148,8 @@
       "name": "Collar de perlas",
       "object": "a short necklace of large round pearls forming a loop",
       "why": "Dirección or Legal, elegant",
-      "how": "wear",
-      "status": "picked",
+      "how": "beads",
+      "status": "in-app",
       "from": "agent",
       "picture": 1
     },
@@ -170,7 +170,7 @@
       "object": "a pair of round reading glasses hanging from a thin chain loop",
       "why": "Legal and Finanzas, reading the small print",
       "how": "put",
-      "status": "picked",
+      "status": "in-app",
       "from": "agent",
       "picture": 2
     },
@@ -233,8 +233,8 @@
       "name": "Mochila",
       "object": "a small rounded backpack with two shoulder straps and a front pocket, seen from the back three-quarters",
       "why": "Incorporación and the new agent arriving",
-      "how": "wear",
-      "status": "picked",
+      "how": "put",
+      "status": "in-app",
       "from": "agent",
       "picture": 2
     },
@@ -253,13 +253,13 @@
       "id": "lab-coat",
       "slot": "body",
       "name": "Bata de laboratorio",
-      "object": "a short white lab coat with lapels, open front and a breast pocket with a pen",
+      "object": "a short white lab coat shown alone and empty, laid out flat facing the viewer like a T-pose, its two sleeves held straight out to the sides and slightly down, open front with lapels, a breast pocket with a pen, white and glossy",
       "why": "I+D and Datos, the analyst",
       "how": "wear",
-      "status": "3d",
+      "status": "in-app",
       "from": "agent",
-      "picture": 1,
-      "note": "Not in the app (2026-12-22): Tripo made its sleeves hanging straight down and the ghost's arms didn't come through them cleanly (design/README.md, round 12)."
+      "picture": 3,
+      "note": "Made again on 2026-12-22 from picture 3 (sleeves held out); the first model, sleeves hanging straight down, is lab-coat-v1.glb in Drive ghosts/2-tripo/."
     },
     {
       "id": "lightbulb",
@@ -290,7 +290,7 @@
       "object": "A tiny, chunky ceramic red coffee mug filled with dark coffee, balanced perfectly.",
       "why": "For the tired customer support or operations agent fueled by pure caffeine.",
       "how": "perch",
-      "status": "picked",
+      "status": "in-app",
       "from": "gemini",
       "picture": 1
     },
@@ -301,7 +301,7 @@
       "object": "A simplified red medical stethoscope shaped to wrap around a neck.",
       "why": "Perfect for customer support agents diagnosing client problems.",
       "how": "wear",
-      "status": "picked",
+      "status": "in-app",
       "from": "gemini",
       "picture": 1
     },
@@ -322,7 +322,7 @@
       "object": "A thick U-shaped travel neck pillow in solid bright blue.",
       "why": "For the hardworking support agents or developers working long night shifts.",
       "how": "wear",
-      "status": "picked",
+      "status": "in-app",
       "from": "gemini",
       "picture": 1
     },
@@ -394,12 +394,13 @@
       "id": "hair-pigtails",
       "slot": "head",
       "name": "Coletas",
-      "object": "two short pigtails tied with small bands on a hair cap, a hairpiece alone with no head",
+      "object": "a hairpiece alone with no head and no face: a rounded hair cap with clearly visible strands and texture, and two long pigtails tied with small bands hanging straight down at its left and right sides, below the cap",
       "why": "hair for the ghosts (Álvaro, 2026-12-21: «we should also try some hair on the ghost»)",
       "how": "cap",
       "status": "in-app",
       "from": "alvaro",
-      "picture": 2
+      "picture": 3,
+      "note": "Made again on 2026-12-22 from picture 3 (a cap with strands, longer tails); the first model is hair-pigtails-v1.glb in Drive ghosts/2-tripo/."
     },
     {
       "id": "hair-mohawk",
