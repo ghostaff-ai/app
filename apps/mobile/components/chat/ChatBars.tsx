@@ -8,7 +8,7 @@ import { personColour } from '@/lib/chat';
 import { GHOSTS } from '@/lib/team';
 import { useColorVars, usePalette } from '@/lib/theme';
 
-// The small bars of a chat as in WhatsApp (docs/plans/ready/chat-like-whatsapp.md,
+// The small bars of a chat as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md,
 // phase 2): what you are replying to or editing, above the box; the pinned
 // message, under the header; and the agents to forward a message to.
 

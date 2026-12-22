@@ -1,5 +1,5 @@
 // What an AI account used and how close a subscription is to its limits
-// (docs/plans/ready/multiple-ai-accounts.md). Shared by the engine, which
+// (docs/decisions/multiple-ai-accounts.md). Shared by the engine, which
 // records it, the runner, which reads it from Claude Code, and the app, which
 // shows it on each account's card.
 

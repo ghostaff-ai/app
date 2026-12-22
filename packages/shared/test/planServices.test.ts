@@ -11,7 +11,7 @@ import {
   updatePlanTask,
 } from '../src/services';
 
-// The plan's services (docs/plans/ongoing/roadmap.md, PR 1): read from the two tables, every change through the engine.
+// The plan's services (docs/decisions/roadmap.md, PR 1): read from the two tables, every change through the engine.
 
 const TASK = {
   record_id: 'build',

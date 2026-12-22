@@ -1,5 +1,5 @@
 // The organisation's memory («Empresa») in a chat turn (docs/plans/ongoing/business-brain.md,
-// docs/plans/ready/agent-memory.md). It is a folder of the record, `memoria/empresa/`; the engine's
+// docs/plans/ongoing/agent-memory.md). It is a folder of the record, `memoria/empresa/`; the engine's
 // copy of the record (`record_files`, recordFiles.ts, every-agent-answers-in-chat.md decision 7)
 // holds it with the rest, so a turn reads it without a clone and the app shows it. The memory is
 // that copy's Markdown files under the store's folder; its rules (1,000 files and 10 kB per file in

@@ -3,7 +3,7 @@ import { isMap } from './fields';
 import { madridMinute } from './porDecidir';
 
 // A Trello board's JSON export (Menú › Imprimir, exportar y compartir › Exportar como JSON) read into
-// the plan's proposals (docs/plans/ongoing/roadmap.md, decision 4 on the open questions): Trello comes in
+// the plan's proposals (docs/decisions/roadmap.md, decision 4 on the open questions): Trello comes in
 // once, so Ghostaff starts with the board's real roadmap. Open cards in open lists only; the list's
 // name gives the state. Pure, no I/O: the engine writes what this returns.
 

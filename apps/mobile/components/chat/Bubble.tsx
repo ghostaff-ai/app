@@ -4,8 +4,8 @@ import Svg, { Path } from 'react-native-svg';
 import { Check, Checks, Clock, Icon } from '@/components/icons';
 import { usePalette, useScheme } from '@/lib/theme';
 
-// A message's bubble, as in WhatsApp (docs/plans/ready/chat-like-whatsapp.md,
-// docs/plans/ready/chat-look.md): yours on the right in lavender, everyone
+// A message's bubble, as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md,
+// docs/plans/ongoing/chat-look.md): yours on the right in lavender, everyone
 // else's on the left in white, agents included (decision 3), with no border and
 // a faint shadow. The first of a run has its tail (a sharper top corner and a
 // small wedge outside it), and in a group the sender's name in their colour.

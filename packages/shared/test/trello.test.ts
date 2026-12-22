@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readTrelloExport, trelloListState } from '../src/record/trello';
 import BOARD from './fixtures/trello-board.json';
 
-// A Trello board's export into the plan's proposals (docs/plans/ongoing/roadmap.md, PR 1).
+// A Trello board's export into the plan's proposals (docs/decisions/roadmap.md, PR 1).
 
 describe('readTrelloExport', () => {
   it('reads the open cards of open lists, in the board’s order, each with the state its list gives', () => {

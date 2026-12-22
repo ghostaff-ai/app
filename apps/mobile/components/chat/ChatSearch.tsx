@@ -6,7 +6,7 @@ import { Icon, MagnifyingGlass, X } from '@/components/icons';
 import { dayLabel, timeOf } from '@/lib/chat';
 import { usePalette } from '@/lib/theme';
 
-// Searching a chat, as in WhatsApp (docs/plans/ready/chat-like-whatsapp.md,
+// Searching a chat, as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md,
 // phase 4): words in its messages, a voice note's transcript included (what was
 // said can be found though it isn't shown), newest first; a tap goes to it.
 

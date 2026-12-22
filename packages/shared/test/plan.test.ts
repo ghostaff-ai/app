@@ -13,7 +13,7 @@ import {
   tasksOfMilestone,
 } from '../src/plan';
 
-// The board's pure helpers (docs/plans/ongoing/roadmap.md, PR 1), shared by the app and the engine.
+// The board's pure helpers (docs/decisions/roadmap.md, PR 1), shared by the app and the engine.
 
 const task = (id: string, more: Partial<PlanTask> = {}): PlanTask => ({
   id,

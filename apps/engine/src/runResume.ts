@@ -1,4 +1,4 @@
-// A limit never stops a run on our runner (docs/plans/ongoing/multiple-ai-accounts.md, «A limit never
+// A limit never stops a run on our runner (docs/decisions/multiple-ai-accounts.md, «A limit never
 // stops a run»).
 //
 // When Claude Code reaches its subscription's 5-hour or weekly limit, the runner saves what the run had

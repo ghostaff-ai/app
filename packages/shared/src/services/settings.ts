@@ -1,5 +1,5 @@
 // The organisation's settings, as its main agent sees and changes them
-// (docs/plans/ongoing/agent-settings.md). Anything an owner can change in the
+// (docs/decisions/agent-settings.md). Anything an owner can change in the
 // app, the main agent can propose too, through the same service functions the
 // screens call: the engine runs a proposal only once an owner approves it, and
 // then with that owner's own session, so the database checks the change exactly

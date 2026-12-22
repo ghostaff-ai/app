@@ -1,5 +1,5 @@
 // A run that reaches its Claude subscription's limit carries on later, in another execution, from where it
-// stopped (apps/engine/src/runResume.ts; docs/plans/ongoing/multiple-ai-accounts.md, «A limit never stops a run»).
+// stopped (apps/engine/src/runResume.ts; docs/decisions/multiple-ai-accounts.md, «A limit never stops a run»).
 //
 // Before the run reports, root saves what the next execution needs, in one gzipped tar sent to the engine:
 // - Claude Code's session files (~/.claude/projects), redacted of every secret the run held, so the next

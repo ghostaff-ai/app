@@ -477,7 +477,7 @@ export interface PushData {
 
 // External parties: the people, companies and services an organisation works
 // with outside (supabase/migrations/20261126800000_external_parties.sql,
-// docs/plans/ongoing/external-parties.md). The record's `externos/` is the master.
+// docs/decisions/external-parties.md). The record's `externos/` is the master.
 
 export const EXTERNAL_KINDS = ['person', 'company', 'service'] as const;
 export type ExternalKind = (typeof EXTERNAL_KINDS)[number];

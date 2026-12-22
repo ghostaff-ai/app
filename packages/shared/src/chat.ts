@@ -274,7 +274,7 @@ export function audioLines(parts: MessagePart[]): string[] {
 }
 
 /**
- * A decision an agent asked for in its message (docs/plans/ready/decision-model.md,
+ * A decision an agent asked for in its message (docs/decisions/decision-model.md,
  * decision 5): the card shows the decision row, answered from there or from the deck.
  * The question is kept so the message reads even before the row loads.
  */

@@ -1,4 +1,4 @@
-// The organisation's plan (docs/plans/ongoing/roadmap.md): milestones that group tasks, in the app's
+// The organisation's plan (docs/decisions/roadmap.md): milestones that group tasks, in the app's
 // words. The record keeps them as files, `plan/hitos/<id>.yaml` and `plan/tareas/<id>.yaml`
 // (record/plan.ts reads and writes them); the database's `plan_milestones` and `plan_tasks` hold what
 // the app shows; a person's change goes through the engine, which commits it and projects it at once.

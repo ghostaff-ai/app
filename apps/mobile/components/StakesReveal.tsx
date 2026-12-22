@@ -3,7 +3,7 @@ import { Button } from '@/components/ui';
 import type { Choice } from '@/lib/deck';
 
 // A high-stakes decision hides the agent's pick until the person has chosen
-// (docs/plans/ready/decision-model.md, decision 3): your pick first, then the
+// (docs/decisions/decision-model.md, decision 3): your pick first, then the
 // agent's, then keep yours or switch. Only shown when the two differ.
 
 export function StakesReveal({

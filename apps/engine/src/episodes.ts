@@ -1,4 +1,4 @@
-// Escuchar (docs/plans/ongoing/escuchar.md, decision 5): an agent publishes an episode of one of its programmes.
+// Escuchar (docs/decisions/escuchar.md, decision 5): an agent publishes an episode of one of its programmes.
 // A runner agent leaves `<nombre>.episodio.json` in ~/outbox/ beside the episode's audios; when its run reports, the
 // audios it names become the episode instead of loose audios in its chat (runOutbox.ts). A chat agent publishes
 // audios already in its chat with publicar_episodio. Either way the same fields, checked here, and the database

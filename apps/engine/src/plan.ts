@@ -1,4 +1,4 @@
-// The organisation's plan (docs/plans/ongoing/roadmap.md, PR 1): its record's `plan/hitos/<id>.yaml` and
+// The organisation's plan (docs/decisions/roadmap.md, PR 1): its record's `plan/hitos/<id>.yaml` and
 // `plan/tareas/<id>.yaml` projected into `plan_milestones` and `plan_tasks` on every sync (projectPlan,
 // from syncOrg), and every change to them made here: a person's from the app (the routes in app.ts) and an
 // agent's (PR 3's tools). No agent pushes into `plan/` (recordHook.ts): each change is read, changed and

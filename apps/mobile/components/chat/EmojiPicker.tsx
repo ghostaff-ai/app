@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
-// Emoji, as WhatsApp's panel offers them (docs/plans/ready/chat-like-whatsapp.md,
+// Emoji, as WhatsApp's panel offers them (docs/plans/ongoing/chat-like-whatsapp.md,
 // phase 2): for the text box and for reacting with something other than the six
 // quick ones. A plain list in the app, no library: the phone draws them.
 

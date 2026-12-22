@@ -1,9 +1,9 @@
 // A teammate writes in the main agent's chat of the company named COMPANY, or
-// in its General with CHAT=general (docs/plans/ready/general-chat.md): makes
+// in its General with CHAT=general (docs/plans/ongoing/general-chat.md): makes
 // a member (MEMBER_NAME, a confirmed user of MEMBER_EMAIL) and writes TEXT as
 // them in that chat, straight into the local Supabase with its service-role
 // key. Two people in one chat without a second phone
-// (docs/plans/ongoing/group-chat-per-agent.md). Runs on the host, in Maestro's
+// (docs/decisions/group-chat-per-agent.md). Runs on the host, in Maestro's
 // JavaScript.
 const base = SUPABASE_URL || 'http://127.0.0.1:54321';
 const headers = { apikey: SERVICE_ROLE_KEY, Authorization: 'Bearer ' + SERVICE_ROLE_KEY, 'Content-Type': 'application/json' };

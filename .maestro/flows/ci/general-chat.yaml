@@ -1,7 +1,7 @@
 appId: ${APP_ID}
 name: Two people talk in General, the people's chat
 ---
-# General (docs/plans/ready/general-chat.md): every organisation has one chat
+# General (docs/plans/ongoing/general-chat.md): every organisation has one chat
 # where its people talk to each other. It shows first in Equipo once there are
 # two people. A teammate writes there (scripts/teammate-writes.js, as a second
 # phone would); the owner sees it in Equipo and in General and answers. Nobody

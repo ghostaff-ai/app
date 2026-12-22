@@ -39,7 +39,7 @@ import { useTabBarSpace, useTabScreenTop } from '@/lib/tabs';
 import { GHOSTS, type GhostId, isGhostId } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
 
-// Plan, the third tab (docs/plans/ongoing/roadmap.md, «The design» and «Pull request 2»; plan-tab-v2.md, «A — the
+// Plan, the third tab (docs/decisions/roadmap.md, «The design» and «Pull request 2»; plan-tab-v2.md, «A — the
 // board»): the company's months ahead and what is being done now. Two views, kept on the device. «Por estado»: on
 // top the strip of milestones, which is also the board's filter and ends with «Nuevo hito»; under it, when one is
 // picked, its line (when, how far, Dirección's word on it); then the three states as a segmented control (three

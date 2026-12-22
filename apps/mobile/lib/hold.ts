@@ -1,4 +1,4 @@
-// Holding the mic, as in WhatsApp (docs/plans/ready/chat-like-whatsapp.md,
+// Holding the mic, as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md,
 // decision 4): hold to record and let go to send; slide left to cancel; slide
 // up to lock and go on hands-free. A press shorter than a moment was a tap.
 

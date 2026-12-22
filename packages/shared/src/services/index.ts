@@ -1481,7 +1481,7 @@ export async function decideAction(
 }
 
 /**
- * «Deshacer» on a done settings card (docs/plans/ongoing/agent-settings.md): puts back what was there
+ * «Deshacer» on a done settings card (docs/decisions/agent-settings.md): puts back what was there
  * before, as whoever decided such a change. Refused with `changed_since` when someone has changed it
  * since; `failed` with the reason when the change back did not go through.
  */
