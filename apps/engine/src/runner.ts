@@ -52,6 +52,7 @@ import { EVENT_RUNS_PER_DAY, type EventWakeStore, eventsBrief, type WaitingEvent
 import type { CloudIdentity, GoogleAccess } from './cloudAccounts';
 import { type DueWait, WAIT, type WaitStore, wakeBrief } from './waits';
 import { type UnreadFiles, unreadLines } from './unreadFiles';
+import { askedIn, REQUEST_MESSAGES, type RunFile, runFiles, runFilesLine } from './runFiles';
 import { widgetLine } from './widgetCare';
 
 /** What an agent on our runner runs with (its row in `agents`). */
@@ -277,6 +278,8 @@ export interface RunSpec {
   browser: boolean;
   /** The runner serves Claude Code an Android phone, on a machine made for the run (emulators.ts). */
   emulator: boolean;
+  /** The files of the conversation that started it, for the runner to fetch into ~/adjuntos/ (runFiles.ts). */
+  files: { path: string; name: string }[];
 }
 
 /** One of the organisation's secrets for a run: Claude Code gets `value` as the variable `env`. */
@@ -1146,6 +1149,8 @@ export function composePrompt(p: {
   request: { text: string; from: string } | null;
   /** The routine that started it, instead of a person (agent-routines.md). */
   routine?: { title: string; instruction: string; from: string } | null;
+  /** The files of that conversation, which it has in ~/adjuntos/ (runFiles.ts). */
+  files?: readonly RunFile[];
   /** What the agent asked its own run to do from a chat (delegation.ts `trabajar_a_fondo`), besides the conversation in `request`. */
   brief?: { text: string } | null;
   /** Both its memories (memory.ts runMemoryLines), or none. */
@@ -1207,6 +1212,8 @@ export function composePrompt(p: {
   if (agent.browser) parts.push(HANDOFF_LINE);
   const unread = unreadLines(agent.slug, p.unread ?? null);
   if (unread) parts.push(unread);
+  const attached = p.request ? runFilesLine(p.files ?? []) : null;
+  if (attached) parts.push(attached);
   const widgets = p.unread && p.unread.widgets !== 'unread' ? widgetLine(p.unread.widgets, p.now) : null;
   if (widgets) parts.push(widgets);
   if (p.repos?.reached.length) {
@@ -1497,8 +1504,7 @@ async function runMemory(chat: ChatDeps, agent: RunnerAgent): Promise<string[]> 
 
 /** The conversation that started a run: the thread's messages before the run's own, and who asked. */
 function requestOf(messages: ChatMessage[], thread: ChatThreadHead, run: RunRecord): { text: string; from: string } {
-  const at = messages.findIndex((m) => m.id === run.messageId);
-  const before = at >= 0 ? messages.slice(0, at) : messages;
+  const before = askedIn(messages, run);
   const from = [...before].reverse().find((m) => m.authorKind === 'person' && m.authorUserId === run.requestedBy)?.authorName ?? 'Una persona';
   return { text: indication(thread, before), from };
 }
@@ -1542,9 +1548,14 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
   await runner.store.useConnection(run.id, account.id);
 
   let request: { text: string; from: string } | null = null;
+  let files: RunFile[] = [];
   if (run.origin === 'person' && run.threadId) {
     const thread = await chat.chat.thread(run.threadId);
-    if (thread) request = requestOf(await chat.chat.recentMessages(thread.id, 40), thread, run);
+    if (thread) {
+      const messages = await chat.chat.recentMessages(thread.id, REQUEST_MESSAGES);
+      request = requestOf(messages, thread, run);
+      files = runFiles(askedIn(messages, run), run.orgId);
+    }
   }
   const routine = run.origin === 'routine' && run.routineId ? await runner.store.routineAsk(run.routineId) : null;
   const brief = run.brief && (request || routine) ? { text: run.brief } : null;
@@ -1575,6 +1586,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       repo: record.repo,
       now: runner.now ? runner.now() : new Date(),
       request,
+      files,
       routine,
       brief,
       google: google && { ...google, own: agent.googleAccess === 'own' },
@@ -1607,6 +1619,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     accountTools: toolsLine !== null,
     browser: agent.browser,
     emulator: agent.emulator && !!runner.emulators,
+    files: files.map(({ path, name }) => ({ path, name })),
   };
 }
 

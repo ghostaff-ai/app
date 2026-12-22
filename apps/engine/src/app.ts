@@ -30,6 +30,7 @@ import { approveGuide, checkGuide, type GuideDeps, getGuide, guidedAccessUndo, g
 import { PHOTO_TOO_BIG } from './guideModel';
 import { mayStart, reportRun } from './jobs';
 import { runCheckDecisions, runGoogleToken, runRepoToken, runRecordToken, runSpec } from './runner';
+import { readRunFile } from './runFiles';
 import { renewEmulator, runEmulator } from './emulators';
 import { closeHandoff, type HandoffDeps, openHandoff, pollHandoff } from './handoffs';
 import { callRunTool, listRunTools, MAX_TOOL_CALL_BYTES } from './runTools';
@@ -373,6 +374,17 @@ export function createApp(deps: AppDeps) {
     const body = await c.req.json().catch(() => null);
     c.header('Cache-Control', 'no-store');
     return c.json(await runRecordToken(deps.chat.jobs, caller, c.req.param('id'), body));
+  });
+
+  // One file of the conversation that started the run (runFiles.ts), for our runner to leave in ~/adjuntos/.
+  app.post('/runs/:id/files', async (c) => {
+    const reports = deps.reports;
+    const token = bearer(c.req.header('Authorization'));
+    const caller = reports && token ? await reports.callerFromToken(token, reports.audience) : null;
+    if (!reports || !caller || !deps.chat.jobs?.runner) return c.json({ error: 'unauthorized' }, 401);
+    const body = await c.req.json().catch(() => null);
+    const bytes = await readRunFile(deps.chat, deps.chat.jobs, caller, c.req.param('id'), body);
+    return c.body(new Uint8Array(bytes), 200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' });
   });
 
   // Our runner asking, before its run ends, what is wrong with the decisions its agent wrote (runner.ts).
