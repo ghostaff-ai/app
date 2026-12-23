@@ -287,7 +287,7 @@ create trigger messages_tell_episode
 
 /**
  * The tick's: comments whose tagged agents still owe an answer after a minute, the oldest first; an answer a day late
- * is given up. Each is the comment that tagged them.
+ * is given up. Each is the comment that tagged them. One of an organisation that is closing starts nothing.
  */
 create function public.episode_comments_waiting()
 returns setof uuid
@@ -300,7 +300,7 @@ begin
   where state = 'working' and created_at < now() - interval '1 day';
   return query
     select c.answers from public.episode_comments c
-    where c.state = 'working' and c.created_at < now() - interval '1 minute'
+    where c.state = 'working' and c.created_at < now() - interval '1 minute' and public.organisation_open(c.org_id)
     group by c.answers
     order by min(c.created_at)
     limit 20;
