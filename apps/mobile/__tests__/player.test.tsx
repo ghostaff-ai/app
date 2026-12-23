@@ -1,7 +1,7 @@
 import type { EpisodeComment } from '@ghostaff/shared';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { type ReactElement, useEffect } from 'react';
-import { Text } from 'react-native';
+import { ScrollView, Text } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AudioClip } from '@/components/chat/AudioClip';
 import { NowPlayingBand, NowPlayingTop, openFullPlayer } from '@/components/player/NowPlaying';
@@ -82,7 +82,9 @@ jest.mock('@/lib/avatars', () => ({
 const mockSave = jest.fn(async (..._: unknown[]) => ({ positionMs: 0, heard: false, lang: null }));
 const mockDecision = jest.fn(async (..._: unknown[]) => ({ id: 'd1', question: '¿Qué hacemos con los torneos con premio?' }));
 let mockComments: EpisodeComment[] = [];
+const mockList = jest.fn(async (): Promise<EpisodeComment[]> => mockComments);
 let mockLive: ((c: EpisodeComment) => void) | null = null;
+let mockBack: (() => void) | null = null;
 const mockAdd = jest.fn(async (..._: unknown[]): Promise<EpisodeComment[]> => []);
 const mockRemove = jest.fn(async (..._: unknown[]) => {});
 const mockAsk = jest.fn(async (..._: unknown[]) => ({ replied: true }));
@@ -90,9 +92,10 @@ jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices({
     saveEpisodeProgress: (...a: unknown[]) => mockSave(...a),
     episodeDecision: (...a: unknown[]) => mockDecision(...a),
-    listEpisodeComments: async () => mockComments,
-    subscribeToEpisodeComments: (_: unknown, _id: string, on: (c: EpisodeComment) => void) => {
+    listEpisodeComments: () => mockList(),
+    subscribeToEpisodeComments: (_: unknown, _id: string, on: (c: EpisodeComment) => void, back: () => void) => {
       mockLive = on;
+      mockBack = back;
       return () => {
         mockLive = null;
       };
@@ -510,17 +513,87 @@ describe('the bar on top', () => {
       for (const no of ['Ana', 'Dani', 'Legal']) expect(screen.queryByLabelText(`Mencionar a ${no}`)).toBeNull();
     });
 
-    it('gives back what was written when it can’t be kept, and says so', async () => {
+    it('keeps one that can’t be sent, says why and sends it again, with another being written meanwhile', async () => {
       await openWith([]);
-      mockAdd.mockRejectedValueOnce(new Error('no'));
+      let refuse: (e: Error) => void = () => {};
+      mockAdd.mockImplementationOnce(() => new Promise((_, no) => (refuse = no)));
       await write('Hola');
       await fireEvent.press(screen.getByTestId('comment-moment'));
       await fireEvent.press(screen.getByTestId('comment-send'));
-      await settle();
-      expect(mockAdd.mock.calls[0]![1]).toMatchObject({ atMs: null, lang: null });
-      expect(screen.getByTestId('comment-input').props.value).toBe('Hola');
+      expect(screen.getByText('Enviando…')).toBeTruthy();
+      await write('Otra');
+      await act(async () => refuse(new Error('no')));
+      const first = mockAdd.mock.calls[0]![1] as { id: string };
+      expect(first).toMatchObject({ atMs: null, lang: null });
+      expect(screen.getByText('Hola')).toBeTruthy();
       expect(screen.getByText(/No se ha enviado/)).toBeTruthy();
-      expect(screen.getByLabelText('Ir a los comentarios')).toBeTruthy();
+      expect(screen.getByTestId('comment-input').props.value).toBe('Otra');
+      mockAdd.mockImplementationOnce(async () => [comment(first.id, { authorId: 'u-ana', authorName: 'Ana', body: 'Hola' })]);
+      await fireEvent.press(screen.getByLabelText('Volver a enviar el comentario'));
+      await settle();
+      expect(mockAdd.mock.calls[1]![1]).toEqual(first);
+      expect(screen.queryByText(/No se ha enviado/)).toBeNull();
+      expect(screen.getAllByText('Hola')).toHaveLength(1);
+    });
+
+    it('one not sent can be let go', async () => {
+      await openWith([]);
+      mockAdd.mockRejectedValueOnce(new Error('no'));
+      await write('Hola');
+      await fireEvent.press(screen.getByTestId('comment-send'));
+      await settle();
+      await fireEvent.press(screen.getByLabelText('Borrar el comentario sin enviar'));
+      expect(screen.queryByText('Hola')).toBeNull();
+      expect(mockRemove).not.toHaveBeenCalled();
+    });
+
+    it('keeps what came while the list was being read', async () => {
+      let read: (c: EpisodeComment[]) => void = () => {};
+      await openWith([comment('c1')]);
+      mockList.mockImplementationOnce(() => new Promise((r) => (read = r)));
+      await act(async () => mockBack!());
+      await act(async () => mockLive!(comment('c2')));
+      await act(async () => read([comment('c1')]));
+      expect(screen.getByText('Dice c2')).toBeTruthy();
+    });
+
+    it('scrolls to the comment of a push tapped with it drawn already', async () => {
+      await openWith([comment('c1'), comment('c2')]);
+      await fireEvent(screen.getByTestId('thread-c2'), 'layout', { nativeEvent: { layout: { x: 0, y: 700, width: 300, height: 80 } } });
+      const to = ScrollView.prototype.scrollTo as jest.Mock;
+      expect(to).not.toHaveBeenCalled();
+      await act(async () => openFullPlayer('c2'));
+      await act(async () => new Promise((r) => setTimeout(r, 80)));
+      expect(to).toHaveBeenLastCalledWith(expect.objectContaining({ y: 688 }));
+    });
+
+    it('goes to the comment just written', async () => {
+      await openWith([]);
+      mockAdd.mockImplementationOnce(() => new Promise(() => {}));
+      await write('Hola');
+      await fireEvent.press(screen.getByTestId('comment-send'));
+      const { id } = mockAdd.mock.calls[0]![1] as { id: string };
+      await fireEvent(screen.getByTestId(`thread-${id}`), 'layout', { nativeEvent: { layout: { x: 0, y: 400, width: 300, height: 80 } } });
+      await act(async () => new Promise((r) => setTimeout(r, 80)));
+      expect(ScrollView.prototype.scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ y: 388 }));
+    });
+
+    it('shrinks the controls to a strip past them, and starts at the top when opened again', async () => {
+      await openWith([]);
+      expect(screen.queryByLabelText('Volver arriba')).toBeNull();
+      const scroll = screen.getByTestId('full-player-scroll');
+      await fireEvent(screen.getByTestId('player-controls'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 350, height: 600 } } });
+      await fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { y: 700 } } });
+      expect(screen.getByLabelText('Volver arriba')).toBeTruthy();
+      expect(screen.queryByLabelText('Bajar el reproductor')).toBeNull();
+      await fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { y: 0 } } });
+      expect(screen.queryByLabelText('Volver arriba')).toBeNull();
+      await fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { y: 700 } } });
+      await act(async () => player.close());
+      await act(async () => player.play(episode()));
+      await act(async () => openFullPlayer());
+      await settle();
+      expect(screen.getByLabelText('Bajar el reproductor')).toBeTruthy();
     });
 
     it('answers under the comment, without a minute', async () => {
@@ -556,6 +629,22 @@ describe('the bar on top', () => {
       await settle();
       expect(mockPlayer.seekTo).toHaveBeenCalledWith(501);
       expect(mockPlayer.play).toHaveBeenCalled();
+    });
+
+    it('cued over another audio it goes by its own place and length, not that one’s', async () => {
+      mockComments = [];
+      await mount();
+      await act(async () => player.play({ path: 'o1/t/nota.m4a', title: 'Nota de voz', subtitle: 'Ana', coverColour: '#4B3FC7', durationMs: null }));
+      await act(async () => mockPlayer.set({ currentTime: 42, duration: 180 }));
+      await act(async () => player.cue({ ...episode(), durationMs: 1_320_000 }));
+      await act(async () => openFullPlayer('c1'));
+      await settle();
+      expect(mockPlayer.setActiveForLockScreen).toHaveBeenLastCalledWith(false);
+      expect(screen.getByLabelText('Posición').props.accessibilityValue).toEqual({ text: '0:00 de 22:00' });
+      await act(async () => player.jump(720));
+      await settle();
+      expect(mockPlayer.uri).toBe('https://storage.test/o1/t/es.mp3');
+      expect(mockPlayer.seekTo).toHaveBeenLastCalledWith(720);
     });
   });
 

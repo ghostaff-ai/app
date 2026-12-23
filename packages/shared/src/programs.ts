@@ -127,16 +127,17 @@ export interface CommentThread {
 
 /**
  * An episode's comments as they are read: by the moment they are about, those about none at the end, and under each
- * its answers in the order they came. One its author deleted stays only while it has answers.
+ * its answers in the order they came. One its author deleted stays only while it has answers. `momentOf`: its moment in
+ * the language playing (momentIn), as each has its own times.
  */
-export function commentThreads(comments: EpisodeComment[]): CommentThread[] {
+export function commentThreads(comments: EpisodeComment[], momentOf: (c: EpisodeComment) => number | null = (c) => c.atMs): CommentThread[] {
   const byTime = (a: EpisodeComment, b: EpisodeComment) => Date.parse(a.createdAt) - Date.parse(b.createdAt);
   const answersOf = (id: string) => comments.filter((c) => c.parentId === id && !c.deletedAt).sort(byTime);
   return comments
     .filter((c) => !c.parentId)
     .map((comment) => ({ comment, answers: answersOf(comment.id) }))
     .filter((t) => !t.comment.deletedAt || t.answers.length > 0)
-    .sort((a, b) => (a.comment.atMs ?? Infinity) - (b.comment.atMs ?? Infinity) || byTime(a.comment, b.comment));
+    .sort((a, b) => (momentOf(a.comment) ?? Infinity) - (momentOf(b.comment) ?? Infinity) || byTime(a.comment, b.comment));
 }
 
 /** How many comments people read: an agent's answer counts, a deleted one doesn't. */

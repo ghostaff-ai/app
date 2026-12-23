@@ -148,8 +148,14 @@ describe.skipIf(!url || !key)('Escuchar, on Postgres', () => {
     expect(kept.map((c) => [c.authorKind, c.state, c.parentId])).toEqual([['person', 'done', first], ['agent', 'working', first]]);
 
     const read = (await comments.comment(id))!;
-    expect(read).toMatchObject({ authorId: userId, authorName: 'Ana', atMs: null, episode: { program: expect.stringContaining('La Mesa'), title: 'Comentada' }, thread: [{ authorName: 'Ana', body: 'Vaya' }], waiting: [{ agentId, passed: false }] });
+    expect(read).toMatchObject({ authorId: userId, authorName: 'Ana', atMs: 1500, episode: { program: expect.stringContaining('La Mesa'), title: 'Comentada', sections: [{ name: 'La mesa' }] }, thread: [{ authorName: 'Ana', person: true, body: 'Vaya' }], waiting: [{ agentId, passed: false }] });
     expect((await comments.comment(first))!.episode.sections).toEqual([{ name: 'La mesa', topic: null, startMs: 0 }]);
+    // A long thread keeps the comment it hangs from, before its latest answers.
+    for (let i = 0; i < 13; i++) await addEpisodeComment(person, { id: randomUUID(), episodeId, body: `r${i}`, atMs: null, lang: null, parentId: first });
+    const last = randomUUID();
+    await addEpisodeComment(person, { id: last, episodeId, body: '@Productor', atMs: null, lang: null, parentId: first });
+    const long = (await comments.comment(last))!.thread.map((t) => t.body);
+    expect([long[0], long.at(-1), long.length]).toEqual(['Vaya', 'r12', 13]);
     expect(await comments.pass(read.waiting[0]!.id, commentParts(read))).toEqual(expect.any(String));
     expect(await comments.pass(read.waiting[0]!.id, commentParts(read))).toBeNull();
     expect((await comments.comment(id))!.waiting[0]!.passed).toBe(true);
@@ -157,7 +163,7 @@ describe.skipIf(!url || !key)('Escuchar, on Postgres', () => {
 
     await deleteEpisodeComment(person, first);
     const all = await listEpisodeComments(person, episodeId);
-    expect(all).toHaveLength(3);
+    expect(all).toHaveLength(18);
     expect(all.find((c) => c.id === first)).toMatchObject({ body: '', atMs: null, deletedAt: expect.any(String) });
   });
 });

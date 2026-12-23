@@ -8,6 +8,7 @@ import type { EpisodeSection, ForwardPart, MessagePart, SaidBeforePart } from '@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { answerWaiting, type ChatDeps } from './chat';
 import { Refusal } from './connections';
+import { linksIn } from './links';
 import { log, nameOnly } from './log';
 import { READ_TOOL } from './recordTools';
 
@@ -20,6 +21,7 @@ export interface TaggedComment {
   authorName: string;
   body: string;
   createdAt: string;
+  /** The moment it is about; an answer's, the one of the comment it hangs from. */
   atMs: number | null;
   episode: {
     program: string;
@@ -32,7 +34,7 @@ export interface TaggedComment {
     sections: EpisodeSection[];
   };
   /** The comment it hangs from and what was answered before it, oldest first. */
-  thread: { authorName: string; body: string }[];
+  thread: { authorName: string; person: boolean; body: string }[];
   /** The answers its tagged agents still owe. */
   waiting: { id: string; agentId: string; passed: boolean }[];
 }
@@ -59,7 +61,9 @@ export function commentParts(c: TaggedComment): MessagePart[] {
     c.atMs === null ? '' : `El comentario es sobre el minuto ${clockOf(c.atMs)}${section ? `, en la sección «${section.name}»${section.topic ? ` (${section.topic})` : ''}` : ''}.`,
     ...c.thread.map((t) => `${t.authorName}: ${t.body}`),
   ];
-  const said: SaidBeforePart = { type: 'said_before', where: 'episode', from: `los comentarios de ${name}`, text: lines.filter(Boolean).join('\n') };
+  // What people linked in the thread it may open; an agent's answer may repeat what a page told it (links.ts).
+  const links = linksIn(c.thread.filter((t) => t.person).map((t) => t.body));
+  const said: SaidBeforePart = { type: 'said_before', where: 'episode', from: `los comentarios de ${name}`, text: lines.filter(Boolean).join('\n'), ...(links.length ? { links } : {}) };
   const forward: ForwardPart = { type: 'forward', messageId: c.id, authorName: c.authorName, kind: 'text', text: c.body, from: `los comentarios de ${name}`, at: c.createdAt };
   return [said, forward];
 }
@@ -111,6 +115,7 @@ interface CommentRow {
   id: string;
   org_id: string;
   episode_id: string;
+  author_kind: 'person' | 'agent';
   author_user: string | null;
   author_name: string;
   body: string;
@@ -122,24 +127,26 @@ interface CommentRow {
 }
 
 export function supabaseEpisodeCommentStore(admin: SupabaseClient): EpisodeCommentStore {
-  const COLUMNS = 'id, org_id, episode_id, author_user, author_name, body, at_ms, lang, parent_id, created_at, deleted_at';
+  const COLUMNS = 'id, org_id, episode_id, author_kind, author_user, author_name, body, at_ms, lang, parent_id, created_at, deleted_at';
   return {
     async comment(id) {
       const { data: c, error } = await admin.from('episode_comments').select(COLUMNS).eq('id', id).eq('author_kind', 'person').maybeSingle<CommentRow>();
       if (error) throw error;
       if (!c) return null;
-      const [episode, waiting, thread] = await Promise.all([
+      const [episode, waiting, root, answers] = await Promise.all([
         admin
           .from('episodes')
           .select('number, title, summary, published_on, script_path, audios, programs(name)')
           .eq('id', c.episode_id)
           .single<{ number: number; title: string; summary: string; published_on: string; script_path: string | null; audios: { lang: string; sections?: EpisodeSection[] }[]; programs: { name: string } }>(),
         admin.from('episode_comments').select('id, author_agent, passed').eq('answers', id).eq('state', 'working').returns<{ id: string; author_agent: string | null; passed: string | null }[]>(),
+        // Read apart from the answers, so that a long thread doesn't lose what it is about.
+        c.parent_id ? admin.from('episode_comments').select(COLUMNS).eq('id', c.parent_id).maybeSingle<CommentRow>() : Promise.resolve({ data: null, error: null }),
         c.parent_id
           ? admin
               .from('episode_comments')
               .select(COLUMNS)
-              .or(`id.eq.${c.parent_id},parent_id.eq.${c.parent_id}`)
+              .eq('parent_id', c.parent_id)
               .eq('state', 'done')
               .is('deleted_at', null)
               .lt('created_at', c.created_at)
@@ -148,8 +155,10 @@ export function supabaseEpisodeCommentStore(admin: SupabaseClient): EpisodeComme
               .returns<CommentRow[]>()
           : Promise.resolve({ data: [] as CommentRow[], error: null }),
       ]);
-      for (const r of [episode, waiting, thread]) if (r.error) throw r.error;
+      for (const r of [episode, waiting, root, answers]) if (r.error) throw r.error;
       const e = episode.data!;
+      const about = root.data ?? c;
+      const thread = [...(root.data && !root.data.deleted_at ? [root.data] : []), ...(answers.data ?? []).reverse()];
       return {
         id: c.id,
         orgId: c.org_id,
@@ -157,7 +166,7 @@ export function supabaseEpisodeCommentStore(admin: SupabaseClient): EpisodeComme
         authorName: c.author_name,
         body: c.body,
         createdAt: c.created_at,
-        atMs: c.at_ms,
+        atMs: about.at_ms,
         episode: {
           program: e.programs.name,
           number: e.number,
@@ -165,9 +174,9 @@ export function supabaseEpisodeCommentStore(admin: SupabaseClient): EpisodeComme
           summary: e.summary,
           publishedOn: e.published_on,
           scriptPath: e.script_path,
-          sections: e.audios.find((a) => a.lang === c.lang)?.sections ?? [],
+          sections: e.audios.find((a) => a.lang === about.lang)?.sections ?? [],
         },
-        thread: (thread.data ?? []).reverse().map((t) => ({ authorName: t.author_name, body: t.body })),
+        thread: thread.map((t) => ({ authorName: t.author_name, person: t.author_kind === 'person', body: t.body })),
         waiting: (waiting.data ?? []).flatMap((w) => (w.author_agent ? [{ id: w.id, agentId: w.author_agent, passed: w.passed !== null }] : [])),
       };
     },

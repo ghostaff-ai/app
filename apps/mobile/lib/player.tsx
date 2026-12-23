@@ -165,15 +165,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const loaded = useRef<string | null>(null);
   /** Where it is going: shown, and not kept, until the player has got there. */
   const pendingAt = useRef<number | null>(null);
-  const now = useRef({ time: 0, duration: 0 });
-  now.current = { time: status.currentTime, duration: status.duration > 0 ? status.duration : (track.current?.durationMs ?? 0) / 1000 };
+  /** Where the track is and how long: the audio's own word only once it is this track's, not the one it had before. */
+  const now = useRef(() => ({ time: 0, duration: 0, playing: false }));
+  now.current = () => {
+    const length = (track.current?.durationMs ?? 0) / 1000;
+    if (loaded.current !== track.current?.path) return { time: 0, duration: length, playing: false };
+    return { time: status.currentTime, duration: status.duration > 0 ? status.duration : length, playing: status.playing };
+  };
 
   /** Keeps where `t` is: on the phone for a chat's audio, in the database for an episode. */
   const keep = useRef((_heard = false) => {});
   keep.current = (heardNow = false) => {
     const t = track.current;
     if (!t || loaded.current !== t.path || pendingAt.current !== null) return;
-    const { time, duration } = now.current;
+    const { time, duration } = now.current();
     const atEnd = heardNow || (duration > 0 && time >= duration - 0.5);
     if (t.episode) {
       const { id, lang } = t.episode;
@@ -189,9 +194,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const publish = useRef(() => {});
   publish.current = () => {
     const pending = pendingAt.current;
-    const { time, duration } = now.current;
+    const { time, duration, playing } = now.current();
     set({
-      playing: status.playing,
+      playing,
       at: pending ?? Math.min(time, duration || time),
       duration,
     });
@@ -287,6 +292,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (current && (current.path === next.path || (next.episode && current.episode?.id === next.episode.id))) return;
         keep.current();
         audio.pause();
+        // Or play on the lock screen would go on with the one before.
+        audio.setActiveForLockScreen(false);
         track.current = next;
         loaded.current = null;
         const startAt = next.episode?.startAt ?? 0;
@@ -295,7 +302,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       },
       pause: () => audio.pause(),
       seek(seconds) {
-        const { duration } = now.current;
+        const { duration } = now.current();
         const to = Math.max(0, duration > 0 ? Math.min(seconds, duration) : seconds);
         if (loaded.current !== track.current?.path) {
           pendingAt.current = to;

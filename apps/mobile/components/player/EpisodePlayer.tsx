@@ -1,7 +1,8 @@
-import { type CommentThread, commentCount, commentThreads, describeError, type EpisodeComment, momentIn, sectionAt, wholeMinutes } from '@ghostaff/shared';
+import { type CommentThread, commentCount, commentThreads, type EpisodeComment, momentIn, sectionAt, wholeMinutes } from '@ghostaff/shared';
 import { router } from 'expo-router';
-import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, type LayoutChangeEvent, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { setStatusBarStyle, StatusBar } from 'expo-status-bar';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Image, type LayoutChangeEvent, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Avatar } from '@/components/chat/Avatar';
@@ -56,6 +57,9 @@ function Backdrop({ path, colour }: { path?: string | null; colour: string }) {
     </View>
   );
 }
+
+/** Faded out, a browser's Tab must not reach it either (a phone goes by aria-hidden alone, and fades). */
+const outOfReach = (hidden: boolean) => (Platform.OS === 'web' ? ({ display: hidden ? 'none' : 'flex' } as const) : null);
 
 /** The strip's line under the title: «Episodio 7 · quedan 6 min». */
 function Left({ number }: { number: number }) {
@@ -144,18 +148,20 @@ export function EpisodePlayer({ open, track, episode: ep, comment, onClose }: { 
   const { levels } = useMyLevels(orgId);
   const myName = members.find((m) => m.userId === me)?.displayName ?? '';
   const author = useMemo(() => (me ? { id: me, name: myName } : null), [me, myName]);
-  const { comments, loading, error, reload, add, remove } = useEpisodeComments(ep.id, open, author);
-  const threads = useMemo(() => commentThreads(comments), [comments]);
-  const count = commentCount(comments);
+  const { comments, sending, loading, error, reload, add, resend, remove } = useEpisodeComments(ep.id, open, author);
 
   // A comment's moment in the language playing: each audio has its own times.
-  const audioOf = (lang: string | null) => ep.audios.find((a) => a.lang === lang);
-  const here = audioOf(ep.lang)!;
-  const momentOf = (c: EpisodeComment): number | null => {
-    if (c.atMs === null) return null;
-    const from = audioOf(c.lang);
-    return from ? momentIn(from, here, c.atMs) : c.atMs;
-  };
+  const { audios, lang } = ep;
+  const momentOf = useCallback(
+    (c: EpisodeComment): number | null => {
+      if (c.atMs === null) return null;
+      const from = audios.find((a) => a.lang === c.lang);
+      return from ? momentIn(from, audios.find((a) => a.lang === lang)!, c.atMs) : c.atMs;
+    },
+    [audios, lang],
+  );
+  const threads = useMemo(() => commentThreads(comments, momentOf), [comments, momentOf]);
+  const count = commentCount(comments);
   const marks = threads.flatMap(({ comment: c }) => {
     const ms = momentOf(c);
     return ms === null || !c.authorId ? [] : [{ id: c.id, seconds: ms / 1000, author: { id: c.authorId, name: c.authorName } }];
@@ -177,26 +183,41 @@ export function EpisodePlayer({ open, track, episode: ep, comment, onClose }: { 
   // Opened from a push: at its comment, once it is drawn.
   const shown = useRef<string | null>(null);
   const root = comment ? (comments.find((c) => c.id === comment)?.parentId ?? comment) : null;
+  const toShown = () => {
+    if (!open || !root || !placed.has(root) || shown.current === comment) return;
+    shown.current = comment;
+    // After this frame, when the scroll knows how tall it is.
+    setTimeout(() => toComments(placed.get(root)), 60);
+  };
+  // One just written goes where its minute puts it, which may be out of sight: the scroll goes to it, once.
+  const written = useRef<string | null>(null);
   const place = (id: string, at: number) => {
     placed.set(id, at);
-    if (open && id === root && shown.current !== comment) {
-      shown.current = comment;
-      // After this frame, when the scroll knows how tall it is.
-      setTimeout(() => toComments(placed.get(id)), 60);
-    }
+    toShown();
+    if (id !== written.current) return;
+    written.current = null;
+    setTimeout(() => toComments(placed.get(id)), 60);
   };
+  // Its push tapped with the comment drawn already, nothing is placed again.
+  useEffect(toShown, [open, comment, root]);
+  // Down, what it drew is gone: it opens again at the top.
+  useEffect(() => {
+    if (open) return;
+    placed.clear();
+    shown.current = null;
+    setPast(false);
+    setAnswering(null);
+  }, [open, placed]);
 
   const [answering, setAnswering] = useState<Answering | null>(null);
   const write = (thread?: CommentThread, to?: EpisodeComment) => {
     const { at } = nowPlaying.current;
     setAnswering(to && thread ? { parentId: thread.comment.id, to: to.authorName, atMs: null } : { parentId: null, to: null, atMs: Math.floor(at) * 1000 });
   };
-  // In the list at once; one that can't be kept comes back to its box, unless another is being written.
   const send = (a: Answering, body: string) => {
     setAnswering(null);
-    add({ body, atMs: a.atMs, lang: a.atMs === null ? null : ep.lang, parentId: a.parentId }).catch((e: unknown) =>
-      setAnswering((now) => now ?? { ...a, draft: body, error: `No se ha enviado. ${describeError(e).text}` }),
-    );
+    const id = add({ body, atMs: a.atMs, lang: a.atMs === null ? null : ep.lang, parentId: a.parentId });
+    if (!a.parentId) written.current = id;
   };
   const at = usePlayer((s) => Math.floor(s.at));
   const nowPlaying = useRef({ at });
@@ -225,7 +246,10 @@ export function EpisodePlayer({ open, track, episode: ep, comment, onClose }: { 
   const cover = Math.round(Math.min(width - 64, height * 0.42, 420));
 
   return (
-    <Modal visible={open} transparent animationType="none" onRequestClose={answering ? () => setAnswering(null) : dismiss} statusBarTranslucent navigationBarTranslucent>
+    // The clock is light on the player, dark whatever the phone's setting. Android's modal is a window of its own,
+    // which takes the colour only once it is up: said again then.
+    <Modal visible={open} onShow={() => setStatusBarStyle('light')} transparent animationType="none" onRequestClose={answering ? () => setAnswering(null) : dismiss} statusBarTranslucent navigationBarTranslucent>
+      <StatusBar style="light" />
       <ModalTouch>
         <Animated.View accessibilityViewIsModal testID="full-player" style={{ flex: 1, transform: [{ translateY: y }] }}>
           <FocusTheme>
@@ -241,7 +265,7 @@ export function EpisodePlayer({ open, track, episode: ep, comment, onClose }: { 
                   onScroll={(e) => setPast(e.nativeEvent.contentOffset.y > controlsEnd.current)}
                   contentContainerStyle={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: 20, paddingBottom: insets.bottom + 24, gap: 14 }}
                 >
-                  <View onLayout={(e: LayoutChangeEvent) => (controlsEnd.current = e.nativeEvent.layout.height - 40)}>
+                  <View testID="player-controls" onLayout={(e: LayoutChangeEvent) => (controlsEnd.current = e.nativeEvent.layout.height - 40)}>
                     <View style={{ alignSelf: 'center', marginTop: 8, borderRadius: Math.round(cover * 0.06), boxShadow: '0 12px 40px rgba(0,0,0,0.45)' }}>
                       <Cover path={track.coverPath} colour={track.coverColour} size={cover} />
                     </View>
@@ -290,6 +314,8 @@ export function EpisodePlayer({ open, track, episode: ep, comment, onClose }: { 
                       ghosts={ghosts}
                       marked={comment}
                       momentOf={momentOf}
+                      sending={sending}
+                      onResend={resend}
                       at={at}
                       onWrite={() => write()}
                       onAnswer={write}
@@ -302,9 +328,8 @@ export function EpisodePlayer({ open, track, episode: ep, comment, onClose }: { 
                 <View {...drag} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: top, overflow: 'hidden' }}>
                   <Animated.View
                     pointerEvents={past ? 'none' : 'auto'}
-                    accessibilityElementsHidden={past}
-                    importantForAccessibility={past ? 'no-hide-descendants' : 'auto'}
-                    style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: BAR, opacity: strip.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}
+                    aria-hidden={past}
+                    style={{ ...outOfReach(past), position: 'absolute', left: 0, right: 0, bottom: 0, height: BAR, opacity: strip.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}
                     className="flex-row items-center justify-between px-3"
                   >
                     <Pressable testID="full-player-handle" accessibilityRole="button" accessibilityLabel="Bajar el reproductor" onPress={dismiss} className="h-11 w-11 items-center justify-center active:opacity-70">
@@ -318,9 +343,8 @@ export function EpisodePlayer({ open, track, episode: ep, comment, onClose }: { 
                   <Animated.View
                     testID="player-strip"
                     pointerEvents={past ? 'auto' : 'none'}
-                    accessibilityElementsHidden={!past}
-                    importantForAccessibility={past ? 'auto' : 'no-hide-descendants'}
-                    style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, paddingTop: insets.top, opacity: strip }}
+                    aria-hidden={!past}
+                    style={{ ...outOfReach(!past), position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, paddingTop: insets.top, opacity: strip }}
                   >
                     <Backdrop path={track.coverPath} colour={track.coverColour} />
                     <View style={{ flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: 20 }}>

@@ -23,9 +23,6 @@ export interface Answering {
   parentId: string | null;
   to: string | null;
   atMs: number | null;
-  /** One that couldn't be kept, given back to its box, and why. */
-  draft?: string;
-  error?: string;
 }
 
 export interface Tag {
@@ -68,7 +65,9 @@ function CommentRow({
   ghost,
   marked,
   moment,
+  sending,
   onAnswer,
+  onResend,
   onDelete,
 }: {
   comment: EpisodeComment;
@@ -78,7 +77,10 @@ function CommentRow({
   ghost: GhostId | null;
   marked: boolean;
   moment: number | null;
+  /** Not stored yet: why it couldn't be, or null while it is on its way; undefined once it is. */
+  sending: string | null | undefined;
   onAnswer: () => void;
+  onResend: () => void;
   onDelete: () => void;
 }) {
   const [asking, setAsking] = useState(false);
@@ -113,7 +115,19 @@ function CommentRow({
             ))}
           </Text>
         )}
-        {c.state === 'working' ? null : asking ? (
+        {c.state === 'working' ? null : sending === null ? (
+          <Text className="mt-1" style={{ color: SOFT, fontSize: 13, lineHeight: 18 }}>
+            Enviando…
+          </Text>
+        ) : sending !== undefined ? (
+          <View className="mt-1" style={{ gap: 4 }}>
+            <Text accessibilityLiveRegion="polite" style={{ color: P.no, fontSize: 13, lineHeight: 18 }}>{`No se ha enviado. ${sending}`}</Text>
+            <View className="flex-row items-center gap-5">
+              <Quiet label="Reintentar" spoken="Volver a enviar el comentario" onPress={onResend} />
+              <Quiet label="Borrar" spoken="Borrar el comentario sin enviar" onPress={onDelete} />
+            </View>
+          </View>
+        ) : asking ? (
           <View className="mt-1 flex-row items-center gap-5">
             <Text style={{ color: P.ink, fontSize: 13 }}>¿Borrar el comentario?</Text>
             <Quiet label="Cancelar" spoken="Cancelar" onPress={() => setAsking(false)} />
@@ -141,9 +155,11 @@ export function Comments({
   ghosts,
   marked,
   momentOf,
+  sending,
   at,
   onWrite,
   onAnswer,
+  onResend,
   onDelete,
   onPlaced,
 }: {
@@ -158,10 +174,12 @@ export function Comments({
   /** The comment a push opened. */
   marked: string | null;
   momentOf: (c: EpisodeComment) => number | null;
+  sending: ReadonlyMap<string, string | null>;
   /** Where the episode is, in seconds: the minute a new comment keeps. */
   at: number;
   onWrite: () => void;
   onAnswer: (thread: CommentThread, to: EpisodeComment) => void;
+  onResend: (id: string) => void;
   onDelete: (id: string) => void;
   onPlaced: (id: string, y: number) => void;
 }) {
@@ -175,7 +193,9 @@ export function Comments({
       ghost={c.authorId ? (ghosts[c.authorId] ?? null) : null}
       marked={c.id === marked}
       moment={momentOf(c)}
+      sending={sending.get(c.id)}
       onAnswer={() => onAnswer(t, c)}
+      onResend={() => onResend(c.id)}
       onDelete={() => onDelete(c.id)}
     />
   );
@@ -207,7 +227,7 @@ export function Comments({
       ) : null}
       {loading && !threads.length ? <ActivityIndicator color={SOFT} /> : null}
       {threads.map((t) => (
-        <View key={t.comment.id} onLayout={(e: LayoutChangeEvent) => onPlaced(t.comment.id, e.nativeEvent.layout.y)} style={{ gap: 8, paddingBottom: 14 }}>
+        <View key={t.comment.id} testID={`thread-${t.comment.id}`} onLayout={(e: LayoutChangeEvent) => onPlaced(t.comment.id, e.nativeEvent.layout.y)} style={{ gap: 8, paddingBottom: 14 }}>
           {row(t, t.comment, false)}
           {t.answers.length ? <View style={{ gap: 8, paddingLeft: 42 }}>{t.answers.map((a) => row(t, a, true))}</View> : null}
         </View>
@@ -220,7 +240,7 @@ export function Comments({
 export function CommentBox({ answering, tags, onSend, onClose, onDropMoment }: { answering: Answering; tags: Tag[]; onSend: (body: string) => void; onClose: () => void; onDropMoment: () => void }) {
   const insets = useSafeAreaInsets();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  const [text, setText] = useState(answering.draft ?? '');
+  const [text, setText] = useState('');
   // Answering someone else keeps what was typed and the keyboard up.
   useEffect(() => {
     const t = setTimeout(() => input.current?.focus(), 50);
@@ -251,11 +271,6 @@ export function CommentBox({ answering, tags, onSend, onClose, onDropMoment }: {
             </Pressable>
           ))}
         </View>
-      ) : null}
-      {answering.error ? (
-        <Text accessibilityLiveRegion="polite" style={{ color: P.no, fontSize: 13, marginBottom: 6 }}>
-          {answering.error}
-        </Text>
       ) : null}
       <View className="flex-row items-end gap-2">
         <View className="min-h-11 flex-1 flex-row items-center rounded-[22px] pl-4 pr-1" style={{ backgroundColor: P.sunk }}>

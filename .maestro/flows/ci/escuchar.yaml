@@ -79,13 +79,11 @@ name: An owner plays a programme's episode in the full player, and it goes on pl
     visible: "Me gusta ${output.run}"
     timeout: 20000
 - assertVisible: "Ir al [5-9]:[0-5][0-9]"
-- assertNotVisible: ".*No se ha enviado.*"
-# Back up through the strip its controls became, and down.
-- tapOn: "Volver arriba"
+# Only one that is stored can be answered.
 - extendedWaitUntil:
-    visible:
-      id: "full-player-handle"
+    visible: "Responder a .*"
     timeout: 20000
+# And down. (An episode this short never scrolls past its controls; the strip they become is in player.test.tsx.)
 - tapOn:
     id: "full-player-handle"
 - extendedWaitUntil:

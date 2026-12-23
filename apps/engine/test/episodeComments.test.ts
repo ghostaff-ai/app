@@ -4,6 +4,7 @@ import type { ChatDeps } from '../src/chat';
 import { bodyOf } from '../src/context';
 import { answerEpisodeComment, answerOverdueComments, commentParts, type EpisodeCommentStore, type TaggedComment } from '../src/episodeComments';
 import { shortLineFor } from '../src/generalMentions';
+import { givenIn } from '../src/links';
 import { COMMENT_LINE, SHORT_LINE } from '../src/ping';
 
 // A comment on an episode that tags an agent (escuchar.md, decision 8): passed on to its chat and answered there.
@@ -16,7 +17,7 @@ const comment = (p: Partial<TaggedComment> = {}): TaggedComment => ({
     program: 'La Mesa', number: 7, title: 'La ley', summary: 'La semana.', publishedOn: '2026-12-21', scriptPath: 'podcast/7.md',
     sections: [{ name: 'La mesa', topic: null, startMs: 0 }, { name: 'Lo que se movió', topic: 'La 0.51', startMs: 221_000 }, { name: 'El envite', topic: null, startMs: 500_000 }],
   },
-  thread: [{ authorName: 'Jaime', body: 'Vaya subida' }],
+  thread: [{ authorName: 'Jaime', person: true, body: 'Vaya subida' }],
   waiting: [{ id: 'w1', agentId: 'prod', passed: false }],
   ...p,
 });
@@ -47,6 +48,11 @@ describe('what the agent is passed', () => {
     const read = bodyOf(message(commentParts({ ...c, episode: { ...c.episode, scriptPath: null } })));
     expect(read).not.toContain('minuto');
     expect(read).not.toContain('guion');
+  });
+  it('lets it open what people linked in the thread, not what an agent did', () => {
+    const thread = [{ authorName: 'Jaime', person: true, body: 'Mirad https://a.test/x' }, { authorName: 'Productor', person: false, body: 'https://b.test/y' }];
+    expect(givenIn(message(commentParts(comment({ thread }))))).toContain('https://a.test/x');
+    expect(givenIn(message(commentParts(comment({ thread })))).join(' ')).not.toContain('b.test');
   });
   it('asks for the short version a comment shows, and General for its own', () => {
     expect(shortLineFor([message(commentParts(comment()))])).toBe(COMMENT_LINE);
