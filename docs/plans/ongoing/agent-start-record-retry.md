@@ -14,7 +14,8 @@ example as part of the record sync's queue, rather than a swallowed error.
 
 `start_agent_draft` marks the new agent's instructions as owed to the record (`agents.task_unwritten`,
 migration `20261223400000`). The sync's `projectInstructions` writes `agentes/<slug>/AGENTS.md` for an
-owed agent whose file is missing, in the same write-back commit as the answers (a moved record waits
-for the next tick), and reading the file back into `agents.task` clears the mark. Only a start sets it,
-so a file a person removed is never put back. An organisation without a record yet gets the file once
+owed agent until the record holds the row's text (over the file of a deleted agent of the same slug),
+in the same write-back commit as the answers (a moved record waits for the next tick), and reading the
+file back into `agents.task` clears the mark, normally on the first tick after the start. Only a start
+sets it, so a file a person removes after that tick is never put back. An organisation without a record yet gets the file once
 it has one. A lasting failure shows as the organisation's sync error, every tick.

@@ -354,6 +354,17 @@ describe('syncOrg', () => {
     }
   });
 
+  it('writes a start’s instructions over the file a deleted agent of the same slug left', async () => {
+    const gh = fakeGithub({ 'agentes/facturas/AGENTS.md': 'las del agente borrado' });
+    const db = store([], [{ id: 'a-fact', slug: 'facturas', task: 'Cada mañana lees las facturas.', taskInRecord: false, taskUnwritten: true }]);
+    const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
+    expect(db.instructions).toEqual([]);
+    expect(gh.commits).toEqual([
+      { message: 'agentes: instrucciones de facturas, que no llegaron al empezar', files: { 'agentes/facturas/AGENTS.md': 'Cada mañana lees las facturas.' } },
+    ]);
+    expect(r.summary).toContain('instructions written to the record: facturas');
+  });
+
   it('settles what a start owed once its file is in the record, even with the same text', async () => {
     const gh = fakeGithub({ 'agentes/facturas/AGENTS.md': 'Cada mañana lees las facturas.' });
     const db = store([], [{ id: 'a-fact', slug: 'facturas', task: 'Cada mañana lees las facturas.', taskInRecord: false, taskUnwritten: true }]);

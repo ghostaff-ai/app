@@ -329,8 +329,8 @@ export interface OrgSyncResult {
  * Each agent's `agentes/<slug>/AGENTS.md` read into `agents.task`, the record winning: what the
  * chat and the app read without a clone. A file too long for the row is left out and named. An
  * agent whose instructions are owed to the record (`taskUnwritten`, a start whose first write
- * failed) gets its file written instead, in the sync's write-back commit; reading it back on the
- * next tick clears the debt. Returns what changed, for the tick's summary, and the files to write.
+ * failed) gets its file written from the row instead, over any file of a deleted agent of the same
+ * slug, in the sync's write-back commit; reading it back on the next tick clears the debt. Returns what changed, for the tick's summary, and the files to write.
  */
 export async function projectInstructions(
   store: RecordSyncStore,
@@ -344,17 +344,18 @@ export async function projectInstructions(
   for (const a of await store.instructedAgents(orgId)) {
     const path = agentInstructionsPath(a.slug);
     const file = await repo.file(path, ref);
-    if (file === null) {
-      if (a.taskUnwritten && a.task !== null) {
-        changes.push({ path, content: a.task });
-        agents.push(a.slug);
-      } else if (a.taskInRecord) {
+    if (a.taskUnwritten && a.task !== null && file !== a.task) {
+      // The row wins until its file is written: a file already there is an agent's of the same slug, deleted before.
+      changes.push({ path, content: a.task });
+      agents.push(a.slug);
+    } else if (file === null) {
+      if (a.taskInRecord) {
         await store.setInstructions(a.id, { inRecord: false });
         notes.push(`${a.slug}: instructions file gone, keeps its last`);
       }
     } else if (file.length > MAX_INSTRUCTIONS) {
       notes.push(`${a.slug}: instructions over ${MAX_INSTRUCTIONS} characters, not read`);
-    } else if (file !== a.task || !a.taskInRecord || a.taskUnwritten) {
+    } else if (file !== a.task || !a.taskInRecord) {
       await store.setInstructions(a.id, { task: file, inRecord: true });
       notes.push(`${a.slug}: instructions from the record`);
     }

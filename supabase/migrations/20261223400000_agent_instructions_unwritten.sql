@@ -1,12 +1,13 @@
 -- A new agent's instructions reach the record even when the engine's first write fails
--- (docs/plans/ready/agent-start-record-retry.md).
+-- (docs/plans/ongoing/agent-start-record-retry.md).
 --
 -- «Que empiece» (start_agent_draft) makes the agent with its instructions in `agents.task`, and the
 -- engine then commits them to the record as agentes/<slug>/AGENTS.md. When that commit failed,
 -- nothing wrote them again. `task_unwritten` says the row's `task` is owed to the record: the
--- engine's sync writes the file while it is missing, and reading the file back into `task`
--- (task_in_record) clears it. Only a start sets it: an agent whose file a person removed keeps
--- `task_in_record` false without it, and the sync never puts that file back.
+-- engine's sync writes the file from the row until the record holds that text (over the file of a
+-- deleted agent of the same slug), and reading it back into `task` (task_in_record) clears it,
+-- normally on the first tick after the start. Only a start sets it: a file a person removes after
+-- that tick is never put back.
 
 alter table public.agents
   add column task_unwritten boolean not null default false;
