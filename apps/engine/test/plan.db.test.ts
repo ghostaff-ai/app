@@ -9,7 +9,7 @@ import { listPlan } from '@ghostaff/shared/services';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTask, type PersonAuthor, projectPlan } from '../src/plan';
-import { supabaseRecordStore } from '../src/recordStore';
+import { supabasePlanSourceStore, supabaseRecordStore } from '../src/recordStore';
 import { asPersonFactory } from '../src/settings';
 import { fakeRepo } from './fakeMemory';
 import { accessToken, signIn } from './signIn';
@@ -97,8 +97,8 @@ describe.skipIf(!url || !key)('the plan, on Postgres', () => {
     // What the next projection compares: the blobs, the owners as written and resolved, the Trello card.
     const files = await store.planFiles(orgId);
     expect(files.tasks).toEqual([
-      { recordId: 'build', sha: expect.any(String), owner: { kind: 'agent', slug: 'desarrollo' }, agentId: dev, personId: null, milestone: 'android', card: null },
-      { recordId: 'ficha', sha: expect.any(String), owner: { kind: 'person', name: 'ana lopez' }, agentId: null, personId: ana, milestone: null, card: 'abc123' },
+      { recordId: 'build', sha: expect.any(String), owner: { kind: 'agent', slug: 'desarrollo' }, agentId: dev, personId: null, milestone: 'android', card: null, source: null },
+      { recordId: 'ficha', sha: expect.any(String), owner: { kind: 'person', name: 'ana lopez' }, agentId: null, personId: ana, milestone: null, card: 'abc123', source: null },
     ]);
     expect(await projectPlan(store, r.repo, orgId, 'x')).toEqual([]);
   });
@@ -131,5 +131,44 @@ describe.skipIf(!url || !key)('the plan, on Postgres', () => {
     const { id } = await createTask({ store }, r.repo, author, { title: 'Ficha de Google Play', owner: { kind: 'agent', agentId: dev } });
     expect((await listPlan(person, orgId)).tasks).toEqual([expect.objectContaining({ id, title: 'Ficha de Google Play', owner: { kind: 'agent', agentId: dev, slug: 'desarrollo' } })]);
     expect(await store.planMembers(orgId)).toEqual([{ userId: ana, name: 'Ana López' }]);
+  });
+
+  it('projects a mirrored task’s source, and a member sees it only once its source is shown, or once it is done', async () => {
+    const store = supabaseRecordStore(admin);
+    const fuente = (repo: string, plan: string, etapa: string) => `fuente: { repo: ${repo}, plan: ${plan}, etapa: ${etapa} }\n`;
+    const r = fakeRepo({
+      'plan/tareas/oculta.yaml': `titulo: Oculta\nestado: en-marcha\n${fuente('ghostaff-ai/app', 'oculta', 'ongoing')}`,
+      'plan/tareas/en-marcha.yaml': `titulo: En marcha\nestado: en-marcha\n${fuente('ghostaff-ai/web', 'en-marcha', 'ongoing')}`,
+      'plan/tareas/retirada.yaml': `titulo: Retirada\nestado: por-hacer\n${fuente('ghostaff-ai/web', 'retirada', 'retirado')}`,
+      'plan/tareas/hecha.yaml': `titulo: Hecha\nestado: hecha\nhecha: 2026-12-20\n${fuente('ghostaff-ai/web', 'hecha', 'retirado')}`,
+      'plan/tareas/a-mano.yaml': 'titulo: A mano\nestado: por-hacer\n',
+    });
+    const { error } = await admin.from('plan_sources').insert([
+      { org_id: orgId, repo: 'ghostaff-ai/app', shown: false },
+      { org_id: orgId, repo: 'ghostaff-ai/web', shown: true },
+    ]);
+    if (error) throw error;
+    await projectPlan(store, r.repo, orgId, 'x');
+
+    const files = (await store.planFiles(orgId)).tasks;
+    expect(files.find((t) => t.recordId === 'oculta')!.source).toEqual({ repo: 'ghostaff-ai/app', plan: 'oculta', stage: 'ongoing' });
+    expect(files.find((t) => t.recordId === 'a-mano')!.source).toBeNull();
+    expect((await listPlan(person, orgId)).tasks.map((t) => [t.id, t.source?.stage ?? null])).toEqual([
+      ['a-mano', null],
+      ['en-marcha', 'ongoing'],
+      ['hecha', 'retirado'],
+    ]);
+
+    // The tick's sources, and the head it mirrored.
+    const sources = supabasePlanSourceStore(admin);
+    const ours = async () => (await sources.sources()).filter((s) => s.orgId === orgId);
+    expect(await ours()).toEqual([
+      { orgId, repo: 'ghostaff-ai/app', plansDir: 'docs/plans', shown: false, headSha: null },
+      { orgId, repo: 'ghostaff-ai/web', plansDir: 'docs/plans', shown: true, headSha: null },
+    ]);
+    await sources.mirrored(orgId, 'ghostaff-ai/web', 'abc123');
+    expect((await ours()).map((s) => s.headSha)).toEqual([null, 'abc123']);
+    const { data } = await admin.from('plan_sources').select('mirrored_at').eq('org_id', orgId).eq('repo', 'ghostaff-ai/web').single<{ mirrored_at: string | null }>();
+    expect(data!.mirrored_at).not.toBeNull();
   });
 });

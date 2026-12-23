@@ -25,6 +25,7 @@ import { costOf, supabaseChatStore, writerFactory } from './chatStore';
 import { previewConnectors, supabaseStore } from './connections';
 import { runClaudePrint, spawnSetupToken } from './claudeCode';
 import { claudeLimits, supabaseLimitsStore } from './claudeLimits';
+import { codeReach, mirrorAll } from './codePlanMirror';
 import { CONNECTORS } from '@ghostaff/shared';
 import { listPlan } from '@ghostaff/shared/services';
 import { googleOAuth, googleTools } from './google';
@@ -54,7 +55,7 @@ import { type ForgejoConfig, forgejoAdmin } from './forgejo';
 import { lessonOrgs, reviewDue, supabaseLessonStore } from './lessons';
 import { localCronSeconds, startLocalCron } from './localCron';
 import { provisionRecords } from './recordProvision';
-import { recordAgentsOf, supabaseMemoryStore, supabaseRecordFiles, supabaseRecordReader, supabaseRecordStore } from './recordStore';
+import { recordAgentsOf, supabaseMemoryStore, supabasePlanSourceStore, supabaseRecordFiles, supabaseRecordReader, supabaseRecordStore } from './recordStore';
 import { supabaseQuestionStore } from './recordSources';
 import { canReach, chatMemory, openDecision, recordRepoOf, removeDecisionFile, type RecordSyncDeps, syncAll, syncOrg } from './recordSync';
 import { cloudTasksQueue, ensurePushHooks, inlineQueue, type RecordPushDeps } from './recordPush';
@@ -507,6 +508,7 @@ const recordPush: RecordPushDeps = {
   callers: { fromToken: caller, audience: publicUrl, allowed: engineAccount ? [engineAccount.toLowerCase()] : [] },
 };
 const githubRecordToken = githubAppId && githubAppKey ? freshRepoToken(async () => ({ appId: githubAppId, privateKey: githubAppKey })) : null;
+const planSourceStore = supabasePlanSourceStore(admin);
 const voiceStore = supabaseVoiceNoteStore(admin);
 const routineStore = supabaseRoutineStore(admin);
 const wakeStore = supabaseWakeStore(admin);
@@ -647,6 +649,8 @@ const cron = {
           }),
         fallback: 0,
       },
+      // The code repos' plans, as tasks of the organisation's plan, each time a repo's head moves (codePlanMirror.ts).
+      codePlans: { run: () => mirrorAll(planDeps, planSourceStore, codeReach(recordSync, githubRecordToken)), fallback: 0 },
       // A bank's consent that ends within a week: whoever connected it is told once, by day; one over turns failing (banks.ts).
       bankConsents: { run: () => warnExpiringBanks({ store: banks.store, notices }, new Date()), fallback: null },
       // Trade Republic logins nobody confirmed in ten minutes, and their secret half in the vault (brokers.ts).

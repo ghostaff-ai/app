@@ -343,13 +343,13 @@ A task without `fuente` is visible as today.
   - `export async function mirrorSource(deps: PlanDeps, record: RecordRepo, code: RecordRepo, source: PlanSourceRow): Promise<{ changed: number; headSha: string }>`:
     - reads the code repo's head;
     - returns at once when it equals `source.headSha`;
-    - lists `tree(plansDir, head)` and reads the titles of new or changed blobs only;
-    - computes `mirrorChanges` against the record's mirrored tasks of that repo;
+    - lists `tree(plansDir, head)` and reads the title of every `ready/` and `ongoing/` plan; an `ideas/` plan is never read (its title is its file name). A plan whose name is no record id is skipped and logged (`engine.plan.mirror.skipped`). A missing folder or a read that fails throws: a plan left out would be retired;
+    - computes `mirrorChanges` against the record's mirrored tasks of that repo, found in the record at its head (a row whose blob matches says whether it mirrors; any other file is read). An unreadable task file that mirrored a plan holds that plan back (`engine.plan.mirror.unreadable`);
     - commits them in **one** commit, signed `Ghostaff`, with the message `refleja N planes de <repo>`.
   - `export async function mirrorAll(deps, sources: PlanSourceStore, reach: (orgId: string, repo: string) => Promise<{ record: RecordRepo; code: RecordRepo } | null>): Promise<number>`:
     - one source at a time;
     - a source that fails is logged as `engine.plan.mirror.failed` with its org and repo, and the rest go on;
-    - `head_sha` and `mirrored_at` are written only after a successful commit.
+    - `head_sha` and `mirrored_at` are written only once the head is mirrored: after its commit, or when it changed nothing.
   - `reach` mints a `read` token with `freshRepoToken(org.installation, repo, 'read')` and builds `githubRepo`. An organisation without a GitHub installation gives null, logged once per tick.
 - `apps/engine/src/recordStore.ts`: `PlanSourceStore`, with `sources(): Promise<PlanSourceRow[]>` and `mirrored(orgId, repo, headSha): Promise<void>`.
 - `apps/engine/src/server.ts`: a tick entry `codePlans: { run: () => mirrorAll(...), fallback: 0 }`, after `generalPlan`.

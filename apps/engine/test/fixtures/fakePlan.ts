@@ -15,7 +15,7 @@ export function fakePlanStore(agents: SyncAgent[], members: PlanMember[]) {
     planMembers: async () => members,
     planFiles: async () => ({
       milestones: [...milestones.values()].map((m) => ({ recordId: m.recordId, sha: m.sha })),
-      tasks: [...tasks.values()].map((t) => ({ recordId: t.recordId, sha: t.sha, owner: t.owner, agentId: t.agentId, personId: t.personId, milestone: t.milestone, card: t.origin?.card ?? null })),
+      tasks: [...tasks.values()].map((t) => ({ recordId: t.recordId, sha: t.sha, owner: t.owner, agentId: t.agentId, personId: t.personId, milestone: t.milestone, card: t.origin?.card ?? null, source: t.source })),
     }),
     applyPlan: async (_org: string, p: PlanProjection) => {
       applied.push(p);

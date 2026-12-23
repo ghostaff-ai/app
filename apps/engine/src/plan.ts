@@ -20,6 +20,7 @@ import {
   type PlanProposalAnswer,
   type PlanState,
   type PlanTaskPatch,
+  type PlanTaskSource,
   type TrelloImportResult,
 } from '@ghostaff/shared';
 import {
@@ -64,6 +65,8 @@ export interface StoredPlanTask extends StoredPlanFile {
   milestone: string | null;
   /** The Trello card it was imported from. */
   card: string | null;
+  /** The code repo's plan it mirrors (codePlanMirror.ts). */
+  source: PlanTaskSource | null;
 }
 
 /** A member as a task names them: by their display name. */
@@ -233,8 +236,8 @@ export class PlanRefusal extends Error {
 const MOVED = 'El registro ha cambiado mientras guardaba; inténtalo otra vez.';
 
 /** The plan's files at one head, and the changes made to them in this write. */
-class PlanAt {
-  private listed: Promise<Record<PlanFileKind, Set<string>>> | null = null;
+export class PlanAt {
+  private listed: Promise<Record<PlanFileKind, Map<string, string>>> | null = null;
   private readonly changed = new Map<string, string | null>();
 
   constructor(
@@ -242,17 +245,22 @@ class PlanAt {
     readonly sha: string,
   ) {}
 
-  /** The ids there are now, with this write's changes. */
-  async ids(kind: PlanFileKind): Promise<Set<string>> {
+  /** Each file's blob at this head, by id, before this write's changes. */
+  async blobs(kind: PlanFileKind): Promise<ReadonlyMap<string, string>> {
     this.listed ??= this.repo.tree(PLAN_DIR, this.sha).then((files) => {
-      const out: Record<PlanFileKind, Set<string>> = { milestone: new Set(), task: new Set() };
+      const out: Record<PlanFileKind, Map<string, string>> = { milestone: new Map(), task: new Map() };
       for (const f of files) {
         const what = planFileOf(f.path);
-        if (what?.id) out[what.kind].add(what.id);
+        if (what?.id) out[what.kind].set(what.id, f.sha);
       }
       return out;
     });
-    const ids = new Set((await this.listed)[kind]);
+    return (await this.listed)[kind];
+  }
+
+  /** The ids there are now, with this write's changes. */
+  async ids(kind: PlanFileKind): Promise<Set<string>> {
+    const ids = new Set((await this.blobs(kind)).keys());
     for (const [path, content] of this.changed) {
       const what = planFileOf(path.slice(PLAN_DIR.length + 1));
       if (what?.kind !== kind || !what.id) continue;
@@ -313,7 +321,7 @@ async function reproject(deps: PlanDeps, repo: RecordRepo, orgId: string): Promi
  * refuses a commit only when a file it writes changed meanwhile, so what `work` checked in other files
  * (that a milestone exists) can be stale by then: harmless, since a milestone that is gone reads as none.
  */
-async function commitPlan<T>(deps: PlanDeps, repo: RecordRepo, orgId: string, work: (at: PlanAt) => Promise<{ message: string; result: T }>): Promise<T> {
+export async function commitPlan<T>(deps: PlanDeps, repo: RecordRepo, orgId: string, work: (at: PlanAt) => Promise<{ message: string; result: T }>): Promise<T> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const head = await repo.head();
     const at = new PlanAt(repo, head.sha);
@@ -329,7 +337,8 @@ async function commitPlan<T>(deps: PlanDeps, repo: RecordRepo, orgId: string, wo
   throw new PlanRefusal(409, 'record_moved', MOVED);
 }
 
-const today = (deps: PlanDeps) => madridMinute(deps.now?.() ?? new Date()).slice(0, 10);
+/** Today in Madrid, the day a task is created or done. */
+export const today = (deps: PlanDeps) => madridMinute(deps.now?.() ?? new Date()).slice(0, 10);
 
 /** A file's text with this change, or the reason it can't be written, as a refusal. */
 function written(what: string, write: () => string): string {
