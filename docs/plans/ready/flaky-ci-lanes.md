@@ -2,7 +2,7 @@
 
 **Priority:** medium — on 2026-12-17 every PR landing that afternoon (#328 and three others) needed a rerun, so `pr:land` took hours, not minutes
 **Gate:** none
-**Next:** decide on the migration-number collisions (§ Measured, 2026-12-23): they are now most of the red, and the fix lives in `pr:land` (`.agents/_shared`) or the workflow, neither of which an agent may push
+**Next:** a founder opens the `pr:land` half of option 1 (§ Chosen, 2026-12-23) in ghostaff-ai/agent-skills for Álvaro's review, then bumps `.agents/_shared` here and adds `afterRebase` to `.agents/land.config.json`; agents may not push either
 
 Seen on 2026-12-17:
 
@@ -43,3 +43,42 @@ step and its log line. By the agente desarrollo de Ghostaff.
    founder's push.
 
 Option 1 alone covers 23 of the 38 reds measured; with 3, 25.
+
+## Chosen, 2026-12-23
+
+Jaime chose option 1 («que se arregle», 2026-12-23 15:55, the record's decision
+desarrollo-choques-de-numero-en-la-ci). It has two halves:
+
+- **Done here (this PR):** `scripts/check-migration-order.sh <base> HEAD --fix` (`pnpm db:renumber`) renames each
+  migration the check reports to the version it already named, and commits only those renames. Its tests are in
+  `scripts/check-migration-order.test.sh`. Anyone whose CI went red on a number now runs one command, not a rename by
+  hand. It also fixes a bug: a migration reported as out of order was reported again as a duplicate.
+- **Left for a founder, in agent-skills:** `pr:land` calling it by itself. `pr:land` already rebases a PR when
+  `develop` moved a migration (`rebaseRadius`), which is exactly when a collision appears; the missing step is a
+  repo command after that rebase. A generic key keeps the shared code repo-agnostic:
+
+  ```js
+  // DEFAULTS
+  // A command run after pr:land's own rebase, before its push (null: none). It may
+  // commit (a renumbered migration); a non-zero exit stops the run like a conflict.
+  afterRebase: null,
+
+  // act(), case ACTION.REBASE, between rebaseOnto() and the push:
+  if (CONFIG.afterRebase) {
+    try {
+      sh(CONFIG.afterRebase.command);
+    } catch (err) {
+      throw new Error(`rebased, but afterRebase (\`${CONFIG.afterRebase.command}\`) failed — fix by hand, then re-run.\n${err.message}`);
+    }
+  }
+  ```
+
+  and, with the submodule bump, in this repo's `.agents/land.config.json`:
+
+  ```json
+  "_afterRebase": "A rebase is when develop's newer migration meets ours: renumber ours instead of letting CI go red on it.",
+  "afterRebase": { "command": "bash scripts/check-migration-order.sh origin/develop HEAD --fix" }
+  ```
+
+  A PR that is already red on a number lands the same way: when `develop` moved a migration, `pr:land`'s next run
+  rebases it first.

@@ -2,6 +2,7 @@
 # Fails when a branch adds a migration that `supabase db push` would refuse.
 #
 #   bash scripts/check-migration-order.sh [base-ref] [head-ref]   (default: origin/develop HEAD)
+#   bash scripts/check-migration-order.sh <base-ref> HEAD --fix   (or: pnpm db:renumber)
 #
 # Supabase applies migrations in version order (the digits before the first `_`)
 # and refuses to insert one older than the newest the database already has:
@@ -15,18 +16,32 @@
 #
 # The message names each file and the next free version to rename it to.
 #
+# --fix does that rename instead of failing: `git mv` of each reported file to
+# the version the message names, committed on the checked-out branch (only the
+# branch's own migrations move; base-ref's never do). Two sessions landing a
+# migration the same day pick the same version often enough to be most of CI's
+# red (docs/plans/ready/flaky-ci-lanes.md § Measured): after `develop` takes the
+# number, this is the whole fix.
+#
 # CI and pr:land's integration check run it on a merge commit with base-ref
 # HEAD^1 (the base branch's tip), so a checkout two commits deep is enough.
 #
-# Exit codes: 0 in order; 1 out of order or duplicated; 2 could not run
-# (a ref git doesn't have, no merge base in a shallow clone).
+# Exit codes: 0 in order (with --fix: in order now, renamed and committed if it
+# wasn't); 1 out of order or duplicated; 2 could not run (a ref git doesn't have,
+# no merge base in a shallow clone, --fix on anything but HEAD).
 set -euo pipefail
 
 base="${1:-origin/develop}"
 head="${2:-HEAD}"
+fix="${3:-}"
 dir="supabase/migrations"
 
 cannot_run() { echo "check-migration-order: $*" >&2; exit 2; }
+case "$fix" in
+  "") ;;
+  --fix) [ "$head" = HEAD ] || cannot_run "--fix renames in the checked-out branch, so head-ref must be HEAD (got '$head')" ;;
+  *) cannot_run "unknown argument '$fix' (only --fix)" ;;
+esac
 
 for ref in "$base" "$head"; do
   git rev-parse --verify --quiet "$ref^{commit}" >/dev/null || cannot_run "git has no commit '$ref' (fetch it first)"
@@ -67,7 +82,18 @@ done < <(printf '%s\n%s\n' "$base_files" "$head_files")
 next_free() { highest="$((10#$highest + 1))"; next="$highest"; }
 
 problems=0
-report() { echo "::error file=$dir/$1::$dir/$1: $2" >&2; problems=$((problems + 1)); }
+renames=()
+# report <file> <why> <new name>: the problem, or with --fix the rename to make.
+report() {
+  if [ -n "$fix" ]; then
+    renames+=("$1" "$3")
+    echo "check-migration-order: $dir/$1: $2. Renaming it to $3" >&2
+  else
+    echo "::error file=$dir/$1::$dir/$1: $2. Rename it to $3" >&2
+    problems=$((problems + 1))
+  fi
+}
+reported=""
 
 # Out of order: added, yet not after the base branch's newest.
 while IFS= read -r f; do
@@ -76,23 +102,35 @@ while IFS= read -r f; do
   if ((10#$v <= 10#$newest_base)); then
     next_free
     reported+="$f "
-    report "$f" "version $v is not after $base's newest migration, $newest_base_file. supabase db push would refuse it. Rename it to ${next}_${f#*_}"
+    report "$f" "version $v is not after $base's newest migration, $newest_base_file. supabase db push would refuse it" "${next}_${f#*_}"
   fi
 done <<<"$added"
 
 # Duplicates: an added file sharing its version with any other file in head
 # (one already reported as out of order is not reported twice).
-reported=""
 dupes="$(echo "$head_files" | sed '/^$/d' | sed 's/_.*//' | sort | uniq -d)"
 for v in $dupes; do
   files="$(echo "$head_files" | grep "^${v}_" | tr '\n' ' ')"
   for f in $files; do
     if echo "$added" | grep -qxF "$f" && [[ " $reported" != *" $f "* ]]; then
       next_free
-      report "$f" "version $v is also used by: ${files% }. Rename this one to ${next}_${f#*_}"
+      report "$f" "version $v is also used by: ${files% }" "${next}_${f#*_}"
     fi
   done
 done
+
+if ((${#renames[@]} > 0)); then
+  moved=()
+  for ((i = 0; i < ${#renames[@]}; i += 2)); do
+    git mv "$dir/${renames[i]}" "$dir/${renames[i + 1]}"
+    moved+=("$dir/${renames[i]}" "$dir/${renames[i + 1]}")
+  done
+  n=$((${#renames[@]} / 2))
+  # Only the renamed paths: anything else staged or edited stays out of this commit.
+  git commit -q -m "fix(db): renumber $n migration(s) after $newest_base, $base's newest" -- "${moved[@]}"
+  echo "check-migration-order: renamed $n migration(s) and committed it; push the branch" >&2
+  exit 0
+fi
 
 if ((problems > 0)); then
   echo "check-migration-order: $problems problem(s). A new migration takes a version later than $base's newest ($newest_base)." >&2
