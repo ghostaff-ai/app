@@ -149,7 +149,8 @@ describe.skipIf(!url || !key)('an organisation’s export, on Postgres', () => {
       'outside_avisos.aviso_key',
     ]);
     for (const [t, e] of Object.entries(EXPORTED)) for (const c of [...e.key, ...(e.without ?? [])]) expect(tables.get(t), `${t}.${c}`).toContain(c);
-  });
+    // The API describes every table for it, the slowest thing asked of it: 2.7 s on CI on a good day, over 5 with Storage beside it.
+  }, 20_000);
 
   it('has every message, file and table of the organisation, and nothing of another', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});

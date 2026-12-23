@@ -23,8 +23,11 @@ const agent = one('agents?select=id&is_main=eq.true&org_id=eq.' + org, 'main age
 // The agent's chat, made if it has none, as a run's word is posted there.
 const said = rpc('post_to_agent_chat', { target_agent: agent.id, body: 'Preparo el episodio de esta semana.' });
 const thread = one('messages?select=thread_id&id=eq.' + said, 'message ' + said).thread_id;
-// Named by the message it hangs from, as every audio of a chat is: whoever may read that message hears it (can_hear_voice_note).
-const path = org + '/' + thread + '/' + said + '.mp3';
+// A name of its own, which no message has, as a run's episode takes its audios: whoever may see the episode hears it (can_hear_voice_note).
+const file = 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, function () {
+  return Math.floor(Math.random() * 16).toString(16);
+});
+const path = org + '/' + thread + '/' + file + '.mp3';
 const uploaded = http.post(base + '/storage/v1/object/voice-notes/' + path, {
   headers: auth,
   multipartForm: { file: { filePath: FILE, mediaType: 'audio/mpeg' } },
