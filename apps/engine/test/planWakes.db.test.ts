@@ -82,7 +82,7 @@ describe.skipIf(!url || !key)('plan tasks to tell their agent, on Postgres', () 
 
   it('lists only accepted, open tasks given to an agent and not told, with who gave them', async () => {
     expect(await mine()).toEqual([
-      { rowId: ids.given, id: 'build', orgId: org, agentId: dev, title: 'Tarea build', state: 'doing', notes: 'Firmar.', due: '2026-12-20', milestone: 'android', by: 'Ana López' },
+      { rowId: ids.given, id: 'build', orgId: org, agentId: dev, title: 'Tarea build', state: 'doing', notes: 'Firmar.', due: '2026-12-20', milestone: 'android', by: 'Ana López', fromCode: false },
     ]);
     const store = supabasePlanWakeStore(admin);
     expect(await store.milestones(org)).toEqual(new Map([['android', 'Android en la tienda']]));
@@ -127,6 +127,7 @@ describe.skipIf(!url || !key)('plan tasks to tell their agent, on Postgres', () 
       const { error } = await admin.from('plan_sources').update({ shown: true }).eq('org_id', org);
       if (error) throw error;
       expect(await due()).toEqual(['build', 'en-curso', 'lista']);
+      expect((await mine()).map((t) => [t.id, t.fromCode]).sort()).toEqual([['build', false], ['en-curso', true], ['lista', true]]);
     } finally {
       await admin.from('organizations').delete().eq('id', other);
     }

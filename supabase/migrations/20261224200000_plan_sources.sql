@@ -34,3 +34,22 @@ alter table public.plan_tasks
   add column source_stage text check (source_stage in ('ideas', 'ready', 'ongoing', 'retirado')),
   add constraint plan_tasks_source check (num_nulls(source_repo, source_plan, source_stage) in (0, 3)),
   add constraint plan_tasks_source_plan_once unique (org_id, source_repo, source_plan);
+
+-- Whether a task is seen (the app's isMirrorShown): one of the plan's own always; a mirrored one only from a
+-- shown source, while its plan is ready or ongoing, or once done. A computed field PostgREST filters by: the
+-- engine wakes nobody for a hidden task.
+create function public.mirror_shown(t public.plan_tasks)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select t.source_repo is null
+    or (
+      (t.source_stage in ('ready', 'ongoing') or t.state = 'done')
+      and exists (select 1 from public.plan_sources s where s.org_id = t.org_id and s.repo = t.source_repo and s.shown)
+    )
+$$;
+
+revoke execute on function public.mirror_shown(public.plan_tasks) from public, anon, authenticated;
+grant execute on function public.mirror_shown(public.plan_tasks) to service_role;

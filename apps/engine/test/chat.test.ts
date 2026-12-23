@@ -32,7 +32,7 @@ import { nudgeInterviews } from '../src/interviewTurns';
 import { type AnsweredDecision, type DecisionWakeStore, wakeAnswered } from '../src/decisionWakes';
 import { BOSS_WAKES_PER_DAY, type BossWakeStore, type HelperAsk, wakeBosses } from '../src/bossWakes';
 import { type AgentPlanDeps, PLAN_PROPOSE_TOOL, PLAN_UPDATE_TOOL } from '../src/planTools';
-import { type PlanWakeStore, type TaskToTell, TASKS_PER_TURN, wakeTasked } from '../src/planWakes';
+import { type PlanWakeStore, type TaskToTell, TASKS_PER_TURN, taskWakeLine, wakeTasked } from '../src/planWakes';
 import { projectPlan } from '../src/plan';
 import { readPlanTask } from '@ghostaff/shared/record';
 import { fakeRepo } from './fakeMemory';
@@ -3123,6 +3123,7 @@ describe('waking an agent given a task of the plan (roadmap.md, PR 3)', () => {
     due: '2026-12-30',
     milestone: 'cierre',
     by: 'Bea',
+    fromCode: false,
     ...p,
   });
   /** The tasks as the database keeps them: claimed once, in one statement, for the agent that holds them. */
@@ -3157,6 +3158,23 @@ describe('waking an agent given a task of the plan (roadmap.md, PR 3)', () => {
     expect(agentMessages(holder)).toHaveLength(1);
     expect(await wakeTasked(chatDeps, store)).toBe(0);
     expect(asked).toHaveLength(1);
+  });
+
+  // The plan sees the work, slice 1: the code closes a mirrored task, so its agent is not told to.
+  const FROM_CODE = 'Esta tarea viene del código: se cerrará sola cuando su código llegue a beta. Apunta en notas lo que hiciste.';
+
+  it('tells the agent of a task that comes from code that it closes on its own', () => {
+    const one = taskWakeLine([given({ fromCode: true, state: 'doing' })], new Map());
+    expect(one).toContain(`Ya está en marcha en el plan. ${FROM_CODE}`);
+    expect(one).not.toMatch(/hecha|en-marcha|Al acabar|al acabar/);
+    expect(taskWakeLine([given({ fromCode: true })], new Map())).not.toMatch(/en marcha|hecha|al acabar/);
+  });
+
+  it('tells each apart when it is told tasks of both kinds at once', () => {
+    const said = taskWakeLine([given(), given({ id: 'tab', title: 'Plan tab', fromCode: true })], new Map());
+    expect(said).toContain(`«Plan tab»: ${FROM_CODE}`);
+    expect(said).not.toContain(`«Presentar el IVA»: ${FROM_CODE}`);
+    expect(said).toContain('En las demás, al empezar, al avanzar y al acabar');
   });
 
   it('speaks as who gave it while they can talk there, else as an owner; with nobody, passes it over', async () => {

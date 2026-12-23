@@ -3,7 +3,7 @@
 -- another organisation never does; nobody but the engine writes them; a source starts hidden; and a
 -- task mirrored from a repo names its repo, its plan file and its stage, all three or none.
 begin;
-select plan(18);
+select plan(21);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -65,6 +65,26 @@ select lives_ok(
 select throws_ok(
   $$ insert into public.plan_tasks (org_id, record_id, title, state, sha, source_repo, source_plan, source_stage) values ('10000000-0000-0000-0000-000000000001', 'horno-2', 'Horno', 'todo', 'x', 'panaderia/web', 'horno', 'ongoing') $$,
   '23505', null, 'one task per plan of a repo');
+
+-- Which tasks show (mirror_shown, which the engine filters its wakes by): a task of the plan's own, and a
+-- mirrored one of a shown source whose plan is ready or ongoing, or which is done.
+insert into public.plan_tasks (org_id, record_id, title, state, sha, source_repo, source_plan, source_stage) values
+  ('10000000-0000-0000-0000-000000000001', 'v', 'V', 'todo', 'v', 'panaderia/web', 'v', 'retirado');
+select is(
+  (select array_agg(t.record_id order by t.record_id) from public.plan_tasks t
+    where t.org_id = '10000000-0000-0000-0000-000000000001' and public.mirror_shown(t)),
+  array['a-mano', 'otra-a-mano'],
+  'with the source hidden, only the plan''s own tasks show');
+update public.plan_sources set shown = true where repo = 'panaderia/web';
+select is(
+  (select array_agg(t.record_id order by t.record_id) from public.plan_tasks t
+    where t.org_id = '10000000-0000-0000-0000-000000000001' and public.mirror_shown(t)),
+  array['a-mano', 'horno', 'o', 'otra-a-mano', 'r'],
+  'once shown, also the ready, the ongoing and the done; not an idea nor a retired one');
+select is(
+  (select public.mirror_shown(t) from public.plan_tasks t where t.org_id = '10000000-0000-0000-0000-000000000002'),
+  false,
+  'one organisation showing a repo shows nothing of another''s');
 
 set local role authenticated;
 

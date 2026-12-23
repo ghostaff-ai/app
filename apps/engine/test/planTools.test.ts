@@ -2,7 +2,7 @@ import type { Plan, PlanMilestone, PlanTask } from '@ghostaff/shared';
 import { readPlanMilestone, readPlanTask, type SyncAgent } from '@ghostaff/shared/record';
 import { describe, expect, it } from 'vitest';
 import type { AgentAuthor, PlanMember } from '../src/plan';
-import { BLOCK_PLAN, BLOCK_TASKS, openPlanLines, PLAN_PROPOSE_TOOL, PLAN_UPDATE_TOOL, planBlock, planToolLines, planTools, proposeToolSpec, readPlanBlock, readProposal, readTaskUpdate } from '../src/planTools';
+import { BLOCK_PLAN, BLOCK_TASKS, openPlanLines, PLAN_PROPOSE_TOOL, PLAN_UPDATE_TOOL, planBlock, planToolLines, planTools, proposeToolSpec, readPlanBlock, readProposal, readTaskUpdate, updateToolSpec } from '../src/planTools';
 import { fakeRepo } from './fakeMemory';
 import { fakePlanStore } from './fixtures/fakePlan';
 
@@ -148,6 +148,10 @@ describe('planBlock', () => {
     expect(said).toContain('«que lo haga Marketing»');
     expect(said).toContain('Ante la duda, sin dueño');
     expect(planToolLines((t) => t, false).join(' ')).toContain('no repitas lo que ya está o espera en «Revisar»');
+  });
+
+  it('tells the agent that a task from code closes on its own', () => {
+    expect(updateToolSpec().description).toContain('Las tareas que vienen del código se cierran solas cuando su código llega a beta: en ellas solo apuntas.');
   });
 
   it('names the tools as the agent calls them, and the milestone’s line only to the main agent', () => {

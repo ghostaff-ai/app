@@ -34,6 +34,8 @@ export interface TaskToTell {
   milestone: string | null;
   /** Who gave it or said it (`origen.por`), as they sign; null when unknown. */
   by: string | null;
+  /** It mirrors a plan of the code: its state moves with the code, and its agent only writes notes (plan.ts). */
+  fromCode: boolean;
 }
 
 /** A member who may give the agent its turn: whoever gave the task first, then the owners. */
@@ -78,22 +80,36 @@ function taskWords(t: TaskToTell, milestones: ReadonlyMap<string, string>): stri
   );
 }
 
+/** What the agent is told of a task that comes from code, in place of marking it done. */
+const FROM_CODE = 'Esta tarea viene del código: se cerrará sola cuando su código llegue a beta. Apunta en notas lo que hiciste.';
+
+/** How the agent says how its tasks go. Those from code it doesn't move, so each is told apart from the rest. */
+function reportWords(tasks: TaskToTell[]): string {
+  const own = tasks.filter((t) => !t.fromCode);
+  const code = tasks.filter((t) => t.fromCode);
+  const started = tasks.every((t) => t.state === 'doing');
+  const already = started ? `Ya ${tasks.length === 1 ? 'está' : 'están'} en marcha en el plan. ` : '';
+  if (!own.length && code.length === 1) return `${already}${FROM_CODE}`;
+  const moved = own.every((t) => t.state === 'doing')
+    ? `${code.length ? 'al' : 'Al'} avanzar y al acabar, díselo al plan con ${PLAN_UPDATE_TOOL} (hecha al acabar, y una línea con lo que hiciste).`
+    : `${code.length ? 'al' : 'Al'} empezar, al avanzar y al acabar, díselo al plan con ${PLAN_UPDATE_TOOL} (en-marcha, hecha, y una línea con lo que hiciste).`;
+  if (!code.length) return `${already}${moved}`;
+  return already + [...code.map((t) => `«${t.title}»: ${FROM_CODE}`), ...(own.length ? [`En las demás, ${moved}`] : [])].join(' ');
+}
+
 /**
  * The engine's words to the agent: the tasks it was given, and how it says how they go. Those already in progress
- * (moved by the engine as it wakes it) need only their progress and their end. Pure.
+ * (moved by the engine as it wakes it) need only their progress and their end; those from code, only notes. Pure.
  */
 export function taskWakeLine(tasks: TaskToTell[], milestones: ReadonlyMap<string, string>): string {
   const one = tasks.length === 1;
-  const started = tasks.every((t) => t.state === 'doing');
   return (
     `[Ghostaff: te han dado ${one ? 'una tarea' : `${tasks.length} tareas`} del plan de la organización: ` +
     tasks.map((t) => taskWords(t, milestones)).join('; ') +
     '. Ponte con ' +
     (one ? 'ella' : 'ellas') +
     ': hazla ahora si puedes, o di en una o dos frases cómo y cuándo la harás, y qué necesitas si te falta algo. ' +
-    (started
-      ? `Ya ${one ? 'está' : 'están'} en marcha en el plan. Al avanzar y al acabar, díselo al plan con ${PLAN_UPDATE_TOOL} (hecha al acabar, y una línea con lo que hiciste).]`
-      : `Al empezar, al avanzar y al acabar, díselo al plan con ${PLAN_UPDATE_TOOL} (en-marcha, hecha, y una línea con lo que hiciste).]`)
+    `${reportWords(tasks)}]`
   );
 }
 
@@ -208,21 +224,7 @@ interface DueRow {
   due: string | null;
   milestone: string | null;
   by: string | null;
-}
-
-/**
- * The plan's «visible» rule for a task not done (shared isMirrorShown), as a PostgREST `or` over plan_tasks: one
- * without a source, or a ready or ongoing plan of a repo its organisation shows. It filters in the database, so
- * hidden tasks take no place in a tick's batch.
- */
-async function shownTasks(admin: SupabaseClient): Promise<string> {
-  const { data, error } = await admin.from('plan_sources').select('org_id, repo').eq('shown', true).returns<Array<{ org_id: string; repo: string }>>();
-  if (error) throw error;
-  const own = 'source_repo.is.null';
-  if (!data?.length) return own;
-  // The repo is quoted for its `/` and `.`; the table's check keeps quotes out of it.
-  const sources = data.map((s) => `and(org_id.eq.${s.org_id},source_repo.eq."${s.repo}")`).join(',');
-  return `${own},and(source_stage.in.(ready,ongoing),or(${sources}))`;
+  source_repo: string | null;
 }
 
 /** The store over Supabase with the service role. */
@@ -231,13 +233,14 @@ export function supabasePlanWakeStore(admin: SupabaseClient): PlanWakeStore {
     async due(limit) {
       const { data, error } = await admin
         .from('plan_tasks')
-        .select(`id, record_id, org_id, agent_id, title, state, notes, due, milestone, by:origin->>by, ${openOrg('plan_tasks')}`)
+        .select(`id, record_id, org_id, agent_id, title, state, notes, due, milestone, by:origin->>by, source_repo, ${openOrg('plan_tasks')}`)
         .is(...ORG_IS_OPEN)
         .not('agent_id', 'is', null)
         .eq('proposal', false)
         .neq('state', 'done')
         .is('agent_told_at', null)
-        .or(await shownTasks(admin))
+        // The computed field (20261224200000_plan_sources.sql): filtered there, so a hidden task takes no place in the batch.
+        .eq('mirror_shown', true)
         .order('updated_at', { ascending: true })
         .limit(limit)
         .returns<DueRow[]>();
@@ -253,6 +256,7 @@ export function supabasePlanWakeStore(admin: SupabaseClient): PlanWakeStore {
         due: r.due,
         milestone: r.milestone,
         by: r.by,
+        fromCode: r.source_repo !== null,
       }));
     },
     async milestones(orgId) {
