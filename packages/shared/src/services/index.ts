@@ -1761,13 +1761,18 @@ export function joinTyping(
   const channel = keepSubscribed(
     client,
     `typing:${threadId}`,
-    (ch) =>
-      ch.on('broadcast', { event: 'typing' }, ({ payload }) => {
-        const t = payload as Partial<Typing>;
-        if (!t.userId || t.userId === me.userId || (t.kind !== 'typing' && t.kind !== 'recording')) return;
-        heard.set(t.userId, { userId: t.userId, name: String(t.name ?? ''), kind: t.kind, at: Date.now() });
-        emit();
-      }),
+    [
+      {
+        type: 'broadcast',
+        event: 'typing',
+        on: ({ payload }) => {
+          const t = payload as Partial<Typing>;
+          if (!t.userId || t.userId === me.userId || (t.kind !== 'typing' && t.kind !== 'recording')) return;
+          heard.set(t.userId, { userId: t.userId, name: String(t.name ?? ''), kind: t.kind, at: Date.now() });
+          emit();
+        },
+      },
+    ],
     { params: { config: { private: true, broadcast: { self: false } } }, onTrouble },
   );
   const sweep = setInterval(() => {
@@ -2492,11 +2497,16 @@ export function subscribeToReactions(
   const channel = keepSubscribed(
     client,
     `reactions:${threadId}`,
-    (ch) =>
-      ch.on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions', filter: `thread_id=eq.${threadId}` }, (payload) => {
-        if (payload.eventType === 'DELETE') onChange(reactionFromRow(payload.old as ReactionRow), true);
-        else onChange(reactionFromRow(payload.new as ReactionRow), false);
-      }),
+    [
+      {
+        type: 'postgres_changes',
+        filter: { event: '*', schema: 'public', table: 'message_reactions', filter: `thread_id=eq.${threadId}` },
+        on: (payload) => {
+          if (payload.eventType === 'DELETE') onChange(reactionFromRow(payload.old as unknown as ReactionRow), true);
+          else onChange(reactionFromRow(payload.new as unknown as ReactionRow), false);
+        },
+      },
+    ],
     { onLive, onTrouble },
   );
   return channel.stop;
@@ -2543,15 +2553,21 @@ export function subscribeToThread(
   const channel = keepSubscribed(
     client,
     `thread:${threadId}`,
-    (ch) =>
-      ch
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `thread_id=eq.${threadId}` }, (payload) => {
-          if (payload.eventType !== 'DELETE') onMessage(messageFromRow(payload.new as MessageRow));
-        })
-        // The chat's own row: what is pinned at the top changes live.
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'threads', filter: `id=eq.${threadId}` }, (payload) => {
-          onHead?.({ pinnedMessage: (payload.new as { pinned_message?: string | null }).pinned_message ?? null });
-        }),
+    [
+      {
+        type: 'postgres_changes',
+        filter: { event: '*', schema: 'public', table: 'messages', filter: `thread_id=eq.${threadId}` },
+        on: (payload) => {
+          if (payload.eventType !== 'DELETE') onMessage(messageFromRow(payload.new as unknown as MessageRow));
+        },
+      },
+      // The chat's own row: what is pinned at the top changes live.
+      {
+        type: 'postgres_changes',
+        filter: { event: 'UPDATE', schema: 'public', table: 'threads', filter: `id=eq.${threadId}` },
+        on: (payload) => onHead?.({ pinnedMessage: (payload.new as { pinned_message?: string | null }).pinned_message ?? null }),
+      },
+    ],
     { onLive, onTrouble },
   );
   return channel.stop;
@@ -2664,10 +2680,13 @@ export function subscribeToAgentDraft(client: SupabaseClient, draftId: string, o
   const channel = keepSubscribed(
     client,
     `agent-draft:${draftId}`,
-    (ch) =>
-      ch.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'agent_drafts', filter: `id=eq.${draftId}` }, (payload) => {
-        onDraft(agentDraftFromRow(payload.new as AgentDraftRow));
-      }),
+    [
+      {
+        type: 'postgres_changes',
+        filter: { event: 'UPDATE', schema: 'public', table: 'agent_drafts', filter: `id=eq.${draftId}` },
+        on: (payload) => onDraft(agentDraftFromRow(payload.new as unknown as AgentDraftRow)),
+      },
+    ],
     { onLive },
   );
   return channel.stop;
@@ -3189,10 +3208,15 @@ export function subscribeToEpisodeComments(client: SupabaseClient, episodeId: st
   return keepSubscribed(
     client,
     `episode-comments:${episodeId}`,
-    (ch) =>
-      ch.on('postgres_changes', { event: '*', schema: 'public', table: 'episode_comments', filter: `episode_id=eq.${episodeId}` }, (payload) => {
-        if (payload.eventType !== 'DELETE') onComment(commentFromRow(payload.new as EpisodeCommentRow));
-      }),
+    [
+      {
+        type: 'postgres_changes',
+        filter: { event: '*', schema: 'public', table: 'episode_comments', filter: `episode_id=eq.${episodeId}` },
+        on: (payload) => {
+          if (payload.eventType !== 'DELETE') onComment(commentFromRow(payload.new as unknown as EpisodeCommentRow));
+        },
+      },
+    ],
     { onLive },
   ).stop;
 }

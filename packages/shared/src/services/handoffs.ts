@@ -95,16 +95,20 @@ export function openHandoffRelay(
   const channel = keepSubscribed(
     client,
     handoffTopic(id),
-    (ch) =>
-      ch
-        .on('broadcast', { event: 'frame' }, ({ payload }) => {
+    [
+      {
+        type: 'broadcast',
+        event: 'frame',
+        on: ({ payload }) => {
           if (!gotFrame) {
             gotFrame = true;
             stopRetry();
           }
           on.frame(payload as FrameMessage);
-        })
-        .on('broadcast', { event: 'focus' }, ({ payload }) => on.focus(payload as FocusMessage)),
+        },
+      },
+      { type: 'broadcast', event: 'focus', on: ({ payload }) => on.focus(payload as FocusMessage) },
+    ],
     {
       params: { config: { private: true, broadcast: { self: false } } },
       onLive: () => {

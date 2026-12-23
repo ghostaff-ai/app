@@ -17,26 +17,43 @@ interface FakeChannel {
   system: (payload: { extension: string; status: string }) => void;
   send: ReturnType<typeof vi.fn>;
   removed: boolean;
+  closed: boolean;
+  /** Something the channel hears: a row that changed, a broadcast. */
+  deliver: (type: 'postgres_changes' | 'broadcast', payload: unknown) => void;
 }
 
 function fakeClient() {
   const channels: FakeChannel[] = [];
   const client = {
+    // As supabase-js: a topic that is still open gives back its channel, not a new one.
     channel: vi.fn((topic: string, params?: unknown) => {
+      const open = channels.find((c) => c.topic === topic && !c.closed);
+      if (open) return open;
+      let subscribed = false;
+      const heard: Array<{ type: string; f: (payload: unknown) => void }> = [];
       let cb: ((s: Status, err?: Error) => void) | undefined;
       let onSystem: FakeChannel['system'] | undefined;
       const ch: FakeChannel & { on: (type: string, filter: unknown, f: FakeChannel['system']) => unknown; subscribe: (c: typeof cb) => unknown } = {
         topic,
         params,
         removed: false,
-        report: (s, err) => cb?.(s, err),
+        closed: false,
+        report: (s, err) => {
+          if (s === 'CLOSED') ch.closed = true;
+          cb?.(s, err);
+        },
+        deliver: (type, payload) => heard.filter((h) => h.type === type).forEach((h) => h.f(payload)),
         send: vi.fn(),
         system: (p) => onSystem?.(p),
         on: (type, _filter, f) => {
+          // As supabase-js, once subscribed.
+          if (subscribed && type === 'postgres_changes') throw new Error(`cannot add \`${type}\` callbacks for ${topic} after \`subscribe()\`.`);
           if (type === 'system') onSystem = f;
+          else heard.push({ type, f: f as unknown as (payload: unknown) => void });
           return ch;
         },
         subscribe: (c) => {
+          subscribed = true;
           cb = c;
           return ch;
         },
@@ -149,6 +166,83 @@ describe('subscribeToThread when the connection has trouble', () => {
     stop2();
     vi.advanceTimersByTime(60_000);
     expect(channels).toHaveLength(2);
+  });
+});
+
+// On the web the screens under the one shown stay mounted: from Dirección to another chat and back to
+// Dirección, her chat is there twice (2026-12-23, «Algo ha fallado» on opening a chat).
+describe('the same chat open on two screens', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  const removed = { eventType: 'DELETE', old: { message_id: 'm1', user_id: 'u2', emoji: '👍' } };
+
+  it('opens, and both hear what changes', () => {
+    const { client, channels } = fakeClient();
+    const under = vi.fn();
+    const shown = vi.fn();
+    subscribeToReactions(client, 't1', under);
+    subscribeToReactions(client, 't1', shown);
+    expect(channels).toHaveLength(1);
+    channels[0]!.deliver('postgres_changes', removed);
+    expect(under).toHaveBeenCalledTimes(1);
+    expect(shown).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays live for the one left when the other closes, and closes with the last', () => {
+    const { client, channels, raw } = fakeClient();
+    const under = vi.fn();
+    const shown = vi.fn();
+    const stopUnder = subscribeToReactions(client, 't1', under);
+    const stopShown = subscribeToReactions(client, 't1', shown);
+    stopShown();
+    stopShown();
+    expect(raw.removeChannel).not.toHaveBeenCalled();
+    channels[0]!.deliver('postgres_changes', removed);
+    expect(under).toHaveBeenCalledTimes(1);
+    expect(shown).not.toHaveBeenCalled();
+    stopUnder();
+    expect(channels[0]!.removed).toBe(true);
+    subscribeToReactions(client, 't1', shown);
+    expect(channels).toHaveLength(2);
+  });
+
+  it('tells the one that joins a live channel that it is live, and both when it comes back', async () => {
+    const { client, channels } = fakeClient();
+    const under = vi.fn();
+    const shown = vi.fn();
+    const gone = vi.fn();
+    subscribeToThread(client, 't1', () => {}, under);
+    channels[0]!.report('SUBSCRIBED');
+    subscribeToThread(client, 't1', () => {}, shown);
+    subscribeToThread(client, 't1', () => {}, gone)();
+    await Promise.resolve();
+    expect(under).toHaveBeenCalledTimes(1);
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(gone).not.toHaveBeenCalled();
+    channels[0]!.report('CLOSED');
+    vi.advanceTimersByTime(1_000);
+    channels[1]!.report('SUBSCRIBED');
+    expect(under).toHaveBeenCalledTimes(2);
+    expect(shown).toHaveBeenCalledTimes(2);
+  });
+
+  it('typing is heard on both, and leaving one keeps the other', () => {
+    const { client, channels } = fakeClient();
+    const under = vi.fn();
+    const shown = vi.fn();
+    const me = { userId: 'u1', name: 'Ana' };
+    joinTyping(client, 't1', me, under);
+    const typing = joinTyping(client, 't1', me, shown);
+    typing.leave();
+    channels[0]!.deliver('broadcast', { payload: { userId: 'u2', name: 'Luis', kind: 'typing' } });
+    expect(under).toHaveBeenCalledWith([{ userId: 'u2', name: 'Luis', kind: 'typing' }]);
+    expect(shown).not.toHaveBeenCalled();
   });
 });
 

@@ -3,7 +3,7 @@
 // Stack is on screen: any earlier, a guard would redirect the route away.
 import { render } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import AppLayout from '@/app/(app)/_layout';
+import AppLayout, { ErrorBoundary, unstable_settings } from '@/app/(app)/_layout';
 
 const mockOpenPushTap = jest.fn();
 jest.mock('@/lib/push/PushProvider', () => ({ useOpenPushTap: (ready: boolean) => mockOpenPushTap(ready) }));
@@ -231,4 +231,9 @@ it('sends whoever closed their only space to it, and waits to know before sendin
   mockClosingSpaces.known = true;
   await render(<AppLayout />);
   expect(mockStep).toBe('/empezar');
+});
+
+// Without it one screen's crash takes the whole navigator down: the sidebar, and where the person was going.
+it('keeps a screen that fails to draw in its own place', () => {
+  expect(unstable_settings.screenErrorBoundary).toBe(ErrorBoundary);
 });
