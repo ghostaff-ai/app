@@ -55,7 +55,7 @@ export function cardsAside(decisions: Decision[], aside: Record<string, string>)
 export function asideLine(cards: Decision[]): string {
   const n = cards.length;
   if (cards.some((d) => d.held)) return `${n} más ${n === 1 ? 'espera' : 'esperan'} a mañana por la mañana.`;
-  return `Dejaste ${n === 1 ? 'una' : n} para más tarde. Vuelven mañana por la mañana.`;
+  return n === 1 ? 'Dejaste una para más tarde. Vuelve mañana por la mañana.' : `Dejaste ${n} para más tarde. Vuelven mañana por la mañana.`;
 }
 
 /**

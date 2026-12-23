@@ -57,7 +57,7 @@ describe('the decision deck', () => {
     expect(deckOf(all, aside, { gone: new Set(['a']) }).map((x) => x.id)).toEqual(['f']);
     expect(deckOf(all, aside, { showAside: true }).map((x) => x.id)).toEqual(['a', 'e', 'f']);
     expect(cardsAside(all, aside).map((x) => x.id)).toEqual(['e']);
-    expect(asideLine(cardsAside(all, aside))).toBe('Dejaste una para más tarde. Vuelven mañana por la mañana.');
+    expect(asideLine(cardsAside(all, aside))).toBe('Dejaste una para más tarde. Vuelve mañana por la mañana.');
   });
 
   it('leaves for the morning what is past the questions of the day, and does not count it as waiting', () => {

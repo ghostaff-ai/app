@@ -13,6 +13,10 @@ export default function PreguntasAlDia() {
   if (aDay === undefined && error) return <Notice title="No hemos podido leer tu número" body={error} action={<Button label="Reintentar" variant="secondary" onPress={() => void reload()} />} />;
   if (aDay === undefined) return <Loading />;
   if (aDay === null) return <Notice title="Aquí no hay límite de preguntas" body="Te llegan todas en cuanto un agente las hace." />;
+  const pick = async (n: number) => {
+    // Back only once it is kept: Notificaciones reads it again on coming back.
+    if (await choose(n)) router.back();
+  };
   return (
     <PushPage>
       <ScreenTitle subtitle="Primero las que liberan más trabajo. Las demás esperan a la mañana siguiente; una con fecha te llega siempre.">Preguntas al día</ScreenTitle>
@@ -23,10 +27,7 @@ export default function PreguntasAlDia() {
             testID={`questions-a-day-${n}`}
             title={String(n)}
             checked={aDay === n}
-            onPress={async () => {
-              // Back only once it is kept: Notificaciones reads it again on coming back.
-              if (await choose(n)) router.back();
-            }}
+            onPress={() => void pick(n)}
           />
         ))}
       </ListSection>

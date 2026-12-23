@@ -39,9 +39,10 @@ export default function Autonomia() {
   const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
   const [kinds, setKinds] = useState<AgentAutonomy[] | null>(null);
   const [rules, setRules] = useState<AgentRule[]>([]);
-  // The rule asked about before it ends, and the one the database refused to end.
+  // The rule asked about before it ends; those on their way out, already off the screen; why one could not be ended.
   const [ending, setEnding] = useState<string | null>(null);
-  const [notEnded, setNotEnded] = useState<{ rule: string; text: string } | null>(null);
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const [notEnded, setNotEnded] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [refused, setRefused] = useState<{ kind: string; text: string } | null>(null);
   // Per kind: the latest pick (a refused save goes back only if nobody picked it again meanwhile), the level
@@ -99,24 +100,26 @@ export default function Autonomia() {
     return save;
   };
 
-  // Gone at once; refused, it comes back where it was and says why.
-  const end = async (r: AgentRule) => {
-    const before = rules;
+  // Gone at once; refused, it comes back where it was and says why, unless it had already ended (Dirección ends them too).
+  const end = async ({ decisionId }: AgentRule) => {
     setEnding(null);
-    setNotEnded(null);
-    setRules((all) => all.filter((x) => x.decisionId !== r.decisionId));
+    setNotEnded(({ [decisionId]: _, ...others }) => others);
+    setGone((g) => new Set(g).add(decisionId));
     try {
-      await endAgentRule(supabase, r.decisionId);
+      await endAgentRule(supabase, decisionId);
     } catch (e) {
-      setRules((now) => before.filter((x) => x.decisionId === r.decisionId || now.some((n) => n.decisionId === x.decisionId)));
-      setNotEnded({ rule: r.decisionId, text: `No se ha terminado. ${describeError(e).text}` });
+      const inForce = await listAgentRules(supabase, agent.orgId).catch(() => null);
+      if (inForce && !inForce.some((x) => x.decisionId === decisionId)) return;
+      setNotEnded((all) => ({ ...all, [decisionId]: `No se ha terminado. ${describeError(e).text}` }));
+      setGone((g) => new Set([...g].filter((x) => x !== decisionId)));
     }
   };
+  const signed = rules.filter((r) => !gone.has(r.decisionId));
 
   return (
     <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16">
       <Stack.Screen options={{ title: 'Qué decide solo' }} />
-      {rules.map((r, i) => (
+      {signed.map((r, i) => (
         <View key={r.decisionId} testID={`rule-${r.decisionId}`}>
           <ListSection header={i === 0 ? 'Reglas firmadas' : undefined}>
             {/* Whole, however long: a row's title is one line. */}
@@ -141,10 +144,10 @@ export default function Autonomia() {
               <Button testID={`rule-end-confirm-${r.decisionId}`} label="Sí, terminar la regla" variant="danger" onPress={() => void end(r)} />
             </View>
           ) : null}
-          <ErrorText>{notEnded?.rule === r.decisionId ? notEnded.text : null}</ErrorText>
+          <ErrorText>{notEnded[r.decisionId]}</ErrorText>
         </View>
       ))}
-      {kinds.length === 0 && !rules.length ? (
+      {kinds.length === 0 && !signed.length ? (
         <Text className="mt-6 px-1 text-center text-base text-muted">
           {`${agent.name} aún no deja nada para una persona. Aquí aparecerán sus bandejas y los tipos de decisión que pide, para elegir cuánto decide solo en cada uno.`}
         </Text>

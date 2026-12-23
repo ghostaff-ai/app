@@ -125,6 +125,20 @@ describe('questions a day', () => {
     await act(async () => fireEvent.press(await screen.findByTestId('questions-a-day-3')));
     expect(router.back).not.toHaveBeenCalled();
     expect(screen.getByTestId('questions-a-day-5').props.accessibilityState).toMatchObject({ checked: true });
+    expect(screen.getByText(/Prueba otra vez/)).toBeOnTheScreen();
+  });
+
+  it('goes back once, however many quick taps', async () => {
+    mockADay = 5;
+    let kept = () => {};
+    services.setQuestionsADay.mockImplementationOnce(() => new Promise<void>((yes) => (kept = yes)));
+    await render(<PreguntasAlDia />);
+    await act(async () => fireEvent.press(await screen.findByTestId('questions-a-day-3')));
+    await act(async () => fireEvent.press(screen.getByTestId('questions-a-day-4')));
+    await act(async () => kept());
+    expect(services.setQuestionsADay).toHaveBeenCalledTimes(1);
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('questions-a-day-3').props.accessibilityState).toMatchObject({ checked: true });
   });
 });
 

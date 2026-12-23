@@ -77,6 +77,37 @@ describe('the rules an owner signed for it', () => {
     expect(screen.getByText(/^No se ha terminado\./)).toBeOnTheScreen();
   });
 
+  it('refused two at once, brings both back', async () => {
+    const other = { ...rule, decisionId: 'd3', text: 'Las pruebas se arreglan solas' };
+    mockRules = [rule, other];
+    const refuse: ((e: unknown) => void)[] = [];
+    mockEnd.mockImplementation(() => new Promise<void>((_, no) => refuse.push(no)));
+    await render(<Autonomia />);
+    for (const id of ['d1', 'd3']) {
+      await act(async () => fireEvent.press(await screen.findByTestId(`rule-end-${id}`)));
+      await act(async () => fireEvent.press(screen.getByTestId(`rule-end-confirm-${id}`)));
+    }
+    expect(screen.queryByText(rule.text)).toBeNull();
+    await act(async () => refuse[0]!(refusal()));
+    await act(async () => refuse[1]!(refusal()));
+    expect(screen.getByText(rule.text)).toBeOnTheScreen();
+    expect(screen.getByText(other.text)).toBeOnTheScreen();
+    expect(screen.getAllByText(/^No se ha terminado\./)).toHaveLength(2);
+    mockEnd.mockImplementation(async () => {});
+  });
+
+  it('leaves out one that had already ended elsewhere', async () => {
+    mockEnd.mockImplementationOnce(async () => {
+      mockRules = [];
+      throw new Error('this rule is not in force');
+    });
+    await render(<Autonomia />);
+    await act(async () => fireEvent.press(await screen.findByTestId('rule-end-d1')));
+    await act(async () => fireEvent.press(screen.getByTestId('rule-end-confirm-d1')));
+    expect(screen.queryByText(rule.text)).toBeNull();
+    expect(screen.queryByText(/^No se ha terminado\./)).toBeNull();
+  });
+
   it('are only read by anyone else', async () => {
     mockRole = 'member';
     await render(<Autonomia />);

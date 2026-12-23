@@ -16,6 +16,8 @@ export function useQuestionsADay() {
   const [error, setError] = useState<string | null>(null);
   // Only the newest read or change may set what the screen shows.
   const latest = useRef(0);
+  // One change at a time: a second tap meanwhile does nothing.
+  const saving = useRef(false);
   const ids = organizations.map((o) => o.id).join(',');
 
   const load = useCallback(async () => {
@@ -36,9 +38,11 @@ export function useQuestionsADay() {
     }, [load]),
   );
 
-  /** Whether it was kept. */
+  /** Whether it was kept; false too for a tap while another is being saved. */
   const choose = useCallback(
     async (n: number): Promise<boolean> => {
+      if (saving.current) return false;
+      saving.current = true;
       const before = aDay;
       const mine = ++latest.current;
       setADay(n);
@@ -52,6 +56,8 @@ export function useQuestionsADay() {
           setError(describeError(e).text);
         }
         return false;
+      } finally {
+        saving.current = false;
       }
     },
     [aDay],

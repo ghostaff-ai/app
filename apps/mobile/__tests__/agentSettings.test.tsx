@@ -44,6 +44,7 @@ const access = [
   { userId: 'u2', displayName: 'Bea', role: 'member', level: 'read', isDefault: true },
 ];
 
+let mockRules: unknown[] = [];
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), dismissTo: jest.fn() },
   Stack: { Screen: () => null },
@@ -85,7 +86,7 @@ jest.mock('@ghostaff/shared/services', () => ({
       if (mockTeamAgents === 'fail') throw new Error('boom');
       return mockTeamAgents;
     },
-    listAgentRules: async () => [],
+    listAgentRules: async () => mockRules,
     listAgentAutonomy: async () => {
       if (mockAutonomy === 'fail') throw new Error('boom');
       return mockAutonomy;
@@ -292,8 +293,10 @@ describe('what an agent decides alone, on its sheet (approvals-and-autonomy.md)'
   it('says it in a line, of this agent only, and opens it for anyone who sees it', async () => {
     mockRole = 'member';
     mockLevel = 'read';
+    mockRules = [{ decisionId: 'd1', agentId: 'a1' }, { decisionId: 'd2', agentId: 'a2' }];
     await render(<AjustesDelAgente />);
-    expect(await screen.findByText('Lo hace salvo veto en 2 cosas')).toBeOnTheScreen();
+    expect(await screen.findByText('Lo hace salvo veto en 2 cosas · 1 regla firmada')).toBeOnTheScreen();
+    mockRules = [];
     fireEvent.press(screen.getByText('Qué decide solo'));
     expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/autonomia/a1');
   });
