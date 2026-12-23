@@ -6,13 +6,16 @@
 // person, and removes them after.
 
 import { randomUUID } from 'node:crypto';
-import { addEpisodeComment, deleteEpisode, deleteEpisodeComment, listEpisodeComments, listPrograms, renameProgram, saveEpisodeProgress } from '@ghostaff/shared/services';
+import { addEpisodeComment, deleteEpisode, deleteEpisodeComment, listEpisodeComments, listPrograms, renameProgram, saveEpisodeProgress, voiceNoteUrl } from '@ghostaff/shared/services';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ChatAgent } from '../src/chat';
 import { commentParts, supabaseEpisodeCommentStore } from '../src/episodeComments';
 import { readEpisodeFields, supabaseEpisodeStore } from '../src/episodes';
+import type { JobDeps } from '../src/jobs';
+import { type OutboxItem, postOutbox, supabaseRunOutboxStore } from '../src/runOutbox';
 import { asPersonFactory } from '../src/settings';
+import { BUCKET as VOICE_BUCKET } from '../src/voiceNotes';
 import { accessToken } from './signIn';
 
 const url = process.env.SUPABASE_TEST_URL;
@@ -27,6 +30,7 @@ describe.skipIf(!url || !key)('Escuchar, on Postgres', () => {
   const email = `escuchar-${orgId}@example.test`;
   const password = `pw-${randomUUID()}`;
   let userId = '';
+  const stored: string[] = [];
   const agent: ChatAgent = { id: agentId, orgId, name: 'Productor', ghost: 'base', department: 'marketing' };
   const fields = (o: Record<string, unknown> = {}) =>
     readEpisodeFields({ programa: 'La Mesa', titulo: 'Semana 1', fecha: '2026-12-07', resumen: 'Uno.', audios: { es: 'La Mesa (ES)', en: 'La Mesa (EN)' }, ...o });
@@ -49,6 +53,7 @@ describe.skipIf(!url || !key)('Escuchar, on Postgres', () => {
   });
 
   afterAll(async () => {
+    if (stored.length) await admin.storage.from(VOICE_BUCKET).remove(stored);
     if (admin) await admin.from('organizations').delete().eq('id', orgId);
     if (userId) await admin.auth.admin.deleteUser(userId);
   });
@@ -165,5 +170,35 @@ describe.skipIf(!url || !key)('Escuchar, on Postgres', () => {
     const all = await listEpisodeComments(person, episodeId);
     expect(all).toHaveLength(18);
     expect(all.find((c) => c.id === first)).toMatchObject({ body: '', atMs: null, deletedAt: expect.any(String) });
+  });
+
+  // Through the run's door and out by the app's link, with the real bucket and its read rule: an episode published
+  // this way was listed and could not be played (docs/incidents/2026-12-23-episodes-not-heard.md).
+  it('a person hears, in each language, an episode a run left in its outbox', async () => {
+    const outbox = supabaseRunOutboxStore(admin);
+    const bytes = new TextEncoder().encode('ID3 una semana');
+    const file = (title: string): OutboxItem => {
+      const id = randomUUID();
+      const path = `${orgId}/${threadId}/${id}.mp3`;
+      return { id, threadId, bucket: VOICE_BUCKET, part: { type: 'audio', path, mediaType: 'audio/mpeg', durationMs: null, title } };
+    };
+    const files = [file('La Mesa (ES)'), file('La Mesa (EN)')];
+    for (const f of files) {
+      if (!('part' in f)) continue;
+      await outbox.put(f.bucket, f.part.path, bytes, f.part.mediaType);
+      stored.push(f.part.path);
+    }
+    const episode: OutboxItem = { id: randomUUID(), threadId, episode: fields({ programa: 'De una tarea' }) };
+    const deps = { outbox, episodes: supabaseEpisodeStore(admin) } as unknown as JobDeps;
+    expect(await postOutbox(deps, agent, randomUUID(), [...files, episode])).toBe(0);
+
+    const program = (await listPrograms(person, orgId)).find((p) => p.name === 'De una tarea')!;
+    const { audios } = program.episodes[0]!;
+    expect(audios.map((a) => a.lang)).toEqual(['es', 'en']);
+    for (const a of audios) {
+      const res = await fetch(await voiceNoteUrl(person, a.path));
+      expect(res.status).toBe(200);
+      expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
+    }
   });
 });
