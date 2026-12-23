@@ -64,7 +64,8 @@ function byName(plans: CodePlan[]): Map<string, CodePlan> {
 function update(task: MirroredTask, found: CodePlan | undefined): PlanTaskFileChange | null {
   const stage = found?.stage ?? 'retirado';
   const moved = stage !== task.source.stage;
-  const renamed = found !== undefined && found.title !== task.title;
+  // An idea is never read, so what it is called is not known: its task keeps its title.
+  const renamed = found !== undefined && found.stage !== 'ideas' && found.title !== task.title;
   if (!moved && !renamed) return null;
   const state = STATE_IN[stage];
   return {

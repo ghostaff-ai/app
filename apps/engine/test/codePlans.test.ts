@@ -86,6 +86,10 @@ describe('mirrorChanges', () => {
     expect(mirror([plan('x', 'ideas')], [task('x', { stage: 'ongoing', state: 'doing' })])).toEqual([{ kind: 'update', id: 'x', file: { source: { repo: REPO, plan: 'x', stage: 'ideas' } } }]);
   });
 
+  it('keeps the title of a task whose plan is an idea, which is never read', () => {
+    expect(mirror([plan('x', 'ideas', 'x')], [task('x', { stage: 'ideas' })])).toEqual([]);
+  });
+
   it('never changes the state of a done task', () => {
     expect(mirror([plan('x', 'ready')], [task('x', { stage: 'ongoing', state: 'done' })])).toEqual([{ kind: 'update', id: 'x', file: { source: { repo: REPO, plan: 'x', stage: 'ready' } } }]);
   });
