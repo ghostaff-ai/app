@@ -954,6 +954,20 @@ export function connectionFromRow(r: ConnectionRow): Connection {
 export const CONNECTION_COLUMNS =
   'id, org_id, kind, provider, method, hint, settings, status, status_reason, checked_at, connected_by_name, updated_at, position, label, limits, last_used_at, agent_id, for_agents, credit_usd, credit_renews_at';
 
+/** The accounts someone connected, which are disconnected when they leave (end_membership): none kept for one agent. */
+export async function connectionsOfMember(client: SupabaseClient, orgId: string, userId: string): Promise<Connection[]> {
+  const { data, error } = await client
+    .from('connections')
+    .select(CONNECTION_COLUMNS)
+    .eq('org_id', orgId)
+    .eq('connected_by', userId)
+    .in('kind', ['ai', 'account'])
+    .order('position')
+    .returns<ConnectionRow[]>();
+  if (error) throw error;
+  return (data ?? []).map(connectionFromRow);
+}
+
 /** The organisation's connections. Every member sees them; only owners change them. */
 export async function listConnections(client: SupabaseClient, orgId: string): Promise<Connection[]> {
   const { data, error } = await client

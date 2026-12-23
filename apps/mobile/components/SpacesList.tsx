@@ -6,17 +6,20 @@ import { Check, Icon, Plus, User, UsersThree } from '@/components/icons';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { Badge, ErrorText, ListRow, ListSection, RowIcon } from '@/components/ui';
 import { useWaitingCounts } from '@/lib/hooks/useDecisions';
+import { longDay } from '@/lib/accountClosing';
+import { useClosingSpaces } from '@/lib/closingSpaces';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 
 // «Tus espacios» (three-tabs.md, decision 11; welcome-and-spaces.md): your spaces, personal first,
 // each with how many decisions wait in it, one tap to switch; then your personal space if you have
-// none, and creating or joining a company. On its own screen (app/(app)/organizaciones.tsx) and,
+// none, and creating or joining a company. One an owner closed stays listed until it is deleted. On its own screen (app/(app)/organizaciones.tsx) and,
 // `flat`, in the menu under the space's logo (SpacesMenu). `onDone` closes whichever it is in;
 // `onLeave` closes it and opens another screen.
 
-export function SpacesList({ flat, onDone, onLeave }: { flat?: boolean; onDone: () => void; onLeave: (path: '/crear-empresa' | '/unirme') => void }) {
+export function SpacesList({ flat, onDone, onLeave }: { flat?: boolean; onDone: () => void; onLeave: (path: '/crear-empresa' | '/unirme' | `/espacio-cerrado?id=${string}`) => void }) {
   const { organizations, active, choose, enter } = useActiveOrg();
+  const { mine: closing } = useClosingSpaces();
   const waiting = useWaitingCounts(organizations.map((o) => o.id));
   const hasPersonal = organizations.some((o) => o.kind === 'personal');
   const [busy, setBusy] = useState(false);
@@ -63,6 +66,17 @@ export function SpacesList({ flat, onDone, onLeave }: { flat?: boolean; onDone: 
             />
           );
         })}
+        {closing.map((o) => (
+          <ListRow
+            key={o.id}
+            testID={`closing-${o.id}`}
+            leading={<SpaceAvatar space={o} size={32} />}
+            title={o.name}
+            subtitle={`Se borra el ${longDay(o.closesOn)}`}
+            chevron
+            onPress={() => onLeave(`/espacio-cerrado?id=${o.id}`)}
+          />
+        ))}
       </ListSection>
 
       <ListSection flat={flat}>

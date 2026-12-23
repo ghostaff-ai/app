@@ -44,6 +44,8 @@ jest.mock('expo-router', () => {
 const mockScreens: string[] = [];
 let mockClosing = { day: null as string | null, known: true, error: null as string | null };
 jest.mock('@/lib/accountClosing', () => ({ useAccountClosing: () => ({ ...mockClosing, reload: () => {} }) }));
+const mockClosingSpaces = { mine: [] as object[], known: true, error: null as string | null };
+jest.mock('@/lib/closingSpaces', () => ({ useClosingSpaces: () => ({ ...mockClosingSpaces, reload: () => {} }) }));
 
 const lastReady = () => mockOpenPushTap.mock.calls.at(-1)?.[0];
 

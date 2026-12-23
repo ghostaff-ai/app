@@ -9,6 +9,7 @@ import { NowPlayingBand, NowPlayingTop } from '@/components/player/NowPlaying';
 import { Sidebar } from '@/components/Sidebar';
 import { Button, Loading, Notice } from '@/components/ui';
 import { useAccountClosing } from '@/lib/accountClosing';
+import { useClosingSpaces } from '@/lib/closingSpaces';
 import { hasAiAccount } from '@/lib/connections';
 import { useConnections } from '@/lib/hooks/useConnections';
 import { useSendQueue } from '@/lib/hooks/useSendQueue';
@@ -54,14 +55,15 @@ export default function AppLayout() {
   const modal = { presentation: 'modal', headerBackVisible: false, headerLeft: () => null, headerRight: () => <CloseButton /> } as const;
   const desktop = useIsDesktop();
   const closing = useAccountClosing();
+  const closingSpaces = useClosingSpaces();
   const connections = useConnections(org.active?.id ?? null);
   // Wait for the connections only on the way in: switching or creating an
   // organisation keeps the screens mounted and the gate follows once they're read.
   const seenConnections = useRef(false);
   if (connections.loaded) seenConnections.current = true;
 
-  const waiting = org.loading || me.loading || (!org.active && !closing.known) || (!!org.active && !seenConnections.current);
-  const error = me.error ?? org.error ?? (org.active ? null : closing.error);
+  const waiting = org.loading || me.loading || (!org.active && !(closing.known && closingSpaces.known)) || (!!org.active && !seenConnections.current);
+  const error = me.error ?? org.error ?? (org.active ? null : (closing.error ?? closingSpaces.error));
   const hasProfile = !!me.profile;
   const closed = !org.active && !!closing.day;
   const inOrg = hasProfile && !!org.active;
@@ -87,11 +89,11 @@ export default function AppLayout() {
       <Notice
         title="No hemos podido cargar tu cuenta"
         body={error}
-        action={<Button label="Reintentar" onPress={() => { me.reload(); org.reload(); void closing.reload(); }} />}
+        action={<Button label="Reintentar" onPress={() => { me.reload(); org.reload(); void closing.reload(); void closingSpaces.reload(); }} />}
       />
     );
   // Where each step sends someone who isn't there yet (or is past it).
-  const step = closed ? '/cuenta-cerrada' : !hasProfile ? '/bienvenida' : !org.active ? '/empezar' : needsAi ? '/conectar-ia' : '/';
+  const step = closed ? '/cuenta-cerrada' : !hasProfile ? '/bienvenida' : !org.active ? (closingSpaces.mine.length ? '/espacio-cerrado' : '/empezar') : needsAi ? '/conectar-ia' : '/';
 
   const stack = (
     <Stack screenOptions={header}>
@@ -170,6 +172,8 @@ export default function AppLayout() {
         {/* A step of the way in before any space exists, a modal after (welcome-and-spaces.md). */}
         <Stack.Screen name="crear-empresa" options={{ headerShown: false, presentation: org.organizations.length ? 'modal' : 'card' }} />
         <Stack.Screen name="unirme" options={{ ...modal, title: 'Unirme a una empresa' }} />
+        {/* A space its owner closed: the day and the way back, instead of its tabs (leave-and-export.md). */}
+        <Stack.Screen name="espacio-cerrado" options={{ headerShown: false }} />
       </Stack.Protected>
     </Stack>
   );
