@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stops a deploy to an environment whose Auth has «Confirm email» off: with it off Supabase signs a new person up
 # with a password session before it sends their code, and the database refuses those
-# (20261223200000_no_password_sessions.sql), so nobody new could sign in. Reads only what Auth tells anyone.
+# (20261223550000_no_password_sessions.sql), so nobody new could sign in. Reads only what Auth tells anyone.
 #
 #   bash scripts/check-auth-settings.sh beta|prod
 set -euo pipefail
