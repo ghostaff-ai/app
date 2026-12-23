@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
 import resolveConfig from 'tailwindcss/resolveConfig';
 import { FILE_COLOURS } from '../components/chat/fileColours';
-import { kebab, type Palette, PALETTES, type Scheme, TEXT_COLORS } from '../lib/palette';
+import { kebab, mutedOnWash, type Palette, PALETTES, type Scheme, TEXT_COLORS, WIDGET_GLOW, WIDGET_TONES } from '../lib/palette';
 import tailwind from '../tailwind.config';
 import { contrast, over, type Rgb, rgb } from '../test/contrast';
 
@@ -56,6 +56,28 @@ describe.each(Object.keys(PALETTES) as Scheme[])('contrast in %s', (scheme) => {
 
   it.each(MARKS.flatMap(([mark, on, where]) => on.map((g) => [mark, g, where] as const)))('shows %s on %s (%s)', (mark, on) => {
     expect(contrast(rgb(p[mark]), ground(p, on))).toBeGreaterThanOrEqual(3);
+  });
+
+  describe.each(Object.entries(WIDGET_TONES[scheme]))('a widget in %s', (_hue, tones) => {
+    const white = rgb('#FFFFFF');
+    const [from, to] = tones.fill.map((f) => rgb(f)) as [Rgb, Rgb];
+
+    it('reads its name, its captions and its own colour on a card and on its wash', () => {
+      for (const g of [rgb(p.card), ...tones.wash.map((w) => rgb(w))]) {
+        expect(contrast(rgb(mutedOnWash(p)), g)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(rgb(tones.text), g)).toBeGreaterThanOrEqual(4.5);
+        // A done item: ink at 0.7 (WidgetBody).
+        expect(contrast(over(rgb(p.ink), 0.7, g), g)).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    it('reads white on its fill, from corner to corner and under the glow', () => {
+      for (const g of [from, to, over(white, WIDGET_GLOW, over(from, 0.5, to))]) expect(contrast(white, g)).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it('shows its icon on its accent', () => {
+      expect(contrast(rgb(scheme === 'dark' ? p.surface : '#FFFFFF'), rgb(tones.accent))).toBeGreaterThanOrEqual(3);
+    });
   });
 
   it('reads white on the button that removes', () => {

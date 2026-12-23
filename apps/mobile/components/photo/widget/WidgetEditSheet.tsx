@@ -67,7 +67,7 @@ function StyleSwatch({ style, color, on, onPress }: { style: WidgetStyle; color:
         <Text className="text-caption font-semibold" style={{ color: ink.muted }}>
           {STYLE_NAMES[style]}
         </Text>
-        <Text className="font-display text-[20px]" style={{ color: ink.background === 'card' ? ink.accent : ink.ink }}>
+        <Text className="font-display text-[20px]" style={{ color: ink.background === 'card' ? ink.accentText : ink.ink }}>
           12,8k
         </Text>
       </View>
