@@ -17,6 +17,7 @@ import { log, nameOnly } from './log';
 import { fold, startTasks } from './plan';
 import { PLAN_UPDATE_TOOL } from './planTools';
 import { step } from './tools';
+import { openOrg, ORG_IS_OPEN } from './openOrgs';
 
 /** A task given to an agent that has not been told yet. */
 export interface TaskToTell {
@@ -212,7 +213,8 @@ export function supabasePlanWakeStore(admin: SupabaseClient): PlanWakeStore {
     async due(limit) {
       const { data, error } = await admin
         .from('plan_tasks')
-        .select('id, record_id, org_id, agent_id, title, state, notes, due, milestone, by:origin->>by')
+        .select(`id, record_id, org_id, agent_id, title, state, notes, due, milestone, by:origin->>by, ${openOrg('plan_tasks')}`)
+        .is(...ORG_IS_OPEN)
         .not('agent_id', 'is', null)
         .eq('proposal', false)
         .neq('state', 'done')

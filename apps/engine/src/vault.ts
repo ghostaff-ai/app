@@ -91,13 +91,16 @@ export { agentSecretName } from '@ghostaff/shared/record';
 /** A member's value for one of those secrets, waiting for an owner (orgSecrets.ts): a name no run reads. */
 export { pendingSecretName } from '@ghostaff/shared/record';
 
-export class MemoryVault implements Vault {
+export class MemoryVault implements Vault, VaultListing {
   readonly secrets = new Map<string, { value: string; labels: Record<string, string> }>();
   async put(name: string, value: string, labels: Record<string, string>) {
     this.secrets.set(name, { value, labels });
   }
   async get(name: string) {
     return this.secrets.get(name)?.value ?? null;
+  }
+  async namesOf(orgId: string) {
+    return [...this.secrets.keys()].filter((n) => n.startsWith(orgSecretPrefix(orgId)));
   }
   async remove(name: string) {
     this.secrets.delete(name);
@@ -109,7 +112,21 @@ const API = 'https://secretmanager.googleapis.com/v1';
 const statusOf = (e: unknown) =>
   (e as { status?: number; response?: { status?: number } }).status ?? (e as { response?: { status?: number } }).response?.status;
 
-export class SecretManagerVault implements Vault {
+/** What a closed organisation's deletion asks of the vault (purge.ts). */
+export interface VaultListing {
+  /** The names of every secret of an organisation, those no row leads to any more included. */
+  namesOf(orgId: string): Promise<string[]>;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Its secrets' names start with this; the whole id, so one organisation's is never the start of another's. */
+export function orgSecretPrefix(orgId: string): string {
+  if (!UUID.test(orgId)) throw new Error('not an organisation id');
+  return `org-${orgId}-`;
+}
+
+export class SecretManagerVault implements Vault, VaultListing {
   constructor(
     private readonly auth: GoogleAuth,
     private readonly project: string,
@@ -157,6 +174,25 @@ export class SecretManagerVault implements Vault {
       if (statusOf(e) === 404) return null;
       throw e;
     }
+  }
+
+  async namesOf(orgId: string) {
+    const prefix = orgSecretPrefix(orgId);
+    const found: string[] = [];
+    let page = '';
+    do {
+      const res = await this.request<{ secrets?: { name: string; labels?: Record<string, string> }[]; nextPageToken?: string }>(
+        'GET',
+        `projects/${this.project}/secrets?pageSize=500&filter=${encodeURIComponent(`name:${prefix} OR labels.org_id=${orgId}`)}${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`,
+      );
+      // The filter only narrows the list: what is deleted is decided here, exactly.
+      for (const s of res.secrets ?? []) {
+        const name = s.name.split('/').pop()!;
+        if (name.startsWith(prefix) || s.labels?.org_id === orgId) found.push(name);
+      }
+      page = res.nextPageToken ?? '';
+    } while (page);
+    return found;
   }
 
   async remove(name: string) {

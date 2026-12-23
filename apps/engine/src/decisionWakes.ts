@@ -14,6 +14,7 @@ import { briefOf, type DecisionBrief, decisionLine } from './decisionAsks';
 import { log, nameOnly } from './log';
 import { NOTHING_NEW } from './runner';
 import { step } from './tools';
+import { openOrg, ORG_IS_OPEN } from './openOrgs';
 
 /** A decision answered in the record whose agent has not been told yet. */
 export interface AnsweredDecision {
@@ -194,8 +195,10 @@ export function supabaseWakeStore(admin: SupabaseClient): DecisionWakeStore {
       const { data, error } = await admin
         .from('decisions')
         .select(
-          'id, agent_id, question, recommendation, options, recommended_option, answer, answer_option, answered_by, answered_by_name, answer_note, closed_at, to_do, origin:messages!origin_message(thread_id, reply_to, thread:threads!thread_id(owner:agents!agent_id(reports_to_agent)))',
+          'id, agent_id, question, recommendation, options, recommended_option, answer, answer_option, answered_by, answered_by_name, answer_note, closed_at, to_do, origin:messages!origin_message(thread_id, reply_to, thread:threads!thread_id(owner:agents!agent_id(reports_to_agent))), ' +
+            openOrg('decisions'),
         )
+        .is(...ORG_IS_OPEN)
         .not('answer', 'is', null)
         .not('written_back_at', 'is', null)
         .not('origin_message', 'is', null)
@@ -265,7 +268,8 @@ export function supabaseRunWakeStore(admin: SupabaseClient): RunWakeStore {
     async due(limit) {
       const { data, error } = await admin
         .from('decisions')
-        .select('id, agent_id, question, recommendation, options, recommended_option, answer, answer_option, answered_by, answered_by_name, answer_note, closed_at, to_do')
+        .select(`id, agent_id, question, recommendation, options, recommended_option, answer, answer_option, answered_by, answered_by_name, answer_note, closed_at, to_do, ${openOrg('decisions')}`)
+        .is(...ORG_IS_OPEN)
         .not('answer', 'is', null)
         .not('answered_by', 'is', null)
         .not('written_back_at', 'is', null)

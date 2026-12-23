@@ -267,6 +267,28 @@ export function forgejoAdmin(cfg: ForgejoConfig, f: Fetch = fetch, now: () => Da
       for (const n of names) await asUser(username, (auth) => call('DELETE', `/users/${username}/tokens/${encodeURIComponent(n)}`, undefined, auth));
     },
 
+    /**
+     * Deletes an organisation's record for good (purge.ts), after the agents' users that may write in it: those of
+     * agents removed long ago are only found there. How many users went. Nothing when it is gone already.
+     */
+    async removeRecord(orgId: string): Promise<number> {
+      const repo = recordRepoName(orgId);
+      let users = 0;
+      if (!(await call('GET', `/repos/${repo}`))) return users;
+      for (;;) {
+        const page = (await call<Array<{ login: string }>>('GET', `/repos/${repo}/collaborators?limit=50&page=1`)) ?? [];
+        const agents = page.map((u) => u.login).filter((l) => AGENT_USER.test(l));
+        for (const username of agents) {
+          await call('DELETE', `/admin/users/${username}?purge=true`);
+          users++;
+        }
+        // Whoever is left on the page isn't an agent's user, and isn't ours to delete.
+        if (!agents.length) break;
+      }
+      await call('DELETE', `/repos/${repo}`);
+      return users;
+    },
+
     /** Every agent's user, for the tick's sweep. */
     async agentUsers(): Promise<string[]> {
       const out: string[] = [];

@@ -10,6 +10,7 @@ import type { AnswersStore } from './answers';
 import { Refusal } from './connections';
 import { AGENT_NAME, bodyWords, MAX_EVENT, MAX_TEXT, outsideKey, webLink } from './outsideAvisos';
 import type { NoteLimiter } from './transcribe';
+import { openOrg, ORG_IS_OPEN } from './openOrgs';
 
 export interface OutsideEvent {
   keyId: string;
@@ -102,7 +103,8 @@ export function supabaseEventWakeStore(admin: SupabaseClient, afterPost?: () => 
     async due(limit) {
       const { data, error } = await admin
         .from('outside_events')
-        .select('id, agent_id, sender, words')
+        .select(`id, agent_id, sender, words, ${openOrg('outside_events')}`)
+        .is(...ORG_IS_OPEN)
         .is('claimed_at', null)
         .is('handed_at', null)
         .order('created_at', { ascending: true })

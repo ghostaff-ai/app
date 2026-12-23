@@ -19,6 +19,7 @@ import type { JobDeps } from './jobs';
 import { askRunner } from './runner';
 import { log } from './log';
 import { reviewHeld } from './teamReview';
+import { openOrg, ORG_IS_OPEN } from './openOrgs';
 
 /** The database as routines need it (service role). */
 export interface RoutineStore {
@@ -177,7 +178,7 @@ function check<T>(r: { data: T; error: unknown }): T {
 export function supabaseRoutineStore(admin: SupabaseClient): RoutineStore {
   return {
     async liveRoutines() {
-      const rows = check(await admin.from('agent_routines').select(ROUTINE_COLUMNS).eq('paused', false).limit(5000));
+      const rows = check(await admin.from('agent_routines').select(`${ROUTINE_COLUMNS}, ${openOrg('agent_routines')}`).is(...ORG_IS_OPEN).eq('paused', false).limit(5000));
       return ((rows ?? []) as RoutineRow[]).map(routineFromRow);
     },
     async claim(id, prev, to) {

@@ -433,7 +433,11 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
 
   let run: RunRecord;
   if (reporter) {
-    if (reporter.run.state !== 'running') return { run: reporter.run.id, threadId: null };
+    if (reporter.run.state !== 'running') {
+      // Ended without it, as when its organisation closed: what it was lent is taken back all the same.
+      if (deps.runner) await endRun(deps.runner, reporter.run);
+      return { run: reporter.run.id, threadId: null };
+    }
     run = reporter.run;
   } else if (report.run) {
     const found = await deps.jobs.run(report.run);

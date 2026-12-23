@@ -44,6 +44,8 @@ export const EXPORTED: Record<string, ExportTable> = {
   invitations: byId,
   leads: byId,
   memberships: { key: ['user_id'] },
+  // Who was in it, while it closes: then it has no memberships.
+  closing_members: { key: ['user_id'] },
   message_reactions: { key: ['message_id', 'user_id'] },
   messages: byId,
   metrics: { schema: 'health', key: ['id'] },
@@ -79,6 +81,7 @@ export const LEFT_OUT: Record<string, string> = {
   emulator_machines: 'the engine’s bookkeeping of its machines',
   episode_progress: 'how far one person has listened',
   export_links: 'the links to this export',
+  organisation_closings: 'the slip of its deletion, written once nobody can export it',
   guided_secret_orphans: 'the engine’s queue of secrets to delete',
   lesson_reviews: 'the engine’s queue; what was learnt is in the record',
   memories: 'a view of the record, exported whole under registro/',

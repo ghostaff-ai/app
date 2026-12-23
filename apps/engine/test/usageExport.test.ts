@@ -14,7 +14,7 @@ function fakeStore(opts: { last: string | null; first: string | null; days?: Rec
 }
 
 const loads: { table: string; day: string; rows: Record<string, unknown>[] }[] = [];
-const warehouse: UsageWarehouse = { load: async (table, day, rows) => void loads.push({ table, day, rows }) };
+const warehouse: Pick<UsageWarehouse, 'load'> = { load: async (table, day, rows) => void loads.push({ table, day, rows }) };
 
 // 2026-12-10 08:00 in Madrid.
 const NOW = new Date('2026-12-10T07:00:00Z');
@@ -66,7 +66,7 @@ describe('exporting the days that ended', () => {
 
   it('a load that fails leaves the day unmarked, to be sent again', async () => {
     const { store, marked } = fakeStore({ last: '2026-12-08', first: null, days: { '2026-12-09': { counts: [{ org_id: 'o', org_name: 'A', org_kind: 'company', metric: 'members', value: 1 }], events: [] } } });
-    const failing: UsageWarehouse = { load: async () => { throw new Error('BigQuery down'); } };
+    const failing: Pick<UsageWarehouse, 'load'> = { load: async () => { throw new Error('BigQuery down'); } };
     await expect(exportUsageDue({ store, warehouse: failing, now: NOW })).rejects.toThrow('BigQuery down');
     expect(marked).toEqual([]);
   });

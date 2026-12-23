@@ -89,6 +89,10 @@ export const csvCell = (v: unknown): string => {
   return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
 };
 
+async function* chained(lists: AsyncIterable<Row>[]): AsyncIterable<Row> {
+  for (const l of lists) yield* l;
+}
+
 async function* csv(columns: [string, string][], rows: AsyncIterable<Row>): AsyncIterable<string> {
   yield `\ufeff${columns.map(([, title]) => csvCell(title)).join(',')}\r\n`;
   for await (const r of rows) yield `${columns.map(([c]) => csvCell(r[c])).join(',')}\r\n`;
@@ -105,23 +109,24 @@ async function* jsonArray(rows: AsyncIterable<Row>): AsyncIterable<string> {
 }
 
 /** The four lists a person opens in a spreadsheet; the same rows are whole in datos/. */
-const SHEETS: { file: string; table: string; columns: [string, string][] }[] = [
+const SHEETS: { file: string; tables: string[]; columns: [string, string][] }[] = [
   {
     file: 'decisiones.csv',
-    table: 'decisions',
+    tables: ['decisions'],
     columns: [['created_on', 'Fecha'], ['question', 'Pregunta'], ['context', 'Contexto'], ['proposed_by', 'La trajo'], ['answer', 'Respuesta'], ['answer_text', 'En sus palabras'], ['answer_note', 'Nota'], ['answered_by_name', 'Quién decidió'], ['answered_at', 'Cuándo']],
   },
   {
     file: 'tareas.csv',
-    table: 'plan_tasks',
+    tables: ['plan_tasks'],
     columns: [['title', 'Tarea'], ['state', 'Estado'], ['owner_name', 'De quién'], ['due', 'Para cuándo'], ['notes', 'Notas'], ['created', 'Creada'], ['done', 'Hecha']],
   },
   {
     file: 'contactos.csv',
-    table: 'external_parties',
+    tables: ['external_parties'],
     columns: [['name', 'Nombre'], ['kind', 'Tipo'], ['role', 'Qué hace'], ['email', 'Correo'], ['phone', 'Teléfono'], ['website', 'Web']],
   },
-  { file: 'personas.csv', table: 'memberships', columns: [['display_name', 'Nombre'], ['role', 'Papel'], ['created_at', 'Desde']] },
+  // While it closes, who was in it is in the second.
+  { file: 'personas.csv', tables: ['memberships', 'closing_members'], columns: [['display_name', 'Nombre'], ['role', 'Papel'], ['created_at', 'Desde']] },
 ];
 
 interface Place {
@@ -270,7 +275,7 @@ async function write(deps: ExportDeps, orgId: string, org: Awaited<ReturnType<Ex
 
   for (const [thread, { chat }] of places) await add(`chats/${chat}.md`, chatText(store, orgId, thread, chat, (p) => pathOf.get(p) ?? null));
 
-  for (const s of SHEETS) await add(s.file, csv(s.columns, store.rows(orgId, s.table, EXPORTED[s.table]!)));
+  for (const s of SHEETS) await add(s.file, csv(s.columns, chained(s.tables.map((t) => store.rows(orgId, t, EXPORTED[t]!)))));
   await text('datos/organizations.json', `${JSON.stringify([org], null, 1)}\n`);
   for (const [table, t] of Object.entries(EXPORTED)) await add(`datos/${t.schema ? `${t.schema}-` : ''}${table}.json`, jsonArray(store.rows(orgId, table, t)));
 

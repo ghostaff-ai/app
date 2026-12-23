@@ -76,6 +76,7 @@ insert into kept values
   ('lesson_reviews', 'what the agent learns from their words'),
   ('outside_tool_calls', 'what was done with the organisation''s accounts from outside'),
   ('browser_handoffs', 'what a run asked for; an open one is cancelled'),
+  ('closing_members', 'filled only while it is closing, when nobody can be removed'),
   ('export_links', 'opens only while they are an owner (open_export_link)');
 select is(
   array(select t from pg_temp.a_persons_here() t

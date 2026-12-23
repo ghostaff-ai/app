@@ -20,6 +20,9 @@ case "${1:-}" in
     export INSTAGRAM_ACCOUNT_ID="17841457569222513" INSTAGRAM_USERNAME="ghostaff.ai"
     # The BigQuery dataset the engine exports usage to (usage-data.md), made by setup-env.sh.
     export USAGE_DATASET=usage
+    # Turns on the deletion for good of organisations closed 30 days ago (apps/engine/src/purge.ts): the bucket
+    # `$P-closings` that setup-env.sh makes. Empty: they stay closed and nothing is deleted. A founder's to turn on.
+    export CLOSINGS_BUCKET=
     # Temporary machines with an Android emulator, in a project of their own where the engine creates and
     # deletes machines and nothing else (setup-emulators.sh).
     export EMULATORS_P=ghostaff-emulators-beta
@@ -48,6 +51,8 @@ case "${1:-}" in
     export INSTAGRAM_ACCOUNT_ID="" INSTAGRAM_USERNAME=""
     # Empty until `setup-env.sh prod` has made the dataset: then `usage`, as on beta.
     export USAGE_DATASET=
+    # As on beta: empty deletes nothing.
+    export CLOSINGS_BUCKET=
     # None yet: beta first (android-emulator-for-agents.md).
     export EMULATORS_P=
     export HARNESS_TRIAL_AGENTS=
