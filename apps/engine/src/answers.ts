@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Refusal } from './connections';
 import { NoteLimiter } from './transcribe';
+import { openOrg, ORG_IS_OPEN } from './openOrgs';
 
 /**
  * At most this many answers in one reply. With `since` they come oldest change first, so a client pages
@@ -154,7 +155,7 @@ export async function readAnswers(deps: AnswersDeps, authorization: string | und
 export function supabaseAnswersStore(admin: SupabaseClient): AnswersStore {
   return {
     async keyByHash(hash) {
-      const { data, error } = await admin.from('answer_keys').select('id, org_id, scope').eq('key_hash', hash).is('revoked_at', null).maybeSingle();
+      const { data, error } = await admin.from('answer_keys').select(`id, org_id, scope, ${openOrg('answer_keys')}`).is(...ORG_IS_OPEN).eq('key_hash', hash).is('revoked_at', null).maybeSingle();
       if (error) throw error;
       const r = data as { id: string; org_id: string; scope: string[] } | null;
       return r ? { id: r.id, orgId: r.org_id, scope: r.scope } : null;

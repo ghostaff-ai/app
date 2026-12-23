@@ -30,6 +30,7 @@ import type { NoticeOutbox } from './notify';
 import { cents, clockOf, dayOf, FinanceCache, fitted, madridDay, maskIbans, MAX_MONTHS_BACK, money, monthsBack, validDay } from './finance';
 import { type AgentTools, NO_TOOLS, step, ToolError, type ToolSpec, WORKING } from './tools';
 import { bankSecretName, type Vault } from './vault';
+import { openOrg, ORG_IS_OPEN } from './openOrgs';
 
 export const BANK_PROVIDER_ID = 'banco';
 
@@ -819,7 +820,8 @@ export function supabaseBankStore(admin: SupabaseClient): BankStore {
       const rows =
         check(
           await banks()
-            .select(`${COLUMNS}, org_id, organizations(name)`)
+            .select(`${COLUMNS}, org_id, organizations(name), ${openOrg('connections')}`)
+            .is(...ORG_IS_OPEN)
             .eq('kind', 'account')
             .eq('provider', BANK_PROVIDER_ID)
             .eq('status', 'ok')

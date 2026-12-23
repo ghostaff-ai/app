@@ -33,7 +33,8 @@ type TrayPersonRow = {
   id: string;
   answer: string;
   answer_note: string | null;
-  answered_by: string;
+  /** Null once their account is deleted. */
+  answered_by: string | null;
   answered_by_name: string | null;
   answered_at: string;
   written_back_at: string | null;
@@ -87,7 +88,7 @@ export const toOrg = (r: OrgRow): RecordOrg | null => {
 export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<RecordPushStore, 'orgsOfRecord'> {
   return {
     async orgsWithRecord() {
-      const { data, error } = await db.from('organizations').select(ORG).not('record_repo', 'is', null).returns<OrgRow[]>();
+      const { data, error } = await db.from('organizations').select(ORG).not('record_repo', 'is', null).is('closes_on', null).returns<OrgRow[]>();
       if (error) throw error;
       return (data ?? []).flatMap((r) => toOrg(r) ?? []);
     },
@@ -99,7 +100,7 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
     async orgsOfRecord(host, repo) {
       // A repo's name in any case (GitHub's are case-insensitive), and never a pattern: `_` and `%` are themselves.
       const exact = repo.replace(/[\\%_]/g, (c) => `\\${c}`);
-      const { data, error } = await db.from('organizations').select(ORG).eq('record_host', host).ilike('record_repo', exact).returns<OrgRow[]>();
+      const { data, error } = await db.from('organizations').select(ORG).is('closes_on', null).eq('record_host', host).ilike('record_repo', exact).returns<OrgRow[]>();
       if (error) throw error;
       return (data ?? []).flatMap((r) => toOrg(r) ?? []);
     },
@@ -108,6 +109,7 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
         .from('organizations')
         .select('id, slug, name')
         .is('record_repo', null)
+        .is('closes_on', null)
         .returns<Array<{ id: string; slug: string; name: string }>>();
       if (error) throw error;
       return data ?? [];

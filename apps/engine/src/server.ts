@@ -30,7 +30,9 @@ import { listPlan } from '@ghostaff/shared/services';
 import { googleOAuth, googleTools } from './google';
 import { guidedToolsFor, supabaseGuidedStore } from './guidedAccounts';
 import { supabaseGuidedSecretOrphans, supabaseGuideStore, sweepGuidedSecrets } from './guides';
-import { endLeftConnections, supabaseConnectionExits } from './connectionExits';
+import { type AccountPurgeDeps, type PurgeDeps, purgeAccounts, purgeClosed, slipsBucket, supabaseAccountPurgeStore, supabasePurgeStore } from './purge';
+import { supabaseExportStore } from './export';
+import { type ConnectionExitDeps, end as endConnection, endLeftConnections, supabaseConnectionExits } from './connectionExits';
 import { supabaseConnectionSecretOrphans, sweepConnectionSecrets } from './connectionSecretOrphans';
 import { googleBusinessTools } from './googleBusiness';
 import { googleInsightsTools } from './googleInsights';
@@ -40,8 +42,8 @@ import { mcpOAuth } from './mcp';
 import { appClient } from './apps';
 import { microsoftOAuth, microsoftTools } from './microsoft';
 import { type CheckResult, checkAnthropicKey, checkOpenAiKey, checkVertexProject } from './providers';
-import { CloudAccountNotReady, type CloudAccountDeps, type CloudIdentity, cloudTokens, ensureCloudAccount, type GoogleAccess, type GoogleCall, mintCloudToken, supabaseCloudAccountStore } from './cloudAccounts';
-import { MemoryVault, readAiSecret, SecretManagerVault, type Vault } from './vault';
+import { CloudAccountNotReady, type CloudAccountDeps, type CloudIdentity, cloudTokens, ensureCloudAccount, type GoogleAccess, type GoogleCall, mintCloudToken, supabaseCloudAccountStore, removeCloudAccounts } from './cloudAccounts';
+import { MemoryVault, readAiSecret, SecretManagerVault, type Vault, type VaultListing } from './vault';
 import { supabaseAvatarStore } from './avatars';
 import { supabaseLogoStore } from './orgLogos';
 import { supabaseFileStore } from './files';
@@ -176,7 +178,7 @@ async function checkVertexAs(orgId: string, project: string): Promise<CheckResul
   });
 }
 
-let vault: Vault;
+let vault: Vault & VaultListing;
 if (process.env.VAULT === 'memory') {
   log.warn('engine.config.vault.memory', { reason: 'VAULT=memory: keys are kept in memory and lost on restart. Local work only.' });
   vault = new MemoryVault();
@@ -511,6 +513,39 @@ const runWakeStore = supabaseRunWakeStore(admin);
 const eventWakeStore = supabaseEventWakeStore(admin, afterAgentWrite);
 const spareStore = supabaseSpareStore(admin);
 const usageStore = supabaseUsageStore(admin);
+const connectionEnds: ConnectionExitDeps = { exits: connectionExits, connections: { store: supabaseStore(admin), vault }, accounts, mailboxes, banks, brokers, myInvestor };
+// The deletion for good of what was closed 30 days ago (purge.ts). Off without the bucket that keeps its slips outside
+// the database: those organisations then stay closed, and nothing is deleted. A founder turns it on (scripts/env.sh).
+const closingsBucket = process.env.CLOSINGS_BUCKET?.trim();
+// And off without all it must reach: a record or an account left behind with no row leading to it is never found again.
+const slips = closingsBucket
+  ? slipsBucket({
+      bucket: closingsBucket,
+      http: async ({ method, url, body, headers }) => {
+        const client = await auth.getClient();
+        const res = await client.request({ url, method, data: body, headers, validateStatus: () => true });
+        return { status: res.status };
+      },
+    })
+  : null;
+const purge: PurgeDeps | null = slips && forgejoAdminClient && cloud
+  ? {
+      store: supabasePurgeStore(admin),
+      keepSlip: slips.organisation,
+      vault,
+      disconnect: (c) => endConnection(connectionEnds, c),
+      removeRecord: (orgId) => forgejoAdminClient.removeRecord(orgId),
+      removeCloudAccounts: (orgId) => removeCloudAccounts(cloud, orgId),
+      async forgetUsage(orgId) {
+        if (usageWarehouse) return usageWarehouse.forget(orgId);
+        if (await usageStore.lastExported()) throw new Error('its usage was exported, and this engine can’t reach it');
+      },
+    }
+  : null;
+// With the organisations': on or off together.
+const accountPurge: AccountPurgeDeps | null = purge && slips ? { store: supabaseAccountPurgeStore(admin), keepSlip: slips.account } : null;
+if (!purge) log.warn('engine.config.purge.off', { reason: 'closed organisations and accounts are not deleted: set CLOSINGS_BUCKET, the record store and TENANTS_PROJECT.' });
+
 const cronCallers = (process.env.CRON_CALLERS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 
 // The minute tick (Cloud Scheduler → POST /cron): records, syncs, runs, routines, paused replies, digests, pushes.
@@ -612,7 +647,7 @@ const cron = {
       // Trade Republic logins nobody confirmed in ten minutes, and their secret half in the vault (brokers.ts).
       loginsSwept: { run: () => sweepPendingLogins(brokers), fallback: 0 },
       // The accounts of whoever left an organisation (connectionExits.ts), before the sweep of what they leave in the vault.
-      connectionsLeft: { run: () => endLeftConnections({ exits: connectionExits, connections: { store: supabaseStore(admin), vault }, accounts, mailboxes, banks, brokers, myInvestor }), fallback: 0 },
+      connectionsLeft: { run: () => endLeftConnections(connectionEnds), fallback: 0 },
       // Bank and broker secrets whose row went (an organisation deleted whole) or never came (connectionSecretOrphans.ts).
       connectionSecretsSwept: { run: () => sweepConnectionSecrets(connectionSecretOrphans, vault), fallback: 0 },
       // What people corrected in their answers, as lessons their agents keep (lessons.ts); off without LESSON_REVIEWS.
@@ -626,8 +661,12 @@ const cron = {
       questionsHeld: { run: () => holdQuestions(admin), fallback: 0 },
       // After the runs and routines, so what they just posted goes out in this tick.
       pushes: { run: () => pushTick(outbox, pushTransport), fallback: null },
-      // Last: the days that ended, to BigQuery for Ghostaff's own Producto (usage-data.md).
+      // The days that ended, to BigQuery for Ghostaff's own Producto (usage-data.md).
       usage: { run: async () => (usageWarehouse ? (await exportUsageDue({ store: usageStore, warehouse: usageWarehouse })).length : 0), fallback: 0 },
+      // After everything people wait for, and after the usage of the days it lived: organisations closed 30 days ago, for good (purge.ts).
+      closedPurged: { run: async () => (purge ? purgeClosed(purge) : 0), fallback: 0 },
+      // Then accounts deleted 30 days ago.
+      accountsPurged: { run: async () => (accountPurge ? purgeAccounts(accountPurge) : 0), fallback: 0 },
     }),
 };
 
@@ -689,6 +728,14 @@ const app = createApp({
   store: supabaseStore(admin),
   ...(leadsOrg ? { leads: { store: supabaseLeadsStore(admin, leadsOrg, afterAgentWrite) } } : {}),
   answers: { store: supabaseAnswersStore(admin) },
+  exports: {
+    store: supabaseExportStore(admin),
+    recordFor: (orgId) => recordRepoOf(recordSync, orgId),
+    async recordBundle(orgId) {
+      const org = await recordStore.orgWithRecord(orgId);
+      return org?.host === 'ghostaff' && forgejoAdminClient ? forgejoAdminClient.bundle(org.repo) : null;
+    },
+  },
   outsideEvents: { store: supabaseOutsideEventsStore(admin, supabaseAnswersStore(admin)) },
   handoffs: {
     store: handoffStore,

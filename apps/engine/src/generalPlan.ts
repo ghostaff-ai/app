@@ -27,6 +27,7 @@ import { log } from './log';
 import { fold, proposePlan, type ProposedMilestone, type ProposedTask } from './plan';
 import { type AgentPlanDeps, openPlanLines, type OpenPlanCaps } from './planTools';
 import type { RecordRepo } from './recordSync';
+import { openOrg, ORG_IS_OPEN } from './openOrgs';
 
 /** The most proposals one day of General brings. */
 export const MAX_PER_DAY = 10;
@@ -257,7 +258,8 @@ export function supabaseGeneralPlanStore(admin: SupabaseClient): GeneralPlanStor
     async due(since, limit) {
       const { data, error } = await admin
         .from('general_digests')
-        .select('org_id, day')
+        .select(`org_id, day, ${openOrg('general_digests')}`)
+        .is(...ORG_IS_OPEN)
         .is('plan_read_at', null)
         .neq('summary', NOTHING)
         .gte('day', since)

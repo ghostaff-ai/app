@@ -10,6 +10,8 @@
 // answers 409 when a file's `sha` is not the one at the branch's tip.
 
 import { randomBytes } from 'node:crypto';
+import { Readable } from 'node:stream';
+import type { ReadableStream as WebReadable } from 'node:stream/web';
 import type { HookApi } from './recordPush';
 import type { RecordCommit, RecordRepo } from './recordSync';
 
@@ -168,7 +170,7 @@ export function forgejoRepo(cfg: ForgejoConfig, repo: string, f: Fetch = fetch):
 
 /** What the engine does as Forgejo's admin. Every call is safe to repeat. */
 export function forgejoAdmin(cfg: ForgejoConfig, f: Fetch = fetch, now: () => Date = () => new Date()) {
-  const { call } = client(cfg, f);
+  const { call, base } = client(cfg, f);
 
   /** Sets a password nobody keeps and calls `fn` with that user's basic auth: how a user's tokens are made and deleted. */
   const asUser = async <T>(username: string, fn: (auth: string) => Promise<T>): Promise<T> => {
@@ -218,6 +220,14 @@ export function forgejoAdmin(cfg: ForgejoConfig, f: Fetch = fetch, now: () => Da
       return created;
     },
 
+    /** The record with its whole history, as a git bundle (`git clone` opens it). */
+    async bundle(repo: string): Promise<AsyncIterable<Uint8Array>> {
+      const res = await f(`${base}/repos/${repo}/archive/${RECORD_BRANCH}.bundle`, { headers: { Authorization: `token ${cfg.adminToken}` } });
+      if (!res.ok || !res.body) throw new ForgejoError(res.status, `GET /repos/${repo}/archive`);
+      // The listener: an error while nobody reads it would take the engine down.
+      return Readable.fromWeb(res.body as WebReadable<Uint8Array>).on('error', () => {});
+    },
+
     /** The record's pre-receive hook (recordHook.ts), rewritten whole. */
     async setHook(repo: string, content: string): Promise<void> {
       await call('PATCH', `/repos/${repo}/hooks/git/pre-receive`, { content });
@@ -255,6 +265,28 @@ export function forgejoAdmin(cfg: ForgejoConfig, f: Fetch = fetch, now: () => Da
         .map((t) => t.name)
         .filter((n) => n.toLowerCase().startsWith(prefix));
       for (const n of names) await asUser(username, (auth) => call('DELETE', `/users/${username}/tokens/${encodeURIComponent(n)}`, undefined, auth));
+    },
+
+    /**
+     * Deletes an organisation's record for good (purge.ts), after the agents' users that may write in it: those of
+     * agents removed long ago are only found there. How many users went. Nothing when it is gone already.
+     */
+    async removeRecord(orgId: string): Promise<number> {
+      const repo = recordRepoName(orgId);
+      let users = 0;
+      if (!(await call('GET', `/repos/${repo}`))) return users;
+      for (;;) {
+        const page = (await call<Array<{ login: string }>>('GET', `/repos/${repo}/collaborators?limit=50&page=1`)) ?? [];
+        const agents = page.map((u) => u.login).filter((l) => AGENT_USER.test(l));
+        for (const username of agents) {
+          await call('DELETE', `/admin/users/${username}?purge=true`);
+          users++;
+        }
+        // Whoever is left on the page isn't an agent's user, and isn't ours to delete.
+        if (!agents.length) break;
+      }
+      await call('DELETE', `/repos/${repo}`);
+      return users;
     },
 
     /** Every agent's user, for the tick's sweep. */

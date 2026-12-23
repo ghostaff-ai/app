@@ -39,6 +39,7 @@ insert into neither values
   ('ghost_parts', 'the catalogue of what a ghost can wear: ours, the same for everyone'),
   ('usage_exports', 'which days are in BigQuery: no organisation, no person'),
   ('channel_messages', 'ids of messages WhatsApp and Instagram already delivered, no sender: nothing leads to a person'),
+  ('organisation_closings', 'the slips of what was deleted for good, ids and counts and no name: they must outlive it'),
   ('guided_secret_orphans', 'secrets waiting to leave the vault: it must outlive its organisation, and the tick empties it'),
   ('connection_secret_orphans', 'secrets waiting to leave the vault: it must outlive its organisation, and the tick empties it');
 
@@ -100,7 +101,7 @@ select is(
 --    person; this text stays. A new one is added here, and to the plan's table of what happens to it.
 create temp table personal_text (col text primary key, whose text not null check (whose in ('member', 'outsider', 'not_a_person')));
 insert into personal_text values
-  ('memberships.display_name', 'member'), ('profiles.full_name', 'member'), ('messages.author_name', 'member'),
+  ('memberships.display_name', 'member'), ('closing_members.display_name', 'member'), ('profiles.full_name', 'member'), ('messages.author_name', 'member'),
   ('invitations.email', 'member'), ('invitations.invited_by_name', 'member'),
   ('decisions.answered_by_name', 'member'), ('decisions.proposed_by', 'member'),
   ('answers.answered_by_name', 'member'),
@@ -152,6 +153,8 @@ create function pg_temp.loose_ids() returns text[] language sql stable as $$
       and t.tbl::text || '.' || a.attname <> all (array[
         'conversation_summaries.through_message', 'general_digests.through_message', -- how far a summary read
         'answers.decision_id', 'lesson_reviews.review_id',                          -- rows of the same organisation
+        'account_closings.left_space',                                               -- goes with the account
+        'organisation_closings.org_id',                                              -- the slip of its deletion
         'connection_exits.left_by',                                                  -- until the tick disconnects their account
         'guided_secret_orphans.org_id', 'connection_secret_orphans.org_id'])        -- «neither», above
     order by 1

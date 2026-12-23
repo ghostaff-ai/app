@@ -83,6 +83,7 @@ import { dictate } from './dictation';
 import { oggToM4a } from './audioConvert';
 import { IMPORTED_NOTES_PER_HOUR, type ImportStore, importVoiceNote, MAX_NOTE_BODY } from './importNotes';
 import { deleteMessage, type IncomingNote, sendVoiceNote, sendVoiceNoteToThread, transcribeVoiceNote, type VoiceNoteStore } from './voiceNotes';
+import { type ExportDeps, exportZip, openExport, webStream } from './export';
 import { receiveOutboxFile } from './runOutbox';
 import type { KeyCheck } from './keyCheck';
 import { approveSecret, type OrgSecretStore, rejectSecret, removeSecret, replaceSecret, storeSecret } from './orgSecrets';
@@ -150,6 +151,8 @@ export interface AppDeps extends Deps {
   transcribeLimiter?: NoteLimiter;
   /** People's answers for a system outside Ghostaff, read with an owner's read key (answers.ts). */
   answers?: AnswersDeps;
+  /** Everything an organisation has, for its owners to take away (export.ts). */
+  exports?: ExportDeps;
   /** A run asking a person to take over its browser (handoffs.ts); off when not configured. */
   handoffs?: HandoffDeps;
   /** Agents' avisos fired by a system outside Ghostaff, with an owner's key (outsideAvisos.ts). */
@@ -664,6 +667,31 @@ export function createApp(deps: AppDeps) {
         clearInterval(beat);
       }
     });
+  });
+
+  // Everything an organisation has, in one ZIP (export.ts): the link an owner asked for (create_export_link), opened in
+  // any browser, so it carries its own token and no session.
+  app.get('/exports/:token', async (c) => {
+    if (!deps.exports) return c.json({ error: 'not_found' }, 404);
+    // Whoever only asks what is there (a mail scanner, a preview) doesn't take the link's one download.
+    if (c.req.method === 'HEAD') return c.body(null, 200, { 'Content-Type': 'application/zip', 'Cache-Control': 'no-store' });
+    const exports = deps.exports;
+    const link = await openExport(exports, c.req.param('token'));
+    const release = () => void exports.store.release(link.linkId).catch((e: unknown) => log.error('engine.export.release.failed', { error: e }));
+    try {
+      const { filename, body } = await exportZip(exports, link.orgId);
+      body.once('close', release);
+      return c.body(webStream(body), 200, {
+        'Content-Type': 'application/zip',
+        'Content-Disposition': `attachment; filename="${filename}"`,
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+        'X-Robots-Tag': 'noindex',
+      });
+    } catch (e) {
+      release();
+      throw e;
+    }
   });
 
   // People's answers, for a customer's own system with a read key, not a person's token (answers.ts).

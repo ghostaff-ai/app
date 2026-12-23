@@ -12,6 +12,7 @@ import { avisosFromRows } from './ping';
 import { MAIN_AGENT_RUN, type RunnerAgent, type RunnerStore } from './runner';
 import type { SpareStore } from './spareCredit';
 import { type PhotoState, unreadable, widgetsNow } from './widgetCare';
+import { openOrg, ORG_IS_OPEN } from './openOrgs';
 
 function check<T>(r: { data: T; error: unknown }): T {
   if (r.error) throw r.error;
@@ -69,9 +70,9 @@ export function supabaseJobStore(admin: SupabaseClient, opts: { afterAgentWrite?
     },
     async agentByIdentity(email) {
       const r = check(
-        await admin.from('agents').select(AGENT).eq('job_identity', email.toLowerCase()).eq('runner', 'ordago_job').maybeSingle(),
+        await admin.from('agents').select(`${AGENT}, ${openOrg('agents')}`).is(...ORG_IS_OPEN).eq('job_identity', email.toLowerCase()).eq('runner', 'ordago_job').maybeSingle(),
       );
-      return r ? toAgent(r) : null;
+      return r ? toAgent(r as unknown as Record<string, string>) : null;
     },
     async startRun(x) {
       const res = await admin
@@ -299,7 +300,7 @@ export function supabaseRunnerStore(admin: SupabaseClient): RunnerStore {
     },
     async scheduledAgents() {
       const rows = check(
-        await admin.from('agents').select(RUNNER_AGENT).or(ON_RUNNER).not('schedule', 'is', null).returns<RunnerAgentRow[]>(),
+        await admin.from('agents').select(`${RUNNER_AGENT}, ${openOrg('agents')}`).is(...ORG_IS_OPEN).or(ON_RUNNER).not('schedule', 'is', null).returns<RunnerAgentRow[]>(),
       );
       return (rows ?? []).map(toRunnerAgent);
     },
@@ -473,7 +474,7 @@ export function cloudRunLauncher(auth: GoogleAuth): LaunchJob {
 export function supabaseSpareStore(admin: SupabaseClient): SpareStore {
   return {
     async fillingAgents() {
-      const rows = check(await admin.from('agents').select(RUNNER_AGENT).or(ON_RUNNER).eq('fills_spare', true).returns<RunnerAgentRow[]>());
+      const rows = check(await admin.from('agents').select(`${RUNNER_AGENT}, ${openOrg('agents')}`).is(...ORG_IS_OPEN).or(ON_RUNNER).eq('fills_spare', true).returns<RunnerAgentRow[]>());
       return (rows ?? []).map(toRunnerAgent);
     },
     async fillRunsSince(agentId, since) {

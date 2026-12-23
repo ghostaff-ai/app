@@ -28,6 +28,7 @@ import {
 } from '@ghostaff/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type AgentTools, step, type ToolOutcome, type ToolSpec, WORKING } from './tools';
+import { openOrg, ORG_IS_OPEN } from './openOrgs';
 
 export const INTERVIEW_TOOL = 'entrevista';
 /** At most this many morning nudges in a row (interviewTurns.ts); the table's check says the same. */
@@ -301,7 +302,8 @@ export function supabaseInterviewStore(admin: SupabaseClient): InterviewStore {
       const rows = check(
         await admin
           .from('space_interviews')
-          .select(COLUMNS)
+          .select(`${COLUMNS}, ${openOrg('space_interviews')}`)
+          .is(...ORG_IS_OPEN)
           .or(`status.eq.offered,and(status.eq.open,nudges.lt.${MAX_NUDGES})`)
           .order('updated_at', { ascending: true })
           .limit(5000),

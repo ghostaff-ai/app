@@ -58,12 +58,14 @@ export type UsageTable = 'events' | 'daily_counts';
 export interface UsageWarehouse {
   /** Replaces one day's partition of a table with these rows (each carries its `day`). */
   load(table: UsageTable, day: string, rows: Record<string, unknown>[]): Promise<void>;
+  /** Deletes every row of an organisation, of any day (purge.ts). */
+  forget(orgId: string): Promise<void>;
 }
 
 export const shiftDay = (day: string, by: number) => new Date(Date.parse(`${day}T00:00:00Z`) + by * 86_400_000).toISOString().slice(0, 10);
 
 /** Exports every Madrid day that has ended and isn't in BigQuery yet, oldest first; the days sent. */
-export async function exportUsageDue(deps: { store: UsageStore; warehouse: UsageWarehouse; now?: Date }): Promise<string[]> {
+export async function exportUsageDue(deps: { store: UsageStore; warehouse: Pick<UsageWarehouse, 'load'>; now?: Date }): Promise<string[]> {
   const now = deps.now ?? new Date();
   const yesterday = shiftDay(madridToday(now), -1);
   const last = await deps.store.lastExported();
@@ -162,6 +164,34 @@ export function bigQueryWarehouse(opts: {
   const pollMs = opts.pollMs ?? 1000;
   const timeoutMs = opts.timeoutMs ?? 120_000;
   return {
+    async forget(orgId) {
+      for (const table of Object.keys(USAGE_SCHEMAS)) {
+        let got = await http({
+          method: 'POST',
+          url: `https://bigquery.googleapis.com/bigquery/v2/projects/${project}/queries`,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query: `delete from \`${project}.${dataset}.${table}\` where org_id = @org`,
+            useLegacySql: false,
+            parameterMode: 'NAMED',
+            queryParameters: [{ name: 'org', parameterType: { type: 'STRING' }, parameterValue: { value: orgId } }],
+            location,
+            timeoutMs: 60_000,
+          }),
+        });
+        const deadline = Date.now() + timeoutMs;
+        for (;;) {
+          // No table: nothing was ever sent.
+          if (got.status === 404 && /Not found: Table/i.test(JSON.stringify(got.data))) break;
+          const data = got.data as { jobComplete?: boolean; jobReference?: { jobId?: string }; errors?: { message?: string }[] };
+          if (got.status >= 300 || data.errors?.length) throw new Error(`BigQuery's rows in ${table} could not be deleted: ${got.status} ${JSON.stringify(got.data)}`);
+          if (data.jobComplete) break;
+          if (Date.now() > deadline) throw new Error(`BigQuery's deletion in ${table} did not finish in ${timeoutMs / 1000}s`);
+          await new Promise((r) => setTimeout(r, pollMs));
+          got = await http({ method: 'GET', url: `https://bigquery.googleapis.com/bigquery/v2/projects/${project}/queries/${data.jobReference?.jobId}?location=${location}&timeoutMs=10000` });
+        }
+      }
+    },
     async load(table, day, rows) {
       const jobId = `usage_${table}_${day.replaceAll('-', '')}_${Date.now()}`;
       const config = {

@@ -89,6 +89,17 @@ source scripts/lib/dataset-access.sh
 dataset_access "$P:usage" WRITER "$(sa engine)"
 grant "$(sa engine)" roles/bigquery.jobUser
 
+echo "== The link to an export opens it to whoever has it: never in the request log (apps/engine/src/export.ts)"
+if ! gcloud logging sinks describe _Default --project "$P" --format 'value(exclusions.name)' | grep -q export-links; then
+  gcloud logging sinks update _Default --project "$P" \
+    --add-exclusion 'name=export-links,filter=log_id("run.googleapis.com/requests") AND httpRequest.requestUrl:"/exports/"'
+fi
+
+echo "== The slips of organisations deleted for good, outside the database (apps/engine/src/purge.ts)"
+gcloud storage buckets describe "gs://$P-closings" --project "$P" >/dev/null 2>&1 ||
+  gcloud storage buckets create "gs://$P-closings" --project "$P" --location "$R" --uniform-bucket-level-access --public-access-prevention
+retry gcloud storage buckets add-iam-policy-binding "gs://$P-closings" --member "serviceAccount:$(sa engine)" --role roles/storage.objectCreator
+
 echo "== Image registries"
 for repo in engine runner; do
   gcloud artifacts repositories describe "$repo" --location "$R" --project "$P" >/dev/null 2>&1 ||

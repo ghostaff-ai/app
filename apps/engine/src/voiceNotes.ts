@@ -22,6 +22,7 @@ import { type ChatDeps, replyInThread } from './chat';
 import { Refusal } from './connections';
 import { log } from './log';
 import { audioType, type NoteLimiter, readAudio, type Transcriber } from './transcribe';
+import { openOrg, ORG_IS_OPEN } from './openOrgs';
 
 export const BUCKET = 'voice-notes';
 
@@ -359,7 +360,8 @@ export function supabaseVoiceNoteStore(admin: SupabaseClient): VoiceNoteStore {
     async leftBehind(since, until, limit) {
       const { data, error } = await admin
         .from('messages')
-        .select('id, author_user')
+        .select(`id, author_user, ${openOrg('messages')}`)
+        .is(...ORG_IS_OPEN)
         .eq('author_kind', 'person')
         .not('author_user', 'is', null)
         // An imported note is its importer's to retry; one from WhatsApp or Instagram is its channel's (channels/inbox.ts).

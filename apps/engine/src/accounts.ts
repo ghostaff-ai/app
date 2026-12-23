@@ -385,7 +385,8 @@ export async function endAccount(deps: Pick<AccountDeps, 'accounts' | 'vault' | 
   if (stored && p) {
     const grant = JSON.parse(stored) as StoredGrant;
     const token = grant.refreshToken ?? grant.accessToken;
-    if (token) await p.revoke(token).catch(() => {});
+    // Not in the way: without the token, deleted next, the grant is of no use to us. Said, as it is still there.
+    if (token) await p.revoke(token).catch((e: unknown) => log.warn('engine.account.revoke.failed', { orgId, provider, error: nameOnly(e) }));
   }
   // The token goes first: if that fails, the row stays and the owner can retry.
   await deps.vault.remove(name);

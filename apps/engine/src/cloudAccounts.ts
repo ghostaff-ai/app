@@ -83,6 +83,8 @@ export const accountIdFor = (who: CloudIdentity) => `${who.agentId ? 'agt' : 'or
 export const accountEmail = (who: CloudIdentity, tenantsProject: string) => `${accountIdFor(who)}@${tenantsProject}.iam.gserviceaccount.com`;
 const displayName = (who: CloudIdentity) => (who.agentId ? `Ghostaff agent ${who.agentId}` : `Ghostaff org ${who.orgId}`);
 
+const agentDescription = (orgId: string) => `Ghostaff: one agent of organisation ${orgId} reaches its Google Cloud as this account.`;
+
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** The account, created the first time; returns its email. Safe to call again after any failure. */
@@ -96,7 +98,7 @@ export async function ensureCloudAccount(deps: CloudAccountDeps, who: CloudIdent
     serviceAccount: {
       displayName: displayName(who),
       description: who.agentId
-        ? `Ghostaff: one agent of organisation ${who.orgId} reaches its Google Cloud as this account.`
+        ? agentDescription(who.orgId)
         : 'Ghostaff: this organisation’s agents reach its Google Cloud as this account.',
     },
   });
@@ -190,4 +192,28 @@ export function supabaseCloudAccountStore(admin: SupabaseClient): CloudAccountSt
       if (error) throw error;
     },
   };
+}
+
+/**
+ * Deletes the accounts of an organisation and of its agents, those removed long ago included (purge.ts): how many. Found
+ * by the exact words they were made with, which hold the organisation's whole id.
+ */
+export async function removeCloudAccounts(deps: Pick<CloudAccountDeps, 'call' | 'tenantsProject'>, orgId: string): Promise<number> {
+  const accounts = `${IAM}/projects/${deps.tenantsProject}/serviceAccounts`;
+  const theirs: string[] = [];
+  let page = '';
+  do {
+    const res = await deps.call('GET', `${accounts}?pageSize=100${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`);
+    if (res.status !== 200) throw new Error(`the service accounts could not be listed: ${res.status}`);
+    const data = res.data as { accounts?: { email: string; displayName?: string; description?: string }[]; nextPageToken?: string };
+    for (const a of data.accounts ?? []) {
+      if (a.displayName === displayName({ orgId, agentId: null }) || a.description === agentDescription(orgId)) theirs.push(a.email);
+    }
+    page = data.nextPageToken ?? '';
+  } while (page);
+  for (const email of theirs) {
+    const res = await deps.call('DELETE', `${accounts}/${email}`);
+    if (res.status !== 200 && res.status !== 404) throw new Error(`a service account could not be deleted: ${res.status}`);
+  }
+  return theirs.length;
 }

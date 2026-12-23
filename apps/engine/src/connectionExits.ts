@@ -46,8 +46,8 @@ function found(ended: boolean): void {
   if (!ended) throw new Error('its row could not be read');
 }
 
-/** Disconnects one, by the way it was connected. */
-async function end(deps: ConnectionExitDeps, c: LeftConnection): Promise<void> {
+/** Disconnects one: revoked at its provider, then its secret and its row. */
+export async function end(deps: ConnectionExitDeps, c: LeftConnection): Promise<void> {
   if (c.kind === 'ai') return endAi(deps.connections, c.orgId, c.id);
   switch (c.method) {
     case 'imap':
