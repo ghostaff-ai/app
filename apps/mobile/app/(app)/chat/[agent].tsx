@@ -14,7 +14,8 @@ import { ChatMenu } from '@/components/chat/ChatMenu';
 import { Composer, ReadOnlyComposer } from '@/components/chat/Composer';
 import { cardControls, MessageView } from '@/components/chat/Message';
 import { ChartLineUp, ChatsCircle, Clock, Icon, MagnifyingGlass } from '@/components/icons';
-import { Button, Loading, Notice } from '@/components/ui';
+import { ChatShapes } from '@/components/Skeleton';
+import { Button, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { ChatSearch } from '@/components/chat/ChatSearch';
 import { agentIdsNamed, firstLine, typingLine } from '@/lib/chat';
@@ -335,7 +336,29 @@ export default function Chat() {
     [me, ghostOf, names, isOwner, decide, undo, asks, guides, waysIn, retryTranscript, routineTitles, questions, canTalk, lastId, quickControls, writingId, stop, itemProps],
   );
 
-  if (!agent && (agentsLoading || levelsLoading)) return <Loading />;
+  if (!agent && (agentsLoading || levelsLoading)) {
+    const shapes = (
+      <View className="flex-1 bg-chat">
+        <Wallpaper />
+        <ChatShapes composer />
+      </View>
+    );
+    if (!desktop) return shapes;
+    // Where the chat will be, beside its agent's desk.
+    return (
+      <View className="flex-1 flex-row bg-surface">
+        <PaneGroup storageId={DESK_PANES.storageId}>
+          <Pane {...DESK_PANES.desk} folds>
+            {null}
+          </Pane>
+          <PaneHandle before={DESK_PANES.desk.id} after={DESK_PANES.chat.id} />
+          <Pane {...DESK_PANES.chat} folds keepPixelSize>
+            {shapes}
+          </Pane>
+        </PaneGroup>
+      </View>
+    );
+  }
   if (!agent) return <Notice title="No encontramos este agente" body="Puede que ya no esté en el equipo, o que no tengas acceso." />;
   const g = GHOSTS[agent.ghost];
   const showClock = agent.runner !== 'ordago_job' && (canTalk || routines.length > 0);
@@ -352,7 +375,7 @@ export default function Chat() {
             {searching ? (
               <ChatSearch threadId={chatId} messages={messages} onClose={() => setSearching(false)} onPick={pick} />
             ) : loading ? (
-              <Loading />
+              <ChatShapes />
             ) : messages.length === 0 ? (
               <View className="flex-1 items-center justify-center px-8">
                 <Image source={g.picture} style={{ width: 120, height: 120 }} resizeMode="contain" />

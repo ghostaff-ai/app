@@ -11,7 +11,8 @@ import { Composer } from '@/components/chat/Composer';
 import { cardControls, MessageView } from '@/components/chat/Message';
 import { ShortAnswer } from '@/components/chat/ShortAnswer';
 import { FolderSimple, Icon, MagnifyingGlass } from '@/components/icons';
-import { Loading, Notice } from '@/components/ui';
+import { ChatShapes } from '@/components/Skeleton';
+import { Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { ChatSearch } from '@/components/chat/ChatSearch';
 import { agentIdsNamed, groupSubtitle, typingLine } from '@/lib/chat';
@@ -150,7 +151,13 @@ export default function General() {
     [ghostOf, levels, me, shown, isOwner, decide, undo, asks, guides, retryTranscript, writingId, stop, itemProps],
   );
 
-  if (loading) return <Loading />;
+  if (loading)
+    return (
+      <View className="flex-1 bg-chat">
+        <Wallpaper />
+        <ChatShapes composer />
+      </View>
+    );
   if (missing) return <Notice title="No encontramos el chat General" body="Vuelve a Equipo y ábrelo de nuevo." />;
 
   return (
