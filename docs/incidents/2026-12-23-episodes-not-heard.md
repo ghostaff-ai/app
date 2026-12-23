@@ -19,6 +19,7 @@ says a hidden file and a missing one the same way.
 - The end-to-end flow plays an episode, but its script named the audio after a message it had just posted, which the
   engine doesn't do.
 - The database and engine tests checked who reads an episode's row, never who hears its audio.
+- CI's database lane started Supabase without Storage, so no test there could ask for a file as a person does.
 - Checks made with the service-role key skip the rule, so the links worked.
 
 ## The fix
@@ -27,5 +28,5 @@ Whoever may see an episode hears its audios; a chat's audio keeps its own rule. 
 without publishing them again.
 
 What stops it coming back: `apps/engine/test/episodes.db.test.ts` publishes through the run's outbox and downloads each
-language as a person, `supabase/tests/database/episode_audio.test.sql` says who hears and who doesn't, and the
+language as a person (CI's database lane now starts Storage for it), `supabase/tests/database/episode_audio.test.sql` says who hears and who doesn't, and the
 end-to-end script names its audio as a run does.
