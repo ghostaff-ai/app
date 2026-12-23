@@ -38,6 +38,20 @@ export interface PlanOrigin {
   card: string | null;
 }
 
+/** The folder of its repo a mirrored plan is in; `retirado` once its file is gone from there. */
+export type PlanSourceStage = 'ideas' | 'ready' | 'ongoing' | 'retirado';
+
+export const PLAN_SOURCE_STAGES: readonly PlanSourceStage[] = ['ideas', 'ready', 'ongoing', 'retirado'];
+
+export const isPlanSourceStage = (v: unknown): v is PlanSourceStage => PLAN_SOURCE_STAGES.includes(v as PlanSourceStage);
+
+/** The plan file a task mirrors: its repo (`owner/name`) and file name without `.md`, which are its identity. */
+export interface PlanTaskSource {
+  repo: string;
+  plan: string;
+  stage: PlanSourceStage;
+}
+
 /** What proposals share: tasks and milestones an agent or an import proposes, until a person accepts them. */
 export interface PlanProposalFields {
   /** Proposed, not accepted yet: it shows only in «Revisar». */
@@ -82,7 +96,19 @@ export interface PlanTask extends PlanProposalFields {
   done: string | null;
   /** When its agent was told about it (the wake, roadmap.md PR 3); null again when its agent changes. */
   agentToldAt: string | null;
+  /** The plan it mirrors; null for a task of the plan's own. */
+  source: PlanTaskSource | null;
   updatedAt: string;
+}
+
+/**
+ * Whether a task is seen, given the repos whose source is shown: a mirrored one only from a shown source, and
+ * only while its plan is ready or ongoing, or once it is done. A task without a source always is.
+ */
+export function isMirrorShown(task: PlanTask, shownRepos: ReadonlySet<string>): boolean {
+  const { source } = task;
+  if (!source) return true;
+  return shownRepos.has(source.repo) && (source.stage === 'ready' || source.stage === 'ongoing' || task.state === 'done');
 }
 
 export interface Plan {

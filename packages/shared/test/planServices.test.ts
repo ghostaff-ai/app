@@ -32,7 +32,13 @@ const TASK = {
   done: null,
   agent_told_at: null,
   updated_at: '2026-12-18T10:00:00Z',
+  source_repo: null,
+  source_plan: null,
+  source_stage: null,
 };
+
+/** A task's row as the engine mirrors it from a plan of `repo`. */
+const mirrored = (record_id: string, repo: string, source_stage: string, state = 'doing') => ({ ...TASK, record_id, state, source_repo: repo, source_plan: record_id, source_stage });
 
 const MILESTONE = {
   record_id: 'android',
@@ -59,6 +65,7 @@ function client(tables: Record<string, unknown[]>) {
         select: () => q,
         eq: (_col: string, v: unknown) => ((q.org = v), q),
         order: () => q,
+        returns: async () => ({ data: tables[table] ?? [], error: null }),
         range: (from: number, to: number) => {
           asked.push({ table, org: q.org, range: [from, to] });
           const rows = (tables[table] ?? []).slice(from, to + 1);
@@ -94,6 +101,7 @@ describe('listPlan', () => {
       created: '2026-12-18',
       done: null,
       agentToldAt: null,
+      source: null,
       updatedAt: '2026-12-18T10:00:00Z',
     });
     expect(plan.tasks[1]!.owner).toEqual({ kind: 'person', userId: 'u-2', name: 'Beto' });
@@ -104,6 +112,42 @@ describe('listPlan', () => {
     const plan = await listPlan(c, 'org-1');
     expect(plan.tasks.map((t) => t.id)).toEqual(['build']);
     expect(plan.milestones[0]!.origin).toBeNull();
+  });
+
+  it('leaves out the mirrored tasks of a source nobody shows, and of an idea or a retired plan until done', async () => {
+    const { c } = client({
+      plan_milestones: [],
+      plan_sources: [
+        { repo: 'o/shown', shown: true },
+        { repo: 'o/hidden', shown: false },
+      ],
+      plan_tasks: [
+        TASK,
+        mirrored('ready', 'o/shown', 'ready', 'todo'),
+        mirrored('ongoing', 'o/shown', 'ongoing'),
+        mirrored('idea', 'o/shown', 'ideas', 'todo'),
+        mirrored('retired', 'o/shown', 'retirado'),
+        mirrored('retired-done', 'o/shown', 'retirado', 'done'),
+        mirrored('hidden', 'o/hidden', 'ongoing'),
+        mirrored('hidden-done', 'o/hidden', 'ongoing', 'done'),
+        mirrored('no-source', 'o/unknown', 'ongoing'),
+      ],
+    });
+    const plan = await listPlan(c, 'org-1');
+    expect(plan.tasks.map((t) => t.id)).toEqual(['build', 'ready', 'ongoing', 'retired-done']);
+    expect(plan.tasks[1]!.source).toEqual({ repo: 'o/shown', plan: 'ready', stage: 'ready' });
+  });
+
+  it('leaves out a mirrored task in a stage this build doesn’t know', async () => {
+    const { c } = client({ plan_milestones: [], plan_sources: [{ repo: 'o/shown', shown: true }], plan_tasks: [mirrored('x', 'o/shown', 'aparcado', 'done')] });
+    expect((await listPlan(c, 'org-1')).tasks).toEqual([]);
+  });
+
+  it('fails when the sources can’t be read, rather than showing the plan without them', async () => {
+    const { c } = client({ plan_milestones: [], plan_tasks: [TASK] });
+    const from = c.from.bind(c);
+    const broken = { from: (table: string) => (table === 'plan_sources' ? { select: () => ({ eq: () => ({ returns: async () => ({ data: null, error: new Error('no plan_sources') }) }) }) } : from(table)) };
+    await expect(listPlan(broken as unknown as SupabaseClient, 'org-1')).rejects.toThrow('no plan_sources');
   });
 
   it('reads past PostgREST’s 1,000 rows, a page at a time', async () => {
