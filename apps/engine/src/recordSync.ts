@@ -94,6 +94,8 @@ export interface InstructedAgent {
   task: string | null;
   /** Whether `task` is the projection of its file in the record. */
   taskInRecord: boolean;
+  /** Whether `task` is owed to the record: an agent just started whose file the engine has not written yet. */
+  taskUnwritten: boolean;
 }
 
 /** The database as the sync needs it (service role); each agent's trays (trays.ts), collections (collections.ts) and the plan (plan.ts) among it. */
@@ -115,7 +117,7 @@ export interface RecordSyncStore extends TrayStore, CollectionStore, PlanStore {
   pointDecision(orgId: string, recordId: string, agentId: string, messageId: string): Promise<string | null>;
   /** The organisation's agents that have a slug, so a file of their own. */
   instructedAgents(orgId: string): Promise<InstructedAgent[]>;
-  /** The agent's instructions from its file (`task` set), or its file gone (`task` kept as it was). */
+  /** The agent's instructions from its file (`task` set, settling what was owed to the record), or its file gone (`task` kept as it was). */
   setInstructions(agentId: string, change: { task: string; inRecord: true } | { inRecord: false }): Promise<void>;
   /** The blob each agent's photo was last read from, by agent id (agent-photo.md). */
   photoShas(orgId: string): Promise<Map<string, string>>;
@@ -325,26 +327,39 @@ export interface OrgSyncResult {
 
 /**
  * Each agent's `agentes/<slug>/AGENTS.md` read into `agents.task`, the record winning: what the
- * chat and the app read without a clone. A file too long for the row is left out and named.
- * Returns what changed, for the tick's summary.
+ * chat and the app read without a clone. A file too long for the row is left out and named. An
+ * agent whose instructions are owed to the record (`taskUnwritten`, a start whose first write
+ * failed) gets its file written instead, in the sync's write-back commit; reading it back on the
+ * next tick clears the debt. Returns what changed, for the tick's summary, and the files to write.
  */
-export async function projectInstructions(store: RecordSyncStore, repo: RecordRepo, orgId: string, ref: string): Promise<string[]> {
+export async function projectInstructions(
+  store: RecordSyncStore,
+  repo: RecordRepo,
+  orgId: string,
+  ref: string,
+): Promise<{ notes: string[]; changes: RecordChange[]; agents: string[] }> {
   const notes: string[] = [];
+  const changes: RecordChange[] = [];
+  const agents: string[] = [];
   for (const a of await store.instructedAgents(orgId)) {
-    const file = await repo.file(agentInstructionsPath(a.slug), ref);
+    const path = agentInstructionsPath(a.slug);
+    const file = await repo.file(path, ref);
     if (file === null) {
-      if (a.taskInRecord) {
+      if (a.taskUnwritten && a.task !== null) {
+        changes.push({ path, content: a.task });
+        agents.push(a.slug);
+      } else if (a.taskInRecord) {
         await store.setInstructions(a.id, { inRecord: false });
         notes.push(`${a.slug}: instructions file gone, keeps its last`);
       }
     } else if (file.length > MAX_INSTRUCTIONS) {
       notes.push(`${a.slug}: instructions over ${MAX_INSTRUCTIONS} characters, not read`);
-    } else if (file !== a.task || !a.taskInRecord) {
+    } else if (file !== a.task || !a.taskInRecord || a.taskUnwritten) {
       await store.setInstructions(a.id, { task: file, inRecord: true });
       notes.push(`${a.slug}: instructions from the record`);
     }
   }
-  return notes;
+  return { notes, changes, agents };
 }
 
 /** Where the agents' folders are in a record: `agentes/<slug>/`. */
@@ -461,7 +476,8 @@ export async function syncOrg(deps: RecordSyncDeps, org: RecordOrg): Promise<Org
     const agents = await deps.store.agents(org.id);
     const plan = planSync({ orgId: org.id, files, existing: await deps.store.decisions(org.id), agents, commit: head.sha, now });
     await deps.store.apply(plan);
-    const instructions = await projectInstructions(deps.store, gh, org.id, head.sha);
+    const owed = await projectInstructions(deps.store, gh, org.id, head.sha);
+    const instructions = owed.notes;
     // What the agents have to fix: a failure costs the telling, never the decisions' write-back below it.
     await deps.store.setDecisionProblems(org.id, plan.problems).catch((e: unknown) => {
       log.error('engine.sync.decision_problems.failed', { org: org.slug, error: e });
@@ -507,16 +523,19 @@ export async function syncOrg(deps: RecordSyncDeps, org: RecordOrg): Promise<Org
       }
       if (changed.length) changed.push({ path: HISTORY_PATH, content: csv ?? '' });
     }
-    if (changed.length || trays.changes.length || collections.changes.length) {
+    if (changed.length || trays.changes.length || collections.changes.length || owed.changes.length) {
       const message = [
         ids.length ? `por-decidir: respuestas desde Ghostaff (${ids.join(', ')})` : null,
+        owed.changes.length ? `agentes: instrucciones de ${owed.agents.join(', ')}, que no llegaron al empezar` : null,
         trays.changes.length ? `bandejas: respuestas desde Ghostaff (${trays.trays.join(', ')})` : null,
         collections.changes.length ? `colecciones: movimientos desde Ghostaff (${collections.collections.join(', ')})` : null,
       ]
         .filter(Boolean)
         .join('\n\n');
-      if (await gh.commit(head, [...changed, ...trays.changes, ...collections.changes], message)) {
+      if (await gh.commit(head, [...changed, ...trays.changes, ...collections.changes, ...owed.changes], message)) {
         written.push(...ids);
+        // Read back into the row, which clears the debt, on the next tick.
+        if (owed.agents.length) instructions.push(`instructions written to the record: ${owed.agents.join(', ')}`);
         if (ids.length) await deps.store.markWrittenBack(plan.writeBacks.filter((w) => written.includes(w.recordId)).map((w) => w.rowId));
         if (trays.written.length) {
           await deps.store.markTrayWrittenBack(trays.written);

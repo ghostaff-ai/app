@@ -158,7 +158,8 @@ interface StartedAgent {
  * «Que empiece»: the draft becomes the agent as the person (start_agent_draft checks they are an
  * owner and the draft is complete), then its instructions are committed to the record as
  * `agentes/<slug>/AGENTS.md`, which the sync projects back into `agents.task`. Without a record,
- * or when the commit fails, the agent works from its row, which already holds the same text.
+ * or when the commit fails, the agent works from its row, which already holds the same text, and
+ * the sync writes the file on its next tick (`agents.task_unwritten`, projectInstructions).
  */
 export async function startDraft(deps: StartDeps, userId: string, accessToken: string, draftId: unknown): Promise<{ agentId: string }> {
   if (typeof draftId !== 'string' || !/^[0-9a-f-]{36}$/i.test(draftId)) throw new Refusal(400, 'bad_request', 'draft must be a uuid');
@@ -188,7 +189,7 @@ async function writeInstructions(deps: StartDeps, agent: StartedAgent, userId: s
     }
     log.warn('engine.agentDraft.instructions.moved', { orgId: agent.org_id, agentId: agent.id });
   } catch (e) {
-    // The agent already works from its row; the record lacks its file until its instructions change again.
+    // The agent already works from its row, and the sync writes the file it owes the record.
     log.error('engine.agentDraft.instructions.failed', { orgId: agent.org_id, agentId: agent.id, error: nameOnly(e) });
   }
 }
