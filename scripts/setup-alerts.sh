@@ -135,4 +135,4 @@ policy engine-5xx "Over 20% of the engine's answers have been 5xx for 10 minutes
 policy engine-no-tick "No tick of the engine has finished in 15 minutes: runs, routines and notifications are stopped. Look at the job \`tick\` in Cloud Scheduler and at the service \`engine\`. [Logs]($LOGS): \`$TICK_EVENT\`." "$(
   jq -n --arg query "$TICKS < 1" '{conditionPrometheusQueryLanguage: {query: $query, duration: "300s", evaluationInterval: "60s"}}')"
 
-echo "== $GHOSTAFF_ENV's alerts write to the channel «$CHANNEL_NAME»."
+echo "== $GHOSTAFF_ENV's alerts write to the channel «${CHANNEL_NAME}»."
