@@ -278,8 +278,8 @@ A task without `fuente` is visible as today.
 - Migration (a version after the last on `origin/develop` when it lands):
   - Table `plan_sources`:
     - `org_id`;
-    - `repo text`, checked as `owner/name`;
-    - `plans_dir text not null default 'docs/plans'`;
+    - `repo text`, checked as `owner/name` in lower case (GitHub's names ignore case: one repo, one source);
+    - `plans_dir text not null default 'docs/plans'`, checked as a path inside the repo: relative, no trailing `/`, no `.` or `..`;
     - `shown boolean not null default false`;
     - `head_sha text`: the last commit mirrored;
     - `mirrored_at timestamptz`;
@@ -292,20 +292,20 @@ A task without `fuente` is visible as today.
     - `source_stage text`, one of `ideas`, `ready`, `ongoing`, `retirado`.
 
     Either all three are null or none is, with `unique (org_id, source_repo, source_plan)`.
-- pgTAP, `supabase/tests/database/plan_sources.test.sql`: another organisation's member cannot read a source. A member cannot write one. The three columns are all-or-none.
+  - `public.mirror_shown(plan_tasks)`, the one rule of which tasks are seen (**Visible** above), a computed field members and the engine may call. The members' select policy on `plan_tasks` becomes `is_member(org_id) and mirror_shown(plan_tasks)`.
+- pgTAP, `supabase/tests/database/plan_sources.test.sql`: another organisation's member cannot read a source. A member cannot write one. The three columns are all-or-none. A member reads a hidden mirrored task by no query, and does read a plain one and a shown one. A repo in upper case and a plans folder outside the repo are refused.
 - Declare `plan_sources` in `packages/shared/src/services/settings.ts` and in the export tables, as `plan_tasks` is.
 
 ### Task 2: the shared model
 - `packages/shared/src/plan.ts`:
   - `export type PlanSourceStage = 'ideas' | 'ready' | 'ongoing' | 'retirado'`;
   - `export interface PlanTaskSource { repo: string; plan: string; stage: PlanSourceStage }`;
-  - `PlanTask.source: PlanTaskSource | null`;
-  - `export function isMirrorShown(task: PlanTask, shownRepos: ReadonlySet<string>): boolean`, true for a task without a source.
-- `packages/shared/src/record/plan.ts`: `ReadPlanTask.source`, read from and written to `fuente`, written in flow style like `quien`. A bad `fuente` is refused, saying which key.
+  - `PlanTask.source: PlanTaskSource | null`.
+- `packages/shared/src/record/plan.ts`: `ReadPlanTask.source`, read from and written to `fuente`, written in flow style like `quien`. A bad `fuente` is refused, saying which key (a repo in upper case too: it could never match its source).
 - `packages/shared/src/services/index.ts`:
   - `PLAN_TASK_COLUMNS` and `planTaskFromRow` carry the source;
-  - `listPlan` also reads the organisation's `plan_sources` and drops each task that `isMirrorShown` says is hidden. The engine's `planDeps.read` and the app go through it, so agents and people are both covered.
-- Tests: `recordPlan.test.ts` round-trips `fuente` and refuses a bad `etapa`. `planServices.test.ts` checks that a hidden source's tasks are left out, and that a done one of a shown source stays in.
+  - `listPlan` reads only the tasks where `mirror_shown` is true. A member is held to it by the policy anyway; the engine's service role, which `planDeps.read` uses, passes over row-level security and is held only by this filter. So agents and people read the same plan.
+- Tests: `recordPlan.test.ts` round-trips `fuente` and refuses a bad `etapa`. `planServices.test.ts` checks that `listPlan` filters by `mirror_shown`; which tasks that keeps is held in pgTAP and `plan.db.test.ts` (as a member, as the service role, and by a member's own query).
 
 ### Task 3: reading a code repo's plans (pure)
 `apps/engine/src/codePlans.ts`:
@@ -339,6 +339,7 @@ A task without `fuente` is visible as today.
 - `apps/engine/src/plan.ts`:
   - export `commitPlan` (unchanged) for the mirror;
   - `projectPlan`/`applyPlan` and `planFiles` carry the three source columns.
+  - `applyPlan` deletes the rows whose file went before it upserts, and `projectPlan` keeps one file per `(repo, plan)`: the row that holds it while its file is there (until that file names another plan), else the lowest id. The others are noted `not read (another task mirrors <repo> <plan>)`, like any file that can't be read. Without it, a `git mv` of a mirrored task or a second file with the same `fuente` failed every later projection on the unique constraint, and froze the organisation's plan.
 - `apps/engine/src/codePlanMirror.ts`:
   - `export async function mirrorSource(deps: PlanDeps, record: RecordRepo, code: RecordRepo, source: PlanSourceRow): Promise<{ changed: number; headSha: string }>`:
     - reads the code repo's head;
@@ -361,7 +362,7 @@ A task without `fuente` is visible as today.
     - a deleted plan;
     - the record moving during the commit (retried, as `commitPlan` does);
     - the code repo unreachable (nothing committed, `head_sha` not written).
-  - `plan.db.test.ts`: the source columns are projected.
+  - `plan.db.test.ts`: the source columns are projected; a renamed mirrored file moves its row; of two files with the same `fuente`, one is read and the other named.
 
 ### Task 5: a mirrored task's state is the code's
 `apps/engine/src/plan.ts`:
@@ -373,7 +374,7 @@ A task without `fuente` is visible as today.
 - `answerProposals` is untouched: mirrored tasks are never proposals.
 - `updateOwnTask` with a state for a task with a source is refused with the agent's words: `Esta tarea se mueve con el código: se cerrará sola cuando su código llegue a beta. Apunta en notas lo que hiciste.` Notes still pass.
 - `startTasks` still moves a mirrored task from todo to doing: the wake's run is evidence (section 5).
-- `planWakes.ts`: no agent is woken for a hidden mirrored task. The database filters it, through the computed field `public.mirror_shown(plan_tasks)` (in Task 1's migration; `isMirrorShown`'s rule in SQL), so it takes no place in the batch and stays untold until it shows.
+- `planWakes.ts`: no agent is woken for a hidden mirrored task. The database filters it, through the computed field `public.mirror_shown(plan_tasks)` (Task 1's migration), so it takes no place in the batch and stays untold until it shows.
 - The wake's line and `actualizar_tarea`'s description tell the agent that a task from code closes itself when its code reaches beta, and that it only writes notes on it.
 - Tests in `plan.test.ts`, one per line above.
 
@@ -392,7 +393,7 @@ A task without `fuente` is visible as today.
   - the state control is read-only for a mirrored task, with the reason under it;
   - the title is read-only too: it is the plan's, and the engine refuses a new one (Task 5);
   - «Eliminar» is not offered;
-  - the plan's repo and file are shown as `ghostaff-ai/app · docs/plans/ongoing/plan-tab-v2.md`.
+  - the plan's repo and name are shown as `ghostaff-ai/app · plan-tab-v2`: where its file is depends on the source's plans folder (and `ongoing/soak/`), which the app doesn't know.
 - Tests:
   - `planBoard.test.ts`: `stateLock`, and a mirrored card's drop on a column refused and on a milestone accepted;
   - `planWrites.test.tsx`: the sheet of a mirrored task has no state rows.
@@ -410,22 +411,27 @@ On branch `feat/plan-from-code-slice1`, not landed yet; [architecture.md](../../
 - **A hidden mirrored task wakes nobody**, filtered in the database (`mirror_shown`), and agents are told a task from code closes itself (Task 5). Nothing closes it until Slice 2.
 - **A mirrored task's title is read-only**, in the app and in the engine (Tasks 5 and 6).
 - **Every `ready/` and `ongoing/` plan is read again each time the repo's head moves**: no sha is kept per plan.
+- **One task per plan of a repo, whatever the record's files say** (Task 4): a renamed or second file mirroring the same plan no longer freezes the projection of the whole plan; the second is named and not read.
+- **Which tasks are seen is decided once, in the database** (Task 1): `mirror_shown` in the members' policy on `plan_tasks`, and as `listPlan`'s filter for the engine. An older build or a member's own call sees no hidden task either. The TS copy (`isMirrorShown`) is gone.
+- **The app names a mirrored task's repo and plan** (`ghostaff-ai/app · plan-tab-v2`), not a file path it would have to guess (Task 6).
+- **A source's repo is lower case and its plans folder a path inside the repo**, checked by the database; the record refuses a `fuente.repo` in upper case (Tasks 1 and 2).
 
 ### Left from Slice 1
 
 Settle before Slice 3 connects a source:
 
-- **A source that keeps failing has no back-off.** It logs an error on every tick, which would trip the engine-failing alert.
-- **Agents that read the record's files directly** (runs, `leer_registro`) can see the files of hidden mirrored tasks under `plan/tareas/`: only `listPlan`'s readers and the wake hide them. Decide this before a source exists.
+- **A source that keeps failing has no back-off.** It logs an error on every tick, which would trip the engine-failing alert. So does a source of an organisation with no GitHub installation: `engine.plan.mirror.unreachable` warns on every tick.
+- **Agents that read the record's files directly** (runs, `leer_registro`) can see the files of hidden mirrored tasks under `plan/tareas/`: only reads of the database (`mirror_shown`) hide them. Decide this before a source exists.
 - **Each tick mints a token and reads the head once per source**, moved or not.
 
 To pick up with the slice that touches it:
 
 - **A plan moved back to `ready/` stays En marcha** until Slice 2 decides with evidence.
 - **The wake's claim does not check visibility again**, so a task hidden between `due()` and the claim, in the same tick, is still told.
-- **An unreadable task file that was never projected does not hold its plan back**, so the plan could get a second task (`-2`).
+- **An unreadable task file that was never projected does not hold its plan back**, so the mirror could write a second task (`-2`) for the plan. The projection reads only one of them and names the other, so nothing freezes, but the second file stays in the record until someone removes one.
+- **A swap of two mirrored tasks' `fuente` by hand** is never read: each file waits for the plan the other's row holds. Nobody but the mirror writes `fuente`.
+- **The engine's tests read the plan through a fake `read`** (`test/fixtures/fakePlan.ts`) that shows every task, hidden or not; only the real `listPlan` hides them (`plan.db.test.ts`).
 - **A plan's title is its first `# ` line**, even one inside a code fence or front matter.
-- **No test pins** a done task moved to `ongoing/`, or a doing task moved from `ready/` to `ongoing/`.
 
 ### Slice 1: review focus (what no task's tests cover by name, and where each is pinned)
 1. **A plan file larger than the record's file limit, or binary**: its title falls back to its name (Task 3, a test with an empty body).
