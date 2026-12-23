@@ -13,6 +13,7 @@ import { ghostPartUrl, getAgent, listGhostParts, setAgentAppearance } from '@gho
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { asPersonFactory } from '../src/settings';
+import { accessToken } from './signIn';
 
 const url = process.env.SUPABASE_TEST_URL;
 const key = process.env.SUPABASE_TEST_SERVICE_KEY;
@@ -39,9 +40,8 @@ describe.skipIf(!url || !key)('the parts a ghost can wear, on Postgres', () => {
     ownerId = data.user.id;
     const m = await admin.from('memberships').insert({ org_id: orgId, user_id: ownerId, role: 'owner', display_name: 'Ana' });
     if (m.error) throw m.error;
-    const session = await createClient(url!, key!, { auth: { persistSession: false } }).auth.signInWithPassword({ email, password });
-    if (session.error) throw session.error;
-    owner = asPersonFactory(url!, key!)(session.data.session.access_token);
+    const token = await accessToken(url!, key!, email);
+    owner = asPersonFactory(url!, key!)(token);
   });
 
   afterAll(async () => {

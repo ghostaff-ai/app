@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { supabaseRecordStore } from '../src/recordStore';
 import { asPersonFactory } from '../src/settings';
 import type { TrayProjection } from '../src/trays';
+import { accessToken } from './signIn';
 
 const url = process.env.SUPABASE_TEST_URL;
 const key = process.env.SUPABASE_TEST_SERVICE_KEY;
@@ -57,10 +58,8 @@ describe.skipIf(!url || !key)('trays, on Postgres', () => {
     ]) {
       if (r.error) throw r.error;
     }
-    const signer = createClient(url!, key!, { auth: { persistSession: false } });
-    const session = await signer.auth.signInWithPassword({ email, password });
-    if (session.error) throw session.error;
-    person = asPersonFactory(url!, key!)(session.data.session.access_token);
+    const token = await accessToken(url!, key!, email);
+    person = asPersonFactory(url!, key!)(token);
   });
 
   afterAll(async () => {
@@ -184,10 +183,8 @@ describe.skipIf(!url || !key)('a tray where each person answers, on Postgres', (
       if (error) throw error;
       const m = await admin.from('memberships').insert({ org_id: orgId, user_id: data.user.id, role: 'owner', display_name: name });
       if (m.error) throw m.error;
-      const signer = createClient(url!, key!, { auth: { persistSession: false } });
-      const session = await signer.auth.signInWithPassword({ email, password });
-      if (session.error) throw session.error;
-      people.push({ id: data.user.id, name, client: asPersonFactory(url!, key!)(session.data.session.access_token) });
+      const token = await accessToken(url!, key!, email);
+      people.push({ id: data.user.id, name, client: asPersonFactory(url!, key!)(token) });
     }
   });
 

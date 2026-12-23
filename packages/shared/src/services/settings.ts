@@ -2319,6 +2319,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   queue_guided_secret_of_guide: { reach: 'not_a_setting' },
   connection_secret_orphans_due: { reach: 'not_a_setting' },
   queue_connection_secret: { reach: 'not_a_setting' },
+  refuse_password_session: { reach: 'not_a_setting' },
   ensure_main_agent: { reach: 'not_a_setting' },
   expired_run_transcripts: { reach: 'not_a_setting' },
   follows_thread: { reach: 'not_a_setting' },

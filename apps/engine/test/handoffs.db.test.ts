@@ -6,6 +6,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { supabaseHandoffStore } from '../src/handoffs';
 import { asPersonFactory } from '../src/settings';
+import { accessToken } from './signIn';
 
 const url = process.env.SUPABASE_TEST_URL;
 const key = process.env.SUPABASE_TEST_SERVICE_KEY;
@@ -41,10 +42,8 @@ describe.skipIf(!url || !key)('a hand-off, on Postgres', () => {
     await must(admin.from('agents').insert({ id: agentId, org_id: orgId, name: 'Empleo', ghost: 'base', department: 'direccion', browser: true }));
     await must(admin.from('agent_runs').insert({ id: run, org_id: orgId, agent_id: agentId, origin: 'person', state: 'running', requested_by: userId }));
     await must(admin.from('device_tokens').insert({ token: `token-${orgId}`, user_id: userId, platform: 'android', bundle_id: 'ai.ghostaff', time_zone: noonZone() }));
-    const signer = createClient(url!, key!, { auth: { persistSession: false } });
-    const session = await signer.auth.signInWithPassword({ email, password });
-    if (session.error) throw session.error;
-    person = asPersonFactory(url!, key!)(session.data.session.access_token);
+    const token = await accessToken(url!, key!, email);
+    person = asPersonFactory(url!, key!)(token);
   });
 
   afterAll(async () => {
