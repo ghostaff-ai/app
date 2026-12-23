@@ -1,10 +1,11 @@
-import { avatarUrl, memberAvatars } from '@ghostaff/shared/services';
+import { memberAvatars } from '@ghostaff/shared/services';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useSignedLink } from './links';
 import { supabase } from './supabase';
 
 // Profile photos (Jaime, 2026-11-26): the photos of the active organisation's
 // members, by person, for every face the app draws (a message's avatar,
-// Personas). Links are signed for an hour and kept 50 minutes.
+// Personas). Their links are kept with every other picture's (links.ts).
 
 interface Avatars {
   pathOf: (userId: string | null | undefined) => string | null;
@@ -33,33 +34,5 @@ export function AvatarsProvider({ orgId, children }: { orgId: string | null; chi
 
 export const useAvatars = () => useContext(AvatarsContext);
 
-const links = new Map<string, { url: string; at: number }>();
-const KEEP_MS = 50 * 60_000;
-
 /** A photo's link, once known; null while it loads or when there is none. */
-export function usePhotoUrl(path: string | null | undefined): string | null {
-  const cached = path ? links.get(path) : undefined;
-  const [url, setUrl] = useState<string | null>(cached && Date.now() - cached.at < KEEP_MS ? cached.url : null);
-  useEffect(() => {
-    if (!path) {
-      setUrl(null);
-      return;
-    }
-    const hit = links.get(path);
-    if (hit && Date.now() - hit.at < KEEP_MS) {
-      setUrl(hit.url);
-      return;
-    }
-    let alive = true;
-    void avatarUrl(supabase, path)
-      .then((u) => {
-        links.set(path, { url: u, at: Date.now() });
-        if (alive) setUrl(u);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [path]);
-  return url;
-}
+export const usePhotoUrl = (path: string | null | undefined): string | null => useSignedLink('avatars', path).url;

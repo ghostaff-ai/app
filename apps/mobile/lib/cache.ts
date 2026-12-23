@@ -18,18 +18,27 @@ const inFlight = new Map<string, Promise<unknown>>();
 const listeners = new Map<string, Set<(value: unknown) => void>>();
 let owner: string | null = null;
 
+const forgets = new Set<() => void>();
+/** Something else kept in memory for the signed-in person (links.ts), forgotten with what is here: `forget` drops it. */
+export function onForget(forget: () => void): void {
+  forgets.add(forget);
+}
+function forgetMemory(): void {
+  memory.clear();
+  inFlight.clear();
+  forgets.forEach((forget) => forget());
+}
+
 /** Whose reads are kept: the signed-in person. Another person, or nobody, forgets what was in memory. */
 export function setCacheOwner(userId: string | null): void {
   if (userId === owner) return;
   owner = userId;
-  memory.clear();
-  inFlight.clear();
+  forgetMemory();
 }
 
 /** Forgets everything kept, in memory and on the phone: on sign-out. */
 export async function clearCache(): Promise<void> {
-  memory.clear();
-  inFlight.clear();
+  forgetMemory();
   const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(PREFIX));
   if (keys.length) await AsyncStorage.multiRemove(keys);
 }

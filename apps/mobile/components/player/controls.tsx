@@ -1,11 +1,12 @@
 import { type EpisodeSection, sectionsWithin } from '@ghostaff/shared';
-import { episodeDecision, fileUrl } from '@ghostaff/shared/services';
+import { episodeDecision } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { clock } from '@/components/chat/RecordingBar';
 import { ArrowClockwise, ArrowCounterClockwise, Headphones, Icon, Pause, Play } from '@/components/icons';
 import { useScrub } from '@/components/player/useScrub';
+import { useSignedLink } from '@/lib/links';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { DARK } from '@/lib/palette';
 import { player, rateLabel, type Track, usePlayer } from '@/lib/player';
@@ -17,35 +18,31 @@ import { supabase } from '@/lib/supabase';
 const P = DARK;
 
 /** A cover's picture, from its path in the «documents» bucket; null while it loads, when it fails or there is none. */
-export function useCoverUrl(path: string | null | undefined): string | null {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    setUrl(null);
-    if (!path) return;
-    let live = true;
-    fileUrl(supabase, path)
-      .then((u) => live && setUrl(u))
-      .catch((e: unknown) => console.warn('[player] cover not read', e));
-    return () => {
-      live = false;
-    };
-  }, [path]);
-  return url;
-}
+export const useCoverUrl = (path: string | null | undefined): string | null => useSignedLink('documents', path).url;
 
 /**
  * A programme's cover: the picture its agent made (agent-images.md) or, while it loads, when it fails and until it
  * has one, headphones on its agent's colour. Never its name: the name is always written beside it.
  */
 export function Cover({ path, colour, size }: { path?: string | null; colour: string; size: number }) {
-  const url = useCoverUrl(path);
+  const { url, failed: renew } = useSignedLink('documents', path);
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [url]);
   const radius = Math.round(size * (size >= 100 ? 0.06 : 0.14));
   return (
     <View accessible={false} style={{ width: size, height: size, borderRadius: radius, backgroundColor: colour, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
       {url && !failed ? (
-        <Image testID="cover-picture" source={{ uri: url }} onError={() => setFailed(true)} resizeMode="cover" style={{ width: size, height: size }} accessibilityIgnoresInvertColors />
+        <Image
+          testID="cover-picture"
+          source={{ uri: url }}
+          onError={() => {
+            setFailed(true);
+            renew();
+          }}
+          resizeMode="cover"
+          style={{ width: size, height: size }}
+          accessibilityIgnoresInvertColors
+        />
       ) : (
         <Icon icon={Headphones} size={Math.round(size * 0.45)} color="#FFFFFF" weight="fill" />
       )}
