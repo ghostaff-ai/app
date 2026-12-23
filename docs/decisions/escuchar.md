@@ -1,6 +1,6 @@
 # Escuchar: programmes agents publish, and one player on top
 
-**Summary:** Agents publish episodes into programmes (outbox `.episodio.json` or `publicar_episodio`); people hear them from Decisiones, under Bandejas, through one player on top of every screen, and comment on them.
+**Summary:** Agents publish episodes into programmes (`.episodio.json` or `publicar_episodio`); people hear them from Decisiones, in one player on top of every screen, and comment on them.
 **Binds:** supabase/migrations/20261218400000_escuchar.sql, supabase/migrations/20261219100000_episode_length.sql, supabase/migrations/20261222800000_episode_numbers_sections.sql, supabase/migrations/20261223500000_episode_comments.sql, apps/engine/src/episodes.ts, apps/engine/src/episodeComments.ts, apps/engine/src/runOutbox.ts, apps/engine/src/audioLength.ts, apps/mobile/lib/player.tsx, apps/mobile/components/player/NowPlaying.tsx, apps/mobile/components/player/EpisodePlayer.tsx, apps/mobile/components/player/Comments.tsx, apps/mobile/app/(app)/programa/[id].tsx
 **Recheck:** 2027-06-18
 

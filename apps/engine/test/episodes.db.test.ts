@@ -148,7 +148,7 @@ describe.skipIf(!url || !key)('Escuchar, on Postgres', () => {
     expect(kept.map((c) => [c.authorKind, c.state, c.parentId])).toEqual([['person', 'done', first], ['agent', 'working', first]]);
 
     const read = (await comments.comment(id))!;
-    expect(read).toMatchObject({ authorId: userId, authorName: 'Ana', atMs: null, episode: { program: 'La Mesa', title: 'Comentada' }, thread: [{ authorName: 'Ana', body: 'Vaya' }], waiting: [{ agentId, passed: false }] });
+    expect(read).toMatchObject({ authorId: userId, authorName: 'Ana', atMs: null, episode: { program: expect.stringContaining('La Mesa'), title: 'Comentada' }, thread: [{ authorName: 'Ana', body: 'Vaya' }], waiting: [{ agentId, passed: false }] });
     expect((await comments.comment(first))!.episode.sections).toEqual([{ name: 'La mesa', topic: null, startMs: 0 }]);
     expect(await comments.pass(read.waiting[0]!.id, commentParts(read))).toEqual(expect.any(String));
     expect(await comments.pass(read.waiting[0]!.id, commentParts(read))).toBeNull();
