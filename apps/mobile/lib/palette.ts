@@ -121,34 +121,42 @@ export const PALETTES: Record<Scheme, Palette> = { light: LIGHT, dark: DARK };
 
 /**
  * The widgets' own colours (widget-look.md): violet, blue, teal, pink, sky and ink, never the orange, green or red
- * that say «te espera», autonomy and errors. Each with its accent (Claro), its wash (Tinte, from its colour to the
- * card) and its fill (Color, a gradient with white on it, and the shadow it casts).
+ * that say «te espera», autonomy and errors. Each with its accent (Claro) and that accent's tone for words, its wash
+ * (Tinte, from its colour to the card) and its fill (Color, a gradient dark enough for small white words, and the
+ * shadow it casts).
  */
 export type WidgetHue = 'violet' | 'blue' | 'teal' | 'pink' | 'sky' | 'ink';
 
 export interface WidgetTones {
   accent: string;
+  text: string;
   wash: [string, string];
   fill: [string, string];
   shadow: string;
 }
 
+/** The light in a filled tile's top right corner: white, this strong, over the middle of its gradient. */
+export const WIDGET_GLOW = 0.08;
+
+/** Muted text on a wash, which is darker than a card by day and lighter after dark: a step nearer the ink. */
+export const mutedOnWash = (p: Palette) => mix(p.muted, p.ink, 0.1);
+
 export const WIDGET_TONES: Record<Scheme, Record<WidgetHue, WidgetTones>> = {
   light: {
-    violet: { accent: '#6E5BF0', wash: ['#ECE8FF', '#FFFFFF'], fill: ['#8B7BFF', '#5B45E0'], shadow: '#5B45E0' },
-    blue: { accent: '#3D7BF0', wash: ['#E1ECFF', '#FFFFFF'], fill: ['#5BA2FF', '#2A5FD8'], shadow: '#2A5FD8' },
-    teal: { accent: '#139690', wash: ['#DBF4F1', '#FFFFFF'], fill: ['#2EC4B6', '#0F7F86'], shadow: '#0F7F86' },
-    pink: { accent: '#D4428A', wash: ['#FFE4F0', '#FFFFFF'], fill: ['#FF7AB8', '#C2337C'], shadow: '#C2337C' },
-    sky: { accent: '#1F93CF', wash: ['#DDF2FC', '#FFFFFF'], fill: ['#72CDFB', '#2B8BD8'], shadow: '#2B8BD8' },
-    ink: { accent: '#16151E', wash: ['#E7E6EF', '#FFFFFF'], fill: ['#36334F', '#16151E'], shadow: '#16151E' },
+    violet: { accent: '#6E5BF0', text: '#6650E5', wash: ['#ECE8FF', '#FFFFFF'], fill: ['#7759FB', '#4F35DB'], shadow: '#5B45E0' },
+    blue: { accent: '#3D7BF0', text: '#2663D6', wash: ['#E1ECFF', '#FFFFFF'], fill: ['#106EF4', '#1F4FCF'], shadow: '#2A5FD8' },
+    teal: { accent: '#139690', text: '#007974', wash: ['#DBF4F1', '#FFFFFF'], fill: ['#028575', '#066A78'], shadow: '#0F7F86' },
+    pink: { accent: '#D4428A', text: '#BF2C78', wash: ['#FFE4F0', '#FFFFFF'], fill: ['#DE1D80', '#B01E6E'], shadow: '#C2337C' },
+    sky: { accent: '#1F93CF', text: '#0472A5', wash: ['#DDF2FC', '#FFFFFF'], fill: ['#067BC1', '#1258B0'], shadow: '#2B8BD8' },
+    ink: { accent: '#16151E', text: '#16151E', wash: ['#E7E6EF', '#FFFFFF'], fill: ['#36334F', '#16151E'], shadow: '#16151E' },
   },
   dark: {
-    violet: { accent: '#A194FF', wash: ['#29224D', '#171922'], fill: ['#7D6CF6', '#4430C4'], shadow: '#000000' },
-    blue: { accent: '#78A8FF', wash: ['#1A2A4A', '#171922'], fill: ['#4C8FF5', '#2350B8'], shadow: '#000000' },
-    teal: { accent: '#48CFC5', wash: ['#12363A', '#171922'], fill: ['#25AFA3', '#0C6A70'], shadow: '#000000' },
-    pink: { accent: '#FF85BE', wash: ['#3D1B30', '#171922'], fill: ['#F2649F', '#A82868'], shadow: '#000000' },
-    sky: { accent: '#74CDF7', wash: ['#123244', '#171922'], fill: ['#4DB6EA', '#1F74B8'], shadow: '#000000' },
-    ink: { accent: '#ECEDF3', wash: ['#2A2C38', '#171922'], fill: ['#4A4D5E', '#262833'], shadow: '#000000' },
+    violet: { accent: '#A194FF', text: '#A194FF', wash: ['#29224D', '#171922'], fill: ['#7759FB', '#4F35DB'], shadow: '#000000' },
+    blue: { accent: '#78A8FF', text: '#78A8FF', wash: ['#1A2A4A', '#171922'], fill: ['#106EF4', '#1F4FCF'], shadow: '#000000' },
+    teal: { accent: '#48CFC5', text: '#48CFC5', wash: ['#12363A', '#171922'], fill: ['#028575', '#066A78'], shadow: '#000000' },
+    pink: { accent: '#FF85BE', text: '#FF85BE', wash: ['#3D1B30', '#171922'], fill: ['#DE1D80', '#B01E6E'], shadow: '#000000' },
+    sky: { accent: '#74CDF7', text: '#74CDF7', wash: ['#123244', '#171922'], fill: ['#067BC1', '#1258B0'], shadow: '#000000' },
+    ink: { accent: '#ECEDF3', text: '#ECEDF3', wash: ['#2A2C38', '#171922'], fill: ['#4A4D5E', '#262833'], shadow: '#000000' },
   },
 };
 

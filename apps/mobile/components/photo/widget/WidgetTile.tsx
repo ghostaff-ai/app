@@ -5,7 +5,7 @@ import Svg, { Circle, Defs, LinearGradient, RadialGradient, Rect, Stop } from 'r
 import { ChartBar, ChartLine, Hash, Icon, type IconComponent, ListBullets, Newspaper, PushPin, Table, Target, UsersThree } from '@/components/icons';
 import { verdictTones } from '@/components/photo/verdict';
 import { type Ink, WidgetBody } from '@/components/photo/widget/WidgetBody';
-import { PALETTES, usePalette, WIDGET_TONES } from '@/lib/theme';
+import { mutedOnWash, PALETTES, usePalette, WIDGET_GLOW, WIDGET_TONES } from '@/lib/theme';
 
 // One widget as a tile (widget-look.md): its frame in its style — Claro, a card with its colour as an accent; Tinte,
 // a wash of its colour; Color, filled with its gradient and a soft glow — its icon and name, and its chart inside.
@@ -26,12 +26,12 @@ export function useWidgetInk(widget: Pick<Widget, 'style' | 'color'>): Ink & { b
   const c = usePalette();
   const tones = WIDGET_TONES[c === PALETTES.dark ? 'dark' : 'light'][widget.color];
   if (widget.style === 'fill') {
-    return { ink: '#FFFFFF', muted: 'rgba(255,255,255,0.78)', accent: '#FFFFFF', track: 'rgba(255,255,255,0.26)', filled: true, ahead: verdictTones(c, 'ahead'), behind: verdictTones(c, 'behind'), background: 'fill', from: tones.fill[0], to: tones.fill[1], shadow: tones.shadow, onAccent: '#FFFFFF' };
+    return { ink: '#FFFFFF', muted: '#FFFFFF', accent: '#FFFFFF', accentText: '#FFFFFF', pill: 'rgba(0,0,0,0.2)', track: 'rgba(255,255,255,0.26)', filled: true, ahead: verdictTones(c, 'ahead'), behind: verdictTones(c, 'behind'), background: 'fill', from: tones.fill[0], to: tones.fill[1], shadow: tones.shadow, onAccent: '#FFFFFF' };
   }
-  // Ink in the dark is near white: what sits on it is the page's colour, not white.
-  const onAccent = widget.color === 'ink' && c === PALETTES.dark ? c.surface : '#FFFFFF';
-  const common = { onAccent, ink: c.ink, muted: c.muted, accent: tones.accent, track: c.sunk, filled: false, ahead: verdictTones(c, 'ahead'), behind: verdictTones(c, 'behind'), shadow: c === PALETTES.dark ? '#000000' : '#16151E' };
-  if (widget.style === 'tint') return { ...common, track: `${tones.accent}26`, background: 'wash', from: tones.wash[0], to: tones.wash[1] };
+  // After dark the accents are light: what sits on them is the page's colour, not white.
+  const onAccent = c === PALETTES.dark ? c.surface : '#FFFFFF';
+  const common = { onAccent, ink: c.ink, muted: c.muted, accent: tones.accent, accentText: tones.text, track: c.sunk, filled: false, ahead: verdictTones(c, 'ahead'), behind: verdictTones(c, 'behind'), shadow: c === PALETTES.dark ? '#000000' : '#16151E' };
+  if (widget.style === 'tint') return { ...common, muted: mutedOnWash(c), pill: c.card, track: `${tones.accent}26`, background: 'wash', from: tones.wash[0], to: tones.wash[1] };
   return { ...common, background: 'card', from: c.card, to: c.card };
 }
 
@@ -46,7 +46,7 @@ function Ground({ from, to, glow, width, height }: { from: string; to: string; g
           <Stop offset="1" stopColor={to} />
         </LinearGradient>
         <RadialGradient id={`${id}r`} cx="0.5" cy="0.5" r="0.5">
-          <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.28} />
+          <Stop offset="0" stopColor="#FFFFFF" stopOpacity={WIDGET_GLOW} />
           <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
         </RadialGradient>
       </Defs>

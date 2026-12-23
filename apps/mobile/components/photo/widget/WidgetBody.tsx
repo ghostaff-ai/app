@@ -28,12 +28,16 @@ export interface Ink {
   ink: string;
   muted: string;
   accent: string;
+  /** The accent where it is words. */
+  accentText: string;
   track: string;
   /** On a filled tile everything is white: a verdict's own colours would vanish. */
   filled: boolean;
   /** The app's colours for a goal's verdict on a card: green ahead, orange behind. */
   ahead: VerdictTone;
   behind: VerdictTone;
+  /** What a verdict sits on; without it, a tint of its own colour. */
+  pill?: string;
 }
 
 const withUnit = (n: number, unit: string | null) => (unit ? `${formatNumber(n)} ${unit}` : formatNumber(n));
@@ -50,7 +54,7 @@ function Big({ children, ink, size }: { children: string; ink: Ink; size: number
 
 function Caption({ children, ink, strong }: { children: string; ink: Ink; strong?: boolean }) {
   return (
-    <Text className={`text-caption ${strong ? 'font-semibold' : ''}`} style={{ color: strong ? ink.accent : ink.muted }} numberOfLines={1}>
+    <Text className={`text-caption ${strong ? 'font-semibold' : ''}`} style={{ color: strong ? ink.accentText : ink.muted }} numberOfLines={1}>
       {children}
     </Text>
   );
@@ -59,7 +63,7 @@ function Caption({ children, ink, strong }: { children: string; ink: Ink; strong
 function VerdictPill({ verdict, ink }: { verdict: GoalVerdict; ink: Ink }) {
   const tones = verdict === 'on' ? { mark: ink.muted, text: ink.ink } : ink[verdict];
   return (
-    <View className="self-start rounded-full px-2 py-0.5" style={{ backgroundColor: ink.filled ? 'rgba(255,255,255,0.22)' : `${tones.mark}22` }}>
+    <View className="self-start rounded-full px-2 py-0.5" style={{ backgroundColor: ink.pill ?? `${tones.mark}22` }}>
       <Text className="text-caption font-semibold" style={{ color: ink.filled ? '#FFFFFF' : tones.text }}>
         {VERDICT[verdict]}
       </Text>
@@ -105,7 +109,7 @@ function Columns({ values, labels, marked, width, height, ink }: { values: numbe
         <View key={i} className="flex-1 items-center">
           <View testID="widget-column" style={{ width: '100%', height: Math.max(3, (v / hi) * room), borderRadius: 5, backgroundColor: ink.accent, opacity: marked.includes(i) ? 1 : 0.28 }} />
           {labels ? (
-            <Text className="mt-0.5 text-[10px]" style={{ color: marked.includes(i) ? ink.accent : ink.muted, fontWeight: marked.includes(i) ? '700' : '400' }} numberOfLines={1}>
+            <Text className="mt-0.5 text-[10px]" style={{ color: marked.includes(i) ? ink.accentText : ink.muted, fontWeight: marked.includes(i) ? '700' : '400' }} numberOfLines={1}>
               {labels[i]}
             </Text>
           ) : null}
@@ -263,7 +267,7 @@ function BarsBody({ b, chart, width, height, ink }: { b: BarsBlock; chart: Widge
       <View className="flex-1 justify-center gap-1.5">
         {b.bars.slice(0, rows).map((x, i) => (
           <View key={i} className="flex-row items-center gap-2" style={{ height: 18 }}>
-            <Text className="text-caption" style={{ width: width * 0.3, color: x.marked ? ink.accent : ink.muted, fontWeight: x.marked ? '700' : '400' }} numberOfLines={1}>
+            <Text className="text-caption" style={{ width: width * 0.3, color: x.marked ? ink.accentText : ink.muted, fontWeight: x.marked ? '700' : '400' }} numberOfLines={1}>
               {x.label}
             </Text>
             <View className="h-3 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: ink.track }}>
@@ -294,7 +298,7 @@ function CohortsBody({ b, chart, width, height, ink }: { b: CohortsBlock; chart:
       <View className="flex-1 justify-center gap-0.5">
         {b.cohorts.slice(-rows).map((c) => (
           <View key={c.label} className="flex-row items-center gap-0.5">
-            <Text className="text-[10px]" style={{ width: labelW, color: c === top ? ink.accent : ink.muted, fontWeight: c === top ? '700' : '400' }} numberOfLines={1}>
+            <Text className="text-[10px]" style={{ width: labelW, color: c === top ? ink.accentText : ink.muted, fontWeight: c === top ? '700' : '400' }} numberOfLines={1}>
               {c.label}
             </Text>
             {Array.from({ length: cols }, (_, i) => (
@@ -363,7 +367,7 @@ function ListBody({ b, height, ink }: { b: ListBlock; height: number; ink: Ink }
         return (
           <View key={i} className="flex-row items-center gap-2.5" style={{ height: 20 }}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot === 'ring' ? 'transparent' : ink.accent, borderWidth: dot === 'ring' ? 1.6 : 0, borderColor: ink.accent, opacity: it.state === 'done' ? 0.45 : 1 }} />
-            <Text className="flex-1 text-[15px]" style={{ color: ink.ink, opacity: it.state === 'done' ? 0.55 : 1, textDecorationLine: it.state === 'done' ? 'line-through' : 'none' }} numberOfLines={1}>
+            <Text className="flex-1 text-[15px]" style={{ color: ink.ink, opacity: it.state === 'done' && !ink.filled ? 0.7 : 1, textDecorationLine: it.state === 'done' ? 'line-through' : 'none' }} numberOfLines={1}>
               {it.title}
             </Text>
             {it.detail ? (
@@ -392,7 +396,7 @@ function HeadlinesBody({ b, height, ink }: { b: HeadlinesBlock; height: number; 
     <View className="flex-1 justify-center gap-2">
       {rows.map(([k, v]) => (
         <View key={k}>
-          <Text className="text-caption font-semibold" style={{ color: ink.accent }}>
+          <Text className="text-caption font-semibold" style={{ color: ink.accentText }}>
             {k}
           </Text>
           <Text className="text-footnote" style={{ color: ink.ink }} numberOfLines={lines}>
