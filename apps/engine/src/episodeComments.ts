@@ -1,7 +1,7 @@
 // A comment on an episode tags an agent, and it answers there (docs/decisions/escuchar.md, decision 8). As a mention in
 // General (generalMentions.ts), the comment is passed on to the agent's own chat, where it has everything it works
 // with, and the database writes the short version of its answer under the comment
-// (20261223930000_episode_comments.sql). What is passed says which episode, where its script is, the moment and what
+// (20261223970000_episode_comments.sql). What is passed says which episode, where its script is, the moment and what
 // was said in the thread, so the agent knows what they talk about.
 
 import type { EpisodeSection, ForwardPart, MessagePart, SaidBeforePart } from '@ghostaff/shared';
