@@ -59,6 +59,9 @@ name: An owner plays a programme's episode in the full player, and it goes on pl
     element: "Ir a El envite, 5:00"
     direction: DOWN
     timeout: 60000
+    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 5000
 - tapOn: "Ir a El envite, 5:00"
 # She comments on what plays: it is there at once, with its minute, and stays once stored.
 - scrollUntilVisible:
@@ -66,6 +69,9 @@ name: An owner plays a programme's episode in the full player, and it goes on pl
       id: "comment-write"
     direction: DOWN
     timeout: 60000
+    centerElement: true
+- waitForAnimationToEnd:
+    timeout: 5000
 - tapOn:
     id: "comment-write"
 - extendedWaitUntil:
