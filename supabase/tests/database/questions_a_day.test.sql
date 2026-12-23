@@ -2,7 +2,7 @@
 -- first, the rest held until the next morning; a dated one, or one that answers the person, never waits; nothing
 -- crosses people or organisations, and nothing changes where the organisation does not have it.
 begin;
-select plan(41);
+select plan(52);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@example.com'),
@@ -155,12 +155,62 @@ select ok((select send_after > now() + interval '1 minute' from public.push_outb
 select pg_temp.ask(28, 1, null, '30000000-0000-0000-0000-000000000001');
 select ok(pg_temp.is_held(28, 'a') and pg_temp.is_held(28, 'b'), 'a run''s question waits like any other');
 select is((select count(*)::int from public.push_outbox where message_id = '50000000-0000-0000-0000-000000000003'), 0, '... and its push is not sent');
-insert into public.agent_runs (org_id, agent_id, state, origin, requested_by, asked_message, message_id) values
-  ('10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'done', 'person', '00000000-0000-0000-0000-00000000000a', '50000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000003');
+update public.messages set reply_to = '50000000-0000-0000-0000-000000000001' where id = '50000000-0000-0000-0000-000000000003';
 select public.hold_questions();
 select ok(not pg_temp.is_held(28, 'a') and pg_temp.is_held(28, 'b'), '... unless it answers what Ana asked, for her');
 
+-- Who has no daily summary: «Te necesita» of a question held after its push was queued goes the morning it is asked.
+insert into public.push_mutes (user_id, org_id, kind) values ('00000000-0000-0000-0000-00000000000b', '10000000-0000-0000-0000-000000000001', 'daily');
+insert into public.messages (id, org_id, thread_id, author_kind, author_agent, author_name, parts, state) select
+  '50000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000001', id, 'agent', '30000000-0000-0000-0000-000000000001', 'Redes',
+  '[{"type":"text","text":"Decidid <nivel>te_necesita</nivel>"},{"type":"decision","decisionId":"20000000-0000-0000-0001-000000000029","question":"¿29?"}]', 'done' from chat;
+select pg_temp.ask(29, 1, null, '30000000-0000-0000-0000-000000000001');
+select ok(pg_temp.is_held(29, 'b'), 'a run''s question waits for Beto, who has no summary');
+create function pg_temp.push_of_29() returns timestamptz language sql as $$
+  select send_after from public.push_outbox where message_id = '50000000-0000-0000-0000-000000000004' and user_id = '00000000-0000-0000-0000-00000000000b';
+$$;
+select is(pg_temp.push_of_29(), (select next_morning from public.question_day('00000000-0000-0000-0000-00000000000b')), '... and its push goes in the morning, not in two minutes');
+update public.push_outbox set send_after = now() - interval '1 minute' where message_id = '50000000-0000-0000-0000-000000000004';
+select public.hold_questions();
+select is(pg_temp.push_of_29(), (select next_morning from public.question_day('00000000-0000-0000-0000-00000000000b')), '... the next one, if that morning it still waits');
+insert into public.push_outbox (org_id, user_id, kind, thread_id, message_id, title, body, send_after)
+  select org_id, '00000000-0000-0000-0000-00000000000a', 'reply', thread_id, id, 'Redes', 'Decidid', now() from public.messages where id = '50000000-0000-0000-0000-000000000004'
+  on conflict do nothing;
+select is((select count(*)::int from public.push_outbox where message_id = '50000000-0000-0000-0000-000000000004' and user_id = '00000000-0000-0000-0000-00000000000a'), 0, 'Ana has the summary: she gets none');
+update public.messages set ping = 'aviso' where id = '50000000-0000-0000-0000-000000000004';
+insert into public.push_outbox (org_id, user_id, kind, thread_id, message_id, title, body, send_after)
+  select org_id, '00000000-0000-0000-0000-00000000000a', 'reply', thread_id, id, 'Redes', 'Decidid', now() from public.messages where id = '50000000-0000-0000-0000-000000000004'
+  on conflict do nothing;
+select public.hold_questions();
+select is((select count(*)::int from public.push_outbox where message_id = '50000000-0000-0000-0000-000000000004' and user_id = '00000000-0000-0000-0000-00000000000a'), 1, '... but an aviso she switched on, she does');
+
+-- Answered while it waited, and taken back.
+select ok(pg_temp.is_held(29, 'a'), 'it waits for Ana');
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
+select lives_ok($$ select public.answer_decision('20000000-0000-0000-0001-000000000029', 'no') $$, '... who opens it and answers');
+select lives_ok($$ select public.unanswer_decision('20000000-0000-0000-0001-000000000029') $$, '... and takes it back');
+reset role;
+set local request.jwt.claims = '';
+select public.hold_questions();
+select ok(not pg_temp.is_held(29, 'a') and pg_temp.is_held(29, 'b'), '... so it stays in front of her, and waits for Beto as before');
+
+-- Work freed counts seven at most, so days waited still pass it.
+update public.push_preferences set questions_a_day = 1;
+delete from public.decisions where org_id = '10000000-0000-0000-0000-000000000001';
+select pg_temp.ask(41);
+insert into public.agent_runs (org_id, agent_id, state, origin, nothing_why)
+  select '10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002', 'done', 'schedule', 'waiting_person' from generate_series(1, 30);
+select pg_temp.ask(42);
+select pg_temp.ask(43, 1, null, '30000000-0000-0000-0000-000000000002');
+update public.decision_snoozes set created_at = created_at - interval '8 days' where decision_id = '20000000-0000-0000-0001-000000000042';
+update public.asked_questions set day = day - 1;
+select public.hold_questions();
+select ok(not pg_temp.is_held(42, 'a') and pg_temp.is_held(43, 'a'), 'one that waited eight days goes before one that frees thirty runs');
+select ok((select 'lock_timeout=1500ms' = any(proconfig) from pg_proc where proname = 'hold_arriving_questions'), 'a question arriving never waits long for the tick');
+
 -- The night.
+update public.push_preferences set questions_a_day = 5;
 delete from public.decisions where org_id = '10000000-0000-0000-0000-000000000001';
 select pg_temp.make_it(3);
 select pg_temp.ask(n) from generate_series(31, 32) n;
