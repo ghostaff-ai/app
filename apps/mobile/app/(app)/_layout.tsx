@@ -39,9 +39,10 @@ import { usePalette } from '@/lib/theme';
 // Opened cold on the web (a reload, a link, a push opened in a browser), a stacked screen still has
 // the tabs beneath it, so its back arrow is there and leads to them. Without an anchor it was the
 // only screen in the stack: no arrow, and no way back but the browser's.
-export const unstable_settings = { anchor: '(tabs)' };
+// A screen that fails to draw shows it in its own place: the rest, the sidebar and the way back stay.
+export const unstable_settings = { anchor: '(tabs)', screenErrorBoundary: ErrorBoundary };
 
-// A render crash once signed in stays inside the signed-in providers, so
+// The same for what isn't a screen: a render crash once signed in stays inside the signed-in providers, so
 // «Reintentar» draws the screens again without signing anyone out. Inside them, the crash is counted for the
 // organisation on screen (CrashScreen).
 export function ErrorBoundary(props: ErrorBoundaryProps) {
