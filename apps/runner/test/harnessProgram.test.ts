@@ -108,7 +108,7 @@ describe.each([
         const child = spawn(
           at('../node_modules/.bin/tsx'),
           [at('../src/harness/main.ts'), ...claudeArgs({ model, tools: ['Bash', 'Read'], maxTurns: 5 }, config, [MCP_SERVER_NAME]), ...more],
-          { cwd: join(home, 'registro'), env: { ...agentEnv(proxy, home, null, null, [], null, true), PATH: process.env.PATH, OPENAI_ORG_ID: 'org-de-un-secreto' } },
+          { cwd: join(home, 'registro'), env: { ...agentEnv(proxy, home, null, null, undefined, null, true), PATH: process.env.PATH, OPENAI_ORG_ID: 'org-de-un-secreto' } },
         );
         let out = '';
         let err = '';

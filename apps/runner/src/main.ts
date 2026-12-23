@@ -18,7 +18,8 @@
 // when read-only) as the user `agente` and runs the unmodified Claude Code there as `agente`, with nothing
 // in its environment but a placeholder for its credential (it reaches Anthropic through root's proxy on 127.0.0.1,
 // which holds the subscription token: claudeProxy.ts), HOME, PATH and LANG, its Google Cloud and the organisation's
-// secrets its agent row names (every one of them hidden from what this process prints, keeps and reports).
+// secrets its agent row names, as stand-ins root changes for the key on the way to its maker (keyProxy.ts; one of a
+// maker Ghostaff doesn't know goes as it is). Every one is hidden from what this process prints, keeps and reports.
 // It keeps Claude Code's stream-json, redacted, in a file of its own, and serves the agent its earlier runs
 // on 127.0.0.1 (pastRuns.ts), and its organisation's connected accounts' tools as an MCP server there
 // (accountTools.ts). For an agent with a browser it launches Chromium as `agente` and, when the agent calls
@@ -35,6 +36,7 @@ import { BROWSER_SERVER_NAME, closeBrowser, mcpServersConfig } from './browser';
 import { connectCdp } from './cdp';
 import { launchChromium } from './chromium';
 import { type ClaudeProxy, serveClaudeProxy, serveKeyProxy } from './claudeProxy';
+import { type HeldKeys, holdKeys } from './keyProxy';
 import { serveGoogleMetadata } from './googleMetadata';
 import { EMULATOR_SERVER_NAME, serveEmulator } from './emulator';
 import { output, run as runCommand } from './exec';
@@ -348,6 +350,8 @@ function runClaude(
   pastRuns: string,
   /** The token server, for `gh` (gh.mjs), when the agent handles some repo's pull requests. */
   tokens: string | null,
+  /** The organisation's secrets as the agent gets them, and the way to the makers of the ones root holds (keyProxy.ts). */
+  held: HeldKeys,
   transcriptFile: string,
   /** Claude Code's arguments (claudeArgs, and `--resume` to carry on a session) and what it reads first. */
   args: string[],
@@ -363,7 +367,7 @@ function runClaude(
       uid: ids.uid,
       gid: ids.gid,
       cwd,
-      env: agentEnv(claude, ids.home, google, pastRuns, spec.secrets, tokens, !!spec.ai, spec.slug, !!spec.browser),
+      env: agentEnv(claude, ids.home, google, pastRuns, held, tokens, !!spec.ai, spec.slug, !!spec.browser),
       stdio: ['pipe', 'pipe', 'inherit'],
     });
     let last = '';
@@ -397,7 +401,8 @@ async function main(): Promise<number> {
   if (!/^[0-9a-f-]{36}$/i.test(run) || nonce.length < 32 || !/^https?:\/\//.test(engine)) {
     throw new Error('set GHOSTAFF_RUN, GHOSTAFF_NONCE and ENGINE_URL');
   }
-  const res = await callEngine(`/runs/${run}/spec`, { nonce });
+  // `holdsKeys`: this runner keeps the agent's keys from it (keyProxy.ts), without which the engine gives none.
+  const res = await callEngine(`/runs/${run}/spec`, { nonce, holdsKeys: true });
   if (!res.ok) {
     // The engine closed the run itself (no subscription, no record) and said why in Ghostaff;
     // any other refusal leaves the run open, and the failure report below closes it.
@@ -415,6 +420,8 @@ async function main(): Promise<number> {
   // An AI key does too, for our own harness.
   const notReached = (e: unknown) => console.error('the AI was not reached', crashText(e, secrets));
   const ai = spec.ai ? await serveKeyProxy(spec.ai, notReached) : await serveClaudeProxy(spec.claudeToken!, notReached);
+  // Its keys' values stay here too: the agent gets a stand-in for each one whose maker Ghostaff knows (keyProxy.ts).
+  const held = await holdKeys({ secrets: spec.secrets ?? [], onSecret: (s) => secrets.push(s), onError: (e) => console.error('a key’s maker was not reached', crashText(e, secrets)) });
   // An agent that sees only its paths of the record holds no credential for it: root pushes for it (sparse.ts).
   const view = spec.record.paths && spec.record.writes ? { paths: spec.record.paths, writes: spec.record.writes } : null;
   const credentials = new Map<string, RepoCredential>([
@@ -635,6 +642,7 @@ async function main(): Promise<number> {
         google && metadata && spec.google ? { tokenFile: google.file, metadataHost: metadata.host, project: spec.google.project } : null,
         past.url,
         others.some((r) => r.prs && cloned.has(r.repo)) ? `http://127.0.0.1:${tokens.port}` : null,
+        held,
         transcript!,
         args,
         input,
@@ -759,6 +767,7 @@ async function main(): Promise<number> {
   } finally {
     await endBrowser();
     ai.close();
+    held.close();
     tokens.close();
     google?.close();
     metadata?.close();
