@@ -1,4 +1,4 @@
--- Comments on an episode (20261223700000_episode_comments.sql, escuchar.md decision 8): whoever may hear it reads and
+-- Comments on an episode (20261223930000_episode_comments.sql, escuchar.md decision 8): whoever may hear it reads and
 -- writes them, another organisation never does; a tagged person who may hear it is told once; a tagged agent its
 -- author may talk to owes an answer, which follows what it says in its chat.
 begin;
