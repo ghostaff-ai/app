@@ -57,7 +57,6 @@ import type { Tray, TrayAction, TrayItem, TrayItemContent } from '../trays';
 import type { Episode, EpisodeAudio, EpisodeComment, EpisodeProgress, EpisodeSection, Program } from '../programs';
 import type { Collection, CollectionItem, CollectionItemContent, CollectionStage } from '../collections';
 import {
-  isMirrorShown,
   isPlanSourceStage,
   isPlanState,
   type NewPlanMilestone,
@@ -3483,16 +3482,17 @@ export function planTaskFromRow(r: PlanTaskRow): PlanTask | null {
 
 /**
  * The organisation's milestones and tasks, proposals included, ordered by id; the board's helpers (plan.ts) arrange
- * them. A mirrored task that isn't seen (`isMirrorShown`) is left out, for people and agents alike.
+ * them. Only the tasks that are seen, by the database's rule (`mirror_shown`, 20261224200000_plan_sources.sql): a
+ * member is held to it by row-level security, the engine's service role by this filter, so people and agents read
+ * the same plan.
  */
 export async function listPlan(client: SupabaseClient, orgId: string): Promise<Plan> {
-  const all = async <T>(table: string, columns: string): Promise<T[]> => {
+  const all = async <T>(table: 'plan_milestones' | 'plan_tasks', columns: string): Promise<T[]> => {
     const out: T[] = [];
     for (;;) {
-      const { data, error } = await client
-        .from(table)
-        .select(columns)
-        .eq('org_id', orgId)
+      let query = client.from(table).select(columns).eq('org_id', orgId);
+      if (table === 'plan_tasks') query = query.eq('mirror_shown', true);
+      const { data, error } = await query
         .order('record_id')
         .range(out.length, out.length + PLAN_PAGE - 1)
         .returns<T[]>();
@@ -3501,13 +3501,8 @@ export async function listPlan(client: SupabaseClient, orgId: string): Promise<P
       if ((data ?? []).length < PLAN_PAGE) return out;
     }
   };
-  const shownRepos = async () => {
-    const { data, error } = await client.from('plan_sources').select('repo, shown').eq('org_id', orgId).returns<{ repo: string; shown: boolean }[]>();
-    if (error) throw error;
-    return new Set((data ?? []).filter((s) => s.shown).map((s) => s.repo));
-  };
-  const [milestones, tasks, shown] = await Promise.all([all<PlanMilestoneRow>('plan_milestones', PLAN_MILESTONE_COLUMNS), all<PlanTaskRow>('plan_tasks', PLAN_TASK_COLUMNS), shownRepos()]);
-  return { milestones: milestones.map(planMilestoneFromRow), tasks: tasks.flatMap((t) => planTaskFromRow(t) ?? []).filter((t) => isMirrorShown(t, shown)) };
+  const [milestones, tasks] = await Promise.all([all<PlanMilestoneRow>('plan_milestones', PLAN_MILESTONE_COLUMNS), all<PlanTaskRow>('plan_tasks', PLAN_TASK_COLUMNS)]);
+  return { milestones: milestones.map(planMilestoneFromRow), tasks: tasks.flatMap((t) => planTaskFromRow(t) ?? []) };
 }
 
 const planRoute = (orgId: string, rest: string) => `/orgs/${encodeURIComponent(orgId)}/plan/${rest}`;

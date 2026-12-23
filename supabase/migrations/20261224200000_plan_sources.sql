@@ -35,9 +35,11 @@ alter table public.plan_tasks
   add constraint plan_tasks_source check (num_nulls(source_repo, source_plan, source_stage) in (0, 3)),
   add constraint plan_tasks_source_plan_once unique (org_id, source_repo, source_plan);
 
--- Whether a task is seen (the app's isMirrorShown): one of the plan's own always; a mirrored one only from a
--- shown source, while its plan is ready or ongoing, or once done. A computed field PostgREST filters by: the
--- engine wakes nobody for a hidden task.
+-- Whether a task is seen, the one place this is decided: one of the plan's own always; a mirrored one only from a
+-- shown source, while its plan is ready or ongoing, or once done. Members are held to it by the policy below,
+-- whatever they ask; the engine, whose service role passes over row-level security, filters by it as a computed
+-- field (listPlan, and the wake: no agent is woken for a hidden task). It reads plan_sources as its caller, which
+-- a member may for their own organisation, the only one whose tasks the policy lets them reach.
 create function public.mirror_shown(t public.plan_tasks)
 returns boolean
 language sql
@@ -51,5 +53,12 @@ as $$
     )
 $$;
 
-revoke execute on function public.mirror_shown(public.plan_tasks) from public, anon, authenticated;
-grant execute on function public.mirror_shown(public.plan_tasks) to service_role;
+revoke execute on function public.mirror_shown(public.plan_tasks) from public, anon;
+grant execute on function public.mirror_shown(public.plan_tasks) to authenticated, service_role;
+
+-- A member reads their organisation's tasks that are seen: a hidden mirrored task stays out of every member's
+-- read, an older build's or a member's own call included. Replaces the policy of 20261218900000_plan.sql.
+drop policy "members read their organisation's tasks" on public.plan_tasks;
+create policy "members read their organisation's tasks"
+  on public.plan_tasks for select to authenticated
+  using (public.is_member(org_id) and public.mirror_shown(plan_tasks));

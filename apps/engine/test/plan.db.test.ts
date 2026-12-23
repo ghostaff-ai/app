@@ -153,11 +153,17 @@ describe.skipIf(!url || !key)('the plan, on Postgres', () => {
     const files = (await store.planFiles(orgId)).tasks;
     expect(files.find((t) => t.recordId === 'oculta')!.source).toEqual({ repo: 'ghostaff-ai/app', plan: 'oculta', stage: 'ongoing' });
     expect(files.find((t) => t.recordId === 'a-mano')!.source).toBeNull();
-    expect((await listPlan(person, orgId)).tasks.map((t) => [t.id, t.source?.stage ?? null])).toEqual([
+    const seen = [
       ['a-mano', null],
       ['en-marcha', 'ongoing'],
       ['hecha', 'retirado'],
-    ]);
+    ];
+    // The member, the engine (service role, the agents' plan) and a member's own query all read the same.
+    expect((await listPlan(person, orgId)).tasks.map((t) => [t.id, t.source?.stage ?? null])).toEqual(seen);
+    expect((await listPlan(admin, orgId)).tasks.map((t) => [t.id, t.source?.stage ?? null])).toEqual(seen);
+    const own = await person.from('plan_tasks').select('record_id').eq('org_id', orgId).order('record_id').returns<Array<{ record_id: string }>>();
+    expect(own.error).toBeNull();
+    expect(own.data!.map((t) => t.record_id)).toEqual(['a-mano', 'en-marcha', 'hecha']);
 
     // The tick's sources, and the head it mirrored.
     const sources = supabasePlanSourceStore(admin);

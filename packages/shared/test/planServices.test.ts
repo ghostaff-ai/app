@@ -55,24 +55,18 @@ const MILESTONE = {
   updated_at: '2026-12-18T10:00:00Z',
 };
 
-/** A client whose tables answer these rows, a page at a time, and that records what it was asked. */
+/** A client whose tables answer these rows, a page at a time, and that records what it was asked and filtered by. */
 function client(tables: Record<string, unknown[]>) {
-  const asked: Array<{ table: string; org: unknown; range: [number, number] }> = [];
-  /** The organisation each unpaged read filtered by. */
-  const askedUnpaged: Array<{ table: string; org: unknown }> = [];
+  const asked: Array<{ table: string; where: Record<string, unknown>; range: [number, number] }> = [];
   const c = {
     from(table: string) {
       const q = {
-        org: undefined as unknown,
+        where: {} as Record<string, unknown>,
         select: () => q,
-        eq: (_col: string, v: unknown) => ((q.org = v), q),
+        eq: (col: string, v: unknown) => ((q.where[col] = v), q),
         order: () => q,
-        returns: async () => {
-          askedUnpaged.push({ table, org: q.org });
-          return { data: tables[table] ?? [], error: null };
-        },
         range: (from: number, to: number) => {
-          asked.push({ table, org: q.org, range: [from, to] });
+          asked.push({ table, where: q.where, range: [from, to] });
           const rows = (tables[table] ?? []).slice(from, to + 1);
           return { returns: async () => ({ data: rows, error: null }) };
         },
@@ -80,16 +74,19 @@ function client(tables: Record<string, unknown[]>) {
       return q;
     },
   };
-  return { c: c as unknown as SupabaseClient, asked, askedUnpaged };
+  return { c: c as unknown as SupabaseClient, asked };
 }
 
 describe('listPlan', () => {
   it('reads both tables of the organisation into the app’s words', async () => {
-    const { c, asked, askedUnpaged } = client({ plan_milestones: [MILESTONE], plan_tasks: [TASK, { ...TASK, record_id: 'ficha', owner_kind: 'person', owner_name: 'Beto', agent_id: null, person_id: 'u-2', origin: null }] });
+    const { c, asked } = client({ plan_milestones: [MILESTONE], plan_tasks: [TASK, { ...TASK, record_id: 'ficha', owner_kind: 'person', owner_name: 'Beto', agent_id: null, person_id: 'u-2', origin: null }] });
     const plan = await listPlan(c, 'org-1');
-    expect(asked.every((a) => a.org === 'org-1')).toBe(true);
-    // The engine reads with the service role: only this filter keeps another organisation’s `shown` out.
-    expect(askedUnpaged).toEqual([{ table: 'plan_sources', org: 'org-1' }]);
+    // The tasks that are seen, by the database's rule (`mirror_shown`): the engine's service role passes over the
+    // row-level security that holds a member to it. plan.db.test.ts and plan_sources.test.sql hold the rule.
+    expect(asked.map(({ table, where }) => ({ table, where }))).toEqual([
+      { table: 'plan_milestones', where: { org_id: 'org-1' } },
+      { table: 'plan_tasks', where: { org_id: 'org-1', mirror_shown: true } },
+    ]);
     expect(plan.milestones).toEqual([
       { id: 'android', title: 'Android en la tienda', month: '2026-12', due: null, explanation: null, closed: false, note: 'Va bien.', proposal: false, proposedBy: null, doubt: null, origin: null, updatedAt: '2026-12-18T10:00:00Z' },
     ]);
@@ -121,40 +118,9 @@ describe('listPlan', () => {
     expect(plan.milestones[0]!.origin).toBeNull();
   });
 
-  it('leaves out the mirrored tasks of a source nobody shows, and of an idea or a retired plan until done', async () => {
-    const { c } = client({
-      plan_milestones: [],
-      plan_sources: [
-        { repo: 'o/shown', shown: true },
-        { repo: 'o/hidden', shown: false },
-      ],
-      plan_tasks: [
-        TASK,
-        mirrored('ready', 'o/shown', 'ready', 'todo'),
-        mirrored('ongoing', 'o/shown', 'ongoing'),
-        mirrored('idea', 'o/shown', 'ideas', 'todo'),
-        mirrored('retired', 'o/shown', 'retirado'),
-        mirrored('retired-done', 'o/shown', 'retirado', 'done'),
-        mirrored('hidden', 'o/hidden', 'ongoing'),
-        mirrored('hidden-done', 'o/hidden', 'ongoing', 'done'),
-        mirrored('no-source', 'o/unknown', 'ongoing'),
-      ],
-    });
-    const plan = await listPlan(c, 'org-1');
-    expect(plan.tasks.map((t) => t.id)).toEqual(['build', 'ready', 'ongoing', 'retired-done']);
-    expect(plan.tasks[1]!.source).toEqual({ repo: 'o/shown', plan: 'ready', stage: 'ready' });
-  });
-
   it('leaves out a mirrored task in a stage this build doesn’t know', async () => {
-    const { c } = client({ plan_milestones: [], plan_sources: [{ repo: 'o/shown', shown: true }], plan_tasks: [mirrored('x', 'o/shown', 'aparcado', 'done')] });
-    expect((await listPlan(c, 'org-1')).tasks).toEqual([]);
-  });
-
-  it('fails when the sources can’t be read, rather than showing the plan without them', async () => {
-    const { c } = client({ plan_milestones: [], plan_tasks: [TASK] });
-    const from = c.from.bind(c);
-    const broken = { from: (table: string) => (table === 'plan_sources' ? { select: () => ({ eq: () => ({ returns: async () => ({ data: null, error: new Error('no plan_sources') }) }) }) } : from(table)) };
-    await expect(listPlan(broken as unknown as SupabaseClient, 'org-1')).rejects.toThrow('no plan_sources');
+    const { c } = client({ plan_milestones: [], plan_tasks: [mirrored('x', 'o/shown', 'aparcado', 'done'), mirrored('y', 'o/shown', 'ongoing')] });
+    expect((await listPlan(c, 'org-1')).tasks.map((t) => [t.id, t.source])).toEqual([['y', { repo: 'o/shown', plan: 'y', stage: 'ongoing' }]]);
   });
 
   it('reads past PostgREST’s 1,000 rows, a page at a time', async () => {

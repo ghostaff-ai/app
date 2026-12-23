@@ -1,9 +1,10 @@
 -- The code repos an organisation's plan reads (20261224200000_plan_sources.sql,
 -- docs/plans/ongoing/plan-sees-the-work.md, slice 1): every member reads their organisation's sources,
 -- another organisation never does; nobody but the engine writes them; a source starts hidden; and a
--- task mirrored from a repo names its repo, its plan file and its stage, all three or none.
+-- task mirrored from a repo names its repo, its plan file and its stage, all three or none; and a member
+-- reads a mirrored task only while it shows (mirror_shown, in the policy), whatever they ask.
 begin;
-select plan(21);
+select plan(26);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -91,6 +92,27 @@ set local role authenticated;
 -- Beto, a member who isn't an owner, reads his organisation's sources and writes none.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';
 select is((select array_agg(repo) from public.plan_sources), array['panaderia/web'], 'a member reads their organisation''s sources');
+
+-- A member reads the tasks that show and no other, whatever the query (row-level security, through mirror_shown).
+select is(
+  (select array_agg(record_id order by record_id) from public.plan_tasks),
+  array['a-mano', 'horno', 'o', 'otra-a-mano', 'r'],
+  'a member reads the plan''s own tasks and the mirrored ones that show, never an idea nor a retired one');
+select is(
+  (select array_agg(t.record_id order by t.record_id) from public.plan_tasks t where public.mirror_shown(t)),
+  array['a-mano', 'horno', 'o', 'otra-a-mano', 'r'],
+  '... and may ask mirror_shown itself, as listPlan does');
+reset role;
+update public.plan_sources set shown = false where repo = 'panaderia/web';
+set local role authenticated;
+select is(
+  (select array_agg(record_id order by record_id) from public.plan_tasks),
+  array['a-mano', 'otra-a-mano'],
+  'with the source hidden again, a member reads no mirrored task, done or not');
+select is(
+  (select count(*)::int from public.plan_tasks where source_repo is not null),
+  0,
+  '... not even by asking for them');
 select throws_ok(
   $$ insert into public.plan_sources (org_id, repo) values ('10000000-0000-0000-0000-000000000001', 'panaderia/mia') $$,
   '42501', null, 'a member writes no source: the engine does');
@@ -100,6 +122,7 @@ select throws_ok($$ delete from public.plan_sources $$, '42501', null, '... and 
 -- Another organisation's owner sees none of it.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000c", "role": "authenticated"}';
 select is((select array_agg(repo) from public.plan_sources), array['taller/app'], 'another organisation''s owner reads only her own sources');
+select is((select count(*)::int from public.plan_tasks), 0, '... and no task: not hers, nor her own mirrored from a repo she has no source for');
 select throws_ok($$ update public.plan_sources set shown = true $$, '42501', null, '... and writes none');
 
 set local role anon;

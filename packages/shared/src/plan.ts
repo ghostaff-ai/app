@@ -101,16 +101,6 @@ export interface PlanTask extends PlanProposalFields {
   updatedAt: string;
 }
 
-/**
- * Whether a task is seen, given the repos whose source is shown: a mirrored one only from a shown source, and
- * only while its plan is ready or ongoing, or once it is done. A task without a source always is.
- */
-export function isMirrorShown(task: PlanTask, shownRepos: ReadonlySet<string>): boolean {
-  const { source } = task;
-  if (!source) return true;
-  return shownRepos.has(source.repo) && (source.stage === 'ready' || source.stage === 'ongoing' || task.state === 'done');
-}
-
 export interface Plan {
   milestones: PlanMilestone[];
   tasks: PlanTask[];

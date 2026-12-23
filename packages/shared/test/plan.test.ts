@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   isPlanDay,
-  isMirrorShown,
   isPlanMonth,
   milestoneProgress,
   type PlanMilestone,
@@ -117,23 +116,5 @@ describe('days and months', () => {
     expect(['2026-02-30', '2027-02-29', '2026-12-2', '20261220', null, 20].some(isPlanDay)).toBe(false);
     expect(isPlanMonth('2026-12')).toBe(true);
     expect(['2026-00', '2026-13', '2026-1', '2026-12-01'].some(isPlanMonth)).toBe(false);
-  });
-});
-
-describe('isMirrorShown', () => {
-  const from = (stage: 'ideas' | 'ready' | 'ongoing' | 'retirado', more: Partial<PlanTask> = {}) => task('t', { source: { repo: 'o/app', plan: 't', stage }, ...more });
-  const shown = new Set(['o/app']);
-
-  it('shows a task without a source, whatever is shown', () => {
-    expect(isMirrorShown(task('t'), new Set())).toBe(true);
-  });
-
-  it('shows a ready or ongoing plan of a shown source, and any other stage only once done', () => {
-    expect((['ideas', 'ready', 'ongoing', 'retirado'] as const).map((s) => isMirrorShown(from(s), shown))).toEqual([false, true, true, false]);
-    expect((['ideas', 'retirado'] as const).map((s) => isMirrorShown(from(s, { state: 'done' }), shown))).toEqual([true, true]);
-  });
-
-  it('shows nothing of a source not shown, done or not', () => {
-    expect(isMirrorShown(from('ongoing', { state: 'done' }), new Set(['o/other']))).toBe(false);
   });
 });
