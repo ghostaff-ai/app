@@ -4,7 +4,7 @@
 -- task mirrored from a repo names its repo, its plan file and its stage, all three or none; and a member
 -- reads a mirrored task only while it shows (mirror_shown, in the policy), whatever they ask.
 begin;
-select plan(26);
+select plan(29);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -33,6 +33,27 @@ select throws_ok(
 select throws_ok(
   $$ insert into public.plan_sources (org_id, repo) values ('10000000-0000-0000-0000-000000000001', 'panaderia/web') $$,
   '23505', null, 'a repo is a source once per organisation');
+select throws_ok(
+  $$ insert into public.plan_sources (org_id, repo) values ('10000000-0000-0000-0000-000000000001', 'Panaderia/Web') $$,
+  '23514', null, 'a repo is written in lower case, as tasks name it, so one repo is never two sources');
+-- A plans folder is a path inside the repo: relative, without a trailing slash, never «.» or «..».
+create function pg_temp.takes_plans_dir(d text) returns boolean language plpgsql as $f$
+begin
+  insert into public.plan_sources (org_id, repo, plans_dir) values ('10000000-0000-0000-0000-000000000001', 'panaderia/dir', d);
+  delete from public.plan_sources where repo = 'panaderia/dir';
+  return true;
+exception when check_violation then
+  return false;
+end;
+$f$;
+select is(
+  (select array_agg(d) from unnest(array['docs/plans', 'plans', 'a/b.c/d_e-f', '..x/y..']) d where pg_temp.takes_plans_dir(d)),
+  array['docs/plans', 'plans', 'a/b.c/d_e-f', '..x/y..'],
+  'a plans folder is a relative path');
+select is(
+  (select array_agg(d) from unnest(array['/docs', 'docs/', '', '../plans', 'docs/../plans', 'docs/..', './docs', 'docs/./plans', 'docs//plans', 'docs plans']) d where pg_temp.takes_plans_dir(d)),
+  null,
+  '... never absolute, ending in a slash, empty, with «.» or «..», nor with a space');
 
 -- A mirrored task.
 select lives_ok(

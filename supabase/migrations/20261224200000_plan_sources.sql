@@ -4,9 +4,12 @@
 
 create table public.plan_sources (
   org_id uuid not null references public.organizations (id) on delete cascade,
-  repo text not null check (repo ~ '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'),
-  -- The repo's folder of plans, with `ideas/`, `ready/` and `ongoing/` in it.
-  plans_dir text not null default 'docs/plans',
+  -- `owner/name` in lower case, as a task's `fuente` names it: GitHub's names ignore case, so one repo is one source.
+  repo text not null check (repo ~ '^[a-z0-9_.-]+/[a-z0-9_.-]+$'),
+  -- The repo's folder of plans, with `ideas/`, `ready/` and `ongoing/` in it: a path inside the repo, relative,
+  -- without a trailing slash, never through «.» or «..».
+  plans_dir text not null default 'docs/plans'
+    check (plans_dir ~ '^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$' and plans_dir !~ '(^|/)\.{1,2}(/|$)'),
   -- A mirrored task is seen only once its source is shown.
   shown boolean not null default false,
   -- The last commit mirrored, and when; null until the first one.

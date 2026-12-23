@@ -68,6 +68,7 @@ describe('readPlanTask', () => {
       ['titulo: X\nestado: hecha\nfuente: ghostaff-ai/app\n', /fuente debe ser \{ repo/],
       ['titulo: X\nestado: hecha\nfuente: { plan: a, etapa: ready }\n', /fuente\.repo debe ser/],
       ['titulo: X\nestado: hecha\nfuente: { repo: app, plan: a, etapa: ready }\n', /fuente\.repo debe ser/],
+      ['titulo: X\nestado: hecha\nfuente: { repo: Ghostaff-AI/app, plan: a, etapa: ready }\n', /fuente\.repo debe ser un repositorio en minúsculas/],
       ['titulo: X\nestado: hecha\nfuente: { repo: a/b, plan: Mi Plan, etapa: ready }\n', /fuente\.plan debe ser/],
       ['titulo: X\nestado: hecha\nfuente: { repo: a/b, etapa: ready }\n', /fuente\.plan debe ser/],
       ['titulo: X\nestado: hecha\nfuente: { repo: a/b, plan: a, etapa: hecha }\n', /fuente\.etapa debe ser ideas, ready, ongoing, retirado/],
