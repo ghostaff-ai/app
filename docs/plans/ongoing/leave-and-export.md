@@ -1,8 +1,8 @@
 # Leaving Ghostaff: remove a member, export everything, close an organisation, delete an account
 
-**Priority:** high — blocks the first production release (Álvaro, 2026-12-23): the privacy draft promises it, Apple and Google Play require account deletion, and none of the four exists
-**Gate:** decision:Álvaro — the screens, before any is drawn or built (slices 1–4 are in without them)
-**Next:** Álvaro sees the screens in words (below) and says yes or changes them; then they are built. Slices 1 to 4 landed without screens (#427, #429); nothing is deleted for good until a founder turns it on (below)
+**Priority:** high — blocks the first production release (Álvaro, 2026-12-23): the privacy draft promises it, Apple and Google Play require account deletion
+**Gate:** decision:Álvaro — turning on the deletion for good on beta (below); all that can be undone is built and on beta
+**Next:** a founder turns the deletion on on beta, and an agent proves it there on the test organisation with its date brought forward. The backend (#427, #429, #434) and the screens (#435, #436, #439, #443) are in; «Descargar todo» shows on beta only (`EXPORTS_READY`, `apps/mobile/lib/env.ts`)
 
 ## Goal
 
@@ -137,7 +137,7 @@ The two tests above, checked by a second agent on 2026-12-23. Red when a table, 
 - **`ghostaff.ai/borrar-cuenta`**: what is deleted, what is kept and for how long, and a button to the web app's own screen. In `ghostaff-ai/web`; publishing it is a founder's step.
 - The privacy draft corrected (above) and its `[30]` and `[90]` filled in.
 
-### The screens, in words (nothing drawn until Álvaro sees them)
+### The screens (Álvaro's go, 2026-12-23)
 
 Only existing pieces: `ListSection`, `ListRow` with the red tone, `Field`, `Button`.
 
@@ -145,26 +145,30 @@ Only existing pieces: `ListSection`, `ListRow` with the red tone, `Field`, `Butt
 - **Empresa › Personas**: tapping a person opens their name, their role (an owner can change it) and, last, «Quitar de {empresa}», in red. It confirms in place, as deleting an episode does, and names the accounts that stop.
 - On your own row: «Salir de {empresa}».
 - **Empresa › Nombre y logo** (owners), at the end: «Descargar todo» and «Cerrar {empresa}», in red. Closing asks to type the name and offers the download above it.
-- **A closing organisation** shows, instead of its tabs, one screen with the date and two buttons: «Recuperar» and «Descargar todo».
+- **A closing organisation** shows, instead of its tabs, one screen with the date and two buttons: «Recuperar» and «Descargar todo». Only to its owners; someone who has closed several finds the others there, under «También has cerrado».
+- **Before the tabs** (their name, creating or joining a company, connecting an AI): the same quiet «Borrar mi cuenta», and the people of a company they must leave with another owner.
+- **Asked again after an answer that never arrived**, each of these reads what is so now, and what is already done counts as done.
 
 ## Not verified
 
 - **The deletion against the real services:** Google Cloud's service accounts, BigQuery, Secret Manager and the bucket for the slips have only been tried with stand-ins; the database, the files and the record store, for real on a local copy. Nor whether the engine's account has the roles for all of it.
-- **The proof on beta** (slices 3 and 4), on an organisation and an account made for it: it waits for the deletion to be turned on there.
+- **The deletion on beta** (slices 3 and 4), on an organisation and an account made for it: it waits for it to be turned on there.
+- **The screens on an iPhone or an Android phone:** walked in the web app on beta, at a phone's width, not in the installed app. Signing in again with Google or Apple before deleting an account was read in code only.
 - Whether hosted Supabase writes `auth.audit_log_entries`, and whether we may delete from it.
 - **What a real session says after Google or Apple:** `delete_my_account` takes `otp` and `oauth`. The mailed code was tried against a real Auth; `oauth` was read in its source.
-- That Cloud Run's request log really leaves `/exports/` out once `setup-env.sh` has run.
+- An error line of a download that breaks half way with a real link: none came out while trying.
 - `scripts/close-again-after-restore.sh` with a real backup and bucket: tried with stand-ins.
 - Whether production's Google Cloud project keeps logs and snapshots as beta does: it runs nothing yet.
 - What the AI makers keep of what we send on Ghostaff's own account, and what Meta and Expo keep.
 - What Apple answers to a 30-day wait. Its text asks for the period to be told; accounts of it being accepted are from its forums.
 
-Known and left: invitations to an address the person changed before deleting their account keep it. With no screen yet, a signed-in person can already call the database functions; it starts the 30 days and can be undone.
+Known and left: invitations to an address the person changed before deleting their account keep it.
+
+**Proven on beta (2026-12-23)**, in the web app with a test organisation and two test accounts: change a role, take someone out, leave, close, recover, delete an account and bring it back, each with its answer cut on the way back and asked again; the only owner refused until there is another; the last person's organisation closing and coming back with their account. The ZIP opens, a photo and a PDF come out of it byte for byte, and the links of the real downloads are in none of the project's logs.
 
 ## Only a founder can do
 
-- **The screens:** a yes to them, in words above, before any is built.
-- **Before the app offers the export**, per environment: `bash scripts/setup-env.sh beta|prod`, which keeps the export's links out of the request log.
+- **Before the app offers the export** in production: `bash scripts/setup-env.sh prod`, which keeps the export's links out of the request log, then `prod: true` in `EXPORTS_READY`. Done on beta.
 - **Turning on the deletion for good**, per environment, beta first: the same script (it makes the private bucket `<project>-closings` and lets the engine write in it), then `CLOSINGS_BUCKET=$P-closings` in `scripts/env.sh`. Until then what is closed stays closed and nothing is deleted.
 - **A Sign in with Apple key**, into the vault: without it, deleting an account doesn't cancel that sign-in (slice 4), and it is not built.
 - **The privacy text and the terms** reviewed by someone who knows the law, then published. The review also answers: may a name stay on what a person decided once their account is deleted, or does it become «Antiguo miembro» there too? That is `names_kept()`, and `decidedBy` on the cards in the chat.
