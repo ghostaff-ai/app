@@ -88,6 +88,15 @@ export function moveLock(task: PlanTask, agents: readonly Agent[], levels: Reado
   return `«${task.title}» es de ${name}, y no puedes hablar con ese agente.`;
 }
 
+/**
+ * Why a card's state can't be moved by hand, or null when it can: a task that mirrors a plan of the code takes
+ * its state from the code, as the engine checks. Its milestone is still the person's; `moveLock`, which locks
+ * everything, comes first.
+ */
+export function stateLock(task: PlanTask): string | null {
+  return task.source ? 'Se mueve con el código.' : null;
+}
+
 // The header -------------------------------------------------------------------------------------
 
 /** «4 hitos abiertos · 3 tareas en marcha». */
@@ -205,4 +214,13 @@ export function zoneAt<Z extends DropZoneRect>(zones: readonly Z[], point: { x: 
     if (!best || width * height < best.rect.width * best.rect.height) best = z;
   }
   return best;
+}
+
+/**
+ * Where a dragged card would land: `zoneAt`, among the places that take it. With its state locked, one that
+ * would change it doesn't, so under it the card finds the milestone's block, or nothing.
+ */
+export function landingZone<Z extends DropZoneRect>(task: PlanTask, zones: readonly Z[], point: { x: number; y: number }): Z | null {
+  const takes = stateLock(task) ? zones.filter((z) => z.target.state === undefined || z.target.state === task.state) : zones;
+  return zoneAt(takes, point);
 }

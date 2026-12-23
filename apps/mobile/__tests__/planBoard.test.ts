@@ -3,6 +3,7 @@ import { isOverdue, taskSignal } from '@/lib/plan';
 import {
   applyMove,
   boardPrefsKey,
+  landingZone,
   laneKey,
   moveLock,
   movePatch,
@@ -10,6 +11,7 @@ import {
   parseBoardPrefs,
   planLanes,
   planSummary,
+  stateLock,
   undoPatch,
   withMoves,
   zoneAt,
@@ -114,6 +116,40 @@ describe('who may move a card', () => {
     expect(moveLock(task('a', { title: 'X', owner: { kind: 'agent', agentId: 'hidden', slug: 'legal' } }), agents, levels)).toBe('«X» es de Legal, y no puedes hablar con ese agente.');
     // A file naming no agent of the organisation: the engine doesn't check it either.
     expect(moveLock(task('a', { owner: { kind: 'agent', agentId: null, slug: 'viejo' } }), agents, levels)).toBeNull();
+  });
+});
+
+describe('a task that mirrors a plan of the code', () => {
+  const source = { repo: 'ghostaff-ai/app', plan: 'plan-tab-v2', stage: 'ongoing' as const };
+
+  it('has its state locked, and only its state: an agent you can’t talk to still locks all of it', () => {
+    expect(stateLock(task('a', { source }))).toBe('Se mueve con el código.');
+    expect(stateLock(task('a'))).toBeNull();
+    expect(moveLock(task('a', { source }), [], {})).toBeNull();
+    expect(moveLock(task('a', { source, title: 'X', owner: { kind: 'agent', agentId: 'hidden', slug: 'legal' } }), [], {})).toBe('«X» es de Legal, y no puedes hablar con ese agente.');
+  });
+
+  const zones = [
+    { key: 'col:todo', rect: { x: 0, y: 100, width: 300, height: 400 }, target: { state: 'todo' as const } },
+    { key: 'col:doing', rect: { x: 310, y: 100, width: 300, height: 400 }, target: { state: 'doing' as const } },
+    { key: 'chip:android', rect: { x: 0, y: 0, width: 170, height: 64 }, target: { milestone: 'android' } },
+    { key: 'lane:a', rect: { x: 0, y: 600, width: 900, height: 300 }, target: { milestone: 'a' } },
+    { key: 'lane:a:todo', rect: { x: 0, y: 650, width: 300, height: 200 }, target: { state: 'todo' as const, milestone: 'a' } },
+    { key: 'lane:a:doing', rect: { x: 310, y: 650, width: 300, height: 200 }, target: { state: 'doing' as const, milestone: 'a' } },
+  ];
+  const mirrored = task('plan', { source, state: 'doing' });
+
+  it('is refused on another state’s column', () => {
+    expect(landingZone(mirrored, zones, { x: 50, y: 120 })).toBeNull();
+    expect(landingZone(task('own', { state: 'doing' }), zones, { x: 50, y: 120 })?.key).toBe('col:todo');
+  });
+
+  it('lands on a milestone, and on a block of «Por hito», taking the milestone and never a state', () => {
+    expect(landingZone(mirrored, zones, { x: 20, y: 20 })?.key).toBe('chip:android');
+    expect(landingZone(mirrored, zones, { x: 400, y: 700 })?.key).toBe('lane:a:doing');
+    // Over the block's column of another state, what takes it is the block itself.
+    expect(landingZone(mirrored, zones, { x: 20, y: 700 })?.key).toBe('lane:a');
+    expect(movePatch(mirrored, landingZone(mirrored, zones, { x: 20, y: 700 })!.target)).toEqual({ milestone: 'a' });
   });
 });
 

@@ -5,6 +5,7 @@ import MilestoneScreen from '@/app/(app)/plan/hito';
 import NewTask from '@/app/(app)/plan/nueva';
 import Proposals from '@/app/(app)/plan/propuestas';
 import TaskScreen from '@/app/(app)/plan/tarea/[id]';
+import { MoveSheet } from '@/components/plan/MoveSheet';
 import { setCacheOwner } from '@/lib/cache';
 import { milestone, task } from '@/test/planFixtures';
 
@@ -183,6 +184,48 @@ describe('a task, open', () => {
     await render(<TaskScreen />);
     await fireEvent.press(await screen.findByTestId('plan-task-state-done'));
     expect(await screen.findByText('Esta tarea ya no está en el plan')).toBeTruthy();
+  });
+});
+
+describe('a task that mirrors a plan of the code', () => {
+  const source = { repo: 'ghostaff-ai/app', plan: 'plan-tab-v2', stage: 'ongoing' as const };
+  const mirrored = task('tablero', { title: 'El tablero del plan', state: 'doing', source });
+  beforeEach(() => {
+    mockParams = { id: 'tablero' };
+    mockPlan = { milestones: [], tasks: [mirrored] };
+  });
+
+  it('has its state read-only with the reason, its plan’s file, and no way to delete it', async () => {
+    await render(<TaskScreen />);
+    expect(await screen.findByText('Se mueve con el código.')).toBeTruthy();
+    expect(screen.getByText('ghostaff-ai/app · docs/plans/ongoing/plan-tab-v2.md')).toBeTruthy();
+    expect(screen.getByTestId('plan-task-state-done').props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.press(screen.getByTestId('plan-task-state-done'));
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('plan-task-delete')).toBeNull();
+    // Its milestone stays the person's to change.
+    expect(screen.getByTestId('plan-task-milestone')).toBeTruthy();
+  });
+
+  it('names only the plan once it is no longer a file of ready or ongoing', async () => {
+    mockPlan = { milestones: [], tasks: [{ ...mirrored, state: 'done', source: { ...source, stage: 'retirado' } }] };
+    await render(<TaskScreen />);
+    expect(await screen.findByText('ghostaff-ai/app · plan-tab-v2')).toBeTruthy();
+  });
+
+  it('has a «Mover» sheet with no state rows, and «Cambiar de hito»', async () => {
+    await render(<MoveSheet task={mirrored} milestones={[]} lock={null} today="2026-12-18" desktop={false} onMove={() => {}} onClose={() => {}} />);
+    expect(screen.getByTestId('plan-move-code')).toBeTruthy();
+    expect(screen.getByText('Se mueve con el código.')).toBeTruthy();
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.getByTestId('plan-move-milestone')).toBeTruthy();
+  });
+
+  it('shows only the whole lock in «Mover» when its agent is one you can’t talk to', async () => {
+    await render(<MoveSheet task={mirrored} milestones={[]} lock="No puedes hablar con ese agente." today="2026-12-18" desktop={false} onMove={() => {}} onClose={() => {}} />);
+    expect(screen.getByText('No puedes hablar con ese agente.')).toBeTruthy();
+    expect(screen.queryByText('Se mueve con el código.')).toBeNull();
+    expect(screen.queryByTestId('plan-move-milestone')).toBeNull();
   });
 });
 
