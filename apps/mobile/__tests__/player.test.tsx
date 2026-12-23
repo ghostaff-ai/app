@@ -596,6 +596,23 @@ describe('the bar on top', () => {
       expect(screen.getByLabelText('Bajar el reproductor')).toBeTruthy();
     });
 
+    it('takes the strip away when the keyboard, going down, leaves the controls in sight', async () => {
+      await openWith([]);
+      const scroll = screen.getByTestId('full-player-scroll');
+      await fireEvent(screen.getByTestId('player-controls'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 350, height: 600 } } });
+      // Android moves the page a little each frame, and drops what comes within `scrollEventThrottle` of the last one it
+      // told, the final place too, unless that is under 17 ms (React Native's ReactScrollViewHelper.emitScrollEvent).
+      const throttle: number = scroll.props.scrollEventThrottle;
+      let told = -Infinity;
+      for (const [ms, y] of [[0, 700], [16, 660], [32, 620], [48, 580], [64, 216]] as const) {
+        if (throttle >= Math.max(17, ms - told)) continue;
+        told = ms;
+        await fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { y } } });
+      }
+      expect(screen.getByLabelText('Bajar el reproductor')).toBeTruthy();
+      expect(screen.queryByLabelText('Volver arriba')).toBeNull();
+    });
+
     it('answers under the comment, without a minute', async () => {
       await openWith([comment('c1'), comment('c2', { parentId: 'c1' })]);
       await fireEvent.press(screen.getAllByLabelText('Responder a Jaime')[1]!);
