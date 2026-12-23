@@ -223,7 +223,11 @@ export async function askResumable(store: AskStore, threadId: string, askId: str
       }
     },
     claim: (userId) => store.claim(ask.id, userId),
-    release: () => store.reopen(ask.id),
+    release: async () => {
+      await store.reopen(ask.id);
+      // The card may already say who made it possible (settle): open again, so the app offers to go on.
+      await store.updateCard(ask.messageId, ask.id, { status: 'open', doneBy: undefined });
+    },
     settle: (who) => store.updateCard(ask.messageId, ask.id, { status: 'done', doneBy: who }),
     memberName: (userId) => store.memberName(ask.orgId, userId),
   };

@@ -934,6 +934,21 @@ async function requireTalkIn(deps: ChatDeps, threadId: string, userId: string) {
 }
 
 /**
+ * What a turn reads after `startReply` and before `writeReply`, which owns ending the reply from then on. A throw here
+ * would leave the reply «working», and while it is the chat's agent is busy for everyone: it is marked failed, `undo`
+ * hands back what the turn took (a claim, an offer), and the error goes on.
+ */
+export async function beforeWriting<T>(deps: ChatDeps, replyId: string, read: () => Promise<T>, undo?: () => Promise<unknown>): Promise<T> {
+  try {
+    return await read();
+  } catch (e) {
+    await deps.chat.updateReply(replyId, { text: FAILED, state: 'failed' }).catch((f: unknown) => log.error('engine.chat.reply.end.failed', { error: nameOnly(f) }));
+    if (undo) await undo();
+    throw e;
+  }
+}
+
+/**
  * Writes one reply into the message `replyId`, streaming. Returns when done;
  * never throws (a failure is written into the message). Someone may stop it
  * meanwhile (stop_reply): the database has already ended the message with what
@@ -1846,7 +1861,10 @@ export interface Resumable {
   ready(agent: ChatAgent): Promise<void>;
   /** Marks it gone on with; false when it already was, so a second call is refused. */
   claim(userId: string): Promise<boolean>;
-  /** Undoes the claim when the agent could not go on after all (another reply was being written, or none could start). */
+  /**
+   * Undoes the claim when the agent could not go on after all (another reply was being written, or it failed before
+   * writing), and what `settle` did with it.
+   */
   release(): Promise<void>;
   /** Once the agent goes on: its card says who made it possible. */
   settle(who: string): Promise<void>;
@@ -1921,12 +1939,13 @@ async function goOn(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, wa
   // It answers whoever let it go on, as to their latest message here, so they hear it went on (agent-pings.md).
   const asked = (await deps.chat.recentMessages(thread.id, 30)).filter((m) => m.authorKind === 'person' && m.authorUserId === actorId).at(-1);
   if (!(await waited.claim(actorId))) throw new Refusal(409, 'already_done', 'the agent already went on');
+  const release = () => waited.release().catch((err) => log.error('engine.chat.resume.release.failed', { error: nameOnly(err) }));
   let replyId: string | null;
   try {
     replyId = await deps.chat.startReply(thread, agent, [RESUMING], asked ? { replyTo: asked.id } : undefined);
   } catch (e) {
     // No reply was started: hand the claim back, or the agent could never go on.
-    await waited.release().catch((err) => log.error('engine.chat.resume.release.failed', { error: nameOnly(err) }));
+    await release();
     throw e;
   }
   if (!replyId) {
@@ -1934,12 +1953,22 @@ async function goOn(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, wa
     await waited.release();
     throw new Refusal(409, 'busy', 'the agent is answering; try again when it ends');
   }
-  const who = (await waited.memberName(actorId)) ?? 'Alguien';
-  await waited.settle(who);
-  const threadAgent = thread.agentId && agent.id !== thread.agentId ? await deps.chat.agent(thread.agentId) : agent;
-  const { reachOf } = await orgReach(deps, thread.orgId);
-  const mine = await reachOf(agent, placeIn(thread, agent, threadAgent), { userId: actorId, accessToken });
-  const turns = await turnsOf(deps, thread.id, agent.id);
+  const { who, mine, turns } = await beforeWriting(
+    deps,
+    replyId,
+    async () => {
+      const who = (await waited.memberName(actorId)) ?? 'Alguien';
+      // Before the conversation is read: the agent reads its card as done, not as still waiting.
+      await waited.settle(who);
+      const threadAgent = thread.agentId && agent.id !== thread.agentId ? await deps.chat.agent(thread.agentId) : agent;
+      const { reachOf } = await orgReach(deps, thread.orgId);
+      const mine = await reachOf(agent, placeIn(thread, agent, threadAgent), { userId: actorId, accessToken });
+      const turns = await turnsOf(deps, thread.id, agent.id);
+      return { who, mine, turns };
+    },
+    // Or the claim, and a card already settled, would keep the person from going on again.
+    release,
+  );
   const line = `${who}: Ya tienes acceso a ${waited.name}. Sigue con lo que se te pidió.${waited.goOnWith ? ` ${waited.goOnWith}` : ''}`;
   addLine(turns, line);
   await writeReply(deps, replyId, agent, mine.system, turns, mine.tools, { threadId: thread.id, userId: actorId }, RESUMING);
@@ -2047,10 +2076,18 @@ export async function speakUnasked(
   line: string,
   userId: string,
   first: StepItem,
+  /** What to hand back when the reply fails before it is written (beforeWriting). */
+  undo?: () => Promise<unknown>,
 ): Promise<{ text: string; ok: boolean }> {
-  const { reachOf } = await orgReach(deps, agent.orgId);
-  const mine = await reachOf(agent, undefined, { userId });
-  const turns = await turnsOf(deps, thread.id, agent.id);
+  const { mine, turns } = await beforeWriting(
+    deps,
+    replyId,
+    async () => {
+      const { reachOf } = await orgReach(deps, agent.orgId);
+      return { mine: await reachOf(agent, undefined, { userId }), turns: await turnsOf(deps, thread.id, agent.id) };
+    },
+    undo,
+  );
   addLine(turns, line);
   const said = await writeReply(deps, replyId, agent, mine.system, turns, mine.tools, { threadId: thread.id, userId }, first);
   await summarizeIfLong(deps, thread, agent);

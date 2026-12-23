@@ -20,8 +20,9 @@ export function fakeInterviews(rows: Interview[] = []): InterviewStore & { rows:
       byOrg.set(orgId, r);
       return { ...r };
     },
-    async remove(orgId) {
-      byOrg.delete(orgId);
+    async withdrawOffer(orgId, startedBy) {
+      const r = byOrg.get(orgId);
+      if (r?.status === 'offered' && r.startedBy === startedBy) byOrg.delete(orgId);
     },
     async cover(orgId, topics) {
       const r = byOrg.get(orgId);

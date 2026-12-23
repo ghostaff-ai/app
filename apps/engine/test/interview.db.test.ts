@@ -61,7 +61,19 @@ describe.skipIf(!url || !key)('the interview’s store, on Postgres', () => {
     expect((await store.get(orgId))?.nudges).toBe(0);
     expect((await store.live()).map((r) => r.orgId)).toContain(orgId);
 
-    await store.remove(orgId);
+    // An interview someone accepted is no longer an offer to take back.
+    await store.withdrawOffer(orgId, userId);
+    expect((await store.get(orgId))?.status).toBe('open');
+  });
+
+  it('takes back only the offer its maker made, while it is still an offer', async () => {
+    const store = supabaseInterviewStore(admin);
+    const other = randomUUID();
+    await admin.from('space_interviews').delete().eq('org_id', orgId);
+    await store.begin(orgId, 'offered', userId);
+    await store.withdrawOffer(orgId, other);
+    expect((await store.get(orgId))?.status).toBe('offered');
+    await store.withdrawOffer(orgId, userId);
     expect(await store.get(orgId)).toBeNull();
   });
 });
