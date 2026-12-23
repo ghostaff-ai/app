@@ -1,0 +1,40 @@
+# Long chat: open it, write, watch a reply, scroll back
+
+Last pass: 2026-12-23. General and Dirección's chat with 830 messages each (markdown with tables, a photo in ten, a
+voice note in five), the 300 newest loaded. **Measured on the web build** (`expo export`, minified, in Chrome at 390 × 844
+against the local Supabase), counting in React's commits how many messages drew again. There is no Android emulator
+on the Mac it ran on, so late frames on a phone aren't measured, and `pnpm smooth:measure` has no flow for
+this yet: it needs a seeded long chat.
+
+Some 19 messages are mounted at a time. How many message draws each step cost, in General:
+
+| Step | Before | After | JavaScript before → after |
+|---|---|---|---|
+| Write 40 letters | 19 | 0 | 84–93 → 52–66 ms |
+| The box grows six lines | 57 | 0 | 68–79 → 19–24 ms |
+| Someone else types for 9 s | 114 | 0 | 100–156 → 29–32 ms |
+| A reply arrives in 30 pieces | 343–600 | 14–23, all the reply's own | not comparable: it depends on how busy the computer was |
+| Five reactions arrive | 120 | 5 | 121–128 → 29 ms |
+| Scroll 18 000 px up | 94 | 94 (each is new) | the same |
+
+## What was wrong
+
+Each chat's screen gave the list a new `extraData` on every render, and the list draws every mounted row again when
+that changes. Keeping the array wasn't enough: the handlers of each message, its reactions and the cards' controls
+were new objects too, some of them with every word of a reply.
+
+## What was done
+
+- `MessageView` is memoised, and the screens hand it things that stay the same while they mean the same. The list
+  has no `extraData` of its own to keep in step: it goes by `renderMessage`, a `useCallback` whose list says it all.
+- Each message keeps its handlers and its list of reactions (`useMessageActions`).
+- The cards' controls go only to messages with such a card (`cardControls`).
+- `__tests__/chatRedraws.test.tsx` mounts both screens and fails if any of that breaks.
+
+## What still costs most
+
+Scrolling back: a message is made from nothing each time it enters the screen, 2 to 3 ms each on a computer.
+
+## To decide
+
+Nothing.

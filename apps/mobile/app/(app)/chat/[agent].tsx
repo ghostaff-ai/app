@@ -9,10 +9,10 @@ import { type SwapHandle, SwapPanes, type SwapSide } from '@/components/agent/Sw
 import { OtherSideBar } from '@/components/chat/OtherSideBar';
 import { Wallpaper } from '@/components/chat/Wallpaper';
 import { ChatDock } from '@/components/chat/ChatDock';
-import { ChatList } from '@/components/chat/ChatList';
+import { ChatList, type RenderMessage } from '@/components/chat/ChatList';
 import { ChatMenu } from '@/components/chat/ChatMenu';
 import { Composer, ReadOnlyComposer } from '@/components/chat/Composer';
-import { MessageView } from '@/components/chat/Message';
+import { cardControls, MessageView } from '@/components/chat/Message';
 import { ChartLineUp, ChatsCircle, Clock, Icon, MagnifyingGlass } from '@/components/icons';
 import { Button, Loading, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
@@ -120,6 +120,7 @@ export default function Chat() {
   // How tall the composer and what floats with it is, for the messages to end above it.
   const [dock, setDock] = useState(0);
   const jump = useRef<((id: string) => void) | null>(null);
+  const jumpTo = useCallback((id: string) => jump.current?.(id), []);
   const { items: routines, reload: reloadRoutines } = useRoutines(orgId, agentId ?? null);
   const palette = usePalette();
   const headerHeight = useHeaderHeight();
@@ -192,8 +193,6 @@ export default function Chat() {
   const asks = useAccountAsks({ orgId, messages, agents, reloadAgents, owners, isOwner, returnPath: `chat/${agentId}` });
   const canTalk = !!agent && levels[agent.id] === 'talk';
   const guides = useGuideCards({ messages, isOwner, owners, canTalk });
-  // The cards' state (asked for, going on) lives outside the messages: redraw them when it changes.
-  const cardState = useMemo(() => ({ asks, guides }), [asks, guides]);
   // The card updates itself when the engine rewrites the message.
   const decide = useMemo(
     () => async (actionId: string, decision: 'approve' | 'reject', edits?: Record<string, string>) => {
@@ -235,7 +234,7 @@ export default function Chat() {
     send: sendAndNote,
     sendVoice: engine ? (note, tagged, quoted) => sendVoice(note, agentIdsNamed(agents, tagged), quoted) : undefined,
     dictate: engine ? (org, note) => dictateNote(engine, org, note.audio, note.mimeType) : undefined,
-    jumpTo: (id) => jump.current?.(id),
+    jumpTo,
     onError: setActionError,
     // Files go to a chat that exists: a new agent's opens with its hello.
     sendFile: engine && messages.length > 0 ? sendFile : undefined,
@@ -306,6 +305,35 @@ export default function Chat() {
   const lastId = lastMessage?.id ?? null;
   const quick = useQuickPicks({ last: canTalk ? (lastMessage ?? null) : null, answer: ma.answer, send: ma.send, sendVoice: ma.sendVoice, editing: !!ma.prefill || ma.answering, onError: setActionError });
 
+  const { itemProps } = ma;
+  const { controls: quickControls } = quick;
+  const writingId = writingReply(messages)?.id;
+  const renderMessage = useCallback<RenderMessage>(
+    (row, ticks) => (
+      <MessageView
+        message={row.message}
+        mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
+        ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
+        showAuthor={row.first}
+        ticks={ticks}
+        unplayed={row.unread}
+        names={names}
+        canDecide={isOwner}
+        onDecide={decide}
+        onUndo={undo}
+        {...cardControls(row.message, { asks, guides, waysIn })}
+        onRetryTranscript={retryTranscript}
+        routineTitle={row.message.routineId ? routineTitles[row.message.routineId] : null}
+        routineQuestion={!!row.message.routineId && questions.has(row.message.routineId)}
+        me={me}
+        quickPicks={canTalk && row.message.id === lastId ? quickControls : undefined}
+        onStop={canTalk && row.message.id === writingId ? stop : undefined}
+        {...itemProps(row.message)}
+      />
+    ),
+    [me, ghostOf, names, isOwner, decide, undo, asks, guides, waysIn, retryTranscript, routineTitles, questions, canTalk, lastId, quickControls, writingId, stop, itemProps],
+  );
+
   if (!agent && (agentsLoading || levelsLoading)) return <Loading />;
   if (!agent) return <Notice title="No encontramos este agente" body="Puede que ya no esté en el equipo, o que no tengas acceso." />;
   const g = GHOSTS[agent.ghost];
@@ -345,33 +373,9 @@ export default function Chat() {
                 me={me}
                 openedAt={openedAt}
                 readByAll={readByAll}
-                extraData={[cardState, reactions, lastId, canTalk, waysIn, quick.controls, stop]}
                 jumpRef={jump}
                 startAt={openAt}
-                renderMessage={(row, ticks) => (
-                  <MessageView
-                    message={row.message}
-                    mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
-                    ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
-                    showAuthor={row.first}
-                    ticks={ticks}
-                    unplayed={row.unread}
-                    names={names}
-                    canDecide={isOwner}
-                    onDecide={decide}
-                    onUndo={undo}
-                    asks={asks}
-                    guides={guides}
-                    waysIn={waysIn}
-                    onRetryTranscript={retryTranscript}
-                    routineTitle={row.message.routineId ? routineTitles[row.message.routineId] : null}
-                    routineQuestion={!!row.message.routineId && questions.has(row.message.routineId)}
-                    me={me}
-                    quickPicks={canTalk && row.message.id === lastId ? quick.controls : undefined}
-                    onStop={canTalk && row.message.id === writingReply(messages)?.id ? stop : undefined}
-                    {...ma.itemProps(row.message)}
-                  />
-                )}
+                renderMessage={renderMessage}
               />
             )}
           </View>

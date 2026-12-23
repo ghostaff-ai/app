@@ -6,9 +6,9 @@ import { decideAction, dictateNote, isMainAgent, undoSettingChange } from '@ghos
 import { GroupFace } from '@/components/chat/GroupFace';
 import { Wallpaper } from '@/components/chat/Wallpaper';
 import { ChatDock } from '@/components/chat/ChatDock';
-import { ChatList } from '@/components/chat/ChatList';
+import { ChatList, type RenderMessage } from '@/components/chat/ChatList';
 import { Composer } from '@/components/chat/Composer';
-import { MessageView } from '@/components/chat/Message';
+import { cardControls, MessageView } from '@/components/chat/Message';
 import { ShortAnswer } from '@/components/chat/ShortAnswer';
 import { FolderSimple, Icon, MagnifyingGlass } from '@/components/icons';
 import { Loading, Notice } from '@/components/ui';
@@ -58,6 +58,7 @@ export default function General() {
   // An agent at work here says what it is doing, as in its own chat (agent-working-look.md, decision 4).
   const atWork = useMemo(() => teamAtWork(messages), [messages]);
   const jump = useRef<((id: string) => void) | null>(null);
+  const jumpTo = useCallback((id: string) => jump.current?.(id), []);
 
   // While General is on screen, its pushes aren't shown.
   const { setOnScreen } = usePush();
@@ -84,7 +85,6 @@ export default function General() {
   const owners = useMemo(() => members.filter((m) => m.role === 'owner').map((m) => m.displayName), [members]);
   const asks = useAccountAsks({ orgId, messages, agents, reloadAgents, owners, isOwner, returnPath: 'general' });
   const guides = useGuideCards({ messages, isOwner, owners, canTalk: true });
-  const cardState = useMemo(() => ({ asks, guides }), [asks, guides]);
   const decide = useMemo(
     () => async (actionId: string, decision: 'approve' | 'reject') => {
       if (!engine) throw new Error('not signed in');
@@ -111,10 +111,43 @@ export default function General() {
     send,
     sendVoice: engine ? (note, tagged, quoted) => sendVoice(note, agentIdsNamed(talkable, tagged), quoted) : undefined,
     dictate: engine ? (org, note) => dictateNote(engine, org, note.audio, note.mimeType) : undefined,
-    jumpTo: (id) => jump.current?.(id),
+    jumpTo,
     onError: setActionError,
     sendFile: engine ? sendFile : undefined,
   });
+
+  const { itemProps } = ma;
+  const writingId = writingReply(messages)?.id;
+  const renderMessage = useCallback<RenderMessage>(
+    (row, ticks) =>
+      row.message.shortOf ? (
+        <ShortAnswer
+          message={row.message}
+          ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
+          canOpen={!!row.message.authorAgentId && (levels[row.message.authorAgentId] ?? 'none') !== 'none'}
+        />
+      ) : (
+        <MessageView
+          message={row.message}
+          mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
+          ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
+          showAuthor={row.first}
+          ticks={ticks}
+          unplayed={row.unread}
+          names={shown}
+          canDecide={isOwner}
+          onDecide={decide}
+          onUndo={undo}
+          {...cardControls(row.message, { asks, guides })}
+          onRetryTranscript={retryTranscript}
+          me={me}
+          transcript="none"
+          onStop={row.message.id === writingId ? stop : undefined}
+          {...itemProps(row.message)}
+        />
+      ),
+    [ghostOf, levels, me, shown, isOwner, decide, undo, asks, guides, retryTranscript, writingId, stop, itemProps],
+  );
 
   if (loading) return <Loading />;
   if (missing) return <Notice title="No encontramos el chat General" body="Vuelve a Equipo y ábrelo de nuevo." />;
@@ -193,36 +226,9 @@ export default function General() {
                 me={me}
                 openedAt={openedAt}
                 readByAll={readByAll}
-                extraData={[cardState, reactions, stop, levels]}
                 jumpRef={jump}
                 onReachStart={loadOlder}
-                renderMessage={(row, ticks) => row.message.shortOf ? (
-                  <ShortAnswer
-                    message={row.message}
-                    ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
-                    canOpen={!!row.message.authorAgentId && (levels[row.message.authorAgentId] ?? 'none') !== 'none'}
-                  />
-                ) : (
-                  <MessageView
-                    message={row.message}
-                    mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
-                    ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
-                    showAuthor={row.first}
-                    ticks={ticks}
-                    unplayed={row.unread}
-                    names={shown}
-                    canDecide={isOwner}
-                    onDecide={decide}
-                    onUndo={undo}
-                    asks={asks}
-                    guides={guides}
-                    onRetryTranscript={retryTranscript}
-                    me={me}
-                    transcript="none"
-                    onStop={row.message.id === writingReply(messages)?.id ? stop : undefined}
-                    {...ma.itemProps(row.message)}
-                  />
-                )}
+                renderMessage={renderMessage}
               />
             )}
           </View>

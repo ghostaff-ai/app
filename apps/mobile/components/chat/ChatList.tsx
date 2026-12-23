@@ -24,13 +24,14 @@ import { usePalette } from '@/lib/theme';
 const AWAY = 160;
 /** Closer to the end than this, the person was at the end, and is put back there rather than where they were. */
 const AT_END = 8;
+export type RenderMessage = (row: Extract<ChatRow, { kind: 'message' }>, ticks: Ticks | null) => ReactNode;
+
 export function ChatList({
   messages,
   me,
   openedAt,
   readByAll,
   renderMessage,
-  extraData,
   jumpRef,
   startAt,
   onReachStart,
@@ -42,9 +43,8 @@ export function ChatList({
   openedAt: string | null | undefined;
   /** Up to when everyone else has read it (readByAllUntil). */
   readByAll: string | null;
-  renderMessage: (row: Extract<ChatRow, { kind: 'message' }>, ticks: Ticks | null) => ReactNode;
-  /** What the rows also depend on (the cards' state). */
-  extraData?: unknown;
+  /** Draws a message. Every row it has drawn is drawn again when this changes: keep it with useCallback, with all the rows depend on in its list. */
+  renderMessage: RenderMessage;
   /** Filled with a way to go to a message (a quote, the pinned one), which then flashes. */
   jumpRef?: { current: ((messageId: string) => void) | null };
   /** A message to go to once it is among the rows: a card's «Ver en el chat» (card-screen.md, PR 4). */
@@ -111,7 +111,7 @@ export function ChatList({
   // The web's list is a plain scrolling element, with no drag to tell its own moves from the person's.
   const webInput = Platform.OS === 'web' ? { onWheel: touched, onPointerDown: touched, onTouchStart: touched, onTouchMove: touched } : {};
   // A new array on every render would make the list drop every row it has drawn.
-  const listExtra = useMemo(() => [extraData, readByAll, flash], [extraData, readByAll, flash]);
+  const listExtra = useMemo(() => [renderMessage, me, readByAll, flash], [renderMessage, me, readByAll, flash]);
 
   const [missed, setMissed] = useState(0);
   const newest = useRef(messages.at(-1)?.id);

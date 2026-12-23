@@ -38,6 +38,7 @@ jest.mock('@/lib/hooks/useMessageActions', () => ({
 }));
 jest.mock('@/lib/hooks/useChat', () => ({
   letAgentAnswer: jest.fn(),
+  writingReply: () => null,
   useMembers: () => ({ members: [] }),
   useDraftChat: () => ({ loading: false, messages: mockMessages, reactions: [], actions: {}, pinned: null, error: null, send: jest.fn(), expectReply: mockExpectReply }),
 }));
