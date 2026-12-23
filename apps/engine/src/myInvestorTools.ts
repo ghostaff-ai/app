@@ -133,8 +133,13 @@ export async function disconnectMailSource(deps: MyInvestorDeps, userId: string,
   // No preview check: taking it away must always be possible.
   await requireOwner(deps.store, orgId, userId);
   if (!(await deps.store.source(orgId as string))) throw new Refusal(404, 'not_found', 'MyInvestor is not connected');
-  await deps.store.removeSource(orgId as string);
-  deps.cache.forget(`${MYINVESTOR_PROVIDER_ID}/${orgId as string}/`);
+  await endMailSource(deps, orgId as string);
+}
+
+/** Takes the mail source away, whoever asks: an owner (above), or because who connected it left (connectionExits.ts). Gone already is fine. */
+export async function endMailSource(deps: Pick<MyInvestorDeps, 'store' | 'cache'>, orgId: string): Promise<void> {
+  await deps.store.removeSource(orgId);
+  deps.cache.forget(`${MYINVESTOR_PROVIDER_ID}/${orgId}/`);
 }
 
 // ---- The tools ----

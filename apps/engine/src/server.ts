@@ -30,6 +30,7 @@ import { listPlan } from '@ghostaff/shared/services';
 import { googleOAuth, googleTools } from './google';
 import { guidedToolsFor, supabaseGuidedStore } from './guidedAccounts';
 import { supabaseGuidedSecretOrphans, supabaseGuideStore, sweepGuidedSecrets } from './guides';
+import { endLeftConnections, supabaseConnectionExits } from './connectionExits';
 import { supabaseConnectionSecretOrphans, sweepConnectionSecrets } from './connectionSecretOrphans';
 import { googleBusinessTools } from './googleBusiness';
 import { googleInsightsTools } from './googleInsights';
@@ -326,6 +327,7 @@ const mailboxes: MailboxDeps = {
 // (`engine-app-banco`: the application id and its PEM key); until it is there, the card says «not available yet».
 const enableBankingApp = appClient(vault, 'banco');
 // The bank and broker secrets whose row went, or never came (connectionSecretOrphans.ts): queued, then swept by the tick.
+const connectionExits = supabaseConnectionExits(admin);
 const connectionSecretOrphans = supabaseConnectionSecretOrphans(admin);
 const banks: BankDeps = {
   store: supabaseBankStore(admin),
@@ -609,6 +611,8 @@ const cron = {
       bankConsents: { run: () => warnExpiringBanks({ store: banks.store, notices }, new Date()), fallback: null },
       // Trade Republic logins nobody confirmed in ten minutes, and their secret half in the vault (brokers.ts).
       loginsSwept: { run: () => sweepPendingLogins(brokers), fallback: 0 },
+      // The accounts of whoever left an organisation (connectionExits.ts), before the sweep of what they leave in the vault.
+      connectionsLeft: { run: () => endLeftConnections({ exits: connectionExits, connections: { store: supabaseStore(admin), vault }, accounts, mailboxes, banks, brokers, myInvestor }), fallback: 0 },
       // Bank and broker secrets whose row went (an organisation deleted whole) or never came (connectionSecretOrphans.ts).
       connectionSecretsSwept: { run: () => sweepConnectionSecrets(connectionSecretOrphans, vault), fallback: 0 },
       // What people corrected in their answers, as lessons their agents keep (lessons.ts); off without LESSON_REVIEWS.
