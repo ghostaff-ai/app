@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { UnsentNotePlayer } from '@/components/chat/UnsentNotePlayer';
+import { Announced } from '@/components/ui';
 import { discardNote, queuedNotes, recordingOf, retryNote, subscribeToQueue } from '@/lib/sendQueue';
 
 /**
@@ -13,8 +14,8 @@ export function NoteOnItsWay({ id }: { id: string }) {
   const failed = note.state === 'failed';
   const recording = recordingOf(id);
   return (
-    <View aria-live="polite" className="mt-1">
-      <Text className={`text-footnote ${failed ? 'text-no' : 'text-mine-muted'}`}>{note.problem}</Text>
+    <View className="mt-1">
+      <Announced className={`text-footnote ${failed ? 'text-no' : 'text-mine-muted'}`}>{note.problem}</Announced>
       <View className="mt-1 flex-row flex-wrap items-center gap-x-4">
         <Pressable accessibilityRole="button" accessibilityLabel="Reintentar el envío" onPress={() => retryNote(id)} hitSlop={8} className="active:opacity-70">
           <Text className="text-footnote font-semibold text-chat-accent">Reintentar</Text>

@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, PanResponder, Platform, Pressable, Text, View } from 'react-native';
 import { clock, LiveWave } from '@/components/chat/RecordingBar';
 import { CaretLeft, CaretUp, Icon, LockSimple, Microphone, PaperPlaneRight, Trash } from '@/components/icons';
+import { Announced } from '@/components/ui';
 import { tap } from '@/lib/haptics';
 import { holdMove, holdRelease } from '@/lib/hold';
 import { useEngine } from '@/lib/hooks/useConnections';
@@ -217,7 +218,7 @@ export function useCardMic({
       </View>
     ) : voice.held ? (
       <View testID="card-mic-held" className="mb-2 flex-row items-center justify-center gap-4">
-        <Text className="text-footnote text-no">{said ?? 'No se ha pasado a texto.'}</Text>
+        <Announced className="text-footnote text-no">{said ?? 'No se ha pasado a texto.'}</Announced>
         <Pressable accessibilityRole="button" onPress={() => void voice.resend()} hitSlop={8} className="min-h-11 justify-center active:opacity-60">
           <Text className="text-footnote font-semibold text-ink">Reintentar</Text>
         </Pressable>
@@ -226,9 +227,9 @@ export function useCardMic({
         </Pressable>
       </View>
     ) : said ? (
-      <Text className="mb-2 text-center text-footnote text-no" accessibilityLiveRegion="polite">
+      <Announced className="mb-2 text-center text-footnote text-no">
         {said}
-      </Text>
+      </Announced>
     ) : null;
 
   return { mic, bar, live: mode !== 'idle' || sending };

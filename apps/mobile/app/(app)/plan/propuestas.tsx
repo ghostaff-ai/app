@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, Icon, SealCheck, WarningCircle } from '@/components/icons';
 import { OwnerFace } from '@/components/plan/OwnerFace';
 import { DueCalendar, dueValue, MilestoneChoices, OwnerPicker } from '@/components/plan/fields';
-import { Button, ErrorText, Loading, Notice } from '@/components/ui';
+import { Announced, Button, ErrorText, Loading, Notice } from '@/components/ui';
 import { todayIso } from '@/lib/format';
 import { selection } from '@/lib/haptics';
 import { usePlan, usePlanPeople, usePlanWrite } from '@/lib/hooks/usePlan';
@@ -226,7 +226,7 @@ function TaskProposal({
           <Pill testID={`plan-proposal-milestone-${t.id}`} what="Hito" label={milestone?.title ?? 'Sin hito'} open={open === 'milestone'} onPress={() => toggle('milestone')} />
           <Pill testID={`plan-proposal-due-${t.id}`} what="Para cuándo" label={dueValue(due)} open={open === 'due'} onPress={() => toggle('due')} />
         </View>
-        {blocked ? <Text className="text-footnote text-no">{`No puedes hablar con ${look?.name ?? 'ese agente'}: dásela a otra persona o agente, o desmárcala.`}</Text> : null}
+        {blocked ? <Announced className="text-footnote text-no">{`No puedes hablar con ${look?.name ?? 'ese agente'}: dásela a otra persona o agente, o desmárcala.`}</Announced> : null}
         {open === 'owner' ? (
           <OwnerPicker
             testID={`plan-proposal-owner-${t.id}`}

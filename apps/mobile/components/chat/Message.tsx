@@ -27,7 +27,7 @@ import { Avatar } from '@/components/chat/Avatar';
 import { AgentAudio } from '@/components/chat/AgentAudio';
 import { ArrowsOutSimple, ArrowUUpLeft, ChatCircleDots, Clock, Icon, Prohibit, ShareFat, Stop } from '@/components/icons';
 import { selection, tap } from '@/lib/haptics';
-import { Field } from '@/components/ui';
+import { Announced, Field } from '@/components/ui';
 import type { AskControls } from '@/lib/hooks/useAccountAsks';
 import { emojiOnly, firstLink, personColour, timeOf } from '@/lib/chat';
 import type { GuideControls } from '@/lib/hooks/useGuideCards';
@@ -290,9 +290,9 @@ export function ActionCard({
       ) : null}
       {pending && !canDecide ? <Text className="mt-2 text-caption text-muted">Lo aprueba quien es propietario de la empresa.</Text> : null}
       {error ? (
-        <Text className="mt-2 text-caption text-no" accessibilityLiveRegion="polite">
+        <Announced className="mt-2 text-caption text-no">
           {error}
-        </Text>
+        </Announced>
       ) : null}
     </View>
   );
@@ -845,9 +845,9 @@ function StopReply({ onStop }: { onStop: () => Promise<void> }) {
         <Text className="ml-1.5 text-footnote font-semibold text-muted">Detener</Text>
       </Pressable>
       {error ? (
-        <Text testID="stop-error" accessibilityLiveRegion="polite" className="text-footnote text-no">
+        <Announced testID="stop-error" className="text-footnote text-no">
           No se ha detenido. {error}
-        </Text>
+        </Announced>
       ) : null}
     </View>
   );

@@ -2,7 +2,7 @@ import type { PendingGuide } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import { Button, ListRow, ListSection } from '@/components/ui';
+import { Announced, Button, ListRow, ListSection } from '@/components/ui';
 import { checkedWhen } from '@/lib/guide';
 
 // «Pendientes de aprobar» in Conexiones (docs/plans/ongoing/guided-access.md, decision 2):
@@ -41,9 +41,9 @@ function PendingRow({ guide, decide }: { guide: PendingGuide; decide: (id: strin
         <Button label="Rechazar" variant="secondary" size="small" busy={busy === 'reject'} disabled={busy !== null} onPress={() => void run('reject')} />
       </View>
       {error ? (
-        <Text accessibilityLiveRegion="polite" className="px-4 pb-4 text-footnote text-no">
+        <Announced className="px-4 pb-4 text-footnote text-no">
           {error}
-        </Text>
+        </Announced>
       ) : null}
     </View>
   );
@@ -65,7 +65,7 @@ export function PendingGuides({
     return (
       <ListSection header="Pendientes de aprobar">
         <View className="px-4 py-3">
-          <Text className="text-footnote text-no">No hemos podido cargar lo pendiente de aprobar.</Text>
+          <Announced className="text-footnote text-no">No hemos podido cargar lo pendiente de aprobar.</Announced>
           <View className="mt-2 self-start">
             <Button label="Reintentar" variant="secondary" size="small" onPress={() => void reload()} />
           </View>

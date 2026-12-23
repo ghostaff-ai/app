@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { ArrowsClockwise, CheckCircle, Icon, LockSimple, WarningCircle } from '@/components/icons';
-import { Button, ListRow, ListSection, Notice } from '@/components/ui';
+import { Announced, Button, ListRow, ListSection, Notice } from '@/components/ui';
 import { accountErrorMessage, connectorWhat } from '@/lib/connections';
 import { shortDate } from '@/lib/format';
 import { useAccountConnect } from '@/lib/hooks/useAccountConnect';
@@ -112,7 +112,7 @@ export default function ConnectionPage() {
       {note ? (
         <View className="mt-5 flex-row items-start rounded-2xl bg-card px-4 py-3.5">
           <Icon icon={note.ok ? CheckCircle : WarningCircle} color={note.ok ? c.ink : c.no} size={20} />
-          <Text className={`ml-2.5 flex-1 text-base ${note.ok ? 'text-ink' : 'text-no'}`}>{note.text}</Text>
+          <Announced className={`ml-2.5 flex-1 text-base ${note.ok ? 'text-ink' : 'text-no'}`}>{note.text}</Announced>
         </View>
       ) : null}
 

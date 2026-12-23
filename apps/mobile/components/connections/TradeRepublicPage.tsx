@@ -6,7 +6,7 @@ import { Text, View } from 'react-native';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { TradeRepublicForm } from '@/components/connections/TradeRepublicForm';
 import { CheckCircle, Icon, LockSimple, WarningCircle } from '@/components/icons';
-import { Button, ListRow, ListSection, Notice } from '@/components/ui';
+import { Announced, Button, ListRow, ListSection, Notice } from '@/components/ui';
 import { useConnections, useEngine } from '@/lib/hooks/useConnections';
 import { CONNECTED_NOTE, investmentErrorMessage } from '@/lib/investments';
 import { DESKTOP_PAGE, useIsDesktop } from '@/lib/layout';
@@ -128,9 +128,9 @@ export default function TradeRepublicPage() {
       {note ? (
         <View className="mt-5 flex-row items-start rounded-2xl bg-card px-4 py-3.5">
           <Icon icon={note.ok ? CheckCircle : WarningCircle} color={note.ok ? c.ink : c.no} size={20} />
-          <Text accessibilityLiveRegion="polite" className={`ml-2.5 flex-1 text-base ${note.ok ? 'text-ink' : 'text-no'}`}>
+          <Announced className={`ml-2.5 flex-1 text-base ${note.ok ? 'text-ink' : 'text-no'}`}>
             {note.text}
-          </Text>
+          </Announced>
         </View>
       ) : null}
 

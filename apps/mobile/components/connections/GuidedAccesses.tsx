@@ -2,7 +2,7 @@ import type { Agent, Connection } from '@ghostaff/shared';
 import { EngineError, type EngineAccess, getGuidedAccessUndo, removeGuidedAccess } from '@ghostaff/shared/services';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import { Button, ListRow } from '@/components/ui';
+import { Announced, Button, ListRow } from '@/components/ui';
 
 // «Accesos de tus agentes» in Conexiones (docs/plans/ongoing/guided-access.md): the
 // agent's own user or key in an app, given through a guide. Every member sees
@@ -80,14 +80,14 @@ function GuidedRow({
           {confirm.state === 'loading' ? (
             <Text className="text-footnote text-muted">Un momento…</Text>
           ) : confirm.state === 'error' && undo === undefined ? (
-            <Text className="text-footnote text-no">{confirm.message}</Text>
+            <Announced className="text-footnote text-no">{confirm.message}</Announced>
           ) : (
             <>
               <Text className="text-footnote text-muted">
                 {`${whoText} dejará de poder entrar en ${app}. Su usuario sigue en ${app}: quítalo también allí.`}
               </Text>
               {undo ? <Text className="mt-2 text-base text-ink">{undo}</Text> : null}
-              {confirm.state === 'error' ? <Text className="mt-2 text-footnote text-no">{confirm.message}</Text> : null}
+              {confirm.state === 'error' ? <Announced className="mt-2 text-footnote text-no">{confirm.message}</Announced> : null}
             </>
           )}
           {confirm.state !== 'loading' ? (

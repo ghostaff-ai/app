@@ -1,6 +1,6 @@
 import { Link, type Href } from 'expo-router';
-import { Children, createContext, isValidElement, useContext, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Children, createContext, isValidElement, useContext, useEffect, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps } from 'react-native';
 import { CaretRight, Check, Icon, type IconComponent, MagnifyingGlass, XCircle } from '@/components/icons';
 import { selection } from '@/lib/haptics';
 import { useWaitTiming } from '@/lib/waits';
@@ -136,9 +136,35 @@ export function Button({
   );
 }
 
-export function ErrorText({ children }: { children: ReactNode }) {
-  if (!children) return null;
-  return <Text className="mt-3 text-footnote text-no">{children}</Text>;
+/** The words in what a component was given to show. */
+function wordsOf(node: ReactNode): string {
+  return Children.toArray(node)
+    .map((n) => (isValidElement<{ children?: ReactNode }>(n) ? wordsOf(n.props.children) : String(n)))
+    .join('');
+}
+
+/**
+ * Text that a screen reader says when it appears or changes, wherever the person is: why something was refused, how
+ * a connection went. A live region alone isn't enough here, because most of these appear together with their text and
+ * a region is only heard when it was there before: so the web uses `alert`, the one role browsers announce on
+ * arrival, and the phones are told what to say (iOS has no live regions at all), after what they are already saying.
+ */
+export function Announced({ children, ...text }: TextProps) {
+  const words = wordsOf(children);
+  useEffect(() => {
+    if (words && Platform.OS !== 'web') AccessibilityInfo.announceForAccessibilityWithOptions(words, { queue: true });
+  }, [words]);
+  if (!words) return null;
+  return (
+    <Text role={Platform.OS === 'web' ? 'alert' : undefined} {...text}>
+      {children}
+    </Text>
+  );
+}
+
+/** What went wrong, in red under what it is about, and said aloud (`Announced`). Nothing when there is nothing to say. */
+export function ErrorText({ className = 'mt-3 text-footnote text-no', ...text }: TextProps) {
+  return <Announced className={className} {...text} />;
 }
 
 /** A labelled text box. `hint` sits under the label. */

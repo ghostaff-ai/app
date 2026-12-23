@@ -1,6 +1,7 @@
 import { isWayKey, type WayInPart, type WayInRow, wayOf } from '@ghostaff/shared';
 import { useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
+import { Announced } from '@/components/ui';
 import { selection } from '@/lib/haptics';
 
 /** What a way-in card can do here: how it was answered, and answering it (the chat screen's). */
@@ -93,9 +94,9 @@ export function WayInCard({ part, controls, writing = false }: { part: WayInPart
         </View>
       ) : null}
       {error ? (
-        <Text accessibilityLiveRegion="polite" className="mt-2 text-caption text-no">
+        <Announced className="mt-2 text-caption text-no">
           {error}
-        </Text>
+        </Announced>
       ) : null}
     </View>
   );

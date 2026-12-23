@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
 import { Camera } from '@/components/icons';
-import { Button } from '@/components/ui';
+import { Announced, Button } from '@/components/ui';
 import { pickShot, type ReadyShot, readyShot } from '@/lib/guidePhoto';
 
 // «Enséñame tu pantalla», always at the bottom of a guide (guided-access.md):
@@ -71,8 +71,8 @@ export function ShotButton({ onShot, busy, disabled }: { onShot: (shot: ReadySho
       )}
       {web && !busy && !problem ? <Text className="mt-1.5 text-center text-caption text-muted">También puedes pegar aquí una captura.</Text> : null}
       {problem ? (
-        <View accessibilityLiveRegion="polite" className="mt-2 items-center">
-          <Text className="text-center text-footnote text-no">{problem.text}</Text>
+        <View className="mt-2 items-center">
+          <Announced className="text-center text-footnote text-no">{problem.text}</Announced>
           {problem.settings ? <Button label="Abrir ajustes" variant="plain" size="small" onPress={() => void Linking.openSettings()} /> : null}
         </View>
       ) : null}

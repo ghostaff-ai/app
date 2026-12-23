@@ -2,6 +2,7 @@ import { CHAT_MUTE_LENGTHS, CHAT_MUTE_NAMES, type ChatMuteLength } from '@ghosta
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { Bell, BellSlash, ChatCircleDots, Checks, Icon, PushPin } from '@/components/icons';
+import { Announced } from '@/components/ui';
 import { useColorVars, usePalette } from '@/lib/theme';
 
 // What a chat held in Equipo offers, as in WhatsApp (chat-like-whatsapp.md, Álvaro 2026-12-12): «Fijar»,
@@ -88,9 +89,9 @@ export function ChatMenu({
             ))}
           </View>
           {error ? (
-            <Text testID="chat-menu-error" accessibilityLiveRegion="polite" className="mt-2 rounded-2xl bg-card px-4 py-3 text-footnote text-ink">
+            <Announced testID="chat-menu-error" className="mt-2 rounded-2xl bg-card px-4 py-3 text-footnote text-ink">
               {error}
-            </Text>
+            </Announced>
           ) : null}
         </Pressable>
       </Pressable>

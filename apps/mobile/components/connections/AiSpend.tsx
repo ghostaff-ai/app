@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
 import { CaretDown, CaretRight, CaretUp, Check, Icon } from '@/components/icons';
-import { Segmented } from '@/components/ui';
+import { Announced, Segmented } from '@/components/ui';
 import { monthName } from '@/lib/format';
 import { selection } from '@/lib/haptics';
 import type { useSpendUsage } from '@/lib/hooks/useConnections';
@@ -133,7 +133,7 @@ export function AiSpend({
       />
       {usage.error ? (
         <Pressable testID="ai-spend-retry" accessibilityRole="button" onPress={() => void usage.reload()} style={{ height: SIZE }} className="mt-3 justify-center px-4 active:opacity-60">
-          <Text className="text-center text-base text-no">No hemos podido leer el gasto.</Text>
+          <Announced className="text-center text-base text-no">No hemos podido leer el gasto.</Announced>
           <Text className="mt-0.5 text-center text-footnote text-muted">Toca para intentarlo otra vez.</Text>
         </Pressable>
       ) : !usage.loaded ? (

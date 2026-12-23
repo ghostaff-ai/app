@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/chat/Avatar';
 import { clock } from '@/components/chat/RecordingBar';
 import { ArrowUp, Icon, X } from '@/components/icons';
+import { Announced } from '@/components/ui';
 import { personColour } from '@/lib/chat';
 import { DARK } from '@/lib/palette';
 import { player } from '@/lib/player';
@@ -122,7 +123,7 @@ function CommentRow({
           </Text>
         ) : sending !== undefined ? (
           <View className="mt-1" style={{ gap: 4 }}>
-            <Text accessibilityLiveRegion="polite" style={{ color: P.no, fontSize: 13, lineHeight: 18 }}>{`No se ha enviado. ${sending}`}</Text>
+            <Announced style={{ color: P.no, fontSize: 13, lineHeight: 18 }}>{`No se ha enviado. ${sending}`}</Announced>
             <View className="flex-row items-center gap-5">
               <Quiet label="Reintentar" spoken="Volver a enviar el comentario" onPress={onResend} />
               <Quiet label="Borrar" spoken="Borrar el comentario sin enviar" onPress={onDelete} />
@@ -220,9 +221,9 @@ export function Comments({
       </Pressable>
       {error ? (
         <View className="mb-2 flex-row flex-wrap items-center gap-3">
-          <Text accessibilityLiveRegion="polite" className="flex-1" style={{ color: P.no, fontSize: 14 }}>
+          <Announced className="flex-1" style={{ color: P.no, fontSize: 14 }}>
             {error}
-          </Text>
+          </Announced>
           <Quiet label="Reintentar" spoken="Volver a leer los comentarios" onPress={onRetry} />
         </View>
       ) : null}

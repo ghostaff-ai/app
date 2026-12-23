@@ -5,7 +5,7 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { AnnotatedShot } from '@/components/guide/AnnotatedShot';
 import { Icon, LockSimple } from '@/components/icons';
-import { Button, ErrorText, Field } from '@/components/ui';
+import { Announced, Button, ErrorText, Field } from '@/components/ui';
 import { FIELD_LABELS, stepAction } from '@/lib/guide';
 import type { Shot } from '@/lib/guidePhoto';
 import type { FieldError, GuideBusy } from '@/lib/hooks/useGuide';
@@ -224,9 +224,9 @@ function ConnectorBlock({ id, connector }: { id: string; connector: BlocksProps[
         <Text className="mt-2 text-footnote text-muted">Lo conecta quien es propietario de la empresa.</Text>
       )}
       {note ? (
-        <Text accessibilityLiveRegion="polite" className={`mt-2 text-footnote ${note.ok ? 'text-ok' : 'text-no'}`}>
+        <Announced className={`mt-2 text-footnote ${note.ok ? 'text-ok' : 'text-no'}`}>
           {note.text}
-        </Text>
+        </Announced>
       ) : null}
     </View>
   );
@@ -280,9 +280,9 @@ export function GuideBlocks(p: BlocksProps) {
               <Button label={p.busy === 'check' ? 'Comprobando…' : 'Comprobar'} busy={p.busy === 'check'} disabled={off} onPress={p.onCheck} />
             </View>
             {looseError ? (
-              <Text accessibilityLiveRegion="polite" className="mt-3 text-footnote text-no">
+              <Announced className="mt-3 text-footnote text-no">
                 {looseError}
-              </Text>
+              </Announced>
             ) : null}
           </View>
         );
@@ -308,9 +308,9 @@ export function GuideBlocks(p: BlocksProps) {
             }}
           />
           {empty && !typed ? (
-            <Text accessibilityLiveRegion="polite" className="mt-3 text-footnote text-no">
+            <Announced className="mt-3 text-footnote text-no">
               Escríbelo arriba antes de seguir.
-            </Text>
+            </Announced>
           ) : null}
         </View>
       ) : null}
