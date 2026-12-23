@@ -183,6 +183,14 @@ importancia: alta
     expect(matchAgent('nadie', agents)).toBeNull();
   });
 
+  it('one a removed agent left to the owners is not taken up by an agent that only looks like it', () => {
+    const of = (over: Partial<DecisionRow>, team = agents) =>
+      planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: yaml().replace('propone: seo', 'propone: redes') }], existing: [row(over)], agents: team, commit: null, now }).upserts[0]?.agent_id;
+    expect(of({})).toBe('a-seo');
+    expect(of({ owners_only: true })).toBeNull();
+    expect(of({ owners_only: true }, [...agents, { id: 'a-redes', slug: 'redes', name: 'Redes', ghost: 'base' }])).toBe('a-redes');
+  });
+
   it('writes back the option chosen in the app', () => {
     const plan = planSync({
       orgId: 'org',

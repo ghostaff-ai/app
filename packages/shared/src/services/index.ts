@@ -93,6 +93,8 @@ export interface DecisionRow {
   org_id: string;
   record_id: string;
   source_path: string;
+  /** Left by a removed agent some member could not see (20261223890000_decision_access.sql): read by the sync only. */
+  owners_only?: boolean;
   area: string;
   kind: string;
   question: string;

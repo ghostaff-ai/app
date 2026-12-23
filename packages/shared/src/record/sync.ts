@@ -100,10 +100,11 @@ const fold = (s: string) =>
 /**
  * The agent a file's `propone` names (decision-model.md, decision 4): by its slug, then by its
  * name, then by its ghost when only one agent has it. Null when none, or more than one, fits.
+ * Not by its ghost with `named`: a ghost is only how an agent looks.
  */
-export function matchAgent(propone: string, agents: SyncAgent[]): string | null {
+export function matchAgent(propone: string, agents: SyncAgent[], named = false): string | null {
   const p = fold(propone);
-  for (const key of [(a: SyncAgent) => a.slug ?? '', (a: SyncAgent) => a.name, (a: SyncAgent) => a.ghost]) {
+  for (const key of [(a: SyncAgent) => a.slug ?? '', (a: SyncAgent) => a.name, ...(named ? [] : [(a: SyncAgent) => a.ghost])]) {
     const hits = agents.filter((a) => fold(key(a)) === p);
     if (hits.length === 1) return hits[0]!.id;
     if (hits.length > 1) return null;
@@ -233,7 +234,8 @@ export function planSync(args: {
       media: played(d.medios),
       detail: d.detalle ?? null,
       // A decision asked from the chat is pointed at its agent when opened; keep that when the name does not match.
-      agent_id: matchAgent(d.propone, agents) ?? row?.agent_id ?? null,
+      // One a removed agent left to the owners is taken up only by an agent with its name: whoever sees that one sees it.
+      agent_id: matchAgent(d.propone, agents, row?.owners_only ?? false) ?? row?.agent_id ?? null,
       source_commit: commit,
       synced_at: syncedAt,
       closed_at: null,
