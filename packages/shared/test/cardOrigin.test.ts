@@ -103,7 +103,7 @@ describe('loading the chat back to a card\'s message', () => {
     expect(ms?.map((m) => m.id)).toEqual([...full.map((m) => m.id), 'last']);
     expect(urls[0]!.searchParams.get('id')).toBe('eq.m1');
     expect(urls[0]!.searchParams.get('thread_id')).toBe('eq.t1');
-    expect(urls[1]!.searchParams.getAll('created_at')).toEqual(['gte.2026-12-01T10:00:00Z', 'lt.2026-12-08T10:00:00Z']);
+    expect(urls[1]!.searchParams.getAll('created_at')).toEqual(['gte.2026-12-01T10:00:00Z', 'lte.2026-12-08T10:00:00Z']);
     expect(urls[1]!.searchParams.get('order')).toBe('created_at.asc,id.asc');
     expect(urls[1]!.searchParams.get('offset')).toBe('0');
     expect(urls[2]!.searchParams.get('offset')).toBe('1000');

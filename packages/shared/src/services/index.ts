@@ -2306,9 +2306,35 @@ export async function listMessages(client: SupabaseClient, threadId: string, lim
 /** The most PostgREST returns in one read (supabase/config.toml, `max_rows`). */
 const PAGE = 1000;
 
+/** How many messages a search of a chat finds at a time. */
+export const SEARCH_PAGE = 30;
+
+/** Where a search of a chat goes on from: before this message or, without its id, from that moment back, itself included. */
+export interface SearchFrom {
+  createdAt: string;
+  id: string | null;
+}
+
 /**
- * A thread's messages from `messageId` up to `before` (exclusive), oldest first: what the chat loads back to a
- * message older than its window (listMessages), so a card's «Ver en el chat» can scroll to it (card-screen.md).
+ * The messages of a whole thread that hold every word asked, newest first, SEARCH_PAGE at a time: in any order,
+ * accents and case aside, a voice note by its transcript, never a deleted one. `next` asks for the following page;
+ * null when there is none. Read through the messages' own policy: whoever may not read the thread finds nothing.
+ */
+export async function searchMessages(client: SupabaseClient, threadId: string, query: string, from: SearchFrom | null = null): Promise<{ found: ChatMessage[]; next: SearchFrom | null }> {
+  const { data, error } = await client
+    .rpc('search_messages', { target_thread: threadId, query, before_at: from?.createdAt ?? null, before_id: from?.id ?? null, max_found: SEARCH_PAGE })
+    .select(MESSAGE_COLUMNS)
+    .returns<MessageRow[]>();
+  if (error) throw error;
+  const found = ((data ?? []) as MessageRow[]).map(messageFromRow);
+  const last = found[found.length - 1];
+  return { found, next: last && found.length === SEARCH_PAGE ? { createdAt: last.createdAt, id: last.id } : null };
+}
+
+/**
+ * A thread's messages from `messageId` up to `before`, oldest first: what the chat loads back to a message older
+ * than its window (listMessages), so a card's «Ver en el chat» or its search can go to it. Those of the moment
+ * `before` come again, as in listMessages: the window may have ended between two of them.
  * Read through the messages' own policy: null when the message isn't in this thread, or the person doesn't see it.
  */
 export async function listMessagesBackTo(client: SupabaseClient, threadId: string, messageId: string, before: string | null): Promise<ChatMessage[] | null> {
@@ -2323,7 +2349,7 @@ export async function listMessagesBackTo(client: SupabaseClient, threadId: strin
   const rows: MessageRow[] = [];
   for (;;) {
     let q = client.from('messages').select(MESSAGE_COLUMNS).eq('thread_id', threadId).gte('created_at', target.created_at);
-    if (before) q = q.lt('created_at', before);
+    if (before) q = q.lte('created_at', before);
     const { data, error: pageError } = await q
       .order('created_at', { ascending: true })
       .order('id', { ascending: true })

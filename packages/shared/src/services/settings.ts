@@ -2404,6 +2404,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   thread_level: { reach: 'not_a_setting' },
   thread_level_for: { reach: 'not_a_setting' },
   readable_threads: { reach: 'not_a_setting' },
+  search_messages: { reach: 'not_a_setting' },
   thread_read_by_all: { reach: 'not_a_setting' },
   can_read_document: { reach: 'not_a_setting' },
   list_files: { reach: 'not_a_setting' },

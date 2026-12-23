@@ -17,11 +17,21 @@ Some 19 messages are mounted at a time. How many message draws each step cost, i
 | Five reactions arrive | 120 | 5 | 121–128 → 29 ms |
 | Scroll 18 000 px up | 94 | 94 (each is new) | the same |
 
+And what scrolling downloads, with a photo in ten messages (442 kB each):
+
+| Step | Before | After |
+|---|---|---|
+| Scroll 18 000 px up: photos not seen yet | 8 links asked, 8 photos, 3.5 MB | the same |
+| Back down, past the same photos | 8 links asked, 8 photos, 3.5 MB | nothing |
+
 ## What was wrong
 
 Each chat's screen gave the list a new `extraData` on every render, and the list draws every mounted row again when
 that changes. Keeping the array wasn't enough: the handlers of each message, its reactions and the cards' controls
 were new objects too, some of them with every word of a reply.
+
+A photo asked for a new signed link each time it came on screen, and a new link is a new address: nothing that keeps
+pictures could tell it was the same photo.
 
 ## What was done
 
@@ -29,6 +39,8 @@ were new objects too, some of them with every word of a reply.
   has no `extraData` of its own to keep in step: it goes by `renderMessage`, a `useCallback` whose list says it all.
 - Each message keeps its handlers and its list of reactions (`useMessageActions`).
 - The cards' controls go only to messages with such a card (`cardControls`).
+- Every picture's link is kept 50 of its 60 minutes and shared by all who draw it (`lib/links.ts`): the chat's photos,
+  quotes, Archivos, covers and faces. It is forgotten on signing out, and asked again if it ran out on screen.
 - `__tests__/chatRedraws.test.tsx` mounts both screens and fails if any of that breaks.
 
 ## What still costs most

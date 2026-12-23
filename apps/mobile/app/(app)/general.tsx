@@ -19,6 +19,7 @@ import { useAccountAsks } from '@/lib/hooks/useAccountAsks';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { useGeneralChat, useMembers, useMyLevels, useTyping, writingReply } from '@/lib/hooks/useChat';
+import { useGoToMessage } from '@/lib/hooks/useGoToMessage';
 import { useGuideCards } from '@/lib/hooks/useGuideCards';
 import { ChatError } from '@/components/chat/ChatError';
 import { teamAtWork } from '@/components/chat/working/steps';
@@ -47,9 +48,9 @@ export default function General() {
   const { items: agents, reload: reloadAgents } = useAgents(orgId);
   const { members } = useMembers(orgId);
   const { levels } = useMyLevels(orgId);
-  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFile, stop, loadOlder, loading, missing, error, send, sendVoice, retryTranscript } = useGeneralChat(orgId);
+  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFile, stop, loadOlder, reach, loading, missing, error, send, sendVoice, retryTranscript } = useGeneralChat(orgId);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [searching, setSearching] = useState(false);
+  const { searching, setSearching, startAt, onStarted, pick } = useGoToMessage(reach);
   // How tall the composer and what floats with it is, for the messages to end above it.
   const [dock, setDock] = useState(0);
   const myName = members.find((m) => m.userId === me)?.displayName ?? '';
@@ -204,14 +205,7 @@ export default function General() {
         <View style={{ flex: 1 }}>
           <View style={{ flex: 1, paddingBottom: !searching && messages.length > 0 ? 0 : dock }}>
             {searching ? (
-              <ChatSearch
-                messages={messages}
-                onClose={() => setSearching(false)}
-                onPick={(id) => {
-                  setSearching(false);
-                  setTimeout(() => jump.current?.(id), 300);
-                }}
-              />
+              <ChatSearch threadId={chatId} messages={messages} onClose={() => setSearching(false)} onPick={pick} />
             ) : messages.length === 0 ? (
               <View className="flex-1 items-center justify-center px-8">
                 <Text className="font-display text-title2 text-ink">Habla con tu equipo</Text>
@@ -227,6 +221,8 @@ export default function General() {
                 openedAt={openedAt}
                 readByAll={readByAll}
                 jumpRef={jump}
+                startAt={startAt}
+                onStarted={onStarted}
                 onReachStart={loadOlder}
                 renderMessage={renderMessage}
               />

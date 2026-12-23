@@ -1,28 +1,73 @@
 import type { ChatMessage } from '@ghostaff/shared';
 import { messageText } from '@ghostaff/shared';
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { Icon, MagnifyingGlass, X } from '@/components/icons';
+import { Button, ErrorText } from '@/components/ui';
 import { dayLabel, timeOf } from '@/lib/chat';
+import { useChatSearch } from '@/lib/hooks/useChatSearch';
 import { usePalette } from '@/lib/theme';
 
 // Searching a chat, as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md,
-// phase 4): words in its messages, a voice note's transcript included (what was
+// phase 4): words in all its messages, a voice note's transcript included (what was
 // said can be found though it isn't shown), newest first; a tap goes to it.
 
-const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-
-/** The messages whose words hold every word searched, accents and case aside; newest first. */
-export function searchMessages(messages: ChatMessage[], query: string): ChatMessage[] {
-  const words = plain(query).split(/\s+/).filter(Boolean);
-  if (words.length === 0) return [];
-  return messages.filter((m) => !m.deletedAt && words.every((w) => plain(messageText(m.parts)).includes(w))).reverse();
-}
-
-export function ChatSearch({ messages, onPick, onClose }: { messages: ChatMessage[]; onPick: (messageId: string) => void; onClose: () => void }) {
+export function ChatSearch({
+  threadId,
+  messages,
+  onPick,
+  onClose,
+}: {
+  threadId: string | null;
+  /** The ones loaded: found at once, while the database looks through the rest. */
+  messages: ChatMessage[];
+  /** Goes to a message, loading the chat back to it; false when it is no longer there. */
+  onPick: (messageId: string) => Promise<boolean>;
+  onClose: () => void;
+}) {
   const c = usePalette();
   const [query, setQuery] = useState('');
-  const found = useMemo(() => searchMessages(messages, query), [messages, query]);
+  const { found, state, more, retry } = useChatSearch(threadId, messages, query);
+  /** The result being opened, and what went wrong with the last one. */
+  const [going, setGoing] = useState<string | null>(null);
+  const [notGone, setNotGone] = useState<string | null>(null);
+  const latest = useRef<string | null>(null);
+
+  const pick = async (id: string) => {
+    latest.current = id;
+    setGoing(id);
+    setNotGone(null);
+    const problem = await onPick(id).then(
+      (there) => (there ? null : 'Ese mensaje ya no está en el chat.'),
+      (e: unknown) => {
+        console.warn('[chat] going to a message', e);
+        return 'No hemos podido ir a ese mensaje. Prueba de nuevo.';
+      },
+    );
+    if (latest.current !== id) return;
+    setGoing(null);
+    setNotGone(problem);
+  };
+
+  const status =
+    state === 'asking' ? (
+      <View className="flex-row items-center justify-center px-4 py-6" accessibilityLiveRegion="polite">
+        <ActivityIndicator size="small" color={c.muted} />
+        <Text className="ml-2 text-footnote text-muted">Buscando en todo el chat…</Text>
+      </View>
+    ) : state === 'failed' ? (
+      <View className="items-center px-4 pb-6" accessibilityLiveRegion="polite">
+        <ErrorText>No hemos podido buscar en todo el chat.</ErrorText>
+        <View className="mt-3">
+          <Button label="Reintentar" variant="secondary" size="small" onPress={retry} />
+        </View>
+      </View>
+    ) : query.trim() && found.length === 0 ? (
+      <Text className="px-4 py-6 text-center text-footnote text-muted" accessibilityLiveRegion="polite">
+        Nada con «{query.trim()}»
+      </Text>
+    ) : undefined;
+
   return (
     <View testID="chat-search" className="flex-1 bg-surface">
       <View className="flex-row items-center border-b border-line px-3 py-2">
@@ -40,23 +85,39 @@ export function ChatSearch({ messages, onPick, onClose }: { messages: ChatMessag
           <Icon icon={X} size={18} color={c.muted} />
         </Pressable>
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled">
-        {query.trim() && found.length === 0 ? <Text className="px-4 py-6 text-center text-footnote text-muted">Nada con «{query.trim()}»</Text> : null}
-        {found.map((m) => (
-          <Pressable key={m.id} accessibilityRole="button" onPress={() => onPick(m.id)} className="border-b border-line px-4 py-3 active:bg-sunk">
+      {notGone ? (
+        <View className="border-b border-line px-4 pb-3" accessibilityLiveRegion="polite">
+          <ErrorText>{notGone}</ErrorText>
+        </View>
+      ) : null}
+      <FlatList
+        testID="chat-search-found"
+        data={found}
+        keyExtractor={(m) => m.id}
+        extraData={going}
+        keyboardShouldPersistTaps="handled"
+        onEndReached={more}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={status}
+        renderItem={({ item: m }) => (
+          <Pressable accessibilityRole="button" accessibilityState={{ busy: going === m.id }} onPress={() => void pick(m.id)} className="border-b border-line px-4 py-3 active:bg-sunk">
             <View className="flex-row justify-between">
               <Text className="text-footnote font-semibold text-ink">{m.authorName}</Text>
-              <Text className="text-caption text-muted">
-                {dayLabel(m.createdAt)} {timeOf(m.createdAt)}
-              </Text>
+              {going === m.id ? (
+                <ActivityIndicator size="small" color={c.muted} />
+              ) : (
+                <Text className="text-caption text-muted">
+                  {dayLabel(m.createdAt)} {timeOf(m.createdAt)}
+                </Text>
+              )}
             </View>
             <Text className="mt-0.5 text-footnote text-muted" numberOfLines={2}>
               {m.parts.some((p) => p.type === 'voice') ? '🎤 ' : ''}
               {messageText(m.parts)}
             </Text>
           </Pressable>
-        ))}
-      </ScrollView>
+        )}
+      />
     </View>
   );
 }
