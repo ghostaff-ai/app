@@ -1795,6 +1795,24 @@ describe('an agent asking for an account it lacks (connector-in-chat.md)', () =>
     expect(await (await t.call('ana', `/threads/${THREAD}/resume`, { askId: ASK })).json()).toEqual({ resumed: true });
   });
 
+  it('ends its reply failed and leaves the ask open when reading the conversation fails after the reply started', async () => {
+    const t = await asked({});
+    t.states.notion = 'ok';
+    const conversation = t.chatDeps.chat.conversation;
+    t.chatDeps.chat.conversation = async () => {
+      throw new Error('connection reset');
+    };
+    expect((await t.call('ana', `/threads/${THREAD}/resume`, { askId: ASK })).status).toBe(500);
+    // Not left «working», which would keep the agent busy in this chat for everyone.
+    expect(t.updates.at(-1)).toMatchObject({ state: 'failed' });
+    expect(t.expose.messages!.filter((m) => m.state === 'working')).toEqual([]);
+    expect(t.records.get(ASK)?.status).toBe('open');
+    // Its card had said Ana made it possible; it is open again, as the app needs it to offer going on.
+    expect(t.cards.map((c) => c.patch)).toEqual([{ status: 'done', doneBy: 'Ana' }, { status: 'open', doneBy: undefined }]);
+    t.chatDeps.chat.conversation = conversation;
+    expect(await (await t.call('ana', `/threads/${THREAD}/resume`, { askId: ASK })).json()).toEqual({ resumed: true });
+  });
+
   it('leaves the ask open when the agent is busy answering', async () => {
     const t = await asked({});
     t.states.notion = 'ok';
@@ -2668,6 +2686,23 @@ describe('Dirección going after the person: the interview (direccion-goes-after
       chatDeps.chat.startReply = start;
       expect(await (await call('ana', `/agents/${AGENT}/interview`)).json()).toEqual({ offered: true });
       expect(asked).toHaveLength(1);
+    });
+
+    it('is offered again, and the chat is free, when it fails after Dirección’s reply started', async () => {
+      for (const broken of ['org', 'conversation'] as const) {
+        const interviews = fakeInterviews();
+        const { call, chatDeps, asked, updates } = setup({ agent: direccion, interviews });
+        const kept = chatDeps.chat[broken];
+        chatDeps.chat[broken] = (async () => {
+          throw new Error('connection reset');
+        }) as never;
+        expect((await call('ana', `/agents/${AGENT}/interview`)).status).toBe(500);
+        expect(updates.at(-1)).toMatchObject({ state: 'failed' });
+        expect(interviews.rows.has(ORG)).toBe(false);
+        chatDeps.chat[broken] = kept as never;
+        expect(await (await call('ana', `/agents/${AGENT}/interview`)).json()).toEqual({ offered: true });
+        expect(asked).toHaveLength(1);
+      }
     });
 
     it('only the main agent, only to someone who may talk to it', async () => {

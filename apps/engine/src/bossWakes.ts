@@ -110,15 +110,9 @@ async function wake(deps: ChatDeps, store: BossWakeStore, ask: HelperAsk): Promi
     await deps.chat.deleteMessage(replyId);
     return false;
   }
-  let said: { text: string; ok: boolean };
-  try {
-    said = await speakUnasked(deps, thread, boss, replyId, bossLine(ask), ask.person, STEP);
-  } catch (e) {
-    // The ask is claimed: a reply left half-written would hide it. Failed, messages_notify hands it to the person
-    // at the top, as it does for a turn that failed on its own.
-    await deps.chat.updateReply(replyId, { state: 'failed' });
-    throw e;
-  }
+  // The ask is claimed: a reply left half-written would hide it. A throw before it is written ends it failed
+  // (speakUnasked), and messages_notify hands it to the person at the top, as it does for a turn that failed on its own.
+  const said = await speakUnasked(deps, thread, boss, replyId, bossLine(ask), ask.person, STEP);
   if (said.ok && tellsNothing(said.text)) {
     await deps.chat.deleteMessage(replyId);
     log.info('engine.boss.wake.nothing', { messageId: ask.id });

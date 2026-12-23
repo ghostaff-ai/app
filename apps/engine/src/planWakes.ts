@@ -182,14 +182,8 @@ async function wake(deps: ChatDeps, store: PlanWakeStore, tasks: TaskToTell[]): 
     ),
     milestones,
   );
-  let said: { text: string; ok: boolean };
-  try {
-    said = await speakUnasked(deps, thread, agent, replyId, line, who, STEP);
-  } catch (e) {
-    // Claimed: a reply left «working» would hold the chat.
-    await deps.chat.updateReply(replyId, { state: 'failed' }).catch((f: unknown) => log.warn('engine.plan.wake.release.failed', { error: nameOnly(f) }));
-    throw e;
-  }
+  // Claimed: a throw before the reply is written ends it failed (speakUnasked), or it would hold the chat.
+  const said = await speakUnasked(deps, thread, agent, replyId, line, who, STEP);
   if (said.ok && tellsNothing(said.text)) {
     await deps.chat.deleteMessage(replyId);
     return false;
