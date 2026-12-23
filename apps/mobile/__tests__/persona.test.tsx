@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import Persona from '@/app/(app)/(tabs)/empresa/persona/[id]';
+import BeforeTheTabs from '@/app/(app)/persona/[id]';
 
 // Someone's page in Empresa › Personas: an owner changes their role and takes them out; on your own, you leave.
 
@@ -153,4 +154,14 @@ it('people that could not be read are not people who left', async () => {
   expect(screen.queryByText('No está en la empresa')).toBeNull();
   await fireEvent.press(screen.getByText('Reintentar'));
   expect(mockReload).toHaveBeenCalled();
+});
+
+it('alone in it, they are told how it closes from where they are', async () => {
+  mockId = 'ana';
+  mockMembers = [{ userId: 'ana', displayName: 'Ana', role: 'owner' }];
+  const { unmount } = await render(<Persona />);
+  expect(screen.getByText('Solo estás tú: para dejarla, ciérrala en «Nombre y logo».')).toBeTruthy();
+  await unmount();
+  await render(<BeforeTheTabs />);
+  expect(screen.getByText('Solo estás tú: se cierra al borrar tu cuenta.')).toBeTruthy();
 });

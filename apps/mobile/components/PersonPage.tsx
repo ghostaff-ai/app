@@ -21,16 +21,16 @@ const ROLES: { role: MembershipRole; title: string; subtitle: string }[] = [
   { role: 'member', title: 'Miembro', subtitle: 'Habla con los agentes a los que tiene acceso' },
 ];
 
-/** `top`: the room above its title, where the header leaves it to the screen (lib/tabs.ts). */
-export function PersonPage({ top = 0 }: { top?: number }) {
+/** `top`: the room above its title, where the header leaves it to the screen (lib/tabs.ts). `held`: before the tabs, where «Nombre y logo» can't be opened. */
+export function PersonPage({ top = 0, held = false }: { top?: number; held?: boolean }) {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { active } = useActiveOrg();
   // Another company under the page (a push tapped, «Tus espacios») is another page: a confirmation
   // opened for one must never act on the other.
-  return active && id ? <PersonIn key={`${active.id}:${id}`} active={active} id={id} top={top} /> : null;
+  return active && id ? <PersonIn key={`${active.id}:${id}`} active={active} id={id} top={top} held={held} /> : null;
 }
 
-function PersonIn({ active, id, top }: { active: MyOrganization; id: string; top: number }) {
+function PersonIn({ active, id, top, held }: { active: MyOrganization; id: string; top: number; held: boolean }) {
   const { enter, reload: reloadSpaces } = useActiveOrg();
   const { session } = useAuth();
   const { members, loading, error: unread, reload } = useMembers(active.id);
@@ -132,7 +132,9 @@ function PersonIn({ active, id, top }: { active: MyOrganization; id: string; top
       ) : null}
 
       {me && onlyOwner ? (
-        <ListSection footer={members.length > 1 ? 'Para salir, haz propietario a otra persona antes.' : 'Solo estás tú: para dejarla, ciérrala en «Nombre y logo».'}>
+        <ListSection footer={
+            members.length > 1 ? 'Para salir, haz propietario a otra persona antes.' : held ? 'Solo estás tú: se cierra al borrar tu cuenta.' : 'Solo estás tú: para dejarla, ciérrala en «Nombre y logo».'
+          }>
           <ListRow title="Propietario" subtitle="Solo lo eres tú" />
         </ListSection>
       ) : confirming ? (

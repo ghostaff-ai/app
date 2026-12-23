@@ -146,7 +146,7 @@ Only existing pieces: `ListSection`, `ListRow` with the red tone, `Field`, `Butt
 - On your own row: «Salir de {empresa}».
 - **Empresa › Nombre y logo** (owners), at the end: «Descargar todo» and «Cerrar {empresa}», in red. Closing asks to type the name and offers the download above it.
 - **A closing organisation** shows, instead of its tabs, one screen with the date and two buttons: «Recuperar» and «Descargar todo». Only to its owners; someone who has closed several finds the others there, under «También has cerrado».
-- **Before the tabs** (their name, creating or joining a company, connecting an AI): the same quiet «Borrar mi cuenta», and the people of a company they must leave with another owner.
+- **Before the tabs** (their name, creating or joining a company, connecting an AI, their only company closed): the same quiet «Borrar mi cuenta», and the people of a company they must leave with another owner.
 - **Asked again after an answer that never arrived**, each of these reads what is so now, and what is already done counts as done.
 
 ## Not verified

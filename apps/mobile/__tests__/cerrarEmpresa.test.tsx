@@ -28,7 +28,8 @@ jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/env', () =>
   Object.defineProperty({ ...jest.requireActual('@/lib/env'), engineUrl: 'https://engine.test' }, 'exportsReady', { get: () => mockReady }),
 );
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: (p: string) => mockReplace(p), setParams: (p: object) => mockSetParams(p) }, useLocalSearchParams: () => mockParams }));
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p), replace: (p: string) => mockReplace(p), setParams: (p: object) => mockSetParams(p) }, useLocalSearchParams: () => mockParams }));
 jest.mock('@/components/ghost/GhostViewer', () => ({ GhostViewer: () => null }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: mockActive === 'o1' ? { id: 'o1', name: 'Panadería Sol', kind: 'company', role: mockRole } : mockActive ? { id: mockActive } : null, organizations: mockOrgs, enter: mockEnter }) }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ signOut: jest.fn() }) }));
@@ -107,6 +108,14 @@ it('with another space, there is a way back to it instead of signing out', async
   expect(order).toEqual(['/']);
   expect(screen.queryByText('Salir')).toBeNull();
   expect(screen.queryByTestId('space-start-other')).toBeNull();
+  expect(screen.queryByTestId('delete-account')).toBeNull();
+});
+
+it('their only one closed, the account can be deleted from there', async () => {
+  mockActive = null;
+  await render(<EspacioCerrado />);
+  await fireEvent.press(screen.getByTestId('delete-account'));
+  expect(mockPush).toHaveBeenCalledWith('/borrar-cuenta');
 });
 
 it('says so when it is no longer closing', async () => {

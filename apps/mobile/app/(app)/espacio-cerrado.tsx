@@ -2,6 +2,7 @@ import { describeError } from '@ghostaff/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ExportButton } from '@/components/ExportRow';
+import { DeleteAccountLink } from '@/components/onboarding/DeleteAccountLink';
 import { OnboardingStep } from '@/components/onboarding/OnboardingStep';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice } from '@/components/ui';
@@ -72,7 +73,12 @@ export default function EspacioCerrado() {
       link={
         <>
           <ExportButton orgId={space.id} />
-          {others ? null : <Button testID="space-start-other" label="Empezar otro espacio" variant="plain" onPress={() => router.push('/empezar')} />}
+          {others ? null : (
+            <>
+              <Button testID="space-start-other" label="Empezar otro espacio" variant="plain" onPress={() => router.push('/empezar')} />
+              <DeleteAccountLink />
+            </>
+          )}
         </>
       }
     >
