@@ -13,7 +13,7 @@ import { shortDate, todayIso } from '@/lib/format';
 import { useAgentsNow, usePlan, usePlanPeople, usePlanWrite } from '@/lib/hooks/usePlan';
 import { DESKTOP_PAGE } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
-import { ownerKey, ownerLook, originLine, planFile, STATE_ONE, takenUpBy, taskSignal, UNREACHABLE } from '@/lib/plan';
+import { ownerKey, ownerLook, originLine, planSourceLine, STATE_ONE, takenUpBy, taskSignal, UNREACHABLE } from '@/lib/plan';
 import { stateLock } from '@/lib/planBoard';
 import { usePalette } from '@/lib/theme';
 import { KeyboardScroll } from '@/components/KeyboardScroll';
@@ -190,7 +190,7 @@ export default function TaskScreen() {
       <ErrorText>{write.error}</ErrorText>
 
       {from ? <Text className="mt-5 text-footnote text-muted">{`Viene de: ${from}`}</Text> : null}
-      {task.source ? <Text className="mt-5 text-footnote text-muted">{planFile(task.source)}</Text> : null}
+      {task.source ? <Text className="mt-5 text-footnote text-muted">{planSourceLine(task.source)}</Text> : null}
 
       {agentId && owner ? (
         <View className="mt-6">

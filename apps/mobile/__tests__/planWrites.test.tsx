@@ -195,10 +195,10 @@ describe('a task that mirrors a plan of the code', () => {
     mockPlan = { milestones: [], tasks: [mirrored] };
   });
 
-  it('has its state read-only with the reason, its plan’s file, and no way to delete it', async () => {
+  it('has its state read-only with the reason, its repo and plan, and no way to delete it', async () => {
     await render(<TaskScreen />);
     expect(await screen.findByText('Se mueve con el código.')).toBeTruthy();
-    expect(screen.getByText('ghostaff-ai/app · docs/plans/ongoing/plan-tab-v2.md')).toBeTruthy();
+    expect(screen.getByText('ghostaff-ai/app · plan-tab-v2')).toBeTruthy();
     expect(screen.getByTestId('plan-task-state-done').props.accessibilityState).toMatchObject({ disabled: true });
     await fireEvent.press(screen.getByTestId('plan-task-state-done'));
     expect(mockUpdate).not.toHaveBeenCalled();
@@ -216,12 +216,6 @@ describe('a task that mirrors a plan of the code', () => {
     await fireEvent.changeText(screen.getByTestId('plan-task-notes'), 'Con Álvaro');
     await fireEvent.press(screen.getByTestId('plan-task-save'));
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith(engine, 'o', 'tablero', { notes: 'Con Álvaro' }));
-  });
-
-  it('names only the plan once it is no longer a file of ready or ongoing', async () => {
-    mockPlan = { milestones: [], tasks: [{ ...mirrored, state: 'done', source: { ...source, stage: 'retirado' } }] };
-    await render(<TaskScreen />);
-    expect(await screen.findByText('ghostaff-ai/app · plan-tab-v2')).toBeTruthy();
   });
 
   it('has a «Mover» sheet with no state rows, and «Cambiar de hito»', async () => {

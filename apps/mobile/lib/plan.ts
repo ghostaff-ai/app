@@ -289,13 +289,8 @@ export function proposalGroups(plan: Plan, today: string): ProposalGroup[] {
   return [...groups.values()].sort((a, b) => b.date.localeCompare(a.date)).map(({ date: _date, ...g }) => g);
 }
 
-/**
- * The plan a task mirrors, as repo and file. Only a ready or ongoing plan's file is where its stage says
- * (`docs/plans`, the one plans folder mirrored today); otherwise the plan's name alone.
- */
-export function planFile({ repo, plan, stage }: PlanTaskSource): string {
-  return `${repo} · ${stage === 'ready' || stage === 'ongoing' ? `docs/plans/${stage}/${plan}.md` : plan}`;
-}
+/** The plan a task mirrors, as its repo and the plan's name: where its file is depends on the source's plans folder. */
+export const planSourceLine = ({ repo, plan }: PlanTaskSource): string => `${repo} · ${plan}`;
 
 /** A key for a proposal in «Revisar»'s ticks: tasks and milestones may share an id. */
 export const proposalKey = (kind: 'task' | 'milestone', id: string) => `${kind}:${id}`;
