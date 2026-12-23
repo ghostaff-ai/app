@@ -5,13 +5,12 @@ import { accountSpaces, keepMyAccount, needsFreshSignIn } from '../src/services'
 
 const space = (id: string): MyOrganization => ({ id, slug: id, name: id, kind: 'company', role: 'owner', displayName: 'Ana' });
 
-/** The memberships of everyone but `me`, as PostgREST gives them back. */
+/** The memberships as PostgREST gives them back. */
 function client(rows: { org_id: string; user_id: string; role: string }[]) {
   let found = rows;
   const query = {
     select: () => query,
     in: (_: string, ids: string[]) => ((found = found.filter((r) => ids.includes(r.org_id))), query),
-    neq: (_: string, me: string) => ((found = found.filter((r) => r.user_id !== me)), query),
     returns: () => Promise.resolve({ data: found, error: null }),
   };
   return { from: () => query } as unknown as SupabaseClient;
@@ -28,6 +27,12 @@ describe('what deleting an account does to its spaces', () => {
     ];
     const found = await accountSpaces(client(rows), 'me', [space('sola'), space('taller'), space('panaderia')]);
     expect([found.alone, found.onlyOwner, found.shared].map((s) => s.map((o) => o.id))).toEqual([['sola'], ['taller'], ['panaderia']]);
+  });
+
+  // Out of it, row-level security shows nobody's membership there: that is not being alone in it.
+  it('says nothing of a space the person is no longer in', async () => {
+    const found = await accountSpaces(client([{ org_id: 'sola', user_id: 'me', role: 'owner' }]), 'me', [space('sola'), space('panaderia')]);
+    expect([found.alone, found.onlyOwner, found.shared].map((s) => s.map((o) => o.id))).toEqual([['sola'], [], []]);
   });
 });
 
