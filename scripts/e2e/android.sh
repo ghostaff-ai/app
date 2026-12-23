@@ -8,6 +8,8 @@
 #   bash scripts/e2e/android.sh build     build the dev APK pointing at the local Supabase
 #   bash scripts/e2e/android.sh test [flows…]   install it, seed a company (seed.sh) and run the
 #                                               flows (default .maestro/flows/ci, then seed.sh verify)
+#   bash scripts/e2e/android.sh smooth    boot the emulator for `pnpm smooth:measure` (no window,
+#                                               the graphics card draws) and seed its company
 #   bash scripts/e2e/android.sh stop      shut the emulator down
 #
 # The emulator listens on its own port (5560), so it never collides with
@@ -48,7 +50,7 @@ cmd_avd() {
   # A window by default: the Google account is added by hand, once (see
   # .maestro/README.md). E2E_HEADLESS=1 for runs that need none.
   local opts=(-port "$PORT" -no-boot-anim -noaudio -camera-back none)
-  [[ "${E2E_HEADLESS:-}" == 1 ]] && opts+=(-no-window -gpu swiftshader_indirect)
+  [[ "${E2E_HEADLESS:-}" == 1 ]] && opts+=(-no-window -gpu "${E2E_GPU:-swiftshader_indirect}")
   nohup emulator -avd "$AVD" "${opts[@]}" >/dev/null 2>&1 &
   adb -s "$SERIAL" wait-for-device
   until [[ "$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do sleep 2; done
@@ -93,16 +95,31 @@ cmd_test() {
   fi
 }
 
+# Software drawing makes every frame late, so the graphics card draws here.
+# The SDK's own emulator 37.2.13 crashes doing it (2026-12-23), so a separately
+# installed build under emulator-builds/ goes first when there is one.
+cmd_smooth() {
+  local build
+  for build in "$SDK"/emulator-builds/*/emulator; do
+    [[ -x "$build/emulator" ]] && PATH="$build:$PATH"
+  done
+  if booted; then echo "$SERIAL is already up, maybe drawing by software: stop it first" >&2; exit 1; fi
+  E2E_HEADLESS=1 E2E_GPU=host cmd_avd
+  eval "$(supabase_env)"
+  SERVICE_ROLE_KEY="${SERVICE_ROLE_KEY:-}" bash "$ROOT/scripts/e2e/seed.sh" smooth
+}
+
 cmd_stop() { adb -s "$SERIAL" emu kill 2>/dev/null || true; }
 
 case "${1:-}" in
-  avd | test | stop) [[ -n "${GHOSTAFF_STACK_LOCK:-}" ]] || exec bash "$ROOT/scripts/lib/stack-lock.sh" "e2e $1" bash "$0" "$@" ;;
+  avd | test | smooth | stop) [[ -n "${GHOSTAFF_STACK_LOCK:-}" ]] || exec bash "$ROOT/scripts/lib/stack-lock.sh" "e2e $1" bash "$0" "$@" ;;
 esac
 
 case "${1:-}" in
   avd) cmd_avd ;;
   build) cmd_build ;;
   test) shift; cmd_test "$@" ;;
+  smooth) cmd_smooth ;;
   stop) cmd_stop ;;
   *) sed -n '2,20p' "$0"; exit 2 ;;
 esac
