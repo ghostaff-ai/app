@@ -747,3 +747,35 @@ file is byte for byte as round 17 left it.
   the arm comes round to the mouth 1.5 cm below the head's slot, in front of the face, so
   `zones.py` allows that and nothing else (`FRONT_ALLOWED`). Shrinking it to fit was round 15,
   which Álvaro didn't want.
+
+## Round 19: the body's parts mended (2026-12-23)
+
+Álvaro's notes on seven body parts; every other part's file is unchanged.
+
+- **Sash**: its rosette keeps its own round shape (`rigid` in `assemble.py`). Fitted with the
+  band, `wear` stretches a part by different amounts each way and the hug bends it, so the
+  rosette came out a squashed oval («the flower/badge shouldnt be that deformed»). The sash
+  is one connected piece, so `rigid` takes the points in a box (fractions of the part's size
+  before the fit), puts them back to their shape before the fit, and moves, turns and sizes
+  them as one to where the fit put them (Umeyama's best fit), blending a thin edge into the
+  fitted band. Making it rounder still (`round`) made its button egg-shaped; Tripo's rosette
+  is already round.
+- **Lab coat**: made again from a new picture with its sleeves pointing forward and down, as
+  the ghost's arms do (picture 6, one Tripo model, $0.40; the one before is
+  `lab-coat-v2.glb` in Drive `ghosts/2-tripo/`). Two ways of moving the old sleeves onto the
+  arms were tried and dropped: turning the cut-off sleeves round the shoulder tore them and
+  left the armholes open, and bending the whole coat from the shoulder out dragged its front
+  panels down with them.
+- **Medal**: one band over the ring and on round the neck («simply one band that goes over the
+  whole of the medal then continues around the neck»). The ring's knot is cut off too
+  (`keep_below` 0.55), and the band leaves the ring steeply each way (`strap_rise`) and climbs
+  the chest to the neck in one V (`strap_climb`, where round the body a draped strap rises). Before, it
+  ran level across the chest, with the knot joining it to the ring.
+- **Pearls**: heavier, hanging in a U at the front, 7 cm lower there and level with the neck at
+  the back (`sag`). The beads stay the size they were (`bead`), so there are more of them.
+- **Glasses**: the legs are cut off completely (`keep_front` 0.1). Their stubs stuck out as
+  spikes beside the cord's ends, so the cord didn't read as tied to the frame.
+- **Stethoscope**: put on the chest whole, its back bent onto the body (`flush`), instead of
+  wrapped round it. The wrap made its tubes lumpy («very irregular»). Its earpieces are still
+  joined round the neck (`neck_strap`).
+- **Travel pillow**: smoothed 40 times instead of 10, for the dimples on its sides.
