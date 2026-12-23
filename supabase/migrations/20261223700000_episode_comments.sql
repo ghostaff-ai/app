@@ -308,3 +308,30 @@ end;
 $$;
 revoke execute on function public.episode_comments_waiting() from public, anon, authenticated;
 grant execute on function public.episode_comments_waiting() to service_role;
+
+-- Whoever deletes their account no longer signs their comments (20261223672000_delete_account.sql): that list, with them.
+create or replace function public.names_kept()
+returns table (tbl text, who text, name text, stays boolean)
+language sql
+immutable
+set search_path = ''
+as $$
+  values
+    -- What someone decided or approved, signed (decision 3; the legal review may change it).
+    ('decisions', 'answered_by', 'answered_by_name', true),
+    ('answers', 'answered_by', 'answered_by_name', true),
+    ('tray_items', 'answered_by', 'answered_by_name', true),
+    ('tray_item_answers', 'answered_by', 'answered_by_name', true),
+    ('agent_actions', 'decided_by', 'decided_by_name', true),
+    ('agent_actions', 'undone_by', 'undone_by_name', true),
+    -- The rest.
+    ('messages', 'author_user', 'author_name', false),
+    ('episode_comments', 'author_user', 'author_name', false),
+    ('invitations', 'invited_by', 'invited_by_name', false),
+    ('collection_items', 'moved_by', 'moved_by_name', false),
+    ('connections', 'connected_by', 'connected_by_name', false),
+    ('connector_requests', 'requested_by', 'requested_by_name', false),
+    ('org_secrets', 'stored_by', 'stored_by_name', false),
+    ('org_secrets', 'pending_by', 'pending_by_name', false),
+    ('external_parties', 'added_by', 'added_by_name', false);
+$$;

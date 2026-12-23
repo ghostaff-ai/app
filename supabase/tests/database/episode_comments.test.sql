@@ -2,7 +2,7 @@
 -- writes them, another organisation never does; a tagged person who may hear it is told once; a tagged agent its
 -- author may talk to owes an answer, which follows what it says in its chat.
 begin;
-select plan(38);
+select plan(39);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -126,6 +126,10 @@ select is((select state from public.episode_comments where answers = '60000000-0
 
 delete from public.episodes where id = '50000000-0000-0000-0000-000000000001';
 select is((select count(*)::int from public.episode_comments), 0, 'an episode deleted takes its comments');
+
+reset role;
+select results_eq($$ select who, name, stays from public.names_kept() where tbl = 'episode_comments' $$,
+  $$ values ('author_user', 'author_name', false) $$, 'whoever deletes their account no longer signs their comments');
 
 select * from finish();
 rollback;

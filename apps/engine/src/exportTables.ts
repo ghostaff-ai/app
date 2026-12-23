@@ -35,6 +35,7 @@ export const EXPORTED: Record<string, ExportTable> = {
   connector_requests: byId,
   conversation_summaries: { key: ['thread_id', 'agent_id'] },
   decisions: byId,
+  episode_comments: byId,
   episodes: byId,
   external_parties: byId,
   general_digests: { key: ['day'] },

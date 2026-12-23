@@ -101,7 +101,7 @@ select is(
 --    person; this text stays. A new one is added here, and to the plan's table of what happens to it.
 create temp table personal_text (col text primary key, whose text not null check (whose in ('member', 'outsider', 'not_a_person')));
 insert into personal_text values
-  ('memberships.display_name', 'member'), ('closing_members.display_name', 'member'), ('profiles.full_name', 'member'), ('messages.author_name', 'member'),
+  ('memberships.display_name', 'member'), ('closing_members.display_name', 'member'), ('profiles.full_name', 'member'), ('messages.author_name', 'member'), ('episode_comments.author_name', 'member'),
   ('invitations.email', 'member'), ('invitations.invited_by_name', 'member'),
   ('decisions.answered_by_name', 'member'), ('decisions.proposed_by', 'member'),
   ('answers.answered_by_name', 'member'),
@@ -119,7 +119,7 @@ insert into personal_text values
   ('channel_links.external_id', 'member'), ('health.sources.external_user_id', 'member'), ('product_events.actor', 'member'),
   ('cloud_accounts.email', 'not_a_person'), ('agent_cloud_accounts.email', 'not_a_person'),
   ('organizations.name', 'not_a_person'), ('agents.name', 'not_a_person'), ('agents.job_name', 'not_a_person'),
-  ('agent_drafts.name', 'not_a_person'), ('messages.author_kind', 'not_a_person'), ('plan_tasks.owner_kind', 'not_a_person'),
+  ('agent_drafts.name', 'not_a_person'), ('messages.author_kind', 'not_a_person'), ('episode_comments.author_kind', 'not_a_person'), ('plan_tasks.owner_kind', 'not_a_person'),
   ('connector_requests.name', 'not_a_person'), ('account_asks.name', 'not_a_person'), ('org_secrets.name', 'not_a_person'),
   ('answer_keys.name', 'not_a_person'), ('outside_events.sender', 'not_a_person'), ('trays.name', 'not_a_person'),
   ('collections.name', 'not_a_person'), ('programs.name', 'not_a_person'), ('product_events.name', 'not_a_person'),
