@@ -591,6 +591,8 @@ export function isForwardPart(p: MessagePart): p is ForwardPart & MessagePart {
 export type SaidBeforePart = {
   type: 'said_before';
   from: string;
+  /** A comment on an episode (escuchar.md, decision 8); absent for General. */
+  where?: 'episode';
   text: string;
   /** The links people wrote in it, apart from any an agent did: the ones an agent may open (links.ts). */
   links?: string[];

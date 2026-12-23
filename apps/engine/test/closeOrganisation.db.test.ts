@@ -19,6 +19,7 @@ import { agentUsername, forgejoAdmin, recordRepoName } from '../src/forgejo';
 import { supabaseGeneralPlanStore } from '../src/generalPlan';
 import { supabaseInterviewStore } from '../src/interview';
 import { supabaseRunnerStore, supabaseSpareStore } from '../src/jobsStore';
+import { supabaseEpisodeCommentStore } from '../src/episodeComments';
 import { supabaseEventWakeStore } from '../src/outsideEvents';
 import { supabasePlanWakeStore } from '../src/planWakes';
 import { type PurgeDeps, purgeClosed, supabasePurgeStore } from '../src/purge';
@@ -35,7 +36,7 @@ const forgejo = process.env.FORGEJO_TEST_URL;
 const forgejoToken = process.env.FORGEJO_TEST_TOKEN;
 
 // Every step of the tick: one that takes work of organisations is walked below; the rest say why they can't start any.
-const WALKED = ['records', 'pushHooks', 'synced', 'started', 'filled', 'routines', 'interviews', 'decisionsWoken', 'tasksWoken', 'bossesWoken', 'answerRuns', 'approvedWork', 'wakeRuns', 'eventRuns', 'voiceNotes', 'digests', 'generalPlan', 'bankConsents', 'lessons'];
+const WALKED = ['records', 'pushHooks', 'synced', 'started', 'filled', 'routines', 'interviews', 'decisionsWoken', 'tasksWoken', 'bossesWoken', 'answerRuns', 'approvedWork', 'wakeRuns', 'eventRuns', 'voiceNotes', 'digests', 'generalPlan', 'bankConsents', 'lessons', 'episodeComments'];
 const STARTS_NOTHING: Record<string, string> = {
   runTokensSwept: 'only deletes tokens',
   expired: 'closing ended every run',
@@ -106,6 +107,12 @@ describe.skipIf(!url || !key)('an organisation that is closing, on Postgres', ()
     await must(admin.from('answer_keys').insert({ org_id: org, name: 'k', scope: ['decisions'], key_hash: keyHash(`gak_${org}`) }));
     await must(admin.from('lesson_reviews').insert({ org_id: org, agent_id: runner, person_id: owner, message_id: null, answer_id: (await must(admin.from('answers').select('id').eq('decision_id', decided).single())).id }));
     await must(admin.from('general_digests').insert({ org_id: org, day: '2026-11-30', summary: 'Se acordó pintar.', through_message: asked }));
+    const [program, episode, comment] = [randomUUID(), randomUUID(), randomUUID()];
+    await must(admin.from('programs').insert({ id: program, org_id: org, agent_id: helper, key: 'la mesa', name: 'La Mesa' }));
+    await must(admin.from('episodes').insert({ id: episode, org_id: org, program_id: program, agent_id: helper, number: 1, title: 'x', published_on: '2026-12-01', summary: 'x', audios: [{ lang: 'es', path: `${org}/${thread}/es.mp3`, mediaType: 'audio/mpeg' }] }));
+    const commented = { org_id: org, episode_id: episode, created_at: minutesAgo(5) };
+    await must(admin.from('episode_comments').insert({ ...commented, id: comment, author_kind: 'person', author_user: owner, author_name: 'Ana', body: '@Ayuda ¿y esto?' }));
+    await must(admin.from('episode_comments').insert({ ...commented, author_kind: 'agent', author_agent: helper, author_name: 'Ayuda', parent_id: comment, answers: comment, state: 'working' }));
     const bank = await must(admin.from('connections').insert({ org_id: org, kind: 'account', provider: 'banco', method: 'psd2', hint: 'CaixaBank', connected_by: owner, connected_by_name: 'Ana', settings: { name: 'CaixaBank', validUntil: '2026-10-10T00:00:00Z' } }).select('id').single());
     return { org, runner, helper, thread, bank: bank.id as string };
   };
@@ -160,6 +167,7 @@ describe.skipIf(!url || !key)('an organisation that is closing, on Postgres', ()
         await admin.from('answers').update({ answered_at: minutesAgo(60) }).in('org_id', [open.org, closing.org]);
         return (await must(admin.rpc('queue_lesson_reviews', { only_orgs: [open.org, closing.org] })) as { org_id: string }[]).map((r) => r.org_id);
       },
+      episodeComments: async () => orgsOf('episode_comments', await supabaseEpisodeCommentStore(admin).overdue()),
       readKeys: async () => (await Promise.all([open, closing].map(async (o) => (await supabaseAnswersStore(admin).keyByHash(keyHash(`gak_${o.org}`)))?.orgId))).filter((o): o is string => !!o),
     };
     const orgsOf = async (table: string, ids: string[]) => {

@@ -90,6 +90,7 @@ import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, liveFirst, vertexTranscri
 import { supabaseImportStore } from './importNotes';
 import { supabaseVoiceNoteStore, transcribeLeftBehind } from './voiceNotes';
 import { supabaseRunOutboxStore } from './runOutbox';
+import { answerOverdueComments, supabaseEpisodeCommentStore } from './episodeComments';
 import { supabaseEpisodeStore } from './episodes';
 import { ownImageLinks, supabaseCoverStore } from './covers';
 import { OPENAI_IMAGE_MODEL, supabaseImageStore } from './images';
@@ -315,6 +316,7 @@ const handoffStore = supabaseHandoffStore(admin, afterAgentWrite);
 const runOutbox = supabaseRunOutboxStore(admin, { afterAgentWrite });
 // The programmes agents publish (episodes.ts, escuchar.md): from a run's outbox and from the chat's tool.
 const episodes = supabaseEpisodeStore(admin, { afterAgentWrite });
+const episodeComments = supabaseEpisodeCommentStore(admin);
 // Programmes' covers (covers.ts): set by their agent, and an agent's own image on a decision's card.
 const covers = supabaseCoverStore(admin);
 // The organisation's mailboxes (mailboxes.ts): a laptop's engine may also reach a local test server.
@@ -604,6 +606,8 @@ const cron = {
       resumed: { run: () => resumeDue(chatDeps, jobs), fallback: 0 },
       // Replies paused because every AI account was at its limit (chat.ts).
       repliesRetried: { run: () => retryPausedReplies(chatDeps), fallback: 0 },
+      // Comments on episodes whose tagged agents still owe an answer (episodeComments.ts).
+      episodeComments: { run: () => answerOverdueComments(chatDeps, episodeComments), fallback: 0 },
       started: { run: () => startScheduled(chatDeps, jobs), fallback: 0 },
       // After the timetables, so a fire takes its agent first: extra runs from spare weekly use (spareCredit.ts).
       filled: { run: () => startFills(chatDeps, jobs, spareStore), fallback: 0 },
@@ -760,6 +764,7 @@ const app = createApp({
     return data?.google_access ?? null;
   },
   chat: chatDeps,
+  episodeComments,
   reports: { callerFromToken: caller, audience: publicUrl },
   ownTools: {
     store: supabaseOwnToolsStore(admin),

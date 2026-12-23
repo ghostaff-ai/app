@@ -24,6 +24,7 @@ import { fireOutsideAviso, MAX_AVISO_BODY, OUTSIDE_AVISOS_PER_HOUR, type Outside
 import { handleLead, LEADS_OVERALL, LEADS_PER_SENDER, type LeadsDeps, MAX_LEAD_BODY } from './leads';
 import { CONNECTORS, isBlockKind, type Limits, PLAN_LIMITS } from '@ghostaff/shared';
 import { readWidgetChange, type WidgetChange } from '@ghostaff/shared/record';
+import { answerEpisodeComment, type EpisodeCommentStore } from './episodeComments';
 import { agentHello, answerWaiting, type ChatDeps, replyInThread, resumeInThread } from './chat';
 import { offerInterview } from './interviewTurns';
 import { approveGuide, checkGuide, type GuideDeps, getGuide, guidedAccessUndo, guideStep, MAX_STEP_BODY, pendingGuides, rejectGuide, removeGuidedAccess } from './guides';
@@ -112,6 +113,8 @@ export interface AppDeps extends Deps {
   agentGoogleAccess?(orgId: string, agentId: string): Promise<GoogleAccess | null>;
   /** The team chat: agents answering in threads. */
   chat: ChatDeps;
+  /** The comments on episodes that tag agents (episodeComments.ts). */
+  episodeComments?: EpisodeCommentStore;
   /** A person's own tools reaching their organisations' accounts at /mcp (ownTools.ts); off without it. */
   ownTools?: OwnToolsDeps;
   /** Outside accounts connected by signing in there. */
@@ -928,6 +931,12 @@ export function createApp(deps: AppDeps) {
 
   // Answers when the reply is written: Cloud Run keeps the CPU only while a request is open.
   app.post('/threads/:id/reply', async (c) => c.json(await replyInThread(deps.chat, c.get('userId'), c.req.param('id'), c.get('accessToken'))));
+
+  // The agents a comment on an episode tags answer under it; as above, once they have.
+  app.post('/episode-comments/:id/answer', async (c) => {
+    if (!deps.episodeComments) throw new Refusal(404, 'not_found', 'no episode comments here');
+    return c.json(await answerEpisodeComment(deps.chat, deps.episodeComments, c.get('userId'), c.req.param('id'), c.get('accessToken')));
+  });
 
   // The agent goes on once the account it asked for, or the guide it started, is there; answers when its reply is written.
   app.post('/threads/:id/resume', async (c) => {

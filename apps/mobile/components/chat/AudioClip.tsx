@@ -144,6 +144,7 @@ export function AudioClip({
       setDragging(null);
       seekTo(f);
     },
+    () => setDragging(null),
   );
 
   const showDot = unplayed && !heard;

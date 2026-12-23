@@ -97,3 +97,62 @@ export const episodeToResume = (p: Program): Episode | null => p.episodes.find(i
 
 /** The audio to play in `lang`, else the episode's first. */
 export const audioIn = (e: Episode, lang: string | null): EpisodeAudio => e.audios.find((a) => a.lang === lang) ?? e.audios[0]!;
+
+/** A comment on an episode (escuchar.md, decision 8): a person's, or the answer of an agent one tagged. */
+export interface EpisodeComment {
+  id: string;
+  episodeId: string;
+  authorKind: 'person' | 'agent';
+  /** The person or the agent; null once they are gone. */
+  authorId: string | null;
+  authorName: string;
+  body: string;
+  /** The moment it is about, in the audio of `lang`; null on an answer or without one. */
+  atMs: number | null;
+  lang: string | null;
+  /** The comment it hangs from: answers sit one level under it. */
+  parentId: string | null;
+  /** On an agent's, the comment that tagged it. */
+  answers: string | null;
+  /** «working» while a tagged agent writes its answer. */
+  state: 'working' | 'done' | 'failed';
+  createdAt: string;
+  deletedAt: string | null;
+}
+
+export interface CommentThread {
+  comment: EpisodeComment;
+  answers: EpisodeComment[];
+}
+
+/**
+ * An episode's comments as they are read: by the moment they are about, those about none at the end, and under each
+ * its answers in the order they came. One its author deleted stays only while it has answers. `momentOf`: its moment in
+ * the language playing (momentIn), as each has its own times.
+ */
+export function commentThreads(comments: EpisodeComment[], momentOf: (c: EpisodeComment) => number | null = (c) => c.atMs): CommentThread[] {
+  const byTime = (a: EpisodeComment, b: EpisodeComment) => Date.parse(a.createdAt) - Date.parse(b.createdAt);
+  const answersOf = (id: string) => comments.filter((c) => c.parentId === id && !c.deletedAt).sort(byTime);
+  return comments
+    .filter((c) => !c.parentId)
+    .map((comment) => ({ comment, answers: answersOf(comment.id) }))
+    .filter((t) => !t.comment.deletedAt || t.answers.length > 0)
+    .sort((a, b) => (momentOf(a.comment) ?? Infinity) - (momentOf(b.comment) ?? Infinity) || byTime(a.comment, b.comment));
+}
+
+/** How many comments people read: an agent's answer counts, a deleted one doesn't. */
+export const commentCount = (comments: EpisodeComment[]): number => comments.filter((c) => !c.deletedAt).length;
+
+/**
+ * The same moment in another of the episode's languages: as far into the same section when both have as many, else as
+ * far into the whole. Null when their lengths say nothing.
+ */
+export function momentIn(from: EpisodeAudio, to: EpisodeAudio, ms: number): number | null {
+  if (from.lang === to.lang) return ms;
+  const across = (start: number, end: number, start2: number, end2: number) => Math.round(start2 + ((ms - start) / (end - start)) * (end2 - start2));
+  if (!from.durationMs || !to.durationMs) return null;
+  const i = from.sections.filter((s) => s.startMs <= ms).length - 1;
+  if (i < 0 || from.sections.length !== to.sections.length) return Math.min(to.durationMs, across(0, from.durationMs, 0, to.durationMs));
+  const end = (a: EpisodeAudio) => a.sections[i + 1]?.startMs ?? a.durationMs!;
+  return Math.min(to.durationMs, across(from.sections[i]!.startMs, end(from), to.sections[i]!.startMs, end(to)));
+}

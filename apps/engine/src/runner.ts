@@ -27,8 +27,8 @@ import { agentInstructionsPath, decisionFileProblems, decisionGuide, inRecordPat
 import { Cron } from 'croner';
 import type { ChatAgent, ChatDeps, ChatThreadHead } from './chat';
 import { madridNow } from './chat';
-import { avisosLine, PING_LINE, SHORT_LINE, type PromptAviso } from './ping';
-import { passedFromGeneral } from './generalMentions';
+import { avisosLine, PING_LINE, type PromptAviso } from './ping';
+import { shortLineFor } from './generalMentions';
 import { runOutboxLines } from './replyShape';
 import { Refusal } from './connections';
 import { agentUsername, type ForgejoAdmin } from './forgejo';
@@ -1212,8 +1212,8 @@ export function composePrompt(p: {
   /** The files of that conversation, which it has in ~/adjuntos/ (runFiles.ts). */
   files?: readonly RunFile[];
   /** What the agent asked its own run to do from a chat (delegation.ts `trabajar_a_fondo`), besides the conversation in `request`. */
-  /** `general`: it was asked in General, which shows a short version of its report (ping.ts SHORT_LINE). */
-  brief?: { text: string; general?: boolean } | null;
+  /** `short`: it was asked in General or an episode's comments, which show a short version of its report (shortLineFor). */
+  brief?: { text: string; short?: string | null } | null;
   /** Both its memories (memory.ts runMemoryLines), or none. */
   memory?: string[];
   /** The plan as it reads it (planTools.ts planBlock), or empty. */
@@ -1353,7 +1353,7 @@ export function composePrompt(p: {
     );
   } else if (p.request && p.brief) {
     const said = p.brief.text.replace(/</g, '&lt;');
-    if (p.brief.general) parts.push(SHORT_LINE);
+    if (p.brief.short) parts.push(p.brief.short);
     parts.push(
       `Esta ejecución te la has encargado tú desde un chat de Ghostaff, hablando con ${p.request.from}, porque la respuesta necesitaba trabajo a fondo. ` +
         'Haz el encargo de verdad: lee, consulta y comprueba antes de afirmar.\n' +
@@ -1619,18 +1619,18 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
 
   let request: { text: string; from: string } | null = null;
   let files: RunFile[] = [];
-  let askedInGeneral = false;
+  let short: string | null = null;
   if (run.origin === 'person' && run.threadId) {
     const thread = await chat.chat.thread(run.threadId);
     if (thread) {
       const messages = await chat.chat.recentMessages(thread.id, REQUEST_MESSAGES);
       request = requestOf(messages, thread, run);
-      askedInGeneral = messages.some((m) => m.id === run.askedMessage && passedFromGeneral(m));
+      short = shortLineFor(messages.filter((m) => m.id === run.askedMessage));
       files = runFiles(askedIn(messages, run), run.orgId);
     }
   }
   const routine = run.origin === 'routine' && run.routineId ? await runner.store.routineAsk(run.routineId) : null;
-  const brief = run.brief && (request || routine) ? { text: run.brief, general: askedInGeneral } : null;
+  const brief = run.brief && (request || routine) ? { text: run.brief, short } : null;
   const access = await recordAccess(runner, record, agent.id, run.id);
   // The main agent reads every repo its team uses (direccion-main-agent.md).
   const repos = await reposAccess(runner, record, agent.isMain ? withTeamRepos(agent.repos, await runner.store.teamRepos(run.orgId, agent.id)) : agent.repos);

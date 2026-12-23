@@ -1,10 +1,11 @@
 import { type Episode, episodeLength, heardFraction, isHalfHeard, isNewEpisode, numberedTitle, type Program, wholeMinutes } from '@ghostaff/shared';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { ChatMenu } from '@/components/chat/ChatMenu';
 import { Check, Icon, Pause, PencilSimple, Play, Trash } from '@/components/icons';
-import { Cover, openFullPlayer } from '@/components/player/NowPlaying';
+import { Cover } from '@/components/player/controls';
+import { openFullPlayer } from '@/components/player/NowPlaying';
 import { Button, ErrorText, Field, ListSection, Loading, Notice, Segmented } from '@/components/ui';
 import { personColour } from '@/lib/chat';
 import { shortDate } from '@/lib/format';
@@ -26,7 +27,7 @@ import { KeyboardScroll } from '@/components/KeyboardScroll';
 // never deletes one.
 
 export default function ProgramScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, episodio, comentario } = useLocalSearchParams<{ id: string; episodio?: string; comentario?: string }>();
   const { active } = useActiveOrg();
   const orgId = active?.id ?? null;
   const { programs, loading, error, reload, rename, remove } = usePrograms(orgId);
@@ -38,6 +39,15 @@ export default function ProgramScreen() {
     }, [reload]),
   );
   const program = programs.find((p) => p.id === id) ?? null;
+  // A push about a comment: its episode in the full player, without a sound, at the comment. Once: the link is spent.
+  const linked = program?.episodes.find((e) => e.id === episodio);
+  useEffect(() => {
+    if (!program || !linked) return;
+    player.cue(episodeTrack(program, linked, linked.progress?.lang ?? null));
+    openFullPlayer(comentario);
+    router.setParams({ episodio: undefined, comentario: undefined });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linked?.id, comentario]);
   const close = () => (router.canGoBack() ? router.back() : router.navigate('/decisiones'));
 
   if (!program) {
@@ -207,7 +217,7 @@ function EpisodeRow({ episode: e, lang, onPlay, onDelete }: { episode: Episode; 
           accessibilityRole="button"
           accessibilityLabel={`${playing ? 'Abrir' : 'Escuchar'} «${numberedTitle(e)}», ${shortDate(e.publishedOn)}, ${spoken}`}
           accessibilityHint={e.summary}
-          onPress={playing ? openFullPlayer : onPlay}
+          onPress={playing ? () => openFullPlayer() : onPlay}
           className="active:opacity-70"
         >
           <Text testID="episode-number" className="text-footnote text-muted">

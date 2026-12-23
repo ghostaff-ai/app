@@ -1,6 +1,6 @@
 import { describeError, type Decision, RULE_KIND } from '@ghostaff/shared';
 import { useFocusEffect } from 'expo-router';
-import { setStatusBarStyle } from 'expo-status-bar';
+import { StatusBar } from 'expo-status-bar';
 import { type ReactElement, type ComponentRef, type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from 'react';
 import { type AccessibilityActionEvent, type AccessibilityActionInfo, ActivityIndicator, Modal, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, type RefreshControlProps, Text, View } from 'react-native';
 import { AskBox } from '@/components/card/AskBox';
@@ -121,11 +121,12 @@ export function FocusCard({
   }, [card.ruleProposal]);
   useEffect(() => onComposing?.(writing || !!note.trim()), [writing, note, onComposing]);
 
-  // Light text on the dark, while this screen is in front.
+  // Light text on the dark, while this screen is in front: drawn, so that a player closed over it goes back to it.
+  const [front, setFront] = useState(false);
   useFocusEffect(
     useCallback(() => {
-      setStatusBarStyle('light');
-      return () => setStatusBarStyle('auto');
+      setFront(true);
+      return () => setFront(false);
     }, []),
   );
 
@@ -276,6 +277,7 @@ export function FocusCard({
 
   return (
     <FocusTheme>
+      {front ? <StatusBar style="light" /> : null}
       <View style={{ paddingTop: top }} className="flex-row items-center justify-between px-3">
         <FocusClose onPress={onClose} />
         <View className="flex-row items-center gap-2 pr-2">

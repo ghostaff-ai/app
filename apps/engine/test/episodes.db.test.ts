@@ -6,10 +6,11 @@
 // person, and removes them after.
 
 import { randomUUID } from 'node:crypto';
-import { deleteEpisode, listPrograms, renameProgram, saveEpisodeProgress } from '@ghostaff/shared/services';
+import { addEpisodeComment, deleteEpisode, deleteEpisodeComment, listEpisodeComments, listPrograms, renameProgram, saveEpisodeProgress } from '@ghostaff/shared/services';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ChatAgent } from '../src/chat';
+import { commentParts, supabaseEpisodeCommentStore } from '../src/episodeComments';
 import { readEpisodeFields, supabaseEpisodeStore } from '../src/episodes';
 import { asPersonFactory } from '../src/settings';
 import { accessToken } from './signIn';
@@ -133,5 +134,36 @@ describe.skipIf(!url || !key)('Escuchar, on Postgres', () => {
     await Promise.all(['a', 'b', 'c', 'd'].map((t) => store.publish(agent, fields({ programa: 'A la vez', titulo: t }), audio)));
     const program = (await listPrograms(person, orgId)).find((p) => p.name === 'A la vez')!;
     expect(program.episodes.map((e) => e.number)).toEqual([4, 3, 2, 1]);
+  });
+
+  it('a comment that tags an agent waits for its answer, is read whole by the engine, and is passed on once', async () => {
+    const comments = supabaseEpisodeCommentStore(admin);
+    const { episodeId } = await supabaseEpisodeStore(admin).publish(agent, fields({ titulo: 'Comentada' }), [
+      { lang: 'es', path: `${orgId}/${threadId}/es.mp3`, mediaType: 'audio/mpeg', sections: [{ name: 'La mesa', topic: null, startMs: 0 }] },
+    ]);
+    const first = randomUUID();
+    await addEpisodeComment(person, { id: first, episodeId, body: 'Vaya', atMs: 1500.4, lang: 'es', parentId: null });
+    const id = randomUUID();
+    const kept = await addEpisodeComment(person, { id, episodeId, body: '¿Y esto? @Productor', atMs: null, lang: null, parentId: first });
+    expect(kept.map((c) => [c.authorKind, c.state, c.parentId])).toEqual([['person', 'done', first], ['agent', 'working', first]]);
+
+    const read = (await comments.comment(id))!;
+    expect(read).toMatchObject({ authorId: userId, authorName: 'Ana', atMs: 1500, episode: { program: expect.stringContaining('La Mesa'), title: 'Comentada', sections: [{ name: 'La mesa' }] }, thread: [{ authorName: 'Ana', person: true, body: 'Vaya' }], waiting: [{ agentId, passed: false }] });
+    expect((await comments.comment(first))!.episode.sections).toEqual([{ name: 'La mesa', topic: null, startMs: 0 }]);
+    // A long thread keeps the comment it hangs from, before its latest answers.
+    for (let i = 0; i < 13; i++) await addEpisodeComment(person, { id: randomUUID(), episodeId, body: `r${i}`, atMs: null, lang: null, parentId: first });
+    const last = randomUUID();
+    await addEpisodeComment(person, { id: last, episodeId, body: '@Productor', atMs: null, lang: null, parentId: first });
+    const long = (await comments.comment(last))!.thread.map((t) => t.body);
+    expect([long[0], long.at(-1), long.length]).toEqual(['Vaya', 'r12', 13]);
+    expect(await comments.pass(read.waiting[0]!.id, commentParts(read))).toEqual(expect.any(String));
+    expect(await comments.pass(read.waiting[0]!.id, commentParts(read))).toBeNull();
+    expect((await comments.comment(id))!.waiting[0]!.passed).toBe(true);
+    expect(await comments.overdue()).not.toContain(id);
+
+    await deleteEpisodeComment(person, first);
+    const all = await listEpisodeComments(person, episodeId);
+    expect(all).toHaveLength(18);
+    expect(all.find((c) => c.id === first)).toMatchObject({ body: '', atMs: null, deletedAt: expect.any(String) });
   });
 });

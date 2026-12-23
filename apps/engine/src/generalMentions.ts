@@ -5,6 +5,7 @@
 import { type ChatMessage, type DocumentPart, type ForwardPart, isDocumentPart, isQuotePart, isSaidBeforePart, isVoicePart, type MessagePart, messageText, type SaidBeforePart } from '@ghostaff/shared';
 import { bodyOf, personOf, quotedLine } from './context';
 import { givenIn, linksIn } from './links';
+import { COMMENT_LINE, SHORT_LINE } from './ping';
 
 /** How much of what was being said goes with a mention: «guarda esto» points at something said a moment ago. */
 const BEFORE_MESSAGES = 12;
@@ -16,8 +17,15 @@ const ASKED_CHARS = 8000;
 
 const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
-/** Whether a message was passed on from General (pass_to_agent): its answer has a short version there. */
+/** Whether a message was passed on from General or an episode's comments (pass_to_agent, pass_comment_to_agent): its answer has a short version there. */
 export const passedFromGeneral = (m: ChatMessage): boolean => m.parts.some(isSaidBeforePart);
+
+/** What the agent is told of the short version of its answer to messages passed on to it; null when none was. */
+export function shortLineFor(messages: ChatMessage[]): string | null {
+  const passed = messages.filter(passedFromGeneral);
+  if (!passed.length) return null;
+  return passed.at(-1)!.parts.some((p) => isSaidBeforePart(p) && p.where === 'episode') ? COMMENT_LINE : SHORT_LINE;
+}
 
 /**
  * What an agent mentioned in General is passed, as the parts of the asker's message in its chat: what was being said,
