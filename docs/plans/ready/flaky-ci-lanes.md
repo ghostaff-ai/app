@@ -80,5 +80,6 @@ desarrollo-choques-de-numero-en-la-ci). It has two halves:
   "afterRebase": { "command": "bash scripts/check-migration-order.sh origin/develop HEAD --fix" }
   ```
 
-  A PR that is already red on a number lands the same way: when `develop` moved a migration, `pr:land`'s next run
-  rebases it first.
+  It covers the usual case, `develop` taking the number while `pr:land` waits on the PR's CI: `decide.js` asks
+  for the rebase before any wait. A PR whose CI is already red on a number still exits 10 first (red is checked
+  before the rebase), so its author runs `pnpm db:renumber` by hand, pushes and re-runs `pr:land`.

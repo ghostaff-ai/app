@@ -43,6 +43,11 @@ case "$fix" in
   *) cannot_run "unknown argument '$fix' (only --fix)" ;;
 esac
 
+# Paths below are the repo root's: from a subdirectory, ls-tree would find no
+# migrations and call any branch in order.
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || cannot_run "not inside a git repository"
+cd "$root"
+
 for ref in "$base" "$head"; do
   git rev-parse --verify --quiet "$ref^{commit}" >/dev/null || cannot_run "git has no commit '$ref' (fetch it first)"
 done
