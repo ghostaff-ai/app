@@ -46,3 +46,13 @@ export async function forgetUnsentNote(key: string, uri: string): Promise<void> 
   if (file.exists) file.delete();
   await AsyncStorage.removeItem(PREFIX + key);
 }
+
+/** Forgets every note this person has waiting on this device: they deleted their account. */
+export async function forgetUnsentNotes(userId: string): Promise<void> {
+  const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(`${PREFIX}${userId}:`));
+  for (const k of keys) {
+    const key = k.slice(PREFIX.length);
+    const note = await loadUnsentNote(key);
+    if (note) await forgetUnsentNote(key, note.uri);
+  }
+}

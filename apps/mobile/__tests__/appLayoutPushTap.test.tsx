@@ -31,15 +31,21 @@ jest.mock('@/components/ui', () => ({ Loading: () => null, Notice: () => null, B
 jest.mock('@/components/player/NowPlaying', () => ({ NowPlayingTop: ({ children }: { children: ReactNode }) => children, NowPlayingBand: () => null }));
 jest.mock('expo-router', () => {
   const Stack = ({ children }: { children: ReactNode }) => children;
-  Stack.Protected = ({ children }: { children: ReactNode }) => children;
-  Stack.Screen = () => null;
+  Stack.Protected = ({ guard, children }: { guard: boolean; children: ReactNode }) => (guard ? children : null);
+  Stack.Screen = ({ name }: { name: string }) => { mockScreens.push(name); return null; };
   return { Stack };
 });
+
+const mockScreens: string[] = [];
+let mockClosing = { day: null as string | null, known: true, error: null as string | null };
+jest.mock('@/lib/accountClosing', () => ({ useAccountClosing: () => ({ ...mockClosing, reload: () => {} }) }));
 
 const lastReady = () => mockOpenPushTap.mock.calls.at(-1)?.[0];
 
 beforeEach(() => {
   mockOpenPushTap.mockClear();
+  mockScreens.length = 0;
+  mockClosing = { day: null, known: true, error: null };
   mockState.org = { loading: false, error: null, active: { id: 'org-1', name: 'Órdago', role: 'owner' }, organizations: [{}] };
   mockState.me = { loading: false, error: null, profile: { fullName: 'Jaime' } };
   mockState.connections = { loaded: true, error: null, items: [{ kind: 'ai' }] };
@@ -98,4 +104,27 @@ it('opens what another app shared at the same point as a tapped push', async () 
   mockState.me.profile = { fullName: 'Jaime' };
   await render(<AppLayout />);
   expect(mockOpenShare.mock.calls.at(-1)?.[0]).toBe(true);
+});
+
+describe('an account being deleted', () => {
+  it('sees its day and the way back, and no step of the way in', async () => {
+    mockState.org.active = null;
+    mockClosing.day = '2027-01-22T10:00:00Z';
+    await render(<AppLayout />);
+    expect(mockScreens).toEqual(['cuenta-cerrada']);
+  });
+
+  it('waits to know before asking someone with no space what Ghostaff is for', async () => {
+    mockState.org.active = null;
+    mockClosing.known = false;
+    await render(<AppLayout />);
+    expect(mockScreens).toEqual([]);
+  });
+
+  it('never keeps out someone who is in a space', async () => {
+    mockClosing = { day: null, known: false, error: 'sin red' };
+    await render(<AppLayout />);
+    expect(mockScreens).toContain('(tabs)');
+    expect(lastReady()).toBe(true);
+  });
 });

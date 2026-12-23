@@ -6,7 +6,8 @@ import { useAuth } from '@/lib/auth/AuthContext';
 // "Continuar con Apple", iPhone only. Apple requires its own control, not a
 // look-alike, so this is the system button, shaped like the app's others.
 
-export function AppleButton({ onSignIn }: { onSignIn: (fn: () => Promise<void>) => void }) {
+/** `again`: the person who is in proves it is them (AuthContext). */
+export function AppleButton({ onSignIn, again }: { onSignIn: (fn: () => Promise<void>) => void; again?: boolean }) {
   const { signInWithApple } = useAuth();
   const [available, setAvailable] = useState(false);
   useEffect(() => {
@@ -20,7 +21,7 @@ export function AppleButton({ onSignIn }: { onSignIn: (fn: () => Promise<void>) 
       buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
       cornerRadius={24}
       style={{ height: 48, marginBottom: 12 }}
-      onPress={() => onSignIn(signInWithApple)}
+      onPress={() => onSignIn(() => signInWithApple(again))}
     />
   );
 }

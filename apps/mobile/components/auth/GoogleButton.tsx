@@ -6,14 +6,15 @@ import { useAuth } from '@/lib/auth/AuthContext';
 // a grey outline and the four-colour G. The web uses Google's own button
 // (GoogleButton.web.tsx).
 
-export function GoogleButton({ onSignIn, disabled }: { onSignIn: (fn: () => Promise<void>) => void; disabled?: boolean }) {
+/** `again`: the person who is in proves it is them (AuthContext). */
+export function GoogleButton({ onSignIn, disabled, again }: { onSignIn: (fn: () => Promise<void>) => void; disabled?: boolean; again?: boolean }) {
   const { signInWithGoogle } = useAuth();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Continuar con Google"
       accessibilityState={{ disabled: !!disabled }}
-      onPress={disabled ? undefined : () => onSignIn(signInWithGoogle)}
+      onPress={disabled ? undefined : () => onSignIn(() => signInWithGoogle(again))}
       className={`min-h-12 flex-row items-center justify-center rounded-full border border-[#747775] bg-white px-5 py-3 ${disabled ? 'opacity-50' : ''}`}
     >
       <GoogleG />

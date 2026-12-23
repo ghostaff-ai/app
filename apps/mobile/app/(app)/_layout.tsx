@@ -8,6 +8,7 @@ import { DesktopListColumn } from '@/components/DesktopListColumn';
 import { NowPlayingBand, NowPlayingTop } from '@/components/player/NowPlaying';
 import { Sidebar } from '@/components/Sidebar';
 import { Button, Loading, Notice } from '@/components/ui';
+import { useAccountClosing } from '@/lib/accountClosing';
 import { hasAiAccount } from '@/lib/connections';
 import { useConnections } from '@/lib/hooks/useConnections';
 import { useLaunchTiming } from '@/lib/waits';
@@ -20,7 +21,8 @@ import { useOpenPushTap } from '@/lib/push/PushProvider';
 import { useOpenShare } from '@/lib/share/incoming';
 import { usePalette } from '@/lib/theme';
 
-// Signed in. The way in has four steps, each a guard: a profile first
+// Signed in. An account being deleted sees only its day and the way back (cuenta-cerrada): it belongs to no
+// organisation, so only someone without one waits to know. Then the way in has four steps, each a guard: a profile first
 // (bienvenida), then an organisation (empezar: create one or join one), then,
 // for an owner, an AI account the agents can run on (conectar-ia), then the
 // tabs (Equipo, Decisiones, Plan, Empresa: three-tabs.md, roadmap.md). A chat, a decision, an
@@ -50,15 +52,17 @@ export default function AppLayout() {
   // A modal's way out: an X on the right, not a back arrow (welcome-and-spaces.md).
   const modal = { presentation: 'modal', headerBackVisible: false, headerLeft: () => null, headerRight: () => <CloseButton /> } as const;
   const desktop = useIsDesktop();
+  const closing = useAccountClosing();
   const connections = useConnections(org.active?.id ?? null);
   // Wait for the connections only on the way in: switching or creating an
   // organisation keeps the screens mounted and the gate follows once they're read.
   const seenConnections = useRef(false);
   if (connections.loaded) seenConnections.current = true;
 
-  const waiting = org.loading || me.loading || (!!org.active && !seenConnections.current);
-  const error = me.error ?? org.error;
+  const waiting = org.loading || me.loading || (!org.active && !closing.known) || (!!org.active && !seenConnections.current);
+  const error = me.error ?? org.error ?? (org.active ? null : closing.error);
   const hasProfile = !!me.profile;
+  const closed = !org.active && !!closing.day;
   const inOrg = hasProfile && !!org.active;
   // An owner whose organisation has no AI account to run on connects one first.
   // If the connections can't be read, let them in: the engine still says what's missing.
@@ -80,11 +84,11 @@ export default function AppLayout() {
       <Notice
         title="No hemos podido cargar tu cuenta"
         body={error}
-        action={<Button label="Reintentar" onPress={() => { me.reload(); org.reload(); }} />}
+        action={<Button label="Reintentar" onPress={() => { me.reload(); org.reload(); void closing.reload(); }} />}
       />
     );
   // Where each step sends someone who isn't there yet (or is past it).
-  const step = !hasProfile ? '/bienvenida' : !org.active ? '/empezar' : needsAi ? '/conectar-ia' : '/';
+  const step = closed ? '/cuenta-cerrada' : !hasProfile ? '/bienvenida' : !org.active ? '/empezar' : needsAi ? '/conectar-ia' : '/';
 
   const stack = (
     <Stack screenOptions={header}>
@@ -149,13 +153,16 @@ export default function AppLayout() {
       <Stack.Protected guard={needsAi} redirectTo={step}>
         <Stack.Screen name="conectar-ia" options={{ headerShown: false }} />
       </Stack.Protected>
-      <Stack.Protected guard={!hasProfile} redirectTo={step}>
+      <Stack.Protected guard={closed} redirectTo={step}>
+        <Stack.Screen name="cuenta-cerrada" options={{ headerShown: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={!hasProfile && !closed} redirectTo={step}>
         <Stack.Screen name="bienvenida" options={{ headerShown: false }} />
       </Stack.Protected>
-      <Stack.Protected guard={hasProfile && !org.active} redirectTo={step}>
+      <Stack.Protected guard={hasProfile && !org.active && !closed} redirectTo={step}>
         <Stack.Screen name="empezar" options={{ headerShown: false }} />
       </Stack.Protected>
-      <Stack.Protected guard={hasProfile} redirectTo={step}>
+      <Stack.Protected guard={hasProfile && !closed} redirectTo={step}>
         {/* A step of the way in before any space exists, a modal after (welcome-and-spaces.md). */}
         <Stack.Screen name="crear-empresa" options={{ headerShown: false, presentation: org.organizations.length ? 'modal' : 'card' }} />
         <Stack.Screen name="unirme" options={{ ...modal, title: 'Unirme a una empresa' }} />

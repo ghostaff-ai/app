@@ -17,7 +17,7 @@ import { useTabStackScreenTop } from '@/lib/tabs';
 
 // «Tu cuenta», from the space's logo (empresa-sections.md, decision 3): what is
 // yours in every space rather than the company's. Your name, email and photo, your notifications, your
-// WhatsApp and Instagram linked to Ghostaff's (whatsapp-instagram-channels.md), and signing out, last.
+// WhatsApp and Instagram linked to Ghostaff's (whatsapp-instagram-channels.md), signing out and, last, deleting it.
 
 export default function Cuenta() {
   const top = useTabStackScreenTop();
@@ -111,6 +111,7 @@ export default function Cuenta() {
 
       <ListSection>
         <ListRow testID="sign-out" leading={<RowIcon icon={SignOut} tone="danger" />} title="Cerrar sesión" tone="danger" onPress={() => void signOut()} />
+        <ListRow testID="delete-account" leading={<RowIcon icon={Trash} tone="danger" />} title="Borrar mi cuenta" tone="danger" chevron onPress={() => router.push('/empresa/borrar-cuenta')} />
       </ListSection>
     </ScrollView>
   );
