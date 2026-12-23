@@ -1057,6 +1057,7 @@ describe('a person\'s pushes as a setting (decision-notifications.md, «Settings
         order: () => q,
         returns: async () => ({ data: rows[t] ?? [], error: null }),
         maybeSingle: async () => ({ data: t === 'push_preferences' ? prefs : null, error: null }),
+        in: () => ({ eq: async () => ({ data: [], error: null }) }),
       };
       return q;
     };
@@ -1382,6 +1383,7 @@ describe('an agent\'s avisos (agent-pings.md, «Avisos»)', () => {
         order: () => (t === 'agent_avisos' ? Promise.resolve(result()) : q),
         returns: async () => result(),
         maybeSingle: async () => ({ data: null, error: null }),
+        in: () => ({ eq: async () => ({ data: [], error: null }) }),
       };
       return q;
     };
@@ -1475,7 +1477,8 @@ describe('settings_questions_a_day (company-runs-between-answers.md, slice 3)', 
           select: () => (t === 'push_mutes' || t === 'push_follows' ? none : q),
           eq: () => q,
           order: () => Object.assign(none, { returns: () => none }),
-          maybeSingle: async () => ({ data: t === 'organizations' ? { runs_between_answers: on } : prefs, error: null }),
+          maybeSingle: async () => ({ data: prefs, error: null }),
+          in: () => ({ eq: async () => ({ data: on ? [{ id: 'o' }] : [], error: null }) }),
         };
         return q;
       },

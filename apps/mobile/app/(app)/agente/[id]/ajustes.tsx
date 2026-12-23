@@ -1,6 +1,6 @@
 import { autonomyLine, describeError, followsAgent } from '@ghostaff/shared';
 import type { Agent, AgentAccess, AgentAutonomy, OrgMember, Routine } from '@ghostaff/shared';
-import { agentJob, deleteAgent, getAgent, listAgentAccess, listAgentAutonomy, listAgents, listMembers, listRoutines, setAgentFillsSpare } from '@ghostaff/shared/services';
+import { agentJob, deleteAgent, getAgent, listAgentAccess, listAgentAutonomy, listAgentRules, listAgents, listMembers, listRoutines, setAgentFillsSpare } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, Switch, Text, View } from 'react-native';
@@ -42,7 +42,7 @@ export default function AjustesDelAgente() {
   const [routines, setRoutines] = useState<Routine[] | null>(null);
   // The whole team, for who it answers to when that is an agent and who answers to it (agents-under-agents.md).
   const [team, setTeam] = useState<Agent[] | 'failed' | null>(null);
-  const [autonomy, setAutonomy] = useState<AgentAutonomy[] | 'failed' | null>(null);
+  const [autonomy, setAutonomy] = useState<{ kinds: AgentAutonomy[]; rules: number } | 'failed' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -64,9 +64,9 @@ export default function AjustesDelAgente() {
       if (current.current !== id) return;
       setAgent(a);
       if (!a) return;
-      // How much it decides alone: anyone who sees it reads it (list_agent_autonomy). Its own line, if it fails.
-      listAgentAutonomy(supabase, a.orgId)
-        .then((all) => current.current === id && setAutonomy(all.filter((k) => k.agentId === a.id)))
+      // How much it decides alone, and the rules an owner signed for it: anyone who sees it reads them. Its own line, if it fails.
+      Promise.all([listAgentAutonomy(supabase, a.orgId), listAgentRules(supabase, a.orgId)])
+        .then(([all, rules]) => current.current === id && setAutonomy({ kinds: all.filter((k) => k.agentId === a.id), rules: rules.filter((r) => r.agentId === a.id).length }))
         .catch(() => current.current === id && setAutonomy('failed'));
       // The team, for its boss and helpers: its own lines, if it fails.
       listAgents(supabase, a.orgId)
@@ -209,7 +209,7 @@ export default function AjustesDelAgente() {
           testID="agent-autonomy"
           leading={<RowIcon icon={SealCheck} />}
           title="Qué decide solo"
-          subtitle={autonomy === 'failed' ? unknown : autonomy ? autonomyLine(autonomy) : null}
+          subtitle={autonomy === 'failed' ? unknown : autonomy ? autonomyLine(autonomy.kinds, autonomy.rules) : null}
           chevron
           onPress={() => router.push(`/autonomia/${agent.id}`)}
         />

@@ -42,8 +42,14 @@ export const HIGH_STAKES_WAITS = 'Elijas lo que elijas, una decisión de importa
 
 const things = (n: number) => `${n} ${n === 1 ? 'cosa' : 'cosas'}`;
 
-/** One agent's levels in a few words, for the line on its sheet. Only the kinds it still has count. */
-export function autonomyLine(kinds: AgentAutonomy[]): string {
+/** One agent's levels in a few words, for the line on its sheet, and how many rules an owner signed for it. Only the kinds it still has count. */
+export function autonomyLine(kinds: AgentAutonomy[], rules = 0): string {
+  const signed = rules ? `${rules} ${rules === 1 ? 'regla firmada' : 'reglas firmadas'}` : null;
+  if (signed && !kinds.some((k) => k.current)) return signed;
+  return signed ? `${levelsLine(kinds)} · ${signed}` : levelsLine(kinds);
+}
+
+function levelsLine(kinds: AgentAutonomy[]): string {
   const live = kinds.filter((k) => k.current);
   if (!live.length) return 'Aún no deja nada para una persona';
   const count = (level: AutonomyLevel) => live.filter((k) => k.level === level).length;

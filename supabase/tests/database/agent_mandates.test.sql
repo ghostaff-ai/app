@@ -1,7 +1,7 @@
 -- An agent's standing rules (20261223200000_agent_mandates.sql): only an owner signs one or ends it, only the closed
 -- list fits, an answer that came from the record puts none in force, and another organisation sees nothing.
 begin;
-select plan(39);
+select plan(43);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -61,6 +61,11 @@ select is((select count(*)::int from public.agent_mandates), 3, 'a member reads 
 select throws_ok($$ insert into public.agent_mandates (decision_id, org_id, agent_id, rule) values
   ('50000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'tests') $$,
   '42501', null, 'nobody writes the table from the app');
+
+select ok((select public.owner_signs(d) from public.decisions d where d.id = '50000000-0000-0000-0000-000000000001'), 'Beto is told an agent''s rule is an owner''s to answer');
+select ok(not (select public.owner_signs(d) from public.decisions d where d.id = '50000000-0000-0000-0000-000000000003'), '... and that any other rule is theirs too');
+select ok((select public.owner_signs(d) from public.decisions d where d.id = '50000000-0000-0000-0000-000000000004'), '... also when the rule is of an agent they may not see');
+select ok(not (select public.owner_signs(d) from public.decisions d where d.id = '50000000-0000-0000-0000-000000000005'), '... and that a piece of work is anyone''s');
 
 -- Ana, owner.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';

@@ -1,10 +1,11 @@
 import { type AgentAutonomy, AUTONOMY_NAMES, type AutonomyLevel, describeError, HIGH_STAKES_WAITS } from '@ghostaff/shared';
 import type { Agent } from '@ghostaff/shared';
-import { getAgent, listAgentAutonomy, setAgentAutonomy } from '@ghostaff/shared/services';
+import { type AgentRule, endAgentRule, getAgent, listAgentAutonomy, listAgentRules, setAgentAutonomy } from '@ghostaff/shared/services';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { ErrorText, ListRow, ListSection, Loading, Notice } from '@/components/ui';
+import { shortDate, todayIso } from '@/lib/format';
+import { Button, ErrorText, ListRow, ListSection, Loading, Notice } from '@/components/ui';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 
@@ -14,6 +15,8 @@ import { supabase } from '@/lib/supabase';
 // else who sees the agent reads it. A pick shows at once and goes back if the database refuses it.
 // The picks of one kind are saved one after another, so the database keeps the last one picked; a refused one
 // goes back to what was last saved, and says why under its own kind.
+// Above them, the standing rules an owner signed for it (company-runs-between-answers.md, slice 2), in the words they
+// signed: an owner ends one here, in two taps, and the agent asks again.
 
 const CHOICES: { level: AutonomyLevel | null; title: string; subtitle?: string }[] = [
   { level: null, title: 'Sin elegir', subtitle: 'Como digan sus instrucciones' },
@@ -35,6 +38,10 @@ export default function Autonomia() {
   const { active } = useActiveOrg();
   const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
   const [kinds, setKinds] = useState<AgentAutonomy[] | null>(null);
+  const [rules, setRules] = useState<AgentRule[]>([]);
+  // The rule asked about before it ends, and the one the database refused to end.
+  const [ending, setEnding] = useState<string | null>(null);
+  const [notEnded, setNotEnded] = useState<{ rule: string; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refused, setRefused] = useState<{ kind: string; text: string } | null>(null);
   // Per kind: the latest pick (a refused save goes back only if nobody picked it again meanwhile), the level
@@ -49,7 +56,9 @@ export default function Autonomia() {
       const a = await getAgent(supabase, id);
       setAgent(a);
       if (!a) return;
-      const mine = (await listAgentAutonomy(supabase, a.orgId)).filter((k) => k.agentId === a.id);
+      const [all, signed] = await Promise.all([listAgentAutonomy(supabase, a.orgId), listAgentRules(supabase, a.orgId)]);
+      const mine = all.filter((k) => k.agentId === a.id);
+      setRules(signed.filter((r) => r.agentId === a.id));
       saved.current = new Map(mine.map((k) => [k.kind, k.level]));
       setKinds(mine);
       setError(null);
@@ -90,10 +99,52 @@ export default function Autonomia() {
     return save;
   };
 
+  // Gone at once; refused, it comes back where it was and says why.
+  const end = async (r: AgentRule) => {
+    const before = rules;
+    setEnding(null);
+    setNotEnded(null);
+    setRules((all) => all.filter((x) => x.decisionId !== r.decisionId));
+    try {
+      await endAgentRule(supabase, r.decisionId);
+    } catch (e) {
+      setRules((now) => before.filter((x) => x.decisionId === r.decisionId || now.some((n) => n.decisionId === x.decisionId)));
+      setNotEnded({ rule: r.decisionId, text: `No se ha terminado. ${describeError(e).text}` });
+    }
+  };
+
   return (
     <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16">
       <Stack.Screen options={{ title: 'Qué decide solo' }} />
-      {kinds.length === 0 ? (
+      {rules.map((r, i) => (
+        <View key={r.decisionId} testID={`rule-${r.decisionId}`}>
+          <ListSection header={i === 0 ? 'Reglas firmadas' : undefined}>
+            {/* Whole, however long: a row's title is one line. */}
+            <View className="px-4 py-3">
+              <Text className="text-base text-ink" selectable>
+                {r.text}
+              </Text>
+              <Text className="mt-0.5 text-footnote text-muted">{`${r.signedBy ? `La firmó ${r.signedBy}` : 'Firmada'} el ${shortDate(todayIso(new Date(r.signedAt)))}`}</Text>
+            </View>
+            {owner ? (
+              <ListRow
+                testID={`rule-end-${r.decisionId}`}
+                title={ending === r.decisionId ? 'Cancelar' : 'Terminar la regla'}
+                tone={ending === r.decisionId ? 'default' : 'danger'}
+                onPress={() => setEnding((x) => (x === r.decisionId ? null : r.decisionId))}
+              />
+            ) : null}
+          </ListSection>
+          {ending === r.decisionId ? (
+            <View className="mt-3">
+              <Text className="mb-3 text-center text-footnote text-muted">{`${agent.name} volverá a preguntar.`}</Text>
+              <Button testID={`rule-end-confirm-${r.decisionId}`} label="Sí, terminar la regla" variant="danger" onPress={() => void end(r)} />
+            </View>
+          ) : null}
+          <ErrorText>{notEnded?.rule === r.decisionId ? notEnded.text : null}</ErrorText>
+        </View>
+      ))}
+      {kinds.length === 0 && !rules.length ? (
         <Text className="mt-6 px-1 text-center text-base text-muted">
           {`${agent.name} aún no deja nada para una persona. Aquí aparecerán sus bandejas y los tipos de decisión que pide, para elegir cuánto decide solo en cada uno.`}
         </Text>

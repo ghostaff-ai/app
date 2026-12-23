@@ -161,6 +161,16 @@ export function CardBody({
           </View>
         ) : null}
 
+        {isRule && !card.answer && !onSigned && signed ? (
+          // Read by who can't sign it (FocusCard).
+          <View className="mt-6">
+            <Text className="mb-2 text-footnote font-semibold text-ink">La regla</Text>
+            <Text testID="rule-read" className="rounded-xl border border-raised bg-card px-4 py-3 text-base text-ink" selectable>
+              {signed}
+            </Text>
+          </View>
+        ) : null}
+
         {isRule && !card.answer && onSigned ? (
           <View className="mt-6">
             <Text className="mb-2 text-footnote font-semibold text-ink">La regla que firmas</Text>

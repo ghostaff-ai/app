@@ -51,6 +51,7 @@ export default function EmpresaLayout() {
       <Stack.Screen name="notificaciones/index" options={{ title: '' }} />
       <Stack.Screen name="notificaciones/[org]" options={{ title: '' }} />
       <Stack.Screen name="notificaciones/hora" options={{ title: '' }} />
+      <Stack.Screen name="notificaciones/preguntas" options={{ title: '' }} />
     </Stack>
   );
 }

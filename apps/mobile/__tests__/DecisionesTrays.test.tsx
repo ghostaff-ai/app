@@ -1,5 +1,5 @@
 import type { Decision, Episode, Program, Tray } from '@ghostaff/shared';
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { clearCache, setCacheOwner, writeCache } from '@/lib/cache';
 import Decisiones from '@/app/(app)/(tabs)/decisiones';
 
@@ -25,6 +25,7 @@ const tray = (name: string, n: number): Tray => ({
 const decision = { id: 'd1', orgId: 'o', recordId: 'd1', sourcePath: '', area: 'seo', kind: 'titulo', question: '¿Cambio el título?', context: '', proposedBy: 'seo', createdOn: '2026-12-09', ruleProposal: null, recommendation: 'Cambiar', ifYes: null, ifNo: null, quote: null, sources: [], dueOn: null, options: [], recommendedOption: null, highStakes: false, agent: null, answer: null, closedAt: null } as Decision;
 
 let mockDecisions: Decision[] = [];
+let mockHeld: { id: string; orgId: string }[] = [];
 let mockTrays: Tray[] | Promise<Tray[]> = [];
 let mockPrograms: Program[] = [];
 const episode = (id: string, heard: boolean | null): Episode => ({
@@ -47,7 +48,7 @@ jest.mock('@ghostaff/shared/services', () =>
       listOpenDecisions: async () => mockDecisions,
       listPendingActions: async () => [],
       listPhotoProposals: async () => [],
-      listHeldQuestions: async () => [],
+      listHeldQuestions: async () => mockHeld,
       listMySnoozes: async () => ({}),
       listMyActionSnoozes: async () => ({}),
       listAskedDecisions: async () => new Set(),
@@ -112,6 +113,17 @@ describe('Decisiones with trays', () => {
     await render(<Decisiones />);
     expect(await screen.findByText('Nada que decidir')).toBeTruthy();
     expect(screen.queryByTestId(/^tray-row-/)).toBeNull();
+  });
+
+  it('says how many wait for the morning when the day\'s questions are done, and shows them if asked', async () => {
+    mockDecisions = [decision];
+    mockHeld = [{ id: 'd1', orgId: 'o' }];
+    mockTrays = [];
+    await render(<Decisiones />);
+    expect(await screen.findByText('1 más espera a mañana por la mañana.')).toBeTruthy();
+    await act(async () => fireEvent.press(screen.getByTestId('deck-show-aside')));
+    expect(await screen.findByTestId('deck')).toHaveTextContent('1 en el mazo');
+    mockHeld = [];
   });
 
   it('puts the decisions first, in focus, as before', async () => {

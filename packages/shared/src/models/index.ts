@@ -145,6 +145,8 @@ export interface Decision {
    * question. One button, `recommendation` its words; answered OK (done) or in words.
    */
   toDo?: boolean;
+  /** It carries an agent's standing rule: only an owner answers it (agent_mandates, `owner_signs`). */
+  ownerSigns?: boolean;
   /** It waits for the reader's next morning: past the questions of their day (services/questionsADay.ts). */
   held?: boolean;
   agent: DecisionAgent | null;

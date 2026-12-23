@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import Notificaciones from '@/app/(app)/(tabs)/empresa/notificaciones';
 import NotificacionesDeUnEspacio from '@/app/(app)/(tabs)/empresa/notificaciones/[org]';
 import HoraDelResumen from '@/app/(app)/(tabs)/empresa/notificaciones/hora';
+import PreguntasAlDia from '@/app/(app)/(tabs)/empresa/notificaciones/preguntas';
 import NotificacionesDelAgente from '@/app/(app)/agente/[id]/notificaciones';
 
 // «Notificaciones» under Tu cuenta, a space's switches and an agent's (decision-notifications.md, «Settings»).
@@ -17,6 +18,7 @@ type Settings = {
 type Aviso = { id: string; orgId: string; agentId: string; key: string; label: string; createdBy: string | null };
 let mockAvisos: Aviso[];
 let mockSettings: Settings;
+let mockADay: number | null;
 let mockParams: Record<string, string> = {};
 const company = { id: 'o1', slug: 'panaderia', name: 'Panadería', kind: 'company', role: 'member', displayName: 'Bea' };
 const personal = { id: 'p1', slug: 'personal', name: 'Personal', kind: 'personal', role: 'owner', displayName: 'Bea' };
@@ -41,6 +43,8 @@ jest.mock('@ghostaff/shared/services', () =>
     setAgentFollow: jest.fn(async () => undefined),
     setPushPaused: jest.fn(async () => undefined),
     setDailyPushHour: jest.fn(async () => undefined),
+    getQuestionsADay: jest.fn(async () => mockADay),
+    setQuestionsADay: jest.fn(async () => undefined),
     listAgents: jest.fn(async () => [redes]),
     getAgent: jest.fn(async () => redes),
     listAgentAvisos: jest.fn(async () => mockAvisos),
@@ -54,6 +58,7 @@ const { router } = jest.requireMock('expo-router');
 beforeEach(() => {
   mockSettings = { paused: false, dailyHour: 9, mutes: [], follows: [], chatMutes: [], avisoMutes: [] };
   mockAvisos = [];
+  mockADay = null;
   mockParams = {};
   jest.clearAllMocks();
 });
@@ -87,6 +92,39 @@ describe('Notificaciones', () => {
     mockSettings.mutes = [{ orgId: 'o1', agentId: null, kind: 'all' }];
     await render(<Notificaciones />);
     expect(await screen.findByText('Apagados')).toBeOnTheScreen();
+  });
+});
+
+describe('questions a day', () => {
+  it('has a row where a space has the limit, also with every push off, and none elsewhere', async () => {
+    const { unmount } = await render(<Notificaciones />);
+    expect(await screen.findByText('9:00')).toBeOnTheScreen();
+    expect(screen.queryByTestId('questions-a-day')).toBeNull();
+    await unmount();
+    mockADay = 5;
+    mockSettings.paused = true;
+    await render(<Notificaciones />);
+    expect(services.getQuestionsADay).toHaveBeenCalledWith({}, ['o1', 'p1']);
+    fireEvent.press(await screen.findByTestId('questions-a-day'));
+    expect(router.push).toHaveBeenCalledWith('/empresa/notificaciones/preguntas');
+  });
+
+  it('keeps the number chosen and goes back', async () => {
+    mockADay = 5;
+    await render(<PreguntasAlDia />);
+    expect((await screen.findByTestId('questions-a-day-5')).props.accessibilityState).toMatchObject({ checked: true });
+    await act(async () => fireEvent.press(screen.getByTestId('questions-a-day-3')));
+    expect(services.setQuestionsADay).toHaveBeenCalledWith({}, 3);
+    expect(router.back).toHaveBeenCalled();
+  });
+
+  it('stays with the old number, saying why, when it isn\'t kept', async () => {
+    mockADay = 5;
+    services.setQuestionsADay.mockRejectedValueOnce(new Error('sin red'));
+    await render(<PreguntasAlDia />);
+    await act(async () => fireEvent.press(await screen.findByTestId('questions-a-day-3')));
+    expect(router.back).not.toHaveBeenCalled();
+    expect(screen.getByTestId('questions-a-day-5').props.accessibilityState).toMatchObject({ checked: true });
   });
 });
 

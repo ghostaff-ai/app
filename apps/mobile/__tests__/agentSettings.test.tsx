@@ -85,6 +85,7 @@ jest.mock('@ghostaff/shared/services', () => ({
       if (mockTeamAgents === 'fail') throw new Error('boom');
       return mockTeamAgents;
     },
+    listAgentRules: async () => [],
     listAgentAutonomy: async () => {
       if (mockAutonomy === 'fail') throw new Error('boom');
       return mockAutonomy;

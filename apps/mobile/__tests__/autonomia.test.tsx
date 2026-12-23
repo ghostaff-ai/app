@@ -6,6 +6,8 @@ import Autonomia from '@/app/(app)/autonomia/[id]';
 let mockRole: 'owner' | 'member' = 'owner';
 let mockKinds: unknown[] = [];
 let mockRefuse = false;
+let mockRules: unknown[] = [];
+const mockEnd = jest.fn(async (..._a: unknown[]) => {});
 // When set, each save waits here until the test settles it.
 let mockHeld: { resolve: () => void; reject: (e: unknown) => void }[] | null = null;
 const refusal = () => Object.assign(new Error('only an owner chooses how much an agent decides alone'), { code: '42501' });
@@ -26,6 +28,8 @@ jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices({
     getAgent: async () => agent,
     listAgentAutonomy: async () => mockKinds,
+    listAgentRules: async () => mockRules,
+    endAgentRule: (...a: unknown[]) => mockEnd(...a),
     setAgentAutonomy: async (...args: unknown[]) => {
       mockSet.push(args.slice(1));
       if (mockHeld) return new Promise<void>((resolve, reject) => mockHeld?.push({ resolve, reject }));
@@ -40,6 +44,45 @@ beforeEach(() => {
   mockRefuse = false;
   mockHeld = null;
   mockSet.length = 0;
+  mockRules = [];
+  mockEnd.mockClear();
+});
+
+describe('the rules an owner signed for it', () => {
+  const rule = { decisionId: 'd1', agentId: 'a1', text: 'Los fallos con prueba se arreglan sin preguntar', signedBy: 'Ana', signedAt: '2026-12-22T12:00:00Z' };
+  beforeEach(() => {
+    mockKinds = [];
+    mockRules = [rule, { ...rule, decisionId: 'd2', agentId: 'a2', text: 'De otro agente' }];
+  });
+
+  it('shows them in the words signed, with who and when, and an owner ends one in two taps', async () => {
+    await render(<Autonomia />);
+    expect(await screen.findByText(rule.text)).toBeOnTheScreen();
+    expect(screen.getByText('La firmó Ana el 22 dic')).toBeOnTheScreen();
+    expect(screen.queryByText('De otro agente')).toBeNull();
+    expect(screen.queryByText(/aún no deja nada/)).toBeNull();
+    await act(async () => fireEvent.press(screen.getByTestId('rule-end-d1')));
+    expect(mockEnd).not.toHaveBeenCalled();
+    await act(async () => fireEvent.press(screen.getByTestId('rule-end-confirm-d1')));
+    expect(mockEnd).toHaveBeenCalledWith({}, 'd1');
+    expect(screen.queryByText(rule.text)).toBeNull();
+  });
+
+  it('brings it back and says why when the database refuses', async () => {
+    mockEnd.mockRejectedValueOnce(refusal());
+    await render(<Autonomia />);
+    await act(async () => fireEvent.press(await screen.findByTestId('rule-end-d1')));
+    await act(async () => fireEvent.press(screen.getByTestId('rule-end-confirm-d1')));
+    expect(screen.getByText(rule.text)).toBeOnTheScreen();
+    expect(screen.getByText(/^No se ha terminado\./)).toBeOnTheScreen();
+  });
+
+  it('are only read by anyone else', async () => {
+    mockRole = 'member';
+    await render(<Autonomia />);
+    expect(await screen.findByText(rule.text)).toBeOnTheScreen();
+    expect(screen.queryByTestId('rule-end-d1')).toBeNull();
+  });
 });
 
 describe('what an agent decides alone', () => {

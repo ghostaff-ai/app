@@ -19,4 +19,9 @@ describe('how much an agent decides alone, in a line', () => {
     expect(autonomyLine([k('tray:a', 'alone')])).toBe('Lo hace solo en 1 cosa');
     expect(autonomyLine([k('tray:a', 'alone'), k('tray:b', 'veto'), k('tray:c', 'veto')])).toBe('Solo en 1 cosa; salvo veto en 2 cosas');
   });
+
+  it('says how many rules an owner signed for it', () => {
+    expect(autonomyLine([], 1)).toBe('1 regla firmada');
+    expect(autonomyLine([k('tray:a', 'asks')], 2)).toBe('Pregunta siempre · 2 reglas firmadas');
+  });
 });
