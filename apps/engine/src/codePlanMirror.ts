@@ -34,8 +34,6 @@ export interface PlanSourceStore {
 /** The organisation's record, and the code repo to read with a token that can only read it. */
 export type SourceReach = (orgId: string, repo: string) => Promise<{ record: RecordRepo; code: RecordRepo } | null>;
 
-const why = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 300);
-
 /**
  * Every plan of the repo at `head`. Throws when the folder is missing or anything can't be read: a plan left out
  * would be taken as gone and its task retired.
@@ -77,7 +75,7 @@ async function mirroredAt(deps: PlanDeps, record: RecordRepo, at: PlanAt, source
       task = readPlanTask(raw);
     } catch (e) {
       if (row?.source?.repo === source.repo) held.add(row.source.plan);
-      log.warn('engine.plan.mirror.unreadable', { orgId: source.orgId, repo: source.repo, path: `${TASKS_DIR}/${id}.yaml`, reason: why(e) });
+      log.warn('engine.plan.mirror.unreadable', { orgId: source.orgId, repo: source.repo, path: `${TASKS_DIR}/${id}.yaml`, error: e });
       continue;
     }
     if (task.source?.repo !== source.repo) continue;
@@ -109,7 +107,8 @@ export async function mirrorSource(deps: PlanDeps, record: RecordRepo, code: Rec
       if (raw === undefined) throw new Error(`${PLAN_DIR}: the task ${c.id} to update was not read`);
       at.put('task', c.id, writePlanTask(raw, c.file));
     }
-    return { message: `plan: Ghostaff refleja ${changes.length} planes de ${source.repo}`, result: changes.length };
+    const count = changes.length === 1 ? '1 plan' : `${changes.length} planes`;
+    return { message: `plan: Ghostaff refleja ${count} de ${source.repo}`, result: changes.length };
   });
   return { changed, headSha };
 }

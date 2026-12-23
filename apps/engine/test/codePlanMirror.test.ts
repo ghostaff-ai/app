@@ -104,7 +104,7 @@ describe('mirrorSource', () => {
     s.cod.state.head++;
 
     expect((await mirrorSource(s.deps, s.record, s.code, source())).changed).toBe(1);
-    expect(s.rec.state.commits.at(-1)!.message).toBe('plan: Ghostaff refleja 1 planes de ghostaff-ai/app');
+    expect(s.rec.state.commits.at(-1)!.message).toBe('plan: Ghostaff refleja 1 plan de ghostaff-ai/app');
     expect(task(s, 'plan-tab-v2')).toMatchObject({ title: 'Plan tab v2, en marcha', state: 'doing', source: { stage: 'ongoing' } });
     expect(Object.keys(s.rec.state.files).filter((p) => p.includes('plan-tab-v2'))).toEqual([`${TASKS}/plan-tab-v2.yaml`]);
   });
