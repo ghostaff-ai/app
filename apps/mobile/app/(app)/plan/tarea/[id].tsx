@@ -21,7 +21,7 @@ import { KeyboardScroll } from '@/components/KeyboardScroll';
 // A task, open (roadmap.md, design 7): its state, who does it, its milestone, its day and its notes, each
 // changed where it is shown; where it came from; for an agent's task, the decisions it waits on for you, in
 // place, and its chat, where it works. Every change goes through the engine and the plan is read again after
-// it; a task that went meanwhile says so. A task that mirrors a plan of the code shows its plan's file; its
+// it; a task that went meanwhile says so. A task that mirrors a plan of the code names its repo and plan; its
 // title is the plan's, and it neither changes state nor is deleted by hand.
 
 export default function TaskScreen() {
