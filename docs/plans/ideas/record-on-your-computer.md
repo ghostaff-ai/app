@@ -40,7 +40,7 @@ Jaime (2026-12-16): «me gustaría que el repo ese de Forgejo el usuario pueda u
 
 - **One Forgejo user per person**, `person-<first 24 hex digits of their user id>`, made by the engine the first time the person turns this on, with a random password it never keeps (as it does for agents, `forgejo.ts`). A collaborator with write on the records of the organisations where the person may clone (decision 2), and on no other.
 - **Signing in from git is decision 3.** My pick reuses use-from-your-own-tools' sign-in: no personal key to copy, and leaving the organisation ends it at once.
-- **Leaving ends it.** When a person leaves an organisation or loses the right to clone (decision 2), the engine removes them as a collaborator of that record and deletes their tokens; a person with no records left loses their Forgejo user. This rides on [leave-and-export.md](leave-and-export.md) slice 1, which has to call it.
+- **Leaving ends it.** When a person leaves an organisation or loses the right to clone (decision 2), the engine removes them as a collaborator of that record and deletes their tokens; a person with no records left loses their Forgejo user. This rides on [leave-and-export.md](../ongoing/leave-and-export.md) slice 1, which has to call it.
 - **In the app**, Ajustes → «Usar desde tu ordenador» (owners): one switch per organisation, the commands to copy (`git clone https://registro.ghostaff.ai/records/<org id>.git ghostaff-<slug>`), and where the person is signed in, with «Cerrar» on each.
 
 ### What a person may push (was the flip's item E)

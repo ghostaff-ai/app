@@ -1,8 +1,8 @@
 # Leaving Ghostaff: remove a member, export everything, close an organisation, delete an account
 
 **Priority:** high — blocks the first production release (Álvaro, 2026-12-23): the privacy draft promises it, Apple and Google Play require account deletion, and none of the four exists
-**Gate:** decision:Álvaro's answers to decisions 1–5, and his look at the screens before any is built
-**Next:** decisions 1–5; then slice 1 (`remove_member` and `leave_organization`, database and engine, no screen)
+**Gate:** decision:Álvaro — the screens, before any is drawn or built (slices 1–4 go on without them)
+**Next:** land slice 1 (`remove_member`, `leave_organization`, `set_member_role`), then 2, 3 and 4; then bring Álvaro the screens in plain words
 
 ## Goal
 
@@ -11,15 +11,15 @@
 3. An owner closes an organisation; after a grace period nothing of it is left on our side.
 4. A person deletes their account from the app, and from a web page without the app.
 
-Not here: signing in with two addresses that make two people ([one-person-two-accounts.md](one-person-two-accounts.md)), and a live copy of the record on the customer's GitHub ([record-on-your-computer.md](record-on-your-computer.md)).
+Not here: signing in with two addresses that make two people ([one-person-two-accounts.md](../ideas/one-person-two-accounts.md)), and a live copy of the record on the customer's GitHub ([record-on-your-computer.md](../ideas/record-on-your-computer.md)).
 
-## Decisions (each with the pick this plan is written on)
+## Decisions (Álvaro, 2026-12-23: «go», all five picks)
 
-1. **How long can it be undone?** Pick: 30 days, for an organisation and for an account. Agents stop and nobody gets in from the first minute; during those days it can be brought back or exported; then it is deleted and cannot be recovered. Other: delete at once, with no way back.
-2. **Who can close an organisation, and what happens when its only owner goes?** Pick: any owner closes it, the other owners are told and any of them can bring it back. An only owner cannot leave or delete their account while others are in it: they first make someone else an owner, or close it. One they are alone in, the personal space included, closes with their account.
-3. **What is left of what a person wrote?** Pick: removed or gone by themselves, everything stays with their name, as it is the organisation's. Account deleted, everything stays but their name goes from the chats («Antiguo miembro»); it stays on what they decided or approved, and in the history of the organisation's files, since that is who answered for it. Other: the name stays everywhere.
-4. **The accounts a person connected (their Google, their bank, their Claude) when they go.** Pick: disconnected at that moment, as the permission was that person's; before confirming, the owner sees which ones and which agents lose them, and connects their own. Other: they keep working until an owner takes them out.
-5. **Who exports, and what.** Pick: owners only, everything at once in one ZIP (chats, files, memory with its history, decisions, tables), without passwords or keys; the download lasts 7 days. Closing offers it first and does not require it.
+1. **How long can it be undone?** **Chosen:** 30 days, for an organisation and for an account. Agents stop and nobody gets in from the first minute; during those days it can be brought back or exported; then it is deleted and cannot be recovered. Other: delete at once, with no way back.
+2. **Who can close an organisation, and what happens when its only owner goes?** **Chosen:** any owner closes it, the other owners are told and any of them can bring it back. An only owner cannot leave or delete their account while others are in it: they first make someone else an owner, or close it. One they are alone in, the personal space included, closes with their account.
+3. **What is left of what a person wrote?** **Chosen:** removed or gone by themselves, everything stays with their name, as it is the organisation's. Account deleted, everything stays but their name goes from the chats («Antiguo miembro»); it stays on what they decided or approved, and in the history of the organisation's files, since that is who answered for it. Other: the name stays everywhere. Whether a name may stay on decisions after its account is deleted is for the legal review, so which columns are blanked is one list in one place, and moving the decisions into it is a one-line change.
+4. **The accounts a person connected (their Google, their bank, their Claude) when they go.** **Chosen:** disconnected at that moment, as the permission was that person's; before confirming, the owner sees which ones and which agents lose them, and connects their own. Other: they keep working until an owner takes them out.
+5. **Who exports, and what.** **Chosen:** owners only, everything at once in one ZIP (chats, files, memory with its history, decisions, tables), without passwords or keys; the download lasts 7 days. Closing offers it first and does not require it.
 
 Decided by what already stands, not asked:
 
@@ -66,7 +66,7 @@ Neither founder nor agent here is a lawyer. The points marked ⚖ go to whoever 
 - **Apple** ([5.1.1(v)](https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion/)): an app that creates accounts deletes them inside the app, the whole account and its data, easy to find; switching it off is not enough. With Sign in with Apple, its token is revoked. **We keep no Apple token** (only the identity token reaches Supabase), so deleting asks Apple's sheet again and revokes with the code it returns, which needs a Sign in with Apple key (a founder's step).
 - **Google Play** ([account deletion](https://support.google.com/googleplay/android-developer/answer/13327111?hl=en)): the same in the app, and a web page that starts it without the app, declared in Play Console.
 - ⚖ **Our role.** For what is in an organisation we are its processor: at the end the customer chooses deletion or return (GDPR art. 28.3.g; LOPDGDD art. 33). If a law obliges the customer to keep something, we may not destroy it without giving it back: hence the export is offered before closing. Its invoices and accounts are its own duty to keep, not ours.
-- ⚖ **Blocking** (LOPDGDD art. 32): a controller blocks data instead of erasing it at once, kept only for judges and authorities while a claim is possible. We are the controller of the account itself (name, mail). Pick until reviewed: keep only a closing slip with no names or content (which id, when, how many things of each kind) and delete the rest. Whether that is enough, and for how long the slip is kept, is the lawyer's to say.
+- ⚖ **Blocking** (LOPDGDD art. 32): a controller blocks data instead of erasing it at once, kept only for judges and authorities while a claim is possible. We are the controller of the account itself (name, mail). Until reviewed: keep only a closing slip with no names or content (which id, when, how many things of each kind) and delete the rest. Whether that is enough, and for how long the slip is kept, is the lawyer's to say.
 - ⚖ **Our own invoices**: none yet, there is no billing. When there is, they are kept apart from the organisation, for the years the law sets (six under the Código de Comercio, to confirm), so closing never touches them.
 - ⚖ **Health data** (`health.*`, a band's readings) is a special category. It goes with the space like the rest, and is included in the export.
 - **Privacy draft** (`ghostaff-ai/web`, `src/legal/es/privacidad.md`): says «[30] días», «[90]» days of technical logs and everything in the EU. This plan fits the 30 days except copies: the record's snapshots last up to 30 days more. The draft must say so, name Resend and give the logs' 30 days.
@@ -86,7 +86,7 @@ The two tests above, checked by a second agent on 2026-12-23. Red when a table, 
 - **Deleted:** their membership, and every row of theirs **in that organisation** in a table that hangs from the person: levels per agent, mutes, follows, chat marks, reads, snoozes, queued notices, episode progress, connection attempts, browser hand-offs. A test takes the list from the catalog. Those hang from the person, not from the membership, so today they would stay: an old level would override the one a new invitation gives (`accept_invitation` keeps an existing one), and a notice already queued would still reach their phone.
 - **Handed over:** agents that answered to them go to the owner who removed them, or to the longest-standing owner when they left by themselves (today they would answer to nobody). Their pending cards go to the owners. Read keys they made keep working, listed for the owner on the confirmation: they serve another system, not the person.
 - **Routines** they created: `routines.ts` pauses them on their next turn (`creator_gone`). Handed to the same owner instead, so the team's Friday summary doesn't stop.
-- **Their access to the record from their computer** ends too, once [record-on-your-computer.md](record-on-your-computer.md) exists.
+- **Their access to the record from their computer** ends too, once [record-on-your-computer.md](../ideas/record-on-your-computer.md) exists.
 - **Stopped:** the accounts they connected (decision 4), through the engine's own disconnect, one by one. Three steps, each repeatable: the function first checks they may go (not the last owner) and marks the membership as leaving; the engine disconnects, with a path of its own, since today's disconnects ask for an owner and a person who leaves may no longer be one; then the membership goes, the last-owner check made again.
 - **Kept:** what they wrote, with their name.
 - **To fix on the way:** a browser hand-off is readable by its person alone (`person_id = auth.uid()`), member or not: the policy asks for membership too.
@@ -157,6 +157,6 @@ Only existing pieces: `ListSection`, `ListRow` with the red tone, `Field`, `Butt
 ## Only a founder can do
 
 - A Sign in with Apple key, into the vault (slice 4).
-- The privacy and terms reviewed by someone who knows the law, then published; the web page published.
+- The privacy and terms reviewed by someone who knows the law, then published; the web page published. The review also answers: may a name stay on what a person decided once their account is deleted, or does it become «Antiguo miembro» there too?
 - Play Console: the deletion link and the data safety form.
 - Production's database on the Pro plan (backups), already on the release list.

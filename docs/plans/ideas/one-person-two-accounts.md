@@ -4,7 +4,7 @@
 **Gate:** none; either founder picks it up
 **Next:** show the address and method in «Tu cuenta», then try Supabase's `linkIdentity` on the local stack
 
-Removing a member, leaving and deleting an account, which this file used to hold, are in [leave-and-export.md](leave-and-export.md).
+Removing a member, leaving and deleting an account, which this file used to hold, are in [leave-and-export.md](../ongoing/leave-and-export.md).
 
 ## What happened (2026-11-28)
 
