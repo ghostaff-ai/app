@@ -68,7 +68,7 @@ The six ghosts were made in Tripo from his pictures and cleaned up in Blender (t
 
 ## Open questions
 
-- What raises a level, so it means something (not just the number of runs)? Jaime's proposal (2026-11-15): the level is the autonomy the agent has earned, raised by OKs without correction and signed rules per decision type, never by runs; written in the product plan, [El aprendizaje](https://github.com/ordago-app/business/blob/main/docs/plans/ideas/ghostaff-producto.md#el-aprendizaje-lo-que-nos-diferencia), waiting for Álvaro.
+- What raises a level, so it means something (not just the number of runs)? Jaime's proposal (2026-11-15): the level is the autonomy the agent has earned, raised by OKs without correction and signed rules per decision type, never by runs; written in the product plan, [El aprendizaje](https://github.com/ordago-app/business/blob/main/docs/plans/ideas/ghostaff-producto.md#el-aprendizaje-lo-que-nos-diferencia), waiting for Álvaro. How a person trains an agent on purpose to get there, without risking real work: [agent-practice.md](agent-practice.md) (Jaime, 2026-12-23).
 - How goals and milestones are defined, per organisation and per department.
 - Whether the tool "equipment" view is the same screen as connecting a tool.
 - Live 3D, rendered loops, or both. The spike says live 3D works; the look above assumes it.
