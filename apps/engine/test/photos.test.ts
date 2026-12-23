@@ -34,8 +34,8 @@ function store(known: Record<string, string> = {}, settings: Record<string, Know
   const removed: string[] = [];
   const s = {
     instructedAgents: async () => [
-      { id: 'a-prod', slug: 'producto', task: null, taskInRecord: false },
-      { id: 'a-seo', slug: 'seo', task: null, taskInRecord: false },
+      { id: 'a-prod', slug: 'producto', task: null, taskInRecord: false, taskUnwritten: false },
+      { id: 'a-seo', slug: 'seo', task: null, taskInRecord: false, taskUnwritten: false },
     ],
     photoShas: async () => new Map(Object.entries(known)),
     photoSettings: async () => new Map(Object.entries(settings)),

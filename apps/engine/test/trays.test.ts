@@ -64,7 +64,7 @@ function repo(files: Record<string, string>, opts: { moves?: number } = {}) {
   return { r: r as unknown as RecordRepo, reads, commits, shaOf };
 }
 
-function store(stored: StoredTray[] = [], agents = [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false }]) {
+function store(stored: StoredTray[] = [], agents = [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false, taskUnwritten: false }]) {
   const set: TrayProjection[] = [];
   const failed: Array<[string, string, string]> = [];
   const removed: string[] = [];

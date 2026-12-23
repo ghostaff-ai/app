@@ -4,7 +4,7 @@
 -- routines in one go. A member, even one who talks to the main agent, and another organisation's
 -- owner see and change nothing. The main agent's own chat stays its one chat.
 begin;
-select plan(41);
+select plan(42);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -135,6 +135,10 @@ select results_eq(
   $$ select status, agent_id from public.agent_drafts where id = (select id from ids where name = 'draft') $$,
   $$ select 'started'::text, id from ids where name = 'agent' $$,
   '... and the draft points at it');
+select results_eq(
+  $$ select task_unwritten, task_in_record from public.agents where id = (select id from ids where name = 'agent') $$,
+  $$ values (true, false) $$,
+  '... and its instructions are owed to the record until the sync reads them back');
 select throws_ok($$ select public.start_agent_draft((select id from ids where name = 'draft')) $$, '22023', null, 'a draft starts once');
 
 -- A draft without instructions does not start; discarding one keeps its conversation.
