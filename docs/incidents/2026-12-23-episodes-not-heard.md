@@ -1,7 +1,7 @@
 # Episodes a run published were listed and could not be played
 
 **When:** noticed 2026-12-23, 15:55 (Jaime, on the web, beta). Possible since 2026-12-18, when episodes shipped (#340).
-**Fix:** `supabase/migrations/20261223980000_episode_audio_heard.sql`.
+**Fix:** `supabase/migrations/20261224110000_episode_audio_heard.sql`.
 
 ## What happened
 

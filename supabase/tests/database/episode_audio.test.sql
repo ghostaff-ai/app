@@ -1,4 +1,4 @@
--- An episode's audio (20261223980000_episode_audio_heard.sql, docs/decisions/escuchar.md): a run's episode takes
+-- An episode's audio (20261224110000_episode_audio_heard.sql, docs/decisions/escuchar.md): a run's episode takes
 -- its audios, so no message of the chat holds them. Whoever may see the episode hears it, and nobody else; an audio
 -- of the chat's folder that neither a message nor an episode names is heard by nobody.
 begin;
