@@ -1,3 +1,4 @@
+import type { EpisodeComment } from '@ghostaff/shared';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { type ReactElement, useEffect } from 'react';
 import { Text } from 'react-native';
@@ -63,7 +64,16 @@ jest.mock('expo-audio', () => {
   };
 });
 const mockLink = jest.fn(async (path: string) => `https://storage.test/${path}`);
-jest.mock('@/lib/hooks/useChat', () => ({ voiceNoteLink: (path: string) => mockLink(path) }));
+jest.mock('@/lib/hooks/useChat', () => {
+  const members = [{ userId: 'u-ana', displayName: 'Ana' }, { userId: 'u-jaime', displayName: 'Jaime' }, { userId: 'u-dani', displayName: 'Dani' }];
+  return {
+    voiceNoteLink: (path: string) => mockLink(path),
+    useMembers: () => ({ members }),
+    // Dani doesn't see Productor, so can't hear its programme.
+    useChatMembers: () => ({ members: members.slice(0, 2) }),
+    useMyLevels: () => ({ levels: { 'a-prod': 'talk', 'a-legal': 'read' } }),
+  };
+});
 let mockAvatars: Record<string, string> = {};
 jest.mock('@/lib/avatars', () => ({
   useAvatars: () => ({ pathOf: (id: string) => mockAvatars[id] ?? null, reload: () => {} }),
@@ -71,10 +81,32 @@ jest.mock('@/lib/avatars', () => ({
 }));
 const mockSave = jest.fn(async (..._: unknown[]) => ({ positionMs: 0, heard: false, lang: null }));
 const mockDecision = jest.fn(async (..._: unknown[]) => ({ id: 'd1', question: '¿Qué hacemos con los torneos con premio?' }));
-jest.mock('@ghostaff/shared/services', () => ({
-  saveEpisodeProgress: (...a: unknown[]) => mockSave(...a),
-  episodeDecision: (...a: unknown[]) => mockDecision(...a),
-}));
+let mockComments: EpisodeComment[] = [];
+let mockLive: ((c: EpisodeComment) => void) | null = null;
+const mockAdd = jest.fn(async (..._: unknown[]): Promise<EpisodeComment[]> => []);
+const mockRemove = jest.fn(async (..._: unknown[]) => {});
+const mockAsk = jest.fn(async (..._: unknown[]) => ({ replied: true }));
+jest.mock('@ghostaff/shared/services', () =>
+  require('@/test/fakeServices').fakeServices({
+    saveEpisodeProgress: (...a: unknown[]) => mockSave(...a),
+    episodeDecision: (...a: unknown[]) => mockDecision(...a),
+    listEpisodeComments: async () => mockComments,
+    subscribeToEpisodeComments: (_: unknown, _id: string, on: (c: EpisodeComment) => void) => {
+      mockLive = on;
+      return () => {
+        mockLive = null;
+      };
+    },
+    addEpisodeComment: (...a: unknown[]) => mockAdd(...a),
+    deleteEpisodeComment: (...a: unknown[]) => mockRemove(...a),
+    askTaggedAgents: (...a: unknown[]) => mockAsk(...a),
+  }),
+);
+let mockUuid = 0;
+jest.mock('expo-crypto', () => ({ randomUUID: () => `uuid-${++mockUuid}` }));
+jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => 'engine' }));
+jest.mock('@/lib/hooks/useAgents', () => ({ useAgents: () => ({ items: [{ id: 'a-prod', name: 'Productor', ghost: 'base' }, { id: 'a-legal', name: 'Legal', ghost: 'base' }] }) }));
+jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'u-ana' } } }) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1' } }) }));
 const mockPush = jest.fn();
 // The screen open: the bar stays off the one its audio was started on.
@@ -107,6 +139,9 @@ const episode = (p: Partial<NonNullable<Track['episode']>> = {}): Track => ({
     id: 'e1',
     programId: 'p1',
     programName: 'La Mesa',
+    agentId: 'a-prod',
+    number: 7,
+    title: 'La semana floja de torneos',
     publishedOn: '2026-12-14',
     audios: [
       { lang: 'es', path: 'o1/t/es.mp3', mediaType: 'audio/mpeg', durationMs: null, sections: [] },
@@ -321,7 +356,8 @@ describe('the bar on top', () => {
     await fireEvent.press(screen.getByLabelText('Abrir el reproductor: La semana floja de torneos'));
     await settle();
     expect(screen.getByTestId('full-player')).toBeTruthy();
-    expect(screen.getByText('La Mesa · Lunes 14 de diciembre')).toBeTruthy();
+    expect(screen.getByText('Episodio 7 · 14 dic')).toBeTruthy();
+    expect(screen.getByText('−20:20')).toBeTruthy();
     expect(screen.getByLabelText('Posición').props.accessibilityValue).toEqual({ text: '1:40 de 22:00' });
 
     await fireEvent.press(screen.getByLabelText('Atrás 15 segundos'));
@@ -347,7 +383,7 @@ describe('the bar on top', () => {
     expect(screen.getByTestId('now-playing')).toBeTruthy();
   });
 
-  it('the full player goes back down from its line, with no ⌄, and the audio plays on', async () => {
+  it('the full player goes back down from its ⌄, and the audio plays on', async () => {
     await mount();
     await playAndLeave(episode());
     await fireEvent.press(screen.getByLabelText('Abrir el reproductor: La semana floja de torneos'));
@@ -415,12 +451,121 @@ describe('the bar on top', () => {
     });
   });
 
+  describe('an episode’s comments', () => {
+    const comment = (id: string, p: Partial<EpisodeComment> = {}): EpisodeComment => ({
+      id, episodeId: 'e1', authorKind: 'person', authorId: 'u-jaime', authorName: 'Jaime', body: `Dice ${id}`, atMs: null, lang: null, parentId: null, answers: null,
+      state: 'done', createdAt: '2026-12-22T10:00:00Z', deletedAt: null, ...p,
+    });
+    const openWith = async (list: EpisodeComment[], at?: string) => {
+      mockComments = list;
+      await mount();
+      await act(async () => player.play(episode()));
+      await act(async () => openFullPlayer(at));
+      await settle();
+    };
+    const write = async (text: string) => {
+      await fireEvent.press(screen.getByTestId('comment-write'));
+      await fireEvent.changeText(screen.getByTestId('comment-input'), text);
+    };
+
+    it('lists them with their answers, a face on the line where each is, and jumps to its minute', async () => {
+      await openWith([comment('c1', { atMs: 130_000, lang: 'es' }), comment('c2', { parentId: 'c1', authorKind: 'agent', authorId: 'a-prod', authorName: 'Productor', answers: 'c1' })]);
+      expect(screen.getByLabelText('Ir a los comentarios, hay 2')).toBeTruthy();
+      expect(screen.getByText('Dice c2')).toBeTruthy();
+      expect(screen.getAllByTestId('comment-mark', { includeHiddenElements: true })).toHaveLength(1);
+      await fireEvent.press(screen.getByLabelText('Ir al 2:10'));
+      expect(mockPlayer.seekTo).toHaveBeenLastCalledWith(130);
+    });
+
+    it('shows a new one at once with the minute it was opened at, and asks the agents it tags', async () => {
+      await openWith([]);
+      await act(async () => mockPlayer.set({ currentTime: 252.7 }));
+      let keep: (c: EpisodeComment[]) => void = () => {};
+      mockAdd.mockImplementationOnce(() => new Promise((r) => (keep = r)));
+      await write('¿De dónde sale? @Pro');
+      await act(async () => mockPlayer.set({ currentTime: 260 }));
+      await fireEvent.press(screen.getByLabelText('Mencionar a Productor'));
+      await fireEvent.press(screen.getByTestId('comment-send'));
+      expect(screen.queryByTestId('comment-box')).toBeNull();
+      expect(screen.getByLabelText('Ir al 4:12')).toBeTruthy();
+      expect(mockAsk).not.toHaveBeenCalled();
+      const sent = mockAdd.mock.calls[0]![1] as { id: string };
+      expect(sent).toEqual({ id: expect.any(String), episodeId: 'e1', body: '¿De dónde sale? @Productor', atMs: 252_000, lang: 'es', parentId: null });
+      const waiting = comment('w1', { authorKind: 'agent', authorId: 'a-prod', authorName: 'Productor', body: '', parentId: sent.id, answers: sent.id, state: 'working' });
+      await act(async () => keep([comment(sent.id, { authorId: 'u-ana', authorName: 'Ana', body: '¿De dónde sale? @Productor', atMs: 252_000, lang: 'es' }), waiting]));
+      expect(mockAsk).toHaveBeenCalledWith('engine', sent.id);
+      expect(screen.getByText('Contestando…')).toBeTruthy();
+      await act(async () => mockLive!({ ...waiting, state: 'done', body: 'Del informe.' }));
+      expect(screen.getByText('Del informe.')).toBeTruthy();
+      // An older copy, late, doesn't undo it.
+      await act(async () => mockLive!(waiting));
+      expect(screen.queryByText('Contestando…')).toBeNull();
+    });
+
+    it('offers only who hears the episode and the agents one may talk to', async () => {
+      await openWith([]);
+      await write('@');
+      expect(screen.getByLabelText('Mencionar a Jaime')).toBeTruthy();
+      expect(screen.getByLabelText('Mencionar a Productor')).toBeTruthy();
+      for (const no of ['Ana', 'Dani', 'Legal']) expect(screen.queryByLabelText(`Mencionar a ${no}`)).toBeNull();
+    });
+
+    it('gives back what was written when it can’t be kept, and says so', async () => {
+      await openWith([]);
+      mockAdd.mockRejectedValueOnce(new Error('no'));
+      await write('Hola');
+      await fireEvent.press(screen.getByTestId('comment-moment'));
+      await fireEvent.press(screen.getByTestId('comment-send'));
+      await settle();
+      expect(mockAdd.mock.calls[0]![1]).toMatchObject({ atMs: null, lang: null });
+      expect(screen.getByTestId('comment-input').props.value).toBe('Hola');
+      expect(screen.getByText(/No se ha enviado/)).toBeTruthy();
+      expect(screen.getByLabelText('Ir a los comentarios')).toBeTruthy();
+    });
+
+    it('answers under the comment, without a minute', async () => {
+      await openWith([comment('c1'), comment('c2', { parentId: 'c1' })]);
+      await fireEvent.press(screen.getAllByLabelText('Responder a Jaime')[1]!);
+      await fireEvent.changeText(screen.getByTestId('comment-input'), 'Vale');
+      await fireEvent.press(screen.getByTestId('comment-send'));
+      expect(mockAdd.mock.calls[0]![1]).toMatchObject({ body: 'Vale', parentId: 'c1', atMs: null });
+    });
+
+    it('deletes only one’s own, after asking, and brings it back when refused', async () => {
+      await openWith([comment('c1'), comment('c2', { authorId: 'u-ana', authorName: 'Ana' })]);
+      expect(screen.getAllByLabelText('Borrar tu comentario')).toHaveLength(1);
+      mockRemove.mockRejectedValueOnce(new Error('no'));
+      await fireEvent.press(screen.getByLabelText('Borrar tu comentario'));
+      expect(mockRemove).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getByLabelText('Sí, borrar el comentario'));
+      await settle();
+      expect(mockRemove).toHaveBeenCalledWith(expect.anything(), 'c2');
+      expect(screen.getByText('Dice c2')).toBeTruthy();
+      expect(screen.getByText(/No se ha borrado/)).toBeTruthy();
+    });
+
+    it('cued by a push it opens without a sound, and plays from where it was left', async () => {
+      mockComments = [];
+      await mount();
+      await act(async () => player.cue(episode({ startAt: 501 })));
+      await act(async () => openFullPlayer('c1'));
+      await settle();
+      expect(screen.getByTestId('full-player')).toBeTruthy();
+      expect(mockPlayer.play).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getAllByLabelText('Reproducir')[0]!);
+      await settle();
+      expect(mockPlayer.seekTo).toHaveBeenCalledWith(501);
+      expect(mockPlayer.play).toHaveBeenCalled();
+    });
+  });
+
   it('opens the episode’s script from the full player', async () => {
     await mount();
     await playAndLeave(episode({ decisionRecordId: null }));
     await fireEvent.press(screen.getByLabelText('Abrir el reproductor: La semana floja de torneos'));
     await settle();
     expect(screen.queryByText('Ver la decisión')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Más opciones'));
     await fireEvent.press(screen.getByText('Guion'));
     expect(mockPush).toHaveBeenCalledWith('/cerebro/archivo/podcast/episodes/2026-12-14.md');
   });

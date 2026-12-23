@@ -21,6 +21,8 @@ const episode = (id: string, day: string, progress: Episode['progress'], langs =
 });
 let mockPrograms: Program[] = [];
 let mockLevel = 'talk';
+let mockLink: { episodio?: string; comentario?: string } = {};
+const mockSetParams = jest.fn();
 const mockRename = jest.fn(async (..._: unknown[]) => {});
 const mockDelete = jest.fn(async (..._: unknown[]) => {});
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
@@ -36,9 +38,9 @@ jest.mock('@ghostaff/shared/services', () =>
 jest.mock('expo-router', () => {
   const { useEffect } = require('react');
   return {
-    useLocalSearchParams: () => ({ id: 'p1' }),
+    useLocalSearchParams: () => ({ id: 'p1', ...mockLink }),
     useFocusEffect: (f: () => void | (() => void)) => useEffect(f, [f]),
-    router: { push: jest.fn(), navigate: jest.fn(), back: jest.fn(), canGoBack: () => true },
+    router: { push: jest.fn(), navigate: jest.fn(), back: jest.fn(), canGoBack: () => true, setParams: (p: object) => mockSetParams(p) },
     // The header's right side, drawn in place so its three dots can be pressed.
     Stack: { Screen: ({ options }: { options?: { headerRight?: () => unknown } }) => options?.headerRight?.() ?? null },
   };
@@ -47,11 +49,12 @@ jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o' } }) }));
 jest.mock('@/lib/layout', () => ({ ...jest.requireActual('@/lib/layout'), useIsDesktop: () => false }));
 const mockPlay = jest.fn(async (_: Track) => {});
+const mockCue = jest.fn();
 const mockOpenSheet = jest.fn();
-jest.mock('@/components/player/NowPlaying', () => ({ ...jest.requireActual('@/components/player/NowPlaying'), openFullPlayer: () => mockOpenSheet() }));
+jest.mock('@/components/player/NowPlaying', () => ({ ...jest.requireActual('@/components/player/NowPlaying'), openFullPlayer: (c?: string) => mockOpenSheet(c) }));
 jest.mock('@/lib/player', () => ({
   ...jest.requireActual('@/lib/player'),
-  player: { play: (t: Track) => mockPlay(t) },
+  player: { play: (t: Track) => mockPlay(t), cue: (t: Track) => mockCue(t) },
 }));
 
 const laMesa = (): Program => ({
@@ -194,5 +197,17 @@ describe('a programme’s page', () => {
     mockPrograms = [];
     await render(<ProgramScreen />);
     expect(await screen.findByText('Este programa ya no está')).toBeTruthy();
+  });
+
+  it('opened from a push about a comment, shows its episode at the comment without playing it, once', async () => {
+    mockPrograms = [laMesa()];
+    const linked = mockPrograms[0]!.episodes[0]!;
+    mockLink = { episodio: linked.id, comentario: 'c9' };
+    await render(<ProgramScreen />);
+    await waitFor(() => expect(mockOpenSheet).toHaveBeenCalledWith('c9'));
+    mockLink = {};
+    expect(mockCue.mock.calls[0]![0].episode).toMatchObject({ id: linked.id, agentId: 'a-prod', title: linked.title });
+    expect(mockPlay).not.toHaveBeenCalled();
+    expect(mockSetParams).toHaveBeenCalledWith({ episodio: undefined, comentario: undefined });
   });
 });

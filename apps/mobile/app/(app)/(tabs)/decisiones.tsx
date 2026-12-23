@@ -4,7 +4,7 @@ import { useCallback } from 'react';
 import { Image, ScrollView, View } from 'react-native';
 import { DecisionDeck, DeckToast } from '@/components/DecisionDeck';
 import { SealCheck, WarningCircle } from '@/components/icons';
-import { Cover } from '@/components/player/NowPlaying';
+import { Cover } from '@/components/player/controls';
 import { SpaceButton } from '@/components/SpacesMenu';
 import { Button, EmptyState, ErrorText, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';

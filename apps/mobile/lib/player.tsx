@@ -39,6 +39,10 @@ export interface EpisodeTrack {
   id: string;
   programId: string;
   programName: string;
+  /** The agent that publishes it: whoever sees it hears the episode and comments on it. */
+  agentId: string;
+  number: number;
+  title: string;
   publishedOn: string;
   audios: EpisodeAudio[];
   /** The language playing. */
@@ -106,6 +110,7 @@ export function usePlayer<T>(pick: (s: PlayerState) => T): T {
 /** What the provider does; null until it is mounted. */
 interface Engine {
   play(track: Track): Promise<void>;
+  cue(track: Track): void;
   pause(): void;
   seek(seconds: number): void;
   close(): void;
@@ -122,6 +127,8 @@ function need(): Engine {
 export const player = {
   /** Plays `track`, from where it was left; the same track again goes on. */
   play: (track: Track) => need().play(track),
+  /** Has `track` in the player without a sound, where it was left: a push about it was tapped. The one playing goes on. */
+  cue: (track: Track) => need().cue(track),
   pause: () => need().pause(),
   toggle: (track?: Track) => {
     if (state.playing) need().pause();
@@ -274,6 +281,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         // it is the lock screen's; on both it puts play and pause there.
         audio.setActiveForLockScreen(true, { title: t.title, artist: t.subtitle });
         if (!state.played.has(t.path)) set({ played: new Set(state.played).add(t.path) });
+      },
+      cue(next) {
+        const current = track.current;
+        if (current && (current.path === next.path || (next.episode && current.episode?.id === next.episode.id))) return;
+        keep.current();
+        audio.pause();
+        track.current = next;
+        loaded.current = null;
+        const startAt = next.episode?.startAt ?? 0;
+        pendingAt.current = startAt > 0 ? startAt : null;
+        set({ track: next, load: 'ready', playing: false, at: startAt, duration: (next.durationMs ?? 0) / 1000 });
       },
       pause: () => audio.pause(),
       seek(seconds) {
