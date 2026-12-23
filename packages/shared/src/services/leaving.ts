@@ -43,20 +43,21 @@ export async function accountSpaces(client: SupabaseClient, userId: string, spac
   if (!spaces.length) return { alone: [], onlyOwner: [], shared: [] };
   const { data, error } = await client
     .from('memberships')
-    .select('org_id, role')
+    .select('org_id, user_id, role')
     .in(
       'org_id',
       spaces.map((s) => s.id),
     )
-    .neq('user_id', userId)
-    .returns<{ org_id: string; role: MembershipRole }[]>();
+    .returns<{ org_id: string; user_id: string; role: MembershipRole }[]>();
   if (error) throw error;
-  const others = (s: MyOrganization) => (data ?? []).filter((m) => m.org_id === s.id);
+  // A space they are no longer in shows nobody, and would look like one they are alone in.
+  const still = spaces.filter((s) => (data ?? []).some((m) => m.org_id === s.id && m.user_id === userId));
+  const others = (s: MyOrganization) => (data ?? []).filter((m) => m.org_id === s.id && m.user_id !== userId);
   const owned = (s: MyOrganization) => others(s).some((m) => m.role === 'owner');
   return {
-    alone: spaces.filter((s) => !others(s).length),
-    onlyOwner: spaces.filter((s) => others(s).length > 0 && !owned(s)),
-    shared: spaces.filter(owned),
+    alone: still.filter((s) => !others(s).length),
+    onlyOwner: still.filter((s) => others(s).length > 0 && !owned(s)),
+    shared: still.filter(owned),
   };
 }
 
