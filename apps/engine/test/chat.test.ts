@@ -3174,7 +3174,9 @@ describe('waking an agent given a task of the plan (roadmap.md, PR 3)', () => {
     const said = taskWakeLine([given(), given({ id: 'tab', title: 'Plan tab', fromCode: true })], new Map());
     expect(said).toContain(`«Plan tab»: ${FROM_CODE}`);
     expect(said).not.toContain(`«Presentar el IVA»: ${FROM_CODE}`);
-    expect(said).toContain('En las demás, al empezar, al avanzar y al acabar');
+    expect(said).toContain('En la otra, al empezar, al avanzar y al acabar');
+    const more = taskWakeLine([given(), given({ id: 'web', title: 'Web' }), given({ id: 'tab', title: 'Plan tab', fromCode: true })], new Map());
+    expect(more).toContain('En las demás, al empezar, al avanzar y al acabar');
   });
 
   it('speaks as who gave it while they can talk there, else as an owner; with nobody, passes it over', async () => {

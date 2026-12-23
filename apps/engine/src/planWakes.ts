@@ -94,7 +94,7 @@ function reportWords(tasks: TaskToTell[]): string {
     ? `${code.length ? 'al' : 'Al'} avanzar y al acabar, díselo al plan con ${PLAN_UPDATE_TOOL} (hecha al acabar, y una línea con lo que hiciste).`
     : `${code.length ? 'al' : 'Al'} empezar, al avanzar y al acabar, díselo al plan con ${PLAN_UPDATE_TOOL} (en-marcha, hecha, y una línea con lo que hiciste).`;
   if (!code.length) return `${already}${moved}`;
-  return already + [...code.map((t) => `«${t.title}»: ${FROM_CODE}`), ...(own.length ? [`En las demás, ${moved}`] : [])].join(' ');
+  return already + [...code.map((t) => `«${t.title}»: ${FROM_CODE}`), ...(own.length ? [`${own.length === 1 ? 'En la otra' : 'En las demás'}, ${moved}`] : [])].join(' ');
 }
 
 /**
